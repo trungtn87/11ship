@@ -26,6 +26,10 @@ Thông báo Discord một chiều (tùy chọn, độc lập với Web Push):
 
 - `BUSINESS_DISCORD_WEBHOOK_URL`: webhook Discord dạng `https://discord.com/api/webhooks/<id>/<token>` (hoặc `discordapp.com`). Để trống = tắt hoàn toàn, không lỗi. Sai định dạng thì backend từ chối khởi động. Owner tự dán webhook vào file env trên VPS; không commit, không ghi vào tài liệu hay log.
 - Khi có yêu cầu nạp/thanh toán mới, hoặc tin nhắn mới từ shipper/quán (tin do admin gửi không báo), backend gửi MỘT tin: “Có cập nhật mới ở Trao đổi tài chính”, loại, mã (ví dụ Nạp ví SH000002), số tiền yêu cầu và link `https://<origin Web Admin>/business/chat?request=<id>`. Nhiều tin cùng yêu cầu trong một đợt gộp thành một thông báo. Nội dung chat, số dư và dữ liệu cá nhân không bao giờ đưa vào Discord.
-- Link dùng `OPS_ADMIN_BASE_URL` (hoặc origin Admin đầu tiên được phép). Nếu không có origin, tin vẫn gửi nhưng ghi đường dẫn “Web Admin → Business → Trao đổi tài chính” thay vì link.
-- Trạng thái được lưu trong `app.business_discord_jobs` (migration `1798502400000_business-discord-notify`), tạo cùng transaction với tin nhắn. Lỗi Discord (mạng, 429, 5xx) thử lại tối đa 3 lần rồi bỏ; không ảnh hưởng tạo yêu cầu, chat hay push. Khi biến bị tắt, thông báo đang chờ được đóng là SKIPPED, nên bật lại sau này không báo lại lịch sử cũ.
+- Trạng thái được lưu trong `app.business_discord_jobs` (migration `1798502400000_business-discord-notify`), ghi cùng transaction với tin nhắn. Việc ghi hàng đợi chỉ cảnh báo khi lỗi: không bao giờ rollback giao dịch tài chính, và khi đó đúng một thông báo bị mất.
+- Mỗi lần chỉ xử lý một yêu cầu: claim các job của yêu cầu đó ngay trước khi gửi, với lease 90 giây (lớn hơn timeout gửi 10 giây). Trước khi gửi kiểm tra lease còn thuộc lần claim này.
+- Mỗi lần gửi thử (kể cả bị 429) dùng một trong ba lượt. Lỗi mạng/5xx chờ 60 giây rồi 300 giây; hết lượt thì FAILED. Mỗi lần chạy gửi tối đa 10 tin.
+- Thông báo cũ hơn 15 phút khi kênh được bật (hoặc bật lại) bị đánh SKIPPED, không gửi. Khi kênh tắt, thông báo đang chờ cũng là SKIPPED.
+- Giới hạn: nếu Discord đã nhận tin nhưng ghi SENT trong DB thất bại, lease hết hạn và đúng tin đó có thể được gửi thêm một lần.
+- Link dùng scheme và host của `OPS_ADMIN_BASE_URL` (hoặc origin Admin đầu tiên được phép); path và query của biến đó không đi vào link hay Discord. Nếu không có origin hợp lệ, tin vẫn gửi nhưng ghi đường dẫn “Web Admin → Business → Trao đổi tài chính” thay vì link.
 - Chạy trong vòng tick sẵn có của Business Push (10 giây), không có timer mới.

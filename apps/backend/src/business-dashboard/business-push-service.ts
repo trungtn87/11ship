@@ -14,6 +14,7 @@ import { AppError } from '../common/app-errors';
 export class BusinessPushService implements OnApplicationBootstrap,OnApplicationShutdown {
   private timer:ReturnType<typeof setInterval>|undefined;
   private running=false;
+  private discordRunning=false;
   private readonly log=new Logger(BusinessPushService.name);
   constructor(private readonly tx:TransactionManager,private readonly finance:BusinessFinanceService,private readonly sessions:AdminSessionRepository,@Inject(APP_CONFIG) private readonly config:AppConfig,@Optional() private readonly discord?:BusinessDiscordNotifier) {}
   status():JsonObject{return {configured:this.config.businessPush!==undefined,public_key:this.config.businessPush?.publicKey??null};}
@@ -50,9 +51,13 @@ export class BusinessPushService implements OnApplicationBootstrap,OnApplication
         for(const r of rows)await c.query(`INSERT INTO app.business_finance_messages(request_id,sender_role,body,event_kind) VALUES($1,'SYSTEM_EVENT','Yêu cầu đang chờ kiểm tra quá 30 phút.','OVERDUE')`,[r.request_id]);
       });
       if(this.config.businessPush)for(let n=0;n<20;n++)if(!await this.sendOne())break;
-    }catch{this.log.warn('business_push_tick_failed');}
-    // Discord notice: independent of VAPID and of push delivery; its failures never reach the push path or the request endpoints.
-    try{await this.discord?.runOnce();}catch{this.log.warn('business_discord_tick_failed');}finally{this.running=false;}
+    }catch{this.log.warn('business_push_tick_failed');}finally{this.running=false;}
+    // Discord notice: its own guard, released before the push guard is needed again, so a slow Discord run never blocks the next Web Push/OVERDUE tick.
+    await this.runDiscord();
+  }
+  private async runDiscord():Promise<void> {
+    if(this.discordRunning)return;this.discordRunning=true;
+    try{await this.discord?.runOnce();}catch{this.log.warn('business_discord_tick_failed');}finally{this.discordRunning=false;}
   }
   async sendOne():Promise<boolean> {
     const config=this.config.businessPush;if(!config)return false;

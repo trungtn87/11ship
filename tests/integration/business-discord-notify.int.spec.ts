@@ -1,0 +1,111 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
+import { AuthApp, startAuthApp } from './support/auth-fixtures';
+import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
+import { PRIVACY, TERMS } from './support/m10-fixtures';
+import { rolledBack } from './support/runtime-role';
+import { ALLOWED_TEST_USER } from './support/assert-test-target';
+
+// Enqueue matrix of the business Discord notice (migration 1798502400000), run as the runtime privilege matrix from 02-runtime-grants.sql.
+// Every case is rolled back. The queue is written by a trigger in the same transaction as the financial row, so the matrix is checked on the database itself.
+
+const RUNTIME_MATRIX: readonly [string, string][] = [
+  ['app.business_finance_requests', 'SELECT, INSERT, UPDATE'],
+  ['app.business_finance_messages', 'SELECT, INSERT'],
+  ['app.business_discord_jobs', 'SELECT, UPDATE'],
+];
+
+describe('Business Discord notice — enqueue matrix and queue failure isolation', () => {
+  let app: AuthApp;
+  let owner: ShopOwner;
+
+  beforeAll(async () => {
+    app = await startAuthApp({}, { configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } } });
+    owner = await createShopOwner(app);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  /** Runs `work` as the runtime role on the three tables involved, in a transaction that is always rolled back. */
+  function asRuntime<T>(work: (context: TransactionContext) => Promise<T>): Promise<T> {
+    return rolledBack(app, async (context) => {
+      for (const [table, grants] of RUNTIME_MATRIX) {
+        await context.query(`REVOKE ALL ON ${table} FROM ${ALLOWED_TEST_USER}`);
+        await context.query(`GRANT ${grants} ON ${table} TO ${ALLOWED_TEST_USER}`);
+      }
+      return work(context);
+    });
+  }
+
+  async function newRequest(context: TransactionContext, kind: 'TOPUP' | 'SHOP_PAYMENT'): Promise<string> {
+    const id = randomUUID();
+    await context.query(
+      `INSERT INTO app.business_finance_requests(request_id,kind,owner_user_id,shop_id,amount_requested_vnd,state) VALUES($1,$2,$3,$4,29000,'PENDING')`,
+      [id, kind, owner.userId, kind === 'SHOP_PAYMENT' ? owner.shopId : null],
+    );
+    return id;
+  }
+
+  async function message(context: TransactionContext, requestId: string, senderRole: 'SHIPPER' | 'SHOP' | 'ADMIN'): Promise<void> {
+    await context.query(
+      `INSERT INTO app.business_finance_messages(request_id,sender_user_id,sender_role,body,event_kind) VALUES($1,$2,$3,'nội dung chat','MESSAGE')`,
+      [requestId, owner.userId, senderRole],
+    );
+  }
+
+  async function jobsOf(context: TransactionContext, requestId: string): Promise<number> {
+    return (await context.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.business_discord_jobs WHERE request_id=$1::uuid`, [requestId])).rows[0]!.n;
+  }
+
+  it('a new top-up request queues exactly one notice (its creation event)', async () => {
+    await asRuntime(async (context) => {
+      const id = await newRequest(context, 'TOPUP');
+      expect(await jobsOf(context, id)).toBe(1);
+    });
+  });
+
+  it('a new shop payment request queues exactly one notice', async () => {
+    await asRuntime(async (context) => {
+      const id = await newRequest(context, 'SHOP_PAYMENT');
+      expect(await jobsOf(context, id)).toBe(1);
+    });
+  });
+
+  it('a shipper or shop message queues a notice; an admin message queues none', async () => {
+    await asRuntime(async (context) => {
+      const topup = await newRequest(context, 'TOPUP');
+      const shop = await newRequest(context, 'SHOP_PAYMENT');
+      const topupBefore = await jobsOf(context, topup);
+      const shopBefore = await jobsOf(context, shop);
+      await message(context, topup, 'SHIPPER');
+      expect(await jobsOf(context, topup)).toBe(topupBefore + 1);
+      await message(context, shop, 'SHOP');
+      expect(await jobsOf(context, shop)).toBe(shopBefore + 1);
+      await message(context, topup, 'ADMIN');
+      expect(await jobsOf(context, topup)).toBe(topupBefore + 1);
+    });
+  });
+
+  it('a state change queues nothing', async () => {
+    await asRuntime(async (context) => {
+      const id = await newRequest(context, 'TOPUP');
+      const before = await jobsOf(context, id);
+      await context.query(`UPDATE app.business_finance_requests SET state='CANCELLED', resolved_at=clock_timestamp() WHERE request_id=$1::uuid`, [id]);
+      expect(await jobsOf(context, id)).toBe(before);
+    });
+  });
+
+  it('a failure of the notice queue does not stop the financial write it belongs to', async () => {
+    await asRuntime(async (context) => {
+      const id = await newRequest(context, 'TOPUP');
+      // Make the queue table unavailable inside this rolled-back transaction, as an owner-side fault would.
+      await context.query(`ALTER TABLE app.business_discord_jobs RENAME TO business_discord_jobs_unavailable`);
+      await expect(message(context, id, 'SHIPPER')).resolves.toBeUndefined();
+      const stored = await context.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.business_finance_messages WHERE request_id=$1::uuid AND sender_role='SHIPPER'`, [id]);
+      expect(stored.rows[0]!.n).toBe(1);
+    });
+  });
+});

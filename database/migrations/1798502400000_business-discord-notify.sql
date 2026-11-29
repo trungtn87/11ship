@@ -19,7 +19,12 @@ CREATE INDEX business_discord_jobs_due_idx ON app.business_discord_jobs(next_at,
 CREATE FUNCTION app.business_discord_message_job() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   IF NEW.sender_role IN ('SHIPPER','SHOP') OR (NEW.sender_role = 'SYSTEM_EVENT' AND NEW.event_kind = 'CREATED') THEN
-    INSERT INTO app.business_discord_jobs(sequence_no,request_id) VALUES(NEW.sequence_no,NEW.request_id);
+    -- A failure of this notice queue must never roll back the financial write that produced the message: the error is only warned, and that one notice is lost.
+    BEGIN
+      INSERT INTO app.business_discord_jobs(sequence_no,request_id) VALUES(NEW.sequence_no,NEW.request_id);
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'business_discord_enqueue_failed sequence=%', NEW.sequence_no;
+    END;
   END IF;
   RETURN NEW;
 END $$;

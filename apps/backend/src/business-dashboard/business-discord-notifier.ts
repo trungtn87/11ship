@@ -47,9 +47,28 @@ export function buildBusinessNotice(input: BusinessNoticeInput): DiscordBody {
   };
 }
 
-const LEASE_SECONDS = 90;
-const BATCH = 20;
-const MAX_ATTEMPTS = 3;
+/**
+ * The chat link for a request: only the scheme and host of the configured Web Admin base (its path and query are dropped), then /business/chat
+ * with the request id as the one query parameter, built with URL and searchParams. Undefined when the base is missing or not a valid URL.
+ */
+export function businessChatLink(base: string | undefined, requestId: string): string | undefined {
+  if (base === undefined) return undefined;
+  try {
+    const url = new URL('/business/chat', new URL(base).origin);
+    url.searchParams.set('request', requestId);
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+// Lease longer than one POST (10 s timeout) plus margin, for ONE request's jobs. Every POST attempt uses one of MAX_ATTEMPTS, rate-limited ones included.
+export const LEASE_SECONDS = 90;
+export const MAX_ATTEMPTS = 3;
+// A notice older than this when the channel is (or comes back) on is closed as SKIPPED, never sent: no announcement of an old backlog.
+export const STALE_MINUTES = 15;
+// Upper bound of POSTs in one run, so a backlog cannot keep the run going for minutes.
+export const MAX_POSTS_PER_RUN = 10;
 
 interface ClaimedJob {
   readonly sequence_no: string;
@@ -62,7 +81,12 @@ interface RequestRow {
   readonly kind: string;
   readonly amount_requested_vnd: string;
   readonly owner_user_id: string;
-  readonly shipper_code?: string | null;
+}
+
+interface Batch {
+  readonly jobs: readonly ClaimedJob[];
+  readonly request: RequestRow | undefined;
+  readonly shipperCode: string | undefined;
 }
 
 @Injectable()
@@ -77,104 +101,118 @@ export class BusinessDiscordNotifier {
     private readonly drivers: DriverRepository,
   ) {}
 
-  /** Sends at most one message per request per run. Never throws: every failure is recorded on the job and logged by code only. */
+  /**
+   * Sends at most one message per request, one request at a time: each request is claimed right before its POST, under its own lease.
+   * Never throws to the caller; every outcome is recorded on the jobs and logged by code only.
+   * Limit of the design: if Discord accepts a message and the SENT write then fails, the lease expires and the same notice may be sent once more.
+   */
   async runOnce(): Promise<void> {
     const url = this.config.businessDiscord?.webhookUrl;
-    const lease = randomUUID();
-    const claimed = await this.tx.withTransaction(async (c) => {
-      if (url === undefined) {
-        // Off: pending notices are closed as SKIPPED, so turning the channel on later never announces an old backlog.
-        await c.query(`UPDATE app.business_discord_jobs SET state='SKIPPED' WHERE state='PENDING'`);
-        return { jobs: [] as ClaimedJob[], requests: [] as RequestRow[] };
-      }
-      const jobs = (
-        await c.query<ClaimedJob>(
-          `WITH due AS (SELECT sequence_no FROM app.business_discord_jobs WHERE state='PENDING' AND next_at<=clock_timestamp() ORDER BY sequence_no LIMIT $2 FOR UPDATE SKIP LOCKED)
-           UPDATE app.business_discord_jobs j SET attempts=j.attempts+1, next_at=clock_timestamp()+make_interval(secs => $3::double precision), lease_token=$1::uuid
-           FROM due WHERE j.sequence_no=due.sequence_no
-           RETURNING j.sequence_no::text AS sequence_no, j.request_id::text AS request_id, j.attempts`,
-          [lease, BATCH, LEASE_SECONDS],
-        )
-      ).rows.sort((a, b) => Number(a.sequence_no) - Number(b.sequence_no));
-      if (jobs.length === 0) {
-        return { jobs, requests: [] as RequestRow[] };
-      }
-      const ids = [...new Set(jobs.map((j) => j.request_id))];
-      const rows = (
-        await c.query<RequestRow>(
-          `SELECT r.request_id::text AS request_id, r.kind, r.amount_requested_vnd::text AS amount_requested_vnd, r.owner_user_id::text AS owner_user_id
-           FROM app.business_finance_requests r WHERE r.request_id=ANY($1::uuid[])`,
-          [ids],
-        )
-      ).rows;
-      // The shipper code comes through the Driver module's repository (the only code allowed to read the drivers table).
-      const codes = await this.drivers.codesForUsers(
-        c,
-        rows.filter((r) => r.kind === 'TOPUP').map((r) => r.owner_user_id),
-      );
-      const requests = rows.map((r) => ({ ...r, shipper_code: codes.get(r.owner_user_id) ?? null }));
-      return { jobs, requests };
-    });
-    if (url === undefined || claimed.jobs.length === 0) {
+    if (url === undefined) {
+      // Off: pending notices are closed as SKIPPED, so turning the channel on later never announces an old backlog.
+      await this.tx.withTransaction((c) => c.query(`UPDATE app.business_discord_jobs SET state='SKIPPED' WHERE state='PENDING'`));
       return;
     }
-    const requests = new Map(claimed.requests.map((r) => [r.request_id, r]));
-    const groups = new Map<string, ClaimedJob[]>();
-    for (const job of claimed.jobs) {
-      groups.set(job.request_id, [...(groups.get(job.request_id) ?? []), job]);
-    }
-    const adminOrigin = this.config.ops?.adminBaseUrl ?? this.config.adminAuth?.allowedOrigins[0];
-    const entries = [...groups.entries()];
-    for (let index = 0; index < entries.length; index += 1) {
-      const [requestId, jobs] = entries[index]!;
-      const row = requests.get(requestId);
-      let result: DiscordResult;
-      if (row === undefined || (row.kind !== 'TOPUP' && row.kind !== 'SHOP_PAYMENT')) {
-        result = { ok: false, status: null, code: 'REQUEST_MISSING', permanent: true };
-      } else {
-        const kind: BusinessNoticeKind = row.kind;
-        const body = buildBusinessNotice({
-          kind,
-          code: kind === 'TOPUP' ? (row.shipper_code ?? 'Shipper') : requestId.slice(0, 8).toUpperCase(),
-          amountVnd: row.amount_requested_vnd,
-          link: adminOrigin === undefined ? undefined : `${adminOrigin.replace(/\/+$/, '')}/business/chat?request=${requestId}`,
-          environment: this.config.appEnv,
-          now: new Date(),
-        });
-        try {
-          result = await this.client.post(url, body);
-        } catch {
-          result = { ok: false, status: null, code: 'CLIENT_ERROR', permanent: false };
-        }
-      }
-      if (result.ok) {
-        for (const job of jobs) await this.settle(job, lease, 'SENT', 0, true);
-        continue;
-      }
-      if (result.code === 'RATE_LIMITED') {
-        // Discord asked to wait: this group and the rest of the run go back to the queue without using an attempt.
-        const delay = result.retryAfterSeconds ?? 30;
-        for (const [, rest] of entries.slice(index)) for (const job of rest) await this.settle(job, lease, 'PENDING', delay, false);
+    for (let posts = 0; posts < MAX_POSTS_PER_RUN; posts += 1) {
+      const lease = randomUUID();
+      const batch = await this.claimOneRequest(lease);
+      if (batch === undefined) return;
+      if (!(await this.stillOwned(lease, batch.jobs.length))) {
+        this.log.warn('business_discord_lease_lost');
         return;
       }
-      this.log.warn(`business_discord_notice_failed code=${result.code}`);
-      for (const job of jobs) {
-        if (result.permanent || job.attempts >= MAX_ATTEMPTS) {
-          await this.settle(job, lease, 'FAILED', 0, true);
-        } else {
-          await this.settle(job, lease, 'PENDING', job.attempts === 1 ? 60 : 300, true);
-        }
-      }
+      const result = await this.post(url, batch);
+      for (const job of batch.jobs) await this.finish(job, lease, result);
+      if (!result.ok) this.log.warn(`business_discord_notice_failed code=${result.code}`);
+      // Discord asked to wait: the run ends here; the jobs already carry their retry time.
+      if (!result.ok && result.code === 'RATE_LIMITED') return;
     }
   }
 
-  private async settle(job: ClaimedJob, lease: string, state: 'SENT' | 'FAILED' | 'PENDING', delaySeconds: number, countAttempt: boolean): Promise<void> {
+  /** Closes stale and exhausted jobs, then claims the oldest due request with all its due jobs, in one transaction. */
+  private async claimOneRequest(lease: string): Promise<Batch | undefined> {
+    return this.tx.withTransaction(async (c) => {
+      await c.query(
+        `UPDATE app.business_discord_jobs SET state='SKIPPED', lease_token=NULL WHERE state='PENDING' AND created_at<clock_timestamp()-make_interval(mins => $1::int)`,
+        [STALE_MINUTES],
+      );
+      await c.query(`UPDATE app.business_discord_jobs SET state='FAILED', lease_token=NULL WHERE state='PENDING' AND attempts>=$1`, [MAX_ATTEMPTS]);
+      const jobs = (
+        await c.query<ClaimedJob>(
+          `WITH first AS (SELECT request_id FROM app.business_discord_jobs WHERE state='PENDING' AND next_at<=clock_timestamp() ORDER BY sequence_no LIMIT 1),
+           due AS (SELECT j.sequence_no FROM app.business_discord_jobs j JOIN first f ON f.request_id=j.request_id
+             WHERE j.state='PENDING' AND j.next_at<=clock_timestamp() AND j.attempts<$2 ORDER BY j.sequence_no FOR UPDATE OF j SKIP LOCKED)
+           UPDATE app.business_discord_jobs j SET attempts=j.attempts+1, next_at=clock_timestamp()+make_interval(secs => $3::double precision), lease_token=$1::uuid
+           FROM due WHERE j.sequence_no=due.sequence_no
+           RETURNING j.sequence_no::text AS sequence_no, j.request_id::text AS request_id, j.attempts`,
+          [lease, MAX_ATTEMPTS, LEASE_SECONDS],
+        )
+      ).rows.sort((a, b) => Number(a.sequence_no) - Number(b.sequence_no));
+      if (jobs.length === 0) return undefined;
+      const requestId = jobs[0]!.request_id;
+      const request = (
+        await c.query<RequestRow>(
+          `SELECT r.request_id::text AS request_id, r.kind, r.amount_requested_vnd::text AS amount_requested_vnd, r.owner_user_id::text AS owner_user_id
+           FROM app.business_finance_requests r WHERE r.request_id=$1::uuid`,
+          [requestId],
+        )
+      ).rows[0];
+      // The shipper code comes through the Driver module's repository (the only code allowed to read the drivers table).
+      const codes = request?.kind === 'TOPUP' ? await this.drivers.codesForUsers(c, [request.owner_user_id]) : new Map<string, string>();
+      return { jobs, request, shipperCode: request === undefined ? undefined : codes.get(request.owner_user_id) };
+    });
+  }
+
+  /** The lease written by the claim is still held by exactly these jobs, right before the POST. */
+  private async stillOwned(lease: string, expected: number): Promise<boolean> {
+    const rows = (
+      await this.tx.withTransaction((c) =>
+        c.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.business_discord_jobs WHERE lease_token=$1::uuid AND state='PENDING'`, [lease]),
+      )
+    ).rows;
+    return rows[0]?.n === expected;
+  }
+
+  private async post(url: string, batch: Batch): Promise<DiscordResult> {
+    const row = batch.request;
+    if (row === undefined || (row.kind !== 'TOPUP' && row.kind !== 'SHOP_PAYMENT')) {
+      return { ok: false, status: null, code: 'REQUEST_MISSING', permanent: true };
+    }
+    const kind: BusinessNoticeKind = row.kind;
+    const body = buildBusinessNotice({
+      kind,
+      code: kind === 'TOPUP' ? (batch.shipperCode ?? 'Shipper') : row.request_id.slice(0, 8).toUpperCase(),
+      amountVnd: row.amount_requested_vnd,
+      link: businessChatLink(this.config.ops?.adminBaseUrl ?? this.config.adminAuth?.allowedOrigins[0], row.request_id),
+      environment: this.config.appEnv,
+      now: new Date(),
+    });
+    try {
+      return await this.client.post(url, body);
+    } catch {
+      return { ok: false, status: null, code: 'CLIENT_ERROR', permanent: false };
+    }
+  }
+
+  /** Writes the outcome of one POST attempt on one job. The attempt was already counted at claim time. */
+  private async finish(job: ClaimedJob, lease: string, result: DiscordResult): Promise<void> {
+    if (result.ok) {
+      await this.settle(job, lease, 'SENT', 0);
+    } else if (result.permanent || job.attempts >= MAX_ATTEMPTS) {
+      await this.settle(job, lease, 'FAILED', 0);
+    } else if (result.code === 'RATE_LIMITED') {
+      await this.settle(job, lease, 'PENDING', result.retryAfterSeconds ?? 30);
+    } else {
+      await this.settle(job, lease, 'PENDING', job.attempts === 1 ? 60 : 300);
+    }
+  }
+
+  private async settle(job: ClaimedJob, lease: string, state: 'SENT' | 'FAILED' | 'PENDING', delaySeconds: number): Promise<void> {
     await this.tx.withTransaction((c) =>
       c.query(
-        `UPDATE app.business_discord_jobs SET state=$3, lease_token=NULL, next_at=clock_timestamp()+make_interval(secs => $4::double precision),
-           attempts=CASE WHEN $5::boolean THEN attempts ELSE GREATEST(attempts-1,0) END
+        `UPDATE app.business_discord_jobs SET state=$3, lease_token=NULL, next_at=clock_timestamp()+make_interval(secs => $4::double precision)
          WHERE sequence_no=$1::bigint AND lease_token=$2::uuid`,
-        [job.sequence_no, lease, state, delaySeconds, countAttempt],
+        [job.sequence_no, lease, state, delaySeconds],
       ),
     );
   }
