@@ -215,6 +215,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | business_finance_reads | SELECT, INSERT, UPDATE |
 | business_push_subscriptions | SELECT, INSERT, UPDATE |
 | business_push_jobs | SELECT, INSERT, UPDATE |
+| business_discord_jobs | SELECT, UPDATE |
 | business_finance_messages | SELECT, INSERT |
 | business_bank_receipts | SELECT, INSERT |
 | shop_finance_policy | SELECT, UPDATE |
