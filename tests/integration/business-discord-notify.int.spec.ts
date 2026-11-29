@@ -10,10 +10,11 @@ import { ALLOWED_TEST_USER } from './support/assert-test-target';
 // Enqueue matrix of the business Discord notice (migration 1798502400000), run as the runtime privilege matrix from 02-runtime-grants.sql.
 // Every case is rolled back. The queue is written by a trigger in the same transaction as the financial row, so the matrix is checked on the database itself.
 
+// The queue table is not narrowed here: its writer is the SECURITY DEFINER trigger, which runs as the table owner. Revoking the owner's INSERT would
+// make the trigger fail (and warn) for a reason production never has, since production's owner is the migration role, not ship11_app.
 const RUNTIME_MATRIX: readonly [string, string][] = [
   ['app.business_finance_requests', 'SELECT, INSERT, UPDATE'],
   ['app.business_finance_messages', 'SELECT, INSERT'],
-  ['app.business_discord_jobs', 'SELECT, UPDATE'],
 ];
 
 describe('Business Discord notice — enqueue matrix and queue failure isolation', () => {
