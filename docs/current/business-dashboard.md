@@ -21,3 +21,11 @@ Web Push tùy chọn, không cấu hình vẫn có danh sách chờ/thông báo:
 Tạo một cặp khóa bằng `node -e "console.log(require('web-push').generateVAPIDKeys())"` ở môi trường vận hành riêng; giữ khóa ổn định, không commit khóa. Khai báo cả ba biến hoặc để trống cả ba; cấu hình thiếu/sai sẽ từ chối khởi động. Cần HTTPS và outbound HTTPS đến FCM/Mozilla/Apple Web Push. Không dùng FCM Android credential làm VAPID.
 
 Thiết bị chưa hỗ trợ/cấp quyền push vẫn sử dụng danh sách và chat online. Push có thể trùng khi mạng mất đúng lúc provider đã nhận; không bao giờ làm trùng thao tác tài chính. Chưa kiểm nghiệm thu trên điện thoại thật.
+
+Thông báo Discord một chiều (tùy chọn, độc lập với Web Push):
+
+- `BUSINESS_DISCORD_WEBHOOK_URL`: webhook Discord dạng `https://discord.com/api/webhooks/<id>/<token>` (hoặc `discordapp.com`). Để trống = tắt hoàn toàn, không lỗi. Sai định dạng thì backend từ chối khởi động. Owner tự dán webhook vào file env trên VPS; không commit, không ghi vào tài liệu hay log.
+- Khi có yêu cầu nạp/thanh toán mới, hoặc tin nhắn mới từ shipper/quán (tin do admin gửi không báo), backend gửi MỘT tin: “Có cập nhật mới ở Trao đổi tài chính”, loại, mã (ví dụ Nạp ví SH000002), số tiền yêu cầu và link `https://<origin Web Admin>/business/chat?request=<id>`. Nhiều tin cùng yêu cầu trong một đợt gộp thành một thông báo. Nội dung chat, số dư và dữ liệu cá nhân không bao giờ đưa vào Discord.
+- Link dùng `OPS_ADMIN_BASE_URL` (hoặc origin Admin đầu tiên được phép). Nếu không có origin, tin vẫn gửi nhưng ghi đường dẫn “Web Admin → Business → Trao đổi tài chính” thay vì link.
+- Trạng thái được lưu trong `app.business_discord_jobs` (migration `1798502400000_business-discord-notify`), tạo cùng transaction với tin nhắn. Lỗi Discord (mạng, 429, 5xx) thử lại tối đa 3 lần rồi bỏ; không ảnh hưởng tạo yêu cầu, chat hay push. Khi biến bị tắt, thông báo đang chờ được đóng là SKIPPED, nên bật lại sau này không báo lại lịch sử cũ.
+- Chạy trong vòng tick sẵn có của Business Push (10 giây), không có timer mới.

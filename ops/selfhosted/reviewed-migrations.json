@@ -124,6 +124,10 @@
     "1798416000000_ops-backup-success-notice": {
       "sha256": "1fe254990056bbebcdbe252665d168fae54e4313bd2f7982d60c049aaac89494",
       "review": "M12-F (Owner-approved notice for successful off-VPS backups; PR #468). Up widens the ops_notifications kind CHECK with BACKUP_OK; adds no column, grant or data; the old backend never writes BACKUP_OK and keeps working. Down refuses when any BACKUP_OK notice exists."
+    },
+    "1798502400000_business-discord-notify": {
+      "sha256": "e9658a6d052e7d467bc4a790c6ae7084efc6dfd825e53757ac4878ed2507fba5",
+      "review": "Business finance Discord notice (Owner 2026-11-29). Up adds one table app.business_discord_jobs (pending/sent/failed/skipped notice state per finance message), its due index and one AFTER INSERT trigger on business_finance_messages that queues only SHIPPER/SHOP messages and CREATED requests. Adds no change to existing tables, rows or the immutable message ledger; old backend ignores the table. Down drops only the derived job state."
     }
   }
 }
