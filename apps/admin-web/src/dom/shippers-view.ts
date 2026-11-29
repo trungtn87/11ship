@@ -319,7 +319,7 @@ export class ShipperDetailView {
         h('h3', { class: 'subtitle' }, 'Hồ sơ'),
         definition([
           ['Họ tên', s.fullName],
-          ['Số điện thoại (từ tài khoản M01)', s.phone],
+          ['Số điện thoại tài khoản', s.phone],
           ['Biển số xe', s.plate ?? 'Chưa có'],
           ['Gửi hồ sơ lúc', s.submittedAt === null ? 'Chưa gửi' : formatDateTime(s.submittedAt)],
           ['Tạo lúc', formatDateTime(s.createdAt)],
@@ -337,7 +337,7 @@ export class ShipperDetailView {
         s.blocks.length === 0
           ? undefined
           : h('ul', { class: 'hint-list' }, ...s.blocks.map((block) => h('li', {}, READINESS_LABEL[block] ?? block))),
-        h('p', { class: 'hint' }, 'Điều kiện: hồ sơ đã duyệt, ngân hàng đã xác minh, ví đủ điều kiện (module Ví M04). Tắt nhận đơn không hủy đơn đã nhận.'),
+        h('p', { class: 'hint' }, 'Điều kiện: hồ sơ đã duyệt, ngân hàng đã xác minh và ví đủ điều kiện. Tắt nhận đơn không hủy đơn đã nhận.'),
       ),
       this.#classificationBlock(s),
     );
@@ -560,6 +560,7 @@ export class ShipperDetailView {
 
 export class WalletParametersView {
   readonly #body: HTMLElement;
+  readonly #headMeta = h('div', { class: 'content-head-meta' });
   #latest = 0;
   #disposed = false;
   /** The unanswered save, kept so "Thử lại" sends exactly the same request. */
@@ -574,7 +575,7 @@ export class WalletParametersView {
       h(
         'section',
         { class: 'content', 'aria-labelledby': 'wallet-title' },
-        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'wallet-title' }, 'Ví Shipper'), h('p', { class: 'lead lead-last' }, 'Cài đặt › Tham số hệ thống. Số tiền tối thiểu mỗi yêu cầu nạp và rút. Thay đổi chỉ áp dụng cho yêu cầu mới.'))),
+        h('div', { class: 'content-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'wallet-title' }, 'Ví Shipper'), h('p', { class: 'lead lead-last' }, 'Cài đặt › Tham số hệ thống. Số tiền tối thiểu mỗi yêu cầu nạp và rút. Thay đổi chỉ áp dụng cho yêu cầu mới.')), this.#headMeta),
         this.#body,
       ),
     );
@@ -672,6 +673,10 @@ export class WalletParametersView {
     };
     save.addEventListener('click', () => void send());
     cancel.addEventListener('click', () => void this.load());
+    const refresh = secondary('Làm mới');
+    refresh.classList.add('btn-inline', 'btn-compact');
+    refresh.addEventListener('click', () => void this.load());
+    this.#headMeta.replaceChildren(p.updatedAt === null ? h('span', { class: 'updated-stamp' }, 'Đang dùng giá trị mặc định') : h('span', { class: 'updated-stamp' }, `Cập nhật: ${formatDateTime(p.updatedAt)}`), refresh);
     return h(
       'div',
       { class: 'detail' },
@@ -679,12 +684,13 @@ export class WalletParametersView {
         'section',
         { class: 'detail-block' },
         h('h3', { class: 'subtitle' }, 'Số tiền tối thiểu mỗi yêu cầu'),
-        h('div', { class: 'field' }, h('label', { for: 'wallet-topup', class: 'label' }, `${WALLET_PARAMETER_LABEL.topup_min_vnd} (VND)`), h('div', { class: 'input-wrap' }, topup), topupError),
-        h('div', { class: 'field' }, h('label', { for: 'wallet-withdraw', class: 'label' }, `${WALLET_PARAMETER_LABEL.withdraw_min_vnd} (VND)`), h('div', { class: 'input-wrap' }, withdraw), withdrawError),
+        h('div', { class: 'form-grid config-form' },
+          h('div', { class: 'field field-num' }, h('label', { for: 'wallet-topup', class: 'label' }, `${WALLET_PARAMETER_LABEL.topup_min_vnd} (VND)`), h('div', { class: 'input-wrap' }, topup), topupError),
+          h('div', { class: 'field field-num' }, h('label', { for: 'wallet-withdraw', class: 'label' }, `${WALLET_PARAMETER_LABEL.withdraw_min_vnd} (VND)`), h('div', { class: 'input-wrap' }, withdraw), withdrawError),
+        ),
         h('p', { class: 'hint' }, 'Chỉ nhận số nguyên VND dương. Mức nạp tối thiểu áp dụng cho yêu cầu nạp mới. Mức rút tối thiểu chỉ là tham số lịch sử: Shipper chỉ rút toàn bộ số dư khi đóng hoạt động nên mức này không chặn việc rút (ví dụ 5.000đ vẫn hoàn được). Đây không phải số dư tối thiểu để nhận đơn.'),
         status,
-        canEdit ? h('div', { class: 'detail-actions' }, save, cancel) : h('p', { class: 'hint', id: 'wallet-readonly' }, 'Bạn chỉ có quyền xem các tham số hệ thống. Chỉ tài khoản SYSTEM được chỉnh sửa.'),
-        h('p', { class: 'hint' }, p.updatedAt === null ? 'Đang dùng giá trị mặc định.' : `Cập nhật lần cuối: ${formatDateTime(p.updatedAt)}`),
+        canEdit ? h('div', { class: 'form-actions' }, cancel, save) : h('p', { class: 'hint', id: 'wallet-readonly' }, 'Bạn chỉ có quyền xem các tham số hệ thống. Chỉ tài khoản SYSTEM được chỉnh sửa.'),
       ),
       h(
         'section',

@@ -11,7 +11,8 @@ describe('M13 readable log presentation', () => {
     expect(errorSummary(entry)).toContain('tạo yêu cầu nạp tiền');
     expect(errorExplanation(entry.code)).toContain('Chưa xác định nguyên nhân');
     expect(errorExplanation('TOPUP_RECEIVING_ACCOUNT_NOT_CONFIGURED')).toContain('chưa cấu hình tài khoản');
-    expect(vietnamTime(event.time)).toContain('14:05:00');
+    expect(vietnamTime(event.time)).toContain('14:05');
+    expect(vietnamTime(event.time)).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
   });
   it('does not reflect arbitrary error messages, raw URL, SQL or invalid occurrence identifiers', () => {
     const parsed = parseErrorPage(page({ ...event, message: '<script>SECRET</script>', sql: 'SECRET SQL', route: '/v1/orders?token=SECRET' }));

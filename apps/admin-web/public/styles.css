@@ -1698,7 +1698,6 @@ select {
   padding: 5px 10px;
   background: var(--yellow-subtle);
   border-bottom: 1px solid var(--line);
-  border-right: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
@@ -1709,7 +1708,6 @@ select {
 .table td {
   padding: 5px 10px;
   border-bottom: 1px solid var(--line);
-  border-right: 1px solid var(--line);
   vertical-align: middle;
   max-width: 260px;
   overflow: hidden;
@@ -2182,7 +2180,7 @@ select {
 .switch-input {
   width: 44px;
   height: 24px;
-  accent-color: var(--brand, #e60012);
+  accent-color: var(--charcoal);
   cursor: pointer;
 }
 .switch-input:disabled {
@@ -3023,7 +3021,10 @@ select {
 }
 
 .row-selected td {
-  background: var(--yellow-soft);
+  background: #f5f5f3;
+}
+.row-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--charcoal);
 }
 
 /* M11.03: ratings and complaints. */
@@ -3747,4 +3748,362 @@ select {
 .ops-chart-gap {
   fill: var(--warning-line);
   opacity: 0.25;
+}
+
+/* ---- Desktop polish shared helpers (ui/admin-web-sc001-desktop) ---- */
+.content-head-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.content-head-meta .btn {
+  width: auto;
+}
+
+.updated-stamp {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Multi-column config form grid & bounded numeric inputs */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 340px));
+  gap: 16px 24px;
+  align-items: start;
+}
+
+.config-form input[type='number'],
+.config-form .input-num,
+.field-num .input-wrap,
+.field-num input {
+  max-width: 320px;
+  width: 100%;
+}
+
+/* Horizontal, right-aligned action bars (never 100% full width) */
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.form-actions .btn {
+  width: auto;
+  min-width: 0;
+}
+
+.sticky-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.sticky-save-bar .btn {
+  width: auto;
+  min-width: 0;
+}
+
+/* Flexible 1-row wrapping filter bar */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.filter-row .select,
+.filter-row .search-input,
+.filter-row input[type='date'],
+.filter-row input[type='text'] {
+  width: auto;
+  min-width: 140px;
+  max-width: 100%;
+  min-height: 38px;
+  font-size: 14px;
+}
+
+.filter-row .search {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.filter-row .btn {
+  width: auto;
+  min-height: 38px;
+}
+
+.quick-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip-filter {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--charcoal);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-filter:hover {
+  border-color: var(--charcoal);
+}
+
+.chip-filter[aria-pressed='true'] {
+  background: var(--charcoal);
+  border-color: var(--charcoal);
+  color: var(--white);
+}
+
+/* Table numeric/money alignment, min-widths, and signed colors */
+.cell-num,
+.cell-money {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 112px;
+}
+
+.col-balance {
+  min-width: 145px;
+}
+
+.table th.cell-end {
+  text-align: right;
+}
+
+.table td[data-label='Số tiền'],
+.table td[data-label='Số dư sau'],
+.table td[data-label='Tổng số dư'],
+.table td[data-label='Tạm giữ'],
+.table td[data-label='Khả dụng'],
+.table td[data-label='Kích thước'],
+.table td[data-label='Lặp lại'],
+.table td[data-label='Số lần thử'],
+.table td[data-label='Thiết bị đã báo đang chạy (60 ngày qua)'] {
+  min-width: 112px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table td[data-label='Trạng thái'],
+.table td[data-label='Người xử lý'],
+.table td[data-label='Thành phần'],
+.table td[data-label='Phiên bản'] {
+  min-width: 112px;
+  white-space: nowrap;
+}
+
+.col-status {
+  min-width: 120px;
+  white-space: nowrap;
+}
+
+.col-assignee {
+  min-width: 130px;
+  white-space: nowrap;
+}
+
+.money-pos {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.money-neg {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.btn-outline {
+  background: var(--white);
+  color: var(--charcoal);
+  border: 1px solid var(--line-strong);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: #f5f5f3;
+}
+
+/* Active tab highlight */
+.tab-active {
+  box-shadow: inset 0 -2px 0 var(--charcoal);
+}
+
+/* SC-001 Incident Detail Page */
+.sc-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: #f7f7f5;
+  padding: 16px;
+  border-radius: var(--radius-card);
+}
+
+.sc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.sc-sticky-head {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.sc-sticky-head .content-head-meta {
+  align-items: center;
+}
+
+.sc-head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.sc-head-title .title {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.sc-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sc-head-actions .btn {
+  width: auto;
+  min-height: 38px;
+}
+
+.sc-card {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 16px;
+}
+
+.sc-card + .sc-card {
+  margin-top: 0;
+}
+
+.sc-card .subtitle {
+  margin-top: 0;
+}
+
+.sc-discord-details,
+.sc-raw-details {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: #fafaf8;
+  padding: 10px 12px;
+}
+
+.sc-discord-details > summary,
+.sc-raw-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.sc-raw-pre {
+  margin: 10px 0 0;
+  padding: 12px;
+  background: #f3f3f0;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  overflow-x: auto;
+  max-height: 320px;
+}
+
+.sc-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.sc-pager .btn {
+  width: auto;
+  min-height: 34px;
+}
+
+.error-log-filters .field {
+  min-width: 150px;
+  margin: 0;
+}
+
+.error-log-filters > .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sp-row input,
+.sp-condition input[type='number'],
+.sp-condition input[inputmode='numeric'],
+.sp-condition input[inputmode='decimal'] {
+  width: 100%;
+  max-width: 320px;
+}
+
+@media (max-width: 600px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .sc-sticky-head {
+    position: static;
+  }
+  .sc-head-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
 }

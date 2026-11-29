@@ -193,7 +193,7 @@ describe('M13 "Vận hành hệ thống" menu and pages', () => {
     assert.ok(!view.includes('Đăng nhập'), 'the OTP queue is for "Đăng ký / Quên mật khẩu" only');
     // G20-C (Owner: no Deploy button on Web Admin): the disabled control is gone, and a server APK is told apart from what devices report running.
     assert.ok(!view.includes('Triển khai (SYSTEM)'), 'no Deploy button');
-    assert.ok(view.includes('APK đã phát hành trên máy chủ (PUBLISHED)') && view.includes('Thiết bị đã báo đang chạy (60 ngày qua)'));
+    assert.ok(view.includes('APK đã phát hành trên máy chủ') && view.includes('Thiết bị đã báo đang chạy (60 ngày qua)'));
     // G20-A: the VPS page reads only; no restart, SSH or command control exists.
     assert.ok(!/Khởi động lại|restart|ssh/i.test(view.slice(view.indexOf('class OpsVpsView'), view.indexOf('class SysOpsOverviewView'))));
   });

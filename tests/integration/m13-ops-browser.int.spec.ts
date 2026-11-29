@@ -20,7 +20,7 @@ const SCREENS: ReadonlyArray<readonly [string, string, string]> = [
   ['/system-ops/vps', 'ops-vps-title', 'Giám sát VPS'],
   ['/system-ops/incidents', 'ops-incidents-title', 'Sự cố'],
   ['/system-ops/gateway', 'ops-gateway-title', 'SMS Gateway'],
-  ['/system-ops/logs', 'ops-logs-title', 'Nhật ký'],
+  ['/system-ops/logs', 'ops-logs-title', 'Nhật ký máy chủ'],
   ['/system-ops/releases', 'ops-releases-title', 'Phiên bản & cập nhật'],
   ['/system-ops/config', 'ops-config-title', 'Cấu hình và bảo trì'],
 ];

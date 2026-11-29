@@ -49,7 +49,7 @@ export type FinanceLoad<T> =
   | { readonly kind: 'empty'; readonly filtered: boolean }
   | { readonly kind: 'ready'; readonly data: T };
 
-export const NOT_WIRED_FINANCE_REASON = 'Tài chính chưa được nối với máy chủ (giai đoạn giao diện M04). Chưa có số dư, yêu cầu hay giao dịch thật nên không hiển thị dòng nào.';
+export const NOT_WIRED_FINANCE_REASON = 'Tài chính chưa được nối với máy chủ. Chưa có số dư, yêu cầu hay giao dịch thật nên không hiển thị dòng nào.';
 
 // ---- wallets (M04-A02) --------------------------------------------------------------------------------------------------
 

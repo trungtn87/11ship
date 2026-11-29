@@ -50,7 +50,7 @@ import {
 } from '../core/ops.js';
 import { Route } from '../core/routes.js';
 import { openDialog } from './dialog.js';
-import { formatDateTime, h, primary, secondary, svg } from './dom.js';
+import { formatDateTime, formatDurationVi, formatNumber, h, primary, secondary, svg } from './dom.js';
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
@@ -88,7 +88,30 @@ const statusBadge = (s: IncidentStatus): HTMLElement => badge(STATUS_LABEL[s], S
 
 const dash = (v: string | null | undefined): string => (v === null || v === undefined || v === '' ? '—' : v);
 const when = (iso: string | null): string => (iso === null ? '—' : formatDateTime(iso));
-const hhmm = (iso: string): string => formatDateTime(iso).slice(-5);
+
+const EVIDENCE_LABEL: Readonly<Record<string, string>> = {
+  silent_seconds: 'Thời gian mất liên lạc',
+  last_contact_at: 'Liên lạc gần nhất',
+  last_reported_paused: 'Trạng thái báo cáo',
+  pending_reports: 'Báo cáo đang chờ',
+  last_error_code: 'Lỗi gần nhất',
+  app_version: 'Phiên bản ứng dụng',
+  battery_percent: 'Mức pin',
+};
+const evidenceLabel = (key: string): string => EVIDENCE_LABEL[key] ?? key.replaceAll('_', ' ');
+const friendlyText = (value: string): string => value
+  .replace(/M07Failure\(([^)]*)\)/g, '$1')
+  .replaceAll('NO_SENT_REPORT', 'Chưa có báo cáo gửi đi')
+  .replaceAll('(PUBLISHED)', '')
+  .replaceAll('M14', 'Bản đồ và tuyến đường')
+  .trim();
+const evidenceValue = (key: string, value: unknown): string => {
+  if (key === 'silent_seconds' && typeof value === 'number') return formatDurationVi(value);
+  if (key === 'last_reported_paused' && typeof value === 'boolean') return value ? 'Đang tạm dừng' : 'Đang hoạt động';
+  if (key.endsWith('_at') && typeof value === 'string' && !Number.isNaN(Date.parse(value))) return formatDateTime(value);
+  if (typeof value === 'number') return formatNumber(value);
+  return friendlyText(String(value));
+};
 
 function definition(items: ReadonlyArray<readonly [string, string | HTMLElement]>): HTMLElement {
   return h('dl', { class: 'kvs' }, ...items.map(([label, value]) => h('div', { class: 'kv' }, h('dt', {}, label), h('dd', {}, value))));
@@ -129,10 +152,10 @@ function pager(total: number, page: number, go: (page: number) => void): HTMLEle
   return h('div', { class: 'detail-actions', role: 'navigation', 'aria-label': 'Phân trang' }, prev, h('span', { class: 'hint' }, `Trang ${page}/${pages} · ${total} mục`), next);
 }
 
-function updatedBar(updatedAt: string | undefined, refresh: () => void): HTMLElement {
+function updatedControls(updatedAt: string | undefined, refresh: () => void): HTMLElement[] {
   const button = h('button', { type: 'button', class: 'btn btn-secondary btn-inline' }, icon('refresh', 18), 'Làm mới');
   button.addEventListener('click', refresh);
-  return h('div', { class: 'toolbar' }, h('span', { class: 'hint', role: 'status' }, updatedAt === undefined ? 'Chưa tải' : `Cập nhật: ${hhmm(updatedAt)}`), button);
+  return [h('span', { class: 'updated-stamp', role: 'status' }, updatedAt === undefined ? 'Chưa tải' : `Cập nhật: ${formatDateTime(updatedAt)}`), button];
 }
 
 function select(id: string, label: string, options: ReadonlyArray<readonly [string, string]>, value: string): HTMLSelectElement {
@@ -155,6 +178,8 @@ abstract class Page {
   protected disposed = false;
   protected latest = 0;
   protected readonly body = h('div', { class: 'tab-body' });
+  protected readonly headMeta = h('div', { class: 'content-head-meta' });
+  protected readonly headTitle: HTMLElement;
 
   protected constructor(
     protected readonly root: HTMLElement,
@@ -163,7 +188,12 @@ abstract class Page {
     heading: string,
     ...extra: (Node | undefined)[]
   ) {
-    root.replaceChildren(h('section', { class: 'content content-wide', 'aria-labelledby': `${title}-title` }, h('div', { class: 'page-head' }, h('h1', { id: `${title}-title`, class: 'title', tabindex: '-1' }, heading)), ...extra, this.body));
+    this.headTitle = h('h1', { id: `${title}-title`, class: 'title', tabindex: '-1' }, heading);
+    root.replaceChildren(h('section', { class: 'content content-wide', 'aria-labelledby': `${title}-title` }, h('div', { class: 'content-head' }, this.headTitle, this.headMeta), ...extra, this.body));
+  }
+
+  protected updateHead(updatedAt: string | undefined, refresh: () => void, ...extra: HTMLElement[]): void {
+    this.headMeta.replaceChildren(...updatedControls(updatedAt, refresh), ...extra);
   }
 
   dispose(): void {
@@ -252,20 +282,19 @@ function maintenanceList(items: readonly OpsMaintenance[], cancel?: (m: OpsMaint
 /** The independent probe, with the state said honestly: the same block on the overview and on the configuration page. */
 function probeBlock(p: OpsProbe): HTMLElement {
   const tone: Tone = p.status === 'ACTIVE' ? 'ok' : p.status === 'STALE' ? 'lock' : p.status === 'WAITING_FIRST_REPORT' ? 'wait' : 'neutral';
+  const facts: Array<readonly [string, string]> = [['Khóa giám sát đang hoạt động', formatNumber(p.activeKeyCount)]];
+  if (p.lastReportAt !== null) facts.push(['Báo cáo gần nhất', when(p.lastReportAt)]);
+  if (p.lastKeyUsedAt !== null) facts.push(['Khóa dùng lần cuối', when(p.lastKeyUsedAt)]);
+  if (p.lastOutageAt !== null) facts.push(['Sự cố gần nhất do giám sát ghi', when(p.lastOutageAt)]);
+  if (p.runbookPath !== '') facts.push(['Hướng dẫn cài đặt', p.runbookPath]);
   return h(
     'section',
     { class: 'detail-block', 'data-probe-status': p.status },
     h('h2', { class: 'subtitle' }, 'Giám sát ngoài VPS'),
     h('p', {}, badge(PROBE_STATUS_TEXT[p.status], tone)),
-    h('p', { class: 'hint' }, p.note),
-    definition([
-      ['Khóa PROBE đang hoạt động', String(p.activeKeyCount)],
-      ['Báo cáo gần nhất', when(p.lastReportAt)],
-      ['Khóa dùng lần cuối', when(p.lastKeyUsedAt)],
-      ['Sự cố gần nhất do probe ghi', when(p.lastOutageAt)],
-      ['Hướng dẫn cài đặt', p.runbookPath === '' ? '—' : p.runbookPath],
-    ]),
-    h('p', { class: 'hint' }, p.webhookNote),
+    h('p', { class: 'hint' }, friendlyText(p.note)),
+    definition(facts),
+    h('p', { class: 'hint' }, friendlyText(p.webhookNote)),
   );
 }
 
@@ -384,6 +413,7 @@ export class OpsVpsView extends Page {
   }
 
   private draw(p: VpsPage): void {
+    this.updateHead(p.updatedAt, () => void this.load());
     this.drawRangeBar();
     const host = p.host;
     const tile = (name: string, value: string, hint?: string): HTMLElement => h('div', { class: 'ops-tile ops-tile-plain' }, h('div', { class: 'ops-tile-head' }, h('span', { class: 'ops-tile-name' }, name)), h('p', { class: 'ops-tile-value' }, value), hint === undefined ? undefined : h('p', { class: 'hint' }, hint));
@@ -413,7 +443,6 @@ export class OpsVpsView extends Page {
         ? h('p', { class: 'hint' }, `Không thiếu mẫu trong ${VPS_RANGE_LABEL[p.range]} (mỗi điểm cách nhau khoảng ${p.expectedStepSeconds} giây).`)
         : h('p', { class: 'message message-warning', role: 'status' }, `Thiếu mẫu: ${p.gapCount} khoảng trống (dải gạch trên biểu đồ). Đường vẽ bị ngắt tại đó, không nối giả.`);
     this.body.replaceChildren(
-      updatedBar(p.updatedAt, () => void this.load()),
       p.collector.stale ? h('p', { class: 'message message-warning', role: 'status', 'data-collector': p.collector.state }, p.collector.message) : h('p', { class: 'hint', 'data-collector': p.collector.state }, `${p.collector.message} Mẫu gần nhất: ${when(p.collector.lastSampleAt)}.`),
       h('div', { class: 'ops-grid' }, ...tiles),
       services,
@@ -444,6 +473,7 @@ export class SysOpsOverviewView extends Page {
   }
 
   private draw(o: OpsOverview): void {
+    this.updateHead(o.updatedAt, () => void this.load());
     const tiles = o.components.map((c) =>
       h(
         'div',
@@ -451,7 +481,7 @@ export class SysOpsOverviewView extends Page {
         h('div', { class: 'ops-tile-head' }, h('span', { class: 'ops-tile-name' }, c.label), stateBadge(c.state)),
         h('p', { class: 'ops-tile-text' }, c.detail ?? (c.state === 'OK' ? 'Bình thường' : c.state === 'STALE' ? 'Đã lâu chưa có số đo mới' : 'Chưa có số đo nào')),
         c.note === null ? undefined : h('p', { class: 'hint' }, c.note),
-        c.observedAt === null ? undefined : h('p', { class: 'hint' }, `Đo lúc ${hhmm(c.observedAt)}`),
+        c.observedAt === null ? undefined : h('p', { class: 'hint' }, `Đo lúc ${formatDateTime(c.observedAt)}`),
       ),
     );
     const rows = o.incidents.map((i) => this.incidentRow(i));
@@ -483,7 +513,6 @@ export class SysOpsOverviewView extends Page {
     );
     const summary = h('p', { class: 'hint', role: 'status' }, `Đang mở: ${o.open} · Nghiêm trọng: ${o.critical} · Chưa nhận xử lý: ${o.unacknowledged}`);
     this.body.replaceChildren(
-      updatedBar(o.updatedAt, () => void this.load()),
       o.dataNote === null ? h('span') : h('p', { class: 'message message-warning', role: 'status' }, o.dataNote),
       o.maintenance.length === 0 ? h('span') : h('div', { class: 'message message-warning', role: 'status' }, h('strong', {}, 'Đang bảo trì: '), maintenanceList(o.maintenance)),
       h('div', { class: 'ops-grid' }, ...tiles),
@@ -518,10 +547,10 @@ function incidentRow(i: OpsIncident, host: OpsHost): HTMLElement {
     cell('Mã sự cố', link),
     cell('Thời gian', formatDateTime(i.firstSeenAt)),
     cell('Thành phần', i.sourceLabel),
-    cell('Mô tả', i.title, i.occurrences > 1 ? h('div', { class: 'hint' }, `${i.occurrences} lần`) : undefined, still),
+    cell('Mô tả', friendlyText(i.title), i.occurrences > 1 ? h('div', { class: 'hint' }, `${formatNumber(i.occurrences)} lần`) : undefined, still),
     cell('Mức độ', severityBadge(i.severity)),
-    cell('Trạng thái', statusBadge(i.status)),
-    cell('Người xử lý', i.assigneeLabel ?? 'Chưa nhận'),
+    h('td', { 'data-label': 'Trạng thái', class: 'col-status' }, statusBadge(i.status)),
+    h('td', { 'data-label': 'Người xử lý', class: 'col-assignee' }, i.assigneeLabel ?? 'Chưa nhận'),
   );
 }
 
@@ -555,7 +584,23 @@ export class OpsIncidentsView extends Page {
       if (this.#timer !== undefined) clearTimeout(this.#timer);
       this.#timer = setTimeout(() => this.#changed(), 300);
     });
-    this.body.replaceChildren(h('div', { class: 'toolbar toolbar-filters' }, this.#status, this.#severity, this.#source, this.#assignee, this.#from, this.#to, this.#search), this.#results);
+    const quick = (label: string, active: () => boolean, apply: () => void): HTMLButtonElement => {
+      const button = h('button', { type: 'button', class: 'chip-filter', 'aria-pressed': 'false' }, label);
+      const sync = (): void => button.setAttribute('aria-pressed', active() ? 'true' : 'false');
+      button.addEventListener('click', () => {
+        apply();
+        sync();
+        this.#changed();
+      });
+      for (const control of [this.#status, this.#assignee]) control.addEventListener('change', sync);
+      sync();
+      return button;
+    };
+    const quickFilters = h('div', { class: 'quick-filters', 'aria-label': 'Lọc nhanh' },
+      quick('Mới phát hiện', () => this.#status.value === 'NEW', () => { this.#status.value = this.#status.value === 'NEW' ? 'OPEN' : 'NEW'; }),
+      quick('Chưa có người nhận', () => this.#assignee.value === 'NONE', () => { this.#assignee.value = this.#assignee.value === 'NONE' ? '' : 'NONE'; }),
+    );
+    this.body.replaceChildren(h('div', { class: 'toolbar toolbar-filters filter-row' }, quickFilters, this.#status, this.#severity, this.#source, this.#assignee, this.#from, this.#to, this.#search), this.#results);
   }
 
   override dispose(): void {
@@ -595,7 +640,8 @@ export class OpsIncidentsView extends Page {
       rows.map((r) => incidentRow(r, this.host)),
       rows.length === 0 ? emptyPanel('Không có sự cố phù hợp', 'Thử đổi bộ lọc hoặc khoảng thời gian.') : undefined,
     );
-    this.#results.replaceChildren(updatedBar(new Date().toISOString(), () => void this.load()), table, pager(total, this.#query.page, (page) => {
+    this.updateHead(new Date().toISOString(), () => void this.load());
+    this.#results.replaceChildren(table, pager(total, this.#query.page, (page) => {
       this.#query = { ...this.#query, page };
       void this.load();
     }));
@@ -614,7 +660,10 @@ export class OpsIncidentDetailView extends Page {
     host: OpsHost,
     private readonly ref: string,
   ) {
-    super(root, host, 'ops-incident', 'Chi tiết sự cố');
+    super(root, host, 'ops-incident', ref);
+    this.root.querySelector('.content')?.classList.add('sc-page');
+    this.root.querySelector('.content-head')?.classList.add('sc-sticky-head');
+    this.body.classList.add('sc-body');
   }
 
   async load(): Promise<void> {
@@ -646,15 +695,16 @@ export class OpsIncidentDetailView extends Page {
     const i = d.incident;
     const can = d.actions;
     const buttons: HTMLElement[] = [];
-    const add = (label: string, enabled: boolean, run: () => void, kind: 'primary' | 'secondary' = 'secondary'): void => {
+    const add = (label: string, enabled: boolean, run: () => void, kind: 'primary' | 'secondary' | 'outline' = 'secondary'): void => {
       if (!enabled) return;
       const b = kind === 'primary' ? primary(label, 'button') : secondary(label);
       b.classList.add('btn-inline');
+      if (kind === 'outline') b.classList.add('btn-outline');
       b.addEventListener('click', run);
       buttons.push(b);
     };
     add('Nhận xử lý', can.acknowledge, () => void this.#act(d, { kind: 'acknowledge', version: i.version }), 'primary');
-    add('Bắt đầu xử lý', can.start && i.status !== 'NEW', () => void this.#act(d, { kind: 'start', version: i.version }));
+    add('Bắt đầu xử lý', can.start && i.status !== 'NEW', () => void this.#act(d, { kind: 'start', version: i.version }), 'primary');
     const note = h('textarea', { id: 'ops-note', class: 'search-input', rows: '2', maxlength: '500', 'aria-label': 'Ghi chú', placeholder: 'Ghi chú xử lý (không nhập mật khẩu, OTP hay khóa)' });
     const noteBtn = secondary('Thêm ghi chú');
     noteBtn.classList.add('btn-inline');
@@ -666,7 +716,8 @@ export class OpsIncidentDetailView extends Page {
     const snoozeBtn = secondary('Tạm hoãn nhắc');
     snoozeBtn.classList.add('btn-inline');
     snoozeBtn.addEventListener('click', () => void this.#act(d, { kind: 'snooze', version: i.version, minutes: Number(snooze.value) }));
-    add('Đóng sự cố…', can.close, () => this.#closeDialog(d));
+    if (can.snooze) buttons.push(snooze, snoozeBtn);
+    add('Đóng sự cố', can.close, () => this.#closeDialog(d), 'outline');
 
     const stillFailing = d.currentCheck.state !== 'OK';
     const timeline = h(
@@ -674,47 +725,61 @@ export class OpsIncidentDetailView extends Page {
       { class: 'ops-timeline' },
       ...d.timeline.map((e) => h('li', { class: `ops-timeline-${e.level.toLowerCase()}` }, h('span', { class: 'ops-timeline-time' }, formatDateTime(e.at)), ' ', h('strong', {}, e.message), e.actor === null ? undefined : h('span', { class: 'hint' }, ` · ${e.actor}`))),
     );
-    const notices =
-      d.notices.length === 0
-        ? h('p', { class: 'hint' }, 'Chưa có tin Discord nào cho sự cố này.')
-        : tableCard('Lịch sử gửi Discord', [{ label: 'Loại tin' }, { label: 'Kết quả' }, { label: 'Số lần thử' }, { label: 'Tạo lúc' }], d.notices.map((n) => h('tr', {}, cell('Loại tin', n.kindLabel), cell('Kết quả', n.outcome, n.errorCode === null ? undefined : h('div', { class: 'hint' }, `Mã lỗi: ${n.errorCode}`)), cell('Số lần thử', String(n.attempts)), cell('Tạo lúc', when(n.sentAt ?? n.createdAt)))));
+    const notices = h('div', {});
+    let noticePage = 1;
+    const renderNotices = (): void => {
+      const pages = Math.max(1, Math.ceil(d.notices.length / 10));
+      noticePage = Math.min(noticePage, pages);
+      const start = (noticePage - 1) * 10;
+      const rows = d.notices.slice(start, start + 10).map((n) => h('tr', {}, cell('Loại tin', friendlyText(n.kindLabel)), cell('Kết quả', friendlyText(n.outcome), n.errorCode === null ? undefined : h('div', { class: 'hint' }, `Mã lỗi: ${friendlyText(n.errorCode)}`)), h('td', { 'data-label': 'Số lần thử', class: 'cell-num' }, formatNumber(n.attempts)), cell('Tạo lúc', when(n.sentAt ?? n.createdAt))));
+      const previous = secondary('Trang trước');
+      const next = secondary('Trang sau');
+      previous.disabled = noticePage <= 1;
+      next.disabled = noticePage >= pages;
+      previous.addEventListener('click', () => { noticePage -= 1; renderNotices(); });
+      next.addEventListener('click', () => { noticePage += 1; renderNotices(); });
+      notices.replaceChildren(tableCard('Lịch sử gửi Discord', [{ label: 'Loại tin' }, { label: 'Kết quả' }, { label: 'Số lần thử', end: true }, { label: 'Tạo lúc' }], rows), h('div', { class: 'sc-pager' }, previous, h('span', { class: 'hint' }, `Trang ${noticePage}/${pages}`), next));
+    };
+    if (d.notices.length > 0) renderNotices();
+    const discord = d.notices.length === 0
+      ? h('p', { class: 'hint' }, 'Chưa có tin Discord nào cho sự cố này.')
+      : h('details', { class: 'sc-discord-details' }, h('summary', {}, `Lịch sử gửi Discord (${formatNumber(d.notices.length)} dòng)`), notices);
     const evidenceEntries = Object.entries(d.currentCheck.value).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)).slice(0, 10);
+    const info: Array<readonly [string, string | HTMLElement]> = [
+      ['Mô tả / ảnh hưởng', friendlyText(dash(i.impact))],
+      ['Thành phần', friendlyText(i.sourceLabel)],
+      ['Mức độ', severityBadge(i.severity)],
+      ['Phát hiện lần đầu', formatDateTime(i.firstSeenAt)],
+      ['Lần cuối', formatDateTime(i.lastSeenAt)],
+      ['Số lần', formatNumber(i.occurrences)],
+      ['Phát hiện bởi', i.detectedBy === 'EXTERNAL_PROBE' ? 'Giám sát ngoài VPS' : i.detectedBy === 'APP_REPORT' ? 'Báo cáo từ ứng dụng' : 'Kiểm tra nội bộ'],
+      ['Người phụ trách', i.assigneeLabel ?? 'Chưa nhận xử lý'],
+      ['Đã mở xem lần đầu', i.firstViewedAt === null ? 'Chưa' : formatDateTime(i.firstViewedAt)],
+      ['Nhận xử lý lúc', when(i.acknowledgedAt)],
+      ...(i.recoveredAt === null ? [] : [['Phục hồi lúc', when(i.recoveredAt)] as const]),
+      ...(i.closedAt === null ? [] : [['Đóng lúc', when(i.closedAt)] as const]),
+      ...(i.snoozedUntil === null ? [] : [['Tạm hoãn đến', when(i.snoozedUntil)] as const]),
+      ['Đang bảo trì', i.inMaintenance ? 'Có (tạm ngừng gửi Discord)' : 'Không'],
+    ];
+    this.headTitle.textContent = `${i.code} · ${friendlyText(i.title)}`;
+    this.headMeta.replaceChildren(severityBadge(i.severity), statusBadge(i.status), h('div', { class: 'sc-head-actions' }, ...buttons));
+    const actualStatus = `Kiểm tra hiện tại: ${STATE_LABEL[d.currentCheck.state]}${d.currentCheck.evidence === null ? '' : ` — ${friendlyText(d.currentCheck.evidence)}`}${i.closedWhileFailing ? ' · Đã đóng thủ công khi hệ thống chưa xác nhận bình thường.' : ''}`;
 
     this.body.replaceChildren(
-      h('div', { class: 'detail-head' }, h('h2', { class: 'subtitle' }, `${i.code} · ${i.title}`), severityBadge(i.severity), ' ', statusBadge(i.status)),
-      h('p', { class: 'message message-warning', role: 'status' }, d.readNote),
-      stillFailing && (i.status === 'CLOSED' || i.status === 'RECOVERED' || i.status === 'ACKNOWLEDGED' || i.status === 'IN_PROGRESS')
-        ? h('p', { class: 'message message-error', role: 'alert' }, `Kiểm tra hiện tại: ${STATE_LABEL[d.currentCheck.state]}${d.currentCheck.evidence === null ? '' : ` — ${d.currentCheck.evidence}`}. Trạng thái xử lý không thay đổi tình trạng thật của hệ thống.`)
-        : h('span'),
-      i.closedWhileFailing ? h('p', { class: 'message message-warning', role: 'status' }, 'Sự cố này được đóng thủ công khi kiểm tra chưa xác nhận bình thường. Nếu lỗi còn, một sự cố mới liên kết sẽ được mở.') : h('span'),
-      h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Thông tin sự cố'), definition([
-        ['Mô tả / ảnh hưởng', dash(i.impact)],
-        ['Thành phần', i.sourceLabel],
-        ['Mức độ', severityBadge(i.severity)],
-        ['Phát hiện lần đầu', formatDateTime(i.firstSeenAt)],
-        ['Lần cuối', formatDateTime(i.lastSeenAt)],
-        ['Số lần', String(i.occurrences)],
-        ['Phát hiện bởi', i.detectedBy === 'EXTERNAL_PROBE' ? 'Giám sát ngoài VPS' : i.detectedBy === 'APP_REPORT' ? 'Báo cáo từ app' : 'Kiểm tra nội bộ'],
-        ['Người phụ trách', i.assigneeLabel ?? 'Chưa nhận xử lý'],
-        ['Đã mở xem lần đầu', i.firstViewedAt === null ? 'Chưa' : formatDateTime(i.firstViewedAt)],
-        ['Nhận xử lý lúc', when(i.acknowledgedAt)],
-        ['Phục hồi lúc', when(i.recoveredAt)],
-        ['Đóng lúc', when(i.closedAt)],
-        ['Tạm hoãn đến', when(i.snoozedUntil)],
-        ['Đang bảo trì', i.inMaintenance ? 'Có (tạm ngừng gửi Discord)' : 'Không'],
-      ])),
-      h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Bằng chứng / giá trị đo'), definition([
-        ['Kết luận', d.evidenceText ?? 'Chưa có'],
-        ['Kiểm tra hiện tại', h('span', {}, stateBadge(d.currentCheck.state), ' ', d.currentCheck.evidence ?? '')],
+      h('p', { class: `message ${stillFailing ? 'message-error' : 'message-notice'}`, role: stillFailing ? 'alert' : 'status' }, actualStatus),
+      h('section', { class: 'detail-block sc-card' }, h('h2', { class: 'subtitle' }, 'Thông tin sự cố'), definition(info)),
+      h('section', { class: 'detail-block sc-card' }, h('h2', { class: 'subtitle' }, 'Bằng chứng / giá trị đo'), definition([
+        ['Kết luận', friendlyText(d.evidenceText ?? 'Chưa có')],
+        ['Kiểm tra hiện tại', h('span', {}, stateBadge(d.currentCheck.state), ' ', friendlyText(d.currentCheck.evidence ?? ''))],
         ['Đo lúc', when(d.currentCheck.observedAt)],
-        ...evidenceEntries.map(([k, v]): readonly [string, string] => [k, String(v)]),
-      ])),
-      h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Trạng thái xử lý'), timeline),
-      h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Thông báo Discord'), notices, d.link === null ? undefined : h('p', { class: 'hint' }, `Liên kết trong tin Discord: ${d.link} (cần đăng nhập Admin và có quyền)`)),
-      d.recentErrors.length === 0 ? h('span') : h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Lỗi kỹ thuật gần đây của nguồn này'), h('ul', { class: 'plain-list' }, ...d.recentErrors.map((e) => h('li', {}, `${formatDateTime(e.at)} · ${e.message}`)))),
+        ...evidenceEntries.map(([k, v]): readonly [string, string] => [evidenceLabel(k), evidenceValue(k, v)]),
+      ]), h('details', { class: 'sc-raw-details' }, h('summary', {}, 'Xem JSON thô'), h('pre', { class: 'sc-raw-pre' }, JSON.stringify({ evidence: d.evidence, current_check: d.currentCheck.value }, null, 2)))),
+      h('section', { class: 'detail-block sc-card' }, h('h2', { class: 'subtitle' }, 'Trạng thái xử lý'), timeline),
+      h('section', { class: 'detail-block sc-card' }, h('h2', { class: 'subtitle' }, 'Thông báo Discord'), discord, d.link === null ? undefined : h('p', { class: 'hint' }, `Liên kết trong tin Discord: ${d.link} (cần đăng nhập Admin và có quyền)`)),
+      d.recentErrors.length === 0 ? h('span') : h('section', { class: 'detail-block sc-card' }, h('h2', { class: 'subtitle' }, 'Lỗi kỹ thuật gần đây của nguồn này'), h('ul', { class: 'plain-list' }, ...d.recentErrors.map((e) => h('li', {}, `${formatDateTime(e.at)} · ${friendlyText(e.message)}`)))),
       can.note || buttons.length > 0 || can.snooze
-        ? h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Xử lý'), this.#message.element, h('div', { class: 'detail-actions' }, ...buttons), can.note ? labelled('Ghi chú', note) : undefined, can.note ? h('div', { class: 'detail-actions' }, noteBtn) : undefined, can.snooze ? h('div', { class: 'detail-actions' }, snooze, snoozeBtn) : undefined, this.#writer.pending ? h('p', { class: 'hint' }, 'Thao tác trước chưa rõ kết quả: bấm lại sẽ gửi lại cùng yêu cầu, không chạy hai lần.') : undefined)
-        : h('section', { class: 'detail-block' }, h('p', { class: 'hint' }, `Quyền của bạn: ${LEVEL_LABEL[this.host.level()]}. Bạn chỉ có thể xem sự cố này.`)),
+        ? h('section', { class: 'detail-block sc-card' }, h('h2', { class: 'subtitle' }, 'Ghi chú xử lý'), this.#message.element, can.note ? labelled('Ghi chú', note) : undefined, can.note ? h('div', { class: 'form-actions' }, noteBtn) : undefined, this.#writer.pending ? h('p', { class: 'hint' }, 'Thao tác trước chưa rõ kết quả: bấm lại sẽ gửi lại cùng yêu cầu, không chạy hai lần.') : undefined)
+        : h('section', { class: 'detail-block sc-card' }, h('p', { class: 'hint' }, `Quyền của bạn: ${LEVEL_LABEL[this.host.level()]}. Bạn chỉ có thể xem sự cố này.`)),
     );
   }
 
@@ -807,10 +872,11 @@ export class OpsGatewayView extends Page {
   }
 
   private draw(p: GatewayPage): void {
+    this.updateHead(p.updatedAt, () => void this.load());
     const jobs = tableCard(
       `Hàng đợi OTP (${p.queue.purposesLabel})`,
       [{ label: 'Thời gian' }, { label: 'Loại' }, { label: 'Trạng thái' }, { label: 'Mô tả' }],
-      p.queue.jobs.map((j) => h('tr', {}, cell('Thời gian', hhmm(j.at)), cell('Loại', j.purposeLabel), cell('Trạng thái', badge(j.statusLabel, j.status === 'FAILED' ? 'lock' : j.status === 'SENT' ? 'ok' : 'wait')), cell('Mô tả', `Số …${j.recipientTail}${j.resultCode === null ? '' : ` · ${j.resultCode}`}`))),
+      p.queue.jobs.map((j) => h('tr', {}, cell('Thời gian', formatDateTime(j.at)), cell('Loại', j.purposeLabel), cell('Trạng thái', badge(j.statusLabel, j.status === 'FAILED' ? 'lock' : j.status === 'SENT' ? 'ok' : 'wait')), cell('Mô tả', `Số …${j.recipientTail}${j.resultCode === null ? '' : ` · ${friendlyText(j.resultCode)}`}`))),
       p.queue.jobs.length === 0 ? emptyPanel('Chưa có OTP nào trong hàng đợi', 'OTP chỉ dùng cho Đăng ký / Quên mật khẩu.') : undefined,
     );
     const queueState = h('p', {}, stateBadge(p.queue.otpState), ' ', p.queue.otpEvidence ?? '');
@@ -825,7 +891,6 @@ export class OpsGatewayView extends Page {
       this.host.go({ name: 'ops-config' });
     });
     this.body.replaceChildren(
-      updatedBar(p.updatedAt, () => void this.load()),
       this.#message.element,
       p.devices.length === 0 ? emptyPanel('Chưa ghép Gateway nào', 'Ghép cặp một máy Gateway bằng công cụ vận hành (xem runbook SMS Gateway).') : h('div', {}, ...p.devices.map((d) => this.device(d, p))),
       h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Hàng đợi OTP'), h('p', { class: 'hint' }, `Đang chờ: ${p.queue.queued} · Đang xử lý: ${p.queue.claimed} · Lỗi trong 1 giờ: ${p.queue.failedLastHour}`), queueState, jobs),
@@ -844,8 +909,8 @@ export class OpsLogsView extends Page {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(root: HTMLElement, host: OpsHost) {
-    super(root, host, 'ops-logs', 'Nhật ký');
-    const groups: Array<readonly [string, string]> = [['', 'Kỹ thuật và sự cố'], ['TECHNICAL', 'Kỹ thuật (API, Gateway, app, worker, M14)'], ['INCIDENT', 'Sự cố (phát hiện, gửi, xử lý, phục hồi)'], ...(host.level() === 'SYSTEM' ? ([['ADMIN', 'Quản trị (ai làm gì)']] as Array<readonly [string, string]>) : [])];
+    super(root, host, 'ops-logs', 'Nhật ký máy chủ');
+    const groups: Array<readonly [string, string]> = [['', 'Kỹ thuật và sự cố'], ['TECHNICAL', 'Kỹ thuật (API, Gateway, ứng dụng, worker, bản đồ)'], ['INCIDENT', 'Sự cố (phát hiện, gửi, xử lý, phục hồi)'], ...(host.level() === 'SYSTEM' ? ([['ADMIN', 'Quản trị (ai làm gì)']] as Array<readonly [string, string]>) : [])];
     this.#fields = {
       group: select('ops-log-group', 'Nhóm log', groups, ''),
       source: select('ops-log-source', 'Nguồn', SOURCE_FILTERS, ''),
@@ -863,7 +928,7 @@ export class OpsLogsView extends Page {
         this.#timer = setTimeout(() => this.#changed(), el instanceof HTMLSelectElement ? 0 : 300);
       });
     }
-    this.body.replaceChildren(h('div', { class: 'toolbar toolbar-filters' }, ...Object.values(this.#fields)), this.#results);
+    this.body.replaceChildren(h('div', { class: 'toolbar toolbar-filters filter-row' }, ...Object.values(this.#fields)), this.#results);
   }
 
   override dispose(): void {
@@ -887,11 +952,24 @@ export class OpsLogsView extends Page {
       this.#results.replaceChildren(read.kind === 'failed' ? failurePanel(read.failure, { retry: () => void this.load(), login: this.host.login, home: this.host.home }, read.retryAfterSec) : emptyPanel('Không có kết quả', 'Thử đổi bộ lọc.'));
       return;
     }
-    const row = (r: LogRow): HTMLElement =>
-      h('tr', {}, cell('Thời gian', formatDateTime(r.at)), cell('Mức', badge(r.level === 'ERROR' ? 'Lỗi' : r.level === 'WARN' ? 'Cảnh báo' : 'Thông tin', r.level === 'ERROR' ? 'lock' : r.level === 'WARN' ? 'wait' : 'neutral')), cell('Nguồn', r.sourceLabel), cell('Mã lỗi', dash(r.code)), cell('Nội dung', r.message, r.actor === null ? undefined : h('div', { class: 'hint' }, r.actor)), cell('Mã đơn', dash(r.deliveryCode)), cell('Tài khoản', r.userId === null ? '—' : `…${r.userId.slice(-6)}`), cell('Phiên bản', dash(r.appVersion)));
+    const hasDelivery = read.data.rows.some((r) => r.deliveryCode !== null && r.deliveryCode !== '');
+    const hasUser = read.data.rows.some((r) => r.userId !== null && r.userId !== '');
+    const hasVersion = read.data.rows.some((r) => r.appVersion !== null && r.appVersion !== '');
+    const columns: Column[] = [{ label: 'Thời gian' }, { label: 'Mức' }, { label: 'Nguồn' }, { label: 'Mã lỗi' }, { label: 'Nội dung' }];
+    if (hasDelivery) columns.push({ label: 'Mã đơn' });
+    if (hasUser) columns.push({ label: 'Tài khoản' });
+    if (hasVersion) columns.push({ label: 'Phiên bản' });
+    const row = (r: LogRow): HTMLElement => h('tr', {},
+      cell('Thời gian', formatDateTime(r.at)),
+      cell('Mức', badge(r.level === 'ERROR' ? 'Lỗi' : r.level === 'WARN' ? 'Cảnh báo' : 'Thông tin', r.level === 'ERROR' ? 'lock' : r.level === 'WARN' ? 'wait' : 'neutral')),
+      cell('Nguồn', friendlyText(r.sourceLabel)), cell('Mã lỗi', friendlyText(dash(r.code))), cell('Nội dung', friendlyText(r.message), r.actor === null ? undefined : h('div', { class: 'hint' }, r.actor)),
+      ...(hasDelivery ? [cell('Mã đơn', dash(r.deliveryCode))] : []),
+      ...(hasUser ? [cell('Tài khoản', r.userId === null ? '—' : `…${r.userId.slice(-6)}`)] : []),
+      ...(hasVersion ? [cell('Phiên bản', dash(r.appVersion))] : []),
+    );
+    this.updateHead(new Date().toISOString(), () => void this.load());
     this.#results.replaceChildren(
-      updatedBar(new Date().toISOString(), () => void this.load()),
-      tableCard('Nhật ký vận hành', [{ label: 'Thời gian' }, { label: 'Mức' }, { label: 'Nguồn' }, { label: 'Mã lỗi' }, { label: 'Nội dung' }, { label: 'Mã đơn' }, { label: 'Tài khoản' }, { label: 'Phiên bản' }], read.data.rows.map(row), read.data.rows.length === 0 ? emptyPanel('Không có dòng nhật ký', 'Không có dòng nào khớp bộ lọc trong thời gian lưu giữ.') : undefined),
+      tableCard('Nhật ký máy chủ', columns, read.data.rows.map(row), read.data.rows.length === 0 ? emptyPanel('Không có dòng nhật ký', 'Không có dòng nào khớp bộ lọc trong thời gian lưu giữ.') : undefined),
       h('p', { class: 'hint' }, 'Nhật ký chỉ ghi thêm, không ai sửa được. Mật khẩu, OTP, token, webhook không bao giờ được ghi; số điện thoại luôn bị che.'),
       pager(read.data.total, this.#query.page, (page) => {
         this.#query = { ...this.#query, page };
@@ -956,19 +1034,20 @@ export class OpsReleasesView extends Page {
       }),
     );
     const content = this.#tab === 'android' ? this.#android(data) : this.#tab === 'server' ? this.#server(data) : this.#history(data);
-    this.#content.replaceChildren(updatedBar(data.updatedAt, () => void this.load()), content);
+    this.updateHead(data.updatedAt, () => void this.load());
+    this.#content.replaceChildren(content);
   }
 
   #statusCell(c: ComponentVersion): HTMLElement {
     const tone: Tone = c.status === 'CURRENT' ? 'ok' : c.status === 'UPDATE_AVAILABLE' ? 'wait' : 'neutral';
-    return badge(c.statusLabel, tone);
+    return badge(friendlyText(c.statusLabel), tone);
   }
 
   #android(data: ReleasesPage): HTMLElement {
     const comps = data.components.filter((c) => ANDROID.includes(c.component));
     const selected = comps.find((c) => c.component === this.#selected) ?? comps[0];
     const rows = comps.map((c) => {
-      const tr = h('tr', { class: c === selected ? 'row-selected' : '' }, cell('Thành phần', c.label), cell('Thiết bị đã báo đang chạy (60 ngày qua)', c.running === null ? 'Chưa có thiết bị nào báo phiên bản' : `${c.running.versionName} (${c.running.reporters} thiết bị)`), cell('APK đã phát hành trên máy chủ (PUBLISHED)', c.published === null ? 'Chưa phát hành' : c.published.versionName), cell('Trạng thái', this.#statusCell(c)));
+      const tr = h('tr', { class: c === selected ? 'row-selected' : '', 'aria-selected': c === selected ? 'true' : 'false' }, cell('Thành phần', c.label), cell('Thiết bị đã báo đang chạy (60 ngày qua)', c.running === null ? 'Chưa có thiết bị nào báo phiên bản' : `${c.running.versionName} (${formatNumber(c.running.reporters)} thiết bị)`), cell('APK đã phát hành trên máy chủ', c.published === null ? 'Chưa phát hành' : c.published.versionName), cell('Trạng thái', this.#statusCell(c)));
       tr.addEventListener('click', () => {
         this.#selected = c.component;
         this.#draw();
@@ -1001,7 +1080,7 @@ export class OpsReleasesView extends Page {
             this.#downloadControl(p),
           ),
     );
-    return h('div', {}, tableCard('Danh sách phiên bản Android', [{ label: 'Thành phần' }, { label: 'Thiết bị đã báo đang chạy (60 ngày qua)' }, { label: 'APK đã phát hành trên máy chủ (PUBLISHED)' }, { label: 'Trạng thái' }], rows), detail, h('p', { class: 'hint' }, data.androidNote), h('div', { class: 'message message-warning', role: 'status' }, h('strong', {}, 'Gateway: '), data.gatewayRule));
+    return h('div', {}, tableCard('Danh sách phiên bản Android', [{ label: 'Thành phần' }, { label: 'Thiết bị đã báo đang chạy (60 ngày qua)' }, { label: 'APK đã phát hành trên máy chủ' }, { label: 'Trạng thái' }], rows), detail, h('p', { class: 'hint' }, friendlyText(data.androidNote)), h('div', { class: 'message message-warning', role: 'status' }, h('strong', {}, 'Gateway: '), friendlyText(data.gatewayRule)));
   }
 
   #downloadControl(p: ReleaseRow): HTMLElement {
@@ -1077,14 +1156,14 @@ export class OpsReleasesView extends Page {
       cell('Phiên bản', `${r.versionName}${r.versionCode === null ? '' : ` (${r.versionCode})`}`, r.hasDbMigration ? h('div', { class: 'hint' }, 'Có thay đổi cơ sở dữ liệu') : undefined),
       cell('Ngày', when(r.releasedAt)),
       cell('Trạng thái', badge(r.status === 'PUBLISHED' ? 'Đã phát hành trên máy chủ' : r.status === 'DRAFT' ? 'Bản nháp' : 'Đã thu hồi', r.status === 'PUBLISHED' ? 'ok' : 'neutral')),
-      cell('Thiết bị đã báo đang chạy (60 ngày qua)', r.reportersRunning === null ? '—' : r.reportersRunning === 0 ? 'Chưa có thiết bị báo' : String(r.reportersRunning)),
+      h('td', { 'data-label': 'Thiết bị đã báo đang chạy (60 ngày qua)', class: 'cell-num' }, r.reportersRunning === null ? '—' : r.reportersRunning === 0 ? 'Chưa có thiết bị báo' : formatNumber(r.reportersRunning)),
       ...(system ? [h('td', { 'data-label': 'Thao tác', class: 'cell-end' }, ...actions)] : []),
     );
   }
 
   #form(data: ReleasesPage): HTMLElement {
     const f = {
-      component: select('rel-component', 'Thành phần', [['FOOD', '11Food'], ['SHIP', '11Ship'], ['GATEWAY', 'SMS Gateway'], ['WEB_ADMIN', 'Web Admin'], ['BACKEND', 'Backend / worker'], ['M14', 'Dịch vụ M14'], ['MAP_PACK', 'Gói bản đồ']], 'SHIP'),
+      component: select('rel-component', 'Thành phần', [['FOOD', '11Food'], ['SHIP', '11Ship'], ['GATEWAY', 'SMS Gateway'], ['WEB_ADMIN', 'Web Admin'], ['BACKEND', 'Backend / worker'], ['M14', 'Dịch vụ bản đồ và tuyến đường'], ['MAP_PACK', 'Gói bản đồ']], 'SHIP'),
       versionName: input('rel-version', 'Mã phiên bản (vd 1.0.2)', 'text', '', { maxlength: '32' }),
       versionCode: input('rel-code', 'versionCode (Android)', 'text', '', { inputmode: 'numeric', maxlength: '10' }),
       artifact: input('rel-artifact', 'Tên tệp APK trong thư mục phát hành của server', 'text', '', { maxlength: '96' }),
@@ -1126,7 +1205,7 @@ export class OpsReleasesView extends Page {
 
 // ---- Cấu hình và bảo trì --------------------------------------------------------------------------------------------------------------
 
-const GROUP_LABEL: Record<string, string> = { gateway: 'SMS Gateway', server: 'Máy chủ', alert: 'Cảnh báo và nhắc', app: 'App, M08, M14', retention: 'Thời gian lưu' };
+const GROUP_LABEL: Record<string, string> = { gateway: 'SMS Gateway', server: 'Máy chủ', alert: 'Cảnh báo và nhắc', app: 'Ứng dụng, thông báo và bản đồ', retention: 'Thời gian lưu' };
 const UNIT: Record<string, string> = { seconds: 'giây', minutes: 'phút', hours: 'giờ', days: 'ngày', percent: '%', count: 'lần' };
 
 export class OpsConfigView extends Page {
@@ -1148,6 +1227,7 @@ export class OpsConfigView extends Page {
   }
 
   private draw(c: OpsConfigPage): void {
+    this.updateHead(c.updatedAt, () => void this.load());
     const edit = c.editable;
     const inputs = new Map<string, HTMLInputElement>();
     const groups = new Map<string, HTMLElement[]>();
@@ -1156,7 +1236,7 @@ export class OpsConfigView extends Page {
       el.value = String(s.value);
       inputs.set(s.key, el);
       const unit = UNIT[s.unit] ?? s.unit;
-      const row = h('div', { class: 'field' }, h('label', { class: 'label', for: el.id }, `${s.label} (${unit})`), el, h('p', { class: 'hint' }, `Mặc định ${s.default} ${unit} · từ ${s.min} đến ${s.max}${s.implDefault ? ' · giá trị mặc định do hệ thống đề xuất, thiết kế chưa quy định' : ''}`));
+      const row = h('div', { class: 'field field-num' }, h('label', { class: 'label', for: el.id }, `${friendlyText(s.label)} (${unit})`), el, h('p', { class: 'hint' }, `Mặc định ${formatNumber(s.default)} ${unit} · từ ${formatNumber(s.min)} đến ${formatNumber(s.max)}`));
       groups.set(s.group, [...(groups.get(s.group) ?? []), row]);
     }
     const dc = c.discord;
@@ -1242,16 +1322,16 @@ export class OpsConfigView extends Page {
         : h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Quyền vận hành hệ thống của quản trị viên'), h('p', { class: 'hint' }, 'Mặc định quản trị viên không thấy mục này. Cấp quyền từng người ở trang Quản trị viên (nút "Quyền vận hành").'), c.access.length === 0 ? h('p', { class: 'hint' }, 'Chưa cấp quyền cho ai.') : h('ul', { class: 'plain-list' }, ...c.access.map((a) => h('li', {}, `${a.label ?? a.userId}: ${LEVEL_LABEL[a.level]}`))));
 
     this.body.replaceChildren(
-      updatedBar(c.updatedAt, () => void this.load()),
       edit ? h('span') : h('p', { class: 'message message-warning', role: 'status' }, `Bạn chỉ xem cấu hình (quyền: ${LEVEL_LABEL[c.level]}). Chỉ SYSTEM chỉnh cấu hình.`),
       this.#message.element,
       this.#ok.element,
-      ...[...groups.entries()].map(([g, rows]) => h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, GROUP_LABEL[g] ?? g), ...rows)),
+      h('p', { class: 'hint' }, 'Các giá trị mặc định là mức hệ thống đề xuất; chỉ SYSTEM có thể lưu thay đổi.'),
+      ...[...groups.entries()].map(([g, rows]) => h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, GROUP_LABEL[g] ?? g), h('div', { class: 'form-grid config-form' }, ...rows))),
       dc === null
         ? h('span')
         : h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Kênh cảnh báo Discord'), h('p', { class: 'hint' }, `Webhook: ${dc.webhookConfigured ? `đã cấu hình${dc.webhookUpdatedAt === null ? '' : ` (đổi lúc ${formatDateTime(dc.webhookUpdatedAt)})`}` : 'chưa cấu hình'}. Giá trị không bao giờ hiển thị lại. Không có cấu hình thì hệ thống không gửi Discord.`), h('label', { class: 'check-row', for: 'cfg-discord-enabled' }, enabled, ' Bật gửi cảnh báo qua Discord'), labelled('Mức gửi tối thiểu', severity), labelled('Webhook Discord', webhook, 'Dùng một kênh chung trước. Chỉ nhận địa chỉ discord.com/api/webhooks/…'), h('label', { class: 'check-row', for: 'cfg-webhook-clear' }, clear, ' Xóa webhook đã lưu'), h('div', { class: 'detail-actions' }, test)),
       c.probe === null ? h('span') : probeBlock(c.probe),
-      h('div', { class: 'detail-actions' }, save),
+      h('div', { class: 'sticky-save-bar' }, save),
       maintenance,
       access ?? h('span'),
     );

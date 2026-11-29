@@ -1,7 +1,7 @@
 import { commandFailureText, CommandResult } from '../core/commands.js';
 import { CONFIG_FIELDS, CONFIG_REFUSAL, ConfigChange, ConfigGroup, ConfigGroupKey, ConfigSource, ConfigValue, describeChange, FieldSpec, validateConfig } from '../core/config.js';
 import { DialogHandle, openDialog } from './dialog.js';
-import { formatDateTime, h, primary, secondary } from './dom.js';
+import { formatDateTime, h, pageHeader, primary, secondary } from './dom.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
 // DOM of "Cài đặt › Cấu hình tập trung" (M12-D). It shows what each owning module holds, the rules that are fixed (no edit anywhere), and the history of changes. A change is
@@ -29,9 +29,21 @@ const formatValue = (item: ConfigValue): string => {
 
 const asPlain = (value: ConfigValue['value'] | undefined): number | boolean | undefined => (typeof value === 'string' ? undefined : value);
 
+const OWNER_LABELS: Readonly<Record<string, string>> = {
+  M01: 'Tài khoản & Xác thực',
+  M02: 'Quán & Thực đơn',
+  M04: 'Ví & Tài chính',
+  M06: 'Phí & Điều kiện giao',
+  M08: 'Thông báo',
+  'M12-F': 'Nhật ký & Sao lưu',
+  M14: 'Bản đồ & Tuyến đường',
+};
+const ownerLabel = (owner: string): string => OWNER_LABELS[owner] ?? owner;
+
 export class ConfigView {
   readonly #body: HTMLElement;
   readonly #notice: HTMLElement;
+  readonly #headMeta: HTMLElement;
   #latest = 0;
   #disposed = false;
   #dialog: DialogHandle | undefined;
@@ -45,15 +57,14 @@ export class ConfigView {
   ) {
     this.#body = h('div', { class: 'cfg-body' });
     this.#notice = h('p', { class: 'notice', role: 'status', hidden: true });
-    const refresh = secondary('Làm mới');
-    refresh.classList.add('btn-inline');
-    refresh.addEventListener('click', () => void this.load());
+    const header = pageHeader('Cấu hình tập trung', { titleId: 'config-title', onRefresh: () => void this.load() });
+    this.#headMeta = header.querySelector<HTMLElement>('.content-head-meta') ?? h('div');
     root.replaceChildren(
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'config-title' },
-        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'config-title' }, 'Cấu hình tập trung'), h('p', { class: 'lead lead-last' }, 'Giá trị do từng module sở hữu; trang này chỉ tập hợp để xem và sửa đúng một nơi. Mọi quản trị viên được xem, chỉ SYSTEM được sửa. Quy tắc cố định không phải tham số nên không có nút sửa.'))),
-        h('div', { class: 'toolbar' }, refresh),
+        header,
+        h('p', { class: 'lead lead-last' }, 'Giá trị do từng nhóm chức năng quản lý; trang này tập hợp để xem và sửa tại một nơi. Mọi quản trị viên được xem, chỉ SYSTEM được sửa.'),
         this.#notice,
         this.#body,
       ),
@@ -93,7 +104,10 @@ export class ConfigView {
     this.#editable = read.editable;
     this.#groups = new Map(read.groups.map((group) => [group.key, group]));
     const cards = read.groups.map((group) => this.#card(group));
-    this.#body.replaceChildren(h('p', { class: 'ov-stamp' }, `Đọc lúc ${formatDateTime(read.generatedAt)} (giờ Việt Nam)`), ...cards);
+    this.#headMeta.querySelector('.updated-stamp')?.remove();
+    this.#headMeta.prepend(h('span', { class: 'updated-stamp' }, `Cập nhật: ${formatDateTime(read.generatedAt)}`));
+    const fixedNote = h('p', { class: 'hint' }, 'Lưu ý: Quy tắc cố định là chính sách hệ thống không chỉnh sửa trực tiếp; các giá trị mặc định do hệ thống đề xuất.');
+    this.#body.replaceChildren(fixedNote, ...cards);
     for (const key of this.#open) {
       void this.#showHistory(key);
     }
@@ -103,8 +117,8 @@ export class ConfigView {
     const list = (items: readonly ConfigValue[]): HTMLElement => h('dl', { class: 'kvs' }, ...items.map((item) => h('div', { class: 'kv' }, h('dt', {}, item.label), h('dd', {}, formatValue(item)))));
     const actions: HTMLElement[] = [];
     if (group.edit !== null && this.#editable) {
-      const edit = primary('Sửa', 'button');
-      edit.classList.add('btn-inline');
+      const edit = secondary('Sửa');
+      edit.classList.add('btn-inline', 'btn-compact');
       edit.setAttribute('aria-label', `Sửa ${group.title}`);
       edit.addEventListener('click', () => this.#edit(group));
       actions.push(edit);
@@ -132,9 +146,9 @@ export class ConfigView {
     return h(
       'section',
       { class: 'cfg-card', 'aria-labelledby': `cfg-${group.key}` },
-      h('header', { class: 'cfg-head' }, h('h2', { class: 'subtitle', id: `cfg-${group.key}` }, group.title), h('span', { class: 'cell-sub' }, `Module ${group.owner}${group.version === null ? '' : ` · phiên bản ${String(group.version)}`}${group.updatedAt === null ? '' : ` · cập nhật ${formatDateTime(group.updatedAt)}`}`)),
+      h('header', { class: 'cfg-head' }, h('h2', { class: 'subtitle', id: `cfg-${group.key}` }, group.title), h('span', { class: 'cell-sub' }, `${ownerLabel(group.owner)}${group.version === null ? '' : ` · phiên bản ${String(group.version)}`}${group.updatedAt === null ? '' : ` · cập nhật ${formatDateTime(group.updatedAt)}`}`)),
       group.values.length === 0 ? undefined : list(group.values),
-      group.fixedRules.length === 0 ? undefined : h('div', { class: 'cfg-fixed' }, h('h3', { class: 'cfg-fixed-title' }, 'Quy tắc cố định (không phải tham số, không chỉnh được)'), list(group.fixedRules)),
+      group.fixedRules.length === 0 ? undefined : h('div', { class: 'cfg-fixed' }, h('h3', { class: 'cfg-fixed-title' }, 'Quy tắc cố định'), list(group.fixedRules)),
       group.key === 'storage_backup' ? h('p', { class: 'hint' }, 'Lịch sử và chính sách sao lưu nằm ở mục Hệ thống › Sao lưu.') : undefined,
       group.edit?.note === null || group.edit === null ? undefined : h('p', { class: 'hint' }, group.edit.note),
       group.edit === null && group.values.length === 0 && group.key !== 'storage_backup' ? h('p', { class: 'hint' }, 'Không có tham số để chỉnh sửa trong nhóm này.') : undefined,
@@ -229,7 +243,7 @@ export class ConfigView {
       return h('div', { class: 'cfg-field' }, h('label', { for: `cfg-f-${field.key}`, class: 'field-label' }, field.label + (field.unit === undefined || field.type === 'boolean' ? '' : ` (${field.unit})`)), input);
     });
     let command: Parameters<ConfigSource['save']>[0] | undefined;
-    const handle = (this.#dialog = openDialog({ title: `${Object.keys(preset).length === 0 ? 'Sửa' : 'Hoàn nguyên'}: ${group.title}`, description: edit.note ?? 'Kiểm tra giá trị cũ → mới, nhập lý do rồi xác nhận. Giá trị đang được người khác sửa sẽ bị từ chối.', body: [...rows, diff, reason, error], actions: [back, confirm], ...(this.host.dialogHost === undefined ? {} : { host: this.host.dialogHost }), onDismiss: () => handle.close() }));
+    const handle = (this.#dialog = openDialog({ title: `${Object.keys(preset).length === 0 ? 'Sửa' : 'Hoàn nguyên'}: ${group.title}`, description: edit.note ?? 'Kiểm tra giá trị cũ → mới, nhập lý do rồi xác nhận. Giá trị đang được người khác sửa sẽ bị từ chối.', body: [h('div', { class: 'form-grid config-form' }, ...rows), diff, reason, error], actions: [back, confirm], ...(this.host.dialogHost === undefined ? {} : { host: this.host.dialogHost }), onDismiss: () => handle.close() }));
     back.addEventListener('click', () => handle.close());
     refreshDiff();
     confirm.addEventListener('click', () => {

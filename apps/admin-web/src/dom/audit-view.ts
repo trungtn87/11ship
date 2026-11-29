@@ -51,7 +51,7 @@ export class AuditView {
     this.#action = h('input', { id: 'audit-action', type: 'search', class: 'search-input', maxlength: '128', placeholder: 'Hành động (vd: admin.report)', 'aria-label': 'Hành động' });
     this.#actor = h('input', { id: 'audit-actor', type: 'search', class: 'search-input', maxlength: '128', placeholder: 'Mã người thực hiện', 'aria-label': 'Mã người thực hiện' });
     this.#outcome = h('select', { id: 'audit-outcome', class: 'select', 'aria-label': 'Kết quả' }, h('option', { value: '' }, 'Mọi kết quả'), ...(['SUCCESS', 'DENIED', 'FAILURE'] as const).map((value) => h('option', { value }, OUTCOME_LABEL[value])));
-    this.#custom = h('div', { class: 'toolbar toolbar-filters', hidden: true }, this.#from, this.#to);
+    this.#custom = h('div', { class: 'filter-row', hidden: true }, this.#from, this.#to);
     const apply = primary('Lọc', 'button');
     apply.classList.add('btn-inline');
     apply.addEventListener('click', () => this.#apply());
@@ -76,9 +76,8 @@ export class AuditView {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'audit-title' },
-        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'audit-title' }, 'Nhật ký'), h('p', { class: 'lead lead-last' }, 'Ghi lại ai đã làm gì và khi nào, theo giờ Việt Nam. Chỉ xem: nhật ký không có chức năng sửa hay xóa, và không chứa mật khẩu, mã OTP hay khóa bí mật.'))),
-        h('div', { class: 'toolbar toolbar-filters' }, this.#range, this.#action, this.#actor, this.#outcome, apply),
-        this.#custom,
+        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'audit-title' }, 'Hoạt động quản trị'), h('p', { class: 'lead lead-last' }, 'Ghi lại ai đã làm gì và khi nào, theo giờ Việt Nam. Chỉ xem: nhật ký không có chức năng sửa hay xóa, và không chứa mật khẩu, mã OTP hay khóa bí mật.'))),
+        h('div', { class: 'toolbar toolbar-filters filter-row' }, this.#range, this.#action, this.#actor, this.#outcome, this.#custom, apply),
         this.#error,
         this.#body,
         this.#more,
@@ -194,7 +193,7 @@ export class AuditView {
       );
     });
     this.#body.replaceChildren(
-      h('p', { class: 'ov-stamp' }, `Kỳ: ${period} · ${String(this.#items.length)} bản ghi mới nhất trước · cập nhật lúc ${formatDateTime(generatedAt)} (giờ Việt Nam)`),
+      h('p', { class: 'ov-stamp' }, `Kỳ: ${period} · ${this.#items.length.toLocaleString('vi-VN')} bản ghi mới nhất trước · cập nhật lúc ${formatDateTime(generatedAt)} (giờ Việt Nam)`),
       h('div', { class: 'table-card' }, h('table', { class: 'table', id: 'audit-table' }, h('caption', { class: 'sr-only' }, 'Nhật ký hoạt động'), h('thead', {}, h('tr', {}, ...['Thời gian', 'Người thực hiện', 'Hành động', 'Đối tượng', 'Kết quả', 'Nội dung'].map((label) => h('th', { scope: 'col' }, label)))), h('tbody', {}, ...rows))),
     );
   }

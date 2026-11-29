@@ -75,7 +75,7 @@ export const NOT_WIRED_OVERVIEW: OverviewSource = {
 /** Why a figure is not there, in the words an administrator reads. Unknown reasons are shown as a neutral sentence, never as the raw code. */
 export const NOT_READY_TEXT: Record<string, string> = {
   M10_ORDER_NOT_CONNECTED: 'Order (M10) chưa được xây dựng',
-  M04C_WITHDRAWAL_NOT_CONNECTED: 'Rút tiền (M04-C) chưa được xây dựng',
+  M04C_WITHDRAWAL_NOT_CONNECTED: 'Chức năng rút tiền chưa được kết nối',
   M11_FEEDBACK_NOT_CONNECTED: 'Phản ánh (M11) chưa được xây dựng',
   M02_NO_SHOP_REVIEW_FLOW: 'Hồ sơ quán không có bước duyệt',
 };

@@ -55,7 +55,7 @@ export const READINESS_LABEL: Record<string, string> = {
   ACCOUNT_CLOSED: 'Đã ngừng hoạt động',
   BANK_MISSING: 'Chưa có tài khoản ngân hàng',
   BANK_NOT_VERIFIED: 'Ngân hàng chưa được xác minh',
-  WALLET_NOT_AVAILABLE: 'Ví chưa sẵn sàng (chờ module Ví M04)',
+  WALLET_NOT_AVAILABLE: 'Ví chưa sẵn sàng',
   BALANCE_TOO_LOW: 'Số dư khả dụng chưa đủ để nhận đơn',
   FUNDING_TOO_LOW: 'Tổng tiền nạp đã xác nhận chưa đạt mức yêu cầu',
 };
@@ -182,7 +182,7 @@ export const REFUSAL_MESSAGE: Record<string, string> = {
   BANK_HOLDER_MISMATCH: 'Tên chủ tài khoản không khớp họ tên Shipper nên không thể xác minh.',
   DRIVER_BANK_NOT_VERIFIED: 'Ngân hàng của Shipper chưa được xác minh nên chưa thể mở lại hoạt động.',
   DRIVER_HAS_ACTIVE_WORK: 'Shipper còn đơn đang giao. Hãy chờ đơn hoàn tất trước khi hoàn tất ngừng hoạt động.',
-  DRIVER_WALLET_NOT_SETTLED: 'Ví của Shipper chưa được tất toán (hoặc module Ví M04 chưa sẵn sàng) nên chưa thể ngừng hoạt động. Số dư không bị mất.',
+  DRIVER_WALLET_NOT_SETTLED: 'Ví của Shipper chưa được tất toán hoặc chưa sẵn sàng nên chưa thể ngừng hoạt động. Số dư không bị mất.',
   DRIVER_SELF_ACTION_FORBIDDEN: 'Quản trị viên không được thao tác trên hồ sơ Shipper của chính mình.',
   ADMIN_INPUT_INVALID: 'Thông tin gửi lên không hợp lệ (lý do bắt buộc, tối đa 500 ký tự).',
 };

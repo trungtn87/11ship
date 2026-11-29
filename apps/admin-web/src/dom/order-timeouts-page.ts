@@ -1,5 +1,5 @@
 import { ApiClient, ApiResult, record, fetchTransport } from '../core/api.js';
-import { h, primary, secondary } from './dom.js';
+import { formatDateTime, h, primary, secondary } from './dom.js';
 const LABELS = {
   confirmation_reminder: 'Chờ quán: bắt đầu nhắc (phút)',
   confirmation_interval: 'Chờ quán: nhắc lại mỗi (phút)',
@@ -78,10 +78,10 @@ export function orderTimeoutsPage(root: HTMLElement, csrf: () => string | undefi
       h(
         'p',
         { class: 'hint' },
-        `Phiên bản ${p.version} · Có hiệu lực từ ${new Date(p.updated_at).toLocaleString('vi-VN')}. Sau lấy hàng không tự hủy. Nhắc shipper mỗi 5 phút vẫn giữ nguyên.`,
+        `Phiên bản ${p.version} · Có hiệu lực từ ${formatDateTime(p.updated_at)}. Sau lấy hàng không tự hủy. Nhắc shipper mỗi 5 phút vẫn giữ nguyên.`,
       ),
-      ...rows,
-      h('div', { class: 'detail-actions' }, reload, save),
+      h('div', { class: 'form-grid config-form' }, ...rows),
+      h('div', { class: 'form-actions' }, reload, save),
     );
     form.onsubmit = (e) => {
       e.preventDefault();
@@ -126,7 +126,7 @@ export function orderTimeoutsPage(root: HTMLElement, csrf: () => string | undefi
         h(
           'div',
           { class: 'timeline-item' },
-          h('p', {}, `Phiên bản ${r.version} · ${new Date(String(r.created_at)).toLocaleString('vi-VN')} · ${r.actor_id}`),
+          h('p', {}, `Phiên bản ${r.version} · ${formatDateTime(String(r.created_at))} · ${r.actor_id}`),
           ...Object.keys(LABELS).map((k) =>
             h('p', { class: 'hint' }, `${LABELS[k as keyof Parameters]}: ${String(record(r.old_values)?.[k])} → ${String(record(r.new_values)?.[k])}`),
           ),

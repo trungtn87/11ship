@@ -224,7 +224,7 @@ describe('M12 administration web (real browser)', () => {
     await page.goto(`${origin}/system/config`);
     await page.waitFor(`document.querySelector('#config-title') && document.querySelectorAll('.cfg-card').length === 7`);
     const text = await page.evaluate<string>(`document.body.innerText`);
-    for (const expected of ['Bảo mật, OTP và chống spam', 'Quy tắc cố định (không phải tham số, không chỉnh được)', 'Bán kính tìm shipper', '3.000 m', 'Chờ gửi lại mã OTP', 'Bản đồ và GPS', 'Lưu trữ và sao lưu', 'Thời gian trả lời đề xuất phí']) {
+    for (const expected of ['Bảo mật, OTP và chống spam', 'Quy tắc cố định', 'Bán kính tìm shipper', '3.000 m', 'Chờ gửi lại mã OTP', 'Bản đồ và GPS', 'Lưu trữ và sao lưu', 'Thời gian trả lời đề xuất phí']) {
       expect(text).toContain(expected);
     }
     await shot(page, 'm12d-config-desktop');

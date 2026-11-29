@@ -190,8 +190,8 @@ export interface AdministratorsScreen {
 
 /** What is missing, in words, per page. Shown on the page and listed in docs/ui/m01-admin-web.md. */
 export const NOT_WIRED_REASON = {
-  users: 'Danh sách người dùng chờ máy chủ (gói M01.30). Chưa có dữ liệu thật nên không hiển thị dòng nào.',
-  user: 'Chi tiết người dùng chờ máy chủ (gói M01.30).',
+  users: 'Danh sách người dùng đang chờ kết nối máy chủ. Chưa có dữ liệu thật nên không hiển thị dòng nào.',
+  user: 'Chi tiết người dùng đang chờ kết nối máy chủ.',
   administrators: 'Danh sách quản trị viên chưa có giao diện lập trình để đọc. Cần bổ sung hợp đồng trước khi nối.',
 } as const;
 
