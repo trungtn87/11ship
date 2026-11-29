@@ -3029,6 +3029,16 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
           ],
         ),
       ),
+      if (o.ended &&
+          widget.runtime.feedback != null &&
+          widget.runtime.picker != null)
+        customerOrderFeedbackCard(
+          context,
+          source: widget.runtime.feedback!,
+          picker: widget.runtime.picker!,
+          orderId: o.orderId,
+          orderCode: o.code,
+        ),
       if (o.addressChange != null)
         AddressChangeBanner(
           request: o.addressChange!,
@@ -3142,16 +3152,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
           ],
         ),
       ),
-      if (o.ended &&
-          widget.runtime.feedback != null &&
-          widget.runtime.picker != null)
-        customerOrderFeedbackCard(
-          context,
-          source: widget.runtime.feedback!,
-          picker: widget.runtime.picker!,
-          orderId: o.orderId,
-          orderCode: o.code,
-        ),
       if (d != null || o.recipient.hasPin)
         OrderSection(
           id: 'map',

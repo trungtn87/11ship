@@ -68,6 +68,8 @@ export const OUTBOX_TOPUP_CHANGED_TYPE = 'wallet.topup_request.changed.v1';
 export const OUTBOX_DRIVER_STATE_CHANGED_TYPE = 'driver.state_changed.v1';
 /** M11: a complaint moved (the Administration received it, asked, concluded, closed, re-opened). */
 export const OUTBOX_COMPLAINT_CHANGED_TYPE = 'complaint.changed.v1';
+/** M11: a rating was created, hidden, restored or answered (only a creation is told to anybody). */
+export const OUTBOX_REVIEW_CHANGED_TYPE = 'review.changed.v1';
 /** Issue #259: the withdrawal event the Shipper wallet and the Administration emit (id, state, version only). Any other `order.*` / `wallet.withdrawal*` type stays "not integrated". */
 export const OUTBOX_WITHDRAWAL_CHANGED_TYPE = 'wallet.withdrawal.changed.v1';
 export const OUTBOX_ORDER_PREFIX = 'order.';

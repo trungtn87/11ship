@@ -42,7 +42,8 @@ export class FeedbackRecorder {
       resourceType: REVIEW_RESOURCE,
       resourceId: review.reviewId,
       resourceVersion: review.version,
-      payload: { review_id: review.reviewId, kind: review.kind, shop_id: review.shopId, driver_id: review.driverId, visibility: review.visibility, version: review.version },
+      // `action` tells a new rating (the create operations) from a moderation or a reply; `stars` is the only rating content the notifications carry.
+      payload: { review_id: review.reviewId, kind: review.kind, shop_id: review.shopId, driver_id: review.driverId, visibility: review.visibility, version: review.version, action: a.action, stars: review.stars },
     });
   }
 
