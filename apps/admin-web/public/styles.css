@@ -1695,7 +1695,7 @@ select {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 6px 10px;
+  padding: 5px 10px;
   background: var(--yellow-subtle);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
@@ -1706,7 +1706,7 @@ select {
 }
 
 .table td {
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
   max-width: 260px;
@@ -3892,6 +3892,37 @@ select {
   min-width: 112px;
 }
 
+.col-balance {
+  min-width: 145px;
+}
+
+.table th.cell-end {
+  text-align: right;
+}
+
+.table td[data-label='Số tiền'],
+.table td[data-label='Số dư sau'],
+.table td[data-label='Tổng số dư'],
+.table td[data-label='Tạm giữ'],
+.table td[data-label='Khả dụng'],
+.table td[data-label='Kích thước'],
+.table td[data-label='Lặp lại'],
+.table td[data-label='Số lần thử'],
+.table td[data-label='Thiết bị đã báo đang chạy (60 ngày qua)'] {
+  min-width: 112px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table td[data-label='Trạng thái'],
+.table td[data-label='Người xử lý'],
+.table td[data-label='Thành phần'],
+.table td[data-label='Phiên bản'] {
+  min-width: 112px;
+  white-space: nowrap;
+}
+
 .col-status {
   min-width: 120px;
   white-space: nowrap;
@@ -3937,6 +3968,12 @@ select {
   border-radius: var(--radius-card);
 }
 
+.sc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
 .sc-sticky-head {
   position: sticky;
   top: 0;
@@ -3951,6 +3988,10 @@ select {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.sc-sticky-head .content-head-meta {
+  align-items: center;
 }
 
 .sc-head-title {
@@ -3985,6 +4026,10 @@ select {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 16px;
+}
+
+.sc-card + .sc-card {
+  margin-top: 0;
 }
 
 .sc-card .subtitle {
@@ -4027,6 +4072,26 @@ select {
 .sc-pager .btn {
   width: auto;
   min-height: 34px;
+}
+
+.error-log-filters .field {
+  min-width: 150px;
+  margin: 0;
+}
+
+.error-log-filters > .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sp-row input,
+.sp-condition input[type='number'],
+.sp-condition input[inputmode='numeric'],
+.sp-condition input[inputmode='decimal'] {
+  width: 100%;
+  max-width: 320px;
 }
 
 @media (max-width: 600px) {

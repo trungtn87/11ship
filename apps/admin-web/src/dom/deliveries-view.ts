@@ -480,7 +480,7 @@ export class DeliveryListView {
       }
       points.push({ label: 'Shipper', point: { lat: location.lat, lng: location.lng }, tone: location.freshness === 'LIVE' ? 'live' : 'stale' });
     }
-    block.append(positionDiagram(points), h('p', { class: 'hint' }, 'Sơ đồ tương đối từ tọa độ thật (không phải bản đồ nền). Web Admin chưa có thành phần bản đồ; bản đồ M14 hiện chỉ có trong ứng dụng Android. Chỉ lưu vị trí mới nhất, không có vệt di chuyển.'));
+    block.append(positionDiagram(points), h('p', { class: 'hint' }, 'Sơ đồ tương đối từ tọa độ thật (không phải bản đồ nền). Web Admin chưa có thành phần bản đồ; bản đồ đầy đủ hiện chỉ có trong ứng dụng Android. Chỉ lưu vị trí mới nhất, không có vệt di chuyển.'));
     return block;
   }
 
@@ -537,7 +537,7 @@ export class DeliveryListView {
           ),
         ),
       ),
-      h('p', { class: 'hint' }, 'Trạng thái giao hàng không quyết định tiền đã thu: chỉ một dòng sổ cái (ví M04) mới là bằng chứng hoa hồng đã thu.'),
+      h('p', { class: 'hint' }, 'Trạng thái giao hàng không quyết định tiền đã thu: chỉ một dòng sổ ví mới là bằng chứng hoa hồng đã thu.'),
     );
     return block;
   }

@@ -29,8 +29,8 @@ export const SOURCE_FILTERS: ReadonlyArray<readonly [string, string]> = [
   ['EXTERNAL_PROBE', 'Giám sát ngoài VPS'],
   ['APP_FOOD', 'App 11Food'],
   ['APP_SHIP', 'App 11Ship (shipper)'],
-  ['NOTIFICATIONS', 'Thông báo (M08)'],
-  ['M14', 'GPS / bản đồ (M14)'],
+  ['NOTIFICATIONS', 'Thông báo'],
+  ['M14', 'GPS / bản đồ'],
   ['DEPLOY', 'Triển khai'],
   ['OPS', 'Vận hành'],
 ];

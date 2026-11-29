@@ -27,7 +27,7 @@ export class ErrorLogView {
   readonly #pager = h('div', { class: 'actions' });
   readonly #requestId = h('input', { type: 'search', placeholder: 'Dán mã tra cứu từ ứng dụng', maxlength: '36' });
   readonly #code = h('input', { type: 'search', placeholder: 'Ví dụ INTERNAL_ERROR', maxlength: '128' });
-  readonly #module = h('input', { type: 'search', placeholder: 'Ví dụ M04', maxlength: '128' });
+  readonly #module = h('input', { type: 'search', placeholder: 'Ví dụ Ví hoặc Giao hàng', maxlength: '128' });
   readonly #app = select([['', 'Tất cả ứng dụng'], ['SHIP', '11Ship'], ['FOOD', '11Food'], ['ADMIN', 'Admin Web'], ['API', 'API khác']]);
   readonly #level = select([['', 'Tất cả mức độ'], ['error', 'Lỗi'], ['warn', 'Cảnh báo']]);
   readonly #status = h('input', { type: 'number', min: '400', max: '599', placeholder: '400–599' });
@@ -48,14 +48,13 @@ export class ErrorLogView {
     find.addEventListener('click', () => { this.#page = 1; void this.load(); });
     const refresh = secondary('Làm mới');
     refresh.addEventListener('click', () => void this.load());
-    const more = h('details', {}, h('summary', {}, 'Lọc thêm'),
-      field('Phân hệ', this.#module), field('HTTP status', this.#status), field('Mã lỗi', this.#code));
-    const form = h('form', { class: 'form error-log-filters' },
+    const form = h('form', { class: 'form error-log-filters filter-row' },
       field('Từ lúc (giờ thiết bị)', this.#from), field('Đến lúc (giờ thiết bị)', this.#to),
-      field('Ứng dụng', this.#app), field('Mức độ', this.#level), field('Mã tra cứu', this.#requestId), more,
+      field('Ứng dụng', this.#app), field('Mức độ', this.#level), field('Mã tra cứu', this.#requestId),
+      field('Phân hệ', this.#module), field('HTTP status', this.#status), field('Mã lỗi', this.#code),
       h('div', { class: 'actions' }, find, refresh, h('label', { class: 'error-log-auto' }, this.#auto, 'Tự cập nhật mỗi 30 giây')));
     form.addEventListener('submit', (e) => { e.preventDefault(); this.#page = 1; void this.load(); });
-    this.root = h('section', { class: 'content error-log-content' }, h('h1', { class: 'title' }, 'Nhật ký lỗi'),
+    this.root = h('section', { class: 'content error-log-content' }, h('h1', { class: 'title' }, 'Lỗi hệ thống'),
       h('p', { class: 'lead' }, 'Chỉ SYSTEM được xem. Thời gian nhật ký theo giờ Việt Nam. Lỗi giống nhau được gộp trong khoảng đang lọc.'),
       form, this.#note, this.#rows, this.#pager, this.#detail);
     void this.load();
@@ -106,7 +105,7 @@ export class ErrorLogView {
     }
   }
   private render(page: ErrorPage): void {
-    this.#note.textContent = 'Có ' + page.total + ' nhóm lỗi. ' +
+    this.#note.textContent = 'Có ' + page.total.toLocaleString('vi-VN') + ' nhóm lỗi. ' +
       (page.storage === 'memory-only' ? 'Hiện chỉ lưu tạm; log sẽ mất sau khi khởi động lại.' : 'Nhật ký đã bật lưu qua khởi động lại, có giới hạn lưu giữ.');
     const headings = ['Thời gian', 'Ứng dụng', 'Nội dung', 'Mức độ', 'Lặp lại'];
     const table = h('table', { class: 'table error-log-table' }, h('thead', {}, h('tr', {}, ...headings.map((t) => h('th', { scope: 'col' }, t)))));
@@ -117,7 +116,7 @@ export class ErrorLogView {
       body.append(h('tr', {}, h('td', { 'data-label': 'Thời gian' }, vietnamTime(item.time)),
         h('td', { 'data-label': 'Ứng dụng' }, ({ SHIP: '11Ship', FOOD: '11Food', ADMIN: 'Admin Web' } as Record<string, string>)[item.app ?? ''] ?? 'API khác'),
         h('td', { 'data-label': 'Nội dung' }, h('div', {}, errorSummary(item), h('div', {}, open))),
-        h('td', { 'data-label': 'Mức độ' }, item.level === 'error' ? 'Lỗi' : 'Cảnh báo'), h('td', { 'data-label': 'Lặp lại' }, item.count + ' lần')));
+        h('td', { 'data-label': 'Mức độ' }, item.level === 'error' ? 'Lỗi' : 'Cảnh báo'), h('td', { 'data-label': 'Lặp lại', class: 'cell-num' }, item.count.toLocaleString('vi-VN') + ' lần')));
     }
     if (!page.items.length) body.append(h('tr', {}, h('td', { colspan: '5' }, 'Không có lỗi trong phạm vi đã chọn.')));
     table.append(body); this.#rows.replaceChildren(table);
@@ -137,7 +136,7 @@ export class ErrorLogView {
       h('p', {}, 'Phân hệ: ' + (item.module ?? 'Chưa xác định')),
       h('p', {}, 'API: ' + (item.method ?? '') + ' ' + (item.route ?? 'Chưa ghi nhận route mẫu')),
       h('p', {}, 'Loại lỗi: ' + (item.error_class ?? 'Chưa xác định')),
-      h('p', {}, 'Thời gian UTC: ' + new Date(item.time).toISOString()));
+      h('p', {}, 'Thời gian (giờ Việt Nam): ' + vietnamTime(item.time)));
     const occurrences = h('div');
     const showOccurrences = (offset: number): void => {
       const list = h('ul');

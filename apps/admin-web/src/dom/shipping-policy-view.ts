@@ -86,6 +86,7 @@ function bandLabel(band: number, table: PolicyTable): string {
 export class ShippingPolicyView {
   readonly #body: HTMLElement;
   readonly #tabBar: HTMLElement;
+  readonly #headMeta = h('div', { class: 'content-head-meta' });
   #tab: TabId = 'prices';
   #state: PolicyState | undefined;
   #conditionsRead: ConditionsRead | undefined;
@@ -111,11 +112,7 @@ export class ShippingPolicyView {
       h(
         'section',
         { class: 'content', 'aria-labelledby': 'sp-title' },
-        h(
-          'header',
-          { class: 'page-head' },
-          h('div', {}, h('p', { class: 'eyebrow' }, 'Cài đặt / M06'), h('h1', { class: 'title', tabindex: '-1', id: 'sp-title' }, 'Phí & điều kiện giao hàng'), h('p', { class: 'lead lead-last' }, 'Admin quản lý bảng giá, giới hạn nhận đơn và chính sách ghép')),
-        ),
+        h('div', { class: 'content-head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Cài đặt'), h('h1', { class: 'title', tabindex: '-1', id: 'sp-title' }, 'Phí & điều kiện giao hàng'), h('p', { class: 'lead lead-last' }, 'Admin quản lý bảng giá, giới hạn nhận đơn và chính sách ghép')), this.#headMeta),
         this.#tabBar,
         this.#body,
       ),
@@ -182,6 +179,10 @@ export class ShippingPolicyView {
     if (state === undefined) {
       return;
     }
+    const refresh = secondary('Làm mới');
+    refresh.classList.add('btn-inline', 'btn-compact');
+    refresh.addEventListener('click', () => void this.load());
+    this.#headMeta.replaceChildren(h('span', { class: 'updated-stamp' }, `Cập nhật: ${formatDateTime(state.draft.updatedAt)}`), refresh);
     clearTimeout(this.#previewTimer);
     this.#previewToken += 1;
     switch (this.#tab) {
@@ -266,7 +267,7 @@ export class ShippingPolicyView {
         ? h('p', { class: 'sp-note', role: 'note', id: 'sp-legacy-note' }, `Phiên bản ${String(state.active?.versionNo ?? '')} dùng định dạng cũ (nhiều khung và công thức cộng thêm) nên không còn dùng để tính phí. Nhập ba khung mới bên dưới và áp dụng.`)
         : undefined,
       rowsHost,
-      h('p', { class: 'hint', id: 'sp-range-note' }, 'Phí tính theo quãng đường tuyến đường thực tế (mét gốc từ M14, không làm tròn km). Quá mốc cuối: “Ngoài bảng giá”, phí chưa xác định (không phải 0đ), không tự cộng thêm tiền; chỉ đi tiếp khi có phí thỏa thuận hợp lệ.'),
+      h('p', { class: 'hint', id: 'sp-range-note' }, 'Phí tính theo quãng đường tuyến đường thực tế (mét gốc từ dịch vụ bản đồ, không làm tròn km). Quá mốc cuối: “Ngoài bảng giá”, phí chưa xác định (không phải 0đ), không tự cộng thêm tiền; chỉ đi tiếp khi có phí thỏa thuận hợp lệ.'),
       verdict,
     );
     const right = h(
@@ -328,12 +329,12 @@ export class ShippingPolicyView {
       h(
         'dl',
         { class: 'kvs' },
-        h('div', { class: 'kv' }, h('dt', {}, 'Từ'), h('dd', {}, 'Tọa độ quán M02')),
+        h('div', { class: 'kv' }, h('dt', {}, 'Từ'), h('dd', {}, 'Tọa độ quán')),
         h('div', { class: 'kv' }, h('dt', {}, 'Đến'), h('dd', {}, 'Điểm giao của đơn')),
-        h('div', { class: 'kv' }, h('dt', {}, 'Nguồn khoảng cách'), h('dd', {}, 'M14 — tuyến đường (mét)')),
+        h('div', { class: 'kv' }, h('dt', {}, 'Nguồn khoảng cách'), h('dd', {}, 'Dịch vụ bản đồ — tuyến đường (mét)')),
         h('div', { class: 'kv' }, h('dt', {}, 'Bán kính tìm shipper'), h('dd', { id: 'sp-preview-radius' }, this.#radiusText())),
       ),
-      h('p', { class: 'sp-note', role: 'note' }, 'Dữ liệu đường và vị trí do M14 cung cấp. M06 chỉ dùng khoảng cách để tính phí, không quản lý GPS.'),
+      h('p', { class: 'sp-note', role: 'note' }, 'Dữ liệu đường và vị trí do dịch vụ bản đồ cung cấp. Chính sách giao hàng chỉ dùng khoảng cách để tính phí, không quản lý GPS.'),
     );
     return { element, input, result: amount, sub };
   }
@@ -656,7 +657,7 @@ export class ShippingPolicyView {
         row('Chậm thêm tối đa khi ghép', 'So với ETA gốc của từng đơn đã nhận, cộng dồn (mặc định 5 phút).', delay.element),
         row('Thời gian nhận hàng', 'Tính vào ETA khi đánh giá ghép đơn.', pickup.element),
         row('Thời gian bàn giao hàng', 'Tính vào ETA khi đánh giá ghép đơn.', handoff.element),
-        h('p', { class: 'sp-note', role: 'note', id: 'sp-conditions-pending' }, 'PLATFORM không được miễn điều kiện GPS hợp lệ, số dư và bảo vệ ETA. Các tham số này được dùng cho kiểm tra điều kiện của M06; việc nhận đơn thật do M07 thực hiện và M07 chưa được nối nên chưa có đơn nào bị ảnh hưởng.'),
+        h('p', { class: 'sp-note', role: 'note', id: 'sp-conditions-pending' }, 'Đơn nền tảng không được miễn điều kiện GPS hợp lệ, số dư và bảo vệ ETA. Các tham số này được dùng để kiểm tra điều kiện giao; chức năng nhận đơn chưa được nối nên chưa có đơn nào bị ảnh hưởng.'),
         status,
         canEdit ? h('div', { class: 'detail-actions sp-actions' }, save) : h('p', { class: 'hint', id: 'sp-cond-readonly' }, 'Bạn chỉ có quyền xem. Chỉ tài khoản SYSTEM được chỉnh sửa tham số.'),
       ),
@@ -668,14 +669,14 @@ export class ShippingPolicyView {
           'dl',
           { class: 'kvs' },
           ...[
-            ['Tuyến đường và ETA', 'M14'],
-            ['Vị trí mới nhất', 'M14'],
-            ['Ví/giữ hoa hồng', 'M04'],
-            ['Trạng thái và số đơn', 'M07'],
-            ['Thông báo', 'M08'],
+            ['Tuyến đường và ETA', 'Dịch vụ bản đồ'],
+            ['Vị trí mới nhất', 'Dịch vụ bản đồ'],
+            ['Ví/giữ hoa hồng', 'Ví và tài chính'],
+            ['Trạng thái và số đơn', 'Giao hàng'],
+            ['Thông báo', 'Dịch vụ thông báo'],
           ].map(([label, value]) => h('div', { class: 'kv' }, h('dt', {}, label as string), h('dd', {}, value as string))),
         ),
-        h('p', { class: 'sp-note', role: 'note' }, 'M06 trả về kết quả đủ điều kiện/không đủ điều kiện và lý do. Không tự nhận đơn hoặc trừ ví.'),
+        h('p', { class: 'sp-note', role: 'note' }, 'Hệ thống trả về kết quả đủ điều kiện/không đủ điều kiện và lý do. Không tự nhận đơn hoặc trừ ví.'),
       ),
     );
   }

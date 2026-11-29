@@ -85,8 +85,12 @@ const signedMoney = (value: number): string => `${value > 0 ? '+' : value < 0 ? 
 
 const refreshButton = (onClick: () => void): HTMLElement => {
   const refresh = h('button', { type: 'button', class: 'btn btn-secondary btn-inline' }, icon('refresh', 18), 'Làm mới');
-  refresh.addEventListener('click', onClick);
-  return refresh;
+  const stamp = h('span', { class: 'updated-stamp', role: 'status' }, `Cập nhật: ${formatDateTimeVn(new Date().toISOString())}`);
+  refresh.addEventListener('click', () => {
+    stamp.textContent = `Cập nhật: ${formatDateTimeVn(new Date().toISOString())}`;
+    onClick();
+  });
+  return h('div', { class: 'content-head-meta' }, stamp, refresh);
 };
 
 const link = (route: Route, label: string, host: Pick<FinanceAdminHost, 'go'>): HTMLElement => {
@@ -552,7 +556,7 @@ export class TransactionsView {
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'ledger-title' },
         pageHead('Giao dịch', 'Nạp tiền, rút tiền đã chuyển, hoa hồng và các khoản tạm giữ. Tạm giữ/giải phóng chỉ là thông tin, không phải ghi nợ hay ghi có.', 'ledger-title', refreshButton(() => void this.load())),
-        h('div', { class: 'toolbar toolbar-filters' }, h('label', { for: 'ledger-kind', class: 'sr-only' }, 'Loại giao dịch'), this.#kind, clear),
+        h('div', { class: 'toolbar toolbar-filters filter-row' }, h('label', { for: 'ledger-kind', class: 'sr-only' }, 'Loại giao dịch'), this.#kind, clear),
         this.#results,
       ),
     );
@@ -628,8 +632,8 @@ export class TransactionsView {
             cell('Loại', LEDGER_KIND_LABEL[row.kind], row.holdStatus === null ? undefined : ` · ${HOLD_STATUS_LABEL[row.holdStatus]}`),
             cell('Shipper', row.shipper === null ? '—' : identityLabel(row.shipper)),
             cell('Tham chiếu', reference),
-            cell('Số tiền', hold ? `${money(row.amountVnd)} (tạm giữ)` : signedMoney(row.amountVnd)),
-            cell('Số dư sau', row.balanceAfterVnd === null ? '—' : money(row.balanceAfterVnd)),
+            h('td', { 'data-label': 'Số tiền', class: `cell-money${hold || row.amountVnd === 0 ? '' : row.amountVnd > 0 ? ' money-pos' : ' money-neg'}` }, hold ? `${money(row.amountVnd)} (tạm giữ)` : signedMoney(row.amountVnd)),
+            h('td', { 'data-label': 'Số dư sau', class: 'cell-money col-balance' }, row.balanceAfterVnd === null ? '—' : money(row.balanceAfterVnd)),
           );
         });
         const card = tableCard(caption, columns, { rows });
@@ -776,7 +780,7 @@ export class WithdrawalListView {
       'div',
       { class: 'tabs', role: 'tablist', 'aria-label': 'Trạng thái yêu cầu rút' },
       ...WITHDRAWAL_FILTERS.map((item) => {
-        const tab = h('button', { type: 'button', role: 'tab', class: 'tab', 'aria-selected': item === filter ? 'true' : 'false' }, WITHDRAWAL_FILTER_LABEL[item]);
+        const tab = h('button', { type: 'button', role: 'tab', class: `tab${item === filter ? ' tab-active' : ''}`, 'aria-selected': item === filter ? 'true' : 'false' }, WITHDRAWAL_FILTER_LABEL[item]);
         tab.addEventListener('click', () => this.host.go({ name: 'finance-withdrawals', status: item }));
         return tab;
       }),
@@ -786,7 +790,7 @@ export class WithdrawalListView {
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'withdrawals-title' },
         pageHead('Rút tiền', 'Yêu cầu rút tiền của Shipper. Hệ thống không tự chuyển khoản: quản trị viên chuyển thủ công theo tài khoản đã chụp lúc tạo yêu cầu rồi ghi nhận ở đây.', 'withdrawals-title', refreshButton(() => void this.load())),
-        h('div', { class: 'toolbar toolbar-filters' }, tabs),
+        h('div', { class: 'toolbar toolbar-filters filter-row' }, tabs),
         this.#results,
       ),
     );
@@ -846,7 +850,7 @@ export class WithdrawalListView {
         this.#results.replaceChildren(tableCard(caption, columns, { panel: skeleton() }));
         return;
       case 'empty':
-        this.#results.replaceChildren(tableCard(caption, columns, { panel: emptyPanel('Không có yêu cầu', 'Không có yêu cầu rút tiền nào ở trạng thái này.') }));
+        this.#results.replaceChildren(emptyPanel('Không có yêu cầu', 'Không có yêu cầu rút tiền nào ở trạng thái này.'));
         return;
       case 'read':
         this.#results.replaceChildren(tableCard(caption, columns, { panel: readPanel(state.read, this.host, () => void this.load()) }));
@@ -859,7 +863,7 @@ export class WithdrawalListView {
             cell('Thời gian', when(item.createdAt)),
             cell('Mã', h('code', { title: item.withdrawalId }, item.requestCode)),
             cell('Shipper', identityLabel(item.shipper)),
-            cell('Số tiền', money(item.amountVnd)),
+            h('td', { 'data-label': 'Số tiền', class: 'cell-money' }, money(item.amountVnd)),
             cell('Tài khoản nhận', `${item.destinationBank} · ${item.destinationMasked}`),
             cell('Trạng thái', stateBadge(item.state)),
             cell('', link({ name: 'finance-withdrawal', id: item.withdrawalId }, 'Xem', this.host)),

@@ -125,7 +125,7 @@ class ZonesPage {
     const make = (id: string, label: string, value: string, step: string): [HTMLElement, HTMLInputElement] => {
       const input = h('input', { type: 'number', step, id: `${idPrefix}-${id}`, class: 'input', inputmode: 'decimal' });
       input.value = value;
-      return [h('div', { class: 'field' }, h('label', { for: input.id }, label), input), input];
+      return [h('div', { class: 'field field-num' }, h('label', { for: input.id }, label), input), input];
     };
     const [latNode, lat] = make('lat', 'Vĩ độ tâm (WGS84)', initial === null ? '' : String(initial.lat), 'any');
     const [lngNode, lng] = make('lng', 'Kinh độ tâm (WGS84)', initial === null ? '' : String(initial.lng), 'any');
@@ -154,9 +154,11 @@ class ZonesPage {
     const form = h('form', { class: 'detail-block', 'data-testid': 'zone-create' },
       h('h2', { class: 'subtitle' }, 'Tạo vùng mới'),
       h('p', { class: 'hint' }, 'Vùng mới luôn ở trạng thái tắt. Không có tâm và bán kính mặc định: bỏ trống nếu chưa cấu hình GPS.'),
-      h('div', { class: 'field' }, h('label', { for: 'zone-code' }, 'Mã vùng'), code),
-      h('div', { class: 'field' }, h('label', { for: 'zone-name' }, 'Tên vùng'), name),
-      ...coverage.nodes,
+      h('div', { class: 'form-grid config-form' },
+        h('div', { class: 'field' }, h('label', { for: 'zone-code' }, 'Mã vùng'), code),
+        h('div', { class: 'field' }, h('label', { for: 'zone-name' }, 'Tên vùng'), name),
+        ...coverage.nodes,
+      ),
       h('div', { class: 'field' }, h('label', { for: 'zone-reason' }, 'Lý do (ghi vào nhật ký)'), reason),
       h('div', { class: 'form-actions' }, submit));
     let intent: { fingerprint: string; key: string } | undefined;
@@ -201,12 +203,12 @@ class ZonesPage {
         ['Mã', zone.code],
         ['Trạng thái', STATUS_LABEL[zone.status]],
         ['Tâm / bán kính', circleText(zone)],
-        ['Quán thuộc vùng', String(zone.shopsTotal)],
-        ['Quán đang công khai', String(zone.shopsPublic)],
-        ['Quán có ghim ngoài vòng phủ', String(zone.pinsOutside)],
-        ['Đơn đang xử lý', String(zone.ordersOpen ?? 0)],
-        ['Chuyến giao đang chạy', String(zone.activeDeliveries ?? 0)],
-        ['Phiên bản', String(zone.version)],
+        ['Quán thuộc vùng', formatNumber(zone.shopsTotal)],
+        ['Quán đang công khai', formatNumber(zone.shopsPublic)],
+        ['Quán có ghim ngoài vòng phủ', formatNumber(zone.pinsOutside)],
+        ['Đơn đang xử lý', formatNumber(zone.ordersOpen ?? 0)],
+        ['Chuyến giao đang chạy', formatNumber(zone.activeDeliveries ?? 0)],
+        ['Phiên bản', formatNumber(zone.version)],
       ] as const).map(([label, value]) => h('div', { class: 'kv' }, h('dt', {}, label), h('dd', {}, value))));
     const blocks: (HTMLElement | undefined)[] = [
       h('h1', { class: 'title' }, zone.name),
@@ -323,12 +325,14 @@ class ZonesPage {
     const form = h('form', { class: 'detail-block', 'data-testid': 'zone-edit' },
       h('h2', { class: 'subtitle' }, 'Sửa tên và vòng phủ'),
       h('p', { class: 'hint' }, 'Không có vòng phủ mặc định. Thay đổi vòng phủ không di chuyển quán sang vùng khác và không đổi đơn đã tạo.'),
-      h('div', { class: 'field' }, h('label', { for: 'zone-edit-name' }, 'Tên vùng'), name),
-      ...coverage.nodes,
+      h('div', { class: 'form-grid config-form' },
+        h('div', { class: 'field' }, h('label', { for: 'zone-edit-name' }, 'Tên vùng'), name),
+        ...coverage.nodes,
+      ),
       sketch,
       h('div', { class: 'field' }, h('label', { for: 'zone-edit-reason' }, 'Lý do (ghi vào nhật ký)'), reason),
       preview, guarded.confirmRow,
-      h('div', { class: 'detail-actions' }, previewButton, submit));
+      h('div', { class: 'form-actions' }, previewButton, submit));
     form.onsubmit = guarded.onSubmit;
     return form;
   }
@@ -350,7 +354,7 @@ class ZonesPage {
       h('p', { class: 'hint' }, target === 'INACTIVE' ? 'Quán trong vùng sẽ không còn hiển thị với khách mới; đơn đang chạy vẫn tiếp tục. Vùng không bị xóa.' : 'Bật lại cho phép quán chọn vùng và hiển thị theo điều kiện công khai.'),
       h('div', { class: 'field' }, h('label', { for: 'zone-status-reason' }, 'Lý do (ghi vào nhật ký)'), reason),
       preview, guarded.confirmRow,
-      h('div', { class: 'detail-actions' }, previewButton, submit));
+      h('div', { class: 'form-actions' }, previewButton, submit));
     form.onsubmit = guarded.onSubmit;
     return form;
   }

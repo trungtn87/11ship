@@ -43,6 +43,7 @@ const ownerLabel = (owner: string): string => OWNER_LABELS[owner] ?? owner;
 export class ConfigView {
   readonly #body: HTMLElement;
   readonly #notice: HTMLElement;
+  readonly #headMeta: HTMLElement;
   #latest = 0;
   #disposed = false;
   #dialog: DialogHandle | undefined;
@@ -56,11 +57,13 @@ export class ConfigView {
   ) {
     this.#body = h('div', { class: 'cfg-body' });
     this.#notice = h('p', { class: 'notice', role: 'status', hidden: true });
+    const header = pageHeader('Cấu hình tập trung', { onRefresh: () => void this.load() });
+    this.#headMeta = header.querySelector<HTMLElement>('.content-head-meta') ?? h('div');
     root.replaceChildren(
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'config-title' },
-        pageHeader('Cấu hình tập trung', { onRefresh: () => void this.load() }),
+        header,
         h('p', { class: 'lead lead-last' }, 'Giá trị do từng nhóm chức năng quản lý; trang này tập hợp để xem và sửa tại một nơi. Mọi quản trị viên được xem, chỉ SYSTEM được sửa.'),
         this.#notice,
         this.#body,
@@ -101,8 +104,10 @@ export class ConfigView {
     this.#editable = read.editable;
     this.#groups = new Map(read.groups.map((group) => [group.key, group]));
     const cards = read.groups.map((group) => this.#card(group));
+    this.#headMeta.querySelector('.updated-stamp')?.remove();
+    this.#headMeta.prepend(h('span', { class: 'updated-stamp' }, `Cập nhật: ${formatDateTime(read.generatedAt)}`));
     const fixedNote = h('p', { class: 'hint' }, 'Lưu ý: Quy tắc cố định là chính sách hệ thống không chỉnh sửa trực tiếp; các giá trị mặc định do hệ thống đề xuất.');
-    this.#body.replaceChildren(h('p', { class: 'ov-stamp' }, `Cập nhật lúc ${formatDateTime(read.generatedAt)} (giờ Việt Nam)`), fixedNote, ...cards);
+    this.#body.replaceChildren(fixedNote, ...cards);
     for (const key of this.#open) {
       void this.#showHistory(key);
     }
