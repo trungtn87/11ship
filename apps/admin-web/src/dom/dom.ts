@@ -192,9 +192,10 @@ export function pageHeader(
     readonly refreshDisabled?: boolean;
     readonly extra?: readonly HTMLElement[];
     readonly titleTag?: 'h1' | 'h2';
+    readonly titleId?: string;
   },
 ): HTMLElement {
-  const titleEl = h(opts?.titleTag ?? 'h1', { class: 'title', tabindex: '-1' }, titleText);
+  const titleEl = h(opts?.titleTag ?? 'h1', { class: 'title', tabindex: '-1', ...(opts?.titleId === undefined ? {} : { id: opts.titleId }) }, titleText);
   const meta: HTMLElement[] = [];
   if (opts?.updatedText) {
     meta.push(h('span', { class: 'updated-stamp' }, opts.updatedText));

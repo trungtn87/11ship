@@ -57,7 +57,7 @@ export class ConfigView {
   ) {
     this.#body = h('div', { class: 'cfg-body' });
     this.#notice = h('p', { class: 'notice', role: 'status', hidden: true });
-    const header = pageHeader('Cấu hình tập trung', { onRefresh: () => void this.load() });
+    const header = pageHeader('Cấu hình tập trung', { titleId: 'config-title', onRefresh: () => void this.load() });
     this.#headMeta = header.querySelector<HTMLElement>('.content-head-meta') ?? h('div');
     root.replaceChildren(
       h(
