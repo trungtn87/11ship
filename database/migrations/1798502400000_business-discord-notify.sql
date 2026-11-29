@@ -28,6 +28,8 @@ CREATE TRIGGER business_discord_message_job AFTER INSERT ON app.business_finance
 
 -- Down Migration
 -- Only for disposable or experimental databases. The jobs are derived notice state, not financial evidence: the finance requests and messages are untouched.
+-- Same lock order as the business Down (requests first), so a rollback waits behind a concurrent finance writer before anything is dropped.
+LOCK TABLE app.business_finance_requests, app.business_finance_messages IN ACCESS EXCLUSIVE MODE;
 DROP TRIGGER business_discord_message_job ON app.business_finance_messages;
 DROP FUNCTION app.business_discord_message_job();
 DROP TABLE app.business_discord_jobs;
