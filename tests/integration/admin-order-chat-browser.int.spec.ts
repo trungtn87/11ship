@@ -655,7 +655,15 @@ describe('admin order chat (real browser)', () => {
       expect(await page.evaluate<number>(`document.querySelectorAll('.business-nav button').length`)).toBe(6);
       expect(await noSideways(page)).toBe(true);
       const text = await page.evaluate<string>(`document.querySelector('.business-ops').textContent`);
-      for (const part of ['1 · Không tìm được shipper', '2 · Quán xác nhận chậm', '3 · Giờ nghi thiếu shipper', '4 · Đơn bị hủy nhiều nhất ở bước nào', 'không tự khóa, hạn chế, trừ tiền hay đổi quyền nhận chuyến']) expect(text).toContain(part);
+      // The number is a separate round badge (aria-hidden) and the title is its own <h3>, so match them as parts, not as one "1 · Title" string.
+      const cards = await page.evaluate<{ badge: string; title: string }[]>(`[...document.querySelectorAll('.business-ops .biz-card')].map((c) => ({ badge: c.querySelector('.biz-num-badge')?.textContent ?? '', title: c.querySelector('h3')?.textContent ?? '' }))`);
+      expect(cards.slice(0, 4)).toEqual([
+        { badge: '1', title: 'Không tìm được shipper' },
+        { badge: '2', title: 'Quán xác nhận chậm' },
+        { badge: '3', title: 'Giờ nghi thiếu shipper' },
+        { badge: '4', title: 'Đơn bị hủy nhiều nhất ở bước nào' },
+      ]);
+      expect(text).toContain('không tự khóa, hạn chế, trừ tiền hay đổi quyền nhận chuyến');
       expect(text).not.toContain('(0/0)');
       await shot(page, 'business-ops-phone');
     } finally {
