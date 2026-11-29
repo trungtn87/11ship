@@ -69,7 +69,19 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
   it('a new top-up request queues exactly one notice (its creation event)', async () => {
     await asRuntime(async (context) => {
       const id = await newRequest(context, 'TOPUP');
-      expect(await jobsOf(context, id)).toBe(1);
+      // Diagnostic state in one comparison: the trigger, the messages the request really wrote, and the queue rows. A mismatch shows all three.
+      const trigger = await context.query<{ tgenabled: string; proname: string }>(
+        `SELECT t.tgenabled, p.proname FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE t.tgrelid='app.business_finance_messages'::regclass AND t.tgname='business_discord_message_job'`,
+      );
+      const messages = await context.query<{ sender_role: string; event_kind: string }>(
+        `SELECT sender_role, event_kind FROM app.business_finance_messages WHERE request_id=$1::uuid ORDER BY sequence_no`,
+        [id],
+      );
+      expect({ trigger: trigger.rows, messages: messages.rows, jobs: await jobsOf(context, id) }).toEqual({
+        trigger: [{ tgenabled: 'O', proname: 'business_discord_message_job' }],
+        messages: [{ sender_role: 'SYSTEM_EVENT', event_kind: 'CREATED' }],
+        jobs: 1,
+      });
     });
   });
 
