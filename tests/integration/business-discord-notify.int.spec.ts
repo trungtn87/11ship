@@ -30,13 +30,18 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
     await app.close();
   });
 
-  /** Runs `work` as the runtime role on the three tables involved, in a transaction that is always rolled back. */
+  /**
+   * Runs `work` as the runtime role on the tables involved, in a transaction that is always rolled back.
+   * The notice trigger under test is switched on inside that transaction only: the matrix is about its behaviour, so it must not depend on whatever
+   * an earlier fixture left in a disabled state. Nothing is committed.
+   */
   function asRuntime<T>(work: (context: TransactionContext) => Promise<T>): Promise<T> {
     return rolledBack(app, async (context) => {
       for (const [table, grants] of RUNTIME_MATRIX) {
         await context.query(`REVOKE ALL ON ${table} FROM ${ALLOWED_TEST_USER}`);
         await context.query(`GRANT ${grants} ON ${table} TO ${ALLOWED_TEST_USER}`);
       }
+      await context.query('ALTER TABLE app.business_finance_messages ENABLE TRIGGER business_discord_message_job');
       return work(context);
     });
   }
