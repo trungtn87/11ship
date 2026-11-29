@@ -1,7 +1,7 @@
 import { ApiResult, fetchTransport } from '../core/api.js';
 import { formatRoute, Route } from '../core/routes.js';
 import { CoverageInput, validateCoverage, Zone, ZoneImpact, ZonesApi } from '../core/zones-api.js';
-import { h, primary, secondary, svg } from './dom.js';
+import { formatNumber, h, pageHeader, primary, secondary, svg } from './dom.js';
 
 // Hệ thống -> Vùng hoạt động (issue #253): the list and one area. SYSTEM creates, edits and switches areas; every administrator reads. The server decides
 // again on every call. Nothing here deletes an area. The admin page loads no third-party tile (its CSP is img-src 'self'), so the circle is drawn as a
@@ -99,7 +99,7 @@ class ZonesPage {
   }
 
   async showList(): Promise<void> {
-    this.root.replaceChildren(h('section', { class: 'content content-wide' }, h('h1', { class: 'title' }, 'Vùng hoạt động'), this.#status));
+    this.root.replaceChildren(h('section', { class: 'content content-wide' }, pageHeader('Vùng hoạt động', { onRefresh: () => void this.showList() }), this.#status));
     this.#status.textContent = 'Đang tải…';
     const result = await this.#api.list();
     if (!this.root.isConnected) return;
@@ -114,11 +114,11 @@ class ZonesPage {
         h('td', { 'data-label': 'Tên vùng' }, this.#link({ name: 'zone', id: zone.id }, zone.name)),
         h('td', { 'data-label': 'Trạng thái' }, badge(STATUS_LABEL[zone.status], zone.status === 'ACTIVE' ? 'ok' : 'lock')),
         h('td', { 'data-label': 'Tâm / bán kính' }, zone.coverage === null ? badge('Chưa cấu hình GPS', 'wait') : circleText(zone)),
-        h('td', { 'data-label': 'Quán' }, `${zone.shopsTotal} (công khai ${zone.shopsPublic}${zone.pinsOutside > 0 ? `, ghim ngoài vùng ${zone.pinsOutside}` : ''})`)),
+        h('td', { 'data-label': 'Quán' }, `${formatNumber(zone.shopsTotal)} (công khai ${formatNumber(zone.shopsPublic)}${zone.pinsOutside > 0 ? `, ghim ngoài vùng ${formatNumber(zone.pinsOutside)}` : ''})`)),
     );
     const table = h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ...['Mã', 'Tên vùng', 'Trạng thái', 'Tâm / bán kính', 'Quán'].map((t) => h('th', {}, t)))), h('tbody', {}, ...rows));
     const actions = this.#writable ? [this.#createForm()] : [h('p', { class: 'hint' }, 'Chỉ tài khoản SYSTEM được tạo hoặc sửa vùng.')];
-    this.root.replaceChildren(h('section', { class: 'content content-wide' }, h('h1', { class: 'title' }, 'Vùng hoạt động'), this.#status, h('div', { class: 'table-card' }, table), ...actions));
+    this.root.replaceChildren(h('section', { class: 'content content-wide' }, pageHeader('Vùng hoạt động', { onRefresh: () => void this.showList() }), this.#status, h('div', { class: 'table-card' }, table), ...actions));
   }
 
   #coverageFields(initial: CoverageInput | null, idPrefix: string): { nodes: HTMLElement[]; read: () => CoverageInput | null | 'invalid'; inputs: HTMLInputElement[] } {
@@ -158,7 +158,7 @@ class ZonesPage {
       h('div', { class: 'field' }, h('label', { for: 'zone-name' }, 'Tên vùng'), name),
       ...coverage.nodes,
       h('div', { class: 'field' }, h('label', { for: 'zone-reason' }, 'Lý do (ghi vào nhật ký)'), reason),
-      h('div', { class: 'detail-actions' }, submit));
+      h('div', { class: 'form-actions' }, submit));
     let intent: { fingerprint: string; key: string } | undefined;
     form.onsubmit = (event) => {
       event.preventDefault();

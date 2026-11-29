@@ -141,6 +141,77 @@ export function formatDateTime(iso: string): string {
   return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`;
 }
 
+/** Format number with vi-VN dot thousands separator (e.g. 51.898). */
+export function formatNumber(value: number): string {
+  return value.toLocaleString('vi-VN');
+}
+
+/** Format money in VND with vi-VN dot separator (e.g. 10.000đ, +500.000đ, −15.000đ). */
+export function formatMoney(value: number, opts?: { readonly signed?: boolean; readonly unit?: string }): string {
+  const abs = Math.abs(value).toLocaleString('vi-VN');
+  const sign = opts?.signed ? (value > 0 ? '+' : value < 0 ? '−' : '') : value < 0 ? '−' : '';
+  return `${sign}${abs}${opts?.unit ?? 'đ'}`;
+}
+
+/** Format duration in seconds to human-readable Vietnamese (e.g. "24 ngày 8 giờ"). */
+export function formatDurationVi(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return String(seconds);
+  }
+  const s = Math.floor(seconds);
+  if (s < 60) {
+    return `${s.toLocaleString('vi-VN')} giây`;
+  }
+  const mins = Math.floor(s / 60);
+  if (mins < 60) {
+    return `${mins.toLocaleString('vi-VN')} phút`;
+  }
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hours < 24) {
+    return remMins > 0 ? `${hours} giờ ${remMins} phút` : `${hours} giờ`;
+  }
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days.toLocaleString('vi-VN')} ngày ${remHours} giờ` : `${days.toLocaleString('vi-VN')} ngày`;
+}
+
+/** Table cell for money/amount with right alignment, tabular-nums, and optional +/- tint. */
+export function moneyCell(value: number, opts?: { readonly signed?: boolean; readonly unit?: string }): HTMLTableCellElement {
+  const tone = opts?.signed ? (value > 0 ? ' money-pos' : value < 0 ? ' money-neg' : '') : '';
+  return h('td', { class: `cell-end cell-money${tone}` }, formatMoney(value, opts));
+}
+
+/** Shared page header with title on the left and optional updated timestamp + refresh button on the right. */
+export function pageHeader(
+  titleText: string,
+  opts?: {
+    readonly updatedText?: string;
+    readonly onRefresh?: () => void;
+    readonly refreshLabel?: string;
+    readonly refreshDisabled?: boolean;
+    readonly extra?: readonly HTMLElement[];
+    readonly titleTag?: 'h1' | 'h2';
+  },
+): HTMLElement {
+  const titleEl = h(opts?.titleTag ?? 'h1', { class: 'title', tabindex: '-1' }, titleText);
+  const meta: HTMLElement[] = [];
+  if (opts?.updatedText) {
+    meta.push(h('span', { class: 'updated-stamp' }, opts.updatedText));
+  }
+  if (opts?.onRefresh) {
+    const btn = secondary(opts.refreshLabel ?? 'Làm mới');
+    btn.classList.add('btn-inline', 'btn-compact');
+    if (opts.refreshDisabled) btn.disabled = true;
+    btn.addEventListener('click', opts.onRefresh);
+    meta.push(btn);
+  }
+  if (opts?.extra) {
+    meta.push(...opts.extra);
+  }
+  return h('div', { class: 'content-head' }, titleEl, meta.length > 0 ? h('div', { class: 'content-head-meta' }, ...meta) : undefined);
+}
+
 /** A six-digit code field: numeric keypad, one-time-code autofill, and paste/typing reduced to ASCII digits (leading zeros kept: it is a string). */
 export function codeInput(id: string, errorId: string): HTMLInputElement {
   return h('input', {

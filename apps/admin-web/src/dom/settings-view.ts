@@ -151,7 +151,7 @@ export class SettingsView {
         h('p', { class: 'hint' }, 'Hai công tắc độc lập. Đăng nhập thông thường không dùng OTP. Không ảnh hưởng xác thực hai bước của SYSTEM/ADMIN và không tắt SMS Gateway. Khôi phục tài khoản đã khóa luôn bắt buộc OTP, dù công tắc nào đang tắt.'),
         ...rows,
         status,
-        h('div', { class: 'detail-actions' }, cancel, ...extra, save),
+        h('div', { class: 'form-actions' }, cancel, ...extra, save),
       ),
       h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Lịch sử thay đổi'), history),
     );

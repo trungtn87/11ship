@@ -118,7 +118,7 @@ export function otpPolicyPage(root: HTMLElement, csrf: () => string | undefined,
     });
     reload.addEventListener('click', () => void load());
 
-    const form = h('form', { class: 'detail-block', novalidate: true }, ...rows, locked ? undefined : h('div', { class: 'field' }, h('label', { for: 'otp-reason', class: 'label' }, 'Lý do thay đổi'), reason), problem, status, h('div', { class: 'detail-actions' }, reload, defaults, cancel, save));
+    const form = h('form', { class: 'detail-block', novalidate: true }, h('div', { class: 'form-grid config-form' }, ...rows), locked ? undefined : h('div', { class: 'field' }, h('label', { for: 'otp-reason', class: 'label' }, 'Lý do thay đổi'), reason), problem, status, h('div', { class: 'sticky-save-bar' }, reload, defaults, cancel, save));
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (busy || locked) {
