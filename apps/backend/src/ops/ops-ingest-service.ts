@@ -4,7 +4,10 @@ import path from 'node:path';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AuthPrincipal } from '../auth/auth-principal';
 import { AppError } from '../common/app-errors';
+import { safeErrorCode } from '../common/safe-error';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { JsonLogger } from '../logging/json-logger';
+import { APP_LOGGER } from '../logging/logging.module';
 import { DEFAULT_OPS_CONFIG } from '../config/ops-config';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { ANDROID_COMPONENTS, CHECK_BACKUP, CHECK_EXTERNAL_PROBE, CHECK_PUBLIC_API, CHECK_RESTORE_TEST, ClientLogKind, IngestKeyScope, OpsSource, ReleaseComponent } from './ops-constants';
@@ -14,11 +17,46 @@ import { evaluateBackup, evaluateRestoreTest } from './ops-monitors';
 import { OpsReleaseRepository, ReleaseRow } from './ops-release-repository';
 import { OpsRepository } from './ops-repository';
 import { OpsSettingsService } from './ops-settings-service';
-import { ClientLogEntry, DeployBody, ProbeBody } from './ops-validation';
+import { BackupRunKind, ClientLogEntry, DeployBody, ProbeBody } from './ops-validation';
 import { releaseView, iso } from './ops-views';
 import { JsonObject } from '../idempotency/idempotency-executor';
 
 const sha256 = (value: string): string => createHash('sha256').update(value, 'utf8').digest('hex');
+
+export interface BackupReport {
+  kind: 'BACKUP' | 'RESTORE_TEST';
+  ok: boolean;
+  finishedAtMs: number;
+  sizeBytes: number | null;
+  detailCode: string | null;
+  runId: string | null;
+  backupKind: BackupRunKind | null;
+}
+
+/** "1,5 MB"-style size for the Discord notice (Vietnamese decimal comma). */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  let value = bytes / 1024;
+  let unit = 0;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(1).replace('.', ',')} ${units[unit]}`;
+}
+
+/** The content of the success notice: time, kind, size, and that the copy is kept off the VPS. No path, no secret, no customer data. */
+export function backupNoticeContent(b: { finishedAtMs: number; sizeBytes: number | null; backupKind: BackupRunKind | null }): Record<string, unknown> {
+  const kind = b.backupKind ?? 'KHÔNG RÕ';
+  const size = b.sizeBytes === null ? 'không rõ' : formatBytes(b.sizeBytes);
+  return {
+    title: b.backupKind === null ? 'Sao lưu thành công' : `Sao lưu ${b.backupKind} thành công`,
+    source: 'Sao lưu',
+    at: iso(b.finishedAtMs),
+    detail: `Loại: ${kind}. Dung lượng: ${size}. Đã lưu ngoài VPS và đã kiểm tra.`,
+  };
+}
 const KIND_SOURCE: Readonly<Record<ClientLogKind, (app: 'FOOD' | 'SHIP') => OpsSource>> = {
   CRASH: (app) => (app === 'FOOD' ? 'APP_FOOD' : 'APP_SHIP'),
   ACTION_ERROR: (app) => (app === 'FOOD' ? 'APP_FOOD' : 'APP_SHIP'),
@@ -61,6 +99,7 @@ export class OpsIngestService {
     private readonly settings: OpsSettingsService,
     @Inject(APP_CONFIG) appConfig: AppConfig,
     @Optional() @Inject(APP_COMPAT_MATRIX) compat?: CompatMatrix,
+    @Optional() @Inject(APP_LOGGER) private readonly logger?: JsonLogger,
   ) {
     this.#compat = compat ?? APP_COMPAT;
     const ops = appConfig.ops ?? DEFAULT_OPS_CONFIG;
@@ -151,21 +190,44 @@ export class OpsIngestService {
 
   // ---- backup ----
 
-  async backup(b: { kind: 'BACKUP' | 'RESTORE_TEST'; ok: boolean; finishedAtMs: number; sizeBytes: number | null; detailCode: string | null }): Promise<JsonObject> {
-    return this.transactions.withTransaction(async (context) => {
-      await this.releases.insertBackupReport(context, { reportId: randomUUID(), ...b });
+  async backup(b: BackupReport): Promise<JsonObject> {
+    const reportId = randomUUID();
+    // 1. The report and its event are committed on their own. Nothing later can take them back: a verified run stays recorded in M13 even if a follow-up step fails.
+    await this.transactions.withTransaction(async (context) => {
+      await this.releases.insertBackupReport(context, { reportId, kind: b.kind, ok: b.ok, finishedAtMs: b.finishedAtMs, sizeBytes: b.sizeBytes, detailCode: b.detailCode });
       await this.repo.insertEvent(context, { category: 'TECHNICAL', level: b.ok ? 'INFO' : 'ERROR', source: 'BACKUP', environment: this.#environment, appVersion: this.#version, code: b.ok ? `${b.kind}_OK` : `${b.kind}_FAILED`, kind: b.kind, message: b.ok ? `${b.kind === 'BACKUP' ? 'Sao lưu' : 'Thử khôi phục'} thành công` : `${b.kind === 'BACKUP' ? 'Sao lưu' : 'Thử khôi phục'} thất bại`, detail: { size_bytes: b.sizeBytes, detail_code: b.detailCode } }, randomUUID());
-      const eff = await this.settings.load(context);
-      const nowMs = Date.now();
-      const summary = await this.releases.backupSummary(context, b.kind);
-      // Evaluated now (not at the next minute) so the overview and a failure incident follow the report at once; the two results stay two separate checks.
-      if (b.kind === 'BACKUP') {
-        await this.engine.observe(context, evaluateBackup({ nowMs, latest: summary.latest, lastOkAtMs: summary.lastOkAtMs }, eff.settings));
-      } else {
-        await this.engine.observe(context, evaluateRestoreTest({ nowMs, latest: summary.latest, lastOkAtMs: summary.lastOkAtMs }));
-      }
-      return { recorded: true, check: b.kind === 'BACKUP' ? CHECK_BACKUP : CHECK_RESTORE_TEST };
     });
+    // 2. Monitor: its own transaction. Evaluated now (not at the next minute) so the overview and a failure incident follow the report at once; a failure here is logged and does not undo step 1.
+    await this.#afterReportStep('monitor', async () =>
+      this.transactions.withTransaction(async (context) => {
+        const eff = await this.settings.load(context);
+        const nowMs = Date.now();
+        const summary = await this.releases.backupSummary(context, b.kind);
+        if (b.kind === 'BACKUP') {
+          await this.engine.observe(context, evaluateBackup({ nowMs, latest: summary.latest, lastOkAtMs: summary.lastOkAtMs }, eff.settings));
+        } else {
+          await this.engine.observe(context, evaluateRestoreTest({ nowMs, latest: summary.latest, lastOkAtMs: summary.lastOkAtMs }));
+        }
+      }),
+    );
+    // 3. A verified off-VPS copy is announced once per run (the run id; a report without one is keyed by its own id). A failure keeps the incident path above. Own transaction, same rule.
+    if (b.kind === 'BACKUP' && b.ok) {
+      await this.#afterReportStep('notice', async () =>
+        this.transactions.withTransaction(async (context) => {
+          await this.engine.enqueueBackupNotice(context, { dedupeKey: `backup-ok:${b.runId ?? reportId}`, content: backupNoticeContent(b) });
+        }),
+      );
+    }
+    return { recorded: true, check: b.kind === 'BACKUP' ? CHECK_BACKUP : CHECK_RESTORE_TEST };
+  }
+
+  /** A follow-up step of a report that is already stored: a failure is logged with its class only (no message, no SQL) and never reaches the caller. */
+  async #afterReportStep(stage: 'monitor' | 'notice', work: () => Promise<void>): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      this.logger?.log('warn', 'ops_backup_report_step_failed', { stage, code: safeErrorCode(error) });
+    }
   }
 
   // ---- deploy pipeline ----

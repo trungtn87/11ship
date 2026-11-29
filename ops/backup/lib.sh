@@ -10,6 +10,20 @@ bk_log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
 bk_redact() { python3 "$BK_TOOLS" redact; }
 bk_classify() { python3 "$BK_TOOLS" classify; }
 
+# Name of the last applied migration. The VPS keeps its history in app.pgmigrations (scripts/db-migrate-remote.js); local and integration databases use public.pgmigrations.
+# Needs the caller's `sql` function (runs one psql command and prints its output).
+bk_schema_version() {
+  local table
+  if [[ "$(sql -c "SELECT to_regclass('app.pgmigrations') IS NOT NULL")" == "t" ]]; then
+    table=app.pgmigrations
+  elif [[ "$(sql -c "SELECT to_regclass('public.pgmigrations') IS NOT NULL")" == "t" ]]; then
+    table=public.pgmigrations
+  else
+    echo NONE; return 0   # neither history table exists: a legal state for an empty database, not a psql error
+  fi
+  sql -c "SELECT COALESCE((SELECT name FROM $table ORDER BY id DESC LIMIT 1), 'NONE')"
+}
+
 # Sunday on the Vietnam calendar (the 03:00 run of Sunday also becomes the weekly copy). Takes an epoch so it can be tested at the day edges.
 bk_is_weekly_day() { [[ "$(TZ=Asia/Ho_Chi_Minh date -d "@${1:-$(date +%s)}" +%u)" == "7" ]]; }
 
@@ -136,23 +150,48 @@ bk_spool_trim_unsent() {
 # Tells M13 (Discord alerts, Web Admin health) how the run ended. ok=true ONLY for a copy verified outside the VPS. The credential comes from a file (a systemd credential) and is
 # passed to curl on stdin, so it is never on a command line, in the environment of curl or in a log. No URL, host or secret is logged.
 bk_report() {
-  local kind="${1:?BACKUP|RESTORE_TEST}" ok="${2:?true|false}" size="${3:-}" detail="${4:-}" body
+  # run_id (the backup run's UUID) and backup_kind (DAILY, WEEKLY, ...) are optional; the success notice on Discord is keyed by run_id.
+  # finished (7th, optional): the finish time of that run when the report is about an EARLIER run; default: now.
+  local kind="${1:?BACKUP|RESTORE_TEST}" ok="${2:?true|false}" size="${3:-}" detail="${4:-}" run_id="${5:-}" backup_kind="${6:-}" finished="${7:-}" body
   [[ -n "${BACKUP_OPS_URL:-}" && -r "${BACKUP_INGEST_KEY_FILE:-/nonexistent}" ]] || { bk_log "M13 report skipped: BACKUP_OPS_URL or the ingest key is not set"; return 0; }
-  body="$(python3 - "$kind" "$ok" "$size" "$detail" <<'PY'
+  body="$(python3 - "$kind" "$ok" "$size" "$detail" "$run_id" "$backup_kind" "$finished" <<'PY'
 import json, sys, datetime
-kind, ok, size, detail = sys.argv[1:5]
-b = {'kind': kind, 'ok': ok == 'true', 'finished_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')}
+kind, ok, size, detail, run_id, backup_kind, finished = (sys.argv[1:] + [''] * 7)[:7]
+b = {'kind': kind, 'ok': ok == 'true', 'finished_at': finished or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')}
 if size.isdigit():
     b['size_bytes'] = int(size)
 if detail:
     b['detail_code'] = detail
+if run_id:
+    b['run_id'] = run_id
+if backup_kind:
+    b['backup_kind'] = backup_kind
 print(json.dumps(b))
 PY
-)"
+)" || body=""
+  # A report that could not be built is never sent (an empty body is not a report) and never ends the caller.
+  if [[ -z "$body" ]]; then bk_log "M13 report not built ($kind): nothing sent"; return 0; fi
   if { printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '\n\r' <"$BACKUP_INGEST_KEY_FILE")"; } | curl --silent --show-error --fail --max-time 20 --config - \
       -H 'content-type: application/json' --data "$body" "$BACKUP_OPS_URL" >/dev/null 2>&1; then
     bk_log "M13 report sent ($kind ok=$ok ${detail:-})"
   else
     bk_log "M13 report could not be sent ($kind)"
   fi
+}
+
+# A run that failed earlier and is only now verified on Drive (the retry loop in backup.sh): its OWN M13 report, with its run id, kind, size and the finish time STORED for that run.
+# Never ends the caller and always returns 0: every step is checked explicitly (a bash subshell in an `||` list would silently ignore set -e). Without a valid stored finish time nothing is sent:
+# a current time is never invented for an earlier run.
+bk_report_old_copy() {
+  local file="${1:-}" run_id="${2:-}" finished="${3:-}" base kind size
+  if ! [[ "$finished" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.000Z$ ]]; then
+    bk_log "M13 report for an earlier copy not sent: its finish time is missing"
+    return 0
+  fi
+  base="$(basename "$file" .tar.enc)"
+  kind="${base#ship11-}"; kind="${kind%%-*}"
+  size="$(stat -c %s "$file" 2>/dev/null)" || size=""
+  if [[ -z "$size" ]]; then bk_log "M13 report for an earlier copy not sent: its size is unreadable"; return 0; fi
+  bk_report BACKUP true "$size" "" "$run_id" "$kind" "$finished" || bk_log "M13 report for an earlier copy could not be sent (the copy stays verified)"
+  return 0
 }
