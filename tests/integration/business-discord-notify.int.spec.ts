@@ -77,10 +77,27 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
         `SELECT sender_role, event_kind FROM app.business_finance_messages WHERE request_id=$1::uuid ORDER BY sequence_no`,
         [id],
       );
-      expect({ trigger: trigger.rows, messages: messages.rows, jobs: await jobsOf(context, id) }).toEqual({
+      // Probe: the same insert the trigger makes, outside its error handler, inside a savepoint that is rolled back. Its error text is the cause.
+      const definition = await context.query<{ has_guard: boolean }>(
+        `SELECT pg_get_functiondef(p.oid) LIKE '%SHIPPER%SHOP%' AS has_guard FROM pg_proc p WHERE p.proname='business_discord_message_job'`,
+      );
+      await context.query('SAVEPOINT queue_probe');
+      let probe = 'ok';
+      try {
+        await context.query(
+          `INSERT INTO app.business_discord_jobs(sequence_no,request_id) SELECT sequence_no,request_id FROM app.business_finance_messages WHERE request_id=$1::uuid AND event_kind='CREATED'`,
+          [id],
+        );
+      } catch (error) {
+        probe = String((error as Error).message);
+      }
+      await context.query('ROLLBACK TO SAVEPOINT queue_probe');
+      expect({ trigger: trigger.rows, definition: definition.rows, messages: messages.rows, jobs: await jobsOf(context, id), probe }).toEqual({
         trigger: [{ tgenabled: 'O', proname: 'business_discord_message_job' }],
+        definition: [{ has_guard: true }],
         messages: [{ sender_role: 'SYSTEM_EVENT', event_kind: 'CREATED' }],
         jobs: 1,
+        probe: 'ok',
       });
     });
   });
