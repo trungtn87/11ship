@@ -469,6 +469,8 @@ Widget _account(
                           shipper: false))),
                 ),
             ],
+            // The guest view shows no tool rows except the help entry (Trợ giúp must open before sign-in).
+            guestEntries: <Widget>[helpCenterEntry(context, session: session, app: HelpApp.food)],
             entries: <Widget>[
               // Owner (Issue #390): hidden for now, not removed. The screen, API and data stay; set the flag to true to show the entry again.
               if (kShopFinanceEntryVisible &&
@@ -481,8 +483,7 @@ Widget _account(
                     onTap: () => Navigator.of(context).push(n11Route(
                         FinanceRequestsScreen(
                             session: session, shopPayments: true)))),
-              const N11ListItem(
-                  icon: Icons.help_outline, title: 'Trợ giúp', soon: true),
+              helpCenterEntry(context, session: session, app: HelpApp.food),
             ],
           ));
 }
