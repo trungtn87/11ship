@@ -9,6 +9,7 @@ import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agr
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { appOfAudience, composeComplaintChange, ComplaintChangePayload } from './notification-complaint-composer';
+import { composeReviewChange, ReviewChangePayload } from './notification-review-composer';
 import { DraftBase, composeDeliveryChange, composeOrderChange, composeTopupCopy, TOPUP_HELD_COPY, DeliveryChangePayload, OrderChangePayload, NEW_OFFERS_COPY, PROFILE_COPY, WITHDRAWAL_COPY } from './notification-composer';
 import {
   CATEGORY_OF_KIND,
@@ -20,6 +21,7 @@ import {
   OUTBOX_DRIVER_STATE_CHANGED_TYPE,
   OUTBOX_ORDER_CHANGED_TYPE,
   OUTBOX_ORDER_PREFIX,
+  OUTBOX_REVIEW_CHANGED_TYPE,
   OUTBOX_TOPUP_CHANGED_TYPE,
   OUTBOX_TOPUP_HELD_TYPE,
   OUTBOX_WITHDRAWAL_CHANGED_TYPE,
@@ -56,6 +58,14 @@ function parseOrderPayload(payload: Readonly<Record<string, unknown>>): OrderCha
     return undefined;
   }
   return { orderId, code, shopId, customerUserId, change, status, version, priceChanged: payload.price_changed === true };
+}
+
+function parseReviewPayload(payload: Readonly<Record<string, unknown>>): ReviewChangePayload | undefined {
+  const { review_id: reviewId, action, kind, shop_id: shopId, driver_id: driverId, stars } = payload;
+  if (!isCanonicalUuid(reviewId) || typeof action !== 'string' || typeof kind !== 'string' || typeof stars !== 'number') {
+    return undefined;
+  }
+  return { reviewId, action, kind, shopId: isCanonicalUuid(shopId) ? shopId : null, driverId: isCanonicalUuid(driverId) ? driverId : null, stars };
 }
 
 function parseComplaintPayload(payload: Readonly<Record<string, unknown>>): ComplaintChangePayload | undefined {
@@ -118,6 +128,8 @@ export class NotificationEventService {
         return this.#profile(event);
       case OUTBOX_COMPLAINT_CHANGED_TYPE:
         return this.#complaint(event);
+      case OUTBOX_REVIEW_CHANGED_TYPE:
+        return this.#review(event);
       case OUTBOX_ORDER_CHAT_MESSAGE_TYPE:
         return this.#chatMessage(event);
       default:
@@ -339,6 +351,30 @@ export class NotificationEventService {
           userId,
           event,
         );
+      }
+    });
+  }
+
+  // ---- rating (M11) -----------------------------------------------------------------------------------------------------------
+
+  /** A new rating: the shop's owner (a customer rated the shop) or the Shipper (rated by the customer or by the shop). Hide, restore and replies tell nobody. */
+  async #review(event: OutboxPublishEvent): Promise<void> {
+    const p = parseReviewPayload(event.payload);
+    const drafts = p === undefined ? [] : composeReviewChange(p);
+    await this.transactions.withTransaction(async (context) => {
+      const config = await this.repo.readConfig(context);
+      if (!(await this.repo.claimEvent(context, event.eventId, event.eventType, p === undefined ? 'INVALID_PAYLOAD' : drafts.length === 0 ? 'NO_NOTIFICATION' : 'OK'))) {
+        return;
+      }
+      if (p === undefined) {
+        return;
+      }
+      for (const d of drafts) {
+        const userId = d.audience === 'SHOP' ? (p.shopId === null ? undefined : await this.recipients.shopOwner(context, p.shopId)) : p.driverId === null ? undefined : await this.recipients.driverUser(context, p.driverId);
+        if (userId === undefined) {
+          continue;
+        }
+        await this.#notify(context, config, { audience: 'ACCOUNT', app: d.app, kind: d.kind, title: d.title, body: d.body, targetType: 'NONE', targetId: null, targetVersion: 0, dedupeKey: d.dedupeKey, validForMs: null, pushTtlMs: d.pushTtlMs }, userId, event);
       }
     });
   }

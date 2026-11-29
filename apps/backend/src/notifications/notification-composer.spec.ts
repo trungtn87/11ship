@@ -150,3 +150,29 @@ describe('M08 composer — topup credit notification wording', () => {
     expect(composeTopupCopy('REJECTED', 100000n)).toEqual(TOPUP_COPY.REJECTED);
   });
 });
+
+// M11: a completed Order invites the customer to rate once; the invitation is keyed to the Order, not to the change or its version.
+describe('M08 composer — review invitation after a completed Order (M11)', () => {
+  const completed: OrderChangePayload = { orderId: '66666666-6666-4666-8666-666666666666', code: 'DH-88', shopId: '22222222-2222-4222-8222-222222222222', customerUserId: '55555555-5555-4555-8555-555555555555', change: 'completed', status: 'COMPLETED', version: 9 };
+
+  it('the customer gets the order-completed notice and exactly one review invitation, with the fixed wording and no rating or name', () => {
+    const drafts = notifies(composeOrderChange(completed));
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0]).toMatchObject({ audience: 'CUSTOMER', kind: 'ORDER_COMPLETED' });
+    expect(drafts[1]).toMatchObject({ audience: 'CUSTOMER', app: 'FOOD', kind: 'REVIEW_REMINDER', title: 'Đánh giá đơn hàng', body: 'Đơn DH-88 đã giao xong. Bạn có thể đánh giá quán và shipper.', targetType: 'ORDER', targetId: completed.orderId, validForMs: null });
+  });
+
+  it('the invitation has one dedupe key per Order: a later version or another change of the same Order does not make a second one', () => {
+    const first = notifies(composeOrderChange(completed))[1];
+    const again = notifies(composeOrderChange({ ...completed, version: 10 }))[1];
+    expect(first?.dedupeKey).toBe(`review-reminder:order:${completed.orderId}`);
+    expect(again?.dedupeKey).toBe(first?.dedupeKey);
+    expect(notifies(composeOrderChange({ ...completed, orderId: '77777777-7777-4777-8777-777777777777' }))[1]?.dedupeKey).not.toBe(first?.dedupeKey);
+  });
+
+  it('no other order change invites to rate', () => {
+    for (const change of ['ready', 'confirmed', 'rejected', 'cancelled_by_shop', 'not_completed']) {
+      expect(notifies(composeOrderChange({ ...completed, change })).map((d) => d.kind)).not.toContain('REVIEW_REMINDER');
+    }
+  });
+});

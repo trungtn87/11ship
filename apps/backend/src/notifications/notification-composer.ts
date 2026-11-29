@@ -323,6 +323,27 @@ const order = (p: OrderChangePayload, audience: 'SHOP' | 'CUSTOMER', kind: Notif
   },
 });
 
+/**
+ * M11: once the Order is completed the customer is invited to rate the shop and the Shipper. The dedupe key is fixed to the Order (not to the change or the
+ * version), so the invitation is one per Order. Only the Order code is in the text: no rating, comment or name.
+ */
+const orderReviewReminder = (p: OrderChangePayload): Draft => ({
+  type: 'NOTIFY',
+  draft: {
+    audience: 'CUSTOMER',
+    app: 'FOOD',
+    kind: 'REVIEW_REMINDER',
+    title: 'Đánh giá đơn hàng',
+    body: `Đơn ${p.code} đã giao xong. Bạn có thể đánh giá quán và shipper.`,
+    targetType: 'ORDER',
+    targetId: p.orderId,
+    targetVersion: p.version,
+    dedupeKey: `review-reminder:order:${p.orderId}`,
+    validForMs: null,
+    pushTtlMs: PUSH_TTL_MS.result,
+  },
+});
+
 /** What an Order change tells whom. The Order CODE is the only identifier shown; no dish, phone, address or amount reaches a lock screen. */
 export function composeOrderChange(p: OrderChangePayload): Draft[] {
   const code = p.code;
@@ -358,7 +379,7 @@ export function composeOrderChange(p: OrderChangePayload): Draft[] {
     case 'ready':
       return [order(p, 'CUSTOMER', 'ORDER_READY', 'Món đã sẵn sàng', `Món của đơn ${code} đã sẵn sàng.`)];
     case 'completed':
-      return [order(p, 'CUSTOMER', 'ORDER_COMPLETED', 'Đơn đã hoàn thành', `Đơn ${code} đã giao thành công.`)];
+      return [order(p, 'CUSTOMER', 'ORDER_COMPLETED', 'Đơn đã hoàn thành', `Đơn ${code} đã giao thành công.`), orderReviewReminder(p)];
     case 'not_completed':
     case 'not_completed_by_admin':
       return [order(p, 'CUSTOMER', 'ORDER_NOT_COMPLETED', 'Đơn không hoàn tất', `Đơn ${code} không hoàn tất. Mở ứng dụng để xem lý do.`)];

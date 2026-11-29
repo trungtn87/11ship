@@ -297,6 +297,24 @@ void main() {
       expect(key('m11-rate-shop-rate'), findsNothing);
     });
 
+    testWidgets('a finished order shows the rating entry right under its status, above the shop and the items', (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = OrderRuntime(
+        customer: SampleCustomerOrders(store),
+        shop: SampleShopOrders(store),
+        cart: CartController(source: SampleCustomerOrders(store)),
+        feedback: FakeM11(customerReviewed: false),
+        picker: FakeImagePicker(),
+      );
+      final String id = store.seed(status: 'COMPLETED', deliveryState: 'completed');
+      await mount(tester, CustomerOrderDetailScreen(runtime: runtime, orderId: id));
+      final double statusBottom = tester.getBottomLeft(key('order-total')).dy;
+      final double cardTop = tester.getTopLeft(key('m11-customer-feedback')).dy;
+      final double shopTop = tester.getTopLeft(key('section-shop')).dy;
+      expect(cardTop, greaterThan(statusBottom));
+      expect(cardTop, lessThan(shopTop));
+    });
+
     testWidgets('a finished delivery entry navigates to the shop rating result instead of a duplicate form', (WidgetTester tester) async {
       final FakeM11 shop = FakeM11(shopReviewed: true);
       final M07FeedbackSlot slot = shopDeliveryFeedbackSlot(source: shop, picker: FakeImagePicker());
