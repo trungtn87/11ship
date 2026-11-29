@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,14 +45,15 @@ describe('ops/backup scripts', () => {
     assert.match(result.stderr, /unknown kind/);
   });
 
-  test('the schema version is read from app.pgmigrations when the VPS has it, otherwise from public.pgmigrations', () => {
-    // A stand-in for psql: answers the two questions bk_schema_version asks and refuses anything else. No database is needed.
+  test('the schema version comes from app.pgmigrations when present, else public.pgmigrations, else NONE (never a psql error)', () => {
+    // A stand-in for psql: answers the questions bk_schema_version asks and refuses anything else. No database is needed.
     const code = `
       source "${script('lib.sh')}"
       sql() {
         local q="\${*: -1}"
         case "$q" in
-          *to_regclass*) echo "$FAKE_HAS_APP" ;;
+          *"'app.pgmigrations'"*) echo "$FAKE_HAS_APP" ;;
+          *"'public.pgmigrations'"*) echo "$FAKE_HAS_PUBLIC" ;;
           *"FROM app.pgmigrations"*) echo "APP_HISTORY" ;;
           *"FROM public.pgmigrations"*) echo "PUBLIC_HISTORY" ;;
           *) echo "unexpected query: $q" >&2; exit 1 ;;
@@ -60,13 +61,57 @@ describe('ops/backup scripts', () => {
       }
       bk_schema_version
     `;
-    const run = (has) => spawnSync('bash', ['-c', code], { env: { PATH: process.env.PATH, FAKE_HAS_APP: has }, encoding: 'utf8' });
-    const onVps = run('t');
+    const run = (app, pub) => spawnSync('bash', ['-c', code], { env: { PATH: process.env.PATH, FAKE_HAS_APP: app, FAKE_HAS_PUBLIC: pub }, encoding: 'utf8' });
+    const onVps = run('t', 'f');
     assert.equal(onVps.status, 0, onVps.stderr);
     assert.equal(onVps.stdout.trim(), 'APP_HISTORY');
-    const local = run('f');
+    const local = run('f', 't');
     assert.equal(local.status, 0, local.stderr);
     assert.equal(local.stdout.trim(), 'PUBLIC_HISTORY');
+    const empty = run('f', 'f');
+    assert.equal(empty.status, 0, empty.stderr);
+    assert.equal(empty.stdout.trim(), 'NONE');
+  });
+
+  test('an earlier run verified on Drive is reported to M13 with its own run id, kind, size and finish time; a failed send is best-effort', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oldcopy-'));
+    try {
+      const file = join(dir, 'ship11-DAILY-20261127T031000Z-abcdef12.tar.enc');
+      writeFileSync(file, 'x'.repeat(1234));
+      const key = join(dir, 'key');
+      writeFileSync(key, 'not-a-real-key');
+      const capture = join(dir, 'body.json');
+      // A stand-in for curl: records the JSON sent with --data and returns FAKE_CURL_RC.
+      const code = `
+        source "${script('lib.sh')}"
+        curl() { local prev=""; for a in "$@"; do if [[ "$prev" == --data ]]; then printf '%s' "$a" > "$CAPTURE"; fi; prev="$a"; done; cat >/dev/null; return "\${FAKE_CURL_RC:-0}"; }
+        bk_report_old_copy "$FILE" "0b7c2f1e-5a2d-4c9e-9f10-1a2b3c4d5e6f" "2026-11-27T03:10:00.000Z"
+      `;
+      const env = { PATH: process.env.PATH, FILE: file, CAPTURE: capture, BACKUP_OPS_URL: 'https://ops.invalid/v1/ops/ingest/backup', BACKUP_INGEST_KEY_FILE: key };
+      const sent = spawnSync('bash', ['-c', code], { env, encoding: 'utf8' });
+      assert.equal(sent.status, 0, sent.stderr);
+      assert.deepEqual(JSON.parse(readFileSync(capture, 'utf8')), {
+        kind: 'BACKUP',
+        ok: true,
+        finished_at: '2026-11-27T03:10:00.000Z',
+        size_bytes: 1234,
+        run_id: '0b7c2f1e-5a2d-4c9e-9f10-1a2b3c4d5e6f',
+        backup_kind: 'DAILY',
+      });
+      const failed = spawnSync('bash', ['-c', code], { env: { ...env, FAKE_CURL_RC: '22' }, encoding: 'utf8' });
+      assert.equal(failed.status, 0, failed.stderr);
+      assert.match(failed.stderr, /M13 report could not be sent/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the retry loop reports the earlier run after it is verified, with the finish time read before the record is overwritten', () => {
+    const backup = readFileSync(script('backup.sh'), 'utf8');
+    const read = backup.indexOf('oldfin="$(sql -c "SELECT to_char(finished_at');
+    const verified = backup.indexOf('ok_offsite "$oldid"');
+    const report = backup.indexOf('bk_report_old_copy "$old" "$oldid" "$oldfin"');
+    assert.ok(read > 0 && verified > read && report > verified, `order: read=${read} verified=${verified} report=${report}`);
   });
 
   test('backup and verify both use the same migration-history rule (verify.sql is run by psql on the scratch database)', async () => {

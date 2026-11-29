@@ -13,8 +13,14 @@ bk_classify() { python3 "$BK_TOOLS" classify; }
 # Name of the last applied migration. The VPS keeps its history in app.pgmigrations (scripts/db-migrate-remote.js); local and integration databases use public.pgmigrations.
 # Needs the caller's `sql` function (runs one psql command and prints its output).
 bk_schema_version() {
-  local table=public.pgmigrations
-  if [[ "$(sql -c "SELECT to_regclass('app.pgmigrations') IS NOT NULL")" == "t" ]]; then table=app.pgmigrations; fi
+  local table
+  if [[ "$(sql -c "SELECT to_regclass('app.pgmigrations') IS NOT NULL")" == "t" ]]; then
+    table=app.pgmigrations
+  elif [[ "$(sql -c "SELECT to_regclass('public.pgmigrations') IS NOT NULL")" == "t" ]]; then
+    table=public.pgmigrations
+  else
+    echo NONE; return 0   # neither history table exists: a legal state for an empty database, not a psql error
+  fi
   sql -c "SELECT COALESCE((SELECT name FROM $table ORDER BY id DESC LIMIT 1), 'NONE')"
 }
 
@@ -145,12 +151,13 @@ bk_spool_trim_unsent() {
 # passed to curl on stdin, so it is never on a command line, in the environment of curl or in a log. No URL, host or secret is logged.
 bk_report() {
   # run_id (the backup run's UUID) and backup_kind (DAILY, WEEKLY, ...) are optional; the success notice on Discord is keyed by run_id.
-  local kind="${1:?BACKUP|RESTORE_TEST}" ok="${2:?true|false}" size="${3:-}" detail="${4:-}" run_id="${5:-}" backup_kind="${6:-}" body
+  # finished (7th, optional): the finish time of that run when the report is about an EARLIER run; default: now.
+  local kind="${1:?BACKUP|RESTORE_TEST}" ok="${2:?true|false}" size="${3:-}" detail="${4:-}" run_id="${5:-}" backup_kind="${6:-}" finished="${7:-}" body
   [[ -n "${BACKUP_OPS_URL:-}" && -r "${BACKUP_INGEST_KEY_FILE:-/nonexistent}" ]] || { bk_log "M13 report skipped: BACKUP_OPS_URL or the ingest key is not set"; return 0; }
-  body="$(python3 - "$kind" "$ok" "$size" "$detail" "$run_id" "$backup_kind" <<'PY'
+  body="$(python3 - "$kind" "$ok" "$size" "$detail" "$run_id" "$backup_kind" "$finished" <<'PY'
 import json, sys, datetime
-kind, ok, size, detail, run_id, backup_kind = sys.argv[1:7]
-b = {'kind': kind, 'ok': ok == 'true', 'finished_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')}
+kind, ok, size, detail, run_id, backup_kind, finished = (sys.argv[1:] + [''] * 7)[:7]
+b = {'kind': kind, 'ok': ok == 'true', 'finished_at': finished or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')}
 if size.isdigit():
     b['size_bytes'] = int(size)
 if detail:
@@ -168,4 +175,14 @@ PY
   else
     bk_log "M13 report could not be sent ($kind)"
   fi
+}
+
+# A run that failed earlier and is only now verified on Drive (the retry loop in backup.sh): its OWN M13 report, with its run id, kind, size and finish time.
+# Best-effort like every M13 report: a failure is logged and the copy stays verified.
+bk_report_old_copy() {
+  local file="${1:?encrypted copy}" run_id="${2:?run id}" finished="${3:-}" base kind size
+  base="$(basename "$file" .tar.enc)"
+  kind="${base#ship11-}"; kind="${kind%%-*}"
+  size="$(stat -c %s "$file")"
+  bk_report BACKUP true "$size" "" "$run_id" "$kind" "$finished"
 }

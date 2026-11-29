@@ -172,7 +172,13 @@ for old in $(ls -1tr "$BACKUP_DIR"/ship11-*.tar.enc 2>/dev/null); do
   tries="$(cat "$old.attempts" 2>/dev/null || echo 0)"
   (( tries < max_attempts )) || { bk_log "an earlier copy was not sent after $tries attempts; it stays local and is no longer retried"; continue; }
   oldid="$(cat "$old.id")"
-  if bk_upload_verify "$old"; then ok_offsite "$oldid" "$(basename "$old" .tar.enc)" "$old"; bk_log "an earlier copy was sent now"; else echo $((tries + 1)) >"$old.attempts"; bk_log "retry failed (${BK_ERR:-UPLOAD_FAILED})"; fi
+  if bk_upload_verify "$old"; then
+    # The finish time of THAT run, read before ok_offsite overwrites the record; the M13 report carries it, not the time of this retry.
+    oldfin="$(sql -c "SELECT to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.000\"Z\"') FROM app.backup_records WHERE backup_id = '$oldid'" 2>/dev/null)" || oldfin=""
+    ok_offsite "$oldid" "$(basename "$old" .tar.enc)" "$old"
+    bk_report_old_copy "$old" "$oldid" "$oldfin"
+    bk_log "an earlier copy was sent now"
+  else echo $((tries + 1)) >"$old.attempts"; bk_log "retry failed (${BK_ERR:-UPLOAD_FAILED})"; fi
 done
 bk_remote_retention "${id:0:8}"
 bk_spool_prune "$BACKUP_DIR" "$keep_local"

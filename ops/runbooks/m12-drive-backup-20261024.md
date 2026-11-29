@@ -52,7 +52,7 @@ read -rs -p 'passphrase: ' P; printf '%s' "$P" | sudo systemd-creds encrypt --na
 read -rs -p 'ingest key: ' K; printf '%s' "$K" | sudo systemd-creds encrypt --name=ops-ingest-key - /etc/11ship/backup/ops-ingest-key.cred; unset K
 sudo chmod 600 /etc/11ship/backup/*.cred
 
-# 5. timer/service
+# 5. timer/service  (TRƯỚC bước này: mục 4a đầy đủ, gồm bước 6 kiểm xác thực không tương tác; thứ tự triển khai: mục 4b)
 sudo install -m 644 ops/vinahost/11ship-backup{,-trigger,-predeploy}.service ops/vinahost/11ship-backup{,-trigger}.timer ops/vinahost/11ship-restore-drill.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl start 11ship-backup.service && journalctl -u 11ship-backup.service -n 30   # chạy thử MỘT lần có người xem
@@ -72,10 +72,22 @@ Lý do: `ship11_migrator` không có quyền `CREATEDB` và `pg_hba` chỉ cho n
 sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE ship11_backup_scratch LOGIN CREATEDB NOSUPERUSER NOINHERIT"
 # 2. đặt mật khẩu NGẪU NHIÊN: tạo ở trình quản lý mật khẩu hoặc `openssl rand -base64 32` trong cửa sổ khác (không in ra); psql hỏi 2 lần, không hiển thị
 sudo -u postgres psql -c "\password ship11_backup_scratch"
-# 3. ghi cùng mật khẩu đó vào pgpass (nhập ẩn; không đưa vào tham số dòng lệnh)
-read -rs -p 'mật khẩu ship11_backup_scratch: ' S; echo
-( umask 077; printf 'localhost:5432:*:ship11_backup_scratch:%s\n' "$S" ) | sudo tee /etc/11ship/backup/pgpass >/dev/null; unset S
+# 3. pgpass CHỨA CẢ HAI role. Quyền 0600 root:root ngay khi tạo file; mọi dòng KHÁC được giữ nguyên, không ghi đè cả file (tee trực tiếp sẽ xóa dòng migrator).
+#    Mật khẩu nhập ẩn, không đưa vào tham số dòng lệnh; không chứa dấu ':' hoặc '\' (dùng mật khẩu chữ-số ngẫu nhiên).
+sudo install -d -m 700 -o root -g root /etc/11ship/backup
+sudo test -e /etc/11ship/backup/pgpass || sudo install -m 600 -o root -g root /dev/null /etc/11ship/backup/pgpass
 sudo chown root:root /etc/11ship/backup/pgpass && sudo chmod 600 /etc/11ship/backup/pgpass
+if sudo grep -q ':ship11_migrator:' /etc/11ship/backup/pgpass; then
+  MIG_LINE="$(sudo grep ':ship11_migrator:' /etc/11ship/backup/pgpass | head -n 1)"       # dòng đã có: giữ nguyên, không hỏi lại
+else
+  read -rs -p 'mật khẩu ship11_migrator (chỉ khi pgpass chưa có dòng này): ' M; echo
+  MIG_LINE="localhost:5432:*:ship11_migrator:$M"; unset M
+fi
+read -rs -p 'mật khẩu ship11_backup_scratch (role mới ở bước 2): ' S; echo
+sudo install -m 600 -o root -g root /dev/null /etc/11ship/backup/pgpass.new
+{ sudo grep -v -E '^[^:]*:[^:]*:[^:]*:(ship11_backup_scratch|ship11_migrator):' /etc/11ship/backup/pgpass || true; printf '%s\n' "$MIG_LINE"; printf 'localhost:5432:*:ship11_backup_scratch:%s\n' "$S"; } | sudo tee /etc/11ship/backup/pgpass.new >/dev/null
+sudo mv /etc/11ship/backup/pgpass.new /etc/11ship/backup/pgpass && sudo chmod 600 /etc/11ship/backup/pgpass
+unset S MIG_LINE
 # 4. pg_hba: thêm ĐÚNG MỘT dòng, đặt TRƯỚC dòng reject cuối (sao lưu file trước khi sửa)
 HBA="$(sudo -u postgres psql -Atc 'SHOW hba_file')"; sudo cp "$HBA" "$HBA.bak-$(date +%Y%m%d)"; sudo grep -n 'reject' "$HBA"
 #   dòng cần thêm (đúng nguyên văn):
@@ -85,9 +97,21 @@ HBA="$(sudo -u postgres psql -Atc 'SHOW hba_file')"; sudo cp "$HBA" "$HBA.bak-$(
 sudo -u postgres psql -c "SELECT pg_reload_conf()"
 # 5. kiểm: role đúng quyền, và kết nối được bằng pgpass (không in mật khẩu)
 sudo -u postgres psql -Atc "SELECT rolcreatedb, rolsuper FROM pg_roles WHERE rolname = 'ship11_backup_scratch'"   # phải: t|f
+# 6. KIỂM XÁC THỰC KHÔNG TƯƠNG TÁC cho CẢ HAI URL trước khi bật lại timer (-w: không bao giờ hỏi mật khẩu; chỉ in "1" khi được)
+sudo bash -c 'set -a; . /etc/11ship/backup/backup.env; set +a; for u in "$BACKUP_SOURCE_URL" "$BACKUP_SCRATCH_URL"; do psql -w -X "$u" -Atqc "SELECT 1" || exit 1; done'
+#   phải in đúng hai dòng "1". Lỗi (password authentication failed / fe_sendauth / không hỏi được): KHÔNG bật lịch; sửa pgpass hoặc pg_hba trước.
 ```
 
 Cấu hình (`/etc/11ship/backup/backup.env`, xem `backup.env.example`): `BACKUP_SCRATCH_URL=postgres://ship11_backup_scratch@localhost:5432/postgres?sslmode=verify-full`, cùng `PGPASSFILE=/etc/11ship/backup/pgpass` và `PGSSLROOTCERT=/etc/11ship/db-ca.crt`. `libpq` tự lấy mật khẩu từ `PGPASSFILE` theo tên role, nên URL không chứa mật khẩu. **Lưu ý:** `PGPASSFILE` ghi đè `~/.pgpass` mặc định, nên `/etc/11ship/backup/pgpass` phải chứa CẢ dòng `ship11_migrator` (cho `BACKUP_SOURCE_URL`) LẪN dòng `ship11_backup_scratch`; thiếu dòng migrator thì sao lưu không xác thực được. `BACKUP_SOURCE_URL` (role `ship11_migrator`) không đổi. Không dán mật khẩu vào `backup.env`, vào URL, vào log hay vào PR. Đổi mật khẩu: lặp bước 2–3 (`\password` và ghi lại `pgpass`); lần chạy kế tiếp đọc file mới, không cần khởi động lại dịch vụ.
+
+### 4b. Thứ tự triển khai và khi backend phải lùi về bản cũ
+
+Thứ tự BẮT BUỘC (không đảo):
+1. **Migration** `1798416000000_ops-backup-success-notice` được áp dụng trước (qua quy trình deploy có sẵn). Chỉ nới CHECK `ops_notifications_kind_ck` thêm `BACKUP_OK`; không đổi dữ liệu.
+2. **Backend mới chạy khỏe** (health và các endpoint `/v1/ops/*` trả đúng). Backend cũ từ chối trường lạ `run_id`/`backup_kind` bằng 400.
+3. **Chỉ sau đó** mới chép bộ script mới (`lib.sh`, `backup.sh`, `verify.sql`, ...) lên VPS theo bước 4 ở trên.
+
+Khi backend phải lùi về bản cũ (sau khi đã cài script mới): `bk_report` chỉ ghi log `M13 report could not be sent` và script vẫn thoát 0; bản sao trên Drive vẫn `VERIFIED`, nhưng M13 **thiếu báo cáo** của các lần trong khoảng lệch phiên bản. Cách xử lý: (a) giữ migration (bản cũ chịu được kind `BACKUP_OK` thừa; **không** chạy Down migration trên hệ thống thật); (b) lùi bộ script về bản cũ cùng lúc với backend, hoặc chấp nhận và ghi nhận khoảng thiếu báo cáo; (c) sau khi backend mới trở lại, kiểm `journalctl -u 11ship-backup` để tìm `could not be sent`, rồi đối chiếu `app.backup_records` (VERIFIED) để biết những lần cần báo bù bằng tay.
 
 ## 5. Mỗi lần chạy làm gì, và khi nào mới gọi là thành công
 

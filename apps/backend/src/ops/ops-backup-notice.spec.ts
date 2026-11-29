@@ -10,8 +10,10 @@ import { parseBackupBody } from './ops-validation';
 const RUN = '0b7c2f1e-5a2d-4c9e-9f10-1a2b3c4d5e6f';
 type Row = { kind: string; severity: string; status: string; skipReason?: string; dedupeKey: string; content: Record<string, unknown> };
 
-function build(o: { discordEnabled?: boolean; webhookConfigured?: boolean; maintenance?: string[][] } = {}) {
+function build(o: { discordEnabled?: boolean; webhookConfigured?: boolean; maintenance?: string[][]; failEnqueue?: boolean; failObserve?: boolean } = {}) {
   const rows: Row[] = [];
+  const reports: unknown[] = [];
+  const events: unknown[] = [];
   const keys = new Set<string>();
   const context = { query: async () => ({ rows: [], rowCount: 0 }) };
   const transactions = { withTransaction: async (fn: (c: unknown) => Promise<unknown>) => fn(context) };
@@ -27,6 +29,7 @@ function build(o: { discordEnabled?: boolean; webhookConfigured?: boolean; maint
   const incidents = {
     activeMaintenance: async () => (o.maintenance ?? []).map((scopes) => ({ scopes, endsAtMs: Date.now() + 3_600_000 })),
     enqueue: async (_c: unknown, n: { kind: string; severity: string; dedupeKey: string; content: Record<string, unknown>; skipReason?: string }) => {
+      if (o.failEnqueue) throw new Error('simulated notice failure');
       if (keys.has(n.dedupeKey)) return undefined; // ON CONFLICT (dedupe_key) DO NOTHING
       keys.add(n.dedupeKey);
       const row: Row = { kind: n.kind, severity: n.severity, status: n.skipReason === undefined ? 'PENDING' : 'SKIPPED', dedupeKey: n.dedupeKey, content: n.content, ...(n.skipReason === undefined ? {} : { skipReason: n.skipReason }) };
@@ -35,14 +38,22 @@ function build(o: { discordEnabled?: boolean; webhookConfigured?: boolean; maint
     },
   };
   const engine = new OpsEngine({} as never, incidents as never, settings as never, { appEnv: 'test' } as never);
-  const observe = jest.spyOn(engine, 'observe').mockResolvedValue(undefined as never);
+  const observe = jest.spyOn(engine, 'observe');
+  if (o.failObserve) observe.mockRejectedValue(new Error('simulated monitor failure') as never);
+  else observe.mockResolvedValue(undefined as never);
   const releases = {
-    insertBackupReport: async () => undefined,
+    insertBackupReport: async (_c: unknown, r: unknown) => {
+      reports.push(r);
+    },
     backupSummary: async () => ({ latest: null, lastOkAtMs: null, lastOkSizeBytes: null }),
   };
-  const repo = { insertEvent: async () => undefined };
+  const repo = {
+    insertEvent: async (_c: unknown, e: unknown) => {
+      events.push(e);
+    },
+  };
   const ingest = new OpsIngestService(transactions as never, repo as never, releases as never, engine, settings as never, { appEnv: 'test' } as never);
-  return { ingest, rows, observe };
+  return { ingest, rows, observe, reports, events };
 }
 
 const success = (over: Partial<Parameters<OpsIngestService['backup']>[0]> = {}) => ({
@@ -113,6 +124,24 @@ describe('M12-F success notice on Discord', () => {
     expect(t.rows).toHaveLength(1);
     expect(t.rows[0]!.dedupeKey).toMatch(/^backup-ok:[0-9a-f-]{36}$/);
     expect(t.rows[0]!.content.title).toBe('Sao lưu thành công');
+  });
+});
+
+describe('M12-F: a stored report survives a failing follow-up step', () => {
+  it('a failing notice (e.g. the old CHECK refusing BACKUP_OK) leaves the report and its event stored, and the request succeeds', async () => {
+    const t = build({ failEnqueue: true });
+    await expect(t.ingest.backup(success())).resolves.toMatchObject({ recorded: true, check: expect.any(String) });
+    expect(t.reports).toHaveLength(1);
+    expect(t.events).toHaveLength(1);
+    expect(t.rows).toHaveLength(0);
+  });
+
+  it('a failing monitor leaves the report stored; the notice step still runs and the request succeeds', async () => {
+    const t = build({ failObserve: true });
+    await expect(t.ingest.backup(success())).resolves.toMatchObject({ recorded: true });
+    expect(t.reports).toHaveLength(1);
+    expect(t.events).toHaveLength(1);
+    expect(t.rows).toHaveLength(1);
   });
 });
 
