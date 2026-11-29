@@ -40,11 +40,11 @@ Future<void> pumpGuest(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('F04 guest: Account screen centers logo and auth buttons with no bottom tool rows', (WidgetTester tester) async {
+  testWidgets('F04 guest: Account screen centers logo and auth buttons; Trợ giúp is the only tool row', (WidgetTester tester) async {
     await pumpGuest(tester);
     expect(find.byKey(const Key('guest-shop-link')), findsNothing);
     expect(find.text('Quản lý cửa hàng'), findsNothing);
-    expect(find.text('Trợ giúp'), findsNothing);
+    expect(find.byKey(const Key('open-help-center')), findsOneWidget);
     expect(find.byKey(const Key('m13-update-check')), findsNothing);
     expect(find.text('Thèm là có'), findsOneWidget);
     expect(find.text('Đặt món từ quán gần bạn.'), findsOneWidget);
