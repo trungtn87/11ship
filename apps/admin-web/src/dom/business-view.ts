@@ -12,6 +12,15 @@ const tabs=[['overview','Tổng quan','◫'],['finance','Tài chính','₫'],['o
 const tabNeeds:Record<string,string>={overview:'Tổng quan cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán/Shipper tương ứng với từng báo cáo.',finance:'Tài chính cần quyền chức năng "Ví / tài chính" (wallet.read).',orders:'Đơn hàng cần quyền xem ứng dụng Quán hoặc Shipper.',chat:'Chat cần quyền chức năng "Ví / tài chính" (wallet.read).',notifications:'Thông báo cần quyền chức năng "Ví / tài chính" (wallet.read).',ops:'Vận hành cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán hoặc Shipper.'};
 const time=(s:string)=>new Date(s).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
 const money=(n:number)=>n.toLocaleString('vi-VN')+' đ';
+/** Chart axis label: ISO day (yyyy-mm-dd) -> dd/mm; anything else is shortened as-is. */
+const shortDay=(v:string|number|null|undefined)=>{const s=String(v??'');const m=/^\d{4}-(\d{2})-(\d{2})/.exec(s);return m?`${m[2]}/${m[1]}`:s.slice(0,5);};
+/** Display-only Vietnamese labels for order status codes. Unknown codes keep the raw code so nothing is hidden. */
+const ORDER_STATUS_VI:Record<string,string>={NEW:'Mới',CONFIRMED:'Đã xác nhận',SEARCHING:'Đang tìm shipper',ASSIGNED:'Shipper đã nhận',PICKED_UP:'Đã lấy hàng',DELIVERED:'Đã giao',COMPLETED:'Hoàn tất',NOT_COMPLETED:'Không hoàn tất',CANCELLED_BY_CUSTOMER:'Khách hủy',CANCELLED_BY_SHOP:'Quán hủy',CANCELLED_BY_SHIPPER:'Shipper hủy',CANCELLED_BY_SYSTEM:'Hệ thống hủy',CANCELLED_BY_ADMIN:'Quản trị hủy'};
+const orderStatusText=(code:string)=>ORDER_STATUS_VI[code]??code;
+/** Chip tone by meaning: finished = green, cancelled/not completed = pale red, anything else in progress = yellow. Text always carries the meaning too. */
+const orderTone=(status:string,code:string)=>code==='COMPLETED'||code==='DELIVERED'?'biz-st-ok':status.startsWith('CANCELLED')||code==='NOT_COMPLETED'?'biz-st-cancel':'biz-st-pending';
+const dayKey=(iso:string)=>new Date(iso).toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'});
+const dayLabel=(iso:string)=>{const k=dayKey(iso);if(k===dayKey(new Date().toISOString()))return 'Hôm nay';if(k===dayKey(new Date(Date.now()-86400000).toISOString()))return 'Hôm qua';return new Date(iso).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'});};
 function button(label:string,run:()=>void,kind=''):HTMLButtonElement{const b=h('button',{type:'button',class:'business-button '+kind},label);b.onclick=run;return b;}
 function format(value:number|string|null|undefined,kind='count'):string {
   if(value===null||value===undefined)return '—';if(typeof value==='string')return value;
@@ -76,43 +85,77 @@ export class BusinessDashboard implements ShellHost {
     const from=h('input',{type:'date','aria-label':'Từ ngày',value:this.from});const to=h('input',{type:'date','aria-label':'Đến ngày',value:this.to});
     const apply=button('Xem',()=>{this.range=select.value;this.from=from.value;this.to=to.value;void this.refresh(true);});
     select.onchange=()=>{from.hidden=to.hidden=select.value!=='custom';if(select.value!=='custom'){this.range=select.value;void this.refresh(true);}};
-    from.hidden=to.hidden=this.range!=='custom';return h('div',{class:'business-filters'},select,from,to,apply);
+    from.hidden=to.hidden=this.range!=='custom';return h('div',{class:'business-filters biz-filter-row'},select,from,to,apply);
   }
   private query():string{const q=new URLSearchParams({range:this.range});if(this.range==='custom'){q.set('from',this.from);q.set('to',this.to);}return q.toString();}
   private tile(label:string,value:number|string|null|undefined,kind='count',previous?:number|string|null):HTMLElement {
-    let delta='';if(typeof value==='number'&&typeof previous==='number')delta=previous===0?(value===0?'Không đổi':'Kỳ trước: 0'):`${value>=previous?'+':''}${((value-previous)/Math.abs(previous)*100).toLocaleString('vi-VN',{maximumFractionDigits:1})}% so với kỳ trước`;
-    return h('article',{class:'business-tile'},h('p',{},label),h('strong',{},format(value,kind)),h('small',{},delta));
+    // Delta only when the value differs from the previous period: an arrow and colour (plus text) mark the direction; no "no change" line.
+    let delta='';let dir:'up'|'down'|'' ='';
+    if(typeof value==='number'&&typeof previous==='number'&&value!==previous){
+      if(previous===0)delta='Kỳ trước: 0';
+      else{dir=value>previous?'up':'down';delta=`${value>previous?'+':''}${((value-previous)/Math.abs(previous)*100).toLocaleString('vi-VN',{maximumFractionDigits:1})}% so với kỳ trước`;}
+    }
+    const tile=h('article',{class:'business-tile'},h('p',{},label),h('strong',{},format(value,kind)));
+    if(delta)tile.append(h('small',{class:'biz-delta'+(dir?' biz-'+dir:'')},h('span',{'aria-hidden':'true'},dir==='up'?'▲ ':dir==='down'?'▼ ':''),delta));
+    return tile;
   }
-  private reportPanel(r:Report,previous?:Report):HTMLElement{
+  private reportPanel(r:Report,previous?:Report,titled=true):HTMLElement{
     const grid=h('div',{class:'business-grid'});
-    for(const s of r.summary){if(['goods'].includes(s.key))continue;const old=previous?.summary.find(p=>p.key===s.key)?.value;const tile=this.tile(s.label,s.value,s.format,old);if(s.note)tile.append(h('small',{},s.note));grid.append(tile);}
-    const panel=h('section',{class:'business-panel'},h('h2',{},r.title.replace(' (delivery)','')),h('p',{class:'business-muted'},r.basisLabel),grid);
-    if(r.rows.length){const table=h('table',{},h('thead',{},h('tr',{},...r.columns.map(c=>h('th',{scope:'col'},c.label)))));table.append(h('tbody',{},...r.rows.map(row=>h('tr',{},...row.cells.map((v,i)=>h('td',{},format(v,r.columns[i]?.format)))))));panel.append(h('div',{class:'business-table'},table));}
-    if(r.truncated)panel.append(h('p',{},'Đang hiển thị 100 dòng đầu. Xem báo cáo đầy đủ trong Web Admin.'));return panel;
+    for(const s of r.summary){if(['goods'].includes(s.key))continue;const old=previous?.summary.find(p=>p.key===s.key)?.value;const tile=this.tile(s.label,s.value,s.format,old);if(s.note)tile.append(h('small',{class:'biz-note'},s.note));grid.append(tile);}
+    const heading=titled?h('h2',{},r.title.replace(' (delivery)','')):undefined;
+    const panel=h('section',{class:'business-panel'},heading,h('p',{class:'business-muted biz-basis'},r.basisLabel),grid);
+    panel.append(...this.reportTable(r));return panel;
+  }
+  private reportTable(r:Report):HTMLElement[]{
+    const out:HTMLElement[]=[];
+    if(r.rows.length){const table=h('table',{},h('thead',{},h('tr',{},...r.columns.map(c=>h('th',{scope:'col'},c.label)))));table.append(h('tbody',{},...r.rows.map(row=>h('tr',{},...row.cells.map((v,i)=>h('td',{},format(v,r.columns[i]?.format)))))));out.push(h('div',{class:'business-table'},table));}
+    if(r.truncated)out.push(h('p',{},'Đang hiển thị 100 dòng đầu. Xem báo cáo đầy đủ trong Web Admin.'));
+    return out;
+  }
+  /** Finance money report: grouped tiles (balances, cash flow, pending, reconciliation). Same data as the summary; no extra frame. */
+  private moneyBlock(r:Report,previous?:Report):HTMLElement{
+    type S=Report['summary'][number];
+    const prev=(key:string)=>previous?.summary.find(p=>p.key===key)?.value;
+    const groups:[string,string[]][]=[['Số dư',['balance','held','available']],['Dòng tiền kỳ này',['topup','commission','adjustment','withdrawal']],['Chờ xử lý',['pending_topups','withdrawal_pending','withdrawal_unknown']],['Đối soát',['recon_ledger','recon_wallets','recon_diff']]];
+    const used=new Set(groups.flatMap(g=>g[1]));
+    const tileOf=(s:S):HTMLElement=>{const t=this.tile(s.label,s.value,s.format,prev(s.key));if(s.note)t.append(h('small',{class:'biz-note'},s.note));if(s.key==='recon_diff')t.classList.add(s.value===0?'biz-ok':'biz-bad');return t;};
+    const pick=(keys:string[])=>keys.map(k=>r.summary.find(s=>s.key===k)).filter((s):s is S=>s!==undefined);
+    const block=h('div',{class:'biz-fin'},h('h3',{class:'biz-block-title'},r.title),h('p',{class:'business-muted biz-basis'},r.basisLabel));
+    for(const [title,keys] of groups){const items=pick(keys);if(items.length)block.append(this.group(title,...items.map(tileOf)));}
+    const rest=r.summary.filter(s=>s.key!=='goods'&&!used.has(s.key));if(rest.length)block.append(this.group('Khác',...rest.map(tileOf)));
+    block.append(...this.reportTable(r));return block;
   }
   private async overview():Promise<void>{
     const epoch=this.mountEpoch;
     const d=await this.api.call<BusinessReports>(BASE+'/reports?'+this.query());if(!this.current(epoch))return;
     const t=d.trade;const old=d.previous_trade;
-    const cards=h('div',{class:'business-grid'},this.tile('Giao dịch tạo mới',t.transactions,'count',old.transactions),this.tile('Giá trị tiền hàng',t.goods_vnd,'vnd',old.goods_vnd),this.tile('Tổng quán',t.shops),this.tile('Quán đã kích hoạt',t.active_shops),this.tile('Tổng shipper',t.shippers),this.tile('Shipper đang online',t.online_shippers));
-    const sections=h('div',{},this.filters(),h('p',{class:'business-muted'},`${d.period.from_day} → ${d.period.to_day} · ${d.comparison_label}`),cards,h('p',{class:'business-muted'},t.goods_note));
+    const period=`${d.period.from_day} → ${d.period.to_day} · ${d.comparison_label}`;
+    const filters=this.filters();filters.classList.add('biz-filter-row');
+    const sections=h('div',{class:'biz-ov'},filters,h('p',{class:'biz-period',title:period},period));
+    sections.append(this.group('Giao dịch & doanh thu',this.tile('Giao dịch tạo mới',t.transactions,'count',old.transactions),this.tile('Giá trị tiền hàng',t.goods_vnd,'vnd',old.goods_vnd)),h('p',{class:'biz-note'},t.goods_note));
+    const moneyReport=d.reports.money;if(moneyReport?.current){const s=moneyReport.current.summary;sections.append(this.group('Ví & hoa hồng',...s.filter(x=>['commission','topup','balance','held'].includes(x.key)).map(x=>this.tile(x.label,x.value,x.format,moneyReport.previous?.summary.find(y=>y.key===x.key)?.value))));}
     const delivery=d.reports.deliveries;if(delivery?.current){sections.append(this.chart(delivery.current));}
-    const moneyReport=d.reports.money;if(moneyReport?.current){const s=moneyReport.current.summary;sections.append(h('div',{class:'business-grid'},...s.filter(x=>['commission','topup','balance','held'].includes(x.key)).map(x=>this.tile(x.label,x.value,x.format,moneyReport.previous?.summary.find(y=>y.key===x.key)?.value))));}
-    const ranking=h('section',{class:'business-panel'},h('h2',{},'Quán có nhiều giao dịch'));
-    for(const [i,r]of t.ranking.entries())ranking.append(h('div',{class:'business-ranking'},h('strong',{},`${i+1}. ${r.name}`),h('span',{},`${r.orders} giao dịch · ${money(r.goods_vnd)}`)));
+    const ranking=h('section',{class:'business-panel biz-rank'},h('h2',{},'Quán có nhiều giao dịch'));
+    if(!t.ranking.length)ranking.append(h('p',{class:'biz-empty'},'Chưa có giao dịch trong kỳ.'));
+    for(const [i,r]of t.ranking.entries())ranking.append(h('div',{class:'business-ranking'},h('strong',{},`${i+1}. ${r.name}`),h('span',{class:'biz-num'},`${r.orders} giao dịch`),h('span',{class:'biz-num'},money(r.goods_vnd))));
     if(t.ranking_truncated)ranking.append(h('p',{class:'business-muted'},'Đang hiển thị 100 quán đầu. Xem báo cáo Web Admin để xem tiếp.'));
-    if(!t.ranking.length)ranking.append(h('p',{},'Chưa có giao dịch trong kỳ.'));sections.append(ranking);
-    sections.append(h('div',{class:'business-grid'},this.tile('Đánh giá',t.quality.reviews),this.tile('Điểm trung bình',t.quality.average_stars),this.tile('Khiếu nại trong kỳ',t.quality.complaints),this.tile('Xử lý khiếu nại trung bình',t.quality.average_resolution_seconds,'seconds')));
-    for(const key of ['deliveries','shippers','quality']){const item=d.reports[key];if(item?.current){const details=h('details',{class:'business-details'},h('summary',{},item.current.title.replace(' (delivery)','')),this.reportPanel(item.current,item.previous));sections.append(details);}}
+    sections.append(ranking);
+    sections.append(this.group('Vận hành',this.tile('Tổng quán',t.shops),this.tile('Quán đã kích hoạt',t.active_shops),this.tile('Tổng shipper',t.shippers),this.tile('Shipper đang online',t.online_shippers)));
+    sections.append(this.group('Chất lượng',this.tile('Đánh giá',t.quality.reviews),this.tile('Điểm trung bình',t.quality.average_stars),this.tile('Khiếu nại trong kỳ',t.quality.complaints),this.tile('Xử lý khiếu nại trung bình',t.quality.average_resolution_seconds,'seconds')));
+    for(const key of ['deliveries','shippers','quality']){const item=d.reports[key];if(item?.current){sections.append(h('details',{class:'business-details biz-ov-details'},h('summary',{},item.current.title.replace(' (delivery)','')),this.reportPanel(item.current,item.previous,false)));}}
     sections.append(h('a',{href:'/reports'},'Mở báo cáo Web Admin'));
     this.content.replaceChildren(sections);
   }
+  private group(title:string,...tiles:HTMLElement[]):HTMLElement{return h('section',{class:'biz-group'},h('h3',{class:'biz-group-title'},title),h('div',{class:'biz-kpis'},...tiles));}
   private chart(r:Report):HTMLElement {
-    const max=Math.max(1,...r.rows.map(x=>Number(x.cells[1]??0)));
-    const chart=svg('svg',{viewBox:'0 0 600 180',role:'img','aria-label':'Biểu đồ lượt giao theo ngày'});
-    const width=560/Math.max(1,r.rows.length);
-    r.rows.forEach((row,i)=>{const value=Number(row.cells[1]??0);const bar=svg('rect',{x:String(25+i*width),y:String(150-value/max*120),width:String(Math.max(2,width-4)),height:String(value/max*120),fill:'currentColor'});const title=svg('title',{});title.textContent=`${row.cells[0]}: ${value} lượt giao`;bar.append(title);chart.append(bar);});
-    return h('section',{class:'business-panel business-chart'},h('h2',{},'Lượt giao theo ngày'),chart,h('p',{class:'business-muted'},'Mỗi cột là một ngày. Lượt giao tính riêng với giao dịch tạo mới.'));
+    const values=r.rows.map(x=>Number(x.cells[1]??0));const title=h('h2',{},'Lượt giao theo ngày');
+    if(!values.some(v=>v>0))return h('section',{class:'business-panel biz-chart biz-chart-empty'},title,h('p',{class:'biz-empty'},'Chưa có lượt giao trong kỳ.'));
+    const max=Math.max(1,...values);const n=r.rows.length;const slot=560/n;const every=Math.ceil(n/7);
+    const chart=svg('svg',{viewBox:'0 0 600 200',role:'img','aria-label':'Biểu đồ lượt giao theo ngày'});
+    chart.append(svg('line',{x1:'28',y1:'160',x2:'592',y2:'160',stroke:'currentColor','stroke-opacity':'.25'}));
+    r.rows.forEach((row,i)=>{const value=values[i]??0;const x=28+i*slot;const barH=value/max*140;const bw=Math.max(2,Math.min(slot*0.7,40));const bar=svg('rect',{x:String(x+(slot-bw)/2),y:String(160-barH),width:String(bw),height:String(barH),rx:'3',fill:'currentColor'});const tip=svg('title',{});tip.textContent=`${row.cells[0]}: ${value} lượt giao`;bar.append(tip);chart.append(bar);
+      if(i%every===0){const label=svg('text',{x:String(x+slot/2),y:'183','text-anchor':'middle','font-size':'11',fill:'currentColor'});label.textContent=shortDay(row.cells[0]);chart.append(label);}});
+    return h('section',{class:'business-panel biz-chart'},title,chart,h('p',{class:'business-muted'},`Mỗi cột là một ngày · cao nhất ${max} lượt. Lượt giao tính riêng với giao dịch tạo mới.`));
   }
   private async requests(finance:boolean,before?:string,append=false):Promise<void>{
     const epoch=this.mountEpoch;
@@ -121,10 +164,10 @@ export class BusinessDashboard implements ShellHost {
     const list=await this.api.call<FinanceList>(BASE+'/requests?'+query);if(!this.current(epoch))return;
     const panel=h('section',{class:'business-panel'},h('h2',{},finance?'Yêu cầu thanh toán và quyền thực đơn':'Trao đổi tài chính'));
     if(finance){
-      panel.append(h('p',{},'Chỉ xác nhận sau khi kiểm tra tiền thực nhận. Tin nhắn không thay thế sao kê.'),h('a',{href:'/finance/withdrawals'},'Xử lý rút ví'),h('a',{href:'/finance/reconciliation'},'Đối soát ví'));
+      panel.append(h('p',{class:'business-muted'},'Chỉ xác nhận sau khi kiểm tra tiền thực nhận. Tin nhắn không thay thế sao kê.'),h('div',{class:'biz-chips'},h('a',{href:'/finance/withdrawals',class:'biz-chip biz-chip-action'},'Xử lý rút ví'),h('a',{href:'/finance/reconciliation',class:'biz-chip biz-chip-action'},'Đối soát ví')));
       const d=await this.api.call<BusinessReports>(BASE+'/reports?'+this.query()).catch(error=>{if(error instanceof BusinessApiError&&error.status===403)return undefined;throw error;});
       if(!this.current(epoch))return;
-      if(d?.reports.money?.current)panel.append(this.filters(),this.reportPanel(d.reports.money.current,d.reports.money.previous));
+      if(d?.reports.money?.current)panel.append(this.filters(),this.moneyBlock(d.reports.money.current,d.reports.money.previous));
       if(d?.trade.shop_payments.status==='OK')panel.append(this.tile('Thanh toán quán đã xác nhận',d.trade.shop_payments.confirmed_vnd,'vnd'),h('p',{class:'business-muted'},'Ghi nhận tiền thực nhận theo ngày xác nhận. Không tạo ví hoặc tự mở tài khoản quán.'));
     }
     if(finance){panel.append(this.manualEntitlement());if(this.isSystem)panel.append(await this.policyForm());}
@@ -133,7 +176,12 @@ export class BusinessDashboard implements ShellHost {
     if(list.next_before)panel.append(button('Xem tiếp',()=>void this.requests(finance,list.next_before!,true).catch(e=>this.showError(e))));
     if(append)this.content.append(panel);else this.content.replaceChildren(panel);
   }
-  private requestCard(r:FinanceRequest):HTMLElement{return button(`${r.label} · ${money(r.amount_requested_vnd)}\n${stateText[r.state]??r.state} · ${time(r.created_at)}${r.unread?' · '+r.unread+' chưa đọc':''}`,()=>this.navigate('chat',r.request_id),'business-request');}
+  private requestCard(r:FinanceRequest):HTMLElement{
+    const tone=r.state==='PENDING'?'biz-st-pending':r.state==='CONFIRMED'?'biz-st-ok':'biz-st-off';
+    const card=h('button',{type:'button',class:'business-button business-request biz-req'},
+      h('span',{class:'biz-req-top'},h('span',{class:'biz-req-label'},r.label),h('strong',{class:'biz-req-amount'},money(r.amount_requested_vnd))),
+      h('span',{class:'biz-req-meta'},h('span',{class:'biz-state '+tone},stateText[r.state]??r.state),h('small',{class:'biz-time'},time(r.created_at)),r.unread?h('span',{class:'biz-unread'},String(r.unread),h('span',{class:'biz-sr'},' chưa đọc')):undefined));
+    card.onclick=()=>this.navigate('chat',r.request_id);return card;}
   private async room(id:string,force:boolean):Promise<void>{
     const epoch=this.mountEpoch;
     if(this.detailId===id&&this.pollRoom&&!force){await this.pollRoom();return;}
@@ -189,7 +237,7 @@ export class BusinessDashboard implements ShellHost {
   private manualEntitlement():HTMLElement {
     const id=h('input',{'aria-label':'Mã quán',placeholder:'Mã quán (UUID)',required:true});
     const result=h('div');const form=h('form',{},h('label',{},'Tra cứu quyền của quán (cần quyền quản lý)',id),h('button',{type:'submit',class:'business-button'},'Xem quyền'));
-    const epoch=this.mountEpoch;form.onsubmit=e=>{e.preventDefault();if(!/^[0-9a-f-]{36}$/.test(id.value.trim()))return;void this.api.call<Entitlement>(BASE+'/shops/'+id.value.trim()+'/entitlement').then(data=>{if(this.current(epoch))result.replaceChildren(this.entitlementForm(data,true));}).catch(error=>this.showError(error));};return h('details',{},h('summary',{},'Quyền thực đơn theo quán'),form,result);
+    const epoch=this.mountEpoch;form.onsubmit=e=>{e.preventDefault();if(!/^[0-9a-f-]{36}$/.test(id.value.trim()))return;void this.api.call<Entitlement>(BASE+'/shops/'+id.value.trim()+'/entitlement').then(data=>{if(this.current(epoch))result.replaceChildren(this.entitlementForm(data,true));}).catch(error=>this.showError(error));};return h('details',{class:'biz-fold'},h('summary',{},'Quyền thực đơn theo quán'),form,result);
   }
   private async policyForm():Promise<HTMLElement> {
     const p=await this.api.call<{visible_limit:number;messages_per_minute:number;version:number}>(BASE+'/policy');
@@ -197,23 +245,25 @@ export class BusinessDashboard implements ShellHost {
     const rate=h('input',{type:'number',min:'1',max:'60',required:true,value:String(p.messages_per_minute),'aria-label':'Tin nhắn mỗi phút'});
     const reason=h('input',{required:true,'aria-label':'Lý do đổi chính sách'});const submit=h('button',{type:'submit',class:'business-button'},'Lưu chính sách');
     const form=h('form',{},h('label',{},'Giới hạn món hiển thị khi chưa mở rộng',limit),h('label',{},'Giới hạn tin nhắn mỗi người mỗi phút',rate),h('label',{},'Lý do',reason),submit);
-    form.onsubmit=e=>{e.preventDefault();submit.disabled=true;void this.api.call(BASE+'/policy',{visible_limit:Number(limit.value),messages_per_minute:Number(rate.value),expected_version:p.version,reason:reason.value.trim()}).then(()=>void this.refresh(true)).catch(error=>this.showError(error)).finally(()=>{submit.disabled=false;});};return h('details',{},h('summary',{},'Chính sách thực đơn và trao đổi (SYSTEM)'),form);
+    form.onsubmit=e=>{e.preventDefault();submit.disabled=true;void this.api.call(BASE+'/policy',{visible_limit:Number(limit.value),messages_per_minute:Number(rate.value),expected_version:p.version,reason:reason.value.trim()}).then(()=>void this.refresh(true)).catch(error=>this.showError(error)).finally(()=>{submit.disabled=false;});};return h('details',{class:'biz-fold'},h('summary',{},'Chính sách thực đơn và trao đổi (SYSTEM)'),form);
   }
   private async notifications(before?:string,append=false):Promise<void>{
     const epoch=this.mountEpoch;
     const d=await this.api.call<Notices>(BASE+'/notifications'+(before?'?before='+before:''));if(!this.current(epoch))return;
-    const panel=h('section',{class:'business-panel'},h('h2',{},`Thông báo · ${d.unread} chưa đọc`),button('Bật thông báo đẩy',()=>void this.enablePush()),button('Tắt trên thiết bị này',()=>void this.disablePush()),h('p',{class:'business-muted'},'Thông báo trên màn hình khóa chỉ báo có cập nhật mới. Mở ứng dụng để xem chi tiết.'));
-    for(const n of d.items){const label=({MESSAGE:'Có tin nhắn mới',CREATED:'Có yêu cầu mới',STATE:'Yêu cầu đổi trạng thái',OVERDUE:'Yêu cầu chờ quá lâu'} as Record<string,string>)[n.kind]??'Có cập nhật';panel.append(button(`${n.unread?'● ':''}${label} · ${time(n.created_at)}`,()=>this.navigate('chat',n.request_id),'business-request'));}
-    if(!d.items.length)panel.append(h('p',{},'Chưa có thông báo.'));if(d.next_before)panel.append(button('Xem tiếp',()=>void this.notifications(d.next_before!,true).catch(e=>this.showError(e))));
+    const panel=h('section',{class:'business-panel'},h('h2',{},`Thông báo · ${d.unread} chưa đọc`),h('div',{class:'biz-actions-row'},button('Bật thông báo đẩy',()=>void this.enablePush(),'business-primary'),button('Tắt trên thiết bị này',()=>void this.disablePush(),'biz-btn-secondary')),h('p',{class:'business-muted biz-desc'},'Thông báo trên màn hình khóa chỉ báo có cập nhật mới. Mở ứng dụng để xem chi tiết.'));
+    let lastDay='';
+    for(const n of d.items){const day=dayKey(n.created_at);if(day!==lastDay){lastDay=day;panel.append(h('h3',{class:'biz-group-title'},dayLabel(n.created_at)));}const label=({MESSAGE:'Có tin nhắn mới',CREATED:'Có yêu cầu mới',STATE:'Yêu cầu đổi trạng thái',OVERDUE:'Yêu cầu chờ quá lâu'} as Record<string,string>)[n.kind]??'Có cập nhật';
+      const row=h('button',{type:'button',class:'business-button biz-notice'},h('span',{class:'biz-dot'+(n.unread?' biz-dot-on':''),'aria-hidden':'true'}),h('span',{class:'biz-notice-main'},h('span',{class:'biz-notice-title'+(n.unread?' biz-unread-text':'')},label),h('span',{class:'biz-sr'},n.unread?' Chưa đọc. ':'')),h('small',{class:'biz-time biz-notice-time'},time(n.created_at)));row.onclick=()=>this.navigate('chat',n.request_id);panel.append(row);}
+    if(!d.items.length)panel.append(h('p',{class:'biz-empty'},'Chưa có thông báo.'));if(d.next_before)panel.append(button('Xem tiếp',()=>void this.notifications(d.next_before!,true).catch(e=>this.showError(e))));
     if(append)this.content.append(panel);else this.content.replaceChildren(panel);
   }
   private ops?:BusinessOps;
   private async opsTab(epoch:number):Promise<void>{this.ops=new BusinessOps({api:this.api,content:this.content,current:()=>this.current(epoch),fail:e=>this.showError(e),isSystem:()=>this.isSystem});await this.ops.load();}
   private async orders(offset=0,append=false):Promise<void>{
     const epoch=this.mountEpoch;
-    const d=await this.api.call<{items:{order_id:string;display_code?:string;shop_name:string;items_total_vnd:number;display_status?:string;status:string}[];total:number}>('/v1/admin/orders?limit=20&offset='+offset);if(!this.current(epoch))return;
-    const panel=h('section',{class:'business-panel'},h('h2',{},`Đơn món · ${d.total}`),h('p',{class:'business-muted'},'Đơn món tính riêng với các lượt tìm shipper.'));
-    for(const o of d.items)panel.append(button(`${o.shop_name} · ${money(o.items_total_vnd)}\n${o.display_status??o.status}`,()=>void this.orderDetail(o.order_id).catch(e=>this.showError(e)),'business-request'));
+    const d=await this.api.call<{items:{order_id:string;display_code?:string;shop_name:string;items_total_vnd:number;display_status?:string;status:string;created_at?:string}[];total:number}>('/v1/admin/orders?limit=20&offset='+offset);if(!this.current(epoch))return;
+    const panel=h('section',{class:'business-panel'},h('div',{class:'biz-card-head'},h('h2',{},'Đơn món'),h('span',{class:'biz-count-badge',title:'Tổng số đơn'},String(d.total))),h('p',{class:'business-muted biz-desc'},'Đơn món tính riêng với các lượt tìm shipper.'));
+    for(const o of d.items){const code=o.display_status??o.status;const card=h('button',{type:'button',class:'business-button business-request biz-req'},h('span',{class:'biz-req-top'},h('span',{class:'biz-req-label'},o.shop_name),h('strong',{class:'biz-req-amount'},money(o.items_total_vnd))),h('span',{class:'biz-req-meta'},h('span',{class:'biz-state '+orderTone(o.status,code)},orderStatusText(code)),o.created_at?h('small',{class:'biz-time'},time(o.created_at)):undefined));card.onclick=()=>void this.orderDetail(o.order_id).catch(e=>this.showError(e));panel.append(card);}
     if(offset+20<d.total)panel.append(button('Xem tiếp',()=>void this.orders(offset+20,true).catch(e=>this.showError(e))));if(append)this.content.append(panel);else this.content.replaceChildren(panel);
   }
   private async orderDetail(id:string):Promise<void>{
