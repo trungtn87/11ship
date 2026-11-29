@@ -5,17 +5,13 @@ import { AuthApp, startAuthApp } from './support/auth-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { PRIVACY, TERMS } from './support/m10-fixtures';
 import { rolledBack } from './support/runtime-role';
-import { ALLOWED_TEST_USER } from './support/assert-test-target';
 
-// Enqueue matrix of the business Discord notice (migration 1798502400000), run as the runtime privilege matrix from 02-runtime-grants.sql.
-// Every case is rolled back. The queue is written by a trigger in the same transaction as the financial row, so the matrix is checked on the database itself.
-
-// The queue table is not narrowed here: its writer is the SECURITY DEFINER trigger, which runs as the table owner. Revoking the owner's INSERT would
-// make the trigger fail (and warn) for a reason production never has, since production's owner is the migration role, not ship11_app.
-const RUNTIME_MATRIX: readonly [string, string][] = [
-  ['app.business_finance_requests', 'SELECT, INSERT, UPDATE'],
-  ['app.business_finance_messages', 'SELECT, INSERT'],
-];
+// Enqueue matrix of the business Discord notice (migration 1798502400000). Every case is rolled back. The queue is written by a trigger in the same
+// transaction as the financial row, so the behaviour is checked on the database itself.
+//
+// Limit, stated on purpose: this matrix runs as the table owner. The runtime grant matrix (02-runtime-grants.sql) is NOT narrowed here: the queue's
+// foreign keys are checked with the referenced table owner's privileges (see asRuntimeRole), so revoking the owner's rights on the messages table makes
+// the queue insert fail inside its warning handler. The runtime grants are checked by tests/deploy/selfhosted-grants.test.mjs instead.
 
 describe('Business Discord notice — enqueue matrix and queue failure isolation', () => {
   let app: AuthApp;
@@ -30,20 +26,9 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
     await app.close();
   });
 
-  /**
-   * Runs `work` as the runtime role on the tables involved, in a transaction that is always rolled back.
-   * The notice trigger under test is switched on inside that transaction only: the matrix is about its behaviour, so it must not depend on whatever
-   * an earlier fixture left in a disabled state. Nothing is committed.
-   */
-  function asRuntime<T>(work: (context: TransactionContext) => Promise<T>): Promise<T> {
-    return rolledBack(app, async (context) => {
-      for (const [table, grants] of RUNTIME_MATRIX) {
-        await context.query(`REVOKE ALL ON ${table} FROM ${ALLOWED_TEST_USER}`);
-        await context.query(`GRANT ${grants} ON ${table} TO ${ALLOWED_TEST_USER}`);
-      }
-      await context.query('ALTER TABLE app.business_finance_messages ENABLE TRIGGER business_discord_message_job');
-      return work(context);
-    });
+  /** Runs `work` in a transaction that is always rolled back. Nothing is committed. */
+  function inTransaction<T>(work: (context: TransactionContext) => Promise<T>): Promise<T> {
+    return rolledBack(app, work);
   }
 
   async function newRequest(context: TransactionContext, kind: 'TOPUP' | 'SHOP_PAYMENT'): Promise<string> {
@@ -67,7 +52,7 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
   }
 
   it('a new top-up request queues exactly one notice (its creation event)', async () => {
-    await asRuntime(async (context) => {
+    await inTransaction(async (context) => {
       const id = await newRequest(context, 'TOPUP');
       // Diagnostic state in one comparison: the trigger, the messages the request really wrote, and the queue rows. A mismatch shows all three.
       const trigger = await context.query<{ tgenabled: string; proname: string }>(
@@ -94,14 +79,14 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
   });
 
   it('a new shop payment request queues exactly one notice', async () => {
-    await asRuntime(async (context) => {
+    await inTransaction(async (context) => {
       const id = await newRequest(context, 'SHOP_PAYMENT');
       expect(await jobsOf(context, id)).toBe(1);
     });
   });
 
   it('a shipper or shop message queues a notice; an admin message queues none', async () => {
-    await asRuntime(async (context) => {
+    await inTransaction(async (context) => {
       const topup = await newRequest(context, 'TOPUP');
       const shop = await newRequest(context, 'SHOP_PAYMENT');
       const topupBefore = await jobsOf(context, topup);
@@ -116,7 +101,7 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
   });
 
   it('a state change queues nothing', async () => {
-    await asRuntime(async (context) => {
+    await inTransaction(async (context) => {
       const id = await newRequest(context, 'TOPUP');
       const before = await jobsOf(context, id);
       await context.query(`UPDATE app.business_finance_requests SET state='CANCELLED', resolved_at=clock_timestamp() WHERE request_id=$1::uuid`, [id]);
@@ -125,7 +110,7 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
   });
 
   it('a failure of the notice queue does not stop the financial write it belongs to', async () => {
-    await asRuntime(async (context) => {
+    await inTransaction(async (context) => {
       const id = await newRequest(context, 'TOPUP');
       // Make the queue table unavailable inside this rolled-back transaction, as an owner-side fault would.
       await context.query(`ALTER TABLE app.business_discord_jobs RENAME TO business_discord_jobs_unavailable`);
