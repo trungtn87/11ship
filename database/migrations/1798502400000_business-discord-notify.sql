@@ -4,8 +4,10 @@
 -- same transaction as the message, so a message is either announced once or never; nothing is backfilled for messages that existed before this migration.
 -- Adds one table and one trigger only: existing tables, rows and the immutable message ledger are unchanged; the old backend ignores these objects.
 CREATE TABLE app.business_discord_jobs (
-  sequence_no bigint PRIMARY KEY REFERENCES app.business_finance_messages(sequence_no),
-  request_id uuid NOT NULL REFERENCES app.business_finance_requests(request_id),
+  -- ON DELETE CASCADE: a notice job is a queue entry that exists only for its message and request. Cleanup that removes a message or request
+  -- (test fixtures disable user triggers, so these internal foreign-key checks are what would otherwise block it) must not be blocked by this table.
+  sequence_no bigint PRIMARY KEY REFERENCES app.business_finance_messages(sequence_no) ON DELETE CASCADE,
+  request_id uuid NOT NULL REFERENCES app.business_finance_requests(request_id) ON DELETE CASCADE,
   state text NOT NULL DEFAULT 'PENDING' CHECK (state IN ('PENDING','SENT','FAILED','SKIPPED')),
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   next_at timestamptz NOT NULL DEFAULT clock_timestamp(),
