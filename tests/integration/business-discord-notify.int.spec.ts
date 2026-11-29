@@ -77,27 +77,18 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
         `SELECT sender_role, event_kind FROM app.business_finance_messages WHERE request_id=$1::uuid ORDER BY sequence_no`,
         [id],
       );
-      // Probe: the same insert the trigger makes, outside its error handler, inside a savepoint that is rolled back. Its error text is the cause.
-      const definition = await context.query<{ has_guard: boolean }>(
-        `SELECT pg_get_functiondef(p.oid) LIKE '%SHIPPER%SHOP%' AS has_guard FROM pg_proc p WHERE p.proname='business_discord_message_job'`,
+      // Who runs the trigger body (SECURITY DEFINER: its owner), who owns the queue, and whether that owner may INSERT into the queue. Plain queries only.
+      const writer = await context.query<{ fn_owner: string; table_owner: string; owner_may_insert: boolean; session_may_insert: boolean }>(
+        `SELECT pg_get_userbyid(p.proowner) AS fn_owner, pg_get_userbyid(c.relowner) AS table_owner,
+                has_table_privilege(p.proowner, 'app.business_discord_jobs', 'INSERT') AS owner_may_insert,
+                has_table_privilege(current_user, 'app.business_discord_jobs', 'INSERT') AS session_may_insert
+           FROM pg_proc p, pg_class c WHERE p.proname='business_discord_message_job' AND c.oid='app.business_discord_jobs'::regclass`,
       );
-      await context.query('SAVEPOINT queue_probe');
-      let probe = 'ok';
-      try {
-        await context.query(
-          `INSERT INTO app.business_discord_jobs(sequence_no,request_id) SELECT sequence_no,request_id FROM app.business_finance_messages WHERE request_id=$1::uuid AND event_kind='CREATED'`,
-          [id],
-        );
-      } catch (error) {
-        probe = String((error as Error).message);
-      }
-      await context.query('ROLLBACK TO SAVEPOINT queue_probe');
-      expect({ trigger: trigger.rows, definition: definition.rows, messages: messages.rows, jobs: await jobsOf(context, id), probe }).toEqual({
+      expect({ trigger: trigger.rows, writer: writer.rows, messages: messages.rows, jobs: await jobsOf(context, id) }).toEqual({
         trigger: [{ tgenabled: 'O', proname: 'business_discord_message_job' }],
-        definition: [{ has_guard: true }],
+        writer: [{ fn_owner: expect.any(String), table_owner: expect.any(String), owner_may_insert: true, session_may_insert: true }],
         messages: [{ sender_role: 'SYSTEM_EVENT', event_kind: 'CREATED' }],
         jobs: 1,
-        probe: 'ok',
       });
     });
   });
