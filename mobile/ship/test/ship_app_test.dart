@@ -196,6 +196,18 @@ void main() {
     expect(find.textContaining('Chưa sẵn sàng'), findsNothing);
   });
 
+  testWidgets('help center: a guest opens Trợ giúp without signing in and sees the guest articles only', (WidgetTester tester) async {
+    await pump(tester, healthy());
+    await openTab(tester, 'account');
+    await tester.ensureVisible(find.byKey(const Key('open-help-center')));
+    await tester.tap(find.byKey(const Key('open-help-center')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('help-search')), findsOneWidget);
+    expect(find.byKey(const Key('help-article-register')), findsOneWidget);
+    expect(find.byKey(const Key('help-article-shipper-top-up')), findsNothing, reason: 'shipper articles need a shipper sign-in');
+    expect(find.byKey(const Key('help-article-order-food')), findsNothing, reason: 'food articles are not in the ship app');
+  });
+
   testWidgets('account hides status, policy and diagnostics while preserving profile actions', (WidgetTester tester) async {
     final SessionController session = await pump(tester, healthy());
     await openTab(tester, 'account');

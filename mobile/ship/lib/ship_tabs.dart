@@ -239,7 +239,7 @@ Widget _account(SessionController session, ShellActions actions, AppFlows? flows
           child: Text(kDriverRegisterNote, key: Key('driver-register-note-account'), style: N11Text.caption),
         ),
       ],
-      const N11ListItem(icon: Icons.help_outline, title: 'Trợ giúp', soon: true),
+      helpCenterEntry(context, session: session, app: HelpApp.ship),
     ],
   ),
   );

@@ -360,10 +360,14 @@ class AccountTab extends StatelessWidget {
     this.registerKind = ButtonKind.primary,
     this.footerEntries = const <Widget>[],
     this.showProfileEntry = true,
+    this.guestEntries = const <Widget>[],
   });
 
   /// The built-in "Thông tin cá nhân" row. The shipper app passes false and offers its own "Thông tin & Hồ sơ" entry (#396).
   final bool showProfileEntry;
+
+  /// Rows shown to a guest under the sign-in actions (the 11Food guest view has no other tool rows). Empty for the shipper app.
+  final List<Widget> guestEntries;
 
   /// Look of the guest register action (the shipper app uses [ButtonKind.outline]). Only the button look; the form is unchanged.
   final ButtonKind registerKind;
@@ -689,6 +693,10 @@ class AccountTab extends StatelessWidget {
       else ...<Widget>[
         N11Button(key: const Key('open-register'), label: registerLabel, kind: registerKind, onPressed: session.ready ? () => Navigator.of(context).push(n11Route(RegisterScreen(session: session, brand: brand, shop: shop))) : null),
         N11Button(key: const Key('open-login'), label: 'Đăng nhập', kind: ButtonKind.secondary, onPressed: session.ready ? () => Navigator.of(context).push(n11Route(LoginScreen(session: session, brand: brand, reset: reset, shop: shop))) : null),
+      ],
+      if (guestEntries.isNotEmpty) ...<Widget>[
+        const SizedBox(height: N11Space.gap4),
+        N11List(title: 'Hỗ trợ', children: guestEntries),
       ],
     ];
     if (brand.id == AppId.food) {

@@ -191,9 +191,29 @@ void main() {
     expect(tester.widget<N11Button>(login).onPressed, isNotNull);
     expect(tester.widget<N11Button>(register).onPressed, isNotNull);
     expect(find.text('Quản lý cửa hàng'), findsNothing);
-    expect(find.text('Trợ giúp'), findsNothing);
+    // Trợ giúp is the one tool row a guest sees (it opens before sign-in).
+    expect(find.byKey(const Key('open-help-center')), findsOneWidget);
     expect(find.text('Chẩn đoán kết nối'), findsNothing);
     expect(find.textContaining('chờ backend'), findsNothing, reason: texts(tester));
+  });
+
+  testWidgets('help center opens for a guest and lists only the guest-visible food articles', (WidgetTester tester) async {
+    await pump(tester, healthy());
+    await openTab(tester, 'account');
+    await tester.ensureVisible(find.byKey(const Key('open-help-center')));
+    await tester.tap(find.byKey(const Key('open-help-center')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('help-search')), findsOneWidget);
+    expect(find.byKey(const Key('help-article-register')), findsOneWidget);
+    expect(find.byKey(const Key('help-article-login')), findsOneWidget);
+    expect(find.byKey(const Key('help-article-order-food')), findsOneWidget, reason: 'guests may read how to order');
+    expect(find.byKey(const Key('help-article-view-cancel-order')), findsNothing, reason: 'signed-in customers only');
+    expect(find.byKey(const Key('help-article-shipper-top-up')), findsNothing, reason: 'shipper article');
+    // Open one article: its steps are numbered.
+    await tester.tap(find.byKey(const Key('help-article-register')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('help-step-number-1')), findsOneWidget);
+    expect(find.textContaining('Tạo tài khoản'), findsWidgets);
   });
 
   testWidgets('orders guest prompt opens the real login screen; no login without a server address', (WidgetTester tester) async {
@@ -313,7 +333,7 @@ void main() {
   testWidgets('account omits removed groups and rows', (WidgetTester tester) async {
     await pump(tester, healthy());
     await openTab(tester, 'account');
-    for (final String label in <String>['Trạng thái tài khoản', 'Chính sách và điều khoản', 'Chẩn đoán kết nối', 'Trạng thái', 'Cửa hàng', 'Trợ giúp']) {
+    for (final String label in <String>['Trạng thái tài khoản', 'Chính sách và điều khoản', 'Chẩn đoán kết nối', 'Trạng thái', 'Cửa hàng']) {
       expect(find.text(label), findsNothing);
     }
   });

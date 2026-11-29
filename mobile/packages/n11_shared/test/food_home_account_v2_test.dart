@@ -245,7 +245,7 @@ void main() {
                 onOpenShopManage: () => manageTapped = true,
                 onOpenShopRegister: () => registerTapped = true,
                 entries: const <Widget>[
-                  N11ListItem(icon: Icons.help_outline, title: 'Trợ giúp', soon: true),
+                  N11ListItem(icon: Icons.help_outline, title: 'Trợ giúp', sub: 'Hướng dẫn các việc thường gặp'),
                 ],
               ),
             ),
