@@ -168,7 +168,9 @@ if backup_kind:
     b['backup_kind'] = backup_kind
 print(json.dumps(b))
 PY
-)"
+)" || body=""
+  # A report that could not be built is never sent (an empty body is not a report) and never ends the caller.
+  if [[ -z "$body" ]]; then bk_log "M13 report not built ($kind): nothing sent"; return 0; fi
   if { printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '\n\r' <"$BACKUP_INGEST_KEY_FILE")"; } | curl --silent --show-error --fail --max-time 20 --config - \
       -H 'content-type: application/json' --data "$body" "$BACKUP_OPS_URL" >/dev/null 2>&1; then
     bk_log "M13 report sent ($kind ok=$ok ${detail:-})"
@@ -177,12 +179,19 @@ PY
   fi
 }
 
-# A run that failed earlier and is only now verified on Drive (the retry loop in backup.sh): its OWN M13 report, with its run id, kind, size and finish time.
-# Best-effort like every M13 report: a failure is logged and the copy stays verified.
+# A run that failed earlier and is only now verified on Drive (the retry loop in backup.sh): its OWN M13 report, with its run id, kind, size and the finish time STORED for that run.
+# Never ends the caller and always returns 0: every step is checked explicitly (a bash subshell in an `||` list would silently ignore set -e). Without a valid stored finish time nothing is sent:
+# a current time is never invented for an earlier run.
 bk_report_old_copy() {
-  local file="${1:?encrypted copy}" run_id="${2:?run id}" finished="${3:-}" base kind size
+  local file="${1:-}" run_id="${2:-}" finished="${3:-}" base kind size
+  if ! [[ "$finished" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.000Z$ ]]; then
+    bk_log "M13 report for an earlier copy not sent: its finish time is missing"
+    return 0
+  fi
   base="$(basename "$file" .tar.enc)"
   kind="${base#ship11-}"; kind="${kind%%-*}"
-  size="$(stat -c %s "$file")"
-  bk_report BACKUP true "$size" "" "$run_id" "$kind" "$finished"
+  size="$(stat -c %s "$file" 2>/dev/null)" || size=""
+  if [[ -z "$size" ]]; then bk_log "M13 report for an earlier copy not sent: its size is unreadable"; return 0; fi
+  bk_report BACKUP true "$size" "" "$run_id" "$kind" "$finished" || bk_log "M13 report for an earlier copy could not be sent (the copy stays verified)"
+  return 0
 }

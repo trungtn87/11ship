@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,6 +101,74 @@ describe('ops/backup scripts', () => {
       const failed = spawnSync('bash', ['-c', code], { env: { ...env, FAKE_CURL_RC: '22' }, encoding: 'utf8' });
       assert.equal(failed.status, 0, failed.stderr);
       assert.match(failed.stderr, /M13 report could not be sent/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('an error while preparing or sending the report of an earlier copy (stat or JSON) never ends the script; the current run report is still sent', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oldcopy-err-'));
+    try {
+      const good = join(dir, 'ship11-DAILY-20261127T031000Z-abcdef12.tar.enc');
+      writeFileSync(good, 'x'.repeat(10));
+      const key = join(dir, 'key');
+      writeFileSync(key, 'k');
+      const capture = join(dir, 'capture.txt');
+      const realPython = process.env.REAL_PYTHON3 ?? spawnSync('bash', ['-c', 'command -v python3'], { encoding: 'utf8' }).stdout.trim();
+      // A python3 stand-in (a bash function, so it works on every platform): it fails only while building the report of the EARLIER run (its JSON step).
+      const code = `
+        set -euo pipefail
+        source "${script('lib.sh')}"
+        python3() { case "$*" in *"$FAIL_RUN"*) return 3 ;; esac; "$REAL_PYTHON3" "$@"; }
+        curl() { local prev=""; for a in "$@"; do if [[ "$prev" == --data ]]; then printf '%s\\n' "$a" >> "$CAPTURE"; fi; prev="$a"; done; cat >/dev/null; return 0; }
+        bk_report_old_copy "$OLD" "$OLD_RUN" "2026-11-27T03:10:00.000Z"
+        echo STILL_RUNNING
+        bk_report BACKUP true 10 "" "$CUR_RUN" DAILY
+        echo CURRENT_SENT
+      `;
+      const base = { PATH: process.env.PATH, REAL_PYTHON3: realPython, CAPTURE: capture, CUR_RUN: '00000000-0000-4000-8000-000000000002', OLD_RUN: '00000000-0000-4000-8000-000000000001', FAIL_RUN: '00000000-0000-4000-8000-000000000001', BACKUP_OPS_URL: 'https://ops.invalid/x', BACKUP_INGEST_KEY_FILE: key };
+      // (a) the JSON step of the earlier report fails
+      const jsonFail = spawnSync('bash', ['-c', code], { env: { ...base, OLD: good }, encoding: 'utf8' });
+      assert.equal(jsonFail.status, 0, jsonFail.stderr);
+      assert.match(jsonFail.stdout, /STILL_RUNNING[\s\S]*CURRENT_SENT/);
+      assert.ok(jsonFail.stderr.includes('M13 report not built (BACKUP): nothing sent'), jsonFail.stderr);
+      const sentJson = readFileSync(capture, 'utf8');
+      assert.match(sentJson, new RegExp(base.CUR_RUN));
+      assert.doesNotMatch(sentJson, new RegExp(base.OLD_RUN));
+      rmSync(capture, { force: true });
+      // (b) stat fails: the earlier copy is not on disk any more (no python failure here)
+      const statFail = spawnSync('bash', ['-c', code], { env: { ...base, FAIL_RUN: 'never-matches', OLD: join(dir, 'missing.tar.enc') }, encoding: 'utf8' });
+      assert.equal(statFail.status, 0, statFail.stderr);
+      assert.match(statFail.stdout, /CURRENT_SENT/);
+      assert.match(statFail.stderr, /its size is unreadable/);
+      assert.match(readFileSync(capture, 'utf8'), new RegExp(base.CUR_RUN));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('an earlier copy without a stored finish time is not reported, and no current time is invented for it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oldcopy-null-'));
+    try {
+      const file = join(dir, 'ship11-DAILY-20261127T031000Z-abcdef12.tar.enc');
+      writeFileSync(file, 'x'.repeat(10));
+      const key = join(dir, 'key');
+      writeFileSync(key, 'k');
+      const capture = join(dir, 'capture.txt');
+      const code = `
+        set -euo pipefail
+        source "${script('lib.sh')}"
+        curl() { local prev=""; for a in "$@"; do if [[ "$prev" == --data ]]; then printf '%s\\n' "$a" >> "$CAPTURE"; fi; prev="$a"; done; cat >/dev/null; return 0; }
+        bk_report_old_copy "$OLD" "$OLD_RUN" ""
+        bk_report_old_copy "$OLD" "$OLD_RUN" "not-a-time"
+        echo DONE
+      `;
+      const env = { PATH: process.env.PATH, OLD: file, OLD_RUN: '00000000-0000-4000-8000-000000000001', CAPTURE: capture, BACKUP_OPS_URL: 'https://ops.invalid/x', BACKUP_INGEST_KEY_FILE: key };
+      const result = spawnSync('bash', ['-c', code], { env, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /DONE/);
+      assert.equal(result.stderr.match(/finish time is missing/g)?.length, 2);
+      assert.equal(existsSync(capture), false, 'nothing was sent to M13');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
