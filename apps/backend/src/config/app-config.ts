@@ -1,4 +1,5 @@
 import { BusinessPushConfig, parseBusinessPushConfig } from './business-push-config';
+import { BusinessDiscordConfig, parseBusinessDiscordConfig } from './business-discord-config';
 import { AccountDeletionConfig, parseAccountDeletion } from './account-deletion-config';
 import { M14RoutingConfig, parseM14Routing } from './m14-routing-config';
 import { OpsConfig, parseOpsConfig } from './ops-config';
@@ -187,6 +188,8 @@ export interface AppConfig {
   /** Android push provider (M08, FCM). Present only when PUSH_FCM_PROJECT_ID and PUSH_FCM_SERVICE_ACCOUNT_FILE are both set and valid; absent = push is not configured (the inbox still works). */
   push?: PushConfig;
   businessPush?: BusinessPushConfig;
+  /** Optional Discord notice of the business finance chat. Present only when BUSINESS_DISCORD_WEBHOOK_URL is set and valid. */
+  businessDiscord?: BusinessDiscordConfig;
   /** M13 operations: always present (every variable is optional; absent inputs mean "not configured", never a made-up status). */
   ops?: OpsConfig;
   /**
@@ -706,6 +709,9 @@ export function loadConfig(env: EnvSource): ConfigResult {
   const businessPushResult = parseBusinessPushConfig(env);
   if (!businessPushResult.ok) businessPushResult.invalid.forEach(flag);
 
+  const businessDiscordResult = parseBusinessDiscordConfig(env);
+  if (!businessDiscordResult.ok) businessDiscordResult.invalid.forEach(flag);
+
   // Android push (M08): optional; absent means every push is recorded as skipped (PROVIDER_NOT_CONFIGURED), never as sent. Names only.
   const pushResult = parsePushConfig({ env, appEnv: appEnv ?? '' });
   let push: PushConfig | undefined;
@@ -798,6 +804,7 @@ export function loadConfig(env: EnvSource): ConfigResult {
       ...(m14Routing === undefined ? {} : { m14Routing }),
       ...(accountDeletionResult.ok ? { accountDeletion: accountDeletionResult.config } : {}),
       ...(businessPushResult.ok && businessPushResult.config ? { businessPush: businessPushResult.config } : {}),
+      ...(businessDiscordResult.ok && businessDiscordResult.config ? { businessDiscord: businessDiscordResult.config } : {}),
       ...(push === undefined ? {} : { push }),
       ...(ops === undefined ? {} : { ops }),
       ...(clientAndroid === undefined ? {} : { clientAndroid }),

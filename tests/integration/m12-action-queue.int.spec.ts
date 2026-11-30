@@ -48,6 +48,7 @@ describe('M12 — Việc cần xử lý (action queue)', () => {
         await client.query('DELETE FROM app.shop_entitlement_grants WHERE shop_id = ANY($1::uuid[])', [shopIds]);
         await client.query('ALTER TABLE app.shop_entitlement_grants ENABLE TRIGGER USER');
         await client.query('ALTER TABLE app.business_finance_messages DISABLE TRIGGER USER');
+        await client.query('DELETE FROM app.business_discord_jobs WHERE request_id IN (SELECT request_id FROM app.business_finance_requests WHERE shop_id = ANY($1::uuid[]))', [shopIds]);
         await client.query('DELETE FROM app.business_finance_messages WHERE request_id IN (SELECT request_id FROM app.business_finance_requests WHERE shop_id = ANY($1::uuid[]))', [shopIds]);
         await client.query('ALTER TABLE app.business_finance_messages ENABLE TRIGGER USER');
         await client.query('ALTER TABLE app.business_finance_requests DISABLE TRIGGER USER');

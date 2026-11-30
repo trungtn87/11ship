@@ -113,6 +113,7 @@ WITH expected(table_name, privileges) AS (
     ('business_finance_reads', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('business_push_subscriptions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('business_push_jobs', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
+    ('business_discord_jobs', ARRAY['SELECT', 'UPDATE']::text[]),
     ('business_finance_messages', ARRAY['SELECT', 'INSERT']::text[]),
     ('business_bank_receipts', ARRAY['SELECT', 'INSERT']::text[]),
     ('shop_finance_policy', ARRAY['SELECT', 'UPDATE']::text[]),

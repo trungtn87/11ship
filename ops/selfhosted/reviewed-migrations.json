@@ -124,6 +124,10 @@
     "1798416000000_ops-backup-success-notice": {
       "sha256": "1fe254990056bbebcdbe252665d168fae54e4313bd2f7982d60c049aaac89494",
       "review": "M12-F (Owner-approved notice for successful off-VPS backups; PR #468). Up widens the ops_notifications kind CHECK with BACKUP_OK; adds no column, grant or data; the old backend never writes BACKUP_OK and keeps working. Down refuses when any BACKUP_OK notice exists."
+    },
+    "1798502400000_business-discord-notify": {
+      "sha256": "3ad95c544a83176597747b19bb788950faba3c00b0d08a413851ddc983f4b752",
+      "review": "Business finance Discord notice (Owner 2026-11-29). Up adds one table app.business_discord_jobs (pending/sent/failed/skipped notice state per finance message), its due index and one AFTER INSERT trigger on business_finance_messages that queues only SHIPPER/SHOP messages and CREATED requests. Both foreign keys are ON DELETE CASCADE so cleanup of a message or request is never blocked by a queue entry. Adds no change to existing tables, rows or the immutable message ledger; old backend ignores the table. Down takes the same lock order as the business Down (requests first) and drops only the derived job state. The enqueue trigger catches its own queue error and only warns, so a financial write is never rolled back by the notice queue."
     }
   }
 }

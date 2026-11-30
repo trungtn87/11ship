@@ -25,6 +25,7 @@ export async function purgeBusinessFinanceOfPhone(pool:Pool,phone:string):Promis
       SELECT b.bank_record_id FROM app.wallet_bank_transactions b LEFT JOIN app.wallet_topups t ON t.topup_id=b.topup_id
       LEFT JOIN app.driver_wallets w ON w.wallet_id=t.wallet_id LEFT JOIN app.drivers d ON d.driver_id=w.driver_id
       WHERE d.user_id IN(${users}) OR t.confirmed_by_user_id IN(${users}) OR b.withdrawal_id IN(SELECT withdrawal_id FROM app.wallet_withdrawals WHERE wallet_id IN(SELECT wallet_id FROM app.driver_wallets WHERE driver_id IN(SELECT driver_id FROM app.drivers WHERE user_id IN(${users}))))))`,[phone,ids]);
+    await c.query('DELETE FROM app.business_discord_jobs WHERE request_id=ANY($1::uuid[])',[ids]);
     await c.query('DELETE FROM app.business_finance_messages WHERE request_id=ANY($1::uuid[])',[ids]);
     await c.query('DELETE FROM app.business_finance_requests WHERE request_id=ANY($1::uuid[])',[ids]);
     await c.query('ALTER TABLE app.business_finance_messages ENABLE TRIGGER USER');

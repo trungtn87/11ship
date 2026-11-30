@@ -4,6 +4,7 @@ import { BusinessFinanceService } from '../business-dashboard/finance-service';
 import { BusinessFinanceRepository } from '../business-dashboard/finance-repository';
 import { BusinessReportService } from '../business-dashboard/business-report-service';
 import { BusinessPushService } from '../business-dashboard/business-push-service';
+import { BusinessDiscordNotifier } from '../business-dashboard/business-discord-notifier';
 import { ShipperSettlementModule } from '../shipper-settlement/shipper-settlement.module';
 import { DynamicModule, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ActivationOtpProvider, ACTIVATION_OTP_PROVIDER } from '../admin-activation/activation-otp-provider';
@@ -194,7 +195,7 @@ export class AdminAuthModule implements NestModule {
       // M01-D-ADMIN-1B: the SYSTEM invitation routes under /v1/admin ride on the same, conditionally wired module.
       // M01-D-ADMIN-1C: the activation routes under /v1/admin-activation exist only when explicitly enabled.
       controllers: [BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminShopController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminFeedbackController, AdminOrderController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController, ...(activation === undefined ? [] : [AdminActivationController])],
-      providers: [ShopEntitlements,BusinessFinanceService, BusinessFinanceRepository, BusinessReportService, BusinessPushService,
+      providers: [ShopEntitlements,BusinessFinanceService, BusinessFinanceRepository, BusinessReportService, BusinessPushService, BusinessDiscordNotifier,
         adminAuthConfigProvider,
         {
           provide: ADMIN_LIMITER_KEY,
