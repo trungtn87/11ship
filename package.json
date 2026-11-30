@@ -53,7 +53,8 @@
     "progress:generate": "node scripts/generate-progress.mjs",
     "progress:check": "node scripts/generate-progress.mjs --check",
     "progress:test": "node --test \"tests/progress/*.test.mjs\"",
-    "ops-probe:test": "node --test \"tests/ops-probe/*.test.mjs\""
+    "ops-probe:test": "node --test \"tests/ops-probe/*.test.mjs\"",
+    "ops-report:test": "node --test \"tests/ops-report/*.test.mjs\""
   },
   "devDependencies": {
     "@jest/globals": "30.5.2",

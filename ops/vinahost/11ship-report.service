@@ -1,0 +1,30 @@
+[Unit]
+Description=11Ship daily operations report to Discord (read-only SQL, one message a day)
+After=network-online.target postgresql.service
+Wants=network-online.target
+# Chỉ đọc dữ liệu. Không ghi DB, không restart dịch vụ, không chạm deploy. Một lần chạy mỗi ngày (report-state.json) và có khóa report.lock.
+
+[Service]
+Type=oneshot
+User=root
+# Credential mã hóa theo khóa của máy (systemd-creds, xem ops/report/README.md). Mỗi file bí mật được đọc từ thư mục credential của tiến trình.
+LoadCredentialEncrypted=report-db-url:/etc/11ship/report/db-url.cred
+LoadCredentialEncrypted=report-discord-webhook:/etc/11ship/report/discord-webhook.cred
+# Tùy chọn: thiếu file này thì báo cáo vẫn chạy, phần AI ghi "không có (chưa có khóa API)".
+LoadCredentialEncrypted=-report-anthropic-key:/etc/11ship/report/anthropic-key.cred
+Environment=REPORT_DB_URL_FILE=%d/report-db-url
+Environment=REPORT_DISCORD_WEBHOOK_FILE=%d/report-discord-webhook
+Environment=REPORT_ANTHROPIC_KEY_FILE=%d/report-anthropic-key
+# AI tắt mặc định (biến thiếu = tắt). Bật bằng REPORT_AI_ENABLED=true trong report.env. Đặt ở đây sẽ ghi đè file env, nên KHÔNG khai báo lại.
+EnvironmentFile=-/etc/11ship/report/report.env
+Environment=REPORT_PSQL=/usr/bin/psql
+# Thư mục trạng thái (chống gửi trùng trong ngày): /var/lib/11ship-report/report-state.json
+StateDirectory=11ship-report
+ExecStart=/usr/bin/node /opt/11ship/tools/report/report.mjs
+TimeoutStartSec=5min
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/11ship-report

@@ -1,0 +1,14 @@
+[Unit]
+Description=11Ship daily operations report at 22:00 Vietnam time
+
+[Timer]
+# Giờ được tính theo múi giờ viết sau giờ (Asia/Ho_Chi_Minh), nên đúng 22:00 Việt Nam bất kể múi giờ của VPS.
+OnCalendar=*-*-* 22:00:00 Asia/Ho_Chi_Minh
+Persistent=true
+# Lệch ngẫu nhiên nhỏ (≤ 60 giây) để không trùng đúng phút với các timer khác.
+RandomizedDelaySec=60
+AccuracySec=1min
+Unit=11ship-report.service
+
+[Install]
+WantedBy=timers.target
