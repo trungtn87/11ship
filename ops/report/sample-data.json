@@ -1,0 +1,22 @@
+{
+  "_note": "Dữ liệu MẪU cho report.mjs --sample / --dry-run. Số giả, không phải số thật. Cùng hình dạng với đầu ra của report.sql.",
+  "today": "2026-11-30",
+  "generated_at": "2026-11-30T22:00:00+07:00",
+  "daily": [
+    { "day": "2026-11-23", "orders": 44, "pending": 0, "preparing": 0, "completed": 42, "cancelled": 2, "not_completed": 0, "revenue_vnd": 7980000, "commission_vnd": 1050000, "topup_count": 6, "topup_vnd": 3000000, "topup_error": 0, "otp_total": 30, "otp_failed": 1, "new_users": 9 },
+    { "day": "2026-11-24", "orders": 41, "pending": 0, "preparing": 0, "completed": 38, "cancelled": 3, "not_completed": 0, "revenue_vnd": 7220000, "commission_vnd": 950000, "topup_count": 5, "topup_vnd": 2500000, "topup_error": 0, "otp_total": 28, "otp_failed": 0, "new_users": 7 },
+    { "day": "2026-11-25", "orders": 47, "pending": 0, "preparing": 0, "completed": 45, "cancelled": 2, "not_completed": 0, "revenue_vnd": 8550000, "commission_vnd": 1125000, "topup_count": 7, "topup_vnd": 3500000, "topup_error": 0, "otp_total": 33, "otp_failed": 1, "new_users": 8 },
+    { "day": "2026-11-26", "orders": 39, "pending": 0, "preparing": 0, "completed": 37, "cancelled": 2, "not_completed": 0, "revenue_vnd": 7030000, "commission_vnd": 925000, "topup_count": 4, "topup_vnd": 2000000, "topup_error": 0, "otp_total": 26, "otp_failed": 0, "new_users": 6 },
+    { "day": "2026-11-27", "orders": 52, "pending": 0, "preparing": 0, "completed": 49, "cancelled": 3, "not_completed": 0, "revenue_vnd": 9310000, "commission_vnd": 1225000, "topup_count": 8, "topup_vnd": 4000000, "topup_error": 1, "otp_total": 35, "otp_failed": 1, "new_users": 10 },
+    { "day": "2026-11-28", "orders": 46, "pending": 0, "preparing": 0, "completed": 44, "cancelled": 2, "not_completed": 0, "revenue_vnd": 8360000, "commission_vnd": 1100000, "topup_count": 6, "topup_vnd": 3000000, "topup_error": 0, "otp_total": 31, "otp_failed": 0, "new_users": 8 },
+    { "day": "2026-11-29", "orders": 43, "pending": 0, "preparing": 0, "completed": 41, "cancelled": 2, "not_completed": 0, "revenue_vnd": 7790000, "commission_vnd": 1025000, "topup_count": 5, "topup_vnd": 2500000, "topup_error": 0, "otp_total": 29, "otp_failed": 1, "new_users": 7 },
+    { "day": "2026-11-30", "orders": 18, "pending": 2, "preparing": 3, "completed": 6, "cancelled": 6, "not_completed": 1, "revenue_vnd": 1140000, "commission_vnd": 150000, "topup_count": 2, "topup_vnd": 900000, "topup_error": 1, "otp_total": 14, "otp_failed": 3, "new_users": 3 }
+  ],
+  "active_shops": 17,
+  "active_shippers": 9,
+  "open_incidents": { "total": 1, "critical": 1 },
+  "gateway_ready": 2,
+  "backup": { "ok": true, "finished_at": "2026-11-30T03:00:41+07:00", "detail_code": null },
+  "deploy": { "component": "BACKEND", "to_version": "1.4.2", "status": "SUCCEEDED", "started_at": "2026-11-29T15:10:00+07:00", "health_result": "PASSED" },
+  "withdrawals_pending": { "count": 5, "amount_vnd": 12500000 }
+}
