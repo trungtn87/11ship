@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// 11Ship — báo cáo vận hành cuối ngày gửi MỘT tin vào Discord (timer 22:00 Asia/Ho_Chi_Minh).
+// 11Ship — báo cáo KINH DOANH cuối ngày gửi MỘT tin vào Discord (timer 22:00 Asia/Ho_Chi_Minh).
+// Chỉ nói về đơn, doanh thu, hoa hồng, nạp/rút tiền, quán, shipper, tài khoản mới. Mọi thứ hệ thống (incident, SMS Gateway, OTP, sao lưu, deploy)
+// do M13/Web Admin tự báo Discord nên KHÔNG có trong báo cáo này.
 //
 // Số liệu do SQL tính (report.sql). File này chỉ: đọc JSON số liệu, áp luật bất thường bằng ngưỡng hằng số, dựng tin và gửi.
-// AI (Claude Haiku) chỉ viết 3–5 dòng nhận xét khi có bất thường; TẮT mặc định (REPORT_AI_ENABLED=true và có khóa mới bật).
+// AI (Claude Haiku) chỉ viết tối đa 4 dòng nhận xét, và chỉ khi có cảnh báo kinh doanh; TẮT mặc định (REPORT_AI_ENABLED=true và có khóa mới bật).
 //
 // Cấu hình bằng biến môi trường. File bí mật được đọc từ đường dẫn và KHÔNG bao giờ in ra:
 //   REPORT_DB_URL_FILE            chuỗi kết nối postgres của role chỉ đọc ship11_report (xem 01-report-reader.sql)
@@ -29,7 +31,7 @@ export const TZ = 'Asia/Ho_Chi_Minh';
 export const AI_MODEL = 'claude-haiku-5-5';
 export const AI_URL = 'https://api.anthropic.com/v1/messages';
 export const AI_TIMEOUT_MS = 20_000;
-export const AI_MAX_TOKENS = 400;
+export const AI_MAX_TOKENS = 800;
 export const DISCORD_TIMEOUT_MS = 15_000;
 export const DB_TIMEOUT_MS = 30_000;
 const LOCK_STALE_MS = 60 * 60 * 1000;
@@ -44,12 +46,9 @@ export const THRESHOLDS = Object.freeze({
   ORDER_DROP_MIN_BASELINE: 5,     // trung vị dưới 5 đơn/ngày thì không so sánh (quá ít để kết luận)
   CANCEL_RATIO: 2,                // tỉ lệ huỷ hôm nay ≥ 2 lần trung vị 7 ngày → CẢNH BÁO
   CANCEL_MIN_COUNT: 3,            // và có ít nhất 3 đơn huỷ
-  OTP_MIN_TOTAL: 10,              // OTP lỗi chỉ đánh giá khi có ≥ 10 tin trong ngày
-  OTP_FAIL_RATE: 0.10,            // > 10% → CẢNH BÁO
-  OTP_FAIL_CRITICAL_RATE: 0.30,   // > 30% → NGHIÊM TRỌNG
   TOPUP_ERROR_CRITICAL: 3,        // ≥ 1 giao dịch nạp lỗi → CẢNH BÁO; ≥ 3 → NGHIÊM TRỌNG
-  BACKUP_MAX_AGE_HOURS: 26,       // sao lưu cũ hơn 26 giờ → NGHIÊM TRỌNG
-  GATEWAY_WINDOW_SECONDS: 90,     // khớp SMS_GATEWAY_ONLINE_WINDOW_SECONDS mặc định của backend
+  // Biến cho report.sql (cột gateway_ready vẫn được SQL trả về nhưng báo cáo không dùng). Khớp SMS_GATEWAY_ONLINE_WINDOW_SECONDS.
+  GATEWAY_WINDOW_SECONDS: 90,
 });
 
 const DISCORD_WEBHOOK_HOSTS = ['discord.com', 'discordapp.com', 'canary.discord.com', 'ptb.discord.com'];
@@ -109,7 +108,7 @@ export const fmtPct = (r) => `${(r * 100).toFixed(1).replace('.', ',')}%`;
 
 // ---------- Luật bất thường (SỐ LIỆU ĐÃ TÍNH SẴN; không dùng AI) ----------
 // days: 8 ngày, phần tử cuối là hôm nay; 7 ngày trước đó là nền so sánh.
-export function evaluate(data, nowMs) {
+export function evaluate(data) {
   const T = THRESHOLDS;
   const days = data.daily;
   const today = days[days.length - 1];
@@ -137,45 +136,9 @@ export function evaluate(data, nowMs) {
     }
   }
 
-  // OTP lỗi.
-  if (today.otp_total >= T.OTP_MIN_TOTAL) {
-    const rate = today.otp_failed / today.otp_total;
-    if (rate > T.OTP_FAIL_RATE) {
-      add(
-        'OTP_FAILURE',
-        rate > T.OTP_FAIL_CRITICAL_RATE ? 'CRITICAL' : 'WARNING',
-        `Tỉ lệ OTP lỗi ${fmtPct(rate)} (${today.otp_failed}/${today.otp_total} tin)`,
-      );
-    }
-  }
-
   // Nạp tiền lỗi (giao dịch SePay cần admin xử lý).
   if (today.topup_error >= 1) {
     add('TOPUP_ERROR', today.topup_error >= T.TOPUP_ERROR_CRITICAL ? 'CRITICAL' : 'WARNING', `${today.topup_error} giao dịch nạp tiền cần admin xử lý`);
-  }
-
-  // Incident chưa đóng.
-  const inc = data.open_incidents;
-  if (inc && inc.total > 0) {
-    add('INCIDENT_OPEN', inc.critical > 0 ? 'CRITICAL' : 'WARNING', `${inc.total} incident chưa đóng (nghiêm trọng: ${inc.critical})`);
-  }
-
-  // SMS Gateway: không thiết bị nào sẵn sàng → không gửi được OTP.
-  if (data.gateway_ready === 0) {
-    add('GATEWAY_OFFLINE', 'CRITICAL', 'Không có SMS Gateway nào sẵn sàng gửi OTP');
-  }
-
-  // Sao lưu: thiếu, thất bại hoặc quá cũ.
-  const b = data.backup;
-  if (!b) {
-    add('BACKUP_MISSING', 'CRITICAL', 'Chưa có báo cáo sao lưu nào');
-  } else if (!b.ok) {
-    add('BACKUP_FAILED', 'CRITICAL', `Sao lưu gần nhất thất bại${b.detail_code ? ` (mã ${b.detail_code})` : ''}`);
-  } else {
-    const ageH = (nowMs - Date.parse(b.finished_at)) / 3600_000;
-    if (ageH > T.BACKUP_MAX_AGE_HOURS) {
-      add('BACKUP_STALE', 'CRITICAL', `Sao lưu gần nhất cách đây ${Math.floor(ageH)} giờ (quá ${T.BACKUP_MAX_AGE_HOURS} giờ)`);
-    }
   }
 
   anomalies.sort((x, y) => (x.severity === 'CRITICAL' ? 0 : 1) - (y.severity === 'CRITICAL' ? 0 : 1));
@@ -189,45 +152,54 @@ export function evaluate(data, nowMs) {
 }
 
 // ---------- Tin Discord ----------
+const LEVEL_EMOJI = { OK: '🟢', WARNING: '🟡', CRITICAL: '🔴' };
+const has = (x) => x !== null && x !== undefined && !Number.isNaN(x);
+
+/** Dựng tin kinh doanh. Mỗi dòng là một nhóm chỉ số; thành phần nào không có dữ liệu thật thì ẩn đi (không in "chưa có dữ liệu"). */
 export function buildPayload({ data, evaluation, ai, nowMs }) {
   const t = data.daily[data.daily.length - 1];
-  const inc = data.open_incidents;
-  const show = (x, f) => (x === null || x === undefined ? NA : f(x));
   const [y, m, d] = data.today.split('-');
-  const cancelRate = t.orders > 0 ? fmtPct(t.cancelled / t.orders) : fmtPct(0);
-  const otpRate = t.otp_total > 0 ? fmtPct(t.otp_failed / t.otp_total) : 'không có tin';
-  const backupText = data.backup
-    ? `${data.backup.ok ? 'OK' : 'THẤT BẠI'} ${vnTime(data.backup.finished_at)}`
-    : NA;
-  const deployText = data.deploy
-    ? `${data.deploy.component} ${data.deploy.to_version} ${data.deploy.status} ${vnTime(data.deploy.started_at)}`
-    : NA;
+  const line = (segments) => segments.filter(Boolean).join(' · ');
   const wd = data.withdrawals_pending;
 
   const lines = [
-    `Đơn: ${fmtInt(t.orders)} · chờ xác nhận ${t.pending} · đang chuẩn bị ${t.preparing} · hoàn tất ${t.completed} · huỷ ${t.cancelled} (${cancelRate}) · không hoàn tất ${t.not_completed}`,
-    `Doanh thu (đơn hoàn tất): ${fmtVnd(t.revenue_vnd)} · hoa hồng: ${fmtVnd(t.commission_vnd)} · nạp tiền: ${fmtInt(t.topup_count)} lượt, ${fmtVnd(t.topup_vnd)} · tiền chờ rút: ${show(wd, (w) => `${fmtInt(w.count)} yêu cầu, ${fmtVnd(w.amount_vnd)}`)}`,
-    `Hoạt động: ${show(data.active_shops, fmtInt)} quán · ${show(data.active_shippers, fmtInt)} shipper · đơn mới ${t.orders} · tài khoản mới ${t.new_users} · nạp lỗi cần admin ${t.topup_error}`,
-    `Vận hành: incident mở ${show(inc, (i) => `${i.total} (nghiêm trọng ${i.critical})`)} · SMS Gateway online ${show(data.gateway_ready, (g) => String(g))} · OTP lỗi ${otpRate}`,
-    `Sao lưu: ${backupText} · Deploy gần nhất: ${deployText}`,
-  ];
+    line([
+      has(t.orders) && `📦 Đơn: ${fmtInt(t.orders)} (huỷ ${fmtInt(t.cancelled)}, hoàn tất ${fmtInt(t.completed)})`,
+    ]),
+    line([
+      has(t.revenue_vnd) && `💰 Doanh thu ${fmtVnd(t.revenue_vnd)}`,
+      has(t.commission_vnd) && `Hoa hồng ${fmtVnd(t.commission_vnd)}`,
+    ]),
+    line([
+      has(t.topup_count) && `🏦 Nạp tiền ${fmtInt(t.topup_count)} lượt${has(t.topup_vnd) ? ` (${fmtVnd(t.topup_vnd)})` : ''}`,
+      has(wd) && `Chờ rút ${fmtInt(wd.count)}`,
+    ]),
+    line([
+      has(data.active_shops) && `🏪 ${fmtInt(data.active_shops)} quán`,
+      has(data.active_shippers) && `🛵 ${fmtInt(data.active_shippers)} shipper`,
+      has(t.new_users) && `👤 ${fmtInt(t.new_users)} tài khoản mới`,
+    ]),
+  ].filter(Boolean);
 
   const fields = [];
   if (evaluation.anomalies.length > 0) {
     const shown = evaluation.anomalies.slice(0, MAX_FIELDS_ANOMALY);
     const more = evaluation.anomalies.length - shown.length;
     const body = shown.map((a) => `• [${SEVERITY_LABEL[a.severity]}] ${a.text}`).join('\n') + (more > 0 ? `\n… và ${more} mục khác` : '');
-    fields.push({ name: 'Cần chú ý', value: body.slice(0, 1000), inline: false });
-    const aiText = ai && ai.text ? ai.text : `không có (${ai ? ai.reason : 'AI tắt'})`;
-    fields.push({ name: 'Nhận xét AI', value: aiText.slice(0, 1000), inline: false });
+    fields.push({ name: '⚠️ Cần chú ý', value: body.slice(0, 1000), inline: false });
+    // Mục AI chỉ hiện khi AI được gọi (bật và có cảnh báo). Ngày bình thường không có mục này.
+    if (ai) {
+      const aiText = ai.text ? ai.text : `không có (${ai.reason})`;
+      fields.push({ name: '🤖 Nhận xét AI', value: aiText.slice(0, 1000), inline: false });
+    }
   }
 
   const embed = {
-    title: `Báo cáo vận hành ${d}/${m}/${y}`,
+    title: `${LEVEL_EMOJI[evaluation.level]} Báo cáo vận hành ${d}/${m}/${y}`,
     description: lines.join('\n'),
     color: COLOR[evaluation.level],
     fields,
-    footer: { text: 'Số liệu do SQL tính; AI chỉ viết nhận xét. Ngày theo giờ Việt Nam.' },
+    footer: { text: 'Số liệu do SQL tính. Ngày theo giờ Việt Nam.' },
     timestamp: new Date(nowMs).toISOString(),
   };
   // allowed_mentions rỗng: tin không bao giờ ping ai.
@@ -248,8 +220,6 @@ export function buildAiInput(data, evaluation) {
     luot_nap: d.topup_count,
     tien_nap_vnd: d.topup_vnd,
     nap_loi: d.topup_error,
-    otp_tin: d.otp_total,
-    otp_loi: d.otp_failed,
     tai_khoan_moi: d.new_users,
   });
   const today = data.daily[data.daily.length - 1];
@@ -261,17 +231,30 @@ export function buildAiInput(data, evaluation) {
     tong_hop: {
       quan_hoat_dong: data.active_shops,
       shipper_hoat_dong: data.active_shippers,
-      incident_mo: data.open_incidents,
-      gateway_san_sang: data.gateway_ready,
       rut_cho_duyet: data.withdrawals_pending,
     },
     bat_thuong: evaluation.anomalies.map((a) => ({ muc: SEVERITY_LABEL[a.severity], noi_dung: a.text })),
   };
 }
 
-const AI_SYSTEM =
-  'Bạn là trợ lý vận hành của nền tảng 11Ship. Chỉ dùng số liệu trong JSON người dùng gửi; không bịa số; không nêu tên, số điện thoại, địa chỉ hay mã định danh. ' +
-  'Trả lời đúng 3 đến 5 dòng tiếng Việt ngắn, theo thứ tự: (1) chuyện gì đang xảy ra; (2) so với hôm qua và trung vị 7 ngày; (3) việc nên làm ngay. Không mở đầu, không kết luận dài.';
+const AI_SYSTEM = [
+  'Bạn là trợ lý kinh doanh của nền tảng 11Ship. Viết nhận xét tiếng Việt ngắn gọn cho báo cáo cuối ngày.',
+  'Quy tắc bắt buộc:',
+  '- Chỉ nêu điều có trong JSON người dùng gửi. Không suy diễn nguyên nhân, không thêm sự kiện, không bịa số.',
+  '- Chỉ nói về kinh doanh (đơn, doanh thu, hoa hồng, nạp và rút tiền, quán, shipper, tài khoản mới). Không nói về hệ thống, máy chủ, OTP hay sao lưu.',
+  '- Không nêu tên, số điện thoại, địa chỉ hay mã định danh.',
+  '- Không khuyên "kiểm tra luồng đặt đơn" khi trung vị 7 ngày bằng 0 đơn hoặc không có số liệu nền.',
+  '- Nếu mọi chỉ số đều bình thường, chỉ trả lời đúng một câu.',
+  '- Tối đa 4 dòng. Không mở đầu, không kết luận dài.',
+  'Thứ tự khi có bất thường: (1) điều gì đang xảy ra theo số liệu; (2) so với hôm qua và trung vị 7 ngày; (3) việc nên làm ngay, chỉ dựa trên mục trong "bat_thuong".',
+].join('\n');
+
+/** Mã ngắn từ API (stop_reason, type khối) để đưa vào lý do: chỉ chữ thường và gạch dưới, tối đa 40 ký tự. */
+export function safeToken(value) {
+  if (typeof value !== 'string') return 'unknown';
+  const clean = value.replace(/[^a-z_]/g, '').slice(0, 40);
+  return clean || 'unknown';
+}
 
 export function aiErrorReason(status) {
   if (status === 401 || status === 403) return 'khóa API bị từ chối';
@@ -292,6 +275,8 @@ export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
       body: JSON.stringify({
         model: AI_MODEL,
         max_tokens: AI_MAX_TOKENS,
+        // Haiku 5.5 bật suy luận mặc định: khi tắt, toàn bộ ngân sách token dành cho câu trả lời.
+        thinking: { type: 'disabled' },
         system: AI_SYSTEM,
         messages: [{ role: 'user', content: `Số liệu (JSON):\n${JSON.stringify(input)}` }],
       }),
@@ -304,8 +289,14 @@ export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
   if (!res.ok) return { text: null, reason: aiErrorReason(res.status) };
   try {
     const body = await res.json();
-    const text = (body.content || []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n').trim();
-    if (!text) return { text: null, reason: 'phản hồi rỗng' };
+    const blocks = Array.isArray(body.content) ? body.content : [];
+    const text = blocks.filter((b) => b && b.type === 'text').map((b) => b.text).join('\n').trim();
+    if (!text) {
+      // Chỉ ghi stop_reason và loại khối, KHÔNG ghi nội dung (có thể là suy luận hoặc dữ liệu nhạy cảm).
+      const stop = safeToken(body.stop_reason);
+      const types = blocks.map((b) => safeToken(b && b.type)).join(',') || 'none';
+      return { text: null, reason: `phản hồi rỗng (stop=${stop}, blocks=${types})` };
+    }
     return { text: text.slice(0, 900), reason: null };
   } catch {
     return { text: null, reason: 'phản hồi không đọc được' };
@@ -513,16 +504,18 @@ export async function main(argv, env = process.env, deps = {}) {
     const day = useSample ? data.today : today;
     const clock = useSample ? Date.parse(data.generated_at) : now;
 
-    const evaluation = evaluate(data, clock);
+    const evaluation = evaluate(data);
 
+    // AI chỉ được gọi khi AI bật VÀ có cảnh báo kinh doanh. Ngày bình thường: không gọi, không có mục AI (ai = null).
+    const aiOn = env.REPORT_AI_ENABLED === 'true';
     let ai = null;
-    if (evaluation.anomalies.length > 0) {
+    if (aiOn && evaluation.anomalies.length > 0) {
       if (args.dryRun) {
         ai = { text: null, reason: 'dry-run: không gọi AI' };
       } else {
         ai = await requestAiComment({
-          enabled: env.REPORT_AI_ENABLED === 'true',
-          apiKey: env.REPORT_AI_ENABLED === 'true' ? readSecret(env, 'REPORT_ANTHROPIC_KEY_FILE', { optional: true }) : null,
+          enabled: true,
+          apiKey: readSecret(env, 'REPORT_ANTHROPIC_KEY_FILE', { optional: true }),
           input: buildAiInput(data, evaluation),
           fetchImpl,
         });

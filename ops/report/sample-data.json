@@ -1,5 +1,5 @@
 {
-  "_note": "Dữ liệu MẪU cho report.mjs --sample / --dry-run. Số giả, không phải số thật. Cùng hình dạng với đầu ra của report.sql.",
+  "_note": "Dữ liệu MẪU cho report.mjs --sample / --dry-run. Số giả, không phải số thật. Cùng hình dạng với đầu ra của report.sql. Ngày hôm nay có ba cảnh báo kinh doanh (đơn giảm, tỉ lệ huỷ tăng, 1 giao dịch nạp lỗi) nên tin màu vàng. Các trường open_incidents, gateway_ready, backup, deploy, otp_* vẫn có vì report.sql còn trả về, nhưng báo cáo kinh doanh KHÔNG dùng.",
   "today": "2026-11-30",
   "generated_at": "2026-11-30T22:00:00+07:00",
   "daily": [

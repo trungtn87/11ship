@@ -22,6 +22,7 @@ $$;
 ALTER ROLE ship11_report SET default_transaction_read_only = on;
 ALTER ROLE ship11_report SET statement_timeout = '5s';
 
+GRANT CONNECT ON DATABASE ship11_staging TO ship11_report;
 GRANT USAGE ON SCHEMA app TO ship11_report;
 
 GRANT SELECT ON app.orders TO ship11_report;
