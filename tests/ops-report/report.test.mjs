@@ -29,7 +29,7 @@ const NOW = Date.parse('2026-11-30T15:00:00Z'); // 22:00 Việt Nam
 
 const sample = () => JSON.parse(readFileSync(SAMPLE_FILE, 'utf8'));
 
-/** Số liệu không có bất thường: 8 ngày đều giống nhau, backup mới, gateway đủ, không incident. */
+/** Số liệu không có bất thường: 8 ngày đều giống nhau. Các trường hệ thống (backup, gateway, incident) vẫn có để giữ đúng hình dạng đầu ra SQL. */
 function cleanData() {
   const day = (d) => ({
     day: d, orders: 44, pending: 0, preparing: 0, completed: 42, cancelled: 2, not_completed: 0,
@@ -81,77 +81,60 @@ describe('median and time helpers', () => {
 
 describe('abnormal-day rules (hard thresholds, no AI)', () => {
   it('clean data has no anomaly and level OK', () => {
-    const ev = evaluate(cleanData(), NOW);
+    const ev = evaluate(cleanData());
     assert.deepEqual(codes(ev), []);
     assert.equal(ev.level, 'OK');
   });
 
   it('orders more than 40% below the 7-day median is WARNING; zero orders is CRITICAL', () => {
-    const warn = evaluate(withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 }), NOW);
+    const warn = evaluate(withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 }));
     assert.equal(warn.anomalies.find((a) => a.code === 'ORDERS_DROP').severity, 'WARNING');
-    const crit = evaluate(withToday(cleanData(), { orders: 0, completed: 0, cancelled: 0 }), NOW);
+    const crit = evaluate(withToday(cleanData(), { orders: 0, completed: 0, cancelled: 0 }));
     assert.equal(crit.anomalies.find((a) => a.code === 'ORDERS_DROP').severity, 'CRITICAL');
   });
 
   it('a drop of less than 40% is not flagged; a small baseline is never compared', () => {
     // Trung vị 44 → ngưỡng 26,4 đơn; 27 đơn (giảm 38,6%) không bị gắn cờ.
-    assert.ok(!codes(evaluate(withToday(cleanData(), { orders: 27, completed: 27, cancelled: 0 }), NOW)).includes('ORDERS_DROP'));
+    assert.ok(!codes(evaluate(withToday(cleanData(), { orders: 27, completed: 27, cancelled: 0 }))).includes('ORDERS_DROP'));
     const tiny = cleanData();
     tiny.daily = tiny.daily.map((d) => ({ ...d, orders: 3, completed: 2, cancelled: 1 }));
     tiny.daily[7] = { ...tiny.daily[7], orders: 0, completed: 0, cancelled: 0 };
-    assert.ok(!codes(evaluate(tiny, NOW)).includes('ORDERS_DROP'));
+    assert.ok(!codes(evaluate(tiny)).includes('ORDERS_DROP'));
   });
 
   it('cancellation rate at least double the 7-day median (with ≥3 cancels) is WARNING', () => {
-    const ev = evaluate(withToday(cleanData(), { orders: 20, completed: 15, cancelled: 5, not_completed: 0 }), NOW);
+    const ev = evaluate(withToday(cleanData(), { orders: 20, completed: 15, cancelled: 5, not_completed: 0 }));
     assert.ok(codes(ev).includes('CANCEL_SPIKE'));
   });
 
   it('two cancels only, even at a high rate, does not trigger the spike rule', () => {
-    const ev = evaluate(withToday(cleanData(), { orders: 6, completed: 4, cancelled: 2 }), NOW);
+    const ev = evaluate(withToday(cleanData(), { orders: 6, completed: 4, cancelled: 2 }));
     assert.ok(!codes(ev).includes('CANCEL_SPIKE'));
   });
 
-  it('OTP failure above 10% is WARNING, above 30% CRITICAL, and not judged under 10 messages', () => {
-    const warn = evaluate(withToday(cleanData(), { otp_total: 20, otp_failed: 3 }), NOW);
-    assert.equal(warn.anomalies.find((a) => a.code === 'OTP_FAILURE').severity, 'WARNING');
-    const crit = evaluate(withToday(cleanData(), { otp_total: 20, otp_failed: 7 }), NOW);
-    assert.equal(crit.anomalies.find((a) => a.code === 'OTP_FAILURE').severity, 'CRITICAL');
-    const few = evaluate(withToday(cleanData(), { otp_total: 9, otp_failed: 9 }), NOW);
-    assert.ok(!codes(few).includes('OTP_FAILURE'));
-  });
-
   it('top-up errors: 1 is WARNING, 3 or more is CRITICAL', () => {
-    const one = evaluate(withToday(cleanData(), { topup_error: 1 }), NOW);
+    const one = evaluate(withToday(cleanData(), { topup_error: 1 }));
     assert.equal(one.anomalies.find((a) => a.code === 'TOPUP_ERROR').severity, 'WARNING');
-    const three = evaluate(withToday(cleanData(), { topup_error: 3 }), NOW);
+    const three = evaluate(withToday(cleanData(), { topup_error: 3 }));
     assert.equal(three.anomalies.find((a) => a.code === 'TOPUP_ERROR').severity, 'CRITICAL');
   });
 
-  it('open incidents: any open is WARNING, an open CRITICAL one is CRITICAL', () => {
-    const warn = evaluate({ ...cleanData(), open_incidents: { total: 2, critical: 0 } }, NOW);
-    assert.equal(warn.anomalies[0].severity, 'WARNING');
-    const crit = evaluate({ ...cleanData(), open_incidents: { total: 2, critical: 1 } }, NOW);
-    assert.equal(crit.anomalies[0].severity, 'CRITICAL');
+  it('system signals are NOT business rules: open incident, offline gateway, failed or missing backup, OTP failures never flag', () => {
+    // M13/Web Admin tự báo các chuyện này lên Discord; báo cáo kinh doanh không đánh giá chúng.
+    const noisy = {
+      ...cleanData(),
+      open_incidents: { total: 3, critical: 2 },
+      gateway_ready: 0,
+      backup: { ok: false, finished_at: '2026-11-20T03:00:00+07:00', detail_code: 'DRIVE_QUOTA' },
+      deploy: { component: 'BACKEND', to_version: '1.4.2', status: 'FAILED', started_at: '2026-11-30T10:00:00+07:00', health_result: 'FAILED' },
+      daily: cleanData().daily.map((d, i, all) => (i === all.length - 1 ? { ...d, otp_total: 40, otp_failed: 30 } : d)),
+    };
+    assert.deepEqual(codes(evaluate(noisy)), []);
+    assert.equal(evaluate(noisy).level, 'OK');
   });
 
-  it('no ready SMS Gateway is CRITICAL; unknown (null) is not judged', () => {
-    assert.ok(codes(evaluate({ ...cleanData(), gateway_ready: 0 }, NOW)).includes('GATEWAY_OFFLINE'));
-    assert.ok(!codes(evaluate({ ...cleanData(), gateway_ready: null }, NOW)).includes('GATEWAY_OFFLINE'));
-  });
-
-  it('backup: missing, FAILED, or older than 26 hours is CRITICAL; a 19-hour-old OK backup is fine', () => {
-    assert.ok(codes(evaluate({ ...cleanData(), backup: null }, NOW)).includes('BACKUP_MISSING'));
-    const failed = evaluate({ ...cleanData(), backup: { ok: false, finished_at: '2026-11-30T03:00:00+07:00', detail_code: 'DRIVE_QUOTA' } }, NOW);
-    assert.match(failed.anomalies[0].text, /DRIVE_QUOTA/);
-    assert.equal(failed.anomalies[0].severity, 'CRITICAL');
-    const stale = evaluate({ ...cleanData(), backup: { ok: true, finished_at: '2026-11-29T18:00:00+07:00', detail_code: null } }, NOW);
-    assert.ok(codes(stale).includes('BACKUP_STALE'));
-    assert.deepEqual(codes(evaluate(cleanData(), NOW)), []);
-  });
-
-  it('level is CRITICAL when any anomaly is CRITICAL, and CRITICAL items come first', () => {
-    const ev = evaluate({ ...withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0, otp_total: 20, otp_failed: 9 }), gateway_ready: 0 }, NOW);
+  it('level is CRITICAL when any business anomaly is CRITICAL, and CRITICAL items come first', () => {
+    const ev = evaluate(withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0, topup_error: 3 }));
     assert.equal(ev.level, 'CRITICAL');
     const severities = ev.anomalies.map((a) => a.severity);
     const firstWarning = severities.indexOf('WARNING');
@@ -161,37 +144,55 @@ describe('abnormal-day rules (hard thresholds, no AI)', () => {
   });
 });
 
-describe('Discord payload format', () => {
-  it('normal day: one green embed with five summary lines, no anomaly fields, no mentions', () => {
-    const data = cleanData();
-    const payload = buildPayload({ data, evaluation: evaluate(data, NOW), ai: null, nowMs: NOW });
+describe('Discord payload format (business layout)', () => {
+  const build = (data, ai = null) => buildPayload({ data, evaluation: evaluate(data), ai, nowMs: NOW });
+
+  it('normal day: green border, 🟢 title, four business lines, no fields, no mentions', () => {
+    const payload = build(cleanData());
     const [embed] = payload.embeds;
     assert.deepEqual(payload.allowed_mentions, { parse: [] });
     assert.equal(payload.embeds.length, 1);
     assert.equal(embed.color, 0x2ecc71);
+    assert.equal(embed.title, '🟢 Báo cáo vận hành 30/11/2026');
     assert.deepEqual(embed.fields, []);
-    assert.equal(embed.description.split('\n').length, 5);
-    assert.match(embed.title, /30\/11\/2026/);
+    assert.deepEqual(embed.description.split('\n'), [
+      '📦 Đơn: 44 (huỷ 2, hoàn tất 42)',
+      '💰 Doanh thu 7.980.000 đ · Hoa hồng 1.050.000 đ',
+      '🏦 Nạp tiền 5 lượt (2.500.000 đ) · Chờ rút 0',
+      '🏪 12 quán · 🛵 6 shipper · 👤 7 tài khoản mới',
+    ]);
   });
 
-  it('abnormal day: yellow embed with "Cần chú ý" and the AI comment field', () => {
-    const data = sample();
-    const evaluation = evaluate(data, Date.parse(data.generated_at));
-    const payload = buildPayload({ data, evaluation, ai: { text: 'Dòng 1\nDòng 2', reason: null }, nowMs: NOW });
-    const [embed] = payload.embeds;
-    assert.equal(embed.color, 0xe74c3c, 'sample has a CRITICAL incident, so red');
-    const attention = embed.fields.find((f) => f.name === 'Cần chú ý');
-    assert.ok(attention);
-    assert.match(attention.value, /\[NGHIÊM TRỌNG\]/);
-    assert.equal(embed.fields.find((f) => f.name === 'Nhận xét AI').value, 'Dòng 1\nDòng 2');
+  it('no system or ops wording appears in the business message', () => {
+    const text = build(cleanData()).embeds[0].description;
+    for (const word of ['OTP', 'Gateway', 'incident', 'Sao lưu', 'Deploy', 'Chưa có dữ liệu']) {
+      assert.ok(!text.includes(word), `message must not contain ${word}`);
+    }
   });
 
-  it('warnings only give a yellow embed; AI failure shows "không có (lý do)"', () => {
+  it('warnings: yellow border, 🟡 title, "⚠️ Cần chú ý" lists the rule, and the AI field appears only when AI ran', () => {
     const data = withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 });
-    const evaluation = evaluate(data, NOW);
-    const payload = buildPayload({ data, evaluation, ai: { text: null, reason: 'quá 20 giây' }, nowMs: NOW });
-    assert.equal(payload.embeds[0].color, 0xf1c40f);
-    assert.equal(payload.embeds[0].fields.find((f) => f.name === 'Nhận xét AI').value, 'không có (quá 20 giây)');
+    const withAi = build(data, { text: 'Đơn giảm.', reason: null }).embeds[0];
+    assert.equal(withAi.color, 0xf1c40f);
+    assert.match(withAi.title, /^🟡 /);
+    assert.match(withAi.fields.find((f) => f.name === '⚠️ Cần chú ý').value, /\[CẢNH BÁO\] Đơn hôm nay 25/);
+    assert.equal(withAi.fields.find((f) => f.name === '🤖 Nhận xét AI').value, 'Đơn giảm.');
+    // AI không được gọi (ai = null): không có mục AI, dù vẫn có cảnh báo.
+    const noAi = build(data, null).embeds[0];
+    assert.equal(noAi.fields.length, 1);
+    assert.ok(!noAi.fields.some((f) => f.name === '🤖 Nhận xét AI'));
+  });
+
+  it('AI failure shows "không có (lý do)" in the AI field', () => {
+    const data = withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 });
+    const embed = build(data, { text: null, reason: 'quá 20 giây' }).embeds[0];
+    assert.equal(embed.fields.find((f) => f.name === '🤖 Nhận xét AI').value, 'không có (quá 20 giây)');
+  });
+
+  it('a critical business rule gives a red border and 🔴 title', () => {
+    const embed = build(withToday(cleanData(), { orders: 0, completed: 0, cancelled: 0 })).embeds[0];
+    assert.equal(embed.color, 0xe74c3c);
+    assert.match(embed.title, /^🔴 /);
   });
 
   it('shows at most five anomalies and says how many more there are', () => {
@@ -203,18 +204,29 @@ describe('Discord payload format', () => {
       yesterday: data.daily[6],
     };
     const payload = buildPayload({ data, evaluation, ai: null, nowMs: NOW });
-    const attention = payload.embeds[0].fields.find((f) => f.name === 'Cần chú ý').value;
+    const attention = payload.embeds[0].fields.find((f) => f.name === '⚠️ Cần chú ý').value;
     assert.equal(attention.split('\n').filter((l) => l.startsWith('•')).length, 5);
     assert.match(attention, /… và 2 mục khác/);
   });
 
-  it('missing numbers print "Chưa có dữ liệu" instead of a made-up value', () => {
-    const data = { ...cleanData(), backup: null, deploy: null, gateway_ready: null, withdrawals_pending: null };
-    const text = buildPayload({ data, evaluation: evaluate(data, NOW), ai: null, nowMs: NOW }).embeds[0].description;
-    assert.match(text, /Sao lưu: Chưa có dữ liệu/);
-    assert.match(text, /Deploy gần nhất: Chưa có dữ liệu/);
-    assert.match(text, /SMS Gateway online Chưa có dữ liệu/);
-    assert.match(text, /tiền chờ rút: Chưa có dữ liệu/);
+  it('hides lines and segments with no real data (no placeholder text)', () => {
+    const data = { ...cleanData(), active_shops: null, active_shippers: null, withdrawals_pending: null };
+    const lines = build(data).embeds[0].description.split('\n');
+    assert.deepEqual(lines, [
+      '📦 Đơn: 44 (huỷ 2, hoàn tất 42)',
+      '💰 Doanh thu 7.980.000 đ · Hoa hồng 1.050.000 đ',
+      '🏦 Nạp tiền 5 lượt (2.500.000 đ)',
+      '👤 7 tài khoản mới',
+    ]);
+  });
+
+  it('the sample report renders as a yellow business message with the three business rules', () => {
+    const data = sample();
+    const embed = buildPayload({ data, evaluation: evaluate(data), ai: null, nowMs: NOW }).embeds[0];
+    assert.equal(embed.color, 0xf1c40f);
+    const attention = embed.fields.find((f) => f.name === '⚠️ Cần chú ý').value;
+    for (const word of ['Đơn hôm nay', 'Tỉ lệ huỷ', 'giao dịch nạp tiền']) assert.ok(attention.includes(word), word);
+    assert.equal(embed.description.split('\n').length, 4);
   });
 });
 
@@ -236,7 +248,7 @@ describe('Discord webhook validation (same rule as business-discord-config)', ()
 });
 
 describe('AI comment: disabled, failure and success paths (mock fetch)', () => {
-  const input = buildAiInput(cleanData(), evaluate(withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 }), NOW));
+  const input = buildAiInput(cleanData(), evaluate(withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 })));
 
   function fetchStub(respond) {
     const calls = [];
@@ -335,12 +347,17 @@ describe('AI comment: disabled, failure and success paths (mock fetch)', () => {
       chat_message: 'nội dung chat riêng tư',
       api_token: 'SECRET-TOKEN-VALUE',
     };
-    const ai = JSON.stringify(buildAiInput(dirty, evaluate(dirty, NOW)));
+    const ai = JSON.stringify(buildAiInput(dirty, evaluate(dirty)));
     for (const leak of ['Nguyễn', '0912345678', 'Đường Thử', '3f2a9c1e', 'chat riêng tư', 'SECRET-TOKEN']) {
       assert.ok(!ai.includes(leak), `AI input must not contain ${leak}`);
     }
     assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(ai), 'no UUID in AI input');
     assert.ok(!/\b0\d{9,10}\b/.test(ai), 'no phone-like number in AI input');
+  });
+
+  it('the AI input has no system fields (OTP, incidents, gateway, backup, deploy)', () => {
+    const ai = JSON.stringify(buildAiInput(cleanData(), evaluate(cleanData())));
+    assert.ok(!/otp|incident|gateway|backup|deploy/i.test(ai), ai);
   });
 });
 
@@ -461,7 +478,7 @@ describe('main: state, dry-run, Discord and AI wiring', () => {
     }
   });
 
-  it('abnormal day with AI disabled still posts, with "không có (AI tắt)" and no AI call', async () => {
+  it('abnormal day with AI disabled still posts, with no AI call and no AI field', async () => {
     const { env, cleanup } = setup({ aiEnabled: false, key: 'k' });
     try {
       const rec = recorder();
@@ -469,7 +486,21 @@ describe('main: state, dry-run, Discord and AI wiring', () => {
       assert.equal(await main([], env, quietDeps({ fetch: rec.fetchImpl, runSql })), 0);
       assert.equal(rec.calls.filter((c) => c.url === AI_URL).length, 0);
       const body = JSON.parse(rec.calls.find((c) => c.url === WEBHOOK).body);
-      assert.equal(body.embeds[0].fields.find((f) => f.name === 'Nhận xét AI').value, 'không có (AI tắt)');
+      assert.ok(body.embeds[0].fields.some((f) => f.name === '⚠️ Cần chú ý'));
+      assert.ok(!body.embeds[0].fields.some((f) => f.name === '🤖 Nhận xét AI'));
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('normal day with AI enabled: AI is not called and there is no AI field', async () => {
+    const { env, cleanup } = setup({ aiEnabled: true, key: 'test-key' });
+    try {
+      const rec = recorder();
+      assert.equal(await main([], env, quietDeps({ fetch: rec.fetchImpl, runSql: async () => cleanData() })), 0);
+      assert.equal(rec.calls.filter((c) => c.url === AI_URL).length, 0);
+      const body = JSON.parse(rec.calls.find((c) => c.url === WEBHOOK).body);
+      assert.deepEqual(body.embeds[0].fields, []);
     } finally {
       cleanup();
     }
@@ -482,7 +513,7 @@ describe('main: state, dry-run, Discord and AI wiring', () => {
       const runSql = async () => withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 });
       assert.equal(await main([], env, quietDeps({ fetch: rec.fetchImpl, runSql })), 0);
       const body = JSON.parse(rec.calls.find((c) => c.url === WEBHOOK).body);
-      assert.equal(body.embeds[0].fields.find((f) => f.name === 'Nhận xét AI').value, 'Nhận xét thử');
+      assert.equal(body.embeds[0].fields.find((f) => f.name === '🤖 Nhận xét AI').value, 'Nhận xét thử');
     } finally {
       cleanup();
     }
@@ -495,7 +526,7 @@ describe('main: state, dry-run, Discord and AI wiring', () => {
       const runSql = async () => withToday(cleanData(), { orders: 25, completed: 25, cancelled: 0 });
       assert.equal(await main([], env, quietDeps({ fetch: rec.fetchImpl, runSql })), 0);
       const body = JSON.parse(rec.calls.find((c) => c.url === WEBHOOK).body);
-      assert.equal(body.embeds[0].fields.find((f) => f.name === 'Nhận xét AI').value, 'không có (HTTP 503)');
+      assert.equal(body.embeds[0].fields.find((f) => f.name === '🤖 Nhận xét AI').value, 'không có (HTTP 503)');
     } finally {
       cleanup();
     }

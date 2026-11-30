@@ -1,7 +1,21 @@
 # Báo cáo vận hành cuối ngày → Discord
 
 Mỗi ngày lúc **22:00 (giờ Việt Nam)** VPS gửi **một tin** vào một kênh Discord riêng.
-Số liệu do SQL tính (chỉ đọc). Không có AI tính số. AI (Claude Haiku) chỉ viết tối đa 4 dòng nhận xét khi có bất thường, và **tắt mặc định**.
+Báo cáo chỉ nói **kinh doanh**: đơn, doanh thu, hoa hồng, nạp/rút tiền, quán, shipper, tài khoản mới.
+Mọi thứ hệ thống (incident, SMS Gateway, OTP, sao lưu, deploy) do M13/Web Admin tự báo Discord nên **không** có trong báo cáo này.
+Số liệu do SQL tính (chỉ đọc). Không có AI tính số. AI (Claude Haiku) chỉ viết tối đa 4 dòng nhận xét, và chỉ khi AI bật **và** có cảnh báo kinh doanh; **tắt mặc định**.
+
+Bố cục tin (màu viền: xanh = không có cảnh báo, vàng = cảnh báo, đỏ = nghiêm trọng; ẩn mọi dòng/chỉ số không có dữ liệu thật):
+
+```
+🟢 Báo cáo vận hành DD/MM/YYYY
+📦 Đơn: N (huỷ X, hoàn tất Y)
+💰 Doanh thu Xđ · Hoa hồng Yđ
+🏦 Nạp tiền N lượt (Xđ) · Chờ rút N
+🏪 N quán · 🛵 N shipper · 👤 N tài khoản mới
+⚠️ Cần chú ý           (chỉ khi có cảnh báo, tối đa 5 điểm)
+🤖 Nhận xét AI         (chỉ khi AI bật và có cảnh báo)
+```
 
 Kênh này **không** dùng `BUSINESS_DISCORD_WEBHOOK_URL` và **không** dùng webhook M13.
 
@@ -86,17 +100,14 @@ Báo cáo ghi ngày đã gửi vào `/var/lib/11ship-report/report-state.json`. 
 | --- | --- | --- |
 | ORDERS_DROP | đơn hôm nay < 60% trung vị 7 ngày (trung vị ≥ 5 đơn) | CẢNH BÁO; = 0 đơn → NGHIÊM TRỌNG |
 | CANCEL_SPIKE | tỉ lệ huỷ ≥ 2 lần trung vị 7 ngày và ≥ 3 đơn huỷ | CẢNH BÁO |
-| OTP_FAILURE | tỉ lệ OTP lỗi > 10% (≥ 10 tin) | CẢNH BÁO; > 30% → NGHIÊM TRỌNG |
 | TOPUP_ERROR | giao dịch SePay `NEEDS_ADMIN` trong ngày | CẢNH BÁO; ≥ 3 → NGHIÊM TRỌNG |
-| INCIDENT_OPEN | incident chưa đóng (không phải CLOSED) | CẢNH BÁO; có incident nghiêm trọng → NGHIÊM TRỌNG |
-| GATEWAY_OFFLINE | không có SMS Gateway nào hoạt động trong 90 giây | NGHIÊM TRỌNG |
-| BACKUP_MISSING / FAILED / STALE | chưa có báo cáo / thất bại / cũ hơn 26 giờ | NGHIÊM TRỌNG |
+
+Đã bỏ khỏi báo cáo (M13/Web Admin tự báo Discord): INCIDENT_OPEN, GATEWAY_OFFLINE, BACKUP_MISSING/FAILED/STALE, OTP_FAILURE. Các cột tương ứng vẫn được `report.sql` trả về nhưng báo cáo không đọc; `01-report-reader.sql` vẫn cấp SELECT cho chúng để khớp SQL.
 
 ## Giới hạn đã biết
 
 - Chưa chạy SQL trên PostgreSQL thật: máy phát triển không có `psql`. Bước (e) trên VPS là lần kiểm tra SQL đầu tiên.
 - Doanh thu = tổng tiền món của đơn hoàn tất (không tính phí ship). Hoa hồng = bút toán `COMMISSION_DEBIT` trong sổ cái ví.
 - "Tiền chờ rút" = yêu cầu rút ở trạng thái PENDING / PROCESSING / RECONCILIATION (hiện tại, không theo ngày).
-- OTP = mọi tin SMS trong `sms_jobs`. Lỗi = FAILED, UNKNOWN hoặc EXPIRED.
 - Ngưỡng là hằng số trong `report.mjs`. Đổi ngưỡng cần đổi cả test.
 - Credential `report-anthropic-key` là bắt buộc (không còn tiền tố `-`). Trên VPS nên kiểm tra bằng `systemd-analyze verify /etc/systemd/system/11ship-report.service` trước khi bật timer.
