@@ -2,7 +2,7 @@
 // 11Ship — báo cáo vận hành cuối ngày gửi MỘT tin vào Discord (timer 22:00 Asia/Ho_Chi_Minh).
 //
 // Số liệu do SQL tính (report.sql). File này chỉ: đọc JSON số liệu, áp luật bất thường bằng ngưỡng hằng số, dựng tin và gửi.
-// AI (Claude Haiku) chỉ viết 3–5 dòng nhận xét khi có bất thường; TẮT mặc định (REPORT_AI_ENABLED=true và có khóa mới bật).
+// AI (Claude Haiku) chỉ viết tối đa 4 dòng nhận xét khi có bất thường; TẮT mặc định (REPORT_AI_ENABLED=true và có khóa mới bật).
 //
 // Cấu hình bằng biến môi trường. File bí mật được đọc từ đường dẫn và KHÔNG bao giờ in ra:
 //   REPORT_DB_URL_FILE            chuỗi kết nối postgres của role chỉ đọc ship11_report (xem 01-report-reader.sql)
@@ -29,7 +29,7 @@ export const TZ = 'Asia/Ho_Chi_Minh';
 export const AI_MODEL = 'claude-haiku-5-5';
 export const AI_URL = 'https://api.anthropic.com/v1/messages';
 export const AI_TIMEOUT_MS = 20_000;
-export const AI_MAX_TOKENS = 400;
+export const AI_MAX_TOKENS = 800;
 export const DISCORD_TIMEOUT_MS = 15_000;
 export const DB_TIMEOUT_MS = 30_000;
 const LOCK_STALE_MS = 60 * 60 * 1000;
@@ -269,9 +269,24 @@ export function buildAiInput(data, evaluation) {
   };
 }
 
-const AI_SYSTEM =
-  'Bạn là trợ lý vận hành của nền tảng 11Ship. Chỉ dùng số liệu trong JSON người dùng gửi; không bịa số; không nêu tên, số điện thoại, địa chỉ hay mã định danh. ' +
-  'Trả lời đúng 3 đến 5 dòng tiếng Việt ngắn, theo thứ tự: (1) chuyện gì đang xảy ra; (2) so với hôm qua và trung vị 7 ngày; (3) việc nên làm ngay. Không mở đầu, không kết luận dài.';
+const AI_SYSTEM = [
+  'Bạn là trợ lý vận hành của nền tảng 11Ship. Viết nhận xét tiếng Việt ngắn gọn cho báo cáo cuối ngày.',
+  'Quy tắc bắt buộc:',
+  '- Chỉ nêu điều có trong JSON người dùng gửi. Không suy diễn nguyên nhân, không thêm sự kiện, không bịa số.',
+  '- Không nêu tên, số điện thoại, địa chỉ hay mã định danh.',
+  '- SMS Gateway là cổng gửi SMS (OTP), KHÔNG phải cổng thanh toán. Không gắn nó với nạp tiền hay thanh toán.',
+  '- Không khuyên "kiểm tra luồng đặt đơn" khi trung vị 7 ngày bằng 0 đơn hoặc không có số liệu nền.',
+  '- Nếu mọi chỉ số đều bình thường, chỉ trả lời đúng một câu.',
+  '- Tối đa 4 dòng. Không mở đầu, không kết luận dài.',
+  'Thứ tự khi có bất thường: (1) điều gì đang xảy ra theo số liệu; (2) so với hôm qua và trung vị 7 ngày; (3) việc nên làm ngay, chỉ dựa trên mục trong "bat_thuong".',
+].join('\n');
+
+/** Mã ngắn từ API (stop_reason, type khối) để đưa vào lý do: chỉ chữ thường và gạch dưới, tối đa 40 ký tự. */
+export function safeToken(value) {
+  if (typeof value !== 'string') return 'unknown';
+  const clean = value.replace(/[^a-z_]/g, '').slice(0, 40);
+  return clean || 'unknown';
+}
 
 export function aiErrorReason(status) {
   if (status === 401 || status === 403) return 'khóa API bị từ chối';
@@ -292,6 +307,8 @@ export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
       body: JSON.stringify({
         model: AI_MODEL,
         max_tokens: AI_MAX_TOKENS,
+        // Haiku 5.5 bật suy luận mặc định: khi tắt, toàn bộ ngân sách token dành cho câu trả lời.
+        thinking: { type: 'disabled' },
         system: AI_SYSTEM,
         messages: [{ role: 'user', content: `Số liệu (JSON):\n${JSON.stringify(input)}` }],
       }),
@@ -304,8 +321,14 @@ export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
   if (!res.ok) return { text: null, reason: aiErrorReason(res.status) };
   try {
     const body = await res.json();
-    const text = (body.content || []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n').trim();
-    if (!text) return { text: null, reason: 'phản hồi rỗng' };
+    const blocks = Array.isArray(body.content) ? body.content : [];
+    const text = blocks.filter((b) => b && b.type === 'text').map((b) => b.text).join('\n').trim();
+    if (!text) {
+      // Chỉ ghi stop_reason và loại khối, KHÔNG ghi nội dung (có thể là suy luận hoặc dữ liệu nhạy cảm).
+      const stop = safeToken(body.stop_reason);
+      const types = blocks.map((b) => safeToken(b && b.type)).join(',') || 'none';
+      return { text: null, reason: `phản hồi rỗng (stop=${stop}, blocks=${types})` };
+    }
     return { text: text.slice(0, 900), reason: null };
   } catch {
     return { text: null, reason: 'phản hồi không đọc được' };

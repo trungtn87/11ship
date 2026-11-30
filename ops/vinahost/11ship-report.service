@@ -10,8 +10,8 @@ User=root
 # Credential mã hóa theo khóa của máy (systemd-creds, xem ops/report/README.md). Mỗi file bí mật được đọc từ thư mục credential của tiến trình.
 LoadCredentialEncrypted=report-db-url:/etc/11ship/report/db-url.cred
 LoadCredentialEncrypted=report-discord-webhook:/etc/11ship/report/discord-webhook.cred
-# Tùy chọn: thiếu file này thì báo cáo vẫn chạy, phần AI ghi "không có (chưa có khóa API)".
-LoadCredentialEncrypted=-report-anthropic-key:/etc/11ship/report/anthropic-key.cred
+# Bắt buộc: thiếu file này unit không khởi động được (systemd 243/CREDENTIALS). Phải tạo trước khi bật timer, xem ops/report/README.md.
+LoadCredentialEncrypted=report-anthropic-key:/etc/11ship/report/anthropic-key.cred
 Environment=REPORT_DB_URL_FILE=%d/report-db-url
 Environment=REPORT_DISCORD_WEBHOOK_FILE=%d/report-discord-webhook
 Environment=REPORT_ANTHROPIC_KEY_FILE=%d/report-anthropic-key

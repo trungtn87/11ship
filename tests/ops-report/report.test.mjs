@@ -18,6 +18,7 @@ import {
   median,
   parseDbUrl,
   requestAiComment,
+  safeToken,
   vnDay,
   vnTime,
 } from '../../ops/report/report.mjs';
@@ -265,14 +266,15 @@ describe('AI comment: disabled, failure and success paths (mock fetch)', () => {
     assert.equal(f.calls.length, 0);
   });
 
-  it('success: calls the Messages API with claude-haiku-5-5, max_tokens 400 and a timeout signal', async () => {
+  it('success: calls the Messages API with claude-haiku-5-5, thinking disabled, max_tokens 800 and a timeout signal', async () => {
     const f = fetchStub(() => new Response(JSON.stringify({ content: [{ type: 'text', text: 'Đơn giảm mạnh.' }] }), { status: 200 }));
     const r = await requestAiComment({ enabled: true, apiKey: 'test-key', input, fetchImpl: f.fn });
     assert.equal(r.text, 'Đơn giảm mạnh.');
     assert.equal(f.calls[0].url, AI_URL);
     const body = JSON.parse(f.calls[0].init.body);
     assert.equal(body.model, 'claude-haiku-5-5');
-    assert.equal(body.max_tokens, 400);
+    assert.deepEqual(body.thinking, { type: 'disabled' });
+    assert.equal(body.max_tokens, 800);
     assert.equal(f.calls[0].init.headers['x-api-key'], 'test-key');
     assert.ok(f.calls[0].init.signal, 'timeout signal set');
   });
@@ -298,7 +300,28 @@ describe('AI comment: disabled, failure and success paths (mock fetch)', () => {
     const r2 = await requestAiComment({ enabled: true, apiKey: 'k', input, fetchImpl: async () => { throw new TypeError('fetch failed'); } });
     assert.equal(r2.reason, 'lỗi kết nối');
     const r3 = await requestAiComment({ enabled: true, apiKey: 'k', input, fetchImpl: async () => new Response('{"content":[]}', { status: 200 }) });
-    assert.equal(r3.reason, 'phản hồi rỗng');
+    assert.equal(r3.reason, 'phản hồi rỗng (stop=unknown, blocks=none)');
+  });
+
+  it('empty answer names stop_reason and block types, never the block content', async () => {
+    const secret = 'SUY-LUAN-BI-MAT-12345';
+    const body = { stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: secret, signature: 'x' }] };
+    const r = await requestAiComment({
+      enabled: true,
+      apiKey: 'k',
+      input,
+      fetchImpl: async () => new Response(JSON.stringify(body), { status: 200 }),
+    });
+    assert.deepEqual(r, { text: null, reason: 'phản hồi rỗng (stop=max_tokens, blocks=thinking)' });
+    assert.ok(!r.reason.includes(secret), 'block content must not reach the reason');
+  });
+
+  it('safeToken keeps only short lowercase codes from API values', () => {
+    assert.equal(safeToken('end_turn'), 'end_turn');
+    assert.equal(safeToken('end_turn\n<b>'), 'end_turnb');
+    assert.equal(safeToken(undefined), 'unknown');
+    assert.equal(safeToken(42), 'unknown');
+    assert.equal(safeToken('a'.repeat(100)).length, 40);
   });
 
   it('the AI input carries numbers and anomaly labels only: no names, phones, addresses, ids, tokens or chat', () => {

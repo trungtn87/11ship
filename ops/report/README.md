@@ -1,7 +1,7 @@
 # Báo cáo vận hành cuối ngày → Discord
 
 Mỗi ngày lúc **22:00 (giờ Việt Nam)** VPS gửi **một tin** vào một kênh Discord riêng.
-Số liệu do SQL tính (chỉ đọc). Không có AI tính số. AI (Claude Haiku) chỉ viết 3–5 dòng nhận xét khi có bất thường, và **tắt mặc định**.
+Số liệu do SQL tính (chỉ đọc). Không có AI tính số. AI (Claude Haiku) chỉ viết tối đa 4 dòng nhận xét khi có bất thường, và **tắt mặc định**.
 
 Kênh này **không** dùng `BUSINESS_DISCORD_WEBHOOK_URL` và **không** dùng webhook M13.
 
@@ -34,12 +34,25 @@ Chạy trong thư mục đã giải nén gói này, hoặc thay `<SHA>` bằng c
 
 Sau đó, trong cùng psql, đặt mật khẩu cho role: `\password ship11_report`
 
+**(a2) Cho role đăng nhập qua hostssl (Postgres trên VPS chỉ cho vài user vào qua hostssl):**
+
+Mở `pg_hba.conf` của Postgres trên VPS (thường `/etc/postgresql/<phiên bản>/main/pg_hba.conf`; xác nhận bằng `SHOW hba_file;`). Thêm HAI dòng sau **TRƯỚC** dòng `host all all all reject`:
+
+```
+hostssl ship11_staging ship11_report 127.0.0.1/32 scram-sha-256
+hostssl ship11_staging ship11_report ::1/128 scram-sha-256
+```
+
+Rồi, trong psql với tài khoản quản trị: `SELECT pg_reload_conf();`
+
 **(b) Lưu credential (mật khẩu/khóa không nằm trong lịch sử shell):**
 
 - Thư mục: `sudo install -d -m 0700 /etc/11ship/report`
 - Webhook Discord báo cáo: `read -rsp 'Webhook: ' v; printf '%s' "$v" | sudo systemd-creds encrypt --name=report-discord-webhook - /etc/11ship/report/discord-webhook.cred; unset v; echo`
 - Chuỗi DB (`postgresql://ship11_report:<mật khẩu>@localhost:5432/ship11_staging?sslmode=verify-full&sslrootcert=<ca.crt>`): `read -rsp 'DB URL: ' v; printf '%s' "$v" | sudo systemd-creds encrypt --name=report-db-url - /etc/11ship/report/db-url.cred; unset v; echo`
-- API key Anthropic (tùy chọn): `read -rsp 'Anthropic key: ' v; printf '%s' "$v" | sudo systemd-creds encrypt --name=report-anthropic-key - /etc/11ship/report/anthropic-key.cred; unset v; echo`
+- API key Anthropic (**bắt buộc**, dù AI đang tắt): `read -rsp 'Anthropic key: ' v; printf '%s' "$v" | sudo systemd-creds encrypt --name=report-anthropic-key - /etc/11ship/report/anthropic-key.cred; unset v; echo`
+  - Unit khai báo khóa này là credential bắt buộc. Thiếu file thì systemd báo lỗi 243/CREDENTIALS và không chạy được. **Không** dùng file rỗng để thay thế.
+  - Phải tạo file này trước khi bật timer ở bước (d).
 
 **(c) Cài unit và script (git archive + scp, như backup; gói release không chứa `ops/`):**
 
@@ -60,7 +73,7 @@ Sau đó, trong cùng psql, đặt mật khẩu cho role: `\password ship11_repo
 
 ## Bật AI (tùy chọn)
 
-Chỉ bật khi đã lưu khóa ở bước (b). Thêm vào `/etc/11ship/report/report.env`: `REPORT_AI_ENABLED=true`. Sau đó chạy lại bước (e) để kiểm tra.
+Khóa ở bước (b) luôn phải có (credential bắt buộc của unit). AI vẫn TẮT cho đến khi thêm vào `/etc/11ship/report/report.env`: `REPORT_AI_ENABLED=true`. Sau đó chạy lại bước (e) để kiểm tra.
 Nếu AI lỗi, hết tiền hoặc vượt hạn mức, báo cáo vẫn được gửi và ghi `Nhận xét AI: không có (lý do)`.
 
 ## Gửi lại trong cùng một ngày
@@ -86,4 +99,4 @@ Báo cáo ghi ngày đã gửi vào `/var/lib/11ship-report/report-state.json`. 
 - "Tiền chờ rút" = yêu cầu rút ở trạng thái PENDING / PROCESSING / RECONCILIATION (hiện tại, không theo ngày).
 - OTP = mọi tin SMS trong `sms_jobs`. Lỗi = FAILED, UNKNOWN hoặc EXPIRED.
 - Ngưỡng là hằng số trong `report.mjs`. Đổi ngưỡng cần đổi cả test.
-- Mục `-report-anthropic-key` trong unit dùng tiền tố `-` (credential tùy chọn). Cần kiểm tra bằng `systemd-analyze verify` trên VPS vì phiên bản systemd có thể khác.
+- Credential `report-anthropic-key` là bắt buộc (không còn tiền tố `-`). Trên VPS nên kiểm tra bằng `systemd-analyze verify /etc/systemd/system/11ship-report.service` trước khi bật timer.
