@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Small, testable helpers of the backup job (M12-F). No network, no database, no secrets of its own.
 
-  retention   read `rclone lsjson` on stdin, print the file names that fall out of the retention policy (and nothing else)
+  retention   read `rclone lsjson` on stdin, print the names of KIND's copies that fall out of its policy (and nothing else)
   classify    read an rclone error text on stdin, print one failure code
   redact      copy stdin to stdout with token/password-looking text removed
   remote      read `rclone lsjson --hash` on stdin, print "size md5" of the named file (exit 1 if absent)
@@ -20,8 +20,16 @@ MAX_DELETE_PER_RUN = 24
 NAME = re.compile(r'^ship11-(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-(\d{8}T\d{6}Z)-([0-9a-f]{8})\.(tar\.enc|manifest\.json)$')
 
 
-def retention(listing, keep=None, protect=()):
-    """Names to delete. A copy is one id: its .tar.enc and .manifest.json go together. Only names of this job's own pattern are ever considered, directories are ignored."""
+def _complete(names):
+    return any(name.endswith('.tar.enc') for name in names) and any(name.endswith('.manifest.json') for name in names)
+
+
+def retention(listing, kind, keep=None, protect=()):
+    """Names to delete, for ONE kind only: the kind of the run that just finished and verified. A run never touches another kind (an hourly run cannot remove daily, weekly,
+    pre-migration, pre-restore or manual copies). A copy is one id: its .tar.enc and .manifest.json go together. Only names of this job's own pattern are considered.
+    The newest complete copy of ANY kind is never listed, so the folder always keeps at least one complete copy."""
+    if kind not in KINDS:
+        raise SystemExit('REFUSED: unknown kind for retention: %s' % kind)
     keep = {**KEEP, **(keep or {})}
     copies = {}
     for entry in listing:
@@ -30,21 +38,23 @@ def retention(listing, keep=None, protect=()):
         match = NAME.match(entry.get('Name', ''))
         if match is None:
             continue
-        kind, stamp, ident, _ = match.groups()
-        copies.setdefault((kind, stamp, ident), []).append(entry['Name'])
+        found_kind, stamp, ident, _ = match.groups()
+        copies.setdefault((found_kind, stamp, ident), []).append(entry['Name'])
+    newest_complete = max((key for key in copies if _complete(copies[key])), key=lambda key: (key[1], key[2]), default=None)
+    ordered = sorted((key for key in copies if key[0] == kind), key=lambda key: (key[1], key[2]), reverse=True)
     delete = []
-    for kind in KINDS:
-        ordered = sorted((key for key in copies if key[0] == kind), key=lambda key: (key[1], key[2]), reverse=True)
-        kept = 0
-        for key in ordered:
-            names = copies[key]
-            complete = any(name.endswith('.tar.enc') for name in names) and any(name.endswith('.manifest.json') for name in names)
-            if key[2] in protect or kept < keep[kind]:
-                # An incomplete copy (a bundle without its manifest, or the reverse) does not count as a kept copy: it must not push a good one out.
-                if complete:
-                    kept += 1
-                continue
-            delete.extend(sorted(names))
+    kept = 0
+    for key in ordered:
+        names = copies[key]
+        complete = _complete(names)
+        if key[2] in protect or kept < keep[kind]:
+            # An incomplete copy (a bundle without its manifest, or the reverse) does not count as a kept copy: it must not push a good one out.
+            if complete:
+                kept += 1
+            continue
+        if key == newest_complete:
+            continue
+        delete.extend(sorted(names))
     # A policy bug must never empty the folder: cap the deletions of one run.
     if len(delete) > MAX_DELETE_PER_RUN:
         raise SystemExit('REFUSED: retention would delete %d files (cap %d)' % (len(delete), MAX_DELETE_PER_RUN))
@@ -88,11 +98,39 @@ def remote_facts(listing, name):
     return None
 
 
+def newest(sources):
+    """sources: [{"remote": r, "listing": [...]}, ...] (earlier sources win a tie). Returns (remote, name) of the newest COMPLETE copy (bundle AND manifest
+    in the same folder), or None. A folder that is missing or empty simply contributes nothing."""
+    best = None
+    for source in sources:
+        listing = source.get('listing') or []
+        names = {e.get('Name') for e in listing if not e.get('IsDir')}
+        for name in names:
+            match = NAME.match(name or '')
+            if match is None or not name.endswith('.tar.enc'):
+                continue
+            base = name[:-len('.tar.enc')]
+            if base + '.manifest.json' not in names:
+                continue
+            key = (match.group(2), match.group(3))
+            if best is None or key > best[0]:
+                best = (key, source['remote'], name)
+    return None if best is None else (best[1], best[2])
+
+
 def main(argv):
     command = argv[1] if len(argv) > 1 else ''
-    if command == 'retention':
-        protect = tuple(argv[2:])
-        for name in retention(json.load(sys.stdin), protect=protect):
+    if command == 'newest':
+        # newest: stdin = [{"remote": ..., "listing": [...]}, ...]; prints "remote<TAB>name" of the newest complete copy (nothing when there is none)
+        found = newest(json.load(sys.stdin))
+        if found is not None:
+            print('%s\t%s' % found)
+    elif command == 'retention':
+        # retention <KIND of the verified run> [protected run ids...]
+        if len(argv) < 3:
+            raise SystemExit('REFUSED: retention needs the kind of the run')
+        protect = tuple(argv[3:])
+        for name in retention(json.load(sys.stdin), argv[2], protect=protect):
             print(name)
     elif command == 'classify':
         print(classify(sys.stdin.read()))

@@ -44,7 +44,7 @@ sudo install -m 600 ops/backup/backup.env.example /etc/11ship/backup/backup.env 
 # 3. Google Drive: tạo remote tên "gdrive", scope drive.file, client ID riêng; làm theo lời nhắc "remote machine / authorize"
 sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone config
 sudo chmod 600 /etc/11ship/backup/rclone.conf && sudo chown root:root /etc/11ship/backup/rclone.conf
-sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone mkdir gdrive:11Ship-Backup && sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone about gdrive:
+sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone mkdir gdrive:11Ship-Backup && sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone mkdir gdrive:11Ship-Backup-Hourly && sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone about gdrive:
 
 # 4. passphrase và khóa báo cáo M13 thành credential của systemd (mã hóa bằng khóa máy; gõ/dán tại terminal, KHÔNG đặt trong lệnh)
 read -rs -p 'passphrase: ' P; printf '%s' "$P" | sudo systemd-creds encrypt --name=backup-passphrase - /etc/11ship/backup/passphrase.cred; unset P
@@ -158,7 +158,8 @@ Trên VPS (hoặc máy có rclone đã kết nối): `systemctl start 11ship-bac
 - **Lịch:** `ops/vinahost/11ship-backup-hourly.timer` = `OnCalendar=*-*-* *:30:00 Asia/Ho_Chi_Minh`, phút 30 để không trùng 03:00 của bản ngày; `Persistent=true`. Dịch vụ `11ship-backup-hourly.service`: `BACKUP_KIND=HOURLY`, `TimeoutStartSec=1h`. Timer 03:00 **không thay đổi**.
 - **Mốc khôi phục:** sau một lỗi, mất tối đa khoảng 1 giờ dữ liệu cộng thời gian chạy của bản đó. `restore-fetch.sh latest` chọn bản mới nhất trong mọi loại, kể cả bản theo giờ.
 - **Thông báo:** bản theo giờ thành công **không** gửi thông báo Discord từng lần (24 tin/ngày). Vẫn được ghi nhận để kiểm tra "quá 26 giờ chưa có bản ngoài VPS". Bản theo giờ lỗi vẫn báo qua M13 như các loại khác.
-- **Dọn bản cũ trên Drive:** mỗi lần chạy thành công, `bk_remote_retention` chỉ xóa tệp `HOURLY` vượt quá 24 bản đủ bộ (gói và manifest). Bản ngày, tuần, trước migration, trước khôi phục và chạy tay không đổi số lượng. Không cần thao tác xóa tay khi cài.
+- **Hai thư mục trên Drive (quyết định Owner):** bản `HOURLY` nằm ở `gdrive:11Ship-Backup-Hourly` (biến `BACKUP_REMOTE_HOURLY`); mọi loại khác vẫn ở `gdrive:11Ship-Backup` (biến `BACKUP_REMOTE`), như trước. Cùng một tài khoản Drive, cùng quota.
+- **Dọn bản cũ trên Drive:** lần chạy `HOURLY` thành công chỉ dọn **trong thư mục `-Hourly`**, chỉ tệp `HOURLY` vượt quá 24 bản đủ bộ (gói và manifest). Lần chạy của loại khác chỉ dọn loại của mình trong thư mục chính (bản tuần được dọn khi tạo bản tuần). Không lần chạy nào xóa bản DAILY, WEEKLY, PRE_MIGRATION, PRE_RESTORE hay MANUAL của lần chạy HOURLY, và không bao giờ xóa bản hoàn chỉnh mới nhất còn lại. Không cần thao tác xóa tay khi cài.
 - **Thứ tự triển khai (bắt buộc, không đảo):**
   1. Migration `database/migrations/1798588800000_backup-hourly-kind.sql` (nới `backup_records_kind_ck` thêm `HOURLY`, không đổi dữ liệu) qua quy trình deploy có sẵn, khi Owner đã duyệt migration như mọi migration production.
   2. Backend mới (nhận `backup_kind=HOURLY` trong báo cáo M13 và trang Web Admin hiển thị được loại này).
@@ -178,10 +179,13 @@ Số bản đủ bộ tối đa sau thay đổi: HOURLY 24 + DAILY 7 + WEEKLY 4 
 ```bash
 sudo -u postgres psql -Atc "select pg_size_pretty(pg_database_size('ship11_staging'))"    # DB hiện tại
 sudo ls -lh /var/backups/11ship/spool/ | grep tar.enc | tail -n 3                       # kích thước bản local gần nhất
-sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone size gdrive:11Ship-Backup        # tổng đang dùng trên Drive
+sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone size gdrive:11Ship-Backup         # thư mục chính (mọi loại trừ HOURLY)
+sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone size gdrive:11Ship-Backup-Hourly  # thư mục hằng giờ
 ```
 
-- **Rủi ro đã biết:** Drive đầy thì lần upload báo `DRIVE_QUOTA`. Việc dọn chỉ chạy sau một lần upload thành công, nên Drive đầy sẽ kẹt. Xử lý: tăng dung lượng hoặc giảm `KEEP['HOURLY']` (PR), rồi chạy `sudo systemctl start 11ship-backup.service` một lần để dọn theo quy tắc mới.
+Thư mục hằng giờ được tạo khi cài (`rclone mkdir gdrive:11Ship-Backup-Hourly`, mục 4); nếu chưa có thì lệnh `size` báo lỗi và các bản HOURLY vẫn được tạo khi lần chạy đầu tiên (`bk_upload_verify` tự tạo thư mục).
+
+- **Rủi ro đã biết:** Drive đầy thì lần upload báo `DRIVE_QUOTA`. Việc dọn chỉ chạy sau một lần upload thành công, nên Drive đầy sẽ kẹt. Xử lý: tăng dung lượng hoặc giảm `KEEP['HOURLY']` (PR), rồi chạy `sudo systemctl start 11ship-backup-hourly.service` một lần để dọn thư mục hằng giờ theo quy tắc mới.
 
 ### 10.2 Lệnh cài (Owner, SSH; sau bước 1 và 2 của mục 10)
 

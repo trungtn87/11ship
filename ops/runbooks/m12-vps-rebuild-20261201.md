@@ -129,8 +129,12 @@ Nếu kết quả khác `0`, database không rỗng: **dừng** và báo Owner.
 install -d -m 700 /etc/11ship/backup
 RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone config        # tạo remote "gdrive", scope drive.file
 chmod 600 /etc/11ship/backup/rclone.conf && chown root:root /etc/11ship/backup/rclone.conf
-RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone lsjson --files-only gdrive:11Ship-Backup | python3 -c 'import json,sys; [print(e["Name"], e["Size"]) for e in sorted(json.load(sys.stdin), key=lambda e: e["Name"])]' | tail -n 20
+for R in gdrive:11Ship-Backup gdrive:11Ship-Backup-Hourly; do
+  echo "== $R"; RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone lsjson --files-only "$R" 2>/dev/null | python3 -c 'import json,sys; [print(e["Name"], e["Size"]) for e in sorted(json.load(sys.stdin), key=lambda e: e["Name"])]' | tail -n 10
+done
 ```
+
+Hai thư mục: `gdrive:11Ship-Backup` (mọi loại trừ HOURLY) và `gdrive:11Ship-Backup-Hourly` (HOURLY). Thư mục hằng giờ có thể chưa có trên Drive; khi đó lệnh trên in trống cho thư mục đó và bước dưới vẫn chạy.
 
 **Passphrase.** Owner nhập từ bàn phím (không hiện, không đưa vào lệnh):
 
@@ -145,13 +149,13 @@ unset P
 
 ```bash
 cd /root/ship11-src
-BACKUP_RCLONE_CONFIG=/etc/11ship/backup/rclone.conf BACKUP_REMOTE=gdrive:11Ship-Backup \
+BACKUP_RCLONE_CONFIG=/etc/11ship/backup/rclone.conf BACKUP_REMOTE=gdrive:11Ship-Backup BACKUP_REMOTE_HOURLY=gdrive:11Ship-Backup-Hourly \
   BACKUP_PASSPHRASE_FILE=/root/restore/passphrase \
   ops/backup/restore-fetch.sh latest /var/restore/latest
 # kết quả: "FETCHED ship11-KIND-… -> /var/restore/latest/contents (database.dump, manifest.json)"
 ```
 
-`latest` chọn bản mới nhất trong mọi loại, kể cả bản theo giờ (`HOURLY`). Đây là mốc khôi phục: mọi thứ sau thời điểm `created_at` **không có** trong bản.
+`latest` chọn bản **hoàn chỉnh (gói và manifest cùng thư mục) mới nhất trong cả hai thư mục**, kể cả bản theo giờ trong `gdrive:11Ship-Backup-Hourly`; nếu thư mục hằng giờ rỗng hoặc không có, lấy bản ngày mới nhất như trước. Đây là mốc khôi phục: mọi thứ sau thời điểm `created_at` **không có** trong bản.
 
 ```bash
 python3 -c 'import json; m=json.load(open("/var/restore/latest/contents/manifest.json")); print(m["kind"], m["created_at"], m["commit"], m["schema_version"], m["components"][0]["bytes"])'
@@ -219,7 +223,7 @@ PGSSLROOTCERT=/etc/11ship/db-ca.crt PGPASSWORD="$(cat /root/ship11-secrets/migra
 
 ```bash
 ( umask 077; cat > /root/ship11-secrets/operator.env <<EOF
-APP_ENV=staging
+APP_ENV=production
 DB_REMOTE_TARGET=SELF_HOSTED
 MIGRATION_DATABASE_URL=postgres://ship11_migrator:$(cat /root/ship11-secrets/migrator.pw)@localhost:5432/ship11_staging
 DATABASE_URL=postgres://ship11_app:$(cat /root/ship11-secrets/app.pw)@localhost:5432/ship11_staging
@@ -236,27 +240,71 @@ node scripts/db-migrate-remote.js                 # kết quả phải là "N ap
 
 Bảng lỗi và cách xử lý: [selfhosted-postgres-staging.md](selfhosted-postgres-staging.md) mục 6. Không chạy `down`.
 
-**Cấu hình dịch vụ.** Lấy mẫu [ops/vinahost/staging.env.example](../vinahost/staging.env.example) theo [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 5. **Các giá trị mục 0.1 (b) lấy từ bản Owner giữ ngoài VPS, không sinh mới:** sinh mới sẽ làm mất khả năng đọc dữ liệu đã mã hóa và phiên đăng nhập cũ. Chỉ sinh mới những giá trị chưa từng có. Đặt `DATABASE_URL` của role `ship11_app` và `ADMIN_AUTH_ALLOWED_ORIGINS` theo mục 0.2.
+**Cấu hình dịch vụ: profile là production.** Lấy mẫu [ops/vinahost/production.env.example](../vinahost/production.env.example) (không dùng `staging.env.example`, mẫu đó mang `APP_ENV=staging`) theo [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 5. Tên file `/etc/11ship/staging.env` và tên unit `11ship-staging` giữ nguyên theo quyết định cũ; **nội dung là production**. **Các giá trị mục 0.1 (b) lấy từ bản Owner giữ ngoài VPS, không sinh mới:** sinh mới sẽ làm mất khả năng đọc dữ liệu đã mã hóa và phiên đăng nhập cũ. Đặt `DATABASE_URL` của role `ship11_app` và `ADMIN_AUTH_ALLOWED_ORIGINS` theo mục 0.2.
 
 ```bash
-install -m 640 -o root -g ship11 "/opt/11ship/releases/${RELEASE_SHA}/ops/vinahost/staging.env.example" /etc/11ship/staging.env
+install -m 640 -o root -g ship11 "/opt/11ship/releases/${RELEASE_SHA}/ops/vinahost/production.env.example" /etc/11ship/staging.env
 ${EDITOR:-nano} /etc/11ship/staging.env
 stat -c '%a %U:%G %n' /etc/11ship/staging.env /etc/11ship/db-ca.crt   # 640 root:ship11 / 644 root:root
 ```
 
+**Khóa tích hợp có tác dụng phụ ngay khi file được tạo** (SMS, SePay, push): chúng tắt cho đến khi mục 8.4 xong, và chỉ bật lại theo quyết định của Owner. Worker không có công tắc riêng: nó chạy trong tiến trình backend, nên khóa bằng cách không khởi động service (mục 8).
+
+```bash
+set_env() { if grep -q "^$1=" /etc/11ship/staging.env; then sed -i "s|^$1=.*|$1=$2|" /etc/11ship/staging.env; else echo "$1=$2" >> /etc/11ship/staging.env; fi; }
+set_env SMS_GATEWAY_ENABLED false
+set_env SEPAY_AUTO_TOPUP_ENABLED false
+set_env PUSH_FCM_PROJECT_ID ""
+set_env PUSH_FCM_SERVICE_ACCOUNT_FILE ""
+# Kiểm profile: bắt buộc production; dừng nếu không đúng
+grep -qx 'APP_ENV=production' /etc/11ship/staging.env && grep -qx 'NODE_ENV=production' /etc/11ship/staging.env \
+  && grep -qx 'SMS_GATEWAY_ENABLED=false' /etc/11ship/staging.env && grep -qx 'SEPAY_AUTO_TOPUP_ENABLED=false' /etc/11ship/staging.env \
+  || { echo "PROFILE CHECK FAILED: dừng, không khởi động"; exit 1; }
+```
+
+Cùng một kiểm tra profile này áp dụng cho `operator.env` ở trên: `APP_ENV` phải là `production`. Không có lệnh nào trong runbook này tạo hoặc chạy với `APP_ENV=staging`.
+
 ---
 
-## 8. Bật dịch vụ, nginx và kiểm tra
+## 8. Thứ tự mở máy: khóa, đối chiếu, rồi mới mở
+
+Thứ tự bắt buộc, không đảo. Từ mục 8.1 đến 8.3, máy **không phục vụ** bên ngoài: backend không chạy, nginx không có site của 11Ship, không đổi IP/DNS, và không tích hợp nào (SePay, SMS Gateway, push, worker) gửi hay nhận gì.
+
+### 8.1 Đặt release, không khởi động
 
 ```bash
 ln -sfn "/opt/11ship/releases/${RELEASE_SHA}" /opt/11ship/current.new && mv -T /opt/11ship/current.new /opt/11ship/current
 install -m 644 /opt/11ship/current/ops/vinahost/11ship-staging.service /etc/systemd/system/11ship-staging.service
 systemctl daemon-reload && systemd-analyze verify /etc/systemd/system/11ship-staging.service
+systemctl is-active 11ship-staging || true                 # phải là inactive
+test ! -e /etc/nginx/sites-enabled/11ship-staging.conf && echo "nginx: no 11Ship site enabled"
+ss -ltn | grep -E ':(3000|443)\s' || echo "nothing listens on 3000 or 443"
+```
+
+### 8.2 Đối chiếu trong database (không có backend)
+
+```bash
+sudo -u postgres psql -d ship11_staging -v ON_ERROR_STOP=1 -f /opt/11ship/current/ops/backup/restore-checklist.sql
+```
+
+Lệnh in thời điểm bản sao, chênh lệch ví và sổ cái (`ledger_wallet_difference_vnd`), ví và hold đang giữ, đơn và giao hàng đang dở, rút và nạp đang dở, và các tác vụ nền còn chờ (SMS, push, outbox, Discord). **Điều kiện đi tiếp: `ledger_wallet_difference_vnd` = 0.** Nếu khác 0: dừng, không đi tiếp, báo Owner.
+
+### 8.3 Đối chiếu phần phát sinh sau mốc sao lưu
+
+Owner hoặc kế toán làm, có bằng chứng ngoài hệ thống, theo [m12-drive-backup-20261024.md mục 8 bước 6](m12-drive-backup-20261024.md): sao kê ngân hàng từ mốc sao lưu; mọi yêu cầu rút tiền `PROCESSING` hoặc `UNKNOWN_OUTCOME`; hold ví và đơn đang dở đối chiếu với thực tế; tài khoản đăng ký, thay đổi quyền và phản ánh mới sau mốc. Ghi danh sách chênh lệch vào mục 11. **Chỉ khi Owner ghi duyệt là đã xong 8.2 và 8.3 mới sang 8.4.**
+
+### 8.4 Mở backend (chỉ cổng nội bộ), rồi bật tích hợp theo quyết định Owner
+
+```bash
 systemctl enable --now 11ship-staging
 sleep 3; systemctl --no-pager status 11ship-staging
 journalctl -u 11ship-staging -n 40 --no-pager
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/v1/health/ready        # phải 200
 ```
+
+Bật lại các tích hợp đã khóa ở mục 7 chỉ theo quyết định Owner: sửa `SMS_GATEWAY_ENABLED`, `SEPAY_AUTO_TOPUP_ENABLED`, `PUSH_FCM_*` đúng giá trị Owner chọn, rồi `systemctl restart 11ship-staging`. Sau đó kiểm profile: `grep -qx 'APP_ENV=production' /etc/11ship/staging.env`.
+
+### 8.5 Mở nginx và kiểm từ bên ngoài
 
 Nginx và chứng chỉ TLS: [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 7 (giai đoạn A rồi B, `certbot`, hook gia hạn). Sau đó kiểm **từ máy khác**, không phải từ VPS:
 
@@ -264,13 +312,9 @@ Nginx và chứng chỉ TLS: [ubuntu-vinahost-staging.md](ubuntu-vinahost-stagin
 curl -fsS https://103.9.78.67.sslip.io/v1/health/ready                         # phải 200
 ```
 
-Đối chiếu sau khôi phục, **trước khi mở lại cho người dùng**: chạy `ops/backup/restore-checklist.sql` (in ra thời điểm bản sao, chênh lệch ví và sổ cái, đơn và hold đang dở) và làm bước đối chiếu sau thời điểm bản sao trong [m12-backup-restore-20261023.md](m12-backup-restore-20261023.md).
+### 8.6 Đổi IP hoặc DNS (cuối cùng)
 
-```bash
-sudo -u postgres psql -d ship11_staging -f /opt/11ship/current/ops/backup/restore-checklist.sql
-```
-
-Chênh lệch ví và sổ cái (`ledger_wallet_difference_vnd`) phải bằng 0.
+Chỉ sau khi 8.5 đạt 200 từ bên ngoài. Cách làm theo mục 0.2 và mục 9 (SePay, SMS, Android). Không đổi IP trước bước này.
 
 ---
 

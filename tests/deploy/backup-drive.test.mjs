@@ -124,7 +124,8 @@ describe('retention', () => {
 
   test('keeps 7 daily, 4 weekly and the newest pre-deploy copy; removes only OUR older files; foreign files and folders are untouched', () => {
     seed();
-    const result = sh('bk_remote_retention d0000018');
+    // one run per kind: a DAILY run cleans DAILY only; the weekly and pre-migration chains are cleaned by their own runs
+    const result = sh('bk_remote_retention DAILY d0000018 && bk_remote_retention WEEKLY d0000018 && bk_remote_retention PRE_MIGRATION d0000018');
     assert.equal(result.status, 0, result.stderr);
     const left = names();
     assert.equal(left.filter((n) => n.startsWith('ship11-DAILY-2026') && n.endsWith('.tar.enc') && /-d\d{7}\./.test(n)).length, 7);
@@ -143,7 +144,7 @@ describe('retention', () => {
     seed();
     const before = names().filter((n) => !n.includes('PRE_MIGRATION'));
     for (const ext of ['tar.enc', 'manifest.json']) put(`${NAME('PRE_MIGRATION', '1020', 'f0000004')}.${ext}`);
-    sh('bk_remote_retention f0000004');
+    sh('bk_remote_retention PRE_MIGRATION f0000004');
     const after = names();
     assert.deepEqual(after.filter((n) => !n.includes('PRE_MIGRATION')).sort(), before.sort().filter((n) => !/-d000001[01]\./.test(n) || true).filter((n) => after.includes(n)));
     assert.equal(after.filter((n) => n.includes('PRE_MIGRATION') && n.endsWith('.tar.enc')).length, 1);
@@ -155,7 +156,7 @@ describe('retention', () => {
     for (let n = 1; n <= 8; n += 1) put(`${NAME('DAILY', `100${String(n)}`, `a${String(n).padStart(7, '0')}`)}.manifest.json`);
     // a newer bundle whose manifest never arrived
     put(`${NAME('DAILY', '1009', 'a0000009')}.tar.enc`);
-    sh('bk_remote_retention a0000009');
+    sh('bk_remote_retention DAILY a0000009');
     const bundles = names().filter((n) => n.endsWith('.tar.enc'));
     assert.ok(bundles.some((n) => n.includes('a0000009')), 'protected: the run that just verified');
     assert.equal(bundles.filter((n) => n.includes('a000000') && !n.includes('a0000009')).length, 7, 'seven complete copies survive');
@@ -164,14 +165,14 @@ describe('retention', () => {
   test('retention refuses to delete more than its cap in one run (a policy bug must not empty the folder)', () => {
     for (let n = 10; n < 60; n += 1) for (const ext of ['tar.enc', 'manifest.json']) put(`${NAME('MANUAL', `10${String(n)}`, `b${String(n).padStart(7, '0')}`)}.${ext}`);
     const before = names().length;
-    sh('bk_remote_retention b0000059');
+    sh('bk_remote_retention MANUAL b0000059');
     assert.equal(names().length, before);
   });
 
   test('a Drive listing failure skips retention instead of guessing', () => {
     seed();
     const before = names().length;
-    sh('bk_remote_retention d0000018', { FAKE_RCLONE_FAIL: 'lsjson:net' });
+    sh('bk_remote_retention DAILY d0000018', { FAKE_RCLONE_FAIL: 'lsjson:net' });
     assert.equal(names().length, before);
   });
 });
