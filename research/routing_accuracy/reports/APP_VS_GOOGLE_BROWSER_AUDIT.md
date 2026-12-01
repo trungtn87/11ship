@@ -1,5 +1,7 @@
 # Đối chiếu khoảng cách App với Google Maps trên trình duyệt
 
+> **Giới hạn sử dụng kết quả (cập nhật 2026-12-01):** 15 số Google trong báo cáo này là **Driving**, không phải Motorcycle. Theo yêu cầu kiểm định mới, chúng chỉ được giữ làm baseline lịch sử và không được dùng để tối ưu Valhalla hay kết luận Motorcycle-vs-Motorcycle. Xác nhận Android tại `GOOGLE_MOTORCYCLE_ANDROID_VALIDATION.md` cho thấy Motorcycle/Two-wheeler không khả dụng; vì vậy chưa có tuyến nào được đo hợp lệ theo phương pháp mới.
+
 Ngày kiểm tra: 2026-12-01. So khoảng cách production mà 11Food/11Ship dùng với khoảng cách khách hàng thấy trên Google Maps cho cùng tọa độ và chiều A → B.
 
 ## Phương pháp và giới hạn

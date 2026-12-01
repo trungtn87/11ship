@@ -1,0 +1,16 @@
+route_id,app_valhalla_motorcycle_shortest_m,google_maps_motorcycle_m,google_mode,status,note
+CB-001,543,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-002,1434,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-010,1101,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-011,2831,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-021,715,,,METHOD_CHECK_FAILED_MODE_UNAVAILABLE,Android method check; Driving 210 m rejected
+CB-026,136,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-027,1656,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-029,57,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-030,822,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-034,353,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-060,1663,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-071,1430,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-083,2485,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-088,19113,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
+CB-100,2579,,,NOT_TESTED_MODE_UNAVAILABLE,Google Maps Android did not expose Motorcycle/Two-wheeler
