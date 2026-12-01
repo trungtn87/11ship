@@ -96,6 +96,28 @@ describe('admin web Deliveries - source', () => {
     expect(await missing.detail(ID)).toEqual({ kind: 'not-found' });
   });
 
+  it('a 200 whose body the parser refuses is "invalid-data", never offline: the server did answer', async () => {
+    const broken = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: { items: [row({ state: 'deleted' })], total: 1, counters } })).transport));
+    expect(await broken.list(query)).toMatchObject({ kind: 'failed', failure: 'invalid-data' });
+    const brokenDetail = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: detail({ can: ['set-status'] }) })).transport));
+    expect(await brokenDetail.detail(ID)).toMatchObject({ kind: 'failed', failure: 'invalid-data' });
+    const down = createDeliverySource(new AdminDeliveryApi(scripted('throw').transport));
+    expect(await down.list(query)).toMatchObject({ kind: 'failed', failure: 'offline' });
+  });
+
+  it('accepts a list shaped exactly as the backend sends it (picked_up, a Shipper, custody open, a stopped search)', async () => {
+    const payload = {
+      items: [
+        row({ state: 'picked_up', shipper: { driver_id: ID, name: 'Shipper A' }, fee_vnd: 15000, wait_seconds: null, signals: ['CUSTODY_OPEN'], incident_open: true, custody: 'SHOP' }),
+        row({ state: 'search_stopped', wait_seconds: null, signals: ['SEARCH_STOPPED'] }),
+      ],
+      total: 2,
+      counters,
+    };
+    const read = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: payload })).transport));
+    expect(await read.list(query)).toMatchObject({ kind: 'ready', total: 2, rows: [{ state: 'picked_up', shipperName: 'Shipper A', custody: 'SHOP' }, { state: 'search_stopped', waitSeconds: null }] });
+  });
+
   it('sends one action with the version, the reason and its own key, and never repeats it by itself', async () => {
     const { transport, requests } = scripted(reply(200, { data: detail() }));
     const { port } = session();

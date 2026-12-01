@@ -17,7 +17,8 @@ export const USER_ROLE_LABEL: Record<UserRole, string> = { CUSTOMER: 'Khách hà
 export const USER_STATUS_LABEL: Record<UserStatus, string> = { ACTIVE: 'Hoạt động', LOCKED: 'Đang khóa' };
 
 /** Why a list or a detail could not be shown. Each one has its own wording and none shows stale data. */
-export type Failure = 'offline' | 'timeout' | 'forbidden' | 'session-expired' | 'rate-limited' | 'unknown';
+/** `invalid-data`: the server answered, but the body is not the documented shape (never shown as "offline"). */
+export type Failure = 'offline' | 'timeout' | 'forbidden' | 'session-expired' | 'rate-limited' | 'unknown' | 'invalid-data';
 
 export type ListState<Row> =
   | { readonly kind: 'not-wired'; readonly reason: string }

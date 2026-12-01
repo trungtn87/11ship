@@ -3,7 +3,7 @@
 // that does not have the documented shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
-import { ApiClient, ApiResult, record, str } from './api.js';
+import { ApiClient, ApiResult, record, str, TransportRequest } from './api.js';
 import {
   AssignmentRecord,
   COMMISSION_HOLD_LABEL,
@@ -315,8 +315,24 @@ function query(params: Readonly<Record<string, string | undefined>>): string {
   return parts.length === 0 ? '' : `?${parts.join('&')}`;
 }
 
+/** The server answered 200 but the body is not the documented shape: not a network problem, so it must not read as "offline". */
+export interface UnreadableAnswer {
+  readonly kind: 'unreadable';
+}
+
 export class AdminDeliveryApi extends ApiClient {
-  list(filter: DeliveryQuery): Promise<ApiResult<DeliveryPage>> {
+  /** Like `call`, but a 200 whose body `parse` refuses is `unreadable`: `call` alone reports that case as `network`. */
+  protected async readBody<T>(request: TransportRequest, parse: (data: Record<string, unknown>) => T | undefined): Promise<ApiResult<T> | UnreadableAnswer> {
+    let refused = false;
+    const result = await this.call(request, (data) => {
+      const parsed = parse(data);
+      refused = parsed === undefined;
+      return parsed;
+    });
+    return refused ? { kind: 'unreadable' } : result;
+  }
+
+  list(filter: DeliveryQuery): Promise<ApiResult<DeliveryPage> | UnreadableAnswer> {
     const path = `/admin/deliveries${query({
       q: filter.query.trim(),
       state: filter.state === 'ALL' ? undefined : filter.state,
@@ -331,11 +347,11 @@ export class AdminDeliveryApi extends ApiClient {
       limit: String(DELIVERY_PAGE_SIZE),
       offset: String((Math.max(filter.page, 1) - 1) * DELIVERY_PAGE_SIZE),
     })}`;
-    return this.call({ method: 'GET', path }, parsePage);
+    return this.readBody({ method: 'GET', path }, parsePage);
   }
 
-  detail(id: string): Promise<ApiResult<DeliveryDetail>> {
-    return this.call({ method: 'GET', path: `/admin/deliveries/${encodeURIComponent(id)}` }, parseDetail);
+  detail(id: string): Promise<ApiResult<DeliveryDetail> | UnreadableAnswer> {
+    return this.readBody({ method: 'GET', path: `/admin/deliveries/${encodeURIComponent(id)}` }, parseDetail);
   }
 
   /** One request; the caller owns the key and never repeats the call by itself. */
@@ -388,12 +404,18 @@ export function createDeliverySource(api: AdminDeliveryApi, session?: CsrfPort):
   return {
     async list(filter): Promise<DeliveryListRead> {
       const result = await api.list(filter);
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
+      }
       return result.kind === 'ok' ? { kind: 'ready', rows: result.data.rows, total: result.data.total, counters: result.data.counters } : failureOf(result);
     },
     async detail(id): Promise<DeliveryDetailRead> {
       const result = await api.detail(id);
       if (result.kind === 'ok') {
         return { kind: 'ready', delivery: result.data };
+      }
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
       }
       if (result.kind === 'error' && result.status === 404) {
         return { kind: 'not-found' };
