@@ -1,0 +1,6 @@
+results/raw/google_*
+results/private_*
+datasets/private_*
+*.key
+*.env
+__pycache__/

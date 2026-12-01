@@ -1,0 +1,25 @@
+{
+  "sample": {
+    "logical_routes": 100,
+    "directed_routes": 200
+  },
+  "linear_model": {
+    "mean_abs_sphere_vs_wgs84_m": 2.729900000000055,
+    "p95_abs_m": 8.658049999999932,
+    "max_abs_m": 15.824000000000524,
+    "max_relative_pct": 0.4098378355034412
+  },
+  "production_backend": {
+    "success_pct": 100.0,
+    "latency_p50_ms": 179.1265,
+    "latency_p95_ms": 313.2837499999999,
+    "latency_p99_ms": 449.8257100000001,
+    "route_to_wgs84_median": 1.3194711710425706,
+    "route_longer_than_wgs84_pct": 99.0,
+    "max_route_minus_wgs84_m": 13953.546
+  },
+  "google": {
+    "status": "BLOCKED_GOOGLE_MAPS_API",
+    "reason": "No authorized key/billing/storage approval in audit environment"
+  }
+}

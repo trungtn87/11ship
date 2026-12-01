@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "production_api_origin": "https://103.9.78.67.sslip.io/v1",
+  "production_routing_origin": null,
+  "local_routing_origin": "http://127.0.0.1:18014",
+  "google_routes_url": "https://routes.googleapis.com/directions/v2:computeRoutes",
+  "google_travel_mode": "TWO_WHEELER",
+  "caobang_gateway_bounds": [
+    106.0,
+    22.43,
+    106.52,
+    22.91
+  ],
+  "earth_radius_m": 6371008.8,
+  "source_code_sha": "b4d9bd67f78d65fb25dcdde15178c49c7c7c531d",
+  "osm_source_date": "2026-10-14",
+  "osm_pbf_sha256": "1a8a97245a2abe02a7b255de9e423ab458e176fc980b45f31e339a82de9b49cc",
+  "sampling_targets_m": [
+    100,
+    500,
+    1000,
+    3000,
+    5000,
+    10000
+  ],
+  "google_storage_policy": "Do not commit raw Google responses or polylines. Persist only audit aggregates after Owner/legal approval.",
+  "generated_at": "2026-12-01T07:00:00Z"
+}

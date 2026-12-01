@@ -1,0 +1,12 @@
+{
+  "captured_at": "2026-12-01T07:00:00Z",
+  "source": "GET /v1/discovery/shops (public production endpoint)",
+  "shops": [
+    {"id":"de83c364-26ee-4d71-b8de-5e42836a7c0d","label":"public_shop_01","lat":22.6657,"lng":106.257},
+    {"id":"df2811a5-0a83-4365-8a62-518b039866ea","label":"public_shop_02","lat":22.653075,"lng":106.270727},
+    {"id":"52a49111-093b-4b49-9cc5-2a45ec4cb9cd","label":"public_shop_03","lat":22.662765486967103,"lng":106.25728074485238},
+    {"id":"2fc9ac21-7d1d-4bef-8a02-21e5afc95697","label":"public_shop_04","lat":22.663445225174726,"lng":106.24523605233622},
+    {"id":"8ec9a0ab-1f5a-4d77-9694-5b63b8207b9e","label":"public_shop_05","lat":22.67383227,"lng":106.25424946},
+    {"id":"74fd25e8-f030-4da0-adee-e8e11ba7ec98","label":"public_shop_06","lat":22.678420532789247,"lng":106.23707362614442}
+  ]
+}
