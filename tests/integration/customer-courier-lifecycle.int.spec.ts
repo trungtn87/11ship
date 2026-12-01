@@ -510,7 +510,10 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const linkData = dataOf(linkRes) as Json;
     expect(linkData.token).toBeDefined();
     expect(linkData.tracking_url).toBeDefined();
+    // Short share link: 22-character token on /t/ (legacy 32-character links on /track/ keep working).
+    expect(String(linkData.tracking_url)).toMatch(/\/t\/[A-Za-z0-9_-]{22}$/);
     const token = String(linkData.token);
+    expect(token).toHaveLength(22);
 
     // Public JSON endpoint access: GET /v1/public/tracking/:token
     const publicJson = await app.call('GET', `/public/tracking/${token}`);
@@ -526,7 +529,11 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(trackData.recipient_pays_vnd).toBe(225_000);
     expect(trackData.location).toBeNull();
 
-    // Public HTML tracking page via route rewrite: GET /track/:token on root
+    // Public HTML tracking page via route rewrite: GET /t/:token (short link) on root
+    const shortResponse = await fetch(`${app.running.baseUrl}/t/${token}`);
+    expect(shortResponse.status).toBe(200);
+    expect(await shortResponse.text()).toContain("L.map('map')");
+    // The legacy path keeps answering as well
     const htmlResponse = await fetch(`${app.running.baseUrl}/track/${token}`);
     expect(htmlResponse.status).toBe(200);
     const htmlText = await htmlResponse.text();

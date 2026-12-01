@@ -10,6 +10,7 @@ import {
 } from './http/client-auth-transport.middleware';
 import { ACCOUNT_RECOVERY_ROUTE_PREFIX } from './account-recovery/account-recovery-constants';
 import { DELETE_ACCOUNT_PAGE_PATH } from './account-deletion/account-deletion-page';
+import { isPublicTrackingPath } from './delivery/delivery-share-link';
 import { TERMS_PAGE_PATH } from './legal/terms-page';
 import { PRIVACY_PAGE_PATH } from './legal/privacy-page';
 import { AllExceptionsFilter } from './http/all-exceptions.filter';
@@ -133,9 +134,9 @@ export function configureApp(app: INestApplication): void {
   // Without this hook GET works, but the guard hashes an empty body for POST and refuses its valid proof.
   app.use(`/${GLOBAL_PREFIX}/notifications`, clientAuthTransportMiddleware);
   app.use(`/${GLOBAL_PREFIX}/notifications`, captureRawBody);
-  // PR #231: Public tracking routes /track/:token and /public/tracking/:token reach the v1 controller
+  // PR #231: Public tracking routes /t/:token (short share link), /track/:token (legacy link) and /public/tracking/:token reach the v1 controller
   app.use((req: { url?: string }, _res: unknown, next: () => void) => {
-    if (typeof req.url === 'string' && (req.url.startsWith('/track/') || req.url.startsWith('/public/tracking/') || PUBLIC_DELETE_PAGE.test(req.url) || PUBLIC_TERMS_PAGE.test(req.url) || PUBLIC_PRIVACY_PAGE.test(req.url))) {
+    if (typeof req.url === 'string' && (isPublicTrackingPath(req.url) || PUBLIC_DELETE_PAGE.test(req.url) || PUBLIC_TERMS_PAGE.test(req.url) || PUBLIC_PRIVACY_PAGE.test(req.url))) {
       req.url = `/${GLOBAL_PREFIX}${req.url}`;
     }
     next();

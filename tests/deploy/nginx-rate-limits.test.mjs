@@ -145,11 +145,11 @@ describe('routes and numbers match the backend', () => {
     const matches = matcherOf(locationOf('ship11_tracking').header);
     // The canonical paths, from the controller decorators, under the /v1 prefix.
     const controller = backendSource('delivery/delivery-tracking-public.controller.ts');
-    const canonical = [...controller.matchAll(/@Get\('((?:public\/tracking|track)\/:token)'\)/g)].map((m) => `/v1/${m[1].replace(':token', 'tok-abc')}`);
-    assert.equal(canonical.length, 2, 'the controller must expose both tracking paths');
-    // The root aliases, from the rewrite in app.setup.ts (req.url.startsWith('/track/') ...), which is what the app shares.
-    const setup = backendSource('app.setup.ts');
-    const aliases = [...setup.matchAll(/req\.url\.startsWith\('(\/[^']+)'\)/g)].map((m) => `${m[1]}tok-abc`);
+    const canonical = [...controller.matchAll(/'((?:public\/tracking|track|t)\/:token)'/g)].map((m) => `/v1/${m[1].replace(':token', 'tok-abc')}`);
+    assert.equal(canonical.length, 3, 'the controller must expose the public tracking, short (/t/) and legacy (/track/) paths');
+    // The root aliases, from the rewrite (req.url.startsWith('/track/') ... in app.setup.ts, or isPublicTrackingPath in delivery-share-link.ts).
+    const setup = backendSource('app.setup.ts') + backendSource('delivery/delivery-share-link.ts');
+    const aliases = [...setup.matchAll(/(?:req\.)?url\.startsWith\('(\/[^']+)'\)/g)].map((m) => `${m[1]}tok-abc`);
     assert.ok(aliases.length >= 2, 'the backend rewrites the root tracking aliases');
     for (const path of [...canonical, ...aliases]) {
       assert.match(path, matches, `${path} must be limited by the tracking zone`);
