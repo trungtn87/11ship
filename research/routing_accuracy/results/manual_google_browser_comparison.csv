@@ -1,0 +1,16 @@
+route_id,app_valhalla_m,google_maps_m,google_mode,app_minus_google_m,app_minus_google_pct,checked_at,google_url,status
+CB-001,543,550,driving,-7,-1.27,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.6657,106.257&destination=22.6660618,106.2618569&travelmode=two-wheeler",MEASURED_BROWSER
+CB-002,1434,1400,driving,34,2.43,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.653075,106.270727&destination=22.6596284,106.2644058&travelmode=two-wheeler",MEASURED_BROWSER
+CB-010,1101,1100,driving,1,0.09,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.66344523,106.24523605&destination=22.6665234,106.2539546&travelmode=two-wheeler",MEASURED_BROWSER
+CB-011,2831,3300,driving,-469,-14.21,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.67383227,106.25424946&destination=22.6551557,106.2558228&travelmode=two-wheeler",MEASURED_BROWSER
+CB-021,715,210,driving,505,240.48,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.66276549,106.25728074&destination=22.6611996,106.2571087&travelmode=two-wheeler",MEASURED_BROWSER
+CB-026,136,81,driving,55,67.90,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.653075,106.270727&destination=22.6528722,106.2716762&travelmode=two-wheeler",MEASURED_BROWSER
+CB-027,1656,1700,driving,-44,-2.59,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.66276549,106.25728074&destination=22.6578586,106.2531728&travelmode=two-wheeler",MEASURED_BROWSER
+CB-029,57,50,driving,7,14.00,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.67383227,106.25424946&destination=22.6736829,106.2536985&travelmode=two-wheeler",MEASURED_BROWSER
+CB-030,822,900,driving,-78,-8.67,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.67842053,106.23707363&destination=22.6760662,106.23762&travelmode=two-wheeler",MEASURED_BROWSER
+CB-034,353,280,driving,73,26.07,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.66344523,106.24523605&destination=22.6633139,106.2465772&travelmode=two-wheeler",MEASURED_BROWSER
+CB-060,1663,5000,driving,-3337,-66.74,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.67842053,106.23707363&destination=22.6731976,106.2330665&travelmode=two-wheeler",MEASURED_BROWSER
+CB-071,1430,1300,driving,130,10.00,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.67383227,106.25424946&destination=22.6705451,106.2450917&travelmode=two-wheeler",MEASURED_BROWSER
+CB-083,2485,2700,driving,-215,-7.96,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.67383227,106.25424946&destination=22.664247,106.2517217&travelmode=two-wheeler",MEASURED_BROWSER
+CB-088,19113,10800,driving,8313,76.97,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.66344523,106.24523605&destination=22.6213532,106.2237167&travelmode=two-wheeler",MEASURED_BROWSER
+CB-100,2579,2600,driving,-21,-0.81,2026-12-01,"https://www.google.com/maps/dir/?api=1&origin=22.66344523,106.24523605&destination=22.6742107,106.2535078&travelmode=two-wheeler",MEASURED_BROWSER
