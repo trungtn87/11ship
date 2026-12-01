@@ -268,6 +268,21 @@ Cùng một kiểm tra profile này áp dụng cho `operator.env` ở trên: `AP
 
 ## 8. Thứ tự mở máy: khóa, đối chiếu, rồi mới mở
 
+**`PUBLIC_HOST` là biến duy nhất cho tên công khai của máy trong toàn mục 8.** Mọi lệnh dưới đây (server_name nginx, certbot `-d`, đường dẫn `/etc/letsencrypt/live/`, kiểm Host header ở 8.5, kiểm curl và openssl ở 8.7) đều dùng `$PUBLIC_HOST`. Chọn đúng một nhánh và đặt biến trước khi chạy mục 8.5:
+
+- **Nhánh A — giữ được IP cũ `103.9.78.67`** (VinaHost chuyển IP sang máy mới, mục 0.2):
+  ```bash
+  export PUBLIC_HOST=103.9.78.67.sslip.io
+  ```
+  Hostname công khai không đổi, app đã cài vẫn tìm thấy máy mới.
+
+- **Nhánh B — không giữ được IP cũ:** Owner duyệt trước hostname cho máy mới: tên miền API riêng nếu đã có (bản ghi A trỏ về IP mới), nếu chưa có thì `<IP-mới>.sslip.io` (IP lấy ở 8.5). Nhập bằng tay, không đưa vào lệnh:
+  ```bash
+  read -rp 'PUBLIC_HOST (hostname Owner duyệt cho máy mới): ' PUBLIC_HOST; export PUBLIC_HOST
+  [[ "$PUBLIC_HOST" != 103.9.78.67.sslip.io ]] || { echo "nhánh B không được dùng hostname cũ"; exit 1; }
+  ```
+  Trong nhánh B, **`103.9.78.67.sslip.io` không được dùng trong bất kỳ bước kiểm nào**. App cũ (APK đã cài, `config/endpoints.json`) phải được cập nhật theo mục 9 trước khi coi là khôi phục xong. Đây là điều kiện, không phải bước tùy chọn.
+
 Thứ tự bắt buộc, không đảo. Từ mục 8.1 đến 8.3, máy **không phục vụ** bên ngoài: backend không chạy, nginx không có site của 11Ship, không đổi IP/DNS, và không tích hợp nào (SePay, SMS Gateway, push, worker) gửi hay nhận gì.
 
 ### 8.1 Đặt release, không khởi động
@@ -306,46 +321,65 @@ Bật lại các tích hợp đã khóa ở mục 7 chỉ theo quyết định O
 
 ### 8.5 Trước khi chuyển IP/DNS: kiểm nhắm vào máy mới, không qua hostname cũ
 
-Hostname `103.9.78.67.sslip.io` hiện vẫn trỏ về máy cũ, nên mọi kiểm tra trước chuyển phải gọi thẳng IP của máy mới. Đặt IP công khai của máy mới (Owner đọc từ bảng điều khiển VinaHost; nếu máy không có IP công khai trực tiếp, không được chuyển IP ở bước này):
+Đặt IP công khai của máy mới (Owner đọc từ bảng điều khiển VinaHost; nếu máy không có IP công khai trực tiếp thì không chuyển IP ở bước nào sau đây):
 
 ```bash
 read -rp 'IP công khai của máy mới: ' NEW_IP
 ```
 
-Nginx giai đoạn A (chỉ HTTP, phục vụ ACME) theo [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 7:
+Nginx giai đoạn A (chỉ HTTP, phục vụ ACME) theo [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 7. File mẫu trong repo đang ghi hostname cũ `103.9.78.67.sslip.io` trong `server_name`; sửa **bản đã cài** trên máy mới theo `PUBLIC_HOST`, không sửa file trong repo:
 
 ```bash
 install -m 644 /opt/11ship/current/ops/vinahost/nginx-11ship-staging-bootstrap.conf /etc/nginx/sites-available/11ship-staging.conf
+sed -i "s|103.9.78.67.sslip.io|${PUBLIC_HOST}|g" /etc/nginx/sites-available/11ship-staging.conf
+grep -n 'server_name' /etc/nginx/sites-available/11ship-staging.conf    # mọi dòng phải là $PUBLIC_HOST
 ln -sfn /etc/nginx/sites-available/11ship-staging.conf /etc/nginx/sites-enabled/11ship-staging.conf
 nginx -t && systemctl reload nginx
 ```
 
-Kiểm máy mới trả lời đúng Host qua IP mới (phản hồi phải đến từ nginx của máy mới: giai đoạn A trả 404 cho mọi đường dẫn ngoài ACME, nên đây chỉ chứng minh IP và nginx; kiểm backend qua đường công khai làm ở 8.7):
+Kiểm máy mới trả lời đúng Host qua IP mới. Phản hồi phải đến từ nginx của máy mới: giai đoạn A trả 404 cho mọi đường dẫn ngoài ACME, nên bước này chỉ chứng minh IP và nginx; kiểm backend qua tên công khai làm ở 8.7:
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code} %{remote_ip} server=%header{server}\n' -H "Host: 103.9.78.67.sslip.io" "http://${NEW_IP}/"
+curl -sS -o /dev/null -w '%{http_code} %{remote_ip} server=%header{server}\n' -H "Host: ${PUBLIC_HOST}" "http://${NEW_IP}/"
 ```
 
-Điều kiện đi tiếp: có mã HTTP từ `${NEW_IP}` và `server=nginx`. Không yêu cầu HTTP 200 qua hostname công khai ở bước này.
+Điều kiện đi tiếp: có mã HTTP từ `${NEW_IP}` và `server=nginx`. Không yêu cầu HTTP 200 qua tên công khai ở bước này.
 
-### 8.6 Chuyển IP hoặc DNS
+### 8.6 Chuyển IP hoặc DNS, rồi cấp chứng chỉ trên máy mới
 
-Chỉ sau 8.5 đạt điều kiện và Owner đã duyệt. Cách làm theo mục 0.2 (chuyển IP `103.9.78.67` sang máy mới do VinaHost thực hiện; nếu không chuyển được thì đổi IP và chấp nhận app cũ phải cập nhật, theo mục 9). Đổi IP/DNS **trước** bước này là sai thứ tự. Ngay sau khi tên resolve về máy mới, lấy chứng chỉ TLS trên máy mới theo [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 7 (giai đoạn B: `certbot certonly --webroot`, sau đó đặt `nginx-11ship-staging.conf` và reload).
+Chỉ sau 8.5 đạt điều kiện và Owner đã duyệt. Đổi IP/DNS **trước** bước này là sai thứ tự.
+
+- **Nhánh A (giữ IP cũ):** nhờ VinaHost chuyển IP `103.9.78.67` sang máy mới. Khi tên `${PUBLIC_HOST}` resolve về máy mới, cấp chứng chỉ:
+- **Nhánh B (IP mới):** đặt bản ghi A của `${PUBLIC_HOST}` về `${NEW_IP}` nếu là tên miền riêng; nếu là `<IP-mới>.sslip.io` thì tên tự resolve về `${NEW_IP}`. Khi resolve đúng, cấp chứng chỉ:
+
+```bash
+read -rp 'email chứng chỉ (người vận hành): ' CERT_EMAIL
+certbot certonly --webroot -w /var/www/11ship-acme -d "${PUBLIC_HOST}" --agree-tos -m "${CERT_EMAIL}" --no-eff-email
+install -m 644 /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf /etc/nginx/sites-available/11ship-staging.conf
+sed -i "s|103.9.78.67.sslip.io|${PUBLIC_HOST}|g" /etc/nginx/sites-available/11ship-staging.conf
+grep -n 'server_name\|live/' /etc/nginx/sites-available/11ship-staging.conf    # server_name và đường dẫn live/ phải là $PUBLIC_HOST
+nginx -t && systemctl reload nginx
+```
+
+`sed` cũng đổi `ssl_certificate` và `ssl_certificate_key` trỏ vào `/etc/letsencrypt/live/${PUBLIC_HOST}/`, nên đường dẫn chứng chỉ luôn khớp `PUBLIC_HOST`.
 
 ### 8.7 Xác nhận endpoint công khai trả lời từ VPS mới
 
-Kiểm sau khi IP/DNS đã chuyển, từ máy khác. So sánh dấu hiệu nhận diện máy mới: fingerprint chứng chỉ TLS mà endpoint công khai trả về phải khớp với chứng chỉ đang nằm trên máy mới.
+Kiểm từ máy khác, sau khi IP/DNS đã chuyển. Dấu hiệu nhận diện máy mới là fingerprint chứng chỉ TLS: endpoint công khai phải trả về đúng chứng chỉ đang cài trên máy mới.
 
 ```bash
 # trên máy khác: endpoint công khai
-curl -fsS https://103.9.78.67.sslip.io/v1/health/ready                                  # phải 200
-echo | openssl s_client -connect 103.9.78.67.sslip.io:443 -servername 103.9.78.67.sslip.io 2>/dev/null \
+curl -fsS "https://${PUBLIC_HOST}/v1/health/ready"                                       # phải 200
+echo | openssl s_client -connect "${PUBLIC_HOST}:443" -servername "${PUBLIC_HOST}" 2>/dev/null \
   | openssl x509 -noout -fingerprint -sha256                                              # fingerprint A
 # trên máy mới: chứng chỉ đang cài
-openssl x509 -in /etc/letsencrypt/live/103.9.78.67.sslip.io/cert.pem -noout -fingerprint -sha256   # fingerprint B
+openssl x509 -in "/etc/letsencrypt/live/${PUBLIC_HOST}/cert.pem" -noout -fingerprint -sha256   # fingerprint B
 ```
 
-Điều kiện: fingerprint A = fingerprint B. Nếu khác nhau, endpoint công khai vẫn trả lời từ máy cũ: dừng và báo Owner. Chỉ khi đạt điều kiện này mới đổi webhook SePay và cập nhật các dịch vụ ở mục 9.
+Điều kiện: fingerprint A = fingerprint B. Nếu khác nhau, endpoint công khai vẫn trả lời từ máy cũ: dừng và báo Owner.
+
+- **Nhánh A:** sau khi A = B, đổi webhook SePay và kiểm các dịch vụ ở mục 9.
+- **Nhánh B:** chỉ coi là khôi phục xong khi A = B **và** app cũ đã được cập nhật theo mục 9 (APK build lại với `config/endpoints.json` trỏ về `${PUBLIC_HOST}`, webhook SePay, SMS Gateway ghép cặp lại). Trước đó, các app đã cài vẫn không tìm thấy máy mới.
 
 ---
 
