@@ -167,11 +167,17 @@ describe("P6-8a — route snapshot migrations on a database with older data", ()
         insert: boolean;
         del: boolean;
         public_exec: boolean;
+        location_exec: boolean;
+        location_delete: boolean;
+        location_public_exec: boolean;
       }>(
         `SELECT has_function_privilege($1, '${PURGE}', 'EXECUTE') AS exec,
                 has_table_privilege($1, 'app.route_snapshots', 'INSERT') AS insert,
                 has_table_privilege($1, 'app.route_snapshots', 'DELETE') AS del,
-                has_function_privilege('public', '${PURGE}', 'EXECUTE') AS public_exec`,
+                has_function_privilege('public', '${PURGE}', 'EXECUTE') AS public_exec,
+                has_function_privilege($1, 'app.purge_stale_shipper_locations()', 'EXECUTE') AS location_exec,
+                has_table_privilege($1, 'app.shipper_latest_locations', 'DELETE') AS location_delete,
+                has_function_privilege('public', 'app.purge_stale_shipper_locations()', 'EXECUTE') AS location_public_exec`,
         [stand_in],
       );
       expect(result.rows[0]).toEqual({
@@ -179,6 +185,9 @@ describe("P6-8a — route snapshot migrations on a database with older data", ()
         insert: true,
         del: false,
         public_exec: false,
+        location_exec: true,
+        location_delete: false,
+        location_public_exec: false,
       });
     } finally {
       await client.query("ROLLBACK");

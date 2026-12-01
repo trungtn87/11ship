@@ -424,15 +424,6 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
       // + database, app:USAGE and the exact complaint_attachments privilege set
       const count = [...matrix.values()].reduce((n, privileges) => n + privileges.length, 0) + functionGrants.length + 3;
       assert.deepEqual(report.rows, [{ check_name: 'SUMMARY', result: `${count}/${count} checks OK (${matrix.size} tables)` }]);
-      const { rows: [retention] } = await client.query(`
-        SELECT has_table_privilege(current_user, 'app.shipper_latest_locations', 'DELETE') AS can_delete,
-               NOT EXISTS (
-                 SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) acl
-                  WHERE p.oid = 'app.purge_stale_shipper_locations()'::regprocedure
-                    AND acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
-               ) AS public_revoked
-      `);
-      assert.deepEqual(retention, { can_delete: false, public_revoked: true });
     });
   });
 

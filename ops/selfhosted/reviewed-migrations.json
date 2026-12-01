@@ -132,6 +132,10 @@
     "1798588800000_backup-hourly-kind": {
       "sha256": "c8f090554df77c3c16e200f9c7d8b51a4e235b92a42b06399e7eb76c1fd049cf",
       "review": "M12 hourly copies (RPO 1 hour; ops/vinahost/11ship-backup-hourly.timer). Up only widens the CHECK of app.backup_records.kind with HOURLY; adds no column, grant, trigger or data. The previous backend and the previous backup job never write HOURLY and keep working. Down is refused, data untouched, while any HOURLY record exists."
+    },
+    "1798675200000_shipper-location-retention": {
+      "sha256": "37016a7b6ef643f35cb01e646b5b95e2cfb956b8d4f441936e34789c1af9e12a",
+      "review": "PR #499 compatibility assessment for Lead review. Up adds one fixed-policy SECURITY DEFINER function with EXECUTE only for ship11_app and PUBLIC revoked. Up deletes no data and changes no table or enum. The previous backend keeps reading and overwriting latest locations. The new hourly janitor calls the function after migration, deleting idle positions older than seven days and retaining active assignments. Roll back the backend before removing the function. Down cannot restore coordinates already purged. Production migration still requires explicit authorization."
     }
   }
 }
