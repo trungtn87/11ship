@@ -12,6 +12,8 @@ import {
   DELIVERY_ACTIONS,
   DELIVERY_PAGE_SIZE,
   DELIVERY_STATES,
+  DELIVERY_SOURCES,
+  DeliveryOrigin,
   DeliveryActionName,
   DeliveryActionRequest,
   DELIVERY_SIGNALS,
@@ -50,6 +52,11 @@ const iso = (value: unknown): string | undefined => {
 const nullableStr = (value: unknown): string | null | undefined => (value === null ? null : str(value));
 const nullableIso = (value: unknown): string | null | undefined => (value === null ? null : iso(value));
 const nullableWhole = (value: unknown): number | null | undefined => (value === null ? null : whole(value) ? value : undefined);
+/** The origin of a delivery: DIRECT, ORDER or CUSTOMER (a customer's own "gọi ship"). Anything else is undefined. */
+const origin = (value: unknown): DeliveryOrigin | undefined => (typeof value === 'string' && (DELIVERY_SOURCES as readonly string[]).includes(value) ? (value as DeliveryOrigin) : undefined);
+/** Who pays the fee, as the database allows it (CUSTOMER, SHOP, SENDER, RECIPIENT). */
+const FEE_PAYERS: readonly string[] = ['CUSTOMER', 'SHOP', 'SENDER', 'RECIPIENT'];
+const payerOf = (value: unknown): DeliveryDetail['feePayer'] | undefined => (typeof value === 'string' && FEE_PAYERS.includes(value) ? (value as DeliveryDetail['feePayer']) : undefined);
 
 function parseSignals(value: unknown): readonly DeliverySignal[] | undefined {
   if (!Array.isArray(value)) {
@@ -78,10 +85,11 @@ export function parseRow(value: unknown): DeliveryRow | undefined {
   const orderId = nullableStr(raw?.order_id);
   const wait = nullableWhole(raw?.wait_seconds);
   const signals = parseSignals(raw?.signals);
+  const source = origin(raw?.source);
   if (
     raw === undefined || shop === undefined || shipper === undefined || id === undefined || !UUID_RE.test(id) || code === undefined || createdAt === undefined || updatedAt === undefined ||
     fee === undefined || custody === undefined || typeof raw.state !== 'string' || !STATES.includes(raw.state) || !whole(raw.goods_value_vnd) || typeof raw.incident_open !== 'boolean' ||
-    (raw.source !== 'DIRECT' && raw.source !== 'ORDER') || orderId === undefined || wait === undefined || signals === undefined
+    source === undefined || orderId === undefined || wait === undefined || signals === undefined
   ) {
     return undefined;
   }
@@ -90,7 +98,7 @@ export function parseRow(value: unknown): DeliveryRow | undefined {
   if (shopName === undefined || shipperName === undefined) {
     return undefined;
   }
-  return { id, code, source: raw.source, orderId, waitSeconds: wait, signals, shopName, shipperName, state: raw.state as DeliveryStateName, goodsValueVnd: raw.goods_value_vnd, feeVnd: fee, incidentOpen: raw.incident_open, custody, createdAt, updatedAt };
+  return { id, code, source, orderId, waitSeconds: wait, signals, shopName, shipperName, state: raw.state as DeliveryStateName, goodsValueVnd: raw.goods_value_vnd, feeVnd: fee, incidentOpen: raw.incident_open, custody, createdAt, updatedAt };
 }
 
 export function parseCounters(value: unknown): DeliveryCounters | undefined {
@@ -228,13 +236,17 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
   const linksRaw = record(root.links);
   const money = parseMoney(root.money);
   const dropPoint = dropRaw === undefined ? undefined : parsePoint(dropRaw.lat, dropRaw.lng);
+  // A customer-created delivery has no pickup point: both null is valid, one without the other is not.
+  const pickupPoint = pickupRaw === undefined ? undefined : parsePoint(pickupRaw.lat, pickupRaw.lng);
+  const source = origin(root.source);
+  const payer = payerOf(fee?.payer);
   const nextRaw = linksRaw?.next_delivery === null ? null : record(linksRaw?.next_delivery);
   const nextId = nextRaw === null ? null : str(nextRaw?.delivery_id);
   const nextCode = nextRaw === null ? null : str(nextRaw?.code);
   const linkShipper = nullableStr(linksRaw?.shipper_driver_id);
   const linkOrder = nullableStr(linksRaw?.order_id);
   const linkPrevious = nullableStr(linksRaw?.previous_delivery_id);
-  const linkShop = str(linksRaw?.shop_id);
+  const linkShop = nullableStr(linksRaw?.shop_id);
   const pickupAddress = str(pickupRaw?.address_text);
   const dropArea = nullableStr(dropRaw?.area_text);
   const dropAddress = nullableStr(dropRaw?.address_text);
@@ -242,14 +254,14 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
   if (
     pickupRaw === undefined || dropRaw === undefined || linksRaw === undefined || money === undefined || dropPoint === undefined || nextRaw === undefined || nextId === undefined || nextCode === undefined || linkShipper === undefined ||
     linkOrder === undefined || linkPrevious === undefined || linkShop === undefined || pickupAddress === undefined || dropArea === undefined || dropAddress === undefined || locationState === undefined ||
-    typeof pickupRaw.lat !== 'number' || typeof pickupRaw.lng !== 'number' || typeof dropRaw.pinned !== 'boolean' || (nextRaw !== null && (nextId === undefined || nextCode === undefined))
+    pickupPoint === undefined || typeof dropRaw.pinned !== 'boolean' || (nextRaw !== null && (nextId === undefined || nextCode === undefined))
   ) {
     return undefined;
   }
   if (
     id === undefined || !UUID_RE.test(id) || code === undefined || shop === undefined || shipper === undefined || recipient === undefined || goods === undefined || fee === undefined || search === undefined ||
     policy === undefined || location === undefined || incident === undefined || orderId === undefined || previous === undefined ||
-    (root.source !== 'DIRECT' && root.source !== 'ORDER') || typeof root.state !== 'string' || !STATES.includes(root.state) || !whole(root.version) ||
+    source === undefined || typeof root.state !== 'string' || !STATES.includes(root.state) || !whole(root.version) ||
     !Array.isArray(root.assignments) || !Array.isArray(root.timeline) || !Array.isArray(root.can)
   ) {
     return undefined;
@@ -268,7 +280,7 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
   const feePolicy = nullableWhole(policy.fee_policy_version_no);
   if (
     shopName === undefined || shipperName === undefined || name === undefined || phone === undefined || address === undefined || description === undefined || startedAt === undefined || expiresAt === undefined ||
-    feeVnd === undefined || !whole(goods.value_vnd) || !whole(goods.paid_vnd) || typeof fee.mode !== 'string' || (fee.payer !== 'CUSTOMER' && fee.payer !== 'SHOP') || !whole(radius) ||
+    feeVnd === undefined || !whole(goods.value_vnd) || !whole(goods.paid_vnd) || typeof fee.mode !== 'string' || payer === undefined || !whole(radius) ||
     commission === undefined || feePolicy === undefined
   ) {
     return undefined;
@@ -297,10 +309,10 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
     can.add(entry as DeliveryActionName);
   }
   return {
-    id, code, source: root.source, orderId, previousDeliveryId: previous, state: root.state as DeliveryStateName, version: root.version, shopName, shipperName,
+    id, code, source, orderId, previousDeliveryId: previous, state: root.state as DeliveryStateName, version: root.version, shopName, shipperName,
     recipientName: name, recipientPhone: phone, recipientAddress: address, goodsDescription: description, goodsValueVnd: goods.value_vnd, paidVnd: goods.paid_vnd,
-    feeVnd, feeMode: fee.mode, feePayer: fee.payer, searchStartedAt: startedAt, searchExpiresAt: expiresAt, location, locationState,
-    pickup: { addressText: pickupAddress, lat: pickupRaw.lat, lng: pickupRaw.lng },
+    feeVnd, feeMode: fee.mode, feePayer: payer, searchStartedAt: startedAt, searchExpiresAt: expiresAt, location, locationState,
+    pickup: { addressText: pickupAddress, lat: pickupPoint?.lat ?? null, lng: pickupPoint?.lng ?? null },
     dropoff: { areaText: dropArea, addressText: dropAddress, point: dropPoint, pinned: dropRaw.pinned },
     links: { shopId: linkShop, shipperDriverId: linkShipper, orderId: linkOrder, previousDeliveryId: linkPrevious, nextDelivery: nextId === null || nextCode === null ? null : { id: nextId, code: nextCode } },
     money, assignments, timeline, incident,
