@@ -12,6 +12,7 @@ import { DEFAULT_OPS_CONFIG } from '../config/ops-config';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { ANDROID_COMPONENTS, CHECK_BACKUP, CHECK_EXTERNAL_PROBE, CHECK_PUBLIC_API, CHECK_RESTORE_TEST, ClientLogKind, IngestKeyScope, OpsSource, ReleaseComponent } from './ops-constants';
 import { APP_COMPAT, APP_COMPAT_MATRIX, APP_COMPONENTS, CompatMatrix, artifactReady, decideCompat } from './ops-compat';
+import { backupOkTitle } from './ops-discord';
 import { OpsEngine } from './ops-engine';
 import { evaluateBackup, evaluateRestoreTest } from './ops-monitors';
 import { OpsReleaseRepository, ReleaseRow } from './ops-release-repository';
@@ -46,15 +47,18 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(1).replace('.', ',')} ${units[unit]}`;
 }
 
-/** The content of the success notice: time, kind, size, and that the copy is kept off the VPS. No path, no secret, no customer data. */
+/**
+ * The content of the success notice: time, run kind and size (when reported). Only called for a verified run (`ok`), so `verified` is true. No path, no secret,
+ * no customer data. The Discord formatter renders it; a missing size is left out of the message, never shown as "unknown".
+ */
 export function backupNoticeContent(b: { finishedAtMs: number; sizeBytes: number | null; backupKind: BackupRunKind | null }): Record<string, unknown> {
-  const kind = b.backupKind ?? 'KHÔNG RÕ';
-  const size = b.sizeBytes === null ? 'không rõ' : formatBytes(b.sizeBytes);
   return {
-    title: b.backupKind === null ? 'Sao lưu thành công' : `Sao lưu ${b.backupKind} thành công`,
+    title: backupOkTitle(b.backupKind),
     source: 'Sao lưu',
     at: iso(b.finishedAtMs),
-    detail: `Loại: ${kind}. Dung lượng: ${size}. Đã lưu ngoài VPS và đã kiểm tra.`,
+    backup_kind: b.backupKind,
+    ...(b.sizeBytes === null ? {} : { size_text: formatBytes(b.sizeBytes) }),
+    verified: true,
   };
 }
 const KIND_SOURCE: Readonly<Record<ClientLogKind, (app: 'FOOD' | 'SHIP') => OpsSource>> = {

@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { OpsCollector } from './ops-collector';
-import { DiscordBody, DiscordClient, DiscordResult } from './ops-discord';
+import { CompactBody, DiscordClient, DiscordResult } from './ops-discord';
 import { defaultSettings } from './ops-settings';
 import { OpsSystemProbe } from './ops-system-probe';
 
@@ -14,7 +14,7 @@ function build(o: { enabled?: boolean; url?: string | undefined; maintenance?: {
   const state = { down: false };
   const recorded: Record<string, unknown>[] = [];
   const observed: string[] = [];
-  const posts: { url: string; body: DiscordBody }[] = [];
+  const posts: { url: string; body: CompactBody }[] = [];
   const logs: string[] = [];
   const context = { query: async () => ({ rows: [], rowCount: 0 }) };
   const transactions = {
