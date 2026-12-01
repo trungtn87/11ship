@@ -9,7 +9,7 @@ import { runSmsGatewayCli } from '../../apps/backend/src/sms-gateway/cli/sms-gat
 import { runOpsCli } from '../../apps/backend/src/ops/cli/ops-cli';
 import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
 import { OpsCollector } from '../../apps/backend/src/ops/ops-collector';
-import { DiscordBody, DiscordClient, DiscordResult, OPS_DISCORD_CLIENT, OpsDiscordDispatcher } from '../../apps/backend/src/ops/ops-discord';
+import { CompactBody, DiscordClient, DiscordResult, OPS_DISCORD_CLIENT, OpsDiscordDispatcher } from '../../apps/backend/src/ops/ops-discord';
 import { CheckReport, OpsEngine } from '../../apps/backend/src/ops/ops-engine';
 import { OpsIngestService } from '../../apps/backend/src/ops/ops-ingest-service';
 import { OpsRetention, OpsRuntime } from '../../apps/backend/src/ops/ops-runtime';
@@ -28,9 +28,9 @@ const OPEN: SmsGatewayConfig = { recipientMode: 'OPEN', allowlist: new Set(), li
 const ADMIN_ORIGIN_ = 'https://admin.example.test';
 
 class MockDiscord implements DiscordClient {
-  calls: { url: string; body: DiscordBody }[] = [];
+  calls: { url: string; body: CompactBody }[] = [];
   script: DiscordResult[] = [];
-  async post(url: string, body: DiscordBody): Promise<DiscordResult> {
+  async post(url: string, body: CompactBody): Promise<DiscordResult> {
     this.calls.push({ url, body });
     return this.script.shift() ?? { ok: true, status: 204 };
   }
@@ -191,8 +191,11 @@ describe('M13 — operations, alerts and updates', () => {
       expect(summary).toMatchObject({ sent: 1, failed: 0 });
       const e = discord.calls[0]!.body.embeds[0]!;
       expect(e.title).toMatch(/\[SC-\d{3,}\] Gateway mất liên lạc/);
-      const names = e.fields.map((f) => f.name);
-      expect(names).toEqual(expect.arrayContaining(['Mức độ', 'Nguồn', 'Ảnh hưởng', 'Thời điểm', 'Mã sự cố']));
+      // compact: kind and source on the first line, the impact, the time once in the footer (Vietnam time), no fields
+      expect(e.description.split('\n')[0]).toMatch(/^Sự cố mới · /);
+      expect(e.description).toContain('Ảnh hưởng thử');
+      expect(e.footer.text).toMatch(/• \d{2}:\d{2} \d{2}\/\d{2}\/\d{4}$/);
+      expect(e.color).toBe(0xd92d20);
       expect(JSON.stringify(e)).toContain(`${ADMIN_ORIGIN_}/system-ops/incidents/SC-`);
       expect(discord.calls[0]!.url).toBe(HOOK);
       expect(discord.calls[0]!.body.allowed_mentions.parse).toEqual([]);
@@ -575,7 +578,8 @@ describe('M13 — operations, alerts and updates', () => {
       const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
       // Only the backup incident is counted: other checks (a queue backlog left by earlier suites in the shared database, a late probe) may speak too, and that is not under test here.
       // Success notices (severity INFO, "Thông tin") are counted apart below; incidents and their recovery are "told".
-      const told = (): typeof discord.calls => discord.calls.filter((c) => c.body.embeds[0]!.fields.some((f) => f.name === 'Nguồn' && f.value === 'Sao lưu') && !c.body.embeds[0]!.fields.some((f) => f.name === 'Mức độ' && f.value === 'Thông tin'));
+      // an incident or its recovery carries its source on the first line ("<kind> · Sao lưu"); a success notice does not repeat the source
+      const told = (): typeof discord.calls => discord.calls.filter((c) => c.body.embeds[0]!.description.includes('· Sao lưu'));
       const successNotices = (): typeof discord.calls => discord.calls.filter((c) => c.body.embeds[0]!.title.includes('Sao lưu') && c.body.embeds[0]!.title.includes('thành công'));
       const said = (): string => JSON.stringify(told().map((c) => c.body));
 

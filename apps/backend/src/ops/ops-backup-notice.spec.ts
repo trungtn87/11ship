@@ -73,9 +73,7 @@ describe('M12-F success notice on Discord', () => {
     await t.ingest.backup(success());
     expect(t.rows).toHaveLength(1);
     expect(t.rows[0]).toMatchObject({ kind: 'BACKUP_OK', severity: 'INFO', status: 'PENDING', dedupeKey: `backup-ok:${RUN}` });
-    expect(t.rows[0]!.content).toMatchObject({ title: 'Sao lưu DAILY thành công', source: 'Sao lưu', at: '2026-11-28T03:10:00.000Z' });
-    expect(String(t.rows[0]!.content.detail)).toContain('Dung lượng: 1,5 KB');
-    expect(String(t.rows[0]!.content.detail)).toContain('Đã lưu ngoài VPS');
+    expect(t.rows[0]!.content).toEqual({ title: 'Sao lưu hằng ngày thành công', source: 'Sao lưu', at: '2026-11-28T03:10:00.000Z', backup_kind: 'DAILY', size_text: '1,5 KB', verified: true });
     // no path, no secret, no key in the message
     expect(JSON.stringify(t.rows[0]!.content)).not.toMatch(/\/|passphrase|token|password/i);
   });
@@ -150,7 +148,11 @@ describe('M12-F notice helpers and body validation', () => {
     expect(formatBytes(900)).toBe('900 B');
     expect(formatBytes(1536)).toBe('1,5 KB');
     expect(formatBytes(5 * 1024 * 1024)).toBe('5,0 MB');
-    expect(backupNoticeContent({ finishedAtMs: 0, sizeBytes: null, backupKind: 'WEEKLY' })).toMatchObject({ detail: expect.stringContaining('Dung lượng: không rõ') });
+    // an unknown size is left out of the content (the message then has no size line), never written as "không rõ"
+    const noSize = backupNoticeContent({ finishedAtMs: 0, sizeBytes: null, backupKind: 'WEEKLY' });
+    expect(noSize).toMatchObject({ title: 'Sao lưu hằng tuần thành công', backup_kind: 'WEEKLY', verified: true });
+    expect(noSize).not.toHaveProperty('size_text');
+    expect(backupNoticeContent({ finishedAtMs: 0, sizeBytes: 9_100_000, backupKind: null })).toMatchObject({ title: 'Sao lưu thành công', backup_kind: null, size_text: '8,7 MB' });
   });
 
   it('accepts a body without run_id or backup_kind (older reporter) and a valid pair', () => {

@@ -17,6 +17,7 @@ export type DiscordResult =
   | { readonly ok: true; readonly status: number }
   | { readonly ok: false; readonly status: number | null; readonly code: string; readonly retryAfterSeconds?: number; readonly permanent: boolean };
 
+/** The body shape other Discord senders in this backend still use (business notices): fields and a timestamp. Unchanged. */
 export interface DiscordEmbed {
   readonly title: string;
   readonly description: string;
@@ -32,20 +33,39 @@ export interface DiscordBody {
   readonly embeds: readonly DiscordEmbed[];
 }
 
+/** The compact ops message (M13): one embed, icon and identifier in the title, 1-3 lines of body, Vietnam time once in the footer. No fields, no timestamp. */
+export interface CompactEmbed {
+  readonly title: string;
+  readonly description: string;
+  readonly color: number;
+  readonly footer: { readonly text: string };
+}
+
+export interface CompactBody {
+  readonly username: string;
+  readonly allowed_mentions: { readonly parse: readonly string[] };
+  readonly embeds: readonly CompactEmbed[];
+}
+
 export interface DiscordClient {
-  post(url: string, body: DiscordBody): Promise<DiscordResult>;
+  post(url: string, body: DiscordBody | CompactBody): Promise<DiscordResult>;
 }
 
 /** Injection token: tests bind a mock, production binds FetchDiscordClient. */
 export const OPS_DISCORD_CLIENT = Symbol('OPS_DISCORD_CLIENT');
 
-const COLOR: Readonly<Record<DiscordSeverity | 'RECOVERED', number>> = { CRITICAL: 0xd92d20, WARNING: 0xf79009, INFO: 0x3b82f6, RECOVERED: 0x12b76a };
-const ICON: Readonly<Record<DiscordSeverity | 'RECOVERED', string>> = { CRITICAL: '🔴', WARNING: '🟠', INFO: 'ℹ️', RECOVERED: '🟢' };
-const SEVERITY_LABEL: Readonly<Record<DiscordSeverity, string>> = { CRITICAL: 'Nghiêm trọng', WARNING: 'Cảnh báo', INFO: 'Thông tin' };
+/**
+ * Colour and icon show the tone: SUCCESS (recovery, verified backup, successful deploy) is green; CRITICAL is red; WARNING orange; INFO blue. A notice's business
+ * severity is unchanged: a BACKUP_OK stays INFO in storage and only its presentation is green.
+ */
+type Tone = 'SUCCESS' | DiscordSeverity;
+const COLOR: Readonly<Record<Tone, number>> = { SUCCESS: 0x12b76a, CRITICAL: 0xd92d20, WARNING: 0xf79009, INFO: 0x3b82f6 };
+const ICON: Readonly<Record<Tone, string>> = { SUCCESS: '✅', CRITICAL: '🚨', WARNING: '⚠️', INFO: 'ℹ️' };
+/** What kind of notice this is, in one phrase (reminder, escalation, snooze end ...). Severity is carried by colour and icon, not repeated here. */
 const KIND_LABEL: Readonly<Record<NotificationKind, string>> = {
   OPEN: 'Sự cố mới',
   REMINDER: 'Nhắc: chưa nhận xử lý',
-  ESCALATION: 'Nâng mức',
+  ESCALATION: 'Nâng mức sự cố',
   RECOVERY: 'Đã phục hồi',
   SNOOZE_END: 'Hết thời gian tạm hoãn',
   TEST: 'Gửi thử',
@@ -53,6 +73,17 @@ const KIND_LABEL: Readonly<Record<NotificationKind, string>> = {
   MAINTENANCE: 'Bảo trì',
   BACKUP_OK: 'Sao lưu thành công',
 };
+/** Title of a verified off-VPS backup by run kind (BACKUP_RUN_KINDS). A missing or unknown kind gets the generic title. */
+const BACKUP_OK_TITLE: ReadonlyMap<string, string> = new Map([
+  ['DAILY', 'Sao lưu hằng ngày thành công'],
+  ['WEEKLY', 'Sao lưu hằng tuần thành công'],
+  ['PRE_MIGRATION', 'Sao lưu trước migration thành công'],
+  ['PRE_RESTORE', 'Sao lưu trước khôi phục thành công'],
+  ['MANUAL', 'Sao lưu thủ công thành công'],
+]);
+export function backupOkTitle(kind: string | null | undefined): string {
+  return (kind === null || kind === undefined ? undefined : BACKUP_OK_TITLE.get(kind)) ?? 'Sao lưu thành công';
+}
 
 const clip = (v: unknown, max: number): string => {
   const text = typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
@@ -70,31 +101,59 @@ export function vnTime(iso: unknown): string {
   return `${get('hour')}:${get('minute')} ${get('day')}/${get('month')}/${get('year')}`;
 }
 
-/** The Discord body of one stored notification. Pure: same row, same message. Every field comes from the row's already redacted `content`. */
-export function buildDiscordBody(n: Pick<NotificationRow, 'kind' | 'severity' | 'content'>, environment: string): DiscordBody {
+/**
+ * Run kind, size and verification of a success notice. Content written since the compact format carries them as fields; a notice stored before it (no
+ * `backup_kind` key) carries them only in its text, which is read here so old rows still render (no migration).
+ */
+function backupFacts(c: Record<string, unknown>): { readonly kind: string | null; readonly size: string | null; readonly verified: boolean } {
+  if ('backup_kind' in c) {
+    return {
+      kind: typeof c.backup_kind === 'string' ? c.backup_kind : null,
+      size: typeof c.size_text === 'string' && c.size_text !== '' ? c.size_text : null,
+      verified: c.verified === true,
+    };
+  }
+  const title = typeof c.title === 'string' ? c.title : '';
+  const detail = typeof c.detail === 'string' ? c.detail : '';
+  const size = /Dung lượng: ([^.]+)\./.exec(detail)?.[1]?.trim() ?? null;
+  return { kind: /^Sao lưu ([A-Z_]+) thành công$/.exec(title)?.[1] ?? null, size: size === null || size === 'không rõ' ? null : size, verified: detail.includes('đã kiểm tra') };
+}
+
+/**
+ * The Discord body of one stored notification. Pure: same row, same message. Every field comes from the row's already redacted `content`. The footer carries the
+ * environment and the event time in Vietnam time (shown once); a time that is missing or invalid is left out, never guessed.
+ */
+export function buildDiscordBody(n: Pick<NotificationRow, 'kind' | 'severity' | 'content'>, environment: string): CompactBody {
   const c = n.content;
-  const recovered = n.kind === 'RECOVERY';
-  const tone: DiscordSeverity | 'RECOVERED' = recovered ? 'RECOVERED' : n.severity;
-  const code = typeof c.code === 'string' && c.code !== '' ? `[${c.code}] ` : '';
-  const fields: { name: string; value: string; inline: boolean }[] = [{ name: 'Mức độ', value: recovered ? 'Đã phục hồi' : SEVERITY_LABEL[n.severity], inline: true }];
-  if (typeof c.source === 'string') fields.push({ name: 'Nguồn', value: clip(c.source, 100), inline: true });
-  if (typeof c.at === 'string') fields.push({ name: 'Thời điểm', value: vnTime(c.at), inline: true });
-  if (typeof c.impact === 'string' && c.impact !== '') fields.push({ name: 'Ảnh hưởng', value: clip(c.impact, 300), inline: false });
-  if (typeof c.occurrences === 'number' && c.occurrences > 1) fields.push({ name: 'Số lần', value: String(c.occurrences), inline: true });
-  if (typeof c.code === 'string' && c.code !== '') fields.push({ name: 'Mã sự cố', value: clip(c.code, 32), inline: true });
-  if (typeof c.detail === 'string' && c.detail !== '') fields.push({ name: 'Chi tiết', value: clip(c.detail, 300), inline: false });
-  if (typeof c.link === 'string' && c.link !== '') fields.push({ name: 'Mở sự cố (cần đăng nhập Admin)', value: clip(c.link, 300), inline: false });
+  const tone: Tone = n.kind === 'RECOVERY' || n.kind === 'BACKUP_OK' || (n.kind === 'DEPLOY' && n.severity === 'INFO') ? 'SUCCESS' : n.severity;
+  const code = typeof c.code === 'string' && c.code !== '' ? `[${clip(c.code, 32)}] ` : '';
+  const lines: string[] = [];
+  let heading: string;
+  if (n.kind === 'BACKUP_OK') {
+    const facts = backupFacts(c);
+    heading = backupOkTitle(facts.kind);
+    if (facts.size !== null) lines.push(`Dung lượng: **${clip(facts.size, 20)}**`);
+    lines.push(facts.verified ? 'Đã lưu ngoài VPS và kiểm tra thành công.' : 'Đã lưu ngoài VPS.');
+  } else {
+    heading = typeof c.title === 'string' && c.title !== '' ? clip(c.title, 200) : KIND_LABEL[n.kind];
+    const source = typeof c.source === 'string' && c.source !== '' && c.source !== KIND_LABEL[n.kind] ? ` · ${clip(c.source, 100)}` : '';
+    lines.push(`${KIND_LABEL[n.kind]}${source}`);
+    if (typeof c.impact === 'string' && c.impact !== '') lines.push(clip(c.impact, 300));
+    if (typeof c.occurrences === 'number' && c.occurrences > 1) lines.push(`Số lần: ${c.occurrences}`);
+    if (typeof c.detail === 'string' && c.detail !== '') lines.push(clip(c.detail, 300));
+    if (typeof c.link === 'string' && c.link !== '') lines.push(`Admin (cần đăng nhập): ${clip(c.link, 300)}`);
+  }
+  const envLabel = clip(environment.charAt(0).toUpperCase() + environment.slice(1), 40);
+  const at = typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) ? vnTime(c.at) : null;
   return {
     username: '11Ship',
     allowed_mentions: { parse: [] },
     embeds: [
       {
-        title: clip(`${ICON[tone]} ${code}${typeof c.title === 'string' ? c.title : KIND_LABEL[n.kind]}`, 250),
-        description: clip(KIND_LABEL[n.kind], 200),
+        title: clip(`${ICON[tone]} ${code}${heading}`, 250),
+        description: clip(lines.join('\n'), 1500),
         color: COLOR[tone],
-        fields: fields.slice(0, 20),
-        timestamp: typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) ? new Date(c.at).toISOString() : new Date().toISOString(),
-        footer: { text: clip(`11Ship • ${environment}`, 100) },
+        footer: { text: clip(at === null ? envLabel : `${envLabel} • ${at}`, 100) },
       },
     ],
   };
@@ -116,7 +175,7 @@ export class FetchDiscordClient implements DiscordClient {
     this.#timeoutMs = options.timeoutMs ?? 10_000;
   }
 
-  async post(url: string, body: DiscordBody): Promise<DiscordResult> {
+  async post(url: string, body: DiscordBody | CompactBody): Promise<DiscordResult> {
     let host: string;
     try {
       host = new URL(url).hostname;
