@@ -294,7 +294,9 @@ void main() {
         shopServer.owner = true;
         await session.refreshIdentity();
         await tester.pumpAndSettle();
-        expect(find.text('Chủ quán'), findsOneWidget);
+        // The badge chip and the role switch segment both read "Chủ quán" now.
+        expect(find.text('Chủ quán'), findsNWidgets(2));
+        expect(find.byKey(const Key('account-role-switch')), findsOneWidget);
         expect(find.text('Thông tin quán, thực đơn và đơn hàng'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('account-shop-manage-card')));

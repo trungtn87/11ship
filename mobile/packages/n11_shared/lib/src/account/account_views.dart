@@ -757,6 +757,8 @@ class AccountTab extends StatelessWidget {
           if (roles.contains('DRIVER')) const N11Chip('Shipper', kind: ChipKind.dark),
         ],
       ),
+      // 11Food: a shop owner switches between the customer and shop hats here too (the server decides; the app only asks).
+      if (brand.id == AppId.food && roles.contains('SHOP_OWNER')) _AccountRoleSwitch(session: session),
       if (brand.id == AppId.food &&
           !locked &&
           (shop != null || onOpenShopManage != null || onOpenShopRegister != null))
@@ -785,8 +787,7 @@ class AccountTab extends StatelessWidget {
       // OD-28: the "Voucher của tôi" entry is hidden (VoucherScreen stays in the package) until the screen is complete; a menu must not
       // lead to an unfinished screen.
       _tools(context, signedIn: true),
-      N11Button(key: const Key('open-logout'), label: 'Đăng xuất', kind: ButtonKind.secondary, onPressed: () => confirmLogout(context, session)),
-      // OD-26: the owner's own deletion is the LAST entry. Hidden while the account is already locked (a wallet-only lock), since its
+      // OD-26: the owner's own deletion comes before logout. Hidden while the account is already locked (a wallet-only lock), since its
       // session cannot start a new deletion.
       if (!locked)
         N11List(title: null, children: <Widget>[
@@ -798,6 +799,8 @@ class AccountTab extends StatelessWidget {
             onTap: () => Navigator.of(context).push(n11Route(DeleteAccountScreen(session: session))),
           ),
         ]),
+      // Logout is the LAST element of the page (below delete account); the scroll padding keeps it reachable above the bottom bar.
+      N11Button(key: const Key('open-logout'), label: 'Đăng xuất', kind: ButtonKind.secondary, onPressed: () => confirmLogout(context, session)),
     ]);
     return brand.id == AppId.food ? _foodScrollable(body) : body;
   }
@@ -819,6 +822,78 @@ Future<void> confirmLogout(BuildContext context, SessionController session) asyn
   );
   if (yes == true) {
     await session.logout();
+  }
+}
+
+/// 11Food "Khách hàng | Chủ quán" switch under the account card; shown only when the server lists SHOP_OWNER. It asks the server for the
+/// context (`selectContext`); the server decides and the screen follows the identity it answers.
+class _AccountRoleSwitch extends StatefulWidget {
+  const _AccountRoleSwitch({required this.session});
+
+  final SessionController session;
+
+  @override
+  State<_AccountRoleSwitch> createState() => _AccountRoleSwitchState();
+}
+
+class _AccountRoleSwitchState extends State<_AccountRoleSwitch> {
+  bool _busy = false;
+  AuthFailure? _failure;
+
+  Future<void> _switchTo(String target) async {
+    if (_busy) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await widget.session.selectContext(target);
+    } on AuthFailure catch (failure) {
+      if (mounted) {
+        setState(() => _failure = failure);
+      }
+    } on Object {
+      if (mounted) {
+        setState(() => _failure = const AuthFailure(AuthFailureKind.badResponse));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String selected = widget.session.identity?.activeRole == 'SHOP_OWNER' ? 'SHOP_OWNER' : 'CUSTOMER';
+    return vstack(<Widget>[
+      SegmentedButton<String>(
+        key: const Key('account-role-switch'),
+        segments: const <ButtonSegment<String>>[
+          ButtonSegment<String>(value: 'CUSTOMER', label: Text('Khách hàng'), icon: Icon(Icons.person_outline)),
+          ButtonSegment<String>(value: 'SHOP_OWNER', label: Text('Chủ quán'), icon: Icon(Icons.storefront_outlined)),
+        ],
+        selected: <String>{selected},
+        showSelectedIcon: false,
+        onSelectionChanged: _busy
+            ? null
+            : (Set<String> next) {
+                if (next.first != selected) {
+                  _switchTo(next.first);
+                }
+              },
+      ),
+      if (_busy) const Center(child: Text('Đang chuyển vai trò…', key: Key('account-role-busy'), style: N11Text.caption)),
+      if (_failure != null)
+        N11Banner(
+          key: const Key('account-role-error'),
+          kind: BannerKind.error,
+          title: 'Chưa chuyển được vai trò',
+          text: failureMessage(_failure!),
+        ),
+    ]);
   }
 }
 
