@@ -68,9 +68,14 @@ WidgetBuilder? _settingsBuilder(AppFlows? flows) {
 }
 
 List<TabSpec> buildShipTabs(SessionController session, {AppFlows? flows}) {
+  // Home's offers open the Orders tab on "Có thể nhận": the tap sets this request, and the Orders hub takes it (whether mounted or built later).
+  final ValueNotifier<bool> openOffers = ValueNotifier<bool>(false);
   return <TabSpec>[
-    TabSpec(id: 'home', label: 'Trang chủ', icon: Icons.home_outlined, title: 'Trang chủ', fullBleed: true, showAppBar: false, ownsConnectionBanner: true, body: (BuildContext context, ShellActions actions) => ShipHome(session: session, driver: flows?.driver, walletSource: buildWalletSource(session: session), deliverySource: _isShipper(session) ? flows?.shipperDeliveries : null, onOpenOrders: () => actions.goTab('orders'), reset: flows?.reset, notifications: flows?.notifications, onNotifications: () => actions.goTab('notifications'))),
-    TabSpec(id: 'orders', label: 'Đơn hàng', icon: Icons.receipt_long_outlined, title: 'Đơn hàng', body: (BuildContext context, ShellActions actions) => _orders(session, flows, actions)),
+    TabSpec(id: 'home', label: 'Trang chủ', icon: Icons.home_outlined, title: 'Trang chủ', fullBleed: true, showAppBar: false, ownsConnectionBanner: true, body: (BuildContext context, ShellActions actions) => ShipHome(session: session, driver: flows?.driver, walletSource: buildWalletSource(session: session), deliverySource: _isShipper(session) ? flows?.shipperDeliveries : null, onOpenOrders: () {
+          openOffers.value = true;
+          actions.goTab('orders');
+        }, reset: flows?.reset, notifications: flows?.notifications, onNotifications: () => actions.goTab('notifications'))),
+    TabSpec(id: 'orders', label: 'Đơn hàng', icon: Icons.receipt_long_outlined, title: 'Đơn hàng', body: (BuildContext context, ShellActions actions) => _orders(session, flows, actions, openOffers)),
     TabSpec(id: 'income', label: 'Thu nhập', icon: Icons.bar_chart_outlined, title: 'Thu nhập', body: (BuildContext context, ShellActions actions) => _income(context, actions, session, flows)),
     TabSpec(id: 'notifications', label: 'Thông báo', icon: Icons.notifications_outlined, title: 'Thông báo', fullBleed: true, body: (BuildContext context, ShellActions actions) => _notifications(session, flows, actions)),
     TabSpec(id: 'account', label: 'Tài khoản', icon: Icons.person_outline, title: 'Tài khoản', body: (BuildContext context, ShellActions actions) => _account(session, actions, flows)),
@@ -87,12 +92,12 @@ bool _isShipper(SessionController session) {
   return session.status == SessionStatus.signedIn && (onboarding == 'ACTIVE' || onboarding == 'CLOSING');
 }
 
-Widget _orders(SessionController session, AppFlows? flows, ShellActions actions) {
+Widget _orders(SessionController session, AppFlows? flows, ShellActions actions, ValueNotifier<bool> openOffers) {
   final ShipperDeliverySource? deliveries = flows?.shipperDeliveries;
   final bool shipper = _isShipper(session);
   if (deliveries != null && shipper) {
     // M07: offers, my deliveries, drop-off and pickup confirmation, result and history.
-    return ShipperDeliveryHub(source: deliveries, mapBuilder: shipMapBuilder(), pinPicker: shipPinPicker(), locationSlot: (BuildContext context) => ShipLocationStatusLine(online: shipOnlineFor(session, driver: flows?.driver)..attach()), feedbackSlot: _feedbackSlot(flows));
+    return ShipperDeliveryHub(source: deliveries, mapBuilder: shipMapBuilder(), pinPicker: shipPinPicker(), locationSlot: (BuildContext context) => ShipLocationStatusLine(online: shipOnlineFor(session, driver: flows?.driver)..attach()), feedbackSlot: _feedbackSlot(flows), openOffersRequest: openOffers);
   }
   return OrdersBody(onHome: () => actions.goTab('home'));
 }

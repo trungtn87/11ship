@@ -135,7 +135,7 @@ class _FeeProposalDialogState extends State<_FeeProposalDialog> {
 enum _ShipView { mine, offers, history }
 
 class ShipperDeliveryHub extends StatefulWidget {
-  const ShipperDeliveryHub({super.key, required this.source, this.mapBuilder, this.pinPicker, this.locationSlot, this.feedbackSlot});
+  const ShipperDeliveryHub({super.key, required this.source, this.mapBuilder, this.pinPicker, this.locationSlot, this.feedbackSlot, this.openOffersRequest});
 
   final ShipperDeliverySource source;
   final M07MapBuilder? mapBuilder;
@@ -143,6 +143,9 @@ class ShipperDeliveryHub extends StatefulWidget {
   final M07PinPickerBuilder? pinPicker;
   final M07LocationSlot? locationSlot;
   final M07FeedbackSlot? feedbackSlot;
+  /// Set to true to ask the hub to show "Có thể nhận" (offers), whether it is already mounted or is built later. The hub resets it to false once
+  /// it has shown offers, so one request opens offers once and the hub's own segment taps are never overridden.
+  final ValueNotifier<bool>? openOffersRequest;
 
   @override
   State<ShipperDeliveryHub> createState() => _ShipperDeliveryHubState();
@@ -151,6 +154,49 @@ class ShipperDeliveryHub extends StatefulWidget {
 class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions<ShipperDeliveryHub> {
   _ShipView _view = _ShipView.mine;
   int _rev = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.openOffersRequest?.addListener(_onOpenOffersRequest);
+    // A request made before this hub was built (its tab is built on first use) is taken here.
+    _takeOffersRequest();
+  }
+
+  @override
+  void didUpdateWidget(ShipperDeliveryHub old) {
+    super.didUpdateWidget(old);
+    if (old.openOffersRequest != widget.openOffersRequest) {
+      old.openOffersRequest?.removeListener(_onOpenOffersRequest);
+      widget.openOffersRequest?.addListener(_onOpenOffersRequest);
+      _takeOffersRequest();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.openOffersRequest?.removeListener(_onOpenOffersRequest);
+    super.dispose();
+  }
+
+  /// Consumes a pending request: switches to offers and clears the flag. Returns whether there was one.
+  bool _takeOffersRequest() {
+    final ValueNotifier<bool>? request = widget.openOffersRequest;
+    if (request == null || !request.value) {
+      return false;
+    }
+    request.value = false;
+    _view = _ShipView.offers;
+    return true;
+  }
+
+  void _onOpenOffersRequest() {
+    if (mounted && widget.openOffersRequest?.value == true) {
+      setState(() {
+        _takeOffersRequest();
+      });
+    }
+  }
 
   Future<void> _open(DeliveryView d) async {
     await Navigator.of(context).push(n11Route(ShipperDeliveryDetailScreen(source: widget.source, deliveryId: d.deliveryId, mapBuilder: widget.mapBuilder, pinPicker: widget.pinPicker, locationSlot: widget.locationSlot, feedbackSlot: widget.feedbackSlot)));
