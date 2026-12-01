@@ -40,7 +40,7 @@ jobs:
           run-id: 38802262205
           path: updated-apk
           github-token: ${{ github.token }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python3 -m pip install pillow
