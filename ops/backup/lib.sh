@@ -4,7 +4,7 @@
 
 BK_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BK_TOOLS="$BK_HERE/backup_tools.py"
-BK_NAME_RE='^ship11-(DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
+BK_NAME_RE='^ship11-(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
 
 bk_log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
 bk_redact() { python3 "$BK_TOOLS" redact; }
@@ -111,7 +111,7 @@ bk_remote_retention() {
   names="$(printf '%s' "$listing" | python3 "$BK_TOOLS" retention "$protect_id")" || { bk_log "retention refused by its own safety cap"; return 0; }
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
-    [[ "$name" =~ ^ship11-(DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.(tar\.enc|manifest\.json)$ ]] || { bk_log "retention: refusing foreign name"; continue; }
+    [[ "$name" =~ ^ship11-(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.(tar\.enc|manifest\.json)$ ]] || { bk_log "retention: refusing foreign name"; continue; }
     bk_rclone deletefile "$BACKUP_REMOTE/$name" >/dev/null 2>&1 && bk_log "retention: removed $name" || bk_log "retention: could not remove $name"
   done <<<"$names"
 }

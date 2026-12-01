@@ -16,7 +16,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 : "${BACKUP_SOURCE_URL:?}" "${BACKUP_SCRATCH_URL:?}" "${BACKUP_DIR:?}"
 kind="${BACKUP_KIND:-DAILY}"
 trigger="${BACKUP_TRIGGER:-MANUAL}"
-case "$kind" in DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL) ;; *) echo "REFUSED: unknown kind $kind" >&2; exit 64;; esac
+case "$kind" in HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL) ;; *) echo "REFUSED: unknown kind $kind" >&2; exit 64;; esac
 case "$trigger" in TIMER|DEPLOY|MANUAL|WEB) ;; *) echo "REFUSED: unknown trigger $trigger" >&2; exit 64;; esac
 spool_max_mb="${BACKUP_SPOOL_MAX_MB:-4096}"
 min_free_mb="${BACKUP_MIN_FREE_MB:-1024}"

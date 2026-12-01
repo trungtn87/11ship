@@ -19,7 +19,7 @@ listing="$(bk_rclone lsjson --hash --files-only "$BACKUP_REMOTE")" || { echo "Dr
 if [[ "$want" == "latest" ]]; then
   want="$(printf '%s' "$listing" | python3 -c '
 import json, re, sys
-names = sorted(e["Name"][:-8] for e in json.load(sys.stdin) if re.fullmatch(r"ship11-(DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-\d{8}T\d{6}Z-[0-9a-f]{8}\.tar\.enc", e["Name"]))
+names = sorted(e["Name"][:-8] for e in json.load(sys.stdin) if re.fullmatch(r"ship11-(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-\d{8}T\d{6}Z-[0-9a-f]{8}\.tar\.enc", e["Name"]))
 names.sort(key=lambda n: n.split("-")[2:4], reverse=True)
 print(names[0] if names else "")')"
   [[ -n "$want" ]] || { echo "no backup found in the Drive folder" >&2; exit 1; }

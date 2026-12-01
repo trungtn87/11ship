@@ -6,7 +6,7 @@ Status: scripts and the Web Admin pages exist and a **local rehearsal on a test 
 
 ## What is fixed (Owner, spec section 6)
 
-Daily backup; keep 7 daily and 4 weekly; one more before a migration or a big change; a copy **outside the VPS**, encrypted, access-limited; a backup counts as successful **only after it was restored into a scratch database and checked**. Restore is SYSTEM only, through this controlled procedure.
+**Backup every hour (kind `HOURLY`, keep 24) plus one daily at 03:00 (keep 7 daily and 4 weekly). RPO = 1 hour** (M12 hourly backup change, 2026-12-01; section 10 of [m12-drive-backup-20261024.md](m12-drive-backup-20261024.md)): after a loss the data is back to at most about one hour before the failure. One more before a migration or a big change; a copy **outside the VPS**, encrypted, access-limited; a backup counts as successful **only after it was restored into a scratch database and checked**. Restore is SYSTEM only, through this controlled procedure.
 
 ## Missing inputs (needed from the Owner before the VPS can claim backups)
 

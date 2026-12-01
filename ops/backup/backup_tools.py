@@ -13,11 +13,11 @@ import json
 import re
 import sys
 
-KINDS = ('DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL')
-# How many verified copies of each kind are kept. DAILY and WEEKLY are the Owner's 7 + 4; the newest pre-deploy copy is kept apart so a deploy never pushes a daily or weekly out.
-KEEP = {'DAILY': 7, 'WEEKLY': 4, 'PRE_MIGRATION': 1, 'PRE_RESTORE': 2, 'MANUAL': 3}
+KINDS = ('HOURLY', 'DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL')
+# How many verified copies of each kind are kept. HOURLY 24 = one day of hourly copies (RPO 1 hour); DAILY and WEEKLY are the Owner's 7 + 4; the newest pre-deploy copy is kept apart so a deploy never pushes a daily or weekly out.
+KEEP = {'HOURLY': 24, 'DAILY': 7, 'WEEKLY': 4, 'PRE_MIGRATION': 1, 'PRE_RESTORE': 2, 'MANUAL': 3}
 MAX_DELETE_PER_RUN = 24
-NAME = re.compile(r'^ship11-(DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-(\d{8}T\d{6}Z)-([0-9a-f]{8})\.(tar\.enc|manifest\.json)$')
+NAME = re.compile(r'^ship11-(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-(\d{8}T\d{6}Z)-([0-9a-f]{8})\.(tar\.enc|manifest\.json)$')
 
 
 def retention(listing, keep=None, protect=()):

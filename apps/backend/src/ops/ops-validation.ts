@@ -353,7 +353,7 @@ export function parseProbeBody(body: unknown): ProbeBody {
   };
 }
 
-export const BACKUP_RUN_KINDS = ['DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL'] as const;
+export const BACKUP_RUN_KINDS = ['HOURLY', 'DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL'] as const;
 export type BackupRunKind = (typeof BACKUP_RUN_KINDS)[number];
 
 /** `run_id` (the backup run's id) and `backup_kind` (DAILY, WEEKLY, ...) are optional: they identify the run for the success notice; older reporters omit them. */

@@ -123,6 +123,7 @@ Mã lỗi (hiện trên Web Admin bằng lời; chi tiết kỹ thuật ở `jou
 
 ## 6. Lưu giữ
 
+- **24 bản theo giờ** (`HOURLY`, lịch hằng giờ, RPO 1 giờ): xem mục 10. Bản theo giờ là chuỗi riêng, không tính vào 7 bản ngày.
 - Trên Drive (chỉ tệp đúng mẫu `ship11-<KIND>-<yyyymmddThhmmssZ>-<8 hex>.tar.enc|.manifest.json`): **7 bản ngày** (`DAILY`), **4 bản tuần** (`WEEKLY`; lần chạy 03:00 Chủ nhật giờ VN còn được sao chép phía Drive thành bản tuần, có kiểm tra), **1 bản trước deploy gần nhất** (`PRE_MIGRATION`, chuỗi riêng: một lần deploy không đẩy bản ngày/tuần ra ngoài), 2 bản trước khi khôi phục, 3 bản chạy tay/Sao lưu ngay. Số bản trong mỗi loại tính theo bản **đủ bộ** (có cả gói lẫn manifest).
 - **Chỉ dọn sau khi có bản mới đã xác minh** (bản của chính lần chạy đó được bảo vệ). Xóa từng tệp bằng `rclone deletefile <đúng tên>`; **không dùng `sync`, `purge`, ký tự đại diện**; tên không đúng mẫu, thư mục con, tệp lạ của Owner không bao giờ bị liệt kê để xóa; một lần chạy xóa tối đa 24 tệp (vượt thì từ chối, tránh lỗi chính sách làm trống thư mục); liệt kê Drive lỗi thì bỏ qua dọn.
 - Trên VPS (spool `BACKUP_DIR`): bản đã lên Drive và xác minh chỉ giữ `BACKUP_KEEP_LOCAL_VERIFIED` (mặc định 2) bản mới nhất. **Tải lên lỗi: giữ bản mã hóa cục bộ để thử lại**, nhưng có giới hạn: tối đa `BACKUP_UPLOAD_ATTEMPTS` (5) lần/bản, sau đó dừng thử lại (vẫn giữ file, có cảnh báo trong log và M13 vì các lần chạy tiếp theo cũng báo lỗi); tổng spool tối đa `BACKUP_SPOOL_MAX_MB` (4096) — vượt thì bỏ **bản cũ nhất chưa gửi** (không bao giờ bản mới nhất, không bao giờ bản đã gửi) và ghi log; cảnh báo ở `BACKUP_SPOOL_WARN_PERCENT` (80%); dưới `BACKUP_MIN_FREE_MB` dung lượng trống, hoặc không đủ chỗ cho bản mới, lần chạy dừng với `DISK_LOW`/`SPOOL_FULL` (M13 còn có cảnh báo dung lượng đĩa riêng).
@@ -148,3 +149,54 @@ Không bao giờ phục hồi production từ một lần bấm: quy trình yêu
 ## 9. Kết nối xong — chứng minh một vòng thật (làm sau khi Owner kết nối)
 
 Trên VPS (hoặc máy có rclone đã kết nối): `systemctl start 11ship-backup.service` → xem `Sao lưu thành công ngoài VPS` trên Web Admin → `restore-drill.sh` (tải lại từ Drive, giải mã, khôi phục DB test) → lưu **đầu ra** (không chứa dữ liệu nhạy cảm; đã có dòng đếm, không có tên/số điện thoại) vào `docs/evidence/m12/` cùng ngày giờ và SHA release. Cho đến khi có bằng chứng này, mọi tuyên bố "sao lưu lên Google Drive hoạt động" là **chưa kiểm chứng**.
+
+## 10. Sao lưu theo giờ — RPO 1 giờ (PR M12 hằng giờ, 01/12/2026)
+
+**Trạng thái: mã, unit và test đã có trong PR; CHƯA cài lên VPS.** Việc cài và bật là của Owner (lệnh ở mục 10.2).
+
+- **Loại `HOURLY`**: cùng `ops/backup/backup.sh`, cùng kiểm tra (khôi phục thử bản mã hóa, kiểm số dòng, đối chiếu ví và sổ cái), cùng cách tính thành công (chỉ khi đã xác minh trên Drive). Khác ở lịch và số bản giữ (24).
+- **Lịch:** `ops/vinahost/11ship-backup-hourly.timer` = `OnCalendar=*-*-* *:30:00 Asia/Ho_Chi_Minh`, phút 30 để không trùng 03:00 của bản ngày; `Persistent=true`. Dịch vụ `11ship-backup-hourly.service`: `BACKUP_KIND=HOURLY`, `TimeoutStartSec=1h`. Timer 03:00 **không thay đổi**.
+- **Mốc khôi phục:** sau một lỗi, mất tối đa khoảng 1 giờ dữ liệu cộng thời gian chạy của bản đó. `restore-fetch.sh latest` chọn bản mới nhất trong mọi loại, kể cả bản theo giờ.
+- **Thông báo:** bản theo giờ thành công **không** gửi thông báo Discord từng lần (24 tin/ngày). Vẫn được ghi nhận để kiểm tra "quá 26 giờ chưa có bản ngoài VPS". Bản theo giờ lỗi vẫn báo qua M13 như các loại khác.
+- **Dọn bản cũ trên Drive:** mỗi lần chạy thành công, `bk_remote_retention` chỉ xóa tệp `HOURLY` vượt quá 24 bản đủ bộ (gói và manifest). Bản ngày, tuần, trước migration, trước khôi phục và chạy tay không đổi số lượng. Không cần thao tác xóa tay khi cài.
+- **Thứ tự triển khai (bắt buộc, không đảo):**
+  1. Migration `database/migrations/1798588800000_backup-hourly-kind.sql` (nới `backup_records_kind_ck` thêm `HOURLY`, không đổi dữ liệu) qua quy trình deploy có sẵn, khi Owner đã duyệt migration như mọi migration production.
+  2. Backend mới (nhận `backup_kind=HOURLY` trong báo cáo M13 và trang Web Admin hiển thị được loại này).
+  3. Script mới và unit hằng giờ (mục 10.2).
+
+  Nếu làm bước 3 trước bước 1, lệnh `INSERT` của job bị CHECK từ chối và lần chạy dừng ngay, không tạo bản nào. An toàn, nhưng không có sao lưu.
+
+### 10.1 Dung lượng trên Drive (tính toán cho PR)
+
+Số bản đủ bộ tối đa sau thay đổi: HOURLY 24 + DAILY 7 + WEEKLY 4 + PRE_MIGRATION 1 + PRE_RESTORE 2 + MANUAL 3 = **41 bản**. Tổng = 41 × S, với S là kích thước một bản. Giả định của PR: Drive còn khoảng **3 GiB** trống (3.221.225.472 byte).
+
+- Ngưỡng: S ≤ **78,6 MB** (S ≤ 70,7 MB nếu giữ 10% dự trữ).
+- Số đo duy nhất trong repo (diễn tập 24/10, DB mẫu 16.522.263 byte): gói 675.872 byte, tỉ lệ 4,1%. **Tỉ lệ này không áp dụng được cho production** nếu DB có nhiều ảnh: ảnh món, logo và ảnh phản ánh đã nén sẵn, `pg_dump` và mã hóa không nén thêm được, nên S gần bằng kích thước DB.
+- Vì vậy: nếu DB ≤ khoảng 70 MB thì 41 bản vừa 3 GiB; DB 300 MB thì khoảng 12 GB, không vừa. Nếu không vừa, có hai lựa chọn: tăng dung lượng Drive, hoặc giảm `KEEP['HOURLY']` trong `ops/backup/backup_tools.py` (ví dụ 6 bản: 23 bản đủ bộ, S ≤ 126 MB ở 90%) qua một PR riêng.
+- **Chưa đo được production từ máy phát triển** (không có quyền vào VPS). Owner đo bằng ba lệnh SSH rồi đối chiếu với bảng trên:
+
+```bash
+sudo -u postgres psql -Atc "select pg_size_pretty(pg_database_size('ship11_staging'))"    # DB hiện tại
+sudo ls -lh /var/backups/11ship/spool/ | grep tar.enc | tail -n 3                       # kích thước bản local gần nhất
+sudo RCLONE_CONFIG=/etc/11ship/backup/rclone.conf rclone size gdrive:11Ship-Backup        # tổng đang dùng trên Drive
+```
+
+- **Rủi ro đã biết:** Drive đầy thì lần upload báo `DRIVE_QUOTA`. Việc dọn chỉ chạy sau một lần upload thành công, nên Drive đầy sẽ kẹt. Xử lý: tăng dung lượng hoặc giảm `KEEP['HOURLY']` (PR), rồi chạy `sudo systemctl start 11ship-backup.service` một lần để dọn theo quy tắc mới.
+
+### 10.2 Lệnh cài (Owner, SSH; sau bước 1 và 2 của mục 10)
+
+Chạy từ thư mục có đúng SHA của PR này (release mới hoặc bản clone). Không chạy nếu backend chưa khỏe:
+
+```bash
+cd /opt/11ship/current
+sudo install -m 755 ops/backup/backup.sh ops/backup/restore-rehearsal.sh ops/backup/restore-fetch.sh ops/backup/restore-drill.sh ops/backup/backup-trigger.sh /opt/11ship/tools/backup/
+sudo install -m 644 ops/backup/lib.sh ops/backup/verify.sql ops/backup/restore-checklist.sql /opt/11ship/tools/backup/
+sudo install -m 755 ops/backup/backup_tools.py /opt/11ship/tools/backup/
+sudo install -m 644 ops/vinahost/11ship-backup-hourly.service ops/vinahost/11ship-backup-hourly.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start 11ship-backup-hourly.service && journalctl -u 11ship-backup-hourly.service -n 40 --no-pager   # chạy thử một lần, đọc: "BACKUP OK ... kind=HOURLY"
+sudo systemctl enable --now 11ship-backup-hourly.timer
+systemctl list-timers | grep 11ship-backup
+```
+
+Dừng hằng giờ (không ảnh hưởng bản ngày): `sudo systemctl disable --now 11ship-backup-hourly.timer`.

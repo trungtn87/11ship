@@ -1,0 +1,12 @@
+[Unit]
+Description=11Ship hourly backup, at minute 30 of every hour (Vietnam time)
+
+[Timer]
+# Minute 30, not 00: the daily run starts at 03:00 and must never be the hour that an hourly run collides with. RPO = 1 hour.
+OnCalendar=*-*-* *:30:00 Asia/Ho_Chi_Minh
+Persistent=true
+AccuracySec=1min
+Unit=11ship-backup-hourly.service
+
+[Install]
+WantedBy=timers.target

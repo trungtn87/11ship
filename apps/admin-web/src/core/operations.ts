@@ -44,8 +44,8 @@ export interface AuditPage {
 
 export type AuditRead = { readonly kind: 'ready'; readonly page: AuditPage } | { readonly kind: 'not-wired'; readonly reason: string } | { readonly kind: 'failed'; readonly failure: Failure; readonly retryAfterSec?: number };
 
-export type BackupKind = 'DAILY' | 'WEEKLY' | 'PRE_MIGRATION' | 'PRE_RESTORE' | 'MANUAL';
-export const BACKUP_KIND_LABEL: Record<BackupKind, string> = { DAILY: 'Hằng ngày', WEEKLY: 'Hằng tuần', PRE_MIGRATION: 'Trước migration', PRE_RESTORE: 'Trước khi khôi phục', MANUAL: 'Thủ công' };
+export type BackupKind = 'HOURLY' | 'DAILY' | 'WEEKLY' | 'PRE_MIGRATION' | 'PRE_RESTORE' | 'MANUAL';
+export const BACKUP_KIND_LABEL: Record<BackupKind, string> = { HOURLY: 'Hằng giờ', DAILY: 'Hằng ngày', WEEKLY: 'Hằng tuần', PRE_MIGRATION: 'Trước migration', PRE_RESTORE: 'Trước khi khôi phục', MANUAL: 'Thủ công' };
 
 export interface BackupItem {
   readonly id: string;
