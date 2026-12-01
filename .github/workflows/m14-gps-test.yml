@@ -74,7 +74,7 @@ jobs:
           for name in ANDROID_TEST_KEYSTORE_BASE64 ANDROID_TEST_KEYSTORE_PASSWORD ANDROID_TEST_KEY_ALIAS ANDROID_TEST_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then echo "::error::Missing $name; refusing temporary signing"; exit 1; fi
           done
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
