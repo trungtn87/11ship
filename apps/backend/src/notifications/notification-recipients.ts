@@ -208,10 +208,15 @@ export class NotificationRecipients {
   }
 
   /** The delivery as the receiving app must treat it right now: does it exist, may THIS account see it, and has it ended. */
-  async deliveryAccessFor(context: TransactionContext, deliveryId: string, userId: string, app: 'FOOD' | 'SHIP'): Promise<{ exists: boolean; access: boolean; state: string | null; ended: boolean }> {
+  async deliveryAccessFor(
+    context: TransactionContext,
+    deliveryId: string,
+    userId: string,
+    app: 'FOOD' | 'SHIP',
+  ): Promise<{ exists: boolean; access: boolean; source: 'DIRECT' | 'ORDER' | 'CUSTOMER' | null; state: string | null; ended: boolean }> {
     const d = await this.deliveries.findById(context, deliveryId);
     if (d === undefined) {
-      return { exists: false, access: false, state: null, ended: true };
+      return { exists: false, access: false, source: null, state: null, ended: true };
     }
     let access = false;
     if (app === 'FOOD') {
@@ -224,7 +229,7 @@ export class NotificationRecipients {
         }
       }
     }
-    return { exists: true, access, state: d.state, ended: ['completed', 'failed', 'cancelled_by_merchant','cancelled_by_system', 'search_stopped'].includes(d.state) };
+    return { exists: true, access, source: d.source, state: d.state, ended: ['completed', 'failed', 'cancelled_by_merchant','cancelled_by_system', 'search_stopped'].includes(d.state) };
   }
 
   /**

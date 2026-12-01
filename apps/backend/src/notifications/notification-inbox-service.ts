@@ -150,12 +150,25 @@ export class NotificationInboxService {
     }
     // An Order is opened by the customer who placed it (CUSTOMER hat) or by the owner of its shop (SHOP hat); everything else by the hat of its app.
     const wantedRole = actor.app === 'SHIP' ? 'DRIVER' : 'SHOP';
-    const roleOk = n.targetType === 'PROFILE' || actor.storedActiveRole === wantedRole || (n.targetType === 'ORDER' && actor.app === 'FOOD' && actor.storedActiveRole === 'CUSTOMER');
+    // A 11Food customer hat may pass the role gate for a DELIVERY only; the DELIVERY case then admits just its own customer call (source CUSTOMER).
+    const roleOk =
+      n.targetType === 'PROFILE' ||
+      actor.storedActiveRole === wantedRole ||
+      (n.targetType === 'ORDER' && actor.app === 'FOOD' && actor.storedActiveRole === 'CUSTOMER') ||
+      (n.targetType === 'DELIVERY' && actor.app === 'FOOD' && actor.storedActiveRole === 'CUSTOMER');
     if (!roleOk) {
       return { kind: 'NO_ACCESS', state: null };
     }
     switch (n.targetType) {
       case 'DELIVERY': {
+        // Customer hat (11Food): only the customer's own call (source CUSTOMER, requested by this account) opens. Any other delivery stays closed to a customer.
+        if (actor.app === 'FOOD' && actor.storedActiveRole === 'CUSTOMER') {
+          const customerFacts = n.targetId === null ? undefined : await this.recipients.deliveryAccessFor(context, n.targetId, actor.userId, actor.app);
+          if (customerFacts === undefined || !customerFacts.exists || !customerFacts.access || customerFacts.source !== 'CUSTOMER') {
+            return { kind: 'NO_ACCESS', state: null };
+          }
+          return { kind: customerFacts.ended ? 'ENDED' : 'OK', state: customerFacts.state };
+        }
         // 11Food has ONE page per food Order: a delivery of an Order (a notice sent before this rule, or of an earlier call) opens that Order, found by the delivery's own
         // link and checked for the shop's right now. No right or no Order: nothing opens (never another order).
         if (actor.app === 'FOOD' && n.targetId !== null) {
@@ -166,6 +179,10 @@ export class NotificationInboxService {
         }
         const facts = n.targetId === null ? undefined : await this.recipients.deliveryAccessFor(context, n.targetId, actor.userId, actor.app);
         if (facts === undefined || !facts.exists || !facts.access) {
+          return { kind: 'NO_ACCESS', state: null };
+        }
+        // A shop hat never opens a customer's call (it is not a shop delivery, and the shop app has no page for it).
+        if (actor.app === 'FOOD' && facts.source === 'CUSTOMER') {
           return { kind: 'NO_ACCESS', state: null };
         }
         return { kind: facts.ended ? 'ENDED' : 'OK', state: facts.state };
