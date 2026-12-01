@@ -188,7 +188,7 @@ jobs:
 
       - name: Hand the generated file to the commit job
         if: ${{ vars.PROGRESS_PUBLISH == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: progress-md
           path: docs/PROGRESS.md

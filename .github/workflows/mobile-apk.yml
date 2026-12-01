@@ -157,7 +157,7 @@ jobs:
 
       - name: Upload V4 foundation widget renders (fixture data, not device acceptance)
         if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: v4-foundation-ui-widget-renders
           path: ${{ runner.temp }}/v4-foundation-ui/*.png
@@ -165,7 +165,7 @@ jobs:
 
       - name: Upload 11Ship V4 widget renders (fixture data, not device acceptance)
         if: always() && matrix.app == 'ship'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 11Ship-v4-ui-widget-renders
           path: ${{ runner.temp }}/ship-v4-ui/*.png
@@ -185,7 +185,7 @@ jobs:
 
       - name: Upload 11Ship M01 widget renders (fixture data, not device acceptance)
         if: always() && matrix.app == 'ship'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 11Ship-m01-ui-widget-renders
           path: ${{ runner.temp }}/ship-m01-ui/*.png
@@ -201,7 +201,7 @@ jobs:
 
       - name: Upload 11Ship home alert renders (scripted state, not device acceptance)
         if: always() && matrix.app == 'ship'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 11Ship-home-alert-widget-renders
           path: ${{ runner.temp }}/ship-home-alerts/*.png
@@ -216,7 +216,7 @@ jobs:
 
       - name: Upload 11Food V4 widget renders (fixture data, not device acceptance)
         if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 11Food-v4-ui-widget-renders
           path: ${{ runner.temp }}/food-v4-ui/*.png
@@ -231,7 +231,7 @@ jobs:
 
       - name: Upload 11Food M10 widget renders (sample data, not device acceptance)
         if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 11Food-m10-ui-widget-renders
           path: ${{ runner.temp }}/food-m10-ui/*.png
@@ -246,7 +246,7 @@ jobs:
 
       - name: Upload 11Food issue 190 widget renders (fixture data, not device acceptance)
         if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 11Food-issue190-ui-widget-renders
           path: ${{ runner.temp }}/food-issue190-ui/*.png
@@ -503,7 +503,7 @@ jobs:
           echo "AAB: compiled and structure-checked only; not signed, not uploaded" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.app }}-apk
           path: ${{ env.APK_BASENAME }}.apk
@@ -511,7 +511,7 @@ jobs:
           retention-days: 30
 
       - name: Upload public signer fingerprint
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: signer-${{ matrix.app }}
           path: signer-${{ matrix.app }}.json
@@ -599,7 +599,7 @@ jobs:
           json.dump(out, open('android-signers.json', 'w'), indent=2)
           print(json.dumps(out, indent=2))
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-signers.json
           path: android-signers.json
@@ -637,7 +637,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: python3 mobile/tool/ship-android-ui-smoke.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: 11Ship-android-ui-screenshots
@@ -676,7 +676,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: python3 mobile/tool/food-android-ui-smoke.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: 11Food-android-ui-screenshots

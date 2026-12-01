@@ -386,7 +386,7 @@ jobs:
 
       - name: Upload 11Food register screenshots
         if: ${{ always() && hashFiles('.test-results/food-register-shots/*.webp') != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: food-register-shots
           path: .test-results/food-register-shots
@@ -395,7 +395,7 @@ jobs:
       # M01 (shop onboarding): images of the real 11Food F20-F23 journey (real Chrome, real front, real backend and PostgreSQL).
       - name: Upload 11Food shop onboarding screenshots
         if: ${{ always() && hashFiles('.test-results/food-shop-shots/*.webp') != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: food-shop-shots
           path: .test-results/food-shop-shots
@@ -404,7 +404,7 @@ jobs:
       # M02 (dish groups): images of the real Admin Web "Danh mục › Nhóm món" screen (real Chrome, real front, real backend and PostgreSQL).
       - name: Upload Admin Web dish group screenshots
         if: ${{ always() && hashFiles('.test-results/admin-group-shots/*.webp') != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: admin-group-shots
           path: .test-results/admin-group-shots
@@ -413,7 +413,7 @@ jobs:
       # M01 (driver profile): images of the real 11Ship S12 -> S13 journey (real Chrome, real front, real backend and PostgreSQL).
       - name: Upload 11Ship driver profile screenshots
         if: ${{ always() && hashFiles('.test-results/ship-driver-shots/*.webp') != '' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ship-driver-shots
           path: .test-results/ship-driver-shots
@@ -432,7 +432,7 @@ jobs:
 
       - name: Upload full-verification proof
         if: ${{ success() && needs.changes.outputs.integration != 'none' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-full-verified-${{ needs.changes.outputs.tree }}
           path: .ci-proof/proof.txt
@@ -637,7 +637,7 @@ jobs:
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload the archive and its checksum
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 11ship-${{ steps.build.outputs.sha }}-ubuntu24-amd64
           path: |

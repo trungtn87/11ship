@@ -89,7 +89,7 @@ jobs:
           node scripts/deploy/build-ubuntu-artifact.mjs --out artifact-out --sha "$SOURCE_SHA"
           node scripts/deploy/verify-ubuntu-artifact.mjs "artifact-out/11ship-${SOURCE_SHA}-ubuntu24-amd64.tar.gz" "$SOURCE_SHA"
           (cd artifact-out && sha256sum -c "11ship-${SOURCE_SHA}-ubuntu24-amd64.tar.gz.sha256")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vps-release-${{ steps.source.outputs.sha }}
           path: |

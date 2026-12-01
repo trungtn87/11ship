@@ -40,12 +40,12 @@ jobs:
           fi
       - name: Package complete offline map
         run: tar -czf caobang-offline.tar.gz -C mobile/gps-test/app/src/main/assets caobang
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: M14-CaoBang-offline-map
           path: caobang-offline.tar.gz
           retention-days: 90
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: M14-routing-source
           path: ops/m14/data
@@ -87,7 +87,7 @@ jobs:
           ./gradlew :gps:testDebugUnitTest :map:testDebugUnitTest :history:testDebugUnitTest :routing:testDebugUnitTest :app:assembleRelease :app:lintRelease
       - name: Sign, verify and record build identity
         run: bash mobile/gps-test/tools/sign-apk.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: 11Ship-GPS-Test-APK
           path: |
@@ -131,7 +131,7 @@ jobs:
       - name: Container log if anything failed
         if: failure()
         run: docker logs m14 2>&1 | tail -50
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: M14-local-docker-route-proof
           path: |

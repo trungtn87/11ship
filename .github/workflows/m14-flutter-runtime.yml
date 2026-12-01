@@ -43,7 +43,7 @@ jobs:
           script: |
             cd mobile/ship && flutter test integration_test/m14_test.dart --reporter expanded
             adb shell "run-as vn.eleven.ship sh -c 'test ! -f databases/m14-history.db'"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: M14-Flutter-debug-runtime
