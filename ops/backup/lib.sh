@@ -4,7 +4,7 @@
 
 BK_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BK_TOOLS="$BK_HERE/backup_tools.py"
-BK_NAME_RE='^ship11-(DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
+BK_NAME_RE='^ship11-(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
 
 bk_log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
 bk_redact() { python3 "$BK_TOOLS" redact; }
@@ -43,6 +43,17 @@ bk_drive_configured() {
 }
 
 bk_remote_root() { printf '%s:' "${BACKUP_REMOTE%%:*}"; }
+
+# Runs ONE Drive operation (upload, retention) against the folder of the given kind, then puts the main folder back. HOURLY copies live only in BACKUP_REMOTE_HOURLY
+# (default gdrive:11Ship-Backup-Hourly); every other kind lives in BACKUP_REMOTE. Globals (BK_ERR) set by the operation stay visible to the caller.
+bk_in_kind_remote() {
+  local kind="${1:?kind}" rc saved="$BACKUP_REMOTE"
+  shift
+  if [[ "$kind" == "HOURLY" ]]; then BACKUP_REMOTE="${BACKUP_REMOTE_HOURLY:-gdrive:11Ship-Backup-Hourly}"; fi
+  "$@"; rc=$?
+  BACKUP_REMOTE="$saved"
+  return $rc
+}
 
 # Upload <file> (+ its manifest sidecar) to the Drive folder and VERIFY the copy there: same size and same MD5 as the local file. Sets BK_ERR to a code on failure.
 # Integrity here is size + the MD5 that Drive computed itself; the file is not downloaded again (that is the periodic restore drill's job).
@@ -103,17 +114,26 @@ bk_remote_copy_verify() {
   [[ "$a" == "$b" ]] || { BK_ERR=UPLOAD_VERIFY; return 1; }
 }
 
-# Retention on Drive. ONLY after a verified upload (the caller passes the id of this run, which is never deleted). It lists the folder, asks backup_tools.py which of OUR files fell
-# out of the policy and deletes exactly those names, one `deletefile` each. No sync, no purge, no wildcard: a file with any other name is never touched.
+# Retention on Drive. ONLY after a verified upload. Arguments: the KIND of the run that just verified (retention touches that kind ONLY: an hourly run never removes daily,
+# weekly, pre-migration, pre-restore or manual copies) and the id of that run (never deleted). It lists the folder, asks backup_tools.py which of that kind's files fell out
+# of the policy and deletes exactly those names, one `deletefile` each. No sync, no purge, no wildcard: a file with any other name is never touched.
 bk_remote_retention() {
-  local protect_id="${1:?id of the verified run}" listing names name
+  local kind="${1:?kind of the verified run}" protect_id="${2:?id of the verified run}" listing names name
+  [[ "$kind" =~ ^(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)$ ]] || { bk_log "retention refused: unknown kind"; return 0; }
   listing="$(bk_rclone lsjson --files-only "$BACKUP_REMOTE" 2>/dev/null)" || { bk_log "retention skipped: could not list the Drive folder"; return 0; }
-  names="$(printf '%s' "$listing" | python3 "$BK_TOOLS" retention "$protect_id")" || { bk_log "retention refused by its own safety cap"; return 0; }
+  names="$(printf '%s' "$listing" | python3 "$BK_TOOLS" retention "$kind" "$protect_id" | tr -d '\r')" || { bk_log "retention refused by its own safety cap"; return 0; }
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
-    [[ "$name" =~ ^ship11-(DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.(tar\.enc|manifest\.json)$ ]] || { bk_log "retention: refusing foreign name"; continue; }
-    bk_rclone deletefile "$BACKUP_REMOTE/$name" >/dev/null 2>&1 && bk_log "retention: removed $name" || bk_log "retention: could not remove $name"
+    [[ "$name" =~ ^ship11-${kind}-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.(tar\.enc|manifest\.json)$ ]] || { bk_log "retention: refusing foreign name"; continue; }
+    # The first failed delete STOPS the retention: nothing further is attempted, the function returns 1 and never reports success. Files already deleted stay deleted.
+    if ! bk_rclone deletefile "$BACKUP_REMOTE/$name" >/dev/null 2>&1; then
+      bk_log "retention STOPPED: could not remove $name; no further copies were removed in this run"
+      return 1
+    fi
+    bk_log "retention: removed $name"
   done <<<"$names"
+  bk_log "retention: finished for $kind"
+  return 0
 }
 
 # ---- the local spool -----------------------------------------------------------------------------------------------------------------

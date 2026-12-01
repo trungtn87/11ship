@@ -16,7 +16,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 : "${BACKUP_SOURCE_URL:?}" "${BACKUP_SCRATCH_URL:?}" "${BACKUP_DIR:?}"
 kind="${BACKUP_KIND:-DAILY}"
 trigger="${BACKUP_TRIGGER:-MANUAL}"
-case "$kind" in DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL) ;; *) echo "REFUSED: unknown kind $kind" >&2; exit 64;; esac
+case "$kind" in HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL) ;; *) echo "REFUSED: unknown kind $kind" >&2; exit 64;; esac
 case "$trigger" in TIMER|DEPLOY|MANUAL|WEB) ;; *) echo "REFUSED: unknown trigger $trigger" >&2; exit 64;; esac
 spool_max_mb="${BACKUP_SPOOL_MAX_MB:-4096}"
 min_free_mb="${BACKUP_MIN_FREE_MB:-1024}"
@@ -152,7 +152,7 @@ ok_offsite() {
   printf '%s\n' "$(date -u +%FT%TZ) $ident" >"$localfile.offsite"
 }
 bk_log "upload"
-if ! bk_upload_verify "$file"; then
+if ! bk_in_kind_remote "$kind" bk_upload_verify "$file"; then
   attempts=$(( $(cat "$file.attempts" 2>/dev/null || echo 0) + 1 )); echo "$attempts" >"$file.attempts"
   fail "${BK_ERR:-UPLOAD_FAILED}"
 fi
@@ -163,7 +163,7 @@ ok_offsite "$id" "$base" "$file"
 # The Sunday run of the daily chain also becomes the weekly copy (a server-side copy on Drive, checked), so daily and weekly are two separate chains with their own counts.
 if [[ "$kind" == "DAILY" ]] && bk_is_weekly_day; then
   weekly="ship11-WEEKLY-$stamp-${id:0:8}"
-  if bk_remote_copy_verify "$base.tar.enc" "$weekly.tar.enc" && bk_remote_copy_verify "$base.manifest.json" "$weekly.manifest.json"; then bk_log "weekly copy made"; else bk_log "WARNING: the weekly copy failed ($BK_ERR); the daily copy is fine"; fi
+  if bk_remote_copy_verify "$base.tar.enc" "$weekly.tar.enc" && bk_remote_copy_verify "$base.manifest.json" "$weekly.manifest.json"; then bk_log "weekly copy made"; bk_remote_retention WEEKLY "${id:0:8}" || bk_log "WARNING: weekly retention stopped at a failed delete; the weekly copy is fine"; else bk_log "WARNING: the weekly copy failed ($BK_ERR); the daily copy is fine"; fi
 fi
 
 # Retry what an earlier run could not send (bounded: BACKUP_UPLOAD_ATTEMPTS per file), then retention, then the local spool.
@@ -172,7 +172,8 @@ for old in $(ls -1tr "$BACKUP_DIR"/ship11-*.tar.enc 2>/dev/null); do
   tries="$(cat "$old.attempts" 2>/dev/null || echo 0)"
   (( tries < max_attempts )) || { bk_log "an earlier copy was not sent after $tries attempts; it stays local and is no longer retried"; continue; }
   oldid="$(cat "$old.id")"
-  if bk_upload_verify "$old"; then
+  oldkind="$(basename "$old" | sed -E 's/^ship11-([A-Z_]+)-.*/\1/')"
+  if bk_in_kind_remote "$oldkind" bk_upload_verify "$old"; then
     # The finish time of THAT run, read before ok_offsite overwrites the record; the M13 report carries it, not the time of this retry.
     oldfin="$(sql -c "SELECT to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.000\"Z\"') FROM app.backup_records WHERE backup_id = '$oldid'" 2>/dev/null)" || oldfin=""
     ok_offsite "$oldid" "$(basename "$old" .tar.enc)" "$old"
@@ -180,7 +181,7 @@ for old in $(ls -1tr "$BACKUP_DIR"/ship11-*.tar.enc 2>/dev/null); do
     bk_log "an earlier copy was sent now"
   else echo $((tries + 1)) >"$old.attempts"; bk_log "retry failed (${BK_ERR:-UPLOAD_FAILED})"; fi
 done
-bk_remote_retention "${id:0:8}"
+bk_in_kind_remote "$kind" bk_remote_retention "$kind" "${id:0:8}" || bk_log "WARNING: retention stopped at a failed delete; this run's copy is verified; old copies are retried by the next run"
 bk_spool_prune "$BACKUP_DIR" "$keep_local"
 bk_report BACKUP true "$size" "" "$id" "$kind"
 echo "BACKUP OK id=$id kind=$kind size=$size offsite=true"

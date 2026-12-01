@@ -15,7 +15,7 @@ const iso = (value: unknown): string | undefined => {
 const nullableIso = (value: unknown): string | null | undefined => (value === null ? null : iso(value));
 const nullableStr = (value: unknown): string | null | undefined => (value === null ? null : str(value));
 const nullableWhole = (value: unknown): number | null | undefined => (value === null ? null : typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined);
-const KINDS: readonly string[] = ['DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL'];
+const KINDS: readonly string[] = ['HOURLY', 'DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL'];
 const RESTORE_STATES: readonly string[] = ['REQUESTED', 'CANCELLED', 'IN_PROGRESS', 'COMPLETED', 'ABORTED'];
 const HEALTH: readonly string[] = ['OK', 'STALE', 'NOT_OFFSITE', 'NONE'];
 const STAGES: readonly string[] = ['STARTED', 'LOCAL', 'UPLOADED', 'VERIFIED'];

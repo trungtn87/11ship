@@ -215,7 +215,8 @@ export class OpsIngestService {
       }),
     );
     // 3. A verified off-VPS copy is announced once per run (the run id; a report without one is keyed by its own id). A failure keeps the incident path above. Own transaction, same rule.
-    if (b.kind === 'BACKUP' && b.ok) {
+    // Hourly copies (24 a day) are NOT announced one by one: they still count as a success for the 26-hour freshness check, and a failed hourly run still raises its incident.
+    if (b.kind === 'BACKUP' && b.ok && b.backupKind !== 'HOURLY') {
       await this.#afterReportStep('notice', async () =>
         this.transactions.withTransaction(async (context) => {
           await this.engine.enqueueBackupNotice(context, { dedupeKey: `backup-ok:${b.runId ?? reportId}`, content: backupNoticeContent(b) });

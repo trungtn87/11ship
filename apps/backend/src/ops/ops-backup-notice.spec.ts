@@ -78,6 +78,15 @@ describe('M12-F success notice on Discord', () => {
     expect(JSON.stringify(t.rows[0]!.content)).not.toMatch(/\/|passphrase|token|password/i);
   });
 
+  it('an hourly verified run is not announced one by one (24 a day); a failed hourly run sends no success notice', async () => {
+    const t = build();
+    await t.ingest.backup(success({ backupKind: 'HOURLY' as const }));
+    expect(t.rows).toHaveLength(0);
+    const failed = build();
+    await failed.ingest.backup(success({ backupKind: 'HOURLY' as const, ok: false, detailCode: 'DRIVE_QUOTA' }));
+    expect(failed.rows.filter((r) => r.kind === 'BACKUP_OK')).toHaveLength(0);
+  });
+
   it('the same run reported again sends nothing more', async () => {
     const t = build();
     await t.ingest.backup(success());
