@@ -96,6 +96,58 @@ describe('admin web Deliveries - source', () => {
     expect(await missing.detail(ID)).toEqual({ kind: 'not-found' });
   });
 
+  it('a 200 whose body the parser refuses is "invalid-data", never offline: the server did answer', async () => {
+    const broken = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: { items: [row({ state: 'deleted' })], total: 1, counters } })).transport));
+    expect(await broken.list(query)).toMatchObject({ kind: 'failed', failure: 'invalid-data' });
+    const brokenDetail = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: detail({ can: ['set-status'] }) })).transport));
+    expect(await brokenDetail.detail(ID)).toMatchObject({ kind: 'failed', failure: 'invalid-data' });
+    const down = createDeliverySource(new AdminDeliveryApi(scripted('throw').transport));
+    expect(await down.list(query)).toMatchObject({ kind: 'failed', failure: 'offline' });
+  });
+
+  it('accepts a list shaped exactly as the backend sends it (picked_up, a Shipper, custody open, a stopped search)', async () => {
+    const payload = {
+      items: [
+        row({ state: 'picked_up', shipper: { driver_id: ID, name: 'Shipper A' }, fee_vnd: 15000, wait_seconds: null, signals: ['CUSTODY_OPEN'], incident_open: true, custody: 'SHOP' }),
+        row({ state: 'search_stopped', wait_seconds: null, signals: ['SEARCH_STOPPED'] }),
+      ],
+      total: 2,
+      counters,
+    };
+    const read = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: payload })).transport));
+    expect(await read.list(query)).toMatchObject({ kind: 'ready', total: 2, rows: [{ state: 'picked_up', shipperName: 'Shipper A', custody: 'SHOP' }, { state: 'search_stopped', waitSeconds: null }] });
+  });
+
+  it('a list with customer-created deliveries (source CUSTOMER, no shop id) is read whole, not invalid-data', async () => {
+    const customer = { source: 'CUSTOMER', order_id: null, shop: { shop_id: null, name: 'test 01' }, shipper: null, state: 'waiting_driver', fee_vnd: null, fee_status: 'UNKNOWN', signals: ['FEE_UNKNOWN'], wait_seconds: 40 };
+    const payload = {
+      items: [
+        row({ ...customer }),
+        row({ ...customer, code: 'G-100003', state: 'accepted', shipper: { driver_id: ID, name: 'Shipper A' }, fee_vnd: 15000, fee_status: 'FINAL', signals: [], wait_seconds: 12 }),
+        row({ ...customer, code: 'G-100004', state: 'completed', shipper: { driver_id: ID, name: 'Shipper A' }, fee_vnd: 15000, fee_status: 'FINAL', signals: [], wait_seconds: null }),
+        row({ source: 'DIRECT', shop: { shop_id: ID, name: 'Quán Mẫu' }, fee_vnd: null, fee_status: 'UNKNOWN', signals: ['FEE_UNKNOWN'] }),
+        row({ source: 'ORDER', order_id: ID, shop: { shop_id: ID, name: 'Quán Mẫu' }, fee_vnd: 15000, fee_status: 'FINAL', signals: [] }),
+      ],
+      total: 5,
+      counters,
+    };
+    const read = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: payload })).transport));
+    expect(await read.list(query)).toMatchObject({ kind: 'ready', total: 5, rows: [{ source: 'CUSTOMER', shopName: 'test 01' }, { source: 'CUSTOMER' }, { source: 'CUSTOMER' }, { source: 'DIRECT' }, { source: 'ORDER' }] });
+  });
+
+  it('a detail of a customer-created delivery (no shop id, no pickup point, fee payer RECIPIENT) is read', async () => {
+    const payload = detail({
+      source: 'CUSTOMER', shop: { shop_id: null, name: 'test 01' }, shipper: null, state: 'waiting_driver', fee: { mode: 'FLAT', payer: 'RECIPIENT', amount_vnd: null, status: 'UNKNOWN' },
+      pickup: { address_text: 'Số 1 Kim Đồng', lat: null, lng: null },
+      links: { shop_id: null, shipper_driver_id: null, order_id: null, previous_delivery_id: null, next_delivery: null },
+      assignments: [], timeline: [], incident: null, location: null, location_state: 'NO_SHIPPER', money: { status: 'FORBIDDEN' }, can: [],
+    });
+    const parsed = parseDetail(payload);
+    expect(parsed).toMatchObject({ source: 'CUSTOMER', feePayer: 'RECIPIENT', pickup: { addressText: 'Số 1 Kim Đồng', lat: null, lng: null }, links: { shopId: null } });
+    const read = createDeliverySource(new AdminDeliveryApi(scripted(reply(200, { data: payload })).transport));
+    expect(await read.detail(ID)).toMatchObject({ kind: 'ready', delivery: { source: 'CUSTOMER' } });
+  });
+
   it('sends one action with the version, the reason and its own key, and never repeats it by itself', async () => {
     const { transport, requests } = scripted(reply(200, { data: detail() }));
     const { port } = session();

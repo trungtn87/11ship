@@ -43,13 +43,21 @@ export const DELIVERY_SIGNAL_LABEL: Record<DeliverySignal, string> = {
   FEE_UNKNOWN: 'Chưa xác định phí',
 };
 
+/** Where a delivery came from: a shop's direct call, an Order, or a customer's own "gọi ship" (no shop). */
+export const DELIVERY_SOURCES = ['DIRECT', 'ORDER', 'CUSTOMER'] as const;
+export type DeliveryOrigin = (typeof DELIVERY_SOURCES)[number];
+export const DELIVERY_SOURCE_LABEL: Record<DeliveryOrigin, string> = { DIRECT: 'Quán gọi trực tiếp', ORDER: 'Từ Order', CUSTOMER: 'Khách gọi ship' };
+
+/** Who pays the fee, as shown in the detail. Labels for SENDER and RECIPIENT follow the customer-created delivery: the sender is the customer who ordered it. */
+export const FEE_PAYER_LABEL: Record<'CUSTOMER' | 'SHOP' | 'SENDER' | 'RECIPIENT', string> = { CUSTOMER: 'Khách', SHOP: 'Quán', SENDER: 'Người gửi', RECIPIENT: 'Người nhận' };
+
 export type SourceFilter = 'ALL' | 'DIRECT' | 'ORDER';
 export const SOURCE_FILTER_LABEL: Record<SourceFilter, string> = { ALL: 'Mọi nguồn', DIRECT: 'Quán gọi trực tiếp', ORDER: 'Từ Order' };
 
 export interface DeliveryRow {
   readonly id: string;
   readonly code: string;
-  readonly source: 'DIRECT' | 'ORDER';
+  readonly source: DeliveryOrigin;
   readonly orderId: string | null;
   /** Seconds the delivery has been waiting for the next step (searching: since the search began; accepted: since the Shipper took it); null when it is not waiting. */
   readonly waitSeconds: number | null;
@@ -136,7 +144,7 @@ export interface IncidentRecord {
 export interface DeliveryDetail {
   readonly id: string;
   readonly code: string;
-  readonly source: 'DIRECT' | 'ORDER';
+  readonly source: DeliveryOrigin;
   readonly orderId: string | null;
   readonly previousDeliveryId: string | null;
   readonly state: DeliveryStateName;
@@ -152,16 +160,18 @@ export interface DeliveryDetail {
   readonly paidVnd: number;
   readonly feeVnd: number | null;
   readonly feeMode: string;
-  readonly feePayer: 'CUSTOMER' | 'SHOP';
+  readonly feePayer: 'CUSTOMER' | 'SHOP' | 'SENDER' | 'RECIPIENT';
   readonly searchStartedAt: string;
   readonly searchExpiresAt: string;
   readonly location: DeliveryLocation | null;
   readonly locationState: LocationState;
-  readonly pickup: { readonly addressText: string; readonly lat: number; readonly lng: number };
+  /** lat and lng are null for a customer-created delivery, which has no pickup point. */
+  readonly pickup: { readonly addressText: string; readonly lat: number | null; readonly lng: number | null };
   /** `address`, `lat` and `lng` are filled only for an Admin who may see the contact; `areaText` is the coarse place. */
   readonly dropoff: { readonly areaText: string | null; readonly addressText: string | null; readonly point: GeoPoint | null; readonly pinned: boolean };
   readonly links: {
-    readonly shopId: string;
+    /** null for a customer-created delivery. */
+    readonly shopId: string | null;
     readonly shipperDriverId: string | null;
     readonly orderId: string | null;
     readonly previousDeliveryId: string | null;

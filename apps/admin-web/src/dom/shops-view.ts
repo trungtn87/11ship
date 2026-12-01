@@ -1,3 +1,4 @@
+import type { Failure } from '../core/accounts.js';
 import { formatRoute, Route } from '../core/routes.js';
 import {
   AVAILABILITY_LABEL,
@@ -139,7 +140,7 @@ function pager(total: number, page: number, size: number, noun: string, onPage: 
   );
 }
 
-function handleFailure(host: ShopHost, failure: 'offline' | 'timeout' | 'session-expired' | 'forbidden' | 'rate-limited' | 'unknown'): void {
+function handleFailure(host: ShopHost, failure: Failure): void {
   if (failure === 'session-expired') {
     host.onSessionLost();
   } else if (failure === 'forbidden') {

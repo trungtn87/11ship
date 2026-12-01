@@ -22,6 +22,8 @@ import {
   GeoPoint,
   GOODS_FILTER_LABEL,
   REASON_MAX,
+  DELIVERY_SOURCE_LABEL,
+  FEE_PAYER_LABEL,
   SOURCE_FILTER_LABEL,
 } from '../core/deliveries.js';
 import { ChatRoomRef, OrderChatSource } from '../core/order-chat.js';
@@ -362,7 +364,7 @@ export class DeliveryListView {
     return h(
       'tr',
       {},
-      h('td', { 'data-label': 'Mã / Order' }, row.code, row.source === 'ORDER' ? h('span', { class: 'cell-sub' }, `Order ${row.orderId ?? ''}`.trim()) : h('span', { class: 'cell-sub' }, 'Quán gọi trực tiếp')),
+      h('td', { 'data-label': 'Mã / Order' }, row.code, row.source === 'ORDER' ? h('span', { class: 'cell-sub' }, `Order ${row.orderId ?? ''}`.trim()) : h('span', { class: 'cell-sub' }, DELIVERY_SOURCE_LABEL[row.source])),
       h('td', { 'data-label': 'Quán', class: 'cell-name' }, row.shopName),
       h('td', { 'data-label': 'Shipper' }, row.shipperName ?? '—'),
       h('td', { 'data-label': 'Tạo lúc' }, formatDateTime(row.createdAt)),
@@ -432,7 +434,7 @@ export class DeliveryListView {
 
   /** Pickup and drop-off. The drop-off address and point are the customer's: filled only for an Admin who may see the contact. */
   #places(d: DeliveryDetail): HTMLElement {
-    const point = (p: { readonly lat: number; readonly lng: number }): string => `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+    const point = (p: { readonly lat: number | null; readonly lng: number | null }): string => (p.lat === null || p.lng === null ? '—' : `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`);
     return h(
       'section',
       { class: 'detail-block' },
@@ -460,7 +462,8 @@ export class DeliveryListView {
       AVAILABLE: '',
     };
     const block = h('section', { class: 'detail-block', id: 'delivery-map' }, h('h3', { class: 'subtitle' }, 'Vị trí shipper'));
-    const points: DiagramPoint[] = [{ label: 'Quán', point: { lat: d.pickup.lat, lng: d.pickup.lng }, tone: 'pickup' }];
+    // A customer-created delivery has no pickup point: the diagram only shows the points that exist.
+    const points: DiagramPoint[] = d.pickup.lat === null || d.pickup.lng === null ? [] : [{ label: 'Quán', point: { lat: d.pickup.lat, lng: d.pickup.lng }, tone: 'pickup' }];
     if (d.dropoff.point !== null) {
       points.push({ label: 'Điểm giao', point: d.dropoff.point, tone: 'dropoff' });
     }
@@ -480,7 +483,7 @@ export class DeliveryListView {
       }
       points.push({ label: 'Shipper', point: { lat: location.lat, lng: location.lng }, tone: location.freshness === 'LIVE' ? 'live' : 'stale' });
     }
-    block.append(positionDiagram(points), h('p', { class: 'hint' }, 'Sơ đồ tương đối từ tọa độ thật (không phải bản đồ nền). Web Admin chưa có thành phần bản đồ; bản đồ đầy đủ hiện chỉ có trong ứng dụng Android. Chỉ lưu vị trí mới nhất, không có vệt di chuyển.'));
+    block.append(points.length === 0 ? h('p', { class: 'hint' }, 'Chưa có tọa độ điểm nào để vẽ sơ đồ.') : positionDiagram(points), h('p', { class: 'hint' }, 'Sơ đồ tương đối từ tọa độ thật (không phải bản đồ nền). Web Admin chưa có thành phần bản đồ; bản đồ đầy đủ hiện chỉ có trong ứng dụng Android. Chỉ lưu vị trí mới nhất, không có vệt di chuyển.'));
     return block;
   }
 
@@ -581,7 +584,7 @@ export class DeliveryListView {
           ['Trạng thái', stateBadge(d)],
           ['Quán', d.shopName],
           ['Shipper', d.shipperName ?? '—'],
-          ['Nguồn', d.source === 'ORDER' ? `Từ Order ${d.orderId ?? ''}`.trim() : 'Gọi trực tiếp (đơn ngoài app)'],
+          ['Nguồn', d.source === 'ORDER' ? `Từ Order ${d.orderId ?? ''}`.trim() : d.source === 'CUSTOMER' ? DELIVERY_SOURCE_LABEL.CUSTOMER : 'Gọi trực tiếp (đơn ngoài app)'],
           ...(d.previousDeliveryId === null ? [] : ([['Gọi lại từ', d.previousDeliveryId]] as const)),
           ['Tìm shipper', `${formatDateTime(d.searchStartedAt)} → ${formatDateTime(d.searchExpiresAt)}`],
         ]),
@@ -609,7 +612,7 @@ export class DeliveryListView {
           ['Còn phải thu', formatVnd(d.goodsValueVnd - d.paidVnd)],
           ['Phí giao', fee(d.feeVnd)],
           ['Chế độ phí', d.feeMode],
-          ['Người trả phí', d.feePayer === 'CUSTOMER' ? 'Khách' : 'Quán'],
+          ['Người trả phí', FEE_PAYER_LABEL[d.feePayer]],
         ]),
         h('p', { class: 'hint' }, 'Tiền hàng và phí giao do các bên giao nhận trực tiếp, không đi qua ví 11Ship.'),
       ),

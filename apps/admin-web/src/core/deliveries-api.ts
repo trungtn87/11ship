@@ -3,7 +3,7 @@
 // that does not have the documented shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
-import { ApiClient, ApiResult, record, str } from './api.js';
+import { ApiClient, ApiResult, record, str, TransportRequest } from './api.js';
 import {
   AssignmentRecord,
   COMMISSION_HOLD_LABEL,
@@ -12,6 +12,8 @@ import {
   DELIVERY_ACTIONS,
   DELIVERY_PAGE_SIZE,
   DELIVERY_STATES,
+  DELIVERY_SOURCES,
+  DeliveryOrigin,
   DeliveryActionName,
   DeliveryActionRequest,
   DELIVERY_SIGNALS,
@@ -50,6 +52,11 @@ const iso = (value: unknown): string | undefined => {
 const nullableStr = (value: unknown): string | null | undefined => (value === null ? null : str(value));
 const nullableIso = (value: unknown): string | null | undefined => (value === null ? null : iso(value));
 const nullableWhole = (value: unknown): number | null | undefined => (value === null ? null : whole(value) ? value : undefined);
+/** The origin of a delivery: DIRECT, ORDER or CUSTOMER (a customer's own "gọi ship"). Anything else is undefined. */
+const origin = (value: unknown): DeliveryOrigin | undefined => (typeof value === 'string' && (DELIVERY_SOURCES as readonly string[]).includes(value) ? (value as DeliveryOrigin) : undefined);
+/** Who pays the fee, as the database allows it (CUSTOMER, SHOP, SENDER, RECIPIENT). */
+const FEE_PAYERS: readonly string[] = ['CUSTOMER', 'SHOP', 'SENDER', 'RECIPIENT'];
+const payerOf = (value: unknown): DeliveryDetail['feePayer'] | undefined => (typeof value === 'string' && FEE_PAYERS.includes(value) ? (value as DeliveryDetail['feePayer']) : undefined);
 
 function parseSignals(value: unknown): readonly DeliverySignal[] | undefined {
   if (!Array.isArray(value)) {
@@ -78,10 +85,11 @@ export function parseRow(value: unknown): DeliveryRow | undefined {
   const orderId = nullableStr(raw?.order_id);
   const wait = nullableWhole(raw?.wait_seconds);
   const signals = parseSignals(raw?.signals);
+  const source = origin(raw?.source);
   if (
     raw === undefined || shop === undefined || shipper === undefined || id === undefined || !UUID_RE.test(id) || code === undefined || createdAt === undefined || updatedAt === undefined ||
     fee === undefined || custody === undefined || typeof raw.state !== 'string' || !STATES.includes(raw.state) || !whole(raw.goods_value_vnd) || typeof raw.incident_open !== 'boolean' ||
-    (raw.source !== 'DIRECT' && raw.source !== 'ORDER') || orderId === undefined || wait === undefined || signals === undefined
+    source === undefined || orderId === undefined || wait === undefined || signals === undefined
   ) {
     return undefined;
   }
@@ -90,7 +98,7 @@ export function parseRow(value: unknown): DeliveryRow | undefined {
   if (shopName === undefined || shipperName === undefined) {
     return undefined;
   }
-  return { id, code, source: raw.source, orderId, waitSeconds: wait, signals, shopName, shipperName, state: raw.state as DeliveryStateName, goodsValueVnd: raw.goods_value_vnd, feeVnd: fee, incidentOpen: raw.incident_open, custody, createdAt, updatedAt };
+  return { id, code, source, orderId, waitSeconds: wait, signals, shopName, shipperName, state: raw.state as DeliveryStateName, goodsValueVnd: raw.goods_value_vnd, feeVnd: fee, incidentOpen: raw.incident_open, custody, createdAt, updatedAt };
 }
 
 export function parseCounters(value: unknown): DeliveryCounters | undefined {
@@ -228,13 +236,17 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
   const linksRaw = record(root.links);
   const money = parseMoney(root.money);
   const dropPoint = dropRaw === undefined ? undefined : parsePoint(dropRaw.lat, dropRaw.lng);
+  // A customer-created delivery has no pickup point: both null is valid, one without the other is not.
+  const pickupPoint = pickupRaw === undefined ? undefined : parsePoint(pickupRaw.lat, pickupRaw.lng);
+  const source = origin(root.source);
+  const payer = payerOf(fee?.payer);
   const nextRaw = linksRaw?.next_delivery === null ? null : record(linksRaw?.next_delivery);
   const nextId = nextRaw === null ? null : str(nextRaw?.delivery_id);
   const nextCode = nextRaw === null ? null : str(nextRaw?.code);
   const linkShipper = nullableStr(linksRaw?.shipper_driver_id);
   const linkOrder = nullableStr(linksRaw?.order_id);
   const linkPrevious = nullableStr(linksRaw?.previous_delivery_id);
-  const linkShop = str(linksRaw?.shop_id);
+  const linkShop = nullableStr(linksRaw?.shop_id);
   const pickupAddress = str(pickupRaw?.address_text);
   const dropArea = nullableStr(dropRaw?.area_text);
   const dropAddress = nullableStr(dropRaw?.address_text);
@@ -242,14 +254,14 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
   if (
     pickupRaw === undefined || dropRaw === undefined || linksRaw === undefined || money === undefined || dropPoint === undefined || nextRaw === undefined || nextId === undefined || nextCode === undefined || linkShipper === undefined ||
     linkOrder === undefined || linkPrevious === undefined || linkShop === undefined || pickupAddress === undefined || dropArea === undefined || dropAddress === undefined || locationState === undefined ||
-    typeof pickupRaw.lat !== 'number' || typeof pickupRaw.lng !== 'number' || typeof dropRaw.pinned !== 'boolean' || (nextRaw !== null && (nextId === undefined || nextCode === undefined))
+    pickupPoint === undefined || typeof dropRaw.pinned !== 'boolean' || (nextRaw !== null && (nextId === undefined || nextCode === undefined))
   ) {
     return undefined;
   }
   if (
     id === undefined || !UUID_RE.test(id) || code === undefined || shop === undefined || shipper === undefined || recipient === undefined || goods === undefined || fee === undefined || search === undefined ||
     policy === undefined || location === undefined || incident === undefined || orderId === undefined || previous === undefined ||
-    (root.source !== 'DIRECT' && root.source !== 'ORDER') || typeof root.state !== 'string' || !STATES.includes(root.state) || !whole(root.version) ||
+    source === undefined || typeof root.state !== 'string' || !STATES.includes(root.state) || !whole(root.version) ||
     !Array.isArray(root.assignments) || !Array.isArray(root.timeline) || !Array.isArray(root.can)
   ) {
     return undefined;
@@ -268,7 +280,7 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
   const feePolicy = nullableWhole(policy.fee_policy_version_no);
   if (
     shopName === undefined || shipperName === undefined || name === undefined || phone === undefined || address === undefined || description === undefined || startedAt === undefined || expiresAt === undefined ||
-    feeVnd === undefined || !whole(goods.value_vnd) || !whole(goods.paid_vnd) || typeof fee.mode !== 'string' || (fee.payer !== 'CUSTOMER' && fee.payer !== 'SHOP') || !whole(radius) ||
+    feeVnd === undefined || !whole(goods.value_vnd) || !whole(goods.paid_vnd) || typeof fee.mode !== 'string' || payer === undefined || !whole(radius) ||
     commission === undefined || feePolicy === undefined
   ) {
     return undefined;
@@ -297,10 +309,10 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
     can.add(entry as DeliveryActionName);
   }
   return {
-    id, code, source: root.source, orderId, previousDeliveryId: previous, state: root.state as DeliveryStateName, version: root.version, shopName, shipperName,
+    id, code, source, orderId, previousDeliveryId: previous, state: root.state as DeliveryStateName, version: root.version, shopName, shipperName,
     recipientName: name, recipientPhone: phone, recipientAddress: address, goodsDescription: description, goodsValueVnd: goods.value_vnd, paidVnd: goods.paid_vnd,
-    feeVnd, feeMode: fee.mode, feePayer: fee.payer, searchStartedAt: startedAt, searchExpiresAt: expiresAt, location, locationState,
-    pickup: { addressText: pickupAddress, lat: pickupRaw.lat, lng: pickupRaw.lng },
+    feeVnd, feeMode: fee.mode, feePayer: payer, searchStartedAt: startedAt, searchExpiresAt: expiresAt, location, locationState,
+    pickup: { addressText: pickupAddress, lat: pickupPoint?.lat ?? null, lng: pickupPoint?.lng ?? null },
     dropoff: { areaText: dropArea, addressText: dropAddress, point: dropPoint, pinned: dropRaw.pinned },
     links: { shopId: linkShop, shipperDriverId: linkShipper, orderId: linkOrder, previousDeliveryId: linkPrevious, nextDelivery: nextId === null || nextCode === null ? null : { id: nextId, code: nextCode } },
     money, assignments, timeline, incident,
@@ -315,8 +327,24 @@ function query(params: Readonly<Record<string, string | undefined>>): string {
   return parts.length === 0 ? '' : `?${parts.join('&')}`;
 }
 
+/** The server answered 200 but the body is not the documented shape: not a network problem, so it must not read as "offline". */
+export interface UnreadableAnswer {
+  readonly kind: 'unreadable';
+}
+
 export class AdminDeliveryApi extends ApiClient {
-  list(filter: DeliveryQuery): Promise<ApiResult<DeliveryPage>> {
+  /** Like `call`, but a 200 whose body `parse` refuses is `unreadable`: `call` alone reports that case as `network`. */
+  protected async readBody<T>(request: TransportRequest, parse: (data: Record<string, unknown>) => T | undefined): Promise<ApiResult<T> | UnreadableAnswer> {
+    let refused = false;
+    const result = await this.call(request, (data) => {
+      const parsed = parse(data);
+      refused = parsed === undefined;
+      return parsed;
+    });
+    return refused ? { kind: 'unreadable' } : result;
+  }
+
+  list(filter: DeliveryQuery): Promise<ApiResult<DeliveryPage> | UnreadableAnswer> {
     const path = `/admin/deliveries${query({
       q: filter.query.trim(),
       state: filter.state === 'ALL' ? undefined : filter.state,
@@ -331,11 +359,11 @@ export class AdminDeliveryApi extends ApiClient {
       limit: String(DELIVERY_PAGE_SIZE),
       offset: String((Math.max(filter.page, 1) - 1) * DELIVERY_PAGE_SIZE),
     })}`;
-    return this.call({ method: 'GET', path }, parsePage);
+    return this.readBody({ method: 'GET', path }, parsePage);
   }
 
-  detail(id: string): Promise<ApiResult<DeliveryDetail>> {
-    return this.call({ method: 'GET', path: `/admin/deliveries/${encodeURIComponent(id)}` }, parseDetail);
+  detail(id: string): Promise<ApiResult<DeliveryDetail> | UnreadableAnswer> {
+    return this.readBody({ method: 'GET', path: `/admin/deliveries/${encodeURIComponent(id)}` }, parseDetail);
   }
 
   /** One request; the caller owns the key and never repeats the call by itself. */
@@ -388,12 +416,18 @@ export function createDeliverySource(api: AdminDeliveryApi, session?: CsrfPort):
   return {
     async list(filter): Promise<DeliveryListRead> {
       const result = await api.list(filter);
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
+      }
       return result.kind === 'ok' ? { kind: 'ready', rows: result.data.rows, total: result.data.total, counters: result.data.counters } : failureOf(result);
     },
     async detail(id): Promise<DeliveryDetailRead> {
       const result = await api.detail(id);
       if (result.kind === 'ok') {
         return { kind: 'ready', delivery: result.data };
+      }
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
       }
       if (result.kind === 'error' && result.status === 404) {
         return { kind: 'not-found' };

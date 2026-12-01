@@ -72,6 +72,15 @@ export function failurePanel(failure: Failure, handlers: { readonly retry?: () =
         text: 'Kiểm tra kết nối internet rồi thử lại. Dữ liệu đang xem không bị mất.',
         actions: handlers.retry === undefined ? [] : [{ label: 'Thử lại', onClick: handlers.retry }],
       });
+    case 'invalid-data':
+      return statePanel({
+        icon: 'file',
+        tone: 'error',
+        live: 'alert',
+        title: 'Dữ liệu không đọc được',
+        text: 'Máy chủ đã trả lời nhưng dữ liệu không đúng định dạng đang hỗ trợ. Hãy tải lại; nếu vẫn lỗi, báo cho người kỹ thuật.',
+        actions: handlers.retry === undefined ? [] : [{ label: 'Thử lại', onClick: handlers.retry }],
+      });
     case 'timeout':
       return statePanel({
         icon: 'clock',
