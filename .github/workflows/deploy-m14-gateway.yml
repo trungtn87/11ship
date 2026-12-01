@@ -31,7 +31,7 @@ jobs:
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -57,7 +57,7 @@ jobs:
       name: vps-production
       url: https://103.9.78.67.sslip.io
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.ci-gate.outputs.sha }}
           persist-credentials: false

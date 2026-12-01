@@ -30,7 +30,7 @@ jobs:
       tree: ${{ steps.facts.outputs.tree }}
     steps:
       - name: Check out (two parents of the merge ref, or the commit and its parent)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -125,7 +125,7 @@ jobs:
           test "${PLAN_RESULT}" = "success" || { echo "::error::CI scope planner result: ${PLAN_RESULT}"; exit 1; }
 
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node from .node-version
         uses: actions/setup-node@v4
@@ -452,7 +452,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node from .node-version
         uses: actions/setup-node@v4
@@ -582,7 +582,7 @@ jobs:
 
     steps:
       - name: Check out the exact commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -657,7 +657,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install PostgreSQL 17 (PGDG) and make sure nothing else holds port 5432
         shell: bash
@@ -707,7 +707,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node from .node-version
         uses: actions/setup-node@v4
@@ -747,7 +747,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node from .node-version
         uses: actions/setup-node@v4

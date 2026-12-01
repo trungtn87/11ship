@@ -86,7 +86,7 @@ jobs:
           fi
 
       - name: Check out the exact source commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # A pull request would otherwise build the merge commit, not the commit the report names.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -540,7 +540,7 @@ jobs:
       FCM_APP_ID: '1:123456789012:android:0123456789abcdef'
       FCM_API_KEY: AIzaSyN11CiCompileOnlyDummy0000000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-java@v4
@@ -614,7 +614,7 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/download-artifact@v4
@@ -653,7 +653,7 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/download-artifact@v4
