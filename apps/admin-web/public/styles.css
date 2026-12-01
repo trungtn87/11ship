@@ -3063,6 +3063,7 @@ select {
 .error-log-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
   align-items: end;
 }
 .error-log-filters > details,
@@ -4083,7 +4084,6 @@ select {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
 }
 
 .sp-row input,

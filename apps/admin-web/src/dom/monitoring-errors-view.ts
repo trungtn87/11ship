@@ -48,7 +48,7 @@ export class ErrorLogView {
     find.addEventListener('click', () => { this.#page = 1; void this.load(); });
     const refresh = secondary('Làm mới');
     refresh.addEventListener('click', () => void this.load());
-    const form = h('form', { class: 'form error-log-filters filter-row' },
+    const form = h('form', { class: 'form error-log-filters' },
       field('Từ lúc (giờ thiết bị)', this.#from), field('Đến lúc (giờ thiết bị)', this.#to),
       field('Ứng dụng', this.#app), field('Mức độ', this.#level), field('Mã tra cứu', this.#requestId),
       field('Phân hệ', this.#module), field('HTTP status', this.#status), field('Mã lỗi', this.#code),
