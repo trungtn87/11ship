@@ -1,4 +1,4 @@
-import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
 import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../auth/auth-principal';
@@ -16,6 +16,7 @@ import { DeliveryCancel } from './delivery-cancel';
 import { FeeAnswerExpiry } from './fee-answer-expiry';
 import { DeliveryHandback } from './delivery-handback';
 import { DeliveryRecorder } from './delivery-recorder';
+import { issueShareToken, trackingUrlFor } from './delivery-share-link';
 import { DeliveryRepository, NewDelivery } from './delivery-repository';
 import { dropoffAreaOf, locationValid, newDeliveryCode } from './delivery-rules';
 import { CreateCustomerDeliveryInput, ReasonInput, VersionInput } from './delivery-validation';
@@ -491,7 +492,7 @@ export class DeliveryCustomerService {
         await this.deliveries.updateTrackingLink(context, existing.trackingId, { revoked: true });
       }
 
-      const token = randomBytes(24).toString('base64url');
+      const token = issueShareToken();
       const tokenHash = createHash('sha256').update(token).digest('hex');
       const trackingId = randomUUID();
 
@@ -502,7 +503,7 @@ export class DeliveryCustomerService {
         shareLocation: false,
       });
 
-      const trackingUrl = baseUrl ? `${baseUrl.replace(/\/+$/, '')}/track/${token}` : `/track/${token}`;
+      const trackingUrl = trackingUrlFor(baseUrl, token);
 
       return {
         status: 201,

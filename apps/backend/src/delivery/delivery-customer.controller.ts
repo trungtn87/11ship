@@ -15,7 +15,7 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-function canonicalBaseUrl(request: AuthenticatedRequest): string {
+export function canonicalBaseUrl(request: AuthenticatedRequest): string {
   const envUrl = process.env.APP_URL || process.env.CANONICAL_URL;
   if (envUrl) {
     return envUrl.replace(/\/+$/, '');
@@ -28,7 +28,8 @@ function canonicalBaseUrl(request: AuthenticatedRequest): string {
     const proto = isLocal ? 'http' : 'https';
     return `${proto}://${host}`;
   }
-  return 'https://11ship.app';
+  // No configured origin and no trusted host: return a relative link (/t/<token>) rather than guessing a domain.
+  return '';
 }
 
 @UseGuards(SessionAuthGuard)

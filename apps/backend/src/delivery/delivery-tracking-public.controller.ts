@@ -26,7 +26,90 @@ function escapeHtml(str: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,80}$/;
+/**
+ * Share tokens: 22 characters (128 bits, issued now) or 32 characters (issued before the short link; those links stay valid).
+ * Anything else is refused before the database is touched.
+ */
+export const TOKEN_PATTERN = /^(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32})$/;
+
+const STATE_LABELS: Record<string, string> = {
+  waiting_driver: 'Đang tìm shipper',
+  accepted: 'Shipper đã nhận chuyến',
+  location_confirmed: 'Shipper đang tới điểm lấy hàng',
+  picked_up: 'Đã lấy hàng, đang giao',
+  delivering: 'Đang giao hàng',
+  completed: 'Hoàn thành',
+  failed: 'Giao thất bại',
+  cancelled_by_merchant: 'Đã hủy',
+  cancelled_by_system: 'Hệ thống đã hủy',
+  search_stopped: 'Dừng tìm kiếm',
+};
+
+/** The four-step progress bar. Index 0 = step 1. */
+const STEP_LABELS = ['Đang tìm shipper', 'Đã có shipper', 'Đã lấy hàng', 'Đang giao / Hoàn thành'];
+
+const EXPIRED_CARD =
+  '<section class="card expired"><h2>Link không còn hiệu lực</h2>' +
+  '<p>Liên kết theo dõi này đã hết hạn, đã bị thu hồi hoặc chuyến giao đã kết thúc.</p></section>';
+
+/** Mirrors progressStep() in the page script below: keep the two in step. */
+export function progressStep(state: string | undefined): number {
+  switch (state) {
+    case 'accepted':
+    case 'location_confirmed':
+      return 2;
+    case 'picked_up':
+      return 3;
+    case 'delivering':
+    case 'completed':
+      return 4;
+    default:
+      return 1;
+  }
+}
+
+function vnd(amount: unknown): string {
+  return `${Math.round(Number(amount)).toLocaleString('vi-VN')} đ`;
+}
+
+function kvRow(label: string, value: string): string {
+  return `<div class="kv"><span class="k">${label}</span><span class="v">${value}</span></div>`;
+}
+
+/**
+ * Money block. Zero collected means no "0 đ" lines: a single neutral line instead. Mirrors moneyHtml() in the page script.
+ * recipient_pays_vnd is computed by the service (recipientPaysVnd); this only chooses how to show it.
+ */
+export function moneyHtml(data: Pick<PublicTrackResult, 'cod_vnd' | 'recipient_pays_vnd'>): string {
+  const cod = Number(data.cod_vnd ?? 0);
+  const pays = data.recipient_pays_vnd;
+  if (cod > 0) {
+    return kvRow('Tiền thu hộ (COD)', vnd(cod))
+      + kvRow('Người nhận cần trả', pays === null || pays === undefined ? 'Chưa chốt phí giao' : vnd(pays));
+  }
+  if (pays === null || pays === undefined) {
+    return '<p class="line">Chưa chốt phí giao</p>';
+  }
+  if (Number(pays) > 0) {
+    return kvRow('Người nhận cần trả', vnd(pays));
+  }
+  return '<p class="line">Không thu tiền người nhận</p>';
+}
+
+function stepsHtml(step: number): string {
+  return STEP_LABELS.map((label, index) => {
+    const n = index + 1;
+    const cls = n < step ? 'done' : n === step ? 'current' : 'todo';
+    const aria = n === step ? ' aria-current="step"' : '';
+    return `<li class="${cls}"${aria}><span class="bar"></span><span class="lbl">${label}</span></li>`;
+  }).join('');
+}
+
+/** Vietnam wall-clock HH:mm (UTC+7, no DST), independent of the server's time zone. */
+function hhmmVn(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + 7 * 3600_000);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
 
 function applySecurityHeaders(res: HttpResponse): void {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
@@ -35,6 +118,48 @@ function applySecurityHeaders(res: HttpResponse): void {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 }
+
+const PAGE_STYLE = `
+    [hidden] { display: none !important; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 1rem; line-height: 1.5; color: #191919; background: #F4F4F0; min-height: 100vh;
+      overflow-wrap: anywhere;
+    }
+    .brand { background: #FFC400; color: #191919; padding: 16px 20px; }
+    .brand .name { font-size: 1.25rem; font-weight: 800; letter-spacing: 0.01em; }
+    .brand .title { font-size: 1rem; font-weight: 600; margin-top: 2px; }
+    main { max-width: 480px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); min-width: 0; }
+    .label { font-size: 0.875rem; color: #4A4A4A; }
+    .code { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.02em; margin-top: 2px; }
+    .chip { display: inline-block; margin-top: 10px; padding: 4px 12px; border-radius: 999px; font-size: 0.9375rem; font-weight: 700; }
+    .chip-1 { background: #FFF1B8; color: #4A3500; }
+    .chip-2 { background: #DBEAFE; color: #1E3A8A; }
+    .chip-3 { background: #E0E7FF; color: #3730A3; }
+    .chip-4 { background: #DCFCE7; color: #14532D; }
+    .steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+    .steps li { display: flex; flex-direction: column; gap: 6px; font-size: 0.8125rem; line-height: 1.3; color: #4A4A4A; }
+    .steps .bar { display: block; height: 6px; border-radius: 3px; background: #DCDAD0; }
+    .steps .done .bar { background: #191919; }
+    .steps .current .bar { background: #C98F00; }
+    .steps .current .lbl { color: #191919; font-weight: 700; }
+    .steps .todo .lbl { color: #595959; }
+    .kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid #ECEBE4; }
+    .kv:first-child { border-top: none; padding-top: 0; }
+    .kv .k { color: #4A4A4A; font-size: 0.9375rem; }
+    .kv .v { font-weight: 700; text-align: right; }
+    .line { font-weight: 600; padding: 10px 0 0; border-top: 1px solid #ECEBE4; }
+    .card h2 { font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+    .notice { background: #F4F4F0; color: #2B2B2B; border-radius: 8px; padding: 12px; font-size: 0.9375rem; }
+    .notice.warn { background: #FFF1B8; color: #4A3500; }
+    #map { height: 220px; width: 100%; border-radius: 8px; margin-top: 10px; border: 1px solid #C9C7BC; }
+    .expired p { color: #2B2B2B; }
+    .foot { text-align: center; font-size: 0.875rem; color: #4A4A4A; padding: 8px 0 24px; }
+    a:focus-visible, button:focus-visible { outline: 3px solid #191919; outline-offset: 2px; }
+`;
 
 @Controller()
 export class DeliveryTrackingPublicController {
@@ -66,7 +191,8 @@ export class DeliveryTrackingPublicController {
     return { data };
   }
 
-  @Get('track/:token')
+  /** /t/:token is the short share link; /track/:token is the legacy link (32-character tokens) and keeps working. */
+  @Get(['t/:token', 'track/:token'])
   @Header('Content-Type', 'text/html; charset=utf-8')
   async renderHtml(@Param('token') token: string, @Req() req: HttpRequest, @Res({ passthrough: true }) res: HttpResponse): Promise<string> {
     this.checkRateLimit(this.clientIp.identity(req));
@@ -77,104 +203,132 @@ export class DeliveryTrackingPublicController {
     }
 
     const data: PublicTrackResult = await this.customer.publicTrack(token);
-    const isExpired = data.status === 'EXPIRED';
+    return data.status === 'EXPIRED' ? this.expiredPage() : this.activePage(token, data);
+  }
+
+  private expiredPage(): string {
+    return pageShell('Link không còn hiệu lực — 11Ship', `<main id="main">${EXPIRED_CARD}<p class="foot">Cung cấp bởi 11Ship</p></main>`, '');
+  }
+
+  private activePage(token: string, data: PublicTrackResult): string {
+    const step = progressStep(data.state);
+    const stateLabel = data.state ? (STATE_LABELS[data.state] ?? 'Đang xử lý') : 'Đang xử lý';
     const loc = data.location;
-    const title = isExpired ? 'Chuyến giao kết thúc — 11Ship' : `Theo dõi đơn ${escapeHtml(data.code ?? '')} — 11Ship`;
 
-    const stateLabels: Record<string, string> = {
-      waiting_driver: 'Đang tìm tài xế',
-      accepted: 'Tài xế đã nhận chuyến',
-      location_confirmed: 'Tài xế đang tới điểm lấy hàng',
-      picked_up: 'Đã lấy hàng — Đang giao',
-      delivering: 'Đang giao hàng',
-      completed: 'Hoàn thành',
-      failed: 'Giao thất bại',
-      cancelled_by_merchant: 'Đã hủy',
-      cancelled_by_system: 'Hệ thống đã hủy',
-      search_stopped: 'Dừng tìm kiếm',
-    };
+    const locNotice = loc
+      ? `<div id="loc-notice" class="notice${loc.is_stale ? ' warn' : ''}">Cập nhật lúc ${hhmmVn(loc.recorded_at)}${loc.is_stale ? '. Tín hiệu yếu, vị trí có thể đã cũ' : ''}</div>`
+      : '<div id="loc-notice" class="notice">Người gửi chưa chia sẻ vị trí shipper</div>';
 
-    const currentStateLabel = data.state ? (stateLabels[data.state] ?? data.state) : 'Đang xử lý';
+    const body = `<main id="main">
+      <section class="card" aria-labelledby="code-label">
+        <div class="label" id="code-label">Mã chuyến</div>
+        <div class="code" id="val-code">${escapeHtml(data.code ?? '—')}</div>
+        <span class="chip chip-${step}" id="val-state">${escapeHtml(stateLabel)}</span>
+        <ol class="steps" id="steps" aria-label="Tiến trình giao hàng">${stepsHtml(step)}</ol>
+      </section>
+      <section class="card">
+        <div class="kv"><span class="k">Hàng hóa</span><span class="v" id="val-goods">${escapeHtml(data.goods_description ?? '—')}</span></div>
+        <div id="money">${moneyHtml(data)}</div>
+      </section>
+      <section class="card" aria-labelledby="loc-label">
+        <h2 id="loc-label">Vị trí shipper</h2>
+        ${locNotice}
+        <div id="map"${loc ? '' : ' hidden'}></div>
+      </section>
+      <p class="foot">Cung cấp bởi 11Ship</p>
+    </main>`;
 
-    const html = `<!DOCTYPE html>
+    const script = pageScript(token, loc ? { lat: loc.lat, lng: loc.lng } : null);
+    return pageShell(`Theo dõi đơn ${escapeHtml(data.code ?? '')} — 11Ship`, body, script);
+  }
+}
+
+function pageShell(title: string, main: string, script: string): string {
+  return `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <meta name="referrer" content="no-referrer">
   <title>${title}</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: #f4f6f8; color: #1e293b; display: flex; justify-content: center; padding: 16px; min-height: 100vh; }
-    .card { background: #fff; width: 100%; max-width: 480px; border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); overflow: hidden; height: fit-content; }
-    .header { background: #0284c7; color: #fff; padding: 20px; text-align: center; }
-    .header h1 { font-size: 20px; font-weight: 700; }
-    .header p { font-size: 14px; opacity: 0.9; margin-top: 4px; }
-    .content { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-    .row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 12px; }
-    .row:last-child { border-bottom: none; }
-    .label { font-size: 14px; color: #64748b; }
-    .value { font-size: 15px; font-weight: 600; color: #0f172a; text-align: right; word-break: break-word; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
-    .badge-active { background: #e0f2fe; color: #0369a1; }
-    .alert { padding: 16px; border-radius: 8px; font-size: 14px; text-align: center; background: #fef2f2; color: #b91c1c; font-weight: 500; }
-    #map { height: 220px; width: 100%; border-radius: 8px; margin-top: 8px; border: 1px solid #cbd5e1; }
-    .map-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 13px; color: #475569; }
-  </style>
+  <style>${PAGE_STYLE}</style>
 </head>
 <body>
-  <div class="card">
-    <div class="header">
-      <h1>11Ship — Theo dõi đơn hàng</h1>
-      <p id="sub-header">${isExpired ? 'Liên kết đã hết hiệu lực' : 'Đang cập nhật trực tiếp'}</p>
-    </div>
-    <div class="content" id="main-content">
-      ${isExpired ? `<div class="alert">${escapeHtml(data.message ?? 'Chuyến giao đã kết thúc hoặc liên kết bị thu hồi.')}</div>` : `
-        <div class="row">
-          <span class="label">Mã chuyến:</span>
-          <span class="value" id="val-code">${escapeHtml(data.code ?? '—')}</span>
-        </div>
-        <div class="row">
-          <span class="label">Trạng thái:</span>
-          <span class="badge badge-active" id="val-state">${escapeHtml(currentStateLabel)}</span>
-        </div>
-        <div class="row">
-          <span class="label">Hàng hóa:</span>
-          <span class="value" id="val-goods">${escapeHtml(data.goods_description ?? '—')}</span>
-        </div>
-        <div class="row">
-          <span class="label">Tiền thu hộ (COD):</span>
-          <span class="value" id="val-cod">${Number(data.cod_vnd ?? 0).toLocaleString('vi-VN')} đ</span>
-        </div>
-        <div class="row">
-          <span class="label">Người nhận cần trả:</span>
-          <span class="value" id="val-pays" style="color: #b91c1c;">${data.recipient_pays_vnd !== null && data.recipient_pays_vnd !== undefined ? Number(data.recipient_pays_vnd).toLocaleString('vi-VN') + ' đ' : 'Chưa chốt'}</span>
-        </div>
-        <div id="location-wrapper">
-          <div class="map-box">
-            <div id="loc-text">${loc ? `📍 Vị trí tài xế: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)} (${loc.is_stale ? 'Tín hiệu yếu' : 'Đang di chuyển'})` : 'Vị trí trực tiếp: Người gửi chưa bật chia sẻ vị trí'}</div>
-            <div id="map" style="${loc ? 'display:block;' : 'display:none;'}"></div>
-          </div>
-        </div>
-      `}
-    </div>
-  </div>
-  <script>
-    const token = ${JSON.stringify(token)};
-    let isExpired = ${JSON.stringify(isExpired)};
-    let map = null;
-    let marker = null;
+  <header class="brand">
+    <div class="name">11Ship</div>
+    <h1 class="title">Theo dõi giao hàng</h1>
+  </header>
+  ${main}
+  ${script ? `<script>${script}</script>` : ''}
+</body>
+</html>`;
+}
 
-    const STATE_LABELS = ${JSON.stringify(stateLabels)};
+/**
+ * Client side: polls /v1/public/tracking/<token> every 5 s and re-renders the same blocks the server rendered.
+ * The token is base64url (validated by TOKEN_PATTERN), so JSON.stringify inside a script tag is safe.
+ * The rules here (progressStep, moneyHtml, stepsHtml) mirror the server functions of the same names.
+ */
+function pageScript(token: string, initialLocation: { lat: number; lng: number } | null): string {
+  return `
+    var token = ${JSON.stringify(token)};
+    var STATE_LABELS = ${JSON.stringify(STATE_LABELS)};
+    var STEP_LABELS = ${JSON.stringify(STEP_LABELS)};
+    var EXPIRED_CARD = ${JSON.stringify(EXPIRED_CARD)};
+    var FOOT = '<p class="foot">Cung cấp bởi 11Ship</p>';
+    var map = null;
+    var marker = null;
+    var pollTimer = null;
+
+    function progressStep(state) {
+      if (state === 'accepted' || state === 'location_confirmed') return 2;
+      if (state === 'picked_up') return 3;
+      if (state === 'delivering' || state === 'completed') return 4;
+      return 1;
+    }
+
+    function vnd(amount) {
+      return Math.round(Number(amount)).toLocaleString('vi-VN') + ' đ';
+    }
+
+    function kvRow(label, value) {
+      return '<div class="kv"><span class="k">' + label + '</span><span class="v">' + value + '</span></div>';
+    }
+
+    function moneyHtml(d) {
+      var cod = Number(d.cod_vnd || 0);
+      var pays = d.recipient_pays_vnd;
+      var noPays = pays === null || pays === undefined;
+      if (cod > 0) {
+        return kvRow('Tiền thu hộ (COD)', vnd(cod)) +
+          kvRow('Người nhận cần trả', noPays ? 'Chưa chốt phí giao' : vnd(pays));
+      }
+      if (noPays) return '<p class="line">Chưa chốt phí giao</p>';
+      if (Number(pays) > 0) return kvRow('Người nhận cần trả', vnd(pays));
+      return '<p class="line">Không thu tiền người nhận</p>';
+    }
+
+    function stepsHtml(step) {
+      var out = '';
+      for (var n = 1; n <= 4; n += 1) {
+        var cls = n < step ? 'done' : (n === step ? 'current' : 'todo');
+        var aria = n === step ? ' aria-current="step"' : '';
+        out += '<li class="' + cls + '"' + aria + '><span class="bar"></span><span class="lbl">' + STEP_LABELS[n - 1] + '</span></li>';
+      }
+      return out;
+    }
+
+    function hhmm(iso) {
+      return new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+    }
 
     function initMap(lat, lng) {
       if (typeof L === 'undefined') return;
-      const mapEl = document.getElementById('map');
+      var mapEl = document.getElementById('map');
       if (!mapEl) return;
-      mapEl.style.display = 'block';
       if (!map) {
         map = L.map('map').setView([lat, lng], 15);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -188,86 +342,66 @@ export class DeliveryTrackingPublicController {
       }
     }
 
-    ${loc ? `initMap(${loc.lat}, ${loc.lng});` : ''}
+    function removeMap() {
+      if (map) { map.remove(); map = null; marker = null; }
+    }
 
-    function wipeSensitiveData(message) {
-      isExpired = true;
-      if (map) {
-        map.remove();
-        map = null;
-      }
-      document.getElementById('sub-header').innerText = 'Liên kết đã hết hiệu lực';
-      const content = document.getElementById('main-content');
-      if (content) {
-        content.innerHTML = '<div class="alert">' + (message || 'Chuyến giao đã kết thúc hoặc liên kết bị thu hồi.') + '</div>';
+    function renderLocation(loc) {
+      var notice = document.getElementById('loc-notice');
+      var mapEl = document.getElementById('map');
+      if (loc) {
+        notice.className = 'notice' + (loc.is_stale ? ' warn' : '');
+        notice.textContent = 'Cập nhật lúc ' + hhmm(loc.recorded_at) + (loc.is_stale ? '. Tín hiệu yếu, vị trí có thể đã cũ' : '');
+        mapEl.hidden = false;
+        initMap(loc.lat, loc.lng);
+      } else {
+        notice.className = 'notice';
+        notice.textContent = 'Người gửi chưa chia sẻ vị trí shipper';
+        mapEl.hidden = true;
+        removeMap();
       }
     }
 
-    if (!isExpired) {
-      const pollTimer = setInterval(async () => {
-        try {
-          const res = await fetch('/v1/public/tracking/' + encodeURIComponent(token));
-          if (!res.ok) {
-            if (res.status === 400 || res.status === 404) {
-              clearInterval(pollTimer);
-              wipeSensitiveData('Liên kết theo dõi không tồn tại hoặc đã hết hiệu lực');
-            }
-            return;
-          }
-          const json = await res.json();
-          const d = json.data;
-          if (!d || d.status === 'EXPIRED') {
-            clearInterval(pollTimer);
-            wipeSensitiveData(d ? d.message : null);
-            return;
-          }
-
-          // Active update
-          const stateEl = document.getElementById('val-state');
-          if (stateEl && d.state) {
-            stateEl.innerText = STATE_LABELS[d.state] || d.state;
-          }
-          const codEl = document.getElementById('val-cod');
-          if (codEl && d.cod_vnd !== undefined) {
-            codEl.innerText = Number(d.cod_vnd || 0).toLocaleString('vi-VN') + ' đ';
-          }
-          const paysEl = document.getElementById('val-pays');
-          if (paysEl) {
-            paysEl.innerText = (d.recipient_pays_vnd !== null && d.recipient_pays_vnd !== undefined)
-              ? Number(d.recipient_pays_vnd).toLocaleString('vi-VN') + ' đ'
-              : 'Chưa chốt';
-          }
-
-          const locText = document.getElementById('loc-text');
-          const mapEl = document.getElementById('map');
-          if (d.location) {
-            if (locText) {
-              locText.innerText = '📍 Vị trí tài xế: ' + d.location.lat.toFixed(5) + ', ' + d.location.lng.toFixed(5) + (d.location.is_stale ? ' (Tín hiệu yếu)' : ' (Đang di chuyển)');
-            }
-            initMap(d.location.lat, d.location.lng);
-          } else {
-            if (locText) {
-              locText.innerText = 'Vị trí trực tiếp: Người gửi chưa bật chia sẻ vị trí';
-            }
-            if (marker) {
-              marker.remove();
-              marker = null;
-            }
-            if (map) {
-              map.remove();
-              map = null;
-            }
-            if (mapEl) {
-              mapEl.style.display = 'none';
-            }
-          }
-        } catch (_) {}
-      }, 5000);
+    function wipeSensitiveData() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      removeMap();
+      var main = document.getElementById('main');
+      if (main) main.innerHTML = EXPIRED_CARD + FOOT;
     }
-  </script>
-</body>
-</html>`;
 
-    return html;
-  }
+    function applyActive(d) {
+      var step = progressStep(d.state);
+      var chip = document.getElementById('val-state');
+      if (chip) {
+        chip.className = 'chip chip-' + step;
+        chip.textContent = STATE_LABELS[d.state] || 'Đang xử lý';
+      }
+      var steps = document.getElementById('steps');
+      if (steps) steps.innerHTML = stepsHtml(step);
+      var goods = document.getElementById('val-goods');
+      if (goods) goods.textContent = d.goods_description || '—';
+      var money = document.getElementById('money');
+      if (money) money.innerHTML = moneyHtml(d);
+      renderLocation(d.location);
+    }
+
+    ${initialLocation ? `initMap(${initialLocation.lat}, ${initialLocation.lng});` : ''}
+
+    pollTimer = setInterval(async function () {
+      try {
+        var res = await fetch('/v1/public/tracking/' + encodeURIComponent(token), { cache: 'no-store' });
+        if (!res.ok) {
+          if (res.status === 400 || res.status === 404) wipeSensitiveData();
+          return;
+        }
+        var json = await res.json();
+        var d = json.data;
+        if (!d || d.status === 'EXPIRED') {
+          wipeSensitiveData();
+          return;
+        }
+        applyActive(d);
+      } catch (_) {}
+    }, 5000);
+  `;
 }
