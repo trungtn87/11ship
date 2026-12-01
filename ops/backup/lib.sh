@@ -121,12 +121,19 @@ bk_remote_retention() {
   local kind="${1:?kind of the verified run}" protect_id="${2:?id of the verified run}" listing names name
   [[ "$kind" =~ ^(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)$ ]] || { bk_log "retention refused: unknown kind"; return 0; }
   listing="$(bk_rclone lsjson --files-only "$BACKUP_REMOTE" 2>/dev/null)" || { bk_log "retention skipped: could not list the Drive folder"; return 0; }
-  names="$(printf '%s' "$listing" | python3 "$BK_TOOLS" retention "$kind" "$protect_id")" || { bk_log "retention refused by its own safety cap"; return 0; }
+  names="$(printf '%s' "$listing" | python3 "$BK_TOOLS" retention "$kind" "$protect_id" | tr -d '\r')" || { bk_log "retention refused by its own safety cap"; return 0; }
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
     [[ "$name" =~ ^ship11-${kind}-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.(tar\.enc|manifest\.json)$ ]] || { bk_log "retention: refusing foreign name"; continue; }
-    bk_rclone deletefile "$BACKUP_REMOTE/$name" >/dev/null 2>&1 && bk_log "retention: removed $name" || bk_log "retention: could not remove $name"
+    # The first failed delete STOPS the retention: nothing further is attempted, the function returns 1 and never reports success. Files already deleted stay deleted.
+    if ! bk_rclone deletefile "$BACKUP_REMOTE/$name" >/dev/null 2>&1; then
+      bk_log "retention STOPPED: could not remove $name; no further copies were removed in this run"
+      return 1
+    fi
+    bk_log "retention: removed $name"
   done <<<"$names"
+  bk_log "retention: finished for $kind"
+  return 0
 }
 
 # ---- the local spool -----------------------------------------------------------------------------------------------------------------

@@ -141,7 +141,7 @@ describe('restore picks the newest complete copy across the two folders', () => 
   test('restore-fetch and restore-drill read both folders; the hourly folder name is the default and is configurable', () => {
     const fetch = readFileSync(join(root, 'ops/backup/restore-fetch.sh'), 'utf8');
     assert.match(fetch, /BACKUP_REMOTE_HOURLY:-gdrive:11Ship-Backup-Hourly/);
-    assert.match(fetch, /backup_tools\.py" newest|BK_TOOLS" newest/);
+    assert.match(fetch, /BK_TOOLS" candidates/);
     assert.match(readFileSync(join(root, 'ops/backup/restore-drill.sh'), 'utf8'), /restore-fetch\.sh/);
     assert.match(readFileSync(join(root, 'ops/backup/backup.env.example'), 'utf8'), /^BACKUP_REMOTE_HOURLY=gdrive:11Ship-Backup-Hourly$/m);
   });

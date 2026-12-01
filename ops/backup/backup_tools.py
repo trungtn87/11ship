@@ -98,11 +98,11 @@ def remote_facts(listing, name):
     return None
 
 
-def newest(sources):
-    """sources: [{"remote": r, "listing": [...]}, ...] (earlier sources win a tie). Returns (remote, name) of the newest COMPLETE copy (bundle AND manifest
-    in the same folder), or None. A folder that is missing or empty simply contributes nothing."""
-    best = None
-    for source in sources:
+def candidates(sources):
+    """sources: [{"remote": r, "listing": [...]}, ...]. Returns [(remote, name), ...] for every COMPLETE copy (bundle AND manifest in the same folder), NEWEST FIRST.
+    For an identical run id in two folders the earlier source comes first. A folder that is missing or empty contributes nothing."""
+    found = []
+    for position, source in enumerate(sources):
         listing = source.get('listing') or []
         names = {e.get('Name') for e in listing if not e.get('IsDir')}
         for name in names:
@@ -112,15 +112,24 @@ def newest(sources):
             base = name[:-len('.tar.enc')]
             if base + '.manifest.json' not in names:
                 continue
-            key = (match.group(2), match.group(3))
-            if best is None or key > best[0]:
-                best = (key, source['remote'], name)
-    return None if best is None else (best[1], best[2])
+            found.append(((match.group(2), match.group(3)), -position, source['remote'], name))
+    found.sort(reverse=True)
+    return [(remote, name) for _, _, remote, name in found]
+
+
+def newest(sources):
+    """The newest complete copy (first of candidates), or None."""
+    ordered = candidates(sources)
+    return ordered[0] if ordered else None
 
 
 def main(argv):
     command = argv[1] if len(argv) > 1 else ''
-    if command == 'newest':
+    if command == 'candidates':
+        # candidates: stdin = [{"remote": ..., "listing": [...]}, ...]; prints one "remote<TAB>name" line per complete copy, newest first
+        for remote, name in candidates(json.load(sys.stdin)):
+            print('%s\t%s' % (remote, name))
+    elif command == 'newest':
         # newest: stdin = [{"remote": ..., "listing": [...]}, ...]; prints "remote<TAB>name" of the newest complete copy (nothing when there is none)
         found = newest(json.load(sys.stdin))
         if found is not None:

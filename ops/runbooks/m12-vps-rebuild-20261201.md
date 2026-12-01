@@ -304,17 +304,48 @@ curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/v1/health/ready
 
 Bật lại các tích hợp đã khóa ở mục 7 chỉ theo quyết định Owner: sửa `SMS_GATEWAY_ENABLED`, `SEPAY_AUTO_TOPUP_ENABLED`, `PUSH_FCM_*` đúng giá trị Owner chọn, rồi `systemctl restart 11ship-staging`. Sau đó kiểm profile: `grep -qx 'APP_ENV=production' /etc/11ship/staging.env`.
 
-### 8.5 Mở nginx và kiểm từ bên ngoài
+### 8.5 Trước khi chuyển IP/DNS: kiểm nhắm vào máy mới, không qua hostname cũ
 
-Nginx và chứng chỉ TLS: [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 7 (giai đoạn A rồi B, `certbot`, hook gia hạn). Sau đó kiểm **từ máy khác**, không phải từ VPS:
+Hostname `103.9.78.67.sslip.io` hiện vẫn trỏ về máy cũ, nên mọi kiểm tra trước chuyển phải gọi thẳng IP của máy mới. Đặt IP công khai của máy mới (Owner đọc từ bảng điều khiển VinaHost; nếu máy không có IP công khai trực tiếp, không được chuyển IP ở bước này):
 
 ```bash
-curl -fsS https://103.9.78.67.sslip.io/v1/health/ready                         # phải 200
+read -rp 'IP công khai của máy mới: ' NEW_IP
 ```
 
-### 8.6 Đổi IP hoặc DNS (cuối cùng)
+Nginx giai đoạn A (chỉ HTTP, phục vụ ACME) theo [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 7:
 
-Chỉ sau khi 8.5 đạt 200 từ bên ngoài. Cách làm theo mục 0.2 và mục 9 (SePay, SMS, Android). Không đổi IP trước bước này.
+```bash
+install -m 644 /opt/11ship/current/ops/vinahost/nginx-11ship-staging-bootstrap.conf /etc/nginx/sites-available/11ship-staging.conf
+ln -sfn /etc/nginx/sites-available/11ship-staging.conf /etc/nginx/sites-enabled/11ship-staging.conf
+nginx -t && systemctl reload nginx
+```
+
+Kiểm máy mới trả lời đúng Host qua IP mới (phản hồi phải đến từ nginx của máy mới: giai đoạn A trả 404 cho mọi đường dẫn ngoài ACME, nên đây chỉ chứng minh IP và nginx; kiểm backend qua đường công khai làm ở 8.7):
+
+```bash
+curl -sS -o /dev/null -w '%{http_code} %{remote_ip} server=%header{server}\n' -H "Host: 103.9.78.67.sslip.io" "http://${NEW_IP}/"
+```
+
+Điều kiện đi tiếp: có mã HTTP từ `${NEW_IP}` và `server=nginx`. Không yêu cầu HTTP 200 qua hostname công khai ở bước này.
+
+### 8.6 Chuyển IP hoặc DNS
+
+Chỉ sau 8.5 đạt điều kiện và Owner đã duyệt. Cách làm theo mục 0.2 (chuyển IP `103.9.78.67` sang máy mới do VinaHost thực hiện; nếu không chuyển được thì đổi IP và chấp nhận app cũ phải cập nhật, theo mục 9). Đổi IP/DNS **trước** bước này là sai thứ tự. Ngay sau khi tên resolve về máy mới, lấy chứng chỉ TLS trên máy mới theo [ubuntu-vinahost-staging.md](ubuntu-vinahost-staging.md) mục 7 (giai đoạn B: `certbot certonly --webroot`, sau đó đặt `nginx-11ship-staging.conf` và reload).
+
+### 8.7 Xác nhận endpoint công khai trả lời từ VPS mới
+
+Kiểm sau khi IP/DNS đã chuyển, từ máy khác. So sánh dấu hiệu nhận diện máy mới: fingerprint chứng chỉ TLS mà endpoint công khai trả về phải khớp với chứng chỉ đang nằm trên máy mới.
+
+```bash
+# trên máy khác: endpoint công khai
+curl -fsS https://103.9.78.67.sslip.io/v1/health/ready                                  # phải 200
+echo | openssl s_client -connect 103.9.78.67.sslip.io:443 -servername 103.9.78.67.sslip.io 2>/dev/null \
+  | openssl x509 -noout -fingerprint -sha256                                              # fingerprint A
+# trên máy mới: chứng chỉ đang cài
+openssl x509 -in /etc/letsencrypt/live/103.9.78.67.sslip.io/cert.pem -noout -fingerprint -sha256   # fingerprint B
+```
+
+Điều kiện: fingerprint A = fingerprint B. Nếu khác nhau, endpoint công khai vẫn trả lời từ máy cũ: dừng và báo Owner. Chỉ khi đạt điều kiện này mới đổi webhook SePay và cập nhật các dịch vụ ở mục 9.
 
 ---
 
