@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
@@ -116,6 +118,38 @@ void main() {
     expect(find.textContaining('Hủy đơn'), findsWidgets);
   });
 
+  testWidgets('#514 add dish handles an offline read, and locks a double tap until the picker closes', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final _DelayedMenuCustomer customer = _DelayedMenuCustomer(store);
+    final OrderRuntime runtime = OrderRuntime(customer: customer, shop: SampleShopOrders(store), cart: CartController(source: customer));
+    final OrderView order = await customer.get(store.seed());
+    await mount(tester, OrderEditScreen(runtime: runtime, order: order));
+    final Finder add = key('order-edit-add');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.tap(add);
+    await settle(tester);
+    expect(customer.reads, 1);
+    expect(tester.widget<N11Button>(add).onPressed, isNull);
+
+    customer.pending.completeError(const M07Failure(M07FailureKind.offline));
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(key('order-edit-menu-failed'), findsOneWidget);
+    customer.pending = Completer<void>();
+    await tap(tester, key('m07-retry'));
+    expect(customer.reads, 2);
+    customer.pending.complete();
+    await tester.pumpAndSettle();
+    expect(key('order-edit-menu'), findsOneWidget);
+    expect(tester.widget<N11Button>(add).onPressed, isNull);
+
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    expect(key('order-edit-menu'), findsNothing);
+    expect(tester.widget<N11Button>(add).onPressed, isNotNull);
+  });
+
   testWidgets('the shop sees "Khách vừa cập nhật đơn hàng" on the newest version only after the customer edited', (WidgetTester tester) async {
     final SampleOrderStore store = SampleOrderStore();
     final OrderRuntime runtime = runtimeOf(store);
@@ -131,4 +165,18 @@ void main() {
     expect(key('order-customer-edited'), findsOneWidget);
     expect(find.textContaining('Khách vừa cập nhật đơn hàng'), findsWidgets);
   });
+}
+
+class _DelayedMenuCustomer extends SampleCustomerOrders {
+  _DelayedMenuCustomer(super.store);
+
+  int reads = 0;
+  Completer<void> pending = Completer<void>();
+
+  @override
+  Future<List<EditDish>> editMenu(String id) async {
+    reads++;
+    await pending.future;
+    return super.editMenu(id);
+  }
 }

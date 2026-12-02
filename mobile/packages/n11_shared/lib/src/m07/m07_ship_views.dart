@@ -154,6 +154,10 @@ class ShipperDeliveryHub extends StatefulWidget {
 class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions<ShipperDeliveryHub> {
   _ShipView _view = _ShipView.mine;
   int _rev = 0;
+  String? _pendingAcceptId;
+  bool _checkingAccept = false;
+  Timer? _acceptRetry;
+  bool _acceptNotFound = false;
 
   @override
   void initState() {
@@ -175,6 +179,7 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
 
   @override
   void dispose() {
+    _acceptRetry?.cancel();
     widget.openOffersRequest?.removeListener(_onOpenOffersRequest);
     super.dispose();
   }
@@ -206,20 +211,60 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
   }
 
   Future<void> _accept(OfferView o) async {
+    if (busy || _pendingAcceptId != null) return;
+    _acceptNotFound = false;
     DeliveryView? taken;
     final bool ok = await act('accept-${o.deliveryId}', (String key) async => taken = await widget.source.accept(o.deliveryId, key: key), onConflict: () async {
       if (mounted) {
         setState(() => _rev++);
       }
     });
-    if (!ok || taken == null || !mounted) {
+    if (!mounted) return;
+    if (!ok) {
+      if (actionFailure?.kind == M07FailureKind.offline) {
+        setState(() => _pendingAcceptId = o.deliveryId);
+        unawaited(_reconcileAccept());
+      }
       return;
     }
+    if (taken == null) return;
     setState(() {
       _view = _ShipView.mine;
       _rev++;
     });
     await _open(taken!);
+  }
+
+  Future<void> _reconcileAccept() async {
+    final String? id = _pendingAcceptId;
+    if (!mounted || id == null || _checkingAccept) return;
+    _acceptRetry?.cancel();
+    setState(() => _checkingAccept = true);
+    try {
+      final List<DeliveryView> active = await widget.source.mine(history: false);
+      if (!mounted) return;
+      final bool accepted = active.any((DeliveryView delivery) => delivery.deliveryId == id);
+      if (accepted) forgetKey('accept-$id');
+      setState(() {
+        _pendingAcceptId = null;
+        _acceptNotFound = !accepted;
+        if (accepted) _view = _ShipView.mine;
+        actionFailure = null;
+        _rev++;
+      });
+    } on Object catch (failure) {
+      if (!mounted) return;
+      if (failure is M07Failure && failure.kind == M07FailureKind.sessionEnded) {
+        setState(() {
+          _pendingAcceptId = null;
+          actionFailure = failure;
+        });
+      } else {
+        _acceptRetry = Timer(const Duration(seconds: 15), () => unawaited(_reconcileAccept()));
+      }
+    } finally {
+      if (mounted) setState(() => _checkingAccept = false);
+    }
   }
 
   Future<void> _feeAction(OfferView o, Future<void> Function(String key) body, String intent) async {
@@ -245,7 +290,23 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
         if (widget.locationSlot != null) Padding(padding: const EdgeInsets.only(bottom: N11Space.gap3), child: widget.locationSlot!(context)),
         _ShipViewSegments(selected: _view, onSelect: (_ShipView v) => setState(() => _view = v)),
         const SizedBox(height: N11Space.gap3),
-        actionBanner(),
+        if (_pendingAcceptId != null)
+          N11Banner(
+            key: const Key('m07-accept-pending'),
+            kind: BannerKind.warn,
+            title: 'Chưa rõ kết quả nhận đơn',
+            text: 'Đang kiểm tra danh sách đơn đang thực hiện.',
+            trailing: N11Button(label: 'Kiểm tra lại', compact: true, onPressed: _checkingAccept ? null : _reconcileAccept),
+          )
+        else if (_acceptNotFound)
+          const N11Banner(
+            key: Key('m07-accept-not-found'),
+            kind: BannerKind.info,
+            title: 'Chưa thấy đơn trong danh sách đang thực hiện',
+            text: 'Nếu đơn vẫn có thể nhận, bạn có thể thử lại.',
+          )
+        else
+          actionBanner(),
         if (_view == _ShipView.offers) _offers() else _deliveries(history: _view == _ShipView.history),
       ],
     );
@@ -269,7 +330,7 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
               padding: const EdgeInsets.only(bottom: N11Space.gap3),
               child: OfferCard(
                 offer: o,
-                busy: busy,
+                busy: busy || _pendingAcceptId != null,
                 onAccept: () => _accept(o),
                 onAgree: () => _feeAction(o, (String key) => widget.source.feeAgree(o.deliveryId, key: key), 'agree'),
                 onSkip: () => _feeAction(o, (String key) => widget.source.feeSkip(o.deliveryId, key: key), 'skip'),

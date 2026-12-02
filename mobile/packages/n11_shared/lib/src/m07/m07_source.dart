@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+
+import '../account/api_client.dart' show newIdempotencyKey;
 import '../account/session_controller.dart' show SessionController;
 import '../m10/order_chat_models.dart' show OrderChatApi;
 import 'm07_models.dart';
@@ -281,7 +284,7 @@ class NewCustomerDeliveryInput {
 
 /// The customer side (11Food): call a shipper directly, track, cancel, decide fee, and share tracking link.
 abstract class CustomerDeliverySource {
-  const CustomerDeliverySource();
+  late final CustomerCallAttempt callAttempt = CustomerCallAttempt(this);
 
   /// The chat of a customer delivery; null in a build whose source has none.
   OrderChatApi? get chat => null;
@@ -318,4 +321,45 @@ abstract class CustomerDeliverySource {
     required int expectedVersion,
     required String key,
   }) => throw UnimplementedError();
+}
+
+/// One pending call for both Food entry points, scoped to the current session.
+class CustomerCallAttempt extends ChangeNotifier {
+  CustomerCallAttempt(this._source);
+
+  final CustomerDeliverySource _source;
+  ({NewCustomerDeliveryInput input, String key, int? epoch})? _pending;
+  bool _sending = false;
+
+  bool get hasPending => _pending != null && _pending!.epoch == _source.session?.sessionEpoch;
+  bool get sending => hasPending && _sending;
+
+  /// A retry sends precisely what the customer originally confirmed.
+  Future<DeliveryView?> send({NewCustomerDeliveryInput? input}) async {
+    if (sending || (input == null ? !hasPending : hasPending)) return null;
+    final attempt = input == null
+        ? _pending!
+        : (input: input, key: newIdempotencyKey(), epoch: _source.session?.sessionEpoch);
+    _pending = attempt;
+    _sending = true;
+    notifyListeners();
+    bool settled = false;
+    try {
+      final DeliveryView result = await _source.create(attempt.input, key: attempt.key);
+      settled = true;
+      return hasPending && _pending?.key == attempt.key ? result : null;
+    } on M07Failure catch (failure) {
+      settled = failure.code != null &&
+          (failure.kind == M07FailureKind.conflict ||
+              failure.kind == M07FailureKind.refused ||
+              failure.kind == M07FailureKind.notReady);
+      rethrow;
+    } finally {
+      if (_pending?.key == attempt.key) {
+        if (settled) _pending = null;
+        _sending = false;
+        notifyListeners();
+      }
+    }
+  }
 }

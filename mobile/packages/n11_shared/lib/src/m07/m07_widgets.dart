@@ -311,6 +311,8 @@ mixin M07Actions<T extends StatefulWidget> on State<T> {
 
   String keyFor(String intent) => _keys.putIfAbsent(intent, m07NewKey);
 
+  void forgetKey(String intent) => _keys.remove(intent);
+
   /// Runs [body]; true when it succeeded. A failure is kept in [actionFailure] (draw it with [actionBanner]) and the key is kept for a retry
   /// when the outcome is unknown. On a conflict [onConflict] reloads the screen.
   Future<bool> act(String intent, Future<void> Function(String key) body, {Future<void> Function()? onConflict}) async {
