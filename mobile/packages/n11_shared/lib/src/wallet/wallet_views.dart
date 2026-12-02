@@ -129,7 +129,7 @@ class _KV extends StatelessWidget {
       KeyValueRows(<(String, String)>[(label, value)], valueKeys: <String, Key>{if (valueKey != null) label: valueKey!}, responsive: true);
 }
 
-Future<bool> _confirm(BuildContext context, {required String title, required String text}) async {
+Future<bool> _confirm(BuildContext context, {required String title, required String text, String confirmLabel = 'Hủy yêu cầu'}) async {
   final bool? yes = await showDialog<bool>(
     context: context,
     builder: (BuildContext dialog) => AlertDialog(
@@ -137,7 +137,7 @@ Future<bool> _confirm(BuildContext context, {required String title, required Str
       content: Text(text),
       actions: <Widget>[
         TextButton(key: const Key('confirm-no'), onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Không')),
-        TextButton(key: const Key('confirm-yes'), onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Hủy yêu cầu')),
+        TextButton(key: const Key('confirm-yes'), onPressed: () => Navigator.of(dialog).pop(true), child: Text(confirmLabel)),
       ],
     ),
   );
@@ -573,7 +573,8 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   /// so a double tap cannot create two requests.
   Future<void> _continue() async {
     final WalletLoad<BankTransferInfo> state = _info;
-    final WalletWrites? writes = widget.source.writes;
+    final WalletSource source = widget.source;
+    final WalletWrites? writes = source.writes;
     if (_closing || _busy || writes == null) {
       return;
     }
@@ -585,13 +586,27 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
     if (state is! WalletReady<BankTransferInfo>) {
       return;
     }
+    final int amount = parseVndInput(_amount.text)!;
     setState(() {
       _error = null;
-      _createError = null;
       _busy = true;
     });
-    final int amount = parseVndInput(_amount.text)!;
     try {
+      if (source.topupReplayExpired(amount)) {
+        final bool confirmed = await _confirm(
+          context,
+          title: 'Tạo yêu cầu nạp mới?',
+          text: 'Chỉ xác nhận nếu bạn đã kiểm tra yêu cầu trước đó trong Ví và muốn tạo một yêu cầu mới với số tiền ${formatWalletVnd(amount)}.',
+          confirmLabel: 'Tạo yêu cầu mới',
+        );
+        if (!mounted) return;
+        if (!confirmed || !identical(widget.source, source) || !identical(source.writes, writes)) {
+          setState(() => _busy = false);
+          return;
+        }
+        source.clearExpiredTopupReplay(amount);
+      }
+      setState(() => _createError = null);
       final TopupRequest created = await writes.createTopup(amount);
       if (!mounted) {
         return;

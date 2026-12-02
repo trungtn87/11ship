@@ -275,7 +275,7 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
   int _minWithdraw = kMinWithdraw;
 
   // The pending intents: the Idempotency-Key of a write whose answer was lost (or not yet seen), keyed by the exact command.
-  final Map<String, String> _keys = <String, String>{};
+  final Map<String, ({String key, bool replayExpired})> _keys = <String, ({String key, bool replayExpired})>{};
 
   @override
   bool get isSample => false;
@@ -315,8 +315,7 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
 
   /// One write. The key of an intent is made once and kept until the server gave a DEFINITE answer, so a retry after a lost answer is the same command.
   Future<T> _write<T>(String intent, String method, String path, Map<String, Object?> body, {required Set<int> ok, required T Function(Object?) parse}) async {
-    final String key = _keys[intent] ?? newIdempotencyKey();
-    _keys[intent] = key;
+    final String key = (_keys[intent] ??= (key: newIdempotencyKey(), replayExpired: false)).key;
     final ApiResponse response;
     try {
       response = await session.protectedCall(method, '/v1/driver/wallet$path', body: jsonEncode(body), idempotencyKey: key);
@@ -329,6 +328,9 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
     if (!ok.contains(response.status)) {
       final AuthFailure refusal = failureOf(response);
       if (refusal.code == 'IDEMPOTENCY_REPLAY_EXPIRED') {
+        if (path == '/topup-requests' && _keys[intent]?.key == key) {
+          _keys[intent] = (key: key, replayExpired: true);
+        }
         final String requestKind = path.startsWith('/topup-requests') ? 'nạp tiền' : 'rút tiền';
         throw WalletFailure(
           withRequestTrace('Đã hết hạn truy vấn kết quả. Hãy mở Ví để kiểm tra yêu cầu $requestKind trước đó trước khi gửi yêu cầu mới.', refusal.requestId),
@@ -339,14 +341,14 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
       if (refusal.outcomeUnknown || refusal.code == null || response.status < 400 || response.status >= 500 || refusal.code == 'IDEMPOTENCY_BUSY') {
         throw WalletFailure(withRequestTrace(_unknownText, refusal.requestId), outcomeUnknown: true);
       }
-      if (_keys[intent] == key) _keys.remove(intent);
+      if (_keys[intent]?.key == key) _keys.remove(intent);
       // M13 #155: safe server-generated correlation ID for SYSTEM error log lookup.
       // Never show an exception message, stack, bank record or untrusted response body.
       final String safeMessage = refusal.kind == AuthFailureKind.sessionEnded ? _readText(refusal) : _refusalText(refusal.code);
       throw WalletFailure(withRequestTrace(safeMessage, refusal.requestId));
     }
     final T parsed = parse(response.data);
-    if (_keys[intent] == key) _keys.remove(intent);
+    if (_keys[intent]?.key == key) _keys.remove(intent);
     return parsed;
   }
 
@@ -475,6 +477,14 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
   }
 
   // ---- writes ---------------------------------------------------------------------------------------------------------
+
+  @override
+  bool topupReplayExpired(int amount) => _keys['topup:$amount']?.replayExpired ?? false;
+
+  @override
+  void clearExpiredTopupReplay(int amount) {
+    if (topupReplayExpired(amount)) _keys.remove('topup:$amount');
+  }
 
   @override
   Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
