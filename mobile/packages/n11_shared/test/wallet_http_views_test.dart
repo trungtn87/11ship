@@ -121,6 +121,33 @@ void main() {
     expect(tester.widget<N11Button>(find.byKey(const Key('topup-continue'))).onPressed, isNull);
   });
 
+  testWidgets('wallet-only deletion can open and submit withdrawal for an ACTIVE profile when the server permits it', (WidgetTester tester) async {
+    final t = await signedIn();
+    bool allowed = false;
+    t.api.routes['GET /v1/driver/wallet'] = (String m, String p, Map<String, String> h, String b) async => ok(200, <String, Object?>{
+          ...summary(),
+          'limited_access': true,
+          'withdrawal_allowed': allowed,
+        });
+    t.api.routes['GET /v1/driver/wallet/withdrawal-account'] = (String m, String p, Map<String, String> h, String b) async => ok(200, <String, Object?>{
+          'account': <String, Object?>{'bank_code': 'VCB', 'bank_name': 'Vietcombank', 'account_number_masked': '****1098', 'account_holder': 'NGUYEN VAN A', 'verification_state': 'VERIFIED', 'can_withdraw': true},
+        });
+    t.api.routes['POST /v1/driver/wallet/withdrawals'] = (String m, String p, Map<String, String> h, String b) async => ok(201, withdrawal('PENDING'));
+    t.api.routes['GET /v1/driver/wallet/withdrawals/$id'] = (String m, String p, Map<String, String> h, String b) async => ok(200, withdrawal('PENDING'));
+    final HttpWalletSource source = HttpWalletSource(session: t.session);
+    const Key shortcut = Key('wallet-withdrawal-shortcut');
+    await mount(tester, WalletHomeScreen(source: source, showWithdrawalShortcut: true));
+    expect(find.byKey(shortcut), findsNothing);
+    allowed = true;
+    await mount(tester, WalletHomeScreen(key: UniqueKey(), source: source, showWithdrawalShortcut: true));
+    await tester.tap(find.byKey(shortcut));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('withdraw-submit')));
+    await tester.pumpAndSettle();
+    expect(t.api.to('POST', '/v1/driver/wallet/withdrawals').single.body, '{"amount_vnd":150000}');
+    expect(find.byKey(const Key('withdraw-code')), findsOneWidget);
+  });
+
   testWidgets('withdraw: the balance is the server one; a lost answer keeps the intent and the next tap resends the SAME command', (WidgetTester tester) async {
     final t = await signedIn();
     t.api.routes['GET /v1/driver/wallet'] = (String m, String p, Map<String, String> h, String b) async => ok(200, <String, Object?>{...summary(), 'driver_status': 'CLOSING'});

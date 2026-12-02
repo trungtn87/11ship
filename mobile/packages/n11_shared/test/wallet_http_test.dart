@@ -148,6 +148,20 @@ void main() {
     expect(source.hasMoreTxns(TxnFilter.commission), isTrue);
   });
 
+  test('a malformed successful top-up response preserves the key until a valid replay', () async {
+    final t = await signedIn();
+    final HttpWalletSource source = HttpWalletSource(session: t.session);
+    const String path = '/v1/driver/wallet/topup-requests';
+    t.api.routes['POST $path'] = (String m, String p, Map<String, String> h, String b) async => ok(201, <String, Object?>{});
+    await expectLater(source.createTopup(150000), throwsA(isA<WalletFailure>().having((WalletFailure f) => f.outcomeUnknown, 'outcomeUnknown', isTrue)));
+    t.api.routes['POST $path'] = (String m, String p, Map<String, String> h, String b) async => ok(201, topupJson());
+    expect((await source.createTopup(150000)).shownCode, 'A1B2C3D4');
+    await source.createTopup(150000);
+    final List<RecordedRequest> posts = t.api.to('POST', path);
+    expect(posts[0].headers['idempotency-key'], posts[1].headers['idempotency-key']);
+    expect(posts[2].headers['idempotency-key'], isNot(posts[1].headers['idempotency-key']));
+  });
+
   test('topup request: the contract body with a key; a lost answer keeps the key, the retry is the SAME command, a new amount is a new intent', () async {
     final t = await signedIn();
     final HttpWalletSource source = HttpWalletSource(session: t.session);

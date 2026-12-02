@@ -316,7 +316,7 @@ Widget _txnList(BuildContext context, WalletSource source, List<WalletTxn> rows,
 // ---- M04-S01: Ví của tôi ---------------------------------------------------------------------------------------------
 
 class WalletHomeScreen extends StatefulWidget {
-  const WalletHomeScreen({super.key, required this.source, this.minTopup, this.minWithdraw, this.title = 'Ví của tôi', this.extraSections = const <Widget>[]});
+  const WalletHomeScreen({super.key, required this.source, this.minTopup, this.minWithdraw, this.title = 'Ví của tôi', this.extraSections = const <Widget>[], this.showWithdrawalShortcut = false});
 
   final WalletSource source;
 
@@ -329,6 +329,7 @@ class WalletHomeScreen extends StatefulWidget {
 
   /// Extra sections placed after the top-up button and notes, before the recent transactions (#396: financial requests, stop / withdraw).
   final List<Widget> extraSections;
+  final bool showWithdrawalShortcut;
 
   @override
   State<WalletHomeScreen> createState() => _WalletHomeScreenState();
@@ -355,6 +356,19 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
         }
       });
     }
+    if (widget.showWithdrawalShortcut && widget.source.canWrite && wallet.withdrawalAllowed == true && (wallet.driverStatus != 'CLOSING' || wallet.limitedAccess)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _BalanceCard(wallet: wallet),
+          N11Button(
+            key: const Key('wallet-withdrawal-shortcut'),
+            label: 'Rút toàn bộ số dư ví',
+            onPressed: () => _open(WithdrawScreen(source: widget.source)),
+          ),
+        ],
+      );
+    }
     return _BalanceCard(wallet: wallet);
   }
 
@@ -374,7 +388,6 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
     final WalletSource source = widget.source;
     return _page(source, widget.title, <Widget>[
       WalletLoader<Wallet>(key: ValueKey<String>('wallet-$_rev'), load: source.wallet, builder: _balance),
-      // No withdraw button here: money is paid out only as a whole, while the account is being closed (Hoạt động → Dừng hoạt động).
       ValueListenableBuilder<bool>(
         valueListenable: _topupBlocked,
         builder: (BuildContext context, bool blocked, Widget? _) => Column(
@@ -1112,11 +1125,12 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
     return w is WalletReady<Wallet> ? w.value.total : null;
   }
 
-  /// The server's status wins over what opened the screen: a profile known not to be CLOSING cannot withdraw even through a stale route.
+  /// Server eligibility wins. Older servers and previews keep the CLOSING route behavior.
   bool get _allowed {
     final WalletLoad<Wallet> w = _wallet;
-    final String? status = w is WalletReady<Wallet> ? w.value.driverStatus : null;
-    return widget.closing && (status == null || status == 'CLOSING');
+    final Wallet? wallet = w is WalletReady<Wallet> ? w.value : null;
+    final String? status = wallet?.driverStatus;
+    return wallet?.withdrawalAllowed ?? (widget.closing && (status == null || status == 'CLOSING'));
   }
 
   bool get _canSubmit {

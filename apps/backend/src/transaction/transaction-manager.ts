@@ -67,6 +67,7 @@ class TransactionSession {
   readonly #client: TransactionClient;
   readonly #unsubscribe: () => void;
   #finished = false;
+  #savepointActive = false;
 
   constructor(client: TransactionClient) {
     this.#client = client;
@@ -78,7 +79,11 @@ class TransactionSession {
   }
 
   /** Statement from a participant: refused after close and for transaction-control SQL. */
-  participantQuery(text: string, values?: readonly unknown[]): Promise<QueryRows> {
+  participantQuery(
+    text: string,
+    values?: readonly unknown[],
+    options?: { readonly recoverUniqueConstraint: string },
+  ): Promise<QueryRows> {
     if (this.state !== 'ACTIVE') {
       return Promise.reject(new TransactionError('CONTEXT_CLOSED'));
     }
@@ -90,7 +95,40 @@ class TransactionSession {
     if (verdict === 'invalid') {
       return Promise.reject(new TransactionError('INVALID_STATEMENT'));
     }
-    return this.execute(text, values);
+    if (this.#savepointActive || (options !== undefined && this.inFlight !== 0)) {
+      return Promise.reject(new TransactionError('INVALID_STATEMENT'));
+    }
+    return options === undefined
+      ? this.execute(text, values)
+      : this.#executeWithUniqueRecovery(text, values, options.recoverUniqueConstraint);
+  }
+
+  /** Recover only the named unique conflict. The savepoint encloses one participant statement. */
+  async #executeWithUniqueRecovery(text: string, values: readonly unknown[] | undefined, constraint: string): Promise<QueryRows> {
+    this.#savepointActive = true;
+    const run = (sql: string, params?: readonly unknown[]) => {
+      if (this.state !== 'ACTIVE') {
+        throw new TransactionError('CONTEXT_CLOSED');
+      }
+      return this.execute(sql, params);
+    };
+    try {
+      await run('SAVEPOINT participant_unique_recovery');
+      let result: QueryRows;
+      try {
+        result = await run(text, values);
+      } catch (error) {
+        if (serverRejectionOf(error)?.code !== '23505' || (error as { constraint?: string }).constraint !== constraint) {
+          throw error;
+        }
+        await run('ROLLBACK TO SAVEPOINT participant_unique_recovery');
+        result = { rows: [], rowCount: 0 };
+      }
+      await run('RELEASE SAVEPOINT participant_unique_recovery');
+      return result;
+    } finally {
+      this.#savepointActive = false;
+    }
   }
 
   /** Statement issued by the manager itself (BEGIN, COMMIT, ROLLBACK, setup). */
@@ -159,8 +197,9 @@ class BoundContext implements TransactionContext {
   query<R extends object = Record<string, unknown>>(
     text: string,
     values?: readonly unknown[],
+    options?: { readonly recoverUniqueConstraint: string },
   ): Promise<QueryRows<R>> {
-    return this.#session.participantQuery(text, values) as Promise<QueryRows<R>>;
+    return this.#session.participantQuery(text, values, options) as Promise<QueryRows<R>>;
   }
 }
 

@@ -314,7 +314,7 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
   }
 
   /// One write. The key of an intent is made once and kept until the server gave a DEFINITE answer, so a retry after a lost answer is the same command.
-  Future<Object?> _write(String intent, String method, String path, Map<String, Object?> body, {required Set<int> ok}) async {
+  Future<T> _write<T>(String intent, String method, String path, Map<String, Object?> body, {required Set<int> ok, required T Function(Object?) parse}) async {
     final String key = _keys[intent] ?? newIdempotencyKey();
     _keys[intent] = key;
     final ApiResponse response;
@@ -324,21 +324,23 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
       if (failure.outcomeUnknown) {
         throw WalletFailure(withRequestTrace(_unknownText, failure.requestId), outcomeUnknown: true);
       }
-      _keys.remove(intent);
+      if (_keys[intent] == key) _keys.remove(intent);
       throw WalletFailure(_readText(failure));
     }
     final AuthFailure? refusal = ok.contains(response.status) ? null : failureOf(response);
     if (refusal != null && refusal.outcomeUnknown) {
       throw WalletFailure(withRequestTrace(_unknownText, refusal.requestId), outcomeUnknown: true);
     }
-    _keys.remove(intent);
     if (refusal != null) {
+      if (_keys[intent] == key) _keys.remove(intent);
       // M13 #155: safe server-generated correlation ID for SYSTEM error log lookup.
       // Never show an exception message, stack, bank record or untrusted response body.
       final String safeMessage = refusal.kind == AuthFailureKind.sessionEnded ? _readText(refusal) : _refusalText(refusal.code);
       throw WalletFailure(withRequestTrace(safeMessage, refusal.requestId));
     }
-    return response.data;
+    final T parsed = parse(response.data);
+    if (_keys[intent] == key) _keys.remove(intent);
+    return parsed;
   }
 
   // ---- reads ----------------------------------------------------------------------------------------------------------
@@ -362,7 +364,14 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
           _minWithdraw = withdraw;
         }
         final Object? status = data['driver_status'];
-        return Wallet(total: balance, held: held, driverStatus: status is String ? status : null);
+        final Object? withdrawalAllowed = data['withdrawal_allowed'];
+        return Wallet(
+          total: balance,
+          held: held,
+          driverStatus: status is String ? status : null,
+          withdrawalAllowed: withdrawalAllowed is bool ? withdrawalAllowed : null,
+          limitedAccess: data['limited_access'] == true,
+        );
       });
 
   /// The next older page of the cursor each filter is at: the server pages (50 a page), so the whole history is reachable without a cap.
@@ -463,9 +472,8 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
   @override
   Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
     // A picture is not supported (no private storage yet) and is never treated as proof of money: it is simply not sent.
-    final Object? data = await _write('topup:$amount', 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201});
     try {
-      return _parseTopup(data);
+      return await _write('topup:$amount', 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _parseTopup);
     } on FormatException {
       throw const WalletFailure('Máy chủ đã nhận yêu cầu nhưng phản hồi không đúng định dạng. Hãy mở lại ví để xem yêu cầu.', outcomeUnknown: true);
     }
@@ -473,9 +481,8 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
 
   @override
   Future<WithdrawalRequest> createWithdrawal(int amount) async {
-    final Object? data = await _write('withdraw:$amount', 'POST', '/withdrawals', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201});
     try {
-      return _parseWithdrawal(data);
+      return await _write('withdraw:$amount', 'POST', '/withdrawals', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _parseWithdrawal);
     } on FormatException {
       throw const WalletFailure('Máy chủ đã nhận yêu cầu rút nhưng phản hồi không đúng định dạng. Hãy mở lại ví để xem yêu cầu.', outcomeUnknown: true);
     }
@@ -490,17 +497,16 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
       throw WalletFailure(_readText(error));
     }
     final int version = current.version ?? 0;
-    await _write('cancel-topup:$code:$version', 'POST', '/topup-requests/${Uri.encodeComponent(code)}/cancel', <String, Object?>{'expected_version': version}, ok: const <int>{200});
+    await _write<void>('cancel-topup:$code:$version', 'POST', '/topup-requests/${Uri.encodeComponent(code)}/cancel', <String, Object?>{'expected_version': version}, ok: const <int>{200}, parse: (_) {});
   }
 
   @override
   Future<TopupRequest> reportTopup(String code) async {
     // The same intent (the same key) while the answer is unknown; the server answers the current state again when it was reported already.
-    final Object? data = await _write('report-topup:$code', 'POST', '/topup-requests/${Uri.encodeComponent(code)}/report', <String, Object?>{}, ok: const <int>{200});
     try {
-      return _parseTopup(data);
-    } on Object catch (error) {
-      throw WalletFailure(_readText(error));
+      return await _write('report-topup:$code', 'POST', '/topup-requests/${Uri.encodeComponent(code)}/report', <String, Object?>{}, ok: const <int>{200}, parse: _parseTopup);
+    } on FormatException {
+      throw const WalletFailure(_unknownText, outcomeUnknown: true);
     }
   }
 
@@ -513,6 +519,6 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
       throw WalletFailure(_readText(error));
     }
     final int version = current.version ?? 0;
-    await _write('cancel-withdraw:$code:$version', 'POST', '/withdrawals/${Uri.encodeComponent(code)}/cancel', <String, Object?>{'expected_version': version}, ok: const <int>{200});
+    await _write<void>('cancel-withdraw:$code:$version', 'POST', '/withdrawals/${Uri.encodeComponent(code)}/cancel', <String, Object?>{'expected_version': version}, ok: const <int>{200}, parse: (_) {});
   }
 }

@@ -14,8 +14,10 @@ export interface QueryRows<R extends object = Record<string, unknown>> {
  */
 export interface TransactionContext {
   readonly isActive: boolean;
+  /** When requested, an immediate violation of the named unique constraint returns zero rows without aborting the transaction. */
   query<R extends object = Record<string, unknown>>(
     text: string,
     values?: readonly unknown[],
+    options?: { readonly recoverUniqueConstraint: string },
   ): Promise<QueryRows<R>>;
 }
