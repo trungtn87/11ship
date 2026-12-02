@@ -245,6 +245,7 @@ Widget _account(SessionController session, ShellActions actions, AppFlows? flows
         ),
       ],
       helpCenterEntry(context, session: session, app: HelpApp.ship),
+      contactUsEntry(context),
     ],
   ),
   );
