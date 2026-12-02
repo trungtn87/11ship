@@ -321,17 +321,24 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
     try {
       response = await session.protectedCall(method, '/v1/driver/wallet$path', body: jsonEncode(body), idempotencyKey: key);
     } on AuthFailure catch (failure) {
-      if (failure.outcomeUnknown) {
+      if (failure.outcomeUnknown || failure.kind == AuthFailureKind.tls) {
         throw WalletFailure(withRequestTrace(_unknownText, failure.requestId), outcomeUnknown: true);
       }
-      if (_keys[intent] == key) _keys.remove(intent);
       throw WalletFailure(_readText(failure));
     }
-    final AuthFailure? refusal = ok.contains(response.status) ? null : failureOf(response);
-    if (refusal != null && refusal.outcomeUnknown) {
-      throw WalletFailure(withRequestTrace(_unknownText, refusal.requestId), outcomeUnknown: true);
-    }
-    if (refusal != null) {
+    if (!ok.contains(response.status)) {
+      final AuthFailure refusal = failureOf(response);
+      if (refusal.code == 'IDEMPOTENCY_REPLAY_EXPIRED') {
+        final String requestKind = path.startsWith('/topup-requests') ? 'nạp tiền' : 'rút tiền';
+        throw WalletFailure(
+          withRequestTrace('Đã hết hạn truy vấn kết quả. Hãy mở Ví để kiểm tra yêu cầu $requestKind trước đó trước khi gửi yêu cầu mới.', refusal.requestId),
+          outcomeUnknown: true,
+        );
+      }
+      // Only a coded, definite client refusal can retire a key without a parsed success.
+      if (refusal.outcomeUnknown || refusal.code == null || response.status < 400 || response.status >= 500 || refusal.code == 'IDEMPOTENCY_BUSY') {
+        throw WalletFailure(withRequestTrace(_unknownText, refusal.requestId), outcomeUnknown: true);
+      }
       if (_keys[intent] == key) _keys.remove(intent);
       // M13 #155: safe server-generated correlation ID for SYSTEM error log lookup.
       // Never show an exception message, stack, bank record or untrusted response body.

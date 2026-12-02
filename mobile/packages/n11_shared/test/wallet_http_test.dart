@@ -162,6 +162,43 @@ void main() {
     expect(posts[2].headers['idempotency-key'], isNot(posts[1].headers['idempotency-key']));
   });
 
+  for (final int status in <int>[502, 504]) {
+    for (final String body in <String>['<html>Gateway error</html>', '']) {
+      test('HTTP $status with ${body.isEmpty ? "an empty" : "an HTML"} body keeps the key for top-up retry', () async {
+        final t = await signedIn();
+        final HttpWalletSource source = HttpWalletSource(session: t.session);
+        const String path = '/v1/driver/wallet/topup-requests';
+        t.api.routes['POST $path'] = (String m, String p, Map<String, String> h, String b) async => ApiResponse(
+              status: status,
+              headers: <String, String>{if (body.isNotEmpty) 'content-type': 'text/html'},
+              body: body,
+            );
+        await expectLater(source.createTopup(150000), throwsA(isA<WalletFailure>().having((WalletFailure f) => f.outcomeUnknown, 'outcomeUnknown', isTrue)));
+        t.api.routes['POST $path'] = (String m, String p, Map<String, String> h, String b) async => ok(201, topupJson());
+        await source.createTopup(150000);
+        final List<RecordedRequest> posts = t.api.to('POST', path);
+        expect(posts[0].headers['idempotency-key'], isNotNull);
+        expect(posts[1].headers['idempotency-key'], posts[0].headers['idempotency-key']);
+        expect(posts[1].body, posts[0].body);
+      });
+    }
+  }
+
+  test('expired top-up replay keeps the key and tells the driver to check the earlier request', () async {
+    final t = await signedIn();
+    final HttpWalletSource source = HttpWalletSource(session: t.session);
+    const String path = '/v1/driver/wallet/topup-requests';
+    t.api.routes['POST $path'] = (String m, String p, Map<String, String> h, String b) async => apiError(409, 'IDEMPOTENCY_REPLAY_EXPIRED');
+    final Matcher expired = isA<WalletFailure>()
+        .having((WalletFailure f) => f.outcomeUnknown, 'outcomeUnknown', isTrue)
+        .having((WalletFailure f) => f.message, 'message', contains('kiểm tra yêu cầu nạp tiền trước đó'));
+    await expectLater(source.createTopup(150000), throwsA(expired));
+    await expectLater(source.createTopup(150000), throwsA(expired));
+    final List<RecordedRequest> posts = t.api.to('POST', path);
+    expect(posts[0].headers['idempotency-key'], isNotNull);
+    expect(posts[1].headers['idempotency-key'], posts[0].headers['idempotency-key']);
+  });
+
   test('topup request: the contract body with a key; a lost answer keeps the key, the retry is the SAME command, a new amount is a new intent', () async {
     final t = await signedIn();
     final HttpWalletSource source = HttpWalletSource(session: t.session);
