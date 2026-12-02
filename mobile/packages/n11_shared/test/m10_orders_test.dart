@@ -2088,7 +2088,7 @@ void main() {
           tester,
           ShopOrderDetailScreen(runtime: runtime, orderId: id),
         );
-        expect(key('order-edit-note'), findsOneWidget);
+        expect(key('order-edit-note'), findsNothing, reason: 'the "contact the customer first" banner is left out of the order page');
         expect(find.text('Sửa đơn'), findsOneWidget);
         final Rect editButton = tester.getRect(key('order-edit'));
         final Rect rejectButton = tester.getRect(key('order-reject'));
@@ -2258,8 +2258,8 @@ void main() {
           find.widgetWithText(OutlinedButton, 'Hủy đơn món'),
           findsNothing,
         );
-        expect(key('order-delivering-note'), findsOneWidget);
-        expect(containing('chỉ khách mới hủy được'), findsWidgets);
+        expect(key('order-delivering-note'), findsNothing, reason: 'the "Shipper đã lấy hàng" banner and its note are left out of the order page');
+        expect(containing('chỉ khách mới hủy được'), findsNothing);
         await unmount(tester);
         await mount(
           tester,

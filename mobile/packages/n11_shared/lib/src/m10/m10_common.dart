@@ -202,10 +202,13 @@ const String kFeeUnknownShort = 'phí giao chưa xác định';
 
 /// The rows of the money card without a frame, for a collapsible section.
 class OrderMoneyBody extends StatelessWidget {
-  const OrderMoneyBody({super.key, required this.money, required this.edited});
+  const OrderMoneyBody({super.key, required this.money, required this.edited, this.showNotes = true});
 
   final OrderMoney money;
   final bool edited;
+
+  /// False on the shop's order page: the two explanations (manual paid amount, direct payment) are left out. Warnings such as a missing fee stay.
+  final bool showNotes;
 
   @override
   Widget build(BuildContext context) {
@@ -226,14 +229,16 @@ class OrderMoneyBody extends StatelessWidget {
           const Expanded(child: Text('Còn phải thanh toán tiền món', style: N11Text.bodyStrong)),
           Text(m10Money(money.remainingVnd), key: const Key('m10-items-remaining'), style: N11Text.title.copyWith(fontSize: 18)),
         ]),
-        const Padding(padding: EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Số đã thanh toán là tiền món do quán ghi nhận thủ công; không phải xác nhận thanh toán ngân hàng và không tự thay đổi khi giao xong.', icon: Icons.receipt_long_outlined)),
+        if (showNotes) const Padding(padding: EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Số đã thanh toán là tiền món do quán ghi nhận thủ công; không phải xác nhận thanh toán ngân hàng và không tự thay đổi khi giao xong.', icon: Icons.receipt_long_outlined)),
         if (money.expectedTotalVnd != null) ...<Widget>[
           const Divider(height: N11Space.gap4, color: N11Colors.line),
           Row(children: <Widget>[Expanded(child: Text(fee.isEstimate ? 'Tổng dự kiến' : 'Tổng cộng', style: N11Text.bodyStrong)), Text(m10Money(money.expectedTotalVnd!), key: const Key('m10-expected-total'), style: N11Text.title.copyWith(fontSize: 18))]),
         ] else
           Padding(padding: const EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Chưa gồm phí giao. ${_orderQuoteReason(fee.reason)}', icon: Icons.warning_amber_rounded)),
-        const SizedBox(height: N11Space.gap2),
-        const ReasonNote(kDirectPayNote, icon: Icons.info_outline),
+        if (showNotes) ...<Widget>[
+          const SizedBox(height: N11Space.gap2),
+          const ReasonNote(kDirectPayNote, icon: Icons.info_outline),
+        ],
       ],
     );
   }

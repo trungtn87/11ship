@@ -313,6 +313,18 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('the order page leaves out the explanations after pickup and the money notes, but keeps the state', (WidgetTester tester) async {
+      final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'delivering', incident: false));
+      final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'delivering', incident: false), display: 'DELIVERING'));
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(orders), orderId: 'o1', deliveries: deliveries));
+      expect(containing('Shipper đã lấy hàng'), findsNothing, reason: 'the pickup note is left out of the compact panel');
+      expect(containing('Phí không sửa được'), findsNothing);
+      expect(containing('ghi nhận thủ công'), findsNothing, reason: 'the manual-paid explanation is left out of the shop money card');
+      expect(containing('Bạn thanh toán trực tiếp'), findsNothing, reason: 'the direct-pay explanation is left out of the shop money card');
+      expect(key('order-total'), findsOneWidget, reason: 'the money and the total stay');
+      await unmount(tester);
+    });
+
     testWidgets('"Hủy yêu cầu giao" ends only the request (needs a reason) and sits beside "Hủy đơn món" and "Gọi lại shipper", each for its own right', (WidgetTester tester) async {
       final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
       final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));
