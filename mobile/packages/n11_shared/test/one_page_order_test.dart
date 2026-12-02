@@ -344,6 +344,33 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('the shop page reads at a glance: the customer card is closed, a dish is one line with its note as a badge, the fee shows its distance and payer, and the guidance opens from "?"', (WidgetTester tester) async {
+      final Map<String, Object?> json = orderJson(delivery: deliveryJson(state: 'accepted', incident: false), display: 'SHIPPER_COMING');
+      json['items'] = <Object?>[
+        <String, Object?>{'line_id': 'l1', 'menu_item_id': 'm1', 'name': 'Phở bò', 'note': 'Ít đá', 'quantity': 2, 'unit_price_vnd': 45000, 'line_total_vnd': 90000, 'removed': false, 'original': null},
+      ];
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(_Orders(json)), orderId: 'o1', deliveries: _Deliveries(deliveryJson(state: 'accepted', incident: false))));
+      // Customer: closed by default; the name stays in the header, the rows (name, number) are not in the body.
+      expect(key('section-customer-body'), findsNothing);
+      expect(key('order-recipient'), findsOneWidget);
+      expect(containing('Số điện thoại'), findsNothing);
+      // Dish: one line, quantity in bold, the note as a badge, no unit-price line.
+      expect(key('m10-line-qty-l1'), findsOneWidget);
+      expect(key('m10-line-note-l1'), findsOneWidget);
+      expect(containing('Ít đá'), findsWidgets);
+      expect(containing('/ món'), findsNothing);
+      // Fee: distance and payer on the fee line; no separate distance or payer rows.
+      expect(containing('Phí giao ('), findsOneWidget);
+      expect(containing('Quãng đường giao'), findsNothing);
+      expect(key('m10-items-total'), findsOneWidget);
+      // The guidance is not a card on the page: a "?" opens it in a sheet.
+      expect(containing('Không liên lạc được đối tác/khách'), findsNothing);
+      await tap(tester, key('order-guidance-button'));
+      expect(key('order-guidance-sheet'), findsOneWidget);
+      expect(containing('Không liên lạc được đối tác/khách'), findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('"Hủy yêu cầu giao" ends only the request (needs a reason) and sits beside "Hủy đơn món" and "Gọi lại shipper", each for its own right', (WidgetTester tester) async {
       final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
       final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));

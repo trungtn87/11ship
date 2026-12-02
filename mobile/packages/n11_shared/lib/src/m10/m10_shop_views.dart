@@ -437,6 +437,34 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[for (int i = 0; i < buttons.length; i++) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : N11Space.gap2), child: buttons[i])]);
   }
 
+  /// The shop's incident guidance: the same widget as before, opened from the "?" in a sheet.
+  Widget _guidance(OrderView o, DeliveryView? d, {required bool expanded}) => OrderIncidentGuidance(
+        role: 'SHOP',
+        orderStatus: o.status,
+        deliveryState: d?.state.name,
+        hasShipper: d?.assignment != null,
+        customerPhone: o.recipient.phone,
+        shipperPhone: d?.assignment?.shipperPhone,
+        onCallCustomer: () => orderPhoneDialer.dial(o.recipient.phone),
+        onCallShipper: d?.assignment?.shipperPhone != null ? () => orderPhoneDialer.dial(d!.assignment!.shipperPhone!) : null,
+        incident: d?.incident,
+        isAfterPickup: d != null && ['delivering', 'completed', 'failed'].contains(d.state.name),
+        initiallyExpanded: expanded,
+      );
+
+  Future<void> _openGuidance(OrderView o, DeliveryView? d) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: N11Colors.white,
+        builder: (BuildContext sheet) => SafeArea(
+          child: SingleChildScrollView(
+            key: const Key('order-guidance-sheet'),
+            padding: const EdgeInsets.all(N11Space.pad),
+            child: _guidance(o, d, expanded: true),
+          ),
+        ),
+      );
+
   /// The notes of the order that are not warnings: they sit behind the card's ⓘ and are read on tap (the warnings stay as banners).
   List<String> _orderNotes(OrderView o) => <String>[
         if (o.allowed('edit')) 'Đổi nội dung hoặc tăng tiền cần được khách đồng ý trước. Khi xác nhận đơn đã sửa, bạn phải ghi lý do.',
@@ -459,6 +487,29 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
               children: <Widget>[
                 Expanded(child: Text(o.recipient.name, key: const Key('order-recipient'), style: N11Text.h2)),
                 if (_orderNotes(o).isNotEmpty) InfoHint(buttonKey: const Key('order-header-info'), tapSize: kTapMin, title: 'Ghi chú về đơn', message: _orderNotes(o).join('\n\n')),
+                // The incident guidance: a small "?" beside the title, the same content in a sheet (no separate card in the page).
+                Semantics(
+                  button: true,
+                  label: 'Hướng dẫn xử lý sự cố',
+                  child: InkWell(
+                    key: const Key('order-guidance-button'),
+                    customBorder: const CircleBorder(),
+                    onTap: () => unawaited(_openGuidance(o, d)),
+                    child: SizedBox(
+                      width: kTapMin,
+                      height: kTapMin,
+                      child: Center(
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: N11Colors.ink2)),
+                          child: Text('?', style: N11Text.caption.copyWith(fontWeight: FontWeight.w700, color: N11Colors.ink2)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -493,33 +544,22 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
         id: 'customer',
         title: 'Khách / Người nhận',
         summary: [o.recipient.name, dialNumberText(o.recipient.phone) ?? ''].where((String s) => s.isNotEmpty).join(' · '),
-        initiallyExpanded: live,
+        // Closed by default: the name and the number are in the header, the page reads at a glance. The name and the call stay in the header.
+        initiallyExpanded: false,
         trailing: live ? QuickCall(phone: o.recipient.phone, who: 'khách') : null,
         builder: (BuildContext _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-          KeyValueRows(<(String, String)>[('Tên', o.recipient.name), ('Số điện thoại', o.recipient.phone), ('Địa chỉ', o.recipient.addressText)]),
+          KeyValueRows(<(String, String)>[('Địa chỉ', o.recipient.addressText)]),
           if (o.note != null) Container(key: const Key('order-customer-note'), margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(N11Space.gap2), decoration: BoxDecoration(color: N11Colors.yellowFaint, borderRadius: BorderRadius.circular(kRadiusControl)), child: Text('Ghi chú của khách: ${o.note}', style: N11Text.body))
         ]),
       ),
-      OrderIncidentGuidance(
-        role: 'SHOP',
-        orderStatus: o.status,
-        deliveryState: d?.state.name,
-        hasShipper: d?.assignment != null,
-        customerPhone: o.recipient.phone,
-        shipperPhone: d?.assignment?.shipperPhone,
-        onCallCustomer: () => orderPhoneDialer.dial(o.recipient.phone),
-        onCallShipper: d?.assignment?.shipperPhone != null ? () => orderPhoneDialer.dial(d!.assignment!.shipperPhone!) : null,
-        incident: d?.incident,
-        isAfterPickup: d != null && ['delivering', 'completed', 'failed'].contains(d.state.name),
-      ),
-      OrderSection(id: 'items', title: 'Món đã đặt', summary: orderLinesSummary(o.items, o.money.itemsVnd), initiallyExpanded: live, builder: (BuildContext _) => OrderLinesBody(key: const Key('m10-lines'), lines: o.items)),
+      OrderSection(id: 'items', title: 'Món đã đặt', summary: orderLinesSummary(o.items, o.money.itemsVnd), initiallyExpanded: live, builder: (BuildContext _) => OrderLinesBody(key: const Key('m10-lines'), lines: o.items, compact: true)),
       OrderSection(
         id: 'money',
         title: 'Tiền món và phí giao',
         summary: orderMoneySummary(o.money),
         initiallyExpanded: true,
         info: InfoHint(buttonKey: const Key('order-money-info'), tapSize: kTapMin, title: 'Tiền món và phí giao', message: '$kManualPaidNote\n\n$kDirectPayNote'),
-        builder: (BuildContext _) => OrderMoneyBody(key: const Key('m10-money'), money: o.money, edited: o.edited, showNotes: false),
+        builder: (BuildContext _) => OrderMoneyBody(key: const Key('m10-money'), money: o.money, edited: o.edited, showNotes: false, compact: true),
       ),
       OrderSection(id: 'other', title: 'Thông tin khác', summary: 'Đặt lúc ${m10When(o.createdAt)}', builder: (BuildContext _) => _otherInfo(o, d)),
       if (d != null || o.recipient.hasPin)
