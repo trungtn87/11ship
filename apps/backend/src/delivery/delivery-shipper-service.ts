@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../auth/auth-principal';
 import { AppError, TechnicalError } from '../common/app-errors';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
+import { IdempotencyExecutor, IdempotentOutcome, IdempotentResult, JsonObject } from '../idempotency/idempotency-executor';
 import { freshClockMs } from '../idempotency/idempotency-repository';
 import { isCanonicalUuid } from '../shared/identifiers';
 import { EligibilityParametersRepository } from '../shipping-policy/eligibility-parameters-repository';
@@ -338,8 +338,8 @@ export class DeliveryShipperService {
    * cannot be picked up. The answer time is fixed by this request and never moved by a repeat of it; it is never later than the search deadline. After "Đã nhận hàng" the fee is locked.
    */
   feeCounter(principal: AuthPrincipal, deliveryId: string, amountVnd: number, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
-    return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.feeCounter, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, amount_vnd: amountVnd }, replay: this.#replay(principal, false, { deliveryId, kind: 'offer' }) },
+    return this.#executeOffer(
+      principal, deliveryId, key, OPERATIONS.feeCounter, { amount_vnd: amountVnd },
       async (context) => {
         const caller = await this.actors.shipperWriter(context, principal, { acceptNew: false });
         const driverId = caller.driver.driverId;
@@ -391,7 +391,7 @@ export class DeliveryShipperService {
         const after = outcome.agreement.status === 'ACCEPTED' ? await this.#update(context, synced, {}) : synced;
         await this.recorder.record(context, { delivery: after, type: 'fee_countered', actorType: 'SHIPPER', actorId: caller.actor.userId, assignmentId: held?.assignmentId ?? null, driverId, operation: OPERATIONS.feeCounter, requestId, metadata: { agreement_status: outcome.agreement.status, amount_vnd: amountVnd, held: holding } });
         // The answer is the offer-shaped view whether or not the Shipper holds the delivery already (it carries no contact or address); a holder's screen reloads the delivery itself.
-        return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.offer(context, after, nowMs, { eligible: true, reasons: [], distanceToShopM: null }, driverId) };
+        return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.offer(context, after, nowMs, { eligible: true, reasons: [], distanceToShopM: null }, driverId, held !== undefined) };
       },
     );
   }
@@ -406,8 +406,8 @@ export class DeliveryShipperService {
     change: string,
     extra: JsonObject,
   ): Promise<IdempotentOutcome> {
-    return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: operation, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, ...extra }, replay: this.#replay(principal, false, { deliveryId, kind: 'offer' }) },
+    return this.#executeOffer(
+      principal, deliveryId, key, operation, extra,
       async (context) => {
         const caller = await this.actors.shipperWriter(context, principal, { acceptNew: true });
         await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
@@ -439,6 +439,34 @@ export class DeliveryShipperService {
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.offer(context, after, nowMs, { eligible: true, reasons: [], distanceToShopM: null }, caller.driver.driverId) };
       },
     );
+  }
+
+  async #executeOffer(
+    principal: AuthPrincipal,
+    deliveryId: string,
+    key: string | readonly string[] | undefined,
+    operationId: string,
+    extra: JsonObject,
+    run: (context: TransactionContext) => Promise<IdempotentResult>,
+  ): Promise<IdempotentOutcome> {
+    let dropoffArea: string | null = null;
+    const replay = this.#replay(principal, false, {
+      deliveryId,
+      kind: 'offer',
+      setDropoffArea: (area) => { dropoffArea = area; },
+    });
+    const outcome = await this.executor.execute({
+      scopeType: DELIVERY_SCOPE_TYPE,
+      scopeId: principal.userId,
+      operationId,
+      idempotencyKey: key,
+      logicalRequest: { delivery_id: deliveryId, ...extra },
+      replay,
+    }, run);
+    // Saved offers can predate the area privacy policy or the end of this assignment.
+    return outcome.replayed
+      ? { ...outcome, payload: { ...(outcome.payload as JsonObject), dropoff_area_text: dropoffArea } }
+      : outcome;
   }
 
   // ---- fee confirmation (and the optional drop-off pin) ----------------------------------------------------------------------
@@ -689,7 +717,10 @@ export class DeliveryShipperService {
   }
 
   /** A replay answers only after the CURRENT session, the 11Ship DRIVER context and the Shipper profile are authorized again under the same locks. */
-  #replay(principal: AuthPrincipal, holder: boolean, resource?: { deliveryId: string; kind: 'assignment' | 'offer' }) {
+  #replay(principal: AuthPrincipal, holder: boolean, resource?:
+    | { deliveryId: string; kind: 'assignment' }
+    | { deliveryId: string; kind: 'offer'; setDropoffArea: (area: string | null) => void }
+  ) {
     return {
       kind: 'sensitive' as const,
       authorize: async (context: TransactionContext, guard: JsonObject): Promise<true> => {
@@ -701,13 +732,16 @@ export class DeliveryShipperService {
           : await this.actors.shipperWriter(context, principal, { acceptNew: false });
         if (resource !== undefined) {
           const { deliveryId } = resource;
-          if (!(await this.deliveries.lockById(context, deliveryId))) throw new AppError('DELIVERY_NOT_FOUND');
+          const delivery = await this.deliveries.lockById(context, deliveryId);
+          if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
           if (resource.kind === 'offer') {
-            if ((await this.deliveries.findActiveAssignment(context, deliveryId))?.driverId !== driver.driverId) {
+            const canViewContact = (await this.deliveries.findActiveAssignment(context, deliveryId))?.driverId === driver.driverId;
+            if (!canViewContact) {
               await this.actors.assertNewWorkAllowed(context, principal.userId);
               const agreement = await this.agreements.readByDelivery(context, deliveryId);
               await this.#requireVisibleOffer(context, deliveryId, driver.driverId, agreement, await freshClockMs(context));
             }
+            resource.setDropoffArea(await this.views.offerDropoffArea(context, delivery, canViewContact));
           } else if (!(await this.deliveries.mayReplayAssignment(context, deliveryId, driver.driverId, guard.assignment_id))) {
             throw new AppError('DELIVERY_NOT_FOUND');
           }

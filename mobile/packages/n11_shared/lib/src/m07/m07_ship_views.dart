@@ -412,6 +412,13 @@ class OfferCard extends StatelessWidget {
   final VoidCallback onSkip;
   final VoidCallback onCounter;
 
+  static String _feePayerText(String payer) => switch (payer) {
+        'RECIPIENT' => 'Người nhận trả ship',
+        'SENDER' => 'Người gửi trả ship',
+        'SHOP' => 'Quán trả ship',
+        _ => 'Khách trả ship',
+      };
+
   @override
   Widget build(BuildContext context) {
     final AgreementSummary? a = offer.agreement;
@@ -419,57 +426,94 @@ class OfferCard extends StatelessWidget {
     final FeeNegotiation? n = offer.negotiation;
     // A proposal of this Shipper that waits for the payer: the delivery is held for it, so it cannot be taken at either fee until it is answered or runs out.
     final bool canAccept = offer.eligible && !pendingFee && n == null;
+    // The counter button sits with the actions below; a PROPOSED agreement carries its own counter button in the agreement block.
+    final bool counterBelow = n == null && offer.canCounter && a?.state != 'PROPOSED';
+    final bool hasPickupLine = offer.distanceToShopM != null;
+    final bool hasDropoffLine = offer.dropoffAreaText != null || offer.routeDistanceM != null;
+    final bool hasRoute = hasPickupLine || hasDropoffLine;
+    // Only what the server sent: COD, then goods value for a Shop order, then the recipient's total when known.
+    final List<(String, String)> money = <(String, String)>[
+      if (offer.codVnd != null && offer.codVnd! > 0)
+        ('Thu hộ (COD)', m07Vnd(offer.codVnd!))
+      else if (offer.source != 'CUSTOMER')
+        ('Tiền hàng', m07Vnd(offer.goodsValueVnd)),
+      if (offer.recipientPaysVnd != null) ('Người nhận trả', m07Vnd(offer.recipientPaysVnd!)),
+    ];
     return N11Card(
       key: Key('m07-offer-${offer.deliveryId}'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Wrap(
-            spacing: N11Space.gap2,
-            runSpacing: N11Space.gap2,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          // 1. Code on the left, countdown on the right.
+          Row(
             children: <Widget>[
-              Text(offer.code, style: N11Text.bodyStrong),
+              Expanded(child: Text(offer.code, style: N11Text.bodyStrong, overflow: TextOverflow.ellipsis)),
+              const SizedBox(width: N11Space.gap2),
               N11Chip('Còn ${m07Countdown(offer.remaining)}', kind: ChipKind.warn),
             ],
           ),
           const SizedBox(height: N11Space.gap2),
+          // 2. The shop, and the area it is in.
           Text(offer.shopName, style: N11Text.h2),
+          if (offer.shopAreaText != null) Text(offer.shopAreaText!, style: N11Text.caption),
           const SizedBox(height: N11Space.gap3),
+          // 3. The fee, with who pays it.
           Container(
             padding: const EdgeInsets.all(N11Space.gap3),
             decoration: BoxDecoration(color: N11Colors.yellowSoft, borderRadius: BorderRadius.circular(kRadiusControl)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            child: Row(
               children: <Widget>[
-                const Text('Phí giao', style: N11Text.caption),
-                const SizedBox(height: N11Space.gap1),
-                Text(offer.feeVnd == null ? kFeeUnknown : m07Vnd(offer.feeVnd), style: N11Text.h2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Text('Phí giao', style: N11Text.caption),
+                      const SizedBox(height: N11Space.gap1),
+                      Text(offer.feeVnd == null ? kFeeUnknown : m07Vnd(offer.feeVnd), style: N11Text.h2),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: N11Space.gap2),
+                // Flexible: at large text the label wraps inside its share of the row instead of overflowing the card.
+                Flexible(child: Align(alignment: Alignment.topRight, child: N11Chip(_feePayerText(offer.feePayer), key: const Key('m07-offer-fee-payer')))),
               ],
             ),
           ),
-          const SizedBox(height: N11Space.gap3),
-          KeyValueRows(<(String, String)>[
-            if (offer.shopAreaText != null) ('Khu vực lấy hàng', offer.shopAreaText!),
-            ('Cách quán', m07Km(offer.distanceToShopM)),
-            if (offer.codVnd != null && offer.codVnd! > 0)
-              ('Thu hộ (COD)', m07Vnd(offer.codVnd!))
-            else if (offer.source != 'CUSTOMER')
-              ('Tiền hàng', m07Vnd(offer.goodsValueVnd)),
-            if (offer.recipientPaysVnd != null)
-              ('Người nhận trả', m07Vnd(offer.recipientPaysVnd!)),
-            ('Người trả phí', switch (offer.feePayer) {
-              'RECIPIENT' => 'Người nhận trả ship',
-              'SENDER' => 'Người gửi trả ship',
-              'SHOP' => 'Quán trả ship',
-              _ => 'Khách trả ship',
-            }),
-          ], responsive: true),
+          // 4. The route: pickup, then drop-off. A line the server did not give is left out.
+          if (hasRoute) ...<Widget>[
+            const SizedBox(height: N11Space.gap3),
+            Column(
+              key: const Key('m07-offer-route'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (hasPickupLine)
+                  _RouteStop(
+                    key: const Key('m07-offer-pickup'),
+                    icon: Icons.store_outlined,
+                    title: 'Lấy hàng',
+                    detail: 'Cách bạn ${m07Km(offer.distanceToShopM)}',
+                  ),
+                if (hasPickupLine && hasDropoffLine) const SizedBox(height: N11Space.gap2),
+                if (hasDropoffLine)
+                  _RouteStop(
+                    key: const Key('m07-offer-dropoff'),
+                    icon: Icons.place_outlined,
+                    title: offer.dropoffAreaText == null ? 'Giao' : 'Giao: ${offer.dropoffAreaText}',
+                    detail: offer.routeDistanceM == null ? null : 'Quán → nơi giao ${m07Km(offer.routeDistanceM)}',
+                  ),
+              ],
+            ),
+          ],
           if (!offer.destinationKnown)
             const Padding(
               padding: EdgeInsets.only(top: N11Space.gap2),
               child: ReasonNote('Giao theo địa chỉ mô tả, không cần ghim. Chỉ shipper chưa có đơn khác nhận được.'),
             ),
+          // 5. Money the Shipper handles.
+          if (money.isNotEmpty) ...<Widget>[
+            const SizedBox(height: N11Space.gap3),
+            KeyValueRows(money, responsive: true),
+          ],
           if (a != null) ...<Widget>[
             const SizedBox(height: N11Space.gap2),
             Container(
@@ -521,39 +565,67 @@ class OfferCard extends StatelessWidget {
                 'Bạn đã đề xuất ${m07Vnd(n.offeredVnd)} (phí hiện tại ${m07Vnd(n.currentVnd)}), đang chờ ${n.deciderText} (người trả phí) trả lời.',
                 key: const Key('m07-offer-waiting'),
               ),
-            )
-          else if (offer.canCounter && a?.state != 'PROPOSED')
-            // A fee that is already settled (the fee table's, or an agreed one): the Shipper may still ask for another before taking it.
-            Padding(
-              padding: const EdgeInsets.only(top: N11Space.gap2),
-              child: N11Button(
-                key: const Key('m07-fee-counter'),
-                label: 'Đề xuất mức phí khác',
-                compact: true,
-                kind: ButtonKind.secondary,
-                onPressed: busy ? null : onCounter,
-              ),
             ),
           if (!offer.eligible && offer.reasons.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: N11Space.gap2),
               child: ReasonNote(m06ReasonText(offer.reasons.first)),
             ),
-          if (offer.eligible && !pendingFee)
-            const Padding(
-              key: Key('m07-prescreen-note'),
-              padding: EdgeInsets.only(top: N11Space.gap2),
-              child: ReasonNote('Đủ điều kiện sơ bộ. Việc ghép với đơn bạn đang có được kiểm tra khi bạn bấm "Nhận đơn"; nếu không ghép được, đơn sẽ không được giữ cho bạn.'),
-            ),
           if (pendingFee)
             const Padding(
               padding: EdgeInsets.only(top: N11Space.gap2),
               child: ReasonNote('Phí chưa chốt nên chưa nhận đơn được. Hãy đồng ý mức phí hoặc đề xuất mức khác.'),
             ),
+          // 6. Actions: counter (secondary), then accept (primary, full width).
           const SizedBox(height: N11Space.gap3),
+          if (counterBelow) ...<Widget>[
+            N11Button(
+              key: const Key('m07-fee-counter'),
+              label: 'Đề xuất mức phí khác',
+              kind: ButtonKind.secondary,
+              onPressed: busy ? null : onCounter,
+            ),
+            const SizedBox(height: N11Space.gap2),
+          ],
           N11Button(key: Key('m07-accept-${offer.deliveryId}'), label: 'Nhận đơn', onPressed: busy || !canAccept ? null : onAccept),
+          // 7. Lock note: short, and says what happens when the Shipper accepts.
+          if (offer.eligible && !pendingFee)
+            const Padding(
+              key: Key('m07-prescreen-note'),
+              padding: EdgeInsets.only(top: N11Space.gap2),
+              child: ReasonNote('Việc ghép với đơn bạn đang giữ được kiểm khi bấm "Nhận đơn". Không ghép được thì đơn không được giữ cho bạn.'),
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// One stop of the route on the offer card: an icon, a title and an optional detail line.
+class _RouteStop extends StatelessWidget {
+  const _RouteStop({super.key, required this.icon, required this.title, this.detail});
+
+  final IconData icon;
+  final String title;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Icon(icon, size: 18, color: N11Colors.ink2),
+        const SizedBox(width: N11Space.gap2),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(title, style: N11Text.bodyStrong),
+              if (detail != null) Text(detail!, style: N11Text.caption),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

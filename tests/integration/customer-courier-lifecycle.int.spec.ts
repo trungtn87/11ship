@@ -149,10 +149,10 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const response = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Initial recipient',
       recipient_phone: '0912345678',
-      pickup_address_text: 'Test pickup',
+      pickup_address_text: 'Test pickup, Phường Lấy Hàng',
       pickup_lat: 21.0,
       pickup_lng: 105.8,
-      dropoff_address_text: 'Test dropoff',
+      dropoff_address_text: 'Test dropoff, Phường Giao Cũ',
       dropoff_lat: 21.01,
       dropoff_lng: 105.82,
       goods_description: 'Test goods',
@@ -201,8 +201,15 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const path = `/driver/deliveries/${delivery.delivery_id}`;
     const accepted = await asShipper(shipper, 'POST', `${path}/accept`, {});
     expect(accepted.status).toBe(200);
+    const feeKey = randomUUID();
+    const proposeFee = () => asShipper(shipper, 'POST', `${path}/fee/counter`, { amount_vnd: 28000 }, feeKey);
+    const proposed = await proposeFee();
+    expect(proposed.status).toBe(200);
+    expect(dataOf(proposed).dropoff_area_text).toBe('Phường Giao Cũ');
+    const holding = await asShipper(shipper, 'GET', path);
+    expect(holding.status).toBe(200);
     const released = await asShipper(shipper, 'POST', `${path}/release`, {
-      reason: 'Return test delivery', expected_version: dataOf(accepted).version,
+      reason: 'Return test delivery', expected_version: dataOf(holding).version,
     });
     expect(released.status).toBe(200);
 
@@ -223,12 +230,18 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const result = await asShipper(shipper, 'GET', '/driver/deliveries/offers');
     expect(result.status).toBe(200);
     const offer = (dataOf(result).offers as Json[]).find((item) => item.delivery_id === delivery.delivery_id);
-    expect(offer).toMatchObject({ eligible: true, dropoff_area_text: null, destination_known: true });
+    expect(offer).toMatchObject({
+      eligible: true, shop: { area_text: 'Phường Lấy Hàng' }, route_distance_m: 2500,
+      dropoff_area_text: null, destination_known: true,
+    });
     const payload = JSON.stringify(offer);
     expect(payload).not.toContain('24 Phố Huế');
     expect(payload).not.toContain(updatedRecipient.recipient_phone);
     expect(payload).not.toContain(String(updatedRecipient.lat));
     expect(payload).not.toContain(String(updatedRecipient.lng));
+    const replay = await proposeFee();
+    expect(replay.status).toBe(200);
+    expect(dataOf(replay).dropoff_area_text).toBeNull();
   });
 
   it('#503 F3: a saved assignment response requires the same current assignment', async () => {

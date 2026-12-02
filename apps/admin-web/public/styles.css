@@ -2881,6 +2881,245 @@ select {
   display: none;
 }
 
+/* M08.06 Notifications redesign: compact list, detail drawer on the right, the three-step timeline, the reason box and a facts grid. Colors are the page's own tokens. */
+.drawer.drawer-side {
+  box-sizing: border-box;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  width: min(480px, 100vw);
+  margin: 0;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+  overflow-y: auto;
+  box-shadow: -12px 0 32px rgba(25, 25, 25, 0.18);
+}
+.drawer-head-detail {
+  align-items: flex-start;
+}
+.drawer-title {
+  min-width: 0;
+}
+.drawer-title .subtitle {
+  overflow-wrap: anywhere;
+}
+.drawer-title .muted {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--white);
+  overflow: hidden;
+}
+.notif-item + .notif-item {
+  border-top: 1px solid var(--line);
+}
+.notif-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--charcoal);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.notif-row:hover {
+  background: var(--yellow-subtle);
+}
+.notif-row:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: -3px;
+}
+.notif-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.notif-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.notif-title {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.notif-kind {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--neutral-bg);
+  color: var(--charcoal);
+  font-size: 12px;
+  font-weight: 700;
+}
+.notif-body {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notif-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.notif-row-side {
+  flex-shrink: 0;
+}
+.notif-clear {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.notif-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notif-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 16px;
+}
+.notif-step::before {
+  content: '';
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  left: 7px;
+  width: 2px;
+  background: var(--line-strong);
+}
+.notif-step:last-child::before {
+  display: none;
+}
+.notif-step-dot {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--white);
+}
+.notif-step-done .notif-step-dot {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.notif-step-bad .notif-step-dot {
+  border-color: var(--error);
+  background: var(--error);
+}
+.notif-step-wait .notif-step-dot {
+  border-color: var(--yellow-pressed);
+  background: var(--yellow);
+}
+.notif-step-skip .notif-step-dot {
+  border-color: var(--placeholder);
+  background: var(--placeholder);
+}
+.notif-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.notif-step-body .muted {
+  font-size: 12px;
+}
+.notif-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid;
+  border-radius: var(--radius-control);
+  font-size: 14px;
+}
+.notif-alert p {
+  margin: 0;
+}
+.notif-alert-error {
+  border-color: var(--error-line);
+  background: var(--error-bg);
+  color: var(--error-ink);
+}
+.notif-alert-skip {
+  border-color: var(--line-strong);
+  background: var(--neutral-bg);
+  color: var(--charcoal);
+}
+.notif-explain {
+  margin: 0;
+  font-size: 12px;
+}
+.notif-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.notif-fact {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--white);
+}
+.notif-fact dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.notif-fact dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.notif-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.notif-copy code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .drawer.drawer-side {
+    width: 100vw;
+  }
+  .notif-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* M08.06 Notifications: sub-table caption, the settings form row and its label. */
 .sub-caption {
   caption-side: top;

@@ -3,7 +3,7 @@
 // "unknown", never half-shown data. Nothing is stored here, and there is no call that sends, resends or broadcasts a notification.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
-import { ApiClient, ApiResult, record, str } from './api.js';
+import { ApiClient, ApiResult, record, str, TransportRequest } from './api.js';
 import {
   ChannelRecord,
   ConfigRead,
@@ -222,12 +222,28 @@ function query(params: Readonly<Record<string, string | undefined>>): string {
   return parts.length === 0 ? '' : `?${parts.join('&')}`;
 }
 
+/** The server answered 200 but the body is not the documented shape: not a network problem, so it must not read as "offline". */
+export interface UnreadableAnswer {
+  readonly kind: 'unreadable';
+}
+
 export class AdminNotificationApi extends ApiClient {
-  workQueue(): Promise<ApiResult<WorkQueue>> {
-    return this.call({ method: 'GET', path: '/admin/notifications/work-queue' }, parseWorkQueue);
+  /** Like `call`, but a 200 whose body `parse` refuses is `unreadable`: `call` alone reports that case as `network`. */
+  protected async readBody<T>(request: TransportRequest, parse: (data: Record<string, unknown>) => T | undefined): Promise<ApiResult<T> | UnreadableAnswer> {
+    let refused = false;
+    const result = await this.call(request, (data) => {
+      const parsed = parse(data);
+      refused = parsed === undefined;
+      return parsed;
+    });
+    return refused ? { kind: 'unreadable' } : result;
   }
 
-  list(filter: NotificationQuery): Promise<ApiResult<{ rows: readonly NotificationRow[]; total: number }>> {
+  workQueue(): Promise<ApiResult<WorkQueue> | UnreadableAnswer> {
+    return this.readBody({ method: 'GET', path: '/admin/notifications/work-queue' }, parseWorkQueue);
+  }
+
+  list(filter: NotificationQuery): Promise<ApiResult<{ rows: readonly NotificationRow[]; total: number }> | UnreadableAnswer> {
     const path = `/admin/notifications${query({
       q: filter.query.trim(),
       kind: filter.kind === 'ALL' ? undefined : filter.kind,
@@ -238,15 +254,15 @@ export class AdminNotificationApi extends ApiClient {
       limit: String(NOTIFICATION_PAGE_SIZE),
       offset: String((Math.max(filter.page, 1) - 1) * NOTIFICATION_PAGE_SIZE),
     })}`;
-    return this.call({ method: 'GET', path }, parsePage);
+    return this.readBody({ method: 'GET', path }, parsePage);
   }
 
-  detail(id: string): Promise<ApiResult<NotificationDetail>> {
-    return this.call({ method: 'GET', path: `/admin/notifications/${encodeURIComponent(id)}` }, parseDetail);
+  detail(id: string): Promise<ApiResult<NotificationDetail> | UnreadableAnswer> {
+    return this.readBody({ method: 'GET', path: `/admin/notifications/${encodeURIComponent(id)}` }, parseDetail);
   }
 
-  config(): Promise<ApiResult<NotificationConfig>> {
-    return this.call({ method: 'GET', path: '/admin/notifications/config' }, parseConfig);
+  config(): Promise<ApiResult<NotificationConfig> | UnreadableAnswer> {
+    return this.readBody({ method: 'GET', path: '/admin/notifications/config' }, parseConfig);
   }
 
   /** One request; the caller owns the key and never repeats the call by itself. */
@@ -295,16 +311,25 @@ export function createNotificationSource(api: AdminNotificationApi, session?: Cs
   return {
     async workQueue(): Promise<WorkQueueRead> {
       const result = await api.workQueue();
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
+      }
       return result.kind === 'ok' ? { kind: 'ready', queue: result.data } : failureOf(result);
     },
     async list(filter): Promise<NotificationListRead> {
       const result = await api.list(filter);
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
+      }
       return result.kind === 'ok' ? { kind: 'ready', rows: result.data.rows, total: result.data.total } : failureOf(result);
     },
     async detail(id): Promise<NotificationDetailRead> {
       const result = await api.detail(id);
       if (result.kind === 'ok') {
         return { kind: 'ready', detail: result.data };
+      }
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
       }
       if (result.kind === 'error' && result.status === 404) {
         return { kind: 'not-found' };
@@ -313,6 +338,9 @@ export function createNotificationSource(api: AdminNotificationApi, session?: Cs
     },
     async config(): Promise<ConfigRead> {
       const result = await api.config();
+      if (result.kind === 'unreadable') {
+        return { kind: 'failed', failure: 'invalid-data' };
+      }
       return result.kind === 'ok' ? { kind: 'ready', config: result.data } : failureOf(result);
     },
     async saveConfig(request): Promise<ConfigSaveResult> {

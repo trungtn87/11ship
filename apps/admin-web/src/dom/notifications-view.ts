@@ -1,7 +1,5 @@
 import {
-  CHANNEL_TEXT,
   ConfigSaveResult,
-  ChannelRecord,
   NOTIFICATION_APP_LABEL,
   NOTIFICATION_KIND_LABEL,
   NOTIFICATION_KINDS,
@@ -15,6 +13,8 @@ import {
   SEND_STATUSES,
   SendStatus,
   WorkQueue,
+  pushReasonText,
+  relativeAgo,
 } from '../core/notifications.js';
 import { ActionQueueHost, ActionQueuePanel } from './action-queue-view.js';
 import { formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
@@ -57,6 +57,23 @@ function definition(items: ReadonlyArray<readonly [string, string | HTMLElement]
   return h('dl', { class: 'kvs' }, ...items.map(([label, value]) => h('div', { class: 'kv' }, h('dt', {}, label), h('dd', {}, value))));
 }
 
+function closeButton(onClose: () => void): HTMLElement {
+  const close = secondary('Đóng');
+  close.classList.add('btn-inline');
+  close.addEventListener('click', onClose);
+  return close;
+}
+
+/** Copies an id for support. A refused clipboard is said on the button, never thrown up to the page. */
+async function copyText(text: string, button: HTMLButtonElement): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Đã sao chép';
+  } catch {
+    button.textContent = 'Không sao chép được';
+  }
+}
+
 /** Status as the design table words it. A push that is still waiting after a failed attempt is "Chờ thử lại". */
 export function statusBadge(status: SendStatus | null, expired: boolean, attempts: number): HTMLElement {
   if (status === null) {
@@ -68,6 +85,9 @@ export function statusBadge(status: SendStatus | null, expired: boolean, attempt
   if (status === 'PENDING') {
     return badge(attempts > 0 ? SEND_STATUS_LABEL.PENDING : 'Đang chờ gửi', 'wait');
   }
+  if (status === 'SENDING') {
+    return badge(SEND_STATUS_LABEL.SENDING, 'wait');
+  }
   if (status === 'FAILED') {
     return badge(SEND_STATUS_LABEL.FAILED, 'lock');
   }
@@ -75,38 +95,6 @@ export function statusBadge(status: SendStatus | null, expired: boolean, attempt
 }
 
 const CHANNEL_STATUS_TEXT: Record<string, string> = { STORED: 'Đã lưu trong hộp thông báo', PENDING: 'Chờ gửi', SENDING: 'Đang gửi', SENT: 'Đã gửi (dịch vụ đẩy đã nhận)', FAILED: 'Gửi lỗi', EXPIRED: 'Hết hiệu lực, không gửi nữa', SKIPPED: 'Không gửi' };
-
-function channelBlock(channel: ChannelRecord): HTMLElement {
-  const rows: Array<readonly [string, string | HTMLElement]> = [
-    ['Kênh', channel.channel === 'APP' ? 'App (hộp thông báo)' : 'Push điện thoại'],
-    ['Trạng thái', CHANNEL_STATUS_TEXT[channel.status] ?? channel.status],
-    ['Tạo lúc', channel.at === null ? '—' : formatDateTime(channel.at)],
-  ];
-  if (channel.channel === 'PUSH') {
-    rows.push(['Số lần thử', String(channel.attempts)]);
-    if (channel.lastAttemptAt !== null) {
-      rows.push(['Lần thử cuối', formatDateTime(channel.lastAttemptAt)]);
-    }
-    if (channel.sentAt !== null) {
-      rows.push(['Gửi lúc', formatDateTime(channel.sentAt)]);
-    }
-    if (channel.nextAttemptAt !== null) {
-      rows.push(['Thử lại lúc', formatDateTime(channel.nextAttemptAt)]);
-    }
-    if (channel.expiresAt !== null) {
-      rows.push(['Hết hạn gửi', formatDateTime(channel.expiresAt)]);
-    }
-    // Only a reason the row itself proves: a skip reason, or the provider's own error evidence.
-    const why = channel.reasonText ?? channel.evidence;
-    if (why !== null) {
-      rows.push(['Lý do chưa gửi được', why]);
-    }
-    if (channel.errorCode !== null) {
-      rows.push(['Mã lỗi', channel.errorCode]);
-    }
-  }
-  return h('section', { class: 'detail-block' }, definition(rows));
-}
 
 export class NotificationsView {
   readonly #body: HTMLElement;
@@ -137,7 +125,12 @@ export class NotificationsView {
   ) {
     this.#tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Thông báo' });
     this.#body = h('div', { class: 'tab-body' });
-    this.#drawer = h('aside', { class: 'drawer', id: 'notification-drawer', 'aria-label': 'Chi tiết thông báo', hidden: true });
+    this.#drawer = h('aside', { class: 'drawer drawer-side', id: 'notification-drawer', 'aria-label': 'Chi tiết thông báo', tabindex: '-1', hidden: true });
+    this.#drawer.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        this.#closeDrawer();
+      }
+    });
     root.replaceChildren(
       h(
         'section',
@@ -307,12 +300,34 @@ export class NotificationsView {
     refresh.addEventListener('click', () => void this.#runSearch());
     this.#body.replaceChildren(
       h('div', { class: 'toolbar toolbar-filters', role: 'search' }, h('div', { class: 'search' }, icon('search', 18), this.#search), this.#kind as HTMLElement, this.#status as HTMLElement, this.#app as HTMLElement, refresh),
-      h('div', { class: 'toolbar toolbar-filters' }, this.#from as HTMLElement, this.#to as HTMLElement),
+      h('div', { class: 'toolbar toolbar-filters' }, this.#from as HTMLElement, this.#to as HTMLElement, this.#clearButton()),
       this.#results as HTMLElement,
       h('div', { id: 'notification-rules' }),
     );
     await this.#runSearch();
     void this.#drawRules();
+  }
+
+  #clearButton(): HTMLElement {
+    const clear = secondary('Xóa bộ lọc');
+    clear.classList.add('btn-inline', 'notif-clear');
+    clear.addEventListener('click', () => this.#resetFilters());
+    return clear;
+  }
+
+  #resetFilters(): void {
+    if (this.#search === undefined || this.#kind === undefined || this.#status === undefined || this.#app === undefined || this.#from === undefined || this.#to === undefined) {
+      return;
+    }
+    clearTimeout(this.#timer);
+    this.#search.value = '';
+    this.#kind.value = 'ALL';
+    this.#status.value = 'ALL';
+    this.#app.value = 'ALL';
+    this.#from.value = '';
+    this.#to.value = '';
+    this.#page = 1;
+    void this.#runSearch();
   }
 
   async #runSearch(): Promise<void> {
@@ -348,22 +363,34 @@ export class NotificationsView {
       return;
     }
     const pages = Math.max(1, Math.ceil(read.total / NOTIFICATION_PAGE_SIZE));
-    results.replaceChildren(h('div', {}, this.#table('Danh sách thông báo', ['Thời gian', 'Nội dung', 'Người nhận', 'Kênh', 'Trạng thái', 'Thao tác'], read.rows.map((row) => this.#row(row))), this.#pager(read.total, pages)));
+    results.replaceChildren(h('div', {}, this.#list(read.rows), this.#pager(read.total, pages)));
+  }
+
+  /** One compact row per notification: the whole row opens the drawer (a real button, so it works with the keyboard). */
+  #list(rows: readonly NotificationRow[]): HTMLElement {
+    return h('ul', { class: 'notif-list', 'aria-label': 'Danh sách thông báo' }, ...rows.map((row) => h('li', { class: 'notif-item' }, this.#row(row))));
   }
 
   #row(row: NotificationRow): HTMLElement {
-    const open = h('button', { type: 'button', class: 'table-link table-action', 'aria-label': `Xem chi tiết: ${row.title}` }, 'Xem');
-    open.addEventListener('click', () => void this.#openDetail(row.id));
-    return h(
-      'tr',
-      {},
-      h('td', { 'data-label': 'Thời gian' }, formatDateTime(row.createdAt)),
-      h('td', { 'data-label': 'Nội dung', class: 'cell-name' }, h('strong', {}, row.title), h('br'), h('span', { class: 'muted' }, row.body)),
-      h('td', { 'data-label': 'Người nhận' }, `${NOTIFICATION_APP_LABEL[row.app]}${row.deliveryCode === null ? '' : ` · ${row.deliveryCode}`}`),
-      h('td', { 'data-label': 'Kênh' }, CHANNEL_TEXT),
-      h('td', { 'data-label': 'Trạng thái' }, statusBadge(row.pushStatus, row.expired, row.attempts)),
-      h('td', { 'data-label': 'Thao tác', class: 'cell-end' }, h('span', { class: 'table-actions' }, open)),
+    const open = h(
+      'button',
+      { type: 'button', class: 'notif-row', 'aria-label': `Xem chi tiết: ${row.title}` },
+      h(
+        'span',
+        { class: 'notif-row-main' },
+        h('span', { class: 'notif-row-top' }, h('strong', { class: 'notif-title' }, row.title), h('span', { class: 'notif-kind' }, NOTIFICATION_KIND_LABEL[row.kind])),
+        h('span', { class: 'notif-body' }, row.body),
+        h(
+          'span',
+          { class: 'notif-meta' },
+          `${NOTIFICATION_APP_LABEL[row.app]}${row.deliveryCode === null ? '' : ` · ${row.deliveryCode}`} · `,
+          h('time', { datetime: row.createdAt, title: formatDateTime(row.createdAt) }, relativeAgo(row.createdAt, Date.now())),
+        ),
+      ),
+      h('span', { class: 'notif-row-side' }, statusBadge(row.pushStatus, row.expired, row.attempts)),
     );
+    open.addEventListener('click', () => void this.#openDetail(row.id));
+    return open;
   }
 
   #pager(total: number, pages: number): HTMLElement {
@@ -423,14 +450,14 @@ export class NotificationsView {
 
   // ---- chi tiết -------------------------------------------------------------------------------------------------------------
 
+  #closeDrawer(): void {
+    this.#openId = undefined;
+    this.#drawer.hidden = true;
+    this.#drawer.replaceChildren();
+  }
+
   #closeBar(title: string): HTMLElement {
-    const close = secondary('Đóng');
-    close.classList.add('btn-inline');
-    close.addEventListener('click', () => {
-      this.#openId = undefined;
-      this.#drawer.hidden = true;
-      this.#drawer.replaceChildren();
-    });
+    const close = closeButton(() => this.#closeDrawer());
     return h('header', { class: 'drawer-head' }, h('h2', { class: 'subtitle' }, title), close);
   }
 
@@ -456,23 +483,78 @@ export class NotificationsView {
 
   #detail(d: NotificationDetail): HTMLElement[] {
     const push = d.channels.find((channel) => channel.channel === 'PUSH');
-    const blocks: HTMLElement[] = [
-      this.#closeBar('Chi tiết thông báo'),
-      h('h3', { class: 'subtitle' }, d.title),
-      definition([
-        ['Loại', NOTIFICATION_KIND_LABEL[d.kind]],
-        ['Ứng dụng', NOTIFICATION_APP_LABEL[d.app]],
-        ['Người nhận', d.recipientUserId],
-        ['Đơn giao', d.target.code ?? '—'],
-        ['Tạo lúc', formatDateTime(d.createdAt)],
-        ['Đã đọc', d.readAt === null ? 'Chưa' : formatDateTime(d.readAt)],
-        ['Hiệu lực đến', d.validUntil === null ? 'Lưu lịch sử' : formatDateTime(d.validUntil)],
-        ['Xóa sau', d.deleteAfter === null ? '—' : formatDateTime(d.deleteAfter)],
-      ]),
-      ...d.channels.map(channelBlock),
-      h('p', { class: 'message message-notice', role: 'status' }, d.note),
-    ];
-    if (push?.status === 'PENDING') {
+    const app = d.channels.find((channel) => channel.channel === 'APP');
+    const pushStatus = push !== undefined && (SEND_STATUSES as readonly string[]).includes(push.status) ? (push.status as SendStatus) : null;
+    const expired = d.validUntil !== null && Date.now() >= Date.parse(d.validUntil);
+    const pushExpires = push?.expiresAt ?? null;
+    const close = closeButton(() => this.#closeDrawer());
+    const head = h(
+      'header',
+      { class: 'drawer-head drawer-head-detail' },
+      h('div', { class: 'drawer-title' }, h('h2', { class: 'subtitle', id: 'notification-drawer-title' }, d.title), h('p', { class: 'muted' }, `${NOTIFICATION_KIND_LABEL[d.kind]} · ${NOTIFICATION_APP_LABEL[d.app]}`)),
+      h('div', { class: 'drawer-actions' }, statusBadge(pushStatus, expired || pushStatus === 'EXPIRED', push?.attempts ?? 0), close),
+    );
+    const blocks: HTMLElement[] = [head];
+
+    // Timeline: created -> in the app's inbox -> push. Each step says what it proves and nothing more.
+    const step = (state: 'done' | 'wait' | 'bad' | 'skip' | 'todo', label: string, at: string | null, text: string): HTMLElement =>
+      h('li', { class: `notif-step notif-step-${state}` }, h('span', { class: 'notif-step-dot', 'aria-hidden': 'true' }), h('div', { class: 'notif-step-body' }, h('strong', {}, label), h('span', { class: 'muted' }, at === null ? '' : formatDateTime(at)), h('span', {}, text)));
+    const appStep =
+      app === undefined
+        ? step('todo', 'Hộp thông báo app', null, 'Chưa có dữ liệu.')
+        : step(app.status === 'STORED' ? 'done' : 'todo', 'Hộp thông báo app', app.at, CHANNEL_STATUS_TEXT[app.status] ?? app.status);
+    let pushStep: HTMLElement;
+    if (push === undefined) {
+      pushStep = step('todo', 'Push điện thoại', null, 'Thông báo này không có kênh push.');
+    } else if (pushStatus === 'SENT') {
+      pushStep = step('done', 'Push: Đã gửi', push.sentAt ?? push.lastAttemptAt, 'Dịch vụ đẩy đã nhận. Chưa chắc máy đã hiện thông báo.');
+    } else if (pushStatus === 'FAILED') {
+      pushStep = step('bad', 'Push: Gửi lỗi', push.lastAttemptAt, `Đã thử ${String(push.attempts)} lần.`);
+    } else if (pushStatus === 'SKIPPED' || pushStatus === 'EXPIRED') {
+      pushStep = step('skip', pushStatus === 'EXPIRED' ? 'Push: Hết hiệu lực' : 'Push: Không gửi', push.lastAttemptAt, 'Xem lý do bên dưới.');
+    } else if (pushStatus === 'PENDING' || pushStatus === 'SENDING') {
+      pushStep = step('wait', pushStatus === 'SENDING' ? 'Push: Đang gửi' : 'Push: Đang chờ', push.lastAttemptAt, `Đã thử ${String(push.attempts)} lần.`);
+    } else {
+      pushStep = step('todo', 'Push điện thoại', null, CHANNEL_STATUS_TEXT[push.status] ?? push.status);
+    }
+    blocks.push(h('ol', { class: 'notif-steps', 'aria-label': 'Tiến trình thông báo' }, step('done', 'Tạo thông báo', d.createdAt, 'Hệ thống ghi nhận sự kiện.'), appStep, pushStep));
+    blocks.push(h('p', { class: 'muted notif-explain' }, 'Đã gửi nghĩa là dịch vụ đẩy đã nhận, không có nghĩa thiết bị đã hiển thị hoặc người dùng đã đọc.'));
+
+    // Why it did not go out: a highlighted box that says what to do, only when the row proves a failure or a skip.
+    if (push !== undefined && (pushStatus === 'FAILED' || pushStatus === 'SKIPPED' || pushStatus === 'EXPIRED')) {
+      const reason = pushReasonText(push.skipReason ?? push.errorCode) ?? (pushStatus === 'EXPIRED' ? 'Hết hiệu lực trước khi gửi được, nên không gửi nữa.' : 'Chưa có mã lý do trong bản ghi.');
+      const evidence = push.reasonText ?? push.evidence;
+      blocks.push(
+        h(
+          'section',
+          { class: `notif-alert notif-alert-${pushStatus === 'FAILED' ? 'error' : 'skip'}`, role: 'status', 'aria-label': 'Lý do chưa gửi được' },
+          h('strong', {}, pushStatus === 'FAILED' ? 'Gửi lỗi' : pushStatus === 'EXPIRED' ? 'Hết hiệu lực' : 'Không gửi'),
+          h('p', {}, reason),
+          ...(evidence === null ? [] : [h('p', { class: 'muted' }, `Chi tiết từ máy chủ: ${evidence}`)]),
+        ),
+      );
+    }
+
+    // Secondary facts in a compact grid. The recipient id can be copied (support needs it); nothing here is editable.
+    const copy = h('button', { type: 'button', class: 'btn btn-secondary btn-inline' }, 'Sao chép');
+    copy.addEventListener('click', () => void copyText(d.recipientUserId, copy));
+    const fact = (label: string, value: string | HTMLElement): HTMLElement => h('div', { class: 'notif-fact' }, h('dt', {}, label), h('dd', {}, value));
+    blocks.push(
+      h(
+        'dl',
+        { class: 'notif-facts' },
+        fact('Người nhận', h('span', { class: 'notif-copy' }, h('code', {}, d.recipientUserId), copy)),
+        fact('Đơn giao', d.target.code ?? '—'),
+        fact('Đã đọc', d.readAt === null ? 'Chưa' : formatDateTime(d.readAt)),
+        fact('Hiệu lực đến', d.validUntil === null ? 'Lưu lịch sử' : formatDateTime(d.validUntil)),
+        fact('Hết hạn gửi push', pushExpires === null ? '—' : formatDateTime(pushExpires)),
+        fact('Xóa sau', d.deleteAfter === null ? '—' : formatDateTime(d.deleteAfter)),
+        fact('Số lần thử push', String(push?.attempts ?? 0)),
+        fact('Tạo lúc', formatDateTime(d.createdAt)),
+      ),
+    );
+    blocks.push(h('p', { class: 'message message-notice', role: 'status' }, d.note));
+    if (pushStatus === 'PENDING') {
       blocks.push(h('p', { class: 'message message-notice', role: 'status' }, 'Chỉ gửi lại khi thông báo còn hiệu lực. Hệ thống tự thử lại theo cấu hình; Admin không gửi lại thủ công.'));
     }
     if (d.target.type === 'DELIVERY' && d.target.id !== null) {

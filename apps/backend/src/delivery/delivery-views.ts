@@ -7,10 +7,11 @@ import { Agreement, answerIsWaiting, feeAllowsAssignment, revisionIsPending } fr
 import { SHIPPER_SEARCH_RADIUS_M } from '../shipping-policy/shipping-eligibility';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../transaction/transaction-context';
+import { ServiceAreaRepository } from '../shop/service-area-repository';
 import { RUNNING_STATES } from './delivery-constants';
 import { AssignmentRow, DeliveryRepository, DeliveryRow, EventRow, IncidentRow } from './delivery-repository';
 import { FEE_EXPIRED_REASON, FEE_NOT_AGREED_REASON } from './delivery-handback';
-import { creatorMayCancelAfterPickup, feeStatusOf, freshnessOf, locationValid, mayRecall, searchExpired, shipperMayRelease, shopMayCancel } from './delivery-rules';
+import { creatorMayCancelAfterPickup, dropoffAreaOf, feeStatusOf, freshnessOf, locationValid, mayRecall, searchExpired, shipperMayRelease, shopMayCancel } from './delivery-rules';
 import { ShipperLocationRepository } from './shipper-location';
 import { buildDeliveryStory, StoryDelivery } from '../orders/order-story';
 import { AddressChangeRepository } from '../address-change/address-change-repository';
@@ -114,6 +115,7 @@ export class DeliveryViews {
     private readonly locations: ShipperLocationRepository,
     private readonly agreements: ShippingFeeAgreementService,
     private readonly snapshots: RouteSnapshotRepository,
+    private readonly serviceAreas: ServiceAreaRepository,
     private readonly addressChanges?: AddressChangeRepository,
   ) {}
 
@@ -464,22 +466,30 @@ export class DeliveryViews {
     };
   }
 
-  /** One offer: only what the rules allow before accepting. No phone, no street address, no drop-off position. */
-  async offer(context: TransactionContext, d: DeliveryRow, nowMs: number, decision: { eligible: boolean; reasons: readonly string[]; distanceToShopM: number | null }, driverId: string | null = null): Promise<JsonObject> {
+  async offerDropoffArea(context: TransactionContext, d: DeliveryRow, canViewContact: boolean): Promise<string | null> {
+    if (canViewContact && d.dropoffAreaText !== null) return d.dropoffAreaText;
+    if (d.dropoffLat === null || d.dropoffLng === null) return null;
+    // With no contact permission, only a configured public area may be shown.
+    return (await this.serviceAreas.resolve(context, d.dropoffLat, d.dropoffLng))?.name ?? null;
+  }
+
+  /** One offer, with the delivery area projected according to the caller's current contact access. */
+  async offer(context: TransactionContext, d: DeliveryRow, nowMs: number, decision: { eligible: boolean; reasons: readonly string[]; distanceToShopM: number | null }, driverId: string | null = null, canViewContact = false): Promise<JsonObject> {
     const agreement = await this.agreements.readByDelivery(context, d.deliveryId);
     // Whether this Shipper may propose another fee BEFORE taking it: the shop's agreed proposal still open, or a final fee that is theirs to take (a table fee included).
     const counterable = agreement !== undefined && driverId !== null && !searchExpired(nowMs, d.searchExpiresAtMs) && ((agreement.feeMode === 'AGREED' && agreement.status === 'PROPOSED') || (agreement.status === 'ACCEPTED' && feeAllowsAssignment(agreement, driverId)));
     const recipientPaysVnd = d.source === 'CUSTOMER'
       ? (d.feePayer === 'RECIPIENT' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
       : (d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0));
-    // Both areas are derived from free-form addresses. Until a verified area is available, omit their values.
     return {
       delivery_id: d.deliveryId,
       code: d.code,
       display_code: d.displayCode ?? d.code,
-      shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: null },
+      shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: dropoffAreaOf(d.pickupAddressText) },
       distance_to_shop_m: decision.distanceToShopM,
-      dropoff_area_text: null,
+      // Shop → drop-off route length in metres (null until a route exists). A number only: no coordinates, street address or phone.
+      route_distance_m: d.routeDistanceM,
+      dropoff_area_text: await this.offerDropoffArea(context, d, canViewContact),
       destination_known: d.dropoffLat !== null && d.dropoffLng !== null,
       goods_value_vnd: d.goodsValueVnd,
       unpaid_vnd: d.goodsValueVnd - d.paidVnd,
