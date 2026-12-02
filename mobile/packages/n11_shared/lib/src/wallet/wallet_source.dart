@@ -81,6 +81,12 @@ abstract class WalletSource {
   int get minTopup => kMinTopup;
   int get minWithdraw => kMinWithdraw;
 
+  /// Whether creating a top-up of this amount has an expired replay in this session.
+  bool topupReplayExpired(int amount) => false;
+
+  /// Call after the driver checks the earlier request and confirms a new top-up.
+  void clearExpiredTopupReplay(int amount) {}
+
   Future<WalletLoad<Wallet>> wallet();
   Future<WalletLoad<List<WalletTxn>>> recentTxns();
   Future<WalletLoad<List<WalletTxn>>> txns(TxnFilter filter);

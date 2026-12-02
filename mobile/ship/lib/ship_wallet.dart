@@ -48,6 +48,7 @@ Widget shipWalletPage(
     WalletHomeScreen(
       source: source,
       title: 'Ví tiền',
+      showWithdrawalShortcut: true,
       extraSections: <Widget>[
         Builder(
             builder: (BuildContext context) =>

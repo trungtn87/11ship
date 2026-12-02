@@ -129,7 +129,7 @@ class _KV extends StatelessWidget {
       KeyValueRows(<(String, String)>[(label, value)], valueKeys: <String, Key>{if (valueKey != null) label: valueKey!}, responsive: true);
 }
 
-Future<bool> _confirm(BuildContext context, {required String title, required String text}) async {
+Future<bool> _confirm(BuildContext context, {required String title, required String text, String confirmLabel = 'Hủy yêu cầu'}) async {
   final bool? yes = await showDialog<bool>(
     context: context,
     builder: (BuildContext dialog) => AlertDialog(
@@ -137,7 +137,7 @@ Future<bool> _confirm(BuildContext context, {required String title, required Str
       content: Text(text),
       actions: <Widget>[
         TextButton(key: const Key('confirm-no'), onPressed: () => Navigator.of(dialog).pop(false), child: const Text('Không')),
-        TextButton(key: const Key('confirm-yes'), onPressed: () => Navigator.of(dialog).pop(true), child: const Text('Hủy yêu cầu')),
+        TextButton(key: const Key('confirm-yes'), onPressed: () => Navigator.of(dialog).pop(true), child: Text(confirmLabel)),
       ],
     ),
   );
@@ -316,7 +316,7 @@ Widget _txnList(BuildContext context, WalletSource source, List<WalletTxn> rows,
 // ---- M04-S01: Ví của tôi ---------------------------------------------------------------------------------------------
 
 class WalletHomeScreen extends StatefulWidget {
-  const WalletHomeScreen({super.key, required this.source, this.minTopup, this.minWithdraw, this.title = 'Ví của tôi', this.extraSections = const <Widget>[]});
+  const WalletHomeScreen({super.key, required this.source, this.minTopup, this.minWithdraw, this.title = 'Ví của tôi', this.extraSections = const <Widget>[], this.showWithdrawalShortcut = false});
 
   final WalletSource source;
 
@@ -329,6 +329,7 @@ class WalletHomeScreen extends StatefulWidget {
 
   /// Extra sections placed after the top-up button and notes, before the recent transactions (#396: financial requests, stop / withdraw).
   final List<Widget> extraSections;
+  final bool showWithdrawalShortcut;
 
   @override
   State<WalletHomeScreen> createState() => _WalletHomeScreenState();
@@ -355,6 +356,19 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
         }
       });
     }
+    if (widget.showWithdrawalShortcut && widget.source.canWrite && wallet.withdrawalAllowed == true && (wallet.driverStatus != 'CLOSING' || wallet.limitedAccess)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _BalanceCard(wallet: wallet),
+          N11Button(
+            key: const Key('wallet-withdrawal-shortcut'),
+            label: 'Rút toàn bộ số dư ví',
+            onPressed: () => _open(WithdrawScreen(source: widget.source)),
+          ),
+        ],
+      );
+    }
     return _BalanceCard(wallet: wallet);
   }
 
@@ -374,7 +388,6 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
     final WalletSource source = widget.source;
     return _page(source, widget.title, <Widget>[
       WalletLoader<Wallet>(key: ValueKey<String>('wallet-$_rev'), load: source.wallet, builder: _balance),
-      // No withdraw button here: money is paid out only as a whole, while the account is being closed (Hoạt động → Dừng hoạt động).
       ValueListenableBuilder<bool>(
         valueListenable: _topupBlocked,
         builder: (BuildContext context, bool blocked, Widget? _) => Column(
@@ -560,7 +573,8 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   /// so a double tap cannot create two requests.
   Future<void> _continue() async {
     final WalletLoad<BankTransferInfo> state = _info;
-    final WalletWrites? writes = widget.source.writes;
+    final WalletSource source = widget.source;
+    final WalletWrites? writes = source.writes;
     if (_closing || _busy || writes == null) {
       return;
     }
@@ -572,13 +586,27 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
     if (state is! WalletReady<BankTransferInfo>) {
       return;
     }
+    final int amount = parseVndInput(_amount.text)!;
     setState(() {
       _error = null;
-      _createError = null;
       _busy = true;
     });
-    final int amount = parseVndInput(_amount.text)!;
     try {
+      if (source.topupReplayExpired(amount)) {
+        final bool confirmed = await _confirm(
+          context,
+          title: 'Tạo yêu cầu nạp mới?',
+          text: 'Chỉ xác nhận nếu bạn đã kiểm tra yêu cầu trước đó trong Ví và muốn tạo một yêu cầu mới với số tiền ${formatWalletVnd(amount)}.',
+          confirmLabel: 'Tạo yêu cầu mới',
+        );
+        if (!mounted) return;
+        if (!confirmed || !identical(widget.source, source) || !identical(source.writes, writes)) {
+          setState(() => _busy = false);
+          return;
+        }
+        source.clearExpiredTopupReplay(amount);
+      }
+      setState(() => _createError = null);
       final TopupRequest created = await writes.createTopup(amount);
       if (!mounted) {
         return;
@@ -1112,11 +1140,12 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
     return w is WalletReady<Wallet> ? w.value.total : null;
   }
 
-  /// The server's status wins over what opened the screen: a profile known not to be CLOSING cannot withdraw even through a stale route.
+  /// Server eligibility wins. Older servers and previews keep the CLOSING route behavior.
   bool get _allowed {
     final WalletLoad<Wallet> w = _wallet;
-    final String? status = w is WalletReady<Wallet> ? w.value.driverStatus : null;
-    return widget.closing && (status == null || status == 'CLOSING');
+    final Wallet? wallet = w is WalletReady<Wallet> ? w.value : null;
+    final String? status = wallet?.driverStatus;
+    return wallet?.withdrawalAllowed ?? (widget.closing && (status == null || status == 'CLOSING'));
   }
 
   bool get _canSubmit {

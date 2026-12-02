@@ -48,8 +48,8 @@ export class DriverWalletAccess {
    * OD-31: the owner who asked for the account deletion (pending, or locked for that reason) keeps the WITHDRAWAL request to get the balance back, as an
    * alternative to the CLOSING status. Any other lock gets no exception. Top-ups are not covered (they stay refused).
    */
-  async deletionAllowsWithdrawal(context: TransactionContext, actor: ClientActor): Promise<boolean> {
-    return this.users.hasDeletionWalletException(context, actor.userId);
+  async withdrawalAllowed(context: TransactionContext, actor: ClientActor, driver: DriverRow): Promise<boolean> {
+    return driver.status !== 'CLOSED' && (driver.status === 'CLOSING' || await this.users.hasDeletionWalletException(context, actor.userId));
   }
 
   async #assertShipDriver(context: TransactionContext, actor: ClientActor): Promise<void> {

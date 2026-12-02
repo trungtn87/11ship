@@ -7,6 +7,8 @@ import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
 import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
 import { OutboxWriter } from '../../apps/backend/src/outbox/outbox-writer';
 import { readSepayConfig } from '../../apps/backend/src/sepay/sepay-config';
+import { SepayReconciliationCursorRepository } from '../../apps/backend/src/sepay/sepay-reconciliation-cursor-repository';
+import { SepayReconciliationService } from '../../apps/backend/src/sepay/sepay-reconciliation.service';
 import { SepaySettlementRepository } from '../../apps/backend/src/sepay/sepay-settlement-repository';
 import { SepaySettlementService } from '../../apps/backend/src/sepay/sepay-settlement-service';
 import { SepayWebhookService } from '../../apps/backend/src/sepay/sepay-webhook.service';
@@ -21,7 +23,7 @@ import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repositor
 import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
 import { createDriverFor, purgePhone, randomPhone, Phone } from './support/auth-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
-import { testPool } from './support/transaction-fixtures';
+import { managerFor, testPool } from './support/transaction-fixtures';
 
 // M04 SePay automatic top-up, step 1, on a REAL PostgreSQL schema (all migrations, including 1798156800000_sepay-auto-topup-inbox).
 // EVERY scenario runs in ONE database transaction on one connection that is ROLLED BACK at the end, so no row is committed and nothing
@@ -146,6 +148,68 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
   async function inboxOf(eventId: number): Promise<{ state: string; reason_code: string | null; topup_request_id: string | null }> {
     return (await client.query('SELECT state, reason_code, topup_request_id::text AS topup_request_id FROM app.sepay_transfer_inbox WHERE webhook_event_id = $1::bigint', [eventId])).rows[0]!;
   }
+
+  it('reconciles past a receipt already registered for a shop payment', async () => {
+    await scenario(async (connection) => {
+      const accountId = await receivingAccount();
+      const duplicate = await pendingRequest(150000n);
+      const valid = await pendingRequest(150000n);
+      const duplicateId = randomUUID();
+      const validId = randomUUID();
+      const duplicateReference = randomUUID();
+      await connection.query(
+        `INSERT INTO app.business_bank_receipts
+           (bank_id, system_account_id, canonical_transaction_id, source_kind, source_id, amount_vnd, received_at)
+         VALUES ($1, $2::uuid, $3, 'SHOP_PAYMENT', $4::uuid, 150000, now())`,
+        [BANK_ID, accountId, duplicateReference, randomUUID()],
+      );
+      // Keep the integration fixture rollback while giving each job transaction a real PostgreSQL boundary.
+      const transactions = managerFor({
+        acquire: async () => ({
+          async query(sql, values) {
+            if (sql === 'BEGIN') return connection.query('SAVEPOINT reconcile_fixture');
+            if (sql === 'ROLLBACK') return connection.query('ROLLBACK TO SAVEPOINT reconcile_fixture');
+            if (sql === 'COMMIT') {
+              const result = await connection.query('RELEASE SAVEPOINT reconcile_fixture');
+              return { ...result, command: 'COMMIT' };
+            }
+            return connection.query(sql, values === undefined ? undefined : [...values]);
+          },
+          release() {},
+          onError: () => () => {},
+        }),
+      });
+      const cursor = new SepayReconciliationCursorRepository();
+      const transfer = (id: string, code: string, reference: string) => ({
+        id,
+        code,
+        reference_number: reference,
+        account_number: accountNumber,
+        bank_brand_name: 'MBBank',
+        transaction_content: code,
+        transaction_date: '2026-11-19T11:08:33+07:00',
+        transfer_type: 'in',
+        amount_in: 150000,
+      });
+      const job = new SepayReconciliationService(transactions, cursor, settlementOver(), {
+        fetchPage: async () => ({
+          kind: 'PAGE',
+          hasMore: false,
+          rows: [transfer(duplicateId, duplicate.code, duplicateReference), transfer(validId, valid.code, randomUUID())],
+        }),
+      });
+      expect(await job.runOnce(ENV)).toEqual({ outcome: 'OK', read: 2, recovered: 0 });
+      expect((await cursor.read(ctx())).lastTransactionUuid).toBe(validId);
+      expect((await connection.query(
+        'SELECT state, reason_code FROM app.sepay_transfer_inbox WHERE sepay_transaction_uuid = $1::uuid',
+        [duplicateId],
+      )).rows).toEqual([{ state: 'NEEDS_ADMIN', reason_code: 'BANK_TRANSACTION_ALREADY_RECORDED' }]);
+      expect((await requests.findById(ctx(), duplicate.requestId))?.state).toBe('PENDING');
+      expect((await requests.findById(ctx(), valid.requestId))?.state).toBe('CONFIRMED');
+      expect(await balanceOf()).toBe('150000');
+      expect(await topupCount()).toBe(1);
+    });
+  });
 
   beforeAll(async () => {
     pool = testPool(loadIntegrationConfig().database, { poolMax: 4 });

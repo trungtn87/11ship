@@ -515,6 +515,20 @@ describe('P5-6a public account deletion', () => {
   });
 
 
+  it('OD-31: a DELETE_REQUEST wallet-only login can see the withdrawal eligibility of its ACTIVE profile', async () => {
+    const shipper = await newShipper(app, drivers, 50_000);
+    extraUsers.push(shipper.userId);
+    const phone = await phoneOf(shipper.userId);
+    expect(resultOf(await confirm(phone, PASSWORD))).toBe('LOCKED');
+    const signedIn = await shipLogin(phone);
+    expect(signedIn.status).toBe(200);
+    const token = String(dataOf(signedIn).access_token);
+    const summary = await app.call('GET', '/driver/wallet', { bearer: token });
+    expect(summary.status).toBe(200);
+    expect(dataOf(summary)).toMatchObject({ driver_status: 'ACTIVE', limited_access: true, withdrawal_allowed: true });
+    expect((await withdraw(token, 50_000)).status).toBe(201);
+  });
+
   it('OD-31 (d): a Shipper locked for VIOLATION or SECURITY gets NO exception: the withdrawal is still CLOSING-only', async () => {
     for (const reason of ['VIOLATION', 'SECURITY']) {
       const shipper = await newShipper(app, drivers, 50_000);
@@ -525,6 +539,8 @@ describe('P5-6a public account deletion', () => {
       const signedIn = await shipLogin(phone);
       expect(signedIn.status).toBe(200);
       const token = String(dataOf(signedIn).access_token);
+      const summary = await app.call('GET', '/driver/wallet', { bearer: token });
+      expect(dataOf(summary)).toMatchObject({ withdrawal_allowed: false });
       expect(refused(await withdraw(token, 50_000))).toEqual({ status: 409, code: 'WITHDRAWAL_ONLY_WHEN_CLOSING' });
       expect(await walletOf(shipper.driverId)).toEqual({ balance: '50000', held: '0' });
     }
