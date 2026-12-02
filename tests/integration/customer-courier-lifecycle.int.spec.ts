@@ -79,6 +79,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       'complaint_attachments',
       'complaints',
       'delivery_tracking_links',
+      'address_change_requests',
       'wallet_ledger_entries',
       'wallet_holds',
       'delivery_incidents',
@@ -105,6 +106,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
         await client.query('DELETE FROM app.complaint_attachments WHERE complaint_id IN (SELECT complaint_id FROM app.complaints WHERE delivery_id = ANY($1::uuid[]))', [createdDeliveryIds]);
         await client.query('DELETE FROM app.complaint_messages WHERE complaint_id IN (SELECT complaint_id FROM app.complaints WHERE delivery_id = ANY($1::uuid[]))', [createdDeliveryIds]);
         await client.query('DELETE FROM app.complaints WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
+        await client.query('DELETE FROM app.address_change_requests WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_tracking_links WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_incidents WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.delivery_events WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
@@ -142,6 +144,70 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
 
   const asShipper = (s: Shipper, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key = randomUUID()): Promise<ApiResponse> =>
     app.call(method, path, { bearer: s.token, ...(method !== 'GET' ? { headers: { 'idempotency-key': key } } : {}), ...(body === undefined ? {} : { body }) });
+
+  async function authorizationDelivery(agreed = false): Promise<Json> {
+    const response = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
+      recipient_name: 'Initial recipient',
+      recipient_phone: '0912345678',
+      pickup_address_text: 'Test pickup',
+      pickup_lat: 21.0,
+      pickup_lng: 105.8,
+      dropoff_address_text: 'Test dropoff',
+      dropoff_lat: 21.01,
+      dropoff_lng: 105.82,
+      goods_description: 'Test goods',
+      fee_payer: 'SENDER',
+      ...(agreed ? { agreed_fee: { amount_vnd: 20000 } } : {}),
+    });
+    expect(response.status).toBe(201);
+    const delivery = dataOf(response) as Json;
+    createdDeliveryIds.push(String(delivery.delivery_id));
+    return delivery;
+  }
+
+  it('#503 F1: an ended assignment only shows the status of an address change', async () => {
+    const shipper = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery();
+    const path = `/driver/deliveries/${delivery.delivery_id}`;
+    const accepted = await asShipper(shipper, 'POST', `${path}/accept`, {});
+    expect(accepted.status).toBe(200);
+    const change = await asCustomer(alice, 'POST', `/customers/me/deliveries/${delivery.delivery_id}/address-change-request`, {
+      expected_version: dataOf(accepted).version, recipient_name: 'Updated recipient', recipient_phone: '0991234567',
+      address_text: 'Updated dropoff', lat: 21.01, lng: 105.82,
+    });
+    expect(change.status).toBe(200);
+    const active = dataOf(await asShipper(shipper, 'GET', path)) as Json;
+    expect(active.address_change_request.new_recipient).toMatchObject({ phone: '0991234567', address_text: 'Updated dropoff' });
+    expect((await asShipper(shipper, 'POST', `${path}/release`, { reason: 'Return test delivery', expected_version: active.version })).status).toBe(200);
+    const ended = dataOf(await asShipper(shipper, 'GET', path)) as Json;
+    expect(ended.address_change_request).toEqual({ status: 'EXPIRED' });
+  });
+
+  it('#503 F2: fee commands require visibility of the offer before assignment', async () => {
+    const shipper = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery(true);
+    const path = `/driver/deliveries/${delivery.delivery_id}/fee`;
+    expect((await asShipper(shipper, 'PUT', '/driver/location', { lat: 21.2, lng: 105.8, accuracy_m: 20 })).status).toBe(200);
+    for (const [action, body] of [['agree', {}], ['skip', {}], ['counter', { amount_vnd: 28000 }]] as const) {
+      expect(errorCode(await asShipper(shipper, 'POST', `${path}/${action}`, body))).toBe('DELIVERY_NOT_FOUND');
+    }
+    expect((await asShipper(shipper, 'PUT', '/driver/location', { lat: 21.001, lng: 105.8, accuracy_m: 20 })).status).toBe(200);
+    expect((await asShipper(shipper, 'POST', `${path}/counter`, { amount_vnd: 28000 })).status).toBe(200);
+  });
+
+  it('#503 F3: a saved assignment response requires the same current assignment', async () => {
+    const shipper = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery();
+    const path = `/driver/deliveries/${delivery.delivery_id}`;
+    const key = randomUUID();
+    const accepted = await asShipper(shipper, 'POST', `${path}/accept`, {}, key);
+    expect(accepted.status).toBe(200);
+    expect((await asShipper(shipper, 'POST', `${path}/accept`, {}, key)).status).toBe(200);
+    expect((await asShipper(shipper, 'POST', `${path}/release`, { reason: 'Return test delivery', expected_version: dataOf(accepted).version })).status).toBe(200);
+    expect(errorCode(await asShipper(shipper, 'POST', `${path}/accept`, {}, key))).toBe('DELIVERY_NOT_FOUND');
+    expect((await asShipper(shipper, 'POST', `${path}/accept`, {})).status).toBe(200);
+    expect(errorCode(await asShipper(shipper, 'POST', `${path}/accept`, {}, key))).toBe('DELIVERY_NOT_FOUND');
+  });
 
   it('1. Customer creates direct courier delivery with full GPS pins (Standard fee)', async () => {
     const res = await asCustomer(alice, 'POST', '/customers/me/deliveries', {

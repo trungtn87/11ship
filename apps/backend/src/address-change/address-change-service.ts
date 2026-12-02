@@ -260,9 +260,30 @@ export class AddressChangeService {
         operationId: ADDRESS_CHANGE_OPERATIONS.orderDecide,
         idempotencyKey: key,
         logicalRequest: { orderId, ...input },
-        replay: this.#replay(principal),
+        replay: {
+          kind: 'sensitive',
+          authorize: async (context, guard) => {
+            if (guard.user_id !== principal.userId) throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
+            if (typeof guard.delivery_id === 'string') {
+              const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
+              const delivery = await this.deliveries.lockById(context, guard.delivery_id);
+              if (delivery?.orderId !== orderId ||
+                  !(await this.deliveries.mayReplayAssignment(context, guard.delivery_id, driver.driverId, guard.assignment_id))) {
+                throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
+              }
+            } else {
+              // A historical decision without an assignment binding is safe only for the order's shop.
+              const { shop } = await this.actors.shopWriter(context, principal);
+              if (!(await this.orders.findOfShop(context, orderId, shop.shopId))) throw new AppError('ORDER_NOT_FOUND');
+            }
+            return true;
+          },
+        },
       },
       async (context) => {
+        const shipper = principal.app === 'SHIP'
+          ? await this.actors.shipperWriter(context, principal, { acceptNew: false })
+          : undefined;
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -283,8 +304,8 @@ export class AddressChangeService {
 
         // Check decider permission FIRST before accessing or resolving request data
         if (currentDriverId !== null) {
-          const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
-          if (driver.driverId !== currentDriverId) {
+          if (shipper === undefined) throw new AppError('ROLE_NOT_AVAILABLE');
+          if (shipper.driver.driverId !== currentDriverId) {
             throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
           }
         } else {
@@ -293,6 +314,10 @@ export class AddressChangeService {
             throw new AppError('ORDER_NOT_FOUND');
           }
         }
+
+        const replayGuard: JsonObject = currentDriverId !== null && activeAssignment !== undefined
+          ? { user_id: principal.userId, delivery_id: activeAssignment.deliveryId, assignment_id: activeAssignment.assignmentId }
+          : { user_id: principal.userId };
 
         let req = await this.addressChangeRepo.lockActiveByOrderId(context, orderId);
         if (req === undefined && running !== undefined) {
@@ -316,7 +341,7 @@ export class AddressChangeService {
           const orderView = await this.orderViews.forShop(context, freshOrder, true);
           return {
             status: 200,
-            replayGuard: { user_id: principal.userId },
+            replayGuard,
             payload: {
               ...orderView,
               address_change_request: addressChangeView(updated, nowMs),
@@ -334,7 +359,7 @@ export class AddressChangeService {
           const orderView = await this.orderViews.forShop(context, freshOrder, true);
           return {
             status: 200,
-            replayGuard: { user_id: principal.userId },
+            replayGuard,
             payload: {
               ...orderView,
               address_change_request: addressChangeView(updated, nowMs),
@@ -368,7 +393,7 @@ export class AddressChangeService {
           const orderView = await this.orderViews.forShop(context, freshOrder, true);
           return {
             status: 200,
-            replayGuard: { user_id: principal.userId },
+            replayGuard,
             payload: {
               ...orderView,
               address_change_request: addressChangeView(updated, nowMs),
@@ -463,7 +488,7 @@ export class AddressChangeService {
         const orderView = await this.orderViews.forShop(context, freshOrder, true);
         return {
           status: 200,
-          replayGuard: { user_id: principal.userId },
+          replayGuard,
           payload: {
             ...orderView,
             address_change_request: addressChangeView(updated, nowMs),
@@ -831,9 +856,21 @@ export class AddressChangeService {
         operationId: ADDRESS_CHANGE_OPERATIONS.deliveryDecide,
         idempotencyKey: key,
         logicalRequest: { deliveryId, ...input },
-        replay: this.#replay(principal),
+        replay: {
+          kind: 'sensitive',
+          authorize: async (context, guard) => {
+            const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
+            if (guard.user_id !== principal.userId ||
+                !(await this.deliveries.lockById(context, deliveryId)) ||
+                !(await this.deliveries.mayReplayAssignment(context, deliveryId, driver.driverId, guard.assignment_id))) {
+              throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
+            }
+            return true;
+          },
+        },
       },
       async (context) => {
+        const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
         const peekDelivery = await this.deliveries.findById(context, deliveryId);
         if (peekDelivery === undefined) {
           throw new AppError('DELIVERY_NOT_FOUND');
@@ -855,7 +892,6 @@ export class AddressChangeService {
           ? activeAssignment.driverId
           : null;
 
-        const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
         if (activeAssignment === undefined || currentDriverId === null || driver.driverId !== currentDriverId) {
           throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
         }
@@ -881,7 +917,7 @@ export class AddressChangeService {
           const deliveryView = await this.deliveryViews.forShipper(context, delivery, activeAssignment, nowMs);
           return {
             status: 200,
-            replayGuard: { user_id: principal.userId },
+            replayGuard: { user_id: principal.userId, assignment_id: activeAssignment.assignmentId },
             payload: {
               ...deliveryView,
               delivery: deliveryView,
@@ -899,7 +935,7 @@ export class AddressChangeService {
           const deliveryView = await this.deliveryViews.forShipper(context, delivery, activeAssignment, nowMs);
           return {
             status: 200,
-            replayGuard: { user_id: principal.userId },
+            replayGuard: { user_id: principal.userId, assignment_id: activeAssignment.assignmentId },
             payload: {
               ...deliveryView,
               delivery: deliveryView,
@@ -952,7 +988,7 @@ export class AddressChangeService {
           const deliveryView = await this.deliveryViews.forShipper(context, delivery, activeAssignment, nowMs);
           return {
             status: 200,
-            replayGuard: { user_id: principal.userId },
+            replayGuard: { user_id: principal.userId, assignment_id: activeAssignment.assignmentId },
             payload: {
               ...deliveryView,
               delivery: deliveryView,
@@ -1044,7 +1080,7 @@ export class AddressChangeService {
         const deliveryView = await this.deliveryViews.forShipper(context, updatedDelivery, activeAssignment, nowMs);
         return {
           status: 200,
-          replayGuard: { user_id: principal.userId },
+          replayGuard: { user_id: principal.userId, assignment_id: activeAssignment.assignmentId },
           payload: {
             ...deliveryView,
             delivery: deliveryView,

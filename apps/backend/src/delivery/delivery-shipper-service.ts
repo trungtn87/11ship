@@ -104,7 +104,7 @@ export class DeliveryShipperService {
       for (let index = 0; index < prep.rows.length; index += 1) {
         const decision = decisions[index];
         const row = prep.rows[index];
-        if (decision === undefined || row === undefined || decision.reasons.some((reason) => HIDDEN_REASONS.includes(reason))) {
+        if (decision === undefined || row === undefined || !offerVisible(decision.reasons)) {
           continue;
         }
         out.push(await this.views.offer(context, row, prep.nowMs, decision, prep.driverId));
@@ -188,7 +188,7 @@ export class DeliveryShipperService {
       etaMs = await this.#originalEta(pre.delivery, pre.location, pre.nowMs, pre.params.pickupServiceSeconds, pre.params.handoffServiceSeconds);
     }
     return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.accept, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId }, replay: this.#replay(principal, false) },
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.accept, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId }, replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }) },
       async (context) => {
         const caller = await this.actors.shipperWriter(context, principal, { acceptNew: true });
         const driverId = caller.driver.driverId;
@@ -200,7 +200,7 @@ export class DeliveryShipperService {
         if (held !== undefined) {
           if (held.driverId === driverId) {
             // This very Shipper already holds it (a retry under a new key): the same answer, nothing is taken twice.
-            return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.forShipper(context, delivery, held, await freshClockMs(context)) };
+            return { status: 200, replayGuard: { user_id: caller.actor.userId, assignment_id: held.assignmentId }, payload: await this.views.forShipper(context, delivery, held, await freshClockMs(context)) };
           }
           throw new AppError('DELIVERY_ALREADY_TAKEN');
         }
@@ -263,7 +263,7 @@ export class DeliveryShipperService {
         await this.addressChanges.expirePendingForDelivery(context, current.deliveryId, current.orderId, 'Shipper mới nhận đơn');
         await this.recorder.record(context, { delivery: after, type: 'accepted', actorType: 'SHIPPER', actorId: caller.actor.userId, assignmentId, driverId, operation: OPERATIONS.accept, requestId, metadata: { commission_vnd: Number(policy.amountVnd) } });
         const assignment = await this.#assignment(context, assignmentId);
-        return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.forShipper(context, after, assignment, await freshClockMs(context)) };
+        return { status: 200, replayGuard: { user_id: caller.actor.userId, assignment_id: assignmentId }, payload: await this.views.forShipper(context, after, assignment, await freshClockMs(context)) };
       },
     );
   }
@@ -275,14 +275,14 @@ export class DeliveryShipperService {
    * to the search for someone else; after it the search stops. The window never restarts. Not possible once the goods are picked up.
    */
   async release(principal: AuthPrincipal, deliveryId: string, input: ReasonInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
-    return this.executor.execute(
+    const outcome = await this.executor.execute(
       {
         scopeType: DELIVERY_SCOPE_TYPE,
         scopeId: principal.userId,
         operationId: OPERATIONS.release,
         idempotencyKey: key,
         logicalRequest: { delivery_id: deliveryId, reason: input.reason, expected_version: input.expectedVersion },
-        replay: this.#replay(principal, false, true),
+        replay: this.#replay(principal, true),
       },
       async (context) => {
         const { caller, delivery, assignment } = await this.#mine(context, principal, deliveryId, input.expectedVersion, true);
@@ -319,6 +319,7 @@ export class DeliveryShipperService {
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.forShipper(context, after, ended, nowMs) };
       },
     );
+    return redactEndedReplay(outcome);
   }
 
   // ---- fee agreement (the Shipper's part) ------------------------------------------------------------------------------------
@@ -338,7 +339,7 @@ export class DeliveryShipperService {
    */
   feeCounter(principal: AuthPrincipal, deliveryId: string, amountVnd: number, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.feeCounter, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, amount_vnd: amountVnd }, replay: this.#replay(principal, false) },
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.feeCounter, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, amount_vnd: amountVnd }, replay: this.#replay(principal, false, { deliveryId, kind: 'offer' }) },
       async (context) => {
         const caller = await this.actors.shipperWriter(context, principal, { acceptNew: false });
         const driverId = caller.driver.driverId;
@@ -371,6 +372,10 @@ export class DeliveryShipperService {
         if (agreement === undefined || (agreement.status === 'ACCEPTED' && !holding && !feeAllowsAssignment(agreement, driverId)) || agreement.status === 'LOCKED') {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
+        if (!holding) {
+          await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
+          await this.#requireVisibleOffer(context, deliveryId, driverId, agreement, nowMs);
+        }
         const outcome = await this.agreements.act(context, { agreementId: agreement.agreementId, expectedVersion: agreement.version, requestId: randomUUID(), nowMs, action: { type: 'COUNTER', driverId, amountVnd } });
         if (outcome.kind === 'conflict') {
           throw new AppError('VERSION_CONFLICT');
@@ -402,7 +407,7 @@ export class DeliveryShipperService {
     extra: JsonObject,
   ): Promise<IdempotentOutcome> {
     return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: operation, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, ...extra }, replay: this.#replay(principal, false) },
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: operation, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, ...extra }, replay: this.#replay(principal, false, { deliveryId, kind: 'offer' }) },
       async (context) => {
         const caller = await this.actors.shipperWriter(context, principal, { acceptNew: true });
         await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
@@ -418,6 +423,7 @@ export class DeliveryShipperService {
         if (agreement === undefined || agreement.feeMode !== 'AGREED') {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
+        await this.#requireVisibleOffer(context, deliveryId, caller.driver.driverId, agreement, nowMs);
         const outcome = await this.agreements.act(context, { agreementId: agreement.agreementId, expectedVersion: agreement.version, requestId: randomUUID(), nowMs, action: action(caller.driver.driverId) });
         if (outcome.kind === 'conflict') {
           throw new AppError('VERSION_CONFLICT');
@@ -451,7 +457,7 @@ export class DeliveryShipperService {
         operationId: OPERATIONS.destination,
         idempotencyKey: key,
         logicalRequest: { delivery_id: deliveryId, lat: input.lat, lng: input.lng, fee_vnd: input.feeVnd, expected_version: input.expectedVersion },
-        replay: this.#replay(principal, false),
+        replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }),
       },
       async (context) => {
         const { caller, delivery, assignment } = await this.#mine(context, principal, deliveryId, input.expectedVersion);
@@ -507,7 +513,7 @@ export class DeliveryShipperService {
           requestId,
           metadata: { pinned: patch.dropoffLat !== undefined, fee_confirmed: patch.feeVnd !== undefined },
         });
-        return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.forShipper(context, after, await this.#assignment(context, assignment.assignmentId), await freshClockMs(context)) };
+        return { status: 200, replayGuard: { user_id: caller.actor.userId, assignment_id: assignment.assignmentId }, payload: await this.views.forShipper(context, after, await this.#assignment(context, assignment.assignmentId), await freshClockMs(context)) };
       },
     );
   }
@@ -521,7 +527,7 @@ export class DeliveryShipperService {
    */
   async pickup(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.pickup, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion }, replay: this.#replay(principal, false) },
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.pickup, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion }, replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }) },
       async (context) => {
         const { caller, delivery, assignment } = await this.#mine(context, principal, deliveryId, input.expectedVersion);
         if (delivery.state !== 'accepted' && delivery.state !== 'location_confirmed') {
@@ -558,7 +564,7 @@ export class DeliveryShipperService {
           operation: OPERATIONS.pickup,
           requestId,
         });
-        return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.forShipper(context, after, await this.#assignment(context, assignment.assignmentId), await freshClockMs(context)) };
+        return { status: 200, replayGuard: { user_id: caller.actor.userId, assignment_id: assignment.assignmentId }, payload: await this.views.forShipper(context, after, await this.#assignment(context, assignment.assignmentId), await freshClockMs(context)) };
       },
     );
   }
@@ -570,8 +576,8 @@ export class DeliveryShipperService {
    * Shipper's tracking right ends, all in one commit. A repeat answers the same result; a concurrent "failed" cannot also win.
    */
   async complete(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
-    return this.executor.execute(
-      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.complete, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion }, replay: this.#replay(principal, false, true) },
+    const outcome = await this.executor.execute(
+      { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.complete, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion }, replay: this.#replay(principal, true) },
       async (context) => {
         const { caller, delivery, assignment } = await this.#mine(context, principal, deliveryId, input.expectedVersion, true);
         if (delivery.state !== 'delivering') {
@@ -600,6 +606,7 @@ export class DeliveryShipperService {
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.forShipper(context, after, await this.#assignment(context, assignment.assignmentId), await freshClockMs(context)) };
       },
     );
+    return redactEndedReplay(outcome);
   }
 
   /**
@@ -674,23 +681,53 @@ export class DeliveryShipperService {
     return originalEtaMs(nowMs, toShop?.seconds ?? null, toDropoff?.seconds ?? null, pickupServiceSeconds, handoffServiceSeconds);
   }
 
+  async #requireVisibleOffer(context: TransactionContext, deliveryId: string, driverId: string, agreement: Agreement | undefined, nowMs: number): Promise<void> {
+    const decision = await this.eligibility.precheckOffer(context, { deliveryId, driverId }, nowMs);
+    if ((agreement !== undefined && !feeOpenTo(agreement, driverId)) || !offerVisible(decision.reasons)) {
+      throw new AppError('DELIVERY_NOT_FOUND');
+    }
+  }
+
   /** A replay answers only after the CURRENT session, the 11Ship DRIVER context and the Shipper profile are authorized again under the same locks. */
-  #replay(principal: AuthPrincipal, acceptNew: boolean, holder = false) {
+  #replay(principal: AuthPrincipal, holder: boolean, resource?: { deliveryId: string; kind: 'assignment' | 'offer' }) {
     return {
       kind: 'sensitive' as const,
       authorize: async (context: TransactionContext, guard: JsonObject): Promise<true> => {
         if (!isCanonicalUuid(guard.user_id) || guard.user_id !== principal.userId) {
           throw new TechnicalError('internal', 'Invalid replay guard');
         }
-        if (holder) {
-          await this.actors.shipperHolderWriter(context, principal);
-        } else {
-          await this.actors.shipperWriter(context, principal, { acceptNew });
+        const { driver } = holder
+          ? await this.actors.shipperHolderWriter(context, principal)
+          : await this.actors.shipperWriter(context, principal, { acceptNew: false });
+        if (resource !== undefined) {
+          const { deliveryId } = resource;
+          if (!(await this.deliveries.lockById(context, deliveryId))) throw new AppError('DELIVERY_NOT_FOUND');
+          if (resource.kind === 'offer') {
+            if ((await this.deliveries.findActiveAssignment(context, deliveryId))?.driverId !== driver.driverId) {
+              await this.actors.assertNewWorkAllowed(context, principal.userId);
+              const agreement = await this.agreements.readByDelivery(context, deliveryId);
+              await this.#requireVisibleOffer(context, deliveryId, driver.driverId, agreement, await freshClockMs(context));
+            }
+          } else if (!(await this.deliveries.mayReplayAssignment(context, deliveryId, driver.driverId, guard.assignment_id))) {
+            throw new AppError('DELIVERY_NOT_FOUND');
+          }
         }
         return true;
       },
     };
   }
+}
+
+function offerVisible(reasons: readonly string[]): boolean {
+  return !reasons.some((reason) => HIDDEN_REASONS.includes(reason));
+}
+
+/** Older release/completion acknowledgements can still contain full address change details. */
+function redactEndedReplay(outcome: IdempotentOutcome): IdempotentOutcome {
+  const payload = outcome.payload as JsonObject;
+  const change = payload.address_change_request;
+  if (!outcome.replayed || change == null || typeof change !== 'object' || Array.isArray(change)) return outcome;
+  return { ...outcome, payload: { ...payload, address_change_request: { status: (change as JsonObject).status } } };
 }
 
 /** Whether this Shipper may even see the offer: a fee still being settled, one that is theirs, or one that anyone can take. */

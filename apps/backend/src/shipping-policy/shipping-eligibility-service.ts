@@ -107,12 +107,15 @@ export class ShippingEligibilityService {
     return this.transactions.withTransaction(async (context) => {
       const decisions: Decision[] = [];
       for (const deliveryId of request.deliveryIds) {
-        const gathered = await this.#gather(context, { driverId: request.driverId, deliveryId }, false, nowMs);
-        const verdict = evaluateEligibility(gathered.facts);
-        decisions.push({ eligible: verdict.eligible, reasons: verdict.reasons, distanceToShopM: verdict.distanceToShopM, batch: null });
+        decisions.push(await this.precheckOffer(context, { driverId: request.driverId, deliveryId }, nowMs));
       }
       return decisions;
     });
+  }
+
+  async precheckOffer(context: TransactionContext, request: { driverId: string; deliveryId: string }, nowMs: number): Promise<Decision> {
+    const gathered = await this.#gather(context, request, false, nowMs);
+    return { ...evaluateEligibility(gathered.facts), batch: null };
   }
 
   async confirm(context: TransactionContext, request: { driverId: string; deliveryId: string }, route: RouteSnapshot | undefined, nowMs: number): Promise<Decision> {

@@ -390,11 +390,6 @@ export class DeliveryViews {
   async forShipper(context: TransactionContext, d: DeliveryRow, assignment: AssignmentRow, nowMs: number, withRoute = true): Promise<JsonObject> {
     const incident = await this.deliveries.findIncident(context, d.deliveryId);
     const agreement = await this.agreements.readByDelivery(context, d.deliveryId);
-    const active = assignment.status === 'ACTIVE';
-    // P6-3: the road only while this Shipper HOLDS the delivery, the same condition under which the drop-off point is given (`active` below).
-    const routeFields: Partial<RouteFields> = withRoute ? await routeFieldsOf(this.snapshots, context, d.routeSnapshotId, active, d.source !== 'DIRECT') : {};
-    const running = active && RUNNING_STATES.includes(d.state);
-    const before = d.state === 'accepted' || d.state === 'location_confirmed';
     let activeAddressChange = this.addressChanges ? await this.addressChanges.findActiveByDeliveryId(context, d.deliveryId) : undefined;
     if (activeAddressChange === undefined && d.orderId !== null && this.addressChanges) {
       activeAddressChange = await this.addressChanges.findActiveByOrderId(context, d.orderId);
@@ -403,6 +398,12 @@ export class DeliveryViews {
     if (latestAddressChange === undefined && d.orderId !== null && this.addressChanges) {
       latestAddressChange = (await this.addressChanges.listByOrderId(context, d.orderId, 1))[0];
     }
+    const active = assignment.status === 'ACTIVE' &&
+      (await this.deliveries.findActiveAssignment(context, d.deliveryId))?.assignmentId === assignment.assignmentId;
+    // P6-3: the road only while this Shipper HOLDS the delivery, the same condition under which the drop-off point is given (`active` below).
+    const routeFields: Partial<RouteFields> = withRoute ? await routeFieldsOf(this.snapshots, context, d.routeSnapshotId, active, d.source !== 'DIRECT') : {};
+    const running = active && RUNNING_STATES.includes(d.state);
+    const before = d.state === 'accepted' || d.state === 'location_confirmed';
     return {
       delivery_id: d.deliveryId,
       code: d.code,
@@ -445,7 +446,7 @@ export class DeliveryViews {
       location: null,
       result: active ? null : { outcome: assignment.status === 'COMPLETED' ? 'completed' : assignment.status === 'FAILED' ? 'failed' : 'cancelled', at: iso(assignment.endedAtMs), reason: humanDeliveryReason(assignment.endReason), goods_condition: incident?.goodsCondition ?? null },
       incident: incident !== undefined && incident.assignmentId === assignment.assignmentId ? this.#incident(incident) : null,
-      address_change_request: addressChangeView(latestAddressChange, nowMs),
+      address_change_request: addressChangeView(latestAddressChange, nowMs, active),
       can: {
         release: active && shipperMayRelease(d.state),
         // Asked only when the fee really is empty and the Shipper is the one who may fill it (a never-priced call); never because a point or an amount is "null".
