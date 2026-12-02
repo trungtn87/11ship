@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
@@ -35,6 +39,16 @@ const ShopCardData _rated = ShopCardData(
 );
 
 void main() {
+  // Load the app font so text widths (and the one-line / two-line decision) match a real device, not the test default font.
+  setUpAll(() async {
+    final FontLoader loader = FontLoader('packages/n11_shared/PlusJakartaSans');
+    for (final String w in <String>['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+      final Uint8List bytes = File('assets/fonts/PlusJakartaSans-$w.ttf').readAsBytesSync();
+      loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
+    }
+    await loader.load();
+  });
+
   testWidgets('a non-empty address is shown under the name with its own key, capped to two lines with ellipsis', (WidgetTester tester) async {
     await _pump(tester, _rated);
     expect(tester.takeException(), isNull);
@@ -106,5 +120,29 @@ void main() {
     expect(find.bySemanticsLabel('Ốc 11, 4.5 sao, Đang mở'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Kim Đồng')), findsNothing);
     handle.dispose();
+  });
+
+  testWidgets('an open shop with a route distance keeps the star, score and "Đang mở • km" fully visible at 320px and large text', (WidgetTester tester) async {
+    await _pump(tester, _rated, width: 320, textScale: 1.6, distance: const RouteDistance.route(2300));
+    expect(tester.takeException(), isNull);
+    final String status = RouteDistance.text(2300);
+    expect(find.text('Đang mở • $status'), findsOneWidget);
+    expect(find.byKey(const Key('shop-rating-s1')), findsOneWidget);
+    expect(find.text('4.5'), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+    expect(find.byKey(const Key('shop-address-s1')), findsOneWidget);
+    // The status text is not cut: its paragraph fits on one line and its right edge stays inside the card.
+    final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(find.byKey(const Key('shop-distance-s1')));
+    // Measure the full text in the width the row gave it: it must fit in at most two lines, with nothing left out.
+    final Text statusText = tester.widget<Text>(find.byKey(const Key('shop-distance-s1')));
+    final TextPainter full = TextPainter(
+      text: TextSpan(text: statusText.data, style: statusText.style),
+      textDirection: TextDirection.ltr,
+      textScaler: const TextScaler.linear(1.6),
+    )..layout(maxWidth: paragraph.size.width);
+    expect(full.computeLineMetrics().length, lessThanOrEqualTo(2), reason: 'status text does not fit in two lines');
+    expect(full.didExceedMaxLines, isFalse);
+    final Rect card = tester.getRect(find.byType(HomeShopFullCard));
+    expect(tester.getRect(find.byKey(const Key('shop-distance-s1'))).right, lessThanOrEqualTo(card.right));
   });
 }

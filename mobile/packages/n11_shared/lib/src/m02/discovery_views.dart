@@ -1365,83 +1365,128 @@ class HomeShopFullCard extends StatelessWidget {
                                 if (rated || metaLine.isNotEmpty) ...<Widget>[
                                   if (shop.address.trim().isNotEmpty)
                                     const SizedBox(height: 4),
-                                  Row(
-                                    children: <Widget>[
-                                      if (rated)
-                                        Row(
-                                          key: Key('shop-rating-${shop.shopId}'),
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: <Widget>[
+                                  LayoutBuilder(
+                                    builder: (BuildContext context, BoxConstraints box) {
+                                      final TextScaler scaler =
+                                          MediaQuery.textScalerOf(context);
+                                      final TextStyle inherited =
+                                          DefaultTextStyle.of(context).style;
+                                      const TextStyle scoreStyle = TextStyle(
+                                        fontSize: 12.5,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w800,
+                                        color: N11Colors.black,
+                                      );
+                                      final TextStyle statusStyle = TextStyle(
+                                        fontSize: 12.5,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w600,
+                                        color: stale
+                                            ? N11Colors.warning
+                                            : N11Colors.ink2,
+                                      );
+                                      final Widget ratingItem = Row(
+                                        key: Key('shop-rating-${shop.shopId}'),
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            size: 14,
+                                            color: N11Colors.accentOrange,
+                                          ),
+                                          const SizedBox(width: 2),
+                                          Text(score, style: scoreStyle),
+                                        ],
+                                      );
+                                      final Widget separator = Container(
+                                        width: 1,
+                                        height: 12,
+                                        margin: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        color: N11Colors.lineStrong,
+                                      );
+                                      final Widget statusItem = Row(
+                                        children: <Widget>[
+                                          if (shop.open || stale) ...<Widget>[
+                                            Container(
+                                              width: 6,
+                                              height: 6,
+                                              decoration: BoxDecoration(
+                                                color: statusDotColor,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                          ] else ...<Widget>[
                                             const Icon(
-                                              Icons.star_rounded,
-                                              size: 14,
-                                              color: N11Colors.accentOrange,
+                                              Icons.location_on_outlined,
+                                              size: 13,
+                                              color: N11Colors.ink3,
                                             ),
-                                            const SizedBox(width: 2),
-                                            Text(
-                                              score,
-                                              style: const TextStyle(
-                                                fontSize: 12.5,
-                                                height: 1.25,
-                                                fontWeight: FontWeight.w800,
-                                                color: N11Colors.black,
-                                              ),
-                                            ),
+                                            const SizedBox(width: 3),
                                           ],
-                                        ),
-                                      if (rated && metaLine.isNotEmpty)
-                                        Container(
-                                          width: 1,
-                                          height: 12,
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                          ),
-                                          color: N11Colors.lineStrong,
-                                        ),
-                                      if (metaLine.isNotEmpty)
-                                        Expanded(
-                                          child: Row(
-                                            children: <Widget>[
-                                              if (shop.open || stale) ...<Widget>[
-                                                Container(
-                                                  width: 6,
-                                                  height: 6,
-                                                  decoration: BoxDecoration(
-                                                    color: statusDotColor,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 5),
-                                              ] else ...<Widget>[
-                                                const Icon(
-                                                  Icons.location_on_outlined,
-                                                  size: 13,
-                                                  color: N11Colors.ink3,
-                                                ),
-                                                const SizedBox(width: 3),
-                                              ],
-                                              Expanded(
-                                                child: Text(
-                                                  metaLine,
-                                                  key: Key(
-                                                    'shop-distance-${shop.shopId}',
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 12.5,
-                                                    height: 1.25,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: stale
-                                                        ? N11Colors.warning
-                                                        : N11Colors.ink2,
-                                                  ),
-                                                ),
+                                          Flexible(
+                                            child: Text(
+                                              metaLine,
+                                              key: Key(
+                                                'shop-distance-${shop.shopId}',
                                               ),
-                                            ],
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: statusStyle,
+                                            ),
                                           ),
-                                        ),
-                                    ],
+                                        ],
+                                      );
+                                      // Natural widths, measured with the same text scale, decide the layout:
+                                      // one line (stars | line | status) when it fits, otherwise the status
+                                      // drops to its own line under the stars so nothing is cut.
+                                      double measure(String s, TextStyle st) {
+                                        final TextPainter tp = TextPainter(
+                                          text: TextSpan(
+                                            text: s,
+                                            style: inherited.merge(st),
+                                          ),
+                                          textDirection: TextDirection.ltr,
+                                          textScaler: scaler,
+                                          maxLines: 1,
+                                        )..layout();
+                                        return tp.width;
+                                      }
+                                      final double ratingWidth = rated
+                                          ? 16 + measure(score, scoreStyle)
+                                          : 0;
+                                      final double separatorWidth =
+                                          rated && metaLine.isNotEmpty ? 17 : 0;
+                                      final double statusWidth =
+                                          (shop.open || stale ? 11 : 16) +
+                                              measure(metaLine, statusStyle);
+                                      final bool oneLine = !rated ||
+                                          metaLine.isEmpty ||
+                                          ratingWidth + separatorWidth + statusWidth <=
+                                              box.maxWidth;
+                                      if (oneLine) {
+                                        return Row(
+                                          children: <Widget>[
+                                            if (rated) ratingItem,
+                                            if (rated && metaLine.isNotEmpty)
+                                              separator,
+                                            if (metaLine.isNotEmpty)
+                                              Expanded(child: statusItem),
+                                          ],
+                                        );
+                                      }
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          ratingItem,
+                                          const SizedBox(height: 4),
+                                          statusItem,
+                                        ],
+                                      );
+                                    },
                                   ),
                                 ],
                               ],
