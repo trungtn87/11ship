@@ -10,7 +10,7 @@ import '../tokens.dart';
 /// A card whose body opens and closes by touching its header. [summary] stays visible when closed; [trailing] (a call button, for example) stays
 /// visible and usable in both states. The body is built only while open, so the state of what it holds (a chat's controller) must live above it.
 class OrderSection extends StatefulWidget {
-  const OrderSection({super.key, required this.id, required this.title, required this.summary, required this.builder, this.initiallyExpanded = false, this.trailing, this.onChanged});
+  const OrderSection({super.key, required this.id, required this.title, required this.summary, required this.builder, this.initiallyExpanded = false, this.trailing, this.info, this.onChanged});
 
   /// Short stable name; the keys `section-<id>`, `section-<id>-header` and `section-<id>-body` are derived from it.
   final String id;
@@ -19,6 +19,9 @@ class OrderSection extends StatefulWidget {
   final WidgetBuilder builder;
   final bool initiallyExpanded;
   final Widget? trailing;
+
+  /// An optional ⓘ beside the title: the card's short notes, shown only when tapped.
+  final Widget? info;
   final ValueChanged<bool>? onChanged;
 
   @override
@@ -70,6 +73,7 @@ class _OrderSectionState extends State<OrderSection> {
                   ),
                 ),
               ),
+              if (widget.info != null) widget.info!,
               if (widget.trailing != null) Padding(padding: const EdgeInsets.only(left: N11Space.gap2), child: widget.trailing),
               InkWell(
                 onTap: _toggle,

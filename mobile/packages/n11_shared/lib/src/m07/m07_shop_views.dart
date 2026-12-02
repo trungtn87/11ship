@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../account/account_views.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
+import '../widgets/info_hint.dart';
 import '../widgets/shop_order_filters.dart';
 import '../m10/order_chat_models.dart';
 import '../m10/order_chat_view.dart';
@@ -431,6 +432,17 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
       summary: '${a.shipperName} · ${d.state.label}${widget.callCount > 1 ? ' · Lần gọi shipper thứ ${widget.callCount}' : ''}',
       initiallyExpanded: true,
       trailing: QuickCall(phone: a.shipperPhone, who: 'shipper'),
+      // On the shop's order page the pickup explanation sits behind this card's ⓘ (on the direct page it stays a note under the status).
+      info: widget.compact && (d.state == DeliveryState.pickedUp || d.state == DeliveryState.delivering)
+          ? InfoHint(
+              buttonKey: const Key('m07-pickup-info'),
+              tapSize: kTapMin,
+              title: 'Shipper đã lấy hàng',
+              message: d.allows('cancel_after_pickup')
+                  ? 'Bạn là người tạo yêu cầu nên có thể hủy nếu không giao nữa; phí không sửa được. Nếu shipper báo không giao được, hãy gọi để thống nhất.'
+                  : 'Phí không sửa được. Đơn này do khách đặt nên chỉ khách mới hủy được; nếu cần, hãy gọi shipper để thống nhất.',
+            )
+          : null,
       builder: (BuildContext _) => Container(
         key: const Key('m07-shipper-card'),
         child: Column(

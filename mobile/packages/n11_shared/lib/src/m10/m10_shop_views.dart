@@ -15,6 +15,7 @@ import '../m02/m02_format.dart';
 import '../m07/m07_widgets.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
+import '../widgets/info_hint.dart';
 import '../widgets/shop_order_filters.dart';
 import 'm10_cart.dart';
 import 'm10_common.dart';
@@ -436,6 +437,12 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[for (int i = 0; i < buttons.length; i++) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : N11Space.gap2), child: buttons[i])]);
   }
 
+  /// The notes of the order that are not warnings: they sit behind the card's ⓘ and are read on tap (the warnings stay as banners).
+  List<String> _orderNotes(OrderView o) => <String>[
+        if (o.allowed('edit')) 'Đổi nội dung hoặc tăng tiền cần được khách đồng ý trước. Khi xác nhận đơn đã sửa, bạn phải ghi lý do.',
+        if (o.display == DisplayStatus.delivering) 'Đơn này do khách đặt nên chỉ khách mới hủy được. Nếu shipper báo không giao được, hãy gọi khách và shipper để thống nhất.',
+      ];
+
   Widget _body(OrderView o) {
     final DeliveryView? d = o.shopDelivery;
     final bool live = !o.ended;
@@ -448,7 +455,12 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             // The order code is already the page title; the name is the customer's, shown as the customer's page shows the shop's.
-            Text(o.recipient.name, key: const Key('order-recipient'), style: N11Text.h2),
+            Row(
+              children: <Widget>[
+                Expanded(child: Text(o.recipient.name, key: const Key('order-recipient'), style: N11Text.h2)),
+                if (_orderNotes(o).isNotEmpty) InfoHint(buttonKey: const Key('order-header-info'), tapSize: kTapMin, title: 'Ghi chú về đơn', message: _orderNotes(o).join('\n\n')),
+              ],
+            ),
             const SizedBox(height: 4),
             Align(alignment: Alignment.centerLeft, child: OrderStatusChip(o.display, endActor: o.endActor)),
             const SizedBox(height: 4),
@@ -501,7 +513,14 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
         isAfterPickup: d != null && ['delivering', 'completed', 'failed'].contains(d.state.name),
       ),
       OrderSection(id: 'items', title: 'Món đã đặt', summary: orderLinesSummary(o.items, o.money.itemsVnd), initiallyExpanded: live, builder: (BuildContext _) => OrderLinesBody(key: const Key('m10-lines'), lines: o.items)),
-      OrderSection(id: 'money', title: 'Tiền món và phí giao', summary: orderMoneySummary(o.money), initiallyExpanded: true, builder: (BuildContext _) => OrderMoneyBody(key: const Key('m10-money'), money: o.money, edited: o.edited, showNotes: false)),
+      OrderSection(
+        id: 'money',
+        title: 'Tiền món và phí giao',
+        summary: orderMoneySummary(o.money),
+        initiallyExpanded: true,
+        info: InfoHint(buttonKey: const Key('order-money-info'), tapSize: kTapMin, title: 'Tiền món và phí giao', message: '$kManualPaidNote\n\n$kDirectPayNote'),
+        builder: (BuildContext _) => OrderMoneyBody(key: const Key('m10-money'), money: o.money, edited: o.edited, showNotes: false),
+      ),
       OrderSection(id: 'other', title: 'Thông tin khác', summary: 'Đặt lúc ${m10When(o.createdAt)}', builder: (BuildContext _) => _otherInfo(o, d)),
       if (d != null || o.recipient.hasPin)
         OrderSection(
@@ -512,9 +531,11 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
               : d?.location != null
                   ? 'Xem bản đồ · Đang theo dõi shipper'
                   : 'Xem bản đồ · Chưa có vị trí shipper',
+          info: InfoHint(buttonKey: const Key('order-map-info'), tapSize: kTapMin, title: 'Bản đồ giao hàng', message: 'Vị trí shipper chỉ hiện khi shipper đang giữ đơn và đã chia sẻ vị trí. Khi đơn đã kết thúc, bản đồ chỉ còn các điểm đã lưu.'),
           // Closed by default: the heavy map is not built until the shop asks for it.
           builder: (BuildContext _) => OrderMapCard(
             framed: false,
+            showHints: false,
             pickupLat: d?.pickup.lat,
             pickupLng: d?.pickup.lng,
             dropoffLat: d?.recipient.lat ?? o.recipient.lat,

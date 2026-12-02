@@ -325,6 +325,25 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('the order page notes are not shown until their ⓘ is tapped, and the tap shows them', (WidgetTester tester) async {
+      final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
+      final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(orders), orderId: 'o1', deliveries: deliveries));
+      // Money: the two explanations sit behind the money card's ⓘ, the total stays on screen.
+      expect(containing('ghi nhận thủ công'), findsNothing);
+      expect(containing('Bạn thanh toán trực tiếp'), findsNothing);
+      expect(key('order-total'), findsOneWidget);
+      await tap(tester, key('order-money-info'));
+      expect(key('info-hint-dialog'), findsOneWidget);
+      expect(containing('ghi nhận thủ công'), findsOneWidget);
+      expect(containing('Bạn thanh toán trực tiếp'), findsOneWidget);
+      await tap(tester, find.text('Đã hiểu'));
+      expect(key('info-hint-dialog'), findsNothing);
+      // Warnings are not behind an ⓘ: the banners of the order stay as they are (none for this order).
+      expect(key('order-customer-edited'), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('"Hủy yêu cầu giao" ends only the request (needs a reason) and sits beside "Hủy đơn món" and "Gọi lại shipper", each for its own right', (WidgetTester tester) async {
       final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
       final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));

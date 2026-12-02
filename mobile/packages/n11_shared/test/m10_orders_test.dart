@@ -2088,7 +2088,11 @@ void main() {
           tester,
           ShopOrderDetailScreen(runtime: runtime, orderId: id),
         );
-        expect(key('order-edit-note'), findsNothing, reason: 'the "contact the customer first" banner is left out of the order page');
+        expect(key('order-edit-note'), findsNothing, reason: 'the "contact the customer first" note is not a banner any more');
+        expect(containing('Đổi nội dung hoặc tăng tiền'), findsNothing, reason: 'the note waits behind the card ⓘ');
+        await tap(tester, key('order-header-info'));
+        expect(containing('Đổi nội dung hoặc tăng tiền'), findsOneWidget);
+        await tap(tester, find.text('Đã hiểu'));
         expect(find.text('Sửa đơn'), findsOneWidget);
         final Rect editButton = tester.getRect(key('order-edit'));
         final Rect rejectButton = tester.getRect(key('order-reject'));
@@ -2258,8 +2262,11 @@ void main() {
           find.widgetWithText(OutlinedButton, 'Hủy đơn món'),
           findsNothing,
         );
-        expect(key('order-delivering-note'), findsNothing, reason: 'the "Shipper đã lấy hàng" banner and its note are left out of the order page');
-        expect(containing('chỉ khách mới hủy được'), findsNothing);
+        expect(key('order-delivering-note'), findsNothing, reason: 'the "Shipper đã lấy hàng" note is not a banner any more');
+        expect(containing('chỉ khách mới hủy được'), findsNothing, reason: 'the note waits behind the card ⓘ');
+        await tap(tester, key('order-header-info'));
+        expect(containing('chỉ khách mới hủy được'), findsOneWidget);
+        await tap(tester, find.text('Đã hiểu'));
         await unmount(tester);
         await mount(
           tester,
