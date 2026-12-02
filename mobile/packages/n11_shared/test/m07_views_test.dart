@@ -477,7 +477,7 @@ void main() {
   });
 
   group('PR #231: customer courier and COD', () {
-    testWidgets('Issue #212: OfferCard has no skip button, no dropoff area, and displays COD and recipient pays', (WidgetTester tester) async {
+    testWidgets('Issue #212: OfferCard has no skip button, shows only the drop-off area, and displays COD and recipient pays', (WidgetTester tester) async {
       final OfferView offer = OfferView(
         deliveryId: 'o-cod',
         code: 'G-COD01',
@@ -512,9 +512,9 @@ void main() {
       // Skip button must not exist
       expect(key('m07-fee-skip'), findsNothing);
       expect(find.text('Bỏ qua'), findsNothing);
-      // Dropoff area text must not exist
+      // The drop-off shows its AREA only (no pinned point, no street address): the card line is "Giao: <area>"
+      expect(find.text('Giao: Khu vực bí mật'), findsOneWidget);
       expect(find.text('Khu vực giao'), findsNothing);
-      expect(find.text('Khu vực bí mật'), findsNothing);
       // COD and recipient pays are displayed
       expect(find.text('Thu hộ (COD)'), findsOneWidget);
       expect(find.text('200.000đ'), findsOneWidget);

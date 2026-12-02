@@ -191,6 +191,7 @@ class SampleShipperSource extends ShipperDeliverySource {
       shopName: 'Quán Mẫu',
       shopAreaText: 'Phường A, TP. Mẫu',
       distanceToShopM: 1200,
+      routeDistanceM: 2400,
       dropoffAreaText: 'Phường B, TP. Mẫu',
       destinationKnown: true,
       goodsValueVnd: 150000,
