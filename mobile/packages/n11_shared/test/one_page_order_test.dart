@@ -250,7 +250,7 @@ void main() {
       expect(key('m07-shipper-card'), findsOneWidget);
       expect(containing('Shipper Minh'), findsWidgets);
       expect(key('m07-incident'), findsOneWidget);
-      expect(key('order-call-count'), findsOneWidget);
+      // The call number is named on the Shipper card's summary (no separate line, no separate "Giao hàng" card).
       expect(containing('Lần gọi shipper thứ 2'), findsOneWidget);
       for (final String line in <String>['Đã đặt đơn', 'Quán đã xác nhận', 'Đang tìm shipper', 'Shipper đã nhận đơn']) {
         expect(inFeed(line), findsOneWidget);
@@ -295,6 +295,79 @@ void main() {
       expect(key('m07-counter-accept'), findsNothing);
       expect(key('m07-counter-reject'), findsNothing);
       expect(key('m07-customer-agreed'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('the order page reads like the customer\'s: the Shipper (open, with its call) above the customer, the cancel right under the Shipper, no hourglass card', (WidgetTester tester) async {
+      final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
+      final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(orders), orderId: 'o1', deliveries: deliveries));
+      final double shipper = tester.getTopLeft(key('section-shipper')).dy;
+      final double cancel = tester.getTopLeft(key('m07-cancel')).dy;
+      final double customer = tester.getTopLeft(key('section-customer')).dy;
+      expect(shipper, lessThan(cancel));
+      expect(cancel, lessThan(customer));
+      expect(containing('chốt phí rồi lấy hàng'), findsNothing, reason: 'the compact panel has no status card');
+      expect(containing('đang đến lấy hàng'), findsNothing, reason: 'the compact panel has no status card');
+      expect(find.text('Giao hàng'), findsNothing, reason: 'the state chip repeats the header: no separate card');
+      await unmount(tester);
+    });
+
+    testWidgets('the order page leaves out the explanations after pickup and the money notes, but keeps the state', (WidgetTester tester) async {
+      final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'delivering', incident: false));
+      final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'delivering', incident: false), display: 'DELIVERING'));
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(orders), orderId: 'o1', deliveries: deliveries));
+      expect(containing('Shipper đã lấy hàng'), findsNothing, reason: 'the pickup note is left out of the compact panel');
+      expect(containing('Phí không sửa được'), findsNothing);
+      expect(containing('ghi nhận thủ công'), findsNothing, reason: 'the manual-paid explanation is left out of the shop money card');
+      expect(containing('Bạn thanh toán trực tiếp'), findsNothing, reason: 'the direct-pay explanation is left out of the shop money card');
+      expect(key('order-total'), findsOneWidget, reason: 'the money and the total stay');
+      await unmount(tester);
+    });
+
+    testWidgets('the order page notes are not shown until their ⓘ is tapped, and the tap shows them', (WidgetTester tester) async {
+      final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
+      final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(orders), orderId: 'o1', deliveries: deliveries));
+      // Money: the two explanations sit behind the money card's ⓘ, the total stays on screen.
+      expect(containing('ghi nhận thủ công'), findsNothing);
+      expect(containing('Bạn thanh toán trực tiếp'), findsNothing);
+      expect(key('order-total'), findsOneWidget);
+      await tap(tester, key('order-money-info'));
+      expect(key('info-hint-dialog'), findsOneWidget);
+      expect(containing('ghi nhận thủ công'), findsOneWidget);
+      expect(containing('Bạn thanh toán trực tiếp'), findsOneWidget);
+      await tap(tester, find.text('Đã hiểu'));
+      expect(key('info-hint-dialog'), findsNothing);
+      // Warnings are not behind an ⓘ: the banners of the order stay as they are (none for this order).
+      expect(key('order-customer-edited'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('the shop page reads at a glance: the customer card is closed, a dish is one line with its note as a badge, the fee shows its distance and payer, and the guidance opens from "?"', (WidgetTester tester) async {
+      final Map<String, Object?> json = orderJson(delivery: deliveryJson(state: 'accepted', incident: false), display: 'SHIPPER_COMING');
+      json['items'] = <Object?>[
+        <String, Object?>{'line_id': 'l1', 'menu_item_id': 'm1', 'name': 'Phở bò', 'note': 'Ít đá', 'quantity': 2, 'unit_price_vnd': 45000, 'line_total_vnd': 90000, 'removed': false, 'original': null},
+      ];
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(_Orders(json)), orderId: 'o1', deliveries: _Deliveries(deliveryJson(state: 'accepted', incident: false))));
+      // Customer: closed by default; the name stays in the header, the rows (name, number) are not in the body.
+      expect(key('section-customer-body'), findsNothing);
+      expect(key('order-recipient'), findsOneWidget);
+      expect(containing('Số điện thoại'), findsNothing);
+      // Dish: one line, quantity in bold, the note as a badge, no unit-price line.
+      expect(key('m10-line-qty-l1'), findsOneWidget);
+      expect(key('m10-line-note-l1'), findsOneWidget);
+      expect(containing('Ít đá'), findsWidgets);
+      expect(containing('/ món'), findsNothing);
+      // Fee: distance and payer on the fee line; no separate distance or payer rows.
+      expect(containing('Phí giao ('), findsOneWidget);
+      expect(containing('Quãng đường giao'), findsNothing);
+      expect(key('m10-items-total'), findsOneWidget);
+      // The guidance is not a card on the page: a "?" opens it in a sheet.
+      expect(containing('Không liên lạc được đối tác/khách'), findsNothing);
+      await tap(tester, key('order-guidance-button'));
+      expect(key('order-guidance-sheet'), findsOneWidget);
+      expect(containing('Không liên lạc được đối tác/khách'), findsOneWidget);
       await unmount(tester);
     });
 

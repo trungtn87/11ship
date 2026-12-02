@@ -17,6 +17,9 @@ import 'm10_source.dart';
 const String kFeeEstimateNote = 'Phí giao chỉ là tạm tính, có thể chưa phải giá chính thức.';
 const String kScheduleNote = 'Giờ hẹn là mong muốn; món có thể đến sớm hoặc muộn hơn.';
 const String kDirectPayNote = 'Bạn thanh toán trực tiếp cho quán hoặc shipper, không qua ứng dụng.';
+
+/// The manually recorded paid amount is not a bank confirmation (shown on the money card).
+const String kManualPaidNote = 'Số đã thanh toán là tiền món do quán ghi nhận thủ công; không phải xác nhận thanh toán ngân hàng và không tự thay đổi khi giao xong.';
 /// Tip levels offered by the checkout dropdown (VND). Owner decision 21/11: fixed list, no free-form amount.
 const List<int> kTipLevelsVnd = <int>[5000, 10000, 15000, 20000, 30000, 50000];
 const String kNoFeeNote = 'Chưa có phí giao nên chưa tính được tổng tiền.';
@@ -131,12 +134,56 @@ String orderLinesSummary(List<OrderLine> lines, int itemsVnd) {
 /// The rows of the dishes WITHOUT a frame, for a collapsible section. Text only: no picture of a dish is drawn on an order (Owner decision 2026-10-25); each
 /// row is "2× Name" with the line total on the right and the dish's own note under its name.
 class OrderLinesBody extends StatelessWidget {
-  const OrderLinesBody({super.key, required this.lines});
+  const OrderLinesBody({super.key, required this.lines, this.compact = false});
 
   final List<OrderLine> lines;
 
+  /// The shop's order page: one line per dish ("2× Tên món … thành tiền"), the note as a yellow badge under the name, no unit-price line.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final OrderLine l in lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text('${l.quantity}×', key: Key('m10-line-qty-${l.lineId}'), style: N11Text.bodyStrong.copyWith(decoration: l.removed ? TextDecoration.lineThrough : null)),
+                  const SizedBox(width: N11Space.gap2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(l.name, style: N11Text.body.copyWith(decoration: l.removed ? TextDecoration.lineThrough : null)),
+                        if (l.note != null)
+                          Container(
+                            key: Key('m10-line-note-${l.lineId}'),
+                            margin: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(color: N11Colors.yellowFaint, borderRadius: BorderRadius.circular(kRadiusControl)),
+                            child: Text(l.note!, style: N11Text.caption.copyWith(color: N11Colors.black)),
+                          ),
+                        if (l.changed)
+                          Text(
+                            l.removed ? 'Đã bỏ món (ban đầu ${l.originalQuantity}× ${m10Money(l.originalPriceVnd ?? 0)})' : 'Ban đầu ${l.originalQuantity}× ${m10Money(l.originalPriceVnd ?? 0)}',
+                            key: Key('m10-line-original-${l.lineId}'),
+                            style: const TextStyle(fontSize: 12, height: 1.4, fontWeight: FontWeight.w600, color: N11Colors.chipWarnInk),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text(l.removed ? '—' : m10Money(l.lineTotalVnd), textAlign: TextAlign.right, style: N11Text.bodyStrong),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -202,14 +249,23 @@ const String kFeeUnknownShort = 'phí giao chưa xác định';
 
 /// The rows of the money card without a frame, for a collapsible section.
 class OrderMoneyBody extends StatelessWidget {
-  const OrderMoneyBody({super.key, required this.money, required this.edited});
+  const OrderMoneyBody({super.key, required this.money, required this.edited, this.showNotes = true, this.compact = false});
 
   final OrderMoney money;
   final bool edited;
 
+  /// False on the shop's order page: the two explanations (manual paid amount, direct payment) are left out. Warnings such as a missing fee stay.
+  final bool showNotes;
+
+  /// The shop's order page: "Tiền món" in large type, the fee with its distance and payer on one line, and no second total (the header keeps it).
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final OrderFee fee = money.fee;
+    if (compact) {
+      return _compact(fee);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -226,14 +282,50 @@ class OrderMoneyBody extends StatelessWidget {
           const Expanded(child: Text('Còn phải thanh toán tiền món', style: N11Text.bodyStrong)),
           Text(m10Money(money.remainingVnd), key: const Key('m10-items-remaining'), style: N11Text.title.copyWith(fontSize: 18)),
         ]),
-        const Padding(padding: EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Số đã thanh toán là tiền món do quán ghi nhận thủ công; không phải xác nhận thanh toán ngân hàng và không tự thay đổi khi giao xong.', icon: Icons.receipt_long_outlined)),
+        if (showNotes) const Padding(padding: EdgeInsets.only(top: N11Space.gap2), child: ReasonNote(kManualPaidNote, icon: Icons.receipt_long_outlined)),
         if (money.expectedTotalVnd != null) ...<Widget>[
           const Divider(height: N11Space.gap4, color: N11Colors.line),
           Row(children: <Widget>[Expanded(child: Text(fee.isEstimate ? 'Tổng dự kiến' : 'Tổng cộng', style: N11Text.bodyStrong)), Text(m10Money(money.expectedTotalVnd!), key: const Key('m10-expected-total'), style: N11Text.title.copyWith(fontSize: 18))]),
         ] else
           Padding(padding: const EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Chưa gồm phí giao. ${_orderQuoteReason(fee.reason)}', icon: Icons.warning_amber_rounded)),
-        const SizedBox(height: N11Space.gap2),
-        const ReasonNote(kDirectPayNote, icon: Icons.info_outline),
+        if (showNotes) ...<Widget>[
+          const SizedBox(height: N11Space.gap2),
+          const ReasonNote(kDirectPayNote, icon: Icons.info_outline),
+        ],
+      ],
+    );
+  }
+}
+
+extension on OrderMoneyBody {
+  Widget _compact(OrderFee fee) {
+    final String distance = fee.distanceM == null ? 'chưa xác định quãng đường' : RouteDistance.text(fee.distanceM!);
+    Widget line(String label, String value, {Key? key}) => Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            children: <Widget>[
+              Expanded(child: Text(label, style: N11Text.caption)),
+              Text(value, key: key, style: N11Text.body),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(children: <Widget>[
+          Expanded(child: Text(edited ? 'Tiền món đã chốt' : 'Tiền món', style: N11Text.bodyStrong)),
+          Text(m10Money(money.itemsVnd), key: const Key('m10-items-total'), style: N11Text.title.copyWith(fontSize: 20)),
+        ]),
+        if (edited) line('Tiền món ban đầu', m10Money(money.originalItemsVnd)),
+        line('Phí giao${fee.isEstimate ? ' dự tính' : ''} ($distance · ${fee.payerText})', m10Fee(fee.shownVnd)),
+        line('Đã thanh toán tiền món', m10Money(money.paidVnd)),
+        const Divider(height: N11Space.gap4, color: N11Colors.line),
+        Row(children: <Widget>[
+          const Expanded(child: Text('Còn phải thanh toán tiền món', style: N11Text.bodyStrong)),
+          Text(m10Money(money.remainingVnd), key: const Key('m10-items-remaining'), style: N11Text.title.copyWith(fontSize: 18)),
+        ]),
+        if (money.expectedTotalVnd == null)
+          Padding(padding: const EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Chưa gồm phí giao. ${_orderQuoteReason(fee.reason)}', icon: Icons.warning_amber_rounded)),
       ],
     );
   }
@@ -253,10 +345,13 @@ String _orderQuoteReason(String? reason) => switch (reason) {
 /// recorded — only while a Shipper holds the delivery ([location] is null otherwise and nothing live is drawn). When this build has no map, the points are
 /// said in words; a position is never faked and a route is never replaced by a straight line.
 class OrderMapCard extends StatelessWidget {
-  const OrderMapCard({super.key, required this.pickupLat, required this.pickupLng, required this.dropoffLat, required this.dropoffLng, required this.location, required this.mapBuilder, required this.ended, required this.who, this.framed = true, this.route, this.legacyReferenceOnly = false});
+  const OrderMapCard({super.key, required this.pickupLat, required this.pickupLng, required this.dropoffLat, required this.dropoffLng, required this.location, required this.mapBuilder, required this.ended, required this.who, this.framed = true, this.route, this.legacyReferenceOnly = false, this.showHints = true});
 
   /// False inside a collapsible section, which already is the card: the map is then drawn without a second frame and title.
   final bool framed;
+
+  /// False when the page says the "no shipper position yet / order ended" hint in its own ⓘ (the shop's order page). Warnings stay.
+  final bool showHints;
 
   /// The stored road of the Order (P6-3): drawn as-is, never recomputed. Null = no line and no distance from a route.
   final OrderRoute? route;
@@ -299,8 +394,10 @@ class OrderMapCard extends StatelessWidget {
                   SizedBox(height: 200, child: ClipRRect(borderRadius: BorderRadius.circular(kRadiusControl), child: mapBuilder!(context, pins, route?.points ?? const <List<double>>[])))
                 else
                   for (final M07MapPin p in pins) Text('${p.label}: ${p.lat.toStringAsFixed(5)}, ${p.lng.toStringAsFixed(5)}', style: N11Text.body),
-                const SizedBox(height: N11Space.gap2),
-                ReasonNote(ended ? 'Đơn đã kết thúc: chỉ còn các điểm đã lưu, không còn theo dõi vị trí.' : 'Chưa có vị trí của shipper. Vị trí chỉ hiện khi shipper đang giữ đơn và đã chia sẻ vị trí.'),
+                if (showHints) ...<Widget>[
+                  const SizedBox(height: N11Space.gap2),
+                  ReasonNote(ended ? 'Đơn đã kết thúc: chỉ còn các điểm đã lưu, không còn theo dõi vị trí.' : 'Chưa có vị trí của shipper. Vị trí chỉ hiện khi shipper đang giữ đơn và đã chia sẻ vị trí.'),
+                ],
               ],
             ),
           ),
