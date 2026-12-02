@@ -1324,54 +1324,6 @@ class HomeShopFullCard extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                              if (rated)
-                                Positioned(
-                                  bottom: 4,
-                                  left: 4,
-                                  right: 4,
-                                  child: Center(
-                                    child: Container(
-                                      key: Key('shop-rating-${shop.shopId}'),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: N11Colors.white,
-                                        borderRadius: BorderRadius.circular(
-                                          kRadiusPill,
-                                        ),
-                                        boxShadow: const <BoxShadow>[
-                                          BoxShadow(
-                                            color: Color(0x1F000000),
-                                            blurRadius: 4,
-                                            offset: Offset(0, 1),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          const Icon(
-                                            Icons.star_rounded,
-                                            size: 12,
-                                            color: N11Colors.accentOrange,
-                                          ),
-                                          const SizedBox(width: 2),
-                                          Text(
-                                            score,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              height: 1.15,
-                                              fontWeight: FontWeight.w800,
-                                              color: N11Colors.black,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
                             ],
                           ),
                         ),
@@ -1395,46 +1347,100 @@ class HomeShopFullCard extends StatelessWidget {
                                     color: N11Colors.black,
                                   ),
                                 ),
-                                if (metaLine.isNotEmpty) ...<Widget>[
-                                  const SizedBox(height: 8),
+                                if (shop.address.trim().isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    shop.address.trim(),
+                                    key: Key('shop-address-${shop.shopId}'),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.3,
+                                      fontWeight: FontWeight.w500,
+                                      color: N11Colors.ink3,
+                                    ),
+                                  ),
+                                ],
+                                if (rated || metaLine.isNotEmpty) ...<Widget>[
+                                  if (shop.address.trim().isNotEmpty)
+                                    const SizedBox(height: 4),
                                   Row(
                                     children: <Widget>[
-                                      if (shop.open || stale) ...<Widget>[
+                                      if (rated)
+                                        Row(
+                                          key: Key('shop-rating-${shop.shopId}'),
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: <Widget>[
+                                            const Icon(
+                                              Icons.star_rounded,
+                                              size: 14,
+                                              color: N11Colors.accentOrange,
+                                            ),
+                                            const SizedBox(width: 2),
+                                            Text(
+                                              score,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                height: 1.25,
+                                                fontWeight: FontWeight.w800,
+                                                color: N11Colors.black,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      if (rated && metaLine.isNotEmpty)
                                         Container(
-                                          width: 6,
-                                          height: 6,
-                                          decoration: BoxDecoration(
-                                            color: statusDotColor,
-                                            shape: BoxShape.circle,
+                                          width: 1,
+                                          height: 12,
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          color: N11Colors.lineStrong,
+                                        ),
+                                      if (metaLine.isNotEmpty)
+                                        Expanded(
+                                          child: Row(
+                                            children: <Widget>[
+                                              if (shop.open || stale) ...<Widget>[
+                                                Container(
+                                                  width: 6,
+                                                  height: 6,
+                                                  decoration: BoxDecoration(
+                                                    color: statusDotColor,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 5),
+                                              ] else ...<Widget>[
+                                                const Icon(
+                                                  Icons.location_on_outlined,
+                                                  size: 13,
+                                                  color: N11Colors.ink3,
+                                                ),
+                                                const SizedBox(width: 3),
+                                              ],
+                                              Expanded(
+                                                child: Text(
+                                                  metaLine,
+                                                  key: Key(
+                                                    'shop-distance-${shop.shopId}',
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    height: 1.25,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: stale
+                                                        ? N11Colors.warning
+                                                        : N11Colors.ink2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        const SizedBox(width: 5),
-                                      ] else ...<Widget>[
-                                        const Icon(
-                                          Icons.location_on_outlined,
-                                          size: 13,
-                                          color: N11Colors.ink3,
-                                        ),
-                                        const SizedBox(width: 3),
-                                      ],
-                                      Expanded(
-                                        child: Text(
-                                          metaLine,
-                                          key: Key(
-                                            'shop-distance-${shop.shopId}',
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            height: 1.25,
-                                            fontWeight: FontWeight.w600,
-                                            color: stale
-                                                ? N11Colors.warning
-                                                : N11Colors.ink2,
-                                          ),
-                                        ),
-                                      ),
                                     ],
                                   ),
                                 ],
