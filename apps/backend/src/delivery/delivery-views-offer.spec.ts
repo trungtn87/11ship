@@ -2,10 +2,12 @@ import { describe, expect, it } from '@jest/globals';
 import { DeliveryRow } from './delivery-repository';
 import { DeliveryViews } from './delivery-views';
 
-// `offer()` is the Shipper's one-offer payload. It needs only the agreement lookup from the constructor, so the views are built without the DI graph.
-function viewsWithoutAgreement(): DeliveryViews {
+function viewsWithoutAgreement(publicAreaName?: string): DeliveryViews {
   const views: unknown = Object.create(DeliveryViews.prototype);
   (views as { agreements: unknown }).agreements = { readByDelivery: async () => undefined };
+  (views as { serviceAreas: unknown }).serviceAreas = {
+    resolve: async () => publicAreaName === undefined ? undefined : { name: publicAreaName },
+  };
   return views as DeliveryViews;
 }
 
@@ -111,11 +113,22 @@ describe('DeliveryViews.offer privacy', () => {
   });
 
   it('still sends the allowed areas and the route distance', async () => {
-    const payload = await viewsWithoutAgreement().offer({} as never, deliveryRow({}), NOW_MS, decision);
+    const payload = await viewsWithoutAgreement('Quận Giao, Hà Nội').offer(
+      {} as never, deliveryRow({ dropoffAreaText: SENTINEL.dropoffStreet }), NOW_MS, decision,
+    );
     expect(payload.dropoff_area_text).toBe('Quận Giao, Hà Nội');
     // The shop area is the existing area rule (the trailing parts of the pickup address), never the street line.
     expect((payload.shop as { area_text: string | null }).area_text).toBe('Phường Lấy Hàng, Quận Lấy, Hà Nội');
     expect(payload.route_distance_m).toBe(2350);
     expect(payload.destination_known).toBe(true);
+  });
+
+  it('uses the saved area only when the shipper can view delivery contact details', async () => {
+    const views = viewsWithoutAgreement();
+    const row = deliveryRow({});
+    const open = await views.offer({} as never, row, NOW_MS, decision, 'driver-1');
+    const held = await views.offer({} as never, row, NOW_MS, decision, 'driver-1', true);
+    expect(open.dropoff_area_text).toBeNull();
+    expect(held.dropoff_area_text).toBe(row.dropoffAreaText);
   });
 });

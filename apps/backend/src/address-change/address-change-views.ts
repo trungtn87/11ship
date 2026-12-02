@@ -1,12 +1,15 @@
 import { JsonObject } from '../idempotency/idempotency-executor';
 import { AddressChangeRequestRow } from './address-change-repository';
 
-export function addressChangeView(req: AddressChangeRequestRow | undefined, nowMs: number): JsonObject | null {
+export function addressChangeView(req: AddressChangeRequestRow | undefined, nowMs: number, includeDetails = true): JsonObject | null {
   if (req === undefined) {
     return null;
   }
   const isExpired = req.status === 'EXPIRED' || (req.status === 'PENDING' && nowMs >= req.expiresAtMs);
   const effectiveStatus = isExpired ? 'EXPIRED' : req.status;
+  if (!includeDetails) {
+    return { status: effectiveStatus };
+  }
   const timeRemainingSeconds = req.status === 'PENDING' && !isExpired ? Math.max(0, Math.floor((req.expiresAtMs - nowMs) / 1000)) : 0;
 
   return {

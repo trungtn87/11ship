@@ -11,7 +11,7 @@ const ENTRY_POINTS: ReadonlyArray<readonly [file: string, calls: number, what: s
   ['orders/order-customer-service.ts', 2, 'place an order; reorder'],
   ['delivery/delivery-customer-service.ts', 1, 'customer creates a delivery'],
   ['delivery/delivery-shop-service.ts', 1, 'shop recalls a delivery (the direct create is closed, OD-5)'],
-  ['delivery/delivery-shipper-service.ts', 3, 'Shipper takes a delivery; fee actions on an untaken delivery; offers are empty'],
+  ['delivery/delivery-shipper-service.ts', 5, 'list offers, accept, counter, agree or skip, and replay an offer without holding its assignment'],
   ['wallet-topup/topup-request-service.ts', 1, 'new top-up request'],
   ['driver-wallet/driver-withdrawal-service.ts', 0, 'withdrawal is NOT gated (OD-31: the owner who asked for deletion keeps it to get the balance back)'],
   ['onboarding/driver-onboarding-service.ts', 1, 'new Shipper profile'],

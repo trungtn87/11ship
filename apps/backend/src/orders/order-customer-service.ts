@@ -191,10 +191,13 @@ export class OrderCustomerService {
   // ---- the check before sending ----------------------------------------------------------------------------------------------
 
   /** Reads the places the fee estimate needs (the shop's pickup and the delivery pin) so the route can be asked of M14 OUTSIDE any transaction. */
-  async #prepare(principal: AuthPrincipal, input: CheckoutInput): Promise<PreparedCheckout> {
+  async #prepare(principal: AuthPrincipal, input: CheckoutInput, publicOnly = false): Promise<PreparedCheckout> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.#customer(context, principal, 'share');
       const snapshot = await this.shopReader.snapshotOfShop(context, input.shopId);
+      if (publicOnly && (snapshot === undefined || !(await this.setupGate.evaluate(context, snapshot)).publicVisible)) {
+        return { pickup: null, point: null };
+      }
       let point: { lat: number; lng: number } | null = null;
       if (input.address.addressId !== null) {
         const found = await this.customers.findAddressForOrder(context, actor.userId, input.address.addressId);
@@ -216,7 +219,7 @@ export class OrderCustomerService {
    * time outside the hours, an unknown address) and the fee estimate of M06 when the pin and the route allow one (otherwise "chưa xác định", never 0).
    */
   async preview(principal: AuthPrincipal, input: CheckoutInput): Promise<JsonObject> {
-    const prepared = await this.#prepare(principal, input);
+    const prepared = await this.#prepare(principal, input, true);
     const leg = await this.#route(prepared);
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.#customer(context, principal, 'share');
@@ -316,7 +319,8 @@ export class OrderCustomerService {
     const nowMs = await freshClockMs(context);
     const shop = await this.shopReader.snapshotOfShop(context, input.shopId);
     const gate = shop === undefined ? undefined : await this.setupGate.evaluate(context, shop);
-    if (shop === undefined || gate === undefined || shop.status !== 'ACTIVE' || !gate.publicVisible) {
+    const publicVisible = shop?.status === 'ACTIVE' && gate?.publicVisible === true;
+    if (shop === undefined || gate === undefined || !publicVisible) {
       // Not set up (issue #190) or locked: never open for a NEW order, whatever the schedule says. Orders already created are not touched by this check.
       blockers.push('SHOP_NOT_OPEN');
     } else if (input.scheduledForMs === null) {
@@ -333,12 +337,12 @@ export class OrderCustomerService {
       }
     }
     const merged = this.#merge(input.lines);
-    const dishes: MenuItemRow[] = shop === undefined ? [] : await this.menu.lockItemsShared(context, input.shopId, [...new Set(merged.map((l) => l.itemId))]);
+    const dishes: MenuItemRow[] = shop === undefined || (!lockAddress && !publicVisible) ? [] : await this.menu.lockItemsShared(context, input.shopId, [...new Set(merged.map((l) => l.itemId))]);
     const byId = new Map(dishes.map((d) => [d.itemId, d]));
     const lines: ResolvedLine[] = merged.map((line) => {
       const dish = byId.get(line.itemId);
       if (dish === undefined || dish.status !== 'VISIBLE') {
-        return { itemId: line.itemId, name: dish?.name ?? null, note: line.note, quantity: line.quantity, priceVnd: null, issue: 'ITEM_UNAVAILABLE' };
+        return { itemId: line.itemId, name: lockAddress ? dish?.name ?? null : null, note: line.note, quantity: line.quantity, priceVnd: null, issue: 'ITEM_UNAVAILABLE' };
       }
       const seen = expected?.get(line.itemId);
       return { itemId: line.itemId, name: dish.name, note: line.note, quantity: line.quantity, priceVnd: dish.priceVnd, issue: seen !== undefined && seen !== dish.priceVnd ? 'ITEM_PRICE_CHANGED' : null };
@@ -356,7 +360,8 @@ export class OrderCustomerService {
     } else if (input.address.addressText !== null) {
       address = { text: input.address.addressText, lat: input.address.lat, lng: input.address.lng, sourceId: null };
     }
-    return { shop, lines, blockers, address };
+    // Preview must recheck after routing: the shop may have been hidden in the meantime.
+    return { shop: lockAddress || publicVisible ? shop : undefined, lines, blockers, address };
   }
 
   // ---- placing the Order -----------------------------------------------------------------------------------------------------

@@ -348,6 +348,25 @@ describe('M10 — food orders', () => {
     await cleanupOrders(app, { shopIds: [closed.shopId], customerIds: [], drivers: [], userIds: [] });
   });
 
+  it('#503 F4: checkout hides shop, item and route data when the shop becomes private', async () => {
+    const hiddenShop = await createShopOwner(app);
+    extraShops.push(hiddenShop.shopId);
+    extraUsers.push(hiddenShop.userId);
+    await openAllWeek(app, hiddenShop.shopId);
+    const hiddenDish = await newDish(app, hiddenShop.token, 'Private dish', 10_000);
+    await app.pool.query(`UPDATE app.shops SET status = 'DISABLED', updated_at = clock_timestamp() WHERE shop_id = $1::uuid`, [hiddenShop.shopId]);
+    const hidden = ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', {
+      shop_id: hiddenShop.shopId, lines: [{ item_id: hiddenDish.itemId, quantity: 1 }],
+      recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS,
+    }));
+    expect(hidden).toMatchObject({
+      ok: false, blockers: expect.arrayContaining(['SHOP_NOT_OPEN']),
+      shop: { name: null, online: false },
+      lines: [{ name: null, unit_price_vnd: null }],
+      fee: { route: null, route_snapshot_id: null, snapshot: expect.stringMatching(/^x,x>/) },
+    });
+  });
+
   it('issue #209: removing a picture keeps orders eligible; losing the last VISIBLE dish or GPS still blocks new orders and preserves existing orders', async () => {
     const lost = await createShopOwner(app);
     extraShops.push(lost.shopId);

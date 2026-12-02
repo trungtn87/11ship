@@ -7,6 +7,7 @@ import { Agreement, answerIsWaiting, feeAllowsAssignment, revisionIsPending } fr
 import { SHIPPER_SEARCH_RADIUS_M } from '../shipping-policy/shipping-eligibility';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../transaction/transaction-context';
+import { ServiceAreaRepository } from '../shop/service-area-repository';
 import { RUNNING_STATES } from './delivery-constants';
 import { AssignmentRow, DeliveryRepository, DeliveryRow, EventRow, IncidentRow } from './delivery-repository';
 import { FEE_EXPIRED_REASON, FEE_NOT_AGREED_REASON } from './delivery-handback';
@@ -114,6 +115,7 @@ export class DeliveryViews {
     private readonly locations: ShipperLocationRepository,
     private readonly agreements: ShippingFeeAgreementService,
     private readonly snapshots: RouteSnapshotRepository,
+    private readonly serviceAreas: ServiceAreaRepository,
     private readonly addressChanges?: AddressChangeRepository,
   ) {}
 
@@ -390,11 +392,6 @@ export class DeliveryViews {
   async forShipper(context: TransactionContext, d: DeliveryRow, assignment: AssignmentRow, nowMs: number, withRoute = true): Promise<JsonObject> {
     const incident = await this.deliveries.findIncident(context, d.deliveryId);
     const agreement = await this.agreements.readByDelivery(context, d.deliveryId);
-    const active = assignment.status === 'ACTIVE';
-    // P6-3: the road only while this Shipper HOLDS the delivery, the same condition under which the drop-off point is given (`active` below).
-    const routeFields: Partial<RouteFields> = withRoute ? await routeFieldsOf(this.snapshots, context, d.routeSnapshotId, active, d.source !== 'DIRECT') : {};
-    const running = active && RUNNING_STATES.includes(d.state);
-    const before = d.state === 'accepted' || d.state === 'location_confirmed';
     let activeAddressChange = this.addressChanges ? await this.addressChanges.findActiveByDeliveryId(context, d.deliveryId) : undefined;
     if (activeAddressChange === undefined && d.orderId !== null && this.addressChanges) {
       activeAddressChange = await this.addressChanges.findActiveByOrderId(context, d.orderId);
@@ -403,6 +400,12 @@ export class DeliveryViews {
     if (latestAddressChange === undefined && d.orderId !== null && this.addressChanges) {
       latestAddressChange = (await this.addressChanges.listByOrderId(context, d.orderId, 1))[0];
     }
+    const active = assignment.status === 'ACTIVE' &&
+      (await this.deliveries.findActiveAssignment(context, d.deliveryId))?.assignmentId === assignment.assignmentId;
+    // P6-3: the road only while this Shipper HOLDS the delivery, the same condition under which the drop-off point is given (`active` below).
+    const routeFields: Partial<RouteFields> = withRoute ? await routeFieldsOf(this.snapshots, context, d.routeSnapshotId, active, d.source !== 'DIRECT') : {};
+    const running = active && RUNNING_STATES.includes(d.state);
+    const before = d.state === 'accepted' || d.state === 'location_confirmed';
     return {
       delivery_id: d.deliveryId,
       code: d.code,
@@ -445,7 +448,7 @@ export class DeliveryViews {
       location: null,
       result: active ? null : { outcome: assignment.status === 'COMPLETED' ? 'completed' : assignment.status === 'FAILED' ? 'failed' : 'cancelled', at: iso(assignment.endedAtMs), reason: humanDeliveryReason(assignment.endReason), goods_condition: incident?.goodsCondition ?? null },
       incident: incident !== undefined && incident.assignmentId === assignment.assignmentId ? this.#incident(incident) : null,
-      address_change_request: addressChangeView(latestAddressChange, nowMs),
+      address_change_request: addressChangeView(latestAddressChange, nowMs, active),
       can: {
         release: active && shipperMayRelease(d.state),
         // Asked only when the fee really is empty and the Shipper is the one who may fill it (a never-priced call); never because a point or an amount is "null".
@@ -463,8 +466,15 @@ export class DeliveryViews {
     };
   }
 
-  /** One offer: only what the rules allow before accepting. No phone, no street address, no drop-off position. */
-  async offer(context: TransactionContext, d: DeliveryRow, nowMs: number, decision: { eligible: boolean; reasons: readonly string[]; distanceToShopM: number | null }, driverId: string | null = null): Promise<JsonObject> {
+  async offerDropoffArea(context: TransactionContext, d: DeliveryRow, canViewContact: boolean): Promise<string | null> {
+    if (canViewContact && d.dropoffAreaText !== null) return d.dropoffAreaText;
+    if (d.dropoffLat === null || d.dropoffLng === null) return null;
+    // With no contact permission, only a configured public area may be shown.
+    return (await this.serviceAreas.resolve(context, d.dropoffLat, d.dropoffLng))?.name ?? null;
+  }
+
+  /** One offer, with the delivery area projected according to the caller's current contact access. */
+  async offer(context: TransactionContext, d: DeliveryRow, nowMs: number, decision: { eligible: boolean; reasons: readonly string[]; distanceToShopM: number | null }, driverId: string | null = null, canViewContact = false): Promise<JsonObject> {
     const agreement = await this.agreements.readByDelivery(context, d.deliveryId);
     // Whether this Shipper may propose another fee BEFORE taking it: the shop's agreed proposal still open, or a final fee that is theirs to take (a table fee included).
     const counterable = agreement !== undefined && driverId !== null && !searchExpired(nowMs, d.searchExpiresAtMs) && ((agreement.feeMode === 'AGREED' && agreement.status === 'PROPOSED') || (agreement.status === 'ACCEPTED' && feeAllowsAssignment(agreement, driverId)));
@@ -479,7 +489,7 @@ export class DeliveryViews {
       distance_to_shop_m: decision.distanceToShopM,
       // Shop → drop-off route length in metres (null until a route exists). A number only: no coordinates, street address or phone.
       route_distance_m: d.routeDistanceM,
-      dropoff_area_text: d.dropoffAreaText,
+      dropoff_area_text: await this.offerDropoffArea(context, d, canViewContact),
       destination_known: d.dropoffLat !== null && d.dropoffLng !== null,
       goods_value_vnd: d.goodsValueVnd,
       unpaid_vnd: d.goodsValueVnd - d.paidVnd,

@@ -608,6 +608,17 @@ export class DeliveryRepository {
     return row === undefined ? undefined : toAssignment(row);
   }
 
+  /** The delivery row must be locked by the caller until the replay is returned. */
+  async mayReplayAssignment(context: TransactionContext, deliveryId: string, driverId: string, assignmentId: unknown): Promise<boolean> {
+    const current = await this.findActiveAssignment(context, deliveryId);
+    if (current?.driverId !== driverId) return false;
+    if (assignmentId !== undefined) return current.assignmentId === assignmentId;
+
+    // Older records did not store the assignment. Allow them only if this driver has never held another assignment on this delivery.
+    const assignments = await this.listAssignments(context, deliveryId);
+    return assignments.filter((a) => a.driverId === driverId).length === 1;
+  }
+
   /** The run that actually ended the delivery. Cancelled/released holders are never returned. */
   async findExecutingAssignment(context: TransactionContext, deliveryId: string): Promise<AssignmentRow | undefined> {
     const result = await context.query<RawAssignment>(
