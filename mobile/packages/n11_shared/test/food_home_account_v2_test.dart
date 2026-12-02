@@ -142,7 +142,7 @@ void main() {
         expect(find.byKey(const Key('shop-dish-d-top3')), findsOneWidget);
         expect(find.byKey(const Key('shop-dish-d-low')), findsNothing);
 
-        // Single rating badge on logo only; never repeated in text.
+        // Single rating (in the info row under the name, not on the image); never repeated in text.
         expect(find.byKey(const Key('shop-rating-s1')), findsOneWidget);
         expect(find.text('5.0'), findsOneWidget);
 
