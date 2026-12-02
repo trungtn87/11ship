@@ -195,6 +195,42 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect((await asShipper(shipper, 'POST', `${path}/counter`, { amount_vnd: 28000 })).status).toBe(200);
   });
 
+  it('#503: an eligible shipper sees the re-listed offer without the updated dropoff details', async () => {
+    const shipper = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery();
+    const path = `/driver/deliveries/${delivery.delivery_id}`;
+    const accepted = await asShipper(shipper, 'POST', `${path}/accept`, {});
+    expect(accepted.status).toBe(200);
+    const released = await asShipper(shipper, 'POST', `${path}/release`, {
+      reason: 'Return test delivery', expected_version: dataOf(accepted).version,
+    });
+    expect(released.status).toBe(200);
+
+    const updatedRecipient = {
+      recipient_name: 'Updated recipient', recipient_phone: '0991234567',
+      address_text: 'Tòa A, 24 Phố Huế, Phường Hai Bà Trưng', lat: delivery.recipient.lat, lng: delivery.recipient.lng,
+    };
+    const current = await asCustomer(alice, 'GET', `/customers/me/deliveries/${delivery.delivery_id}`);
+    expect(current.status).toBe(200);
+    const change = await asCustomer(alice, 'POST', `/customers/me/deliveries/${delivery.delivery_id}/address-change-request`, {
+      expected_version: dataOf(current).version, ...updatedRecipient,
+    });
+    expect(change.status).toBe(200);
+    expect(dataOf(change).recipient).toMatchObject({
+      address_text: updatedRecipient.address_text, lat: updatedRecipient.lat, lng: updatedRecipient.lng,
+    });
+
+    const result = await asShipper(shipper, 'GET', '/driver/deliveries/offers');
+    expect(result.status).toBe(200);
+    const offer = (dataOf(result).offers as Json[]).find((item) => item.delivery_id === delivery.delivery_id);
+    expect(offer).toMatchObject({ eligible: true, dropoff_area_text: null, destination_known: true });
+    const payload = JSON.stringify(offer);
+    expect(payload).not.toContain('24 Phố Huế');
+    expect(payload).not.toContain(updatedRecipient.recipient_phone);
+    expect(payload).not.toContain(String(updatedRecipient.lat));
+    expect(payload).not.toContain(String(updatedRecipient.lng));
+  });
+
   it('#503 F3: a saved assignment response requires the same current assignment', async () => {
     const shipper = await newShipper(app, drivers, 100_000);
     const delivery = await authorizationDelivery();

@@ -10,7 +10,7 @@ import { TransactionContext } from '../transaction/transaction-context';
 import { RUNNING_STATES } from './delivery-constants';
 import { AssignmentRow, DeliveryRepository, DeliveryRow, EventRow, IncidentRow } from './delivery-repository';
 import { FEE_EXPIRED_REASON, FEE_NOT_AGREED_REASON } from './delivery-handback';
-import { creatorMayCancelAfterPickup, dropoffAreaOf, feeStatusOf, freshnessOf, locationValid, mayRecall, searchExpired, shipperMayRelease, shopMayCancel } from './delivery-rules';
+import { creatorMayCancelAfterPickup, feeStatusOf, freshnessOf, locationValid, mayRecall, searchExpired, shipperMayRelease, shopMayCancel } from './delivery-rules';
 import { ShipperLocationRepository } from './shipper-location';
 import { buildDeliveryStory, StoryDelivery } from '../orders/order-story';
 import { AddressChangeRepository } from '../address-change/address-change-repository';
@@ -472,13 +472,14 @@ export class DeliveryViews {
     const recipientPaysVnd = d.source === 'CUSTOMER'
       ? (d.feePayer === 'RECIPIENT' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
       : (d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0));
+    // Both areas are derived from free-form addresses. Until a verified area is available, omit their values.
     return {
       delivery_id: d.deliveryId,
       code: d.code,
       display_code: d.displayCode ?? d.code,
-      shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: dropoffAreaOf(d.pickupAddressText) },
+      shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: null },
       distance_to_shop_m: decision.distanceToShopM,
-      dropoff_area_text: d.dropoffAreaText,
+      dropoff_area_text: null,
       destination_known: d.dropoffLat !== null && d.dropoffLng !== null,
       goods_value_vnd: d.goodsValueVnd,
       unpaid_vnd: d.goodsValueVnd - d.paidVnd,
