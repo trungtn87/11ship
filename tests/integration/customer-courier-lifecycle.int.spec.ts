@@ -4,9 +4,11 @@ import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
+import { ShipperLocationJanitor } from '../../apps/backend/src/delivery/shipper-location-janitor';
 import { eventually } from './support/async-helpers';
 import { ApiResponse, AuthApp, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
 import { Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
+import { createShopOwner } from './support/shop-management-fixtures';
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
 
@@ -739,7 +741,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(rejectedData.fee.amount_vnd).toBe(22000);
   });
 
-  it('13. Ended delivery cannot create new tracking link; GPS enables live tracking on running delivery', async () => {
+  it('13. GPS enables live tracking, only the owner can manage the link, and an ended delivery cannot create a link', async () => {
     const s = await newShipper(app, drivers, 100_000);
 
     // Create delivery with full GPS
@@ -771,6 +773,28 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(toggleOn.status).toBe(200);
     expect((dataOf(toggleOn) as Json).share_location).toBe(true);
 
+    const otherShipper = await newShipper(app, drivers, 100_000);
+    const otherShop = await createShopOwner(app);
+    const linkPath = `/customers/me/deliveries/${deliveryId}/tracking-link`;
+    const linkRows = async () => (await app.pool.query(
+      'SELECT tracking_id, share_location, revoked FROM app.delivery_tracking_links WHERE delivery_id = $1::uuid',
+      [deliveryId],
+    )).rows;
+    const linksBefore = await linkRows();
+    const operations = [
+      { method: 'GET', suffix: '' },
+      { method: 'POST', suffix: '' },
+      { method: 'POST', suffix: '/toggle-location', body: { share_location: false } },
+      { method: 'POST', suffix: '/revoke' },
+    ] as const;
+    for (const bearer of [bob.token, otherShop.token, otherShipper.token]) {
+      for (const { method, suffix, ...options } of operations) {
+        const denied = await app.call(method, linkPath + suffix, { ...options, bearer, headers: { 'idempotency-key': randomUUID() } });
+        expect([denied.status, errorCode(denied)]).toEqual([404, 'DELIVERY_NOT_FOUND']);
+      }
+    }
+    expect(await linkRows()).toEqual(linksBefore);
+
     // Shipper accepts delivery
     const accepted = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {});
     expect(accepted.status).toBe(200);
@@ -797,6 +821,28 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const picked = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/pickup`, {
       expected_version: (dataOf(accepted) as Json).version,
     });
+    expect(picked.status).toBe(200);
+
+    // One old idle position, one fresh idle position, and one equally old
+    // position belonging to the shipper currently carrying the delivery.
+    const fresh = await newShipper(app, drivers, 100_000);
+    await app.pool.query(
+      `INSERT INTO app.shipper_latest_locations (driver_id, lat, lng, recorded_at)
+       VALUES ($1::uuid, 21, 105, now() - interval '8 days'), ($2::uuid, 21, 105, now() - interval '6 days')
+       ON CONFLICT (driver_id) DO UPDATE SET recorded_at = EXCLUDED.recorded_at`,
+      [otherShipper.driverId, fresh.driverId],
+    );
+    await app.pool.query(
+      "UPDATE app.shipper_latest_locations SET recorded_at = now() - interval '8 days' WHERE driver_id = $1::uuid",
+      [s.driverId],
+    );
+    expect(await app.running.app.get(ShipperLocationJanitor).runOnce()).toBeGreaterThanOrEqual(1);
+    const locations = await app.pool.query<{ driver_id: string }>(
+      'SELECT driver_id FROM app.shipper_latest_locations WHERE driver_id = ANY($1::uuid[])',
+      [[s.driverId, otherShipper.driverId, fresh.driverId]],
+    );
+    expect(locations.rows.map((row) => row.driver_id).sort()).toEqual([s.driverId, fresh.driverId].sort());
+
     await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/complete`, {
       expected_version: (dataOf(picked) as Json).version,
     });
