@@ -1093,6 +1093,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _attempt = _Attempt.sending;
       _failure = null;
     });
+    final CartController submittedCart = cart;
     try {
       final OrderView order = await source.place(
         draftToSend,
@@ -1100,9 +1101,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         clientRef: _clientRef,
         key: _key,
       );
-      _sendingDraft = null;
-      _sendingPreview = null;
-      _done(order);
+      _done(order, submittedCart);
     } on M07Failure catch (failure) {
       if (!mounted) {
         return;
@@ -1127,7 +1126,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         });
         if (failure.code == 'ORDER_SHOP_NOT_OPEN') {
           await _freshness.reload();
-          await cart.freshness.reload();
+          if (!mounted) return;
+          await submittedCart.freshness.reload();
         }
         if (failure.code == 'ORDER_CART_CHANGED' ||
             failure.code == 'ORDER_QUOTE_CHANGED') {
@@ -1140,13 +1140,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _lookup() async {
     if (_attempt == _Attempt.sending || _lookingUp) return;
+    final CartController submittedCart = cart;
     setState(() => _lookingUp = true);
     try {
       final OrderView? found = await source.lookup(_clientRef);
       if (found != null) {
-        _sendingDraft = null;
-        _sendingPreview = null;
-        _done(found);
+        _done(found, submittedCart);
       } else if (mounted) {
         _sendingDraft = null;
         _sendingPreview = null;
@@ -1484,11 +1483,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ),
       );
 
-  void _done(OrderView order) {
-    cart.sent();
+  void _done(OrderView order, CartController submittedCart) {
+    submittedCart.sent();
     if (!mounted) {
       return;
     }
+    _sendingDraft = null;
+    _sendingPreview = null;
     Navigator.of(context).pushReplacement(
       n11Route(
         CustomerOrderDetailScreen(
