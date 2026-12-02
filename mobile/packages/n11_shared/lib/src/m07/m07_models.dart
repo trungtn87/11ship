@@ -561,6 +561,7 @@ class OfferView {
     required this.shopName,
     this.shopAreaText,
     this.distanceToShopM,
+    this.routeDistanceM,
     this.dropoffAreaText,
     required this.destinationKnown,
     required this.goodsValueVnd,
@@ -590,6 +591,7 @@ class OfferView {
       shopName: _str(shop['name']),
       shopAreaText: _strOrNull(shop['area_text']),
       distanceToShopM: _intOrNull(m['distance_to_shop_m']),
+      routeDistanceM: _intOrNull(m['route_distance_m']),
       dropoffAreaText: _strOrNull(m['dropoff_area_text']),
       destinationKnown: _bool(m['destination_known']),
       goodsValueVnd: _int(m['goods_value_vnd']),
@@ -634,6 +636,8 @@ class OfferView {
   final String shopName;
   final String? shopAreaText;
   final int? distanceToShopM;
+  /// Shop → drop-off route length in metres. Null when the server has no route yet, or an older server that does not send it: the card then hides the line.
+  final int? routeDistanceM;
   final String? dropoffAreaText;
   final bool destinationKnown;
   final int goodsValueVnd;

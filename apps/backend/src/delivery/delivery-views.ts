@@ -477,6 +477,8 @@ export class DeliveryViews {
       display_code: d.displayCode ?? d.code,
       shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: dropoffAreaOf(d.pickupAddressText) },
       distance_to_shop_m: decision.distanceToShopM,
+      // Shop → drop-off route length in metres (null until a route exists). A number only: no coordinates, street address or phone.
+      route_distance_m: d.routeDistanceM,
       dropoff_area_text: d.dropoffAreaText,
       destination_known: d.dropoffLat !== null && d.dropoffLng !== null,
       goods_value_vnd: d.goodsValueVnd,
