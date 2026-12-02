@@ -368,13 +368,16 @@ void main() {
     expect(find.byKey(const Key('locked-wallet-only')), findsOneWidget);
     expect(find.text(deletionSentence), findsOneWidget);
     expect(find.textContaining(generalLockSentence), findsNothing);
-    await pushWithdraw(tester, withdrawRoute(r.session));
-    expect(find.byType(WithdrawScreen), findsOneWidget);
-    Navigator.of(tester.element(find.byType(WithdrawScreen))).pop();
-    await tester.pumpAndSettle();
+    r.api.routes['GET /v1/driver/wallet'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{
+          'data': <String, Object?>{...walletJson(50000), 'driver_status': 'ACTIVE', 'limited_access': true, 'withdrawal_allowed': true},
+        });
     await tester.tap(find.byKey(accountEntry));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('wallet-card')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wallet-withdrawal-shortcut')));
+    await tester.pumpAndSettle();
+    expect(find.byType(WithdrawScreen), findsOneWidget);
+    expect(find.byKey(const Key('withdraw-submit')), findsOneWidget);
   });
 
   testWidgets('OD-31: a driver locked for another reason (no deletion_locked) keeps the general sentence, and still reaches the wallet and the withdrawal screen', (WidgetTester tester) async {

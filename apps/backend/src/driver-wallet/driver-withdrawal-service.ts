@@ -86,7 +86,7 @@ export class DriverWithdrawalService {
         // driver row lock whatever key or route the request used. It is always the WHOLE balance, so the usual minimum does not apply (5.000 VND is paid back).
         // Owner decision OD-31 (P5-6a): the only other way in is the owner's own account deletion (pending, or locked DELETE_REQUEST) to get the balance
         // back; a VIOLATION / SECURITY lock never qualifies. Every other check below is the same for both.
-        if (driver.status !== 'CLOSING' && !(await this.access.deletionAllowsWithdrawal(context, actor))) {
+        if (!(await this.access.withdrawalAllowed(context, actor, driver))) {
           throw new AppError('WITHDRAWAL_ONLY_WHEN_CLOSING');
         }
         const wallet = await this.money.lockWalletOfDriver(context, driver.driverId);

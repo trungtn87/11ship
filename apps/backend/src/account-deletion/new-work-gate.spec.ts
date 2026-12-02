@@ -33,7 +33,9 @@ describe('entry points of NEW work refuse while the account deletion is pending'
   });
 
   it('the withdrawal is the one exception (OD-31): it keeps working for the owner who asked for the deletion, but a VIOLATION / SECURITY lock never qualifies', () => {
-    expect(read('driver-wallet/driver-withdrawal-service.ts')).toContain('deletionAllowsWithdrawal(');
+    expect(read('driver-wallet/driver-withdrawal-service.ts')).toContain('this.access.withdrawalAllowed(context, actor, driver)');
+    expect(read('driver-wallet/driver-wallet-service.ts')).toContain('withdrawal_allowed: await this.access.withdrawalAllowed(context, actor, driver)');
+    expect(read('driver-wallet/driver-wallet-access.ts')).toContain('this.users.hasDeletionWalletException(context, actor.userId)');
     const repository = read('auth/user-repository.ts');
     const sql = repository.slice(repository.indexOf('async hasDeletionWalletException'));
     expect(sql).toContain("status = 'ACTIVE' AND delete_requested_at IS NOT NULL");

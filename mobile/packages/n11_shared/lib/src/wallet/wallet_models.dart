@@ -44,13 +44,15 @@ String walletShortCode(String code) => RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-'
 
 /// B = total, H = held, A = B - H. The available figure is ALWAYS computed here, never taken from a separate field.
 class Wallet {
-  const Wallet({required this.total, required this.held, this.driverStatus});
+  const Wallet({required this.total, required this.held, this.driverStatus, this.withdrawalAllowed, this.limitedAccess = false});
 
   final int total;
   final int held;
 
   /// The Shipper profile status the server answered with the wallet (ACTIVE, SUSPENDED, CLOSING...); null when the source has none.
   final String? driverStatus;
+  final bool? withdrawalAllowed;
+  final bool limitedAccess;
 
   /// New top-up requests are refused by the server once the closure is asked or done; the app only mirrors it.
   bool get topupBlocked => driverStatus == 'CLOSING' || driverStatus == 'CLOSED';

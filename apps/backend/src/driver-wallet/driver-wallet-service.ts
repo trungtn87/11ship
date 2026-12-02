@@ -46,6 +46,7 @@ export class DriverWalletService {
         open_withdrawals: open,
         driver_status: driver.status,
         limited_access: actor.limited,
+        withdrawal_allowed: await this.access.withdrawalAllowed(context, actor, driver),
       };
     });
   }
