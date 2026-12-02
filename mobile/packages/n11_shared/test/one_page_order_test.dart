@@ -250,7 +250,7 @@ void main() {
       expect(key('m07-shipper-card'), findsOneWidget);
       expect(containing('Shipper Minh'), findsWidgets);
       expect(key('m07-incident'), findsOneWidget);
-      expect(key('order-call-count'), findsOneWidget);
+      // The call number is named on the Shipper card's summary (no separate line, no separate "Giao hàng" card).
       expect(containing('Lần gọi shipper thứ 2'), findsOneWidget);
       for (final String line in <String>['Đã đặt đơn', 'Quán đã xác nhận', 'Đang tìm shipper', 'Shipper đã nhận đơn']) {
         expect(inFeed(line), findsOneWidget);
@@ -295,6 +295,21 @@ void main() {
       expect(key('m07-counter-accept'), findsNothing);
       expect(key('m07-counter-reject'), findsNothing);
       expect(key('m07-customer-agreed'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('the order page reads like the customer\'s: the Shipper (open, with its call) above the customer, the cancel right under the Shipper, no hourglass card', (WidgetTester tester) async {
+      final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
+      final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));
+      await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(orders), orderId: 'o1', deliveries: deliveries));
+      final double shipper = tester.getTopLeft(key('section-shipper')).dy;
+      final double cancel = tester.getTopLeft(key('m07-cancel')).dy;
+      final double customer = tester.getTopLeft(key('section-customer')).dy;
+      expect(shipper, lessThan(cancel));
+      expect(cancel, lessThan(customer));
+      expect(containing('chốt phí rồi lấy hàng'), findsNothing, reason: 'the compact panel has no status card');
+      expect(containing('đang đến lấy hàng'), findsNothing, reason: 'the compact panel has no status card');
+      expect(find.text('Giao hàng'), findsNothing, reason: 'the state chip repeats the header: no separate card');
       await unmount(tester);
     });
 

@@ -212,7 +212,7 @@ class _DeliveryCard extends StatelessWidget {
 /// the Shipper, the position, the goods handling after a failed delivery, and (when [allowCancel]) ending only the request. The direct delivery page and the
 /// food order page both draw it, so a delivery has one set of actions wherever it is read. The server decides what is allowed (`can`); nothing here does.
 class ShopDeliveryPanel extends StatefulWidget {
-  const ShopDeliveryPanel({super.key, required this.source, required this.delivery, required this.onChanged, this.mapBuilder, this.feedbackSlot, this.allowCancel = false, this.showLocation = true});
+  const ShopDeliveryPanel({super.key, required this.source, required this.delivery, required this.onChanged, this.mapBuilder, this.feedbackSlot, this.allowCancel = false, this.showLocation = true, this.compact = false, this.callCount = 1});
 
   final ShopDeliverySource source;
   final DeliveryView delivery;
@@ -225,6 +225,12 @@ class ShopDeliveryPanel extends StatefulWidget {
 
   /// False when the page draws the map and the position itself (the food order page).
   final bool showLocation;
+
+  /// True inside a customer's order page: no "waiting for the Shipper" status card (the Shipper card says it), and "Hủy yêu cầu giao" sits right under the Shipper card.
+  final bool compact;
+
+  /// How many Shippers were called for the order; a second or later call is named on the Shipper card. Direct deliveries keep the default 1.
+  final int callCount;
 
   @override
   State<ShopDeliveryPanel> createState() => _ShopDeliveryPanelState();
@@ -280,12 +286,16 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
   Widget build(BuildContext context) {
     final DeliveryView d = widget.delivery;
     final bool ended = d.state == DeliveryState.completed || d.state == DeliveryState.failed || d.state == DeliveryState.cancelledByMerchant;
+    final List<Widget> cards = <Widget>[for (final Widget w in _byState(d)) Padding(padding: const EdgeInsets.only(bottom: N11Space.gap3), child: w)];
+    final Widget? cancel = widget.allowCancel && d.allows('cancel') ? Padding(padding: const EdgeInsets.only(bottom: N11Space.gap3), child: DangerButton(key: const Key('m07-cancel'), label: 'Hủy yêu cầu giao', onPressed: busy ? null : () => _cancel(d))) : null;
+    // Compact: the Shipper card comes first in these states, and the cancel button goes straight under it.
+    final bool shipperFirst = d.state == DeliveryState.accepted || d.state == DeliveryState.locationConfirmed || d.state == DeliveryState.pickedUp || d.state == DeliveryState.delivering;
+    final bool cancelUnderShipper = widget.compact && cancel != null && shipperFirst && cards.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         actionBanner(),
-        for (final Widget w in _byState(d)) Padding(padding: const EdgeInsets.only(bottom: N11Space.gap3), child: w),
-        if (widget.allowCancel && d.allows('cancel')) Padding(padding: const EdgeInsets.only(bottom: N11Space.gap3), child: DangerButton(key: const Key('m07-cancel'), label: 'Hủy yêu cầu giao', onPressed: busy ? null : () => _cancel(d))),
+        if (cancelUnderShipper) ...<Widget>[cards.first, cancel, ...cards.skip(1)] else ...<Widget>[...cards, if (cancel != null) cancel],
         if (widget.feedbackSlot != null && ended) widget.feedbackSlot!(context, d),
       ],
     );
@@ -297,7 +307,7 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
         return <Widget>[SearchTimerCard(search: d.search), ..._feeNegotiationCards(d), ..._feeAgreementCards(d)];
       case DeliveryState.accepted:
       case DeliveryState.locationConfirmed:
-        return <Widget>[_shipperCard(d), ..._feeNegotiationCards(d), _statusCard(d), if (widget.showLocation && d.source == 'ORDER') LocationCard(location: d.location, mapBuilder: widget.mapBuilder, route: d.route?.points ?? const <List<double>>[])];
+        return <Widget>[_shipperCard(d), ..._feeNegotiationCards(d), if (!widget.compact) _statusCard(d), if (widget.showLocation && d.source == 'ORDER') LocationCard(location: d.location, mapBuilder: widget.mapBuilder, route: d.route?.points ?? const <List<double>>[])];
       case DeliveryState.pickedUp:
       case DeliveryState.delivering:
         return <Widget>[
@@ -416,7 +426,7 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
     return OrderSection(
       id: 'shipper',
       title: 'Shipper',
-      summary: '${a.shipperName} · ${d.state.label}',
+      summary: '${a.shipperName} · ${d.state.label}${widget.callCount > 1 ? ' · Lần gọi shipper thứ ${widget.callCount}' : ''}',
       initiallyExpanded: true,
       trailing: QuickCall(phone: a.shipperPhone, who: 'shipper'),
       builder: (BuildContext _) => Container(
@@ -435,6 +445,7 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
     );
   }
 
+  /// Only the direct delivery page shows this hourglass card; the order page (compact) has the Shipper card instead.
   Widget _statusCard(DeliveryView d) => N11Card(
         child: Row(
           children: <Widget>[

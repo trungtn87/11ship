@@ -3,7 +3,6 @@ import '../guidance/order_incident_guidance.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../account/account_views.dart';
 import '../m02/m02_widgets.dart';
@@ -448,18 +447,8 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(child: Text('${o.code} · ${o.recipient.name}', key: const Key('order-code'), style: N11Text.h2)),
-                IconButton(
-                  key: const Key('order-copy-code'),
-                  tooltip: 'Sao chép mã đơn',
-                  constraints: const BoxConstraints(minWidth: kTapMin, minHeight: kTapMin),
-                  onPressed: () => unawaited(Clipboard.setData(ClipboardData(text: o.code))),
-                  icon: const Icon(Icons.copy, size: 18),
-                ),
-              ],
-            ),
+            // The order code is already the page title; the name is the customer's, shown as the customer's page shows the shop's.
+            Text(o.recipient.name, key: const Key('order-recipient'), style: N11Text.h2),
             const SizedBox(height: 4),
             Align(alignment: Alignment.centerLeft, child: OrderStatusChip(o.display, endActor: o.endActor)),
             const SizedBox(height: 4),
@@ -487,6 +476,8 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
       if (o.display == DisplayStatus.searchStopped) const N11Banner(key: Key('order-search-stopped'), kind: BannerKind.warn, title: 'Chưa tìm được shipper', text: 'Đơn món vẫn còn. Bạn có thể gọi lại shipper hoặc hủy đơn món.'),
       if (o.display == DisplayStatus.deliveryFailed && !o.allowed('call_shipper')) const N11Banner(key: Key('order-goods-out'), kind: BannerKind.error, title: 'Hàng chưa về quán', text: 'Giao thất bại. Khi hàng còn ở shipper hoặc chưa rõ thì chưa gọi lại được. Xác nhận hàng đã về hoặc đã xử lý ở phần giao hàng.'),
       if (o.display == DisplayStatus.delivering) const N11Banner(key: Key('order-delivering-note'), kind: BannerKind.info, title: 'Shipper đã lấy hàng', text: 'Đơn này do khách đặt nên chỉ khách mới hủy được. Nếu shipper báo không giao được, hãy gọi khách và shipper để thống nhất.'),
+      // Same order as the customer's page: the Shipper (open, with "Gọi"), then the customer, then the incident guidance, the dishes, the money, the rest.
+      if (d != null) _deliverySection(o, d),
       // The customer: the number on the ORDER (the one the customer typed for the recipient), never the account's number.
       OrderSection(
         id: 'customer',
@@ -499,7 +490,6 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
           if (o.note != null) Container(key: const Key('order-customer-note'), margin: const EdgeInsets.only(top: 6), padding: const EdgeInsets.all(N11Space.gap2), decoration: BoxDecoration(color: N11Colors.yellowFaint, borderRadius: BorderRadius.circular(kRadiusControl)), child: Text('Ghi chú của khách: ${o.note}', style: N11Text.body))
         ]),
       ),
-      if (d != null) _deliverySection(o, d),
       OrderIncidentGuidance(
         role: 'SHOP',
         orderStatus: o.status,
@@ -560,38 +550,42 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     ]);
   }
 
-  /// The current call for a Shipper, read and acted on inside the order: there is no second page for it. Earlier calls are milestones of "Trao đổi đơn hàng".
+  /// The current call for a Shipper, read and acted on inside the order: there is no second page for it. Its card is the Shipper block (open, with "Gọi"),
+  /// the status and the cancel of the request sit under it (compact panel); a second or later call is named in its summary. Earlier calls are milestones of
+  /// "Trao đổi đơn hàng".
   Widget _deliverySection(OrderView o, DeliveryView d) {
     final ShopDeliverySource? source = widget.deliveries;
+    if (source == null) {
+      // Without the delivery source there is no panel: the Shipper's card still shows the same name, the number and the call.
+      final AssignmentView? a = d.assignment;
+      if (a == null) {
+        return const SizedBox.shrink();
+      }
+      final String calls = o.deliveries.length > 1 ? ' · Lần gọi shipper thứ ${o.deliveries.length}' : '';
+      return OrderSection(
+        id: 'shipper',
+        title: 'Shipper',
+        summary: '${a.shipperName} · ${d.state.label}$calls',
+        initiallyExpanded: true,
+        trailing: QuickCall(phone: a.shipperPhone, who: 'shipper'),
+        builder: (BuildContext _) => ContactRow(name: a.shipperName, detail: a.plateNumber == null ? null : 'Biển số ${a.plateNumber}', phone: a.shipperPhone, who: 'shipper', showCall: false),
+      );
+    }
     return Column(
       key: const Key('order-delivery'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        N11Card(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Text('Giao hàng', style: N11Text.label),
-              const SizedBox(height: 4),
-              Align(alignment: Alignment.centerLeft, child: N11Chip(d.state.label, kind: m07StateChip(d.state).kind)),
-              if (o.deliveries.length > 1) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Lần gọi shipper thứ ${o.deliveries.length}', key: const Key('order-call-count'), style: N11Text.caption)),
-              if (source == null && d.assignment != null) ContactRow(name: d.assignment!.shipperName, detail: d.assignment!.plateNumber == null ? null : 'Biển số ${d.assignment!.plateNumber}', phone: d.assignment!.shipperPhone, who: 'shipper'),
-            ],
-          ),
+        ShopDeliveryPanel(
+          source: source,
+          delivery: d,
+          onChanged: () => _fetcher.reload(quiet: true),
+          mapBuilder: widget.mapBuilder ?? widget.runtime.mapBuilder,
+          showLocation: false,
+          allowCancel: true,
+          compact: true,
+          callCount: o.deliveries.length,
+          feedbackSlot: widget.runtime.feedback == null ? null : shopDeliveryFeedbackSlot(source: widget.runtime.feedback!, picker: widget.runtime.picker ?? const NoImagePicker()),
         ),
-        if (source != null)
-          Padding(
-            padding: const EdgeInsets.only(top: N11Space.gap3),
-            child: ShopDeliveryPanel(
-              source: source,
-              delivery: d,
-              onChanged: () => _fetcher.reload(quiet: true),
-              mapBuilder: widget.mapBuilder ?? widget.runtime.mapBuilder,
-              showLocation: false,
-              allowCancel: true,
-              feedbackSlot: widget.runtime.feedback == null ? null : shopDeliveryFeedbackSlot(source: widget.runtime.feedback!, picker: widget.runtime.picker ?? const NoImagePicker()),
-            ),
-          ),
       ],
     );
   }

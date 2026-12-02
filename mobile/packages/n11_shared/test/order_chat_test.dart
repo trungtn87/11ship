@@ -417,7 +417,7 @@ void main() {
   });
 
   group('the shop detail', () {
-    testWidgets('shows the code with a copy button, calls the customer, keeps the main actions outside the cards, and has the same chat', (WidgetTester tester) async {
+    testWidgets('shows the code in the title and the customer\'s name, calls the customer, keeps the main actions outside the cards, and has the same chat', (WidgetTester tester) async {
       final _Dialer dialer = _Dialer();
       orderPhoneDialer = dialer;
       final SampleOrderStore store = SampleOrderStore();
@@ -425,7 +425,8 @@ void main() {
       final String id = store.seed();
       await mount(tester, ShopOrderDetailScreen(runtime: runtime, orderId: id));
       expect(containing(store.codeOf(id)), findsWidgets);
-      expect(key('order-copy-code'), findsOneWidget);
+      expect(key('order-copy-code'), findsNothing, reason: 'the code is already the title: no copy row');
+      expect(key('order-recipient'), findsOneWidget);
       expect(key('order-total'), findsOneWidget);
       expect(key('order-confirm'), findsOneWidget, reason: 'the main action is never inside a card');
       await tap(tester, key('quick-call-khách'));
