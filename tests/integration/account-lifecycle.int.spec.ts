@@ -35,6 +35,8 @@ const PRIVACY = 'privacy-20261114-v3';
 const CONSENT = { terms_version: TERMS, privacy_version: PRIVACY };
 const NEW_PASSWORD = 'Brand-New-Passw0rd-7';
 const FOOD = { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' };
+// A registration WITHOUT an OTP proof (SYSTEM switch off) is ANDROID/IOS only: WEB always needs its proof (Codex follow-up on #523).
+const IOS_FOOD = { device_id: 'ios-food-0001', platform: 'IOS', app: 'FOOD' };
 const SHIP = { device_id: 'web-ship-0001', platform: 'WEB', app: 'SHIP' };
 const ADMIN_BASE = '/v1/admin';
 const SETTINGS = '/system-settings/phone-verification';
@@ -114,7 +116,7 @@ describe('account lifecycle, scopes and system settings', () => {
   }
 
   // ---- application API ------------------------------------------------------------------------------------------------------
-  const registerBody = (phone: Phone, device: Record<string, unknown> = FOOD, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  const registerBody = (phone: Phone, device: Record<string, unknown> = IOS_FOOD, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
     phone: phone.local,
     password: PASSWORD,
     device: { ...device },
@@ -324,7 +326,7 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [phone.normalized])).toBe(0);
 
       // A token the server did not ask for is a plain 400: the body shape follows the server mode.
-      const withToken = await registerClient(registerBody(phone, FOOD, { verification_token: 'A'.repeat(43) }));
+      const withToken = await registerClient(registerBody(phone, IOS_FOOD, { verification_token: 'A'.repeat(43) }));
       expect(withToken.status).toBe(400);
       const key = randomUUID();
       const created = await registerClient(registerBody(phone), key);
@@ -463,7 +465,7 @@ describe('account lifecycle, scopes and system settings', () => {
       const shared = system.account.phone;
       const adminId = system.account.userId;
       const APP_SIDE = 'App-Side-Passw0rd-3';
-      const created = await registerClient(registerBody(shared, FOOD, { password: APP_SIDE }), randomUUID());
+      const created = await registerClient(registerBody(shared, IOS_FOOD, { password: APP_SIDE }), randomUUID());
       expect(created.status).toBe(201);
       const appUserId = String(dataOf(created).user_id);
       expect(appUserId).not.toBe(adminId);
