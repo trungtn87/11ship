@@ -373,11 +373,24 @@ def migrate(release):
          '-p', 'WorkingDirectory=' + str(release), '-p', 'EnvironmentFile=' + OPERATOR,
          '-p', 'EnvironmentFile=' + ENV,
          '/usr/bin/node', release / 'scripts/deploy/android-readiness.cjs', 'apply'])
-    run(['runuser', '-u', 'postgres', '--', 'psql', '-d', 'ship11_staging', '-v', 'ON_ERROR_STOP=1',
-         '-f', release / 'ops/selfhosted/02-runtime-grants.sql'])
+
+
+def reconcile_runtime_grants(release):
+    grant_args = ['runuser', '-u', 'postgres', '--', 'psql', '--single-transaction',
+                  '-d', 'ship11_staging', '-v', 'ON_ERROR_STOP=1',
+                  '-f', release / 'ops/selfhosted/02-runtime-grants.sql']
     functions = release / 'ops/selfhosted/03-runtime-function-grants.sql'
     if functions.exists():
-        run(['runuser', '-u', 'postgres', '--', 'psql', '-d', 'ship11_staging', '-v', 'ON_ERROR_STOP=1', '-f', functions])
+        grant_args.extend(['-f', functions])
+    run(grant_args)
+
+    result = run(['runuser', '-u', 'postgres', '--', 'psql', '--quiet', '--tuples-only', '--no-align',
+                  '-d', 'ship11_staging', '-v', 'ON_ERROR_STOP=1',
+                  '-f', release / 'ops/selfhosted/04-check-runtime-grants.sql'])
+    lines = result.splitlines()
+    summary = re.fullmatch(r'SUMMARY\|(\d+)/(\d+) checks OK \(\d+ tables\)', lines[0] if lines else '')
+    if len(lines) != 1 or summary is None or summary.group(1) != summary.group(2):
+        raise RuntimeError('runtime grants verification failed; release unchanged')
 
 
 def health(release):
@@ -435,6 +448,7 @@ def update(archive, sha, approve_reviewed_migrations=False):
         backup()
         backup_offsite()
         migrate(new)
+    reconcile_runtime_grants(new)
     if new == old:
         health(new)
         print('already running this release; checked; previous rollback target preserved')

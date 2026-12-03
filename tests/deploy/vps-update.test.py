@@ -174,9 +174,33 @@ class DeployTests(unittest.TestCase):
              patch.object(d, 'backup', side_effect=lambda: calls.append('backup')), \
              patch.object(d, 'backup_offsite', side_effect=lambda: calls.append('offsite')), \
              patch.object(d, 'migrate', side_effect=lambda _: calls.append('migrate')), \
+             patch.object(d, 'reconcile_runtime_grants', side_effect=lambda _: calls.append('grants')), \
              patch.object(d, 'switch', side_effect=lambda *_: calls.append('switch')):
             d.update('archive', 'b' * 40, True)
-        self.assertEqual(calls, ['backup', 'offsite', 'migrate', 'switch'])
+        self.assertEqual(calls, ['backup', 'offsite', 'migrate', 'grants', 'switch'])
+
+    def test_runtime_grants_are_atomic_and_checked(self):
+        grants = self.new / 'ops/selfhosted'
+        grants.mkdir(parents=True)
+        (grants / '03-runtime-function-grants.sql').write_text('-- functions')
+        with patch.object(d, 'run', side_effect=['', 'SUMMARY|12/12 checks OK (10 tables)']) as run:
+            d.reconcile_runtime_grants(self.new)
+        self.assertEqual(run.call_args_list[0].args[0], [
+            'runuser', '-u', 'postgres', '--', 'psql', '--single-transaction',
+            '-d', 'ship11_staging', '-v', 'ON_ERROR_STOP=1',
+            '-f', self.new / 'ops/selfhosted/02-runtime-grants.sql',
+            '-f', self.new / 'ops/selfhosted/03-runtime-function-grants.sql',
+        ])
+        self.assertEqual(run.call_args_list[1].args[0], [
+            'runuser', '-u', 'postgres', '--', 'psql', '--quiet', '--tuples-only', '--no-align',
+            '-d', 'ship11_staging', '-v', 'ON_ERROR_STOP=1',
+            '-f', self.new / 'ops/selfhosted/04-check-runtime-grants.sql',
+        ])
+
+    def test_runtime_grants_check_failure_stops_before_switch(self):
+        with patch.object(d, 'run', side_effect=['', 'SUMMARY|11/12 checks OK (10 tables)\napp.example:SELECT|MISSING_PRIVILEGE']):
+            with self.assertRaisesRegex(RuntimeError, 'runtime grants verification failed'):
+                d.reconcile_runtime_grants(self.new)
 
     def test_committed_reviewed_hashes_match_the_real_sql(self):
         repo = Path(__file__).resolve().parents[2]
@@ -195,18 +219,45 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(health.call_args_list[1].args, (self.old,))
             self.assertEqual(run.call_count, 2)
 
-    def test_no_pending_keeps_config_keys_shared_files_and_never_migrates_or_seeds(self):
+    def test_no_pending_keeps_config_keys_shared_files_reconciles_grants_and_never_migrates_or_seeds(self):
         shared = self.root / 'shared'
         shared.mkdir()
         for name in ['staging.env', 'keyring', 'image', 'revocation.json']:
             (shared / name).write_bytes(b'original bytes')
         with patch.object(d, 'verify_service'), patch.object(d, 'extract', return_value=self.new), \
              patch.object(d, 'probe', side_effect=['ready', 'ready', '[]']), patch.object(d, 'run'), \
-             patch.object(d, 'backup') as backup, patch.object(d, 'migrate') as migrate, patch.object(d, 'switch'):
+             patch.object(d, 'backup') as backup, patch.object(d, 'migrate') as migrate, \
+             patch.object(d, 'reconcile_runtime_grants') as grants, patch.object(d, 'switch'):
             d.update('archive', 'b' * 40)
             backup.assert_not_called()
             migrate.assert_not_called()
+            grants.assert_called_once_with(self.new)
         self.assertTrue(all(p.read_bytes() == b'original bytes' for p in shared.iterdir()))
+
+    def test_retry_after_committed_migration_reconciles_grants_with_zero_pending(self):
+        calls = []
+
+        def grants(_):
+            calls.append('grants')
+            if calls.count('grants') == 1:
+                raise RuntimeError('runtime grants verification failed; release unchanged')
+
+        with patch.object(d, 'verify_service'), patch.object(d, 'extract', return_value=self.new), \
+             patch.object(d, 'probe', side_effect=['ready', 'ready', '["approved"]', 'ready', 'ready', '[]']), \
+             patch.object(d, 'run'), patch.object(d, 'compatible'), \
+             patch.object(d, 'backup', side_effect=lambda: calls.append('backup')), \
+             patch.object(d, 'backup_offsite', side_effect=lambda: calls.append('offsite')), \
+             patch.object(d, 'migrate', side_effect=lambda _: calls.append('migrate')), \
+             patch.object(d, 'reconcile_runtime_grants', side_effect=grants), \
+             patch.object(d, 'switch', side_effect=lambda *_: calls.append('switch')) as switch:
+            with self.assertRaisesRegex(RuntimeError, 'runtime grants verification failed'):
+                d.update('archive', 'b' * 40)
+            switch.assert_not_called()
+            self.assertEqual((self.root / 'current').resolve(), self.old)
+
+            d.update('archive', 'b' * 40)
+
+        self.assertEqual(calls, ['backup', 'offsite', 'migrate', 'grants', 'grants', 'switch'])
 
     def test_unapproved_migration_stops_before_backup_or_schema_change(self):
         with patch.object(d, 'verify_service'), patch.object(d, 'extract', return_value=self.new), \
@@ -248,9 +299,10 @@ class DeployTests(unittest.TestCase):
              patch.object(d, 'probe', side_effect=['ready', 'ready', '["approved"]']), patch.object(d, 'compatible'), patch.object(d, 'run'), \
              patch.object(d, 'backup', side_effect=lambda: order.append('local')), patch.object(d, 'BACKUP_ENV', env), patch.object(d, 'switch'), \
              patch.object(d, 'migrate', side_effect=lambda release: order.append('migrate')), \
+             patch.object(d, 'reconcile_runtime_grants', side_effect=lambda release: order.append('grants')), \
              patch.object(d.subprocess, 'run', side_effect=lambda *a, **k: order.append('offsite')):
             d.update('archive', 'b' * 40)
-        self.assertEqual(order, ['local', 'offsite', 'migrate'])
+        self.assertEqual(order, ['local', 'offsite', 'migrate', 'grants'])
 
     def test_unconfigured_offsite_backup_is_said_out_loud_and_does_not_block(self):
         with patch.object(d, 'BACKUP_ENV', self.root / 'missing'), patch.object(d.subprocess, 'run') as started, patch('builtins.print') as printed:
@@ -387,8 +439,9 @@ class DeployTests(unittest.TestCase):
         with patch.object(d, 'verify_service'), patch.object(d, 'extract', return_value=self.old), \
              patch.object(d, 'probe', side_effect=['ready', 'ready', '[]']), patch.object(d, 'run'), \
              patch.object(d, 'health') as health, patch.object(d, 'save_state') as save, \
-             patch.object(d, 'switch') as switch:
+             patch.object(d, 'reconcile_runtime_grants') as grants, patch.object(d, 'switch') as switch:
             d.update('archive', 'a' * 40)
+            grants.assert_called_once_with(self.old)
             health.assert_called_once_with(self.old)
             switch.assert_not_called()
             save.assert_not_called()
