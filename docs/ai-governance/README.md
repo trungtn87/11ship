@@ -9,8 +9,7 @@ Status: approved policy; effective on merge to main. v2.0 replaces v1.1 (2026-10
 | Owner (trungtn87) | Business decisions; approves merge, production deployment, APK publication and closure; final acceptance (nghiệm thu) | N/A |
 | Claude Lead | Planning, Functional Baseline, running Graphify, splitting work, review, classifying findings, reporting; merges **only** on Owner's explicit approval for that PR | Change product code; decide business/UX rules; deploy, publish APK or close issues without Owner approval |
 | Claude Code | Primary implementation agent (Windows local preferred): code, migrations/tests/build preparation, focused tests, commit/push, PR evidence, report and escalate | Decide new business/UX rules or expand scope; merge, deploy production, release APK, close issues, self-accept |
-| Codex | Independent review of code, security and API (also standby implementer when explicitly assigned, with the same limits as Claude Code) | Review its own implementation; merge/deploy/release/close |
-| Google Antigravity | Independent review of architecture, cross-module flows and E2E; implementer for work the Owner explicitly assigns (e.g. Flutter changes, 2026-11-06), with the same limits as Claude Code and `Executor: ANTIGRAVITY` in the PR report | Draw diagrams; implement product code unless explicitly assigned by the Owner; merge/deploy/release/close |
+| Codex | Independent review of backend, database, migrations, security and money-related changes after CI passes. Standby implementer when explicitly assigned, with the same limits as Claude Code | Review its own implementation or merge, deploy, release or close issues |
 | GitHub Actions | Required CI/build/test evidence and authorized deploy workflows | Substitute for Owner acceptance or grant itself release approval |
 
 Only **one active implementation owner for a given task/branch/PR**. Transfers require handoff and the previous actor to stop editing that branch. Routine implementation choices are owned by developer, but ambiguity affecting product behavior, financial values, user permissions, data, security, UI contract or order lifecycle must be escalated to Claude Lead; Claude Lead brings changes to approved scope to Owner.
@@ -45,7 +44,7 @@ Before coding: checklist each approved requirement and test; flag missing design
 
 On blockers: ask Claude Lead via task report with evidence, options and recommendation. Never silently choose business behavior, omit hard requirements, split PR to evade fixes or treat silence as approval. Other independent work can continue.
 
-Finish: provide PR URL/branch and remote HEAD SHA, requirements checklist, code summary, tests and CI with exact SHA, unresolved items, synchronization pre/post findings and device testing instructions. Claude Lead reviews against the approved design, with independent review by Codex (code/security/API) and Google Antigravity (architecture/cross-module/E2E) where assigned; CI green alone does not authorize merge. Fix material findings **within the same open PR** and rerun affected checks.
+Finish by recording the PR URL, branch, remote HEAD SHA, requirements checklist, change summary, tests and CI with the exact SHA, unresolved items, synchronization checks and any applicable device testing instructions. Claude Lead reviews against the approved design. After all applicable CI checks pass, Codex independently reviews backend, database, migration, security and money-related changes. UI-only changes can proceed without Codex review. Fix material findings **within the same open PR** and rerun affected checks before requesting the Owner's `merge N`.
 
 ## 5. Standard GitHub record
 
@@ -55,7 +54,7 @@ Each Issue holds requirements and approvals. Each new ready PR must place the ma
 - Milestones/checklist, blockers/questions and decisions with links
 - Tests/CI links and code SHA under test, known gaps
 - Postflight (local/remote SHA, pending work, transfer checkpoint and next steps)
-- Final review (Claude Lead, Codex, Antigravity as assigned) and Owner's specific merge/deploy approval; release SHAs/version and confirmation after deployment
+- Final review by Claude Lead and Codex where applicable, Owner's specific merge/deploy approval, and release SHAs/version with confirmation after deployment
 
 Do **not** manually edit `docs/PROGRESS.md`; it is generated. Do not paste credentials/tokens or sensitive logs into PR comments.
 
