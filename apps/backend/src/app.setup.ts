@@ -15,6 +15,9 @@ import { TERMS_PAGE_PATH } from './legal/terms-page';
 import { PRIVACY_PAGE_PATH } from './legal/privacy-page';
 import { AllExceptionsFilter } from './http/all-exceptions.filter';
 import { createRequestContextMiddleware } from './http/request-context.middleware';
+import { CLIENT_WEB_CORS_PREFIXES, clientWebCorsMiddleware } from './http/client-web-cors';
+import { APP_CONFIG, AppConfig } from './config/app-config';
+import { ClientWebConfig } from './config/client-web-config';
 import { JsonLogger } from './logging/json-logger';
 import { APP_LOGGER } from './logging/logging.module';
 
@@ -39,6 +42,14 @@ const PUBLIC_PRIVACY_PAGE = new RegExp(`^/${PRIVACY_PAGE_PATH}/?(?:\\?.*)?$`);
 export function configureApp(app: INestApplication): void {
   const logger = app.get<JsonLogger>(APP_LOGGER);
   app.use(createRequestContextMiddleware(logger));
+  // The web client's CORS (CLIENT_AUTH_WEB_ENABLED=true only). Installed in front of the body parsers so that even a JSON syntax error
+  // on these routes answers with the allowed origin. Absent configuration: no CORS anywhere, as before.
+  const clientWeb = clientWebConfigOf(app);
+  if (clientWeb !== undefined) {
+    for (const prefix of CLIENT_WEB_CORS_PREFIXES) {
+      app.use(`/${GLOBAL_PREFIX}/${prefix}`, clientWebCorsMiddleware(clientWeb));
+    }
+  }
   app.use(`/${GLOBAL_PREFIX}/${ACTIVATION_ROUTE_PREFIX}`, activationTransportMiddleware);
   // Same reason for /v1/admin-auth and /v1/admin (issue #49). Express matches a prefix on whole path segments, so
   // '/v1/admin' does not cover '/v1/admin-auth' or '/v1/admin-activation': each prefix is installed on its own.
@@ -143,4 +154,13 @@ export function configureApp(app: INestApplication): void {
   });
   app.setGlobalPrefix(GLOBAL_PREFIX);
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost), logger));
+}
+
+/** The validated web-client configuration of this process, or undefined. No provider means no CORS at all (fail closed). */
+function clientWebConfigOf(app: INestApplication): ClientWebConfig | undefined {
+  try {
+    return app.get<AppConfig>(APP_CONFIG, { strict: false }).clientWeb;
+  } catch {
+    return undefined;
+  }
 }

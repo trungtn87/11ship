@@ -9,6 +9,7 @@ import {
   assertPlatformAllowed,
   ClientAuthSettings,
   clientAuthSettingsFrom,
+  webRequiresProof,
 } from './client-auth-policy';
 
 const PAIR = { termsVersion: 'test-terms-20261011-v1', privacyVersion: 'test-privacy-20261011-v1' };
@@ -18,6 +19,29 @@ const OFFICIAL = { termsVersion: 'terms-20261114-v3', privacyVersion: 'privacy-2
 const CROSS_OFFICIAL_TERMS = { termsVersion: OFFICIAL.termsVersion, privacyVersion: LEGACY.privacyVersion };
 const CROSS_LEGACY_TERMS = { termsVersion: LEGACY.termsVersion, privacyVersion: OFFICIAL.privacyVersion };
 const web = { deviceId: 'd-1', platform: 'WEB', app: 'FOOD' } as const;
+
+describe('webRequiresProof (WEB production only; LOCAL_WEB unchanged)', () => {
+  const settings = (localWeb: boolean, webEnabled: boolean | undefined): ClientAuthSettings => ({
+    consent: undefined,
+    localWeb,
+    webEnabled,
+    phoneVerificationMode: 'REQUIRED',
+  });
+
+  it('WEB production (switch on, not LOCAL_WEB) needs its proof', () => {
+    expect(webRequiresProof(settings(false, true))).toBe(true);
+  });
+
+  it('LOCAL_WEB keeps the previous behaviour, switch on or not', () => {
+    expect(webRequiresProof(settings(true, true))).toBe(false);
+    expect(webRequiresProof(settings(true, undefined))).toBe(false);
+  });
+
+  it('switch off or absent: no requirement', () => {
+    expect(webRequiresProof(settings(false, false))).toBe(false);
+    expect(webRequiresProof(settings(false, undefined))).toBe(false);
+  });
+});
 const android = { deviceId: 'd-2', platform: 'ANDROID', app: 'SHIP' } as const;
 
 const settingsWith = (consent: ClientAuthSettings['consent'], localWeb = false): ClientAuthSettings => ({
@@ -149,5 +173,43 @@ describe('clientAuthSettingsFrom (the phone verification mode comes from the val
     expect(() => assertDeviceAllowed(settings, android)).not.toThrow();
     const remote = clientAuthSettingsFrom({ ...base, host: '0.0.0.0', clientPhoneVerificationMode: 'DISABLED_TEST' });
     expect(() => assertDeviceAllowed(remote, web)).toThrow(AppError);
+  });
+});
+
+describe('WEB switch (CLIENT_AUTH_WEB_ENABLED, Owner exception): WEB on the IOS password contract', () => {
+  const remote = { consent: PAIR, phoneVerificationMode: 'REQUIRED', localWeb: false } as const;
+
+  // Regression: outside LOCAL_WEB, WEB was refused with DEVICE_PROOF_REQUIRED and nothing else. That stays true while the switch is off.
+  it('still refuses WEB outside LOCAL_WEB while the switch is off or absent', () => {
+    for (const settings of [remote, { ...remote, webEnabled: false }] as const) {
+      expect(() => assertPlatformAllowed(settings, 'WEB')).toThrow(AppError);
+      expect(() => assertDeviceAllowed(settings, web)).toThrow(AppError);
+      try {
+        assertPlatformAllowed(settings, 'WEB');
+      } catch (error) {
+        expect((error as AppError).code).toBe('DEVICE_PROOF_REQUIRED');
+      }
+    }
+  });
+
+  it('serves WEB when the switch is on, whatever the APP_ENV and bind (the switch is the only input)', () => {
+    expect(() => assertPlatformAllowed({ ...remote, webEnabled: true }, 'WEB')).not.toThrow();
+    expect(() => assertDeviceAllowed({ ...remote, webEnabled: true }, web)).not.toThrow();
+  });
+
+  it('does not change ANDROID, IOS or the LOCAL_WEB rule', () => {
+    for (const settings of [remote, { ...remote, webEnabled: true }, { ...remote, localWeb: true }] as const) {
+      expect(() => assertPlatformAllowed(settings, 'ANDROID')).not.toThrow();
+      expect(() => assertPlatformAllowed(settings, 'IOS')).not.toThrow();
+    }
+    expect(() => assertPlatformAllowed({ ...remote, localWeb: true }, 'WEB')).not.toThrow();
+  });
+
+  it('takes the switch from the validated configuration only, and leaves localWeb alone', () => {
+    const base = { appEnv: 'production', host: '127.0.0.1' } as unknown as AppConfig;
+    expect(clientAuthSettingsFrom(base).webEnabled).toBe(false);
+    const on = clientAuthSettingsFrom({ ...base, clientWeb: { allowedOrigins: ['https://food.example.vn'] } });
+    expect(on.webEnabled).toBe(true);
+    expect(on.localWeb).toBe(false);
   });
 });

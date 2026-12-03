@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { ALLOW_LOCKED_DRIVER } from './allow-locked-driver';
 import { isNativeSession } from '../client-device/client-device-constants';
 import { ClientDeviceProofService } from '../client-device/client-device-proof-service';
-import { CLIENT_AUTH_SETTINGS, ClientAuthSettings } from '../client-auth/client-auth-policy';
+import { assertPlatformAllowed, CLIENT_AUTH_SETTINGS, ClientAuthSettings } from '../client-auth/client-auth-policy';
 import { AppError } from '../common/app-errors';
 import { AuthenticatedRequest } from './auth-principal';
 import { SessionService, bearerTokenFrom } from './session-service';
@@ -29,6 +29,14 @@ export class SessionAuthGuard implements CanActivate {
     const allowLockedDriver =
       this.reflector?.getAllAndOverride<boolean | undefined>(ALLOW_LOCKED_DRIVER, [context.getHandler(), context.getClass()]) === true;
     const principal = await this.sessions.authenticate(request.headers['authorization'], { allowLockedDriver });
+    // The WEB policy is decided on every request, not only when the session is issued: a WEB session that was issued while
+    // CLIENT_AUTH_WEB_ENABLED was on is refused as soon as the switch is off (LOCAL_WEB still serves it). Fail closed without settings.
+    if (principal.platform === 'WEB') {
+      if (this.nativeSettings === undefined) {
+        throw new AppError('DEVICE_PROOF_REQUIRED');
+      }
+      assertPlatformAllowed(this.nativeSettings, 'WEB');
+    }
     if (isNativeSession(principal.platform, principal.app) && principal.authMethod !== 'PASSWORD') {
       const token = bearerTokenFrom(request.headers['authorization']);
       if (this.deviceProof === undefined || token === undefined) {

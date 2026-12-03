@@ -44,6 +44,16 @@ describe('parseOtpRequestBody', () => {
     }
   });
 
+  it('accepts an optional declared platform and refuses an unknown one', () => {
+    expect(parseOtpRequestBody({ phone: '0987654321', purpose: 'REGISTER', platform: 'WEB' })).toEqual({
+      phoneNormalized: '+84987654321',
+      purpose: 'REGISTER',
+      platform: 'WEB',
+    });
+    expect(code(() => parseOtpRequestBody({ phone: '0987654321', purpose: 'REGISTER', platform: 'DESKTOP' }))).toBe('BAD_REQUEST');
+    expect(code(() => parseOtpRequestBody({ phone: '0987654321', purpose: 'REGISTER', platform: null }))).toBe('BAD_REQUEST');
+  });
+
   it('reports a malformed phone as INVALID_PHONE', () => {
     expect(code(() => parseOtpRequestBody({ phone: '123', purpose: 'REGISTER' }))).toBe('INVALID_PHONE');
     expect(code(() => parseOtpRequestBody({ phone: 5, purpose: 'REGISTER' }))).toBe('INVALID_PHONE');

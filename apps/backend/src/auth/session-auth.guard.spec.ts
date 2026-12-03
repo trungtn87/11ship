@@ -17,7 +17,8 @@ function run(platform: string, app: string, androidEnabled: boolean | undefined)
       proofs.push('verified');
     },
   } as unknown as ClientDeviceProofService;
-  const settings = androidEnabled === undefined ? undefined : ({ androidEnabled } as ClientAuthSettings);
+  // localWeb: these cases model the local development run, where WEB sessions are served.
+  const settings = androidEnabled === undefined ? undefined : ({ androidEnabled, localWeb: true } as ClientAuthSettings);
   const guard = new SessionAuthGuard(sessions, proof, settings);
   const request = { headers: { authorization: `Bearer ${'A'.repeat(43)}` }, method: 'GET', originalUrl: '/x' };
   const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
@@ -41,6 +42,34 @@ describe('SessionAuthGuard with the native gate (F1: legacy sessions under anoth
   it('gate off: unchanged (web local compatibility)', async () => {
     await expect(run('WEB', 'FOOD', false).result).resolves.toBe(true);
     await expect(run('IOS', 'FOOD', undefined).result).resolves.toBe(true);
+  });
+});
+
+// The WEB policy is checked on EVERY Bearer request (Owner exception): the same token is served while the switch is on and refused
+// once it is off, in another process reading the same database.
+function webRun(settings: ClientAuthSettings | undefined, platform = 'WEB') {
+  const sessions = { authenticate: async () => ({ ...BASE, platform, app: 'FOOD' }) } as unknown as SessionService;
+  const guard = new SessionAuthGuard(sessions, undefined, settings);
+  const request = { headers: { authorization: `Bearer ${'A'.repeat(43)}` }, method: 'GET', originalUrl: '/x' };
+  const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
+  return guard.canActivate(context);
+}
+
+describe('SessionAuthGuard and the WEB switch (same token, checked per request)', () => {
+  const off = { androidEnabled: false, localWeb: false, webEnabled: false } as ClientAuthSettings;
+  const on = { androidEnabled: false, localWeb: false, webEnabled: true } as ClientAuthSettings;
+
+  it('serves a WEB session while CLIENT_AUTH_WEB_ENABLED is on and refuses it once the switch is off', async () => {
+    await expect(webRun(on)).resolves.toBe(true);
+    await expect(webRun(off)).rejects.toMatchObject({ code: 'DEVICE_PROOF_REQUIRED' });
+  });
+
+  it('refuses a WEB session when no settings are wired (fail closed)', async () => {
+    await expect(webRun(undefined)).rejects.toMatchObject({ code: 'DEVICE_PROOF_REQUIRED' });
+  });
+
+  it('does not change an IOS session, whatever the WEB switch says', async () => {
+    await expect(webRun(off, 'IOS')).resolves.toBe(true);
   });
 });
 

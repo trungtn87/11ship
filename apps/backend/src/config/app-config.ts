@@ -15,6 +15,7 @@ import { DatabaseTls, resolveDatabaseTls } from '../database/tls-config';
 import { parseSmsGateway, SMS_GATEWAY_ENABLED_ENV, SmsGatewayConfig } from './sms-gateway-config';
 import { loadTestInboxConfig, TestInboxConfig } from '../test-sms/test-sms-config';
 import { ClientDeviceConfig, parseClientDevice } from './client-device-config';
+import { ClientWebConfig, parseClientWeb } from './client-web-config';
 import {
   CLIENT_AUTH_PHONE_VERIFICATION_MODE_ENV,
   CLIENT_AUTH_PRIVACY_VERSION_ENV,
@@ -200,6 +201,11 @@ export interface AppConfig {
    * and the four CLIENT_DEVICE_* trust inputs are valid. Absent everywhere else: every ANDROID request then stays a 503.
    */
   clientAndroid?: ClientDeviceConfig;
+  /**
+   * Web client (CLIENT_AUTH_WEB_ENABLED=true, Owner exception to the production profile). Present ONLY when the switch is on and
+   * CLIENT_AUTH_WEB_ALLOWED_ORIGINS is valid; loadConfig refuses startup otherwise. Absent: WEB is refused and no CORS header is sent.
+   */
+  clientWeb?: ClientWebConfig;
 }
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
@@ -767,6 +773,15 @@ export function loadConfig(env: EnvSource): ConfigResult {
     clientDeviceResult.invalid.forEach(flag);
   }
 
+  // Web client (Owner exception): off by default; on only with a valid origin list. A bad value stops startup, names only.
+  const clientWebResult = parseClientWeb(env);
+  let clientWeb: ClientWebConfig | undefined;
+  if (clientWebResult.ok) {
+    clientWeb = clientWebResult.config;
+  } else {
+    clientWebResult.invalid.forEach(flag);
+  }
+
   if (invalid.length > 0 || appEnv === undefined || databaseUrl === undefined) {
     return { ok: false, invalid };
   }
@@ -819,6 +834,7 @@ export function loadConfig(env: EnvSource): ConfigResult {
       ...(push === undefined ? {} : { push }),
       ...(ops === undefined ? {} : { ops }),
       ...(clientAndroid === undefined ? {} : { clientAndroid }),
+      ...(clientWeb === undefined ? {} : { clientWeb }),
     },
   };
 }
