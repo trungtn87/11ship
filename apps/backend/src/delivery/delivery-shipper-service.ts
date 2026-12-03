@@ -449,10 +449,12 @@ export class DeliveryShipperService {
     extra: JsonObject,
     run: (context: TransactionContext) => Promise<IdempotentResult>,
   ): Promise<IdempotentOutcome> {
+    let pickupArea: string | null = null;
     let dropoffArea: string | null = null;
     const replay = this.#replay(principal, false, {
       deliveryId,
       kind: 'offer',
+      setPickupArea: (area) => { pickupArea = area; },
       setDropoffArea: (area) => { dropoffArea = area; },
     });
     const outcome = await this.executor.execute({
@@ -464,9 +466,13 @@ export class DeliveryShipperService {
       replay,
     }, run);
     // Saved offers can predate the area privacy policy or the end of this assignment.
-    return outcome.replayed
-      ? { ...outcome, payload: { ...(outcome.payload as JsonObject), dropoff_area_text: dropoffArea } }
-      : outcome;
+    if (!outcome.replayed) return outcome;
+    const payload = outcome.payload as JsonObject;
+    const savedShop = payload.shop;
+    const shop = savedShop !== null && typeof savedShop === 'object' && !Array.isArray(savedShop)
+      ? { ...savedShop, area_text: pickupArea }
+      : { area_text: pickupArea };
+    return { ...outcome, payload: { ...payload, shop, dropoff_area_text: dropoffArea } };
   }
 
   // ---- fee confirmation (and the optional drop-off pin) ----------------------------------------------------------------------
@@ -719,7 +725,7 @@ export class DeliveryShipperService {
   /** A replay answers only after the CURRENT session, the 11Ship DRIVER context and the Shipper profile are authorized again under the same locks. */
   #replay(principal: AuthPrincipal, holder: boolean, resource?:
     | { deliveryId: string; kind: 'assignment' }
-    | { deliveryId: string; kind: 'offer'; setDropoffArea: (area: string | null) => void }
+    | { deliveryId: string; kind: 'offer'; setPickupArea: (area: string | null) => void; setDropoffArea: (area: string | null) => void }
   ) {
     return {
       kind: 'sensitive' as const,
@@ -741,6 +747,7 @@ export class DeliveryShipperService {
               const agreement = await this.agreements.readByDelivery(context, deliveryId);
               await this.#requireVisibleOffer(context, deliveryId, driver.driverId, agreement, await freshClockMs(context));
             }
+            resource.setPickupArea(await this.views.offerPickupArea(context, delivery));
             resource.setDropoffArea(await this.views.offerDropoffArea(context, delivery, canViewContact));
           } else if (!(await this.deliveries.mayReplayAssignment(context, deliveryId, driver.driverId, guard.assignment_id))) {
             throw new AppError('DELIVERY_NOT_FOUND');
