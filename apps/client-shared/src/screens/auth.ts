@@ -96,7 +96,7 @@ function welcomeScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
 
 // ---- Login --------------------------------------------------------------------------------------------------------
 
-function loginScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
+export function loginScreen(brand: AppBrand, routes: AuthRoutes, showRecovery = true): ScreenDef {
   return {
     id: 'login',
     code: codes(brand).login,
@@ -192,7 +192,7 @@ function loginScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
         feedback.replaceChildren(failureBanner(outcome.code, { retryAfterSeconds: outcome.retryAfterSeconds }));
       };
       let signingIn = false;
-      const form = h('form', { class: 'c-stack', novalidate: true }, phone.root, password.root, forgot, feedback, submit.node);
+      const form = h('form', { class: 'c-stack', novalidate: true }, phone.root, password.root, showRecovery ? forgot : undefined, feedback, submit.node);
       // C08: typed phone/password are asked about before leaving and wiped on exit.
       const guard = guardForm(env, form);
       form.addEventListener('submit', (event) => {

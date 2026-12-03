@@ -134,7 +134,7 @@ export function liveShopStart(env: ScreenEnv, shop: ShopController): HTMLElement
 
 // ---- F21 ----------------------------------------------------------------------------------------------------------
 
-export function liveShopOnboarding(env: ScreenEnv, shop: ShopController): HTMLElement {
+export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompleted?: () => void): HTMLElement {
   shop.arrive();
   const name = textField({ id: 'shop-name', label: 'Tên quán', icon: 'store', maxLength: SHOP_NAME_MAX, placeholder: 'Tên quán của bạn' });
   const phone = textField({ id: 'shop-phone', label: 'Số điện thoại liên hệ', icon: 'phone', type: 'tel', inputMode: 'tel', placeholder: 'Số điện thoại quán', hint: 'Không thay đổi số điện thoại đăng nhập.' });
@@ -394,6 +394,10 @@ export function liveShopOnboarding(env: ScreenEnv, shop: ShopController): HTMLEl
     if (step.kind === 'ok') {
       writeFieldsFromState();
       lockFields();
+      if (onCompleted !== undefined) {
+        if (form.isConnected) onCompleted();
+        return;
+      }
       const openShop = button({ label: 'Vào Cửa hàng của tôi', kind: 'primary', id: 'shop-open-home', onClick: () => void enterShopContext(env) });
       feedback.replaceChildren(
         banner({ kind: 'success', title: 'Đã hoàn tất hồ sơ', text: 'Hồ sơ đã hoàn tất. Quán chưa nhận đơn: tính năng nhận đơn và menu sẽ có sau.' }),

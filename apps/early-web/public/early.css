@@ -1,0 +1,26 @@
+.early-page { max-width: 480px; }
+#app :is(h1, header)[tabindex='-1']:focus { box-shadow: none; }
+.early-bar, .early-content { padding-inline: clamp(20px, 6vw, 36px); }
+.early-bar { display: flex; align-items: center; justify-content: space-between; min-height: 76px; border-bottom: 1px solid var(--c-line); font-size: .875rem; font-weight: 650; }
+.early-bar .c-logo { width: 90px; height: 40px; object-fit: contain; }
+.early-content { padding-top: 36px; padding-bottom: max(32px, var(--safe-bottom)); }
+.early-intro { gap: 12px; padding-bottom: 12px; }
+.early-title { font-size: clamp(1.7rem, 6vw, 2.15rem); line-height: 1.18; letter-spacing: -.035em; margin: 0; }
+.early-intro .c-lead { font-size: 1rem; line-height: 1.6; }
+.early-symbol, .dish-thumb { display: grid; place-items: center; width: 56px; height: 56px; flex-shrink: 0; border-radius: var(--r-card); color: var(--c-black); background: var(--c-yellow-soft); }
+.early-choice { display: flex; gap: 16px; align-items: center; border: 1px solid var(--c-line-strong); padding: 14px; border-radius: var(--r-card); background: var(--c-white); text-align: left; cursor: pointer; }
+.early-choice strong { flex: 1; font-size: 1.1rem; }
+.early-choice:hover { background: var(--c-yellow-faint); border-color: var(--c-yellow); }
+.early-return { border-top: 1px solid var(--c-line); padding-top: 22px; margin-top: 12px; text-align: center; }
+.early-return button { margin-top: 10px; width: 100%; }
+.early-form input { font-size: 1rem; }
+.early-legal summary { cursor: pointer; min-height: 44px; padding: 12px; font-weight: 650; background: var(--c-field); border-radius: var(--r-control); }
+.early-legal p { line-height: 1.6; }
+.early-select { width: 100%; min-height: var(--control-h); border: 1px solid var(--c-line-strong); border-radius: var(--r-control); padding-inline: 12px; font: inherit; }
+.dish-row, .dish-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.dish-row h2 { overflow-wrap: anywhere; }
+.dish-thumb { object-fit: cover; }
+.dish-photo img { max-height: 100px; border-radius: var(--r-control); }
+.dish-actions button { flex: 1; min-width: var(--tap-min); }
+.preview-note { text-align: center; background: var(--c-yellow-soft); color: var(--c-black); padding: 8px; }
+.c-error:empty { display: none; }

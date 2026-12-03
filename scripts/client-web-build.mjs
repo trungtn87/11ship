@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { artifactFingerprint } from './lib/artifact-fingerprint.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const CLIENT_APPS = ['food-web', 'ship-web', 'ui-foundation'];
+export const CLIENT_APPS = ['food-web', 'ship-web', 'ui-foundation', 'early-web'];
 /** Apps that exist only as a design preview (no real entry page). */
 const DESIGN_ONLY = new Set(['ui-foundation']);
 /** Label of the design package the build follows (the launcher records the same value for the backend). */
@@ -75,6 +75,11 @@ export function buildClientWeb(app, { design = false, outDir, quiet = false } = 
   execFileSync(process.execPath, [tsc, '-p', join(appDir, 'tsconfig.json'), '--outDir', join(dist, 'js')], { stdio: quiet ? 'pipe' : 'inherit' });
   cpSync(join(shared, 'public'), dist, { recursive: true });
   cpSync(join(appDir, 'public'), dist, { recursive: true });
+
+  if (app === 'early-web') {
+    const { api_origin } = JSON.parse(readFileSync(join(root, 'config', 'endpoints.json'), 'utf8'));
+    writeFileSync(join(dist, 'api-origin.json'), JSON.stringify({ api_origin }));
+  }
 
   if (!design) {
     removeDesignFolders(join(dist, 'js'));

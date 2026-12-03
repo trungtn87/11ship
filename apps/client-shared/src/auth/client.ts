@@ -232,6 +232,7 @@ export interface AuthClient {
 export interface AuthClientOptions {
   readonly fetch: typeof fetch;
   readonly app: ClientApp;
+  readonly sessionStore?: SessionStore;
   /** '' = same origin. No trailing slash. */
   readonly baseUrl?: string;
   readonly timers?: Timers;
@@ -252,7 +253,7 @@ type Classified<B> = { readonly kind: 'ok'; readonly body: B } | { readonly kind
 
 export function createAuthClient(options: AuthClientOptions): AuthClient {
   const timers = options.timers ?? REAL_TIMERS;
-  const store = new SessionStore(() => timers.now());
+  const store = options.sessionStore ?? new SessionStore(() => timers.now());
   const registerFlow = new FlowGeneration();
   const transport = createTransport({ fetch: options.fetch, ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), timers, timeoutMs: options.timeoutMs ?? AUTH_TIMEOUT_MS });
   const newKey = options.newKey ?? ((): string => crypto.randomUUID());

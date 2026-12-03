@@ -218,7 +218,7 @@ jobs:
 
       # M01-UI: shared phone UI foundation (validation, route guards, ports never answering ok, design preview isolation).
       - name: Client shell tests (phone UI foundation)
-        run: npm run client-shell:test
+        run: npm run client-shell:test && npm run early-web:test
 
       # M01-UI: web administration menu by permission, "Sắp có" entries, real build free of preview data, read-only preview.
       - name: Admin web UI tests (menu, permissions, preview isolation)
