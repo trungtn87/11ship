@@ -252,6 +252,37 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('#514 Shipper finds a committed acceptance after reconnecting', (WidgetTester tester) async {
+      final _LostAcceptShipper source = _LostAcceptShipper();
+      await mount(tester, Scaffold(body: SingleChildScrollView(child: ShipperDeliveryHub(source: source))));
+      await tap(tester, key('m07-ship-tab-offers'));
+      await tap(tester, key('m07-accept-o-1'));
+      expect(key('m07-accept-pending'), findsOneWidget);
+
+      source.offline = false;
+      await tester.pump(const Duration(seconds: 15));
+      await settle(tester);
+      expect(key('m07-mine-o-1'), findsOneWidget);
+      expect(key('m07-accept-pending'), findsNothing);
+      expect(source.accepts, 1);
+      await unmount(tester);
+    });
+
+    testWidgets('#514 Shipper keeps the offer available if acceptance never reached the server', (WidgetTester tester) async {
+      final _LostAcceptShipper source = _LostAcceptShipper(commits: false);
+      await mount(tester, Scaffold(body: SingleChildScrollView(child: ShipperDeliveryHub(source: source))));
+      await tap(tester, key('m07-ship-tab-offers'));
+      await tap(tester, key('m07-accept-o-1'));
+      source.offline = false;
+      await tester.pump(const Duration(seconds: 15));
+      await settle(tester);
+      expect(key('m07-mine-o-1'), findsNothing);
+      expect(key('m07-accept-not-found'), findsOneWidget);
+      expect(tester.widget<N11Button>(key('m07-accept-o-1')).onPressed, isNotNull);
+      expect(source.accepts, 1);
+      await unmount(tester);
+    });
+
     testWidgets('S02/S03 before pickup: a fee never settled blocks pickup and asks for the agreed amount only; release needs a reason', (WidgetTester tester) async {
       final SampleShipperSource source = SampleShipperSource();
       await mount(tester, ShipperDeliveryDetailScreen(source: source, deliveryId: 'm-acc'));
@@ -632,6 +663,38 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('#514 retrying a pending call from the other tab sends the original payload and key', (WidgetTester tester) async {
+      final _LostCallCustomer source = _LostCallCustomer();
+      await mount(tester, Scaffold(body: CustomerDeliveryHub(source: source)));
+      await tap(tester, key('m07-customer-call-shipper'));
+      await tap(tester, key('m07-c-sender-edit'));
+      await tester.enterText(key('m07-c-sender-phone'), '0901234567');
+      await tap(tester, find.text('Xong'));
+      await tapSharedAddress(tester, 'm07-c-pickup-addr', 'Số 1 Phố Huế');
+      await tap(tester, key('m07-c-dropoff-row'));
+      await tester.enterText(key('m07-c-recip-name'), 'Người nhận');
+      await tester.enterText(key('m07-c-recip-phone'), '0987654321');
+      await tapSharedAddress(tester, 'm07-c-dropoff-addr', 'Số 10 Phố Trúc');
+      await tap(tester, find.text('Xong'));
+      await tester.enterText(key('m07-c-goods'), 'Hộp quà');
+      await tester.enterText(key('m07-c-fee-amount'), '20000');
+      await tap(tester, key('m07-c-submit'));
+      await tap(tester, find.text('Gọi shipper ngay'));
+      expect(source.keys, hasLength(1));
+      expect(source.created, hasLength(1));
+
+      await unmount(tester);
+      await mount(tester, CustomerCallTab(source: source));
+      expect(find.text('Chưa rõ kết quả gọi shipper'), findsOneWidget);
+      await tap(tester, key('m07-c-submit'));
+      expect(source.keys, hasLength(2));
+      expect(source.keys.last, source.keys.first);
+      expect(source.inputs.last, same(source.inputs.first));
+      expect(source.created, hasLength(1));
+      expect(find.text('Chưa rõ kết quả gọi shipper'), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('CustomerDeliveryDetailScreen: shows COD, tracking link management, and no map when GPS missing', (WidgetTester tester) async {
       final SampleCustomerDeliverySource source = SampleCustomerDeliverySource();
       await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'cd-wait'));
@@ -860,6 +923,43 @@ class _NegotiationShop extends SampleShopSource {
   Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key}) async {
     answers.add(accept);
     return get(id);
+  }
+}
+
+class _LostCallCustomer extends SampleCustomerDeliverySource {
+  final List<String> keys = <String>[];
+  final List<NewCustomerDeliveryInput> inputs = <NewCustomerDeliveryInput>[];
+  final Map<String, DeliveryView> created = <String, DeliveryView>{};
+
+  @override
+  Future<DeliveryView> create(NewCustomerDeliveryInput input, {required String key}) async {
+    keys.add(key);
+    inputs.add(input);
+    final DeliveryView result = created[key] ??= await super.create(input, key: key);
+    if (keys.length == 1) throw const M07Failure(M07FailureKind.offline);
+    return result;
+  }
+}
+
+class _LostAcceptShipper extends SampleShipperSource {
+  _LostAcceptShipper({this.commits = true});
+
+  final bool commits;
+  bool offline = false;
+  int accepts = 0;
+
+  @override
+  Future<DeliveryView> accept(String id, {required String key}) async {
+    accepts++;
+    if (commits) await super.accept(id, key: key);
+    offline = true;
+    throw const M07Failure(M07FailureKind.offline);
+  }
+
+  @override
+  Future<List<DeliveryView>> mine({required bool history}) async {
+    if (offline) throw const M07Failure(M07FailureKind.offline);
+    return super.mine(history: history);
   }
 }
 

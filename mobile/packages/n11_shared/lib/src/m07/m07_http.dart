@@ -49,7 +49,7 @@ M07Failure _byCode(String? code) {
   return M07Failure(M07FailureKind.refused, code: code);
 }
 
-Future<Object?> _call(SessionController session, String method, String path, {Object? body, String? key, Set<int> ok = const <int>{200}}) async {
+Future<Object?> _call(SessionController session, String method, String path, {Object? body, String? key, Set<int> ok = const <int>{200}, bool trackWriteOutcome = false}) async {
   try {
     final ApiResponse response = await session.protectedCall(method, path, body: body == null ? null : jsonEncode(body), idempotencyKey: key);
     if (!ok.contains(response.status)) {
@@ -57,7 +57,13 @@ Future<Object?> _call(SessionController session, String method, String path, {Ob
     }
     return response.data;
   } on Object catch (error) {
-    final M07Failure failure = _failureOf(error);
+    final int? status = error is AuthFailure ? error.status : null;
+    final bool uncertainResponse = trackWriteOutcome && error is AuthFailure && status != null &&
+        (status < 400 || status >= 500 || error.code == null ||
+            const <String>{'IDEMPOTENCY_BUSY', 'IDEMPOTENCY_REPLAY_EXPIRED', 'IDEMPOTENCY_KEY_UNAVAILABLE'}.contains(error.code));
+    final M07Failure failure = uncertainResponse
+        ? M07Failure(M07FailureKind.offline, code: error.code, requestId: error.requestId)
+        : _failureOf(error);
     // A write the server answered with an error (or with something the app cannot read) is reported; a lost connection, a refusal such as "already taken" and
     // an ended session are expected outcomes and are not.
     final bool serverFault = failure.kind == M07FailureKind.server || (error is AuthFailure && !error.outcomeUnknown && (error.status ?? 0) >= 500);
@@ -179,7 +185,7 @@ class HttpShipperDeliverySource extends ShipperDeliverySource {
   Future<DeliveryView> get(String id) async => _delivery(await _call(session, 'GET', _path(id)));
 
   @override
-  Future<DeliveryView> accept(String id, {required String key}) async => _delivery(await _call(session, 'POST', _path(id, '/accept'), body: <String, Object?>{}, key: key));
+  Future<DeliveryView> accept(String id, {required String key}) async => _delivery(await _call(session, 'POST', _path(id, '/accept'), body: <String, Object?>{}, key: key, trackWriteOutcome: true));
 
   @override
   Future<DeliveryView> release(String id, {required String reason, required int expectedVersion, required String key}) async =>
@@ -240,7 +246,7 @@ class HttpShipperDeliverySource extends ShipperDeliverySource {
 }
 
 class HttpCustomerDeliverySource extends CustomerDeliverySource {
-  const HttpCustomerDeliverySource({required this.session});
+  HttpCustomerDeliverySource({required this.session});
 
   @override
   final SessionController session;
@@ -287,7 +293,7 @@ class HttpCustomerDeliverySource extends CustomerDeliverySource {
           if (input.agreedFee!.reasonNote != null) 'reason_note': input.agreedFee!.reasonNote,
         },
     };
-    return _delivery(await _call(session, 'POST', '/v1/customers/me/deliveries', body: body, key: key, ok: const <int>{201}));
+    return _delivery(await _call(session, 'POST', '/v1/customers/me/deliveries', body: body, key: key, ok: const <int>{201}, trackWriteOutcome: true));
   }
 
   @override

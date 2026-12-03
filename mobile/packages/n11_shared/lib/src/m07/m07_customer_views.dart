@@ -50,7 +50,7 @@ class CustomerCallScreen extends StatefulWidget {
   State<CustomerCallScreen> createState() => _CustomerCallScreenState();
 }
 
-class _CustomerCallScreenState extends State<CustomerCallScreen> with M07Actions<CustomerCallScreen> {
+class _CustomerCallScreenState extends State<CustomerCallScreen> {
   final GlobalKey<FormState> _form = GlobalKey<FormState>();
 
   final TextEditingController _senderName = TextEditingController(text: 'Khách gửi hàng');
@@ -81,6 +81,10 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> with M07Actions
   final TextEditingController _feeNote = TextEditingController();
 
   String? _problem;
+  M07Failure? _failure;
+
+  CustomerCallAttempt get _attempt => widget.source.callAttempt;
+  bool get busy => _attempt.sending;
 
   @override
   void initState() {
@@ -335,6 +339,7 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> with M07Actions
   }
 
   Future<void> _submit() async {
+    if (busy || _attempt.hasPending) return;
     setState(() => _problem = null);
     final String senderName = _senderName.text.trim();
     final String senderPhone = _senderPhone.text.replaceAll(RegExp(r'[\s.\-]'), '');
@@ -405,7 +410,7 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> with M07Actions
         ],
       ),
     );
-    if (!confirm || !mounted) return;
+    if (!confirm || !mounted || _attempt.hasPending) return;
 
     final NewCustomerDeliveryInput input = NewCustomerDeliveryInput(
       senderName: senderName.isEmpty ? 'Khách gửi hàng' : senderName,
@@ -428,22 +433,43 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> with M07Actions
           : null,
     );
 
-    DeliveryView? created;
-    final bool ok = await act('customer-call', (String key) async {
-      created = await widget.source.create(input, key: key);
-    });
+    await _sendCall(input);
+  }
 
-    if (ok && created != null && mounted && widget.onCreated != null) {
-      await widget.onCreated!(created!);
-    } else if (ok && created != null && mounted) {
+  Future<void> _sendCall([NewCustomerDeliveryInput? input]) async {
+    setState(() {
+      _problem = null;
+      _failure = null;
+    });
+    final DeliveryView? created;
+    try {
+      created = await _attempt.send(input: input);
+    } on M07Failure catch (failure) {
+      if (mounted) setState(() => _failure = failure);
+      return;
+    } on Object {
+      if (mounted) setState(() => _failure = const M07Failure(M07FailureKind.server));
+      return;
+    }
+
+    if (!mounted || created == null) return;
+    if (widget.onCreated != null) {
+      await widget.onCreated!(created);
+    } else {
       Navigator.of(context).pushReplacement(
-        n11Route(CustomerDeliveryDetailScreen(source: widget.source, deliveryId: created!.deliveryId, mapBuilder: widget.mapBuilder, feedbackSlot: widget.feedbackSlot)),
+        n11Route(CustomerDeliveryDetailScreen(source: widget.source, deliveryId: created.deliveryId, mapBuilder: widget.mapBuilder, feedbackSlot: widget.feedbackSlot)),
       );
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _attempt,
+    builder: (BuildContext context, Widget? child) => _buildForm(context),
+  );
+
+  Widget _buildForm(BuildContext context) {
+    final bool pending = _attempt.hasPending;
     final String pickupText = _joinAddress(_pickupAddress.text, _pickupNote);
     final String dropoffText = _joinAddress(_dropoffAddress.text, _dropoffNote);
     final bool hasGradient = N11PageBackground.maybeOf(context) != null;
@@ -796,10 +822,21 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> with M07Actions
                 padding: const EdgeInsets.fromLTRB(N11Space.gap3, N11Space.gap2, N11Space.gap3, N11Space.gap2),
                 child: N11Banner(kind: BannerKind.error, title: 'Chưa thể tạo đơn', text: _problem!),
               ),
-            if (actionFailure != null)
+            if (_failure != null && !pending)
               Padding(
                 padding: const EdgeInsets.fromLTRB(N11Space.gap3, 0, N11Space.gap3, N11Space.gap2),
-                child: actionBanner(),
+                child: M07FailureBanner(key: const Key('m07-action-failed'), failure: _failure!),
+              ),
+            if (pending && !busy)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(N11Space.gap3, 0, N11Space.gap3, N11Space.gap2),
+                child: N11Banner(
+                  kind: BannerKind.warn,
+                  title: 'Chưa rõ kết quả gọi shipper',
+                  text: _failure?.code == 'IDEMPOTENCY_REPLAY_EXPIRED'
+                      ? 'Đã hết hạn nhận lại phản hồi. Hãy kiểm tra chuyến trong Đơn hàng → Giao hàng.'
+                      : 'Gửi lại yêu cầu trước với thông tin bạn đã xác nhận.',
+                ),
               ),
             Container(
               decoration: const BoxDecoration(
@@ -835,10 +872,11 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> with M07Actions
                   const SizedBox(width: N11Space.gap3),
                   N11Button(
                     key: const Key('m07-c-submit'),
-                    label: 'Gọi shipper',
+                    label: pending && !busy ? 'Gửi lại' : 'Gọi shipper',
                     compact: true,
                     loading: busy,
-                    onPressed: busy ? null : _submit,
+                    validate: !pending,
+                    onPressed: busy ? null : pending ? () => _sendCall() : _submit,
                   ),
                 ],
               ),

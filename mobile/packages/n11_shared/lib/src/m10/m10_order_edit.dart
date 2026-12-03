@@ -66,6 +66,8 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
   String? _message;
   bool _locked = false;
   List<EditDish>? _menu;
+  bool _addingDish = false;
+  M07Failure? _menuFailure;
 
   @override
   void dispose() {
@@ -155,29 +157,40 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
   }
 
   Future<void> _addDish() async {
-    final List<EditDish> menu = _menu ??= await widget.runtime.customer.editMenu(widget.order.orderId);
-    if (!mounted) return;
-    final EditDish? chosen = await showModalBottomSheet<EditDish>(
-      context: context,
-      builder: (BuildContext sheet) => SafeArea(
-        child: ListView(
-          key: const Key('order-edit-menu'),
-          shrinkWrap: true,
-          children: <Widget>[
-            for (final EditDish d in menu) ListTile(key: Key('order-edit-add-${d.itemId}'), title: Text(d.name), trailing: Text(_vnd(d.priceVnd)), onTap: () => Navigator.of(sheet).pop(d)),
-            if (menu.isEmpty) const ListTile(title: Text('Quán chưa có món nào đang bán.')),
-          ],
+    if (!mounted || _addingDish || busy) return;
+    setState(() {
+      _addingDish = true;
+      _menuFailure = null;
+    });
+    try {
+      final List<EditDish> menu = _menu ??= await widget.runtime.customer.editMenu(widget.order.orderId);
+      if (!mounted) return;
+      final EditDish? chosen = await showModalBottomSheet<EditDish>(
+        context: context,
+        builder: (BuildContext sheet) => SafeArea(
+          child: ListView(
+            key: const Key('order-edit-menu'),
+            shrinkWrap: true,
+            children: <Widget>[
+              for (final EditDish d in menu) ListTile(key: Key('order-edit-add-${d.itemId}'), title: Text(d.name), trailing: Text(_vnd(d.priceVnd)), onTap: () => Navigator.of(sheet).pop(d)),
+              if (menu.isEmpty) const ListTile(title: Text('Quán chưa có món nào đang bán.')),
+            ],
+          ),
         ),
-      ),
-    );
-    if (chosen == null) return;
-    final int existing = _lines.indexWhere((_EditLine l) => l.itemId == chosen.itemId && l.note == null);
-    if (existing >= 0) {
-      _lines[existing].quantity += 1;
-    } else {
-      _lines.add(_EditLine(itemId: chosen.itemId, name: chosen.name, quantity: 1, priceVnd: chosen.priceVnd));
+      );
+      if (!mounted || chosen == null) return;
+      final int existing = _lines.indexWhere((_EditLine l) => l.itemId == chosen.itemId && l.note == null);
+      if (existing >= 0) {
+        _lines[existing].quantity += 1;
+      } else {
+        _lines.add(_EditLine(itemId: chosen.itemId, name: chosen.name, quantity: 1, priceVnd: chosen.priceVnd));
+      }
+      _touched();
+    } on M07Failure catch (failure) {
+      if (mounted) setState(() => _menuFailure = failure);
+    } finally {
+      if (mounted) setState(() => _addingDish = false);
     }
-    _touched();
   }
 
   /// The address book entry (text and pin together), or typed text + a confirmed pin through the checkout's own [AddressLocationPicker] (one map).
@@ -244,7 +257,9 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
               IconButton(key: Key('order-edit-remove-${_lines[i].itemId}'), icon: const Icon(Icons.delete_outline), onPressed: busy ? null : () => setState(() { _lines.removeAt(i); _touched(); })),
             ]),
           ),
-        N11Button(key: const Key('order-edit-add'), label: 'Thêm món', compact: true, kind: ButtonKind.secondary, onPressed: busy ? null : () => unawaited(_addDish())),
+        if (_menuFailure != null)
+          M07FailureBanner(key: const Key('order-edit-menu-failed'), failure: _menuFailure!, onRetry: busy || _addingDish ? null : _addDish),
+        N11Button(key: const Key('order-edit-add'), label: 'Thêm món', compact: true, kind: ButtonKind.secondary, onPressed: busy || _addingDish ? null : _addDish),
         const SizedBox(height: N11Space.gap3),
         N11Field(fieldKey: const Key('order-edit-note'), label: 'Ghi chú cho quán', controller: _note, maxLength: 200, optionalLabel: true, enabled: !busy, onChanged: _touched),
         N11Field(fieldKey: const Key('order-edit-name'), label: 'Người nhận', controller: _name, maxLength: 80, enabled: !busy, onChanged: _touched),

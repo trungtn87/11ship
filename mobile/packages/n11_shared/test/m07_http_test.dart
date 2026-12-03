@@ -117,6 +117,42 @@ void main() {
     expect((await fail(500, 'INTERNAL')).kind, M07FailureKind.refused);
   });
 
+  test('#514 a call keeps its key through uncertain HTTP replies until a definitive refusal', () async {
+    final t = await signedIn();
+    final HttpCustomerDeliverySource source = HttpCustomerDeliverySource(session: t.session);
+    const String path = '/v1/customers/me/deliveries';
+    const NewCustomerDeliveryInput call = NewCustomerDeliveryInput(
+      senderPhone: '0901234567',
+      pickupAddressText: 'Số 1',
+      recipientName: 'Lan',
+      recipientPhone: '0912345678',
+      dropoffAddressText: 'Số 5',
+      goodsDescription: 'Bánh',
+    );
+    ApiResponse response = apiError(409, 'IDEMPOTENCY_BUSY');
+    t.api.routes['POST $path'] = (String m, String p, Map<String, String> h, String b) async => response;
+
+    await expectLater(source.callAttempt.send(input: call), throwsA(isA<M07Failure>()));
+    expect(source.callAttempt.hasPending, isTrue);
+    response = apiError(504, 'TRANSACTION_OUTCOME_UNKNOWN');
+    await expectLater(source.callAttempt.send(), throwsA(isA<M07Failure>()));
+    expect(source.callAttempt.hasPending, isTrue);
+    response = json(201, <String, Object?>{'data': null});
+    await expectLater(source.callAttempt.send(), throwsA(isA<M07Failure>()));
+    expect(source.callAttempt.hasPending, isTrue);
+    response = apiError(422, 'FEE_REQUIRED');
+    await expectLater(source.callAttempt.send(), throwsA(isA<M07Failure>()));
+    expect(source.callAttempt.hasPending, isFalse);
+    response = json(201, <String, Object?>{'data': deliveryJson()});
+    expect((await source.callAttempt.send(input: call))?.deliveryId, 'd1');
+    expect(source.callAttempt.hasPending, isFalse);
+
+    final List<RecordedRequest> posts = t.api.to('POST', path);
+    expect(posts.take(4).map((RecordedRequest post) => post.headers['idempotency-key']).toSet(), hasLength(1));
+    expect(posts.map((RecordedRequest post) => post.body).toSet(), hasLength(1));
+    expect(posts.last.headers['idempotency-key'], isNot(posts.first.headers['idempotency-key']));
+  });
+
   test('a body that is not the contract is a server failure, never a half-filled delivery', () async {
     final t = await signedIn();
     t.api.routes['GET /v1/shop/me/deliveries/d1'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'delivery_id': 'd1'}});

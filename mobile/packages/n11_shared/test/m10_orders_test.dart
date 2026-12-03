@@ -1696,6 +1696,27 @@ void main() {
     );
 
     testWidgets(
+      '#514 clears the cart when checkout is disposed before place returns',
+      (WidgetTester tester) async {
+        final (OrderRuntime runtime, SampleOrderStore store, _) =
+            await readyPinnedCheckout(tester);
+        final Completer<void> gate = Completer<void>();
+        store.pendingPlaceCompleter = gate;
+
+        await tap(tester, key('checkout-send'));
+        expect(store.placeAttempts, 1);
+        expect(runtime.cart.isEmpty, isFalse);
+        await unmount(tester);
+        gate.complete();
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(store.orderCount, 1);
+        expect(runtime.cart.isEmpty, isTrue);
+      },
+    );
+
+    testWidgets(
       'idempotency Test 3: retry from UNKNOWN reuses original identifiers and payload without inflating fee or tip',
       (WidgetTester tester) async {
         final (OrderRuntime runtime, SampleOrderStore store, _) =
