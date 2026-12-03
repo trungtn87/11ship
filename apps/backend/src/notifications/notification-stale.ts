@@ -58,6 +58,7 @@ export const DRAFT_CLASS: Record<NotificationKind, DraftClass> = {
   ORDER_DELIVERY_FAILED: 'DURABLE',
   ORDER_CHAT_MESSAGE: 'DURABLE',
   FINANCE_UPDATED: 'DURABLE',
+  ANNOUNCEMENT: 'DURABLE',
 };
 
 /** A draft is time-bound when its class says so, or when it carries its own validity window (a collapsed offer card). */

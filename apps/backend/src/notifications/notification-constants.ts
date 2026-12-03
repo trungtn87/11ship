@@ -58,6 +58,7 @@ export const KINDS = [
   // #191: someone wrote in the chat of an order / direct delivery (one collapsed card per room; the text itself is never in the notification).
   'ORDER_CHAT_MESSAGE',
   'FINANCE_UPDATED',
+  'ANNOUNCEMENT',
 ] as const;
 export type NotificationKind = (typeof KINDS)[number];
 
@@ -167,6 +168,7 @@ export const CATEGORY_OF_KIND: Readonly<Record<NotificationKind, NotificationCat
   ORDER_DELIVERY_FAILED: 'ORDERS',
   ORDER_CHAT_MESSAGE: 'ORDERS',
   FINANCE_UPDATED: 'WALLET_PROFILE',
+  ANNOUNCEMENT: 'REMINDERS',
 };
 
 export function isNotificationApp(value: unknown): value is NotificationApp {

@@ -8,7 +8,7 @@ import { createInvitation, createPayload, systemSession, SystemSession } from '.
 
 // M08.06 on a REAL PostgreSQL and the real administration pipeline: who sees which notifications (SYSTEM both apps, an ADMIN only the apps it may VIEW),
 // the search filters, the detail with its push attempts and the evidence, the settings (SYSTEM writes, an ADMIN reads, versions, bounds, audit), and the
-// absence of any route that sends or replays. The rows are written by SQL because the producers are M07/M04 (covered by m08-notifications).
+// announcement previews and sends. Existing event-producer rows are seeded here (M07/M04 producers are covered by m08-notifications).
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
 interface AdminLogin {
@@ -24,6 +24,7 @@ describe('M08.06 — notification administration', () => {
   let shopViewer: AdminLogin;
   const ids = { ship: randomUUID(), food: randomUUID(), failed: randomUUID() };
   let lastViewerUserId = '';
+  const broadcastKey = randomUUID();
 
   async function viewerWith(app: 'DRIVER' | 'SHOP'): Promise<AdminLogin> {
     const phone = randomPhone();
@@ -80,6 +81,13 @@ describe('M08.06 — notification administration', () => {
   });
 
   afterAll(async () => {
+    const broadcast = await admin.pool.query<{ broadcast_id: string }>(
+      'DELETE FROM app.notification_broadcasts WHERE idempotency_key = $1 RETURNING broadcast_id', [broadcastKey]);
+    if (broadcast.rows[0] !== undefined) {
+      const dedupe = `announcement:${broadcast.rows[0].broadcast_id}`;
+      await admin.pool.query('DELETE FROM app.notification_pushes WHERE push_key = $1', [dedupe]);
+      await admin.pool.query('DELETE FROM app.notifications WHERE dedupe_key = $1', [dedupe]);
+    }
     await admin.pool.query('DELETE FROM app.notification_pushes WHERE push_key LIKE $1', [`m08a:${tag}:%`]);
     await admin.pool.query('DELETE FROM app.notifications WHERE dedupe_key LIKE $1', [`m08a:${tag}:%`]);
     await admin.pool.query('DELETE FROM app.notification_config');
@@ -179,7 +187,84 @@ describe('M08.06 — notification administration', () => {
     expect(await countRows(admin.pool, `SELECT 1 FROM app.audit_logs WHERE action = 'admin.notification_config.update.v1'`)).toBe(auditBefore + 1);
   });
 
-  it('there is no route that sends, replays or broadcasts', async () => {
+  it('previews each audience without writes, then queues one announcement per eligible account and replays the receipt', async () => {
+    const input = { audience: 'ALL', title: 'Lịch ra mắt', body: '11Ship ra mắt vào ngày 1/1/2027.' };
+    const path = '/notifications/broadcast';
+    const preview = async (audience: string) => {
+      const result = await admin.call('POST', `${path}/preview`, {
+        basePath: '/v1/admin', body: { ...input, audience }, cookies: sessionCookies(systemLogin()), csrf: systemLogin().csrf,
+      });
+      expect([result.status, result.text]).toEqual([200, result.text]);
+      return Number(adminData(result).recipient_count);
+    };
+    const audiences = ['ALL', 'SHIPPER', 'SHOP_OWNER', 'CUSTOMER'];
+    const baseline = [];
+    for (const audience of audiences) baseline.push(await preview(audience));
+
+    async function user(roles: string[], state: 'active' | 'locked' | 'deleting' = 'active') {
+      const phone = randomPhone();
+      admin.track(phone.normalized);
+      const id = randomUUID();
+      await admin.pool.query(`
+        INSERT INTO app.users (user_id, phone_normalized, password_hash, phone_verified_at, account_origin, status,
+                               created_at, updated_at, lock_reason, locked_at, delete_requested_at)
+        VALUES ($1, $2, '$argon2id$test-fixture', now(), 'PHONE_VERIFIED',
+                CASE WHEN $3 = 'locked' THEN 'DISABLED' ELSE 'ACTIVE' END, now(), now(),
+                CASE WHEN $3 = 'locked' THEN 'VIOLATION' END, CASE WHEN $3 = 'locked' THEN now() END,
+                CASE WHEN $3 = 'deleting' THEN now() END)`, [id, phone.normalized, state]);
+      await admin.pool.query('INSERT INTO app.user_roles SELECT $1::uuid, unnest($2::text[]), now()', [id, roles]);
+      return id;
+    }
+    const driver = await user(['DRIVER']);
+    const shop = await user(['SHOP']);
+    const customer = await user(['CUSTOMER']);
+    const dual = await user(['DRIVER', 'CUSTOMER']);
+    const dualNoSession = await user(['DRIVER', 'SHOP']);
+    const locked = await user(['DRIVER'], 'locked');
+    const deleting = await user(['CUSTOMER'], 'deleting');
+    const roleless = await user([]);
+    await admin.pool.query(`
+      INSERT INTO app.sessions (session_id, user_id, token_digest, device_id, platform, app, expires_at, created_at, updated_at)
+      VALUES ($1, $2, $3, 'test', 'ANDROID', 'SHIP', now() + interval '1 day', now() - interval '1 day', now()),
+             ($4, $2, $5, 'test', 'ANDROID', 'FOOD', now() + interval '1 day', now(), now())`,
+    [randomUUID(), dual, randomBytes(32).toString('hex'), randomUUID(), randomBytes(32).toString('hex')]);
+
+    const before = await countRows(admin.pool, "SELECT 1 FROM app.notifications WHERE kind = 'ANNOUNCEMENT'");
+    const increments = [5, 3, 2, 2];
+    for (const [index, audience] of audiences.entries()) {
+      expect(await preview(audience)).toBe(baseline[index]! + increments[index]!);
+    }
+    expect(await countRows(admin.pool, "SELECT 1 FROM app.notifications WHERE kind = 'ANNOUNCEMENT'")).toBe(before);
+    expect(await countRows(admin.pool, 'SELECT 1 FROM app.notification_broadcasts WHERE actor_user_id = $1', [system.account.userId])).toBe(0);
+    expect(codeOf(await putConfig(driverViewer, `${path}/preview`, input))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
+    expect(codeOf(await putConfig(driverViewer, path, input))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
+    const noCsrf = await admin.call('POST', `${path}/preview`, { basePath: '/v1/admin', body: input, cookies: sessionCookies(systemLogin()) });
+    expect(codeOf(noCsrf)).toEqual({ status: 403, code: 'ADMIN_CSRF_INVALID' });
+
+    const sent = await putConfig(systemLogin(), path, input, broadcastKey);
+    expect([sent.status, sent.text]).toEqual([200, sent.text]);
+    const receipt = adminData(sent);
+    expect(receipt).toMatchObject({ recipient_count: baseline[0]! + 5, broadcast_id: expect.any(String) });
+    expect(adminData(await putConfig(systemLogin(), path, input, broadcastKey))).toEqual(receipt);
+    expect(codeOf(await putConfig(systemLogin(), path, { ...input, title: 'Tựa đề khác' }, broadcastKey))).toEqual({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+
+    const { rows } = await admin.pool.query(`
+      SELECT n.recipient_user_id, n.app, p.skip_reason
+        FROM app.notifications n JOIN app.notification_pushes p ON p.notification_id = n.notification_id
+       WHERE n.dedupe_key = $1 AND n.recipient_user_id = ANY($2::uuid[])`,
+    [`announcement:${String(receipt.broadcast_id)}`, [driver, shop, customer, dual, dualNoSession, locked, deleting, roleless]]);
+    expect(rows).toHaveLength(5);
+    expect(rows).toEqual(expect.arrayContaining([
+      ...[driver, dualNoSession].map((id) => ({ recipient_user_id: id, app: 'SHIP', skip_reason: 'NO_TOKEN' })),
+      ...[shop, customer, dual].map((id) => ({ recipient_user_id: id, app: 'FOOD', skip_reason: 'NO_TOKEN' })),
+    ]));
+    const audit = await admin.pool.query(`
+      SELECT actor_id, metadata FROM app.audit_logs WHERE action = 'admin.notification.broadcast.v1' AND resource_id = $1`,
+    [receipt.broadcast_id]);
+    expect(audit.rows).toEqual([{ actor_id: system.account.userId, metadata: { audience: 'ALL', recipient_count: receipt.recipient_count, title: input.title } }]);
+  });
+
+  it('provides no route to resend or replay an existing notification', async () => {
     for (const [method, path] of [['POST', '/notifications'], ['POST', `/notifications/${ids.ship}/resend`], ['POST', '/notifications/replay'], ['POST', `/notifications/${ids.ship}`]] as const) {
       const r = await admin.call(method, path, { basePath: '/v1/admin', body: {}, cookies: sessionCookies(systemLogin()), csrf: systemLogin().csrf, headers: { 'idempotency-key': randomUUID() } });
       expect([404, 405]).toContain(r.status);
