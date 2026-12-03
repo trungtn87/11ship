@@ -17,7 +17,7 @@ export class DeliveryOfferReader implements DeliveryOfferPort {
     private readonly free: ShipperFreeWindow,
   ) {}
 
-  async offer(context: TransactionContext, deliveryId: string): Promise<DeliveryOffer | undefined> {
+  async offer(context: TransactionContext, deliveryId: string, nowMs: number): Promise<DeliveryOffer | undefined> {
     const delivery = await this.deliveries.findById(context, deliveryId);
     if (delivery === undefined) {
       return undefined;
@@ -32,8 +32,8 @@ export class DeliveryOfferReader implements DeliveryOfferPort {
       locationOptional: delivery.source === 'CUSTOMER',
       dropoff: delivery.dropoffLat === null || delivery.dropoffLng === null ? null : { lat: delivery.dropoffLat, lng: delivery.dropoffLng },
       // The commission M04 would set aside: the policy in force now (M04-C, versioned), snapshotted on the assignment when it is accepted.
-      // Commission-free window: nothing is set aside, so no balance is needed to be offered the delivery.
-      requiredHoldVnd: this.free.isFreeAt(Date.now()) ? 0n : (await this.policies.current(context)).amountVnd,
+      // Commission-free window judged at the caller's instant (the same database-clock instant the acceptance uses): nothing is set aside, so no balance is needed.
+      requiredHoldVnd: this.free.isFreeAt(nowMs) ? 0n : (await this.policies.current(context)).amountVnd,
     };
   }
 }

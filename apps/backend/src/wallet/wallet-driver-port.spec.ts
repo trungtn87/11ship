@@ -69,3 +69,20 @@ describe('M03 wallet activity gates', () => {
     expect((await rig({ balance: 0n }).settlementForClosure(tx, 'driver')).settled).toBe(true);
   });
 });
+
+describe('initial funding rule at a fixed instant (checked again on every paid acceptance)', () => {
+  const UNTIL = Date.UTC(2026, 11, 28, 16, 59, 59, 999);
+  it('while the free window is open the rule is met without any top-up', async () => {
+    expect(await rig({ confirmed: 0n, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL - 1)).toBe(true);
+  });
+  it('exactly at the end instant the rule applies again: no top-up is not met, even with 1.000 VND available', async () => {
+    expect(await rig({ confirmed: 0n, available: 1000n, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL)).toBe(false);
+  });
+  it('after the end: confirmed top-ups below the minimum are not met; reaching the minimum is met', async () => {
+    expect(await rig({ confirmed: 99_999n, available: 1000n, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL + 1)).toBe(false);
+    expect(await rig({ confirmed: 100_000n, available: 1000n, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL + 1)).toBe(true);
+  });
+  it('a Shipper who does not require initial funding is always met', async () => {
+    expect(await rig({ initial: false, confirmed: 0n, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL + 1)).toBe(true);
+  });
+});

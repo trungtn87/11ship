@@ -79,6 +79,11 @@ describe('M06-B evaluateEligibility', () => {
     expect(reasons(base({ delivery: { searching: true, hasShipper: false, searchExpiresAtMs: 2_000_000, shop: null, requiredHoldVnd: 0n } }))).toEqual(['SHOP_LOCATION_MISSING']);
   });
 
+  it('a paid acceptance is refused as FUNDING_TOO_LOW when the first-activation funding is not met, and allowed when it is', () => {
+    expect(reasons(base({ fundingMet: false }))).toEqual(['FUNDING_TOO_LOW']);
+    expect(reasons(base({ fundingMet: true }))).toEqual([]);
+  });
+
   it('a commission-free delivery (hold 0) needs no balance at all, even with 0 available', () => {
     expect(reasons(base({ availableVnd: 0n, delivery: { searching: true, hasShipper: false, searchExpiresAtMs: 2_000_000, shop: SHOP, requiredHoldVnd: 0n } }))).toEqual([]);
   });

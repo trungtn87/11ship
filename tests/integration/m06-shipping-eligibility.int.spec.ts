@@ -205,7 +205,7 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
         return Promise.resolve({ kind: 'ok' as const, seconds: minutes, routeVersion: 'test-1' });
       },
     };
-    const balance: AvailableBalancePort = { availableVnd: (): Promise<bigint> => Promise.resolve(world.available) };
+    const balance: AvailableBalancePort = { availableVnd: (): Promise<bigint> => Promise.resolve(world.available), initialFundingMet: () => Promise.resolve(true) };
     const service = (): ShippingEligibilityService => new ShippingEligibilityService(manager(), drivers, banks, parameters, offers, work, locations, routes, balance);
 
     let driverId = '';
@@ -305,7 +305,7 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
         new NotIntegratedShipperWorkPort(),
         new NotIntegratedShipperLocationPort(),
         new NotIntegratedRouteMatrixPort(),
-        new WalletAvailableBalancePort(new WalletService(new WalletRepository(), drivers)),
+        new WalletAvailableBalancePort(new WalletService(new WalletRepository(), drivers), { initialFundingMet: () => Promise.resolve(true) } as never),
       );
       const { decision } = await notConnected.preview({ driverId, deliveryId: 'N' }, NOW);
       expect(decision.eligible).toBe(false);

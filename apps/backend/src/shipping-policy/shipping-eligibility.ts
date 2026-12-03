@@ -18,6 +18,7 @@ export type EligibilityReason =
   | 'ACTIVE_LIMIT_REACHED'
   | 'WALLET_UNAVAILABLE'
   | 'BALANCE_TOO_LOW'
+  | 'FUNDING_TOO_LOW'
   | 'DEPENDENCY_NOT_READY';
 
 export interface LatLng {
@@ -51,6 +52,8 @@ export interface EligibilityFacts {
   readonly activeCount: number | undefined;
   /** Available (balance - held) according to M04; undefined when M04 cannot answer. */
   readonly availableVnd: bigint | undefined;
+  /** The first-activation funding rule at this instant (M03/M04). false refuses; undefined = not checked (the service always checks). */
+  readonly fundingMet?: boolean;
   readonly externalMaxDeliveries: number;
 }
 
@@ -128,6 +131,9 @@ export function evaluateEligibility(facts: EligibilityFacts): EligibilityVerdict
     reasons.push('WALLET_UNAVAILABLE');
   } else if (delivery !== undefined && delivery.requiredHoldVnd !== null && delivery.requiredHoldVnd > 0n && (facts.availableVnd <= 0n || facts.availableVnd < delivery.requiredHoldVnd)) {
     reasons.push('BALANCE_TOO_LOW');
+  }
+  if (facts.fundingMet === false) {
+    reasons.push('FUNDING_TOO_LOW');
   }
 
   return { eligible: reasons.length === 0, reasons, distanceToShopM: distance === null ? null : Math.round(distance) };

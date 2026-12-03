@@ -165,10 +165,11 @@ export class ShippingEligibilityService {
     }
     const bank = await this.banks.find(context, driver.driverId);
     const params = await this.parameters.read(context);
-    const offer = await this.offers.offer(context, request.deliveryId);
+    const offer = await this.offers.offer(context, request.deliveryId, nowMs);
     const openWork = await this.work.openWork(context, driver.driverId);
     const location = await this.locations.current(context, driver.driverId);
     const availableVnd = await this.balances.availableVnd(context, driver.driverId);
+    const fundingMet = await this.balances.initialFundingMet(context, driver.driverId, nowMs);
     const facts: EligibilityFacts = {
       nowMs,
       driver: { status: driver.status, acceptingDeliveries: driver.acceptingDeliveries, driverType: driver.driverType, bankVerified: bank?.verificationState === 'VERIFIED' },
@@ -179,6 +180,7 @@ export class ShippingEligibilityService {
       location: location === undefined ? undefined : { point: location.point, fresh: location.fresh, valid: location.valid },
       activeCount: openWork?.activeCount,
       availableVnd,
+      fundingMet,
       externalMaxDeliveries: params.externalMaxDeliveries,
     };
     return {

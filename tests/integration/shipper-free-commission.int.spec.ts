@@ -141,6 +141,31 @@ describe('Shipper commission-free window (SHIPPER_FREE_UNTIL)', () => {
     return shipper;
   }
 
+  /** Test-only credit of available money (an administrative ADJUSTMENT_CREDIT, NOT a top-up), committed; the source gate is lifted only inside this transaction. */
+  async function creditAvailable(driverId: string, amount: number): Promise<void> {
+    const client = await app.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query<{ wallet_id: string }>('SELECT wallet_id FROM app.driver_wallets WHERE driver_id = $1::uuid', [driverId]);
+      let walletId = existing.rows[0]?.wallet_id;
+      if (walletId === undefined) {
+        walletId = randomUUID();
+        await client.query(`INSERT INTO app.driver_wallets (wallet_id, driver_id, balance_vnd, held_vnd, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, 0, 0, 1, now(), now())`, [walletId, driverId]);
+      }
+      await client.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER wallet_ledger_a_source_gate');
+      await client.query(`INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at) VALUES ($1::uuid, $2::uuid, 1, 'ADJUSTMENT_CREDIT', $3, $3, now())`, [randomUUID(), walletId, amount]);
+      await client.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_a_source_gate');
+      await client.query('UPDATE app.driver_wallets SET balance_vnd = $2, version = version + 1 WHERE wallet_id = $1::uuid', [walletId, amount]);
+      await client.query('COMMIT');
+      drivers.push(driverId);
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async function switchAccepting(s: Shipper, accepting: boolean): Promise<ApiResponse> {
     const version = (await app.pool.query<{ version: string }>('SELECT version::text AS version FROM app.drivers WHERE driver_id = $1::uuid', [s.driverId])).rows[0]?.version;
     return asShipper(s, 'POST', '/driver/me/accepting', { expected_version: Number(version), accepting });
@@ -193,6 +218,15 @@ describe('Shipper commission-free window (SHIPPER_FREE_UNTIL)', () => {
   it('an unfunded Shipper (no wallet, no top-up) can switch receiving orders on during the window', async () => {
     shipper = await newUnfundedShipper();
     const switched = await switchAccepting(shipper, true);
+    expect([switched.status, switched.text.slice(0, 300)]).toEqual([200, switched.text.slice(0, 300)]);
+  });
+
+  // The funding rule is checked again on every paid acceptance after the window (Codex review of PR 522): money that is NOT a top-up does not satisfy it.
+  let credited: Shipper;
+  it('a Shipper with 1.000 VND available by an administrative credit (no top-up) switches receiving orders on during the window', async () => {
+    credited = await newUnfundedShipper();
+    await creditAvailable(credited.driverId, 1_000);
+    const switched = await switchAccepting(credited, true);
     expect([switched.status, switched.text.slice(0, 300)]).toEqual([200, switched.text.slice(0, 300)]);
   });
 
@@ -287,6 +321,18 @@ describe('Shipper commission-free window (SHIPPER_FREE_UNTIL)', () => {
   });
 
   // ---- after the window ----------------------------------------------------------------------------------------------------------
+
+  it('after the window a Shipper who never topped up is refused a paid delivery (FUNDING_TOO_LOW through the eligibility check) even with 1.000 VND available; the switch stays on', async () => {
+    expect(Date.now()).toBeGreaterThanOrEqual(untilMs);
+    const fresh = await newDelivery();
+    const accepted = await asShipper(credited, 'POST', `/driver/deliveries/${fresh.delivery_id}/accept`, {});
+    expect(accepted.status).toBeGreaterThanOrEqual(400);
+    expect(errorCode(accepted)).toBe('DELIVERY_NOT_ELIGIBLE');
+    expect(await assignmentsOf(String(fresh.delivery_id))).toHaveLength(0);
+    expect(await holdsOf(credited.driverId)).toBe(0);
+    const row = await app.pool.query<{ accepting_deliveries: boolean }>('SELECT accepting_deliveries FROM app.drivers WHERE driver_id = $1::uuid', [credited.driverId]);
+    expect(row.rows[0]?.accepting_deliveries).toBe(true);
+  });
 
   it('after the window the old rule applies: an unfunded Shipper is refused as not ready and cannot accept', async () => {
     expect(Date.now()).toBeGreaterThanOrEqual(untilMs);

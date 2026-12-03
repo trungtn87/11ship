@@ -40,6 +40,24 @@ export class WalletDriverPort implements DriverWalletPort {
     return funding.confirmedTopupVnd >= minimum && funding.availableVnd >= minimum ? { funded: true } : { funded: false, reason: 'FUNDING_TOO_LOW' };
   }
 
+  /**
+   * The first-activation funding rule at the given instant, exactly as readiness applies it: no requirement for this Shipper, or the commission-free
+   * window is open, or confirmed top-ups reach the minimum. Checked again on every paid acceptance (under the driver lock), so a switch that was turned on
+   * during the free window does not carry the exemption past its end. Nothing is written and no switch is changed.
+   */
+  async initialFundingMet(context: TransactionContext, driverId: string, nowMs: number): Promise<boolean> {
+    if (this.free.isFreeAt(nowMs)) {
+      return true;
+    }
+    const driver = await this.drivers.findById(context, driverId);
+    if (!driver?.initialFundingRequired) {
+      return true;
+    }
+    const funding = await this.reads.fundingOfDriver(context, driverId);
+    const minimum = BigInt((await this.limits.limits(context)).topupMinVnd);
+    return funding.confirmedTopupVnd >= minimum;
+  }
+
   async readinessForOrders(context: TransactionContext, driverId: string): Promise<WalletReadiness> {
     // Commission-free window: no funding and no available balance are needed to receive orders (nothing is held or debited).
     if (this.free.isFreeAt(Date.now())) {

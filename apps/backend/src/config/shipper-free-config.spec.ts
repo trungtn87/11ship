@@ -18,6 +18,22 @@ describe('SHIPPER_FREE_UNTIL parsing', () => {
     expect(parseShipperFree(env('2026-12-28T23:59+07:00'))).toEqual({ ok: true, config: { untilMs: Date.UTC(2026, 11, 28, 16, 59, 0) } });
   });
 
+  it('keeps milliseconds: 23:59:59.999 ends at .999, not at the whole second', () => {
+    const at = (text: string) => parseShipperFree(env(text));
+    expect(at('2026-12-28T23:59:59.999+07:00')).toEqual({ ok: true, config: { untilMs: Date.UTC(2026, 11, 28, 16, 59, 59, 999) } });
+    expect(at('2026-12-28T23:59:59.9+07:00')).toEqual({ ok: true, config: { untilMs: Date.UTC(2026, 11, 28, 16, 59, 59, 900) } });
+    expect(at('2026-12-28T23:59:59.05Z')).toEqual({ ok: true, config: { untilMs: Date.UTC(2026, 11, 28, 23, 59, 59, 50) } });
+  });
+
+  it('applies different offsets to the same instant correctly, including sub-second values', () => {
+    const utcMs = Date.UTC(2026, 11, 28, 23, 59, 59, 999);
+    expect(parseIsoInstantWithZone('2026-12-28T23:59:59.999+00:00')).toBe(utcMs);
+    expect(parseIsoInstantWithZone('2026-12-28T23:59:59.999Z')).toBe(utcMs);
+    expect(parseIsoInstantWithZone('2026-12-28T18:59:59.999-05:00')).toBe(utcMs);
+    expect(parseIsoInstantWithZone('2026-12-29T05:44:59.999+05:45')).toBe(utcMs);
+    expect(parseIsoInstantWithZone('2026-12-28T23:59:59.999+07:00')).toBe(utcMs - 7 * 3_600_000);
+  });
+
   it('rejects malformed values, a missing timezone and impossible dates, naming only the variable', () => {
     for (const bad of ['2026-12-28', '2026-12-28T23:59:59', '28/12/2026 23:59', 'tomorrow', '2026-02-30T00:00:00Z', '2026-13-01T00:00:00Z', '2026-12-28T25:00:00Z', '2026-12-28T10:00:00+7']) {
       expect(parseShipperFree(env(bad))).toEqual({ ok: false, invalid: ['SHIPPER_FREE_UNTIL'] });

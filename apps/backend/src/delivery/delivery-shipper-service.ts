@@ -258,6 +258,7 @@ export class DeliveryShipperService {
           commissionVnd,
           commissionPolicy: policy?.label ?? FREE_COMMISSION_POLICY,
           destinationConfirmed: complete,
+          acceptedAtMs: nowMs,
         });
         if (commissionVnd > 0n) {
           const reserved = await this.commission.reserveCommission(context, { driverId, assignmentId, amountVnd: commissionVnd });

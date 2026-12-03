@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../transaction/transaction-context';
 import { WalletService } from '../wallet/wallet-service';
+import { WalletDriverPort } from '../wallet/wallet-driver-port';
 import { BatchOrder } from './shipping-batching';
 import { LatLng } from './shipping-eligibility';
 
@@ -22,7 +23,8 @@ export interface DeliveryOffer {
 }
 
 export interface DeliveryOfferPort {
-  offer(context: TransactionContext, deliveryId: string): Promise<DeliveryOffer | undefined>;
+  /** `nowMs` is the single database-clock instant of the decision (the commission snapshot and the balance rule are judged at it). */
+  offer(context: TransactionContext, deliveryId: string, nowMs: number): Promise<DeliveryOffer | undefined>;
 }
 export const DELIVERY_OFFER_PORT = Symbol('DELIVERY_OFFER_PORT');
 
@@ -62,6 +64,8 @@ export const ROUTE_MATRIX_PORT = Symbol('ROUTE_MATRIX_PORT');
 /** M04 — the Shipper's available balance (balance minus holds), or undefined when it cannot be read. */
 export interface AvailableBalancePort {
   availableVnd(context: TransactionContext, driverId: string): Promise<bigint | undefined>;
+  /** The first-activation funding rule (confirmed top-ups) at `nowMs`: false means the Shipper must not take a paid delivery now. */
+  initialFundingMet(context: TransactionContext, driverId: string, nowMs: number): Promise<boolean>;
 }
 export const AVAILABLE_BALANCE_PORT = Symbol('AVAILABLE_BALANCE_PORT');
 
@@ -96,9 +100,16 @@ export class NotIntegratedRouteMatrixPort implements RouteMatrixPort {
 /** The real M04 read model (M04-A1): a wallet that does not exist is 0 available, never a made-up amount. */
 @Injectable()
 export class WalletAvailableBalancePort implements AvailableBalancePort {
-  constructor(private readonly wallets: WalletService) {}
+  constructor(
+    private readonly wallets: WalletService,
+    private readonly funding: WalletDriverPort,
+  ) {}
 
   async availableVnd(context: TransactionContext, driverId: string): Promise<bigint> {
     return (await this.wallets.readWallet(context, driverId)).availableVnd;
+  }
+
+  initialFundingMet(context: TransactionContext, driverId: string, nowMs: number): Promise<boolean> {
+    return this.funding.initialFundingMet(context, driverId, nowMs);
   }
 }

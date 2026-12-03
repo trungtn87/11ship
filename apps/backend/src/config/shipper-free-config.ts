@@ -15,7 +15,7 @@ export interface ShipperFreeConfig {
 
 export type ShipperFreeResult = { readonly ok: true; readonly config: ShipperFreeConfig | undefined } | { readonly ok: false; readonly invalid: readonly string[] };
 
-const ISO_WITH_ZONE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-](\d{2}):(\d{2}))$/;
+const ISO_WITH_ZONE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-](\d{2}):(\d{2}))$/;
 
 /** Parses the instant; undefined when the text is not a real calendar moment with a timezone. */
 export function parseIsoInstantWithZone(raw: string): number | undefined {
@@ -29,9 +29,11 @@ export function parseIsoInstantWithZone(raw: string): number | undefined {
   const hour = Number(match[4]);
   const minute = Number(match[5]);
   const second = match[6] === undefined ? 0 : Number(match[6]);
-  const zone = match[7] ?? '';
-  const offsetHour = match[8] === undefined ? 0 : Number(match[8]);
-  const offsetMinute = match[9] === undefined ? 0 : Number(match[9]);
+  // Fractions are kept: ".9" is 900 ms, ".999" is 999 ms. Dropping them would end the window early by up to 999 ms.
+  const millisecond = match[7] === undefined ? 0 : Number(match[7].padEnd(3, '0'));
+  const zone = match[8] ?? '';
+  const offsetHour = match[9] === undefined ? 0 : Number(match[9]);
+  const offsetMinute = match[10] === undefined ? 0 : Number(match[10]);
   // Reject impossible calendar values (e.g. 2026-02-30) instead of letting Date roll them over.
   const probe = new Date(Date.UTC(year, month - 1, day));
   if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
@@ -44,7 +46,7 @@ export function parseIsoInstantWithZone(raw: string): number | undefined {
   if (zone !== 'Z') {
     sign = zone.startsWith('-') ? -1 : 1;
   }
-  const localAsUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+  const localAsUtc = Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
   const offsetMs = zone === 'Z' ? 0 : sign * (offsetHour * 60 + offsetMinute) * 60_000;
   const instant = localAsUtc - offsetMs;
   return Number.isFinite(instant) ? instant : undefined;
