@@ -399,7 +399,9 @@ const isServerSeconds = (value: unknown): value is number => typeof value === 'n
 
 export function parseOtpIssued(body: unknown): OtpIssuedWire | undefined {
   const data = dataOf(body);
-  if (data === undefined || !hasExactKeys(data, ['verification_id', 'expires_in_seconds', 'resend_after_seconds'])) {
+  const keys = ['verification_id', 'expires_in_seconds', 'resend_after_seconds'];
+  if (data?.delivery_status === 'PENDING_DELIVERY') keys.push('delivery_status');
+  if (data === undefined || !hasExactKeys(data, keys)) {
     return undefined;
   }
   const { verification_id: id, expires_in_seconds: expires, resend_after_seconds: resend } = data;

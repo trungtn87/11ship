@@ -1,0 +1,5 @@
+{
+  "extends": "../client-shared/tsconfig.json",
+  "compilerOptions": { "rootDir": "..", "outDir": "dist/js", "noEmit": false },
+  "include": ["src/**/*.ts"]
+}

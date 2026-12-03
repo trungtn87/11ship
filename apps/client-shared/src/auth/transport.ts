@@ -21,6 +21,7 @@ export interface TransportOptions {
   readonly baseUrl?: string;
   readonly timers?: Timers;
   readonly timeoutMs?: number;
+  readonly maxResponseChars?: number;
 }
 
 export interface TransportRequest {
@@ -100,7 +101,7 @@ export function createTransport(options: TransportOptions): AuthTransport {
           try {
             const text = await response.text();
             const type = response.headers.get('Content-Type') ?? '';
-            if (text.length <= MAX_BODY_CHARS && /^application\/json\b/i.test(type)) {
+            if (text.length <= (options.maxResponseChars ?? MAX_BODY_CHARS) && /^application\/json\b/i.test(type)) {
               body = JSON.parse(text);
             }
           } catch {
