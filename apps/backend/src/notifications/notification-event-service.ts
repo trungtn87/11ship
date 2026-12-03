@@ -44,8 +44,10 @@ const CANDIDATE_LIMIT = 100;
 
 function parseDeliveryPayload(payload: Readonly<Record<string, unknown>>): DeliveryChangePayload | undefined {
   const { delivery_id: deliveryId, code, shop_id: shopId, change, state, version, assignment_id: assignmentId, driver_id: driverId, order_id: orderId, fee_payer: feePayer, source } = payload;
-  // A CUSTOMER courier call has no shop: its timeout cancellation (#414) is the one change admitted without shop_id.
-  const noShopAllowed = shopId === null && source === 'CUSTOMER' && change === 'cancelled_by_system';
+  const isCourierTimeout = source === 'CUSTOMER' && change === 'cancelled_by_system';
+  const isAssignedCourierCancellation = (source === 'CUSTOMER' || source === 'DIRECT') && orderId === null
+    && change === 'cancelled_by_customer' && isCanonicalUuid(assignmentId) && isCanonicalUuid(driverId);
+  const noShopAllowed = shopId === null && (isCourierTimeout || isAssignedCourierCancellation);
   if (!isCanonicalUuid(deliveryId) || typeof code !== 'string' || !(isCanonicalUuid(shopId) || noShopAllowed) || typeof change !== 'string' || typeof state !== 'string' || typeof version !== 'number') {
     return undefined;
   }

@@ -6,18 +6,18 @@ import { AppError, TechnicalError } from '../common/app-errors';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
 import { freshClockMs } from '../idempotency/idempotency-repository';
 import { DriverRepository } from '../driver/driver-repository';
-import { answerIsWaiting } from '../shipping-policy/shipping-fee-agreement';
+import { answerIsWaiting, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { CommissionHoldService } from '../wallet/commission-hold-service';
-import { DELIVERY_SCOPE_TYPE, OPERATIONS, RUNNING_STATES } from './delivery-constants';
+import { BEFORE_PICKUP_STATES, DELIVERY_SCOPE_TYPE, OPERATIONS, RUNNING_STATES } from './delivery-constants';
 import { DeliveryCancel } from './delivery-cancel';
 import { FeeAnswerExpiry } from './fee-answer-expiry';
-import { DeliveryHandback } from './delivery-handback';
+import { DeliveryHandback, FEE_NOT_AGREED_REASON } from './delivery-handback';
 import { DeliveryRecorder } from './delivery-recorder';
 import { issueShareToken, trackingUrlFor } from './delivery-share-link';
-import { DeliveryRepository, NewDelivery } from './delivery-repository';
+import { DeliveryRepository, DeliveryRow, NewDelivery } from './delivery-repository';
 import { dropoffAreaOf, locationValid, newDeliveryCode } from './delivery-rules';
 import { CreateCustomerDeliveryInput, ReasonInput, VersionInput } from './delivery-validation';
 import { DeliveryViews } from './delivery-views';
@@ -316,6 +316,25 @@ export class DeliveryCustomerService {
 
   // ---- fee decisions ---------------------------------------------------------------------------------------------------------
 
+  async #lockForFeeDecision(context: TransactionContext, userId: string, deliveryId: string): Promise<DeliveryRow> {
+    if ((await this.deliveries.findOfCustomer(context, deliveryId, userId)) === undefined) {
+      throw new AppError('DELIVERY_NOT_FOUND');
+    }
+    const holder = await this.deliveries.findActiveAssignment(context, deliveryId);
+    if (holder !== undefined) {
+      await this.drivers.lockById(context, holder.driverId);
+    }
+    const delivery = await this.deliveries.lockById(context, deliveryId);
+    if (delivery === undefined || delivery.source !== 'CUSTOMER' || delivery.requestedBy !== userId) {
+      throw new AppError('DELIVERY_NOT_FOUND');
+    }
+    const currentHolder = await this.deliveries.findActiveAssignment(context, deliveryId);
+    if (currentHolder?.assignmentId !== holder?.assignmentId || !BEFORE_PICKUP_STATES.includes(delivery.state)) {
+      throw new AppError('DELIVERY_STATE_CONFLICT');
+    }
+    return delivery;
+  }
+
   async counterAccept(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
@@ -327,8 +346,7 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
-        const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
-        if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
+        const delivery = await this.#lockForFeeDecision(context, principal.userId, deliveryId);
 
         const agreement = await this.agreements.readByDelivery(context, delivery.deliveryId);
         if (agreement === undefined) throw new AppError('DELIVERY_STATE_CONFLICT');
@@ -370,7 +388,8 @@ export class DeliveryCustomerService {
         let updated = delivery;
         if (outcome.agreement.finalFeeVnd !== null && outcome.agreement.finalFeeVnd !== delivery.feeVnd) {
           const patched = await this.deliveries.update(context, delivery.deliveryId, delivery.version, { feeVnd: outcome.agreement.finalFeeVnd });
-          if (patched !== undefined) updated = patched;
+          if (patched === undefined) throw new AppError('VERSION_CONFLICT');
+          updated = patched;
         }
 
         await this.recorder.record(context, {
@@ -402,8 +421,7 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
-        const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
-        if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
+        const delivery = await this.#lockForFeeDecision(context, principal.userId, deliveryId);
 
         const agreement = await this.agreements.readByDelivery(context, delivery.deliveryId);
         if (agreement === undefined) throw new AppError('DELIVERY_STATE_CONFLICT');
@@ -430,11 +448,21 @@ export class DeliveryCustomerService {
           throw new AppError(outcome.kind === 'answer_expired' ? 'FEE_ANSWER_EXPIRED' : 'VERSION_CONFLICT');
         }
 
+        const proposer = revisionIsPending(agreement) ? agreement.revisionBy : null;
+        const ended = proposer === null ? undefined : await this.handback.endProposerTurn(context, delivery, proposer, {
+          status: 'CANCELLED_BY_SYSTEM',
+          actor: 'SYSTEM',
+          reason: FEE_NOT_AGREED_REASON,
+          stoppedReason: 'Hết thời gian tìm shipper',
+          nowMs: await freshClockMs(context),
+        });
+        const after = ended?.delivery ?? delivery;
         await this.recorder.record(context, {
-          delivery,
-          type: 'fee_counter_rejected',
+          delivery: after,
+          type: ended === undefined ? 'fee_counter_rejected' : 'fee_counter_rejected_released',
           actorType: 'CUSTOMER',
           actorId: principal.userId,
+          driverId: proposer,
           operation: OPERATIONS.counterReject,
           requestId,
         });
@@ -442,7 +470,7 @@ export class DeliveryCustomerService {
         return {
           status: 200,
           replayGuard: { user_id: principal.userId },
-          payload: await this.views.forCustomer(context, delivery, await freshClockMs(context)),
+          payload: await this.views.forCustomer(context, after, await freshClockMs(context)),
         };
       },
     );

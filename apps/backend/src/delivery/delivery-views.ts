@@ -8,7 +8,7 @@ import { SHIPPER_SEARCH_RADIUS_M } from '../shipping-policy/shipping-eligibility
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../transaction/transaction-context';
 import { ServiceAreaRepository } from '../shop/service-area-repository';
-import { RUNNING_STATES } from './delivery-constants';
+import { BEFORE_PICKUP_STATES, RUNNING_STATES } from './delivery-constants';
 import { AssignmentRow, DeliveryRepository, DeliveryRow, EventRow, IncidentRow } from './delivery-repository';
 import { FEE_EXPIRED_REASON, FEE_NOT_AGREED_REASON } from './delivery-handback';
 import { creatorMayCancelAfterPickup, dropoffAreaOf, feeStatusOf, freshnessOf, locationValid, mayRecall, searchExpired, shipperMayRelease, shopMayCancel } from './delivery-rules';
@@ -330,7 +330,10 @@ export class DeliveryViews {
       }
     }
     const decider = feeDeciderOf(d);
-    const feeQuestionOpen = agreement !== undefined && ((agreement.feeMode === 'AGREED' && (agreement.status === 'COUNTERED' || agreement.status === 'AWAITING_CUSTOMER')) || revisionIsPending(agreement));
+    const feeQuestion = BEFORE_PICKUP_STATES.includes(d.state) && !searchExpired(nowMs, d.searchExpiresAtMs)
+      && (agreement?.answerExpiresAtMs == null || nowMs < agreement.answerExpiresAtMs)
+      ? feeDecisionView(agreement)
+      : null;
     const feeView = this.#fee(d, agreement);
     let activeAddressChange = this.addressChanges ? await this.addressChanges.findActiveByDeliveryId(context, d.deliveryId) : undefined;
     if (activeAddressChange === undefined && d.orderId !== null && this.addressChanges) {
@@ -340,7 +343,7 @@ export class DeliveryViews {
     if (latestAddressChange === undefined && d.orderId !== null && this.addressChanges) {
       latestAddressChange = (await this.addressChanges.listByOrderId(context, d.orderId, 1))[0];
     }
-    if (feeQuestionOpen && decider === 'CUSTOMER') {
+    if (feeQuestion !== null && decider === 'CUSTOMER') {
       feeView.status = 'AWAITING_CUSTOMER';
     }
     // P6-3: the customer of the delivery sees its drop-off (below), so the road of the same call. Lists pass withRoute=false and get no `route` key.
@@ -359,7 +362,7 @@ export class DeliveryViews {
       location,
       result: this.#result(d, incident),
       goods_custody: d.state === 'failed' || incident !== undefined ? (incident?.custody ?? null) : null,
-      fee_decision: decider === 'CUSTOMER' ? feeDecisionView(agreement) : null,
+      fee_decision: decider === 'CUSTOMER' ? feeQuestion : null,
       source: d.source,
       cod_vnd: d.codVnd ?? 0,
       recipient_pays_vnd: d.source === 'CUSTOMER'
@@ -373,8 +376,8 @@ export class DeliveryViews {
       can: {
         cancel: shopMayCancel(d.state) || creatorMayCancelAfterPickup(d.state, d.source, 'CUSTOMER'),
         cancel_after_pickup: creatorMayCancelAfterPickup(d.state, d.source, 'CUSTOMER'),
-        decide_fee: feeQuestionOpen && decider === 'CUSTOMER',
-        wait_shipper_fee: feeQuestionOpen && decider !== 'CUSTOMER',
+        decide_fee: feeQuestion !== null && decider === 'CUSTOMER',
+        wait_shipper_fee: feeQuestion !== null && decider !== 'CUSTOMER',
         request_address_change: d.source === 'CUSTOMER' && ['waiting_driver', 'accepted', 'location_confirmed'].includes(d.state) && d.pickedUpAtMs === null && (activeAddressChange === undefined || nowMs >= activeAddressChange.expiresAtMs),
         cancel_address_change: activeAddressChange !== undefined && activeAddressChange.status === 'PENDING' && nowMs < activeAddressChange.expiresAtMs,
       },

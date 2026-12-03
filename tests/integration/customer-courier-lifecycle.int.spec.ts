@@ -2,9 +2,12 @@ import { m14RouteAnswer } from './support/m14-fake-route';
 import { randomBytes, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { DeliveryRepository } from '../../apps/backend/src/delivery/delivery-repository';
 import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
 import { ShipperLocationJanitor } from '../../apps/backend/src/delivery/shipper-location-janitor';
+import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
+import { OutboxPublishEvent } from '../../apps/backend/src/outbox/outbox-publisher';
 import { eventually } from './support/async-helpers';
 import { ApiResponse, AuthApp, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
 import { Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
@@ -854,6 +857,108 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(rejectRes.status).toBe(200);
     const rejectedData = dataOf(rejectRes) as Json;
     expect(rejectedData.fee.amount_vnd).toBe(22000);
+  });
+
+  async function courierWithFeeRevision() {
+    const shipper = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery();
+    const id = String(delivery.delivery_id);
+    const customerPath = `/customers/me/deliveries/${id}`;
+    const shipperPath = `/driver/deliveries/${id}`;
+    const originalFee = Number(delivery.fee.amount_vnd);
+    expect((await asShipper(shipper, 'POST', `${shipperPath}/accept`, {})).status).toBe(200);
+    expect((await asShipper(shipper, 'POST', `${shipperPath}/fee/counter`, { amount_vnd: originalFee + 3_000 })).status).toBe(200);
+    const detail = dataOf(await asCustomer(alice, 'GET', customerPath)) as Json;
+    expect(detail.can.decide_fee).toBe(true);
+    return { id, customerPath, shipperPath, shipper, originalFee, version: detail.version };
+  }
+
+  it('#506 item 3: refusing the current courier’s fee revision ends the assignment and releases commission', async () => {
+    const { id, customerPath, shipperPath, shipper, originalFee, version } = await courierWithFeeRevision();
+    const held = await walletOf(app, shipper);
+    expect(held.held).toBeGreaterThan(0);
+
+    const response = await asCustomer(alice, 'POST', `${customerPath}/fee/counter-reject`, { expected_version: version });
+    expect(response.status).toBe(200);
+    const rejected = dataOf(response) as Json;
+    expect(rejected).toMatchObject({ state: 'waiting_driver', assignment: null, fee: { amount_vnd: originalFee } });
+    expect((await app.pool.query('SELECT status FROM app.delivery_assignments WHERE delivery_id = $1', [id])).rows).toEqual([{ status: 'CANCELLED_BY_SYSTEM' }]);
+    expect(await walletOf(app, shipper)).toEqual({ balance: held.balance, held: 0 });
+    expect((await app.pool.query("SELECT 1 FROM app.delivery_events WHERE delivery_id = $1 AND event_type = 'delivery.fee_counter_rejected_released'", [id])).rowCount).toBe(1);
+    expect(errorCode(await asShipper(shipper, 'POST', `${shipperPath}/pickup`, { expected_version: rejected.version }))).toBe('DELIVERY_NOT_FOUND');
+  });
+
+  it('#506 item 2: after cancelling a courier with a pending fee revision, both fee decisions are refused', async () => {
+    const { customerPath, originalFee, version } = await courierWithFeeRevision();
+    const cancellation = await asCustomer(alice, 'POST', `${customerPath}/cancel`, { expected_version: version, reason: 'Customer cancelled' });
+    expect(cancellation.status).toBe(200);
+    const cancelled = dataOf(cancellation) as Json;
+    for (const action of ['accept', 'reject']) {
+      const decision = await asCustomer(alice, 'POST', `${customerPath}/fee/counter-${action}`, { expected_version: cancelled.version });
+      expect([decision.status, errorCode(decision)]).toEqual([409, 'DELIVERY_STATE_CONFLICT']);
+    }
+    expect(dataOf(await asCustomer(alice, 'GET', customerPath))).toMatchObject({
+      state: 'cancelled_by_merchant', fee: { amount_vnd: originalFee }, fee_decision: null, can: { decide_fee: false },
+    });
+  });
+
+  it('#506 item 7: the consumer notifies the assigned shipper from a real customer cancellation event without a shop', async () => {
+    const shipper = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery();
+    const id = String(delivery.delivery_id);
+    const accepted = await asShipper(shipper, 'POST', `/driver/deliveries/${id}/accept`, {});
+    expect(accepted.status).toBe(200);
+    const assignment = dataOf(accepted) as Json;
+    const cancelled = await asCustomer(alice, 'POST', `/customers/me/deliveries/${id}/cancel`, {
+      expected_version: assignment.version,
+      reason: 'Customer cancelled',
+    });
+    expect(cancelled.status).toBe(200);
+
+    const { rows } = await app.pool.query<Omit<OutboxPublishEvent, 'occurredAt'> & { occurredAt: Date }>(
+      `SELECT event_id AS "eventId", event_type AS "eventType", event_schema_version AS "eventSchemaVersion",
+              resource_type AS "resourceType", resource_id AS "resourceId", resource_version::int AS "resourceVersion",
+              occurred_at AS "occurredAt", payload, 1 AS "attemptCount"
+         FROM app.outbox_events
+        WHERE resource_id = $1 AND event_type = 'delivery.changed.v1' AND payload->>'change' = 'cancelled_by_customer'`,
+      [id],
+    );
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.payload).toMatchObject({
+      source: 'CUSTOMER', shop_id: null, order_id: null, driver_id: shipper.driverId, assignment_id: expect.any(String),
+    });
+    const event = { ...row, occurredAt: row.occurredAt.toISOString() };
+    const consumer = app.running.app.get(NotificationEventService);
+    const outcomeOf = async (eventId: string) =>
+      (await app.pool.query('SELECT outcome FROM app.notification_consumed_events WHERE event_id = $1', [eventId])).rows;
+
+    await consumer.consume(event);
+    expect(await outcomeOf(event.eventId)).toEqual([{ outcome: 'OK' }]);
+    expect((await app.pool.query(
+      'SELECT recipient_user_id, app, kind, target_type, target_id FROM app.notifications WHERE source_event_id = $1',
+      [event.eventId],
+    )).rows).toEqual([{ recipient_user_id: shipper.userId, app: 'SHIP', kind: 'DELIVERY_CANCELLED', target_type: 'DELIVERY', target_id: id }]);
+
+    const orderEventId = randomUUID();
+    await consumer.consume({ ...event, eventId: orderEventId, payload: { ...event.payload, source: 'ORDER', order_id: randomUUID() } });
+    expect(await outcomeOf(orderEventId)).toEqual([{ outcome: 'INVALID_PAYLOAD' }]);
+  });
+
+  it('#506 item 2: a failed delivery version update rolls back the courier fee decision', async () => {
+    const { customerPath, originalFee, version } = await courierWithFeeRevision();
+    const deliveries = app.running.app.get(DeliveryRepository);
+    const update = jest.spyOn(deliveries, 'update').mockResolvedValueOnce(undefined);
+    try {
+      const decision = await asCustomer(alice, 'POST', `${customerPath}/fee/counter-accept`, { expected_version: version });
+      expect([decision.status, errorCode(decision)]).toEqual([409, 'VERSION_CONFLICT']);
+      expect(update).toHaveBeenCalledTimes(1);
+    } finally {
+      update.mockRestore();
+    }
+    expect(dataOf(await asCustomer(alice, 'GET', customerPath))).toMatchObject({
+      version, fee: { amount_vnd: originalFee }, fee_decision: { counter_vnd: originalFee + 3_000 }, can: { decide_fee: true },
+    });
   });
 
   it('13. GPS enables live tracking, only the owner can manage the link, and an ended delivery cannot create a link', async () => {

@@ -13,6 +13,14 @@ describe('M08 composer', () => {
     expect(composeDeliveryChange({ ...base, change: 'fee_agreed' })).toEqual([]);
   });
 
+  it('#506 item 7: customer cancellation notifies only the shipper on the assignment', () => {
+    const cancelled: DeliveryChangePayload = { ...base, shopId: null, orderId: null, source: 'CUSTOMER', change: 'cancelled_by_customer', state: 'cancelled_by_merchant' };
+    expect(notifies(composeDeliveryChange({ ...cancelled, assignmentId: '44444444-4444-4444-8444-444444444444' }))).toMatchObject([
+      { audience: 'DRIVER', app: 'SHIP', kind: 'DELIVERY_CANCELLED', targetType: 'DELIVERY', targetId: base.deliveryId },
+    ]);
+    expect(composeDeliveryChange(cancelled)).toEqual([]);
+  });
+
   it('the shop\'s notices of a delivery that belongs to an Order open the Order by its id; a direct delivery and the Shipper keep the delivery', () => {
     const orderId = '55555555-5555-4555-8555-555555555555';
     for (const change of ['accepted', 'picked_up', 'completed', 'failed', 'search_stopped', 'released_by_shipper', 'pickup_timeout_warning', 'fee_countered']) {
