@@ -170,6 +170,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | shipper_latest_locations | SELECT, INSERT, UPDATE (M14/M07: the one latest position of each Shipper, replaced in place; no trail) |
 | notification_push_tokens | SELECT, INSERT, UPDATE (M08: the push token of one session; ended (never deleted) when the session ends or the token is replaced) |
 | notification_config | SELECT, INSERT, UPDATE (M08: the single settings row (channel, retention, retry); SYSTEM changes it through the Administration) |
+| notification_broadcasts | SELECT, INSERT, UPDATE (M08: preserves the batch checkpoint and idempotent receipt for a SYSTEM announcement) |
 | notifications | SELECT, INSERT, UPDATE, DELETE (M08: the inbox; read marks and the refreshed new-offers card are UPDATEs; DELETE only by the retention purge after the total window) |
 | notification_pushes | SELECT, INSERT, UPDATE, DELETE (M08: one push attempt per notification with its retry state; DELETE only with its notification by the retention purge) |
 | notification_consumed_events | SELECT, INSERT, DELETE (M08: outbox event ids already consumed (dedupe); old ids are deleted by the retention pass) |
