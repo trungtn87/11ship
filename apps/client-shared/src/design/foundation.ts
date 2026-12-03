@@ -8,7 +8,7 @@ import { ScreenDef, ScreenEnv, VariantDef } from '../screen.js';
 import { failureMessage, STATE_COPY } from '../states.js';
 import { failureBanner } from '../screens/feedback.js';
 import { appPage, designOnly, guardForm } from '../screens/layout.js';
-import { connectionFixture } from './samples.js';
+import { connectionFixture, SAMPLE } from './samples.js';
 
 // "Trạng thái chung" (C01-C10 of the design catalog) and a gallery of the shared components. These screens exist so every
 // state can be reviewed without causing a real failure. In the real app the same banners/pages are produced by the
@@ -79,7 +79,7 @@ export function stateScreens(brand: AppBrand): readonly ScreenDef[] {
           title: 'Kết nối',
           onBack: () => env.back(),
           bodyClass: 'c-stack',
-          body: [chip(STATE_COPY.designBanner, 'warn'), shown.element, draft.root, h('p', { class: 'c-caption' }, 'Điều hướng và nội dung đang soạn được giữ nguyên khi mất kết nối; không có gì tự gửi lại sau đó.')],
+          body: [chip(SAMPLE.label, 'warn'), shown.element, draft.root, h('p', { class: 'c-caption' }, 'Điều hướng và nội dung đang soạn được giữ nguyên khi mất kết nối; không có gì tự gửi lại sau đó.')],
         });
       },
     },

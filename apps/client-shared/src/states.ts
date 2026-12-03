@@ -72,7 +72,6 @@ export const STATE_COPY = {
   linkInvalid: 'Liên kết chưa hợp lệ. Hãy nhập đường dẫn bắt đầu bằng https://.',
   tooLong: (max: number) => `Tối đa ${max} ký tự.`,
   notWiredTitle: 'Chưa nối với máy chủ',
-  designBanner: 'Dữ liệu minh họa',
   designNoSend: 'Chế độ xem thiết kế: thao tác này không gửi dữ liệu và không lưu gì.',
   soon: 'Sắp có',
 } as const;
