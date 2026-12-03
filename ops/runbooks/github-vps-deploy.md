@@ -76,8 +76,9 @@ Với mỗi PR có migration mới, người triển khai/reviewer phải:
 
 Approval được ghi dưới deploy lock hiện hữu, nguyên tử, root-only; giữ bản policy
 trước thay đổi và mọi approval cũ. Chỉ nhập những migration đang pending. Không
-migration thì không backup/migrate/grants. Sau approval vẫn phải qua dump/verify,
-backup offsite khi đã cấu hình, migrate/grants, đổi code và health/readiness; lỗi
+migration thì không backup/migrate, nhưng vẫn áp dụng idempotent manifest quyền và
+chạy `04-check-runtime-grants.sql`. Sau approval vẫn phải qua dump/verify, backup
+offsite khi đã cấu hình, migrate, đối soát quyền, đổi code và health/readiness; lỗi
 restart/health vẫn rollback code, không down/restore DB.
 
 Lần bổ sung 24/10/2026 ghim đúng năm migration M13/M12/M07 tại manifest; các hash

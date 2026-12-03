@@ -65,7 +65,7 @@ sudo python3 -B /opt/11ship/tools/vps-update.py update /path/11ship-<SHA>-ubuntu
 
 SHA đầy đủ đã review, archive và `.sha256` cùng thư mục. Dùng artifact CI đã xác minh nguồn; checksum không thay thế việc tin cậy nguồn phát hành.
 
-Lệnh giữ flock; kiểm service/user/envfile, checksum, archive paths/types, dung lượng, RELEASE và mọi manifest checksum; giải nén riêng, không overwrite release. Không nhận symlink/hardlink/special file trong archive. Khởi động refresh/timer; kiểm config thật, Android trust/snapshot (UID ship11), TLS DB của cả code cũ và mới; preflight migration bằng tool hiện có. Sau đó chuyển symlink, restart, kiểm HTTPS health/client-auth config/Admin và CLI nội bộ. Không có migration thì không chạy apply/grants/backup/seed/reset.
+Lệnh giữ flock; kiểm service/user/envfile, checksum, archive paths/types, dung lượng, RELEASE và mọi manifest checksum; giải nén riêng, không overwrite release. Không nhận symlink/hardlink/special file trong archive. Khởi động refresh/timer; kiểm config thật, Android trust/snapshot (UID ship11), TLS DB của cả code cũ và mới; preflight migration bằng tool hiện có. Sau đó luôn áp dụng lại manifest quyền bảng/hàm trong một transaction và chạy `04-check-runtime-grants.sql`; kiểm tra quyền không đạt thì dừng trước khi đổi release/restart. Cuối cùng mới chuyển symlink, restart, kiểm HTTPS health/client-auth config/Admin và CLI nội bộ. Không có migration thì không chạy apply/backup/seed/reset, nhưng vẫn đối soát quyền để retry an toàn sau lần deploy bị gián đoạn.
 
 Migration pending mặc định **dừng trước backup/apply**. Khi deploy qua GitHub, lựa chọn
 `approve_reviewed_migrations` mặc định bật; tương đương thêm `--approve-reviewed-migrations`
