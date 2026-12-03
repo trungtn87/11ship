@@ -22,6 +22,7 @@ import { AssignmentRow, DeliveryPatch, DeliveryRepository, DeliveryRow } from '.
 import { originalEtaMs, searchExpired, shipperMayRelease } from './delivery-rules';
 import { DestinationInput, LocationInput, ReasonInput, VersionInput } from './delivery-validation';
 import { DeliveryViews, feeDeciderOf } from './delivery-views';
+import { FREE_COMMISSION_POLICY, ShipperFreeWindow } from '../config/shipper-free-window';
 import { M14RouteClient } from './m14-route-client';
 import { ShipperSettlementReader } from '../shipper-settlement/shipper-settlement-reader';
 import { ShipperLocationRepository, shouldShareLocation } from './shipper-location';
@@ -66,6 +67,7 @@ export class DeliveryShipperService {
     private readonly settlement: ShipperSettlementReader,
     @Inject(ORDER_DELIVERY_PORT) private readonly orders: OrderDeliveryPort,
     private readonly addressChanges: AddressChangeRepository,
+    private readonly free: ShipperFreeWindow,
   ) {}
 
   // ---- reads -----------------------------------------------------------------------------------------------------------------
@@ -245,23 +247,27 @@ export class DeliveryShipperService {
         }
         const assignmentId = randomUUID();
         // The commission policy in force NOW is snapshotted on this assignment (amount and label); a later change never reaches it (M04-C).
-        const policy = await this.policies.current(context);
+        // Commission-free window (SHIPPER_FREE_UNTIL): the assignment carries 0 and no hold is taken. Otherwise the policy in force is snapshotted as before.
+        const policy = this.free.isFreeAt(nowMs) ? undefined : await this.policies.current(context);
+        const commissionVnd = policy?.amountVnd ?? 0n;
         await this.deliveries.insertAssignment(context, {
           assignmentId,
           deliveryId,
           driverId,
           originalEtaAtMs: etaMs,
-          commissionVnd: policy.amountVnd,
-          commissionPolicy: policy.label,
+          commissionVnd,
+          commissionPolicy: policy?.label ?? FREE_COMMISSION_POLICY,
           destinationConfirmed: complete,
         });
-        const reserved = await this.commission.reserveCommission(context, { driverId, assignmentId, amountVnd: policy.amountVnd });
-        if (reserved.kind === 'insufficient') {
-          throw new AppError('DELIVERY_NOT_ELIGIBLE');
+        if (commissionVnd > 0n) {
+          const reserved = await this.commission.reserveCommission(context, { driverId, assignmentId, amountVnd: commissionVnd });
+          if (reserved.kind === 'insufficient') {
+            throw new AppError('DELIVERY_NOT_ELIGIBLE');
+          }
         }
         const after = await this.#update(context, current, { state: 'accepted' });
         await this.addressChanges.expirePendingForDelivery(context, current.deliveryId, current.orderId, 'Shipper mới nhận đơn');
-        await this.recorder.record(context, { delivery: after, type: 'accepted', actorType: 'SHIPPER', actorId: caller.actor.userId, assignmentId, driverId, operation: OPERATIONS.accept, requestId, metadata: { commission_vnd: Number(policy.amountVnd) } });
+        await this.recorder.record(context, { delivery: after, type: 'accepted', actorType: 'SHIPPER', actorId: caller.actor.userId, assignmentId, driverId, operation: OPERATIONS.accept, requestId, metadata: { commission_vnd: Number(commissionVnd) } });
         const assignment = await this.#assignment(context, assignmentId);
         return { status: 200, replayGuard: { user_id: caller.actor.userId, assignment_id: assignmentId }, payload: await this.views.forShipper(context, after, assignment, await freshClockMs(context)) };
       },
@@ -619,7 +625,7 @@ export class DeliveryShipperService {
         }
         await this.#endAssignment(context, assignment, 'COMPLETED', 'SHIPPER', null);
         const captured = await this.commission.captureCommission(context, assignment.assignmentId);
-        if (captured.kind !== 'done') {
+        if (captured.kind !== 'done' && captured.kind !== 'free') {
           throw new TechnicalError('internal', 'Commission was not capturable');
         }
         if (delivery.source === 'ORDER' && delivery.orderId !== null) {

@@ -1,5 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from './app-config';
+import { ShipperFreeWindow } from './shipper-free-window';
 
 @Module({})
 export class ConfigModule {
@@ -9,8 +10,8 @@ export class ConfigModule {
     return {
       module: ConfigModule,
       global: true,
-      providers: [{ provide: APP_CONFIG, useValue: config }],
-      exports: [APP_CONFIG],
+      providers: [{ provide: APP_CONFIG, useValue: config }, ShipperFreeWindow],
+      exports: [APP_CONFIG, ShipperFreeWindow],
     };
   }
 }

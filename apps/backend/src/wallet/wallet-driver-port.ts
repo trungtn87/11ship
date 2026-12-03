@@ -3,6 +3,7 @@ import { ShipperWalletParametersReader } from '../driver/shipper-wallet-paramete
 import { Injectable } from '@nestjs/common';
 import { DriverWalletPort, WalletFunding, WalletReadiness, WalletSettlement } from '../driver/driver-wallet-port';
 import { TransactionContext } from '../transaction/transaction-context';
+import { ShipperFreeWindow } from '../config/shipper-free-window';
 import { CommissionPolicyRepository } from './commission-policy-repository';
 import { WalletReadRepository } from './wallet-read-repository';
 import { WalletService } from './wallet-service';
@@ -25,16 +26,25 @@ export class WalletDriverPort implements DriverWalletPort {
     private readonly policies: CommissionPolicyRepository,
     private readonly limits: ShipperWalletParametersReader,
     private readonly drivers: DriverRepository,
+    private readonly free: ShipperFreeWindow,
   ) {}
 
   /** Confirmed top-ups of the Shipper >= 100.000 VND AND the money still available >= 100.000 VND (a withdrawal asked since counts against it). Nothing is credited here. */
   async fundingForActivation(context: TransactionContext, driverId: string): Promise<WalletFunding> {
+    // Commission-free window (SHIPPER_FREE_UNTIL): no first top-up is required to be activated.
+    if (this.free.isFreeAt(Date.now())) {
+      return { funded: true };
+    }
     const funding = await this.reads.fundingOfDriver(context, driverId);
     const minimum = BigInt((await this.limits.limits(context)).topupMinVnd);
     return funding.confirmedTopupVnd >= minimum && funding.availableVnd >= minimum ? { funded: true } : { funded: false, reason: 'FUNDING_TOO_LOW' };
   }
 
   async readinessForOrders(context: TransactionContext, driverId: string): Promise<WalletReadiness> {
+    // Commission-free window: no funding and no available balance are needed to receive orders (nothing is held or debited).
+    if (this.free.isFreeAt(Date.now())) {
+      return { ready: true };
+    }
     const wallet = await this.wallets.readWallet(context, driverId);
     const driver = await this.drivers.findById(context, driverId);
     if (driver?.initialFundingRequired) {

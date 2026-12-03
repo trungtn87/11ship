@@ -6,9 +6,11 @@ import { CommissionPolicyRepository } from './commission-policy-repository';
 import { WalletDriverPort } from './wallet-driver-port';
 import { WalletReadRepository } from './wallet-read-repository';
 import { WalletService } from './wallet-service';
+import { ShipperFreeWindow } from '../config/shipper-free-window';
+import { AppConfig } from '../config/app-config';
 
 const context = {} as TransactionContext;
-function rig(over: { available?: bigint; confirmed?: bigint; initial?: boolean; minimum?: number; balance?: bigint; holds?: number; open?: number; pending?: boolean } = {}) {
+function rig(over: { available?: bigint; confirmed?: bigint; initial?: boolean; minimum?: number; balance?: bigint; holds?: number; open?: number; pending?: boolean; freeUntilMs?: number } = {}) {
   const available = over.available ?? 100_000n;
   return new WalletDriverPort(
     { readWallet: async () => ({ provisioned: true, walletId: 'wallet', availableVnd: available, balanceVnd: over.balance ?? available }), holdSummary: async () => ({ activeHoldCount: over.holds ?? 0 }) } as unknown as WalletService,
@@ -16,10 +18,26 @@ function rig(over: { available?: bigint; confirmed?: bigint; initial?: boolean; 
     { current: async () => ({ amountVnd: 1000n }) } as unknown as CommissionPolicyRepository,
     { limits: async () => ({ topupMinVnd: over.minimum ?? 100_000 }) } as unknown as ShipperWalletParametersReader,
     { findById: async () => ({ initialFundingRequired: over.initial ?? true }) } as unknown as DriverRepository,
+    new ShipperFreeWindow({ shipperFree: over.freeUntilMs === undefined ? undefined : { untilMs: over.freeUntilMs } } as unknown as AppConfig),
   );
 }
 
+const OPEN = Date.now() + 3_600_000;
+const CLOSED = Date.now() - 1_000;
+
 describe('M03 wallet activity gates', () => {
+  it('commission-free window: a Shipper with no top-up and no money can be activated and receive orders', async () => {
+    expect(await rig({ confirmed: 0n, available: 0n, freeUntilMs: OPEN }).fundingForActivation(context, 'driver')).toEqual({ funded: true });
+    expect(await rig({ confirmed: 0n, available: 0n, freeUntilMs: OPEN }).readinessForOrders(context, 'driver')).toEqual({ ready: true });
+    expect(await rig({ confirmed: 0n, available: 0n, initial: true, freeUntilMs: OPEN }).readinessForOrders(context, 'driver')).toEqual({ ready: true });
+  });
+  it('after the window ends the old rules apply again (no top-up is BALANCE/FUNDING_TOO_LOW)', async () => {
+    expect(await rig({ confirmed: 0n, available: 0n, freeUntilMs: CLOSED }).fundingForActivation(context, 'driver')).toEqual({ funded: false, reason: 'FUNDING_TOO_LOW' });
+    expect(await rig({ available: 0n, freeUntilMs: CLOSED }).readinessForOrders(context, 'driver')).toEqual({ ready: false, reason: 'BALANCE_TOO_LOW' });
+  });
+  it('without SHIPPER_FREE_UNTIL nothing changes', async () => {
+    expect(await rig({ available: 0n }).readinessForOrders(context, 'driver')).toEqual({ ready: false, reason: 'BALANCE_TOO_LOW' });
+  });
   it('zero money never enables new orders', async () => {
     expect(await rig({ available: 0n }).readinessForOrders(context, 'driver')).toEqual({ ready: false, reason: 'BALANCE_TOO_LOW' });
   });

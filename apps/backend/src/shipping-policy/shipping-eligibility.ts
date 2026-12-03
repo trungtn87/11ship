@@ -126,7 +126,7 @@ export function evaluateEligibility(facts: EligibilityFacts): EligibilityVerdict
 
   if (facts.availableVnd === undefined || (delivery !== undefined && delivery.requiredHoldVnd === null)) {
     reasons.push('WALLET_UNAVAILABLE');
-  } else if (delivery !== undefined && delivery.requiredHoldVnd !== null && (facts.availableVnd <= 0n || facts.availableVnd < delivery.requiredHoldVnd)) {
+  } else if (delivery !== undefined && delivery.requiredHoldVnd !== null && delivery.requiredHoldVnd > 0n && (facts.availableVnd <= 0n || facts.availableVnd < delivery.requiredHoldVnd)) {
     reasons.push('BALANCE_TOO_LOW');
   }
 

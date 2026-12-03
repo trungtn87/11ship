@@ -28,7 +28,9 @@ export type SettleOutcome =
   /** This very transition already happened (a repeat). Nothing was written. */
   | { readonly kind: 'already'; readonly hold: WalletHoldRow }
   /** The hold is in the opposite terminal state (or there is none). Nothing was written. */
-  | { readonly kind: 'conflict' };
+  | { readonly kind: 'conflict' }
+  /** The assignment was accepted commission-free (commission 0, no hold exists): nothing is taken or given back. Nothing was written. */
+  | { readonly kind: 'free' };
 
 interface LockedWallet {
   wallet_id: string;
@@ -72,6 +74,9 @@ export class CommissionHoldService {
   /** The delivery completed: take the commission that was set aside. Once. */
   async captureCommission(context: TransactionContext, assignmentId: string): Promise<SettleOutcome> {
     const hold = await this.#lockHold(context, assignmentId);
+    if (hold === undefined && (await this.#isCommissionFree(context, assignmentId))) {
+      return { kind: 'free' };
+    }
     if (hold === undefined || hold.status === 'RELEASED') {
       return { kind: 'conflict' };
     }
@@ -99,6 +104,9 @@ export class CommissionHoldService {
   /** The assignment ended without a successful delivery: give the commission back. Once. */
   async releaseCommission(context: TransactionContext, assignmentId: string): Promise<SettleOutcome> {
     const hold = await this.#lockHold(context, assignmentId);
+    if (hold === undefined && (await this.#isCommissionFree(context, assignmentId))) {
+      return { kind: 'free' };
+    }
     if (hold === undefined || hold.status === 'CAPTURED') {
       return { kind: 'conflict' };
     }
@@ -126,6 +134,12 @@ export class CommissionHoldService {
       throw new TechnicalError('internal', 'Commission hold vanished');
     }
     return hold;
+  }
+
+  /** A commission-free assignment (commission 0) has no hold by design (the database invariant agrees). */
+  async #isCommissionFree(context: TransactionContext, assignmentId: string): Promise<boolean> {
+    const result = await context.query<{ commission_vnd: string }>('SELECT commission_vnd::text AS commission_vnd FROM app.delivery_assignments WHERE assignment_id = $1::uuid', [assignmentId]);
+    return result.rows[0]?.commission_vnd === '0';
   }
 
   async #lockHold(context: TransactionContext, assignmentId: string): Promise<WalletHoldRow | undefined> {

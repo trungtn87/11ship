@@ -136,6 +136,10 @@
     "1798675200000_shipper-location-retention": {
       "sha256": "37016a7b6ef643f35cb01e646b5b95e2cfb956b8d4f441936e34789c1af9e12a",
       "review": "PR #499 compatibility assessment for Lead review. Up adds one fixed-policy SECURITY DEFINER function with EXECUTE only for ship11_app and PUBLIC revoked. Up deletes no data and changes no table or enum. The previous backend keeps reading and overwriting latest locations. The new hourly janitor calls the function after migration, deleting idle positions older than seven days and retaining active assignments. Roll back the backend before removing the function. Down cannot restore coordinates already purged. Production migration still requires explicit authorization."
+    },
+    "1798761600000_shipper-free-commission-window": {
+      "sha256": "07c6d6496f011b01e8fcb7edf2bea8669249cd81625f017c98a6f7fdc2103bcc",
+      "review": "Owner decision 2026-12-03 (SHIPPER_FREE_UNTIL commission-free window). Up widens delivery_assignments_commission_ck from >= 1 to >= 0 only, and replaces app.m07_assert_delivery so a zero-commission assignment must have no hold while a positive one keeps its exact hold rules. No row is changed and no table or grant is added. The previous backend never writes commission 0, and every existing row satisfies the new invariant, so it keeps running. Down is refused while any commission-free assignment exists. Production migration still requires explicit Owner authorization."
     }
   }
 }

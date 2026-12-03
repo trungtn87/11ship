@@ -79,6 +79,9 @@ describe('M06-B evaluateEligibility', () => {
     expect(reasons(base({ delivery: { searching: true, hasShipper: false, searchExpiresAtMs: 2_000_000, shop: null, requiredHoldVnd: 0n } }))).toEqual(['SHOP_LOCATION_MISSING']);
   });
 
+  it('a commission-free delivery (hold 0) needs no balance at all, even with 0 available', () => {
+    expect(reasons(base({ availableVnd: 0n, delivery: { searching: true, hasShipper: false, searchExpiresAtMs: 2_000_000, shop: SHOP, requiredHoldVnd: 0n } }))).toEqual([]);
+  });
   it('compares the available balance with the hold exactly (equal is enough, one VND less is not)', () => {
     expect(reasons(base({ availableVnd: 5000n }))).toEqual([]);
     expect(reasons(base({ availableVnd: 4999n }))).toEqual(['BALANCE_TOO_LOW']);
