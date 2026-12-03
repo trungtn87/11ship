@@ -55,3 +55,26 @@ describe('Commission amount at settlement', () => {
     expect(query.mock.calls).toEqual([[expect.stringMatching(/^SELECT\b.*\bFOR UPDATE$/i), ['assignment']]]);
   });
 });
+
+describe('Commission-free assignments (SHIPPER_FREE_UNTIL): no hold, nothing written', () => {
+  it('capture and release of a commission-0 assignment without a hold answer "free" and write nothing', async () => {
+    for (const settle of ['captureCommission', 'releaseCommission'] as const) {
+      const { query, context, findHoldBySource, service } = fixture();
+      findHoldBySource.mockResolvedValue(undefined);
+      query.mockResolvedValue({ rows: [{ commission_vnd: '0' }], rowCount: 1 });
+
+      await expect(service[settle](context, 'assignment')).resolves.toEqual({ kind: 'free' });
+      const writes = query.mock.calls.filter(([sql]) => /^\s*(INSERT|UPDATE)/i.test(sql));
+      expect(writes).toEqual([]);
+    }
+  });
+
+  it('regression: an assignment with a positive commission and no hold is still a conflict, never "free"', async () => {
+    const { query, context, findHoldBySource, service } = fixture();
+    findHoldBySource.mockResolvedValue(undefined);
+    query.mockResolvedValue({ rows: [{ commission_vnd: '1000' }], rowCount: 1 });
+
+    await expect(service.captureCommission(context, 'assignment')).resolves.toEqual({ kind: 'conflict' });
+    await expect(service.releaseCommission(context, 'assignment')).resolves.toEqual({ kind: 'conflict' });
+  });
+});

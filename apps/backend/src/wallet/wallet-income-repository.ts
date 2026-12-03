@@ -75,7 +75,7 @@ export class WalletIncomeRepository {
          SELECT count(*)::text AS completed,
                 COALESCE(SUM(fee_vnd), 0)::text AS fee,
                 COALESCE(SUM(debit_delta), 0)::text AS commission,
-                (count(*) FILTER (WHERE debit_delta IS NULL))::text AS provisional,
+                (count(*) FILTER (WHERE debit_delta IS NULL AND snapshot_vnd > 0))::text AS provisional,
                 (count(*) FILTER (WHERE debit_delta IS NOT NULL AND -debit_delta <> snapshot_vnd))::text AS mismatch
            FROM base
        ),
@@ -84,7 +84,7 @@ export class WalletIncomeRepository {
                 count(*) AS completed,
                 COALESCE(SUM(fee_vnd), 0) AS fee,
                 COALESCE(SUM(debit_delta), 0) AS commission,
-                count(*) FILTER (WHERE debit_delta IS NULL) AS provisional,
+                count(*) FILTER (WHERE debit_delta IS NULL AND snapshot_vnd > 0) AS provisional,
                 count(*) FILTER (WHERE debit_delta IS NOT NULL AND -debit_delta <> snapshot_vnd) AS mismatch
            FROM base
           GROUP BY day

@@ -3,6 +3,7 @@ import { BatchOrder } from '../shipping-policy/shipping-batching';
 import { DeliveryOffer, DeliveryOfferPort, ShipperOpenWork, ShipperWorkPort } from '../shipping-policy/shipping-ports';
 import { TransactionContext } from '../transaction/transaction-context';
 import { CommissionPolicyRepository } from '../wallet/commission-policy-repository';
+import { ShipperFreeWindow } from '../config/shipper-free-window';
 import { DeliveryRepository } from './delivery-repository';
 
 // What M06 may know about M07, answered from M07's own tables. M06 never sees a phone number or an address text: only what its rules need.
@@ -13,9 +14,10 @@ export class DeliveryOfferReader implements DeliveryOfferPort {
   constructor(
     private readonly deliveries: DeliveryRepository,
     private readonly policies: CommissionPolicyRepository,
+    private readonly free: ShipperFreeWindow,
   ) {}
 
-  async offer(context: TransactionContext, deliveryId: string): Promise<DeliveryOffer | undefined> {
+  async offer(context: TransactionContext, deliveryId: string, nowMs: number): Promise<DeliveryOffer | undefined> {
     const delivery = await this.deliveries.findById(context, deliveryId);
     if (delivery === undefined) {
       return undefined;
@@ -30,7 +32,8 @@ export class DeliveryOfferReader implements DeliveryOfferPort {
       locationOptional: delivery.source === 'CUSTOMER',
       dropoff: delivery.dropoffLat === null || delivery.dropoffLng === null ? null : { lat: delivery.dropoffLat, lng: delivery.dropoffLng },
       // The commission M04 would set aside: the policy in force now (M04-C, versioned), snapshotted on the assignment when it is accepted.
-      requiredHoldVnd: (await this.policies.current(context)).amountVnd,
+      // Commission-free window judged at the caller's instant (the same database-clock instant the acceptance uses): nothing is set aside, so no balance is needed.
+      requiredHoldVnd: this.free.isFreeAt(nowMs) ? 0n : (await this.policies.current(context)).amountVnd,
     };
   }
 }

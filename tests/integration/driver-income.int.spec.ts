@@ -195,6 +195,19 @@ describe('#395 Shipper income - SQL on the real schema', () => {
     });
   });
 
+  it('a completed delivery with commission 0 (commission-free window) counts with its fee, is not provisional and debits nothing, in the total and on its day', async () => {
+    const shipper = await makeShipper();
+    await inRolledBack(async (client) => {
+      // 18/11 13:00 Vietnam time; no COMMISSION_DEBIT row exists for a zero-commission assignment by design.
+      await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-18T06:00:00Z', feeVnd: 8000, snapshotVnd: 0 });
+      const out = await repository.summary(contextOf(client), shipper.driverId, period('2026-11-17', '2026-11-18'));
+      expect(out.totals).toMatchObject({ completedCount: 1n, feeVnd: 8000n, commissionVnd: 0n, provisionalCount: 0n, mismatchCount: 0n });
+      expect(out.days[0]).toMatchObject({ day: '2026-11-17', completedCount: 0n, feeVnd: 0n, commissionVnd: 0n, provisionalCount: 0n });
+      expect(out.days[1]).toMatchObject({ day: '2026-11-18', completedCount: 1n, feeVnd: 8000n, commissionVnd: 0n, provisionalCount: 0n, mismatchCount: 0n });
+      expect(sumOf(out.days, 'provisionalCount')).toBe(out.totals.provisionalCount);
+    });
+  });
+
   it('a 92-day period with many completed rows is one query with 92 days, and the totals equal the sum of the days', async () => {
     const shipper = await makeShipper();
     await inRolledBack(async (client) => {

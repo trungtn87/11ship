@@ -584,15 +584,16 @@ export class DeliveryRepository {
 
   async insertAssignment(
     context: TransactionContext,
-    a: { assignmentId: string; deliveryId: string; driverId: string; originalEtaAtMs: number | null; commissionVnd: bigint; commissionPolicy: string; destinationConfirmed: boolean },
+    a: { assignmentId: string; deliveryId: string; driverId: string; originalEtaAtMs: number | null; commissionVnd: bigint; commissionPolicy: string; destinationConfirmed: boolean; acceptedAtMs: number },
   ): Promise<void> {
+    // accepted_at uses the instant of the acceptance decision (passed in), not a second clock read: one instant for the balance rule, the commission snapshot and the timestamp.
     await context.query(
       `INSERT INTO app.delivery_assignments (assignment_id, delivery_id, driver_id, status, accepted_at, original_eta_at, commission_vnd, commission_policy,
                                              destination_confirmed_at, version, created_at, updated_at)
        SELECT $1::uuid, $2::uuid, $3::uuid, 'ACTIVE', clock.t, CASE WHEN $4::bigint IS NULL THEN NULL ELSE to_timestamp($4::bigint / 1000.0) END, $5::bigint, $6,
               CASE WHEN $7::boolean THEN clock.t ELSE NULL END, 1, clock.t, clock.t
-         FROM (SELECT ${CLOCK} AS t) AS clock`,
-      [a.assignmentId, a.deliveryId, a.driverId, a.originalEtaAtMs, a.commissionVnd.toString(), a.commissionPolicy, a.destinationConfirmed],
+         FROM (SELECT to_timestamp($8::bigint / 1000.0) AS t) AS clock`,
+      [a.assignmentId, a.deliveryId, a.driverId, a.originalEtaAtMs, a.commissionVnd.toString(), a.commissionPolicy, a.destinationConfirmed, a.acceptedAtMs],
     );
   }
 

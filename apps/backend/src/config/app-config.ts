@@ -2,6 +2,7 @@ import { BusinessPushConfig, parseBusinessPushConfig } from './business-push-con
 import { BusinessDiscordConfig, parseBusinessDiscordConfig } from './business-discord-config';
 import { AccountDeletionConfig, parseAccountDeletion } from './account-deletion-config';
 import { M14RoutingConfig, parseM14Routing } from './m14-routing-config';
+import { parseShipperFree, ShipperFreeConfig } from './shipper-free-config';
 import { OpsConfig, parseOpsConfig } from './ops-config';
 import { parsePushConfig, PushConfig } from './push-config';
 import { ACCOUNT_RECOVERY_MODE_ENV, AccountRecoveryMode, parseAccountRecoveryMode } from './account-recovery-config';
@@ -183,6 +184,8 @@ export interface AppConfig {
   smsGateway?: SmsGatewayConfig;
   /** M14 routing service for road distance / travel time (M07). Present only when M14_ROUTING_ORIGIN is set and valid; absent = routes are unavailable. */
   m14Routing?: M14RoutingConfig;
+  /** Shipper commission-free window (SHIPPER_FREE_UNTIL). Absent when unset or empty: no free window. */
+  shipperFree?: ShipperFreeConfig;
   /** Public account deletion (P5-6a): quotas, sweep interval and the public origin. Set by loadConfig (defaults applied); absent only in a hand-built config. */
   accountDeletion?: AccountDeletionConfig;
   /** Android push provider (M08, FCM). Present only when PUSH_FCM_PROJECT_ID and PUSH_FCM_SERVICE_ACCOUNT_FILE are both set and valid; absent = push is not configured (the inbox still works). */
@@ -698,6 +701,13 @@ export function loadConfig(env: EnvSource): ConfigResult {
   }
 
   // M14 routing (M07): optional; absent means every route answer is "unavailable" and a fee that needs one stays unknown. Names only.
+  const shipperFreeResult = parseShipperFree(env);
+  let shipperFree: ShipperFreeConfig | undefined;
+  if (shipperFreeResult.ok) {
+    shipperFree = shipperFreeResult.config;
+  } else {
+    shipperFreeResult.invalid.forEach(flag);
+  }
   const m14RoutingResult = parseM14Routing({ env, appEnv: appEnv ?? '' });
   let m14Routing: M14RoutingConfig | undefined;
   if (m14RoutingResult.ok) {
@@ -802,6 +812,7 @@ export function loadConfig(env: EnvSource): ConfigResult {
       ...(accountRecoveryMode === 'DISABLED_TEST' || accountRecoveryMode === 'SMS_OTP' ? { accountRecoveryMode } : {}),
       ...(smsGateway === undefined ? {} : { smsGateway }),
       ...(m14Routing === undefined ? {} : { m14Routing }),
+      ...(shipperFree === undefined ? {} : { shipperFree }),
       ...(accountDeletionResult.ok ? { accountDeletion: accountDeletionResult.config } : {}),
       ...(businessPushResult.ok && businessPushResult.config ? { businessPush: businessPushResult.config } : {}),
       ...(businessDiscordResult.ok && businessDiscordResult.config ? { businessDiscord: businessDiscordResult.config } : {}),

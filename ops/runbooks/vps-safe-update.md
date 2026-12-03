@@ -87,6 +87,14 @@ sudo python3 -B /opt/11ship/tools/vps-update.py rollback
 
 Chỉ dùng `previous` có record tương thích do updater ghi; kiểm DB còn khớp release hiện tại, kiểm config/snapshot/DB trước rollback và kiểm HTTPS/CLI sau rollback. Không chép env cũ đè env production, không mất keyring lịch sử, không phục hồi DB. Thay đổi schema từ công cụ khác cần đánh giá tương thích riêng. **Restore DB là quyết định khác**, có nguy cơ mất giao dịch mới: phục hồi backup vào DB riêng, đối soát rồi Owner quyết định; updater không có lệnh restore.
 
+**Đơn hoa hồng 0đ (cửa sổ miễn phí `SHIPPER_FREE_UNTIL`, PR #522).** Không rollback code về bản trước PR #522 khi còn assignment `commission_vnd = 0` đang `ACTIVE`: bản cũ coi thiếu hold là lỗi khi hoàn tất, trả hoặc hủy đơn, nên đơn đó kẹt. Nếu có sự cố thì sửa tiến (bản mới hơn) hoặc đợi các đơn 0đ đó hoàn tất hoặc kết thúc. Đếm đơn 0đ đang mở trước mọi quyết định rollback:
+
+```sql
+SELECT count(*) AS open_zero_commission_assignments FROM app.delivery_assignments WHERE status = 'ACTIVE' AND commission_vnd = 0;
+```
+
+Down của migration `1798761600000_shipper-free-commission-window` cũng bị từ chối khi còn bất kỳ assignment 0đ nào.
+
 Dọn code (tùy chọn, không nằm trong cập nhật): `sudo python3 -B /opt/11ship/tools/vps-update.py prune`. Giữ current/previous, chỉ xét thư mục SHA trực tiếp; từ chối mount, link bên trong, file sửa hoặc file ngoài manifest. Không đụng shared/config/backup. Release cũ tên khác hoặc thiếu manifest giữ nguyên để kiểm thủ công.
 
 ## Kiểm thử task
