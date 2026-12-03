@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { StandaloneAuditRecorder } from '../audit/standalone-audit-recorder';
+import { ClientPlatform } from '../client-auth/client-auth-constants';
 import { AppError, OtpRefusalError, TechnicalError } from '../common/app-errors';
 import { AuthConfig } from '../config/auth-config';
 import { freshClockMs } from '../idempotency/idempotency-repository';
@@ -73,11 +74,18 @@ export class VerificationService {
     @Optional() private readonly systemSettings?: SystemSettingsReader,
   ) {}
 
-  async requestOtp(phoneNormalized: string, purpose: string, clientIp: string): Promise<OtpRequestResult> {
+  async requestOtp(phoneNormalized: string, purpose: string, clientIp: string, platform?: ClientPlatform): Promise<OtpRequestResult> {
     // SYSTEM turned the registration OTP off: no code is issued (nothing is sent, no SMS is spent). The application registers
     // without a proof; the SMS gateway itself stays on for the other purposes. The recovery of a locked account has its own request.
     // The switch is for the REGISTRATION code only: the owner's erasure code (purpose ACCOUNT_DELETE) is never skipped by it.
-    if (purpose === REGISTER_PURPOSE && this.systemSettings !== undefined && !(await this.systemSettings.registrationOtpRequired())) {
+    // WEB always proves its phone (its registration is refused without a proof while the switch is off), so its code is issued
+    // in both states; the same request from ANDROID/IOS or without a declared platform is unchanged.
+    if (
+      purpose === REGISTER_PURPOSE &&
+      platform !== 'WEB' &&
+      this.systemSettings !== undefined &&
+      !(await this.systemSettings.registrationOtpRequired())
+    ) {
       throw new AppError('PHONE_VERIFICATION_NOT_REQUIRED');
     }
     // A provider with a queue (the SMS gateway) says BEFORE anything is written whether it can take a message at all.

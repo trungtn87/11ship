@@ -133,6 +133,60 @@ describe('CLIENT_AUTH_WEB_ENABLED=true (WEB on the password/OTP contract, outsid
     const outside = await fetch(`${web.running.baseUrl}/v1/health`, { headers: { origin: ORIGIN } });
     expect(outside.headers.get('access-control-allow-origin')).toBeNull();
   });
+
+  it('with SYSTEM OTP registration off: WEB still needs its own OTP proof (no proof-less WEB registration); ANDROID keeps its refusal', async () => {
+    const user = await registerUser(web, { device: WEB_FOOD });
+    await web.pool.query(
+      `INSERT INTO app.system_settings (setting_key, bool_value, version, updated_by, updated_at)
+       VALUES ('otp_registration_enabled', false, 1, $1, now())
+       ON CONFLICT (setting_key) DO UPDATE SET bool_value = EXCLUDED.bool_value, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+      [user.userId],
+    );
+    try {
+      const config = await web.call('GET', '/client-auth/config');
+      expect(dataOf(config).registration_verification).toBe('NOT_REQUIRED');
+
+      // ANDROID: the SYSTEM refusal of its code is unchanged.
+      const androidPhone = randomPhone();
+      web.track(androidPhone.normalized);
+      const androidOtp = await web.call('POST', '/auth/phone-verifications', {
+        body: { phone: androidPhone.local, purpose: 'REGISTER', platform: 'ANDROID' },
+      });
+      expect(errorCode(androidOtp)).toBe('PHONE_VERIFICATION_NOT_REQUIRED');
+
+      // WEB: its code is issued while the switch is off, and the proof it yields registers the account.
+      const phone = randomPhone();
+      web.track(phone.normalized);
+      const requested = await web.call('POST', '/auth/phone-verifications', {
+        body: { phone: phone.local, purpose: 'REGISTER', platform: 'WEB' },
+      });
+      expect(requested.status).toBe(201);
+      const verificationId = String(dataOf(requested).verification_id);
+      const otp = web.provider.lastOtpFor(phone.normalized);
+      expect(otp).toBeDefined();
+      const verified = await web.call('POST', `/auth/phone-verifications/${verificationId}/verify`, { body: { otp } });
+      expect(verified.status).toBe(200);
+      const proofToken = String(dataOf(verified).verification_token);
+
+      // WEB without a proof: the no-proof branch refuses it, nothing is created.
+      const noProofBody = registerBody(phone, '', { device: WEB_FOOD });
+      delete noProofBody.verification_token;
+      const refused = await web.call('POST', '/client-auth/register', {
+        headers: { 'idempotency-key': randomUUID() },
+        body: noProofBody,
+      });
+      expect(errorCode(refused)).toBe('PHONE_VERIFICATION_REQUIRED');
+
+      // WEB with its proof registers while the switch is off.
+      const created = await web.call('POST', '/client-auth/register', {
+        headers: { 'idempotency-key': randomUUID() },
+        body: registerBody(phone, proofToken, { device: WEB_FOOD }),
+      });
+      expect(created.status).toBe(201);
+    } finally {
+      await web.pool.query("DELETE FROM app.system_settings WHERE setting_key = 'otp_registration_enabled'");
+    }
+  });
 });
 
 describe('CLIENT_AUTH_WEB_ENABLED absent (the default): WEB refused outside LOCAL_WEB, no CORS at all', () => {

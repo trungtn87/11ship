@@ -235,6 +235,23 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
     expect(off.sent).toHaveLength(0);
   });
 
+  it('SYSTEM turned the registration OTP off: a WEB request still gets its code (WEB never registers without a proof)', async () => {
+    const off = requestRig({ registrationOtpOff: true });
+    const result = await off.service.requestOtp(PHONE, 'REGISTER', IP, 'WEB');
+    expect(result).toBeDefined();
+    expect(off.inserted).toHaveLength(1);
+    expect(off.sent).toHaveLength(1);
+  });
+
+  it('SYSTEM turned the registration OTP off: ANDROID/IOS and an undeclared platform keep the refusal', async () => {
+    for (const platform of ['ANDROID', 'IOS', undefined] as const) {
+      const off = requestRig({ registrationOtpOff: true });
+      const error = await failureOf(() => off.service.requestOtp(PHONE, 'REGISTER', IP, platform));
+      expect((error as AppError).code).toBe('PHONE_VERIFICATION_NOT_REQUIRED');
+      expect(off.sent).toHaveLength(0);
+    }
+  });
+
   it('a provider failure marks DELIVERY_FAILED and surfaces a sanitized 503 with no provider detail', async () => {
     const r = requestRig({ providerFails: true });
     const error = await failureOf(() => r.service.requestOtp(PHONE, 'REGISTER', IP));

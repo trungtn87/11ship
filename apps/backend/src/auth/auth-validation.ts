@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { AppError } from '../common/app-errors';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, REGISTER_PURPOSE } from './auth-constants';
+import { ClientPlatform, isClientPlatform } from '../client-auth/client-auth-constants';
 import { isOtpShape } from './otp';
 import { requireNormalizedPhone, requireVietnamMobile } from './phone';
 
@@ -89,14 +90,24 @@ export function parsePassword(value: unknown): string {
 export interface OtpRequestInput {
   readonly phoneNormalized: string;
   readonly purpose: string;
+  /** Optional, declared by the client: WEB always proves its phone, so its code is issued even while the registration OTP switch is off. */
+  readonly platform?: ClientPlatform;
 }
 
 export function parseOtpRequestBody(body: unknown): OtpRequestInput {
-  const parsed = exactObject(body, ['phone', 'purpose']);
+  const declared = typeof body === 'object' && body !== null && !Array.isArray(body) && 'platform' in body;
+  const parsed = exactObject(body, declared ? ['phone', 'purpose', 'platform'] : ['phone', 'purpose']);
   if (parsed.purpose !== REGISTER_PURPOSE) {
     return reject();
   }
-  return { phoneNormalized: requireVietnamMobile(parsed.phone), purpose: REGISTER_PURPOSE };
+  const phoneNormalized = requireVietnamMobile(parsed.phone);
+  if (!declared) {
+    return { phoneNormalized, purpose: REGISTER_PURPOSE };
+  }
+  if (!isClientPlatform(parsed.platform)) {
+    return reject();
+  }
+  return { phoneNormalized, purpose: REGISTER_PURPOSE, platform: parsed.platform };
 }
 
 export interface OtpVerifyInput {

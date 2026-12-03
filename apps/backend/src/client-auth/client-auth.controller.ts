@@ -85,10 +85,13 @@ export class ClientAuthController {
     // The body shape follows the SERVER mode, never anything the request says about itself: REQUIRED takes the six-field proof
     // body, DISABLED_TEST the five-field body without a token (a token, a role or a bypass flag is a plain 400 there).
     const mode = await this.registration.currentMode();
+    // WEB always carries a proof: with SYSTEM's switch off, a WEB body that presents a verification_token takes the proof branch,
+    // and a WEB body without one is refused by the no-proof branch (PHONE_VERIFICATION_REQUIRED). ANDROID/IOS are unchanged.
+    const webWithProof = declaresWeb(body) && hasProofField(body);
     const outcome =
       mode === 'DISABLED_TEST'
         ? await this.registration.registerUnverifiedTest(parseClientUnverifiedRegisterBody(body), idempotencyKey, requestId, evidenceOf(request))
-        : mode === 'NOT_REQUIRED'
+        : mode === 'NOT_REQUIRED' && !webWithProof
           ? await this.registration.registerUnverified(parseClientUnverifiedRegisterBody(body), idempotencyKey, requestId, evidenceOf(request))
           : await this.registration.register(parseClientRegisterBody(body), idempotencyKey, requestId, evidenceOf(request));
     response.status(outcome.status);
@@ -171,6 +174,19 @@ export class ClientAuthController {
     }
     return request.auth;
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The body declares device.platform = WEB. The claim only selects the branch; the device gate still decides the rest. */
+function declaresWeb(body: unknown): boolean {
+  return isPlainObject(body) && isPlainObject(body.device) && body.device.platform === 'WEB';
+}
+
+function hasProofField(body: unknown): boolean {
+  return isPlainObject(body) && 'verification_token' in body;
 }
 
 function isEmptyObject(value: unknown): boolean {

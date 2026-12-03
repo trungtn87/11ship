@@ -242,6 +242,10 @@ export class ClientRegistrationService {
     if (this.settings.phoneVerificationMode === 'DISABLED_TEST' || this.systemSettings === undefined) {
       throw new AppError('AUTH_REGISTRATION_UNAVAILABLE');
     }
+    // WEB is never registered without a proof, whatever the switch says: the no-proof branch is ANDROID/IOS only.
+    if (input.device.platform === 'WEB') {
+      throw new AppError('PHONE_VERIFICATION_REQUIRED');
+    }
     if (await this.systemSettings.registrationOtpRequired()) {
       throw new AppError('PHONE_VERIFICATION_REQUIRED');
     }
