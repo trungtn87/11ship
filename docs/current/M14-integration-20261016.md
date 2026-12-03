@@ -18,9 +18,9 @@ API, mẫu gọi và giới hạn: [README package](../../mobile/packages/n11_m1
 Mã native/Flutter được kiểm: `dcf598c2660e191f447216e74edec4fdde20cee2`. Thay đổi sau SHA này chỉ cập nhật bản giao/bằng chứng.
 
 - [M14 Flutter integration — Android API 30](https://github.com/trungtn87/11ship/actions/runs/38851689692): **PASS**, native MapLibre PlatformView mở style cục bộ và gọi ready; tuyến thật qua HTTPS Render giữa hai đỉnh đường OSM, km nằm trong 1–3 và shape >2 điểm; đọc cache ra cùng km; khởi tạo/status/map/route không sinh vị trí GPS/ghi nền; không có DB `m14-history.db`; dispose view đạt. Không inject GPS.
-- [M14 APK29](https://github.com/trungtn87/11ship/actions/runs/38851693786): **PASS**, release/lint, checksum map, 5 unit tests core, 3 gateway tests, tuyến Render và ký ổn định; metadata `downloads/m14/build-info.json`.
+- [M14 APK29](https://github.com/trungtn87/11ship/actions/runs/38851693786): **PASS**, release/lint, checksum map, 5 unit tests core, 3 gateway tests, tuyến Render và ký ổn định. Metadata bản build đã xóa 2026-12-03, xem lịch sử git.
 - [Mobile APK — Ship/Food](https://github.com/trungtn87/11ship/actions/runs/38851693748): **PASS**, gồm cả ca Android guest UI hiện hữu trên APK ký. Gồm analyze/test hiện hữu, 3 tests hợp đồng Flutter bridge, native Binder tests, release/signature/allowlist quyền và kiểm Ship có map assets/không có lớp history.
-- Runtime app test APK19/21 giữ làm bằng chứng cho phần không đổi, liên kết tại `downloads/m14/DELIVERY.md`; không đổi nhãn bằng chứng đó thành runtime APK29 hoặc bản tích hợp Flutter.
+- Runtime app test APK19/21 giữ làm bằng chứng cho phần không đổi. Tệp bàn giao chứa liên kết đã xóa 2026-12-03, xem lịch sử git. Bằng chứng runtime này chỉ áp dụng cho APK19/21.
 
 Chưa nghiệm thu GPS vệ tinh, độ chính xác, chu kỳ khi khóa màn hình trên điện thoại thật cho bản tích hợp Flutter. Owner báo app test tạm ổn, chưa có biên bản ca thực địa để khẳng định từng mục; không đóng module/không coi CI là nghiệm thu thiết bị. Bản đồ/tuyến nhúng đã chạy trên Android giả lập, gồm native PlatformView và HTTP thực.
 

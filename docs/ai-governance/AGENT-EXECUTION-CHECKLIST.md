@@ -27,5 +27,5 @@ Use in PR description or a durable PR/Issue comment, not in generated `docs/PROG
 - Tests, CI run URLs and SHA covered; limits:
 - Next executor, handoff checkpoint and confirmation old executor stopped:
 - How Owner tests affected Android/web behavior:
-- Review (Claude Lead / Codex / Antigravity as assigned) / Owner merge approval: (reserved for authorized decision)
+- Review (Claude Lead / Codex where applicable) / Owner merge approval: (reserved for authorized decision)
 - Owner deploy/APK approval and actual release evidence: (reserved)
