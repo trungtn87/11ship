@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { CLIENT_AUTH_SETTINGS, ClientAuthSettings, webRequiresProof } from '../client-auth/client-auth-policy';
 import { AuthenticatedRequest } from './auth-principal';
 import { parseOtpRequestBody, parseOtpVerifyBody, parseVerificationId } from './auth-validation';
 import { OtpClientIp, OtpIpRequest } from './otp-client-ip';
@@ -20,6 +21,7 @@ export class AuthController {
   constructor(
     private readonly verification: VerificationService,
     private readonly clientIp: OtpClientIp,
+    @Inject(CLIENT_AUTH_SETTINGS) private readonly settings: ClientAuthSettings,
   ) {}
 
   @Post('phone-verifications')
@@ -27,7 +29,7 @@ export class AuthController {
   async requestOtp(@Body() body: unknown, @Req() request: OtpIpRequest) {
     const input = parseOtpRequestBody(body);
     return {
-      data: await this.verification.requestOtp(input.phoneNormalized, input.purpose, this.clientIp.identity(request), input.platform),
+      data: await this.verification.requestOtp(input.phoneNormalized, input.purpose, this.clientIp.identity(request), input.platform === 'WEB' && webRequiresProof(this.settings)),
     };
   }
 

@@ -9,6 +9,7 @@ import {
   assertPlatformAllowed,
   ClientAuthSettings,
   clientAuthSettingsFrom,
+  webRequiresProof,
 } from './client-auth-policy';
 
 const PAIR = { termsVersion: 'test-terms-20261011-v1', privacyVersion: 'test-privacy-20261011-v1' };
@@ -18,6 +19,29 @@ const OFFICIAL = { termsVersion: 'terms-20261114-v3', privacyVersion: 'privacy-2
 const CROSS_OFFICIAL_TERMS = { termsVersion: OFFICIAL.termsVersion, privacyVersion: LEGACY.privacyVersion };
 const CROSS_LEGACY_TERMS = { termsVersion: LEGACY.termsVersion, privacyVersion: OFFICIAL.privacyVersion };
 const web = { deviceId: 'd-1', platform: 'WEB', app: 'FOOD' } as const;
+
+describe('webRequiresProof (WEB production only; LOCAL_WEB unchanged)', () => {
+  const settings = (localWeb: boolean, webEnabled: boolean | undefined): ClientAuthSettings => ({
+    consent: undefined,
+    localWeb,
+    webEnabled,
+    phoneVerificationMode: 'REQUIRED',
+  });
+
+  it('WEB production (switch on, not LOCAL_WEB) needs its proof', () => {
+    expect(webRequiresProof(settings(false, true))).toBe(true);
+  });
+
+  it('LOCAL_WEB keeps the previous behaviour, switch on or not', () => {
+    expect(webRequiresProof(settings(true, true))).toBe(false);
+    expect(webRequiresProof(settings(true, undefined))).toBe(false);
+  });
+
+  it('switch off or absent: no requirement', () => {
+    expect(webRequiresProof(settings(false, false))).toBe(false);
+    expect(webRequiresProof(settings(false, undefined))).toBe(false);
+  });
+});
 const android = { deviceId: 'd-2', platform: 'ANDROID', app: 'SHIP' } as const;
 
 const settingsWith = (consent: ClientAuthSettings['consent'], localWeb = false): ClientAuthSettings => ({

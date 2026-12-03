@@ -59,6 +59,14 @@ export function assertPlatformAllowed(settings: ClientAuthSettings, platform: Cl
   throw new AppError('DEVICE_PROOF_REQUIRED');
 }
 
+/**
+ * WEB production: the WEB switch is on and the server is not in LOCAL_WEB. A WEB registration then always carries its OTP proof,
+ * even while SYSTEM's registration OTP switch is off. LOCAL_WEB (dev/test on a loopback bind) keeps its previous behaviour.
+ */
+export function webRequiresProof(settings: ClientAuthSettings): boolean {
+  return settings.webEnabled === true && !settings.localWeb;
+}
+
 /** Previous APKs may still register while their owner updates to the approved pair. */
 const LEGACY_TERMS_VERSION = 'terms-20261014-v1';
 const LEGACY_PRIVACY_VERSION = 'privacy-20261017-v1';

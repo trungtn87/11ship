@@ -45,6 +45,7 @@ import {
   assertDeviceAllowed,
   CLIENT_AUTH_SETTINGS,
   ClientAuthSettings,
+  webRequiresProof,
 } from './client-auth-policy';
 import { ClientRegisterInput, ClientUnverifiedRegisterInput } from './client-auth-validation';
 import { IdentityCapture, requireIdentity, responseOf, storedResultOf } from './client-auth-result';
@@ -242,14 +243,19 @@ export class ClientRegistrationService {
     if (this.settings.phoneVerificationMode === 'DISABLED_TEST' || this.systemSettings === undefined) {
       throw new AppError('AUTH_REGISTRATION_UNAVAILABLE');
     }
-    // WEB is never registered without a proof, whatever the switch says: the no-proof branch is ANDROID/IOS only.
-    if (input.device.platform === 'WEB') {
+    // WEB production is never registered without a proof, whatever the switch says. LOCAL_WEB keeps its previous behaviour.
+    if (input.device.platform === 'WEB' && webRequiresProof(this.settings)) {
       throw new AppError('PHONE_VERIFICATION_REQUIRED');
     }
     if (await this.systemSettings.registrationOtpRequired()) {
       throw new AppError('PHONE_VERIFICATION_REQUIRED');
     }
     return this.#registerWithoutProof(SETTING_VARIANT, input, idempotencyKey, requestId, evidence);
+  }
+
+  /** True when a WEB registration must carry its OTP proof (WEB production). The controller reads it to choose the branch. */
+  requiresWebProof(): boolean {
+    return webRequiresProof(this.settings);
   }
 
   async #registerWithoutProof(

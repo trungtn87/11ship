@@ -85,9 +85,9 @@ export class ClientAuthController {
     // The body shape follows the SERVER mode, never anything the request says about itself: REQUIRED takes the six-field proof
     // body, DISABLED_TEST the five-field body without a token (a token, a role or a bypass flag is a plain 400 there).
     const mode = await this.registration.currentMode();
-    // WEB always carries a proof: with SYSTEM's switch off, a WEB body that presents a verification_token takes the proof branch,
-    // and a WEB body without one is refused by the no-proof branch (PHONE_VERIFICATION_REQUIRED). ANDROID/IOS are unchanged.
-    const webWithProof = declaresWeb(body) && hasProofField(body);
+    // WEB production always carries a proof: with SYSTEM's switch off, a WEB body that presents a verification_token takes the proof
+    // branch, and one without it is refused by the no-proof branch (PHONE_VERIFICATION_REQUIRED). LOCAL_WEB, ANDROID and IOS are unchanged.
+    const webWithProof = this.registration.requiresWebProof() && declaresWeb(body) && hasProofField(body);
     const outcome =
       mode === 'DISABLED_TEST'
         ? await this.registration.registerUnverifiedTest(parseClientUnverifiedRegisterBody(body), idempotencyKey, requestId, evidenceOf(request))
