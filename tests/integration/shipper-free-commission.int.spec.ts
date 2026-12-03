@@ -262,8 +262,13 @@ describe('Shipper commission-free window (SHIPPER_FREE_UNTIL)', () => {
 
       // A hold on a zero-commission assignment is refused (the hold gate is lifted here only, so the invariant itself is what is tested).
       await client.query('ALTER TABLE app.wallet_holds DISABLE TRIGGER wallet_holds_a_source_gate');
-      const walletId = randomUUID();
-      await client.query(`INSERT INTO app.driver_wallets (wallet_id, driver_id, balance_vnd, held_vnd, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, 0, 0, 1, now(), now())`, [walletId, shipper.driverId]);
+      // Reuse the shipper's wallet when it already has one (driver_wallets_driver_uq allows one per driver).
+      const existingWallet = await client.query<{ wallet_id: string }>('SELECT wallet_id FROM app.driver_wallets WHERE driver_id = $1::uuid', [shipper.driverId]);
+      let walletId = existingWallet.rows[0]?.wallet_id;
+      if (walletId === undefined) {
+        walletId = randomUUID();
+        await client.query(`INSERT INTO app.driver_wallets (wallet_id, driver_id, balance_vnd, held_vnd, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, 0, 0, 1, now(), now())`, [walletId, shipper.driverId]);
+      }
       await client.query(
         `INSERT INTO app.wallet_holds (hold_id, wallet_id, purpose, amount_vnd, status, commission_assignment_id, withdrawal_id, version, created_at, updated_at, resolved_at)
          VALUES ($1::uuid, $2::uuid, 'COMMISSION', 1000, 'ACTIVE', $3::uuid, NULL, 1, now(), now(), NULL)`,
