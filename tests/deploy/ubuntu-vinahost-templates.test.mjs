@@ -194,9 +194,12 @@ describe('runbook', () => {
 describe('build script inputs', () => {
   test('every path the artifact copies exists in the repository or is a build output', async () => {
     const { COPY_ENTRIES, OPERATOR_TOOLS } = await import('../../scripts/deploy/build-ubuntu-artifact.mjs');
-    const buildOutputs = new Set(['apps/backend/dist', 'apps/admin-web/dist']);
+    const buildOutputs = new Set(['apps/backend/dist', 'apps/admin-web/dist', 'apps/early-web/dist']);
     for (const [from] of COPY_ENTRIES) {
       assert.ok(buildOutputs.has(from) || existsSync(path(from)), `${from} must exist`);
+    }
+    for (const output of buildOutputs) {
+      assert.ok(COPY_ENTRIES.some(([from, to]) => from === output && to === output), `${output} must be packaged at its build path`);
     }
     assert.deepEqual(OPERATOR_TOOLS, ['node-pg-migrate']);
     const rootManifest = JSON.parse(read('package.json'));

@@ -4,8 +4,8 @@
 //   node scripts/deploy/build-ubuntu-artifact.mjs --out <dir> [--sha <40-hex>] [--skip-build]
 //
 // Precondition: `npm ci` has already run (lockfile-pinned node_modules). The script then
-//   1. runs `npm run build` and `npm run build:admin-web` (unless --skip-build);
-//   2. assembles ONE tree: compiled backend, built admin web, migrations, operator scripts, ops templates, and ONLY the
+//   1. runs `npm run build`, `npm run build:admin-web` and `npm run build:early-web` (unless --skip-build);
+//   2. assembles ONE tree: compiled backend, built Admin and early registration sites, migrations, operator scripts, ops templates, and ONLY the
 //      production dependency closure plus the migration tool (node-pg-migrate) — no TypeScript, Jest, ESLint, no sources
 //      of the apps, no source maps, no .env file;
 //   3. refuses to continue when a secret-looking value, a private key, a source map or a design-preview file is present;
@@ -28,6 +28,7 @@ export const OPERATOR_TOOLS = ['node-pg-migrate'];
 export const COPY_ENTRIES = [
   ['apps/backend/dist', 'apps/backend/dist'],
   ['apps/admin-web/dist', 'apps/admin-web/dist'],
+  ['apps/early-web/dist', 'apps/early-web/dist'],
   ['database/migrations', 'database/migrations'],
   ['scripts/db-migrate-remote.js', 'scripts/db-migrate-remote.js'],
   ['scripts/db-remote-target.js', 'scripts/db-remote-target.js'],
@@ -233,12 +234,15 @@ export function assertCleanTree(stage) {
 }
 
 // A retry for one source SHA must not change the immutable release bytes.
-// Keep interactive Admin builds timestamped normally; normalize only the packaged copy.
-export function normalizeAdminBuildTime(stage, epoch) {
-  const file = join(stage, 'apps', 'admin-web', 'dist', 'build-manifest.json');
-  const manifest = JSON.parse(readFileSync(file, 'utf8'));
-  manifest.built_at = new Date(epoch * 1000).toISOString();
-  writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+// Keep interactive web builds timestamped normally; normalize only the packaged copies.
+export function normalizeWebBuildTimes(stage, epoch) {
+  const builtAt = new Date(epoch * 1000).toISOString();
+  for (const app of ['admin-web', 'early-web']) {
+    const file = join(stage, 'apps', app, 'dist', 'build-manifest.json');
+    const manifest = JSON.parse(readFileSync(file, 'utf8'));
+    manifest.built_at = builtAt;
+    writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
 }
 
 function writeManifest(stage) {
@@ -279,7 +283,7 @@ export function buildArtifact(argv) {
   }
 
   if (!args.skipBuild) {
-    for (const script of ['build', 'build:admin-web']) {
+    for (const script of ['build', 'build:admin-web', 'build:early-web']) {
       execFileSync('npm', ['run', script], { cwd: root, stdio: 'inherit' });
     }
   }
@@ -307,7 +311,7 @@ export function buildArtifact(argv) {
   stripSourceMapReferences(stage);
 
   const epoch = Number(git('show', '-s', '--format=%ct', sha));
-  normalizeAdminBuildTime(stage, epoch);
+  normalizeWebBuildTimes(stage, epoch);
   writeFileSync(
     join(stage, 'RELEASE.json'),
     `${JSON.stringify(

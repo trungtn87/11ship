@@ -4,7 +4,7 @@
 // Checks, in a fresh temporary directory: the .sha256 file matches the archive; the archive holds one top-level folder named
 // after the SHA; RELEASE.json names that SHA; every MANIFEST.sha256 entry matches; no source map / .env / key file; the
 // compiled application and the operator tools load from the extracted tree (the native Argon2 module really hashes and
-// verifies); the Admin web is the real build (no design preview); and the operator commands refuse, with their fixed
+// verifies); both web builds are live and the early registration build names the source SHA; the operator commands refuse, with their fixed
 // codes, when no target is configured. It starts no server and contacts no database.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -67,6 +67,8 @@ try {
     'apps/backend/dist/main.js',
     'apps/admin-web/dist/index.html',
     'apps/admin-web/dist/js/dom/main.js',
+    'apps/early-web/dist/index.html',
+    'apps/early-web/dist/build-manifest.json',
     'database/migrations',
     'scripts/db-migrate-remote.js',
     'scripts/push-check.js',
@@ -88,6 +90,14 @@ try {
   }
   if (existsSync(join(rel, 'apps/admin-web/dist/design.html')) || existsSync(join(rel, 'apps/admin-web/dist/js/design'))) {
     fail('the Admin web in the artifact is not the real build');
+  }
+  const earlyDist = join(rel, 'apps/early-web/dist');
+  const earlyBuild = JSON.parse(readFileSync(join(earlyDist, 'build-manifest.json'), 'utf8'));
+  if (earlyBuild?.source_sha !== expectedSha) {
+    fail('the early-web build-manifest.json names a different source SHA');
+  }
+  if (earlyBuild.app_id !== 'early-web' || earlyBuild.mode !== 'live' || existsSync(join(earlyDist, 'design.html'))) {
+    fail('the early-web in the artifact is not the real build');
   }
   for (const script of ['ops/selfhosted/run-roles-database.sh', 'ops/selfhosted/make-pki.sh']) {
     if ((statSync(join(rel, script)).mode & 0o111) === 0) {

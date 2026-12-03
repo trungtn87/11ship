@@ -1,5 +1,5 @@
 import { h } from '../dom.js';
-import { STATE_COPY } from '../states.js';
+import { SAMPLE } from './samples.js';
 import { DEFAULT_VARIANT, ScreenDef, ScreenEnv, VariantDef } from '../screen.js';
 import { closeAllDialogs, toast } from '../components.js';
 
@@ -63,7 +63,7 @@ export class DesignViewer {
     const banner = h(
       'div',
       { class: 'dv-banner', role: 'note' },
-      h('strong', {}, STATE_COPY.designBanner),
+      h('strong', {}, SAMPLE.label),
       h('span', {}, ' · Chế độ xem thiết kế. Không đăng nhập, không gọi máy chủ, không lưu dữ liệu. Nội dung hiển thị chỉ để duyệt hình thức.'),
     );
     this.#nav = h('nav', { class: 'dv-nav', 'aria-label': 'Danh sách màn hình' });

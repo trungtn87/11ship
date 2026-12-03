@@ -37,7 +37,7 @@ function guestPrompt(env: ScreenEnv, text: string): HTMLElement {
 }
 
 function designChip(env: ScreenEnv): HTMLElement | undefined {
-  return env.mode === 'design' ? chip(STATE_COPY.designBanner, 'warn') : undefined;
+  return env.sample === undefined ? undefined : chip(env.sample.label, 'warn');
 }
 
 // ---- S01: home ----------------------------------------------------------------------------------------------------

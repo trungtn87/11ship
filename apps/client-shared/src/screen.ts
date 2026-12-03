@@ -11,7 +11,7 @@ import type { ShopController } from './shop-flow.js';
 import type { Access } from './router.js';
 
 // What a screen is, and what it may use. The SAME screen code runs in two places: the real app (mode `live`) and the
-// design preview (mode `design`, sample data labelled "Dữ liệu minh họa"). A screen never checks the mode to invent data;
+// design preview (mode `design`, labelled sample data). A screen never checks the mode to invent data;
 // it only asks the environment, so a preview can never leak into the real app.
 
 /** In-memory state of a multi-step flow (register -> code -> done). Never persisted: no localStorage, no URL. */
@@ -140,6 +140,7 @@ export const DEFAULT_VARIANT: VariantDef = { id: 'default', label: 'Mặc địn
  * no sample person, shop or address can ever be shown (or even be present in the real build's code) outside the preview.
  */
 export interface SampleData {
+  readonly label: string;
   readonly person: { readonly fullName: string; readonly phoneMasked: string };
   readonly shop: { readonly name: string; readonly phone: string; readonly address: string };
   readonly location: { readonly accuracy: string; readonly measured: string };

@@ -145,7 +145,7 @@ export function diagnosticsScreen(config: DiagnosticsConfig): ScreenDef {
         nav: config.nav(env),
         bodyClass: 'c-stack',
         body: [
-          env.mode === 'design' ? chip(STATE_COPY.designBanner, 'warn') : undefined,
+          env.sample === undefined ? undefined : chip(env.sample.label, 'warn'),
           status,
           h('section', { class: 'c-card c-stack c-stack--tight', 'aria-labelledby': 'diag-app-title' }, h('h2', { class: 'c-title c-title--sm', id: 'diag-app-title' }, 'Ứng dụng'), appRows),
           h('section', { class: 'c-card c-stack c-stack--tight', 'aria-labelledby': 'diag-server-title' }, h('h2', { class: 'c-title c-title--sm', id: 'diag-server-title' }, 'Máy chủ'), serverList),

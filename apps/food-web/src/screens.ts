@@ -225,7 +225,7 @@ const account: ScreenDef = {
         nav: nav(env, 'account'),
         bodyClass: 'c-stack',
         body: [
-          env.mode === 'design' ? chip(STATE_COPY.designBanner, 'warn') : undefined,
+          env.sample === undefined ? undefined : chip(env.sample.label, 'warn'),
           h('section', { class: 'c-card c-stack c-stack--tight' }, h('p', { class: 'c-title' }, me.fullName ?? 'Chưa có tên'), h('p', { class: 'c-lead' }, me.phoneMasked), roles),
           list([
             listItem({ icon: 'user', title: 'Thông tin cá nhân', sub: 'Họ tên và số điện thoại đăng nhập', onClick: () => env.go('profile') }),
@@ -398,7 +398,7 @@ const shopOnboarding: ScreenDef = {
     }
     // C08: unsaved shop details are asked about before leaving (the baseline is what the screen shows now).
     guardForm(env, form);
-    return appPage({ title: 'Hồ sơ cửa hàng', onBack: () => env.go('shop-start'), bodyClass: 'c-stack', body: [env.mode === 'design' ? chip(STATE_COPY.designBanner, 'warn') : undefined, form] });
+    return appPage({ title: 'Hồ sơ cửa hàng', onBack: () => env.go('shop-start'), bodyClass: 'c-stack', body: [env.sample === undefined ? undefined : chip(env.sample.label, 'warn'), form] });
   },
 };
 
@@ -453,7 +453,7 @@ const shopHome: ScreenDef = {
       onBack: () => env.go('account'),
       bodyClass: 'c-stack',
       body: [
-        env.mode === 'design' ? chip(STATE_COPY.designBanner, 'warn') : undefined,
+        env.sample === undefined ? undefined : chip(env.sample.label, 'warn'),
         h('section', { class: 'c-card c-stack c-stack--tight' }, h('p', { class: 'c-title' }, shop?.name ?? 'Cửa hàng'), chip(disabled ? 'Đang bị khóa' : 'Hồ sơ hoàn tất', disabled ? 'bad' : 'ok')),
         disabled ? banner({ kind: 'warn', title: 'Cửa hàng đang bị khóa', text: 'Bạn vẫn dùng tài khoản khách hàng bình thường. Liên hệ hỗ trợ để biết lý do.' }) : banner({ kind: 'info', title: 'Hồ sơ đã hoàn tất', text: 'Hồ sơ hoàn tất chưa có nghĩa là quán đang mở bán. Menu và đơn hàng sẽ có sau.' }),
         list([
