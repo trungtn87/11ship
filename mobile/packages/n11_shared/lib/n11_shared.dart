@@ -33,6 +33,7 @@ export 'src/flows/shop_views.dart';
 export 'src/connection.dart';
 export 'src/errors.dart';
 export 'src/features.dart';
+export 'src/feedback/contact_us.dart';
 export 'src/health.dart';
 export 'src/help/help_articles.dart';
 export 'src/help/help_center_screen.dart';

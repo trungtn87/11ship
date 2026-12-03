@@ -216,6 +216,31 @@ void main() {
     expect(find.textContaining('Tạo tài khoản'), findsWidgets);
   });
 
+  testWidgets('Góp ý: the row sits right under Trợ giúp for a guest and opens the two contact cards', (WidgetTester tester) async {
+    await pump(tester, healthy());
+    await openTab(tester, 'account');
+    final Finder help = find.byKey(const Key('open-help-center'));
+    final Finder contact = find.byKey(const Key('open-contact-us'));
+    expect(contact, findsOneWidget);
+    expect(tester.getTopLeft(contact).dy, greaterThan(tester.getTopLeft(help).dy), reason: 'Góp ý comes after Trợ giúp');
+    await tester.ensureVisible(contact);
+    await tester.tap(contact);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('contact-us-messenger-button')), findsOneWidget);
+    expect(find.byKey(const Key('contact-us-zalo-button')), findsOneWidget);
+    expect(find.text('0819 111 247'), findsOneWidget);
+  });
+
+  testWidgets('Góp ý: a signed-in customer sees the same row', (WidgetTester tester) async {
+    final SessionController session = await pump(tester, healthy());
+    await session.login(phone: '0901234567', password: 'Correct-Horse-9');
+    await tester.pumpAndSettle();
+    await openTab(tester, 'account');
+    await tester.ensureVisible(find.byKey(const Key('open-contact-us')));
+    expect(find.byKey(const Key('open-contact-us')), findsOneWidget);
+    expect(find.byKey(const Key('open-help-center')), findsOneWidget);
+  });
+
   testWidgets('orders guest prompt opens the real login screen; no login without a server address', (WidgetTester tester) async {
     await pump(tester, healthy());
     await openTab(tester, 'orders');
