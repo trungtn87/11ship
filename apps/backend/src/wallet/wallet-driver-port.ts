@@ -46,7 +46,9 @@ export class WalletDriverPort implements DriverWalletPort {
    * during the free window does not carry the exemption past its end. Nothing is written and no switch is changed.
    */
   async initialFundingMet(context: TransactionContext, driverId: string, nowMs: number): Promise<boolean> {
-    if (this.free.isFreeAt(nowMs)) {
+    // Only a paid acceptance made AFTER a CONFIGURED window has ended is checked again. Without SHIPPER_FREE_UNTIL, or while the window is open, this
+    // returns true and nothing changes from main: a later rise of the top-up minimum never stops a Shipper who already accepts.
+    if (!this.free.hasEndedAt(nowMs)) {
       return true;
     }
     const driver = await this.drivers.findById(context, driverId);

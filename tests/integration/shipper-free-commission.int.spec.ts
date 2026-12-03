@@ -154,8 +154,13 @@ describe('Shipper commission-free window (SHIPPER_FREE_UNTIL)', () => {
       }
       await client.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER wallet_ledger_a_source_gate');
       await client.query(`INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at) VALUES ($1::uuid, $2::uuid, 1, 'ADJUSTMENT_CREDIT', $3, $3, now())`, [randomUUID(), walletId, amount]);
-      await client.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_a_source_gate');
       await client.query('UPDATE app.driver_wallets SET balance_vnd = $2, version = version + 1 WHERE wallet_id = $1::uuid', [walletId, amount]);
+      // The deferred constraint triggers of the rows just written are fired NOW (balance and ledger chain agree), so no trigger event is pending when the
+      // source gate comes back on. Enabling a trigger while events are pending is refused by PostgreSQL ('pending trigger events'). Never disable/enable
+      // a trigger in a transaction that still has pending events.
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await client.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_a_source_gate');
+      await client.query('SET CONSTRAINTS ALL DEFERRED');
       await client.query('COMMIT');
       drivers.push(driverId);
     } catch (error) {

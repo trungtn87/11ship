@@ -16,6 +16,11 @@ export class ShipperFreeWindow {
     this.#untilMs = config.shipperFree?.untilMs;
   }
 
+  /** True once a CONFIGURED window has ended (the end instant itself counts as ended). Always false when SHIPPER_FREE_UNTIL is unset. */
+  hasEndedAt(nowMs: number): boolean {
+    return this.#untilMs !== undefined && nowMs >= this.#untilMs;
+  }
+
   isFreeAt(nowMs: number): boolean {
     return this.#untilMs !== undefined && nowMs < this.#untilMs;
   }
