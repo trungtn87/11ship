@@ -9,7 +9,7 @@ import { ShipperLocationJanitor } from '../../apps/backend/src/delivery/shipper-
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
 import { OutboxPublishEvent } from '../../apps/backend/src/outbox/outbox-publisher';
 import { eventually } from './support/async-helpers';
-import { ApiResponse, AuthApp, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
+import { ApiResponse, AuthApp, createServiceArea, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
 import { Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';
 import { createShopOwner } from './support/shop-management-fixtures';
 
@@ -23,6 +23,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
   const drivers: string[] = [];
   const createdDeliveryIds: string[] = [];
   let addedPolicy = false;
+  let pickupAreaName = '';
 
   beforeAll(async () => {
     // Setup local real M14 routing HTTP server
@@ -41,6 +42,15 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
         configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } },
         overrides: [{ provide: M14_ROUTING, useValue: { origin, timeoutMs: 3000 } }],
       },
+    );
+
+    pickupAreaName = `Khu vực lấy hàng công khai ${tag}`;
+    const pickupAreaId = await createServiceArea(app.pool);
+    await app.pool.query(
+      `UPDATE app.service_areas
+          SET name = $2, coverage_lat = 21.0, coverage_lng = 105.8, coverage_radius_m = 25
+        WHERE service_area_id = $1::uuid`,
+      [pickupAreaId, pickupAreaName],
     );
 
     alice = await newCustomer(app, `Khách Alice ${tag}`);
@@ -152,7 +162,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const response = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Initial recipient',
       recipient_phone: '0912345678',
-      pickup_address_text: 'Test pickup, Phường Lấy Hàng',
+      pickup_address_text: 'Nhà riêng số 12, gọi cửa sau (ghi chú lấy hàng riêng)',
       pickup_lat: 21.0,
       pickup_lng: 105.8,
       dropoff_address_text: 'Test dropoff, Phường Giao Cũ',
@@ -198,7 +208,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect((await asShipper(shipper, 'POST', `${path}/counter`, { amount_vnd: 28000 })).status).toBe(200);
   });
 
-  it('#503: an eligible shipper sees the re-listed offer without the updated dropoff details', async () => {
+  it('#516 item 3: customer offers and saved retries use the public pickup service area, never free-form pickup text', async () => {
     const shipper = await newShipper(app, drivers, 100_000);
     const delivery = await authorizationDelivery();
     const path = `/driver/deliveries/${delivery.delivery_id}`;
@@ -234,10 +244,11 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(result.status).toBe(200);
     const offer = (dataOf(result).offers as Json[]).find((item) => item.delivery_id === delivery.delivery_id);
     expect(offer).toMatchObject({
-      eligible: true, shop: { area_text: 'Phường Lấy Hàng' }, route_distance_m: 2500,
+      eligible: true, shop: { area_text: pickupAreaName }, route_distance_m: 2500,
       dropoff_area_text: null, destination_known: true,
     });
     const payload = JSON.stringify(offer);
+    expect(payload).not.toContain('gọi cửa sau');
     expect(payload).not.toContain('24 Phố Huế');
     expect(payload).not.toContain(updatedRecipient.recipient_phone);
     expect(payload).not.toContain(String(updatedRecipient.lat));
@@ -245,6 +256,8 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const replay = await proposeFee();
     expect(replay.status).toBe(200);
     expect(dataOf(replay).dropoff_area_text).toBeNull();
+    expect(dataOf(replay).shop).toMatchObject({ area_text: pickupAreaName });
+    expect(JSON.stringify(dataOf(replay))).not.toContain('gọi cửa sau');
   });
 
   it('#503 F3: a saved assignment response requires the same current assignment', async () => {

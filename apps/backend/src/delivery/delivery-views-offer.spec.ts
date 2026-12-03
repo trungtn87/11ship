@@ -87,6 +87,33 @@ describe('DeliveryViews.offer route_distance_m', () => {
 });
 
 describe('DeliveryViews.offer privacy', () => {
+  it('#516 item 3: resolves a customer pickup area from coordinates instead of free-form pickup text', async () => {
+    const views = viewsWithoutAgreement();
+    (views as unknown as { serviceAreas: { resolve: (_context: unknown, lat: number, lng: number) => Promise<{ name: string } | undefined> } }).serviceAreas = {
+      resolve: async (_context, lat, lng) => lat === SENTINEL.pickupLat && lng === SENTINEL.pickupLng
+        ? { name: 'Khu vực lấy hàng công khai' }
+        : undefined,
+    };
+    const payload = await views.offer(
+      {} as never,
+      deliveryRow({ source: 'CUSTOMER', pickupAddressText: 'Nhà riêng số 12, gọi cửa sau (ghi chú lấy hàng riêng)' }),
+      NOW_MS,
+      decision,
+    );
+
+    expect((payload.shop as { area_text: string | null }).area_text).toBe('Khu vực lấy hàng công khai');
+    expect(JSON.stringify(payload)).not.toContain('gọi cửa sau');
+
+    const outside = await viewsWithoutAgreement().offer(
+      {} as never,
+      deliveryRow({ source: 'CUSTOMER', pickupAddressText: 'Nhà riêng số 12, gọi cửa sau (ghi chú lấy hàng riêng)' }),
+      NOW_MS,
+      decision,
+    );
+    expect((outside.shop as { area_text: string | null }).area_text).toBeNull();
+    expect(JSON.stringify(outside)).not.toContain('gọi cửa sau');
+  });
+
   it('never contains any sensitive sentinel value, even as a number or inside a derived area', async () => {
     const payload = await viewsWithoutAgreement().offer({} as never, deliveryRow({}), NOW_MS, decision);
     const text = JSON.stringify(payload);

@@ -476,6 +476,13 @@ export class DeliveryViews {
     return (await this.serviceAreas.resolve(context, d.dropoffLat, d.dropoffLng))?.name ?? null;
   }
 
+  async offerPickupArea(context: TransactionContext, d: DeliveryRow): Promise<string | null> {
+    // A shop publishes its address, so keep the existing coarse-area projection. A customer's pickup text is private input.
+    if (d.source !== 'CUSTOMER') return dropoffAreaOf(d.pickupAddressText);
+    if (d.pickupLat === null || d.pickupLng === null) return null;
+    return (await this.serviceAreas.resolve(context, d.pickupLat, d.pickupLng))?.name ?? null;
+  }
+
   /** One offer, with the delivery area projected according to the caller's current contact access. */
   async offer(context: TransactionContext, d: DeliveryRow, nowMs: number, decision: { eligible: boolean; reasons: readonly string[]; distanceToShopM: number | null }, driverId: string | null = null, canViewContact = false): Promise<JsonObject> {
     const agreement = await this.agreements.readByDelivery(context, d.deliveryId);
@@ -488,7 +495,7 @@ export class DeliveryViews {
       delivery_id: d.deliveryId,
       code: d.code,
       display_code: d.displayCode ?? d.code,
-      shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: dropoffAreaOf(d.pickupAddressText) },
+      shop: { name: d.source === 'CUSTOMER' ? (d.shopName || 'Khách gửi hàng') : d.shopName, area_text: await this.offerPickupArea(context, d) },
       distance_to_shop_m: decision.distanceToShopM,
       // Shop → drop-off route length in metres (null until a route exists). A number only: no coordinates, street address or phone.
       route_distance_m: d.routeDistanceM,
