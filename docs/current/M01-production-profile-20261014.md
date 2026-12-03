@@ -5,14 +5,14 @@
 ## Quyết định
 - VPS chạy `APP_ENV=production` trên **cùng** PostgreSQL và database `ship11_staging`. Tên database không quyết định môi trường; không đổi tên, không chuyển dữ liệu, không reset/drop/down.
 - Origin giữ nguyên: `https://103.9.78.67.sslip.io`. Không đổi tên miền. Service giữ tên `11ship-staging` và file `/etc/11ship/staging.env` để không phải đổi systemd/nginx (chỉ nội dung env đổi).
-- Food và Ship chỉ phát hành **app điện thoại**; Web Admin vẫn là web. Không mở bản web Food/Ship. Bản web Food/Ship trong repo chỉ là công cụ thiết kế/dev.
+- Food và Ship chỉ phát hành **app điện thoại**; Web Admin vẫn là web. WEB chỉ khi bật CLIENT_AUTH_WEB_ENABLED (ngoại lệ Owner có điều kiện, mặc định tắt; xem PR web client auth: OTP + mật khẩu + Bearer, CORS chỉ theo CLIENT_AUTH_WEB_ALLOWED_ORIGINS). Bản web Food/Ship trong repo chỉ là công cụ thiết kế/dev.
 - **Cập nhật 13/11/2026 (Owner chốt):** applicationId chính thức của 11Food là `vn.eleven.food` và của 11Ship là `vn.eleven.ship` (không còn hậu tố `.test`; không đăng ký thêm app Firebase `.test`). Bản mới cài mới, không cài đè APK `.test`, người dùng đăng nhập lại; dữ liệu tài khoản vẫn ở backend. `versionName`/`versionCode` lấy từ một nguồn duy nhất: `version: X.Y.Z+N` trong `pubspec.yaml` (xem `mobile/tool/app-version.sh`); bản đầu `1.0.0+1`. Gateway SMS (`vn.eleven.gateway.test`) không thuộc quyết định này và giữ nguyên.
 
 ## Cổng production (chính sách tường minh, có test từ chối cấu hình sai)
 | Cổng | Production được chấp nhận khi | Vẫn từ chối |
 |---|---|---|
 | Đích vận hành SELF_HOSTED (`db-remote-target.js`, `cli-target-guard.ts`) | `APP_ENV=production` **và** `DB_REMOTE_TARGET=SELF_HOSTED`, đúng `localhost:5432/ship11_staging`, role `ship11_migrator`/`ship11_app` khác nhau, TLS xác minh, gõ lại `MIGRATION_CONFIRM_TARGET`, server tự báo đúng danh tính | production không selector hoặc `SUPABASE`; host IP/DB/role/port khác; TLS tắt; `staging:seed-fixtures` (chỉ staging) |
-| Android binding (`CLIENT_AUTH_ANDROID_ENABLED`) | bind loopback (sau nginx) + đủ 4 đầu vào tin cậy: environment, file signer cố định, file attestation roots pin sẵn, snapshot revocation ≤ 24 giờ | staging, bind không loopback, thiếu bất kỳ đầu vào nào; không fixture, không accept-all, không WEB |
+| Android binding (`CLIENT_AUTH_ANDROID_ENABLED`) | bind loopback (sau nginx) + đủ 4 đầu vào tin cậy: environment, file signer cố định, file attestation roots pin sẵn, snapshot revocation ≤ 24 giờ | staging, bind không loopback, thiếu bất kỳ đầu vào nào; không fixture, không accept-all; WEB chỉ khi bật CLIENT_AUTH_WEB_ENABLED |
 | Cặp điều khoản/quyền riêng tư | production, dev, test | staging |
 | Admin web (`ADMIN_WEB_STAGING_ENABLED`, tên cũ giữ nguyên) | staging hoặc production, có `ADMIN_AUTH_ENABLED` | dev/test |
 | Khóa/mở USER (`ADMIN_USER_ACCOUNT_MUTATIONS_ENABLED`) | production + loopback + admin auth | staging, bind khác. **Phải duyệt lại khi có đơn/ví** (tác động khóa lên nghiệp vụ chưa làm) |

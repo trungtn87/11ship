@@ -15,8 +15,13 @@ export const CLIENT_AUTH_SETTINGS = Symbol('CLIENT_AUTH_SETTINGS');
 export interface ClientAuthSettings {
   /** The one consent pair the server accepts, or undefined when none is configured (the endpoint is then closed). */
   readonly consent: ClientAuthConfig | undefined;
-  /** LOCAL_WEB: explicit development/test AND a loopback bind (contract11 section 6). */
+  /** LOCAL_WEB: explicit development/test AND a loopback bind (contract11 section 6). Unchanged by the web switch below. */
   readonly localWeb: boolean;
+  /**
+   * WEB switch (CLIENT_AUTH_WEB_ENABLED=true, Owner exception): the WEB platform is served with the same password/OTP/Bearer contract as
+   * IOS, from any APP_ENV. Off, or absent: WEB is refused outside LOCAL_WEB exactly as before.
+   */
+  readonly webEnabled?: boolean;
   /**
    * REQUIRED (a registration needs a proof) or DISABLED_TEST (no proof, TEST_UNVERIFIED account). Decided once from the
    * validated startup configuration; DISABLED_TEST exists only in development/test on a loopback bind. It is what
@@ -31,13 +36,14 @@ export function clientAuthSettingsFrom(config: AppConfig, deviceTrust?: unknown)
   return {
     consent: config.clientAuth,
     localWeb: isLocalWebMode(config.appEnv, config.host),
+    webEnabled: config.clientWeb !== undefined,
     phoneVerificationMode: config.clientPhoneVerificationMode ?? 'REQUIRED',
     androidEnabled: deviceTrust !== undefined,
   };
 }
 
-/** Android uses credentials/OTP and Bearer sessions. device_id is metadata, never authentication.
- * WEB retains its existing local-development restriction. Legacy proof is verified separately when presented. */
+/** Android and iOS use credentials/OTP and Bearer sessions. device_id is metadata, never authentication.
+ * WEB is served on the password/OTP contract when the WEB switch is on, or in LOCAL_WEB; otherwise it is refused. Legacy proof is verified separately when presented. */
 export function assertDeviceAllowed(settings: ClientAuthSettings, device: ClientDevice): void {
   assertPlatformAllowed(settings, device.platform);
 }
@@ -47,7 +53,7 @@ export function assertPlatformAllowed(settings: ClientAuthSettings, platform: Cl
   if (platform === 'ANDROID' || platform === 'IOS') {
     return;
   }
-  if (platform === 'WEB' && settings.localWeb) {
+  if (platform === 'WEB' && (settings.localWeb || settings.webEnabled === true)) {
     return;
   }
   throw new AppError('DEVICE_PROOF_REQUIRED');
