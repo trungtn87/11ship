@@ -101,7 +101,7 @@ describe('M01-A2S — Shop onboarding migration', () => {
       '1798502400000_business-discord-notify',
       '1798588800000_backup-hourly-kind',
       '1798675200000_shipper-location-retention',
-      '1798761600000_shipper-free-commission-window']);
+      '1798761600000_shipper-free-commission-window', '1798848000000_account-anonymize-addresses']);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(names.filter((name) => name.endsWith('create-shop-onboarding'))).toHaveLength(1);
     expect(Number(SHOP.split('_')[0])).toBeGreaterThan(Number((BEFORE[BEFORE.length - 1] as string).split('_')[0]));
