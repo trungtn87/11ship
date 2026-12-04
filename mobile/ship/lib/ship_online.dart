@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:n11_shared/n11_shared.dart';
 
@@ -178,8 +179,11 @@ class ShipOnline extends ChangeNotifier {
     final bool want = _wantShare(p);
     if (want && !reporter.sharing && !reporter.starting) {
       if (_autoBlocked && !force) return;
+      final AppLifecycleState? lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (defaultTargetPlatform == TargetPlatform.android &&
+          lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
       _autoBlocked = false;
-      await reporter.start();
+      await reporter.start(requestPermissions: defaultTargetPlatform != TargetPlatform.android || force);
       if (reporter.sharing) {
         _problem = LocationProblem.none;
       } else {
@@ -369,7 +373,7 @@ class ShipLocationProblemNote extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final (String text, String? settings, String settingsLabel) = switch (problem) {
-      LocationProblem.permission => ('11Ship cần quyền vị trí để nhận đơn. Hãy cho phép trong cài đặt rồi thử lại.', 'app', 'Mở cài đặt'),
+      LocationProblem.permission => ('11Ship cần Vị trí chính xác để nhận đơn và chia sẻ vị trí khi giao hàng. Hãy cấp quyền trong cài đặt rồi thử lại.', 'app', 'Mở cài đặt'),
       LocationProblem.gpsOff => ('GPS đang tắt. Hãy bật Vị trí trên điện thoại rồi thử lại.', 'location', 'Mở cài đặt vị trí'),
       LocationProblem.notification => ('Hãy bật thông báo của 11Ship để vị trí được chia sẻ khi bạn dùng ứng dụng khác.', 'notifications', 'Mở cài đặt thông báo'),
       LocationProblem.noFix => ('Chưa lấy được vị trí. Hãy ra nơi thoáng hơn rồi thử lại.', null, ''),

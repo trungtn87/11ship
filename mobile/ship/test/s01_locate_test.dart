@@ -28,7 +28,7 @@ class _Feed extends LocationFeed {
   Stream<Map<String, dynamic>> get positions => const Stream<Map<String, dynamic>>.empty();
 
   @override
-  Future<void> start({String? apiBaseUrl}) async => starts++;
+  Future<void> start({String? apiBaseUrl, bool requestPermissions = true}) async => starts++;
 
   @override
   Future<void> stop() async => stops++;

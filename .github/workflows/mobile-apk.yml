@@ -338,7 +338,7 @@ jobs:
         run: |
           cd mobile/${{ matrix.app }}
           fv="$(flutter --version --machine | python3 -c 'import json,sys; print(json.load(sys.stdin)["frameworkVersion"])' 2>/dev/null)" || fv=unknown
-          flutter build apk --release \
+          build_args=(
             --build-name="$APP_VERSION_NAME" --build-number="$APP_VERSION_CODE" \
             --dart-define=M14_OFFLINE_MAP="${{ steps.m14.outputs.flag }}" \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
@@ -350,8 +350,23 @@ jobs:
             --dart-define=BUILT_AT="$(date -u +%Y-%m-%dT%H:%MZ)" \
             --dart-define=SIGNING_MODE="stable" \
             --dart-define=DEVICE_ENVIRONMENT="$DEVICE_ENVIRONMENT" \
-            --dart-define=BUILD_FLUTTER="$fv" 2>&1 | tee "$RUNNER_TEMP/b.log" || {
+            --dart-define=BUILD_FLUTTER="$fv"
+          )
+          flutter build apk --release "${build_args[@]}" 2>&1 | tee "$RUNNER_TEMP/b.log" || {
               echo "::error title=build failed::$(tail -n 25 "$RUNNER_TEMP/b.log" | cut -c1-220 | tr '\n' '|' | head -c 2500)"; exit 1; }
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            flutter build appbundle --release "${build_args[@]}"
+          fi
+
+      - name: Verify location permissions in the PR bundle
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          bt="$RUNNER_TEMP/bundletool.jar"
+          curl -fsSL -o "$bt" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bt" | sha256sum -c -
+          java -jar "$bt" dump manifest --bundle="mobile/${{ matrix.app }}/build/app/outputs/bundle/release/app-release.aab" > "$RUNNER_TEMP/pr-aab-manifest.xml"
+          python3 mobile/tool/check-aab-release.py "${{ matrix.app }}" "$RUNNER_TEMP/pr-aab-manifest.xml" "$APP_VERSION_NAME" "$APP_VERSION_CODE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Exact permission allowlist of the compiled (still unsigned) APK: needs no secret, so it runs for every build.
       # The manifest names the service, so this holds even when R8 renames the classes behind it.

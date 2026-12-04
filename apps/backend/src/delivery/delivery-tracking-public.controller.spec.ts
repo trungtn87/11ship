@@ -3,18 +3,31 @@ import { HttpException } from '@nestjs/common';
 import { OtpClientIp } from '../auth/otp-client-ip';
 import { PublicRateLimitedError } from '../http/public-rate-limited-error';
 import { AppConfig } from '../config/app-config';
-import { DeliveryCustomerService } from './delivery-customer-service';
+import { DeliveryCustomerService, PublicTrackResult } from './delivery-customer-service';
 import { DeliveryTrackingPublicController } from './delivery-tracking-public.controller';
 
 const PROXY = '10.20.30.40';
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
 const LIMIT = 60;
 
-function controller(): DeliveryTrackingPublicController {
+function controller(track: Partial<PublicTrackResult> = { status: 'ACTIVE' }): DeliveryTrackingPublicController {
   const config = { adminAuth: { trustedProxyIps: [PROXY] } } as unknown as AppConfig;
-  const customer = { publicTrack: async () => ({ status: 'ACTIVE' }) } as unknown as DeliveryCustomerService;
+  const customer = { publicTrack: async () => track } as unknown as DeliveryCustomerService;
   return new DeliveryTrackingPublicController(customer, new OtpClientIp(config));
 }
+
+it('moves the live marker without making the third-party basemap follow the driver', async () => {
+  const c = controller({
+    status: 'ACTIVE',
+    state: 'delivering',
+    location: { lat: 22.66, lng: 106.25, recorded_at: '2026-12-01T09:00:00Z', is_stale: false },
+  });
+  const html = await c.renderHtml(TOKEN, request('198.51.100.3'), res);
+  expect(html).toContain('.fitBounds([[22.43, 106.0], [22.91, 106.52]])');
+  expect(html).toContain('initMap(22.66, 106.25)');
+  expect(html).toContain('marker.setLatLng([lat, lng])');
+  expect(html).not.toMatch(/map\.(?:panTo|setView)\(/);
+});
 
 const res = { setHeader: (): void => undefined };
 const request = (remote: string, forwardedFor?: string) => ({

@@ -23,7 +23,7 @@ class _Feed extends LocationFeed {
   Stream<Map<String, dynamic>> get positions => controller.stream;
 
   @override
-  Future<void> start({String? apiBaseUrl}) async {
+  Future<void> start({String? apiBaseUrl, bool requestPermissions = true}) async {
     starts++;
     await startGate?.future;
     if (startError != null) {

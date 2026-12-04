@@ -41,7 +41,7 @@ abstract class LocationFeed {
   const LocationFeed();
   Stream<Map<String, dynamic>> get positions;
   /// [apiBaseUrl] is where the service sends the position (the service is the only sender).
-  Future<void> start({String? apiBaseUrl});
+  Future<void> start({String? apiBaseUrl, bool requestPermissions = true});
   Future<Map<String, dynamic>?> status() async => null;
   Future<void> stop();
 
@@ -58,7 +58,8 @@ class M14LocationFeed extends LocationFeed {
   Stream<Map<String, dynamic>> get positions => _client.positions;
 
   @override
-  Future<void> start({String? apiBaseUrl}) => _client.start(consent: true, apiBaseUrl: apiBaseUrl);
+  Future<void> start({String? apiBaseUrl, bool requestPermissions = true}) =>
+      _client.start(consent: true, apiBaseUrl: apiBaseUrl, requestPermissions: requestPermissions);
 
   @override
   Future<Map<String, dynamic>?> status() => _client.status();
@@ -215,12 +216,12 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
   void _clearPosition() { _expiry?.cancel(); _expiry = null; _position = null; }
 
   /// Starts the core. The Android permission and notification checks happen here; a refusal leaves sharing off and [problem] set.
-  Future<void> start() {
+  Future<void> start({bool requestPermissions = true}) {
     if (_sharing) return Future<void>.value();
-    return _startFuture ??= _start().whenComplete(() => _startFuture = null);
+    return _startFuture ??= _start(requestPermissions).whenComplete(() => _startFuture = null);
   }
 
-  Future<void> _start() async {
+  Future<void> _start(bool requestPermissions) async {
     _starting = true;
     final int epoch = ++_epoch;
     _observeRecording = false;
@@ -235,7 +236,7 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     _refusedSeen = false;
     notifyListeners();
     try {
-      await _feed.start(apiBaseUrl: session.apiBaseUrl);
+      await _feed.start(apiBaseUrl: session.apiBaseUrl, requestPermissions: requestPermissions);
       if (epoch != _epoch) {
         // Consent/permission may finish after stop or logout. Stop that late native start too.
         try { await _feed.stop(); } on Object { /* Already stopped. */ }
@@ -252,7 +253,12 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
       if (epoch != _epoch) { _starting = false; return; }
       _error = error.toString();
       final String? code = error is PlatformException ? error.code : null;
-      _problem = code == 'PERMISSION' ? LocationProblem.permission : code == 'NOTIFICATION' ? LocationProblem.notification : LocationProblem.noFix;
+      _problem = switch (code) {
+        'PERMISSION' => LocationProblem.permission,
+        'NOTIFICATION' => LocationProblem.notification,
+        'GPS_DISABLED' => LocationProblem.gpsOff,
+        _ => LocationProblem.noFix,
+      };
       _gpsStatus = code == 'PERMISSION' ? 'Chưa cấp quyền vị trí' : 'Không lấy được vị trí';
     }
     _starting = false;

@@ -330,7 +330,8 @@ function pageScript(token: string, initialLocation: { lat: number; lng: number }
       var mapEl = document.getElementById('map');
       if (!mapEl) return;
       if (!map) {
-        map = L.map('map').setView([lat, lng], 15);
+        // Start over the public service area. Requests to the basemap provider must not follow a driver's position.
+        map = L.map('map').fitBounds([[22.43, 106.0], [22.91, 106.52]]);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
           maxZoom: 19,
           attribution: '© OpenStreetMap'
@@ -338,7 +339,6 @@ function pageScript(token: string, initialLocation: { lat: number; lng: number }
         marker = L.marker([lat, lng]).addTo(map);
       } else {
         marker.setLatLng([lat, lng]);
-        map.panTo([lat, lng]);
       }
     }
 

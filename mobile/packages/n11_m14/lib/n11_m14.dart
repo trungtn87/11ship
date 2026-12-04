@@ -22,9 +22,13 @@ class M14Client {
   /// asks only foreground precise location and notification permissions.
   ///
   /// [apiBaseUrl] (https only) is where 11Ship's service sends the position itself; the GPS test app passes none and never sends.
-  Future<void> start({required bool consent, String? apiBaseUrl}) async {
+  Future<void> start({required bool consent, String? apiBaseUrl, bool requestPermissions = true}) async {
     if (!consent) throw ArgumentError('Cần đồng ý cập nhật vị trí trước khi bắt đầu');
-    await _channel.invokeMethod<void>('start', <String, dynamic>{'consent': true, if (apiBaseUrl != null) 'apiBaseUrl': apiBaseUrl});
+    await _channel.invokeMethod<void>('start', <String, dynamic>{
+      'consent': true,
+      if (apiBaseUrl != null) 'apiBaseUrl': apiBaseUrl,
+      if (!requestPermissions) 'requestPermissions': false,
+    });
   }
   Future<void> stop() => _channel.invokeMethod<void>('stop');
 

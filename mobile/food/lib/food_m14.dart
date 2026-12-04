@@ -78,6 +78,7 @@ class _FoodPinPickScreenState extends State<FoodPinPickScreen> {
   double? _lng;
   String? _error;
   String? _locateError;
+  LocationFix? _approximatePosition;
   bool _locating = false;
   bool _done = false;
   // Bumped by every point the person picks on the map; a fix that arrives after such a tap is dropped, so it never replaces the newer choice.
@@ -110,6 +111,7 @@ class _FoodPinPickScreenState extends State<FoodPinPickScreen> {
       _lat = lat;
       _lng = lng;
       _locateError = null;
+      _approximatePosition = null;
     });
   }
 
@@ -126,7 +128,14 @@ class _FoodPinPickScreenState extends State<FoodPinPickScreen> {
       final LocationFix fix = await (widget.location ?? MethodChannelLocationProvider()).currentFix();
       if (!mounted || _done || revision != _pointRevision) return;
       if (!_insideCaoBang(fix.latitude, fix.longitude)) {
-        setState(() => _locateError = 'Vị trí hiện tại nằm ngoài vùng bản đồ Cao Bằng. Hãy chạm bản đồ để chọn.');
+        setState(() {
+          _approximatePosition = null;
+          _locateError = 'Điểm định vị nằm ngoài vùng bản đồ Cao Bằng. Hãy chạm bản đồ để chọn.';
+        });
+        return;
+      }
+      if (fix.approximate) {
+        setState(() => _approximatePosition = _hasPoint ? null : fix);
         return;
       }
       _pointRevision++;
@@ -149,11 +158,13 @@ class _FoodPinPickScreenState extends State<FoodPinPickScreen> {
   }
 
   Widget _buildMap(BuildContext context) {
-    final Object key = (_lat, _lng);
+    final LocationFix? hint = _approximatePosition;
+    final Object key = (_lat, _lng, hint);
     if (_map != null && _mapKey == key) return _map!;
     _mapKey = key;
     final List<Map<String, dynamic>> pins = <Map<String, dynamic>>[
       if (_hasPoint) _pin(_lat!, _lng!, widget.title, 0xFFC0392B),
+      if (hint != null) _pin(hint.latitude, hint.longitude, 'Vị trí tương đối', 0xFF2467A5),
     ];
     void onError(String e) {
       if (mounted) setState(() => _error = e);
@@ -176,13 +187,20 @@ class _FoodPinPickScreenState extends State<FoodPinPickScreen> {
             width: double.infinity,
             color: theme.colorScheme.surfaceContainerHighest,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Text(_hasPoint ? 'Chạm bản đồ để đặt ghim · chạm lần nữa để dời ghim' : 'Chạm bản đồ để đặt ghim', key: const Key('pin-instruction')),
+            child: Text(
+              _approximatePosition != null
+                  ? 'Ghim xanh là vị trí tương đối. Chạm bản đồ để chọn đúng điểm.'
+                  : _hasPoint
+                      ? 'Chạm bản đồ để đặt ghim · chạm lần nữa để dời ghim'
+                      : 'Chạm bản đồ để đặt ghim',
+              key: const Key('pin-instruction'),
+            ),
           ),
           Expanded(
             child: Stack(
               children: <Widget>[
                 Positioned.fill(child: _buildMap(context)),
-                if (!_hasPoint)
+                if (!_hasPoint && _approximatePosition == null)
                   IgnorePointer(
                     child: Center(child: Icon(Icons.place, key: const Key('pin-hint'), size: 48, color: theme.colorScheme.error.withValues(alpha: 0.7))),
                   ),

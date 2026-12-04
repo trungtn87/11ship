@@ -259,6 +259,7 @@ Widget _home(SessionController session, ShellActions actions, AppFlows? flows) {
       builder: (BuildContext context) => DiscoveryHome(
           controller: m02.discovery,
           publicApi: m02.publicApi,
+          autoLocate: Theme.of(context).platform != TargetPlatform.android,
           addresses: flows?.addresses,
           ratings: flows?.feedback,
           bell: _bell(context, flows, actions),

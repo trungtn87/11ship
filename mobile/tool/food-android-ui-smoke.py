@@ -63,12 +63,6 @@ try:
     adb('shell', 'wm', 'size', '390x844')
     adb('shell', 'svc', 'wifi', 'enable')
     adb('shell', 'svc', 'data', 'enable')
-    adb('shell', 'settings', 'put', 'secure', 'location_mode', '3')
-    # Grant only permissions already declared by the APK; failures remain visible
-    # in logcat but do not turn this read-only screenshot into a permission test.
-    for permission in ('android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION'):
-        subprocess.run(['adb', 'shell', 'pm', 'grant', PACKAGE, permission], check=False, capture_output=True, text=True)
-    subprocess.run(['adb', 'emu', 'geo', 'fix', '106.257', '22.665'], check=False, capture_output=True, text=True)
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
     # The brand logo (which exposed the text 11Food) is no longer on the Home (#282); the search field and the shop heading prove the Home.
@@ -83,8 +77,8 @@ try:
         'sha': os.environ.get('SOURCE_SHA'),
         'platform': 'Android emulator API 30',
         'viewport': '390x844 at 160 dpi',
-        'result': 'real 11Food discovery home rendered with the live API and Cao Bang emulator location',
-        'not_tested': ['real device', 'SMS/OTP success', 'placing an order'],
+        'result': 'real 11Food discovery home rendered with the live API and no emulator location grant',
+        'not_tested': ['runtime location permission', 'real device', 'SMS/OTP success', 'placing an order'],
     }, ensure_ascii=False, indent=2))
 finally:
     capture('last-screen')

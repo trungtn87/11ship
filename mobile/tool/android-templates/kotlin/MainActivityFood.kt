@@ -21,7 +21,7 @@ class MainActivity : FlutterActivity() {
         N11UpdateChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         N11DialerChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
         N11LaunchChannel(this).register(flutterEngine.dartExecutor.binaryMessenger)
-        location = N11LocationChannel(this).also { it.register(flutterEngine.dartExecutor.binaryMessenger) }
+        location = N11LocationChannel(this, coarseOnly = true).also { it.register(flutterEngine.dartExecutor.binaryMessenger) }
         push = N11PushChannel(this).also { it.register(flutterEngine.dartExecutor.binaryMessenger) }
         N11PushChannel.handleIntent(intent)
     }
@@ -41,5 +41,10 @@ class MainActivity : FlutterActivity() {
         location?.dispose()
         push?.dispose()
         super.onDestroy()
+    }
+
+    override fun onStop() {
+        location?.cancelFix()
+        super.onStop()
     }
 }

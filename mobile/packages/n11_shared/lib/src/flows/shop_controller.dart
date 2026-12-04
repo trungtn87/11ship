@@ -365,6 +365,7 @@ class ShopController extends ChangeNotifier {
     _notify();
     try {
       final LocationFix fix = await location.currentFix();
+      if (fix.approximate) throw const LocationException(LocationFailure.unavailable);
       if (epoch != _epoch) {
         return;
       }
