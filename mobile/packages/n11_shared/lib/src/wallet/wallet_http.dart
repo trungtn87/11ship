@@ -179,6 +179,7 @@ TopupRequest _parseTopup(Object? data) {
     version: version,
     transferCode: transfer is String && transfer.isNotEmpty ? transfer : null,
     reportedAt: reported == null ? null : _time(reported),
+    creditedAmount: raw['amount_credited_vnd'] == null ? null : _whole(raw['amount_credited_vnd']),
   );
 }
 

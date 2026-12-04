@@ -23,6 +23,8 @@ export interface TopupRequestRow {
   readonly resolvedAtMs: number | null;
   /** When the Shipper reported the transfer ("Xác nhận đã chuyển tiền"); null = not reported. Set only while PENDING; it decides nothing. */
   readonly reportedAtMs: number | null;
+  /** The amount actually credited to the wallet (CONFIRMED only, from the one settlement row of the request). May differ from the amount requested. Null = nothing credited. */
+  readonly creditedAmountVnd?: bigint | null;
 }
 
 export interface ReceivingAccount {
@@ -46,10 +48,13 @@ interface RawRequest {
   created_ms: string;
   resolved_ms: string | null;
   reported_ms: string | null;
+  credited_vnd: string | null;
 }
 
+// wallet_topups.request_id is UNIQUE: the scalar subquery yields at most one credited amount per request (no join, no extra lock).
 const COLUMNS = `r.request_id::text AS request_id, r.wallet_id::text AS wallet_id, r.driver_id::text AS driver_id,
   r.amount_requested_vnd::text AS amount_requested_vnd, r.state, r.version::text AS version,
+  (SELECT ct.actual_amount_vnd::text FROM app.wallet_topups ct WHERE ct.request_id = r.request_id) AS credited_vnd,
   (extract(epoch FROM r.created_at) * 1000)::bigint::text AS created_ms,
   (extract(epoch FROM r.resolved_at) * 1000)::bigint::text AS resolved_ms,
   (extract(epoch FROM r.reported_at) * 1000)::bigint::text AS reported_ms`;
@@ -80,7 +85,15 @@ function toRequest(row: RawRequest): TopupRequestRow {
     createdAtMs: safeNumber(row.created_ms),
     resolvedAtMs: row.resolved_ms === null ? null : safeNumber(row.resolved_ms),
     reportedAtMs: row.reported_ms === null ? null : safeNumber(row.reported_ms),
+    creditedAmountVnd: row.credited_vnd === null ? null : parseCredited(row.credited_vnd),
   };
+}
+
+function parseCredited(raw: string): bigint {
+  if (!/^[0-9]{1,16}$/.test(raw)) {
+    throw new TechnicalError('internal', 'Database returned an unexpected credited top-up amount');
+  }
+  return BigInt(raw);
 }
 
 export interface AdminTopupRow extends TopupRequestRow {

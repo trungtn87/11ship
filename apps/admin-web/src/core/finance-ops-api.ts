@@ -486,7 +486,7 @@ export class AdminFinanceOpsApi extends ApiClient {
       {
         method: 'POST',
         path: `/admin/finance/withdrawals/${encodeURIComponent(command.withdrawalId)}/mark-paid`,
-        body: { expected_version: command.version, destination_checked: true, ...evidenceBody(command.evidence) },
+        body: { expected_version: command.version, destination_checked: command.destinationChecked === true, ...evidenceBody(command.evidence) },
         csrf,
         idempotencyKey: command.key,
       },
@@ -514,7 +514,7 @@ export class AdminFinanceOpsApi extends ApiClient {
           expected_version: command.version,
           outcome: command.outcome,
           reason_code: command.reasonCode,
-          ...(command.outcome === 'CONFIRMED_PAID' ? { destination_checked: true } : {}),
+          ...(command.outcome === 'CONFIRMED_PAID' && command.destinationChecked === true ? { destination_checked: true } : {}),
           ...(command.outcome === 'CONFIRMED_NOT_SENT_FINAL' ? { bank_confirmed_not_sent: true } : {}),
           ...(command.evidence === undefined ? {} : { evidence: evidenceBody(command.evidence) }),
         },

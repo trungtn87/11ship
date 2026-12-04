@@ -264,6 +264,8 @@ export interface MarkPaidCommand {
   readonly withdrawalId: string;
   readonly version: number;
   readonly evidence: OutgoingEvidenceInput;
+  /** Only the administrator's own tick: `true` exactly when they confirmed the destination. Never defaulted. */
+  readonly destinationChecked: boolean;
 }
 export interface ReportCommand {
   readonly key: string;
@@ -279,6 +281,8 @@ export interface ReconcileCommand {
   readonly outcome: ReconcileOutcome;
   readonly reasonCode: ReconcileReasonCode;
   readonly evidence?: OutgoingEvidenceInput;
+  /** Sent for CONFIRMED_PAID only, and only when the administrator ticked it. Never defaulted. */
+  readonly destinationChecked?: boolean;
 }
 export interface CommissionCommand {
   readonly key: string;

@@ -240,7 +240,7 @@ export class DeliveryViews {
         cod_vnd: d.codVnd ?? 0,
         recipient_pays_vnd: d.source === 'CUSTOMER'
           ? (d.feePayer === 'RECIPIENT' || d.feePayer === 'CUSTOMER' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
-          : (d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
+          : (d.feePayer === 'CUSTOMER' && d.feeVnd === null ? null : d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
       },
       fee: this.#fee(d, agreement),
       search: this.#search(d, nowMs),
@@ -367,7 +367,7 @@ export class DeliveryViews {
       cod_vnd: d.codVnd ?? 0,
       recipient_pays_vnd: d.source === 'CUSTOMER'
         ? (d.feePayer === 'RECIPIENT' || d.feePayer === 'CUSTOMER' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
-        : (d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
+        : (d.feePayer === 'CUSTOMER' && d.feeVnd === null ? null : d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
       goods: { description: d.goodsDescription, value_vnd: d.goodsValueVnd, paid_vnd: d.paidVnd, cod_vnd: d.codVnd ?? 0 },
       note: d.note,
       dropoff_note: d.dropoffNote,
@@ -435,7 +435,7 @@ export class DeliveryViews {
         cod_vnd: d.codVnd ?? 0,
         recipient_pays_vnd: d.source === 'CUSTOMER'
           ? (d.feePayer === 'RECIPIENT' || d.feePayer === 'CUSTOMER' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
-          : (d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
+          : (d.feePayer === 'CUSTOMER' && d.feeVnd === null ? null : d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
       },
       fee: this.#fee(d, agreement, assignment.driverId),
       search: this.#search(d, nowMs),
@@ -490,7 +490,7 @@ export class DeliveryViews {
     const counterable = agreement !== undefined && driverId !== null && !searchExpired(nowMs, d.searchExpiresAtMs) && ((agreement.feeMode === 'AGREED' && agreement.status === 'PROPOSED') || (agreement.status === 'ACCEPTED' && feeAllowsAssignment(agreement, driverId)));
     const recipientPaysVnd = d.source === 'CUSTOMER'
       ? (d.feePayer === 'RECIPIENT' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
-      : (d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0));
+      : (d.feePayer === 'CUSTOMER' && d.feeVnd === null ? null : d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0));
     return {
       delivery_id: d.deliveryId,
       code: d.code,
@@ -564,7 +564,7 @@ export class DeliveryViews {
         cod_vnd: d.codVnd ?? 0,
         recipient_pays_vnd: d.source === 'CUSTOMER'
           ? (d.feePayer === 'RECIPIENT' || d.feePayer === 'CUSTOMER' ? (d.feeVnd !== null ? d.codVnd + d.feeVnd : null) : d.codVnd)
-          : (d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
+          : (d.feePayer === 'CUSTOMER' && d.feeVnd === null ? null : d.goodsValueVnd - d.paidVnd + (d.feePayer === 'CUSTOMER' && d.feeVnd !== null ? d.feeVnd : 0)),
       },
       fee: { mode: d.feeMode, payer: d.feePayer, amount_vnd: d.feeVnd, status: feeStatusOf({ feeVnd: d.feeVnd, agreementStatus: agreement?.status ?? null }) },
       search: this.#search(d, nowMs),

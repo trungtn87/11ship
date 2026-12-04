@@ -152,6 +152,39 @@ void main() {
     }
   });
 
+  group('OfferCard money of a shop order whose fee is not settled', () {
+    // The server sends no total (recipient_pays_vnd null) while the customer's fee is unsettled: the card shows only the remaining goods + fee wording.
+    OfferView shopOffer({required String? source, required int? recipientPaysVnd}) => OfferView(
+          deliveryId: 'd-1',
+          code: 'G-OFFER1',
+          shopName: 'Quán Thử',
+          destinationKnown: true,
+          goodsValueVnd: 200000,
+          unpaidVnd: 150000,
+          feeVnd: null,
+          feeStatus: 'PENDING',
+          feePayer: 'CUSTOMER',
+          source: source,
+          recipientPaysVnd: recipientPaysVnd,
+          expiresAt: DateTime.utc(2026, 12, 2, 3, 10),
+          serverNow: DateTime.utc(2026, 12, 2, 3),
+          eligible: true,
+        );
+
+    testWidgets('a shop order with an unsettled customer fee shows the remaining goods + fee line, and no total', (WidgetTester tester) async {
+      await mountCard(tester, _card(shopOffer(source: 'ORDER', recipientPaysVnd: null)));
+      expect(find.text('Tiền hàng còn lại + phí giao chưa chốt'), findsOneWidget);
+      expect(find.text(m07Vnd(150000)), findsOneWidget);
+      expect(find.text('Người nhận trả'), findsNothing);
+    });
+
+    testWidgets('a settled total keeps the "Người nhận trả" line and not the remaining-wording', (WidgetTester tester) async {
+      await mountCard(tester, _card(shopOffer(source: 'ORDER', recipientPaysVnd: 165000)));
+      expect(find.text('Người nhận trả'), findsOneWidget);
+      expect(find.text('Tiền hàng còn lại + phí giao chưa chốt'), findsNothing);
+    });
+  });
+
   group('OfferCard actions and keys', () {
     testWidgets('accept is full width, calls back, and the card keys stay in place', (WidgetTester tester) async {
       int accepted = 0;

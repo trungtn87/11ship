@@ -159,3 +159,21 @@ describe('DeliveryViews.offer privacy', () => {
     expect(held.dropoff_area_text).toBe(row.dropoffAreaText);
   });
 });
+
+describe('DeliveryViews.offer recipient_pays_vnd for a shop order whose fee the customer pays', () => {
+  it('is null while the fee is not settled: the Shipper sees the remaining goods + fee wording, never a total', async () => {
+    const payload = await viewsWithoutAgreement().offer({} as never, deliveryRow({ source: 'ORDER', feePayer: 'CUSTOMER', feeVnd: null, goodsValueVnd: 200000, paidVnd: 50000 }), NOW_MS, decision);
+    expect(payload.recipient_pays_vnd).toBeNull();
+    expect(payload.unpaid_vnd).toBe(150000);
+  });
+
+  it('is the total once the fee is settled (unchanged)', async () => {
+    const payload = await viewsWithoutAgreement().offer({} as never, deliveryRow({ source: 'ORDER', feePayer: 'CUSTOMER', feeVnd: 15000, goodsValueVnd: 200000, paidVnd: 50000 }), NOW_MS, decision);
+    expect(payload.recipient_pays_vnd).toBe(165000);
+  });
+
+  it('a shop order where the shop pays the fee keeps the goods remainder (unchanged)', async () => {
+    const payload = await viewsWithoutAgreement().offer({} as never, deliveryRow({ source: 'ORDER', feePayer: 'SHOP', feeVnd: null, goodsValueVnd: 200000, paidVnd: 50000 }), NOW_MS, decision);
+    expect(payload.recipient_pays_vnd).toBe(150000);
+  });
+});

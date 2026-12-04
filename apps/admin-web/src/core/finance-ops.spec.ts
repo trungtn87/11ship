@@ -155,15 +155,27 @@ describe('finance ops client (M04-C)', () => {
       `/admin/finance/transactions?kind=TOPUP&driver_id=${DRV}&limit=20`,
     ]);
   });
+  it('regression: the web never assumes the destination; destination_checked is sent only when the administrator ticked it', async () => {
+    const { transport, requests } = scripted(reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }));
+    const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport), session());
+    const evidence = { actualVnd: 50000, bankId: 'VCB', accountId: ACC, transactionId: '000AbC', paidAt: '2026-10-18T09:30:00.000Z' };
+    // A transfer already on record (no evidence sent) must NOT be sent as checked by the web.
+    await source.reconcile({ key: 'r1', withdrawalId: ID, version: 3, outcome: 'CONFIRMED_PAID', reasonCode: 'STATEMENT_CONFIRMED' });
+    await source.reconcile({ key: 'r2', withdrawalId: ID, version: 3, outcome: 'CONFIRMED_PAID', reasonCode: 'STATEMENT_CONFIRMED', destinationChecked: true });
+    await source.markPaid({ key: 'r3', withdrawalId: ID, version: 2, evidence, destinationChecked: false });
+    expect(requests[0].body).not.toHaveProperty('destination_checked');
+    expect(requests[1].body).toMatchObject({ outcome: 'CONFIRMED_PAID', destination_checked: true });
+    expect(requests[2].body).toMatchObject({ destination_checked: false });
+  });
   it('start, mark-paid, report and reconcile send EXACTLY the documented body, path, key and token (the code is not changed)', async () => {
     const { transport, requests } = scripted(reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }));
     const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport), session());
     const evidence = { actualVnd: 50000, bankId: 'VCB', accountId: ACC, transactionId: '000AbC', paidAt: '2026-10-18T09:30:00.000Z' };
     expect(await source.startProcessing({ key: 'k1', withdrawalId: ID, version: 1 })).toEqual({ kind: 'ok' });
-    expect(await source.markPaid({ key: 'k2', withdrawalId: ID, version: 2, evidence })).toEqual({ kind: 'ok' });
+    expect(await source.markPaid({ key: 'k2', withdrawalId: ID, version: 2, evidence, destinationChecked: true })).toEqual({ kind: 'ok' });
     expect(await source.reportReconciliation({ key: 'k3', withdrawalId: ID, version: 2, reason: 'AMOUNT_MISMATCH', evidence })).toEqual({ kind: 'ok' });
     expect(await source.reconcile({ key: 'k4', withdrawalId: ID, version: 3, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT' })).toEqual({ kind: 'ok' });
-    expect(await source.reconcile({ key: 'k5', withdrawalId: ID, version: 3, outcome: 'CONFIRMED_PAID', reasonCode: 'STATEMENT_CONFIRMED', evidence })).toEqual({ kind: 'ok' });
+    expect(await source.reconcile({ key: 'k5', withdrawalId: ID, version: 3, outcome: 'CONFIRMED_PAID', reasonCode: 'STATEMENT_CONFIRMED', evidence, destinationChecked: true })).toEqual({ kind: 'ok' });
     const sent = requests.map((r) => ({ path: r.path, key: r.idempotencyKey, csrf: r.csrf, body: r.body }));
     const wire = { actual_amount_vnd: 50000, bank_id: 'VCB', system_owned_account_id: ACC, canonical_transaction_id: '000AbC', paid_at: '2026-10-18T09:30:00.000Z' };
     expect(sent).toEqual([

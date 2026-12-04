@@ -498,7 +498,11 @@ class OfferCard extends StatelessWidget {
         ('Thu hộ (COD)', m07Vnd(offer.codVnd!))
       else if (offer.source != 'CUSTOMER')
         ('Tiền hàng', m07Vnd(offer.goodsValueVnd)),
-      if (offer.recipientPaysVnd != null) ('Người nhận trả', m07Vnd(offer.recipientPaysVnd!)),
+      if (offer.recipientPaysVnd != null)
+        ('Người nhận trả', m07Vnd(offer.recipientPaysVnd!))
+      // A shop order whose fee the customer pays and is not settled yet: no total (the server sends none), only what is known for sure.
+      else if (offer.source != 'CUSTOMER' && offer.feePayer == 'CUSTOMER')
+        ('Tiền hàng còn lại + phí giao chưa chốt', m07Vnd(offer.unpaidVnd)),
     ];
     return N11Card(
       key: Key('m07-offer-${offer.deliveryId}'),
