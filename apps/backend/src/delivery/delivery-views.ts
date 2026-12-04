@@ -420,6 +420,8 @@ export class DeliveryViews {
       // How THIS Shipper's part ended, so the history can say "Đã hủy nhận" rather than the delivery's own state.
       own_outcome: active ? null : assignment.status === 'CANCELLED_BY_SHIPPER' ? 'released' : assignment.status === 'RELEASED_BY_ADMIN' ? 'released_by_admin' : assignment.status === 'CANCELLED_BY_SHOP' ? 'cancelled_by_shop' : assignment.status === 'CANCELLED_BY_SYSTEM' && (assignment.endReason === FEE_NOT_AGREED_REASON || assignment.endReason === FEE_EXPIRED_REASON) ? 'fee_not_agreed' : assignment.status.toLowerCase(),
       version: d.version,
+      // Additive (Owner-approved contract change): the commission THIS Shipper's assignment locked when they accepted it. 0 for a free-commission delivery.
+      commission_vnd: Number(assignment.commissionVnd),
       pickup: { shop_name: d.shopName, phone: active ? d.shopPhone : null, address_text: active ? d.pickupAddressText : null, lat: active ? d.pickupLat : null, lng: active ? d.pickupLng : null },
       recipient: {
         name: d.recipientName,
