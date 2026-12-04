@@ -181,7 +181,9 @@ class ShipOnline extends ChangeNotifier {
       if (_autoBlocked && !force) return;
       final AppLifecycleState? lifecycle = WidgetsBinding.instance.lifecycleState;
       if (defaultTargetPlatform == TargetPlatform.android &&
-          lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+          lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+        return;
+      }
       _autoBlocked = false;
       await reporter.start(requestPermissions: defaultTargetPlatform != TargetPlatform.android || force);
       if (reporter.sharing) {
