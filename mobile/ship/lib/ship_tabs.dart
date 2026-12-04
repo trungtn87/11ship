@@ -13,7 +13,7 @@ import 'ship_wallet.dart';
 
 /// How an opened notification reaches its object in 11Ship: a delivery opens its detail (which loads the CURRENT state and decides the right again, so a
 /// delivery this Shipper gave back shows no contact), the offers/active lists open the Orders tab, a top-up opens the wallet, a profile result opens the profile.
-NotificationRouter shipNotificationRouter(SessionController session, AppFlows flows) => (BuildContext context, NotificationItem? item, OpenOutcome outcome, ShellActions actions) async {
+NotificationRouter shipNotificationRouter(SessionController session, AppFlows flows, ValueNotifier<bool> openOffers) => (BuildContext context, NotificationItem? item, OpenOutcome outcome, ShellActions actions) async {
       final NotificationTarget? target = outcome.target;
       if (target == null) {
         return;
@@ -38,6 +38,7 @@ NotificationRouter shipNotificationRouter(SessionController session, AppFlows fl
             actions.goTab('orders');
           }
         case TargetType.deliveryList:
+          if (target.list == TargetList.offers) openOffers.value = true;
           navigator.popUntil((Route<dynamic> r) => r.isFirst);
           actions.goTab('orders');
         case TargetType.walletTxn:
@@ -67,9 +68,9 @@ WidgetBuilder? _settingsBuilder(AppFlows? flows) {
   return source == null || push == null ? null : (BuildContext context) => NotificationSettingsScreen(source: source, push: push, shipper: true);
 }
 
-List<TabSpec> buildShipTabs(SessionController session, {AppFlows? flows}) {
+List<TabSpec> buildShipTabs(SessionController session, {AppFlows? flows, ValueNotifier<bool>? openOffersRequest}) {
   // Home's offers open the Orders tab on "Có thể nhận": the tap sets this request, and the Orders hub takes it (whether mounted or built later).
-  final ValueNotifier<bool> openOffers = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> openOffers = openOffersRequest ?? ValueNotifier<bool>(false);
   return <TabSpec>[
     TabSpec(id: 'home', label: 'Trang chủ', icon: Icons.home_outlined, title: 'Trang chủ', fullBleed: true, showAppBar: false, ownsConnectionBanner: true, body: (BuildContext context, ShellActions actions) => ShipHome(session: session, driver: flows?.driver, walletSource: buildWalletSource(session: session), deliverySource: _isShipper(session) ? flows?.shipperDeliveries : null, onOpenOrders: () {
           openOffers.value = true;
@@ -77,7 +78,7 @@ List<TabSpec> buildShipTabs(SessionController session, {AppFlows? flows}) {
         }, reset: flows?.reset, notifications: flows?.notifications, onNotifications: () => actions.goTab('notifications'))),
     TabSpec(id: 'orders', label: 'Đơn hàng', icon: Icons.receipt_long_outlined, title: 'Đơn hàng', body: (BuildContext context, ShellActions actions) => _orders(session, flows, actions, openOffers)),
     TabSpec(id: 'income', label: 'Thu nhập', icon: Icons.bar_chart_outlined, title: 'Thu nhập', body: (BuildContext context, ShellActions actions) => _income(context, actions, session, flows)),
-    TabSpec(id: 'notifications', label: 'Thông báo', icon: Icons.notifications_outlined, title: 'Thông báo', fullBleed: true, body: (BuildContext context, ShellActions actions) => _notifications(session, flows, actions)),
+    TabSpec(id: 'notifications', label: 'Thông báo', icon: Icons.notifications_outlined, title: 'Thông báo', fullBleed: true, body: (BuildContext context, ShellActions actions) => _notifications(session, flows, actions, openOffers)),
     TabSpec(id: 'account', label: 'Tài khoản', icon: Icons.person_outline, title: 'Tài khoản', body: (BuildContext context, ShellActions actions) => _account(session, actions, flows)),
   ];
 }
@@ -178,12 +179,12 @@ const String kDriverRegisterNote = 'Đăng ký tài khoản không đồng nghĩ
 
 // ---- S04: notifications (M08) ---------------------------------------------------------------------------------------------
 
-Widget _notifications(SessionController session, AppFlows? flows, ShellActions actions) {
+Widget _notifications(SessionController session, AppFlows? flows, ShellActions actions, ValueNotifier<bool> openOffers) {
   final NotificationController? inbox = flows?.notifications;
   if (inbox == null || session.status != SessionStatus.signedIn) {
     return const EmptyState(icon: Icons.notifications_outlined, title: 'Chưa có thông báo', text: 'Đăng nhập để xem thông báo của bạn.');
   }
-  return NotificationTabBody(controller: inbox, router: shipNotificationRouter(session, flows!), actions: actions, settingsBuilder: _settingsBuilder(flows));
+  return NotificationTabBody(controller: inbox, router: shipNotificationRouter(session, flows!, openOffers), actions: actions, settingsBuilder: _settingsBuilder(flows));
 }
 
 // ---- S05: account (guest) --------------------------------------------------------------------------------------------

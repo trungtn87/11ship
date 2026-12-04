@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { DeliveryRepository } from '../../apps/backend/src/delivery/delivery-repository';
 import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
 import { ShipperLocationJanitor } from '../../apps/backend/src/delivery/shipper-location-janitor';
+import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispatcher';
+import { PUSH_PROVIDER, PushMessage } from '../../apps/backend/src/notifications/push-provider';
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
 import { OutboxPublishEvent } from '../../apps/backend/src/outbox/outbox-publisher';
 import { eventually } from './support/async-helpers';
@@ -23,6 +25,14 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
   const drivers: string[] = [];
   const createdDeliveryIds: string[] = [];
   let addedPolicy = false;
+  const sent: PushMessage[] = [];
+  const pushProvider = {
+    configured: true,
+    async send(message: PushMessage) {
+      sent.push(message);
+      return { kind: 'SENT' };
+    },
+  };
   let pickupAreaName = '';
 
   beforeAll(async () => {
@@ -40,7 +50,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       {
         relaxTimeouts: true,
         configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } },
-        overrides: [{ provide: M14_ROUTING, useValue: { origin, timeoutMs: 3000 } }],
+        overrides: [{ provide: PUSH_PROVIDER, useValue: pushProvider }, { provide: M14_ROUTING, useValue: { origin, timeoutMs: 3000 } }],
       },
     );
 
@@ -110,11 +120,13 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
       if (drivers.length > 0) {
+        await client.query('DELETE FROM app.notification_pushes WHERE recipient_user_id IN (SELECT user_id FROM app.drivers WHERE driver_id = ANY($1::uuid[]))', [drivers]);
         const wallets = `SELECT wallet_id FROM app.driver_wallets WHERE driver_id = ANY($1::uuid[])`;
         await client.query(`DELETE FROM app.wallet_ledger_entries WHERE wallet_id IN (${wallets})`, [drivers]);
         await client.query(`DELETE FROM app.wallet_holds WHERE wallet_id IN (${wallets})`, [drivers]);
       }
       if (createdDeliveryIds.length > 0) {
+        await client.query('DELETE FROM app.notification_offer_rounds WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.reviews WHERE delivery_id = ANY($1::uuid[])', [createdDeliveryIds]);
         await client.query('DELETE FROM app.complaint_attachments WHERE complaint_id IN (SELECT complaint_id FROM app.complaints WHERE delivery_id = ANY($1::uuid[]))', [createdDeliveryIds]);
         await client.query('DELETE FROM app.complaint_messages WHERE complaint_id IN (SELECT complaint_id FROM app.complaints WHERE delivery_id = ANY($1::uuid[]))', [createdDeliveryIds]);
@@ -177,6 +189,38 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     createdDeliveryIds.push(String(delivery.delivery_id));
     return delivery;
   }
+
+  it('sends an offer card and push to an eligible shipper for a CUSTOMER delivery with no shop', async () => {
+    const shipper = await newShipper(app, drivers);
+    const token = randomUUID();
+    expect((await asShipper(shipper, 'PUT', '/notifications/push-token', { provider: 'FCM', token })).status).toBe(200);
+    const delivery = await authorizationDelivery();
+    const { rows } = await app.pool.query<Omit<OutboxPublishEvent, 'occurredAt'> & { occurredAt: Date }>(
+      `SELECT event_id AS "eventId", event_type AS "eventType", event_schema_version AS "eventSchemaVersion",
+              resource_type AS "resourceType", resource_id AS "resourceId", resource_version::int AS "resourceVersion",
+              occurred_at AS "occurredAt", payload, 1 AS "attemptCount"
+         FROM app.outbox_events
+        WHERE resource_id = $1 AND event_type = 'delivery.changed.v1' AND payload->>'change' = 'created'`,
+      [delivery.delivery_id],
+    );
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    expect(row.payload).toMatchObject({ source: 'CUSTOMER', shop_id: null });
+    const event = { ...row, occurredAt: row.occurredAt.toISOString() };
+    const consumer = app.running.app.get(NotificationEventService);
+    await consumer.consume(event);
+    const inbox = await asShipper(shipper, 'GET', '/notifications');
+    expect(dataOf(inbox).items).toContainEqual(expect.objectContaining({ kind: 'NEW_OFFERS', title: 'Có đơn giao hàng mới' }));
+    const pushes = app.running.app.get(PushDispatcher);
+    while ((await pushes.runOnce()).claimed > 0) { /* drain queued pushes */ }
+    expect(sent).toContainEqual(expect.objectContaining({ token, kind: 'NEW_OFFERS' }));
+
+    for (const source of ['DIRECT', 'ORDER']) {
+      const eventId = randomUUID();
+      await consumer.consume({ ...event, eventId, payload: { ...event.payload, source } });
+      expect((await app.pool.query('SELECT outcome FROM app.notification_consumed_events WHERE event_id = $1', [eventId])).rows).toEqual([{ outcome: 'INVALID_PAYLOAD' }]);
+    }
+  });
 
   it('#503 F1: an ended assignment only shows the status of an address change', async () => {
     const shipper = await newShipper(app, drivers, 100_000);
