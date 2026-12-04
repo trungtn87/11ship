@@ -39,10 +39,10 @@ export const DELETE_ACCOUNT_HTML = `<!doctype html>
 <h2 id="warn-title">Hậu quả khi bạn xác nhận</h2>
 <ul>
 <li><strong>Không thể hủy sau khi xác nhận.</strong> Không có nút hoàn tác.</li>
-<li>Bạn bị đăng xuất khỏi mọi thiết bị và không đăng nhập lại được bằng tài khoản này.</li>
-<li>Nếu tài khoản <strong>chưa có dữ liệu nào phải lưu</strong> (đơn hàng, chuyến giao, ví, giao dịch, đánh giá, khiếu nại, quán, hồ sơ shipper), tài khoản bị <strong>xóa vĩnh viễn</strong>.</li>
-<li>Nếu tài khoản <strong>có dữ liệu phải lưu</strong>, dữ liệu đó <strong>vẫn được giữ lại</strong> theo quy định và tài khoản bị <strong>khóa</strong> thay vì xóa hẳn. Số dư ví còn lại (nếu có) là dữ liệu phải giữ, không bị xóa. Tài khoản bị khóa này có thể được khôi phục bằng mã OTP gửi về số điện thoại.</li>
-<li>Nếu bạn <strong>còn đơn hoặc chuyến đang chạy</strong>: từ lúc xác nhận bạn <strong>không nhận hoặc tạo được việc mới</strong> (đặt đơn, gọi shipper, nhận chuyến, yêu cầu nạp/rút ví, quán nhận đơn mới). Bạn vẫn hoàn thành việc đang chạy. Khi hết việc đang chạy, hệ thống tự đăng xuất bạn và khóa hoặc xóa tài khoản.</li>
+<li>Xác nhận bằng mật khẩu sẽ <strong>khóa ngay</strong> tài khoản và <strong>đăng xuất bạn khỏi mọi thiết bị</strong>; không đăng nhập lại được bằng tài khoản này.</li>
+<li>Nếu bạn <strong>đang giao chuyến</strong> hoặc còn đơn đang chạy, bạn có thể <strong>mất quyền thao tác với chuyến đó</strong> ngay sau khi khóa. Hãy <strong>hoàn thành chuyến đang giao</strong> trước khi xác nhận.</li>
+<li>Bước này <strong>không xóa dữ liệu</strong>: dữ liệu phải lưu (đơn hàng, chuyến giao, ví, giao dịch, đánh giá, khiếu nại, quán, hồ sơ shipper) vẫn được giữ lại theo quy định. Số dư ví còn lại (nếu có) cũng không bị xóa. Tài khoản bị khóa có thể được khôi phục bằng mã OTP gửi về số điện thoại.</li>
+<li>Nếu muốn <strong>xóa dữ liệu hẳn</strong>, hãy dùng luồng xóa tài khoản bằng mã OTP trong ứng dụng, không dùng trang này.</li>
 </ul>
 </section>
 

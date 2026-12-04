@@ -486,14 +486,14 @@ export class DeliveryRepository {
   }
 
   /** The deliveries on offer: searching, not expired, no active assignment. The caller filters by distance and eligibility. */
-  async listOpenOffers(context: TransactionContext, limit: number): Promise<DeliveryRow[]> {
+  async listOpenOffers(context: TransactionContext, limit: number, offset = 0): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS}
          FROM app.deliveries d
         WHERE d.state = 'waiting_driver' AND d.search_expires_at > ${CLOCK}
         ORDER BY d.created_at, d.delivery_id
-        LIMIT $1`,
-      [limit],
+        LIMIT $1 OFFSET $2`,
+      [limit, offset],
     );
     return result.rows.map(toDelivery);
   }
