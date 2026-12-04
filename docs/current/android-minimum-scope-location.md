@@ -27,6 +27,8 @@ Nguồn đối chiếu gồm `mobile/tool/prepare-android.sh`, `N11LocationChann
 | 11Food | `ACCESS_COARSE_LOCATION`. Dùng khi bấm định vị trong khám phá hoặc bộ chọn địa chỉ/điểm. Gợi ý GPS hiện trên bản đồ, không đi vào dữ liệu ghim, phí hoặc đơn. Hỗ trợ nhập địa chỉ, ghim thủ công, địa chỉ đã lưu và theo dõi đơn từ backend. | `INTERNET`, `vn.eleven.n11.permission.PEER_ENDORSEMENT`, `vn.eleven.food.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; bản có FCM có thể thêm `POST_NOTIFICATIONS`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `com.google.android.c2dm.permission.RECEIVE`. |
 | 11Ship | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`. Chỉ `ShipLocationService` kiểu `location`; APK GPS Test riêng dùng `RecorderService`. | `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, `vn.eleven.n11.permission.PEER_ENDORSEMENT`, `vn.eleven.ship.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`; bản có FCM có thể thêm `com.google.android.c2dm.permission.RECEIVE`. |
 
+MapLibre Android SDK 11.8.0 tự khai báo Fine và Coarse trong AAR. Build APK đã phát hiện Fine quay lại qua manifest merge sau khi bỏ khai báo trực tiếp. Manifest cấp app của Food dùng `tools:node="remove"` cho Fine; manifest Ship tiếp tục giữ quyền từ M14.
+
 Hai app không khai báo `ACCESS_BACKGROUND_LOCATION`. Flutter 3.47.9 đặt app Android compile SDK/target SDK 36. Script đặt min SDK 26. Thư viện Android M14 giữ compile SDK 35. Kiểm versionCode, target SDK và toàn bộ quyền trong manifest APK/AAB là bằng chứng phát hành; kiểm CI AAB dùng bundle thực tế trong job Mobile APK. Build Play dùng chứng thư upload trong môi trường bảo vệ và cần chạy lại trên main đã duyệt.
 
 ### 11Ship theo trạng thái

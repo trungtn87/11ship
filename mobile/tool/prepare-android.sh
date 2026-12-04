@@ -67,7 +67,8 @@ cp -R "$root/$app/android_overlay/res/." "$res/"
 mkdir -p "$res/values" "$res/values-v31" "$res/drawable"
 # Food uses approximate foreground fixes. Ship gets its location permissions from the M14 plugin.
 if [ "$app" = food ]; then
-  location_permissions='<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>'
+  # The map dependency also declares precise location. Remove it at app priority during the manifest merge.
+  location_permissions='<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>'
 else
   location_permissions=''
 fi
