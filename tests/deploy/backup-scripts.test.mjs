@@ -45,6 +45,31 @@ describe('ops/backup scripts', () => {
     assert.match(result.stderr, /unknown kind/);
   });
 
+  test('backup records the release sourceSha or legacy SHA and leaves invalid values empty', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'backup-release-'));
+    try {
+      const manifest = join(dir, 'RELEASE.json');
+      const sha = 'ab'.repeat(20);
+      // Capture the first INSERT, then stop backup.sh before it can start a dump.
+      writeFileSync(join(dir, 'psql'), '#!/bin/sh\nprintf "%s\\n" "$@"\nexit 42\n', { mode: 0o700 });
+      const env = { PATH: dir + ':' + process.env.PATH, BACKUP_RELEASE_FILE: manifest,
+        BACKUP_SOURCE_URL: 'unused', BACKUP_SCRATCH_URL: 'unused', BACKUP_DIR: dir };
+      for (const [fields, expected] of [
+        [{ sourceSha: sha.toUpperCase(), sha: '0'.repeat(40) }, sha],
+        [{ sha }, sha], [{ commit: sha }, sha], [{}, ''],
+        [{ sourceSha: sha.slice(1) }, ''], [{ sourceSha: sha + 'a' }, ''],
+        [{ sourceSha: 'z'.repeat(40), sha }, ''], [{ sourceSha: [sha] }, ''],
+      ]) {
+        writeFileSync(manifest, JSON.stringify({ version: 'v1', ...fields }));
+        const run = spawnSync('bash', [script('backup.sh')], { env, encoding: 'utf8' });
+        assert.equal(run.status, 42, run.stderr);
+        assert.ok(run.stdout.includes(`NULLIF('v1', ''), NULLIF('${expected}', '')`), run.stdout);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('the schema version comes from app.pgmigrations when present, else public.pgmigrations, else NONE (never a psql error)', () => {
     // A stand-in for psql: answers the questions bk_schema_version asks and refuses anything else. No database is needed.
     const code = `

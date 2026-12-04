@@ -48,8 +48,8 @@ try:
 except Exception:
     d = {}
 v = str(d.get('version') or d.get('release') or '')
-s = str(d.get('sha') or d.get('commit') or '')
-print((v if re.fullmatch(r'[A-Za-z0-9._-]{1,64}', v) else '-'), (s if re.fullmatch(r'[0-9a-f]{40}', s) else '-'))
+s = d.get('sourceSha', d.get('sha') or d.get('commit'))
+print((v if re.fullmatch(r'[A-Za-z0-9._-]{1,64}', v) else '-'), (s.lower() if isinstance(s, str) and re.fullmatch(r'[0-9a-fA-F]{40}', s) else '-'))
 PY
 )"
   read -r release commit <<<"${rel_out:--  -}" || true
