@@ -219,8 +219,22 @@ export class BusinessDashboard implements ShellHost {
     const form=h('form',{},h('p',{},'Đối chiếu sao kê và nhập thông tin thực nhận. Thao tác này ghi nhận thanh toán.'),h('label',{},'Số tiền thực nhận (đ)',amount),h('label',{},'Tài khoản nhận',account),h('label',{},'Mã giao dịch trên sao kê',transaction),h('label',{},'Thời điểm giao dịch (giờ trên thiết bị)',at),submit);
     const base=r.kind==='TOPUP'?'/v1/admin/finance/topup-requests/'+r.request_id:BASE+'/requests/'+r.request_id;
     form.onsubmit=e=>{e.preventDefault();const a=accounts.accounts.find(x=>x.account_id===account.value);if(!a)return;submit.disabled=true;const body={expected_version:r.version,actual_amount_vnd:Number(amount.value),bank_id:a.bank_id,system_owned_account_id:a.account_id,canonical_transaction_id:transaction.value.trim(),received_at:new Date(at.value).toISOString()};void this.api.call(base+'/confirm',body).then(()=>{this.detailId=undefined;void this.refresh(true);}).catch(e=>this.showError(e)).finally(()=>{submit.disabled=false;});};
-    const reason=h('select',{'aria-label':'Lý do từ chối'});for(const [v,t]of [['NOT_RECEIVED','Chưa nhận tiền'],['AMOUNT_MISMATCH','Số tiền chưa khớp'],['DUPLICATE_REQUEST','Yêu cầu trùng'],['INVALID_REQUEST','Thông tin chưa hợp lệ'],['OTHER','Cần trao đổi thêm']])reason.append(h('option',{value:v},t));
-    const reject=button('Từ chối yêu cầu',()=>{reject.disabled=true;void this.api.call(base+'/reject',{expected_version:r.version,reason_code:reason.value}).then(()=>{this.detailId=undefined;void this.refresh(true);}).catch(e=>this.showError(e)).finally(()=>{reject.disabled=false;});},'business-danger');
+    const reason=h('select',{'aria-label':'Lý do từ chối',required:true},h('option',{value:'',disabled:true,selected:true},'Chọn lý do từ chối'));
+    for(const [v,t]of [['NOT_RECEIVED','Chưa nhận tiền'],['AMOUNT_MISMATCH','Số tiền chưa khớp'],['DUPLICATE_REQUEST','Yêu cầu trùng'],['INVALID_REQUEST','Thông tin chưa hợp lệ'],['OTHER','Cần trao đổi thêm']])reason.append(h('option',{value:v},t));
+    const reject=button('Từ chối yêu cầu',()=>{
+      if(!reason.reportValidity())return;
+      const message = [
+        'Xác nhận từ chối yêu cầu?',
+        `Mã hồ sơ: ${r.request_id}`,
+        `Đối tượng: ${r.label}`,
+        `Số tiền: ${money(r.amount_requested_vnd)}`,
+        `Lý do: ${reason.selectedOptions[0].text}`,
+      ].join('\n');
+      if(!window.confirm(message))return;
+      reject.disabled=true;
+      void this.api.call(base+'/reject',{expected_version:r.version,reason_code:reason.value})
+        .then(()=>{this.detailId=undefined;void this.refresh(true);}).catch(e=>this.showError(e)).finally(()=>{reject.disabled=false;});
+    },'business-danger');
     box.append(form,h('hr'),reason,reject);return box;
   }
   private entitlementForm(e:Entitlement,canManage:boolean):HTMLElement {

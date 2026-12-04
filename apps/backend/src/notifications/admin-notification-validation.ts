@@ -9,7 +9,7 @@ function reject(): never {
   throw new BadRequestException();
 }
 
-const SEND_STATUSES = ['PENDING', 'SENT', 'FAILED', 'EXPIRED', 'SKIPPED'] as const;
+const SEND_STATUSES = ['PENDING', 'SENDING', 'SENT', 'FAILED', 'EXPIRED', 'SKIPPED'] as const;
 
 export interface AdminSearchQuery extends AdminNotificationQuery {
   readonly limit: number;
@@ -20,7 +20,10 @@ function instant(value: string | undefined): number | null {
   if (value === undefined) {
     return null;
   }
-  const ms = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/.test(value) ? Date.parse(value) : Number.NaN;
+  if (!/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/.test(value)) {
+    return reject();
+  }
+  const ms = Date.parse(value.includes('T') ? value : `${value}T00:00:00+07:00`);
   return Number.isFinite(ms) ? ms : reject();
 }
 

@@ -80,7 +80,7 @@ export interface DeliveryRouteFilter {
   readonly to?: string;
 }
 
-export const DELIVERY_ROUTE_STATES = ['waiting_driver', 'accepted', 'location_confirmed', 'delivering', 'completed', 'failed', 'cancelled_by_merchant', 'search_stopped'] as const;
+export const DELIVERY_ROUTE_STATES = ['waiting_driver', 'accepted', 'location_confirmed', 'delivering', 'completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped'] as const;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function deliveryFilter(search: string): DeliveryRouteFilter | undefined {

@@ -196,6 +196,31 @@ describe('M12-E — reports and exports', () => {
     expect(summary(ended, 'stopped')).toBeGreaterThanOrEqual(1);
   });
 
+  it('shows system cancellations outside active deliveries and reconciles the summary with the daily row', async () => {
+    const start = dayStart(day) - 10 * DAY;
+    const reportDay = vietnamDay(start);
+    const query = `range=custom&from=${reportDay}&to=${reportDay}`;
+    const before = await data(full, 'deliveries', query);
+    await seedDelivery(admin.pool, { shopId, userId: system.account.userId, state: 'cancelled_by_system', createdAtIso: new Date(start).toISOString() });
+    const after = await data(full, 'deliveries', query);
+    expect(Number(summary(after, 'total')) - Number(summary(before, 'total'))).toBe(1);
+    expect(Number(summary(after, 'cancelled_by_system')) - Number(summary(before, 'cancelled_by_system'))).toBe(1);
+    expect(summary(after, 'active')).toBe(summary(before, 'active'));
+    const [row] = after.rows as Json[];
+    const counts = ['completed', 'failed', 'cancelled', 'cancelled_by_system', 'stopped', 'active'];
+    expect(counts.reduce((sum, key) => sum + Number(summary(after, key)), 0)).toBe(summary(after, 'total'));
+    for (const key of ['total', ...counts]) {
+      const index = (after.columns as Json[]).findIndex(column => column.key === key);
+      expect(row.cells[index]).toBe(summary(after, key));
+    }
+    const tile = (after.summary as Json[]).find(item => item.key === 'cancelled_by_system')!;
+    expect(tile.label).toBe('Hệ thống hủy');
+    expect(after.columns).toContainEqual(expect.objectContaining({ key: tile.key, label: tile.label }));
+    expect(tile.link.state).toBe('cancelled_by_system');
+    const list = adminData(await getAs(admin, systemLoginOf(system), `/deliveries?${new URLSearchParams(tile.link)}`)) as Json;
+    expect(list.total).toBe(tile.value);
+  });
+
   it('3. shipper names are personal data: shown only with the right to review shippers; the quality report states what it cannot know', async () => {
     const named = await data(full, 'shippers');
     expect((named.columns as Json[]).map((c) => c.key)).toContain('name');
