@@ -748,6 +748,52 @@ describe('P5-6a public account deletion', () => {
     expect((await app.pool.query<{ note: string }>(itemQuery, [orderId])).rows.map((row) => row.note)).toEqual(['Không hành']);
   });
 
+  it('the delivery address book of the account is anonymized: names, phone, description, position, note and default flags are replaced or removed, the rows and ids stay; another account keeps its addresses', async () => {
+    const c = await customer();
+    const other = await customer();
+    // At most one default per customer (partial unique index): only the address that is passed as the default gets the flags.
+    const addAddress = async (userId: string, recipient: string | null, position: [number, number] | null, isDefault: boolean): Promise<string> => {
+      await app.pool.query('INSERT INTO app.customers (id, user_id) VALUES (gen_random_uuid(), $1::uuid) ON CONFLICT (user_id) DO NOTHING', [userId]);
+      const inserted = await app.pool.query<{ id: string }>(
+        `INSERT INTO app.customer_addresses (id, customer_id, label, recipient_name, contact_phone, address_description, latitude, longitude, delivery_note, display_name, is_default, is_delivery_default, is_pickup_default, is_active)
+         SELECT gen_random_uuid(), id, 'HOME', $2, '+84912345678', '12 Phố Huế, Hà Nội', $3, $4, 'Gọi trước khi tới', 'Nhà', $5, $5, $5, true
+           FROM app.customers WHERE user_id = $1::uuid RETURNING id`,
+        [userId, recipient, position?.[0] ?? null, position?.[1] ?? null, isDefault],
+      );
+      return String(inserted.rows[0]?.id);
+    };
+    const columns = 'id, version::text AS version, recipient_name, display_name, contact_phone, address_description, latitude, longitude, delivery_note, is_active, is_default, is_delivery_default, is_pickup_default';
+    const read = async (id: string) => (await app.pool.query(`SELECT ${columns} FROM app.customer_addresses WHERE id = $1::uuid`, [id])).rows[0];
+    const own = await addAddress(c.userId, 'Nguyễn Văn An', [10.7769, 106.7009], true);
+    const sparse = await addAddress(c.userId, null, null, false);
+    const foreign = await addAddress(other.userId, 'Trần Thị Bình', [21.0, 105.82], true);
+    expect(await read(own)).toMatchObject({ version: '1', is_active: true, is_default: true, recipient_name: 'Nguyễn Văn An' });
+    const foreignBefore = await read(foreign);
+
+    expect(await erase(c.phone)).toBe('DELETED');
+    expect(await anonymized(c.userId)).toBe(true);
+
+    expect(await read(own)).toMatchObject({
+      id: own,
+      version: '2',
+      recipient_name: 'Đã ẩn danh',
+      display_name: 'Đã ẩn danh',
+      contact_phone: expect.stringMatching(/^\+999\d{11}$/),
+      address_description: 'Đã ẩn danh',
+      latitude: null,
+      longitude: null,
+      delivery_note: null,
+      is_active: false,
+      is_default: false,
+      is_delivery_default: false,
+      is_pickup_default: false,
+    });
+    // A sparse address keeps its NULL recipient and NULL position; the placeholders and the version rule still apply.
+    expect(await read(sparse)).toMatchObject({ id: sparse, version: '2', recipient_name: null, display_name: 'Đã ẩn danh', latitude: null, longitude: null, delivery_note: null, is_active: false, is_default: false });
+    // The address of another account is not touched by this erasure.
+    expect(await read(foreign)).toEqual(foreignBefore);
+  });
+
   it('order chat history is preserved for both participants', async () => {
     const c = await customer();
     const orderId = await insertOrder(c.userId, shop.shopId, 'PREPARING');
