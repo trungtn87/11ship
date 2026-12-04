@@ -159,6 +159,7 @@ describe('M01-A1 — Auth Core migration', () => {
       '1798588800000_backup-hourly-kind',
       '1798675200000_shipper-location-retention',
       '1798761600000_shipper-free-commission-window',
+      '1798848000000_notification-broadcasts',
     ]);
     expect(names.filter((name) => name.endsWith('create-auth-core'))).toHaveLength(1);
   });

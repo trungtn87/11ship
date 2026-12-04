@@ -112,6 +112,7 @@ describe('M01-A2D — Driver onboarding migration', () => {
       '1798588800000_backup-hourly-kind',
       '1798675200000_shipper-location-retention',
       '1798761600000_shipper-free-commission-window',
+      '1798848000000_notification-broadcasts',
     ]);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(BEFORE[BEFORE.length - 1]?.endsWith('create-shop-onboarding')).toBe(true);
