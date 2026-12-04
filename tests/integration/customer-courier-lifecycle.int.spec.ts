@@ -18,6 +18,7 @@ const tag = randomBytes(3).toString('hex').toUpperCase();
 describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () => {
   let app: AuthApp;
   let router: http.Server;
+  let routeKm = 2.5;
   let alice: Customer;
   let bob: Customer;
   const drivers: string[] = [];
@@ -30,7 +31,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     router = http.createServer((request, response) => {
       request.resume();
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify(m14RouteAnswer(2.5, 420)));
+      response.end(JSON.stringify(m14RouteAnswer(routeKm, 420)));
     });
     await new Promise<void>((resolve) => router.listen(0, '127.0.0.1', resolve));
     const origin = `http://127.0.0.1:${(router.address() as AddressInfo).port}`;
@@ -177,6 +178,29 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     createdDeliveryIds.push(String(delivery.delivery_id));
     return delivery;
   }
+
+  it('a STANDARD fee repriced before acceptance stays at the new band for both readers', async () => {
+    const shipper = await newShipper(app, drivers, 100_000);
+    const delivery = await authorizationDelivery();
+    const customerPath = `/customers/me/deliveries/${delivery.delivery_id}`;
+    expect(delivery.fee.amount_vnd).toBe(10000);
+    routeKm = 4.5;
+    try {
+      const changed = await asCustomer(alice, 'POST', `${customerPath}/address-change-request`, {
+        expected_version: delivery.version, recipient_name: 'Updated recipient', recipient_phone: '0991234567',
+        address_text: 'Updated dropoff', lat: 21.025, lng: 105.85,
+      });
+      expect(changed.status).toBe(200);
+      expect(dataOf(changed).recipient).toMatchObject({ lat: 21.025, lng: 105.85 });
+      expect(dataOf(changed).fee).toMatchObject({ amount_vnd: 15000 });
+      const accepted = await asShipper(shipper, 'POST', `/driver/deliveries/${delivery.delivery_id}/accept`, {});
+      expect(accepted.status).toBe(200);
+      expect(dataOf(accepted).fee).toMatchObject({ amount_vnd: 15000 });
+      expect(dataOf(await asCustomer(alice, 'GET', customerPath)).fee).toMatchObject({ amount_vnd: 15000 });
+    } finally {
+      routeKm = 2.5;
+    }
+  });
 
   it('#503 F1: an ended assignment only shows the status of an address change', async () => {
     const shipper = await newShipper(app, drivers, 100_000);
@@ -795,7 +819,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(dbComplaint.delivery_id).toBe(deliveryId);
   });
 
-  it('11. Customer receives shipper counter fee and accepts it (contract returns assignment & decide_fee)', async () => {
+  it('11. Customer receives shipper counter fee and accepts it before assignment', async () => {
     const s = await newShipper(app, drivers, 100_000);
 
     const res = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
@@ -824,9 +848,13 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(d.fee.status).toBe('AWAITING_CUSTOMER');
     expect(d.can.decide_fee).toBe(true);
     expect(d.fee_decision.counter_vnd).toBe(28000);
-    expect(d.assignment).toBeDefined();
-    expect(d.assignment.shipper.name).toBeDefined();
-    expect(d.assignment.shipper.plate_number).toBeDefined();
+    expect(d.assignment).toBeNull();
+    expect(d.shipper).toMatchObject({ name: expect.any(String), plate_number: expect.any(String), accepted_at: null });
+    const list = await asCustomer(alice, 'GET', '/customers/me/deliveries');
+    expect(list.status).toBe(200);
+    expect(dataOf(list).deliveries).toContainEqual(expect.objectContaining({
+      delivery_id: deliveryId, assignment: null, shipper: d.shipper, fee_decision: d.fee_decision,
+    }));
 
     // Customer accepts counter fee
     const acceptRes = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/fee/counter-accept`, {
@@ -1004,7 +1032,8 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       share_location: true,
     });
     expect(toggleOn.status).toBe(200);
-    expect((dataOf(toggleOn) as Json).share_location).toBe(true);
+    expect(dataOf(toggleOn)).toEqual({ has_active_link: true, share_location: true });
+    expect(dataOf(await asCustomer(alice, 'GET', `/customers/me/deliveries/${deliveryId}/tracking-link`))).toEqual(dataOf(toggleOn));
 
     const otherShipper = await newShipper(app, drivers, 100_000);
     const otherShop = await createShopOwner(app);

@@ -223,7 +223,7 @@ class TrackingLinkStatus {
   factory TrackingLinkStatus.fromJson(Object? raw) {
     final Map<String, Object?> m = raw is Map<String, Object?> ? raw : throw const FormatException('object');
     return TrackingLinkStatus(
-      hasActiveLink: m['has_active_link'] as bool? ?? false,
+      hasActiveLink: m['has_active_link'] as bool? ?? (m['tracking_id'] is String),
       shareLocation: m['share_location'] as bool? ?? false,
     );
   }

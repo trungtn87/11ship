@@ -734,6 +734,39 @@ describe('M10 — food orders', () => {
     expect((await deliveryOf(String(order.order_id))).map((r) => r.state)).toEqual(['search_stopped', 'waiting_driver']);
   });
 
+  it('recall after a stopped ORDER search uses the recipient and route approved by the shop', async () => {
+    const order = await confirmed(alice);
+    const orderId = String(order.order_id);
+    const called = ok(await callShipper(order), 201);
+    const oldId = String(called.delivery.delivery_id);
+    await ageDelivery(app, oldId, 31);
+    await deliverySweeper().sweep();
+    const stopped = await customerView(alice, orderId);
+    expect(stopped.display_status).toBe('SEARCH_STOPPED');
+    const recipient = { name: 'New recipient', phone: '0987654321', address_text: 'New destination', lat: 21.025, lng: 105.85 };
+    routeKm = 4.5;
+    try {
+      const change = ok(await asCustomer(alice, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+        expected_version: stopped.version, recipient_name: recipient.name, recipient_phone: recipient.phone,
+        address_text: recipient.address_text, lat: recipient.lat, lng: recipient.lng,
+      }));
+      const approved = ok(await asShop('POST', `/shop/me/orders/${orderId}/address-change-request/decide`, {
+        accept: true, expected_version: change.address_change_request.version,
+      }));
+      expect(approved.address_change_request.status).toBe('ACCEPTED');
+      const current = await orderRow(orderId);
+      expect(current).toMatchObject({ address_lat: recipient.lat, address_lng: recipient.lng, route_snapshot_id: expect.any(String) });
+      const next = ok(await asShop('POST', `/shop/me/deliveries/${oldId}/recall`, {}), 201);
+      expect(next.recipient).toMatchObject(recipient);
+      expect(await deliveryRow(String(next.delivery_id))).toMatchObject({
+        previous_delivery_id: oldId, route_distance_m: 4500, route_snapshot_id: current.route_snapshot_id,
+      });
+      ok(await asShop('POST', `/shop/me/deliveries/${next.delivery_id}/cancel`, { reason: 'Test complete', expected_version: next.version }));
+    } finally {
+      routeKm = 2.5;
+    }
+  });
+
   // ---- cancelling the dish order -------------------------------------------------------------------------------------------------
 
   it('"hủy đơn món" before pickup ends the Order AND the delivery and gives the commission back; the Shipper loses nothing', async () => {

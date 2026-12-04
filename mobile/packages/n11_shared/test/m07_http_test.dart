@@ -1,8 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
+
+import 'm07_views_test.dart' show mount, tap, unmount;
 
 // The HTTP side of the M07 sources against a scripted server: the contract body and path of every command, the Idempotency-Key, the strict parse
 // of an answer, and the closed mapping from a refusal / lost answer to an M07Failure.
@@ -43,6 +46,44 @@ const NewDeliveryInput input = NewDeliveryInput(
 );
 
 void main() {
+  testWidgets('customer can open and answer a fee proposal before assignment and keep a tracking link after toggling GPS', (tester) async {
+    final t = await signedIn();
+    final source = HttpCustomerDeliverySource(session: t.session);
+    const path = '/v1/customers/me/deliveries';
+    final row = <String, Object?>{
+      ...deliveryJson(), 'source': 'CUSTOMER', 'assignment': null, 'shipper': {'name': 'Minh'},
+      'recipient': {'name': 'Lan', 'lat': 22.62, 'lng': 106.22},
+      'fee': {'mode': 'STANDARD', 'payer': 'RECIPIENT', 'amount_vnd': 15000, 'status': 'AWAITING_CUSTOMER',
+        'negotiation': {'state': 'WAITING', 'current_vnd': 15000, 'offered_vnd': 18000, 'decider': 'CUSTOMER',
+          'answer_expires_at': '2026-10-18T09:30:00Z', 'by_me': false}},
+      'cod_vnd': 50000, 'recipient_pays_vnd': 65000, 'can': {'decide_fee': true},
+    };
+    t.api.routes['GET $path?scope=active'] = (m, p, h, b) async => json(200, {'data': {'deliveries': [row]}});
+    t.api.routes['GET $path/d1'] = (m, p, h, b) async => json(200, {'data': row});
+    for (final d in [(await source.list(history: false)).single, await source.get('d1')]) {
+      expect(d.assignment, isNull);
+      expect(d.feeProposerName, 'Minh');
+      expect(d.allows('decide_fee'), isTrue);
+      expect(d.goods.codVnd, 50000);
+      expect(d.goods.recipientPaysVnd, 65000);
+    }
+    t.api.routes['GET $path/d1/tracking-link'] = (m, p, h, b) async => json(200, {'data': {'has_active_link': true, 'share_location': false}});
+    t.api.routes['POST $path/d1/tracking-link/toggle-location'] = (m, p, h, b) async => json(200, {'data': {'has_active_link': true, 'share_location': true}});
+    await mount(tester, CustomerDeliveryDetailScreen(source: source, deliveryId: 'd1'));
+    expect(find.text('Minh'), findsOneWidget);
+    expect(find.text('18.000đ'), findsOneWidget);
+    expect(find.byKey(const Key('customer-counter-accept')), findsOneWidget);
+    expect(find.byKey(const Key('customer-counter-reject')), findsOneWidget);
+    expect(find.text('Shipper phụ trách'), findsNothing);
+    await tap(tester, find.text('Chia sẻ vị trí shipper trực tiếp'));
+    expect(t.api.to('POST', '$path/d1/tracking-link/toggle-location'), hasLength(1));
+    expect(find.text('Thu hồi liên kết chia sẻ'), findsOneWidget);
+    await unmount(tester);
+
+    row['assignment'] = {'assignment_id': null, 'shipper': row['shipper']};
+    expect((await source.get('d1')).assignment, isNull);
+  });
+
   test('shop: list asks the right scope and query, and parses the deliveries', () async {
     final t = await signedIn();
     t.api.routes['GET /v1/shop/me/deliveries?scope=history&q=G-1'] = (String m, String p, Map<String, String> h, String b) async =>

@@ -417,6 +417,7 @@ class DeliveryView {
     this.note,
     this.dropoffNote,
     this.assignment,
+    this.feeProposerName,
     this.location,
     this.result,
     this.incident,
@@ -431,6 +432,9 @@ class DeliveryView {
   factory DeliveryView.fromJson(Object? raw) {
     final Map<String, Object?> m = _obj(raw);
     final Map<String, Object?> can = _obj(m['can'] ?? <String, Object?>{});
+    final Object? assignment = m['assignment'];
+    // Older customer responses used a placeholder assignment for the fee proposer.
+    final bool proposalOnly = m['source'] == 'CUSTOMER' && assignment is Map && assignment['assignment_id'] == null;
     return DeliveryView(
       deliveryId: _str(m['delivery_id']),
       code: _str(m['display_code'] ?? m['code']),
@@ -442,12 +446,17 @@ class DeliveryView {
       version: _int(m['version']),
       pickup: PickupView.fromJson(m['pickup']),
       recipient: RecipientView.fromJson(m['recipient']),
-      goods: GoodsView.fromJson(m['goods']),
+      goods: GoodsView.fromJson(<String, Object?>{
+        ..._obj(m['goods']),
+        if (m.containsKey('cod_vnd')) 'cod_vnd': m['cod_vnd'],
+        if (m.containsKey('recipient_pays_vnd')) 'recipient_pays_vnd': m['recipient_pays_vnd'],
+      }),
       fee: FeeView.fromJson(m['fee']),
       search: SearchView.fromJson(m['search']),
       note: _strOrNull(m['note']),
       dropoffNote: _strOrNull(m['dropoff_note']),
-      assignment: m['assignment'] == null ? null : AssignmentView.fromJson(m['assignment']),
+      assignment: assignment == null || proposalOnly ? null : AssignmentView.fromJson(assignment),
+      feeProposerName: (assignment == null || proposalOnly) && m['shipper'] != null ? _strOrNull(_obj(m['shipper'])['name']) : null,
       location: m['location'] == null ? null : LocationView.fromJson(m['location']),
       result: m['result'] == null ? null : ResultView.fromJson(m['result']),
       incident: m['incident'] == null ? null : IncidentView.fromJson(m['incident']),
@@ -481,6 +490,7 @@ class DeliveryView {
   final String? note;
   final String? dropoffNote;
   final AssignmentView? assignment;
+  final String? feeProposerName;
   final LocationView? location;
   final ResultView? result;
   final IncidentView? incident;
@@ -537,6 +547,7 @@ class DeliveryView {
         note: note,
         dropoffNote: dropoffNote,
         assignment: clearAssignment ? null : (assignment ?? this.assignment),
+        feeProposerName: feeProposerName,
         location: clearLocation ? null : (location ?? this.location),
         result: result ?? this.result,
         incident: incident ?? this.incident,

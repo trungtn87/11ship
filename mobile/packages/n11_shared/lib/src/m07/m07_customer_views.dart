@@ -1262,6 +1262,7 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                         const Text('Shipper đề xuất phí mới', style: N11Text.h2),
                         const SizedBox(height: N11Space.gap2),
                         KeyValueRows(<(String, String)>[
+                          if (d.feeProposerName != null) ('Shipper đề xuất', d.feeProposerName!),
                           if (a?.counterVnd != null) ('Mức đề xuất', m07Vnd(a!.counterVnd!))
                           else if (d.fee.negotiation?.offeredVnd != null) ('Mức đề xuất', m07Vnd(d.fee.negotiation!.offeredVnd)),
                           if (a != null && a.reasonCode.isNotEmpty) ('Lý do', a.reasonCode),

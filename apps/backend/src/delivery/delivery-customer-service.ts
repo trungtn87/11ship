@@ -554,12 +554,13 @@ export class DeliveryCustomerService {
         throw new AppError('DELIVERY_NOT_FOUND');
       }
 
-      const link = await this.deliveries.findTrackingLinkByDeliveryId(context, deliveryId);
-      return {
-        has_active_link: link !== undefined && !link.revoked,
-        share_location: link?.shareLocation ?? false,
-      };
+      return this.trackingStatus(context, deliveryId);
     });
+  }
+
+  private async trackingStatus(context: TransactionContext, deliveryId: string): Promise<JsonObject> {
+    const link = await this.deliveries.findTrackingLinkByDeliveryId(context, deliveryId);
+    return { has_active_link: link !== undefined, share_location: link?.shareLocation ?? false };
   }
 
   async toggleTrackingLocation(principal: AuthPrincipal, deliveryId: string, shareLocation: boolean): Promise<JsonObject> {
@@ -579,10 +580,7 @@ export class DeliveryCustomerService {
       }
 
       await this.deliveries.updateTrackingLink(context, link.trackingId, { shareLocation });
-      return {
-        tracking_id: link.trackingId,
-        share_location: shareLocation,
-      };
+      return this.trackingStatus(context, deliveryId);
     });
   }
 

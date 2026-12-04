@@ -6,7 +6,7 @@ import { OrderDeliveryPort } from '../delivery/delivery-order-port';
 import { TransactionContext } from '../transaction/transaction-context';
 import { ORDER_OPERATIONS } from './order-constants';
 import { OrderRecorder } from './order-recorder';
-import { OrderRepository } from './order-repository';
+import { OrderRepository, OrderRow } from './order-repository';
 
 /**
  * What M07 may ask of the Orders module (the port it owns): a new call is allowed only for a confirmed, running Order of that shop, and a COMPLETED delivery
@@ -22,7 +22,11 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
     private readonly recorder: OrderRecorder,
   ) {}
 
-  async assertMayCall(context: TransactionContext, orderId: string, shopId: string): Promise<void> {
+  findRecallDestination(context: TransactionContext, orderId: string, shopId: string): Promise<OrderRow | undefined> {
+    return this.orders.findOfShop(context, orderId, shopId);
+  }
+
+  async lockForRecall(context: TransactionContext, orderId: string, shopId: string): Promise<OrderRow> {
     const order = await this.orders.lockById(context, orderId);
     if (order === undefined || order.shopId !== shopId) {
       throw new AppError('ORDER_NOT_FOUND');
@@ -35,6 +39,7 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
     if (latest !== null && ACTIVE_STATES.includes(latest)) {
       throw new AppError('ORDER_STATE_CONFLICT');
     }
+    return order;
   }
 
   async deliveryCompleted(context: TransactionContext, orderId: string, deliveryId: string): Promise<void> {

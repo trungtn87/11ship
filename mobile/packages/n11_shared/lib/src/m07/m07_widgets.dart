@@ -630,8 +630,6 @@ class LocationCard extends StatelessWidget {
   }
 }
 
-/// The money of a delivery in one place: the value of the goods, the delivery fee and who pays it. The app does not manage payment of the dishes, so
-/// it shows no "paid" / "still to collect" lines (Owner decision 2026-10-23).
 class MoneySummary extends StatelessWidget {
   const MoneySummary({super.key, required this.goods, required this.fee});
 
@@ -647,10 +645,12 @@ class MoneySummary extends StatelessWidget {
         children: <Widget>[
           const Text('Tiền hàng và phí giao', style: N11Text.label),
           KeyValueRows(<(String, String)>[
-            ('Giá trị hàng', m07Vnd(goods.valueVnd)),
+            if (goods.valueVnd > 0 || (goods.codVnd ?? 0) == 0) ('Giá trị hàng', m07Vnd(goods.valueVnd)),
+            if ((goods.codVnd ?? 0) > 0) ('Thu hộ (COD)', m07Vnd(goods.codVnd!)),
             ('Phí giao', fee.amountVnd == null ? kFeeUnknown : m07Vnd(fee.amountVnd)),
             if (fee.estimated) ('Cách tính phí', 'Ước tính theo mốc, không phải quãng đường đo trên bản đồ'),
             ('Người trả phí', fee.payerText),
+            if (goods.recipientPaysVnd != null) ('Tổng cần thu', m07Vnd(goods.recipientPaysVnd!)),
           ]),
         ],
       ),
