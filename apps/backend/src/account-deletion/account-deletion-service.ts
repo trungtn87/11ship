@@ -13,7 +13,7 @@ import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { DriverBankRepository } from '../driver/driver-bank-repository';
 import { DriverRepository } from '../driver/driver-repository';
-import { WalletAccountActivityReader } from '../wallet/wallet-account-activity-reader';
+import { WithdrawalMoneyService } from '../wallet/withdrawal-money-service';
 import { AccountDeletionLimiter } from './account-deletion-limiter';
 import { AccountDeletionInput } from './account-deletion-validation';
 
@@ -76,7 +76,7 @@ export class AccountDeletionService {
     @Inject(ACCOUNT_ORIGIN_POLICY) private readonly originPolicy: AccountOriginPolicy,
     private readonly drivers: DriverRepository,
     private readonly driverBanks: DriverBankRepository,
-    private readonly wallets: WalletAccountActivityReader,
+    private readonly money: WithdrawalMoneyService,
   ) {}
 
   async confirm(
@@ -155,15 +155,20 @@ export class AccountDeletionService {
     return this.#answer('LOCKED');
   }
 
-  /** Refuses the request (nothing is locked) while a Shipper's wallet still holds money and no verified bank account can receive it. */
+  /**
+   * Refuses the request (nothing is locked) while a Shipper's wallet still holds money and no verified bank account can receive it.
+   * The balance and the bank account are read only UNDER the locks, in the order of ADR-004 (the Shipper's driver row, then the wallet row, both FOR UPDATE,
+   * held to COMMIT, after the user and account locks above). A top-up posting that already committed is seen here; one still running waits on the same
+   * driver/wallet locks, so the balance cannot change between this read and the disable below.
+   */
   async #assertMoneyHasWayOut(context: TransactionContext, userId: string): Promise<void> {
-    const driver = await this.drivers.findByUserId(context, userId);
+    const driver = await this.drivers.lockByUserId(context, userId);
     if (driver === undefined) {
       return;
     }
-    const money = await this.wallets.money(context, driver.driverId);
+    const wallet = await this.money.lockWalletOfDriver(context, driver.driverId);
     const bank = await this.driverBanks.find(context, driver.driverId);
-    if (!mayRequestDeletion(money.balanceVnd, bank?.verificationState === 'VERIFIED')) {
+    if (!mayRequestDeletion(wallet?.balanceVnd ?? 0n, bank?.verificationState === 'VERIFIED')) {
       throw new AppError('ACCOUNT_DELETE_BALANCE_REMAINS');
     }
   }
