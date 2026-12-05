@@ -5,7 +5,7 @@ import { FailureCode } from '../states.js';
 //                  POST /v1/auth/phone-verifications/:id/verify    {otp}                        -> 200 {data:{verification_token, purpose, expires_in_seconds}}
 //   client-auth    POST /v1/client-auth/register  (Idempotency-Key) {phone, password, verification_token, device, full_name, consent} -> 201 identity + access_token + session
 //                  POST /v1/client-auth/register  (Idempotency-Key) {phone, password, device, full_name, consent}  (DISABLED_TEST mode only: no token) -> 201 identity + access_token + session
-//                  GET  /v1/client-auth/config    (public, no query/body)                                                              -> 200 {data:{registration_verification:"REQUIRED"|"DISABLED_TEST"}}
+//                  GET  /v1/client-auth/config    (public, no query/body)                                                              -> 200 {data:{registration_verification:"REQUIRED"|"NOT_REQUIRED"|"DISABLED_TEST"}}
 //   recovery (no-OTP test build, M01-RESET)
 //                  GET  /v1/account-recovery/config      (public, no query/body)                                                       -> 200 {data:{mode:"DISABLED_TEST"|"UNAVAILABLE"}}
 //                  POST /v1/account-recovery/reset-test  (Idempotency-Key) {phone, password}  (DISABLED_TEST only; no code/proof)       -> 200 {data:{next:"LOGIN"}}
@@ -354,17 +354,20 @@ export function parseServiceAreasResponse(body: unknown): readonly ServiceAreaWi
 
 // ---- registration config ------------------------------------------------------------------------------------------
 
-/** What the server says about the phone verification of a registration. The client never guesses it. */
-export type RegistrationVerificationMode = 'REQUIRED' | 'DISABLED_TEST';
+/**
+ * What the server says about the phone verification of a registration. The client never guesses it. NOT_REQUIRED means SYSTEM turned the
+ * registration OTP off for the native apps; the WEB client still gets and sends its OTP proof (the server requires it for WEB).
+ */
+export type RegistrationVerificationMode = 'REQUIRED' | 'NOT_REQUIRED' | 'DISABLED_TEST';
 
-/** GET /v1/client-auth/config: exactly {data:{registration_verification}} with one of the two known values, else no usable answer. */
+/** GET /v1/client-auth/config: exactly {data:{registration_verification}} with one of the three known values, else no usable answer. */
 export function parseRegistrationConfig(body: unknown): RegistrationVerificationMode | undefined {
   const data = dataOf(body);
   if (data === undefined || !hasExactKeys(data, ['registration_verification'])) {
     return undefined;
   }
   const mode = data.registration_verification;
-  return mode === 'REQUIRED' || mode === 'DISABLED_TEST' ? mode : undefined;
+  return mode === 'REQUIRED' || mode === 'NOT_REQUIRED' || mode === 'DISABLED_TEST' ? mode : undefined;
 }
 
 // ---- account recovery (no-OTP test build) -------------------------------------------------------------------------
