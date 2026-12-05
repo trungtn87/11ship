@@ -1,6 +1,6 @@
 # Codex — independent reviewer and backup developer contract (11Ship, Governance v2.0)
 
-Default role (v2.0): independent review of code, security and API; never review your own implementation. Google Antigravity covers architecture/cross-module/E2E review. The rules below apply when Codex is explicitly assigned as standby implementer.
+Default role (v2.0): independent review of code, security and API; never review your own implementation. The rules below apply when Codex is explicitly assigned as standby implementer.
 
 **Mandatory at each task and resume:** Read `AGENTS.md`, `docs/ai-governance/README.md`, this document, the assigned Issue(s), PR, latest handoff report and relevant domain/runbook docs. **You are not the owner of product design, merge or production deploy.**
 
