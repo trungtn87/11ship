@@ -76,9 +76,11 @@ export class DeliveryShipperService {
 
   /** The deliveries on offer near the Shipper, with whether they may take each and why not. Rules only; accepting decides again. */
   async offers(principal: AuthPrincipal): Promise<JsonObject> {
-    // Open deliveries are read a page at a time and filtered by distance and eligibility per page, so far-away orders cannot hide nearby ones.
+    // Open deliveries are read a page at a time (keyset: the next page starts after the last row read, so rows taken or returned to search
+    // between reads cannot shift it) and filtered by distance and eligibility per page, so far-away orders cannot hide nearby ones.
     const out: JsonObject[] = [];
-    let offset = 0;
+    const seen = new Set<string>();
+    let after: string | undefined;
     for (let page = 0; page < OFFER_SCAN_PAGES && out.length < OFFER_LIMIT; page += 1) {
       const prep = await this.transactions.withTransaction(async (context) => {
         const caller = await this.actors.shipperReader(context, principal);
@@ -89,12 +91,16 @@ export class DeliveryShipperService {
           await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
         } catch (error) {
           if (error instanceof AppError && error.code === 'ACCOUNT_DELETE_PENDING') {
-            return { driverId: caller.driver.driverId, nowMs, rows, fetched: 0 };
+            return { driverId: caller.driver.driverId, nowMs, rows, fetched: 0, last: undefined };
           }
           throw error;
         }
-        const fetched = await this.deliveries.listOpenOffers(context, OFFER_LIMIT, offset);
+        const fetched = await this.deliveries.listOpenOffers(context, OFFER_LIMIT, after);
         for (const row of fetched) {
+          // Defensive: a delivery already seen on an earlier page is never offered twice.
+          if (seen.has(row.deliveryId)) {
+            continue;
+          }
           const agreement = await this.agreements.readByDelivery(context, row.deliveryId);
           // A fee already settled with ANOTHER Shipper is not offered to this one.
           if (agreement !== undefined && !feeOpenTo(agreement, caller.driver.driverId)) {
@@ -102,9 +108,15 @@ export class DeliveryShipperService {
           }
           rows.push(row);
         }
-        return { driverId: caller.driver.driverId, nowMs, rows, fetched: fetched.length };
+        return { driverId: caller.driver.driverId, nowMs, rows, fetched: fetched.length, last: fetched[fetched.length - 1] };
       });
-      offset += prep.fetched;
+      // The cursor is the last row READ, before distance/eligibility filtering, so filtered-out rows are not read again.
+      if (prep.last !== undefined) {
+        after = prep.last.deliveryId;
+      }
+      for (const row of prep.rows) {
+        seen.add(row.deliveryId);
+      }
       if (prep.rows.length > 0) {
         const decisions = await this.eligibility.precheck({ driverId: prep.driverId, deliveryIds: prep.rows.map((row) => row.deliveryId) }, prep.nowMs);
         const visible = await this.transactions.withTransaction(async (context) => {
