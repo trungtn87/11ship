@@ -126,13 +126,14 @@ export class ReportBuilder {
     return {
       kind: 'deliveries',
       title: REPORT_TITLE.deliveries,
-      basisLabel: basis === 'created' ? 'Theo ngày tạo delivery' : 'Theo ngày kết thúc delivery (thành công, thất bại, quán hủy, ngừng tìm)',
+      basisLabel: basis === 'created' ? 'Theo ngày tạo delivery' : 'Theo ngày kết thúc delivery (thành công, thất bại, quán hủy, hệ thống hủy, ngừng tìm)',
       summary: [
         { key: 'orders', label: 'Order trong kỳ', value: orderCount, format: 'count', note: orderNote },
         { key: 'total', label: 'Delivery', value: s.total, format: 'count', link: link() },
         { key: 'completed', label: 'Giao thành công', value: s.completed, format: 'count', link: link({ state: 'completed' }) },
         { key: 'failed', label: 'Giao thất bại', value: s.failed, format: 'count', link: link({ state: 'failed' }) },
         { key: 'cancelled', label: 'Quán hủy', value: s.cancelled, format: 'count', link: link({ state: 'cancelled_by_merchant' }) },
+        { key: 'cancelled_by_system', label: 'Hệ thống hủy', value: s.cancelledBySystem, format: 'count', link: link({ state: 'cancelled_by_system' }) },
         { key: 'stopped', label: 'Ngừng tìm shipper', value: s.stopped, format: 'count', link: link({ state: 'search_stopped' }) },
         { key: 'active', label: 'Đang xử lý', value: s.active, format: 'count' },
         { key: 'success_rate', label: 'Tỷ lệ giao thành công', value: percent(s.completed, finished), format: 'percent', note: `${String(s.completed)} thành công / ${String(finished)} đã giao xong (thành công + thất bại)` },
@@ -148,10 +149,11 @@ export class ReportBuilder {
         { key: 'completed', label: 'Thành công', format: 'count' },
         { key: 'failed', label: 'Thất bại', format: 'count' },
         { key: 'cancelled', label: 'Quán hủy', format: 'count' },
+        { key: 'cancelled_by_system', label: 'Hệ thống hủy', format: 'count' },
         { key: 'stopped', label: 'Ngừng tìm', format: 'count' },
         { key: 'active', label: 'Đang xử lý', format: 'count' },
       ],
-      rows: days.slice(0, limit).map((d) => ({ cells: [d.day, d.total, d.completed, d.failed, d.cancelled, d.stopped, d.active], link: { from: d.day, to: d.day, basis } })),
+      rows: days.slice(0, limit).map((d) => ({ cells: [d.day, d.total, d.completed, d.failed, d.cancelled, d.cancelledBySystem, d.stopped, d.active], link: { from: d.day, to: d.day, basis } })),
       truncated: days.length > limit,
       notes: ['Mốc thời gian theo giờ Việt Nam (Asia/Ho_Chi_Minh).', 'Số tổng mở được danh sách delivery cấu thành với cùng bộ lọc.'],
     };

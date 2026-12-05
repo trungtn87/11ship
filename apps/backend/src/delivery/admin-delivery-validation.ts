@@ -9,7 +9,7 @@ import { ADMIN_DELIVERY_GROUPS, AdminDeliveryGroup } from './delivery-repository
 export const ADMIN_DELIVERY_ACTIONS = ['record-custody', 'adjust-after-pickup', 'refer-m11', 'release-assignment'] as const;
 export type AdminDeliveryAction = (typeof ADMIN_DELIVERY_ACTIONS)[number];
 
-export const ADMIN_STATE_FILTERS = ['waiting_driver', 'accepted', 'location_confirmed', 'delivering', 'completed', 'failed', 'cancelled_by_merchant', 'search_stopped'] as const;
+export const ADMIN_STATE_FILTERS = ['waiting_driver', 'accepted', 'location_confirmed', 'delivering', 'completed', 'failed', 'cancelled_by_merchant', 'cancelled_by_system', 'search_stopped'] as const;
 
 const LIST_DEFAULT_LIMIT = 20;
 const LIST_MAX_LIMIT = 50;

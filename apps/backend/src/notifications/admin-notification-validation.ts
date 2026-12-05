@@ -9,7 +9,7 @@ function reject(): never {
   throw new BadRequestException();
 }
 
-const SEND_STATUSES = ['PENDING', 'SENT', 'FAILED', 'EXPIRED', 'SKIPPED'] as const;
+const SEND_STATUSES = ['PENDING', 'SENDING', 'SENT', 'FAILED', 'EXPIRED', 'SKIPPED'] as const;
 
 export interface AdminSearchQuery extends AdminNotificationQuery {
   readonly limit: number;
@@ -20,8 +20,17 @@ function instant(value: string | undefined): number | null {
   if (value === undefined) {
     return null;
   }
-  const ms = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/.test(value) ? Date.parse(value) : Number.NaN;
-  return Number.isFinite(ms) ? ms : reject();
+  if (!/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/.test(value)) {
+    return reject();
+  }
+  const hasTime = value.includes('T');
+  const ms = Date.parse(hasTime ? value : `${value}T00:00:00+07:00`);
+  if (!Number.isFinite(ms)) {
+    return reject();
+  }
+  // Date.parse normalizes impossible days; compare on the input's own clock.
+  const parsedDay = new Date(ms + (hasTime ? 0 : 7 * 3_600_000)).toISOString().slice(0, 10);
+  return parsedDay === value.slice(0, 10) ? ms : reject();
 }
 
 export function parseAdminSearchQuery(query: unknown): AdminSearchQuery {

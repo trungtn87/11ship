@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../common/app-errors';
 import { TransactionContext } from '../transaction/transaction-context';
+import { ACTIVE_STATES } from './delivery-constants';
 
 // M07's read side for the administration reports (M12-E). Plain aggregates over the owner's own tables (deliveries, delivery_assignments, delivery_incidents); nothing is
 // written and no figure is derived from another module's data. The moment a delivery is counted at is named by the caller: its creation (`created`) or the moment it
-// ended (`ended`: completed, failed, cancelled by the shop or search stopped). Days are days of the Vietnam clock.
+// ended (`ended`: completed, failed, cancelled by the shop or system, or search stopped). Days are days of the Vietnam clock.
 
 export type ReportBasis = 'created' | 'ended';
 
@@ -14,6 +15,7 @@ export interface DayRow {
   readonly completed: number;
   readonly failed: number;
   readonly cancelled: number;
+  readonly cancelledBySystem: number;
   readonly stopped: number;
   readonly active: number;
 }
@@ -23,6 +25,7 @@ export interface DeliverySummary {
   readonly completed: number;
   readonly failed: number;
   readonly cancelled: number;
+  readonly cancelledBySystem: number;
   readonly stopped: number;
   readonly active: number;
   readonly direct: number;
@@ -85,13 +88,17 @@ export class DeliveryReportReader {
       `SELECT ${DAY_EXPR(column(basis))} AS day, count(*)::text AS total,
               count(*) FILTER (WHERE d.state = 'completed')::text AS completed, count(*) FILTER (WHERE d.state = 'failed')::text AS failed,
               count(*) FILTER (WHERE d.state = 'cancelled_by_merchant')::text AS cancelled, count(*) FILTER (WHERE d.state = 'search_stopped')::text AS stopped,
-              count(*) FILTER (WHERE d.state NOT IN ('completed', 'failed', 'cancelled_by_merchant', 'search_stopped'))::text AS active
+              count(*) FILTER (WHERE d.state = 'cancelled_by_system')::text AS cancelled_by_system,
+              count(*) FILTER (WHERE d.state = ANY($3::text[]))::text AS active
          FROM app.deliveries d
         WHERE ${column(basis)} >= to_timestamp($1::bigint / 1000.0) AND ${column(basis)} < to_timestamp($2::bigint / 1000.0)
         GROUP BY 1 ORDER BY 1`,
-      [fromMs, toMs],
+      [fromMs, toMs, ACTIVE_STATES],
     );
-    return result.rows.map((row) => ({ day: row.day as string, total: whole(row.total), completed: whole(row.completed), failed: whole(row.failed), cancelled: whole(row.cancelled), stopped: whole(row.stopped), active: whole(row.active) }));
+    return result.rows.map((row) => ({
+      day: row.day as string, total: whole(row.total), completed: whole(row.completed), failed: whole(row.failed),
+      cancelled: whole(row.cancelled), cancelledBySystem: whole(row.cancelled_by_system), stopped: whole(row.stopped), active: whole(row.active),
+    }));
   }
 
   async summary(context: TransactionContext, basis: ReportBasis, fromMs: number, toMs: number): Promise<DeliverySummary> {
@@ -99,17 +106,19 @@ export class DeliveryReportReader {
       `SELECT count(*)::text AS total,
               count(*) FILTER (WHERE d.state = 'completed')::text AS completed, count(*) FILTER (WHERE d.state = 'failed')::text AS failed,
               count(*) FILTER (WHERE d.state = 'cancelled_by_merchant')::text AS cancelled, count(*) FILTER (WHERE d.state = 'search_stopped')::text AS stopped,
-              count(*) FILTER (WHERE d.state NOT IN ('completed', 'failed', 'cancelled_by_merchant', 'search_stopped'))::text AS active,
+              count(*) FILTER (WHERE d.state = 'cancelled_by_system')::text AS cancelled_by_system,
+              count(*) FILTER (WHERE d.state = ANY($3::text[]))::text AS active,
               count(*) FILTER (WHERE d.source = 'DIRECT')::text AS direct, count(*) FILTER (WHERE d.source = 'ORDER')::text AS from_order,
               count(*) FILTER (WHERE d.previous_delivery_id IS NOT NULL)::text AS recalls,
               COALESCE(sum(d.goods_value_vnd), 0)::text AS goods, COALESCE(sum(d.fee_vnd) FILTER (WHERE d.state = 'completed'), 0)::text AS fee
          FROM app.deliveries d
         WHERE ${column(basis)} >= to_timestamp($1::bigint / 1000.0) AND ${column(basis)} < to_timestamp($2::bigint / 1000.0)`,
-      [fromMs, toMs],
+      [fromMs, toMs, ACTIVE_STATES],
     );
     const row = result.rows[0] as Record<string, string>;
     return {
-      total: whole(row.total), completed: whole(row.completed), failed: whole(row.failed), cancelled: whole(row.cancelled), stopped: whole(row.stopped), active: whole(row.active),
+      total: whole(row.total), completed: whole(row.completed), failed: whole(row.failed),
+      cancelled: whole(row.cancelled), cancelledBySystem: whole(row.cancelled_by_system), stopped: whole(row.stopped), active: whole(row.active),
       direct: whole(row.direct), fromOrder: whole(row.from_order), recalls: whole(row.recalls), goodsValueVnd: whole(row.goods), completedFeeVnd: whole(row.fee),
     };
   }

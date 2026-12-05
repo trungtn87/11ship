@@ -73,13 +73,13 @@ export interface DeliverySeed {
   readonly deliveryId?: string;
   readonly shopId: string;
   readonly userId: string;
-  readonly state?: 'waiting_driver' | 'search_stopped';
+  readonly state?: 'waiting_driver' | 'search_stopped' | 'cancelled_by_system';
   readonly createdAtIso?: string;
   readonly previousDeliveryId?: string | null;
   readonly source?: 'DIRECT';
 }
 
-/** A delivery row in `waiting_driver` or a stopped search, created at an exact instant (for the Vietnam day boundaries). Returns its id. */
+/** A delivery created at an exact instant (for the Vietnam day boundaries). Returns its id. */
 export async function seedDelivery(pool: Pool, seed: DeliverySeed): Promise<string> {
   const deliveryId = seed.deliveryId ?? randomUUID();
   const created = seed.createdAtIso ?? new Date().toISOString();
@@ -92,8 +92,8 @@ export async function seedDelivery(pool: Pool, seed: DeliverySeed): Promise<stri
      VALUES ($1::uuid, $2, 'DIRECT', $3::uuid, $4::uuid, $5, $6::uuid, 'Fixture shop', '+84900000001', 'Fixture address', 21.0, 105.8,
        'Khách', '+84912345678', '12 Phố Huế', 'Hộp quà', 0, 0, 'STANDARD', 'CUSTOMER',
        $7::timestamptz, $7::timestamptz + interval '30 minutes', CASE WHEN $8::boolean THEN $7::timestamptz + interval '30 minutes' END,
-       CASE WHEN $8::boolean THEN $7::timestamptz + interval '30 minutes' END, 1, $7::timestamptz, $7::timestamptz + interval '30 minutes')`,
-    [deliveryId, `M12-${deliveryId.slice(0, 8)}`, seed.shopId, seed.userId, seed.state ?? 'waiting_driver', seed.previousDeliveryId ?? null, created, stopped],
+       CASE WHEN $9::boolean THEN $7::timestamptz + interval '30 minutes' END, 1, $7::timestamptz, $7::timestamptz + interval '30 minutes')`,
+    [deliveryId, `M12-${deliveryId.slice(0, 8)}`, seed.shopId, seed.userId, seed.state ?? 'waiting_driver', seed.previousDeliveryId ?? null, created, stopped, stopped || seed.state === 'cancelled_by_system'],
   );
   return deliveryId;
 }
