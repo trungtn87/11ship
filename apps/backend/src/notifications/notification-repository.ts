@@ -491,7 +491,7 @@ export class NotificationRepository {
 
   /** A newer fact about the same target already exists for this recipient: an older push must not be sent. */
   async hasNewerFact(context: TransactionContext, n: NotificationRow): Promise<boolean> {
-    if (n.targetId === null) {
+    if (n.targetId === null || n.kind === 'ORDER_CHAT_MESSAGE') {
       return false;
     }
     const result = await context.query(

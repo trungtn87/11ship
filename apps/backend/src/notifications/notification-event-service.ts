@@ -44,10 +44,11 @@ const CANDIDATE_LIMIT = 100;
 
 function parseDeliveryPayload(payload: Readonly<Record<string, unknown>>): DeliveryChangePayload | undefined {
   const { delivery_id: deliveryId, code, shop_id: shopId, change, state, version, assignment_id: assignmentId, driver_id: driverId, order_id: orderId, fee_payer: feePayer, source } = payload;
+  const isCourierCreation = source === 'CUSTOMER' && change === 'created';
   const isCourierTimeout = source === 'CUSTOMER' && change === 'cancelled_by_system';
   const isAssignedCourierCancellation = (source === 'CUSTOMER' || source === 'DIRECT') && orderId === null
     && change === 'cancelled_by_customer' && isCanonicalUuid(assignmentId) && isCanonicalUuid(driverId);
-  const noShopAllowed = shopId === null && (isCourierTimeout || isAssignedCourierCancellation);
+  const noShopAllowed = shopId === null && (isCourierCreation || isCourierTimeout || isAssignedCourierCancellation);
   if (!isCanonicalUuid(deliveryId) || typeof code !== 'string' || !(isCanonicalUuid(shopId) || noShopAllowed) || typeof change !== 'string' || typeof state !== 'string' || typeof version !== 'number') {
     return undefined;
   }
@@ -413,7 +414,7 @@ export class NotificationEventService {
           body: 'Mở Trao đổi đơn hàng để xem tin nhắn mới.',
           targetType: r.targetType,
           targetId: r.targetId,
-          targetVersion: 0,
+          targetVersion: 0, // Chat messages have no order or delivery state version.
           dedupeKey: `chat:${roomType}:${roomId}`,
           sourceEventId: event.eventId,
           validForMs: null,

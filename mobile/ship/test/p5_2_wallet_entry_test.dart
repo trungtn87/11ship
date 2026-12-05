@@ -263,7 +263,7 @@ void main() {
     final Rig r = rig();
     await boot(tester, r);
     final AppFlows flows = createFlows(ClientApp.ship, r.session, config, transport: r.api);
-    final NotificationRouter router = shipNotificationRouter(r.session, flows);
+    final NotificationRouter router = shipNotificationRouter(r.session, flows, ValueNotifier<bool>(false));
     const OpenOutcome wallet = OpenOutcome(kind: OpenKind.ok, target: NotificationTarget(type: TargetType.walletTxn), expired: false);
     final ShellActions actions = ShellActions(goTab: (String id) {}, openDiagnostics: () {});
     BuildContext context() => tester.element(find.byKey(const Key('tab-home')));
