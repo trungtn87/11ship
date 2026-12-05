@@ -249,10 +249,13 @@ const String kFeeUnknownShort = 'phí giao chưa xác định';
 
 /// The rows of the money card without a frame, for a collapsible section.
 class OrderMoneyBody extends StatelessWidget {
-  const OrderMoneyBody({super.key, required this.money, required this.edited, this.showNotes = true, this.compact = false});
+  const OrderMoneyBody({super.key, required this.money, required this.edited, this.showNotes = true, this.compact = false, this.rejected = false});
 
   final OrderMoney money;
   final bool edited;
+
+  /// The shop refused the Order: nothing is still to be paid for the dishes; the amounts above stay as history.
+  final bool rejected;
 
   /// False on the shop's order page: the two explanations (manual paid amount, direct payment) are left out. Warnings such as a missing fee stay.
   final bool showNotes;
@@ -277,11 +280,13 @@ class OrderMoneyBody extends StatelessWidget {
           ('Người trả phí', fee.payerText),
           ('Đã thanh toán tiền món', m10Money(money.paidVnd)),
         ]),
-        const Divider(height: N11Space.gap4, color: N11Colors.line),
-        Row(children: <Widget>[
-          const Expanded(child: Text('Còn phải thanh toán tiền món', style: N11Text.bodyStrong)),
-          Text(m10Money(money.remainingVnd), key: const Key('m10-items-remaining'), style: N11Text.title.copyWith(fontSize: 18)),
-        ]),
+        if (!rejected) ...<Widget>[
+          const Divider(height: N11Space.gap4, color: N11Colors.line),
+          Row(children: <Widget>[
+            const Expanded(child: Text('Còn phải thanh toán tiền món', style: N11Text.bodyStrong)),
+            Text(m10Money(money.remainingVnd), key: const Key('m10-items-remaining'), style: N11Text.title.copyWith(fontSize: 18)),
+          ]),
+        ],
         if (showNotes) const Padding(padding: EdgeInsets.only(top: N11Space.gap2), child: ReasonNote(kManualPaidNote, icon: Icons.receipt_long_outlined)),
         if (money.expectedTotalVnd != null) ...<Widget>[
           const Divider(height: N11Space.gap4, color: N11Colors.line),
@@ -319,11 +324,13 @@ extension on OrderMoneyBody {
         if (edited) line('Tiền món ban đầu', m10Money(money.originalItemsVnd)),
         line('Phí giao${fee.isEstimate ? ' dự tính' : ''} ($distance · ${fee.payerText})', m10Fee(fee.shownVnd)),
         line('Đã thanh toán tiền món', m10Money(money.paidVnd)),
-        const Divider(height: N11Space.gap4, color: N11Colors.line),
-        Row(children: <Widget>[
-          const Expanded(child: Text('Còn phải thanh toán tiền món', style: N11Text.bodyStrong)),
-          Text(m10Money(money.remainingVnd), key: const Key('m10-items-remaining'), style: N11Text.title.copyWith(fontSize: 18)),
-        ]),
+        if (!rejected) ...<Widget>[
+          const Divider(height: N11Space.gap4, color: N11Colors.line),
+          Row(children: <Widget>[
+            const Expanded(child: Text('Còn phải thanh toán tiền món', style: N11Text.bodyStrong)),
+            Text(m10Money(money.remainingVnd), key: const Key('m10-items-remaining'), style: N11Text.title.copyWith(fontSize: 18)),
+          ]),
+        ],
         if (money.expectedTotalVnd == null)
           Padding(padding: const EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Chưa gồm phí giao. ${_orderQuoteReason(fee.reason)}', icon: Icons.warning_amber_rounded)),
       ],

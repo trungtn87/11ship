@@ -175,7 +175,7 @@ class SampleOrderStore {
         'items_total_vnd': _items(o),
         'paid_vnd': o.paid,
         'items_remaining_vnd': _items(o) - o.paid,
-        'fee': <String, Object?>{'payer': o.feePayer, 'amount_vnd': o.feeFixed, 'estimate_vnd': o.feeEstimate, 'status': o.feeFixed != null ? 'FINAL' : (o.feeEstimate != null ? 'ESTIMATE' : 'UNKNOWN'), 'distance_m': o.feeEstimate == null ? null : 2500, 'customer_proposed': o.customerProposedFee},
+        'fee': <String, Object?>{'payer': o.feePayer, 'amount_vnd': o.feeFixed, 'estimate_vnd': o.feeEstimate, 'status': o.feeFixed != null ? 'FINAL' : (o.feeEstimate != null ? 'ESTIMATE' : 'UNKNOWN'), 'distance_m': o.feeEstimate == null ? null : 2500, 'customer_proposed': o.customerProposedFee, 'tip_vnd': o.customerProposedFee && o.feeEstimate != null ? o.feeEstimate! - 10000 : 0},
         'expected_total_vnd': o.feeFixed != null ? _items(o) + (o.feePayer == 'SHOP' ? 0 : o.feeFixed!) : (o.feeEstimate != null && o.deliveryState == null ? _items(o) + o.feeEstimate! : null),
       };
 
@@ -515,6 +515,10 @@ class SampleCustomerOrders extends CustomerOrderSource {
       ..changeReason = null
       ..customerEdits += 1
       ..version += 1;
+    // Like the server: the fee is the quote (10.000đ here) plus the tip the draft carries; a draft without the order's tip would drop it.
+    o
+      ..feeEstimate = 10000 + draft.tipVnd
+      ..customerProposedFee = draft.tipVnd > 0;
     o.events.add(('order.customer_edited', 'CUSTOMER', null));
     return OrderView.fromJson(store._viewJson(o, shop: false));
   }

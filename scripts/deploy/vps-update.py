@@ -93,8 +93,10 @@ def verify_service():
         raise RuntimeError('service EnvironmentFiles differs')
     if 'apps/backend/dist/main.js' not in prop('ExecStart'):
         raise RuntimeError('service ExecStart differs')
-    # An inline override could make the probe disagree with the server. Only the existing heap cap is allowed.
-    if prop('Environment') not in ('', 'NODE_OPTIONS=--max-old-space-size=384'):
+    # Other inline overrides could make the probe disagree with the server.
+    allowed_env = {'NODE_OPTIONS=--max-old-space-size=384',
+                   'M13_ERROR_LOG_PATH=/var/lib/11ship/error-events.jsonl'}
+    if not set(prop('Environment').split()).issubset(allowed_env):
         raise RuntimeError('service has environment overrides; reconcile probe before update')
     if prop('RootDirectory') or prop('RootImage'):
         raise RuntimeError('unsupported service filesystem namespace')

@@ -87,7 +87,8 @@ describe('M02-A — Shop business-hours migration', () => {
       '1798588800000_backup-hourly-kind',
       '1798675200000_shipper-location-retention',
       '1798761600000_shipper-free-commission-window',
-      '1798848000000_notification-broadcasts'
+      '1798848000000_account-anonymize-addresses',
+      '1799020800000_notification-broadcasts'
     ]);
     expect(HOURS).toBe('1791763200000_create-shop-business-hours');
     expect(BEFORE[BEFORE.length - 1]?.endsWith('create-driver-onboarding')).toBe(true);

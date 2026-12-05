@@ -59,6 +59,8 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
   late final TextEditingController _name = TextEditingController(text: widget.order.recipient.name);
   late final TextEditingController _phone = TextEditingController(text: widget.order.recipient.phone);
   late DraftAddress _address = DraftAddress.typed(widget.order.recipient.addressText, lat: widget.order.recipient.lat, lng: widget.order.recipient.lng);
+  // The tip the order already has: the server prices the fee as quote + tip, so a save without it would drop the customer's tip. Only a deliberate change alters it.
+  late final int _tipVnd = widget.order.money.fee.tipVnd;
   CheckoutPreview? _preview;
   bool _previewing = false;
   // Bumped by every change of the draft: a price check started for an older draft is dropped when it finally answers (A then B quickly: only B counts).
@@ -87,6 +89,7 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
         recipientPhone: _phone.text.trim(),
         address: _address,
         scheduledFor: null,
+        tipVnd: _tipVnd,
       );
 
   int get _itemsTotal => _lines.fold(0, (int sum, _EditLine l) => sum + l.quantity * l.priceVnd);
@@ -250,7 +253,7 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
             key: Key('order-edit-line-${_lines[i].itemId}'),
             padding: const EdgeInsets.symmetric(vertical: N11Space.gap2),
             child: Row(children: <Widget>[
-              Expanded(child: Text('${_lines[i].name}${flagged.contains(_lines[i].itemId) ? ' (cần kiểm tra)' : ''}\n${_vnd(_lines[i].priceVnd)}')),
+              Expanded(child: Text('${_lines[i].name}${flagged.contains(_lines[i].itemId) ? ' (cần kiểm tra)' : ''}\n${_vnd(_lines[i].priceVnd)}${_lines[i].note == null ? '' : '\nGhi chú: ${_lines[i].note}'}')),
               IconButton(key: Key('order-edit-minus-${_lines[i].itemId}'), icon: const Icon(Icons.remove_circle_outline), onPressed: busy || _lines[i].quantity <= 1 ? null : () => setState(() { _lines[i].quantity -= 1; _touched(); })),
               Text('${_lines[i].quantity}', key: Key('order-edit-qty-${_lines[i].itemId}')),
               IconButton(key: Key('order-edit-plus-${_lines[i].itemId}'), icon: const Icon(Icons.add_circle_outline), onPressed: busy || _lines[i].quantity >= 99 ? null : () => setState(() { _lines[i].quantity += 1; _touched(); })),
@@ -274,6 +277,7 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
             preview.feeEstimateVnd == null ? 'Phí giao: chưa xác định (tổng chưa gồm phí)' : 'Phí giao dự kiến: ${_vnd(preview.feeEstimateVnd!)}${preview.feeDistanceM == null ? '' : ' · ${(preview.feeDistanceM! / 1000).toStringAsFixed(1)} km'}',
             key: const Key('order-edit-fee'),
           ),
+          if (_tipVnd > 0) Text('Tiền cảm ơn giữ nguyên: ${_vnd(_tipVnd)}', key: const Key('order-edit-tip')),
           Text('Trước khi sửa: ${_vnd(widget.order.money.itemsVnd)}. Sau khi sửa: ${_vnd(preview.itemsVnd)}.', key: const Key('order-edit-compare')),
         ] else
           Text('Tiền món tạm tính: ${_vnd(_itemsTotal)}. Bấm "Xem lại số tiền" để quán tính lại giá và phí giao trước khi lưu.', key: const Key('order-edit-draft-total')),

@@ -14,6 +14,26 @@ d = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(d)
 
 
+class ServiceEnvironmentTests(unittest.TestCase):
+    def test_inline_environment_from_repository_unit_and_legacy_units(self):
+        unit = Path(__file__).resolve().parents[2] / 'ops/vinahost/11ship-staging.service'
+        service = unit.read_text().split('[Service]\n')[1].split('[Install]')[0]
+        entries = [line.split('=', 1) for line in service.splitlines() if line and not line.startswith('#')]
+        properties = dict(entries)
+        properties['EnvironmentFiles'] = properties['EnvironmentFile'] + ' (ignore_errors=no)'
+        environment = [value for name, value in entries if name == 'Environment']
+        refresh = '/opt/11ship/current/scripts/android-attestation-refresh.mjs /etc/11ship/trust/android-attestation-revocation.json'
+        with patch.object(d, 'prop', side_effect=lambda name: properties.get(name, '')), patch.object(d, 'run', return_value=refresh):
+            for values in (environment, environment[::-1], [], ['NODE_OPTIONS=--max-old-space-size=384']):
+                with self.subTest(values=values):
+                    properties['Environment'] = ' '.join(values)
+                    d.verify_service()
+            for override in ('UNEXPECTED=1', 'NODE_OPTIONS=--max-old-space-size=512', 'M13_ERROR_LOG_PATH=/tmp/events'):
+                with self.subTest(override=override), self.assertRaisesRegex(RuntimeError, 'environment overrides'):
+                    properties['Environment'] = ' '.join([*environment, override])
+                    d.verify_service()
+
+
 class DeployTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
