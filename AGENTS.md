@@ -21,6 +21,8 @@ Luồng: **Lead lập kế hoạch → Claude Code triển khai + tự kiểm �
 
 ## Lệnh chính và tài liệu
 
+Tra [trạng thái phát hành](docs/STATUS.md) để đối chiếu phiên bản ứng dụng, cửa hàng và VPS.
+
 Chạy từ gốc: `npm ci`; `npm run dev`; `npm run build`; web: `npm run build:admin-web`, `npm run build:early-web`, `npm run build:food-web`, `npm run build:ship-web`, `npm run build:ui-foundation`. Kiểm theo phạm vi: `npm run lint`, `npm run typecheck`, `npm run test:unit`; integration: `npm run test:integration` **chỉ DB test được guard cho phép**. Docs/governance: `node --test tests/ai-governance/*.test.mjs`; PR report: `node scripts/ai-governance/check-pr-report.mjs` với `GITHUB_EVENT_PATH` là event JSON. Xem [README](README.md) cho local/env; mobile theo [mobile README](mobile/README.md).
 
 Thực thi sync guard trong worktree thật: `node scripts/ai-governance/sync-guard.mjs --phase preflight --repo .` và `--phase postflight --repo .`. Local lệch không chặn việc độc lập; không xác minh được phải ghi rõ.
