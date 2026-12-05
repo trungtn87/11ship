@@ -25,6 +25,7 @@ Chạy từ gốc: `npm ci`; `npm run dev`; `npm run build`; web: `npm run build
 
 Thực thi sync guard trong worktree thật: `node scripts/ai-governance/sync-guard.mjs --phase preflight --repo .` và `--phase postflight --repo .`. Local lệch không chặn việc độc lập; không xác minh được phải ghi rõ.
 
+- [Bản đồ module backend](docs/architecture/modules.md), [quy ước API](docs/architecture/api-conventions.md), [database và cấu hình](docs/architecture/database-and-config.md).
 - [Governance và quyền hạn](docs/ai-governance/README.md), [Codex contract](docs/ai-governance/CODEX-EXECUTION.md), [lịch sử quyết định Owner](docs/process/decisions.md).
 - [Runbooks vận hành](ops/runbooks), [deploy VPS/APK](ops/runbooks/github-vps-deploy.md), [quy ước phiên bản](docs/process/release-versioning-20261019.md).
 - [Production profile](docs/current/M01-production-profile-20261014.md): VPS là vận hành thật; giữ DB/dữ liệu, OTP thật qua SMS Gateway, không fixture/fallback. Áp dụng định danh/ký/version hiện hành trong [mobile README](mobile/README.md).

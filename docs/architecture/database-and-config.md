@@ -1,0 +1,35 @@
+# Database và cấu hình backend
+
+## Từ file SQL đến migration đã review
+
+Mỗi thay đổi schema có một file trong `database/migrations`, theo mẫu `<timestamp epoch mili giây>_<mô-tả>.sql`. Một file có thể chứa cả `-- Up Migration` và `-- Down Migration`. Ví dụ migration đổi địa chỉ bổ sung cột phí trong phần Up và kiểm điều kiện trước khi bỏ cột trong phần Down. Repo dùng `node-pg-migrate`, qua hai lệnh trong `package.json`. [Thư mục migration](../../database/migrations) · [File SQL mẫu](../../database/migrations/1798934400000_standard-fee-after-address-change.sql) · [Lệnh và dependency](../../package.json)
+
+1. **Trước khi merge**, fetch `origin/main`, đối chiếu timestamp lớn nhất và các PR có migration đang chờ. Chọn prefix duy nhất cho migration mới, lớn hơn mốc đã tích hợp mà nó phải chạy sau. Nếu main tiến thêm, kiểm lại thứ tự trước khi merge. Chỉ điều chỉnh tên của migration còn trong PR và chưa áp dụng, đồng bộ key manifest cùng các spec đang liệt kê tên/thứ tự. Runner remote bật `checkOrder: true`, nên một file pending chen trước migration đã chạy có thể chặn lần apply tiếp theo. [Runner remote](../../scripts/db-migrate-remote.js) · [Spec kiểm danh sách migration](../../tests/integration/customer-schema-migration.int.spec.ts)
+2. **Review nội dung Up** với backend đang chạy và đường rollback code. Trong manifest, key là tên file bỏ `.sql`, `sha256` là hash toàn bộ byte SQL, `review` ghi cụ thể tính tương thích với dữ liệu và code cũ. Runbook yêu cầu kiểm manifest bằng `python3 -B scripts/deploy/vps-update.py validate-reviewed .` và `npm run deploy:test` cho PR migration. [Manifest](../../ops/selfhosted/reviewed-migrations.json) · [Runbook deploy, mục Migration đã review](../../ops/runbooks/github-vps-deploy.md)
+3. **Sau khi merge**, giữ nguyên cả tên lẫn nội dung migration. Muốn sửa schema hoặc dữ liệu, thêm migration tiến mới. Lịch sử remote nhận diện migration theo tên trong `app.pgmigrations`. Updater duyệt chính xác hash SQL của release. Sửa file cũ làm mất tương ứng giữa lịch sử, hash đã duyệt và nội dung. [Đọc lịch sử migration](../../scripts/db-migrate-remote.js) · [Kiểm manifest và policy](../../scripts/deploy/vps-update.py)
+
+### Bài học về thứ tự từ #526 và #529
+
+#526 merge trước với `1799020800000_notification-broadcasts`. #529 merge sau với `1798934400000_standard-fee-after-address-change`, timestamp nhỏ hơn. Khi đồng bộ hai PR, danh sách cuối trong spec xếp **đổi địa chỉ trước, broadcast sau** và manifest giữ cả hai mục. Cần so sánh prefix với main **và lịch sử đã áp ở đích** trước đợt phát hành. Việc apply trên VPS có thất bại ở đợt đó hay không **chưa xác minh**. [SQL #526](../../database/migrations/1799020800000_notification-broadcasts.sql) · [SQL #529](../../database/migrations/1798934400000_standard-fee-after-address-change.sql) · [Spec sau tích hợp](../../tests/integration/customer-schema-migration.int.spec.ts) · [PR #526](https://github.com/trungtn87/11ship/pull/526) · [Trao đổi xử lý thứ tự ở PR #529](https://github.com/trungtn87/11ship/pull/529)
+
+Prefix duy nhất áp dụng khi đặt tên file mới. Repo có hai file lịch sử cùng prefix `1793404800000`. Khi rà soát thứ tự, giữ nguyên danh tính của cả hai. [Địa chỉ khách](../../database/migrations/1793404800000_create-customer-addresses.sql) · [Ví tài xế](../../database/migrations/1793404800000_create-driver-wallet-core.sql)
+
+## Ai áp migration và khi nào
+
+| Môi trường | Đường thực thi |
+| --- | --- |
+| Local / CI | Người phát triển hoặc CI gọi `npm run db:migrate`. Wrapper chạy `node-pg-migrate up --migrations-dir database/migrations` với lock của công cụ và từ chối `APP_ENV=staging` hoặc `production`. Backend khởi động riêng. [Wrapper local](../../scripts/db-migrate.js) · [Bootstrap backend](../../apps/backend/src/main.ts) |
+| Remote | `npm run db:migrate:remote` mặc định chỉ kiểm đích, TLS, role, lịch sử và danh sách pending. Chỉ `--apply` mới chạy Up. Wrapper yêu cầu đích được xác nhận và credential migration riêng với role runtime. Đường self-hosted còn kiểm danh tính DB/role thực tế sau khi kết nối. [Wrapper remote](../../scripts/db-migrate-remote.js) · [Quy tắc chọn đích](../../scripts/db-remote-target.js) |
+| VPS production | Owner duyệt deploy và migration trong phạm vi phát hành. Theo runbook, Owner kích hoạt **Actions → Deploy VPS → Run workflow** trên `main`. Workflow chốt SHA qua `ci-gate` và environment `vps-production`. Updater trên VPS thực hiện migration bằng role migrator trong bước deploy có pending, trước khi chuyển backend sang release mới. [Runbook](../../ops/runbooks/github-vps-deploy.md) · [Workflow](../../.github/workflows/deploy-vps.yml) · [Updater](../../scripts/deploy/vps-update.py) |
+
+Updater kiểm toàn bộ tập pending với policy và manifest của gói đã xác minh. Tùy chọn `approve_reviewed_migrations` mặc định bật cho phép nhập đúng hash đã review. Thiếu hash hoặc xung đột policy thì dừng trước backup/apply. Với pending được duyệt, trình tự là dump và kiểm bản sao, backup offsite khi đã cấu hình, apply qua `android-readiness.cjs` → `db-migrate-remote.js`, đối soát runtime grants, chuyển code và kiểm health. Khi không có migration pending, updater vẫn đối soát quyền. Rollback code do health lỗi không chạy Down trên DB. [Trình tự deploy](../../scripts/deploy/vps-update.py) · [Cầu nối plan/apply](../../scripts/deploy/android-readiness.cjs) · [Quy trình duyệt](../../ops/runbooks/github-vps-deploy.md)
+
+## Cấu hình và điều kiện khởi động
+
+| Nguồn | Cách sử dụng |
+| --- | --- |
+| [Mẫu ở gốc repo](../../.env.example) | Tra tên biến và cấu hình mẫu local. Wrapper migration local có thể đọc `.env` ngoài chế độ test. Wrapper remote đọc môi trường của operator. [Local](../../scripts/db-migrate.js) · [Remote](../../scripts/db-migrate-remote.js) |
+| [production.env.example](../../ops/vinahost/production.env.example) và [staging.env.example](../../ops/vinahost/staging.env.example) | Production dùng mẫu production với `APP_ENV=production`. Đường dẫn file dịch vụ vẫn là `/etc/11ship/staging.env`, DB vẫn là `ship11_staging`. Vận hành điền giá trị trên VPS, giữ các khóa đang bảo vệ phiên và dữ liệu. Credential migration thuộc môi trường operator riêng. [Runbook cập nhật production](../../ops/runbooks/vps-production-update-20261014.md) |
+| [ops.env.example](../../ops/vinahost/ops.env.example) | Các biến bổ sung cho giám sát và phát hành là tùy chọn. Khi thiếu cấu hình tích hợp, Ops báo chưa cấu hình hoặc chưa có dữ liệu cho phần tương ứng. [Parser Ops](../../apps/backend/src/config/ops-config.ts) |
+
+Khi khởi động, `main.ts` gọi `loadConfig(process.env)` trước khi mở listener. Thiếu hoặc sai **biến bắt buộc** như `APP_ENV` hay `DATABASE_URL` làm bootstrap trả về với `process.exitCode = 1`. Thông báo chỉ liệt kê tên biến. `PORT` và một số tham số pool có giá trị mặc định. Với biến của một tính năng, đọc parser tương ứng để biết điều kiện bắt buộc theo môi trường. [Điểm khởi động](../../apps/backend/src/main.ts) · [Parser tổng](../../apps/backend/src/config/app-config.ts) · [Các parser theo tính năng](../../apps/backend/src/config)
