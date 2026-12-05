@@ -78,6 +78,11 @@ final class LocationReporter {
         }
     }
 
+    /// The same checks as submit, answered at once, so the caller starts its 55 s cycle only for a fix the reporter will take.
+    func accepts(_ fix: Fix) -> Bool {
+        queue.sync { base != nil && ReportRules.valid(fix, nowMs: Self.nowMs()) && fix.measuredAtMs > lastSentMs }
+    }
+
     /// One quick retry of the latest fix after a failure, only while it is still recent.
     func retryLatest() {
         queue.async {
@@ -110,9 +115,11 @@ final class LocationReporter {
                 guard error == nil, let http = response as? HTTPURLResponse else { self.finish(gen, stopsSharing: false, .failed); return }
                 switch http.statusCode {
                 case 200:
-                    let json = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any]
-                    let shouldShare = json?["should_share_location"] as? Bool
-                    let intentOnline = json?["intent_online"] as? Bool
+                    // The server answers { data: { should_share_location, intent_online, ... } }; a top-level answer is still read when there is no data object.
+                    let root = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any]
+                    let payload = (root?["data"] as? [String: Any]) ?? root
+                    let shouldShare = payload?["should_share_location"] as? Bool
+                    let intentOnline = payload?["intent_online"] as? Bool
                     self.lastSentMs = max(self.lastSentMs, fix.measuredAtMs)
                     let grace = Self.nowMs() - self.startedAtMs < self.stopGraceMs
                     self.onOutcome(.uploaded(atWallMs: Self.nowMs(), shouldShare: shouldShare, intentOnline: intentOnline))

@@ -236,10 +236,14 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
         // About once a minute, like the Android cycle; the reporter drops anything invalid or older than the last sent.
         let now = Self.nowMs()
         if now - lastSubmitMs >= 55_000 {
-            lastSubmitMs = now
             var simulated = false
             if #available(iOS 15.0, *) { simulated = fix.sourceInformation?.isSimulatedBySoftware ?? false }
-            reporter.submit(Fix(lat: fix.coordinate.latitude, lon: fix.coordinate.longitude, accuracyM: fix.horizontalAccuracy, measuredAtMs: measured, simulated: simulated))
+            let candidate = Fix(lat: fix.coordinate.latitude, lon: fix.coordinate.longitude, accuracyM: fix.horizontalAccuracy, measuredAtMs: measured, simulated: simulated)
+            // The cycle starts only when the reporter takes the fix: a rejected sample (old, inaccurate, simulated) must not delay the next good one.
+            if reporter.accepts(candidate) {
+                lastSubmitMs = now
+                reporter.submit(candidate)
+            }
         }
     }
 
