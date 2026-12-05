@@ -30,6 +30,7 @@ export interface Agreement {
   readonly payer: FeePayer;
   readonly status: AgreementStatus;
   readonly baseFeeVnd: number | null;
+  readonly addressFeeVnd?: number | null;
   readonly basePolicyVersionNo: number | null;
   readonly reasonCode: AgreementReason | null;
   readonly reasonNote: string | null;
@@ -138,7 +139,7 @@ const NO_REVISION = { revisionFeeVnd: null, revisionBy: null } as const;
 export const revisionIsPending = (agreement: Pick<Agreement, 'status' | 'revisionFeeVnd'>): boolean => agreement.status === 'ACCEPTED' && agreement.revisionFeeVnd !== null;
 
 /** The fee as it was before any Shipper changed it: the base fee of the bands (STANDARD) or the shop's own proposal (AGREED). */
-export const originalFeeOf = (agreement: Pick<Agreement, 'feeMode' | 'baseFeeVnd' | 'proposedFeeVnd'>): number | null => (agreement.feeMode === 'STANDARD' ? agreement.baseFeeVnd : agreement.proposedFeeVnd);
+export const originalFeeOf = (agreement: Pick<Agreement, 'feeMode' | 'baseFeeVnd' | 'addressFeeVnd' | 'proposedFeeVnd'>): number | null => (agreement.feeMode === 'STANDARD' ? agreement.addressFeeVnd ?? agreement.baseFeeVnd : agreement.proposedFeeVnd);
 
 /** What it takes to end `driverId`'s turn: drop a proposal of theirs that is waiting, and/or take a fee that only they agreed back to the original. */
 export function holderLeftEffect(agreement: Agreement, driverId: string): { readonly withdrawn: boolean; readonly revert: boolean; readonly original: number | null } {

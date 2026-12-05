@@ -88,6 +88,7 @@ describe('M02-A — Shop business-hours migration', () => {
       '1798675200000_shipper-location-retention',
       '1798761600000_shipper-free-commission-window',
       '1798848000000_account-anonymize-addresses',
+      '1798934400000_standard-fee-after-address-change',
       '1799020800000_notification-broadcasts'
     ]);
     expect(HOURS).toBe('1791763200000_create-shop-business-hours');

@@ -133,19 +133,16 @@ export class DeliveryShopService {
    * stays in the history; the new one is linked to it and gets a fresh 30-minute search. While the goods are with the Shipper or unknown it is refused.
    */
   async recall(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
-    const old = await this.transactions.withTransaction(async (context) => {
+    const destination = await this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopReader(context, principal);
-      return { delivery: await this.deliveries.findOfShop(context, deliveryId, shop.shopId), shop };
+      const delivery = await this.deliveries.findOfShop(context, deliveryId, shop.shopId);
+      if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
+      if (delivery.orderId === null) throw new AppError('DELIVERY_DIRECT_CREATE_DISABLED');
+      return this.orders.findRecallDestination(context, delivery.orderId, shop.shopId);
     });
-    if (old.delivery === undefined) {
-      throw new AppError('DELIVERY_NOT_FOUND');
-    }
-    if (old.delivery.source === 'DIRECT') {
-      // OD-5: a shop-created (DIRECT) delivery cannot be called again either, as that would create a new DIRECT delivery. It stays readable and
-      // cancellable. Refused before the Idempotency-Key is looked at. An ORDER delivery recalls as before.
-      throw new AppError('DELIVERY_DIRECT_CREATE_DISABLED');
-    }
-    const route = await this.routeFor(principal, old.delivery.dropoffLat, old.delivery.dropoffLng);
+    const measured = destination?.routeSnapshotId === null
+      ? await this.routeFor(principal, destination.addressLat, destination.addressLng)
+      : undefined;
     return this.executor.execute(
       { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.recall, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId }, replay: this.#replay(principal) },
       async (context) => {
@@ -155,39 +152,40 @@ export class DeliveryShopService {
         if (previous === undefined || previous.shopId !== caller.shop.shopId) {
           throw new AppError('DELIVERY_NOT_FOUND');
         }
-        if (previous.orderId !== null) {
-          // The Order must still be running (confirmed, not ended) for a new call; it is locked after the delivery, like every other path.
-          await this.orders.assertMayCall(context, previous.orderId, caller.shop.shopId);
-        }
+        if (previous.orderId === null) throw new AppError('DELIVERY_DIRECT_CREATE_DISABLED');
+        const order = await this.orders.lockForRecall(context, previous.orderId, caller.shop.shopId);
+        // A legacy order can change its point while the route is being measured.
+        const route = destination?.addressLat === order.addressLat && destination.addressLng === order.addressLng ? measured : undefined;
         const incident = await this.deliveries.findIncident(context, deliveryId);
         if (!mayRecall(previous.state, incident?.status === 'OPEN')) {
           throw new AppError(incident?.status === 'OPEN' ? 'RECALL_BLOCKED_GOODS_OUT' : 'DELIVERY_STATE_CONFLICT');
         }
         const agreement = await this.agreements.readByDelivery(context, previous.deliveryId);
-        // The same band again for an address without a map point: found from the amount the earlier call had (its distance, if it was measured).
-        const bands = previous.feeMode === 'STANDARD' && previous.feeVnd !== null && previous.routeDistanceM === null ? await this.agreements.bands(context) : null;
-        const sameBand = bands?.bands.find((band) => band.feeVnd === previous.feeVnd);
+        const bands = previous.feeMode === 'STANDARD' && order.feeEstimateDistanceM === null && order.feeEstimateVnd !== null
+          ? await this.agreements.bands(context) : null;
+        const sameBand = bands?.bands.find((band) => band.feeVnd === order.feeEstimateVnd);
         const created = await this.#createDelivery(context, caller, {
-          source: previous.source === 'ORDER' ? 'ORDER' : 'DIRECT',
+          source: 'ORDER',
           orderId: previous.orderId,
           previousDeliveryId: previous.deliveryId,
-          recipientName: previous.recipientName,
-          recipientPhone: previous.recipientPhone,
-          addressText: previous.dropoffAddressText,
-          lat: previous.dropoffLat,
-          lng: previous.dropoffLng,
+          recipientName: order.recipientName,
+          recipientPhone: order.recipientPhone,
+          addressText: order.addressText,
+          lat: order.addressLat,
+          lng: order.addressLng,
           goodsDescription: previous.goodsDescription,
-          goodsValueVnd: previous.goodsValueVnd,
-          paidVnd: previous.paidVnd,
+          goodsValueVnd: order.itemsTotalVnd,
+          paidVnd: order.paidVnd,
           feePayer: previous.feePayer === 'SHOP' ? 'SHOP' : 'CUSTOMER',
           note: previous.note,
+          dropoffNote: order.deliveryNote,
           agreedFee:
             agreement !== undefined && agreement.feeMode === 'AGREED' && agreement.reasonCode !== null && agreement.proposedFeeVnd !== null
               ? { reasonCode: agreement.reasonCode, reasonNote: agreement.reasonNote, amountVnd: agreement.proposedFeeVnd }
               : null,
           feeBand: sameBand?.index ?? null,
-          estimatedDistanceM: previous.routeDistanceM,
-          routeSnapshotId: previous.routeSnapshotId,
+          estimatedDistanceM: order.feeEstimateDistanceM,
+          routeSnapshotId: order.routeSnapshotId,
           route: route?.leg,
           routeFrom: route?.from,
           requestId,

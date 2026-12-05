@@ -283,6 +283,20 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('accepted courier shows COD, fee and the amount to collect', (WidgetTester tester) async {
+      final goods = GoodsView.fromJson(<String, Object?>{
+        'description': 'Hàng', 'value_vnd': 0, 'paid_vnd': 0, 'cod_vnd': 50000, 'recipient_pays_vnd': 65000,
+      });
+      await mount(tester, Scaffold(body: MoneySummary(
+        goods: goods, fee: const FeeView(mode: 'STANDARD', status: 'FINAL', payer: 'RECIPIENT', amountVnd: 15000),
+      )));
+      for (final text in ['Thu hộ (COD)', '50.000đ', 'Phí giao', '15.000đ', 'Tổng cần thu', '65.000đ']) {
+        expect(find.text(text), findsOneWidget);
+      }
+      expect(find.text('Giá trị hàng'), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('S02/S03 before pickup: a fee never settled blocks pickup and asks for the agreed amount only; release needs a reason', (WidgetTester tester) async {
       final SampleShipperSource source = SampleShipperSource();
       await mount(tester, ShipperDeliveryDetailScreen(source: source, deliveryId: 'm-acc'));

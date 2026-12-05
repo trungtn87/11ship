@@ -53,6 +53,15 @@ export class AddressChangeService {
     private readonly deliveryViews: DeliveryViews,
   ) {}
 
+  private async updateStandardAddressFee(context: TransactionContext, deliveryId: string, feeVnd: number): Promise<void> {
+    await context.query(
+      `UPDATE app.shipping_fee_agreements
+          SET address_fee_vnd = $2, final_fee_vnd = $2, version = version + 1, updated_at = clock_timestamp()
+        WHERE delivery_id = $1::uuid AND fee_mode = 'STANDARD' AND status = 'ACCEPTED'`,
+      [deliveryId, feeVnd],
+    );
+  }
+
   #replay(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,
@@ -118,8 +127,8 @@ export class AddressChangeService {
         const originalFeeVnd = running?.feeVnd ?? order.feeEstimateVnd;
         const originalDistanceM = running?.routeDistanceM ?? order.feeEstimateDistanceM;
 
-        let newLat: number | null = null;
-        let newLng: number | null = null;
+        const newLat = input.lat;
+        const newLng = input.lng;
         let newDistanceM: number | null = null;
         let newFeeVnd: number | null = null;
         let feeDifferenceVnd: number | null = null;
@@ -127,15 +136,11 @@ export class AddressChangeService {
 
         if (input.lat === null || input.lng === null) {
           // Text-only address change: keeps existing fee, distance set to null
-          newLat = null;
-          newLng = null;
           newDistanceM = null;
           newFeeVnd = null;
           feeDifferenceVnd = null;
         } else if (coordsEqual(input.lat, input.lng, order.addressLat, order.addressLng)) {
           // Same coordinates: keep existing distance and fee
-          newLat = input.lat;
-          newLng = input.lng;
           newDistanceM = originalDistanceM;
           newFeeVnd = originalFeeVnd;
           newRouteSnapshotId = order.routeSnapshotId;
@@ -466,6 +471,9 @@ export class AddressChangeService {
               req.newRouteSnapshotId,
             ],
           );
+          if (feeToApply !== null && !coordsEqual(req.newLat, req.newLng, req.originalLat, req.originalLng)) {
+            await this.updateStandardAddressFee(context, running.deliveryId, feeToApply);
+          }
         }
 
         const freshOrder = (await this.orders.findById(context, orderId))!;
@@ -639,8 +647,8 @@ export class AddressChangeService {
         const originalFeeVnd = delivery.feeVnd;
         const originalDistanceM = delivery.routeDistanceM;
 
-        let newLat: number | null = null;
-        let newLng: number | null = null;
+        const newLat = input.lat;
+        const newLng = input.lng;
         let newDistanceM: number | null = null;
         let newFeeVnd: number | null = null;
         let feeDifferenceVnd: number | null = null;
@@ -648,15 +656,11 @@ export class AddressChangeService {
 
         if (input.lat === null || input.lng === null) {
           // Text-only address change: keeps existing fee, distance set to null
-          newLat = null;
-          newLng = null;
           newDistanceM = null;
           newFeeVnd = null;
           feeDifferenceVnd = null;
         } else if (coordsEqual(input.lat, input.lng, delivery.dropoffLat, delivery.dropoffLng)) {
           // Same coordinates: keep existing distance and fee
-          newLat = input.lat;
-          newLng = input.lng;
           newDistanceM = originalDistanceM;
           newFeeVnd = originalFeeVnd;
           newRouteSnapshotId = delivery.routeSnapshotId;
@@ -720,6 +724,10 @@ export class AddressChangeService {
               newRouteSnapshotId,
             ],
           );
+
+          if (feeToApply !== null && !coordsEqual(newLat, newLng, delivery.dropoffLat, delivery.dropoffLng)) {
+            await this.updateStandardAddressFee(context, deliveryId, feeToApply);
+          }
 
           const updatedDelivery = (await this.deliveries.findById(context, deliveryId))!;
           await this.deliveryRecorder.record(context, {

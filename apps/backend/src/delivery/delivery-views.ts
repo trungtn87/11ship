@@ -309,23 +309,17 @@ export class DeliveryViews {
       if (isRunning && d.pickupLat !== null && d.dropoffLat !== null) {
         location = await this.#location(context, assignment.driverId);
       }
-    } else if (d.source === 'CUSTOMER' && (agreement?.counterBy || agreement?.boundDriverId)) {
-      const pendingDriverId = agreement.counterBy ?? agreement.boundDriverId!;
+    } else if (d.source === 'CUSTOMER' && (agreement?.revisionBy || agreement?.counterBy || agreement?.boundDriverId)) {
+      const pendingDriverId = agreement.revisionBy ?? agreement.counterBy ?? agreement.boundDriverId!;
       const identity = await this.shipperOf(context, pendingDriverId);
+      const hasContact = pendingDriverId === agreement.counterBy || pendingDriverId === agreement.boundDriverId;
       if (identity !== undefined) {
         shipper = {
           name: identity.driver.fullName ?? '—',
-          phone: identity.phone ?? null,
-          plate_number: identity.driver.plateNumber ?? null,
-          accepted_at: iso(agreement.createdAtMs),
+          phone: hasContact ? identity.phone ?? null : null,
+          plate_number: hasContact ? identity.driver.plateNumber ?? null : null,
+          accepted_at: null,
           picked_up_at: null,
-        };
-        assignmentView = {
-          assignment_id: null,
-          shipper,
-          accepted_at: iso(agreement.createdAtMs),
-          picked_up_at: null,
-          destination_confirmed: false,
         };
       }
     }

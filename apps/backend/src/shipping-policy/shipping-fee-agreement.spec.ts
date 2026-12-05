@@ -303,6 +303,8 @@ describe('M07 2026-10-24: another fee for a fee that is already final (revision)
   it('when a Shipper\'s turn ends: a fee only they agreed goes back to the original (STANDARD: base fee; AGREED: asked again), their waiting proposal is withdrawn, anything else is left alone', () => {
     const revisedStandard = standard({ finalFeeVnd: 20000, boundDriverId: D1 });
     expect(okOf(run(revisedStandard, { type: 'HOLDER_LEFT', driverId: D1 })).patch).toEqual({ boundDriverId: null, finalFeeVnd: 15000 });
+    const repriced = { ...revisedStandard, addressFeeVnd: 18000 };
+    expect(okOf(run(repriced, { type: 'HOLDER_LEFT', driverId: D1 })).patch).toEqual({ boundDriverId: null, finalFeeVnd: 18000 });
     const revisedAgreed = agreedFinal({ finalFeeVnd: 20000 });
     const back = okOf(run(revisedAgreed, { type: 'HOLDER_LEFT', driverId: D1 }));
     expect(back.eventType).toBe('FEE_REVERTED');

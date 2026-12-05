@@ -185,7 +185,7 @@ export async function ageDelivery(app: AuthApp, deliveryId: string, minutes: num
 export async function cleanupOrders(app: AuthApp, input: { shopIds: readonly string[]; customerIds: readonly string[]; drivers: readonly string[]; userIds: readonly string[]; policyAdded?: boolean }): Promise<void> {
   const client = await app.pool.connect();
   const tables = [
-    'order_events', 'order_items', 'orders', 'customer_carts', 'wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'deliveries',
+    'address_change_requests', 'order_events', 'order_items', 'orders', 'customer_carts', 'wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'deliveries',
     'wallet_adjustments', 'driver_wallets', 'shipping_fee_agreement_events', 'shipping_fee_agreements', 'shipping_fee_policy_versions', 'notifications', 'notification_pushes', 'notification_consumed_events', 'notification_reminders', 'notification_offer_rounds',
   ];
   try {
@@ -213,6 +213,7 @@ export async function cleanupOrders(app: AuthApp, input: { shopIds: readonly str
     for (const table of ['notification_reminders', 'notification_offer_rounds']) {
       await client.query(`DELETE FROM app.${table} WHERE delivery_id IN (${deliveries})`, [shops, customers]);
     }
+    await client.query(`DELETE FROM app.address_change_requests WHERE order_id IN (${orders}) OR delivery_id IN (${deliveries})`, [shops, customers]);
     await client.query(`DELETE FROM app.order_chat_messages WHERE order_id IN (${orders}) OR delivery_id IN (${deliveries})`, [shops, customers]);
     await client.query(`ALTER TABLE app.order_chat_holds DISABLE TRIGGER USER`);
     await client.query(`DELETE FROM app.order_chat_holds WHERE order_id IN (${orders}) OR delivery_id IN (${deliveries})`, [shops, customers]);

@@ -103,6 +103,7 @@ describe('M01-A2S — Shop onboarding migration', () => {
       '1798675200000_shipper-location-retention',
       '1798761600000_shipper-free-commission-window',
       '1798848000000_account-anonymize-addresses',
+      '1798934400000_standard-fee-after-address-change',
       '1799020800000_notification-broadcasts']);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(names.filter((name) => name.endsWith('create-shop-onboarding'))).toHaveLength(1);
