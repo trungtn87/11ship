@@ -1,10 +1,13 @@
-// HTTP client of "Vận hành › Thông báo" (M08.06): GET /v1/admin/notifications (search), /work-queue, /config, /:id and POST /config. Cookie-only (HttpOnly
-// session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a body that does not have the documented shape is
-// "unknown", never half-shown data. Nothing is stored here, and there is no call that sends, resends or broadcasts a notification.
+// HTTP client for "Vận hành › Thông báo": search, work queue, detail, configuration and announcement broadcasts.
+// The session cookie stays HttpOnly. POST requests take a CSRF token from memory, and broadcast sends take the caller's Idempotency-Key.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str, TransportRequest } from './api.js';
 import {
+  BroadcastInput,
+  BroadcastPreview,
+  BroadcastReceipt,
+  BroadcastResult,
   ChannelRecord,
   ConfigRead,
   ConfigSave,
@@ -278,6 +281,45 @@ export class AdminNotificationApi extends ApiClient {
     };
     return this.call({ method: 'POST', path: '/admin/notifications/config', body, csrf, idempotencyKey: request.key }, parseConfig);
   }
+
+  previewBroadcast(csrf: string, input: BroadcastInput): Promise<ApiResult<BroadcastPreview> | UnreadableAnswer> {
+    return this.readBody({ method: 'POST', path: '/admin/notifications/broadcast/preview', body: { ...input }, csrf }, (data) =>
+      whole(data.recipient_count) ? { recipientCount: data.recipient_count } : undefined);
+  }
+
+  sendBroadcast(csrf: string, input: BroadcastInput, key: string): Promise<ApiResult<BroadcastReceipt> | UnreadableAnswer> {
+    return this.readBody({ method: 'POST', path: '/admin/notifications/broadcast', body: { ...input }, csrf, idempotencyKey: key }, (data) => {
+      const id = str(data.broadcast_id);
+      return id !== undefined && UUID_RE.test(id) && whole(data.recipient_count) ? { broadcastId: id, recipientCount: data.recipient_count } : undefined;
+    });
+  }
+}
+
+async function broadcastResult<T>(
+  session: CsrfPort | undefined,
+  request: (csrf: string) => Promise<ApiResult<T> | UnreadableAnswer>,
+): Promise<BroadcastResult<T>> {
+  if (session === undefined) return { kind: 'not-wired' };
+  const csrf = session.csrf();
+  if (csrf === undefined) return { kind: 'session-expired' };
+  const result = await request(csrf);
+  if (result.kind === 'ok') return result;
+  if (result.kind !== 'error' || result.status >= 500) return { kind: 'unknown' };
+  switch (result.code) {
+    case 'ADMIN_SESSION_INVALID':
+      return { kind: 'session-expired' };
+    case 'ADMIN_FORBIDDEN':
+      return { kind: 'forbidden' };
+    case 'ADMIN_CSRF_INVALID':
+      await session.refresh();
+      return { kind: 'unknown' };
+    case 'IDEMPOTENCY_BUSY':
+      return { kind: 'unknown' };
+    case 'ADMIN_AUTH_RATE_LIMITED':
+      return { kind: 'rate-limited', ...(result.retryAfterSeconds === undefined ? {} : { retryAfterSec: result.retryAfterSeconds }) };
+    default:
+      return { kind: 'invalid' };
+  }
 }
 
 async function saveResult(result: ApiResult<NotificationConfig>, session: CsrfPort): Promise<ConfigSaveResult> {
@@ -309,6 +351,8 @@ async function saveResult(result: ApiResult<NotificationConfig>, session: CsrfPo
 /** The real NotificationSource. It keeps nothing: no rows, no versions, no keys. */
 export function createNotificationSource(api: AdminNotificationApi, session?: CsrfPort): NotificationSource {
   return {
+    previewBroadcast: (input) => broadcastResult(session, (csrf) => api.previewBroadcast(csrf, input)),
+    sendBroadcast: (input, key) => broadcastResult(session, (csrf) => api.sendBroadcast(csrf, input, key)),
     async workQueue(): Promise<WorkQueueRead> {
       const result = await api.workQueue();
       if (result.kind === 'unreadable') {

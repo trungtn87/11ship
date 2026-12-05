@@ -207,6 +207,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
   bool _locating = false;
   double? _accuracyMeters;
   bool _currentPosition = false;
+  LocationFix? _approximatePosition;
   int _pointRevision = 0;
   String? _error;
   Timer? _debounce;
@@ -301,7 +302,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
   }
 
   // Clearing the pin only changes the coordinates; the typed text stays as the description.
-  void _clearPin() => setState(() { _pinHint = null; _lat = null; _lng = null; _accuracyMeters = null; _currentPosition = false; _pointRevision++; });
+  void _clearPin() => setState(() { _pinHint = null; _lat = null; _lng = null; _approximatePosition = null; _accuracyMeters = null; _currentPosition = false; _pointRevision++; });
 
   /// Moves the pin. Returns false (and changes nothing) for an invalid point, or one outside the covered area when [enforceCoverage] is set.
   bool _pick(double lat, double lng) {
@@ -320,6 +321,7 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
     setState(() {
       _pointRevision++;
       _currentPosition = false;
+      _approximatePosition = null;
       _accuracyMeters = null;
       _lat = lat;
       _lng = lng;
@@ -342,7 +344,15 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
       final LocationFix fix =
           await (widget.location ?? MethodChannelLocationProvider())
               .currentFix();
-      if (mounted && _sessionValid && pointRevision == _pointRevision && _pick(fix.latitude, fix.longitude)) {
+      if (!mounted || !_sessionValid || pointRevision != _pointRevision) return;
+      if (fix.approximate) {
+        setState(() {
+          _approximatePosition = _lat == null && insideCaoBang(fix.latitude, fix.longitude) ? fix : null;
+          _pinHint = _approximatePosition == null
+              ? 'Đã lấy vị trí tương đối. Chạm bản đồ để chọn đúng điểm.'
+              : 'Ghim xanh là vị trí tương đối. Chạm bản đồ để chọn đúng điểm.';
+        });
+      } else if (_pick(fix.latitude, fix.longitude)) {
         setState(() {
           _currentPosition = true;
           _accuracyMeters = fix.accuracyMeters;
@@ -433,7 +443,8 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
 
   /// Rebuilt only when the pin changes, never because the address text changed (#299): the same instance is returned, so Flutter skips the subtree.
   Widget _map(BuildContext context) {
-    final Object key = (_lat, _lng, _pointRevision);
+    final LocationFix? hint = _approximatePosition;
+    final Object key = (_lat, _lng, _pointRevision, hint);
     if (_mapWidget != null && _mapKey == key) return _mapWidget!;
     _mapKey = key;
     return _mapWidget = widget.mapBuilder != null
@@ -444,6 +455,8 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
             pins: <Map<String, dynamic>>[
               if (_lat != null && _lng != null)
                 <String, dynamic>{'lat': _lat, 'lon': _lng, 'label': 'Địa chỉ đã chọn', 'color': 0xFFC0392B},
+              if (hint != null)
+                <String, dynamic>{'lat': hint.latitude, 'lon': hint.longitude, 'label': 'Vị trí tương đối', 'color': 0xFF2467A5},
             ],
             onPoint: (double lat, double lng, bool inside) => _pick(lat, lng),
             onError: (String error) {

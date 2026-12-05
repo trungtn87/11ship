@@ -205,6 +205,26 @@ void main() {
   });
 
   group('Vị trí hiện tại (one foreground fix, only on the press)', () {
+    testWidgets('an approximate fix is a map hint and is never the confirmed point', (WidgetTester tester) async {
+      final _Probe probe = _Probe();
+      final _FakeLocation location = _FakeLocation(<Object>[
+        LocationFix(latitude: 22.668, longitude: 106.26, accuracyMeters: 2000, takenAt: DateTime(2026, 11, 19), approximate: true),
+      ]);
+      final List<(double, double)> picked = <(double, double)>[];
+      await _mount(tester, FoodPinPickScreen(
+        title: 'Ghim', onPick: (double a, double b) => picked.add((a, b)), location: location, mapBuilder: _fakeMap(probe),
+      ));
+      await tester.tap(find.byKey(const Key('pin-current-location')));
+      await tester.pumpAndSettle();
+      expect(probe.pins.single['label'], 'Vị trí tương đối');
+      expect(_confirm(tester).onPressed, isNull);
+      probe.onPoint!(22.7, 106.3, true);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('pin-confirm')));
+      await tester.pump();
+      expect(picked, <(double, double)>[(22.7, 106.3)]);
+    });
+
     testWidgets('no GPS on open; a fix moves only the preview pin; nothing saved until confirm', (WidgetTester tester) async {
       final _Probe probe = _Probe();
       final _FakeLocation location = _FakeLocation(<Object>[_fix(22.668, 106.26)]);

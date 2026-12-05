@@ -19,12 +19,11 @@ import {
 import { ActionQueueHost, ActionQueuePanel } from './action-queue-view.js';
 import { formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
 import { icon } from './icons.js';
+import { notificationBroadcastForm } from './notification-broadcast-view.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Thông báo" (M08.06): three tabs, "Việc cần xử lý", "Tra cứu thông báo" and "Cấu hình". It draws what the server said and sends one
-// request per click. There is NO control that sends, resends or broadcasts a notification. "Đã gửi" is the push service's acceptance, never a read or a display on
-// the phone; a reason for "not sent" is shown only when the row carries evidence for it. The business timers (5 / 15 / 30 minutes, a pickup reminder every
-// 5 minutes) are M07's and are drawn read-only; only SYSTEM edits the settings (the backend decides again). Every node is created with createElement/textContent.
+// DOM of "Vận hành › Thông báo": work queue, search, configuration and announcement broadcasts.
+// SYSTEM can edit settings and open the broadcast form. The backend checks permission again on every request.
 
 export interface NotificationHost {
   readonly source: NotificationSource;
@@ -41,11 +40,12 @@ export interface NotificationHost {
   readonly canEdit: boolean;
 }
 
-type Tab = 'queue' | 'search' | 'config';
+type Tab = 'queue' | 'search' | 'config' | 'broadcast';
 const TABS: readonly (readonly [Tab, string])[] = [
   ['queue', 'Việc cần xử lý'],
   ['search', 'Tra cứu thông báo'],
   ['config', 'Cấu hình'],
+  ['broadcast', 'Gửi thông báo'],
 ];
 const SEARCH_PAUSE_MS = 300;
 
@@ -118,6 +118,7 @@ export class NotificationsView {
   #config: NotificationConfig | undefined;
   #saving = false;
   #pendingKey: string | undefined;
+  #broadcastForm: HTMLElement | undefined;
 
   constructor(
     private readonly root: HTMLElement,
@@ -156,7 +157,7 @@ export class NotificationsView {
 
   #drawTabs(): void {
     this.#tabs.replaceChildren(
-      ...TABS.map(([id, label]) => {
+      ...TABS.filter(([id]) => id !== 'broadcast' || this.host.canEdit).map(([id, label]) => {
         const button = h('button', { type: 'button', role: 'tab', class: `tab${id === this.#tab ? ' tab-active' : ''}`, 'aria-selected': String(id === this.#tab), id: `notification-tab-${id}` }, label);
         button.addEventListener('click', () => void this.#show(id));
         return button;
@@ -177,6 +178,15 @@ export class NotificationsView {
         return this.#loadSearch();
       case 'config':
         return this.#loadConfig();
+      case 'broadcast':
+        if (this.host.canEdit) {
+          ++this.#latest;
+          clearTimeout(this.#timer);
+          this.#queuePanel?.dispose();
+          this.#broadcastForm ??= notificationBroadcastForm(this.host);
+          this.#body.replaceChildren(this.#broadcastForm);
+        }
+        return;
     }
   }
 

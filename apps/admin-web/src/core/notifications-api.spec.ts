@@ -6,6 +6,22 @@ import { NOT_WIRED_NOTIFICATIONS, NotificationQuery } from './notifications';
 import { formatRoute, parseRoute } from './routes';
 
 const ID = '11111111-1111-4111-8111-111111111111';
+
+it('uses CSRF for preview and preserves the caller key on broadcast retries', async () => {
+  const input = { audience: 'SHIPPER', title: 'Lịch ra mắt', body: 'Chuẩn bị trước ngày 1/1/2027.' } as const;
+  const { requests, transport } = scripted(
+    reply(200, { data: { recipient_count: 8 } }),
+    'throw',
+    reply(200, { data: { broadcast_id: ID, recipient_count: 8 } }),
+  );
+  const source = createNotificationSource(new AdminNotificationApi(transport), { csrf: () => 'csrf', refresh: () => Promise.resolve(true) });
+  expect(await source.previewBroadcast(input)).toEqual({ kind: 'ok', data: { recipientCount: 8 } });
+  expect(await source.sendBroadcast(input, ID)).toEqual({ kind: 'unknown' });
+  expect(await source.sendBroadcast(input, ID)).toEqual({ kind: 'ok', data: { recipientCount: 8, broadcastId: ID } });
+  expect(requests[0]).toEqual({ method: 'POST', path: '/admin/notifications/broadcast/preview', body: input, csrf: 'csrf' });
+  expect(requests[1]).toEqual({ method: 'POST', path: '/admin/notifications/broadcast', body: input, csrf: 'csrf', idempotencyKey: ID });
+  expect(requests[2]).toEqual(requests[1]);
+});
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}): TransportResponse => ({ status, header: (name) => headers[name.toLowerCase()] ?? null, json: () => Promise.resolve(body) });
 const errorBody = (code: string) => ({ error: { code, message: 'x', request_id: 'r', details: {} } });
 const item = (over: Record<string, unknown> = {}) => ({

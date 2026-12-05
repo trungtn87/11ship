@@ -142,6 +142,10 @@ export class NotificationInboxService {
   }
 
   async #access(context: TransactionContext, actor: ClientActor, n: NotificationRow): Promise<{ kind: 'OK' | 'ENDED' | 'NO_ACCESS'; state: string | null; target?: { type: string; id: string | null } }> {
+    // The account and app were checked by the inbox lookup. Announcements have no external object to authorize.
+    if (n.kind === 'ANNOUNCEMENT' && n.targetType === 'NONE') {
+      return { kind: 'OK', state: null };
+    }
     // A complaint opens for whoever the server says may read it NOW (the submitter in any role of the app, a related party it was shown to): the role hat
     // of the session is not what decides it.
     if (n.targetType === 'COMPLAINT') {

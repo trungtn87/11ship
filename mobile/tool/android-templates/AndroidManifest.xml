@@ -1,7 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Permissions: INTERNET (HTTPS to the server) for both apps; 11Food additionally gets FOREGROUND fine/coarse location, used once
-         when the owner presses the button at the shop. Never background location, camera, contacts or storage.
-         The marker below is replaced by tool/prepare-android.sh (Food: the two location lines; Ship: nothing). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Both apps use HTTPS. Food requests approximate location for one-shot actions. Ship gets its location permissions from M14.
+         The marker is replaced by tool/prepare-android.sh. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     @LOCATION_PERMISSIONS@
     <!-- M08: only a build that carries the push provider declares the notification permission (tool/prepare-android.sh fills the marker). -->

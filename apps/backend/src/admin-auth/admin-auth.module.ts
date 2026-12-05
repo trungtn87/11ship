@@ -70,6 +70,8 @@ import { COMMISSION_ADJUSTMENT_PORT } from '../feedback/feedback-finance-port';
 import { FeedbackReadModule } from '../feedback/feedback-read.module';
 import { AdminNotificationController } from '../notifications/admin-notification.controller';
 import { AdminNotificationService } from '../notifications/admin-notification-service';
+import { NotificationBroadcastRepository } from '../notifications/notification-broadcast-repository';
+import { NotificationBroadcastService } from '../notifications/notification-broadcast-service';
 import { NotificationsReadModule } from '../notifications/notifications-read.module';
 import { OpsAdminController } from '../ops/ops-admin.controller';
 import { OpsAdminService } from '../ops/ops-admin-service';
@@ -183,7 +185,7 @@ export class AdminAuthModule implements NestModule {
         ShopModule,
         // Issue #190: the setup gate and the automatic activation (the administration list, preview and re-enable use the very same rules).
         ShopSetupCoreModule,
-        // M08.06 notification administration (read-only SQL; the worker itself lives in NotificationsModule, never twice).
+        // Notification administration shares the queue; the worker itself lives in NotificationsModule.
         NotificationsReadModule,
         // M13 operations: its SQL, engine and Discord sender (the worker lives in OpsModule, never twice).
         OpsCoreModule,
@@ -271,6 +273,8 @@ export class AdminAuthModule implements NestModule {
         AdminOrderService,
         AdminOrderChatService,
         AdminNotificationService,
+        NotificationBroadcastRepository,
+        NotificationBroadcastService,
         // M12: what an administrator may see right now, and the overview that only reads (M12-A).
         AdminRightsReader,
         // M12-C: SYSTEM manages the ADMIN accounts (permissions, lock, sessions).

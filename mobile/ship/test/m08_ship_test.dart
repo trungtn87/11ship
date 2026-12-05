@@ -70,12 +70,21 @@ class Source extends NotificationSource {
   Future<void> reportPushPermissionDenied() async {}
 }
 
-Future<({SessionController session, AppFlows flows, Source source})> boot(WidgetTester tester, {bool signedIn = true}) async {
+Future<({SessionController session, AppFlows flows, Source source})> boot(WidgetTester tester, {bool signedIn = true, bool activeDriver = false}) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final FakeApiTransport api = FakeApiTransport();
   installAccountRoutes(api);
+  if (activeDriver) {
+    final identity = <String, Object?>{
+      ...identityJson(active: 'DRIVER'),
+      'available_roles': <String>['CUSTOMER', 'DRIVER'],
+      'onboarding': <String, Object?>{'shop': 'NOT_STARTED', 'driver': 'ACTIVE'},
+    };
+    api.routes['POST /v1/client-auth/login'] = (m, p, h, b) async => json(200, <String, Object?>{'data': <String, Object?>{...identity, 'access_token': 'fake-access-token-0123456789'}}, headers: <String, String>{'x-device-binding-id': '33333333-3333-4333-8333-333333333333', 'x-device-binding-generation': '1'});
+    api.routes['GET /v1/client-auth/me'] = (m, p, h, b) async => json(200, <String, Object?>{'data': identity});
+  }
   final Source source = Source();
   final SessionController session = createSessionController(ClientApp.ship, config, transport: api, bridge: FakeDeviceBridge());
   final AppFlows flows = createFlows(ClientApp.ship, session, config, transport: api, notificationSource: source);
@@ -86,14 +95,17 @@ Future<({SessionController session, AppFlows flows, Source source})> boot(Widget
   return (session: session, flows: flows, source: source);
 }
 
-Widget app(SessionController session, AppFlows flows) => N11App(
+Widget app(SessionController session, AppFlows flows) {
+  final openOffers = ValueNotifier<bool>(false);
+  return N11App(
       brand: shipBrand,
-      tabs: buildShipTabs(session, flows: flows),
+      tabs: buildShipTabs(session, flows: flows, openOffersRequest: openOffers),
       config: config,
       transport: healthy(),
       pollInterval: Duration.zero,
-      notifications: NotificationShell(controller: flows.notifications!, router: shipNotificationRouter(session, flows), push: flows.push),
+      notifications: NotificationShell(controller: flows.notifications!, router: shipNotificationRouter(session, flows, openOffers), push: flows.push),
     );
+}
 
 void main() {
   testWidgets('the Thông báo tab is the Shipper\'s inbox: the collapsed card, unread, and the bell count; the nav keeps its five tabs', (WidgetTester tester) async {
@@ -116,7 +128,7 @@ void main() {
   });
 
   testWidgets('a tap on a push is opened from the server (right and state re-checked) and routed to the offers; a lost right shows the message', (WidgetTester tester) async {
-    final t = await boot(tester);
+    final t = await boot(tester, activeDriver: true);
     await tester.pumpWidget(app(t.session, t.flows));
     await tester.pump();
     t.flows.notifications!.requestOpen('n-push');
@@ -124,6 +136,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(t.source.opened, <String>['n-push']);
     expect(find.byKey(const Key('page-orders')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('offers|0')), findsOneWidget);
 
     t.source.outcome = const OpenOutcome(kind: OpenKind.noAccess, expired: false);
     t.flows.notifications!.requestOpen('n-gone');

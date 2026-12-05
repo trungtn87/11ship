@@ -380,6 +380,10 @@ void main() {
       port.current = const PushState(supported: true, permission: PushPermission.denied);
       await sync.resync();
       expect(source.deniedReports, 1);
+      port.current = const PushState(supported: true, permission: PushPermission.granted, token: 'tok-bbbbbbbbbbbbbbbbbbbb');
+      await sync.resync();
+      await sync.resync();
+      expect(source.tokens, <String>['tok-aaaaaaaaaaaaaaaaaaaa', 'tok-bbbbbbbbbbbbbbbbbbbb', 'tok-bbbbbbbbbbbbbbbbbbbb']);
       await t.session.logout();
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(port.deleted, 1);

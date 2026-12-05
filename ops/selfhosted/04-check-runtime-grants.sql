@@ -120,6 +120,7 @@ WITH expected(table_name, privileges) AS (
     ('shop_entitlement_grants', ARRAY['SELECT', 'INSERT']::text[]),
     ('notification_push_tokens', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('notification_config', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
+    ('notification_broadcasts', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('notifications', ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]),
     ('notification_pushes', ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]),
     ('notification_consumed_events', ARRAY['SELECT', 'INSERT', 'DELETE']::text[]),

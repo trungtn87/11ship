@@ -57,6 +57,13 @@ class DiscoveryController extends ChangeNotifier {
         final AreaChoice? found =
             await api.resolveArea(fix.latitude, fix.longitude);
         if (_disposed || epoch != _areaEpoch) return;
+        if (found == null && fix.approximate) {
+          // An approximate fix can cross the service boundary. Keep the browsing area and offer manual selection or retry.
+          areaResolutionFailed = true;
+          resolvingArea = false;
+          _notify();
+          return;
+        }
         _gpsResolved = true;
         outsideCoverage = found == null;
         manualArea = false;

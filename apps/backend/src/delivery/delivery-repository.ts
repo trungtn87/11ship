@@ -485,15 +485,20 @@ export class DeliveryRepository {
     return result.rows.map(toDelivery);
   }
 
-  /** The deliveries on offer: searching, not expired, no active assignment. The caller filters by distance and eligibility. */
-  async listOpenOffers(context: TransactionContext, limit: number): Promise<DeliveryRow[]> {
+  /**
+   * The deliveries on offer: searching, not expired, no active assignment. The caller filters by distance and eligibility.
+   * Keyset paging: `after` is the delivery_id of the last row of the previous page; the page is the rows strictly after it in
+   * (created_at, delivery_id). An OFFSET would shift when another Shipper takes or a delivery returns to search between two reads.
+   */
+  async listOpenOffers(context: TransactionContext, limit: number, after?: string): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS}
          FROM app.deliveries d
         WHERE d.state = 'waiting_driver' AND d.search_expires_at > ${CLOCK}
+          AND ($2::uuid IS NULL OR (d.created_at, d.delivery_id) > (SELECT c.created_at, c.delivery_id FROM app.deliveries c WHERE c.delivery_id = $2::uuid))
         ORDER BY d.created_at, d.delivery_id
         LIMIT $1`,
-      [limit],
+      [limit, after ?? null],
     );
     return result.rows.map(toDelivery);
   }

@@ -41,6 +41,7 @@ class _Feed extends LocationFeed {
   /// What the service reports about its own sending.
   Map<String, dynamic> sent = <String, dynamic>{};
   int starts = 0;
+  final List<bool> permissionPrompts = <bool>[];
   int stops = 0;
   int puts = 0;
   bool running = false;
@@ -52,8 +53,9 @@ class _Feed extends LocationFeed {
   Stream<Map<String, dynamic>> get positions => controller.stream;
 
   @override
-  Future<void> start({String? apiBaseUrl}) async {
+  Future<void> start({String? apiBaseUrl, bool requestPermissions = true}) async {
     starts++;
+    permissionPrompts.add(requestPermissions);
     await startGate?.future;
     if (startError != null) throw startError!;
     running = true;
@@ -180,6 +182,23 @@ void main() {
   });
 
   group('turning on', () {
+    test('reopening while Online does not prompt; explicit retry can request permission', () async {
+      final t = await _build(accepting: true, attach: false);
+      t.feed.startError = PlatformException(code: 'PERMISSION');
+      t.online.attach();
+      await t.driver.load();
+      await settle();
+      expect(t.feed.permissionPrompts, <bool>[false]);
+      expect(t.online.problem, LocationProblem.permission);
+      expect(t.accepting, isEmpty);
+
+      t.feed.startError = null;
+      await t.online.retry();
+      expect(t.feed.permissionPrompts, <bool>[false, true]);
+      expect(t.reporter.sharing, isTrue);
+      expect(t.accepting, isEmpty);
+    });
+
     test('shares the position first, then asks the server; one button does both', () async {
       final t = await _build();
       expect(t.feed.starts, 0, reason: 'opening the app with the switch off starts nothing');

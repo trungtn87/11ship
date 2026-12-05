@@ -210,6 +210,7 @@ class PushSync {
     if (!state.supported) {
       return;
     }
+    String? token = state.token;
     if (state.permission == PushPermission.unknown && !_asked) {
       // Android 13+ shows nothing until the person allows it: ask once per run, right after sign-in, in context of the account that will receive them.
       _asked = true;
@@ -220,13 +221,11 @@ class PushSync {
       if (_permission != PushPermission.denied) {
         final PushState again = await port.state();
         _permission = again.permission;
-        final String? fresh = again.token;
-        if (fresh != null && again.permission == PushPermission.granted) {
-          await _register(fresh);
-        }
-        return;
+        token = again.permission == PushPermission.granted ? again.token : null;
       }
-    } else if (state.permission == PushPermission.denied) {
+    }
+    if (_permission == PushPermission.denied) {
+      _registered = null;
       try {
         await source.reportPushPermissionDenied();
       } on NotificationFailure {
@@ -234,19 +233,20 @@ class PushSync {
       }
       return;
     }
-    final String? token = state.token;
     if (token != null) {
       await _register(token);
     }
   }
 
   Future<void> _register(String token) async {
-    if (_disposed || session.status != SessionStatus.signedIn || _registered == token) {
+    if (_disposed || session.status != SessionStatus.signedIn || _permission == PushPermission.denied || _registered == token) {
       return;
     }
     try {
       await source.registerPushToken(token);
-      _registered = token;
+      if (_permission != PushPermission.denied) {
+        _registered = token;
+      }
     } on NotificationFailure catch (error) {
       // Not bound: it is tried again at the next resume. Nothing claims the phone will receive pushes until then. The token itself is never part of the report.
       if (error.kind == NotificationFailureKind.server) {

@@ -17,7 +17,6 @@ import { TransactionModule } from '../transaction/transaction.module';
 import { NotificationController } from './notification.controller';
 import { NotificationEventService } from './notification-event-service';
 import { NotificationInboxService } from './notification-inbox-service';
-import { NotificationPushQueue } from './notification-push-queue';
 import { NotificationsReadModule } from './notifications-read.module';
 import { NotificationRetention, NotificationRuntime } from './notification-runtime';
 import { NotificationSignal } from './notification-signal';
@@ -40,7 +39,6 @@ export class NotificationsModule {
       providers: [BusinessFinanceRepository,
         NotificationRecipients,
         NotificationSignal,
-        NotificationPushQueue,
         NotificationEventService,
         NotificationInboxService,
         ReminderBatcher,

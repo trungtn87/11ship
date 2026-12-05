@@ -155,22 +155,6 @@ jobs:
               echo "::error title=tests failed in $d::$(grep -E -A1 'Which:|\[E\]' "$RUNNER_TEMP/t.log" | head -24 | tr '\n' '|' | head -c 4000)"; exit 1; }
           done
 
-      - name: Upload V4 foundation widget renders (fixture data, not device acceptance)
-        if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
-        with:
-          name: v4-foundation-ui-widget-renders
-          path: ${{ runner.temp }}/v4-foundation-ui/*.png
-          if-no-files-found: ignore
-
-      - name: Upload 11Ship V4 widget renders (fixture data, not device acceptance)
-        if: always() && matrix.app == 'ship'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 11Ship-v4-ui-widget-renders
-          path: ${{ runner.temp }}/ship-v4-ui/*.png
-          if-no-files-found: ignore
-
       - name: 11Ship home with offline map enabled
         if: matrix.app == 'ship'
         working-directory: mobile/ship
@@ -183,14 +167,6 @@ jobs:
           N11_SCREENSHOTS: ${{ runner.temp }}/ship-m01-ui
         run: flutter test test/screenshots_test.dart --reporter expanded
 
-      - name: Upload 11Ship M01 widget renders (fixture data, not device acceptance)
-        if: always() && matrix.app == 'ship'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 11Ship-m01-ui-widget-renders
-          path: ${{ runner.temp }}/ship-m01-ui/*.png
-          if-no-files-found: ignore
-
       # #194: home alert and location label in every state (GPS off, Internet down, server down, old position, resting). Widget renders of scripted state, not a device.
       - name: Render 11Ship home GPS/network alerts for review
         if: matrix.app == 'ship'
@@ -199,28 +175,12 @@ jobs:
           N11_SCREENSHOTS: ${{ runner.temp }}/ship-home-alerts
         run: flutter test test/home_alert_screenshots_test.dart --reporter expanded
 
-      - name: Upload 11Ship home alert renders (scripted state, not device acceptance)
-        if: always() && matrix.app == 'ship'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 11Ship-home-alert-widget-renders
-          path: ${{ runner.temp }}/ship-home-alerts/*.png
-          if-no-files-found: ignore
-
       - name: Render 11Food V4 discovery, menu and forms for review
         if: matrix.app == 'food'
         working-directory: mobile/food
         env:
           N11_SCREENSHOTS: ${{ runner.temp }}/food-v4-ui
         run: flutter test test/m02_screenshots_test.dart test/screenshots_test.dart --reporter expanded
-
-      - name: Upload 11Food V4 widget renders (fixture data, not device acceptance)
-        if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 11Food-v4-ui-widget-renders
-          path: ${{ runner.temp }}/food-v4-ui/*.png
-          if-no-files-found: ignore
 
       - name: Render 11Food M10 order screens for review
         if: matrix.app == 'food'
@@ -229,28 +189,12 @@ jobs:
           N11_SCREENSHOTS: ${{ runner.temp }}/food-m10-ui
         run: flutter test test/m10_screenshots_test.dart --reporter expanded
 
-      - name: Upload 11Food M10 widget renders (sample data, not device acceptance)
-        if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 11Food-m10-ui-widget-renders
-          path: ${{ runner.temp }}/food-m10-ui/*.png
-          if-no-files-found: ignore
-
       - name: Render 11Food setup checklist, quick contact and road distance for review (issue 190)
         if: matrix.app == 'food'
         working-directory: mobile/food
         env:
           N11_SCREENSHOTS: ${{ runner.temp }}/food-issue190-ui
         run: flutter test test/issue190_screenshots_test.dart --reporter expanded
-
-      - name: Upload 11Food issue 190 widget renders (fixture data, not device acceptance)
-        if: always() && matrix.app == 'food'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 11Food-issue190-ui-widget-renders
-          path: ${{ runner.temp }}/food-issue190-ui/*.png
-          if-no-files-found: ignore
 
       - name: M14 map-only package contracts
         working-directory: mobile/packages/n11_m14_map
@@ -476,8 +420,8 @@ jobs:
             echo "- apk sha256: \`$(sha256sum "$out" | cut -d' ' -f1)\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Google Play needs an Android App Bundle (AAB). This workflow only compiles it from the same commit and checks its structure, in a temporary
-      # path. It is NOT signed and NOT uploaded here: signing with the upload key belongs to a later release workflow in a protected environment.
+      # Inspect the merged manifest of the same source commit. This CI bundle is never uploaded; signing with the Play upload key
+      # belongs to the release workflow in its protected environment.
       - name: Android App Bundle (AAB) for Play
         run: |
           set -euo pipefail
@@ -500,7 +444,13 @@ jobs:
           cp "$built" "$tmp"
           # Structure check: a bundle must hold the base module's manifest.
           unzip -l "$tmp" | grep -q 'base/manifest/AndroidManifest.xml' || { echo "::error title=aab malformed::no base manifest"; exit 1; }
-          echo "AAB: compiled and structure-checked only; not signed, not uploaded" >> "$GITHUB_STEP_SUMMARY"
+          cd ../..
+          bt="$RUNNER_TEMP/bundletool.jar"
+          curl -fsSL -o "$bt" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bt" | sha256sum -c -
+          java -jar "$bt" dump manifest --bundle="$tmp" > "$RUNNER_TEMP/aab-manifest.xml"
+          python3 mobile/tool/check-aab-release.py "${{ matrix.app }}" "$RUNNER_TEMP/aab-manifest.xml" "$APP_VERSION_NAME" "$APP_VERSION_CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "AAB: compiled and manifest checked. Play upload signing runs in the release workflow." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -517,6 +467,63 @@ jobs:
           path: signer-${{ matrix.app }}.json
           if-no-files-found: error
           retention-days: 30
+
+      # Upload renders after the permission checks and packages, so storage failures cannot skip build verification.
+      - name: Upload V4 foundation widget renders (fixture data, not device acceptance)
+        if: always() && matrix.app == 'food'
+        uses: actions/upload-artifact@v4
+        with:
+          name: v4-foundation-ui-widget-renders
+          path: ${{ runner.temp }}/v4-foundation-ui/*.png
+          if-no-files-found: ignore
+
+      - name: Upload 11Ship V4 widget renders (fixture data, not device acceptance)
+        if: always() && matrix.app == 'ship'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 11Ship-v4-ui-widget-renders
+          path: ${{ runner.temp }}/ship-v4-ui/*.png
+          if-no-files-found: ignore
+
+      - name: Upload 11Ship M01 widget renders (fixture data, not device acceptance)
+        if: always() && matrix.app == 'ship'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 11Ship-m01-ui-widget-renders
+          path: ${{ runner.temp }}/ship-m01-ui/*.png
+          if-no-files-found: ignore
+
+      - name: Upload 11Ship home alert renders (scripted state, not device acceptance)
+        if: always() && matrix.app == 'ship'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 11Ship-home-alert-widget-renders
+          path: ${{ runner.temp }}/ship-home-alerts/*.png
+          if-no-files-found: ignore
+
+      - name: Upload 11Food V4 widget renders (fixture data, not device acceptance)
+        if: always() && matrix.app == 'food'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 11Food-v4-ui-widget-renders
+          path: ${{ runner.temp }}/food-v4-ui/*.png
+          if-no-files-found: ignore
+
+      - name: Upload 11Food M10 widget renders (sample data, not device acceptance)
+        if: always() && matrix.app == 'food'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 11Food-m10-ui-widget-renders
+          path: ${{ runner.temp }}/food-m10-ui/*.png
+          if-no-files-found: ignore
+
+      - name: Upload 11Food issue 190 widget renders (fixture data, not device acceptance)
+        if: always() && matrix.app == 'food'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 11Food-issue190-ui-widget-renders
+          path: ${{ runner.temp }}/food-issue190-ui/*.png
+          if-no-files-found: ignore
 
   # M08: the push build path (FCM client library, N11PushChannel, N11FirebaseService, notification icon) is only compiled when the build is given real Firebase
   # identifiers, which a CI without them never does. This job compiles it with DUMMY, non-secret identifiers so that a broken push build is found here and not

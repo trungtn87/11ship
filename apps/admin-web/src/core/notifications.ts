@@ -57,6 +57,7 @@ export const NOTIFICATION_KINDS = [
   'ORDER_DELIVERY_FAILED',
   'ORDER_CHAT_MESSAGE',
   'FINANCE_UPDATED',
+  'ANNOUNCEMENT',
 ] as const;
 export type NotificationKindName = (typeof NOTIFICATION_KINDS)[number];
 
@@ -109,6 +110,7 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKindName | 'ALL', strin
   ORDER_DELIVERY_FAILED: 'Giao đơn món thất bại',
   ORDER_CHAT_MESSAGE: 'Tin nhắn trong đơn',
   FINANCE_UPDATED: 'Cập nhật thanh toán',
+  ANNOUNCEMENT: 'Thông báo chung',
 };
 
 export const SEND_STATUSES = ['PENDING', 'SENDING', 'SENT', 'FAILED', 'EXPIRED', 'SKIPPED'] as const;
@@ -272,6 +274,32 @@ export type ConfigSaveResult =
 
 export const NOT_WIRED_NOTIFICATIONS_REASON = 'Thông báo chưa được nối với máy chủ. Không có dữ liệu nào được hiển thị.';
 
+export const BROADCAST_AUDIENCE_LABEL = {
+  ALL: 'Tất cả',
+  SHIPPER: 'Shipper',
+  SHOP_OWNER: 'Chủ quán',
+  CUSTOMER: 'Khách hàng',
+} as const;
+
+export interface BroadcastInput {
+  readonly audience: keyof typeof BROADCAST_AUDIENCE_LABEL;
+  readonly title: string;
+  readonly body: string;
+}
+
+export interface BroadcastPreview {
+  readonly recipientCount: number;
+}
+
+export interface BroadcastReceipt extends BroadcastPreview {
+  readonly broadcastId: string;
+}
+
+export type BroadcastResult<T> =
+  | { readonly kind: 'ok'; readonly data: T }
+  | { readonly kind: 'forbidden' | 'session-expired' | 'invalid' | 'unknown' | 'not-wired' }
+  | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number };
+
 export interface NotificationSource {
   workQueue(): Promise<WorkQueueRead>;
   list(query: NotificationQuery): Promise<NotificationListRead>;
@@ -279,6 +307,8 @@ export interface NotificationSource {
   config(): Promise<ConfigRead>;
   /** Sends exactly one request per call and never repeats it by itself. */
   saveConfig(request: ConfigSave): Promise<ConfigSaveResult>;
+  previewBroadcast(input: BroadcastInput): Promise<BroadcastResult<BroadcastPreview>>;
+  sendBroadcast(input: BroadcastInput, key: string): Promise<BroadcastResult<BroadcastReceipt>>;
 }
 
 const notWired = (): Promise<NotWired> => Promise.resolve({ kind: 'not-wired', reason: NOT_WIRED_NOTIFICATIONS_REASON });
@@ -288,6 +318,8 @@ export const NOT_WIRED_NOTIFICATIONS: NotificationSource = {
   detail: notWired,
   config: notWired,
   saveConfig: () => Promise.resolve({ kind: 'not-wired' }),
+  previewBroadcast: () => Promise.resolve({ kind: 'not-wired' }),
+  sendBroadcast: () => Promise.resolve({ kind: 'not-wired' }),
 };
 
 /** The channel of a push row, in the words of the design table. */

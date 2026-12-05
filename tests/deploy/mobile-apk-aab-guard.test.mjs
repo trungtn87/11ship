@@ -147,8 +147,13 @@ test('no upload-artifact step publishes a bundle (.aab)', () => {
   assert.equal(/actions\/upload-artifact@[^\n]*\n(?:[^\n]*\n){0,8}?[^\n]*\.aab\b/.test(workflow), false, 'no upload-artifact step names an .aab');
 });
 
-test('the bundle is built into a temporary path only, with the structure check and a plain summary', () => {
+test('the temporary bundle passes structure and merged-manifest checks before APK upload', () => {
   assert.ok(workflow.includes('tmp="$RUNNER_TEMP/compiled-$APK_BASENAME.aab"'), 'bundle copied to a runner temp path');
   assert.ok(workflow.includes("unzip -l \"$tmp\" | grep -q 'base/manifest/AndroidManifest.xml'"), 'base manifest check kept');
-  assert.ok(workflow.includes('AAB: compiled and structure-checked only; not signed, not uploaded'), 'summary states the real status');
+  const verifyChecksum = workflow.indexOf('a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bt" | sha256sum -c -');
+  const dumpManifest = workflow.indexOf('java -jar "$bt" dump manifest --bundle="$tmp"');
+  const permissionCheck = workflow.indexOf('python3 mobile/tool/check-aab-release.py');
+  const apkUpload = workflow.indexOf('- name: Upload APK');
+  assert.ok(verifyChecksum > 0 && verifyChecksum < dumpManifest && dumpManifest < permissionCheck && permissionCheck < apkUpload);
+  assert.ok(workflow.includes('AAB: compiled and manifest checked. Play upload signing runs in the release workflow.'), 'summary states the real status');
 });

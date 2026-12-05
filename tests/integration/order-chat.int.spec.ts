@@ -6,6 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/glo
 import { DeliverySweeper } from '../../apps/backend/src/delivery/delivery-sweeper';
 import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
 import { OrderChatRetention } from '../../apps/backend/src/order-chat/order-chat-retention';
+import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispatcher';
+import { PUSH_PROVIDER, PushMessage } from '../../apps/backend/src/notifications/push-provider';
 import { NotificationRuntime } from '../../apps/backend/src/notifications/notification-runtime';
 import { ApiResponse, AuthApp, countRows, dataOf, startAuthApp } from './support/auth-fixtures';
 import { ageDelivery, cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, Shipper, TERMS } from './support/m10-fixtures';
@@ -20,6 +22,14 @@ describe('#191 — order chat', () => {
   let app: AuthApp;
   let router: http.Server;
   let shop: ShopOwner;
+  const sent: PushMessage[] = [];
+  const pushProvider = {
+    configured: true,
+    async send(message: PushMessage) {
+      sent.push(message);
+      return { kind: 'SENT' };
+    },
+  };
   let otherShop: ShopOwner;
   // A new customer for every test: the sending rate is counted per sender over a minute, and the tests must not eat each other's allowance.
   let alice: Customer;
@@ -37,7 +47,7 @@ describe('#191 — order chat', () => {
     });
     await new Promise<void>((resolve) => router.listen(0, '127.0.0.1', resolve));
     const origin = `http://127.0.0.1:${(router.address() as AddressInfo).port}`;
-    app = await startAuthApp({}, { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } }, overrides: [{ provide: M14_ROUTING, useValue: { origin, timeoutMs: 3000 } }] });
+    app = await startAuthApp({}, { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } }, overrides: [{ provide: PUSH_PROVIDER, useValue: pushProvider }, { provide: M14_ROUTING, useValue: { origin, timeoutMs: 3000 } }] });
     shop = await createShopOwner(app);
     otherShop = await createShopOwner(app);
     await openAllWeek(app, shop.shopId);
@@ -443,6 +453,22 @@ describe('#191 — order chat', () => {
   });
 
   // ---- M08 -----------------------------------------------------------------------------------------------------------------------
+
+  it('sends the customer chat push after the shop received ORDER_PLACED for the same order', async () => {
+    const token = randomUUID();
+    ok(await app.call('PUT', '/notifications/push-token', { bearer: shop.token, body: { provider: 'FCM', token } }));
+    const order = await placeOrder(alice);
+    const id = String(order.order_id);
+    const pushes = app.running.app.get(PushDispatcher);
+    await drain();
+    while ((await pushes.runOnce()).claimed > 0) { /* drain queued pushes */ }
+    expect(sent).toContainEqual(expect.objectContaining({ token, kind: 'ORDER_PLACED', targetId: id }));
+
+    ok(await asCustomerChat(alice, id, 'POST', { body: 'Gọi khi tới nhé' }), 201);
+    await drain();
+    while ((await pushes.runOnce()).claimed > 0) { /* drain queued pushes */ }
+    expect(sent).toContainEqual(expect.objectContaining({ token, kind: 'ORDER_CHAT_MESSAGE', targetId: id }));
+  });
 
   it('M08 tells the other people in the room (one collapsed card per room, no text, not the sender) and the card opens the right chat; an account that lost the room is not told', async () => {
     const first = await shipper();

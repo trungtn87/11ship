@@ -112,7 +112,7 @@ const NET = 'android.permission.INTERNET';
 const PEER = 'vn.eleven.n11.permission.PEER_ENDORSEMENT';
 const FOOD_OK = {
   pkg: 'vn.eleven.food', name: '1.0.0', code: '1', target: 36,
-  permissions: [NET, PEER, 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.POST_NOTIFICATIONS'],
+  permissions: [NET, PEER, 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.POST_NOTIFICATIONS'],
   services: [],
 };
 const SHIP_OK = {
@@ -174,6 +174,18 @@ test('background location is refused, including in ship', () => {
   const r = check('ship', { ...SHIP_OK, permissions: [...SHIP_OK.permissions, 'android.permission.ACCESS_BACKGROUND_LOCATION'] });
   assert.equal(r.status, 1);
   assert.match(r.out, /ACCESS_BACKGROUND_LOCATION/);
+});
+
+test('food rejects precise location added by a dependency; ship accepts only its own location service', () => {
+  const preciseFood = check('food', { ...FOOD_OK, permissions: [...FOOD_OK.permissions, 'android.permission.ACCESS_FINE_LOCATION'] });
+  assert.equal(preciseFood.status, 1);
+  assert.match(preciseFood.out, /ACCESS_FINE_LOCATION/);
+  const extraRecorder = check('ship', {
+    ...SHIP_OK,
+    services: [...SHIP_OK.services, { name: 'vn.eleven.m14.gps.RecorderService', fgs: 'location' }],
+  });
+  assert.equal(extraRecorder.status, 1);
+  assert.match(extraRecorder.out, /forbidden service/);
 });
 
 test('food carries no GPS service and no location foreground permission', () => {

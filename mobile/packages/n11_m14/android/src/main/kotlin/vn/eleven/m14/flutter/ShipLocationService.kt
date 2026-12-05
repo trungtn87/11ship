@@ -27,7 +27,7 @@ import vn.eleven.m14.gps.ReportRules
  */
 class ShipLocationService: RecorderService() {
     override val notificationTitle = "11Ship đang chia sẻ vị trí"
-    override val notificationText = "Để nhận đơn gần bạn và cho quán biết bạn đang tới · cập nhật khoảng 1 phút"
+    override val notificationText = "Để nhận đơn gần bạn và cập nhật tiến trình giao hàng · tắt Online để dừng"
     override val stopActionLabel: String? = null
     override val restartPolicy: Int get() = if (link(this).getBoolean(WANTED, false)) START_STICKY else START_NOT_STICKY
 
@@ -48,7 +48,9 @@ class ShipLocationService: RecorderService() {
         override fun failed() {
             preferences(this@ShipLocationService).edit().putString("uploadState", "FAILED").apply()
             announce()
-            main.postDelayed({ reporter.retryLatest() }, RETRY_MS)
+            main.postDelayed({
+                if (hasPrecisePermission()) reporter.retryLatest() else shutdown("Quyền vị trí đã bị thu hồi")
+            }, RETRY_MS)
         }
         override fun refused() {
             preferences(this@ShipLocationService).edit().putString("uploadState", "REFUSED").apply()

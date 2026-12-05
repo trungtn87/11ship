@@ -267,6 +267,7 @@ function foodManifest(code) {
 <manifest ${ANDROID} package="vn.eleven.food" android:versionCode="${code}" android:versionName="1.0.0">
   <uses-permission android:name="${NET}"/>
   <uses-permission android:name="${PEER}"/>
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
 </manifest>
 `;

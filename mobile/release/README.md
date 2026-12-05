@@ -72,3 +72,14 @@ Pin chỉ áp dụng cho **mã** của script trong closure ở trên. Các **d�
 - **Template trong `mobile/tool/android-templates/`** (được `prepare-android.sh` sao chép vào project Android khi build): nội dung đổi khi Android thay đổi (manifest, Kotlin, cấu hình mạng, style). Mọi thay đổi này đã đi qua review PR và qua build APK/AAB; ghim chúng sẽ bắt buộc cập nhật digest ở mọi thay đổi Android mà không bảo vệ thêm được gì, vì pin nằm trong cùng repo (xem ghi chú ở trên).
 
 Quy tắc: `prepare-android.sh`, `app-version.sh` và `play_versioncode_gate.py` vẫn được ghim như mã; chỉ dữ liệu chúng đọc là không ghim. Nếu một thay đổi dữ liệu làm đổi cách script hiểu nó (ví dụ đổi định dạng `version:`), thay đổi đó phải đi kèm sửa script và test tương ứng trong cùng PR.
+
+## Checklist vị trí bắt buộc cho release Android
+
+Áp dụng cho từng package và từng bản cập nhật. Hồ sơ từng ứng dụng nằm trong [báo cáo Minimum Scope Location](../../docs/current/android-minimum-scope-location.md).
+
+- [ ] Kiểm manifest đã hợp nhất của APK/AAB bằng cổng CI hiện có và đối chiếu manifest từ release AAB đã ký trong workflow Mobile AAB release (Play). Ghi SHA, versionCode, min/compile/target SDK, quyền do dependency bổ sung và mọi service location.
+- [ ] 11Food chỉ có `ACCESS_COARSE_LOCATION` cho vị trí. 11Ship cần Fine/Coarse và chỉ có `ShipLocationService` loại `location`. Cả hai không có `ACCESS_BACKGROUND_LOCATION`. Nếu quyền/phạm vi thay đổi, cập nhật hồ sơ và test trước khi đưa lên Play.
+- [ ] Thử quyền từ chối, vị trí tương đối, tắt GPS, thu hồi quyền, màn hình khóa, mất mạng, đăng xuất, phiên mới và cập nhật cài đè. Kiểm 11Food giữ ghim/địa chỉ đã lưu; kiểm 11Ship offline mà đơn vẫn có thể xử lý theo #265. Ghi phiên bản Android và loại thiết bị.
+- [ ] Kiểm phí/routing, DIRECT, theo dõi trong app và qua link, bao gồm tắt chia sẻ, thu hồi link và trạng thái cuối. Kiểm bản iOS ứng với cùng SHA khi thay code chia sẻ.
+- [ ] Đối chiếu phiên bản thực tế trên mọi track, bản ghi versionCode, chứng thư tải lên và chứng thư Play App Signing. Kiểm chính sách mới nếu đổi target SDK. Khi tăng lên SDK 37, rà lại mọi lần xin vị trí chính xác theo phiên và Location Button chính thức.
+- [ ] Owner duyệt Privacy Policy và Data Safety theo từng app, khai báo Fine/FGS khi áp dụng, cung cấp tài khoản kiểm thử và xem trạng thái Play Console. Giữ hồ sơ bằng chứng với SHA/versionCode.

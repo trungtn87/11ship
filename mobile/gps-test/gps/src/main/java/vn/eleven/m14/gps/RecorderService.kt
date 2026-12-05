@@ -50,7 +50,10 @@ open class RecorderService: Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if(intent?.action == STOP) { shutdown(); return START_NOT_STICKY }
-        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) { state("Chưa được cấp quyền vị trí chính xác"); stopSelf(); return START_NOT_STICKY }
+        if (!hasPrecisePermission()) {
+            shutdown("Chưa được cấp quyền vị trí chính xác")
+            return START_NOT_STICKY
+        }
         val stop = PendingIntent.getService(this,1,Intent(this,javaClass).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let { PendingIntent.getActivity(this,2,it,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
         val builder = Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_mylocation)
@@ -58,7 +61,15 @@ open class RecorderService: Service() {
             .setOngoing(true).setContentIntent(open)
         stopActionLabel?.let { builder.addAction(Notification.Action.Builder(null,it,stop).build()) }
         val notification = builder.build()
-        if(Build.VERSION.SDK_INT >= 29) startForeground(14,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(14,notification)
+        try {
+            if(Build.VERSION.SDK_INT >= 29) startForeground(14,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) else startForeground(14,notification)
+        } catch (_: SecurityException) {
+            shutdown("Mở ứng dụng và kiểm tra quyền vị trí chính xác")
+            return START_NOT_STICKY
+        } catch (_: IllegalStateException) {
+            shutdown("Mở ứng dụng để chia sẻ lại vị trí")
+            return START_NOT_STICKY
+        }
         if(!mayStart(intent)) { shutdown(); return START_NOT_STICKY }
         if(!running) {
             running=true; runningInProcess=true
@@ -70,9 +81,12 @@ open class RecorderService: Service() {
         }
         return restartPolicy
     }
+    protected fun hasPrecisePermission(): Boolean =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     private fun acquire() {
+        if (!hasPrecisePermission()) { shutdown("Quyền vị trí đã bị thu hồi"); return }
         if(request != null) return
-        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) { state("Quyền vị trí đã bị thu hồi"); shutdown(); return }
         state("Đang lấy vị trí qua GPS và mạng…", "ACQUIRING")
         val fixTimeout=if(coldAttempt) 120_000L else 25_000L
         coldAttempt=false
@@ -81,6 +95,10 @@ open class RecorderService: Service() {
         current.start(timeoutMillis = fixTimeout, onFix = { location ->
             if(running && request === current) {
                 request = null
+                if (!hasPrecisePermission()) {
+                    shutdown("Quyền vị trí đã bị thu hồi")
+                    return@start
+                }
                 if(location.elapsedRealtimeNanos > lastAcceptedElapsed) {
                     lastAcceptedElapsed=location.elapsedRealtimeNanos
                     onAcceptedLocation(location)

@@ -148,6 +148,10 @@
     "1798934400000_standard-fee-after-address-change": {
       "sha256": "21a629e6fd3f8e283328e6777d5c5910971aa3fc9821be3b8b420a20bf15691b",
       "review": "PR #529. Up adds a nullable address_fee_vnd to shipping_fee_agreements for STANDARD fees from a changed destination. Existing rows keep NULL. The original quote and policy version remain intact. Apply the schema before starting the new backend. The old backend can run immediately after Up, but cannot recognize a new destination's table fee once it differs from the original. Keep the new backend while those fees are in use. Down refuses if any address fee has been recorded."
+    },
+    "1799020800000_notification-broadcasts": {
+      "sha256": "9543f72f8c567fceeba340ee7538b07ad82de8ddee217c5d28dcff8a423725c8",
+      "review": "PR #526; compatibility review 2026-12-03: Up creates only the empty app.notification_broadcasts table, with a foreign key to the sending user and a unique actor/idempotency key. Existing tables, rows, and notification kinds are unchanged, so the previous backend keeps working. The new backend needs the table to resume batches safely; the existing runtime grants file gives ship11_app SELECT, INSERT, and UPDATE. Down drops only the new table and refuses while it contains any broadcast history. Production migration still requires explicit Owner authorization."
     }
   }
 }

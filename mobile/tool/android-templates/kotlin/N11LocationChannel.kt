@@ -13,12 +13,12 @@ import io.flutter.plugin.common.MethodChannel
 
 /**
  * ONE foreground fix for a user-requested address/shop location (lib/src/flows/location.dart).
- * - Foreground location permission only (FINE + COARSE so the system dialog offers precise/approximate); never background.
+ * - Foreground only. Food can request only COARSE; Ship can use the precise permission for its one-shot map.
  * - One shot: nothing keeps listening after the answer, the timeout or the cancel.
  * - A position from a mock provider is refused (UNAVAILABLE). GPS and network are requested together; old/mock positions are never returned.
  * Errors: DENIED, DISABLED, TIMEOUT, UNAVAILABLE. Results carry latitude, longitude, accuracyMeters, takenAtMillis only.
  */
-class N11LocationChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
+class N11LocationChannel(private val activity: Activity, private val coarseOnly: Boolean = false) : MethodChannel.MethodCallHandler {
     private val main = Handler(Looper.getMainLooper())
     private var pending: MethodChannel.Result? = null
     private var request: FreshLocationRequest? = null
@@ -40,7 +40,9 @@ class N11LocationChannel(private val activity: Activity) : MethodChannel.MethodC
         if (hasPermission()) {
             takeFix()
         } else {
-            activity.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST_CODE)
+            val coarse = Manifest.permission.ACCESS_COARSE_LOCATION
+            val permissions = if (coarseOnly) arrayOf(coarse) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, coarse)
+            activity.requestPermissions(permissions, REQUEST_CODE)
         }
     }
 
@@ -60,16 +62,21 @@ class N11LocationChannel(private val activity: Activity) : MethodChannel.MethodC
         fail("UNAVAILABLE")
     }
 
+    fun cancelFix() {
+        if (request != null) fail("UNAVAILABLE")
+    }
+
     private fun hasPermission(): Boolean =
-        activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        hasFine() ||
             activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    private fun hasFine(): Boolean = activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    private fun hasFine(): Boolean = !coarseOnly && activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun takeFix() {
         val manager = activity.getSystemService(Activity.LOCATION_SERVICE) as? LocationManager
         if (manager == null) { fail("UNAVAILABLE"); return }
-        val current = FreshLocationRequest(manager, main, hasFine())
+        val fine = hasFine()
+        val current = FreshLocationRequest(manager, main, fine)
         request = current
         current.start(onFix = { location ->
                 if (request === current) {
@@ -81,6 +88,7 @@ class N11LocationChannel(private val activity: Activity) : MethodChannel.MethodC
                         "longitude" to location.longitude,
                         "accuracyMeters" to location.accuracy.toDouble(),
                         "takenAtMillis" to location.time,
+                        "approximate" to !fine,
                     ))
                 }
             }, onFailure = { code -> if (request === current) fail(code) })

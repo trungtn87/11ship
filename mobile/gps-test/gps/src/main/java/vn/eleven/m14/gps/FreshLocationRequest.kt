@@ -33,7 +33,8 @@ class FreshLocationRequest(
         return !location.isFromMockProvider && location.elapsedRealtimeNanos > startedNanos && age in 0..25_000_000_000L &&
             location.latitude.isFinite() && location.latitude in -90.0..90.0 &&
             location.longitude.isFinite() && location.longitude in -180.0..180.0 &&
-            location.hasAccuracy() && location.accuracy.isFinite() && location.accuracy > 0 && location.accuracy <= 1000f
+            location.hasAccuracy() && location.accuracy.isFinite() && location.accuracy > 0 &&
+            (!finePermission || location.accuracy <= 1000f)
     }
 
     fun start(timeoutMillis: Long = 45_000L, onFix: (Location) -> Unit, onFailure: (String) -> Unit) {
@@ -46,7 +47,7 @@ class FreshLocationRequest(
             override fun onLocationChanged(location: Location) {
                 if (!active || listener !== this || !usable(location)) return
                 if (best == null || location.accuracy < best!!.accuracy) best = location
-                if (location.accuracy <= 100f) {
+                if (!finePermission || location.accuracy <= 100f) {
                     complete()
                 } else if (settle == null) {
                     // Do not leave someone indoors waiting for a satellite fix after the network answered.

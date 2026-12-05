@@ -60,8 +60,8 @@ export class AdminTransport {
     return readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
   }
 
-  /** A POST: Origin required, JSON only, then the ingress quota (its own short transaction, committed). */
-  async write(request: AdminRequest): Promise<string | undefined> {
+  /** Origin and JSON checks for a read-only POST. */
+  readJsonPost(request: AdminRequest): string | undefined {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) {
       throw new AppError('ADMIN_CSRF_INVALID');
@@ -69,8 +69,14 @@ export class AdminTransport {
     if (!isJsonContentType(request.headers['content-type'])) {
       throw new BadRequestException();
     }
-    await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
     return readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+  }
+
+  /** A write also reserves ingress quota in its own short transaction. */
+  async write(request: AdminRequest): Promise<string | undefined> {
+    const token = this.readJsonPost(request);
+    await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
+    return token;
   }
 }
 

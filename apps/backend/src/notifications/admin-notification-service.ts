@@ -78,8 +78,8 @@ async function configView(context:TransactionContext,c: NotificationConfig, prov
 
 /**
  * Notification administration (M08.06): the work queue, the search, the detail of one notification with every push attempt, and the settings. SYSTEM sees
- * everything; an ADMIN sees what its CURRENT permission rows give VIEW on (DRIVER -> the Shipper app, SHOP -> the Food app) and never changes settings. There
- * is no route that sends, resends or broadcasts: nothing here can create a notification. A failure is shown only with the evidence the row holds.
+ * everything; an ADMIN sees what its CURRENT permission rows give VIEW on (DRIVER -> the Shipper app, SHOP -> the Food app) and never changes settings.
+ * A failure is shown only with the evidence the row holds.
  */
 @Injectable()
 export class AdminNotificationService {
