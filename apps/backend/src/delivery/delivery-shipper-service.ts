@@ -32,6 +32,8 @@ const LATE_UPLOAD_AFTER_OFF_MS = 20_000;
 import { AddressChangeRepository } from '../address-change/address-change-repository';
 
 const OFFER_LIMIT = 30;
+/** Pages of OFFER_LIMIT open deliveries one offers() call may read: bounds the work when most open orders are far from the Shipper. */
+const OFFER_SCAN_PAGES = 10;
 const HISTORY_LIMIT = 50;
 /** Offers the rules cannot place near the Shipper are not listed at all (no city-wide list of other shops' orders). */
 const HIDDEN_REASONS = ['OUT_OF_SEARCH_RADIUS', 'LOCATION_UNAVAILABLE', 'LOCATION_STALE', 'SHOP_LOCATION_MISSING', 'DELIVERY_NOT_AVAILABLE', 'DELIVERY_SEARCH_EXPIRED'];
@@ -74,46 +76,69 @@ export class DeliveryShipperService {
 
   /** The deliveries on offer near the Shipper, with whether they may take each and why not. Rules only; accepting decides again. */
   async offers(principal: AuthPrincipal): Promise<JsonObject> {
-    const prep = await this.transactions.withTransaction(async (context) => {
-      const caller = await this.actors.shipperReader(context, principal);
-      const nowMs = await freshClockMs(context);
-      const rows: DeliveryRow[] = [];
-      // P5-6a: a Shipper whose account deletion is pending is offered nothing new.
-      try {
-        await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
-      } catch (error) {
-        if (error instanceof AppError && error.code === 'ACCOUNT_DELETE_PENDING') {
-          return { driverId: caller.driver.driverId, nowMs, rows };
+    // Open deliveries are read a page at a time (keyset: the next page starts after the last row read, so rows taken or returned to search
+    // between reads cannot shift it) and filtered by distance and eligibility per page, so far-away orders cannot hide nearby ones.
+    const out: JsonObject[] = [];
+    const seen = new Set<string>();
+    let after: string | undefined;
+    for (let page = 0; page < OFFER_SCAN_PAGES && out.length < OFFER_LIMIT; page += 1) {
+      const prep = await this.transactions.withTransaction(async (context) => {
+        const caller = await this.actors.shipperReader(context, principal);
+        const nowMs = await freshClockMs(context);
+        const rows: DeliveryRow[] = [];
+        // P5-6a: a Shipper whose account deletion is pending is offered nothing new.
+        try {
+          await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
+        } catch (error) {
+          if (error instanceof AppError && error.code === 'ACCOUNT_DELETE_PENDING') {
+            return { driverId: caller.driver.driverId, nowMs, rows, fetched: 0, last: undefined };
+          }
+          throw error;
         }
-        throw error;
-      }
-      for (const row of await this.deliveries.listOpenOffers(context, OFFER_LIMIT)) {
-        const agreement = await this.agreements.readByDelivery(context, row.deliveryId);
-        // A fee already settled with ANOTHER Shipper is not offered to this one.
-        if (agreement !== undefined && !feeOpenTo(agreement, caller.driver.driverId)) {
-          continue;
+        const fetched = await this.deliveries.listOpenOffers(context, OFFER_LIMIT, after);
+        for (const row of fetched) {
+          // Defensive: a delivery already seen on an earlier page is never offered twice.
+          if (seen.has(row.deliveryId)) {
+            continue;
+          }
+          const agreement = await this.agreements.readByDelivery(context, row.deliveryId);
+          // A fee already settled with ANOTHER Shipper is not offered to this one.
+          if (agreement !== undefined && !feeOpenTo(agreement, caller.driver.driverId)) {
+            continue;
+          }
+          rows.push(row);
         }
-        rows.push(row);
+        return { driverId: caller.driver.driverId, nowMs, rows, fetched: fetched.length, last: fetched[fetched.length - 1] };
+      });
+      // The cursor is the last row READ, before distance/eligibility filtering, so filtered-out rows are not read again.
+      if (prep.last !== undefined) {
+        after = prep.last.deliveryId;
       }
-      return { driverId: caller.driver.driverId, nowMs, rows };
-    });
-    if (prep.rows.length === 0) {
-      return { offers: [] };
+      for (const row of prep.rows) {
+        seen.add(row.deliveryId);
+      }
+      if (prep.rows.length > 0) {
+        const decisions = await this.eligibility.precheck({ driverId: prep.driverId, deliveryIds: prep.rows.map((row) => row.deliveryId) }, prep.nowMs);
+        const visible = await this.transactions.withTransaction(async (context) => {
+          const picked: JsonObject[] = [];
+          for (let index = 0; index < prep.rows.length; index += 1) {
+            const decision = decisions[index];
+            const row = prep.rows[index];
+            if (decision === undefined || row === undefined || !offerVisible(decision.reasons)) {
+              continue;
+            }
+            picked.push(await this.views.offer(context, row, prep.nowMs, decision, prep.driverId));
+          }
+          return picked;
+        });
+        out.push(...visible);
+      }
+      // A short page means the open deliveries are exhausted.
+      if (prep.fetched < OFFER_LIMIT) {
+        break;
+      }
     }
-    const decisions = await this.eligibility.precheck({ driverId: prep.driverId, deliveryIds: prep.rows.map((row) => row.deliveryId) }, prep.nowMs);
-    const offers = await this.transactions.withTransaction(async (context) => {
-      const out: JsonObject[] = [];
-      for (let index = 0; index < prep.rows.length; index += 1) {
-        const decision = decisions[index];
-        const row = prep.rows[index];
-        if (decision === undefined || row === undefined || !offerVisible(decision.reasons)) {
-          continue;
-        }
-        out.push(await this.views.offer(context, row, prep.nowMs, decision, prep.driverId));
-      }
-      return out;
-    });
-    return { offers };
+    return { offers: out.slice(0, OFFER_LIMIT) };
   }
 
   async mine(principal: AuthPrincipal, scope: 'active' | 'history'): Promise<JsonObject> {

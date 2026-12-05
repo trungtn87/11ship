@@ -426,6 +426,7 @@ class DeliveryView {
     this.addressChange,
     this.route,
     this.legacyReferenceOnly = false,
+    this.commissionVnd,
   });
 
   factory DeliveryView.fromJson(Object? raw) {
@@ -453,6 +454,8 @@ class DeliveryView {
       incident: m['incident'] == null ? null : IncidentView.fromJson(m['incident']),
       route: OrderRoute.fromJson(m['route']),
       legacyReferenceOnly: m['legacy_reference_only'] == true,
+      // Optional (additive contract): missing from an older server = null, never an error.
+      commissionVnd: _intOrNull(m['commission_vnd']),
       can: <String>{for (final MapEntry<String, Object?> e in can.entries) if (_bool(e.value)) e.key},
       timeline: <TimelineEntry>[for (final Object? t in _list(m['timeline'] ?? <Object?>[])) TimelineEntry.fromJson(t)],
       story: storyOf(m['story']),
@@ -498,6 +501,9 @@ class DeliveryView {
 
   /// A delivery created before route snapshots: no road; its stored distance and fee stay as they were.
   final bool legacyReferenceOnly;
+
+  /// The commission this Shipper's assignment locked when they accepted THIS delivery (VND). 0 = a free-commission delivery. Null from an older server.
+  final int? commissionVnd;
 
   bool allows(String action) => can.contains(action);
 
@@ -546,6 +552,7 @@ class DeliveryView {
         addressChange: clearAddressChange ? null : (addressChange ?? this.addressChange),
         route: route,
         legacyReferenceOnly: legacyReferenceOnly,
+        commissionVnd: commissionVnd,
       );
 
   /// The fee was never settled and the server lets the Shipper enter the agreed amount (`can.confirm_fee`). A missing map point never blocks anything:

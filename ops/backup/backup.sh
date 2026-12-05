@@ -89,6 +89,9 @@ db_mb="$(( $(sql -c 'SELECT pg_database_size(current_database())') / 1048576 + 1
 
 # ---- the bundle ------------------------------------------------------------------------------------------------------------------------
 work="$(mktemp -d "$BACKUP_DIR/.work.XXXXXX")"
+# Counted BEFORE the dump: every row counted here is in the dump, so the restored count must not be lower. Rows written during the dump only raise the upper bound (after_*).
+before_audit="$(sql -c 'SELECT count(*) FROM app.audit_logs')"
+before_ledger="$(sql -c 'SELECT count(*) FROM app.wallet_ledger_entries')"
 bk_log "dump ($kind, trigger $trigger)"
 pg_dump -Fc --no-owner --file "$work/database.dump" "$BACKUP_SOURCE_URL" || fail DUMP_FAILED
 schema_version="$(bk_schema_version)"
@@ -108,8 +111,6 @@ PY
 )"
 python3 "$BK_TOOLS" manifest "$kind" "$trigger" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$release" "$commit" "$schema_version" "$(pg_dump --version | awk '{print $NF}')" "$(sql -c 'SHOW server_version')" "$inventory" "${components[@]}" >"$work/manifest.json"
 
-before_audit="$(sql -c 'SELECT count(*) FROM app.audit_logs')"
-before_ledger="$(sql -c 'SELECT count(*) FROM app.wallet_ledger_entries')"
 (cd "$work" && tar --create --file - database.dump manifest.json $( [[ -f files.tar ]] && echo files.tar )) \
   | openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$BACKUP_PASSPHRASE_FILE" -out "$file" || fail ENCRYPT_FAILED
 sha="$(sha256sum "$file" | cut -d' ' -f1)"
