@@ -13,11 +13,34 @@ it('accepts each audience and trims plain text without blocking launch dates', (
 });
 
 it.each([
-  { audience: 'DRIVER' }, { title: ' ' }, { title: 'a'.repeat(121) }, { body: 'a'.repeat(301) }, { extra: true },
-  { body: 'https://example.vn' }, { body: 'Xem tại example.vn' }, { body: 'OTP: 123 456' }, { body: '123456' },
-  { title: 'Gọi 0901.234.567' }, { body: 'Liên hệ +84 (901) 234-567' }, { body: 'Liên hệ ０９０１２３４５６７' },
-])('rejects invalid or sensitive input %j', (override) => {
+  { audience: 'DRIVER' }, { extra: true },
+  ...['title', 'body'].flatMap((field) => [
+    { [field]: null }, { [field]: 123 }, { [field]: ' \n\t ' },
+    { [field]: 'a\u0000b' }, { [field]: 'a\u000bb' }, { [field]: 'a\rb' },
+    { [field]: 'a\u200bb' }, { [field]: 'a\u202eb' },
+    { [field]: '😀'.repeat(field === 'title' ? 121 : 301) },
+  ]),
+])('rejects invalid input %j', (override) => {
   expect(() => parseBroadcastBody({ ...notice, ...override })).toThrow();
+});
+
+it.each([
+  '11local.vn', '100000đ', '0901234567', 'https://example.vn', 'Xem tại example.vn',
+  'OTP: 123 456', '123456', 'Mã xác thực: 123456', 'Gọi 0901.234.567',
+  'Liên hệ +84 (901) 234-567', 'Liên hệ ０９０１２３４５６７',
+])('accepts admin-authored content in title and body: %s', (text) => {
+  expect(parseBroadcastBody({ ...notice, title: ` ${text} `, body: ` ${text} ` }))
+    .toEqual({ ...notice, title: text, body: text });
+});
+
+it('accepts Unicode character limits, newlines and tabs after trimming', () => {
+  const title = '😀'.repeat(120);
+  const body = '😀'.repeat(300);
+  expect(parseBroadcastBody({ ...notice, title: ` ${title} `, body: ` ${body} ` }))
+    .toEqual({ ...notice, title, body });
+  const text = 'Dòng 1\nDòng 2\r\n\tDòng 3';
+  expect(parseBroadcastBody({ ...notice, title: text, body: text }))
+    .toEqual({ ...notice, title: text, body: text });
 });
 
 it('uses the preview audience, resumes after a committed chunk and replays the audited receipt', async () => {
