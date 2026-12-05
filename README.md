@@ -15,7 +15,7 @@ Food/Ship phát hành dưới dạng app điện thoại; bản web Food/Ship tr
 
 ## Trạng thái phát hành
 
-VPS là **bản vận hành thật**, theo [quyết định production](docs/current/M01-production-profile-20261014.md), không phải máy test. [Hồ sơ Google Play trong repo](mobile/release/play-submitted-versioncode.json) ghi Owner xác nhận đã nộp AAB `1.0.0+1` cho cả Food và Ship ngày 17/11/2026; việc app đã được phát hành công khai trên **App Store/Google Play: chưa xác minh** từ repo. Phiên bản VPS và bản đang cài trên thiết bị tại thời điểm đọc cũng chưa xác minh; đối chiếu bằng chứng release/vận hành, không suy ra từ CI hay artifact.
+Xem [trạng thái phát hành](docs/STATUS.md) để biết phiên bản 11Ship và 11Food, tiến độ duyệt trên App Store và Google Play, cùng SHA đã deploy lên VPS.
 
 ## Chạy backend ở máy phát triển
 
@@ -101,7 +101,7 @@ Thay `<TEST_DB_PASSWORD>` bằng mật khẩu test local. Không có DB thì tes
 |---|---|
 | Hướng dẫn agent và quy trình hiện hành | [AGENTS.md](AGENTS.md), [delivery/review](docs/process/delivery-review-rules-20261107.md), [governance](docs/ai-governance/README.md) |
 | Lịch sử quyết định Owner | [decisions.md](docs/process/decisions.md) |
-| Tiến độ tổng hợp | [PROGRESS.md](docs/PROGRESS.md) (tự sinh, không sửa tay) |
+| Mục lục và trạng thái hiện tại | [Mục lục tài liệu](docs/README.md), [trạng thái phát hành](docs/STATUS.md) |
 | Nghiệp vụ và thiết kế | [docs/current](docs/current), [docs/design](docs/design) |
 | Thương hiệu | [Brand Guideline](docs/current/11-brand-guideline-v1.0.md) |
 | Local và HTTPS | [local runtime](ops/runbooks/local-https-runtime.md), [compose.dev.yml](compose.dev.yml) |
