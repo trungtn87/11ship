@@ -22,12 +22,9 @@ Tài liệu liên quan: [m12-backup-restore-20261023.md](m12-backup-restore-2026
   Không có (a) thì không đọc được bản sao. Không có (b) thì dữ liệu mã hóa trong database không đọc được dù đã khôi phục.
 - Người thực hiện có quyền root qua SSH. Nếu có thể, hai người: một người chạy lệnh, một người đọc từng bước.
 
-### 0.2 Địa chỉ công khai: app đang trỏ vào `103.9.78.67.sslip.io`
-- `config/endpoints.json` (nguồn để build APK) có `"api_origin": "https://103.9.78.67.sslip.io"`. Tên `sslip.io` lấy thẳng từ IP.
-- `ADMIN_AUTH_ALLOWED_ORIGINS`, `ADMIN_ACTIVATION_ORIGIN`, `PUBLIC_PROBE_URL` (giám sát Nhân Hòa) và webhook SePay đều dùng tên này hoặc IP đó.
-- **Nếu máy mới có IP khác, app đã cài trên điện thoại sẽ không tìm thấy máy mới**: tên `103.9.78.67.sslip.io` vẫn trỏ về IP cũ. Khi đó phải đổi `config/endpoints.json`, build lại APK, và Owner phát hành bản cập nhật. Đổi tên miền trong app là việc của thread khác, không làm trong runbook này.
-- **Cách tránh:** nhờ VinaHost chuyển IP `103.9.78.67` sang máy mới (cách làm do nhà cung cấp quyết định). Chỉ chấp nhận IP mới khi Owner đã quyết định sau khi biết hậu quả ở trên.
-- Hiện hệ thống **không có tên miền riêng** để đổi bản ghi DNS. Nếu sau này Owner có tên miền, đổi bản ghi A sang IP mới và cập nhật các chỗ trên.
+### 0.2 Host chuẩn khi dựng lại là `api.11local.vn`
+- Health check và nginx hiện chấp nhận cả `api.11local.vn` và `103.9.78.67.sslip.io`. App build từ `config/endpoints.json` hiện dùng `https://api.11local.vn`. Giữ host `sslip.io` cho app bản cũ đang gọi trực tiếp tên này.
+- Nếu VinaHost chuyển được IP cũ sang máy mới, phục vụ cả hai tên ở mục 8. Nếu phải đổi IP, trỏ bản ghi A của `api.11local.vn` về IP mới sau khi Owner duyệt. Host `103.9.78.67.sslip.io` vẫn trỏ về IP cũ, nên các app dùng host đó cần bản cập nhật ở mục 9.
 
 ### 0.3 Giữ nguyên
 Tên database `ship11_staging`, origin, applicationId và khóa ký APK không đổi. Không tắt xác minh TLS. Không chạy migration lúc build hay lúc khởi động. Không có `down`, reset hay drop trên database có dữ liệu.
@@ -268,20 +265,16 @@ Cùng một kiểm tra profile này áp dụng cho `operator.env` ở trên: `AP
 
 ## 8. Thứ tự mở máy: khóa, đối chiếu, rồi mới mở
 
-**`PUBLIC_HOST` là biến duy nhất cho tên công khai của máy trong toàn mục 8.** Mọi lệnh dưới đây (server_name nginx, certbot `-d`, đường dẫn `/etc/letsencrypt/live/`, kiểm Host header ở 8.5, kiểm curl và openssl ở 8.7) đều dùng `$PUBLIC_HOST`. Chọn đúng một nhánh và đặt biến trước khi chạy mục 8.5:
-
-- **Nhánh A — giữ được IP cũ `103.9.78.67`** (VinaHost chuyển IP sang máy mới, mục 0.2):
+Đặt host chuẩn trong cả hai nhánh. Dùng cùng danh sách tên cho nginx và chứng chỉ TLS:
   ```bash
-  export PUBLIC_HOST=103.9.78.67.sslip.io
+  export PUBLIC_HOST=api.11local.vn
+  hosts=("$PUBLIC_HOST")
   ```
-  Hostname công khai không đổi, app đã cài vẫn tìm thấy máy mới.
-
-- **Nhánh B — không giữ được IP cũ:** Owner duyệt trước hostname cho máy mới: tên miền API riêng nếu đã có (bản ghi A trỏ về IP mới), nếu chưa có thì `<IP-mới>.sslip.io` (IP lấy ở 8.5). Nhập bằng tay, không đưa vào lệnh:
+- **Nhánh A — giữ được IP cũ `103.9.78.67`** (mục 0.2): thêm host của app cũ:
   ```bash
-  read -rp 'PUBLIC_HOST (hostname Owner duyệt cho máy mới): ' PUBLIC_HOST; export PUBLIC_HOST
-  [[ "$PUBLIC_HOST" != 103.9.78.67.sslip.io ]] || { echo "nhánh B không được dùng hostname cũ"; exit 1; }
+  hosts+=(103.9.78.67.sslip.io)
   ```
-  Trong nhánh B, **`103.9.78.67.sslip.io` không được dùng trong bất kỳ bước kiểm nào**. App cũ (APK đã cài, `config/endpoints.json`) phải được cập nhật theo mục 9 trước khi coi là khôi phục xong. Đây là điều kiện, không phải bước tùy chọn.
+- **Nhánh B — IP mới:** giữ `hosts=("$PUBLIC_HOST")`. Các app dùng host cũ cần được cập nhật theo mục 9.
 
 Thứ tự bắt buộc, không đảo. Từ mục 8.1 đến 8.3, máy **không phục vụ** bên ngoài: backend không chạy, nginx không có site của 11Ship, không đổi IP/DNS, và không tích hợp nào (SePay, SMS Gateway, push, worker) gửi hay nhận gì.
 
@@ -299,10 +292,10 @@ ss -ltn | grep -E ':(3000|443)\s' || echo "nothing listens on 3000 or 443"
 ### 8.2 Đối chiếu trong database (không có backend)
 
 ```bash
-sudo -u postgres psql -d ship11_staging -v ON_ERROR_STOP=1 -f /opt/11ship/current/ops/backup/restore-checklist.sql
+sudo -u postgres psql -d ship11_staging -v ON_ERROR_STOP=1 -f - < /root/ship11-src/ops/backup/restore-checklist.sql
 ```
 
-Lệnh in thời điểm bản sao, chênh lệch ví và sổ cái (`ledger_wallet_difference_vnd`), ví và hold đang giữ, đơn và giao hàng đang dở, rút và nạp đang dở, và các tác vụ nền còn chờ (SMS, push, outbox, Discord). **Điều kiện đi tiếp: `ledger_wallet_difference_vnd` = 0.** Nếu khác 0: dừng, không đi tiếp, báo Owner.
+Shell của root đọc file SQL từ checkout đúng `RELEASE_SHA` ở mục 5. Lệnh in thời điểm bản sao, chênh lệch ví và sổ cái (`ledger_wallet_difference_vnd`), ví và hold đang giữ, đơn và giao hàng đang dở, rút và nạp đang dở, và các tác vụ nền còn chờ (SMS, push, outbox, Discord). **Điều kiện đi tiếp: `ledger_wallet_difference_vnd` = 0.** Nếu khác 0: dừng, không đi tiếp, báo Owner.
 
 ### 8.3 Đối chiếu phần phát sinh sau mốc sao lưu
 
@@ -331,8 +324,8 @@ Nginx giai đoạn A (chỉ HTTP, phục vụ ACME) theo [ubuntu-vinahost-stagin
 
 ```bash
 install -m 644 /opt/11ship/current/ops/vinahost/nginx-11ship-staging-bootstrap.conf /etc/nginx/sites-available/11ship-staging.conf
-sed -i "s|103.9.78.67.sslip.io|${PUBLIC_HOST}|g" /etc/nginx/sites-available/11ship-staging.conf
-grep -n 'server_name' /etc/nginx/sites-available/11ship-staging.conf    # mọi dòng phải là $PUBLIC_HOST
+sed -i "s|server_name 103\.9\.78\.67\.sslip\.io;|server_name ${hosts[*]};|" /etc/nginx/sites-available/11ship-staging.conf
+grep -n 'server_name' /etc/nginx/sites-available/11ship-staging.conf    # đối chiếu danh sách hosts
 ln -sfn /etc/nginx/sites-available/11ship-staging.conf /etc/nginx/sites-enabled/11ship-staging.conf
 nginx -t && systemctl reload nginx
 ```
@@ -349,15 +342,18 @@ curl -sS -o /dev/null -w '%{http_code} %{remote_ip} server=%header{server}\n' -H
 
 Chỉ sau 8.5 đạt điều kiện và Owner đã duyệt. Đổi IP/DNS **trước** bước này là sai thứ tự.
 
-- **Nhánh A (giữ IP cũ):** nhờ VinaHost chuyển IP `103.9.78.67` sang máy mới. Khi tên `${PUBLIC_HOST}` resolve về máy mới, cấp chứng chỉ:
-- **Nhánh B (IP mới):** đặt bản ghi A của `${PUBLIC_HOST}` về `${NEW_IP}` nếu là tên miền riêng; nếu là `<IP-mới>.sslip.io` thì tên tự resolve về `${NEW_IP}`. Khi resolve đúng, cấp chứng chỉ:
+- **Nhánh A (giữ IP cũ):** nhờ VinaHost chuyển IP `103.9.78.67` sang máy mới. Kiểm cả hai tên trỏ về IP này trước khi cấp chứng chỉ.
+- **Nhánh B (IP mới):** đặt bản ghi A của `${PUBLIC_HOST}` về `${NEW_IP}`. Khi DNS trỏ đúng máy mới, cấp chứng chỉ.
 
 ```bash
 read -rp 'email chứng chỉ (người vận hành): ' CERT_EMAIL
-certbot certonly --webroot -w /var/www/11ship-acme -d "${PUBLIC_HOST}" --agree-tos -m "${CERT_EMAIL}" --no-eff-email
+cert_domains=()
+for host in "${hosts[@]}"; do cert_domains+=(-d "$host"); done
+certbot certonly --webroot -w /var/www/11ship-acme --cert-name "$PUBLIC_HOST" "${cert_domains[@]}" --agree-tos -m "${CERT_EMAIL}" --no-eff-email
 install -m 644 /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf /etc/nginx/sites-available/11ship-staging.conf
-sed -i "s|103.9.78.67.sslip.io|${PUBLIC_HOST}|g" /etc/nginx/sites-available/11ship-staging.conf
-grep -n 'server_name\|live/' /etc/nginx/sites-available/11ship-staging.conf    # server_name và đường dẫn live/ phải là $PUBLIC_HOST
+sed -i -e "s|server_name 103\.9\.78\.67\.sslip\.io;|server_name ${hosts[*]};|" \
+  -e "s|/live/103\.9\.78\.67\.sslip\.io/|/live/${PUBLIC_HOST}/|g" /etc/nginx/sites-available/11ship-staging.conf
+grep -n 'server_name\|live/' /etc/nginx/sites-available/11ship-staging.conf    # đối chiếu hosts và live/$PUBLIC_HOST/
 nginx -t && systemctl reload nginx
 ```
 
@@ -378,8 +374,8 @@ openssl x509 -in "/etc/letsencrypt/live/${PUBLIC_HOST}/cert.pem" -noout -fingerp
 
 Điều kiện: fingerprint A = fingerprint B. Nếu khác nhau, endpoint công khai vẫn trả lời từ máy cũ: dừng và báo Owner.
 
-- **Nhánh A:** sau khi A = B, đổi webhook SePay và kiểm các dịch vụ ở mục 9.
-- **Nhánh B:** chỉ coi là khôi phục xong khi A = B **và** app cũ đã được cập nhật theo mục 9 (APK build lại với `config/endpoints.json` trỏ về `${PUBLIC_HOST}`, webhook SePay, SMS Gateway ghép cặp lại). Trước đó, các app đã cài vẫn không tìm thấy máy mới.
+- **Nhánh A:** kiểm thêm `curl -fsS https://103.9.78.67.sslip.io/v1/health/ready` trả 200 cho app cũ, rồi kiểm các dịch vụ ở mục 9.
+- **Nhánh B:** chỉ coi là khôi phục xong khi A = B, các app dùng host cũ đã được cập nhật và các dịch vụ ở mục 9 đã được kiểm.
 
 ---
 
@@ -387,7 +383,7 @@ openssl x509 -in "/etc/letsencrypt/live/${PUBLIC_HOST}/cert.pem" -noout -fingerp
 
 | Dịch vụ | Khi IP không đổi | Khi IP đổi |
 |---|---|---|
-| Ứng dụng đã cài trên điện thoại | Không cần làm gì | Không tìm thấy máy mới: phải build lại APK với `config/endpoints.json` mới, Owner phát hành (thread khác) |
+| Ứng dụng đã cài trên điện thoại | Cả hai host dùng được sau khi kiểm ở mục 8.7 | App dùng `api.11local.vn` theo DNS mới. App dùng `sslip.io` cần cập nhật sang bản dùng `api.11local.vn` do Owner phát hành. |
 | Webhook SePay (`/v1/integrations/sepay/transaction`) | Không đổi | Owner sửa URL trong bảng điều khiển SePay |
 | SMS Gateway trên điện thoại | Credential cũ vẫn dùng được (đã nằm trong database đã khôi phục) | Ghép cặp lại trên máy mới: `npm run sms-gateway:ctl -- pair --label "Android cũ"`, rồi nhập địa chỉ mới trong app ([sms-gateway.md](sms-gateway.md)) |
 | Giám sát Nhân Hòa (`PUBLIC_PROBE_URL`) | Không đổi | Sửa `PUBLIC_PROBE_URL` trong `/opt/vps-monitor/.env` trên Nhân Hòa |
