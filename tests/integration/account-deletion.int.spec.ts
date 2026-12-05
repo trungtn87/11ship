@@ -1294,20 +1294,21 @@ describe('P5-6a public account deletion', () => {
     );
     const phone = await phoneOf(shipper.userId);
     // The top-up posting: it takes the driver row and the wallet row (the locks the gate takes too), credits 100.000đ, and commits only later.
+    // The ledger source gate is lifted for this one credit (as the fixture credit does). It is switched OUTSIDE the open transaction: an ALTER TABLE
+    // cannot run in a transaction whose INSERT has already queued trigger events ("pending trigger events").
+    await app.pool.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER wallet_ledger_a_source_gate');
     const topup = await app.pool.connect();
     let open = true;
     try {
       await topup.query('BEGIN');
       await topup.query('SELECT 1 FROM app.drivers WHERE driver_id = $1::uuid FOR UPDATE', [shipper.driverId]);
       await topup.query('SELECT 1 FROM app.driver_wallets WHERE driver_id = $1::uuid FOR UPDATE', [shipper.driverId]);
-      await topup.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER wallet_ledger_a_source_gate');
       await topup.query(
         `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at)
          VALUES ($1::uuid, $2::uuid, 1, 'ADJUSTMENT_CREDIT', 100000, 100000, now())`,
         [randomUUID(), shipper.walletId],
       );
       await topup.query('UPDATE app.driver_wallets SET balance_vnd = 100000, version = version + 1 WHERE wallet_id = $1::uuid', [shipper.walletId]);
-      await topup.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_a_source_gate');
       // The deletion asks for the same locks while the top-up is still open: it must queue behind them, not read the old balance.
       const deletion = confirm(phone);
       deletion.catch(() => undefined);
@@ -1324,6 +1325,8 @@ describe('P5-6a public account deletion', () => {
     } finally {
       if (open) await topup.query('ROLLBACK').catch(() => undefined);
       topup.release();
+      // The gate is restored once the top-up is over (committed or rolled back), again outside any transaction.
+      await app.pool.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_a_source_gate');
     }
   }, 60_000);
 
