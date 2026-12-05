@@ -23,8 +23,14 @@ function instant(value: string | undefined): number | null {
   if (!/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/.test(value)) {
     return reject();
   }
-  const ms = Date.parse(value.includes('T') ? value : `${value}T00:00:00+07:00`);
-  return Number.isFinite(ms) ? ms : reject();
+  const hasTime = value.includes('T');
+  const ms = Date.parse(hasTime ? value : `${value}T00:00:00+07:00`);
+  if (!Number.isFinite(ms)) {
+    return reject();
+  }
+  // Date.parse normalizes impossible days; compare on the input's own clock.
+  const parsedDay = new Date(ms + (hasTime ? 0 : 7 * 3_600_000)).toISOString().slice(0, 10);
+  return parsedDay === value.slice(0, 10) ? ms : reject();
 }
 
 export function parseAdminSearchQuery(query: unknown): AdminSearchQuery {
