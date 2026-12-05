@@ -2985,6 +2985,11 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
               alignment: Alignment.centerLeft,
               child: OrderStatusChip(o.display, endActor: o.endActor),
             ),
+            if (o.display == DisplayStatus.rejected && (o.endReason ?? '').trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Lý do: ${o.endReason!.trim()}', key: const Key('order-reject-reason'), style: N11Text.body),
+              ),
             if (o.isScheduled)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -3129,6 +3134,7 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
           key: const Key('m10-money'),
           money: o.money,
           edited: o.edited,
+          rejected: o.display == DisplayStatus.rejected,
         ),
       ),
       OrderSection(

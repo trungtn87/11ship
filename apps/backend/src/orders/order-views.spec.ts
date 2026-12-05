@@ -47,4 +47,9 @@ describe('M10 customer fee proposal projection', () => {
     expect(moneyView(historical({ feeQuoteVnd: 10_000, feeEstimateVnd: 10_000 }), undefined).fee).toMatchObject({ customer_proposed: false, estimate_vnd: 10_000 });
     expect(moneyView(historical({ feeEstimateVnd: 10_000 }), undefined).fee).toMatchObject({ customer_proposed: false });
   });
+
+  it('reports the voluntary tip as the part of the proposed estimate above the quote', () => {
+    expect(moneyView(historical({ feeQuoteVnd: 10_000, feeEstimateVnd: 30_000 }), undefined).fee).toMatchObject({ tip_vnd: 20_000 });
+    expect(moneyView(historical({ feeQuoteVnd: 10_000, feeEstimateVnd: 10_000 }), undefined).fee).toMatchObject({ tip_vnd: 0 });
+  });
 });

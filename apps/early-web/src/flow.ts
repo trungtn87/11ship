@@ -31,7 +31,9 @@ export class Registration {
     if (this.step === 'role') {
       const mode = await auth.registrationConfig();
       if (mode.kind !== 'ok') return mode;
-      if (mode.value !== 'REQUIRED') return reject('REGISTRATION_UNAVAILABLE');
+      // WEB always registers with an OTP proof: NOT_REQUIRED (SYSTEM's switch) still goes through the OTP. Only a mode that opens no
+      // OTP registration at all (DISABLED_TEST, development only) stops the web here.
+      if (mode.value !== 'REQUIRED' && mode.value !== 'NOT_REQUIRED') return reject('REGISTRATION_UNAVAILABLE');
     }
     const result = await auth.requestRegisterOtp({ phone: this.phone });
     if (result.kind === 'ok') {

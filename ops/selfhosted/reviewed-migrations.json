@@ -141,7 +141,11 @@
       "sha256": "07c6d6496f011b01e8fcb7edf2bea8669249cd81625f017c98a6f7fdc2103bcc",
       "review": "Owner decision 2026-12-03 (SHIPPER_FREE_UNTIL commission-free window). Up widens delivery_assignments_commission_ck from >= 1 to >= 0 only, and replaces app.m07_assert_delivery so a zero-commission assignment must have no hold while a positive one keeps its exact hold rules. No row is changed and no table or grant is added. The previous backend never writes commission 0, and every existing row satisfies the new invariant, so it keeps running. Down is refused while any commission-free assignment exists. Production migration still requires explicit Owner authorization."
     },
-    "1798848000000_standard-fee-after-address-change": {
+    "1798848000000_account-anonymize-addresses": {
+      "sha256": "2ffaff6a76ec05d0fbc6f89ff80c679a5e1544b60ea2003b563484f044184b83",
+      "review": "PR #531 (fix pack 2); compatibility review 2026-12-04: CREATE OR REPLACE of app.anonymize_app_user with the same signature and the previous logic, plus one UPDATE of app.customer_addresses rows of the erased account only (personal fields replaced, coordinates and notes cleared, rows inactive and non-default, version +1). No table, column, index, trigger, grant or role is added. The previous backend calls the same function with the same arguments and ignores the address rows; addresses of other accounts are unchanged. Down is refused while an anonymized account exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1798934400000_standard-fee-after-address-change": {
       "sha256": "21a629e6fd3f8e283328e6777d5c5910971aa3fc9821be3b8b420a20bf15691b",
       "review": "PR #529. Up adds a nullable address_fee_vnd to shipping_fee_agreements for STANDARD fees from a changed destination. Existing rows keep NULL. The original quote and policy version remain intact. Apply the schema before starting the new backend. The old backend can run immediately after Up, but cannot recognize a new destination's table fee once it differs from the original. Keep the new backend while those fees are in use. Down refuses if any address fee has been recorded."
     }

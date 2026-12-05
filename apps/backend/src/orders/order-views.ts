@@ -73,6 +73,8 @@ export function moneyView(o: OrderRow, latest: DeliveryRow | undefined): JsonObj
       policy_version: null,
       quoted_at: iso(o.createdAtMs),
       customer_proposed: customerProposed,
+      // The voluntary tip is part of the proposed estimate (estimate = quote + tip): the edit screen sends it back so a note-only edit keeps it.
+      tip_vnd: customerProposed ? (o.feeEstimateVnd ?? 0) - (o.feeQuoteVnd ?? 0) : 0,
       legacy_status: status,
     },
     expected_total_vnd: expectedTotal,

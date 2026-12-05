@@ -165,6 +165,65 @@ void main() {
     expect(key('order-customer-edited'), findsOneWidget);
     expect(find.textContaining('Khách vừa cập nhật đơn hàng'), findsWidgets);
   });
+
+  testWidgets('regression: an order with a 20.000đ tip keeps the tip and the proposed fee when only the note is edited', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final OrderRuntime runtime = runtimeOf(store);
+    final String id = store.seed(tipVnd: 20000);
+    final OrderView before = await runtime.customer.get(id);
+    expect(before.money.fee.tipVnd, 20000);
+    expect(before.money.fee.estimateVnd, 30000);
+    await mount(tester, CustomerOrderDetailScreen(runtime: runtime, orderId: id));
+    await tap(tester, key('order-edit'));
+    await tester.enterText(key('order-edit-note'), 'Ít cay');
+    await settle(tester);
+    await tap(tester, key('order-edit-review'));
+    expect(key('order-edit-tip'), findsOneWidget);
+    await tap(tester, key('order-edit-save'));
+    await tester.pump(const Duration(seconds: 1));
+
+    final OrderView after = await runtime.customer.get(id);
+    expect(after.note, 'Ít cay');
+    expect(after.version, before.version + 1);
+    expect(after.money.fee.tipVnd, 20000, reason: 'the tip the customer chose must survive a note-only edit');
+    expect(after.money.fee.estimateVnd, before.money.fee.estimateVnd, reason: 'the proposed fee must not change after saving');
+    expect(after.money.fee.customerProposed, isTrue);
+  });
+
+  testWidgets('a rejected order shows the reason of the shop and no remaining-amount row; the paid amount stays as history', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final OrderRuntime runtime = runtimeOf(store);
+    final String id = store.seed();
+    final OrderView before = await runtime.customer.get(id);
+    await runtime.shop.reject(id, reason: 'Hết nguyên liệu', expectedVersion: before.version, key: 'k-reject');
+    await mount(tester, CustomerOrderDetailScreen(runtime: runtime, orderId: id));
+    expect(find.text('Lý do: Hết nguyên liệu'), findsOneWidget);
+    expect(key('order-reject-reason'), findsOneWidget);
+    expect(key('m10-items-remaining'), findsNothing);
+    expect(find.text('Đã thanh toán tiền món'), findsWidgets);
+  });
+
+  testWidgets('the customer and the shop editors show each dish note beside its quantity', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final OrderRuntime runtime = runtimeOf(store);
+    final String id = store.seed();
+    final OrderView before = await runtime.customer.get(id);
+    final OrderLine first = before.items.first;
+    final CheckoutPreview preview = CheckoutPreview.fromJson(<String, Object?>{'ok': true, 'blockers': <Object?>[], 'lines': <Object?>[], 'items_total_vnd': 1, 'expected_total_vnd': null, 'fee': <String, Object?>{'status': 'UNAVAILABLE', 'distance_m': null, 'fee_vnd': null, 'reason': null, 'policy_version': null, 'snapshot': 's'}});
+    await runtime.customer.editOrder(id, CheckoutDraft(shopId: before.shop.shopId, shopName: before.shop.name, lines: <DraftLine>[DraftLine(itemId: first.itemId, name: first.name, quantity: first.quantity, priceVnd: first.unitPriceVnd, note: 'Không hành')], note: null, recipientName: 'An', recipientPhone: '0912345678', address: DraftAddress.typed('Hà Nội'), scheduledFor: null), preview: preview, expectedVersion: before.version, key: 'k-note');
+    final OrderView edited = await runtime.customer.get(id);
+    final String lineId = edited.items.first.lineId;
+
+    await mount(tester, OrderEditScreen(runtime: runtime, order: edited));
+    expect(find.textContaining('Ghi chú: Không hành'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpWidget(const SizedBox());
+
+    await mount(tester, ShopOrderDetailScreen(runtime: runtime, orderId: id));
+    await tap(tester, key('order-edit'));
+    expect(key('edit-note-$lineId'), findsOneWidget);
+    expect(find.text('Ghi chú: Không hành'), findsWidgets);
+  });
 }
 
 class _DelayedMenuCustomer extends SampleCustomerOrders {
