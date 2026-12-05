@@ -559,7 +559,7 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
         summary: orderMoneySummary(o.money),
         initiallyExpanded: true,
         info: InfoHint(buttonKey: const Key('order-money-info'), tapSize: kTapMin, title: 'Tiền món và phí giao', message: '$kManualPaidNote\n\n$kDirectPayNote'),
-        builder: (BuildContext _) => OrderMoneyBody(key: const Key('m10-money'), money: o.money, edited: o.edited, showNotes: false, compact: true),
+        builder: (BuildContext _) => OrderMoneyBody(key: const Key('m10-money'), money: o.money, edited: o.edited, showNotes: false, compact: true, rejected: o.display == DisplayStatus.rejected),
       ),
       OrderSection(id: 'other', title: 'Thông tin khác', summary: 'Đặt lúc ${m10When(o.createdAt)}', builder: (BuildContext _) => _otherInfo(o, d)),
       if (d != null || o.recipient.hasPin)
@@ -712,6 +712,7 @@ class _EditSheetState extends State<_EditSheet> {
                     ? Row(children: <Widget>[Expanded(child: Text('${l.name} — sẽ bỏ khỏi đơn', style: N11Text.body.copyWith(decoration: TextDecoration.lineThrough))), TextButton(key: Key('edit-undo-${l.lineId}'), onPressed: () => setState(() => _removed.remove(l.lineId)), child: const Text('Giữ lại'))])
                     : Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
                         Text(l.name, style: N11Text.bodyStrong),
+                        if ((l.note ?? '').trim().isNotEmpty) Text('Ghi chú: ${l.note!.trim()}', key: Key('edit-note-${l.lineId}'), style: N11Text.caption),
                         Row(children: <Widget>[
                           IconButton(key: Key('edit-minus-${l.lineId}'), onPressed: (_qty[l.lineId] ?? 1) > 1 ? () => setState(() => _qty[l.lineId] = _qty[l.lineId]! - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
                           Text('${_qty[l.lineId]}', key: Key('edit-qty-${l.lineId}'), style: N11Text.bodyStrong),
