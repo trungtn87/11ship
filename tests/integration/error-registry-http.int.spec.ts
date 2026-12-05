@@ -141,9 +141,10 @@ describe('C22-A0 — typed errors over real HTTP', () => {
     // + 2 public account deletion codes (P5-6a: ACCOUNT_DELETE_PENDING, ACCOUNT_DELETE_RATE_LIMITED)
     // + 1 anonymized account code (P5-6b: USER_ACCOUNT_ANONYMIZED)
     // + 2 owner erasure codes (Owner order 2026-11-23: ACCOUNT_ERASURE_BLOCKED, ACCOUNT_ERASURE_CONSENT_REQUIRED)
+    // + 1 deletion-request wallet gate code (ACCOUNT_DELETE_BALANCE_REMAINS: wallet above zero and no verified bank account)
     // the total is pinned so that an accidental addition or removal is still caught.
-    expect(codes).toHaveLength(245);
-    expect(codes).toEqual(expect.arrayContaining(['INVALID_SHOP_LOGO', 'SHOP_LOGO_TOO_LARGE', 'LOGIN_RATE_LIMITED', 'BUSINESS_CHAT_RATE_LIMITED', 'MENU_VISIBLE_LIMIT_REACHED', 'GATEWAY_CLAIM_CONFLICT']));
+    expect(codes).toHaveLength(246);
+    expect(codes).toEqual(expect.arrayContaining(['INVALID_SHOP_LOGO', 'SHOP_LOGO_TOO_LARGE', 'LOGIN_RATE_LIMITED', 'BUSINESS_CHAT_RATE_LIMITED', 'MENU_VISIBLE_LIMIT_REACHED', 'GATEWAY_CLAIM_CONFLICT', 'ACCOUNT_DELETE_BALANCE_REMAINS']));
     expect(codes.filter((code) => code.startsWith('ADMIN_'))).toHaveLength(22);
     expect(codes.filter((code) => code.startsWith('IDEMPOTENCY_') || code === 'INVALID_IDEMPOTENCY_KEY')).toHaveLength(6);
     expect(codes).toContain('TRANSACTION_OUTCOME_UNKNOWN');
