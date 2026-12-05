@@ -335,11 +335,13 @@ class DiscoveryHome extends StatefulWidget {
     this.ratings,
     this.position,
     this.onNotifyWhenShops,
+    this.autoLocate = true,
   });
 
   final DiscoveryPosition? position;
   final DiscoveryController controller;
   final PublicShopApi publicApi;
+  final bool autoLocate;
 
   /// M05: optional signed-in delivery address book for the "Giao đến:" header.
   final AddressBookController? addresses;
@@ -371,7 +373,7 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (c.choicesState != DiscoveryLoad.ready) await c.start();
-      if (mounted) await c.locate(source: _position);
+      if (mounted && widget.autoLocate) await c.locate(source: _position);
       final AddressBookController? addresses = widget.addresses;
       if (mounted &&
           addresses != null &&
@@ -390,7 +392,7 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
+    if (widget.autoLocate && state == AppLifecycleState.resumed &&
         c.choicesState == DiscoveryLoad.ready) {
       unawaited(c.locate(source: _position));
     }
@@ -827,7 +829,7 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
       }
       // Optional recovery ONLY on real GPS/resolve failure. Never require a manual area
       // during ordinary startup, and never misrepresent a manually browsed area as GPS.
-      if (_position.failure != null || c.areaResolutionFailed) {
+      if (!widget.autoLocate || _position.failure != null || c.areaResolutionFailed) {
         out.add(
           _padded(
             const Text(

@@ -20,12 +20,14 @@ class LocationException implements Exception {
 
 @immutable
 class LocationFix {
-  const LocationFix({required this.latitude, required this.longitude, required this.accuracyMeters, required this.takenAt});
+  const LocationFix({required this.latitude, required this.longitude, required this.accuracyMeters, required this.takenAt, this.approximate = false});
 
   final double latitude;
   final double longitude;
   final double? accuracyMeters;
   final DateTime takenAt;
+  /// True for an Android fix obtained with approximate permission.
+  final bool approximate;
 }
 
 abstract class LocationProvider {
@@ -69,6 +71,7 @@ class MethodChannelLocationProvider implements LocationProvider {
         longitude: lng,
         accuracyMeters: accuracy is double ? accuracy : null,
         takenAt: millis is int ? DateTime.fromMillisecondsSinceEpoch(millis) : DateTime.now(),
+        approximate: raw?['approximate'] == true,
       );
     } on PlatformException catch (error) {
       switch (error.code) {

@@ -6,12 +6,12 @@
 #   <applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION  added by AndroidX itself (not grantable to other apps)
 #   M08 push build: POST_NOTIFICATIONS, WAKE_LOCK, ACCESS_NETWORK_STATE and com.google.android.c2dm.permission.RECEIVE (the FCM client's own); a build without push has none.
 #   M13 (#280) only tells the person that a newer build exists: no install permission, no download.
-#   Food: one foreground fix; Ship: explicit M14 foreground recorder, never background-location permission.
+#   Food: approximate foreground fix; Ship: explicit M14 foreground recorder, never background-location permission.
 # Usage: check-apk-permissions.sh <food|ship> <badging-file>
 set -euo pipefail
 app="${1:?app}"; badging="${2:?badging file}"
 case "$app" in
-  food) app_id="vn.eleven.food"; allowed="android.permission.INTERNET vn.eleven.n11.permission.PEER_ENDORSEMENT $app_id.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.POST_NOTIFICATIONS android.permission.WAKE_LOCK android.permission.ACCESS_NETWORK_STATE com.google.android.c2dm.permission.RECEIVE" ;;
+  food) app_id="vn.eleven.food"; allowed="android.permission.INTERNET vn.eleven.n11.permission.PEER_ENDORSEMENT $app_id.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION android.permission.ACCESS_COARSE_LOCATION android.permission.POST_NOTIFICATIONS android.permission.WAKE_LOCK android.permission.ACCESS_NETWORK_STATE com.google.android.c2dm.permission.RECEIVE" ;;
   ship) app_id="vn.eleven.ship"; allowed="android.permission.INTERNET vn.eleven.n11.permission.PEER_ENDORSEMENT $app_id.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION android.permission.ACCESS_NETWORK_STATE android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.FOREGROUND_SERVICE android.permission.FOREGROUND_SERVICE_LOCATION android.permission.POST_NOTIFICATIONS android.permission.WAKE_LOCK com.google.android.c2dm.permission.RECEIVE" ;;
   *) echo "usage: $0 <food|ship> <badging-file>" >&2; exit 2 ;;
 esac

@@ -68,11 +68,10 @@ class FreshLocationRequestTest {
     @Test fun approximatePermissionUsesNetworkAndNeverRequestsGps() {
         start(fine = false)
         assertEquals(setOf("network"), listeners.keys)
-        val network = point(500f)
+        val network = point(2000f)
         listeners.getValue("network").onLocationChanged(network)
-        assertNull(fix)
-        timers.single { it.second == 5_000L }.first.run()
         assertSame(network, fix)
+        verify(manager).removeUpdates(any(LocationListener::class.java))
     }
 
     @Test fun gpsCanImproveTheNetworkFixBeforeTheGracePeriodEnds() {

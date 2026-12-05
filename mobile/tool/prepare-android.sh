@@ -65,9 +65,10 @@ find "$res" -name 'ic_launcher*' -delete
 cp -R "$root/$app/android_overlay/res/." "$res/"
 
 mkdir -p "$res/values" "$res/values-v31" "$res/drawable"
-# Food declares one-shot shop location here. Ship gets explicit M14 foreground GPS permissions from the plugin manifest.
+# Food uses approximate foreground fixes. Ship gets its location permissions from the M14 plugin.
 if [ "$app" = food ]; then
-  location_permissions='<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>'
+  # The map dependency also declares precise location. Remove it at app priority during the manifest merge.
+  location_permissions='<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>'
 else
   location_permissions=''
 fi

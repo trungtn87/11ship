@@ -69,6 +69,17 @@ const LIMITED_ZONES = [
   'ship11_ops_ingest',
 ];
 
+test('tracking tokens and area coordinates are omitted from access logs', () => {
+  const format = nginx.match(/^log_format ship11_location ([^\n]+);$/m)?.[1];
+  assert.ok(format);
+  assert.doesNotMatch(format, /\$(?:request\b|request_uri|uri|args|query_string|http_referer)/);
+  assert.match(locationOf('ship11_tracking').body, /access_log .* ship11_location;/);
+  const resolve = locations(nginx).find((location) => location.header.includes('service-areas/resolve'));
+  assert.ok(resolve);
+  assert.match(resolve.body, /access_log .* ship11_location;/);
+  assert.ok(matcherOf(resolve.header).test('/V1/service-areas/resolve/'));
+});
+
 describe('zones', () => {
   const rates = zones(nginx);
 

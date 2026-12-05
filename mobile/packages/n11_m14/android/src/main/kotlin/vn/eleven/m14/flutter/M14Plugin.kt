@@ -2,6 +2,7 @@ package vn.eleven.m14.flutter
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.*
 import android.content.pm.PackageManager
@@ -32,6 +33,7 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
     private var activityBinding: ActivityPluginBinding? = null
     private var pendingStart: MethodChannel.Result? = null
     private var pendingBase: String? = null
+    private var disclosure: AlertDialog? = null
     private var sink: EventChannel.EventSink? = null
     private var listening = false
     private var attached = false
@@ -46,6 +48,7 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
     }
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         attached = false
+        cancelStart("Mở lại ứng dụng để bắt đầu cập nhật vị trí")
         onCancel(null)
         channel.setMethodCallHandler(null); events.setStreamHandler(null)
         worker.shutdownNow()
@@ -56,9 +59,7 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
         val elapsed = p.getLong("elapsed",0)
         val age = SystemClock.elapsedRealtime()-elapsed
         val wallAge = System.currentTimeMillis()-p.getLong("time",0)
-        val manager = context.getSystemService(LocationManager::class.java)
-        val locationEnabled = if(Build.VERSION.SDK_INT >= 28) manager.isLocationEnabled else
-            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        val locationEnabled = locationEnabled()
         val permitted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
         // What the operating system says about the Internet right now (a validated network). It says nothing about whether OUR server answers.
         val connectivity=context.getSystemService(ConnectivityManager::class.java)
@@ -78,6 +79,11 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
             "intentOnline" to if(p.contains("intentOnline")) p.getBoolean("intentOnline",false) else null,
             "fresh" to (RecorderService.runningInProcess && permitted && locationEnabled && p.getString("fixState", "") == "FIX" && elapsed>0 && age in 0..120_000 && wallAge in 0..120_000),
             "status" to if(RecorderService.runningInProcess || !p.getBoolean("recording",false)) p.getString("status","Đã dừng — không thu thập vị trí") else "Đã dừng — không thu thập vị trí")
+    }
+    private fun locationEnabled(): Boolean {
+        val manager = context.getSystemService(LocationManager::class.java)
+        return if (Build.VERSION.SDK_INT >= 28) manager.isLocationEnabled else
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) || manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
     }
     private fun async(result: MethodChannel.Result, task: () -> Any?) {
         worker.execute {
@@ -111,13 +117,29 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
                 pendingStart=result
                 pendingBase=call.argument<String>("apiBaseUrl")
                 val permissions=mutableListOf<String>()
-                if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) {
+                val needsPrecise = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                if (needsPrecise) {
                     permissions.add(Manifest.permission.ACCESS_FINE_LOCATION); permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
                 }
                 if(Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                if(permissions.isEmpty()) finishStart() else activity.requestPermissions(permissions.toTypedArray(),1414)
+                if (permissions.isEmpty() || call.argument<Boolean>("requestPermissions") == false) {
+                    finishStart()
+                } else if (needsPrecise) {
+                    disclosure = AlertDialog.Builder(activity)
+                        .setTitle("Chia sẻ vị trí khi Online")
+                        .setMessage("11Ship thu thập và gửi vị trí chính xác để tìm đơn gần bạn và cập nhật vị trí trong chuyến giao. Việc cập nhật tiếp tục khi bạn dùng ứng dụng khác hoặc khóa màn hình. Tắt Online để dừng.")
+                        .setNegativeButton("Hủy") { _, _ -> denyDisclosure() }
+                        .setOnCancelListener { denyDisclosure() }
+                        .setPositiveButton("Tiếp tục") { _, _ ->
+                            disclosure = null
+                            if (pendingStart != null) activity.requestPermissions(permissions.toTypedArray(), 1414)
+                        }.show()
+                } else {
+                    activity.requestPermissions(permissions.toTypedArray(), 1414)
+                }
             }
             "stop" -> {
+                cancelStart("Đã dừng yêu cầu chia sẻ vị trí")
                 // Stops the service and forgets its link even if the service was already gone, so nothing can restart or send afterwards.
                 ShipLocationService.clearLink(context)
                 context.stopService(Intent(context,ShipLocationService::class.java)); result.success(null)
@@ -137,14 +159,15 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
     }
     private fun finishStart() {
         val result=pendingStart?:return; pendingStart=null
-        if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) { result.error("PERMISSION","Quyền vị trí chính xác bị từ chối",null); return }
-        if(!context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) { result.error("NOTIFICATION","Bật thông báo để hiển thị trạng thái và nút dừng GPS",null); return }
         val base=pendingBase; pendingBase=null
+        if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) { result.error("PERMISSION","Quyền vị trí chính xác bị từ chối",null); return }
+        if(!context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) { result.error("NOTIFICATION","Bật thông báo để hiển thị trạng thái chia sẻ vị trí",null); return }
+        if (!locationEnabled()) { result.error("GPS_DISABLED", "Bật Vị trí trên điện thoại rồi thử lại", null); return }
         val token=ShipSessionLink.token()
         if(token==null) { result.error("SESSION","Phiên đăng nhập không còn hiệu lực",null); return }
         if(base==null || !vn.eleven.m14.gps.ReportRules.validBase(base)) { result.error("CONFIG","Chưa có địa chỉ máy chủ hợp lệ",null); return }
         try { context.startForegroundService(ShipLocationService.startIntent(context,base,token)); result.success(null) }
-        catch(e: Exception) { result.error("START","Không thể bắt đầu GPS: ${e.message}",null) }
+        catch(e: Exception) { result.error("START","Mở 11Ship để bắt đầu chia sẻ vị trí",null) }
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray): Boolean {
         if(requestCode!=1414) return false
@@ -166,7 +189,20 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
     override fun onDetachedFromActivity() = detachActivity()
     private fun detachActivity() {
         activityBinding?.removeRequestPermissionsResultListener(this); activityBinding=null
-        pendingStart?.error("FOREGROUND","Mở lại ứng dụng để bắt đầu cập nhật vị trí",null); pendingStart=null
+        cancelStart("Mở lại ứng dụng để bắt đầu cập nhật vị trí")
+    }
+    private fun cancelStart(message: String) {
+        disclosure?.dismiss()
+        disclosure = null
+        pendingStart?.error("FOREGROUND", message, null)
+        pendingStart = null
+        pendingBase = null
+    }
+    private fun denyDisclosure() {
+        disclosure = null
+        pendingStart?.error("PERMISSION", "Bạn chưa đồng ý chia sẻ vị trí", null)
+        pendingStart = null
+        pendingBase = null
     }
 }
 

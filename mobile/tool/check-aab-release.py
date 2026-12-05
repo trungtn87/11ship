@@ -6,7 +6,7 @@
 # Checked: package id, versionName/versionCode (equal to mobile/<app>/pubspec.yaml via app-version.sh), targetSdkVersion >= 36,
 # the permission allowlist (the same list as mobile/tool/check-apk-permissions.sh, so an AAB and an APK cannot disagree), no
 # REQUEST_INSTALL_PACKAGES anywhere, no background location anywhere, and the location service only where the app allows it:
-# Food: no GPS service of any kind; Ship: ShipLocationService with the location foreground type (name "location" or flag 0x8, see
+# Food: approximate location only; Ship: ShipLocationService with the location foreground type (name "location" or flag 0x8, see
 # has_location_fgs) and FOREGROUND_SERVICE_LOCATION.
 # Usage: check-aab-release.py <food|ship> <manifest.xml> <expected versionName> <expected versionCode>
 import re
@@ -24,7 +24,7 @@ APPS = {
         'package': 'vn.eleven.food',
         'allowed': {
             'android.permission.INTERNET', 'vn.eleven.n11.permission.PEER_ENDORSEMENT',
-            'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION',
+            'android.permission.ACCESS_COARSE_LOCATION',
             'android.permission.POST_NOTIFICATIONS', 'android.permission.WAKE_LOCK',
             'android.permission.ACCESS_NETWORK_STATE', 'com.google.android.c2dm.permission.RECEIVE',
         },
@@ -40,7 +40,7 @@ APPS = {
             'android.permission.FOREGROUND_SERVICE_LOCATION', 'android.permission.POST_NOTIFICATIONS',
             'android.permission.WAKE_LOCK', 'com.google.android.c2dm.permission.RECEIVE',
         },
-        'forbidden_services': (),
+        'forbidden_services': ('RecorderService',),
         'may_have_fgs_location': True,
     },
 }
@@ -109,7 +109,7 @@ def main(argv):
 
     permissions = set()
     for element in root:
-        if element.tag in ('uses-permission', 'uses-permission-sdk-23'):
+        if element.tag.startswith('uses-permission'):
             name = element.get(ANDROID + 'name')
             if name:
                 permissions.add(name)
@@ -122,7 +122,14 @@ def main(argv):
     unexpected = sorted(permissions - allowed)
     if unexpected:
         fail('unexpected permission', f'{app_name} permissions outside the allowlist: ' + ', '.join(unexpected))
-    for need in ('android.permission.INTERNET', 'vn.eleven.n11.permission.PEER_ENDORSEMENT'):
+    required = {
+        'android.permission.INTERNET',
+        'vn.eleven.n11.permission.PEER_ENDORSEMENT',
+        'android.permission.ACCESS_COARSE_LOCATION',
+    }
+    if spec['may_have_fgs_location']:
+        required.add('android.permission.ACCESS_FINE_LOCATION')
+    for need in sorted(required):
         if need not in permissions:
             fail('missing permission', f'{app_name} must declare {need}')
     fgs = {'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_LOCATION'}
@@ -144,6 +151,8 @@ def main(argv):
             fail('forbidden service', f'{app_name} must not declare the GPS service {name}')
         if has_location_fgs(fg_type) and not spec['may_have_fgs_location']:
             fail('foreground service type', f'{app_name} must not declare a location foreground service ({name}, foregroundServiceType={fg_type!r})')
+        if has_location_fgs(fg_type) and not name.endswith('.ShipLocationService'):
+            fail('foreground service type', f'{app_name} has an unexpected location foreground service ({name})')
     if spec['may_have_fgs_location']:
         ship_service = [s for s in services if s.endswith('ShipLocationService')]
         if not ship_service:
