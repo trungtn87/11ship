@@ -142,6 +142,7 @@ GRANT SELECT ON app.shop_display_numbers TO ship11_app;
 -- (Order, Delivery, ledger and audit rows are never touched); a push token is ended, never deleted.
 GRANT SELECT, INSERT, UPDATE ON app.notification_push_tokens TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.notification_config TO ship11_app;
+GRANT SELECT, INSERT, UPDATE ON app.notification_broadcasts TO ship11_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.notifications TO ship11_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.notification_pushes TO ship11_app;
 GRANT SELECT, INSERT, DELETE ON app.notification_consumed_events TO ship11_app;
