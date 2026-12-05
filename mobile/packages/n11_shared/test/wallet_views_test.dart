@@ -7,6 +7,14 @@ import 'package:n11_shared/n11_shared.dart';
 // M04 UI phase tests: money formatting, the available = total - held rule, the not-wired state (no number, writes disabled), the sample
 // label on every screen, topup/withdraw validation, cancel rules, filters, and the rule that no UI action adds money.
 
+/// A confirmed top-up whose credited amount (100.000đ) is less than the amount requested (150.000đ).
+class _CreditedTopup extends SampleWalletSource {
+  @override
+  Future<WalletLoad<TopupRequest>> topup(String code) async => WalletReady<TopupRequest>(
+        TopupRequest(code: code, amount: 150000, creditedAmount: 100000, createdAt: DateTime(2026, 11, 20, 9, 30), status: TopupStatus.confirmed, transfer: kSampleTransfer),
+      );
+}
+
 /// A sample wallet whose profile status is whatever the test says, as the server reports it with the wallet.
 class _StatusWallet extends SampleWalletSource {
   _StatusWallet(this.status) : super(held: 0);
@@ -151,6 +159,23 @@ void main() {
   });
 
   group('sample data is always labelled', () {
+    testWidgets('a confirmed topup credited less than requested shows "Số yêu cầu" and "Số đã cộng" apart', (WidgetTester tester) async {
+      final SampleWalletSource source = _CreditedTopup();
+      await mount(tester, TopupDetailScreen(source: source, code: 'NP202610150001'));
+      expect(find.byKey(const Key('topup-requested-amount')), findsOneWidget);
+      expect(find.byKey(const Key('topup-credited-amount')), findsOneWidget);
+      expect(find.text('Số yêu cầu'), findsOneWidget);
+      expect(find.text('Số đã cộng'), findsOneWidget);
+      expect(find.text(formatWalletVnd(150000)), findsOneWidget);
+      expect(find.text(formatWalletVnd(100000)), findsOneWidget);
+    });
+
+    testWidgets('a confirmed topup credited exactly what was requested keeps the single "Số tiền" line', (WidgetTester tester) async {
+      await mount(tester, TopupDetailScreen(source: SampleWalletSource(), code: 'NP202610150001'));
+      expect(find.text('Số tiền'), findsOneWidget);
+      expect(find.byKey(const Key('topup-credited-amount')), findsNothing);
+    });
+
     testWidgets('every one of the seven screens shows "Dữ liệu minh họa"', (WidgetTester tester) async {
       final SampleWalletSource source = SampleWalletSource();
       final List<Widget> screens = <Widget>[

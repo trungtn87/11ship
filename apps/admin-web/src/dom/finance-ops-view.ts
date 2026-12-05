@@ -1151,7 +1151,9 @@ export class WithdrawalDetailView {
       this.#field('Kết luận', 'wd-outcome', this.#outcome),
       this.#field('Căn cứ', 'wd-reason-code', this.#reasonCode),
       h('p', { class: 'hint' }, detail.outgoing === null ? 'Nếu kết luận "đã chuyển": nhập chứng từ dưới đây.' : 'Đã có giao dịch chuyển đi ghi nhận ở trên; chỉ cần chọn kết luận.'),
-      ...(detail.outgoing === null ? [...this.#evidenceFields(), h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-destination' }, this.#destination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận'), this.#errors.destinationChecked)] : []),
+      ...(detail.outgoing === null ? this.#evidenceFields() : []),
+      // Always asked: a transfer already on record still needs the administrator's own confirmation of the right destination (never assumed).
+      h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-destination' }, this.#destination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận'), this.#errors.destinationChecked),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-not-sent' }, this.#notSent, ' Ngân hàng đã xác nhận lệnh chuyển CHƯA/KHÔNG được thực hiện (chỉ cho kết luận "chưa chuyển")')),
       h('div', { class: 'detail-actions' }, go),
     );
@@ -1208,7 +1210,7 @@ export class WithdrawalDetailView {
         ['Chuyển lúc', formatDateTimeVn(ready.paidAt)],
       ],
       'Xác nhận đã chuyển',
-      { label: 'Ghi nhận đã chuyển', send: () => this.host.ops.markPaid({ key, withdrawalId: detail.withdrawalId, version: detail.version, evidence }) },
+      { label: 'Ghi nhận đã chuyển', send: () => this.host.ops.markPaid({ key, withdrawalId: detail.withdrawalId, version: detail.version, evidence, destinationChecked: this.#destination.checked }) },
     );
   }
 
@@ -1267,6 +1269,10 @@ export class WithdrawalDetailView {
         return;
       }
       this.#showErrors(undefined);
+      if (!this.#destination.checked) {
+        setMessage(this.#errors.destinationChecked, 'Xác nhận bạn đã kiểm tra tiền được chuyển đúng tài khoản nhận của yêu cầu.');
+        return;
+      }
     } else if (outcome === 'CONFIRMED_NOT_SENT_FINAL') {
       if (detail.outgoing !== null) {
         this.#notice.set('Đã có giao dịch chuyển đi được ghi nhận: không thể giải phóng tiền.');
@@ -1286,7 +1292,7 @@ export class WithdrawalDetailView {
       `Kết luận: ${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền được giải phóng về khả dụng của Shipper, không ghi nợ.' : outcome === 'CONFIRMED_PAID' ? 'Tiền được trừ khỏi ví Shipper đúng một lần.' : 'Yêu cầu giữ nguyên, tiền vẫn bị giữ.'}`,
       evidence === undefined ? [] : [['Mã giao dịch', evidence.transactionId]],
       'Đối soát',
-      { label: 'Đối soát', send: () => this.host.ops.reconcile({ key, withdrawalId: detail.withdrawalId, version: detail.version, outcome, reasonCode, ...(evidence === undefined ? {} : { evidence }) }) },
+      { label: 'Đối soát', send: () => this.host.ops.reconcile({ key, withdrawalId: detail.withdrawalId, version: detail.version, outcome, reasonCode, destinationChecked: this.#destination.checked, ...(evidence === undefined ? {} : { evidence }) }) },
     );
   }
 

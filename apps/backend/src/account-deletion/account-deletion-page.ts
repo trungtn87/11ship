@@ -156,6 +156,8 @@ export const DELETE_ACCOUNT_JS = `(function () {
         finish('ok', MESSAGES[answer.body.data.result]);
       } else if (answer.status === 401) {
         finish('err', 'Thông tin xác thực không đúng.');
+      } else if (answer.status === 409 && answer.body && answer.body.error && answer.body.error.code === 'ACCOUNT_DELETE_BALANCE_REMAINS') {
+        finish('err', 'Bạn còn số dư. Hãy thêm tài khoản ngân hàng và rút hết tiền trước khi xóa.');
       } else if (answer.status === 429) {
         finish('err', 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.');
       } else if (answer.status === 400) {

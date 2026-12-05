@@ -11,6 +11,9 @@ import { parseIdempotencyKey } from '../idempotency/idempotency-key';
 import { OutboxWriter } from '../outbox/outbox-writer';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
+import { DriverBankRepository } from '../driver/driver-bank-repository';
+import { DriverRepository } from '../driver/driver-repository';
+import { WithdrawalMoneyService } from '../wallet/withdrawal-money-service';
 import { AccountDeletionLimiter } from './account-deletion-limiter';
 import { AccountDeletionInput } from './account-deletion-validation';
 
@@ -19,6 +22,14 @@ export type AccountDeletionResult = 'DELETED' | 'LOCKED' | 'PENDING';
 
 /** How a request ended: the account is gone, locked at the owner's request, or the stronger administrative lock it already had was kept. */
 type FinalResult = 'DELETED' | 'LOCKED' | 'LOCK_KEPT';
+
+/**
+ * A deletion request is refused while the Shipper's wallet still holds money and no VERIFIED bank account exists to receive it: a lock would leave the money
+ * without a way out. A zero balance, or a verified bank account, lets the request go on as before (a locked account can still withdraw everything, OD-31).
+ */
+export function mayRequestDeletion(balanceVnd: bigint, bankVerified: boolean): boolean {
+  return balanceVnd <= 0n || bankVerified;
+}
 
 export const ACCOUNT_DELETE_SCOPE_TYPE = 'account_delete_phone';
 export const ACCOUNT_DELETE_OPERATION_ID = 'account.delete.confirm.v1';
@@ -63,6 +74,9 @@ export class AccountDeletionService {
     private readonly outbox: OutboxWriter,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
     @Inject(ACCOUNT_ORIGIN_POLICY) private readonly originPolicy: AccountOriginPolicy,
+    private readonly drivers: DriverRepository,
+    private readonly driverBanks: DriverBankRepository,
+    private readonly money: WithdrawalMoneyService,
   ) {}
 
   async confirm(
@@ -126,6 +140,7 @@ export class AccountDeletionService {
       }
       return this.#answer('LOCKED');
     }
+    await this.#assertMoneyHasWayOut(context, account.userId);
     const state = await this.users.deleteRequestState(context, account.userId);
     if (state === undefined) {
       throw new TechnicalError('internal', 'Locked account could not be read');
@@ -138,6 +153,24 @@ export class AccountDeletionService {
     }
     await this.#finalized(context, { requestId, userId: account.userId, version: changed.version, result: 'LOCKED', trigger: 'CONFIRM', relatedData: [], revokedSessions: changed.revokedSessions });
     return this.#answer('LOCKED');
+  }
+
+  /**
+   * Refuses the request (nothing is locked) while a Shipper's wallet still holds money and no verified bank account can receive it.
+   * The balance and the bank account are read only UNDER the locks, in the order of ADR-004 (the Shipper's driver row, then the wallet row, both FOR UPDATE,
+   * held to COMMIT, after the user and account locks above). A top-up posting that already committed is seen here; one still running waits on the same
+   * driver/wallet locks, so the balance cannot change between this read and the disable below.
+   */
+  async #assertMoneyHasWayOut(context: TransactionContext, userId: string): Promise<void> {
+    const driver = await this.drivers.lockByUserId(context, userId);
+    if (driver === undefined) {
+      return;
+    }
+    const wallet = await this.money.lockWalletOfDriver(context, driver.driverId);
+    const bank = await this.driverBanks.find(context, driver.driverId);
+    if (!mayRequestDeletion(wallet?.balanceVnd ?? 0n, bank?.verificationState === 'VERIFIED')) {
+      throw new AppError('ACCOUNT_DELETE_BALANCE_REMAINS');
+    }
   }
 
   #answer(result: AccountDeletionResult) {

@@ -1330,6 +1330,52 @@ describe('P5-6a public account deletion', () => {
   }
 
 
+  it('race (wallet gate): a top-up that commits while the deletion is being decided is seen by the gate: the deletion is refused (409 ACCOUNT_DELETE_BALANCE_REMAINS) and the account stays ACTIVE', async () => {
+    const shipper = await newShipper(app, drivers, 0);
+    extraUsers.push(shipper.userId);
+    // No verified bank account (the state after a change of bank): the balance alone decides the gate.
+    await app.pool.query(
+      `UPDATE app.driver_bank_accounts SET verification_state = 'UNVERIFIED', verified_by = NULL, verified_at = NULL WHERE driver_id = $1::uuid`,
+      [shipper.driverId],
+    );
+    const phone = await phoneOf(shipper.userId);
+    // The top-up posting: it takes the driver row and the wallet row (the locks the gate takes too), credits 100.000đ, and commits only later.
+    // The ledger source gate is lifted for this one credit (as the fixture credit does). It is switched OUTSIDE the open transaction: an ALTER TABLE
+    // cannot run in a transaction whose INSERT has already queued trigger events ("pending trigger events").
+    await app.pool.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER wallet_ledger_a_source_gate');
+    const topup = await app.pool.connect();
+    let open = true;
+    try {
+      await topup.query('BEGIN');
+      await topup.query('SELECT 1 FROM app.drivers WHERE driver_id = $1::uuid FOR UPDATE', [shipper.driverId]);
+      await topup.query('SELECT 1 FROM app.driver_wallets WHERE driver_id = $1::uuid FOR UPDATE', [shipper.driverId]);
+      await topup.query(
+        `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at)
+         VALUES ($1::uuid, $2::uuid, 1, 'ADJUSTMENT_CREDIT', 100000, 100000, now())`,
+        [randomUUID(), shipper.walletId],
+      );
+      await topup.query('UPDATE app.driver_wallets SET balance_vnd = 100000, version = version + 1 WHERE wallet_id = $1::uuid', [shipper.walletId]);
+      // The deletion asks for the same locks while the top-up is still open: it must queue behind them, not read the old balance.
+      const deletion = confirm(phone);
+      deletion.catch(() => undefined);
+      let queued = false;
+      for (let attempt = 0; attempt < 800 && !queued; attempt += 1) {
+        queued = (await rowLockWaitersRunning(app.pool, '%FROM app.drivers d%')) >= 1;
+        if (!queued) await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      if (!queued) throw new Error('the deletion did not wait for the top-up lock: it read the balance without the lock');
+      await topup.query('COMMIT');
+      open = false;
+      expect(refused(await deletion)).toEqual({ status: 409, code: 'ACCOUNT_DELETE_BALANCE_REMAINS' });
+      expect((await app.pool.query<{ status: string }>('SELECT status FROM app.users WHERE user_id = $1::uuid', [shipper.userId])).rows[0]?.status).toBe('ACTIVE');
+    } finally {
+      if (open) await topup.query('ROLLBACK').catch(() => undefined);
+      topup.release();
+      // The gate is restored once the top-up is over (committed or rolled back), again outside any transaction.
+      await app.pool.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_a_source_gate');
+    }
+  }, 60_000);
+
   it('race: an order attempted just AFTER the confirmation (queued behind it) is refused, and no order exists for the deleted account', async () => {
     const c = await customer();
     const hold = await holdUserRow(c.userId);

@@ -303,6 +303,8 @@ function view(row: TopupRequestRow): JsonObject {
     request_id: row.requestId,
     transfer_code: topupTransferCodeOf(row.requestId),
     amount_requested_vnd: Number(row.amountRequestedVnd),
+    // The amount really credited (CONFIRMED only; null otherwise). Shown next to the requested amount when the two differ.
+    amount_credited_vnd: row.creditedAmountVnd === undefined || row.creditedAmountVnd === null ? null : Number(row.creditedAmountVnd),
     state: row.state,
     version: row.version,
     created_at: new Date(row.createdAtMs).toISOString(),

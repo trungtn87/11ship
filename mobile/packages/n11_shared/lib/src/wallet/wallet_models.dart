@@ -105,7 +105,7 @@ class ReceivingAccount {
 }
 
 class TopupRequest {
-  const TopupRequest({required this.code, required this.amount, required this.createdAt, required this.status, this.transfer, this.proofName, this.displayCode, this.version, this.transferCode, this.reportedAt});
+  const TopupRequest({required this.code, required this.amount, required this.createdAt, required this.status, this.transfer, this.proofName, this.displayCode, this.version, this.transferCode, this.reportedAt, this.creditedAmount});
 
   /// The identifier the app opens the request by (the server's request id for a real source).
   final String code;
@@ -126,6 +126,9 @@ class TopupRequest {
 
   /// When the Shipper reported the transfer ("Xác nhận đã chuyển tiền"); null = not reported. Only meaningful while PENDING.
   final DateTime? reportedAt;
+
+  /// The amount actually credited to the wallet (CONFIRMED only). Null when nothing was credited. Shown apart from [amount] only when they differ.
+  final int? creditedAmount;
 
   String get shownCode => displayCode ?? code;
 

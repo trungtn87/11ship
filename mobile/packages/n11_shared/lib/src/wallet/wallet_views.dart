@@ -973,7 +973,12 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
               child: Column(
                 children: <Widget>[
                   _KV('Mã yêu cầu', r.shownCode, valueKey: const Key('topup-code')),
-                  _KV('Số tiền', formatWalletVnd(r.amount)),
+                  // The requested amount and the amount really credited are shown apart only when they differ (the Administrator may credit less or more).
+                  if (r.creditedAmount != null && r.creditedAmount != r.amount) ...<Widget>[
+                    _KV('Số yêu cầu', formatWalletVnd(r.amount), valueKey: const Key('topup-requested-amount')),
+                    _KV('Số đã cộng', formatWalletVnd(r.creditedAmount!), valueKey: const Key('topup-credited-amount')),
+                  ] else
+                    _KV('Số tiền', formatWalletVnd(r.amount)),
                   _KV('Thời gian', formatWalletTime(r.createdAt)),
                   _KV('Trạng thái', _label(r)),
                 ],

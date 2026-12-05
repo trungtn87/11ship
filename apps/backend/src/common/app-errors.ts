@@ -307,6 +307,7 @@ export const APP_ERROR_DEFINITIONS = {
   // created or taken. The quota error belongs to the separate limiter of the confirm route (never the login / OTP one).
   ACCOUNT_DELETE_PENDING: { status: 409, message: 'The account is being deleted; new orders, deliveries and requests cannot be started' },
   ACCOUNT_DELETE_RATE_LIMITED: { status: 429, message: 'Too many attempts; try again later' },
+  ACCOUNT_DELETE_BALANCE_REMAINS: { status: 409, message: 'Bạn còn số dư. Hãy thêm tài khoản ngân hàng và rút hết tiền trước khi xóa.' },
   USER_ACCOUNT_IMPACT_REVIEW_REQUIRED: { status: 409, message: 'This account change is not available until its business impact is reviewed' },
 
   // SYSTEM settings (Owner decision 2026-10-14). Fixed messages; nothing the client sent is echoed.
