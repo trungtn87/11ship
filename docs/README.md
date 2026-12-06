@@ -10,6 +10,9 @@
 - [Runbook deploy VPS](../ops/runbooks/github-vps-deploy.md) hướng dẫn triển khai và kiểm tra cập nhật APK.
 - [Runbook sao lưu và khôi phục](../ops/runbooks/m12-backup-restore-20261023.md) hướng dẫn thao tác với bản sao lưu của hệ thống.
 - [Brand Guideline](current/11-brand-guideline-v1.0.md) quy định cách dùng bộ nhận diện 11Ship và 11Food.
+- [Bản đồ module backend](architecture/modules.md) liệt kê các module theo vùng và chỉ ra quan hệ phụ thuộc giữa chúng.
+- [Quy ước API backend](architecture/api-conventions.md) mô tả xác thực, phân quyền, phản hồi lỗi và cách xử lý yêu cầu gửi lại.
+- [Database và cấu hình backend](architecture/database-and-config.md) trình bày thứ tự chạy migration và cách updater áp dụng migration trên VPS.
 
 ## Tham chiếu
 
