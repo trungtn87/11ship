@@ -24,4 +24,5 @@
 
 ## Lịch sử
 
+- Cấu hình Render không còn dùng. Xem [runbook Render](../ops/runbooks/render-supabase-staging.md) để tham khảo lịch sử.
 - [Kho lưu trữ](archive/) giữ bộ ảnh chụp màn hình dùng để review bảng điều hành ngày 29/11/2026.
