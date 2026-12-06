@@ -21,7 +21,7 @@ import {
 import { JsonObject } from '../idempotency/idempotency-executor';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
-import { ShopRepository } from '../shop/shop-repository';
+import { ShopRepository } from '../merchants/shop/shop-repository';
 import { WalletReportReader } from '../wallet/wallet-report-reader';
 import { AdminActionQueueReader, QueueRecord } from './admin-action-queue-reader';
 import { ActionQueueQuery, QUEUE_KINDS, QueueKind } from './admin-overview-validation';

@@ -1,5 +1,5 @@
 import { OwnerDriverEligibility } from '../driver/driver-types';
-import { OwnerShopEligibility } from '../shop/shop-types';
+import { OwnerShopEligibility } from '../merchants/shop/shop-types';
 
 /**
  * The roles a user can actually SELECT, from the roles the user holds (M01-A2S and M01-A2D, task section 10.1).

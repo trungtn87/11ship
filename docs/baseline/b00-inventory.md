@@ -128,7 +128,7 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `POST /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:133` |
 | `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:166` |
 | `POST /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:178` |
-| `GET /v1/onboarding/shop/setup` | `apps/backend/src/shop-setup/shop-setup.controller.ts:14` |
+| `GET /v1/onboarding/shop/setup` | `apps/backend/src/merchants/shop-setup/shop-setup.controller.ts:14` |
 | `POST /v1/sms-gateway/heartbeat` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:29` |
 | `POST /v1/sms-gateway/jobs/claim` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:36` |
 | `POST /v1/sms-gateway/jobs/:jobId/ack` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:58` |

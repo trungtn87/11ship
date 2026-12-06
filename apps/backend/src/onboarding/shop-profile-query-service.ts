@@ -1,8 +1,8 @@
-import { ShopLogo } from '../shop/shop-logo';
+import { ShopLogo } from '../merchants/shop/shop-logo';
 import { Injectable } from '@nestjs/common';
 import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
-import { ShopRepository, ShopRow } from '../shop/shop-repository';
-import { ShopStatus } from '../shop/shop-types';
+import { ShopRepository, ShopRow } from '../merchants/shop/shop-repository';
+import { ShopStatus } from '../merchants/shop/shop-types';
 import { TransactionManager } from '../transaction/transaction-manager';
 
 /**

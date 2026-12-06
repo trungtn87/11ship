@@ -11,7 +11,7 @@ import { AppError, TechnicalError } from '../common/app-errors';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
 import { freshClockMs } from '../idempotency/idempotency-repository';
-import { ManagedCategory, MenuCategoryAdminRepository } from '../menu/menu-category-admin-repository';
+import { ManagedCategory, MenuCategoryAdminRepository } from '../merchants/menu/menu-category-admin-repository';
 import { OutboxWriter } from '../outbox/outbox-writer';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';

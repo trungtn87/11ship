@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { parseShopLogo } from '../shop/shop-logo';
+import { parseShopLogo } from '../merchants/shop/shop-logo';
 import { LOGICAL_REQUEST_POLICY } from '../shared/json/json-policy';
 import { validateJson } from '../shared/json/safe-json';
 import { describe, expect, it } from '@jest/globals';
@@ -10,10 +10,10 @@ import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-a
 import { AppError } from '../common/app-errors';
 import { IdempotencyExecutor, IdempotentRequest, IdempotentResult } from '../idempotency/idempotency-executor';
 import { OutboxWriter } from '../outbox/outbox-writer';
-import { ServiceAreaRepository } from '../shop/service-area-repository';
-import { ShopRepository, ShopRow } from '../shop/shop-repository';
+import { ServiceAreaRepository } from '../merchants/shop/service-area-repository';
+import { ShopRepository, ShopRow } from '../merchants/shop/shop-repository';
 import { TransactionContext } from '../transaction/transaction-context';
-import { ShopActivation } from '../shop-setup/shop-activation';
+import { ShopActivation } from '../merchants/shop-setup/shop-activation';
 import { ShopOnboardingService } from './shop-onboarding-service';
 import { ShopCompleteInput, ShopProfileInput } from './shop-onboarding-validation';
 

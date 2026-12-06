@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { MenuImageJanitor, orphanRetentionSeconds } from '../../apps/backend/src/menu/menu-image-janitor';
+import { MenuImageJanitor, orphanRetentionSeconds } from '../../apps/backend/src/merchants/menu/menu-image-janitor';
 import { AuthApp, createServiceArea, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
 import {
   createCategory,

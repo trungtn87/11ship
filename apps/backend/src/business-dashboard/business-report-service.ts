@@ -1,4 +1,4 @@
-import { ShopRepository } from '../shop/shop-repository';
+import { ShopRepository } from '../merchants/shop/shop-repository';
 import { DriverRepository } from '../driver/driver-repository';
 import { ShipperLocationRepository } from '../delivery/shipper-location';
 import { Injectable } from '@nestjs/common';

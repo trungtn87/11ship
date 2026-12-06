@@ -1,4 +1,4 @@
-import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
+import { ShopEntitlements } from '../merchants/shop-entitlements/shop-entitlements';
 import { BusinessAdminController, BusinessClientController } from '../business-dashboard/business.controller';
 import { BusinessFinanceService } from '../business-dashboard/finance-service';
 import { BusinessFinanceRepository } from '../business-dashboard/finance-repository';
@@ -35,8 +35,8 @@ import { AdminOrderService } from '../admin-orders/admin-order-service';
 import { OrderChatServiceModule } from '../order-chat/order-chat-service.module';
 import { OrdersCoreModule } from '../orders/orders-core.module';
 import { OrderViews } from '../orders/order-views';
-import { ShopModule } from '../shop/shop.module';
-import { ShopSetupCoreModule } from '../shop-setup/shop-setup-core.module';
+import { ShopModule } from '../merchants/shop/shop.module';
+import { ShopSetupCoreModule } from '../merchants/shop-setup/shop-setup-core.module';
 import { AdminDeliveryController } from '../admin-deliveries/admin-delivery.controller';
 import { AdminAccessController } from '../admin-access/admin-access.controller';
 import { AdminAccessRepository } from '../admin-access/admin-access-repository';
@@ -102,7 +102,7 @@ import { AdminServiceAreaRepository } from '../admin-service-areas/admin-service
 import { AdminServiceAreaService } from '../admin-service-areas/admin-service-area-service';
 import { AdminMenuCategoryService } from '../admin-menu-categories/admin-menu-category-service';
 import { AdminMenuCategoryController } from '../admin-menu-categories/admin-menu-category.controller';
-import { MenuCategoryAdminRepository } from '../menu/menu-category-admin-repository';
+import { MenuCategoryAdminRepository } from '../merchants/menu/menu-category-admin-repository';
 import { AdminInvitationParticipant } from '../admin-invitations/admin-invitation-participant';
 import { AdminInvitationRepository } from '../admin-invitations/admin-invitation-repository';
 import { AdminInvitationReader } from '../admin-provisioning/admin-invitation-reader';

@@ -34,8 +34,8 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `IdempotencyModule` | `idempotency/idempotency.module.ts` | 0 | 0 | 4 | TransactionModule |
 | `LoggingModule` | `logging/logging.module.ts` | 0 | 0 | 0 | — |
 | `M14RoutingModule` | `delivery/m14-routing.module.ts` | 0 | 0 | 2 | — |
-| `MenuModule` | `menu/menu.module.ts` | 3 | 14 | 4 | AuditModule, FeedbackReadModule, IdempotencyModule, MenuReadinessModule, OrdersCoreModule, OutboxModule, ShopModule, ShopSetupCoreModule … |
-| `MenuReadinessModule` | `menu/menu-readiness.module.ts` | 0 | 0 | 1 | — |
+| `MenuModule` | `merchants/menu/menu.module.ts` | 3 | 14 | 4 | AuditModule, FeedbackReadModule, IdempotencyModule, MenuReadinessModule, OrdersCoreModule, OutboxModule, ShopModule, ShopSetupCoreModule … |
+| `MenuReadinessModule` | `merchants/menu/menu-readiness.module.ts` | 0 | 0 | 1 | — |
 | `NotificationsModule` | `notifications/notifications.module.ts` | 1 | 10 | 10 | DeliveryReadModule, DriverModule, FeedbackReadModule, NotificationsReadModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, ShipperLocationModule … |
 | `NotificationsReadModule` | `notifications/notifications-read.module.ts` | 0 | 0 | 4 | — |
 | `OnboardingModule` | `onboarding/onboarding.module.ts` | 2 | 5 | 4 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule, WalletModule |
@@ -51,10 +51,10 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `ShipperSelfModule` | `shipper-self/shipper-self.module.ts` | 1 | 9 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShipperSettlementModule, TransactionModule, WalletModule |
 | `ShipperSettlementModule` | `shipper-settlement/shipper-settlement.module.ts` | 0 | 0 | 1 | DeliveryReadModule, FeedbackReadModule |
 | `ShippingEligibilityModule` | `shipping-policy/shipping-eligibility.module.ts` | 0 | 0 | 13 | DeliveryReadModule, DriverModule, M14RoutingModule, ShipperLocationModule, TransactionModule, WalletModule |
-| `ShopManagementModule` | `shop-management/shop-management.module.ts` | 2 | 4 | 2 | AuditModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule |
-| `ShopModule` | `shop/shop.module.ts` | 0 | 0 | 6 | — |
-| `ShopSetupCoreModule` | `shop-setup/shop-setup-core.module.ts` | 0 | 0 | 2 | AuditModule, MenuReadinessModule, OutboxModule, ShopModule |
-| `ShopSetupModule` | `shop-setup/shop-setup.module.ts` | 1 | 1 | 1 | ShopModule, ShopSetupCoreModule, TransactionModule |
+| `ShopManagementModule` | `merchants/shop-management/shop-management.module.ts` | 2 | 4 | 2 | AuditModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule |
+| `ShopModule` | `merchants/shop/shop.module.ts` | 0 | 0 | 6 | — |
+| `ShopSetupCoreModule` | `merchants/shop-setup/shop-setup-core.module.ts` | 0 | 0 | 2 | AuditModule, MenuReadinessModule, OutboxModule, ShopModule |
+| `ShopSetupModule` | `merchants/shop-setup/shop-setup.module.ts` | 1 | 1 | 1 | ShopModule, ShopSetupCoreModule, TransactionModule |
 | `SmsGatewayModule` | `integrations/sms-gateway/sms-gateway.module.ts` | 1 | 4 | 9 | OpsCoreModule, TransactionModule |
 | `TestSmsModule` | `integrations/test-sms/test-sms.module.ts` | 0 | 0 | 1 | — |
 | `TransactionModule` | `transaction/transaction.module.ts` | 0 | 0 | 3 | — |

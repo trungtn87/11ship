@@ -4,7 +4,7 @@ import { fakeTransactions } from '../auth/auth-fakes.fixture';
 import { UserRepository } from '../auth/user-repository';
 import { ClientSessionAuthority } from '../client-auth/client-session-authority';
 import { AppError } from '../common/app-errors';
-import { ActiveServiceAreaRow, ServiceAreaRepository } from '../shop/service-area-repository';
+import { ActiveServiceAreaRow, ServiceAreaRepository } from '../merchants/shop/service-area-repository';
 import { ShopServiceAreaQueryService } from './shop-service-area-query-service';
 
 const USER_ID = '523e4567-e89b-42d3-a456-426614174000';

@@ -9,7 +9,7 @@ import { DeliveryReadModule } from '../delivery/delivery-read.module';
 import { ShipperLocationModule } from '../delivery/shipper-location.module';
 import { DriverModule } from '../driver/driver.module';
 import { FeedbackReadModule } from '../feedback/feedback-read.module';
-import { ShopModule } from '../shop/shop.module';
+import { ShopModule } from '../merchants/shop/shop.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { NotificationRecipients } from './notification-recipients';
 import { ShippingEligibilityModule } from '../shipping-policy/shipping-eligibility.module';

@@ -18,7 +18,7 @@ import { OrderViews } from '../orders/order-views';
 import { isEnded } from '../orders/order-rules';
 import { RouteSnapshotRepository } from '../orders/route-snapshot-repository';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
-import { ShopAvailabilityReader } from '../shop/shop-availability-reader';
+import { ShopAvailabilityReader } from '../merchants/shop/shop-availability-reader';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { ADDRESS_CHANGE_EXPIRY_MS, ADDRESS_CHANGE_OPERATIONS, AddressChangeTargetActor } from './address-change-constants';

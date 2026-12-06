@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { fakeTransactions } from '../auth/auth-fakes.fixture';
 import { AppError } from '../common/app-errors';
 import { SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
-import { ShopRepository, ShopRow } from '../shop/shop-repository';
+import { ShopRepository, ShopRow } from '../merchants/shop/shop-repository';
 import { ShopProfileQueryService } from './shop-profile-query-service';
 
 const USER_ID = '523e4567-e89b-42d3-a456-426614174000';

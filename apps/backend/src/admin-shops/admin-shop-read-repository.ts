@@ -3,11 +3,11 @@ import { epochMs, toSafeInteger } from '../auth/auth-db';
 import { TechnicalError } from '../common/app-errors';
 import { TERMINAL_STATES } from '../delivery/delivery-constants';
 import { ENDED_STATUSES } from '../orders/order-constants';
-import { evaluateAvailability } from '../shop/shop-availability-reader';
-import { hasHoursSql, hasPickupPointSql, inHoursSql, localTimeCtes, pinInAreaSql, PRODUCTION_CLOCK } from '../shop/shop-availability-sql';
-import { sellableItemExistsSql } from '../menu/menu-readiness-sql';
-import { effectiveAvailability, evaluateSetup, SetupEvaluation, SetupState } from '../shop-setup/shop-setup-rules';
-import { ShopAvailability, ShopStatus } from '../shop/shop-types';
+import { evaluateAvailability } from '../merchants/shop/shop-availability-reader';
+import { hasHoursSql, hasPickupPointSql, inHoursSql, localTimeCtes, pinInAreaSql, PRODUCTION_CLOCK } from '../merchants/shop/shop-availability-sql';
+import { sellableItemExistsSql } from '../merchants/menu/menu-readiness-sql';
+import { effectiveAvailability, evaluateSetup, SetupEvaluation, SetupState } from '../merchants/shop-setup/shop-setup-rules';
+import { ShopAvailability, ShopStatus } from '../merchants/shop/shop-types';
 import { TransactionContext } from '../transaction/transaction-context';
 import { ScheduleFilter } from './admin-shop-validation';
 

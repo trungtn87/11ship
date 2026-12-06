@@ -1,5 +1,5 @@
 import { SystemBankAccountRepository } from '../wallet/system-bank-account-repository';
-import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
+import { ShopEntitlements } from '../merchants/shop-entitlements/shop-entitlements';
 import { OutboxWriter } from '../outbox/outbox-writer';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
@@ -14,7 +14,7 @@ import { FinanceAccessParticipant } from '../finance-access/finance-access-parti
 import { FinancePermissionKey, FINANCE_PERMISSION_READ, FINANCE_PERMISSION_TOPUP_RECORD, SHOP_PAYMENT_READ, SHOP_PAYMENT_RECORD, SHOP_ENTITLEMENT_MANAGE } from '../finance-access/finance-access-constants';
 import { IdempotencyExecutor, JsonObject } from '../idempotency/idempotency-executor';
 import { freshClockMs } from '../idempotency/idempotency-repository';
-import { ShopRepository } from '../shop/shop-repository';
+import { ShopRepository } from '../merchants/shop/shop-repository';
 import { DriverRepository } from '../driver/driver-repository';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';

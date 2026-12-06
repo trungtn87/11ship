@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { M14RouteClient } from '../delivery/m14-route-client';
-import { ShopSetupGate } from '../shop-setup/shop-setup-gate';
-import { ShopAvailabilityReader } from '../shop/shop-availability-reader';
+import { ShopSetupGate } from '../merchants/shop-setup/shop-setup-gate';
+import { ShopAvailabilityReader } from '../merchants/shop/shop-availability-reader';
 import { LatLng } from '../shipping-policy/shipping-eligibility';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { RouteDistancesInput } from './discovery-route-validation';

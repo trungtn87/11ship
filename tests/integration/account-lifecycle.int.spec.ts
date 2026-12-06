@@ -4,7 +4,7 @@ import { AccountDeletionSweeper } from '../../apps/backend/src/account-deletion/
 import { AccountActivityRegistry } from '../../apps/backend/src/account-lifecycle/account-activity-registry';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
 import { SessionAuthorizationParticipant } from '../../apps/backend/src/auth/session-authorization-participant';
-import { ShopAvailabilityReader } from '../../apps/backend/src/shop/shop-availability-reader';
+import { ShopAvailabilityReader } from '../../apps/backend/src/merchants/shop/shop-availability-reader';
 import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
 import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';
 import { SmsGatewayConfig } from '../../apps/backend/src/config/sms-gateway-config';

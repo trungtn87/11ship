@@ -5,7 +5,7 @@ import { UserRepository } from '../auth/user-repository';
 import { ClientActor, ClientSessionAuthority } from '../client-auth/client-session-authority';
 import { AppError } from '../common/app-errors';
 import { DriverRepository, DriverRow } from '../driver/driver-repository';
-import { ShopRepository, ShopRow } from '../shop/shop-repository';
+import { ShopRepository, ShopRow } from '../merchants/shop/shop-repository';
 import { TransactionContext } from '../transaction/transaction-context';
 
 // Who is calling, re-checked INSIDE the business transaction under the locks (the guard of the HTTP layer is only a precheck): the session, its

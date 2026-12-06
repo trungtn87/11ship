@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { OwnerDriverEligibility } from '../driver/driver-types';
-import { OwnerShopEligibility } from '../shop/shop-types';
+import { OwnerShopEligibility } from '../merchants/shop/shop-types';
 import { availableRoles, effectiveActiveRole, roleContext } from './available-roles';
 
 // The single rule behind `available_roles`, `onboarding_required` and `role_selection_required` (A2S review

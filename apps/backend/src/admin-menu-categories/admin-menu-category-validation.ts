@@ -1,8 +1,8 @@
 import { AppError } from '../common/app-errors';
 import { isCanonicalUuid } from '../shared/identifiers';
-import { CATEGORY_ORDER_MAX, normalizeCategoryName } from '../menu/menu-category-name';
+import { CATEGORY_ORDER_MAX, normalizeCategoryName } from '../merchants/menu/menu-category-name';
 import { foldVietnamese, likeContains } from '../shared/fold-vietnamese';
-import { CategoryStatus } from '../menu/menu-category-admin-repository';
+import { CategoryStatus } from '../merchants/menu/menu-category-admin-repository';
 
 // Strict parsers of the dish-group management routes (M02, Administration web). The actor comes from the session and the target
 // from the path; the body never names an actor, a role or a version of anything but the group itself. Anything that is not exactly

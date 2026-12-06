@@ -1,6 +1,6 @@
 import { OutboxWriter } from '../outbox/outbox-writer';
 import { DriverRepository } from '../driver/driver-repository';
-import { ShopRepository } from '../shop/shop-repository';
+import { ShopRepository } from '../merchants/shop/shop-repository';
 import { Injectable } from '@nestjs/common';
 import { JsonObject } from '../idempotency/idempotency-executor';
 import { TransactionContext } from '../transaction/transaction-context';

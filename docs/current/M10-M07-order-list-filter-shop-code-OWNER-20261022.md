@@ -56,7 +56,7 @@ Hai màn dùng một bố cục và hệ màu, không đổi điều hướng 4 
 - Mô hình/mạng: `mobile/packages/n11_shared/lib/src/m10/m10_{models,source,http}.dart`, `src/m07/m07_{models,source,http}.dart`.
 - Sinh mã đơn M10: `apps/backend/src/orders/order-rules.ts` (`newOrderCode`), `order-customer-service.ts`, `order-repository.ts`, `order-views.ts`, `order-validation.ts`.
 - Sinh mã giao M07: `apps/backend/src/delivery/delivery-rules.ts` (`newDeliveryCode`), `delivery-shop-service.ts`, `delivery-repository.ts`, `delivery-views.ts`, `delivery-validation.ts`.
-- Quyền/quán: `apps/backend/src/shop-management/`, migration onboarding shop, schema `app.shops`.
+- Quyền/quán: `apps/backend/src/merchants/shop-management/`, migration onboarding shop, schema `app.shops`.
 - Test mục tiêu: Flutter `mobile/food/test/` và gói shared, integration `tests/integration/` (M07/M10 và migration rollback/grants).
 
 ## 4. Kiểm tra chấp nhận (ngắn, tập trung)
