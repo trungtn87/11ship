@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AdminIdentity, AdminIdentityParticipant } from '../auth/admin-identity-participant';
+import { AdminIdentity, AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
 import { TransactionContext } from '../transaction/transaction-context';
 import { AdminCrypto } from './admin-crypto';
 import { AdminMembershipRepository, MembershipRow } from './admin-membership-repository';

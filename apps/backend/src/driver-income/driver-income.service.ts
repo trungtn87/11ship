@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AuthPrincipal } from '../auth/auth-principal';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { DriverWalletAccess } from '../driver-wallet/driver-wallet-access';
 import { JsonObject } from '../idempotency/idempotency-executor';
 import { TransactionManager } from '../transaction/transaction-manager';

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { AuthPrincipal } from '../auth/auth-principal';
-import { CUSTOMER_ROLE } from '../auth/auth-constants';
-import { CustomerProfileRepository } from '../auth/customer-profile-repository';
-import { UserRepository } from '../auth/user-repository';
-import { ClientSessionAuthority } from '../client-auth/client-session-authority';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
+import { CUSTOMER_ROLE } from '../accounts/auth/auth-constants';
+import { CustomerProfileRepository } from '../accounts/auth/customer-profile-repository';
+import { UserRepository } from '../accounts/auth/user-repository';
+import { ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
 import { AppError } from '../common/app-errors';
 import { DeliveryActors } from '../delivery/delivery-actors';
 import { DriverRow } from '../driver/driver-repository';

@@ -18,7 +18,7 @@ No PASS or DONE claim is made here. Acceptance document: [M00-M01-post-merge-rep
 
 | Acceptance | Test |
 | --- | --- |
-| Participant order user → session → fresh DB clock; precedence REVOKED > EXPIRED > DISABLED; missing/foreign session SESSION_INVALID; `expiresAt <= now` expired; malformed actor refused before SQL; no token/bearer, no own transaction | `apps/backend/src/auth/session-authorization-participant.spec.ts` |
+| Participant order user → session → fresh DB clock; precedence REVOKED > EXPIRED > DISABLED; missing/foreign session SESSION_INVALID; `expiresAt <= now` expired; malformed actor refused before SQL; no token/bearer, no own transaction | `apps/backend/src/accounts/auth/session-authorization-participant.spec.ts` |
 | Shop save (create, update), Shop complete, Driver create: revoked during the lock wait → refused, no business/role/audit-success/outbox/idempotency effect (`snapshot()` equality) | `tests/integration/onboarding-session-authorization.int.spec.ts`, `describe(<operation>)`, revoke |
 | Expiry across a deterministic lock wait refused at fresh DB time | same file, expire |
 | Disabled user; mismatched/missing session; no cross-user disclosure | same file, "the participant against real rows" + unit spec |

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { OtpDelivery, OtpProvider, OtpQueuedReceipt, OtpReadiness } from '../../auth/otp-provider';
+import { OtpDelivery, OtpProvider, OtpQueuedReceipt, OtpReadiness } from '../../accounts/auth/otp-provider';
 import { SmsQueueService } from './sms-queue-service';
 
 /**

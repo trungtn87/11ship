@@ -20,11 +20,11 @@ for c in nest['controllers']:
     for r in c['routes']: ctrl_by_file[c['file']].append((c['name'], r))
 AREA = {
  'M00': ['transaction','idempotency','outbox','audit','config','database','logging','http','common'],
- 'M01': ['auth','client-auth','client-device','account-recovery','account-lifecycle','admin-auth','admin-activation','admin-invitations','onboarding','integrations/sms-gateway','mobile/packages/n11_shared/lib/src/account','mobile/packages/n11_shared/lib/src/flows'],
+ 'M01': ['accounts/auth','accounts/client-auth','accounts/client-device','accounts/account-recovery','accounts/account-lifecycle','admin-auth','admin-activation','admin-invitations','accounts/onboarding','integrations/sms-gateway','mobile/packages/n11_shared/lib/src/account','mobile/packages/n11_shared/lib/src/flows'],
  'M02': ['merchants/shop','merchants/shop-management','merchants/shop-setup','merchants/menu','discovery-route','admin-menu-categories','admin-shops','admin-service-areas','mobile/packages/n11_shared/lib/src/m02'],
  'M03': ['shipper-self','driver','admin-shippers','mobile/packages/n11_shared/lib/src/flows/driver'],
  'M04': ['wallet','driver-wallet','wallet-topup','admin-topups','admin-finance','finance-access','shipper-settlement','business-dashboard','merchants/shop-entitlements','mobile/packages/n11_shared/lib/src/wallet','mobile/packages/n11_shared/lib/src/finance'],
- 'M05': ['customers','customer-profile','address-change','mobile/packages/n11_shared/lib/src/addresses','mobile/packages/n11_shared/lib/src/address_change'],
+ 'M05': ['accounts/customers','accounts/customer-profile','address-change','mobile/packages/n11_shared/lib/src/addresses','mobile/packages/n11_shared/lib/src/address_change'],
  'M06': ['shipping-policy','delivery','mobile/packages/n11_shared/lib/src/m06'],
  'M07': ['delivery','order-timeouts','admin-deliveries','mobile/packages/n11_shared/lib/src/m07'],
  'M08': ['notifications','mobile/packages/n11_shared/lib/src/m08'],

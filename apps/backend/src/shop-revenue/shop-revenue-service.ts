@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { actorOf, AuthPrincipal } from '../auth/auth-principal';
-import { SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
+import { actorOf, AuthPrincipal } from '../accounts/auth/auth-principal';
+import { SessionAuthorizationParticipant } from '../accounts/auth/session-authorization-participant';
 import { AppError } from '../common/app-errors';
 import { safeJsonNumber } from '../driver-wallet/driver-wallet-validation';
 import { JsonObject } from '../idempotency/idempotency-executor';

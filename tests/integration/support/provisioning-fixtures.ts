@@ -16,8 +16,8 @@ import { AdminInvitationService } from '../../../apps/backend/src/admin-provisio
 import { AdminOperationRepository } from '../../../apps/backend/src/admin-provisioning/admin-operation-repository';
 import { AdminOperationService } from '../../../apps/backend/src/admin-provisioning/admin-operation-service';
 import { AdminSystemActor } from '../../../apps/backend/src/admin-provisioning/admin-system-actor';
-import { AdminIdentityParticipant } from '../../../apps/backend/src/auth/admin-identity-participant';
-import { UserRepository } from '../../../apps/backend/src/auth/user-repository';
+import { AdminIdentityParticipant } from '../../../apps/backend/src/accounts/auth/admin-identity-participant';
+import { UserRepository } from '../../../apps/backend/src/accounts/auth/user-repository';
 import { AuditWriter, AuditWriterOptions } from '../../../apps/backend/src/audit/audit-writer';
 import { Keyring } from '../../../apps/backend/src/crypto/keyring';
 import { requireKeyring } from '../../../apps/backend/src/idempotency/idempotency.module';

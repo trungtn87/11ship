@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { SessionAuthorizationParticipant } from '../../apps/backend/src/auth/session-authorization-participant';
-import { SessionRepository } from '../../apps/backend/src/auth/session-repository';
-import { UserRepository } from '../../apps/backend/src/auth/user-repository';
+import { SessionAuthorizationParticipant } from '../../apps/backend/src/accounts/auth/session-authorization-participant';
+import { SessionRepository } from '../../apps/backend/src/accounts/auth/session-repository';
+import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
 import { AppError } from '../../apps/backend/src/common/app-errors';
 import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
 import { eventually, failureOf } from './support/async-helpers';

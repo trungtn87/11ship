@@ -7,8 +7,8 @@ class DiagnosticError extends Error {}
 
 async function checkAndroid(env = process.env, root = process.env.SHIP11_DIAGNOSTIC_ROOT ?? resolve(__dirname, '../..'), now = Date.now()) {
   const { parseClientDevice } = require(`${root}/apps/backend/dist/config/client-device-config.js`);
-  const { trustFromConfig } = require(`${root}/apps/backend/dist/client-device/client-device-trust.js`);
-  const { currentSnapshot } = require(`${root}/apps/backend/dist/client-device/android-attestation.js`);
+  const { trustFromConfig } = require(`${root}/apps/backend/dist/accounts/client-device/client-device-trust.js`);
+  const { currentSnapshot } = require(`${root}/apps/backend/dist/accounts/client-device/android-attestation.js`);
   const result = parseClientDevice({ appEnv: env.APP_ENV, host: env.HOST ?? '127.0.0.1', env });
   if (!result.ok) throw new DiagnosticError(`invalid variables: ${result.invalid.join(', ')}`);
   if (env.APP_ENV !== 'production') throw new DiagnosticError('production environment required');
@@ -31,7 +31,7 @@ async function checkAndroid(env = process.env, root = process.env.SHIP11_DIAGNOS
     try { snapshot = await currentSnapshot(trust); }
     catch { throw new DiagnosticError('snapshot unreadable, invalid, expired or future-dated'); }
   } else {
-    const { verifyAttestation } = require(`${root}/apps/backend/dist/client-device/android-attestation.js`);
+    const { verifyAttestation } = require(`${root}/apps/backend/dist/accounts/client-device/android-attestation.js`);
     try { await verifyAttestation(trust, { chain: [], app: 'FOOD', expectedSpki: Buffer.alloc(0) }); }
     catch (error) { if (error.code !== 'DEVICE_PROOF_INVALID') throw new DiagnosticError('snapshot unavailable or stale'); }
     snapshot = await trust.revocation();

@@ -7,11 +7,11 @@ import { APP_CONFIG } from '../config/app-config';
 import { AppError } from '../common/app-errors';
 import { JsonLogger } from '../logging/json-logger';
 import { APP_LOGGER } from '../logging/logging.module';
-import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { OpsClientController } from './ops-client.controller';
 import { APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE, OPS_INGEST_LIMIT_PER_MINUTE } from './ops-client-rate-limits';
 import { OpsIngestService } from './ops-ingest-service';
-import { OtpClientIp } from '../auth/otp-client-ip';
+import { OtpClientIp } from '../accounts/auth/otp-client-ip';
 
 /**
  * HTTP-level tests of the per-address backstop on the two routes that have no limit in the backend: GET /v1/app-updates/download/:id and

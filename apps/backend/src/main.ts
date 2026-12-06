@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
 import { bindActivationOtpProvider } from './admin-activation/activation-otp-providers';
-import { bindOtpProvider } from './auth/otp-provider-binding';
+import { bindOtpProvider } from './accounts/auth/otp-provider-binding';
 import { formatInvalidConfigMessage, loadConfig } from './config/app-config';
 import { describeStartupFailure } from './config/startup-failure';
 import { installAdminWebHosting } from './http/admin-web-hosting';

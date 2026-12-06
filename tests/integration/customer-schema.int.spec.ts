@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
-import { CustomerProfileRepository } from '../../apps/backend/src/auth/customer-profile-repository';
-import { CustomerProvisioningParticipant } from '../../apps/backend/src/auth/customer-provisioning-participant';
-import { UserRepository } from '../../apps/backend/src/auth/user-repository';
+import { CustomerProfileRepository } from '../../apps/backend/src/accounts/auth/customer-profile-repository';
+import { CustomerProvisioningParticipant } from '../../apps/backend/src/accounts/auth/customer-provisioning-participant';
+import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
 import { TechnicalError } from '../../apps/backend/src/common/app-errors';
 import { QueryRows, TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
 import { eventually } from './support/async-helpers';

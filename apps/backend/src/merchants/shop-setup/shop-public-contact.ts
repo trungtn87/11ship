@@ -1,4 +1,4 @@
-import { normalizeVietnamPhone } from '../../auth/phone';
+import { normalizeVietnamPhone } from '../../accounts/auth/phone';
 
 // The quick-contact answer of the public shop page (issue #190, B). Phone, Zalo and Facebook are stored as the owner typed them; before they reach a
 // customer each is turned into either a safe canonical value or null. Nothing is guessed: a value that is not exactly a recognised shape yields no

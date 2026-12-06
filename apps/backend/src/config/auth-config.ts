@@ -2,7 +2,7 @@
 // nothing here reads the environment or talks to a database. It lives in the config folder (not in auth/)
 // so that nothing that loads AppConfig depends on auth code.
 //
-// Argon2 parameters are NOT here on purpose: they are constants of ADR-002 (see auth/password-hasher.ts)
+// Argon2 parameters are NOT here on purpose: they are constants of ADR-002 (see accounts/auth/password-hasher.ts)
 // and must not be downgradeable through an environment variable.
 import { createHmac } from 'node:crypto';
 import { inspect } from 'node:util';

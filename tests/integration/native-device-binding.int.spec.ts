@@ -1,12 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { createAccountOriginPolicy } from '../../apps/backend/src/auth/account-origin';
-import { SessionAuthorizationParticipant } from '../../apps/backend/src/auth/session-authorization-participant';
-import { SessionRepository } from '../../apps/backend/src/auth/session-repository';
-import { ShopProfileQueryService } from '../../apps/backend/src/onboarding/shop-profile-query-service';
-import { UserRepository } from '../../apps/backend/src/auth/user-repository';
+import { createAccountOriginPolicy } from '../../apps/backend/src/accounts/auth/account-origin';
+import { SessionAuthorizationParticipant } from '../../apps/backend/src/accounts/auth/session-authorization-participant';
+import { SessionRepository } from '../../apps/backend/src/accounts/auth/session-repository';
+import { ShopProfileQueryService } from '../../apps/backend/src/accounts/onboarding/shop-profile-query-service';
+import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
 import { AppError } from '../../apps/backend/src/common/app-errors';
-import { ClientDeviceRepository } from '../../apps/backend/src/client-device/client-device-repository';
+import { ClientDeviceRepository } from '../../apps/backend/src/accounts/client-device/client-device-repository';
 import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
 import { failureOf } from './support/async-helpers';
 import { managerFor } from './support/transaction-fixtures';

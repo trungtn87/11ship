@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CLOCK_CTE } from '../auth/auth-db';
+import { CLOCK_CTE } from '../accounts/auth/auth-db';
 import { TransactionContext } from '../transaction/transaction-context';
 import { LIMIT_CONFIG_LOCK_KEY } from './admin-auth-constants';
 

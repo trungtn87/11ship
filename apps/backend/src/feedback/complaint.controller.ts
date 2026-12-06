@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
-import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
-import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
+import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { AppError } from '../common/app-errors';
-import { rejectBodyAndQuery } from '../customer-profile/customer-profile-validation';
+import { rejectBodyAndQuery } from '../accounts/customer-profile/customer-profile-validation';
 import { ComplaintService } from './complaint-service';
 import { PartyRole } from './feedback-constants';
 import { parseAttachmentUpload, parseComplaintListQuery, parseCreateComplaintBody, parseReconsiderBody, parseSupplementBody, parseUuid } from './feedback-validation';

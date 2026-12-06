@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 
 // Canonical messages of the native device protocol (docs/design/system-v2-20261011/11-m01-session-device-contract.md sections 7
-// and 8; the server side is apps/backend/src/client-device/device-messages.ts and both must stay byte-identical). Every message is
+// and 8; the server side is apps/backend/src/accounts/client-device/device-messages.ts and both must stay byte-identical). Every message is
 // a list of UTF-8 lines joined by "\n" (no trailing newline); a SHA-256 inside a message is 64 lowercase hex digits; signatures are
 // ECDSA P-256 over SHA-256, DER, base64url without padding. The app signs the exact bytes it sends, never a re-serialized body.
 

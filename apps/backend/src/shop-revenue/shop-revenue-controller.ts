@@ -1,8 +1,8 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
-import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
-import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
+import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { AppError } from '../common/app-errors';
-import { rejectBodyAndQuery } from '../customer-profile/customer-profile-validation';
+import { rejectBodyAndQuery } from '../accounts/customer-profile/customer-profile-validation';
 import { ShopRevenueService } from './shop-revenue-service';
 import { parseRevenueOrdersQuery, parseRevenueSummaryQuery } from './shop-revenue-validation';
 

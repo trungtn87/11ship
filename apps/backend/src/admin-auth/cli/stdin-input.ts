@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
-import { parsePassword } from '../../auth/auth-validation';
-import { requireNormalizedPhone } from '../../auth/phone';
+import { parsePassword } from '../../accounts/auth/auth-validation';
+import { requireNormalizedPhone } from '../../accounts/auth/phone';
 
 const MAX_INPUT_BYTES = 4096;
 

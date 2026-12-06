@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { HttpException } from '@nestjs/common';
-import { OtpClientIp } from '../auth/otp-client-ip';
+import { OtpClientIp } from '../accounts/auth/otp-client-ip';
 import { PublicRateLimitedError } from '../http/public-rate-limited-error';
 import { AppConfig } from '../config/app-config';
 import { PUBLIC_TRACKING_MAX_IDENTITIES, PublicRateLimiter } from '../delivery/public-rate-limiter';

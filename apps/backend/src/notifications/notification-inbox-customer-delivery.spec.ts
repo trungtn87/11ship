@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { ClientActor, ClientSessionAuthority } from '../client-auth/client-session-authority';
+import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { NotificationInboxService } from './notification-inbox-service';

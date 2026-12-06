@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { exactObject } from '../auth/auth-validation';
+import { exactObject } from '../accounts/auth/auth-validation';
 import { AppError } from '../common/app-errors';
 import { isCanonicalUuid } from '../shared/identifiers';
 import { TOPUP_REQUEST_STATES, TopupListCursor, TopupRequestState } from '../wallet/topup-request-repository';

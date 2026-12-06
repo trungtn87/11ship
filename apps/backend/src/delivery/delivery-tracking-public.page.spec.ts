@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { OtpClientIp } from '../auth/otp-client-ip';
+import { OtpClientIp } from '../accounts/auth/otp-client-ip';
 import { AppConfig } from '../config/app-config';
 import { canonicalBaseUrl } from './delivery-customer.controller';
 import { DeliveryCustomerService, PublicTrackResult } from './delivery-customer-service';

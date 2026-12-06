@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
+import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import {
   ADMIN_PASSWORD,
   AdminApp,

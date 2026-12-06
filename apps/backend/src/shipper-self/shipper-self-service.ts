@@ -1,8 +1,8 @@
 import { WalletReadRepository } from '../wallet/wallet-read-repository';
 import { Injectable } from '@nestjs/common';
 import { AuditWriter } from '../audit/audit-writer';
-import { AuthPrincipal } from '../auth/auth-principal';
-import { ClientSessionAuthority } from '../client-auth/client-session-authority';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
+import { ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
 import { AppError, TechnicalError } from '../common/app-errors';
 import { DriverBankRepository } from '../driver/driver-bank-repository';
 import { DriverEventRepository } from '../driver/driver-event-repository';

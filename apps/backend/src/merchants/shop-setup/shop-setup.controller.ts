@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Controller, Get, Req, UseGuards } from '@nestjs/common';
-import { actorOf, AuthenticatedRequest } from '../../auth/auth-principal';
-import { SessionAuthGuard } from '../../auth/session-auth.guard';
+import { actorOf, AuthenticatedRequest } from '../../accounts/auth/auth-principal';
+import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../common/app-errors';
 import { ShopSetupQueryService } from './shop-setup-query-service';
 

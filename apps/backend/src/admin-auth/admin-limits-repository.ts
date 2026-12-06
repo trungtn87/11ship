@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../common/app-errors';
-import { CLOCK_CTE, epochMs, toSafeInteger } from '../auth/auth-db';
+import { CLOCK_CTE, epochMs, toSafeInteger } from '../accounts/auth/auth-db';
 import { TransactionContext } from '../transaction/transaction-context';
 import { LimitKind } from './admin-auth-constants';
 

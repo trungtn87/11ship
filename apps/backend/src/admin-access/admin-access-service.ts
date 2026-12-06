@@ -8,7 +8,7 @@ import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning
 import { maskPhone } from '../admin-provisioning/admin-provisioning-views';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../audit/audit-writer';
-import { UserRepository } from '../auth/user-repository';
+import { UserRepository } from '../accounts/auth/user-repository';
 import { AppError } from '../common/app-errors';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { GRANTABLE_PERMISSIONS } from '../finance-access/finance-access-constants';

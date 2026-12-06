@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { epochMs, toSafeInteger } from '../../auth/auth-db';
+import { epochMs, toSafeInteger } from '../../accounts/auth/auth-db';
 import { TransactionContext } from '../../transaction/transaction-context';
 import { SmsJobStatus, SmsPurpose } from './sms-gateway-constants';
 

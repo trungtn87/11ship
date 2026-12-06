@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../common/app-errors';
-import { toSafeInteger } from '../auth/auth-db';
+import { toSafeInteger } from '../accounts/auth/auth-db';
 import { ReplayEnvelope } from '../crypto/key-version';
 import { TransactionContext } from '../transaction/transaction-context';
 

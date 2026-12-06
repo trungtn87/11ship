@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { CUSTOMER_ROLE } from '../auth/auth-constants';
-import { AuthPrincipal } from '../auth/auth-principal';
-import { UserRepository } from '../auth/user-repository';
-import { ClientActor, ClientSessionAuthority } from '../client-auth/client-session-authority';
+import { CUSTOMER_ROLE } from '../accounts/auth/auth-constants';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
+import { UserRepository } from '../accounts/auth/user-repository';
+import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
 import { AppError, TechnicalError } from '../common/app-errors';
 import { ACTIVE_STATES, OPERATIONS } from '../delivery/delivery-constants';
 import { DeliveryCancel } from '../delivery/delivery-cancel';

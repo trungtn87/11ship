@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { OtpClientIp } from '../auth/otp-client-ip';
+import { OtpClientIp } from '../accounts/auth/otp-client-ip';
 import { M14RoutingModule } from '../delivery/m14-routing.module';
 import { ShopSetupCoreModule } from '../merchants/shop-setup/shop-setup-core.module';
 import { ShopModule } from '../merchants/shop/shop.module';

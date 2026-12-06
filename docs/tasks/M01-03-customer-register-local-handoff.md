@@ -98,8 +98,8 @@ Session creation mới cho active CUSTOMER phải có chủ đích; không đổ
 Audit client.auth.register.v1, safe metadata; outbox client.auth.user_registered.v1 exact payload {user_id,client_app,granted_role:"CUSTOMER",terms_version,privacy_version}; envelope event_id UUID và occurred_at DB time. Một event/commit, không phone/name/proof/password/token. Không thay legacy event.
 
 Dự kiến file mapping:
-- apps/backend/src/client-auth/: controller, strict validation, local policy, registration coordinator và identity reader.
-- apps/backend/src/auth/: proof/user/session/customer repositories/participant extensions tối thiểu; legacy parser/wire semantics giữ nguyên.
+- apps/backend/src/accounts/client-auth/: controller, strict validation, local policy, registration coordinator và identity reader.
+- apps/backend/src/accounts/auth/: proof/user/session/customer repositories/participant extensions tối thiểu; legacy parser/wire semantics giữ nguyên.
 - config/common error registry/module composition: chỉ wiring/pair config/errors cần thiết.
 - tests/integration/: API/DB/replay/race/restricted-role; unit tại layer thay đổi.
 Không sửa dashboard/PROGRESS/plan.yml, launcher, UI, admin business, schema customer đã merge. Nếu thật sự thiếu DDL prerequisite: báo finding cho ChatGPT trước, không tự mở migration scope.

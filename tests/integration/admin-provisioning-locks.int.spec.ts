@@ -4,10 +4,10 @@ import { AdminBootstrapService } from '../../apps/backend/src/admin-auth/admin-b
 import { AdminLimitConfigRepository } from '../../apps/backend/src/admin-auth/admin-limit-config-repository';
 import { AdminLimitConfigService } from '../../apps/backend/src/admin-auth/admin-limit-config-service';
 import { AdminMembershipRepository } from '../../apps/backend/src/admin-auth/admin-membership-repository';
-import { AdminIdentityParticipant } from '../../apps/backend/src/auth/admin-identity-participant';
-import { AdminPasswordVerifier } from '../../apps/backend/src/auth/admin-password-verifier';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
-import { UserRepository } from '../../apps/backend/src/auth/user-repository';
+import { AdminIdentityParticipant } from '../../apps/backend/src/accounts/auth/admin-identity-participant';
+import { AdminPasswordVerifier } from '../../apps/backend/src/accounts/auth/admin-password-verifier';
+import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
+import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
 import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
 import {
   OperationRequest,

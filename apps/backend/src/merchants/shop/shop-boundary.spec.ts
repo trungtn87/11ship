@@ -19,7 +19,7 @@ function codeIn(directory: string): string {
 describe('Shop (M02) module boundary', () => {
   it('imports nothing from Auth or Onboarding and imports no Nest module: Auth -> Shop stays one-way', () => {
     const code = codeIn('merchants/shop');
-    expect(code).not.toMatch(/from '\.\.\/\.\.\/(auth|onboarding)\//);
+    expect(code).not.toMatch(/from '\.\.\/\.\.\/accounts\/(auth|onboarding)\//);
     expect(codeOf('merchants/shop/shop.module.ts')).not.toMatch(/imports:/);
   });
 
@@ -68,9 +68,9 @@ describe('Onboarding coordinator boundary', () => {
   });
 
   it('Auth does not import Onboarding, and Onboarding imports Auth only for the guard, the participants, the CUSTOMER role read of the service-area list and two pure helpers', () => {
-    const authFiles = filesOf('auth').filter((file) => /from '\.\.\/onboarding\//.test(codeOf(file)));
+    const authFiles = filesOf('accounts/auth').filter((file) => /from '\.\.\/onboarding\//.test(codeOf(file)));
     expect(authFiles).toEqual([]);
-    const imports = codeIn('onboarding').match(/from '\.\.\/auth\/[^']+'/g) ?? [];
+    const imports = codeIn('accounts/onboarding').match(/from '\.\.\/auth\/[^']+'/g) ?? [];
     // Besides the guard and the participants (role grant, session authorization), the strict body parsers reuse Auth's text and phone helpers.
     // The service-area list (read side) also asks the user repository whether the caller holds the CUSTOMER role.
     expect([...new Set(imports)].sort()).toEqual([
@@ -86,36 +86,36 @@ describe('Onboarding coordinator boundary', () => {
   });
 
   it('issues no SQL itself: it composes repositories and participants inside the executor transaction', () => {
-    const code = codeIn('onboarding');
+    const code = codeIn('accounts/onboarding');
     expect(code).not.toMatch(/\.query\(|DATABASE_POOL|from 'pg'|BEGIN|COMMIT|ROLLBACK/);
     // Commands never open a transaction of their own. The exceptions are the two read sides (resume, and the list of
     // ACTIVE service areas), which have no idempotency record to run under: only those files may name the transaction manager.
-    const openers = filesOf('onboarding').filter((file) => /TransactionManager|withTransaction/.test(codeOf(file)));
-    expect([...openers].sort()).toEqual(['onboarding/shop-profile-query-service.ts', 'onboarding/shop-service-area-query-service.ts']);
+    const openers = filesOf('accounts/onboarding').filter((file) => /TransactionManager|withTransaction/.test(codeOf(file)));
+    expect([...openers].sort()).toEqual(['accounts/onboarding/shop-profile-query-service.ts', 'accounts/onboarding/shop-service-area-query-service.ts']);
   });
 
   it('the read side is one read: a single transaction, a single M02 query, no executor, audit, outbox or role grant', () => {
-    const query = codeOf('onboarding/shop-profile-query-service.ts');
+    const query = codeOf('accounts/onboarding/shop-profile-query-service.ts');
     expect(query.split('withTransaction(').length - 1).toBe(1);
     expect(query.split('this.shops.').length - 1).toBe(1);
     expect(query).toContain('this.shops.findOwnedShop(');
     expect(query).not.toMatch(/Idempotency|AuditWriter|OutboxWriter|RoleGrantParticipant|ServiceAreaRepository|lockOwnedShop/);
 
-    const controller = codeOf('onboarding/shop-onboarding.controller.ts');
+    const controller = codeOf('accounts/onboarding/shop-onboarding.controller.ts');
     const read = controller.slice(controller.indexOf("@Get('profile')"), controller.indexOf("@Put('profile')"));
     expect(read).toContain('this.profiles.ownedProfile(actorOf(principal))');
     expect(read).not.toMatch(/idempotency|@Body|this\.onboarding\./i);
   });
 
   it('the service-area list is one read: a single transaction, the client session authority, the CUSTOMER role and one M02 read; no executor, audit, outbox or role grant', () => {
-    const query = codeOf('onboarding/shop-service-area-query-service.ts');
+    const query = codeOf('accounts/onboarding/shop-service-area-query-service.ts');
     expect(query.split('withTransaction(').length - 1).toBe(1);
     expect(query.split('this.serviceAreas.').length - 1).toBe(1);
     expect(query).toContain('this.serviceAreas.listActive(context)');
     expect(query).toContain("this.authority.lock(context, principal, 'share')");
     expect(query).not.toMatch(/Idempotency|AuditWriter|OutboxWriter|RoleGrantParticipant|lockShared|lockOwnedShop|FOR (UPDATE|SHARE)/);
 
-    const controller = codeOf('onboarding/shop-onboarding.controller.ts');
+    const controller = codeOf('accounts/onboarding/shop-onboarding.controller.ts');
     const read = controller.slice(controller.indexOf("@Get('service-areas')"), controller.indexOf('#principal(request: AuthenticatedRequest)'));
     expect(read).toContain('this.serviceAreas.activeChoices(');
     expect(read).toContain('rejectQueryAndBody(request, query)');
@@ -139,7 +139,7 @@ describe('Onboarding coordinator boundary', () => {
   });
 
   it('writes the profile and completion only through the M00 idempotency executor', () => {
-    const service = codeOf('onboarding/shop-onboarding-service.ts');
+    const service = codeOf('accounts/onboarding/shop-onboarding-service.ts');
     expect(service.split('this.executor.execute(').length - 1).toBe(2);
   });
 
@@ -147,8 +147,8 @@ describe('Onboarding coordinator boundary', () => {
     // Narrowed by M01-A2D: the onboarding directory now also holds the Driver coordinator (see
     // driver/driver-boundary.spec.ts for what that one may and may not contain). The A2S files keep the
     // original rule unchanged.
-    const shopCode = filesOf('onboarding')
-      .filter((file) => file.startsWith('onboarding/shop-'))
+    const shopCode = filesOf('accounts/onboarding')
+      .filter((file) => file.startsWith('accounts/onboarding/shop-'))
       .map((file) => codeOf(file))
       .join('\n');
     expect(shopCode).not.toMatch(/driver|wallet|bank|approv|topup|withdraw|deliver|menu|business_hours/i);

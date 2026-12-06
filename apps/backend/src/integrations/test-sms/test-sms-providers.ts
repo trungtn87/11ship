@@ -1,5 +1,5 @@
 import { ActivationOtpDelivery, ActivationOtpProvider } from '../../admin-activation/activation-otp-provider';
-import { OtpProvider } from '../../auth/otp-provider';
+import { OtpProvider } from '../../accounts/auth/otp-provider';
 import { TestSmsInbox } from './test-sms-inbox';
 
 // The two delivery adapters of the test inbox (M01.22). Both only APPEND to the one shared inbox; neither generates,

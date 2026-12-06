@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { generateToken } from '../../apps/backend/src/auth/tokens';
+import { generateToken } from '../../apps/backend/src/accounts/auth/tokens';
 import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
 import {
   ADMIN_ORIGIN,

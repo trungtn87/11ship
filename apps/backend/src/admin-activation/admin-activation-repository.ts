@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { epochMs, toSafeInteger } from '../auth/auth-db';
+import { epochMs, toSafeInteger } from '../accounts/auth/auth-db';
 import { TechnicalError } from '../common/app-errors';
 import { ReplayEnvelope } from '../crypto/key-version';
 import { TransactionContext } from '../transaction/transaction-context';

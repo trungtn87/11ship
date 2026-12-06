@@ -26,7 +26,7 @@ function productionFiles(): string[] {
 describe('Driver (M03) module boundary', () => {
   it('imports nothing from Auth, Onboarding or Shop and imports no Nest module: every dependency runs towards it', () => {
     const code = codeIn('driver');
-    expect(code).not.toMatch(/from '\.\.\/(auth|onboarding|merchants\/shop)\//);
+    expect(code).not.toMatch(/from '\.\.\/(accounts\/(?:auth|onboarding)|merchants\/shop)\//);
     expect(codeOf('driver/driver.module.ts')).not.toMatch(/imports:/);
   });
 
@@ -68,7 +68,7 @@ describe('Driver (M03) module boundary', () => {
     const named = productionFiles().filter((name) => /driver_service_areas|DRIVER_SERVICE_AREAS|insertServiceAreas/.test(codeOf(name)));
     expect(named).toEqual([]);
     // Driver code and the Driver coordinator never touch M02's service areas.
-    for (const file of [...filesOf('driver'), 'onboarding/driver-onboarding-service.ts', 'onboarding/driver-onboarding-validation.ts']) {
+    for (const file of [...filesOf('driver'), 'accounts/onboarding/driver-onboarding-service.ts', 'accounts/onboarding/driver-onboarding-validation.ts']) {
       expect([file, /service_?area|ServiceArea/i.test(codeOf(file))]).toEqual([file, false]);
     }
   });
@@ -103,20 +103,20 @@ describe('Driver (M03) module boundary', () => {
 
 describe('Auth reads the Driver only through the owner read port', () => {
   it('Auth imports from the Driver module only the shared types and the module, never the repository, the guard or (since OD-1 removed RoleContextService, its only user) the eligibility reader', () => {
-    const imports = codeIn('auth').match(/from '\.\.\/driver\/[^']+'/g) ?? [];
+    const imports = codeIn('accounts/auth').match(/from '\.\.\/\.\.\/driver\/[^']+'/g) ?? [];
     expect([...new Set(imports)].sort()).toEqual([
-      "from '../driver/driver-types'",
-      "from '../driver/driver.module'",
+      "from '../../driver/driver-types'",
+      "from '../../driver/driver.module'",
     ]);
   });
 
   it('Auth names no Driver table', () => {
-    expect(codeIn('auth')).not.toMatch(/app\.(drivers?|driver_\w+)\b/i);
+    expect(codeIn('accounts/auth')).not.toMatch(/app\.(drivers?|driver_\w+)\b/i);
   });
 });
 
 describe('Driver onboarding coordinator boundary', () => {
-  const driverFiles = () => filesOf('onboarding').filter((file) => file.startsWith('onboarding/driver-'));
+  const driverFiles = () => filesOf('accounts/onboarding').filter((file) => file.startsWith('accounts/onboarding/driver-'));
 
   it('issues no SQL itself and never opens a transaction: it composes the repositories inside the executor transaction', () => {
     const code = driverFiles()
@@ -136,11 +136,11 @@ describe('Driver onboarding coordinator boundary', () => {
   });
 
   it('writes only through the M00 idempotency executor, once', () => {
-    expect(codeOf('onboarding/driver-onboarding-service.ts').split('this.executor.execute(').length - 1).toBe(1);
+    expect(codeOf('accounts/onboarding/driver-onboarding-service.ts').split('this.executor.execute(').length - 1).toBe(1);
   });
 
   it('the controller selects no role and mints no token: it never touches the session service', () => {
-    expect(codeOf('onboarding/driver-onboarding.controller.ts')).not.toMatch(/SessionService|setActiveRole|selectRole|access_token|accessToken/);
+    expect(codeOf('accounts/onboarding/driver-onboarding.controller.ts')).not.toMatch(/SessionService|setActiveRole|selectRole|access_token|accessToken/);
   });
 
   it('the Driver files add no import from Auth beyond the guard, the principal, the participants and the text helper', () => {

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isWellFormed } from '../../auth/auth-validation';
+import { isWellFormed } from '../../accounts/auth/auth-validation';
 import { isCanonicalUuid } from '../../shared/identifiers';
 import { foldVietnamese } from '../../shared/fold-vietnamese';
 

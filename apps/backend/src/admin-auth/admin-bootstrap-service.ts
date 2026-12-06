@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AdminIdentityParticipant } from '../auth/admin-identity-participant';
-import { AdminPasswordVerifier } from '../auth/admin-password-verifier';
+import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
+import { AdminPasswordVerifier } from '../accounts/auth/admin-password-verifier';
 import { AuditWriter } from '../audit/audit-writer';
 import { TechnicalError } from '../common/app-errors';
 import { AdminLimiterConfig } from '../config/admin-auth-config';

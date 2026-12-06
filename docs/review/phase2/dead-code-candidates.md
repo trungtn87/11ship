@@ -15,9 +15,9 @@ Phép đo: script `imports.py`, file sản phẩm (không `*.spec`, `*.test`, `t
 | `apps/backend/src/main.ts` | 0 | Entry point | điểm vào Node |
 | `apps/backend/src/ops/cli/ops-cli.ts` | 1 | Không chết | `scripts/ops-ctl.js:9` nạp `dist/ops/cli/ops-cli.js` |
 | `apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli.ts` | 6 | Không chết | `scripts/sms-gateway-ctl.js:8` |
-| `apps/backend/src/auth/staging-fixture-seeder.ts` | 2 | Không chết | `scripts/staging-seed-fixtures.js:43` |
+| `apps/backend/src/accounts/auth/staging-fixture-seeder.ts` | 2 | Không chết | `scripts/staging-seed-fixtures.js:43` |
 | `apps/backend/src/integrations/test-sms/tool-session.ts` | 1 | Không chết | `scripts/test-sms-inbox.mjs:19-24` |
-| `apps/backend/src/auth/auth-fakes.fixture.ts`, `database/test-tls.fixture.ts`, `shared/source-scan.fixture.ts` | 11 / 8 / 31 | Fixture của test | chỉ test dùng |
+| `apps/backend/src/accounts/auth/auth-fakes.fixture.ts`, `database/test-tls.fixture.ts`, `shared/source-scan.fixture.ts` | 11 / 8 / 31 | Fixture của test | chỉ test dùng |
 | `apps/admin-web/src/design/main.ts`, `dom/main.ts`, `dom/business-main.ts` | 0 | Entry point trình duyệt | nạp bằng HTML/bundle, **chưa mở file HTML**: `CHỈ TỪ GRAPH` cho `design/main.ts` |
 | `apps/food-web/src/main.ts`, `ship-web/src/main.ts`, `*/design/main.ts` | 0 | Entry point | như trên |
 | `mobile/food/lib/main.dart`, `ship/lib/main.dart`, `gateway/lib/main.dart` | 0/0/1 | Entry point Flutter | |

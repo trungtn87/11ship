@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { normalizeVietnamPhone } from '../auth/phone';
+import { normalizeVietnamPhone } from '../accounts/auth/phone';
 import { shaped, text } from '../delivery/delivery-validation';
 import { AGREEMENT_REASONS, AgreementReason } from '../shipping-policy/shipping-fee-agreement';
 import { MAX_FEE_VND } from '../shipping-policy/shipping-fee-policy';

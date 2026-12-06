@@ -116,7 +116,7 @@ try {
     require('./apps/backend/dist/app.module.js');
     require('pg');
     require('node-pg-migrate');
-    const { Argon2idPasswordHasher } = require('./apps/backend/dist/auth/password-hasher.js');
+    const { Argon2idPasswordHasher } = require('./apps/backend/dist/accounts/auth/password-hasher.js');
     (async () => {
       const hasher = new Argon2idPasswordHasher();
       const hash = await hasher.hash('artifact-probe-value-1');

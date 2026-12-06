@@ -1,5 +1,5 @@
 import { parseShopLogo } from '../shop/shop-logo';
-import { requireNormalizedPhone } from '../../auth/phone';
+import { requireNormalizedPhone } from '../../accounts/auth/phone';
 import {
   boundedText,
   LATITUDE_LIMIT,
@@ -8,13 +8,13 @@ import {
   optionalText,
   positiveVersion,
   reject,
-} from '../../onboarding/shop-onboarding-validation';
+} from '../../accounts/onboarding/shop-onboarding-validation';
 import {
   SHOP_ADDRESS_MAX_LENGTH,
   SHOP_FACEBOOK_MAX_LENGTH,
   SHOP_NAME_MAX_LENGTH,
   SHOP_ZALO_MAX_LENGTH,
-} from '../../onboarding/onboarding-constants';
+} from '../../accounts/onboarding/onboarding-constants';
 import { isCanonicalUuid } from '../../shared/identifiers';
 import {
   BusinessInterval,

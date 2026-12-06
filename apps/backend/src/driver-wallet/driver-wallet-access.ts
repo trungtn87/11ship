@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { AuthPrincipal } from '../auth/auth-principal';
-import { UserRepository } from '../auth/user-repository';
-import { ClientActor, ClientSessionAuthority } from '../client-auth/client-session-authority';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
+import { UserRepository } from '../accounts/auth/user-repository';
+import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
 import { AppError } from '../common/app-errors';
 import { DriverRepository, DriverRow } from '../driver/driver-repository';
 import { TransactionContext } from '../transaction/transaction-context';

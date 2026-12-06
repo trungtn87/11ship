@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * The Binder join rules (contract11 section 7) without a device: who may ask, what may be endorsed, and the exact bytes signed.
- * The expected message was produced by apps/backend/src/client-device/device-messages.ts for the same inputs.
+ * The expected message was produced by apps/backend/src/accounts/client-device/device-messages.ts for the same inputs.
  */
 class N11PeerPolicyTest {
     private val signer = setOf("aa".repeat(32))

@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { AccountDeletionSweeper } from '../../apps/backend/src/account-deletion/account-deletion-sweeper';
-import { AccountActivityRegistry } from '../../apps/backend/src/account-lifecycle/account-activity-registry';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
-import { SessionAuthorizationParticipant } from '../../apps/backend/src/auth/session-authorization-participant';
+import { AccountDeletionSweeper } from '../../apps/backend/src/accounts/account-deletion/account-deletion-sweeper';
+import { AccountActivityRegistry } from '../../apps/backend/src/accounts/account-lifecycle/account-activity-registry';
+import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
+import { SessionAuthorizationParticipant } from '../../apps/backend/src/accounts/auth/session-authorization-participant';
 import { ShopAvailabilityReader } from '../../apps/backend/src/merchants/shop/shop-availability-reader';
 import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
 import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';

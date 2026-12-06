@@ -2,7 +2,7 @@
 
 SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. Danh sách 41 tách bằng `nest.py` (Phase 2, `HEURISTIC` về phạm vi), mỗi controller sau đó được **mở source** như bảng dưới. Thuật ngữ: "công khai có chủ ý" = comment trong source hoặc hợp đồng nói rõ và không có dữ liệu cá nhân trong câu trả lời. Không kết luận "không được bảo vệ" chỉ vì thiếu `SessionAuthGuard`. Runtime NOT TESTED.
 
-Danh mục cơ chế (viết tắt dùng trong bảng): **[OTP-Q]** hạn mức OTP: cooldown chung, 2 cửa sổ theo số điện thoại (giờ, ngày), cửa sổ IP theo giờ, đặt trong transaction có khóa theo số điện thoại (`auth/verification-service.ts:224-257`); **[LOGIN-Q]** `ClientLoginLimiter` 30 lần/phút/số điện thoại, bền vững qua bảng `client_login_limits` (`client-auth/client-login-limiter.ts:7-30`); **[MODE]** cổng cấu hình `accountRecoveryMode`; **[TOKEN]** token trong URL băm sha256; **[RO]** công khai chỉ đọc có chủ ý.
+Danh mục cơ chế (viết tắt dùng trong bảng): **[OTP-Q]** hạn mức OTP: cooldown chung, 2 cửa sổ theo số điện thoại (giờ, ngày), cửa sổ IP theo giờ, đặt trong transaction có khóa theo số điện thoại (`accounts/auth/verification-service.ts:224-257`); **[LOGIN-Q]** `ClientLoginLimiter` 30 lần/phút/số điện thoại, bền vững qua bảng `client_login_limits` (`accounts/client-auth/client-login-limiter.ts:7-30`); **[MODE]** cổng cấu hình `accountRecoveryMode`; **[TOKEN]** token trong URL băm sha256; **[RO]** công khai chỉ đọc có chủ ý.
 
 | # | Route | Cơ chế bảo vệ/giới hạn (ĐÃ MỞ SOURCE) | Phân loại | Nhận xét |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ Danh mục cơ chế (viết tắt dùng trong bảng): **[OTP-Q]** hạn mức 
 ## Q1 — `AuthController` vs `ClientAuthController`
 | Câu hỏi | Kết luận (ĐÃ MỞ SOURCE) |
 |---|---|
-| Module nào expose? | Cả hai (cùng `ClientDeviceController`) nằm trong `controllers` của **một** `AuthModule` (`auth/auth.module.ts:101`) |
+| Module nào expose? | Cả hai (cùng `ClientDeviceController`) nằm trong `controllers` của **một** `AuthModule` (`accounts/auth/auth.module.ts:101`) |
 | Client nào gọi route nào | Dart (`session_controller.dart:165,262,293,308,445,472,524`) và Web (`client-shared/src/auth/contract.ts:34-45`) dùng `/v1/client-auth/{config,register,login,me,context,logout}` **và** `/v1/auth/phone-verifications{,/:id,/:id/verify}` cho OTP đăng ký. Không client nào trong `mobile`, `apps`, `tools`, `scripts`, `config` gọi `/v1/auth/{register,login,role/select,me}` (grep; phủ định = **HEURISTIC**, không phải chứng minh tuyệt đối) |
 | Active/legacy/dead | `/v1/auth/phone-verifications*`: **ACTIVE** (dùng thật). `/v1/auth/register|login|role/select|me`: **legacy/compatibility**, vẫn reachable qua HTTP, có test hồi quy riêng (`customer-legacy-compat.int.spec.ts` header "legacy regression"); khi cổng native bật, `register` và `login` luôn từ chối (`DEVICE_PROOF_REQUIRED`). **Không phải dead code** |
 | Quyết định cần Owner | Có giữ hay gỡ 4 route legacy (`register`, `login`, `role/select`, `me`) hay không: phân loại **Owner decision** (không tự quyết) |

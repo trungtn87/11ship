@@ -82,12 +82,12 @@ describe('Shop management boundary (M02-A)', () => {
   });
 
   it('imports Auth only for the guard, the principal and the session participant', () => {
-    const imports = MANAGEMENT.match(/from '\.\.\/\.\.\/auth\/[^']+'/g) ?? [];
+    const imports = MANAGEMENT.match(/from '\.\.\/\.\.\/accounts\/auth\/[^']+'/g) ?? [];
     expect([...new Set(imports)].sort()).toEqual([
-      "from '../../auth/auth-principal'",
-      "from '../../auth/phone'",
-      "from '../../auth/session-auth.guard'",
-      "from '../../auth/session-authorization-participant'",
+      "from '../../accounts/auth/auth-principal'",
+      "from '../../accounts/auth/phone'",
+      "from '../../accounts/auth/session-auth.guard'",
+      "from '../../accounts/auth/session-authorization-participant'",
     ]);
   });
 

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../common/app-errors';
 import { TransactionContext } from '../transaction/transaction-context';
-import { toSafeInteger } from '../auth/auth-db';
+import { toSafeInteger } from '../accounts/auth/auth-db';
 import { AdminRole } from './admin-auth-constants';
 
 export type MembershipStatus = 'ACTIVE' | 'DISABLED';

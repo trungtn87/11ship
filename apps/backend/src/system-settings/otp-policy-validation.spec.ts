@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { AppError } from '../common/app-errors';
-import { OTP_POLICY_BOUNDS, OTP_POLICY_KEYS } from '../auth/otp-policy-repository';
+import { OTP_POLICY_BOUNDS, OTP_POLICY_KEYS } from '../accounts/auth/otp-policy-repository';
 import { parseOtpPolicyBody } from './otp-policy-validation';
 
 const VALID = { expected_version: 1, cooldown_seconds: 60, max_wrong_attempts: 3, phone_per_hour: 3, phone_per_day: 5, ip_per_hour: 10, global_per_day: 30 };

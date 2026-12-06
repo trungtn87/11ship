@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
 import { AddressInfo } from 'node:net';
-import { normalizeVietnamPhone } from '../../auth/phone';
+import { normalizeVietnamPhone } from '../../accounts/auth/phone';
 import { TestSmsInbox } from './test-sms-inbox';
 import { TokenBucket } from './token-bucket';
 import {

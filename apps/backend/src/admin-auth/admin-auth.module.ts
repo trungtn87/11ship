@@ -116,7 +116,7 @@ import { TimeoutPolicyService } from '../order-timeouts/timeout-policy-service';
 import { SystemSettingsController } from '../system-settings/system-settings.controller';
 import { OtpPolicyController } from '../system-settings/otp-policy.controller';
 import { OtpPolicyService } from '../system-settings/otp-policy-service';
-import { OtpPolicyRepository } from '../auth/otp-policy-repository';
+import { OtpPolicyRepository } from '../accounts/auth/otp-policy-repository';
 import { SystemSettingsService } from '../system-settings/system-settings-service';
 import { OutboxModule } from '../outbox/outbox.module';
 import { APP_CONFIG, AppConfig } from '../config/app-config';

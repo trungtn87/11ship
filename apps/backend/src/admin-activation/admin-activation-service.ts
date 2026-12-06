@@ -10,10 +10,10 @@ import { AdminInvitationParticipant } from '../admin-invitations/admin-invitatio
 import { InvitationRow } from '../admin-invitations/admin-invitation-repository';
 import { AdminInvitationReader, InvitationDetail } from '../admin-provisioning/admin-invitation-reader';
 import { lockPhone, setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminIdentityParticipant } from '../auth/admin-identity-participant';
-import { AdminPasswordVerifier } from '../auth/admin-password-verifier';
-import { generateOtp } from '../auth/otp';
-import { digestToken } from '../auth/tokens';
+import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
+import { AdminPasswordVerifier } from '../accounts/auth/admin-password-verifier';
+import { generateOtp } from '../accounts/auth/otp';
+import { digestToken } from '../accounts/auth/tokens';
 import { AuditWriter } from '../audit/audit-writer';
 import {
   ActivationErrorDetails,

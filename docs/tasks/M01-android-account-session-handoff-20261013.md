@@ -18,8 +18,8 @@ AGENTS.md, CLAUDE.md, docs/process/11ship-delivery-workflow.md và handoff này 
 - docs/ui/m01-food-web.md F01/F04/F07/F10/F11; docs/ui/m01-ship-web.md S01/S05/S10/S11: bố cục auth/account, không đọc catalog khác.
 - mobile/README.md update-in-place; mobile/packages/n11_shared/lib/src/{shell,config,features,tokens,widgets/components}.dart; mobile/{food,ship}/lib/{main,*_tabs}.dart.
 - .github/workflows/mobile-apk.yml; mobile/tool/prepare-android.sh; mobile/tool/android-templates/AndroidManifest.xml.
-- apps/backend/src/client-auth/{client-auth-policy,client-auth-validation,client-registration-service,client-login-service,client-session-authority,client-session-service,client-auth-result,client-auth.controller}.ts: bổ sung proof/participant, giữ code nghiệp vụ.
-- apps/backend/src/auth/{session-auth.guard,session-service,session-authorization-participant,session-repository,user-repository}.ts; app.setup.ts raw request bytes; customer-profile/ đúng controller/parser.
+- apps/backend/src/accounts/client-auth/{client-auth-policy,client-auth-validation,client-registration-service,client-login-service,client-session-authority,client-session-service,client-auth-result,client-auth.controller}.ts: bổ sung proof/participant, giữ code nghiệp vụ.
+- apps/backend/src/accounts/auth/{session-auth.guard,session-service,session-authorization-participant,session-repository,user-repository}.ts; app.setup.ts raw request bytes; customer-profile/ đúng controller/parser.
 - apps/client-shared/src/auth/{contract,client,session}.ts và screens/auth.ts làm tham chiếu hành vi, không import TypeScript sang Flutter hoặc dựng backend thứ hai.
 
 ## 3. Contract bản test và rollout

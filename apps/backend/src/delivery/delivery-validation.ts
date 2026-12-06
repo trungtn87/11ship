@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { isWellFormed } from '../auth/auth-validation';
-import { normalizeVietnamPhone } from '../auth/phone';
+import { isWellFormed } from '../accounts/auth/auth-validation';
+import { normalizeVietnamPhone } from '../accounts/auth/phone';
 import { AGREEMENT_REASONS, AgreementReason } from '../shipping-policy/shipping-fee-agreement';
 import { FeePayer } from './delivery-constants';
 

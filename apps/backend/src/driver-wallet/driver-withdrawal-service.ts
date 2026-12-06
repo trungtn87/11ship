@@ -1,11 +1,11 @@
 import { ShipperSettlementReader } from '../shipper-settlement/shipper-settlement-reader';
 import { WalletReadRepository } from '../wallet/wallet-read-repository';
-import { AccountActivityRegistry } from '../account-lifecycle/account-activity-registry';
+import { AccountActivityRegistry } from '../accounts/account-lifecycle/account-activity-registry';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AuditWriter } from '../audit/audit-writer';
-import { AuthPrincipal } from '../auth/auth-principal';
-import { ClientActor } from '../client-auth/client-session-authority';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
+import { ClientActor } from '../accounts/client-auth/client-session-authority';
 import { AppError, TechnicalError } from '../common/app-errors';
 import { IdempotencyExecutor, JsonObject } from '../idempotency/idempotency-executor';
 import { OutboxWriter } from '../outbox/outbox-writer';

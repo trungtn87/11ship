@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream, lstatSync, ReadStream } from 'node:fs';
 import path from 'node:path';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { AuthPrincipal } from '../auth/auth-principal';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { AppError } from '../common/app-errors';
 import { safeErrorCode } from '../common/safe-error';
 import { APP_CONFIG, AppConfig } from '../config/app-config';

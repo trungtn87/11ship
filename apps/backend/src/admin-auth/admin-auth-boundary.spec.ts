@@ -40,8 +40,8 @@ describe('Administration authentication boundary (M01-D-LOGIN)', () => {
     }
   });
 
-  it('keeps Auth Core private: only the narrow admin ports are imported from auth/', () => {
-    const authImports = [...ALL.matchAll(/from '\.\.\/(?:\.\.\/)?auth\/([^']+)'/g)].map((match) => match[1] as string);
+  it('keeps Auth Core private: only the narrow admin ports are imported from accounts/auth/', () => {
+    const authImports = [...ALL.matchAll(/from '\.\.\/(?:\.\.\/)?accounts\/auth\/([^']+)'/g)].map((match) => match[1] as string);
     const allowed = new Set([
       'admin-identity-participant',
       'admin-password-verifier',

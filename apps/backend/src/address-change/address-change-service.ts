@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AuthPrincipal } from '../auth/auth-principal';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { AppError, TechnicalError } from '../common/app-errors';
 import { ACTIVE_STATES } from '../delivery/delivery-constants';
 import { DeliveryActors } from '../delivery/delivery-actors';

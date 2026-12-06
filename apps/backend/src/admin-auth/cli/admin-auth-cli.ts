@@ -1,10 +1,10 @@
 import { Readable } from 'node:stream';
 import { Pool } from 'pg';
 import { AuditWriter } from '../../audit/audit-writer';
-import { AdminIdentityParticipant } from '../../auth/admin-identity-participant';
-import { AdminPasswordVerifier } from '../../auth/admin-password-verifier';
-import { Argon2idPasswordHasher } from '../../auth/password-hasher';
-import { UserRepository } from '../../auth/user-repository';
+import { AdminIdentityParticipant } from '../../accounts/auth/admin-identity-participant';
+import { AdminPasswordVerifier } from '../../accounts/auth/admin-password-verifier';
+import { Argon2idPasswordHasher } from '../../accounts/auth/password-hasher';
+import { UserRepository } from '../../accounts/auth/user-repository';
 import { safeErrorCode } from '../../common/safe-error';
 import { loadLimiterConfig } from '../../config/admin-auth-config';
 import { poolClientSource } from '../../transaction/pg-client-source';

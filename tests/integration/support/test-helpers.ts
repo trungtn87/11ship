@@ -7,7 +7,7 @@ import { Client } from 'pg';
 import { ActivationOtpProvider } from '../../../apps/backend/src/admin-activation/activation-otp-provider';
 import { ActivationSmsGatewayBinding } from '../../../apps/backend/src/admin-activation/activation-otp-providers';
 import { AppModule } from '../../../apps/backend/src/app.module';
-import { AuthModuleOptions } from '../../../apps/backend/src/auth/auth.module';
+import { AuthModuleOptions } from '../../../apps/backend/src/accounts/auth/auth.module';
 import { configureApp } from '../../../apps/backend/src/app.setup';
 import {
   AppConfig,

@@ -38,7 +38,7 @@ Không schema/migration mới mặc định; thêm repository helpers nhỏ cho 
 ## 5. File/tài liệu đúng mục
 - apps/backend/src/admin-accounts/admin-account-read-{service,repository,controller,validation}.ts; bổ sung mutation service/controller riêng nếu phù hợp.
 - admin-provisioning/admin-system-actor.ts, admin-auth/admin-crypto.ts, admin-credential-checks.ts; config/app-config.ts và AdminAuth module để wiring.
-- auth/user-repository.ts, session-repository.ts; idempotency/audit/outbox primitives đã có.
+- accounts/auth/user-repository.ts, session-repository.ts; idempotency/audit/outbox primitives đã có.
 - apps/admin-web/src/core/accounts.ts, accounts-api.ts; dom/accounts-view.ts, shell-app.ts; states/messages/components dialog hiện có.
 - scripts/admin-web-dev.mjs: route mới đúng method/path theo proxy hiện hữu, không wildcard mới.
 - docs/ui/m01-admin-web.md D86–D88; docs/current/M01-workstreams-20261012.md M01-ADMIN; handoff này là contract D15 hiện hành.

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { SessionActor, SessionAuthorizationParticipant } from '../../auth/session-authorization-participant';
+import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { ShopAvailabilityReader, ShopSnapshot } from '../shop/shop-availability-reader';
 import { ShopRepository } from '../shop/shop-repository';
 import { TransactionManager } from '../../transaction/transaction-manager';
