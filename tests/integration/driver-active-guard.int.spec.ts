@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AppError } from '../../apps/backend/src/platform/common/app-errors';
-import { DriverActiveGuard } from '../../apps/backend/src/driver/driver-active-guard';
+import { DriverActiveGuard } from '../../apps/backend/src/orders-delivery/driver/driver-active-guard';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { AuthApp, createDriverFor, registerUser, startAuthApp } from './support/auth-fixtures';

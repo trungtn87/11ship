@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { OwnerDriverEligibility } from '../../driver/driver-types';
+import { OwnerDriverEligibility } from '../../orders-delivery/driver/driver-types';
 import { OwnerShopEligibility } from '../../merchants/shop/shop-types';
 import { availableRoles, effectiveActiveRole, roleContext } from './available-roles';
 

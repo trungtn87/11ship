@@ -5,7 +5,7 @@ import { fakeContext } from '../auth/auth-fakes.fixture';
 import { RoleGrantParticipant } from '../auth/role-grant-participant';
 import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
 import { AppError } from '../../platform/common/app-errors';
-import { DriverRepository, DriverRow, NewDriverFields } from '../../driver/driver-repository';
+import { DriverRepository, DriverRow, NewDriverFields } from '../../orders-delivery/driver/driver-repository';
 import { IdempotencyExecutor, IdempotentRequest, IdempotentResult } from '../../platform/idempotency/idempotency-executor';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { codeOf as sourceOf } from '../../platform/shared/source-scan.fixture';

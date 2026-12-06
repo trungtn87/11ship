@@ -1,5 +1,5 @@
 import { m14RouteAnswer } from './support/m14-fake-route';
-import { ShippingEligibilityService } from '../../apps/backend/src/shipping-policy/shipping-eligibility-service';
+import { ShippingEligibilityService } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility-service';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -7,8 +7,8 @@ import { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { DeliverySweeper } from '../../apps/backend/src/delivery/delivery-sweeper';
-import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
+import { DeliverySweeper } from '../../apps/backend/src/orders-delivery/delivery/delivery-sweeper';
+import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
 import { NotificationRuntime, NotificationRetention } from '../../apps/backend/src/notifications/notification-runtime';
 import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispatcher';

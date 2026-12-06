@@ -16,7 +16,7 @@
 4. **Mã chết:** 0 file sản phẩm mồ côi; 1 ứng viên class thật (`NotIntegratedCommissionAdjustmentPort`); 4 stub `NotIntegrated*Port` chỉ test dùng.
 5. **Hai dẫn mối cụ thể cho Phase 3 (chưa phải finding, chưa chạy app):**
    - **#295**: `mobile/ship/lib/ship_tabs.dart:201` và `:141` dựng mục "Ví của tôi" không điều kiện theo `session.status`, khác các mục bên cạnh (`:202-203`).
-   - **#294**: backend chỉ có **một** client định tuyến (`delivery/m14-route-client.ts`); Home (`route`) và đặt đơn (`routeResult`) cùng lấy pickup từ snapshot quán. Chênh 617 m / 720 m khó đến từ hai thuật toán backend; cần xem điểm xuất phát GPS so với địa chỉ lưu, cache Valhalla, và client Dart.
+   - **#294**: backend chỉ có **một** client định tuyến (`orders-delivery/delivery/m14-route-client.ts`); Home (`route`) và đặt đơn (`routeResult`) cùng lấy pickup từ snapshot quán. Chênh 617 m / 720 m khó đến từ hai thuật toán backend; cần xem điểm xuất phát GPS so với địa chỉ lưu, cache Valhalla, và client Dart.
 
 ## 2. System Map dạng bảng chữ (Master Plan v3.5)
 

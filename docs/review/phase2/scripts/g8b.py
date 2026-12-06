@@ -21,18 +21,18 @@ for c in nest['controllers']:
 AREA = {
  'M00': ['transaction','idempotency','outbox','audit','config','database','logging','http','common'],
  'M01': ['accounts/auth','accounts/client-auth','accounts/client-device','accounts/account-recovery','accounts/account-lifecycle','admin-auth','admin-activation','admin-invitations','accounts/onboarding','integrations/sms-gateway','mobile/packages/n11_shared/lib/src/account','mobile/packages/n11_shared/lib/src/flows'],
- 'M02': ['merchants/shop','merchants/shop-management','merchants/shop-setup','merchants/menu','discovery-route','admin-menu-categories','admin-shops','admin-service-areas','mobile/packages/n11_shared/lib/src/m02'],
- 'M03': ['shipper-self','driver','admin-shippers','mobile/packages/n11_shared/lib/src/flows/driver'],
+ 'M02': ['merchants/shop','merchants/shop-management','merchants/shop-setup','merchants/menu','orders-delivery/discovery-route','admin-menu-categories','admin-shops','admin-service-areas','mobile/packages/n11_shared/lib/src/m02'],
+ 'M03': ['orders-delivery/shipper-self','orders-delivery/driver','admin-shippers','mobile/packages/n11_shared/lib/src/flows/driver'],
  'M04': ['wallet','driver-wallet','wallet-topup','admin-topups','admin-finance','finance-access','shipper-settlement','business-dashboard','merchants/shop-entitlements','mobile/packages/n11_shared/lib/src/wallet','mobile/packages/n11_shared/lib/src/finance'],
- 'M05': ['accounts/customers','accounts/customer-profile','address-change','mobile/packages/n11_shared/lib/src/addresses','mobile/packages/n11_shared/lib/src/address_change'],
- 'M06': ['shipping-policy','delivery','mobile/packages/n11_shared/lib/src/m06'],
- 'M07': ['delivery','order-timeouts','admin-deliveries','mobile/packages/n11_shared/lib/src/m07'],
+ 'M05': ['accounts/customers','accounts/customer-profile','orders-delivery/address-change','mobile/packages/n11_shared/lib/src/addresses','mobile/packages/n11_shared/lib/src/address_change'],
+ 'M06': ['orders-delivery/shipping-policy','orders-delivery/delivery','mobile/packages/n11_shared/lib/src/m06'],
+ 'M07': ['orders-delivery/delivery','orders-delivery/order-timeouts','admin-deliveries','mobile/packages/n11_shared/lib/src/m07'],
  'M08': ['notifications','mobile/packages/n11_shared/lib/src/m08'],
- 'M10': ['orders','admin-orders','order-chat','order-timeouts','address-change','mobile/packages/n11_shared/lib/src/m10'],
- 'M11': ['feedback','admin-feedback','mobile/packages/n11_shared/lib/src/m11'],
+ 'M10': ['orders-delivery/orders','admin-orders','orders-delivery/order-chat','orders-delivery/order-timeouts','orders-delivery/address-change','mobile/packages/n11_shared/lib/src/m10'],
+ 'M11': ['orders-delivery/feedback','admin-feedback','mobile/packages/n11_shared/lib/src/m11'],
  'M12': ['admin-','ops','business-dashboard','system-settings','apps/admin-web'],
  'M13': ['ops','integrations/sms-gateway','mobile/gateway','mobile/packages/n11_shared/lib/src/m13'],
- 'M14': ['delivery','discovery-route','shipping-policy','mobile/packages/n11_m14','mobile/packages/n11_m14_map','mobile/ship'],
+ 'M14': ['orders-delivery/delivery','orders-delivery/discovery-route','orders-delivery/shipping-policy','mobile/packages/n11_m14','mobile/packages/n11_m14_map','mobile/ship'],
 }
 def in_area(f, mod): return any(('/' + a) in f or f.startswith(a) or ('src/' + a) in f for a in AREA.get(mod, []))
 rows = []

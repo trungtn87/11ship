@@ -54,8 +54,8 @@ Hai màn dùng một bố cục và hệ màu, không đổi điều hướng 4 
 - UI Đơn món: `mobile/packages/n11_shared/lib/src/m10/m10_shop_views.dart` (`_ShopOrderListState`, `_filters`, ô tìm kiếm, nút ngày).
 - UI Giao hàng: `mobile/packages/n11_shared/lib/src/m07/m07_shop_views.dart` (`ShopDeliveryHub`, `_history`, `m07-search`, `m07-call-shipper`).
 - Mô hình/mạng: `mobile/packages/n11_shared/lib/src/m10/m10_{models,source,http}.dart`, `src/m07/m07_{models,source,http}.dart`.
-- Sinh mã đơn M10: `apps/backend/src/orders/order-rules.ts` (`newOrderCode`), `order-customer-service.ts`, `order-repository.ts`, `order-views.ts`, `order-validation.ts`.
-- Sinh mã giao M07: `apps/backend/src/delivery/delivery-rules.ts` (`newDeliveryCode`), `delivery-shop-service.ts`, `delivery-repository.ts`, `delivery-views.ts`, `delivery-validation.ts`.
+- Sinh mã đơn M10: `apps/backend/src/orders-delivery/orders/order-rules.ts` (`newOrderCode`), `order-customer-service.ts`, `order-repository.ts`, `order-views.ts`, `order-validation.ts`.
+- Sinh mã giao M07: `apps/backend/src/orders-delivery/delivery/delivery-rules.ts` (`newDeliveryCode`), `delivery-shop-service.ts`, `delivery-repository.ts`, `delivery-views.ts`, `delivery-validation.ts`.
 - Quyền/quán: `apps/backend/src/merchants/shop-management/`, migration onboarding shop, schema `app.shops`.
 - Test mục tiêu: Flutter `mobile/food/test/` và gói shared, integration `tests/integration/` (M07/M10 và migration rollback/grants).
 

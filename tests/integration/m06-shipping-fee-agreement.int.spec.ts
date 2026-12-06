@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool } from 'pg';
-import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
-import { AgreementAction } from '../../apps/backend/src/shipping-policy/shipping-fee-agreement';
-import { AgreementOutcome, ShippingFeeAgreementService } from '../../apps/backend/src/shipping-policy/shipping-fee-agreement-service';
-import { ShippingFeeAgreementRepository } from '../../apps/backend/src/shipping-policy/shipping-fee-agreement-repository';
-import { FeeAnswerParameterReader, OrderParametersRepository } from '../../apps/backend/src/shipping-policy/fee-answer-parameter';
-import { ShippingFeePolicyReader, ShippingFeePolicyRepository } from '../../apps/backend/src/shipping-policy/shipping-fee-policy-repository';
+import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
+import { AgreementAction } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-fee-agreement';
+import { AgreementOutcome, ShippingFeeAgreementService } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-fee-agreement-service';
+import { ShippingFeeAgreementRepository } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-fee-agreement-repository';
+import { FeeAnswerParameterReader, OrderParametersRepository } from '../../apps/backend/src/orders-delivery/shipping-policy/fee-answer-parameter';
+import { ShippingFeePolicyReader, ShippingFeePolicyRepository } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy-repository';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { createDriverFor, purgePhone, randomPhone, createActiveShopFor } from './support/auth-fixtures';
 import { insertDeliveryRow } from './support/delivery-fixtures';

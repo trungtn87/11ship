@@ -2,7 +2,7 @@ import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
-import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
+import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { SepaySettlementRepository } from '../../apps/backend/src/integrations/sepay/sepay-settlement-repository';
 import { SepaySettlementService } from '../../apps/backend/src/integrations/sepay/sepay-settlement-service';

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AttachmentJanitor } from '../../apps/backend/src/feedback/attachment-janitor';
+import { AttachmentJanitor } from '../../apps/backend/src/orders-delivery/feedback/attachment-janitor';
 import { dataOf, errorCode } from './support/auth-fixtures';
 import { createShopOwner, completeSetup } from './support/shop-management-fixtures';
 import { Json, M11World, PNG_BASE64, Shipper } from './support/m11-harness';

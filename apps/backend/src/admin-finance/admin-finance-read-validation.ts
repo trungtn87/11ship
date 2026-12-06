@@ -1,7 +1,7 @@
 import { AppError } from '../platform/common/app-errors';
 import { foldVietnamese, likeContains } from '../platform/shared/fold-vietnamese';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
-import { ShipperListFilter } from '../driver/driver-admin-query-repository';
+import { ShipperListFilter } from '../orders-delivery/driver/driver-admin-query-repository';
 import { ADMIN_LEDGER_KINDS, AdminLedgerCursor, AdminLedgerKind, WalletCursor } from '../wallet/wallet-read-repository';
 import { COMMISSION_POLICY_MAX_VND } from '../wallet/commission-policy-repository';
 import { TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../wallet-topup/topup-request-validation';

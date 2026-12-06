@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { epochMs, toSafeInteger } from '../accounts/auth/auth-db';
 import { TechnicalError } from '../platform/common/app-errors';
-import { TERMINAL_STATES } from '../delivery/delivery-constants';
-import { ENDED_STATUSES } from '../orders/order-constants';
+import { TERMINAL_STATES } from '../orders-delivery/delivery/delivery-constants';
+import { ENDED_STATUSES } from '../orders-delivery/orders/order-constants';
 import { evaluateAvailability } from '../merchants/shop/shop-availability-reader';
 import { hasHoursSql, hasPickupPointSql, inHoursSql, localTimeCtes, pinInAreaSql, PRODUCTION_CLOCK } from '../merchants/shop/shop-availability-sql';
 import { sellableItemExistsSql } from '../merchants/menu/menu-readiness-sql';

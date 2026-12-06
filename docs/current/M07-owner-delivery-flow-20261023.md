@@ -38,9 +38,9 @@
 ## IV. Sửa lỗi chặn nhận hàng hiện tại (bắt buộc)
 
 - Android tại `mobile/packages/n11_shared/lib/src/m07/m07_ship_views.dart`: `_needsFee` đang dựa vào `fee.amountVnd == null`, bắt nhập phí cả khi backend cấm nhập ở fee mode STANDARD. Phải dựa vào trạng thái/quyền hành động API, không dùng null đơn thuần.
-- Backend `apps/backend/src/delivery/delivery-shipper-service.ts` tại `confirmDestination`, `pickup`: STANDARD phí null nhưng bắt shipper nhập gây `FEE_LOCKED`, sau đó `FEE_NOT_CONFIRMED`. Sửa end-to-end; không “fix” bằng cách mở khóa vô điều kiện sau pickup.
-- `apps/backend/src/delivery/delivery-views.ts` có nhánh AGREED thiếu điểm giao nhưng `can.confirm_destination` có thể false. Sửa quyền/trạng thái để không mắc kẹt.
-- `apps/backend/src/delivery/delivery-shop-service.ts`: fee STANDARD có thể null khi thiếu route/phí; thiết kế fallback đúng loại đơn mà không đoán phí/quãng đường. Đồng bộ M06 và M10.
+- Backend `apps/backend/src/orders-delivery/delivery/delivery-shipper-service.ts` tại `confirmDestination`, `pickup`: STANDARD phí null nhưng bắt shipper nhập gây `FEE_LOCKED`, sau đó `FEE_NOT_CONFIRMED`. Sửa end-to-end; không “fix” bằng cách mở khóa vô điều kiện sau pickup.
+- `apps/backend/src/orders-delivery/delivery/delivery-views.ts` có nhánh AGREED thiếu điểm giao nhưng `can.confirm_destination` có thể false. Sửa quyền/trạng thái để không mắc kẹt.
+- `apps/backend/src/orders-delivery/delivery/delivery-shop-service.ts`: fee STANDARD có thể null khi thiếu route/phí; thiết kế fallback đúng loại đơn mà không đoán phí/quãng đường. Đồng bộ M06 và M10.
 - Nếu đủ thông tin hợp lệ, chỉ một nút **Đã nhận hàng** và một bước xác nhận; thay đổi hợp lệ tự reload dữ liệu, xử lý stale version và retry rõ ràng.
 - Lời nhắc đơn giản; **không hiển thị mã tra cứu/request ID/UUID** cho người dùng; vẫn giữ trong log backend/SYSTEM. Không hiển thị hướng dẫn buộc shipper làm thao tác mà API không cho phép.
 - Bỏ các dòng **Đã thanh toán**, **Còn phải thu (tiền món)** khỏi UI đơn món của 11Food/11Ship nơi phản ánh việc ứng dụng đang quản lý thanh toán. Giữ tiền món, phí giao dự tính/đã chốt và người trả phí. Không xóa cột DB/hạch toán hiện hữu; xử lý các phụ thuộc dữ liệu có kiểm soát.

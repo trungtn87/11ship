@@ -1,7 +1,7 @@
 import { AppError } from '../platform/common/app-errors';
 import { parseReason } from '../admin-access/admin-access-validation';
-import { SHIPPER_LIST_STATUSES, ShipperListFilter, ShipperListStatus } from '../driver/driver-admin-query-repository';
-import { DRIVER_TYPES, DriverType } from '../driver/driver-types';
+import { SHIPPER_LIST_STATUSES, ShipperListFilter, ShipperListStatus } from '../orders-delivery/driver/driver-admin-query-repository';
+import { DRIVER_TYPES, DriverType } from '../orders-delivery/driver/driver-types';
 import { foldVietnamese, likeContains } from '../platform/shared/fold-vietnamese';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
 

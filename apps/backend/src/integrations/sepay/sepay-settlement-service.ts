@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError, AppErrorCode, TechnicalError } from '../../platform/common/app-errors';
-import { DriverRepository } from '../../driver/driver-repository';
+import { DriverRepository } from '../../orders-delivery/driver/driver-repository';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TopupRequestRepository } from '../../wallet/topup-request-repository';

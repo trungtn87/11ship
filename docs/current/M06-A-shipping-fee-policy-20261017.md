@@ -2,7 +2,7 @@
 
 Thiết kế: [M06-v1.1](M06-v1.1-3km-3tiers-fee-agreement-20261018.md) (thay v1.0: nhiều khung + `tail`). Gói này: **bảng giá 3 khung + phiên bản + Admin Web + tính phí thuần + thỏa thuận phí (dữ liệu/luật)**. Chưa làm: lifecycle/tìm shipper/khóa phí (M07), tuyến/GPS (M14), ví (M04), thông báo (M08).
 
-## Quy tắc tính phí (`apps/backend/src/shipping-policy/shipping-fee-policy.ts`)
+## Quy tắc tính phí (`apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.ts`)
 
 - Khoảng cách là **mét gốc** do M14 trả về (không dùng đường chim bay để tính phí).
 - **Đúng 3 khung**: `[0,b1)`, `[b1,b2)`, `[b2,b3]` (khung cuối gồm cả mốc b3); `0<b1<b2<b3`; mốc và phí là số nguyên; phí ≥ 0 và ≤ 10.000.000đ; b3 ≤ 1.000 km. Không có phí nền/bước/công thức sau mốc cuối.

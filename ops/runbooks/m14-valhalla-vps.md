@@ -43,7 +43,7 @@ Mỗi bước dừng khi lỗi và in nguyên nhân. Gửi lại đầu ra của
 
 ## Thứ tự rollout bắt buộc: gateway trước, kiểm tra xanh, rồi mới backend (P6-1, SỬA-1)
 
-Backend mới đòi `routeVersion` và `trip.legs[0].shape` (xem `apps/backend/src/delivery/m14-route-client.ts`). Gateway cũ không có `route_version`, nên nếu backend mới được nối vào gateway cũ, mọi tuyến bị coi là **không có tuyến** (lý do nội bộ `ROUTE_GATEWAY_OUTDATED`, client chỉ thấy `ROUTE_UNAVAILABLE`). Không có đường thẳng dự phòng: đây là lỗi an toàn, không phải lỗi tuyến.
+Backend mới đòi `routeVersion` và `trip.legs[0].shape` (xem `apps/backend/src/orders-delivery/delivery/m14-route-client.ts`). Gateway cũ không có `route_version`, nên nếu backend mới được nối vào gateway cũ, mọi tuyến bị coi là **không có tuyến** (lý do nội bộ `ROUTE_GATEWAY_OUTDATED`, client chỉ thấy `ROUTE_UNAVAILABLE`). Không có đường thẳng dự phòng: đây là lỗi an toàn, không phải lỗi tuyến.
 
 Thứ tự bắt buộc:
 1. **Nâng gateway trước** (`vps.sh load` rồi `vps.sh up`; `up` tự rollback nếu lỗi).
@@ -76,7 +76,7 @@ Workflow không thay đổi `M14_ROUTING_ORIGIN` và không restart backend.
 - Khi chưa cấu hình routing, gate không chạy (không đổi hành vi cũ).
 - Nếu không có gate trong release (release cũ), `update` dừng: nâng release có gate trước.
 
-**Probe phía backend** (`apps/backend/src/delivery/m14-gateway-probe.ts`): lúc khởi động, backend hỏi `/health` của gateway **không chặn** việc khởi động. Gateway không sẵn sàng hoặc thiếu `routeVersion` hợp lệ → log ERROR một lần (thiếu/sai version) hoặc WARN một lần (chưa sẵn sàng/không tới được). Probe không đổi tuyến; route vẫn "chưa có tuyến" cho đến khi gateway đạt. Không có endpoint readiness nội bộ mới: readiness công khai không phụ thuộc gateway, để gateway tạm tắt không kéo backend ra khỏi luồng.
+**Probe phía backend** (`apps/backend/src/orders-delivery/delivery/m14-gateway-probe.ts`): lúc khởi động, backend hỏi `/health` của gateway **không chặn** việc khởi động. Gateway không sẵn sàng hoặc thiếu `routeVersion` hợp lệ → log ERROR một lần (thiếu/sai version) hoặc WARN một lần (chưa sẵn sàng/không tới được). Probe không đổi tuyến; route vẫn "chưa có tuyến" cho đến khi gateway đạt. Không có endpoint readiness nội bộ mới: readiness công khai không phụ thuộc gateway, để gateway tạm tắt không kéo backend ra khỏi luồng.
 
 **Quy tắc phiên bản dữ liệu (routeVersion = engine + profile digest + M14_DATA_VERSION):**
 - Bất kỳ thay đổi nào của **image Valhalla**, **configure/build graph** hoặc **PBF** đều **BẮT BUỘC đổi `M14_DATA_VERSION`** trước khi nâng. Nếu không, `routeVersion` giữ nguyên trong khi tuyến đã khác, và backend không phát hiện được.

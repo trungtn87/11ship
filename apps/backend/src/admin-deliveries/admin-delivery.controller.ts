@@ -4,10 +4,10 @@ import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
 import { AdminAuthConfig } from '../platform/config/admin-auth-config';
-import { parseHoldBody, parsePageQuery, parseSendBody } from '../order-chat/order-chat-validation';
+import { parseHoldBody, parsePageQuery, parseSendBody } from '../orders-delivery/order-chat/order-chat-validation';
 import { AdminOrderChatService } from '../admin-orders/admin-order-chat-service';
 import { AdminDeliveryService } from './admin-delivery-service';
-import { parseAdminAction, parseAdminActionBody, parseAdminDeliveryId, parseAdminListQuery, parseNoQuery } from '../delivery/admin-delivery-validation';
+import { parseAdminAction, parseAdminActionBody, parseAdminDeliveryId, parseAdminListQuery, parseNoQuery } from '../orders-delivery/delivery/admin-delivery-validation';
 
 /**
  * /v1/admin/deliveries (M07.07, Administration web): GET list with counters, GET detail and one POST per exception action. The SESSION cookie is the

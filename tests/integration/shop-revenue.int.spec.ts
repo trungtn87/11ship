@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
-import { ShopRevenueCursor, ShopRevenueOrderRow, ShopRevenueReader, ShopRevenueTotalsRow } from '../../apps/backend/src/orders/shop-revenue-reader';
+import { ShopRevenueCursor, ShopRevenueOrderRow, ShopRevenueReader, ShopRevenueTotalsRow } from '../../apps/backend/src/orders-delivery/orders/shop-revenue-reader';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { createActiveShopFor, purgePhone, randomPhone } from './support/auth-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';

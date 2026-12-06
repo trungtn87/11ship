@@ -11,7 +11,7 @@ import kotlin.math.sqrt
 /**
  * Pure geometry for the Shipper's 3 km receiving area (#294 item 6). No Android types, so a JVM test can compare it to the backend rule.
  *
- * The backend decides eligibility with `haversineMeters(shop, shipper) > SHIPPER_SEARCH_RADIUS_M` (apps/backend/src/shipping-policy/shipping-eligibility.ts):
+ * The backend decides eligibility with `haversineMeters(shop, shipper) > SHIPPER_SEARCH_RADIUS_M` (apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility.ts):
  * a straight line on a sphere of 6 371 008.8 m, and a point at exactly the radius is still INSIDE. The ring drawn here uses the same sphere.
  */
 object RadiusGeometry {

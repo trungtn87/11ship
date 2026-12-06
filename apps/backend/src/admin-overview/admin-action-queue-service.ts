@@ -5,9 +5,9 @@ import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
-import { DeliveryRepository } from '../delivery/delivery-repository';
-import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
-import { DriverRepository } from '../driver/driver-repository';
+import { DeliveryRepository } from '../orders-delivery/delivery/delivery-repository';
+import { DriverAdminQueryRepository } from '../orders-delivery/driver/driver-admin-query-repository';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
 import {
   FINANCE_PERMISSION_READ,
   FINANCE_PERMISSION_TOPUP_RECORD,

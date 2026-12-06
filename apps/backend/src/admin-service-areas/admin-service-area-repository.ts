@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TERMINAL_STATES } from '../delivery/delivery-constants';
-import { ENDED_STATUSES } from '../orders/order-constants';
+import { TERMINAL_STATES } from '../orders-delivery/delivery/delivery-constants';
+import { ENDED_STATUSES } from '../orders-delivery/orders/order-constants';
 import { pinInAreaSql, pinInCircleSql } from '../merchants/shop/shop-availability-sql';
 import { toSafeInteger } from '../merchants/shop/shop-db';
 import { TransactionContext } from '../platform/transaction/transaction-context';

@@ -2,7 +2,7 @@ import { BUSINESS_DOWN_SQL, BUSINESS_UP_SQL } from './support/business-migration
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
-import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
+import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
 import { WalletService } from '../../apps/backend/src/wallet/wallet-service';

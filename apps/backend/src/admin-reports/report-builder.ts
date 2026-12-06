@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AdminRights } from '../admin-m12/admin-rights';
 import { Period } from '../admin-m12/vietnam-time';
-import { DeliveryReportReader, ReportBasis } from '../delivery/delivery-report-reader';
-import { DriverRepository } from '../driver/driver-repository';
-import { FeedbackReportReader } from '../feedback/feedback-report-reader';
-import { OrderReportReader } from '../orders/order-report-reader';
+import { DeliveryReportReader, ReportBasis } from '../orders-delivery/delivery/delivery-report-reader';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
+import { FeedbackReportReader } from '../orders-delivery/feedback/feedback-report-reader';
+import { OrderReportReader } from '../orders-delivery/orders/order-report-reader';
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../finance-access/finance-access-constants';
 import { AppError } from '../platform/common/app-errors';
 import { TransactionContext } from '../platform/transaction/transaction-context';

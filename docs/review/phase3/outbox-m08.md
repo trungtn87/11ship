@@ -4,7 +4,7 @@ SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. Nhãn: **ĐÃ MỞ SOURCE** cho 
 
 | Chặng | Kết luận | Bằng chứng |
 |---|---|---|
-| Producer | Module nghiệp vụ gọi `OutboxWriter.append(context, event)` **trong transaction của chính thay đổi**: event PENDING, `attempt_count=0`, mốc từ một lần lấy đồng hồ PostgreSQL. Ví dụ `DeliveryRecorder.record` ghi event `delivery.changed.v1` cùng timeline và audit | `platform/outbox/outbox-writer.ts:11-22,32-39,48-65`; `delivery/delivery-recorder.ts:32,70` |
+| Producer | Module nghiệp vụ gọi `OutboxWriter.append(context, event)` **trong transaction của chính thay đổi**: event PENDING, `attempt_count=0`, mốc từ một lần lấy đồng hồ PostgreSQL. Ví dụ `DeliveryRecorder.record` ghi event `delivery.changed.v1` cùng timeline và audit | `platform/outbox/outbox-writer.ts:11-22,32-39,48-65`; `orders-delivery/delivery/delivery-recorder.ts:32,70` |
 | Persistence | Bảng `app.outbox_events` (status PENDING/PROCESSING/DEAD, `attempt_count`, `locked_at`, `lock_token`, `published_at`, `last_error_code`) | `platform/outbox/outbox-writer.ts:15-21` |
 | Dispatcher | `OutboxDispatcher.dispatchOnce()` claim 2 bước bằng `FOR UPDATE SKIP LOCKED`: (1) PENDING đến hạn và PROCESSING hết lease mà hết lượt thử thành `DEAD` (không publish), (2) còn lượt thì thành PROCESSING với `attempt_count+1` và token mới. Ack hoặc fail theo token (fencing) | `platform/outbox/outbox-dispatch-store.ts:59-86`; `platform/outbox/outbox-dispatcher.ts:262-324` |
 | Retry/backoff | `min(cap, base*2^(n-1))`, không jitter; giới hạn lượt thử bởi cấu hình `OUTBOX_MAX_ATTEMPTS`, batch `OUTBOX_BATCH_SIZE`; hết lượt thì `DEAD` | `platform/outbox/outbox-backoff.ts:1-16`; `platform/config/app-config.ts:426-439`; `outbox-dispatcher.ts:315-320` |

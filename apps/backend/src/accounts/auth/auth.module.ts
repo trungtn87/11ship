@@ -20,7 +20,7 @@ import { ClientLoginService } from '../client-auth/client-login-service';
 import { ClientRegistrationService } from '../client-auth/client-registration-service';
 import { ClientSessionAuthority } from '../client-auth/client-session-authority';
 import { ClientSessionService } from '../client-auth/client-session-service';
-import { DriverModule } from '../../driver/driver.module';
+import { DriverModule } from '../../orders-delivery/driver/driver.module';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { ShopModule } from '../../merchants/shop/shop.module';

@@ -1,6 +1,6 @@
-import { ReviewRepository } from '../../feedback/review-repository';
+import { ReviewRepository } from '../../orders-delivery/feedback/review-repository';
 import { Injectable } from '@nestjs/common';
-import { OrderSalesReader } from '../../orders/order-sales-reader';
+import { OrderSalesReader } from '../../orders-delivery/orders/order-sales-reader';
 import { foldVietnamese, likeContains } from '../../platform/shared/fold-vietnamese';
 import { toSafeInteger } from '../shop/shop-db';
 import { DiscoverableShop, ShopDiscoveryReader } from '../shop/shop-discovery-reader';

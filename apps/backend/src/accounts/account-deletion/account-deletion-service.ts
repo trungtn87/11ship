@@ -11,8 +11,8 @@ import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key'
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { DriverBankRepository } from '../../driver/driver-bank-repository';
-import { DriverRepository } from '../../driver/driver-repository';
+import { DriverBankRepository } from '../../orders-delivery/driver/driver-bank-repository';
+import { DriverRepository } from '../../orders-delivery/driver/driver-repository';
 import { WithdrawalMoneyService } from '../../wallet/withdrawal-money-service';
 import { AccountDeletionLimiter } from './account-deletion-limiter';
 import { AccountDeletionInput } from './account-deletion-validation';

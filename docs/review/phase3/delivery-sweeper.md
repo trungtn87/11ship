@@ -1,9 +1,9 @@
 # Phase 3 — Delivery sweeper (carry-over G-3/G-5)
 
-SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. Mọi dòng: **ĐÃ MỞ SOURCE** (đọc toàn bộ `delivery/delivery-sweeper.ts`, các câu SQL liên quan trong `delivery-repository.ts`, hằng số và luật trong `delivery-constants.ts`, `delivery-rules.ts`, và `delivery-recorder.ts`). Runtime NOT TESTED.
+SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. Mọi dòng: **ĐÃ MỞ SOURCE** (đọc toàn bộ `orders-delivery/delivery/delivery-sweeper.ts`, các câu SQL liên quan trong `delivery-repository.ts`, hằng số và luật trong `delivery-constants.ts`, `delivery-rules.ts`, và `delivery-recorder.ts`). Runtime NOT TESTED.
 
 ## Lifecycle chung
-- `DeliverySweeperRunner` đăng ký ở `DeliveryModule` providers (`delivery/delivery.module.ts:33`). `onApplicationBootstrap` tạo một `setInterval` 30 000 ms (`SWEEP_INTERVAL_MS`), `unref()`; **không chạy khi `appEnv==='test'`** (test tự gọi `sweep()`). Có cờ `#running` chống chồng tick; lỗi chỉ ghi log `delivery_sweep_failed` và không ném (`delivery-sweeper.ts:14-15,132-171`).
+- `DeliverySweeperRunner` đăng ký ở `DeliveryModule` providers (`orders-delivery/delivery/delivery.module.ts:33`). `onApplicationBootstrap` tạo một `setInterval` 30 000 ms (`SWEEP_INTERVAL_MS`), `unref()`; **không chạy khi `appEnv==='test'`** (test tự gọi `sweep()`). Có cờ `#running` chống chồng tick; lỗi chỉ ghi log `delivery_sweep_failed` và không ném (`delivery-sweeper.ts:14-15,132-171`).
 - Mỗi tick chạy tuần tự `#stopExpired` → `#searchReminders` → `#pickupReminders` → `FeeAnswerExpiry.sweep()`; mỗi bước **một transaction riêng**, batch 50 (`:43-49`, `BATCH=50`).
 - Chỉ dùng thời gian lưu trên server (`freshClockMs`, `CLOCK` trong SQL), nên restart hay nhiều instance không đặt lại hoặc nhân đôi mốc (`:25-33`). Không có khóa leader toàn cục: an toàn dựa vào khóa hàng + đọc lại điều kiện.
 

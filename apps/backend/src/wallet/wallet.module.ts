@@ -1,6 +1,6 @@
 import { Module, OnModuleInit } from '@nestjs/common';
-import { DelegatingDriverWalletPort } from '../driver/driver-wallet-port';
-import { DriverModule } from '../driver/driver.module';
+import { DelegatingDriverWalletPort } from '../orders-delivery/driver/driver-wallet-port';
+import { DriverModule } from '../orders-delivery/driver/driver.module';
 import { CommissionHoldService } from './commission-hold-service';
 import { WalletReportReader } from './wallet-report-reader';
 import { WalletAdjustmentRepository } from './wallet-adjustment-repository';

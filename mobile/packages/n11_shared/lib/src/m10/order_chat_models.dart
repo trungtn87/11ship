@@ -1,4 +1,4 @@
-// "Trao đổi đơn hàng" (issue #191): the data the chat section draws. Wire contract: apps/backend/src/order-chat. Every field is parsed strictly; a body that is not
+// "Trao đổi đơn hàng" (issue #191): the data the chat section draws. Wire contract: apps/backend/src/orders-delivery/order-chat. Every field is parsed strictly; a body that is not
 // what the contract says is a FormatException (a server failure for the screen), never a half-filled chat. Times are the server's.
 
 /// Which door of the server a chat is read and written through. The identifier is the order (customer, shop) or the delivery (the shop's direct call, the Shipper).

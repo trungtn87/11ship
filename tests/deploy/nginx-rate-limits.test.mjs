@@ -155,11 +155,11 @@ describe('routes and numbers match the backend', () => {
   test('tracking: every public tracking path the backend answers goes through the tracking zone (aliases included)', () => {
     const matches = matcherOf(locationOf('ship11_tracking').header);
     // The canonical paths, from the controller decorators, under the /v1 prefix.
-    const controller = backendSource('delivery/delivery-tracking-public.controller.ts');
+    const controller = backendSource('orders-delivery/delivery/delivery-tracking-public.controller.ts');
     const canonical = [...controller.matchAll(/'((?:public\/tracking|track|t)\/:token)'/g)].map((m) => `/v1/${m[1].replace(':token', 'tok-abc')}`);
     assert.equal(canonical.length, 3, 'the controller must expose the public tracking, short (/t/) and legacy (/track/) paths');
     // The root aliases, from the rewrite (req.url.startsWith('/track/') ... in app.setup.ts, or isPublicTrackingPath in delivery-share-link.ts).
-    const setup = backendSource('app.setup.ts') + backendSource('delivery/delivery-share-link.ts');
+    const setup = backendSource('app.setup.ts') + backendSource('orders-delivery/delivery/delivery-share-link.ts');
     const aliases = [...setup.matchAll(/(?:req\.)?url\.startsWith\('(\/[^']+)'\)/g)].map((m) => `${m[1]}tok-abc`);
     assert.ok(aliases.length >= 2, 'the backend rewrites the root tracking aliases');
     for (const path of [...canonical, ...aliases]) {
@@ -173,12 +173,12 @@ describe('routes and numbers match the backend', () => {
   });
 
   test('tracking: the rate is the backend PUBLIC_TRACKING_LIMIT (60/min)', () => {
-    assert.equal(zones(nginx).get('ship11_tracking'), Number(/PUBLIC_TRACKING_LIMIT = (\d+)/.exec(backendSource('delivery/public-rate-limiter.ts'))[1]));
+    assert.equal(zones(nginx).get('ship11_tracking'), Number(/PUBLIC_TRACKING_LIMIT = (\d+)/.exec(backendSource('orders-delivery/delivery/public-rate-limiter.ts'))[1]));
   });
 
   test('route-distances: POST route, rate = ROUTE_DISTANCES_LIMIT_PER_MINUTE, trailing slash and case variants limited', () => {
     const matches = matcherOf(locationOf('ship11_route_dist').header);
-    const src = backendSource('discovery-route/discovery-route.controller.ts');
+    const src = backendSource('orders-delivery/discovery-route/discovery-route.controller.ts');
     assert.match(src, /@Controller\('discovery'\)/);
     assert.match(src, /@Post\('route-distances'\)/);
     for (const path of ['/v1/discovery/route-distances', '/v1/discovery/route-distances/', '/V1/Discovery/Route-Distances']) {

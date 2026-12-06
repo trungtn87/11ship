@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CommissionAdjustmentPort, CommissionAdjustmentRequest, CommissionAdjustmentResult } from '../feedback/feedback-finance-port';
+import { CommissionAdjustmentPort, CommissionAdjustmentRequest, CommissionAdjustmentResult } from '../orders-delivery/feedback/feedback-finance-port';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { WalletAdjustmentService } from './wallet-adjustment-service';
 

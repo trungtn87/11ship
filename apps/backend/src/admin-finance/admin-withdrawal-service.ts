@@ -7,8 +7,8 @@ import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-syste
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AppError, TechnicalError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
-import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
-import { DriverRepository } from '../driver/driver-repository';
+import { DriverAdminQueryRepository } from '../orders-delivery/driver/driver-admin-query-repository';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
 import {
   FinancePermissionKey,
   FINANCE_PERMISSION_READ,

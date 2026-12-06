@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../accounts/auth/auth-principal';
-import { DriverBankRepository } from '../driver/driver-bank-repository';
-import { ShipperWalletParametersReader } from '../driver/shipper-wallet-parameters';
+import { DriverBankRepository } from '../orders-delivery/driver/driver-bank-repository';
+import { ShipperWalletParametersReader } from '../orders-delivery/driver/shipper-wallet-parameters';
 import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { CommissionPolicyRepository } from '../wallet/commission-policy-repository';

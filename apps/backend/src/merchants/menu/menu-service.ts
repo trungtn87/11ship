@@ -2,7 +2,7 @@ import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { businessHoursRefreshMs } from '../shop/business-hours-refresh';
 import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { OrderSalesReader } from '../../orders/order-sales-reader';
+import { OrderSalesReader } from '../../orders-delivery/orders/order-sales-reader';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';

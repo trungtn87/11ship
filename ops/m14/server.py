@@ -16,7 +16,7 @@ BOUNDS = (106.0, 22.43, 106.52, 22.91)
 ENGINE = 'http://127.0.0.1:8002'
 ENGINE_NAME = 'valhalla-3.9.1'  # the image is pinned by digest in the Dockerfile
 DATA_VERSION_FILE = '/opt/m14/data.version'  # written by the Dockerfile from the PBF the graph was built from
-# Same rule as the backend (apps/backend/src/delivery/m14-route-client.ts ROUTE_VERSION_PATTERN): a version that does not match is never served.
+# Same rule as the backend (apps/backend/src/orders-delivery/delivery/m14-route-client.ts ROUTE_VERSION_PATTERN): a version that does not match is never served.
 ROUTE_VERSION_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/+:-]{0,127}')
 DATA_VERSION_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/+:-]{0,63}')
 # The motorcycle profile actually sent to the engine. Every value here is part of the profile digest in route_version().

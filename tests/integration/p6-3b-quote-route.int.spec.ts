@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { encodePolyline6, M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
+import { encodePolyline6, M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { ApiResponse, AuthApp, dataOf, startAuthApp } from './support/auth-fixtures';
 import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';

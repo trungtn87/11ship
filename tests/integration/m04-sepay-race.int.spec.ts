@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { AppError } from '../../apps/backend/src/platform/common/app-errors';
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
-import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
+import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { readSepayConfig } from '../../apps/backend/src/integrations/sepay/sepay-config';
 import { parseSepayApiTransaction } from '../../apps/backend/src/integrations/sepay/sepay-event';

@@ -5,7 +5,7 @@ import { AppError } from '../platform/common/app-errors';
 import { safeJsonNumber } from '../driver-wallet/driver-wallet-validation';
 import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { ShopAvailabilityReader } from '../merchants/shop/shop-availability-reader';
-import { ShopRevenueCursor, ShopRevenuePeriod, ShopRevenueReader, SHOP_REVENUE_TIME_ZONE } from '../orders/shop-revenue-reader';
+import { ShopRevenueCursor, ShopRevenuePeriod, ShopRevenueReader, SHOP_REVENUE_TIME_ZONE } from '../orders-delivery/orders/shop-revenue-reader';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { encodeRevenueCursor } from './shop-revenue-validation';

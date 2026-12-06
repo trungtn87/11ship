@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AppError } from '../../apps/backend/src/platform/common/app-errors';
-import { RouteLeg, encodePolyline6 } from '../../apps/backend/src/delivery/m14-route-client';
-import { newOrderCode } from '../../apps/backend/src/orders/order-rules';
-import { NewOrder, OrderRepository } from '../../apps/backend/src/orders/order-repository';
-import { RouteSnapshotRepository } from '../../apps/backend/src/orders/route-snapshot-repository';
+import { RouteLeg, encodePolyline6 } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
+import { newOrderCode } from '../../apps/backend/src/orders-delivery/orders/order-rules';
+import { NewOrder, OrderRepository } from '../../apps/backend/src/orders-delivery/orders/order-repository';
+import { RouteSnapshotRepository } from '../../apps/backend/src/orders-delivery/orders/route-snapshot-repository';
 import { AuthApp, startAuthApp } from './support/auth-fixtures';
 import { cleanupOrders, Customer, newCustomer, PRIVACY, TERMS } from './support/m10-fixtures';
 import { asRuntimeRole, rolledBack } from './support/runtime-role';
