@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { PoolClient } from 'pg';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { FinanceAccessParticipant } from '../../apps/backend/src/finance-access/finance-access-participant';
-import { AdminAccountReadRepository } from '../../apps/backend/src/admin-accounts/admin-account-read-repository';
+import { AdminAccountReadRepository } from '../../apps/backend/src/admin/admin-accounts/admin-account-read-repository';
 import { FinanceAccessRepository } from '../../apps/backend/src/finance-access/finance-access-repository';
 import { AppError } from '../../apps/backend/src/platform/common/app-errors';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';

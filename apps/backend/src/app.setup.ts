@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { activationTransportMiddleware } from './admin-activation/admin-activation.controller';
-import { ACTIVATION_ROUTE_PREFIX } from './admin-activation/admin-activation-constants';
+import { activationTransportMiddleware } from './admin/admin-activation/admin-activation.controller';
+import { ACTIVATION_ROUTE_PREFIX } from './admin/admin-activation/admin-activation-constants';
 import { ADMIN_AUTH_ROUTE_PREFIX, ADMIN_ROUTE_PREFIX, adminTransportMiddleware } from './platform/http/admin-transport.middleware';
 import {
   CLIENT_AUTH_ROUTE_PREFIX,

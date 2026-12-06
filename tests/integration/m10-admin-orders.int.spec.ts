@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { OrderChatRetention } from '../../apps/backend/src/orders-delivery/order-chat/order-chat-retention';
 import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { NotificationRuntime } from '../../apps/backend/src/notifications/notification-runtime';

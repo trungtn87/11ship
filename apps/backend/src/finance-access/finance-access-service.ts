@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AdminMembershipRepository } from '../admin-auth/admin-membership-repository';
-import { SessionLookup } from '../admin-auth/admin-session-repository';
-import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
+import { AdminMembershipRepository } from '../admin/admin-auth/admin-membership-repository';
+import { SessionLookup } from '../admin/admin-auth/admin-session-repository';
+import { PROVISIONING_SCOPE_TYPE } from '../admin/admin-provisioning/admin-provisioning-constants';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor, LockedActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { UserRepository } from '../accounts/auth/user-repository';
 import { AppError } from '../platform/common/app-errors';

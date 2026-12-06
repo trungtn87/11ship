@@ -7,7 +7,7 @@ import { TransactionManager } from '../platform/transaction/transaction-manager'
 import { FinanceIdentity, BusinessFinanceService } from './finance-service';
 import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { subscription } from './finance-validation';
-import { AdminSessionRepository } from '../admin-auth/admin-session-repository';
+import { AdminSessionRepository } from '../admin/admin-auth/admin-session-repository';
 import { AppError } from '../platform/common/app-errors';
 
 @Injectable()

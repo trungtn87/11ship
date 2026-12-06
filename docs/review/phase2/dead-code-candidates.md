@@ -34,7 +34,7 @@ Lọc: tên không xuất hiện ở file sản phẩm khác (`grep -w`, tìm c�
 | `NotIntegratedDeliveryOfferPort`, `…ShipperWorkPort`, `…ShipperLocationPort`, `…RouteMatrixPort` | `orders-delivery/shipping-policy/shipping-ports.ts:69-90` | Chỉ dùng trong test | `tests/integration/m06-shipping-eligibility.int.spec.ts:304-307`; không có tham chiếu ở code sản phẩm. Stub phục vụ test, không phải mã chết nhưng **nằm trong code sản phẩm** |
 | `NotIntegratedDriverWalletPort` | `orders-delivery/driver/driver-wallet-port.ts:27` | Không chết (đối chiếu review Antigravity, ĐÃ MỞ SOURCE) | là giá trị mặc định của `DelegatingDriverWalletPort` (`:47-48`), được thay bằng cổng thật lúc `WalletModule.onModuleInit` |
 | `WalletInvariantError` | `wallet/wallet-types.ts:68` | Không chết | ném ở `:45`, `:118` cùng file; test dùng |
-| `TestDisplayActivationOtpProvider` | `admin-activation/activation-otp-providers.ts:80` | Không chết | dựng ở `:127` cùng file |
+| `TestDisplayActivationOtpProvider` | `admin/admin-activation/activation-otp-providers.ts:80` | Không chết | dựng ở `:127` cùng file |
 | `TransactionSession`, `BoundContext`, `ReadTransport`, `ChatRoutes`, `ConsumerPublisher`, `NotPersistedResult`, `ReplayAnswer` | nhiều file | Không chết | lớp nội bộ không export, dùng trong chính file (2-9 lần) |
 
 Từ 635 → 1 ứng viên thật + 4 stub test-only. Phần 621 còn lại là `interface`/`type` đã được tính "không ai import" vì chỉ dùng trong cùng file hoặc chỉ làm kiểu: không phải mã chết.

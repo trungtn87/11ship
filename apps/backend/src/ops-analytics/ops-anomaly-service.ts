@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { SessionLookup } from '../admin-auth/admin-session-repository';
+import { SessionLookup } from '../admin/admin-auth/admin-session-repository';
 import { AdminRights, AdminRightsReader } from '../admin-m12/admin-rights';
-import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
+import { PROVISIONING_SCOPE_TYPE } from '../admin/admin-provisioning/admin-provisioning-constants';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';

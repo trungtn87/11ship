@@ -3,8 +3,8 @@ import { ShopEntitlements } from '../merchants/shop-entitlements/shop-entitlemen
 import { OutboxWriter } from '../platform/outbox/outbox-writer';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
-import { SessionLookup } from '../admin-auth/admin-session-repository';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
+import { SessionLookup } from '../admin/admin-auth/admin-session-repository';
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { UserRepository } from '../accounts/auth/user-repository';
@@ -20,7 +20,7 @@ import { TransactionContext } from '../platform/transaction/transaction-context'
 import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { ConfirmBody, RejectBody } from '../admin-topups/admin-topup-validation';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
 import { BusinessFinanceRepository, FinanceRow, financeView } from './finance-repository';
 
 export type FinanceIdentity = { kind:'admin'; known:SessionLookup } | { kind:'client'; principal:AuthPrincipal };

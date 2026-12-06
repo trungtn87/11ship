@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
-import { bindActivationOtpProvider } from './admin-activation/activation-otp-providers';
+import { bindActivationOtpProvider } from './admin/admin-activation/activation-otp-providers';
 import { bindOtpProvider } from './accounts/auth/otp-provider-binding';
 import { formatInvalidConfigMessage, loadConfig } from './platform/config/app-config';
 import { describeStartupFailure } from './platform/config/startup-failure';

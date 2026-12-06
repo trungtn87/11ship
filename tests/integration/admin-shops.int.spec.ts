@@ -18,7 +18,7 @@ import {
   totpNow,
 } from './support/admin-fixtures';
 import { begin, ok, post } from './support/activation-fixtures';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { AuthApp, createActiveShopFor, createServiceArea, Phone, randomPhone } from './support/auth-fixtures';
 import { insertDeliveryRow } from './support/delivery-fixtures';
 import { cleanupOrders } from './support/m10-fixtures';

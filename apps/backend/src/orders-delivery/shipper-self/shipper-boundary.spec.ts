@@ -98,7 +98,7 @@ describe('Shipper administration boundary (M03)', () => {
     expect(service).toContain("#lockActor(context, known, 'read')");
     expect(service.match(/#lockActor\(context, known, 'write'\)/g)).toHaveLength(2);
     expect(service).not.toMatch(/permissions\(|canReviewProfile|canLock|canView/);
-    const rule = codeOf('system-settings/system-parameter-access.ts');
+    const rule = codeOf('admin/system-settings/system-parameter-access.ts');
     expect(rule).toContain('actor.assertLive(locked, nowMs)');
     expect(rule).toContain('actor.assertSessionLive(locked, nowMs)');
   });

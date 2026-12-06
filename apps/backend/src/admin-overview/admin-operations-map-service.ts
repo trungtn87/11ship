@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AdminRightsReader } from '../admin-m12/admin-rights';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AdminServiceAreaRepository } from '../admin-service-areas/admin-service-area-repository';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';

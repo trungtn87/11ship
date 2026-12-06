@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { Pool } from 'pg';
-import { AdminBootstrapService } from '../../apps/backend/src/admin-auth/admin-bootstrap-service';
-import { AdminCliError } from '../../apps/backend/src/admin-auth/admin-cli-errors';
-import { AdminLimitConfigRepository } from '../../apps/backend/src/admin-auth/admin-limit-config-repository';
-import { AdminLimitConfigService } from '../../apps/backend/src/admin-auth/admin-limit-config-service';
-import { AdminMembershipRepository } from '../../apps/backend/src/admin-auth/admin-membership-repository';
+import { AdminBootstrapService } from '../../apps/backend/src/admin/admin-auth/admin-bootstrap-service';
+import { AdminCliError } from '../../apps/backend/src/admin/admin-auth/admin-cli-errors';
+import { AdminLimitConfigRepository } from '../../apps/backend/src/admin/admin-auth/admin-limit-config-repository';
+import { AdminLimitConfigService } from '../../apps/backend/src/admin/admin-auth/admin-limit-config-service';
+import { AdminMembershipRepository } from '../../apps/backend/src/admin/admin-auth/admin-membership-repository';
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { AdminIdentityParticipant } from '../../apps/backend/src/accounts/auth/admin-identity-participant';
 import { AdminPasswordVerifier } from '../../apps/backend/src/accounts/auth/admin-password-verifier';

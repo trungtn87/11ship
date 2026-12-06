@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { CliEnvSource, connectedIdentityMatches, resolveCliTarget } from '../../admin-auth/cli/cli-target-guard';
+import { CliEnvSource, connectedIdentityMatches, resolveCliTarget } from '../../admin/admin-auth/cli/cli-target-guard';
 import { safeErrorCode } from '../../platform/common/safe-error';
 import { poolClientSource } from '../../platform/transaction/pg-client-source';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';

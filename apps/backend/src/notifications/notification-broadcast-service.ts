@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { SessionLookup } from '../admin-auth/admin-session-repository';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
+import { SessionLookup } from '../admin/admin-auth/admin-session-repository';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { parseIdempotencyKey } from '../platform/idempotency/idempotency-key';
 import { freshClockMs } from '../platform/idempotency/idempotency-repository';
-import { assertParameterAccess } from '../system-settings/system-parameter-access';
+import { assertParameterAccess } from '../admin/system-settings/system-parameter-access';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { NotificationBroadcastRepository } from './notification-broadcast-repository';

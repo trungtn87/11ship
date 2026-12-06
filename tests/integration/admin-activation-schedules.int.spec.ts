@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { parseReissueBody, parseRevokeBody } from '../../apps/backend/src/admin-provisioning/admin-provisioning-validation';
-import { AdminActivationService } from '../../apps/backend/src/admin-activation/admin-activation-service';
+import { parseReissueBody, parseRevokeBody } from '../../apps/backend/src/admin/admin-provisioning/admin-provisioning-validation';
+import { AdminActivationService } from '../../apps/backend/src/admin/admin-activation/admin-activation-service';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { TransactionClientSource } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';

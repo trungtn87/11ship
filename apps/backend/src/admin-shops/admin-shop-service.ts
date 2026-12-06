@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AdminAccountReadRepository } from '../admin-accounts/admin-account-read-repository';
-import { AdminRole } from '../admin-auth/admin-auth-constants';
-import { SessionLookup } from '../admin-auth/admin-session-repository';
-import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
+import { AdminAccountReadRepository } from '../admin/admin-accounts/admin-account-read-repository';
+import { AdminRole } from '../admin/admin-auth/admin-auth-constants';
+import { SessionLookup } from '../admin/admin-auth/admin-session-repository';
+import { PROVISIONING_SCOPE_TYPE } from '../admin/admin-provisioning/admin-provisioning-constants';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AppError, TechnicalError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';

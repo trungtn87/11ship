@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const root = (relative) => fileURLToPath(new URL(`../../${relative}`, import.meta.url));
 
-const guardFile = root('apps/backend/dist/admin-auth/cli/cli-target-guard.js');
-const cliFile = root('apps/backend/dist/admin-auth/cli/admin-auth-cli.js');
+const guardFile = root('apps/backend/dist/admin/admin-auth/cli/cli-target-guard.js');
+const cliFile = root('apps/backend/dist/admin/admin-auth/cli/admin-auth-cli.js');
 const tlsFile = root('apps/backend/dist/platform/database/tls-config.js');
 assert.ok(existsSync(guardFile) && existsSync(tlsFile) && existsSync(cliFile), 'the compiled application is missing: run "npm run build" first');
 const tsGuard = require(guardFile);

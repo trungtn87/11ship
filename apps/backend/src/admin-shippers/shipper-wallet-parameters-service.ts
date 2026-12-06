@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { SessionLookup } from '../admin-auth/admin-session-repository';
-import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
+import { SessionLookup } from '../admin/admin-auth/admin-session-repository';
+import { PROVISIONING_SCOPE_TYPE } from '../admin/admin-provisioning/admin-provisioning-constants';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor, LockedActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
@@ -14,7 +14,7 @@ import { OutboxWriter } from '../platform/outbox/outbox-writer';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { TransactionManager } from '../platform/transaction/transaction-manager';
-import { assertParameterAccess, ParameterAccess } from '../system-settings/system-parameter-access';
+import { assertParameterAccess, ParameterAccess } from '../admin/system-settings/system-parameter-access';
 import { WalletParametersBody } from './admin-shipper-validation';
 
 const OPERATION = 'admin.shipper_wallet_parameters.update.v1';
@@ -25,7 +25,7 @@ const groupVersion = (rows: readonly WalletParameter[]): number => rows.reduce((
 
 /**
  * Cài đặt → Tham số hệ thống → Ví Shipper: the minimum top-up and the minimum withdrawal PER REQUEST, in whole VND. SYSTEM changes
- * it, any ADMIN reads it (system-settings/system-parameter-access.ts, the rule of every system parameter): the backend checks the role under the
+ * it, any ADMIN reads it (admin/system-settings/system-parameter-access.ts, the rule of every system parameter): the backend checks the role under the
  * actor's locks on every read and write (an ADMIN write gets ADMIN_FORBIDDEN). The values are stored in the database and read from it on every use, so a change
  * applies to the next request and never touches a transaction that already happened. These are NOT the minimum wallet balance for
  * taking orders (an M04 rule). One transaction: record -> actor locks -> both rows FOR UPDATE -> version check -> writes -> change

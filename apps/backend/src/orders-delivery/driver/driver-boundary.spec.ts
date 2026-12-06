@@ -59,7 +59,7 @@ describe('Driver (M03) module boundary', () => {
     const outside = productionFiles()
       .filter((name) => !name.startsWith('orders-delivery/driver/'))
       // The one read-only projection of the administration web (M01-ADMIN account read), pinned by its own boundary spec.
-      .filter((name) => name !== 'admin-accounts/admin-account-read-repository.ts')
+      .filter((name) => name !== 'admin/admin-accounts/admin-account-read-repository.ts')
       .filter((name) => /app\.drivers\b/.test(codeOf(name)));
     expect(outside).toEqual([]);
   });

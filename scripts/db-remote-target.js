@@ -12,7 +12,7 @@
 //
 // Any other selector value fails before anything connects. This module is pure (no I/O) except the one SQL text it
 // exports; every problem names a variable and a rule, never a value. The TypeScript twin of these rules lives in
-// apps/backend/src/admin-auth/cli/cli-target-guard.ts (the administration CLI); tests/deploy/db-remote-target-parity
+// apps/backend/src/admin/admin-auth/cli/cli-target-guard.ts (the administration CLI); tests/deploy/db-remote-target-parity
 // .test.mjs runs both on one case matrix, so the two guards cannot drift apart.
 
 const SELECTOR_VARIABLE = 'DB_REMOTE_TARGET';

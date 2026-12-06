@@ -21,14 +21,14 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 
 | Tên | Vị trí |
 |---|---|
-| `admin-accounts` | `apps/backend/src/admin-accounts` |
-| `admin-activation` | `apps/backend/src/admin-activation` |
+| `admin-accounts` | `apps/backend/src/admin/admin-accounts` |
+| `admin-activation` | `apps/backend/src/admin/admin-activation` |
 | `admin-finance` | `apps/backend/src/admin-finance` |
-| `admin-invitations` | `apps/backend/src/admin-invitations` |
+| `admin-invitations` | `apps/backend/src/admin/admin-invitations` |
 | `admin-m12` | `apps/backend/src/admin-m12` |
 | `admin-menu-categories` | `apps/backend/src/admin-menu-categories` |
 | `admin-orders` | `apps/backend/src/admin-orders` |
-| `admin-provisioning` | `apps/backend/src/admin-provisioning` |
+| `admin-provisioning` | `apps/backend/src/admin/admin-provisioning` |
 | `auth` | `apps/backend/src/accounts/auth` |
 | `client-device` | `apps/backend/src/accounts/client-device` |
 | `crypto` | `apps/backend/src/platform/crypto` |
@@ -46,18 +46,18 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 
 | Tên | Vị trí |
 |---|---|
-| `GET /v1/admin-auth/users` | `apps/backend/src/admin-accounts/admin-account-read.controller.ts:47` |
-| `GET /v1/admin-auth/users/:user_id` | `apps/backend/src/admin-accounts/admin-account-read.controller.ts:53` |
-| `GET /v1/admin-auth/administrators` | `apps/backend/src/admin-accounts/admin-account-read.controller.ts:60` |
-| `GET /v1/admin-auth/permissions` | `apps/backend/src/admin-accounts/admin-account-read.controller.ts:79` |
-| `POST /v1/start` | `apps/backend/src/admin-activation/admin-activation.controller.ts:86` |
-| `POST /v1/restart` | `apps/backend/src/admin-activation/admin-activation.controller.ts:95` |
-| `GET /v1/state` | `apps/backend/src/admin-activation/admin-activation.controller.ts:108` |
-| `POST /v1/otp/request` | `apps/backend/src/admin-activation/admin-activation.controller.ts:118` |
-| `POST /v1/otp/verify` | `apps/backend/src/admin-activation/admin-activation.controller.ts:131` |
-| `POST /v1/password` | `apps/backend/src/admin-activation/admin-activation.controller.ts:144` |
-| `POST /v1/totp/enrollment` | `apps/backend/src/admin-activation/admin-activation.controller.ts:157` |
-| `POST /v1/complete` | `apps/backend/src/admin-activation/admin-activation.controller.ts:170` |
+| `GET /v1/admin-auth/users` | `apps/backend/src/admin/admin-accounts/admin-account-read.controller.ts:47` |
+| `GET /v1/admin-auth/users/:user_id` | `apps/backend/src/admin/admin-accounts/admin-account-read.controller.ts:53` |
+| `GET /v1/admin-auth/administrators` | `apps/backend/src/admin/admin-accounts/admin-account-read.controller.ts:60` |
+| `GET /v1/admin-auth/permissions` | `apps/backend/src/admin/admin-accounts/admin-account-read.controller.ts:79` |
+| `POST /v1/start` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:86` |
+| `POST /v1/restart` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:95` |
+| `GET /v1/state` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:108` |
+| `POST /v1/otp/request` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:118` |
+| `POST /v1/otp/verify` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:131` |
+| `POST /v1/password` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:144` |
+| `POST /v1/totp/enrollment` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:157` |
+| `POST /v1/complete` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:170` |
 | `GET /v1/admin/deliveries` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:31` |
 | `GET /v1/admin/deliveries/:delivery_id` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:37` |
 | `POST /v1/admin/deliveries/:delivery_id/actions/:action` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:44` |
@@ -90,14 +90,14 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `POST /v1/admin/orders/:order_id/chat` | `apps/backend/src/admin-orders/admin-order.controller.ts:71` |
 | `GET /v1/admin/orders/:order_id/chat-hold` | `apps/backend/src/admin-orders/admin-order.controller.ts:78` |
 | `POST /v1/admin/orders/:order_id/chat-hold/:change` | `apps/backend/src/admin-orders/admin-order.controller.ts:86` |
-| `POST /v1/admin/operations` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:59` |
-| `POST /v1/admin/operations/:operation_id/verify` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:72` |
-| `GET /v1/admin/operations/:operation_id` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:87` |
-| `POST /v1/admin/invitations` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:94` |
-| `GET /v1/admin/invitations` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:111` |
-| `GET /v1/admin/invitations/:invitation_id` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:118` |
-| `POST /v1/admin/invitations/:invitation_id/reissue` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:125` |
-| `POST /v1/admin/invitations/:invitation_id/revoke` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:143` |
+| `POST /v1/admin/operations` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:59` |
+| `POST /v1/admin/operations/:operation_id/verify` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:72` |
+| `GET /v1/admin/operations/:operation_id` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:87` |
+| `POST /v1/admin/invitations` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:94` |
+| `GET /v1/admin/invitations` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:111` |
+| `GET /v1/admin/invitations/:invitation_id` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:118` |
+| `POST /v1/admin/invitations/:invitation_id/reissue` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:125` |
+| `POST /v1/admin/invitations/:invitation_id/revoke` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:143` |
 | `POST /v1/auth/phone-verifications` | `apps/backend/src/accounts/auth/auth.controller.ts:43` |
 | `GET /v1/auth/phone-verifications/:verificationId` | `apps/backend/src/accounts/auth/auth.controller.ts:51` |
 | `POST /v1/auth/phone-verifications/:verificationId/verify` | `apps/backend/src/accounts/auth/auth.controller.ts:56` |

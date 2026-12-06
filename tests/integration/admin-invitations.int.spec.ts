@@ -4,8 +4,8 @@ import { Pool, PoolClient } from 'pg';
 import {
   AdminInvitationParticipant,
   CreateInvitationInput,
-} from '../../apps/backend/src/admin-invitations/admin-invitation-participant';
-import { AdminInvitationRepository, InvitationPermission } from '../../apps/backend/src/admin-invitations/admin-invitation-repository';
+} from '../../apps/backend/src/admin/admin-invitations/admin-invitation-participant';
+import { AdminInvitationRepository, InvitationPermission } from '../../apps/backend/src/admin/admin-invitations/admin-invitation-repository';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { deferred, failureOf } from './support/async-helpers';

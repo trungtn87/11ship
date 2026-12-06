@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Readable } from 'node:stream';
-import { ADMIN_PREAUTH_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
-import { AdminChallengeRepository } from '../../apps/backend/src/admin-auth/admin-challenge-repository';
-import { runAdminAuthCli } from '../../apps/backend/src/admin-auth/cli/admin-auth-cli';
-import { AdminMembershipRepository } from '../../apps/backend/src/admin-auth/admin-membership-repository';
-import { AdminSessionRepository } from '../../apps/backend/src/admin-auth/admin-session-repository';
-import { SystemRecoveryService } from '../../apps/backend/src/admin-auth/system-recovery-service';
+import { ADMIN_PREAUTH_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
+import { AdminChallengeRepository } from '../../apps/backend/src/admin/admin-auth/admin-challenge-repository';
+import { runAdminAuthCli } from '../../apps/backend/src/admin/admin-auth/cli/admin-auth-cli';
+import { AdminMembershipRepository } from '../../apps/backend/src/admin/admin-auth/admin-membership-repository';
+import { AdminSessionRepository } from '../../apps/backend/src/admin/admin-auth/admin-session-repository';
+import { SystemRecoveryService } from '../../apps/backend/src/admin/admin-auth/system-recovery-service';
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { AdminSessionRevocationParticipant } from '../../apps/backend/src/accounts/auth/admin-session-revocation-participant';
 import { AdminPasswordVerifier } from '../../apps/backend/src/accounts/auth/admin-password-verifier';

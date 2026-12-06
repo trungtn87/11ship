@@ -1,4 +1,4 @@
-import { AdminApp } from '../admin-accounts/admin-account-read-repository';
+import { AdminApp } from '../admin/admin-accounts/admin-account-read-repository';
 
 /**
  * OD-27: every `wallet.*` right is a Shipper money right, so it is only effective for an ADMIN who also holds the DRIVER app scope (a CURRENT

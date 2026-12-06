@@ -1,5 +1,5 @@
 import { AppError } from '../../platform/common/app-errors';
-import { parseReason } from '../../admin-access/admin-access-validation';
+import { parseReason } from '../../admin/admin-access/admin-access-validation';
 import { EligibilityValues } from './eligibility-parameters-repository';
 
 // Strict parser of the eligibility-parameter write (M06-B/C). The bounds are the database's own CHECKs; the radius is not a parameter.

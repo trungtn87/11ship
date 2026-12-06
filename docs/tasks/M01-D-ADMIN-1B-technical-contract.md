@@ -79,7 +79,7 @@ Ngoài phạm vi (1C hoặc về sau): mọi route `/admin-activation/*`, OTP v�
 5. **Limiter**: `lockBuckets` = `INSERT … ON CONFLICT DO NOTHING` (tạo dòng thiếu) rồi `SELECT … ORDER BY bucket_key FOR UPDATE`; `reserveRequest` = upsert `ON CONFLICT DO UPDATE` trong transaction riêng. Giá trị đã duyệt ở #34: `TOTP_REQUEST_LIMIT=30/60 s/IP`, `TOTP_FAILURE_LIMIT=5`, cửa sổ và khóa 15 phút.
 6. **Audit** (`AuditWriter`): participant chỉ nhận `TransactionContext`; `actorType` khớp `^[A-Z][A-Z0-9_]{0,31}$` (`SYSTEM` hợp lệ, đã được dùng cho `system_bootstrapped`); lỗi audit ⇒ rollback toàn bộ. `audit_logs` và `idempotency_records` **không có FK**.
 7. **1A (#37)**: identity lời mời bất biến bằng trigger (SĐT không đổi giữa tiền kiểm và khóa); reissue phải chuyển bản cũ sang terminal **trước** khi INSERT bản mới (FK `successor_id` deferred); `admin_invitation_permission_insert_guard` khóa dòng lời mời **vừa tạo** (`FOR UPDATE`); `admin_invitation_requires_view` chạy lúc COMMIT.
-8. **Chỉ module admin chạm bảng `admin_*`**: `admin-auth/*` và `admin-invitations/*` (đã grep toàn `apps/backend/src`). Auth core, onboarding, shop, driver, outbox chỉ khóa các hàng `app.*` khác.
+8. **Chỉ module admin chạm bảng `admin_*`**: `admin/admin-auth/*` và `admin/admin-invitations/*` (đã grep toàn `apps/backend/src`). Auth core, onboarding, shop, driver, outbox chỉ khóa các hàng `app.*` khác.
 
 ## 5. Dữ liệu 1B — `admin_sensitive_operations`
 
@@ -244,7 +244,7 @@ Hợp đồng v2.1 không nêu rõ bốn điểm dưới đây; triển khai ch�
 
 1. **`GET /admin/operations/:operation_id` thiếu hoặc của người khác** ⇒ `403 ADMIN_STEP_UP_REQUIRED` (mã step-up duy nhất, để không lộ operation có tồn tại hay không). Áp dụng cho id không tồn tại và id thuộc SYSTEM khác.
 2. **Logical request của idempotency** có dạng `{ "operation_id", "payload": <canonical payload của mục 6.3> }` cho cả create, reissue và revoke. Cùng nội dung với mục 9.1 (kể cả `permissions` của reissue: vắng ⇒ `null`, có ⇒ mảng đã sắp), chỉ khác cách lồng; link không nằm trong logical request.
-3. **Reader nằm trong module 1B**: phần đọc lời mời (`peekPhone`, chi tiết, danh sách, quyền) ở `apps/backend/src/admin-provisioning/admin-invitation-reader.ts`; repository 1A (`admin-invitation-repository.ts`) **không đổi** — mục 16 cũ ("thêm một hàm đọc quyền vào repository 1A") được thay bằng điều này.
+3. **Reader nằm trong module 1B**: phần đọc lời mời (`peekPhone`, chi tiết, danh sách, quyền) ở `apps/backend/src/admin/admin-provisioning/admin-invitation-reader.ts`; repository 1A (`admin-invitation-repository.ts`) **không đổi** — mục 16 cũ ("thêm một hàm đọc quyền vào repository 1A") được thay bằng điều này.
 4. **Body không phải JSON** (sai `Content-Type`) ⇒ `400` chung như #34, không phải `ADMIN_INPUT_INVALID`.
 
 ## 7. Step-up 2FA
@@ -541,8 +541,8 @@ CI phải đạt trên final head; lint, typecheck, build bắt buộc. Môi tr�
 
 ## 16. File dự kiến (đổi khi review)
 
-Mới: migration `*_create-admin-sensitive-operations.sql`; `apps/backend/src/admin-provisioning/` (controller, `admin-operation-service`, `admin-invitation-service`, participant actor SYSTEM dùng `lockAndCheck`, repository operation, validation/chuẩn hóa, `activation-link` builder, hằng số); các spec và `tests/integration/admin-provisioning-*.int.spec.ts` (+ harness barrier/trace).
-Sửa: `platform/common/app-errors.ts` (mã mới) và test registry; `platform/crypto/key-version.ts` + `keyring.ts` (`adminOperation`) + `admin-purposes.spec.ts`; `platform/config/admin-auth-config.ts` (+spec, `.env.example`); `app.module.ts` (mount có điều kiện); `admin-invitations/admin-invitation-repository.ts` (**không đổi**: phần đọc nằm ở `admin-provisioning/admin-invitation-reader.ts`, mục 6.10); `ops/runbooks/render-supabase-staging.md` (grants + biến mới); các test migration/trigger liệt kê migration mới; dọn dữ liệu test cho bảng mới. B-1 đã sửa riêng ở `38bb8c7` (`admin-bootstrap-service.ts`, `admin-membership-repository.ts`, một spec mới); 1B không sửa lại các file đó.
+Mới: migration `*_create-admin-sensitive-operations.sql`; `apps/backend/src/admin/admin-provisioning/` (controller, `admin-operation-service`, `admin-invitation-service`, participant actor SYSTEM dùng `lockAndCheck`, repository operation, validation/chuẩn hóa, `activation-link` builder, hằng số); các spec và `tests/integration/admin-provisioning-*.int.spec.ts` (+ harness barrier/trace).
+Sửa: `platform/common/app-errors.ts` (mã mới) và test registry; `platform/crypto/key-version.ts` + `keyring.ts` (`adminOperation`) + `admin-purposes.spec.ts`; `platform/config/admin-auth-config.ts` (+spec, `.env.example`); `app.module.ts` (mount có điều kiện); `admin/admin-invitations/admin-invitation-repository.ts` (**không đổi**: phần đọc nằm ở `admin/admin-provisioning/admin-invitation-reader.ts`, mục 6.10); `ops/runbooks/render-supabase-staging.md` (grants + biến mới); các test migration/trigger liệt kê migration mới; dọn dữ liệu test cho bảng mới. B-1 đã sửa riêng ở `38bb8c7` (`admin-bootstrap-service.ts`, `admin-membership-repository.ts`, một spec mới); 1B không sửa lại các file đó.
 Không sửa: migration đã apply, `/admin-auth/*`, bất kỳ route app Khách/Quán/Shipper.
 
 ## 17. Gate và ma trận từng ứng dụng

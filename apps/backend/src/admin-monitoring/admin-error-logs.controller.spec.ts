@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 import { HttpAdapterHost } from '@nestjs/core';
-import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
+import { ADMIN_AUTH_CONFIG } from '../admin/admin-auth/admin-auth-config.provider';
 import { AppError } from '../platform/common/app-errors';
 import { APP_LOGGER } from '../platform/logging/logging.module';
 import { AllExceptionsFilter } from '../platform/http/all-exceptions.filter';
 import { createRequestContextMiddleware } from '../platform/http/request-context.middleware';
-import { AdminSessionService } from '../admin-auth/admin-session-service';
+import { AdminSessionService } from '../admin/admin-auth/admin-session-service';
 import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { JsonLogger } from '../platform/logging/json-logger';
 import { AdminErrorLogsController } from './admin-error-logs.controller';

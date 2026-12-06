@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { SessionLookup } from '../../admin-auth/admin-session-repository';
-import { PROVISIONING_SCOPE_TYPE } from '../../admin-provisioning/admin-provisioning-constants';
-import { setBusinessLockTimeout } from '../../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor, LockedActor } from '../../admin-provisioning/admin-system-actor';
+import { SessionLookup } from '../../admin/admin-auth/admin-session-repository';
+import { PROVISIONING_SCOPE_TYPE } from '../../admin/admin-provisioning/admin-provisioning-constants';
+import { setBusinessLockTimeout } from '../../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor, LockedActor } from '../../admin/admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError } from '../../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
@@ -11,7 +11,7 @@ import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platfo
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
-import { assertParameterAccess, ParameterAccess } from '../../system-settings/system-parameter-access';
+import { assertParameterAccess, ParameterAccess } from '../../admin/system-settings/system-parameter-access';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { FEE_ANSWER_MINUTES_KEY, OrderParameter, OrderParameterChange, OrderParametersRepository } from './fee-answer-parameter';
@@ -24,7 +24,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const groupVersion = (rows: readonly OrderParameter[]): number => rows.reduce((sum, row) => sum + row.version, 0);
 
 /**
- * Cài đặt → Đơn hàng → "Thời gian trả lời đề xuất phí" (minutes). SYSTEM changes it, any ADMIN reads it (system-settings/system-parameter-access.ts, the rule of
+ * Cài đặt → Đơn hàng → "Thời gian trả lời đề xuất phí" (minutes). SYSTEM changes it, any ADMIN reads it (admin/system-settings/system-parameter-access.ts, the rule of
  * every system parameter): the role is checked under the actor's locks on every read AND write, so an ADMIN write is ADMIN_FORBIDDEN. The value is read from the
  * database every time a Shipper's counter-offer is made and the deadline is stored with that offer, so a change applies to the offers made after it and never
  * moves one already waiting. One transaction: record -> actor locks -> rows FOR UPDATE -> version check -> write -> change log (old, new, actor, time) -> audit ->

@@ -6,7 +6,7 @@ import { fakeTransactions } from './auth-fakes.fixture';
 import { computeOtpDigest } from './otp';
 import { OtpProvider } from './otp-provider';
 import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
-import { SystemSettingsReader } from '../../system-settings/system-settings-reader';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { UserRepository } from './user-repository';
 import { VerificationRepository, VerificationRow, VerificationStatus } from './verification-repository';
 import { VerificationService } from './verification-service';

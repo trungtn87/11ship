@@ -1,4 +1,4 @@
-import { parseReason } from '../admin-access/admin-access-validation';
+import { parseReason } from '../admin/admin-access/admin-access-validation';
 import { AppError } from '../platform/common/app-errors';
 import { foldVietnamese, likeContains } from '../platform/shared/fold-vietnamese';
 import { isCanonicalUuid } from '../platform/shared/identifiers';

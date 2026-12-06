@@ -1,4 +1,4 @@
-import { ActivationOtpDelivery, ActivationOtpProvider } from '../../admin-activation/activation-otp-provider';
+import { ActivationOtpDelivery, ActivationOtpProvider } from '../../admin/admin-activation/activation-otp-provider';
 import { OtpProvider } from '../../accounts/auth/otp-provider';
 import { TestSmsInbox } from './test-sms-inbox';
 

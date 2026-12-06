@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ActivationOtpContext, ActivationOtpDelivery, ActivationOtpProvider } from '../../admin-activation/activation-otp-provider';
+import { ActivationOtpContext, ActivationOtpDelivery, ActivationOtpProvider } from '../../admin/admin-activation/activation-otp-provider';
 import { SmsQueueService } from './sms-queue-service';
 
 /**

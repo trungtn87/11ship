@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
-import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
-import { ADMIN_SESSION_COOKIE } from '../admin-auth/admin-auth-constants';
-import { isJsonContentType } from '../admin-auth/admin-auth-validation';
-import { readCookieToken } from '../admin-auth/admin-cookies';
-import { AdminLimiter } from '../admin-auth/admin-limiter';
-import { resolveClientIp } from '../admin-auth/client-ip';
+import { ADMIN_AUTH_CONFIG } from '../admin/admin-auth/admin-auth-config.provider';
+import { ADMIN_SESSION_COOKIE } from '../admin/admin-auth/admin-auth-constants';
+import { isJsonContentType } from '../admin/admin-auth/admin-auth-validation';
+import { readCookieToken } from '../admin/admin-auth/admin-cookies';
+import { AdminLimiter } from '../admin/admin-auth/admin-limiter';
+import { resolveClientIp } from '../admin/admin-auth/client-ip';
 import { AppError } from '../platform/common/app-errors';
 import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { WALLET_PARAMETER_MAX_VND } from '../orders-delivery/driver/shipper-wallet-parameters';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { bindActivationOtpProvider } from '../../admin-activation/activation-otp-providers';
+import { bindActivationOtpProvider } from '../../admin/admin-activation/activation-otp-providers';
 import { DEFAULT_ACTIVATION_LIMITS } from '../../platform/config/admin-activation-config';
 import { StartupConfigError } from '../../platform/config/startup-config-error';
 import { bindOtpProvider } from '../../accounts/auth/otp-provider-binding';

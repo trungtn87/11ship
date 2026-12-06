@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { ADMIN_PASSWORD, AdminApp, adminData, AdminResponse, cookieFrom, loginStep, preauthCookies, rewindAcceptedStep, sessionCookies, totpNow } from './admin-fixtures';
 import { begin, ok, post } from './activation-fixtures';
 import { Phone, randomPhone } from './auth-fixtures';

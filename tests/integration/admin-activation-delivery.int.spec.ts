@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { AdminActivationService } from '../../apps/backend/src/admin-activation/admin-activation-service';
+import { AdminActivationService } from '../../apps/backend/src/admin/admin-activation/admin-activation-service';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { eventually } from './support/async-helpers';
 import {
