@@ -20,7 +20,7 @@ import { SystemBankAccountRepository } from '../wallet/system-bank-account-repos
 import { TopupPostingService } from '../wallet/topup-posting-service';
 import { encodeCursor } from '../wallet-topup/topup-request-validation';
 import { AdminTopupListQuery, ConfirmBody, RejectBody, SepayDismissBody } from './admin-topup-validation';
-import { SepaySettlementRepository } from '../sepay/sepay-settlement-repository';
+import { SepaySettlementRepository } from '../integrations/sepay/sepay-settlement-repository';
 
 type Command = 'confirm' | 'reject';
 const OPERATION: Readonly<Record<Command, string>> = { confirm: 'admin.wallet_topup.confirm.v1', reject: 'admin.wallet_topup.reject.v1' };

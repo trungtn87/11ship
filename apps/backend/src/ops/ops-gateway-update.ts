@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-errors';
-import { SmsGatewayOpsReader } from '../sms-gateway/sms-gateway-ops-reader';
+import { SmsGatewayOpsReader } from '../integrations/sms-gateway/sms-gateway-ops-reader';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { JsonObject } from '../idempotency/idempotency-executor';

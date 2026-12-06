@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { SmsGatewayOpsReader } from '../sms-gateway/sms-gateway-ops-reader';
+import { SmsGatewayOpsReader } from '../integrations/sms-gateway/sms-gateway-ops-reader';
 import { TransactionModule } from '../transaction/transaction.module';
 import { FetchDiscordClient, OPS_DISCORD_CLIENT, OpsDiscordDispatcher } from './ops-discord';
 import { APP_COMPAT, APP_COMPAT_MATRIX } from './ops-compat';

@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import { AdminTopupService } from '../admin-topups/admin-topup-service';
 import { OutboxEventInput } from '../outbox/outbox-event';
 import { OutboxPublishEvent } from '../outbox/outbox-publisher';
-import { API_KEY, buildService, CODE, DRIVER_ID, freshStore, NOW, REQUEST_ID, SECRET, WALLET_ID } from '../sepay/sepay-test-harness';
+import { API_KEY, buildService, CODE, DRIVER_ID, freshStore, NOW, REQUEST_ID, SECRET, WALLET_ID } from '../integrations/sepay/sepay-test-harness';
 import { TransactionContext } from '../transaction/transaction-context';
 import { NotificationEventService } from './notification-event-service';
 import { DEFAULT_CONFIG, NewNotification } from './notification-repository';

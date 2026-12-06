@@ -1,5 +1,5 @@
 // 11Ship test OTP inbox reader (M01.22). Read-only operator tool for the PC.
-// Thin entry point: the logic lives in apps/backend/src/test-sms (tool-session / tool-client) and runs from the
+// Thin entry point: the logic lives in apps/backend/src/integrations/test-sms (tool-session / tool-client) and runs from the
 // compiled backend (npm run build). It reads the private discovery state, verifies the backend process, then lists
 // messages and shows a code ON SCREEN only. It sends nothing, resends nothing, verifies nothing, and takes no
 // argument: a code, token or port is never put on a command line, in a file or in the environment.
@@ -9,7 +9,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 
 const root = path.resolve(import.meta.dirname, '..');
-const dist = path.join(root, 'apps', 'backend', 'dist', 'test-sms');
+const dist = path.join(root, 'apps', 'backend', 'dist', 'integrations', 'test-sms');
 const require = createRequire(import.meta.url);
 
 if (process.argv.length > 2) {

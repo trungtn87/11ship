@@ -8,7 +8,7 @@ import { formatInvalidConfigMessage, loadConfig } from './config/app-config';
 import { describeStartupFailure } from './config/startup-failure';
 import { installAdminWebHosting } from './http/admin-web-hosting';
 import { JsonLogger } from './logging/json-logger';
-import { createTestSmsRuntime } from './test-sms/test-sms-runtime';
+import { createTestSmsRuntime } from './integrations/test-sms/test-sms-runtime';
 
 async function bootstrap(): Promise<void> {
   const result = loadConfig(process.env);

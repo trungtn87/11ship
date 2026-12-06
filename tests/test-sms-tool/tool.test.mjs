@@ -14,7 +14,7 @@ const root = path.resolve(import.meta.dirname, '..', '..');
 const wrapper = path.join(root, 'tools', 'local', '11ship-test-sms.cmd');
 const entry = path.join(root, 'scripts', 'test-sms-inbox.mjs');
 const dist = path.join(root, 'apps', 'backend', 'dist');
-const built = existsSync(path.join(dist, 'test-sms', 'tool-session.js'));
+const built = existsSync(path.join(dist, 'integrations', 'test-sms', 'tool-session.js'));
 const require = createRequire(import.meta.url);
 
 test('wrapper: ASCII, UTF-8 console, exits with the tool code, pauses only for a double-click and honours SHIP11_NO_PAUSE', async () => {
@@ -76,7 +76,7 @@ test('end to end with the real private state: backend not running, then a live b
   assert.equal(dead.code, 1);
   assert.match(dead.out, /Backend chưa chạy/);
 
-  const { createTestSmsRuntime } = require(path.join(dir, 'apps', 'backend', 'dist', 'test-sms', 'test-sms-runtime.js'));
+  const { createTestSmsRuntime } = require(path.join(dir, 'apps', 'backend', 'dist', 'integrations', 'test-sms', 'test-sms-runtime.js'));
   const runtime = createTestSmsRuntime({
     config: { register: true, activation: true },
     appEnv: 'development',

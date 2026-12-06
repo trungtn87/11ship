@@ -6,7 +6,7 @@ import { JsonLogger } from '../logging/json-logger';
 import { APP_LOGGER } from '../logging/logging.module';
 import { NotificationRepository } from '../notifications/notification-repository';
 import { PUSH_PROVIDER, PushProvider } from '../notifications/push-provider';
-import { SmsGatewayOpsReader } from '../sms-gateway/sms-gateway-ops-reader';
+import { SmsGatewayOpsReader } from '../integrations/sms-gateway/sms-gateway-ops-reader';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { CHECK_API, CHECK_DATABASE, CHECK_EXTERNAL_PROBE, CHECK_M14, CHECK_NOTIFICATIONS, CHECK_WORKER } from './ops-constants';
 import { APP_COMPAT, APP_COMPAT_MATRIX, APP_COMPONENTS, CompatMatrix, artifactReady, evaluateAppCompat } from './ops-compat';

@@ -38,8 +38,8 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `logging` | `apps/backend/src/logging` |
 | `order-timeouts` | `apps/backend/src/order-timeouts` |
 | `shared` | `apps/backend/src/shared` |
-| `sms-gateway` | `apps/backend/src/sms-gateway` |
-| `test-sms` | `apps/backend/src/test-sms` |
+| `sms-gateway` | `apps/backend/src/integrations/sms-gateway` |
+| `test-sms` | `apps/backend/src/integrations/test-sms` |
 | `transaction` | `apps/backend/src/transaction` |
 
 ### route (87)
@@ -129,10 +129,10 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:166` |
 | `POST /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:178` |
 | `GET /v1/onboarding/shop/setup` | `apps/backend/src/shop-setup/shop-setup.controller.ts:14` |
-| `POST /v1/sms-gateway/heartbeat` | `apps/backend/src/sms-gateway/sms-gateway.controller.ts:29` |
-| `POST /v1/sms-gateway/jobs/claim` | `apps/backend/src/sms-gateway/sms-gateway.controller.ts:36` |
-| `POST /v1/sms-gateway/jobs/:jobId/ack` | `apps/backend/src/sms-gateway/sms-gateway.controller.ts:58` |
-| `GET /v1/sms-gateway/update/:releaseId` | `apps/backend/src/sms-gateway/sms-gateway.controller.ts:70` |
+| `POST /v1/sms-gateway/heartbeat` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:29` |
+| `POST /v1/sms-gateway/jobs/claim` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:36` |
+| `POST /v1/sms-gateway/jobs/:jobId/ack` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:58` |
+| `GET /v1/sms-gateway/update/:releaseId` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:70` |
 
 ### table (72)
 
@@ -270,8 +270,8 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `ops-analytics-runtime` | `apps/backend/src/ops-analytics/ops-analytics-runtime.ts` |
 | `ops-runtime` | `apps/backend/src/ops/ops-runtime.ts` |
 | `order-timeout-sweeper` | `apps/backend/src/order-timeouts/order-timeout-sweeper.ts` |
-| `sms-queue-sweeper` | `apps/backend/src/sms-gateway/sms-queue-sweeper.ts` |
-| `test-sms-runtime` | `apps/backend/src/test-sms/test-sms-runtime.ts` |
+| `sms-queue-sweeper` | `apps/backend/src/integrations/sms-gateway/sms-queue-sweeper.ts` |
+| `test-sms-runtime` | `apps/backend/src/integrations/test-sms/test-sms-runtime.ts` |
 
 ### workflow (8)
 
