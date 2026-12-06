@@ -5,7 +5,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import tls from 'node:tls';
-import { ADMIN_PREAUTH_COOKIE, ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_PREAUTH_COOKIE, ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { installAdminWebHosting } from '../../apps/backend/src/platform/http/admin-web-hosting';
 import { ADMIN_ORIGIN, AdminApp, count, createSystem, enrollAndLogin, rewindAcceptedStep, startAdminApp, SystemAccount, totpNow } from './support/admin-fixtures';
 import { freePort, repoRoot, runScript } from './support/admin-web-harness';

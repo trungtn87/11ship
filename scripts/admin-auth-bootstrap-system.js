@@ -7,7 +7,7 @@
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 
-const cli = path.join(__dirname, '..', 'apps', 'backend', 'dist', 'admin-auth', 'cli', 'admin-auth-cli.js');
+const cli = path.join(__dirname, '..', 'apps', 'backend', 'dist', 'admin', 'admin-auth', 'cli', 'admin-auth-cli.js');
 if (!existsSync(cli)) {
   console.error('admin-auth:bootstrap-system: the compiled application is missing. Run "npm run build" first.');
   process.exit(1);

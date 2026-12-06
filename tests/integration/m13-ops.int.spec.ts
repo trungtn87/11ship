@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { SmsGatewayConfig } from '../../apps/backend/src/platform/config/sms-gateway-config';
 import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';
 import { runOpsCli } from '../../apps/backend/src/ops/cli/ops-cli';

@@ -3,7 +3,7 @@ import {
   CHALLENGE_ATTEMPT_LIMIT,
   PASSWORD_FAILURE_LIMIT,
   TOTP_FAILURE_LIMIT,
-} from '../../apps/backend/src/admin-auth/admin-auth-constants';
+} from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import {
   AdminApp,
   adminData,

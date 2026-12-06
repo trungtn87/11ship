@@ -1,12 +1,12 @@
 import { ShopSetupModule } from './merchants/shop-setup/shop-setup.module';
 import { DiscoveryRouteModule } from './orders-delivery/discovery-route/discovery-route.module';
 import { DynamicModule, Module } from '@nestjs/common';
-import { ActivationOtpProvider } from './admin-activation/activation-otp-provider';
-import { ActivationSmsGatewayBinding } from './admin-activation/activation-otp-providers';
+import { ActivationOtpProvider } from './admin/admin-activation/activation-otp-provider';
+import { ActivationSmsGatewayBinding } from './admin/admin-activation/activation-otp-providers';
 import { AccountDeletionModule } from './accounts/account-deletion/account-deletion.module';
 import { LegalModule } from './platform/legal/legal.module';
 import { AccountRecoveryModule } from './accounts/account-recovery/account-recovery.module';
-import { AdminAuthModule } from './admin-auth/admin-auth.module';
+import { AdminAuthModule } from './admin/admin-auth/admin-auth.module';
 import { AuthModule, AuthModuleOptions } from './accounts/auth/auth.module';
 import { AppConfig } from './platform/config/app-config';
 import { CustomerProfileModule } from './accounts/customer-profile/customer-profile.module';

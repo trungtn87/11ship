@@ -1,9 +1,9 @@
-import { PROVISIONING_SCOPE_TYPE } from '../../admin-provisioning/admin-provisioning-constants';
+import { PROVISIONING_SCOPE_TYPE } from '../../admin/admin-provisioning/admin-provisioning-constants';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { AdminSystemActor } from '../../admin-provisioning/admin-system-actor';
-import { AdminAccountReadRepository } from '../../admin-accounts/admin-account-read-repository';
-import { SessionLookup } from '../../admin-auth/admin-session-repository';
+import { AdminSystemActor } from '../../admin/admin-provisioning/admin-system-actor';
+import { AdminAccountReadRepository } from '../../admin/admin-accounts/admin-account-read-repository';
+import { SessionLookup } from '../../admin/admin-auth/admin-session-repository';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError } from '../../platform/common/app-errors';
 import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';

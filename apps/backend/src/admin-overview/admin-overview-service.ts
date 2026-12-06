@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AdminRights, AdminRightsReader } from '../admin-m12/admin-rights';
 import { Period, resolvePeriod } from '../admin-m12/vietnam-time';
-import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
+import { setBusinessLockTimeout } from '../admin/admin-provisioning/admin-provisioning-locks';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { AdminDeliveryFilter, DeliveryRepository } from '../orders-delivery/delivery/delivery-repository';

@@ -20,7 +20,7 @@ Backend setPassword hiện chỉ nhận OTP_VERIFIED và otp_verified_at; DB CHE
 
 ## File/tài liệu dùng lại
 - apps/backend/src/platform/config/admin-activation-config.ts, app-config.ts; app.module.ts và activation module wiring đang có (tra import thực tế).
-- apps/backend/src/admin-activation/admin-activation-service.ts: start/state/restart/setPassword; admin-activation-repository.ts, admin-activation-views.ts, controller, config provider.
+- apps/backend/src/admin/admin-activation/admin-activation-service.ts: start/state/restart/setPassword; admin-activation-repository.ts, admin-activation-views.ts, controller, config provider.
 - database/migrations/1792281600000_create-admin-activation.sql chỉ tham chiếu CHECK/trigger; migration mới Claude đặt sau timestamp cuối nhánh.
 - apps/admin-web/src/core/activation-api.ts, activation-controller.ts, messages.ts; dom/activation-view.ts; scripts/admin-web-dev.mjs; provisioning-api.ts chỉ khi cần tái hiện tạo link.
 - docs/tasks/M01-D-ADMIN-WEB-api-inventory.md §1–3; M01-D-ADMIN-1C-technical-contract.md đúng operation/schema setPassword/state/TTL; M01-D-LOGIN-backend-checklist.md phần login/TOTP.

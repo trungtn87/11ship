@@ -84,7 +84,7 @@ Số dòng UNKNOWN: 19. Nguyên nhân gom theo nhóm (chi tiết ở từng dòn
 
 | Mục | Bằng chứng | Phân loại | Ghi chú |
 |---|---|---|---|
-| `NotIntegratedCommissionAdjustmentPort` | `orders-delivery/feedback/feedback-finance-port.ts:30`; token luôn bind `WalletCommissionAdjustmentAdapter` (`admin-auth/admin-auth.module.ts:264`) | dead code | open-questions.md Q4; Owner decision xóa |
+| `NotIntegratedCommissionAdjustmentPort` | `orders-delivery/feedback/feedback-finance-port.ts:30`; token luôn bind `WalletCommissionAdjustmentAdapter` (`admin/admin-auth/admin-auth.module.ts:264`) | dead code | open-questions.md Q4; Owner decision xóa |
 | `NotIntegratedDriverWalletPort`, bốn `NotIntegrated*Port` của shipping-policy | bind thật khi module nạp (`wallet/wallet.module.ts:34-37`, `shipping-eligibility.module.ts:45-48`); stub chỉ dùng trong test tích hợp | placeholder fail-closed / test-only | không xóa vội; sửa comment lỗi thời `wallet.module.ts:22-27` |
 | `POST /v1/auth/register`, `POST /v1/auth/login`, `POST /v1/auth/role/select`, `GET /v1/auth/me` | không client nào trong repo gọi (public-routes.md #7-#8); đường legacy không có `ClientLoginLimiter` | legacy, chưa có client | Owner decision; ứng viên Phase 5 (giới hạn đăng nhập) |
 | `POST /v1/deliveries/:id/fail` (shipper) | `delivery-shipper-service.ts:597` luôn ném `SHIPPER_FAIL_NOT_ALLOWED` | route chỉ trả lỗi | Phase 4 |

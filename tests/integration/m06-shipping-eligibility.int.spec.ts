@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { DriverBankRepository } from '../../apps/backend/src/orders-delivery/driver/driver-bank-repository';
 import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';

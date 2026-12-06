@@ -22,7 +22,7 @@ Tài liệu này ghi nguồn, SHA, mapping file thật và các khác biệt tì
 
 **M01.01.** Là gói contract (tài liệu), đã trên main. .22 không gọi endpoint `client-auth` nào của .03/.04 (chưa có). OTP core hiện có là nguồn duy nhất:
 `accounts/auth/verification-service.ts` sinh OTP 6 số (`OTP_LENGTH = 6`), gọi `OtpProvider.sendRegisterOtp` **ngoài transaction** với timeout `OTP_PROVIDER_TIMEOUT_MS = 5000`, lỗi/timeout → `markDeliveryFailed` + 503 đã sanitize.
-`admin-activation/admin-activation-service.ts` gọi `ActivationOtpProvider.send` ngoài transaction, timeout `ADMIN_ACTIVATION_OTP_PROVIDER_TIMEOUT_MS`, mọi exception/timeout → `UNKNOWN`.
+`admin/admin-activation/admin-activation-service.ts` gọi `ActivationOtpProvider.send` ngoài transaction, timeout `ADMIN_ACTIVATION_OTP_PROVIDER_TIMEOUT_MS`, mọi exception/timeout → `UNKNOWN`.
 
 **M00.08.** Trong PR #48, `M00.08` là gói **“Tích hợp Admin login và Authenticator”** (INTEGRATION), không phải nền local. Task doc #63 tự dặn “không suy từ số gói”. Nền local thật trên main là **M00-L Local Test Launcher**: `tools/local/11ship-launcher.ps1`, 6 wrapper `.cmd`, `ops/runbooks/local-test-launcher-windows.md`, `docs/evidence/M00-L.md`, job CI `launcher-windows` (windows-2022, PowerShell 5.1).
 Điểm tương thích đã kiểm trong code launcher:
@@ -38,8 +38,8 @@ Kết luận: có bằng chứng tương thích (M00-L), **không có blocker**.
 |---|---|---|
 | `apps/backend/src/integrations/test-sms/` | chưa có | tạo mới |
 | `accounts/auth/otp-provider-binding.ts` | có (`bindOtpProvider`) | thêm nhánh TEST_INBOX, giữ nguyên các nhánh cũ |
-| `admin-activation/activation-otp-providers.ts` | có (`bindActivationOtpProvider`) | thêm nhánh TEST_INBOX |
-| delivery port type | `accounts/auth/otp-provider.ts`, `admin-activation/activation-otp-provider.ts` | **không đổi** port; `ActivationOtpMode` mở rộng thêm `TEST_INBOX` |
+| `admin/admin-activation/activation-otp-providers.ts` | có (`bindActivationOtpProvider`) | thêm nhánh TEST_INBOX |
+| delivery port type | `accounts/auth/otp-provider.ts`, `admin/admin-activation/activation-otp-provider.ts` | **không đổi** port; `ActivationOtpMode` mở rộng thêm `TEST_INBOX` |
 | config parser | `platform/config/app-config.ts`, `platform/config/admin-activation-config.ts` | thêm khóa mới, giữ khóa cũ |
 | bootstrap | `main.ts`, `app.module.ts` | wiring lifecycle |
 | `tools/local/11ship-test-sms.cmd` | `tools/local/` có 6 wrapper launcher | thêm 1 wrapper riêng |

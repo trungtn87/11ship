@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
-import { TestDisplayActivationOtpProvider } from '../../apps/backend/src/admin-activation/activation-otp-providers';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
+import { TestDisplayActivationOtpProvider } from '../../apps/backend/src/admin/admin-activation/activation-otp-providers';
 import { DEFAULT_ACTIVATION_LIMITS } from '../../apps/backend/src/platform/config/admin-activation-config';
 import { ADMIN_COPY, COPY } from '../../apps/admin-web/src/core/messages';
 import { ADMIN_ORIGIN, AdminApp, count, createAdminMember, createSystem, enrollAndLogin, rewindAcceptedStep, startAdminApp, SystemAccount, totpNow, wrongCode } from './support/admin-fixtures';

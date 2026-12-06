@@ -33,7 +33,7 @@ Khi M04 xong: bind `DRIVER_WALLET_PORT` sang bản thật (`readinessForOrders`:
 
 ## 3. Quyết định kỹ thuật (nêu để Owner/ChatGPT biết; đổi được nhanh)
 
-- **Quyền tham số hệ thống (Owner chốt 17/10/2026, dùng chung cho mọi nhóm tham số sau này — `system-settings/system-parameter-access.ts`)**: SYSTEM xem + sửa + xem lịch sử; mọi ADMIN hợp lệ (bất kể app được phân quyền) chỉ **xem** (kể cả lịch sử), `POST` bị `ADMIN_FORBIDDEN` ở backend; Customer/Shop/Shipper không có phiên quản trị nên không vào được. Web: SYSTEM có ô nhập + nút Lưu; ADMIN thấy giá trị chỉ đọc, không có nút Lưu. Không thêm quyền mới vào M01; quyền duyệt/khóa Shipper giữ nguyên.
+- **Quyền tham số hệ thống (Owner chốt 17/10/2026, dùng chung cho mọi nhóm tham số sau này — `admin/system-settings/system-parameter-access.ts`)**: SYSTEM xem + sửa + xem lịch sử; mọi ADMIN hợp lệ (bất kể app được phân quyền) chỉ **xem** (kể cả lịch sử), `POST` bị `ADMIN_FORBIDDEN` ở backend; Customer/Shop/Shipper không có phiên quản trị nên không vào được. Web: SYSTEM có ô nhập + nút Lưu; ADMIN thấy giá trị chỉ đọc, không có nút Lưu. Không thêm quyền mới vào M01; quyền duyệt/khóa Shipper giữ nguyên.
 - **Quyền thao tác Shipper**: SYSTEM, hoặc ADMIN có dòng quyền app `DRIVER`: `can_view` (xem), `can_review_profile` (duyệt/từ chối/ngân hàng/phân loại/ngừng hoạt động), `can_lock` (khóa/mở lại). Không thêm quyền mới.
 - **Mở lại hoạt động** yêu cầu ngân hàng còn `Đã xác minh`. Mở lại **không** tự bật nhận đơn.
 - **Duyệt** yêu cầu hồ sơ đã gửi và có tài khoản ngân hàng đúng tên Shipper (ngân hàng được xác minh riêng, trước hoặc sau duyệt). “Hồ sơ thiếu thông tin không được duyệt.”

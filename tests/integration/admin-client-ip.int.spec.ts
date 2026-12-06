@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { TOTP_REQUEST_LIMIT } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { TOTP_REQUEST_LIMIT } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { AdminApp, adminErrorCode, count, createSystem, loginBody, startAdminApp, SystemAccount } from './support/admin-fixtures';
 
 // M01-D-LOGIN - the client address behind the rate limits, through the REAL pipeline.

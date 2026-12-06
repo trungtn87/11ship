@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { AdminBootstrapService } from '../../apps/backend/src/admin-auth/admin-bootstrap-service';
-import { AdminLimitConfigRepository } from '../../apps/backend/src/admin-auth/admin-limit-config-repository';
-import { AdminLimitConfigService } from '../../apps/backend/src/admin-auth/admin-limit-config-service';
-import { AdminMembershipRepository } from '../../apps/backend/src/admin-auth/admin-membership-repository';
+import { AdminBootstrapService } from '../../apps/backend/src/admin/admin-auth/admin-bootstrap-service';
+import { AdminLimitConfigRepository } from '../../apps/backend/src/admin/admin-auth/admin-limit-config-repository';
+import { AdminLimitConfigService } from '../../apps/backend/src/admin/admin-auth/admin-limit-config-service';
+import { AdminMembershipRepository } from '../../apps/backend/src/admin/admin-auth/admin-membership-repository';
 import { AdminIdentityParticipant } from '../../apps/backend/src/accounts/auth/admin-identity-participant';
 import { AdminPasswordVerifier } from '../../apps/backend/src/accounts/auth/admin-password-verifier';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
@@ -15,7 +15,7 @@ import {
   parseOperationBody,
   parseReissueBody,
   parseRevokeBody,
-} from '../../apps/backend/src/admin-provisioning/admin-provisioning-validation';
+} from '../../apps/backend/src/admin/admin-provisioning/admin-provisioning-validation';
 import { AppError } from '../../apps/backend/src/platform/common/app-errors';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { TransactionClientSource, TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';

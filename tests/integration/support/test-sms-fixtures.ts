@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
-import { ActivationOtpDelivery, ActivationOtpProvider } from '../../../apps/backend/src/admin-activation/activation-otp-provider';
+import { ActivationOtpDelivery, ActivationOtpProvider } from '../../../apps/backend/src/admin/admin-activation/activation-otp-provider';
 import { OtpProvider } from '../../../apps/backend/src/accounts/auth/otp-provider';
 import { AppConfig } from '../../../apps/backend/src/platform/config/app-config';
 import { AuthConfig } from '../../../apps/backend/src/platform/config/auth-config';

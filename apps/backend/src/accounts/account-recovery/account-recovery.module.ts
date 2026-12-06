@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { AdminChallengeRepository } from '../../admin-auth/admin-challenge-repository';
-import { AdminMembershipRepository } from '../../admin-auth/admin-membership-repository';
-import { AdminSessionRepository } from '../../admin-auth/admin-session-repository';
+import { AdminChallengeRepository } from '../../admin/admin-auth/admin-challenge-repository';
+import { AdminMembershipRepository } from '../../admin/admin-auth/admin-membership-repository';
+import { AdminSessionRepository } from '../../admin/admin-auth/admin-session-repository';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ipLimiterIdentity, resolveClientIp } from '../../admin-auth/client-ip';
+import { ipLimiterIdentity, resolveClientIp } from '../../admin/admin-auth/client-ip';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 
 export interface OtpIpRequest {

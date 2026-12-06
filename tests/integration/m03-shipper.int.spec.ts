@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { DRIVER_WALLET_PORT, DriverWalletPort, WalletFunding, WalletReadiness, WalletSettlement } from '../../apps/backend/src/orders-delivery/driver/driver-wallet-port';
 import {
   ADMIN_PASSWORD,

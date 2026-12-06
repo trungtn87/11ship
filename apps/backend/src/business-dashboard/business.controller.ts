@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { AdminLimiter } from '../admin-auth/admin-limiter';
-import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
+import { AdminLimiter } from '../admin/admin-auth/admin-limiter';
+import { ADMIN_AUTH_CONFIG } from '../admin/admin-auth/admin-auth-config.provider';
 import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { AdminRequest, AdminTransport, Csrf } from '../admin-shippers/admin-shipper.controller';
 import { AuthenticatedRequest } from '../accounts/auth/auth-principal';

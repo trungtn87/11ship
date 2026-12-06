@@ -17,7 +17,7 @@ Các limiter theo địa chỉ client (OTP request, xóa tài khoản — IP 20 
 
 ## 2. Hiện trạng trong repo (đã đọc, KHÔNG suy diễn VPS)
 
-**Backend** ([apps/backend/src/admin-auth/client-ip.ts](../../apps/backend/src/admin-auth/client-ip.ts), [accounts/auth/otp-client-ip.ts](../../apps/backend/src/accounts/auth/otp-client-ip.ts)):
+**Backend** ([apps/backend/src/admin/admin-auth/client-ip.ts](../../apps/backend/src/admin/admin-auth/client-ip.ts), [accounts/auth/otp-client-ip.ts](../../apps/backend/src/accounts/auth/otp-client-ip.ts)):
 
 - `resolveClientIp(socket.remoteAddress, X-Forwarded-For, trusted)`: lấy địa chỉ socket (chuẩn hóa `::ffff:a.b.c.d`). Nếu **không** nằm trong danh sách tin cậy → dùng địa chỉ socket, **không đọc header**. Nếu nằm trong danh sách → bắt buộc **đúng một** giá trị `X-Forwarded-For` là IP literal; thiếu, lặp header, nhiều giá trị hoặc không phải IP → `400`.
 - Biến cấu hình: `ADMIN_AUTH_TRUSTED_PROXY_IPS` — mảng JSON các IP literal chính xác (dạng chuẩn), mặc định `[]`, tối đa `MAX_PROXIES`. Không hỗ trợ CIDR hay nhiều tầng proxy (ghi rõ trong code). Tên biến mang tiền tố `ADMIN_AUTH_` nhưng `OtpClientIp` (OTP, khôi phục, xóa tài khoản) dùng **chung** biến này.

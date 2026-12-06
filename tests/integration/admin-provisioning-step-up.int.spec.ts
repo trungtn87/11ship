@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { base32Decode } from '../../apps/backend/src/admin-auth/base32';
-import { hotp } from '../../apps/backend/src/admin-auth/totp';
-import { canonicalPayload, parseOperationBody } from '../../apps/backend/src/admin-provisioning/admin-provisioning-validation';
+import { base32Decode } from '../../apps/backend/src/admin/admin-auth/base32';
+import { hotp } from '../../apps/backend/src/admin/admin-auth/totp';
+import { canonicalPayload, parseOperationBody } from '../../apps/backend/src/admin/admin-provisioning/admin-provisioning-validation';
 import { fixtureKeyring } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
 import {
   AdminApp,

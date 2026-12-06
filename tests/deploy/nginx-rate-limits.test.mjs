@@ -190,12 +190,12 @@ describe('routes and numbers match the backend', () => {
 
   test('admin login: rate = LOGIN_REQUEST_LIMIT (per address per 60 s), trailing slash variant limited', () => {
     const matches = matcherOf(locationOf('ship11_admin_login').header);
-    assert.match(backendSource('admin-auth/admin-auth.controller.ts'), /@Controller\('admin-auth'\)/);
-    assert.match(backendSource('admin-auth/admin-auth.controller.ts'), /@Post\('login'\)/);
+    assert.match(backendSource('admin/admin-auth/admin-auth.controller.ts'), /@Controller\('admin-auth'\)/);
+    assert.match(backendSource('admin/admin-auth/admin-auth.controller.ts'), /@Post\('login'\)/);
     for (const path of ['/v1/admin-auth/login', '/v1/admin-auth/login/']) {
       assert.match(path, matches, `${path} must be limited`);
     }
-    assert.equal(zones(nginx).get('ship11_admin_login'), Number(/LOGIN_REQUEST_LIMIT = (\d+)/.exec(backendSource('admin-auth/admin-auth-constants.ts'))[1]));
+    assert.equal(zones(nginx).get('ship11_admin_login'), Number(/LOGIN_REQUEST_LIMIT = (\d+)/.exec(backendSource('admin/admin-auth/admin-auth-constants.ts'))[1]));
   });
 
   test('client login: the backend limit is per PHONE (30/min), so the per-IP rate here is a new backstop, not a mirror', () => {

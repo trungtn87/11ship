@@ -25,7 +25,7 @@ import {
   SystemAccount,
   totpNow,
 } from './support/admin-fixtures';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { randomPhone } from './support/auth-fixtures';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';

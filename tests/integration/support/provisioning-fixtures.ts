@@ -1,21 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { AdminCredentialChecks } from '../../../apps/backend/src/admin-auth/admin-credential-checks';
-import { AdminCrypto } from '../../../apps/backend/src/admin-auth/admin-crypto';
-import { AdminFactorRepository } from '../../../apps/backend/src/admin-auth/admin-factor-repository';
-import { AdminLimiter } from '../../../apps/backend/src/admin-auth/admin-limiter';
-import { AdminLimitsRepository } from '../../../apps/backend/src/admin-auth/admin-limits-repository';
-import { AdminMembershipRepository } from '../../../apps/backend/src/admin-auth/admin-membership-repository';
-import { AdminSessionRepository } from '../../../apps/backend/src/admin-auth/admin-session-repository';
-import { AdminInvitationParticipant } from '../../../apps/backend/src/admin-invitations/admin-invitation-participant';
-import { AdminInvitationRepository } from '../../../apps/backend/src/admin-invitations/admin-invitation-repository';
-import { AdminInvitationReader } from '../../../apps/backend/src/admin-provisioning/admin-invitation-reader';
-import { AdminActivationInvalidator } from '../../../apps/backend/src/admin-activation/admin-activation-invalidator';
-import { AdminActivationRepository } from '../../../apps/backend/src/admin-activation/admin-activation-repository';
-import { AdminInvitationService } from '../../../apps/backend/src/admin-provisioning/admin-invitation-service';
-import { AdminOperationRepository } from '../../../apps/backend/src/admin-provisioning/admin-operation-repository';
-import { AdminOperationService } from '../../../apps/backend/src/admin-provisioning/admin-operation-service';
-import { AdminSystemActor } from '../../../apps/backend/src/admin-provisioning/admin-system-actor';
+import { AdminCredentialChecks } from '../../../apps/backend/src/admin/admin-auth/admin-credential-checks';
+import { AdminCrypto } from '../../../apps/backend/src/admin/admin-auth/admin-crypto';
+import { AdminFactorRepository } from '../../../apps/backend/src/admin/admin-auth/admin-factor-repository';
+import { AdminLimiter } from '../../../apps/backend/src/admin/admin-auth/admin-limiter';
+import { AdminLimitsRepository } from '../../../apps/backend/src/admin/admin-auth/admin-limits-repository';
+import { AdminMembershipRepository } from '../../../apps/backend/src/admin/admin-auth/admin-membership-repository';
+import { AdminSessionRepository } from '../../../apps/backend/src/admin/admin-auth/admin-session-repository';
+import { AdminInvitationParticipant } from '../../../apps/backend/src/admin/admin-invitations/admin-invitation-participant';
+import { AdminInvitationRepository } from '../../../apps/backend/src/admin/admin-invitations/admin-invitation-repository';
+import { AdminInvitationReader } from '../../../apps/backend/src/admin/admin-provisioning/admin-invitation-reader';
+import { AdminActivationInvalidator } from '../../../apps/backend/src/admin/admin-activation/admin-activation-invalidator';
+import { AdminActivationRepository } from '../../../apps/backend/src/admin/admin-activation/admin-activation-repository';
+import { AdminInvitationService } from '../../../apps/backend/src/admin/admin-provisioning/admin-invitation-service';
+import { AdminOperationRepository } from '../../../apps/backend/src/admin/admin-provisioning/admin-operation-repository';
+import { AdminOperationService } from '../../../apps/backend/src/admin/admin-provisioning/admin-operation-service';
+import { AdminSystemActor } from '../../../apps/backend/src/admin/admin-provisioning/admin-system-actor';
 import { AdminIdentityParticipant } from '../../../apps/backend/src/accounts/auth/admin-identity-participant';
 import { UserRepository } from '../../../apps/backend/src/accounts/auth/user-repository';
 import { AuditWriter, AuditWriterOptions } from '../../../apps/backend/src/platform/audit/audit-writer';
@@ -28,7 +28,7 @@ import {
   TransactionClientSource,
   TransactionManager,
 } from '../../../apps/backend/src/platform/transaction/transaction-manager';
-import { ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import {
   AdminApp,
   AdminCallOptions,

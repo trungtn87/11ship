@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import webpush from 'web-push';
 import { BusinessPushService } from './business-push-service';
 import { BusinessFinanceService } from './finance-service';
-import { AdminSessionRepository } from '../admin-auth/admin-session-repository';
+import { AdminSessionRepository } from '../admin/admin-auth/admin-session-repository';
 import { AppConfig } from '../platform/config/app-config';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { TransactionManager } from '../platform/transaction/transaction-manager';

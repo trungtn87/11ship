@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { AdminLimitsRepository } from '../../apps/backend/src/admin-auth/admin-limits-repository';
+import { AdminLimitsRepository } from '../../apps/backend/src/admin/admin-auth/admin-limits-repository';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { deferred, eventually } from './support/async-helpers';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';

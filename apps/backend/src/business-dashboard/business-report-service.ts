@@ -2,7 +2,7 @@ import { ShopRepository } from '../merchants/shop/shop-repository';
 import { DriverRepository } from '../orders-delivery/driver/driver-repository';
 import { ShipperLocationRepository } from '../orders-delivery/delivery/shipper-location';
 import { Injectable } from '@nestjs/common';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AdminRightsReader } from '../admin-m12/admin-rights';
 import { Period, resolvePeriod, vietnamDay } from '../admin-m12/vietnam-time';
 import { OverviewQuery } from '../admin-overview/admin-overview-validation';

@@ -1,4 +1,4 @@
-import { parseReason } from '../../admin-access/admin-access-validation';
+import { parseReason } from '../../admin/admin-access/admin-access-validation';
 import { AppError } from '../../platform/common/app-errors';
 import { FEE_ANSWER_MINUTES_MAX, FEE_ANSWER_MINUTES_MIN } from './fee-answer-parameter';
 

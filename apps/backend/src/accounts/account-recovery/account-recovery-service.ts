@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { AdminChallengeRepository } from '../../admin-auth/admin-challenge-repository';
-import { AdminMembershipRepository } from '../../admin-auth/admin-membership-repository';
-import { AdminSessionRepository } from '../../admin-auth/admin-session-repository';
+import { AdminChallengeRepository } from '../../admin/admin-auth/admin-challenge-repository';
+import { AdminMembershipRepository } from '../../admin/admin-auth/admin-membership-repository';
+import { AdminSessionRepository } from '../../admin/admin-auth/admin-session-repository';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, isOrdinaryClientAccount } from '../auth/account-origin';
 import { PASSWORD_HASHER, PasswordHasher } from '../auth/password-hasher';
 import { SessionRepository } from '../auth/session-repository';
@@ -21,7 +21,7 @@ import { AccountRecoveryMode } from '../../platform/config/account-recovery-conf
 import { IdempotencyExecutor } from '../../platform/idempotency/idempotency-executor';
 import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
-import { SystemSettingsReader } from '../../system-settings/system-settings-reader';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import {
   RECOVER_AUDIT_ACTION,

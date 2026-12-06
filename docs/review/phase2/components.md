@@ -14,7 +14,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `AccountRecoveryModule` | `accounts/account-recovery/account-recovery.module.ts` | 2 | 14 | 4 | AuditModule, IdempotencyModule, OutboxModule, TransactionModule |
 | `AddressChangeModule` | `orders-delivery/address-change/address-change.module.ts` | 0 | 0 | 2 | AddressChangeReadModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShippingEligibilityModule, ShopModule … |
 | `AddressChangeReadModule` | `orders-delivery/address-change/address-change-read.module.ts` | 0 | 0 | 1 | — |
-| `AdminAuthModule` | `admin-auth/admin-auth.module.ts` | 33 | 204 | 88 | AuditModule, DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, NotificationsReadModule, OpsCoreModule, OrderChatServiceModule … |
+| `AdminAuthModule` | `admin/admin-auth/admin-auth.module.ts` | 33 | 204 | 88 | AuditModule, DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, NotificationsReadModule, OpsCoreModule, OrderChatServiceModule … |
 | `AppModule` | `app.module.ts` | 0 | 0 | 0 | AccountRecoveryModule, AdminAuthModule, ConfigModule, CustomerProfileModule, CustomersModule, DatabaseModule, DiscoveryRouteModule, DriverWalletModule … |
 | `AuditModule` | `platform/audit/audit.module.ts` | 0 | 0 | 4 | — |
 | `AuthModule` | `accounts/auth/auth.module.ts` | 3 | 16 | 39 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, SmsGatewayModule, TransactionModule, WalletModule |
@@ -63,7 +63,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 
 **Quan sát (HEURISTIC, đã kiểm một phần):**
 - Không có vòng phụ thuộc ở cấp module NestJS (SCC = 0) và không có `forwardRef`. Chỉ `DatabaseModule` là `@Global`.
-- `AdminAuthModule` (323 dòng) là điểm tập trung: nó khai báo gần như mọi controller `admin/*`, cả `BusinessClientController` (`finance/me`, API của quán, không phải Admin) và `ShipperSettlementModule`. Đây là tập trung theo cấu hình (một cờ bật/tắt toàn bộ), cần Phase 3 xem có chủ ý hay không. `ĐÃ MỞ SOURCE: admin-auth/admin-auth.module.ts:160-199, 318-323`.
+- `AdminAuthModule` (323 dòng) là điểm tập trung: nó khai báo gần như mọi controller `admin/*`, cả `BusinessClientController` (`finance/me`, API của quán, không phải Admin) và `ShipperSettlementModule`. Đây là tập trung theo cấu hình (một cờ bật/tắt toàn bộ), cần Phase 3 xem có chủ ý hay không. `ĐÃ MỞ SOURCE: admin/admin-auth/admin-auth.module.ts:160-199, 318-323`.
 - `COMMISSION_ADJUSTMENT_PORT` chỉ được bind trong `AdminAuthModule` (`admin-auth.module.ts:264`). `AdminFeedbackService` (khai báo ở `admin-auth.module.ts:262`) chỉ tồn tại khi `AdminAuthModule` được mount, tức `ADMIN_AUTH_ENABLED=true`; không phát hiện lỗi, chỉ ghi nhận cách nối.
 
 ## 2. Các khu vực ngoài NestJS (số file theo `git ls-files`)
@@ -104,7 +104,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 
 **Hiệu chỉnh theo review Antigravity (đã tự kiểm lại ở source):**
 - `IdempotencyCleanup` **không được khởi động ở đâu**: chỉ là provider (`platform/idempotency/idempotency.module.ts:33-38`, `useFactory`), không có `setInterval`/cron/script nào gọi (grep toàn `apps` và `scripts`); `README.md:120` xác nhận *"primitive gọi tay (chưa có scheduler)"*. Hệ quả: bảng `app.idempotency_records` chỉ được dọn nếu có người gọi tay; ghi nhận cho Phase 3/6 (chưa phải finding).
-- Cổng khởi động: `AdminLimitConfigVerifier.onApplicationBootstrap()` (`admin-auth/admin-limit-config-verifier.ts:19-34`) ném `StartupConfigError(['ADMIN_RATE_LIMIT_HMAC_KEY','ADMIN_RATE_LIMIT_KEY_ID'])` nếu bảng cấu hình không đọc được hoặc không khớp: backend từ chối khởi động. Báo cáo bản trước bỏ sót.
+- Cổng khởi động: `AdminLimitConfigVerifier.onApplicationBootstrap()` (`admin/admin-auth/admin-limit-config-verifier.ts:19-34`) ném `StartupConfigError(['ADMIN_RATE_LIMIT_HMAC_KEY','ADMIN_RATE_LIMIT_KEY_ID'])` nếu bảng cấu hình không đọc được hoặc không khớp: backend từ chối khởi động. Báo cáo bản trước bỏ sót.
 - Gắn lúc khởi động: `WalletModule.onModuleInit()` (`wallet/wallet.module.ts:34-36`) gắn `DelegatingDriverWalletPort` vào `WalletDriverPort`.
 - Hook: 10 lớp `OnApplicationBootstrap` + 2 `OnModuleInit` (bản trước đếm 24 lần xuất hiện của mọi hook kể cả shutdown, gây hiểu nhầm).
 - `NotificationSignal` (`notifications/notification-signal.ts`) dùng `EventEmitter` trong tiến trình để đánh thức long-poll; không có cạnh trong graph.

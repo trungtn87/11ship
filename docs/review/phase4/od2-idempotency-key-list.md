@@ -24,20 +24,20 @@ Tổng sau review Codex (06/11): A=29, B=16, R=5, X=2, C=0.
 | 4 | `accounts/account-recovery/account-recovery.controller.ts:100` | `POST /account-recovery/locked/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
 | 5 | `accounts/account-recovery/account-recovery.controller.ts:153` | `POST /account-recovery/otp` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
 | 6 | `accounts/account-recovery/account-recovery.controller.ts:161` | `POST /account-recovery/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
-| 7 | `admin-activation/admin-activation.controller.ts:86` | `POST /admin-activation/start` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
-| 8 | `admin-activation/admin-activation.controller.ts:95` | `POST /admin-activation/restart` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
-| 9 | `admin-activation/admin-activation.controller.ts:118` | `POST /admin-activation/otp/request` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
-| 10 | `admin-activation/admin-activation.controller.ts:131` | `POST /admin-activation/otp/verify` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
-| 11 | `admin-activation/admin-activation.controller.ts:144` | `POST /admin-activation/password` | B | Miễn: chỉ chuyển state sang `PASSWORD_SET`; retry hoặc đồng thời sau lần thắng bị state gate từ chối, không ghi lần hai (Codex, `admin-activation-service.ts:519-582`) |
-| 12 | `admin-activation/admin-activation.controller.ts:157` | `POST /admin-activation/totp/enrollment` | B | Miễn: khi đã `TOTP_ISSUED` dịch vụ mở lại và trả cùng secret, không tạo factor thứ hai, không audit lần hai (Codex, `admin-activation-service.ts:585-639`) |
-| 13 | `admin-activation/admin-activation.controller.ts:170` | `POST /admin-activation/complete` | B | Miễn: `COMPLETED` trả lại câu trả lời đã hoàn tất; khóa và máy trạng thái ngăn tạo tài khoản hay factor lần hai (Codex, `admin-activation-service.ts:642-649`) |
-| 14 | `admin-auth/admin-auth.controller.ts:71` | `POST /admin-auth/login` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
-| 15 | `admin-auth/admin-auth.controller.ts:98` | `POST /admin-auth/totp/enrollment` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
-| 16 | `admin-auth/admin-auth.controller.ts:115` | `POST /admin-auth/totp/enrollment/verify` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
-| 17 | `admin-auth/admin-auth.controller.ts:135` | `POST /admin-auth/totp/verify` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
-| 18 | `admin-auth/admin-auth.controller.ts:163` | `POST /admin-auth/logout` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
-| 19 | `admin-provisioning/admin-provisioning.controller.ts:59` | `POST /admin/operations` | R | BẮT BUỘC: mỗi lần gọi tạo UUID mới, đổi thao tác live cũ thành `REPLACED`, chèn thao tác mới và audit mới; retry sau mất phản hồi vô hiệu thao tác vừa nhận (Codex, `admin-operation-service.ts:99-178`). Admin dùng CSRF nên cần cơ chế khóa tương đương cho tạo thao tác |
-| 20 | `admin-provisioning/admin-provisioning.controller.ts:72` | `POST /admin/operations/:operation_id/verify` | B | Miễn: bước xác thực dùng một lần (TOTP, state, khóa dòng) chỉ cho `PENDING` chuyển một lần, retry không thi hành nghiệp vụ lần hai (Codex, `admin-operation-service.ts:193+`) |
+| 7 | `admin/admin-activation/admin-activation.controller.ts:86` | `POST /admin-activation/start` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
+| 8 | `admin/admin-activation/admin-activation.controller.ts:95` | `POST /admin-activation/restart` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
+| 9 | `admin/admin-activation/admin-activation.controller.ts:118` | `POST /admin-activation/otp/request` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
+| 10 | `admin/admin-activation/admin-activation.controller.ts:131` | `POST /admin-activation/otp/verify` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
+| 11 | `admin/admin-activation/admin-activation.controller.ts:144` | `POST /admin-activation/password` | B | Miễn: chỉ chuyển state sang `PASSWORD_SET`; retry hoặc đồng thời sau lần thắng bị state gate từ chối, không ghi lần hai (Codex, `admin-activation-service.ts:519-582`) |
+| 12 | `admin/admin-activation/admin-activation.controller.ts:157` | `POST /admin-activation/totp/enrollment` | B | Miễn: khi đã `TOTP_ISSUED` dịch vụ mở lại và trả cùng secret, không tạo factor thứ hai, không audit lần hai (Codex, `admin-activation-service.ts:585-639`) |
+| 13 | `admin/admin-activation/admin-activation.controller.ts:170` | `POST /admin-activation/complete` | B | Miễn: `COMPLETED` trả lại câu trả lời đã hoàn tất; khóa và máy trạng thái ngăn tạo tài khoản hay factor lần hai (Codex, `admin-activation-service.ts:642-649`) |
+| 14 | `admin/admin-auth/admin-auth.controller.ts:71` | `POST /admin-auth/login` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
+| 15 | `admin/admin-auth/admin-auth.controller.ts:98` | `POST /admin-auth/totp/enrollment` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
+| 16 | `admin/admin-auth/admin-auth.controller.ts:115` | `POST /admin-auth/totp/enrollment/verify` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
+| 17 | `admin/admin-auth/admin-auth.controller.ts:135` | `POST /admin-auth/totp/verify` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
+| 18 | `admin/admin-auth/admin-auth.controller.ts:163` | `POST /admin-auth/logout` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
+| 19 | `admin/admin-provisioning/admin-provisioning.controller.ts:59` | `POST /admin/operations` | R | BẮT BUỘC: mỗi lần gọi tạo UUID mới, đổi thao tác live cũ thành `REPLACED`, chèn thao tác mới và audit mới; retry sau mất phản hồi vô hiệu thao tác vừa nhận (Codex, `admin-operation-service.ts:99-178`). Admin dùng CSRF nên cần cơ chế khóa tương đương cho tạo thao tác |
+| 20 | `admin/admin-provisioning/admin-provisioning.controller.ts:72` | `POST /admin/operations/:operation_id/verify` | B | Miễn: bước xác thực dùng một lần (TOTP, state, khóa dòng) chỉ cho `PENDING` chuyển một lần, retry không thi hành nghiệp vụ lần hai (Codex, `admin-operation-service.ts:193+`) |
 | 21 | `accounts/auth/auth.controller.ts:43` | `POST /auth/phone-verifications` | A | Miễn (OTP) |
 | 22 | `accounts/auth/auth.controller.ts:56` | `POST /auth/phone-verifications/:verificationId/verify` | A | Miễn (OTP) |
 | 23 | `accounts/auth/auth.controller.ts:82` | `POST /auth/login` | X | Sẽ bị gỡ bởi OD-1 (route legacy), không cần xét |

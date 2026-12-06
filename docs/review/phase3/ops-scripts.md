@@ -6,8 +6,8 @@ SHA phân tích `549572696efb4bbc18af3c362b7f56a5fcd335e6`. Nhãn bằng chứng
 
 | Mục | Kết luận | Bằng chứng (ĐÃ MỞ SOURCE) |
 |---|---|---|
-| Mục đích | Đặt lại mật khẩu của tài khoản SYSTEM đã tồn tại. Launcher mỏng: toàn bộ luật nằm trong `apps/backend/dist/admin-auth/cli` (cần `npm run build`). `npm run admin-auth:recover-system` | `scripts/admin-auth-recover-system.js:3-5,9-21`; `package.json` script `admin-auth:recover-system` |
-| Điều kiện chạy | Chỉ `APP_ENV=development` hoặc `test`; `DATABASE_URL` host loopback; `HOST` loopback; sau khi kết nối, database VÀ role phải là `ship11_dev`/`ship11_test`, và `session_user` phải bằng role kỳ vọng. Mọi target khác bị từ chối trước khi đọc stdin hay kết nối | `admin-auth/cli/cli-target-guard.ts:315-327`; `system-recovery-cli.ts:35-39,66-76` |
+| Mục đích | Đặt lại mật khẩu của tài khoản SYSTEM đã tồn tại. Launcher mỏng: toàn bộ luật nằm trong `apps/backend/dist/admin/admin-auth/cli` (cần `npm run build`). `npm run admin-auth:recover-system` | `scripts/admin-auth-recover-system.js:3-5,9-21`; `package.json` script `admin-auth:recover-system` |
+| Điều kiện chạy | Chỉ `APP_ENV=development` hoặc `test`; `DATABASE_URL` host loopback; `HOST` loopback; sau khi kết nối, database VÀ role phải là `ship11_dev`/`ship11_test`, và `session_user` phải bằng role kỳ vọng. Mọi target khác bị từ chối trước khi đọc stdin hay kết nối | `admin/admin-auth/cli/cli-target-guard.ts:315-327`; `system-recovery-cli.ts:35-39,66-76` |
 | Tham số | Đúng một cờ `--check` hoặc `--apply`; còn lại exit 2 | `system-recovery-cli.ts:29-33` |
 | Quyền | Không có HTTP route; CLI gọi thẳng `SystemRecoveryService`. Không OTP, không đổi TOTP, vai trò, trạng thái, hồ sơ | `system-recovery-service.ts:17-20` |
 | Secrets/env | Mật khẩu và số điện thoại chỉ qua **stdin JSON**, không qua argv/env. `--apply` cần đúng 4 khóa `phone`, `password`, `expected_version`, `confirmation` = `RESET_SYSTEM_LOCAL_TEST` | `cli/stdin-input.ts:55,85-95`; `system-recovery-cli.ts:42-54` |

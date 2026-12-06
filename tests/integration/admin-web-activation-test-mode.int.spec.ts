@@ -4,7 +4,7 @@ import { ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
+import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { ADMIN_ORIGIN, AdminApp, count, createSystem, enrollAndLogin, rewindAcceptedStep, startAdminApp, SystemAccount, totpNow } from './support/admin-fixtures';
 import { freePort, runScript, startFront } from './support/admin-web-harness';
 import { randomPhone } from './support/auth-fixtures';

@@ -21,7 +21,7 @@
 | H10 | Idempotency | `platform/idempotency/idempotency-executor.ts` | 94 | 199 | delivery(15), orders(14), feedback(10), notifications(10), ops(8), client-auth(6), sms-gateway(6), ops-analytics(6) | 62 | Mọi mutation (M00-R-02): 62 controller |
 | H11 | Giao dịch DB | `platform/transaction/transaction-manager.ts` | 112 | 255 | delivery(15), orders(14), ops(12), admin-auth(12), feedback(10), notifications(10), sms-gateway(8), auth(8) | 68 | Mọi truy vấn: 68 controller |
 | H12 | Vòng đời giao hàng | `orders-delivery/delivery/delivery-shipper-service.ts`, `orders-delivery/delivery/delivery-rules.ts` | 17 | 64 | delivery(15), orders(8), notifications(8), ops-analytics(4), order-chat(4), admin-orders(3), admin-overview(3), shipper-self(3) | 19 | Chạm M04, M06, M10, M14 |
-| H13 | Phiên Admin | `admin-auth/admin-session-service.ts`, `admin-auth/admin-login-service.ts` | 3 | 7 | admin-auth(2), admin-monitoring(1), main.ts(1), app.module.ts(1) | 2 | Hẹp 7 file; nhưng `AdminTransport` ở `admin-shipper.controller` mới là điểm chung |
+| H13 | Phiên Admin | `admin/admin-auth/admin-session-service.ts`, `admin/admin-auth/admin-login-service.ts` | 3 | 7 | admin-auth(2), admin-monitoring(1), main.ts(1), app.module.ts(1) | 2 | Hẹp 7 file; nhưng `AdminTransport` ở `admin-shipper.controller` mới là điểm chung |
 | H14 | Rút tiền | `wallet/withdrawal-money-service.ts`, `wallet/withdrawal-repository.ts` | 7 | 38 | notifications(8), driver-wallet(5), admin-finance(4), delivery(3), order-chat(3), address-change(1), app.module.ts(1), shipper-settlement(1) | 3 | 3 controller nhưng 18 thư mục |
 | H15 | Outbox | `platform/outbox/outbox-dispatcher.ts` | 1 | 5 | notifications(2), main.ts(1), app.module.ts(1) | 0 | Dispatcher; consumer duy nhất là M08 |
 

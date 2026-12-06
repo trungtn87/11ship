@@ -112,8 +112,8 @@ Khi chính sách thay đổi trọng yếu, 11Ship công bố phiên bản mới
 ## Đối chiếu với tính năng thực tế (để người duyệt kiểm)
 | Điều nêu trong văn bản | Có trong mã/di trú tại nhánh này |
 |---|---|
-| OTP SMS qua Gateway, giới hạn 60s/3 lần sai, tắt OTP đăng ký ⇒ `PHONE_UNVERIFIED` | `accounts/auth/*`, `system-settings/*`, `accounts/client-auth/*`, test case 3/4b |
-| Khóa/xóa chỉ khóa khi có dữ liệu, chặn khi còn việc | `accounts/account-lifecycle/*`, `admin-account-lock/*` (Nhóm 13) |
+| OTP SMS qua Gateway, giới hạn 60s/3 lần sai, tắt OTP đăng ký ⇒ `PHONE_UNVERIFIED` | `accounts/auth/*`, `admin/system-settings/*`, `accounts/client-auth/*`, test case 3/4b |
+| Khóa/xóa chỉ khóa khi có dữ liệu, chặn khi còn việc | `accounts/account-lifecycle/*`, `admin/admin-account-lock/*` (Nhóm 13) |
 | Đơn M10, giao M07, thu hộ (COD), liên kết theo dõi | migration `create-m10-orders`, `create-m07-delivery`, `customer-courier-cod` |
 | Ví, hold hoa hồng, nạp thủ công, rút thủ công | migration `driver-wallet-core`, `wallet-holds`, `wallet-topup-sources`, `wallet-withdrawals` |
 | Chat đơn, lưu giữ bằng chứng | migration `create-order-chat` |

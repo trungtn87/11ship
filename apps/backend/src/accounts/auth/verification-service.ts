@@ -15,7 +15,7 @@ import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { isQueuedReceipt, OTP_PROVIDER, OtpDelivery, OtpProvider } from './otp-provider';
 import { generateToken } from './tokens';
 import { UserRepository } from './user-repository';
-import { SystemSettingsReader } from '../../system-settings/system-settings-reader';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { VerificationRepository } from './verification-repository';
 
 /**

@@ -32,7 +32,7 @@ Không schema/migration mới mặc định; helper repo nhỏ khi thiếu. Khô
 - docs/tasks/M01-B-RESET-password-recovery-design.md §1–2: giữ ràng buộc phiên/role/trạng thái/TOTP; bước OTP test nhường handoff này. §3 chỉ giữ boundary SYSTEM, không code recovery email/server.
 - docs/ui/m01-food-web.md màn reset F13–F15 theo mã thực tế; docs/ui/m01-ship-web.md S15–S17; docs/ui/m01-admin-web.md D08. Không thiết kế lại màn.
 - apps/client-shared/src/screens/auth.ts, auth/{client,contract,transport,session}.ts và pattern register-flow.ts; apps/admin-web/src/dom/reset-view.ts, core/api.ts, controller.ts.
-- Backend accounts/auth/user-repository.ts, session-repository.ts, password-hasher.ts; admin-auth/admin-session-repository.ts, admin-challenge-repository.ts, admin-credential-checks.ts, admin-factor-repository.ts; admin-activation/admin-activation-repository.ts chỉ khi cần invalidate.
+- Backend accounts/auth/user-repository.ts, session-repository.ts, password-hasher.ts; admin/admin-auth/admin-session-repository.ts, admin-challenge-repository.ts, admin-credential-checks.ts, admin-factor-repository.ts; admin/admin-activation/admin-activation-repository.ts chỉ khi cần invalidate.
 - platform/config/app-config.ts, auth.module.ts/app.module.ts; idempotency/audit/transaction primitives.
 - scripts/client-web-dev.mjs và scripts/admin-web-dev.mjs: chỉ đúng GET config và POST reset-test, JSON/no-store/timeout/body bounds theo pattern; không wildcard mới. Public flow không gửi Bearer/cookie/CSRF của phiên khác sang backend.
 Auth Admin login/TOTP sau reset không đổi; không fake login pass.

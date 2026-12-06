@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AdminAccountReadRepository, AdminApp, PermissionRow } from '../admin-accounts/admin-account-read-repository';
-import { AdminRole } from '../admin-auth/admin-auth-constants';
-import { AdminMembershipRepository } from '../admin-auth/admin-membership-repository';
-import { SessionLookup } from '../admin-auth/admin-session-repository';
+import { AdminAccountReadRepository, AdminApp, PermissionRow } from '../admin/admin-accounts/admin-account-read-repository';
+import { AdminRole } from '../admin/admin-auth/admin-auth-constants';
+import { AdminMembershipRepository } from '../admin/admin-auth/admin-membership-repository';
+import { SessionLookup } from '../admin/admin-auth/admin-session-repository';
 import { UserRepository } from '../accounts/auth/user-repository';
-import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
+import { AdminSystemActor } from '../admin/admin-provisioning/admin-system-actor';
 import { AppError } from '../platform/common/app-errors';
 import { FinanceAccessRepository } from '../finance-access/finance-access-repository';
 import { isWalletPermission, WALLET_SCOPE_APP } from '../finance-access/wallet-scope';

@@ -4,7 +4,7 @@ import { AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } fro
 import { countRows } from './support/auth-fixtures';
 import { ActivatedAdmin, activatedAdmin, getAs, permission, postAs, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
-import { SystemSettingsRepository } from '../../apps/backend/src/system-settings/system-settings-repository';
+import { SystemSettingsRepository } from '../../apps/backend/src/admin/system-settings/system-settings-repository';
 
 // M12-D on a REAL PostgreSQL: the configuration hub reads the OWNERS' values (no second source), every administrator may read and only SYSTEM changes (the owner decides
 // again), the change flow carries a reason into the owner's audit row, a stale screen is refused, two writers racing on one version have exactly one winner, and a revert
