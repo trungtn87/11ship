@@ -131,8 +131,8 @@ describe('M04-A1 wallet core boundary', () => {
       .filter((name) => /app\.(driver_wallets|wallet_\w+)\b/.test(codeOf(name)));
     expect(outside).toEqual([]);
     const driverImports = productionFiles()
-      .filter((name) => name.startsWith('driver/'))
-      .filter((name) => /from '\.\.\/wallet\//.test(codeOf(name)));
+      .filter((name) => name.startsWith('orders-delivery/driver/'))
+      .filter((name) => /from '\.\.\/\.\.\/wallet\//.test(codeOf(name)));
     expect(driverImports).toEqual([]);
   });
 
@@ -142,8 +142,8 @@ describe('M04-A1 wallet core boundary', () => {
   });
 
   it('M04-C: the M03 wallet port is a delegate that fails closed until the wallet binds itself (the Driver module imports nothing of the wallet)', () => {
-    expect(codeOf('driver/driver.module.ts')).toMatch(/provide: DRIVER_WALLET_PORT, useExisting: DelegatingDriverWalletPort/);
-    expect(codeOf('driver/driver-wallet-port.ts')).toMatch(/#target: DriverWalletPort = new NotIntegratedDriverWalletPort\(\)/);
+    expect(codeOf('orders-delivery/driver/driver.module.ts')).toMatch(/provide: DRIVER_WALLET_PORT, useExisting: DelegatingDriverWalletPort/);
+    expect(codeOf('orders-delivery/driver/driver-wallet-port.ts')).toMatch(/#target: DriverWalletPort = new NotIntegratedDriverWalletPort\(\)/);
     expect(codeOf('wallet/wallet.module.ts')).toContain('this.port.bind(this.wallet)');
     // The only wallet file that answers the port is the one adapter; no other file names it.
     expect(walletFiles().filter((name) => /DRIVER_WALLET_PORT|readinessForOrders|settlementForClosure/.test(codeOf(name)))).toEqual(['wallet/wallet-driver-port.ts']);

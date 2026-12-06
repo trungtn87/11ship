@@ -13,7 +13,7 @@ import type { OtpDelivery } from '../../apps/backend/src/accounts/auth/otp-provi
 import { AccountDeletionSweeper } from '../../apps/backend/src/accounts/account-deletion/account-deletion-sweeper';
 import { AccountDeletionLimiter } from '../../apps/backend/src/accounts/account-deletion/account-deletion-limiter';
 import { DEFAULT_ACCOUNT_DELETION_CONFIG } from '../../apps/backend/src/platform/config/account-deletion-config';
-import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
+import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, obtainProof, PASSWORD, rowLockWaitersRunning, startAuthApp } from './support/auth-fixtures';
 import { insertDeliveryRow } from './support/delivery-fixtures';

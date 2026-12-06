@@ -9,8 +9,8 @@ import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AppError, TechnicalError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
-import { DeliveryRepository, DeliveryRow } from '../delivery/delivery-repository';
-import { DeliveryViews } from '../delivery/delivery-views';
+import { DeliveryRepository, DeliveryRow } from '../orders-delivery/delivery/delivery-repository';
+import { DeliveryViews } from '../orders-delivery/delivery/delivery-views';
 import { FinanceAccessRepository } from '../finance-access/finance-access-repository';
 import { holdsWalletScope } from '../finance-access/wallet-scope';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
@@ -18,14 +18,14 @@ import { freshClockMs } from '../platform/idempotency/idempotency-repository';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { TransactionManager } from '../platform/transaction/transaction-manager';
-import { AdjustmentRow, AttachmentMeta, ComplaintRepository, ComplaintRow, MessageRow } from '../feedback/complaint-repository';
-import { attachmentView, reconsiderationView } from '../feedback/complaint-views';
-import { COMMISSION_ADJUSTMENT_PORT, CommissionAdjustmentPort } from '../feedback/feedback-finance-port';
-import { CLOSED_STATUSES, complaintInScope, FeedbackScope, OPERATIONS, OPEN_STATUSES, reviewInScope } from '../feedback/feedback-constants';
-import { FeedbackRecorder } from '../feedback/feedback-recorder';
-import { awaitingTargetValid, correctionDiffers, reconsiderationOpen } from '../feedback/feedback-rules';
-import { ReviewRepository, ReviewRow, ReviewWithReply } from '../feedback/review-repository';
-import { iso, replyView } from '../feedback/review-views';
+import { AdjustmentRow, AttachmentMeta, ComplaintRepository, ComplaintRow, MessageRow } from '../orders-delivery/feedback/complaint-repository';
+import { attachmentView, reconsiderationView } from '../orders-delivery/feedback/complaint-views';
+import { COMMISSION_ADJUSTMENT_PORT, CommissionAdjustmentPort } from '../orders-delivery/feedback/feedback-finance-port';
+import { CLOSED_STATUSES, complaintInScope, FeedbackScope, OPERATIONS, OPEN_STATUSES, reviewInScope } from '../orders-delivery/feedback/feedback-constants';
+import { FeedbackRecorder } from '../orders-delivery/feedback/feedback-recorder';
+import { awaitingTargetValid, correctionDiffers, reconsiderationOpen } from '../orders-delivery/feedback/feedback-rules';
+import { ReviewRepository, ReviewRow, ReviewWithReply } from '../orders-delivery/feedback/review-repository';
+import { iso, replyView } from '../orders-delivery/feedback/review-views';
 import { AdminComplaintQuery, AdminReviewQuery, ComplaintAction, ComplaintActionInput, ModerationInput, ReviewAction } from './admin-feedback-validation';
 
 /** Money moves through M04 only, and only for an administrator who holds the money right of adjustments (never implied by the right to handle complaints). */

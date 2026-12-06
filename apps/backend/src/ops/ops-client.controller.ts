@@ -3,7 +3,7 @@ import { OtpClientIp, OtpIpRequest } from '../accounts/auth/otp-client-ip';
 import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { AppError } from '../platform/common/app-errors';
-import { PublicRateLimiter } from '../delivery/public-rate-limiter';
+import { PublicRateLimiter } from '../orders-delivery/delivery/public-rate-limiter';
 import { OpsIngestService } from './ops-ingest-service';
 import { APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE, OPS_INGEST_LIMIT_PER_MINUTE } from './ops-client-rate-limits';
 import { parseAppUpdateCheck, parseBackupBody, parseClientLogs, parseDeployBody, parseProbeBody, parseReleaseId, parseVersionReport } from './ops-validation';

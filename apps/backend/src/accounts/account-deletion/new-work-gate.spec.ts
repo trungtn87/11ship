@@ -8,10 +8,10 @@ import { codeOf } from '../../platform/shared/source-scan.fixture';
 const read = codeOf;
 
 const ENTRY_POINTS: ReadonlyArray<readonly [file: string, calls: number, what: string]> = [
-  ['orders/order-customer-service.ts', 2, 'place an order; reorder'],
-  ['delivery/delivery-customer-service.ts', 1, 'customer creates a delivery'],
-  ['delivery/delivery-shop-service.ts', 1, 'shop recalls a delivery (the direct create is closed, OD-5)'],
-  ['delivery/delivery-shipper-service.ts', 5, 'list offers, accept, counter, agree or skip, and replay an offer without holding its assignment'],
+  ['orders-delivery/orders/order-customer-service.ts', 2, 'place an order; reorder'],
+  ['orders-delivery/delivery/delivery-customer-service.ts', 1, 'customer creates a delivery'],
+  ['orders-delivery/delivery/delivery-shop-service.ts', 1, 'shop recalls a delivery (the direct create is closed, OD-5)'],
+  ['orders-delivery/delivery/delivery-shipper-service.ts', 5, 'list offers, accept, counter, agree or skip, and replay an offer without holding its assignment'],
   ['wallet-topup/topup-request-service.ts', 1, 'new top-up request'],
   ['driver-wallet/driver-withdrawal-service.ts', 0, 'withdrawal is NOT gated (OD-31: the owner who asked for deletion keeps it to get the balance back)'],
   ['accounts/onboarding/driver-onboarding-service.ts', 1, 'new Shipper profile'],

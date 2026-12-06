@@ -1,15 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
-import { DriverBankRepository } from '../../apps/backend/src/driver/driver-bank-repository';
-import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
+import { DriverBankRepository } from '../../apps/backend/src/orders-delivery/driver/driver-bank-repository';
+import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
 import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
-import { EligibilityParametersRepository } from '../../apps/backend/src/shipping-policy/eligibility-parameters-repository';
-import { BatchOrder } from '../../apps/backend/src/shipping-policy/shipping-batching';
-import { LatLng } from '../../apps/backend/src/shipping-policy/shipping-eligibility';
-import { ROUTE_SNAPSHOT_TTL_MS, ShippingEligibilityService } from '../../apps/backend/src/shipping-policy/shipping-eligibility-service';
+import { EligibilityParametersRepository } from '../../apps/backend/src/orders-delivery/shipping-policy/eligibility-parameters-repository';
+import { BatchOrder } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-batching';
+import { LatLng } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility';
+import { ROUTE_SNAPSHOT_TTL_MS, ShippingEligibilityService } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility-service';
 import {
   AvailableBalancePort,
   DeliveryOffer,
@@ -24,7 +24,7 @@ import {
   ShipperOpenWork,
   ShipperWorkPort,
   WalletAvailableBalancePort,
-} from '../../apps/backend/src/shipping-policy/shipping-ports';
+} from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-ports';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, AdminResponse, cookieFrom, loginStep, preauthCookies, rewindAcceptedStep, sessionCookies, startAdminApp, totpNow } from './support/admin-fixtures';
 import { begin, ok, post } from './support/activation-fixtures';
 import { countRows, createDriverFor, Phone, randomPhone } from './support/auth-fixtures';

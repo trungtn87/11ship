@@ -7,7 +7,7 @@ import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-syste
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
-import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
+import { DriverAdminQueryRepository } from '../orders-delivery/driver/driver-admin-query-repository';
 import { FinancePermissionKey, FINANCE_PERMISSION_READ, FINANCE_PERMISSION_WITHDRAWAL_RECONCILE } from '../finance-access/finance-access-constants';
 import { FinanceAccessParticipant } from '../finance-access/finance-access-participant';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';

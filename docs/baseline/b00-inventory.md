@@ -36,7 +36,7 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `health` | `apps/backend/src/platform/health` |
 | `http` | `apps/backend/src/platform/http` |
 | `logging` | `apps/backend/src/platform/logging` |
-| `order-timeouts` | `apps/backend/src/order-timeouts` |
+| `order-timeouts` | `apps/backend/src/orders-delivery/order-timeouts` |
 | `shared` | `apps/backend/src/platform/shared` |
 | `sms-gateway` | `apps/backend/src/integrations/sms-gateway` |
 | `test-sms` | `apps/backend/src/integrations/test-sms` |
@@ -109,7 +109,7 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `POST /v1/client-auth/device/registrations` | `apps/backend/src/accounts/client-device/client-device.controller.ts:24` |
 | `GET /v1/customer/me/profile` | `apps/backend/src/accounts/customer-profile/customer-profile.controller.ts:21` |
 | `PUT /v1/customer/me/profile` | `apps/backend/src/accounts/customer-profile/customer-profile.controller.ts:27` |
-| `POST /v1/discovery/route-distances` | `apps/backend/src/discovery-route/discovery-route.controller.ts:13` |
+| `POST /v1/discovery/route-distances` | `apps/backend/src/orders-delivery/discovery-route/discovery-route.controller.ts:13` |
 | `GET /v1/driver/wallet` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:33` |
 | `GET /v1/driver/wallet/holds` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:39` |
 | `GET /v1/driver/wallet/transactions` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:46` |
@@ -120,14 +120,14 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `POST /v1/driver/wallet/withdrawals/:withdrawal_id/cancel` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:78` |
 | `GET /v1/health/live` | `apps/backend/src/platform/health/health.controller.ts:13` |
 | `GET /v1/health/ready` | `apps/backend/src/platform/health/health.controller.ts:18` |
-| `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:50` |
-| `POST /v1/admin/system-settings/order-parameters/draft` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:62` |
-| `POST /v1/admin/system-settings/order-parameters/apply` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:72` |
-| `POST /v1/admin/system-settings/order-parameters/preview` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:82` |
-| `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:121` |
-| `POST /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:133` |
-| `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:166` |
-| `POST /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:178` |
+| `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:50` |
+| `POST /v1/admin/system-settings/order-parameters/draft` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:62` |
+| `POST /v1/admin/system-settings/order-parameters/apply` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:72` |
+| `POST /v1/admin/system-settings/order-parameters/preview` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:82` |
+| `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:121` |
+| `POST /v1/admin/system-settings/order-parameters` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:133` |
+| `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:166` |
+| `POST /v1/admin/system-settings/order-parameters` | `apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:178` |
 | `GET /v1/onboarding/shop/setup` | `apps/backend/src/merchants/shop-setup/shop-setup.controller.ts:14` |
 | `POST /v1/sms-gateway/heartbeat` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:29` |
 | `POST /v1/sms-gateway/jobs/claim` | `apps/backend/src/integrations/sms-gateway/sms-gateway.controller.ts:36` |
@@ -269,7 +269,7 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `push-dispatcher` | `apps/backend/src/notifications/push-dispatcher.ts` |
 | `ops-analytics-runtime` | `apps/backend/src/ops-analytics/ops-analytics-runtime.ts` |
 | `ops-runtime` | `apps/backend/src/ops/ops-runtime.ts` |
-| `order-timeout-sweeper` | `apps/backend/src/order-timeouts/order-timeout-sweeper.ts` |
+| `order-timeout-sweeper` | `apps/backend/src/orders-delivery/order-timeouts/order-timeout-sweeper.ts` |
 | `sms-queue-sweeper` | `apps/backend/src/integrations/sms-gateway/sms-queue-sweeper.ts` |
 | `test-sms-runtime` | `apps/backend/src/integrations/test-sms/test-sms-runtime.ts` |
 

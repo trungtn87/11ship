@@ -5,8 +5,8 @@ import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
-import { ShipperLocationRepository } from '../delivery/shipper-location';
-import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
+import { ShipperLocationRepository } from '../orders-delivery/delivery/shipper-location';
+import { DriverAdminQueryRepository } from '../orders-delivery/driver/driver-admin-query-repository';
 import { PERMISSION_REPORT_READ } from '../finance-access/finance-access-constants';
 import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { TransactionManager } from '../platform/transaction/transaction-manager';

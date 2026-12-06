@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
-import { evaluateQuote } from '../../apps/backend/src/shipping-policy/shipping-fee-quote';
-import { ShippingFeePolicyReader, ShippingFeePolicyRepository } from '../../apps/backend/src/shipping-policy/shipping-fee-policy-repository';
+import { evaluateQuote } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-fee-quote';
+import { ShippingFeePolicyReader, ShippingFeePolicyRepository } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-fee-policy-repository';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, AdminResponse, cookieFrom, loginStep, preauthCookies, rewindAcceptedStep, sessionCookies, startAdminApp, totpNow } from './support/admin-fixtures';
 import { begin, ok, post } from './support/activation-fixtures';

@@ -8,7 +8,7 @@ import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { resolveClientIp } from '../admin-auth/client-ip';
 import { AppError } from '../platform/common/app-errors';
 import { AdminAuthConfig } from '../platform/config/admin-auth-config';
-import { WALLET_PARAMETER_MAX_VND } from '../driver/shipper-wallet-parameters';
+import { WALLET_PARAMETER_MAX_VND } from '../orders-delivery/driver/shipper-wallet-parameters';
 import { AdminShipperService, CommandInput, ShipperCommand } from './admin-shipper-service';
 import { parseClassifyBody, parseDriverId, parseNoQuery, parseReasonBody, parseShipperListQuery, parseVersionBody, parseWalletParametersBody } from './admin-shipper-validation';
 import { ShipperWalletParametersService } from './shipper-wallet-parameters-service';

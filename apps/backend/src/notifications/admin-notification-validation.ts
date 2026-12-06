@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { parseReason } from '../admin-access/admin-access-validation';
-import { shaped } from '../delivery/delivery-validation';
+import { shaped } from '../orders-delivery/delivery/delivery-validation';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { INBOX_PAGE_MAX, KINDS } from './notification-constants';
 import { AdminNotificationQuery } from './notification-repository';

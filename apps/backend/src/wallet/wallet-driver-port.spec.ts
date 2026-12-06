@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { DriverRepository } from '../driver/driver-repository';
-import { ShipperWalletParametersReader } from '../driver/shipper-wallet-parameters';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
+import { ShipperWalletParametersReader } from '../orders-delivery/driver/shipper-wallet-parameters';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CommissionPolicyRepository } from './commission-policy-repository';
 import { WalletDriverPort } from './wallet-driver-port';

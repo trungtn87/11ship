@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
-import { RouteSnapshotRepository } from '../../apps/backend/src/orders/route-snapshot-repository';
+import { RouteSnapshotRepository } from '../../apps/backend/src/orders-delivery/orders/route-snapshot-repository';
 import { dataOf } from './support/auth-fixtures';
 import { adminData } from './support/admin-fixtures';
-import { encodePolyline6 } from '../../apps/backend/src/delivery/m14-route-client';
+import { encodePolyline6 } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { AdminLogin, Json, M11World, Shipper } from './support/m11-harness';
 
 // P6-3 (#294), regression: the Admin COMPLAINT detail reads a delivery through DeliveryViews.forAdmin. It is not a delivery detail, so it must carry no

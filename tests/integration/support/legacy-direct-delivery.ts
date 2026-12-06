@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { OPERATIONS } from '../../../apps/backend/src/delivery/delivery-constants';
-import { DeliveryRecorder } from '../../../apps/backend/src/delivery/delivery-recorder';
-import { DeliveryRepository, NewDelivery } from '../../../apps/backend/src/delivery/delivery-repository';
-import { dropoffAreaOf, newDeliveryCode } from '../../../apps/backend/src/delivery/delivery-rules';
-import { parseCreateBody } from '../../../apps/backend/src/delivery/delivery-validation';
+import { OPERATIONS } from '../../../apps/backend/src/orders-delivery/delivery/delivery-constants';
+import { DeliveryRecorder } from '../../../apps/backend/src/orders-delivery/delivery/delivery-recorder';
+import { DeliveryRepository, NewDelivery } from '../../../apps/backend/src/orders-delivery/delivery/delivery-repository';
+import { dropoffAreaOf, newDeliveryCode } from '../../../apps/backend/src/orders-delivery/delivery/delivery-rules';
+import { parseCreateBody } from '../../../apps/backend/src/orders-delivery/delivery/delivery-validation';
 import { freshClockMs } from '../../../apps/backend/src/platform/idempotency/idempotency-repository';
-import { ShippingFeeAgreementService } from '../../../apps/backend/src/shipping-policy/shipping-fee-agreement-service';
+import { ShippingFeeAgreementService } from '../../../apps/backend/src/orders-delivery/shipping-policy/shipping-fee-agreement-service';
 import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { AuthApp } from './auth-fixtures';
 

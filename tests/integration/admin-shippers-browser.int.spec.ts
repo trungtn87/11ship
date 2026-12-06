@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
-import { DRIVER_WALLET_PORT, DriverWalletPort } from '../../apps/backend/src/driver/driver-wallet-port';
+import { DRIVER_WALLET_PORT, DriverWalletPort } from '../../apps/backend/src/orders-delivery/driver/driver-wallet-port';
 import { ADMIN_ORIGIN, ADMIN_PASSWORD, AdminApp, adminData, count, rewindAcceptedStep, startAdminApp, totpNow } from './support/admin-fixtures';
 import { begin, ok, post } from './support/activation-fixtures';
 import { freePort, repoRoot, runScript, startFront } from './support/admin-web-harness';

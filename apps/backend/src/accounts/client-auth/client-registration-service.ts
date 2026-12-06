@@ -1,4 +1,4 @@
-import { DriverRepository } from '../../driver/driver-repository';
+import { DriverRepository } from '../../orders-delivery/driver/driver-repository';
 import { RoleGrantParticipant } from '../auth/role-grant-participant';
 import { WalletService } from '../../wallet/wallet-service';
 import { createHash, randomUUID } from 'node:crypto';

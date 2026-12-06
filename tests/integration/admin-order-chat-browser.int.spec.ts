@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
+import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { ADMIN_ORIGIN, ADMIN_PASSWORD, AdminApp, adminData, rewindAcceptedStep, startAdminApp, totpNow } from './support/admin-fixtures';
 import { begin, ok, post } from './support/activation-fixtures';
 import { freePort, repoRoot, runScript, startFront } from './support/admin-web-harness';

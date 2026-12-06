@@ -7,7 +7,7 @@ import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-syste
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { AppError } from '../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
-import { ShipperWalletParametersRepository, WalletParameter, WalletParameterChange, WalletParameterKey } from '../driver/shipper-wallet-parameters';
+import { ShipperWalletParametersRepository, WalletParameter, WalletParameterChange, WalletParameterKey } from '../orders-delivery/driver/shipper-wallet-parameters';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../platform/idempotency/idempotency-repository';
 import { OutboxWriter } from '../platform/outbox/outbox-writer';

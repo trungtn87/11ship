@@ -19,11 +19,11 @@ Mã nguồn: nhánh `claude/inspiring-heisenberg-7wamt1`. Migration: `database/m
 | Admin | Phân loại nội bộ `EXTERNAL` (mặc định) / `PLATFORM` — chỉ Admin có quyền `review` trên app DRIVER hoặc SYSTEM; **chỉ hiện trên Web Admin**, không có trong API/app/web của Shipper; không cấp quyền Admin | idem |
 | Admin | Cài đặt → Tham số hệ thống → **Ví Shipper**: nạp tối thiểu (mặc định 100.000) / rút tối thiểu (mặc định 10.000); số nguyên VND dương ≤ 1 tỷ; lưu DB; log người sửa + thời gian + giá trị cũ/mới; áp dụng cho yêu cầu mới | `Hệ thống › Tham số hệ thống › Ví Shipper` |
 | Nền tảng | Audit log (`admin.shipper.*`, `driver.*`), outbox `driver.state_changed.v1` & `shipper.wallet_parameter.changed.v1` (cho M13), idempotency + `expected_version` + khóa dòng ⇒ không duyệt trùng / xử lý đồng thời sai trạng thái; Admin **không** tự duyệt / tự đổi phân loại hồ sơ của chính mình | backend |
-| API cho M04 | `ShipperWalletParametersReader.limits(ctx)` (đọc DB mỗi lần, không cache) và `GET /v1/driver/wallet-limits` (chỉ để app gợi ý số tối thiểu khi nạp/rút; **không** có trang cài đặt trong app) | `apps/backend/src/driver/shipper-wallet-parameters.ts` |
+| API cho M04 | `ShipperWalletParametersReader.limits(ctx)` (đọc DB mỗi lần, không cache) và `GET /v1/driver/wallet-limits` (chỉ để app gợi ý số tối thiểu khi nạp/rút; **không** có trang cài đặt trong app) | `apps/backend/src/orders-delivery/driver/shipper-wallet-parameters.ts` |
 
 ## 2. Bị chặn bởi M04 (an toàn, đã ghi rõ — không giả lập số dư)
 
-M04 (ví) chưa có. M03 chỉ phụ thuộc vào M04 qua **một cổng** `DriverWalletPort` (`apps/backend/src/driver/driver-wallet-port.ts`, token `DRIVER_WALLET_PORT`). Bản mặc định `NotIntegratedDriverWalletPort` trả lời *“ví chưa sẵn sàng / chưa tất toán”*:
+M04 (ví) chưa có. M03 chỉ phụ thuộc vào M04 qua **một cổng** `DriverWalletPort` (`apps/backend/src/orders-delivery/driver/driver-wallet-port.ts`, token `DRIVER_WALLET_PORT`). Bản mặc định `NotIntegratedDriverWalletPort` trả lời *“ví chưa sẵn sàng / chưa tất toán”*:
 
 1. **Bật nhận đơn** luôn bị server từ chối `DRIVER_WALLET_NOT_READY`; app hiển thị lý do “Ví chưa sẵn sàng (chờ module Ví)”. Mọi điều kiện còn lại (hồ sơ đã duyệt, ngân hàng đã xác minh) đã làm và kiểm tra thật.
 2. **Hoàn tất ngừng hoạt động** (`CLOSING → CLOSED`) bị từ chối `DRIVER_WALLET_NOT_SETTLED` cho tới khi M04 báo đã tất toán. Yêu cầu ngừng vẫn ngừng nhận đơn mới ngay; số dư không bị mất.

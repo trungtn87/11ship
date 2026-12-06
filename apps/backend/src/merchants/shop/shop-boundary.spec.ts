@@ -145,7 +145,7 @@ describe('Onboarding coordinator boundary', () => {
 
   it('the Shop onboarding files have no Driver, Wallet, bank, approval, order or delivery code', () => {
     // Narrowed by M01-A2D: the onboarding directory now also holds the Driver coordinator (see
-    // driver/driver-boundary.spec.ts for what that one may and may not contain). The A2S files keep the
+    // orders-delivery/driver/driver-boundary.spec.ts for what that one may and may not contain). The A2S files keep the
     // original rule unchanged.
     const shopCode = filesOf('accounts/onboarding')
       .filter((file) => file.startsWith('accounts/onboarding/shop-'))
@@ -164,7 +164,7 @@ describe('Onboarding coordinator boundary', () => {
 
 describe('Shop setup (issue #190) module boundary', () => {
   it('the setup coordinator and the route service issue no SQL: they compose the Shop and Menu ports', () => {
-    for (const directory of ['merchants/shop-setup', 'discovery-route']) {
+    for (const directory of ['merchants/shop-setup', 'orders-delivery/discovery-route']) {
       expect(codeIn(directory)).not.toMatch(/\.query\(|DATABASE_POOL|from 'pg'|app\.(shops|shop_members|service_areas|shop_business_hours|menu\w*)\b/);
     }
   });

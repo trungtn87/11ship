@@ -1,6 +1,6 @@
 import { VPS_RANGE_NAMES, VpsRange } from './ops-vps';
 import { BadRequestException } from '@nestjs/common';
-import { shaped } from '../delivery/delivery-validation';
+import { shaped } from '../orders-delivery/delivery/delivery-validation';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
 import {
   ACCESS_LEVELS,

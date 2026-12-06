@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { shaped } from '../delivery/delivery-validation';
+import { shaped } from '../orders-delivery/delivery/delivery-validation';
 
 export const BROADCAST_AUDIENCES = ['ALL', 'SHIPPER', 'SHOP_OWNER', 'CUSTOMER'] as const;
 export type BroadcastAudience = (typeof BROADCAST_AUDIENCES)[number];

@@ -1,4 +1,4 @@
-import { TimeoutPolicyService } from '../order-timeouts/timeout-policy-service';
+import { TimeoutPolicyService } from '../orders-delivery/order-timeouts/timeout-policy-service';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';

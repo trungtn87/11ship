@@ -1,6 +1,6 @@
 import { ShopRepository } from '../merchants/shop/shop-repository';
-import { DriverRepository } from '../driver/driver-repository';
-import { ShipperLocationRepository } from '../delivery/shipper-location';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
+import { ShipperLocationRepository } from '../orders-delivery/delivery/shipper-location';
 import { Injectable } from '@nestjs/common';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AdminRightsReader } from '../admin-m12/admin-rights';
@@ -10,7 +10,7 @@ import { mayReadReportData, Report, ReportBuilder, REPORT_KINDS } from '../admin
 import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../finance-access/finance-access-constants';
-import { BusinessTradeReader } from '../orders/business-trade-reader';
+import { BusinessTradeReader } from '../orders-delivery/orders/business-trade-reader';
 
 /** Compare elapsed time with the same elapsed time in the preceding period; future hours never enter either side. */
 export function comparisonPeriods(p:Period,now:number):{current:Period;previous:Period} {

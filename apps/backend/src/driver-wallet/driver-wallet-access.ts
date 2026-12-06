@@ -3,7 +3,7 @@ import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { UserRepository } from '../accounts/auth/user-repository';
 import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
 import { AppError } from '../platform/common/app-errors';
-import { DriverRepository, DriverRow } from '../driver/driver-repository';
+import { DriverRepository, DriverRow } from '../orders-delivery/driver/driver-repository';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 
 /**

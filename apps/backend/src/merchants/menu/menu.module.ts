@@ -1,9 +1,9 @@
 import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
-import { FeedbackReadModule } from '../../feedback/feedback-read.module';
+import { FeedbackReadModule } from '../../orders-delivery/feedback/feedback-read.module';
 import { DynamicModule, Module } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
-import { OrdersCoreModule } from '../../orders/orders-core.module';
+import { OrdersCoreModule } from '../../orders-delivery/orders/orders-core.module';
 import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { ShopSetupCoreModule } from '../shop-setup/shop-setup-core.module';
 import { MenuReadinessModule } from './menu-readiness.module';

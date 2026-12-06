@@ -1,7 +1,7 @@
 import { AppError } from '../platform/common/app-errors';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { OVERVIEW_RANGES, OverviewRange } from '../admin-m12/vietnam-time';
-import { ReportBasis } from '../delivery/delivery-report-reader';
+import { ReportBasis } from '../orders-delivery/delivery/delivery-report-reader';
 import { REPORT_KINDS, ReportKind } from './report-builder';
 
 // Strict parsers of the report routes (M12-E). The filter is closed: a range, the two days of a custom range, and the moment deliveries are counted at. Nothing else is accepted,

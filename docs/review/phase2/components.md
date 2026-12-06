@@ -12,8 +12,8 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | Module | File | Controller | Route | Provider | Import module (tối đa 8) |
 |---|---|---|---|---|---|
 | `AccountRecoveryModule` | `accounts/account-recovery/account-recovery.module.ts` | 2 | 14 | 4 | AuditModule, IdempotencyModule, OutboxModule, TransactionModule |
-| `AddressChangeModule` | `address-change/address-change.module.ts` | 0 | 0 | 2 | AddressChangeReadModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShippingEligibilityModule, ShopModule … |
-| `AddressChangeReadModule` | `address-change/address-change-read.module.ts` | 0 | 0 | 1 | — |
+| `AddressChangeModule` | `orders-delivery/address-change/address-change.module.ts` | 0 | 0 | 2 | AddressChangeReadModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShippingEligibilityModule, ShopModule … |
+| `AddressChangeReadModule` | `orders-delivery/address-change/address-change-read.module.ts` | 0 | 0 | 1 | — |
 | `AdminAuthModule` | `admin-auth/admin-auth.module.ts` | 33 | 204 | 88 | AuditModule, DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, NotificationsReadModule, OpsCoreModule, OrderChatServiceModule … |
 | `AppModule` | `app.module.ts` | 0 | 0 | 0 | AccountRecoveryModule, AdminAuthModule, ConfigModule, CustomerProfileModule, CustomersModule, DatabaseModule, DiscoveryRouteModule, DriverWalletModule … |
 | `AuditModule` | `platform/audit/audit.module.ts` | 0 | 0 | 4 | — |
@@ -22,18 +22,18 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `CustomerProfileModule` | `accounts/customer-profile/customer-profile.module.ts` | 1 | 2 | 1 | AuditModule, DriverModule, IdempotencyModule, TransactionModule |
 | `CustomersModule` | `accounts/customers/customers.module.ts` | 1 | 9 | 3 | AuditModule, IdempotencyModule, TransactionModule |
 | `DatabaseModule` | `platform/database/database.module.ts` | 0 | 0 | 3 | — |
-| `DeliveryCoreModule` | `delivery/delivery-core.module.ts` | 0 | 0 | 6 | AddressChangeReadModule, AuditModule, DeliveryReadModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShippingEligibilityModule … |
-| `DeliveryModule` | `delivery/delivery.module.ts` | 4 | 39 | 6 | AddressChangeModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShipperSettlementModule, TransactionModule |
-| `DeliveryReadModule` | `delivery/delivery-read.module.ts` | 0 | 0 | 4 | WalletModule |
-| `DiscoveryRouteModule` | `discovery-route/discovery-route.module.ts` | 1 | 1 | 1 | M14RoutingModule, ShopModule, ShopSetupCoreModule, TransactionModule |
-| `DriverModule` | `driver/driver.module.ts` | 0 | 0 | 10 | — |
+| `DeliveryCoreModule` | `orders-delivery/delivery/delivery-core.module.ts` | 0 | 0 | 6 | AddressChangeReadModule, AuditModule, DeliveryReadModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShippingEligibilityModule … |
+| `DeliveryModule` | `orders-delivery/delivery/delivery.module.ts` | 4 | 39 | 6 | AddressChangeModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShipperSettlementModule, TransactionModule |
+| `DeliveryReadModule` | `orders-delivery/delivery/delivery-read.module.ts` | 0 | 0 | 4 | WalletModule |
+| `DiscoveryRouteModule` | `orders-delivery/discovery-route/discovery-route.module.ts` | 1 | 1 | 1 | M14RoutingModule, ShopModule, ShopSetupCoreModule, TransactionModule |
+| `DriverModule` | `orders-delivery/driver/driver.module.ts` | 0 | 0 | 10 | — |
 | `DriverWalletModule` | `driver-wallet/driver-wallet.module.ts` | 1 | 8 | 3 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperSettlementModule, TransactionModule, WalletModule |
-| `FeedbackModule` | `feedback/feedback.module.ts` | 3 | 20 | 6 | DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, OrdersCoreModule, ShopModule, ShopSetupCoreModule, TransactionModule |
-| `FeedbackReadModule` | `feedback/feedback-read.module.ts` | 0 | 0 | 4 | AuditModule, OutboxModule |
+| `FeedbackModule` | `orders-delivery/feedback/feedback.module.ts` | 3 | 20 | 6 | DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, OrdersCoreModule, ShopModule, ShopSetupCoreModule, TransactionModule |
+| `FeedbackReadModule` | `orders-delivery/feedback/feedback-read.module.ts` | 0 | 0 | 4 | AuditModule, OutboxModule |
 | `HealthModule` | `platform/health/health.module.ts` | 1 | 2 | 0 | — |
 | `IdempotencyModule` | `platform/idempotency/idempotency.module.ts` | 0 | 0 | 4 | TransactionModule |
 | `LoggingModule` | `platform/logging/logging.module.ts` | 0 | 0 | 0 | — |
-| `M14RoutingModule` | `delivery/m14-routing.module.ts` | 0 | 0 | 2 | — |
+| `M14RoutingModule` | `orders-delivery/delivery/m14-routing.module.ts` | 0 | 0 | 2 | — |
 | `MenuModule` | `merchants/menu/menu.module.ts` | 3 | 14 | 4 | AuditModule, FeedbackReadModule, IdempotencyModule, MenuReadinessModule, OrdersCoreModule, OutboxModule, ShopModule, ShopSetupCoreModule … |
 | `MenuReadinessModule` | `merchants/menu/menu-readiness.module.ts` | 0 | 0 | 1 | — |
 | `NotificationsModule` | `notifications/notifications.module.ts` | 1 | 10 | 10 | DeliveryReadModule, DriverModule, FeedbackReadModule, NotificationsReadModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, ShipperLocationModule … |
@@ -41,16 +41,16 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `OnboardingModule` | `accounts/onboarding/onboarding.module.ts` | 2 | 5 | 4 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule, WalletModule |
 | `OpsCoreModule` | `ops/ops-core.module.ts` | 0 | 0 | 11 | TransactionModule |
 | `OpsModule` | `ops/ops.module.ts` | 1 | 8 | 5 | NotificationsReadModule, OpsCoreModule, TransactionModule |
-| `OrderChatCoreModule` | `order-chat/order-chat-core.module.ts` | 0 | 0 | 2 | DeliveryReadModule, DriverModule, OrdersCoreModule, ShopModule |
-| `OrderChatModule` | `order-chat/order-chat.module.ts` | 4 | 10 | 0 | OrderChatServiceModule |
-| `OrderChatServiceModule` | `order-chat/order-chat-service.module.ts` | 0 | 0 | 3 | DeliveryCoreModule, OpsCoreModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, TransactionModule |
-| `OrdersCoreModule` | `orders/orders-core.module.ts` | 0 | 0 | 7 | AuditModule, OutboxModule |
-| `OrdersModule` | `orders/orders.module.ts` | 2 | 27 | 7 | AddressChangeModule, CustomersModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, MenuModule, OrdersCoreModule … |
+| `OrderChatCoreModule` | `orders-delivery/order-chat/order-chat-core.module.ts` | 0 | 0 | 2 | DeliveryReadModule, DriverModule, OrdersCoreModule, ShopModule |
+| `OrderChatModule` | `orders-delivery/order-chat/order-chat.module.ts` | 4 | 10 | 0 | OrderChatServiceModule |
+| `OrderChatServiceModule` | `orders-delivery/order-chat/order-chat-service.module.ts` | 0 | 0 | 3 | DeliveryCoreModule, OpsCoreModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, TransactionModule |
+| `OrdersCoreModule` | `orders-delivery/orders/orders-core.module.ts` | 0 | 0 | 7 | AuditModule, OutboxModule |
+| `OrdersModule` | `orders-delivery/orders/orders.module.ts` | 2 | 27 | 7 | AddressChangeModule, CustomersModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, MenuModule, OrdersCoreModule … |
 | `OutboxModule` | `platform/outbox/outbox.module.ts` | 0 | 0 | 1 | — |
-| `ShipperLocationModule` | `delivery/shipper-location.module.ts` | 0 | 0 | 2 | — |
-| `ShipperSelfModule` | `shipper-self/shipper-self.module.ts` | 1 | 9 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShipperSettlementModule, TransactionModule, WalletModule |
+| `ShipperLocationModule` | `orders-delivery/delivery/shipper-location.module.ts` | 0 | 0 | 2 | — |
+| `ShipperSelfModule` | `orders-delivery/shipper-self/shipper-self.module.ts` | 1 | 9 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShipperSettlementModule, TransactionModule, WalletModule |
 | `ShipperSettlementModule` | `shipper-settlement/shipper-settlement.module.ts` | 0 | 0 | 1 | DeliveryReadModule, FeedbackReadModule |
-| `ShippingEligibilityModule` | `shipping-policy/shipping-eligibility.module.ts` | 0 | 0 | 13 | DeliveryReadModule, DriverModule, M14RoutingModule, ShipperLocationModule, TransactionModule, WalletModule |
+| `ShippingEligibilityModule` | `orders-delivery/shipping-policy/shipping-eligibility.module.ts` | 0 | 0 | 13 | DeliveryReadModule, DriverModule, M14RoutingModule, ShipperLocationModule, TransactionModule, WalletModule |
 | `ShopManagementModule` | `merchants/shop-management/shop-management.module.ts` | 2 | 4 | 2 | AuditModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule |
 | `ShopModule` | `merchants/shop/shop.module.ts` | 0 | 0 | 6 | — |
 | `ShopSetupCoreModule` | `merchants/shop-setup/shop-setup-core.module.ts` | 0 | 0 | 2 | AuditModule, MenuReadinessModule, OutboxModule, ShopModule |
@@ -84,20 +84,20 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 
 ## 3. Tác vụ nền (không có `@Cron`/`@Interval`/`@OnEvent` nào trong `apps/backend/src`)
 
-**Định nghĩa số đếm (theo review Codex):** bảng dưới liệt kê **logical task** (11 dòng); số *runtime owner* khởi động bằng DI là **10** vì hai dòng cùng thuộc `NotificationRuntime` (tick outbox và retention) và `NotificationRuntime` còn chạy `ReminderBatcher` và `PushDispatcher` (`notifications/notification-runtime.ts:95-107`) mà bảng chưa tách; `ops-analytics-runtime.ts:28-47` có 2 timer; `delivery/delivery-tracking-public.controller.ts:214` có `setInterval` nhưng là script trình duyệt/poll theo request, **không** phải tác vụ nền. Tổng lần gọi `setInterval` trong code sản phẩm: 12 (Codex). Không dùng "11" như số scheduler.
+**Định nghĩa số đếm (theo review Codex):** bảng dưới liệt kê **logical task** (11 dòng); số *runtime owner* khởi động bằng DI là **10** vì hai dòng cùng thuộc `NotificationRuntime` (tick outbox và retention) và `NotificationRuntime` còn chạy `ReminderBatcher` và `PushDispatcher` (`notifications/notification-runtime.ts:95-107`) mà bảng chưa tách; `ops-analytics-runtime.ts:28-47` có 2 timer; `orders-delivery/delivery/delivery-tracking-public.controller.ts:214` có `setInterval` nhưng là script trình duyệt/poll theo request, **không** phải tác vụ nền. Tổng lần gọi `setInterval` trong code sản phẩm: 12 (Codex). Không dùng "11" như số scheduler.
 
 `ĐÃ MỞ SOURCE` (grep decorator = 0 kết quả; `setInterval` trong từng file bên dưới). Tất cả là `setInterval` khởi tạo trong `onApplicationBootstrap`. **Hệ quả cho G-5:** các lớp này không có cạnh "gọi" từ ai ngoài module khai báo; graph sẽ coi như không ai dùng. Loại trừ khỏi ứng viên mã chết.
 
 | Tác vụ | File (`apps/backend/src/…`) | Nhịp | Khởi động |
 |---|---|---|---|
-| Order sweeper (hết hạn đơn) | `orders/order-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
-| Delivery sweeper (hạn tìm shipper/phí) | `delivery/delivery-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
+| Order sweeper (hết hạn đơn) | `orders-delivery/orders/order-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
+| Delivery sweeper (hạn tìm shipper/phí) | `orders-delivery/delivery/delivery-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
 | SMS queue sweeper | `integrations/sms-gateway/sms-queue-sweeper.ts` | setInterval 30 s | start() gọi trong constructor/khởi tạo |
 | Outbox → M08 consumer | `notifications/notification-runtime.ts + platform/outbox/outbox-dispatcher.ts` | tick 2 s | onApplicationBootstrap |
 | Retention thông báo | `notifications/notification-runtime.ts` | 10 phút | onApplicationBootstrap |
 | Export báo cáo Admin | `admin-reports/report-export-runner.ts` | 5 s | onApplicationBootstrap |
-| Retention chat đơn | `order-chat/order-chat-retention.ts` | 30 phút | onApplicationBootstrap |
-| Dọn ảnh phản ánh mồ côi | `feedback/attachment-janitor.ts` | 60 phút | onApplicationBootstrap |
+| Retention chat đơn | `orders-delivery/order-chat/order-chat-retention.ts` | 30 phút | onApplicationBootstrap |
+| Dọn ảnh phản ánh mồ côi | `orders-delivery/feedback/attachment-janitor.ts` | 60 phút | onApplicationBootstrap |
 | Ops runtime (thu thập, retention) | `ops/ops-runtime.ts` | tick 15 s; thu thập 60 s; retention 30 phút | onApplicationBootstrap |
 | Ops analytics (snapshot, phát hiện) | `ops-analytics/ops-analytics-runtime.ts` | 15 phút; 60 phút | onApplicationBootstrap |
 | Mini Business push | `business-dashboard/business-push-service.ts` | 10 s (bỏ qua khi appEnv=test) | onApplicationBootstrap |
@@ -115,5 +115,5 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 
 ## 4. Luồng sự kiện: outbox
 
-`ĐÃ MỞ SOURCE`: producer ghi `outbox_events` cùng transaction (ví dụ `orders/order-recorder.ts`, `delivery/delivery-recorder.ts`, `feedback/feedback-recorder.ts`, `auth/registration-service.ts`, các service admin) → `OutboxDispatcher` (`notifications/notification-runtime.ts:75`) → `ConsumerPublisher.publish()` (`:22-28`) → `NotificationEventService`. Chú thích trong file: *"The outbox has one outbound consumer in this build: M08"* (`:56`).
+`ĐÃ MỞ SOURCE`: producer ghi `outbox_events` cùng transaction (ví dụ `orders-delivery/orders/order-recorder.ts`, `orders-delivery/delivery/delivery-recorder.ts`, `orders-delivery/feedback/feedback-recorder.ts`, `auth/registration-service.ts`, các service admin) → `OutboxDispatcher` (`notifications/notification-runtime.ts:75`) → `ConsumerPublisher.publish()` (`:22-28`) → `NotificationEventService`. Chú thích trong file: *"The outbox has one outbound consumer in this build: M08"* (`:56`).
 `CHỈ TỪ GRAPH / giới hạn`: `graphify path "OrderRecorder" "NotificationEventService"` → **không có đường có hướng**. Đường này là nối động qua bảng DB nên graph không thể thấy; mọi phân tích tác động theo import sẽ bỏ sót toàn bộ M08.

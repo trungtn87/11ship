@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DriverEligibilityReader } from '../../driver/driver-eligibility-reader';
+import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eligibility-reader';
 import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';

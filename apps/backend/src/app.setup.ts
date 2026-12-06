@@ -10,7 +10,7 @@ import {
 } from './platform/http/client-auth-transport.middleware';
 import { ACCOUNT_RECOVERY_ROUTE_PREFIX } from './accounts/account-recovery/account-recovery-constants';
 import { DELETE_ACCOUNT_PAGE_PATH } from './accounts/account-deletion/account-deletion-page';
-import { isPublicTrackingPath } from './delivery/delivery-share-link';
+import { isPublicTrackingPath } from './orders-delivery/delivery/delivery-share-link';
 import { TERMS_PAGE_PATH } from './platform/legal/terms-page';
 import { PRIVACY_PAGE_PATH } from './platform/legal/privacy-page';
 import { AllExceptionsFilter } from './platform/http/all-exceptions.filter';

@@ -13,7 +13,7 @@ const String kOnlineReason =
     'Chưa có dữ liệu trạng thái hoạt động. Chưa thể bật online.';
 
 /// The receiving radius: straight line (Haversine) from the shop to the shipper's GPS. Mirrors SHIPPER_SEARCH_RADIUS_M in
-/// apps/backend/src/shipping-policy/shipping-eligibility.ts; a display value only, the server decides.
+/// apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility.ts; a display value only, the server decides.
 const double kShipSearchRadiusM = 3000.0;
 
 /// The short chip on the map (#392). The full meaning is behind its (i), so the first screen stays uncluttered.

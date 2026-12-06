@@ -6,7 +6,7 @@ import { buildBusinessNotice, BusinessDiscordNotifier, businessChatLink } from '
 import { BusinessPushService } from './business-push-service';
 import { AppConfig } from '../platform/config/app-config';
 import { TransactionManager } from '../platform/transaction/transaction-manager';
-import { DriverRepository } from '../driver/driver-repository';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
 
 const HOOK = 'https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
 const REQUEST = '6f1d2c3a-1111-4222-8333-944455556666';

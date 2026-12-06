@@ -15,7 +15,7 @@ import { FinancePermissionKey, FINANCE_PERMISSION_READ, FINANCE_PERMISSION_TOPUP
 import { IdempotencyExecutor, JsonObject } from '../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../platform/idempotency/idempotency-repository';
 import { ShopRepository } from '../merchants/shop/shop-repository';
-import { DriverRepository } from '../driver/driver-repository';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { ConfirmBody, RejectBody } from '../admin-topups/admin-topup-validation';

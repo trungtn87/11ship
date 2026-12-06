@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { IncomeTotalsRow, WalletIncomeRepository } from '../../apps/backend/src/wallet/wallet-income-repository';
 import { parseIncomePeriod } from '../../apps/backend/src/driver-income/driver-income-validation';
-import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
+import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';

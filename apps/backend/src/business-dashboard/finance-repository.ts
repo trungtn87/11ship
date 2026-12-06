@@ -1,5 +1,5 @@
 import { OutboxWriter } from '../platform/outbox/outbox-writer';
-import { DriverRepository } from '../driver/driver-repository';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
 import { ShopRepository } from '../merchants/shop/shop-repository';
 import { Injectable } from '@nestjs/common';
 import { JsonObject } from '../platform/idempotency/idempotency-executor';

@@ -1,7 +1,7 @@
-import { DriverRepository } from '../driver/driver-repository';
-import { ShipperWalletParametersReader } from '../driver/shipper-wallet-parameters';
+import { DriverRepository } from '../orders-delivery/driver/driver-repository';
+import { ShipperWalletParametersReader } from '../orders-delivery/driver/shipper-wallet-parameters';
 import { Injectable } from '@nestjs/common';
-import { DriverWalletPort, WalletFunding, WalletReadiness, WalletSettlement } from '../driver/driver-wallet-port';
+import { DriverWalletPort, WalletFunding, WalletReadiness, WalletSettlement } from '../orders-delivery/driver/driver-wallet-port';
 import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ShipperFreeWindow } from '../platform/config/shipper-free-window';
 import { CommissionPolicyRepository } from './commission-policy-repository';

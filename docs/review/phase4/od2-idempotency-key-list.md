@@ -44,13 +44,13 @@ Tổng sau review Codex (06/11): A=29, B=16, R=5, X=2, C=0.
 | 24 | `accounts/auth/auth.controller.ts:89` | `POST /auth/role/select` | X | Sẽ bị gỡ bởi OD-1 (route legacy), không cần xét |
 | 25 | `accounts/client-auth/client-auth.controller.ts:156` | `POST /client-auth/logout` | A | Miễn (đăng xuất) |
 | 26 | `accounts/client-device/client-device.controller.ts:17` | `POST /client-auth/device/challenges` | A | Miễn (thử thách thiết bị là mã dùng một lần) |
-| 27 | `delivery/delivery-customer.controller.ts:90` | `POST /customers/me/deliveries/:delivery_id/tracking-link` | R | BẮT BUỘC: code hiện thu hồi liên kết cũ rồi sinh token và tracking_id mới, nên retry làm URL vừa trả mất hiệu lực (Codex, `delivery-customer-service.ts:447-483`). Đã sửa lý do ở bản trước (tài liệu nói "miễn nếu trả liên kết đang hoạt động", không đúng với code) |
-| 28 | `delivery/delivery-customer.controller.ts:103` | `POST /customers/me/deliveries/:delivery_id/tracking-link/toggle-location` | B | Miễn tự nhiên: đặt trạng thái đích (bật/tắt, thu hồi), lặp lại không đổi kết quả |
-| 29 | `delivery/delivery-customer.controller.ts:110` | `POST /customers/me/deliveries/:delivery_id/tracking-link/revoke` | B | Miễn tự nhiên: đặt trạng thái đích (bật/tắt, thu hồi), lặp lại không đổi kết quả |
-| 30 | `delivery/delivery-shipper.controller.ts:110` | `POST /driver/deliveries/:delivery_id/fail` | B | Miễn: route chỉ trả từ chối cố định cho app cũ, không ghi gì |
-| 31 | `delivery/delivery-shipper.controller.ts:118` | `PUT /driver/location` | A | Miễn (đo vị trí) |
-| 32 | `discovery-route/discovery-route.controller.ts:13` | `POST /discovery/route-distances` | B | Miễn: tính khoảng cách, không ghi dữ liệu (tương đương preview) |
-| 33 | `feedback/complaint.controller.ts:54` | `POST /customers/me/complaints/attachments`, `POST /shop/me/complaints/attachments`, `POST /driver/complaints/attachments` (một handler, ba route) | R | BẮT BUỘC: mỗi retry chèn attachment UUID mới và chiếm một trong 20 chỗ chưa gắn; bộ dọn 24 giờ chỉ dọn hậu quả (Codex, `complaint-service.ts:63-72`, `feedback-constants.ts:47`) |
+| 27 | `orders-delivery/delivery/delivery-customer.controller.ts:90` | `POST /customers/me/deliveries/:delivery_id/tracking-link` | R | BẮT BUỘC: code hiện thu hồi liên kết cũ rồi sinh token và tracking_id mới, nên retry làm URL vừa trả mất hiệu lực (Codex, `delivery-customer-service.ts:447-483`). Đã sửa lý do ở bản trước (tài liệu nói "miễn nếu trả liên kết đang hoạt động", không đúng với code) |
+| 28 | `orders-delivery/delivery/delivery-customer.controller.ts:103` | `POST /customers/me/deliveries/:delivery_id/tracking-link/toggle-location` | B | Miễn tự nhiên: đặt trạng thái đích (bật/tắt, thu hồi), lặp lại không đổi kết quả |
+| 29 | `orders-delivery/delivery/delivery-customer.controller.ts:110` | `POST /customers/me/deliveries/:delivery_id/tracking-link/revoke` | B | Miễn tự nhiên: đặt trạng thái đích (bật/tắt, thu hồi), lặp lại không đổi kết quả |
+| 30 | `orders-delivery/delivery/delivery-shipper.controller.ts:110` | `POST /driver/deliveries/:delivery_id/fail` | B | Miễn: route chỉ trả từ chối cố định cho app cũ, không ghi gì |
+| 31 | `orders-delivery/delivery/delivery-shipper.controller.ts:118` | `PUT /driver/location` | A | Miễn (đo vị trí) |
+| 32 | `orders-delivery/discovery-route/discovery-route.controller.ts:13` | `POST /discovery/route-distances` | B | Miễn: tính khoảng cách, không ghi dữ liệu (tương đương preview) |
+| 33 | `orders-delivery/feedback/complaint.controller.ts:54` | `POST /customers/me/complaints/attachments`, `POST /shop/me/complaints/attachments`, `POST /driver/complaints/attachments` (một handler, ba route) | R | BẮT BUỘC: mỗi retry chèn attachment UUID mới và chiếm một trong 20 chỗ chưa gắn; bộ dọn 24 giờ chỉ dọn hậu quả (Codex, `complaint-service.ts:63-72`, `feedback-constants.ts:47`) |
 | 34 | `merchants/menu/menu.controller.ts:37` | `POST /shop/me/menu/images` | R | BẮT BUỘC: mỗi retry chèn ảnh mới và chiếm hạn mức 400 ảnh mỗi quán, không thấy bộ dọn ảnh món; có thể tích tụ tới khi chặn tải hợp lệ (Codex, `menu-service.ts:183-194`, `menu-constants.ts:22`) |
 | 35 | `notifications/notification.controller.ts:43` | `PUT /notifications/settings` | B | Miễn tự nhiên: cài đặt, đã đọc, đăng ký/hủy push token, mở thông báo đều đặt trạng thái đích |
 | 36 | `notifications/notification.controller.ts:49` | `POST /notifications/read` | B | Miễn tự nhiên: cài đặt, đã đọc, đăng ký/hủy push token, mở thông báo đều đặt trạng thái đích |
@@ -63,10 +63,10 @@ Tổng sau review Codex (06/11): A=29, B=16, R=5, X=2, C=0.
 | 43 | `ops/ops-client.controller.ts:39` | `POST /ops/ingest/deploy` | A | Miễn (telemetry và nhận báo cáo vận hành) |
 | 44 | `ops/ops-client.controller.ts:49` | `POST /ops/client/logs` | A | Miễn (telemetry và nhận báo cáo vận hành) |
 | 45 | `ops/ops-client.controller.ts:56` | `POST /ops/client/version` | A | Miễn (telemetry và nhận báo cáo vận hành) |
-| 46 | `orders/order-customer.controller.ts:39` | `PUT /customers/me/cart` | B | Miễn tự nhiên: thay thế hoặc xóa toàn bộ giỏ hàng của khách |
-| 47 | `orders/order-customer.controller.ts:44` | `DELETE /customers/me/cart` | B | Miễn tự nhiên: thay thế hoặc xóa toàn bộ giỏ hàng của khách |
-| 48 | `orders/order-customer.controller.ts:50` | `POST /customers/me/orders/preview` | A | Miễn (xem trước, không ghi) |
-| 49 | `shipping-policy/shipping-fee-policy.controller.ts:82` | `POST /admin/shipping-fee-policy/preview` | A | Miễn (xem trước, không ghi) |
+| 46 | `orders-delivery/orders/order-customer.controller.ts:39` | `PUT /customers/me/cart` | B | Miễn tự nhiên: thay thế hoặc xóa toàn bộ giỏ hàng của khách |
+| 47 | `orders-delivery/orders/order-customer.controller.ts:44` | `DELETE /customers/me/cart` | B | Miễn tự nhiên: thay thế hoặc xóa toàn bộ giỏ hàng của khách |
+| 48 | `orders-delivery/orders/order-customer.controller.ts:50` | `POST /customers/me/orders/preview` | A | Miễn (xem trước, không ghi) |
+| 49 | `orders-delivery/shipping-policy/shipping-fee-policy.controller.ts:82` | `POST /admin/shipping-fee-policy/preview` | A | Miễn (xem trước, không ghi) |
 | 50 | `integrations/sms-gateway/sms-gateway.controller.ts:29` | `POST /sms-gateway/heartbeat` | A | Miễn (giao thức thiết bị cổng SMS: nhịp tim, xác nhận) |
 | 51 | `integrations/sms-gateway/sms-gateway.controller.ts:36` | `POST /sms-gateway/jobs/claim` | R | BẮT BUỘC xử lý theo giao thức, không được ghi miễn bằng lý do hiện tại: lease và `attempt_id` do server sinh chỉ chặn nhận đôi cùng một job; nếu phản hồi claim mất, retry không biết `attempt_id` cũ và có thể nhận job QUEUED kế tiếp, job đầu hết lease thành `UNKNOWN`. Cần mã yêu cầu claim ổn định giữ qua retry và server trả lại cùng claim trong lease. Không lưu plaintext SMS lâu trong kho idempotency chung (Codex, `sms-queue-service.ts:235-272`, `sms-gateway-repository.ts:223-268`, `mobile/gateway/tool/GatewayApi.kt:126-131`) |
 | 52 | `integrations/sms-gateway/sms-gateway.controller.ts:58` | `POST /sms-gateway/jobs/:jobId/ack` | A | Miễn (giao thức thiết bị cổng SMS: nhịp tim, xác nhận) |

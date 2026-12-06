@@ -4,8 +4,8 @@ import { AdminUserAccountParticipant, OrdinaryAccount } from '../auth/admin-user
 import { ACCOUNT_ERASURE_PURPOSE } from '../auth/auth-constants';
 import { VerificationService, OtpRequestResult } from '../auth/verification-service';
 import { AppError } from '../../platform/common/app-errors';
-import { DriverEligibilityReader } from '../../driver/driver-eligibility-reader';
-import { ShipperWalletParametersReader } from '../../driver/shipper-wallet-parameters';
+import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eligibility-reader';
+import { ShipperWalletParametersReader } from '../../orders-delivery/driver/shipper-wallet-parameters';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
