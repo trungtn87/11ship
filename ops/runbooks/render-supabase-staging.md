@@ -1,3 +1,5 @@
+> **KHÔNG CÒN DÙNG.** Hạ tầng vận hành là VPS VinaHost; xem [docs/current/M01-production-profile-20261014.md](../../docs/current/M01-production-profile-20261014.md) và [ops/runbooks/github-vps-deploy.md](github-vps-deploy.md). File giữ để tham khảo lịch sử và vì CI còn kiểm cấu hình Render.
+
 # Runbook — Render (free) + Supabase staging (M00-D1)
 
 Status: **prepared, not executed.** Nothing in this runbook has been run against the real Supabase project or Render.

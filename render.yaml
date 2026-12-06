@@ -1,3 +1,6 @@
+# KHÔNG CÒN DÙNG. Hạ tầng vận hành là VPS VinaHost.
+# Xem docs/current/M01-production-profile-20261014.md và ops/runbooks/github-vps-deploy.md.
+# File giữ để tham khảo lịch sử và vì CI còn kiểm cấu hình Render.
 # Render Blueprint — 11Ship staging API (M00-D1).
 #
 # STATUS: configuration only. Nothing here has been deployed or validated by Render's own tooling. Deploying is a
