@@ -7,12 +7,12 @@ import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-syste
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { maskPhone } from '../admin-provisioning/admin-provisioning-views';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy } from '../accounts/auth/account-origin';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import {
   AdminApp,
   AdminAccountReadRepository,

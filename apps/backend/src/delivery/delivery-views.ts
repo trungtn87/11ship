@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { UserRepository } from '../accounts/auth/user-repository';
 import { DriverRepository, DriverRow } from '../driver/driver-repository';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { freshClockMs } from '../idempotency/idempotency-repository';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
 import { Agreement, answerIsWaiting, feeAllowsAssignment, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
 import { SHIPPER_SEARCH_RADIUS_M } from '../shipping-policy/shipping-eligibility';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ServiceAreaRepository } from '../merchants/shop/service-area-repository';
 import { BEFORE_PICKUP_STATES, RUNNING_STATES } from './delivery-constants';
 import { AssignmentRow, DeliveryRepository, DeliveryRow, EventRow, IncidentRow } from './delivery-repository';

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { SystemSettingsRepository } from './system-settings-repository';
 import { OTP_PASSWORD_RESET_ENABLED, OTP_REGISTRATION_ENABLED, SystemSettingKey } from './system-settings-constants';
 

@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { exactObject } from '../accounts/auth/auth-validation';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { FEED_FILTERS, FeedCursor, FeedFilter } from '../wallet/wallet-read-repository';
 import { WITHDRAWAL_STATES, WithdrawalCursor, WithdrawalState } from '../wallet/withdrawal-repository';
 import { decodeCursor, encodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../wallet-topup/topup-request-validation';

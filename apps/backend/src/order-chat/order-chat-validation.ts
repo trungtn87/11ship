@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { text, shaped } from '../delivery/delivery-validation';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { CHAT_MAX_BODY, CHAT_PAGE_DEFAULT, CHAT_PAGE_MAX } from './order-chat-constants';
 
 // Strict parsers of the order chat requests. A body is exactly `{ body }`: no sender, role, room, time or state arrives from a client. Failures are a plain 400

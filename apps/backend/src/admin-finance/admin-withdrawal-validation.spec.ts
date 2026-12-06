@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseMarkPaidBody, parseReconcileBody } from './admin-withdrawal-validation';
 
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';

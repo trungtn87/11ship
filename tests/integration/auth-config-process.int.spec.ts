@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
-import { FIXTURE_KEYRING_ENV } from '../../apps/backend/src/crypto/test-keys.fixture';
-import { createTestPki } from '../../apps/backend/src/database/test-tls.fixture';
+import { FIXTURE_KEYRING_ENV } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
+import { createTestPki } from '../../apps/backend/src/platform/database/test-tls.fixture';
 import { COMPILED_MAIN, minimalChildEnv } from './support/test-helpers';
 
 // M01-A1 section 9: the real compiled entry point refuses invalid Auth configuration with a nonzero exit,

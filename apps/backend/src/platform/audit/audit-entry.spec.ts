@@ -272,7 +272,7 @@ describe('prepareAuditEntry — metadata goes through the shared safe-JSON polic
   });
 
   it('is a thin layer over the SHARED validator, not a private copy of it', () => {
-    const code = codeOf('audit/audit-entry.ts');
+    const code = codeOf('platform/audit/audit-entry.ts');
     expect(code).toContain("from '../shared/json/safe-json'");
     expect(code).toContain("from '../shared/json/json-policy'");
     expect(code).toContain('validateJson(metadata, AUDIT_METADATA_POLICY)');

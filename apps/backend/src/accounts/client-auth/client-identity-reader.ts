@@ -7,7 +7,7 @@ import { DriverEligibilityReader } from '../../driver/driver-eligibility-reader'
 import { DriverOnboardingState } from '../../driver/driver-types';
 import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopOnboardingState } from '../../merchants/shop/shop-types';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ClientApp, PUBLIC_CUSTOMER, PUBLIC_DRIVER, PUBLIC_SHOP_OWNER } from './client-auth-constants';
 import { publicContextOf } from './client-context';
 

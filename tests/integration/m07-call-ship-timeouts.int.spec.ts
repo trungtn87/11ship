@@ -9,7 +9,7 @@ import { DeliverySweeper } from '../../apps/backend/src/delivery/delivery-sweepe
 import { FeeAnswerExpiry } from '../../apps/backend/src/delivery/fee-answer-expiry';
 import { M14_ROUTING } from '../../apps/backend/src/delivery/m14-route-client';
 import { OrderSweeper } from '../../apps/backend/src/orders/order-sweeper';
-import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { ApiResponse, AuthApp, countRows, dataOf, obtainProof, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
 import { createLegacyDirectDelivery } from './support/legacy-direct-delivery';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';

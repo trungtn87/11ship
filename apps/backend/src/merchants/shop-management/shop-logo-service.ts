@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { AppError } from '../../common/app-errors';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { AppError } from '../../platform/common/app-errors';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { ShopSetupGate } from '../shop-setup/shop-setup-gate';
 import { ShopAvailabilityReader } from '../shop/shop-availability-reader';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 /** Public read only; saving a logo still runs through the authenticated, versioned profile command. */
 @Injectable()

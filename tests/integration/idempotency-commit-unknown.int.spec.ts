@@ -3,11 +3,11 @@ import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import type { AddressInfo } from 'node:net';
 import { configureApp } from '../../apps/backend/src/app.setup';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { Keyring } from '../../apps/backend/src/crypto/keyring';
-import { FIXTURE_MASTER_K2 } from '../../apps/backend/src/crypto/test-keys.fixture';
-import { JsonLogger } from '../../apps/backend/src/logging/json-logger';
-import { LoggingModule } from '../../apps/backend/src/logging/logging.module';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { Keyring } from '../../apps/backend/src/platform/crypto/keyring';
+import { FIXTURE_MASTER_K2 } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
+import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
+import { LoggingModule } from '../../apps/backend/src/platform/logging/logging.module';
 import {
   appCodeOf,
   ageRecord,

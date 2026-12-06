@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
 import { AllowLockedDriver } from '../auth/allow-locked-driver';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { NativeRequestEvidence } from '../client-device/client-device-proof-service';
 import { BindingInfo } from '../client-device/client-device-binding-participant';
 import { CLIENT_AUTH_SETTINGS, ClientAuthSettings } from './client-auth-policy';

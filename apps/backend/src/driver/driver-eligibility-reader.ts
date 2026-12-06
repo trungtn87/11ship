@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DriverOnboardingState, DriverStatus, OwnerDriverEligibility } from './driver-types';
 
 const ONBOARDING_STATE_OF: Readonly<Record<DriverStatus, DriverOnboardingState>> = Object.freeze({

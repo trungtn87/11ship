@@ -2,7 +2,7 @@ import { parseShopLogo } from '../../merchants/shop/shop-logo';
 import { BadRequestException } from '@nestjs/common';
 import { isWellFormed } from '../auth/auth-validation';
 import { requireNormalizedPhone } from '../auth/phone';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { ShopProfileFields } from '../../merchants/shop/shop-repository';
 import {
   SHOP_ADDRESS_MAX_LENGTH,

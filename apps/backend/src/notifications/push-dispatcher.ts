@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { RETRY_BACKOFF_CAP_MS } from './notification-constants';
 import { NotificationConfig, NotificationRepository, PushJob } from './notification-repository';
 import { NotificationRecipients } from './notification-recipients';

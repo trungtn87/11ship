@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../audit/audit-writer';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { OutboxWriter } from '../outbox/outbox-writer';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../platform/outbox/outbox-writer';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { COMPLAINT_RESOURCE, FEEDBACK_EVENT_SCHEMA, OUTBOX_COMPLAINT_CHANGED, OUTBOX_REVIEW_CHANGED, REVIEW_RESOURCE } from './feedback-constants';
 
 // The two records every M11 change leaves, written in the SAME transaction as the change: the audit row (who did it, why, before and after) and the

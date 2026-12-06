@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool } from 'pg';
 import { AddressChangeRepository } from '../../apps/backend/src/address-change/address-change-repository';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';
 import { insertDeliveryRow } from './support/delivery-fixtures';
 import { createCategory } from './support/menu-fixtures';

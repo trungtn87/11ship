@@ -1,4 +1,4 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 
 export interface CreateAddressChangeInput {
   readonly recipientName: string;

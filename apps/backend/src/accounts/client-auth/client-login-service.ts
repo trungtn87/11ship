@@ -1,7 +1,7 @@
 import { ClientLoginLimiter } from './client-login-limiter';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
-import { StandaloneAuditRecorder } from '../../audit/standalone-audit-recorder';
+import { AuditWriter } from '../../platform/audit/audit-writer';
+import { StandaloneAuditRecorder } from '../../platform/audit/standalone-audit-recorder';
 import {
   ACCOUNT_ORIGIN_POLICY,
   AccountOriginPolicy,
@@ -14,14 +14,14 @@ import { CustomerProfileRepository } from '../auth/customer-profile-repository';
 import { PASSWORD_HASHER, PasswordHasher } from '../auth/password-hasher';
 import { SessionRepository } from '../auth/session-repository';
 import { UserRepository, UserRow } from '../auth/user-repository';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { AuthConfig } from '../../config/auth-config';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../idempotency/idempotency-executor';
-import { parseIdempotencyKey } from '../../idempotency/idempotency-key';
-import { freshClockMs } from '../../idempotency/idempotency-repository';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { AuthConfig } from '../../platform/config/auth-config';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
+import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
   CLIENT_LOGIN_AUDIT_ACTION,
   CLIENT_LOGIN_OPERATION_ID,

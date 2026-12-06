@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { foldVietnamese } from '../../apps/backend/src/shared/fold-vietnamese';
+import { foldVietnamese } from '../../apps/backend/src/platform/shared/fold-vietnamese';
 import { AuthApp, createServiceArea, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
 import { createCategory, createItem, createItemWithPicture, discoveryDishes, discoveryShops, itemAction, purgeCategories } from './support/menu-fixtures';
 import { createShopOwner, insertHours, ShopOwner } from './support/shop-management-fixtures';

@@ -3,10 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/glo
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { configureApp } from '../app.setup';
-import { APP_CONFIG } from '../config/app-config';
-import { AppError } from '../common/app-errors';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
+import { APP_CONFIG } from '../platform/config/app-config';
+import { AppError } from '../platform/common/app-errors';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
 import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { OpsClientController } from './ops-client.controller';
 import { APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE, OPS_INGEST_LIMIT_PER_MINUTE } from './ops-client-rate-limits';

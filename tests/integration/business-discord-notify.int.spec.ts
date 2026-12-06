@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { AuthApp, startAuthApp } from './support/auth-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { PRIVACY, TERMS } from './support/m10-fixtures';

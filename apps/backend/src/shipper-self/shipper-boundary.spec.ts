@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
-import { codeOf, sourcePath } from '../shared/source-scan.fixture';
+import { codeOf, sourcePath } from '../platform/shared/source-scan.fixture';
 
 // Structural facts of M03 (Shipper management), proven on the code with comments removed.
 

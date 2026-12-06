@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { INBOX_PAGE_DEFAULT, INBOX_PAGE_MAX, SYNC_WAIT_MAX_SECONDS } from './notification-constants';
 import { shaped } from '../delivery/delivery-validation';
 import { SettingsRow } from './notification-repository';

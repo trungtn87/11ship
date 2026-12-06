@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { epochMs, toSafeInteger } from '../../accounts/auth/auth-db';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { SmsJobStatus, SmsPurpose } from './sms-gateway-constants';
 
 // Read-only view of the SMS gateway tables for M13 monitoring (the owner of these tables stays the gateway module). It reads what the phone and the queue

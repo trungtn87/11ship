@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseShopHistoryQuery, parseShopId, parseShopListQuery, parseShopMenuQuery, parseStatusChangeBody } from './admin-shop-validation';
 
 const ID = '123e4567-e89b-42d3-a456-426614174000';

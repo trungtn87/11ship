@@ -9,7 +9,7 @@ import {
 } from './account-origin';
 import { bindOtpProvider } from './otp-provider-binding';
 import { FakeOtpProvider } from './fake-otp-provider';
-import { StartupConfigError } from '../../config/startup-config-error';
+import { StartupConfigError } from '../../platform/config/startup-config-error';
 
 const PHONE = '+84911111111';
 const verified = { accountOrigin: 'PHONE_VERIFIED', phoneNormalized: PHONE } as const;

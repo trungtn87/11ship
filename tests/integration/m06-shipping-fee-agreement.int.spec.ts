@@ -7,7 +7,7 @@ import { AgreementOutcome, ShippingFeeAgreementService } from '../../apps/backen
 import { ShippingFeeAgreementRepository } from '../../apps/backend/src/shipping-policy/shipping-fee-agreement-repository';
 import { FeeAnswerParameterReader, OrderParametersRepository } from '../../apps/backend/src/shipping-policy/fee-answer-parameter';
 import { ShippingFeePolicyReader, ShippingFeePolicyRepository } from '../../apps/backend/src/shipping-policy/shipping-fee-policy-repository';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { createDriverFor, purgePhone, randomPhone, createActiveShopFor } from './support/auth-fixtures';
 import { insertDeliveryRow } from './support/delivery-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';

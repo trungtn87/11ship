@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { epochMs, toSafeInteger } from '../accounts/auth/auth-db';
-import { TechnicalError } from '../common/app-errors';
-import { ReplayEnvelope } from '../crypto/key-version';
-import { TransactionContext } from '../transaction/transaction-context';
-import { ActivationPhoneVerificationMode } from '../config/admin-activation-config';
+import { TechnicalError } from '../platform/common/app-errors';
+import { ReplayEnvelope } from '../platform/crypto/key-version';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { ActivationPhoneVerificationMode } from '../platform/config/admin-activation-config';
 import { AttemptStatus, ChallengeStatus, InvalidatedReason, LIVE_ATTEMPT_STATUSES } from './admin-activation-constants';
 
 // SQL of M01-D-ADMIN-1C for app.admin_activation_attempts, app.admin_activation_otp_challenges, app.admin_profiles and

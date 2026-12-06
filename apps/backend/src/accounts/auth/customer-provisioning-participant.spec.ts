@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AccountOriginPolicy, createAccountOriginPolicy } from './account-origin';
 import { CUSTOMER_ROLE, SUPPORTED_ROLES } from './auth-constants';
 import { ConsentRecord, CustomerEligibility, CustomerProfileRepository } from './customer-profile-repository';

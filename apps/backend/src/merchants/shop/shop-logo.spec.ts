@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../../common/app-errors';
-import { classifyException } from '../../http/error-envelope';
+import { AppError } from '../../platform/common/app-errors';
+import { classifyException } from '../../platform/http/error-envelope';
 import { parseShopLogo, shopLogoFingerprint } from './shop-logo';
 import { parseShopProfileBody } from '../../accounts/onboarding/shop-onboarding-validation';
 

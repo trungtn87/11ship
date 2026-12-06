@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { DriverModule } from '../driver/driver.module';
 import { DriverWalletAccess } from '../driver-wallet/driver-wallet-access';
-import { TransactionModule } from '../transaction/transaction.module';
+import { TransactionModule } from '../platform/transaction/transaction.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { DriverIncomeController } from './driver-income.controller';
 import { DriverIncomeService } from './driver-income.service';

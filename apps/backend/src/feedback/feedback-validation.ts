@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { isWellFormed } from '../accounts/auth/auth-validation';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { sniffImageType } from '../merchants/menu/menu-validation';
 import { shaped, text } from '../delivery/delivery-validation';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_COUNT,

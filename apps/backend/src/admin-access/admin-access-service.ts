@@ -7,16 +7,16 @@ import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisionin
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { maskPhone } from '../admin-provisioning/admin-provisioning-views';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
-import { AuditWriter } from '../audit/audit-writer';
+import { AuditWriter } from '../platform/audit/audit-writer';
 import { UserRepository } from '../accounts/auth/user-repository';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { GRANTABLE_PERMISSIONS } from '../finance-access/finance-access-constants';
 import { FinanceAccessRepository } from '../finance-access/finance-access-repository';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { AdminAccessRepository } from './admin-access-repository';
 import { AppPermissionInput, ADMIN_APPS, PermissionsBody, permissionsFingerprint, RevokeBody, StatusBody } from './admin-access-validation';
 

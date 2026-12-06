@@ -169,7 +169,7 @@ Không dùng bản TEST để kiểm chứng Production, và không dùng bản 
 ## 11. Allowlist signer trên VPS (cutover nguyên tử; cần lệnh riêng của Owner)
 
 - File allowlist Production là `/etc/11ship/trust/android-signers.json` (`CLIENT_DEVICE_ALLOWED_SIGNERS_FILE` trong [ops/vinahost/production.env.example](../vinahost/production.env.example); quy trình trong [vps-production-update-20261014.md](vps-production-update-20261014.md) mục 4). Nội dung hiện tại lấy từ artifact `android-signers.json` của **Mobile APK**, tức chữ ký TEST.
-- **Schema bắt buộc** ([apps/backend/src/config/client-device-config.ts](../../apps/backend/src/config/client-device-config.ts)): đúng hai khóa `FOOD` và `SHIP`; mỗi khóa đúng hai trường `package_name` (`vn.eleven.food` / `vn.eleven.ship`) và `signer_sha256` (64 hex); hai `signer_sha256` phải bằng nhau. Mỗi app đúng một signer.
+- **Schema bắt buộc** ([apps/backend/src/platform/config/client-device-config.ts](../../apps/backend/src/platform/config/client-device-config.ts)): đúng hai khóa `FOOD` và `SHIP`; mỗi khóa đúng hai trường `package_name` (`vn.eleven.food` / `vn.eleven.ship`) và `signer_sha256` (64 hex); hai `signer_sha256` phải bằng nhau. Mỗi app đúng một signer.
 - **Cutover = THAY cả hai entry** bằng cùng một chứng chỉ Play app-signing (giá trị `ANDROID_APP_SIGNER_SHA256`, mục 2). **Không thêm** signer thứ hai: file có thêm khóa hay hai giá trị khác nhau bị từ chối và dịch vụ không khởi động.
 
 ```json
@@ -189,7 +189,7 @@ Các bước (Owner ra lệnh, chạy bằng root trên VPS). Tên unit producti
    ```
    install -m 640 -o root -g ship11 <file-mới>.json /etc/11ship/trust/android-signers.json.new
    ```
-   **Validate file `.new` trước khi thay** (đọc theo đường dẫn, không đọc stdin; cùng quy tắc với parser [client-device-config.ts](../../apps/backend/src/config/client-device-config.ts): đúng khóa `FOOD`/`SHIP`, đúng `package_name`, `signer_sha256` sau khi bỏ `:` và chuyển chữ thường đủ 64 hex, hai giá trị bằng nhau, không quá 16 KiB). Lệnh chỉ in tên trường lỗi, không in giá trị:
+   **Validate file `.new` trước khi thay** (đọc theo đường dẫn, không đọc stdin; cùng quy tắc với parser [client-device-config.ts](../../apps/backend/src/platform/config/client-device-config.ts): đúng khóa `FOOD`/`SHIP`, đúng `package_name`, `signer_sha256` sau khi bỏ `:` và chuyển chữ thường đủ 64 hex, hai giá trị bằng nhau, không quá 16 KiB). Lệnh chỉ in tên trường lỗi, không in giá trị:
    ```
    node -e '
    const fs = require("fs");

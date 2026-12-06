@@ -1,4 +1,4 @@
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { Summary } from './feedback-rules';
 import { ReplyRow, ReviewRow, ReviewWithReply } from './review-repository';
 

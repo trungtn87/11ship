@@ -1,13 +1,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
 import { PoolClient } from 'pg';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { readSepayConfig } from '../../apps/backend/src/integrations/sepay/sepay-config';
 import { parseSepayEvent, SepayTransferEvent } from '../../apps/backend/src/integrations/sepay/sepay-event';
 import { SepaySettlementRepository } from '../../apps/backend/src/integrations/sepay/sepay-settlement-repository';
 import { SepaySettlementService } from '../../apps/backend/src/integrations/sepay/sepay-settlement-service';
-import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
-import { OutboxWriter } from '../../apps/backend/src/outbox/outbox-writer';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
+import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
 

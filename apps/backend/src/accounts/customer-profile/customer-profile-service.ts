@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { CUSTOMER_ROLE } from '../auth/auth-constants';
 import { AuthPrincipal } from '../auth/auth-principal';
 import { CustomerProfileRepository } from '../auth/customer-profile-repository';
 import { UserRepository } from '../auth/user-repository';
 import { ClientSessionAuthority } from '../client-auth/client-session-authority';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
   CUSTOMER_PROFILE_MAX_VERSION,
   CUSTOMER_PROFILE_RESOURCE_TYPE,

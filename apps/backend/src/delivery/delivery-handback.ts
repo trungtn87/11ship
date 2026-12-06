@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CommissionHoldService } from '../wallet/commission-hold-service';
 import { ActorType } from './delivery-constants';
 import { AssignmentRow, DeliveryPatch, DeliveryRepository, DeliveryRow } from './delivery-repository';

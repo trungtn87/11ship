@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import {
   SYSTEM_SETTING_DEFAULTS,
   SYSTEM_SETTING_KEYS,

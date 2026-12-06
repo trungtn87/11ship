@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ConsentClientApp } from './auth-constants';
 
 /** What the customer participant needs to know about a user before it grants anything. */

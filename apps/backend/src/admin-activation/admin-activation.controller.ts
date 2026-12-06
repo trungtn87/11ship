@@ -3,8 +3,8 @@ import { Body, Controller, Get, Headers, Inject, Post, Req, Res } from '@nestjs/
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { readCookieToken } from '../admin-auth/admin-cookies';
 import { resolveClientIp } from '../admin-auth/client-ip';
-import { AppError } from '../common/app-errors';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AppError } from '../platform/common/app-errors';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { ACTIVATION_COOKIE, ACTIVATION_ROUTE_PREFIX, CSRF_HEADER } from './admin-activation-constants';
 import { activationCookie, clearedActivationCookie } from './admin-activation-cookies';
 import { AdminActivationLimiter } from './admin-activation-limiter';

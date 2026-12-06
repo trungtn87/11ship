@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DRIVER_COLUMNS, DriverRow, RawDriver, toDriver } from './driver-repository';
 import { BankVerificationState } from './driver-types';
 

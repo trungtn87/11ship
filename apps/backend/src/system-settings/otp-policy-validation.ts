@@ -1,5 +1,5 @@
 import { parseReason } from '../admin-access/admin-access-validation';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { OTP_POLICY_BOUNDS, OTP_POLICY_KEYS, OtpPolicyValues } from '../accounts/auth/otp-policy-repository';
 
 export interface OtpPolicyBody {

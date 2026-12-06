@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool } from 'pg';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
-import { QueryRows, TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
-import { TransactionError } from '../../apps/backend/src/transaction/transaction-error';
-import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
+import { QueryRows, TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
+import { TransactionError } from '../../apps/backend/src/platform/transaction/transaction-error';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { deferred, eventually, failureOf } from './support/async-helpers';
 import {
   backendIsGone,

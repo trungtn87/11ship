@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { assertHoldRowSound, assertWalletRowSound, HoldPurpose, HoldStatus, WalletHoldRow, WalletRow } from './wallet-types';
 
 // SQL of app.driver_wallets (M04-A1) and the read side of app.wallet_holds (M04-A2.1). It only reads, and inserts a zero wallet: there is

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
 import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
 import { eventually, failureOf } from './support/async-helpers';

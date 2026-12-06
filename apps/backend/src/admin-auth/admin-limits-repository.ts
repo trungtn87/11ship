@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { CLOCK_CTE, epochMs, toSafeInteger } from '../accounts/auth/auth-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { LimitKind } from './admin-auth-constants';
 
 /** One bucket as seen by a transaction that holds its row lock. */

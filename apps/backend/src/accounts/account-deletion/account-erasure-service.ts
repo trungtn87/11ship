@@ -3,13 +3,13 @@ import { AccountActivityRegistry } from '../account-lifecycle/account-activity-r
 import { AdminUserAccountParticipant, OrdinaryAccount } from '../auth/admin-user-account-participant';
 import { ACCOUNT_ERASURE_PURPOSE } from '../auth/auth-constants';
 import { VerificationService, OtpRequestResult } from '../auth/verification-service';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { DriverEligibilityReader } from '../../driver/driver-eligibility-reader';
 import { ShipperWalletParametersReader } from '../../driver/shipper-wallet-parameters';
-import { AuditWriter } from '../../audit/audit-writer';
-import { OutboxWriter } from '../../outbox/outbox-writer';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AuditWriter } from '../../platform/audit/audit-writer';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { AccountErasureRepository } from './account-erasure-repository';
 import { ACCOUNT_DELETE_REQUESTED_ACTION, RESOURCE_USER } from './account-deletion-service';
 import { AuthPrincipal } from '../auth/auth-principal';

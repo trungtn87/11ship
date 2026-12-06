@@ -1,10 +1,10 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { AuditModule } from '../../audit/audit.module';
-import { IdempotencyModule } from '../../idempotency/idempotency.module';
-import { OutboxModule } from '../../outbox/outbox.module';
+import { AuditModule } from '../../platform/audit/audit.module';
+import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
+import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { DriverModule } from '../../driver/driver.module';
 import { WalletModule } from '../../wallet/wallet.module';
-import { TransactionModule } from '../../transaction/transaction.module';
+import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { AccountDeletionController, DeleteAccountPageController } from './account-deletion.controller';
 import { AccountDeletionLimiter } from './account-deletion-limiter';
 import { AccountDeletionService } from './account-deletion-service';

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { AuditModule } from '../audit/audit.module';
-import { OutboxModule } from '../outbox/outbox.module';
+import { AuditModule } from '../platform/audit/audit.module';
+import { OutboxModule } from '../platform/outbox/outbox.module';
 import { ComplaintRepository } from './complaint-repository';
 import { FeedbackRecorder } from './feedback-recorder';
 import { FeedbackReportReader } from './feedback-report-reader';

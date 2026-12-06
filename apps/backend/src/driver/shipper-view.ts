@@ -3,8 +3,8 @@ import { DriverAdminQueryRepository } from './driver-admin-query-repository';
 import { DriverBankRepository, DriverBankRow } from './driver-bank-repository';
 import { DRIVER_WALLET_PORT, DriverWalletPort } from './driver-wallet-port';
 import { DriverRow } from './driver-repository';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 

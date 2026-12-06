@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
-import { CryptoError } from '../../apps/backend/src/crypto/crypto-error';
-import { KeyVersion } from '../../apps/backend/src/crypto/key-version';
+import { CryptoError } from '../../apps/backend/src/platform/crypto/crypto-error';
+import { KeyVersion } from '../../apps/backend/src/platform/crypto/key-version';
 import { deferred } from './support/async-helpers';
 import {
   appCodeOf,
@@ -21,8 +21,8 @@ import {
   seedGrant,
   waitForBlockedStatement,
 } from './support/idempotency-fixtures';
-import { ReplayAuthorizationHook } from '../../apps/backend/src/idempotency/idempotency-executor';
-import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
+import { ReplayAuthorizationHook } from '../../apps/backend/src/platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { randomBytes } from 'node:crypto';
 
 // M00-C1A1 — replay authorization (C18, C19) and tamper/corruption (C20, C08) on a REAL PostgreSQL.

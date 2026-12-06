@@ -1,6 +1,6 @@
 import { Inject, Injectable, OnApplicationBootstrap } from '@nestjs/common';
-import { AdminAuthConfig } from '../config/admin-auth-config';
-import { StartupConfigError } from '../config/startup-config-error';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
+import { StartupConfigError } from '../platform/config/startup-config-error';
 import { ADMIN_AUTH_CONFIG } from './admin-auth-config.provider';
 import { AdminLimitConfigService } from './admin-limit-config-service';
 

@@ -3,8 +3,8 @@ import { createECDH } from 'node:crypto';
 import { comparisonPeriods, shipperSuccessRates } from './business-report-service';
 import { resolvePeriod } from '../admin-m12/vietnam-time';
 import { id, object, page, positive, sequence, subscription, text } from './finance-validation';
-import { parseBusinessPushConfig } from '../config/business-push-config';
-import { publicAdminAsset } from '../http/admin-web-hosting';
+import { parseBusinessPushConfig } from '../platform/config/business-push-config';
+import { publicAdminAsset } from '../platform/http/admin-web-hosting';
 
 describe('Business Dashboard money and privacy boundaries',()=>{
   it('compares elapsed Vietnam day, not a full previous day against an incomplete one',()=>{

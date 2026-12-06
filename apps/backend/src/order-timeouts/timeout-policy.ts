@@ -1,4 +1,4 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 export const TIMEOUT_DEFAULTS = {
   confirmation_reminder: 15,
   confirmation_interval: 5,

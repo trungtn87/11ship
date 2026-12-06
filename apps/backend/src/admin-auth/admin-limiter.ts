@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AdminAuthRateLimitError } from '../common/app-errors';
-import { AdminLimiterKey } from '../config/admin-auth-config';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AdminAuthRateLimitError } from '../platform/common/app-errors';
+import { AdminLimiterKey } from '../platform/config/admin-auth-config';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import {
   LIMIT_KINDS,
   LOGIN_REQUEST_LIMIT,

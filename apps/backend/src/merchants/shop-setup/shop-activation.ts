@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
-import { OutboxWriter } from '../../outbox/outbox-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { ShopAvailabilityReader } from '../shop/shop-availability-reader';
 import { ShopRepository } from '../shop/shop-repository';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { SHOP_ACTIVATED_EVENT_TYPE, SHOP_SETUP_AUDIT_ACTIONS, SHOP_SETUP_REQUEST_CLEARED_EVENT_TYPE, SHOP_SETUP_EVENT_SCHEMA_VERSION, SHOP_SETUP_RESOURCE_TYPE } from './shop-setup-constants';
 import { ShopSetupGate } from './shop-setup-gate';
 

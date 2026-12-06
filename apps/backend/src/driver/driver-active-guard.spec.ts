@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DriverActiveGuard } from './driver-active-guard';
 import { DRIVER_STATUSES } from './driver-types';
 

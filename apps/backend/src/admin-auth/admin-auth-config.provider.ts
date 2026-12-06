@@ -1,6 +1,6 @@
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { AdminAuthConfig } from '../config/admin-auth-config';
-import { StartupConfigError } from '../config/startup-config-error';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
+import { StartupConfigError } from '../platform/config/startup-config-error';
 
 /** Injection token of the validated administration configuration. */
 export const ADMIN_AUTH_CONFIG = Symbol('ADMIN_AUTH_CONFIG');

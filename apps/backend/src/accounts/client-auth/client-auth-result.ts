@@ -1,5 +1,5 @@
-import { TechnicalError } from '../../common/app-errors';
-import { JsonObject } from '../../idempotency/idempotency-executor';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { BindingInfo } from '../client-device/client-device-binding-participant';
 import { ClientIdentity } from './client-identity-reader';
 

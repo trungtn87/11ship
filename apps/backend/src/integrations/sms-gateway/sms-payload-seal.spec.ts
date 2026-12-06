@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { CryptoError } from '../../crypto/crypto-error';
-import { fixtureKeyring } from '../../crypto/test-keys.fixture';
+import { CryptoError } from '../../platform/crypto/crypto-error';
+import { fixtureKeyring } from '../../platform/crypto/test-keys.fixture';
 
 const JOB = '0b8f4ac2-6b0e-4a4a-9a43-3c4c7f3a1d11';
 const PLAIN = Buffer.from(JSON.stringify({ to: '+84912345678', text: '11Ship: Ma xac thuc dang ky cua ban la 123456. Hieu luc 5 phut. Khong chia se ma nay.' }));

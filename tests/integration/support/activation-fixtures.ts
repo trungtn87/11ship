@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { Type } from '@nestjs/common';
-import { AppError } from '../../../apps/backend/src/common/app-errors';
-import { poolClientSource } from '../../../apps/backend/src/transaction/pg-client-source';
+import { AppError } from '../../../apps/backend/src/platform/common/app-errors';
+import { poolClientSource } from '../../../apps/backend/src/platform/transaction/pg-client-source';
 import { waitForBlockedBackends } from './lock-fixtures';
 import { newGate, gatedSource } from './provisioning-fixtures';
 import { AdminCrypto } from '../../../apps/backend/src/admin-auth/admin-crypto';
@@ -14,8 +14,8 @@ import { AdminActivationService } from '../../../apps/backend/src/admin-activati
 import { AdminInvitationReader } from '../../../apps/backend/src/admin-provisioning/admin-invitation-reader';
 import { AdminIdentityParticipant } from '../../../apps/backend/src/accounts/auth/admin-identity-participant';
 import { AdminPasswordVerifier } from '../../../apps/backend/src/accounts/auth/admin-password-verifier';
-import { AuditWriter } from '../../../apps/backend/src/audit/audit-writer';
-import { TransactionClientSource, TransactionManager } from '../../../apps/backend/src/transaction/transaction-manager';
+import { AuditWriter } from '../../../apps/backend/src/platform/audit/audit-writer';
+import { TransactionClientSource, TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { FakeActivationOtpProvider } from '../../../apps/backend/src/admin-activation/activation-otp-providers';
 import { ACTIVATION_COOKIE } from '../../../apps/backend/src/admin-activation/admin-activation-constants';
 import { digestToken, generateToken } from '../../../apps/backend/src/accounts/auth/tokens';

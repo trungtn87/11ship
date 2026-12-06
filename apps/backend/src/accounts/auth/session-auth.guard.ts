@@ -4,7 +4,7 @@ import { ALLOW_LOCKED_DRIVER } from './allow-locked-driver';
 import { isNativeSession } from '../client-device/client-device-constants';
 import { ClientDeviceProofService } from '../client-device/client-device-proof-service';
 import { assertPlatformAllowed, CLIENT_AUTH_SETTINGS, ClientAuthSettings } from '../client-auth/client-auth-policy';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { AuthenticatedRequest } from './auth-principal';
 import { SessionService, bearerTokenFrom } from './session-service';
 

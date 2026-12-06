@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { exactObject } from '../accounts/auth/auth-validation';
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { TOPUP_REQUEST_STATES, TopupListCursor, TopupRequestState } from '../wallet/topup-request-repository';
 
 // Strict parsers of the Shipper top-up request routes (M04-B2.1). Every body is an exact object: no driver id, wallet id, user id, state

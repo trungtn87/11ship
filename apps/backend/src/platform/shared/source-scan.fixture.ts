@@ -5,8 +5,8 @@ import path from 'node:path';
 // comments removed, so a spec can prove structural facts about the CODE ("the writer never imports pg",
 // "there is no claim/ack/lease code") without being fooled by prose in a comment.
 //
-// Compiled location is <root>/.test-dist/apps/backend/src/shared, so the repository root is 5 levels up.
-const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..', '..');
+// Compiled location is <root>/.test-dist/apps/backend/src/platform/shared, so the repository root is 6 levels up.
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..', '..', '..');
 
 export function sourcePath(relativeToSrc: string): string {
   return path.join(REPO_ROOT, 'apps', 'backend', 'src', relativeToSrc);

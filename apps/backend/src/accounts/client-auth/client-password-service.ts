@@ -1,13 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AuthPrincipal } from '../auth/auth-principal';
 import { PASSWORD_HASHER, PasswordHasher } from '../auth/password-hasher';
 import { SessionRepository } from '../auth/session-repository';
 import { UserRepository } from '../auth/user-repository';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { IdempotencyExecutor } from '../../idempotency/idempotency-executor';
-import { parseIdempotencyKey } from '../../idempotency/idempotency-key';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { IdempotencyExecutor } from '../../platform/idempotency/idempotency-executor';
+import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ClientSessionAuthority } from './client-session-authority';
 import { ClientPasswordInput } from './client-auth-validation';
 

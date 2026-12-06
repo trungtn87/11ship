@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { safeErrorCode } from '../../common/safe-error';
-import { JsonLogger } from '../../logging/json-logger';
-import { APP_LOGGER } from '../../logging/logging.module';
+import { safeErrorCode } from '../../platform/common/safe-error';
+import { JsonLogger } from '../../platform/logging/json-logger';
+import { APP_LOGGER } from '../../platform/logging/logging.module';
 import { SmsQueueService } from './sms-queue-service';
 
 /** How often expired work is closed when no gateway is polling. Bounded work per run: one conditional UPDATE per state. */

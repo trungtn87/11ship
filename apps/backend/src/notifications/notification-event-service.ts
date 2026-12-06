@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { OutboxPublishEvent } from '../outbox/outbox-publisher';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { OutboxPublishEvent } from '../platform/outbox/outbox-publisher';
 import { feeOpenTo } from '../delivery/delivery-shipper-service';
 import { SHIPPER_SEARCH_RADIUS_M } from '../shipping-policy/shipping-eligibility';
 import { ShippingEligibilityService } from '../shipping-policy/shipping-eligibility-service';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { appOfAudience, composeComplaintChange, ComplaintChangePayload } from './notification-complaint-composer';
 import { composeReviewChange, ReviewChangePayload } from './notification-review-composer';
 import { DraftBase, composeDeliveryChange, composeOrderChange, composeTopupCopy, TOPUP_HELD_COPY, DeliveryChangePayload, OrderChangePayload, NEW_OFFERS_COPY, PROFILE_COPY, WITHDRAWAL_COPY } from './notification-composer';
@@ -33,9 +33,9 @@ import {
 import { NotificationConfig, NotificationRepository } from './notification-repository';
 import { NotificationPushQueue } from './notification-push-queue';
 import { NotificationRecipients } from './notification-recipients';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { MAX_WALLET_VND } from '../wallet/wallet-types';
-import { AuditWriter } from '../audit/audit-writer';
+import { AuditWriter } from '../platform/audit/audit-writer';
 import { OpsRepository } from '../ops/ops-repository';
 import { isHighPriorityKind, isTimeBound, STALE_AUDIT_ACTION, STALE_METRIC } from './notification-stale';
 

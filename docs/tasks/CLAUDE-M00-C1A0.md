@@ -58,7 +58,7 @@ A0 không có production migration mới. Migration test harness có thể sửa
 
 ## 4. File scope
 
-Cho phép apps/backend/src/transaction/**; shared JSON/crypto primitives theo convention repo; config/**; database/**; http/**; common/safe-error.ts và tests liên quan.
+Cho phép apps/backend/src/platform/transaction/**; shared JSON/crypto primitives theo convention repo; platform/config/**; platform/database/**; platform/http/**; platform/common/safe-error.ts và tests liên quan.
 Cho phép test harness/integration support, README/.env.example, CI fixture/config wiring tối thiểu, docs/evidence/M00-C1A0.md.
 Không đổi stack/dependency major; ưu tiên node:crypto built-in.
 Không sửa tài liệu baseline ADR/Auth trên code branch hoặc migration đã apply.

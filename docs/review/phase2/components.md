@@ -16,12 +16,12 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `AddressChangeReadModule` | `address-change/address-change-read.module.ts` | 0 | 0 | 1 | — |
 | `AdminAuthModule` | `admin-auth/admin-auth.module.ts` | 33 | 204 | 88 | AuditModule, DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, NotificationsReadModule, OpsCoreModule, OrderChatServiceModule … |
 | `AppModule` | `app.module.ts` | 0 | 0 | 0 | AccountRecoveryModule, AdminAuthModule, ConfigModule, CustomerProfileModule, CustomersModule, DatabaseModule, DiscoveryRouteModule, DriverWalletModule … |
-| `AuditModule` | `audit/audit.module.ts` | 0 | 0 | 4 | — |
+| `AuditModule` | `platform/audit/audit.module.ts` | 0 | 0 | 4 | — |
 | `AuthModule` | `accounts/auth/auth.module.ts` | 3 | 16 | 39 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, SmsGatewayModule, TransactionModule, WalletModule |
-| `ConfigModule` | `config/config.module.ts` | 0 | 0 | 0 | — |
+| `ConfigModule` | `platform/config/config.module.ts` | 0 | 0 | 0 | — |
 | `CustomerProfileModule` | `accounts/customer-profile/customer-profile.module.ts` | 1 | 2 | 1 | AuditModule, DriverModule, IdempotencyModule, TransactionModule |
 | `CustomersModule` | `accounts/customers/customers.module.ts` | 1 | 9 | 3 | AuditModule, IdempotencyModule, TransactionModule |
-| `DatabaseModule` | `database/database.module.ts` | 0 | 0 | 3 | — |
+| `DatabaseModule` | `platform/database/database.module.ts` | 0 | 0 | 3 | — |
 | `DeliveryCoreModule` | `delivery/delivery-core.module.ts` | 0 | 0 | 6 | AddressChangeReadModule, AuditModule, DeliveryReadModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShippingEligibilityModule … |
 | `DeliveryModule` | `delivery/delivery.module.ts` | 4 | 39 | 6 | AddressChangeModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShipperSettlementModule, TransactionModule |
 | `DeliveryReadModule` | `delivery/delivery-read.module.ts` | 0 | 0 | 4 | WalletModule |
@@ -30,9 +30,9 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `DriverWalletModule` | `driver-wallet/driver-wallet.module.ts` | 1 | 8 | 3 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperSettlementModule, TransactionModule, WalletModule |
 | `FeedbackModule` | `feedback/feedback.module.ts` | 3 | 20 | 6 | DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, OrdersCoreModule, ShopModule, ShopSetupCoreModule, TransactionModule |
 | `FeedbackReadModule` | `feedback/feedback-read.module.ts` | 0 | 0 | 4 | AuditModule, OutboxModule |
-| `HealthModule` | `health/health.module.ts` | 1 | 2 | 0 | — |
-| `IdempotencyModule` | `idempotency/idempotency.module.ts` | 0 | 0 | 4 | TransactionModule |
-| `LoggingModule` | `logging/logging.module.ts` | 0 | 0 | 0 | — |
+| `HealthModule` | `platform/health/health.module.ts` | 1 | 2 | 0 | — |
+| `IdempotencyModule` | `platform/idempotency/idempotency.module.ts` | 0 | 0 | 4 | TransactionModule |
+| `LoggingModule` | `platform/logging/logging.module.ts` | 0 | 0 | 0 | — |
 | `M14RoutingModule` | `delivery/m14-routing.module.ts` | 0 | 0 | 2 | — |
 | `MenuModule` | `merchants/menu/menu.module.ts` | 3 | 14 | 4 | AuditModule, FeedbackReadModule, IdempotencyModule, MenuReadinessModule, OrdersCoreModule, OutboxModule, ShopModule, ShopSetupCoreModule … |
 | `MenuReadinessModule` | `merchants/menu/menu-readiness.module.ts` | 0 | 0 | 1 | — |
@@ -46,7 +46,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `OrderChatServiceModule` | `order-chat/order-chat-service.module.ts` | 0 | 0 | 3 | DeliveryCoreModule, OpsCoreModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, TransactionModule |
 | `OrdersCoreModule` | `orders/orders-core.module.ts` | 0 | 0 | 7 | AuditModule, OutboxModule |
 | `OrdersModule` | `orders/orders.module.ts` | 2 | 27 | 7 | AddressChangeModule, CustomersModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, MenuModule, OrdersCoreModule … |
-| `OutboxModule` | `outbox/outbox.module.ts` | 0 | 0 | 1 | — |
+| `OutboxModule` | `platform/outbox/outbox.module.ts` | 0 | 0 | 1 | — |
 | `ShipperLocationModule` | `delivery/shipper-location.module.ts` | 0 | 0 | 2 | — |
 | `ShipperSelfModule` | `shipper-self/shipper-self.module.ts` | 1 | 9 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShipperSettlementModule, TransactionModule, WalletModule |
 | `ShipperSettlementModule` | `shipper-settlement/shipper-settlement.module.ts` | 0 | 0 | 1 | DeliveryReadModule, FeedbackReadModule |
@@ -57,7 +57,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `ShopSetupModule` | `merchants/shop-setup/shop-setup.module.ts` | 1 | 1 | 1 | ShopModule, ShopSetupCoreModule, TransactionModule |
 | `SmsGatewayModule` | `integrations/sms-gateway/sms-gateway.module.ts` | 1 | 4 | 9 | OpsCoreModule, TransactionModule |
 | `TestSmsModule` | `integrations/test-sms/test-sms.module.ts` | 0 | 0 | 1 | — |
-| `TransactionModule` | `transaction/transaction.module.ts` | 0 | 0 | 3 | — |
+| `TransactionModule` | `platform/transaction/transaction.module.ts` | 0 | 0 | 3 | — |
 | `WalletModule` | `wallet/wallet.module.ts` | 0 | 0 | 17 | DriverModule |
 | `WalletTopupModule` | `wallet-topup/wallet-topup.module.ts` | 1 | 5 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, TransactionModule, WalletModule |
 
@@ -93,7 +93,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | Order sweeper (hết hạn đơn) | `orders/order-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
 | Delivery sweeper (hạn tìm shipper/phí) | `delivery/delivery-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
 | SMS queue sweeper | `integrations/sms-gateway/sms-queue-sweeper.ts` | setInterval 30 s | start() gọi trong constructor/khởi tạo |
-| Outbox → M08 consumer | `notifications/notification-runtime.ts + outbox/outbox-dispatcher.ts` | tick 2 s | onApplicationBootstrap |
+| Outbox → M08 consumer | `notifications/notification-runtime.ts + platform/outbox/outbox-dispatcher.ts` | tick 2 s | onApplicationBootstrap |
 | Retention thông báo | `notifications/notification-runtime.ts` | 10 phút | onApplicationBootstrap |
 | Export báo cáo Admin | `admin-reports/report-export-runner.ts` | 5 s | onApplicationBootstrap |
 | Retention chat đơn | `order-chat/order-chat-retention.ts` | 30 phút | onApplicationBootstrap |
@@ -103,12 +103,12 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | Mini Business push | `business-dashboard/business-push-service.ts` | 10 s (bỏ qua khi appEnv=test) | onApplicationBootstrap |
 
 **Hiệu chỉnh theo review Antigravity (đã tự kiểm lại ở source):**
-- `IdempotencyCleanup` **không được khởi động ở đâu**: chỉ là provider (`idempotency/idempotency.module.ts:33-38`, `useFactory`), không có `setInterval`/cron/script nào gọi (grep toàn `apps` và `scripts`); `README.md:120` xác nhận *"primitive gọi tay (chưa có scheduler)"*. Hệ quả: bảng `app.idempotency_records` chỉ được dọn nếu có người gọi tay; ghi nhận cho Phase 3/6 (chưa phải finding).
+- `IdempotencyCleanup` **không được khởi động ở đâu**: chỉ là provider (`platform/idempotency/idempotency.module.ts:33-38`, `useFactory`), không có `setInterval`/cron/script nào gọi (grep toàn `apps` và `scripts`); `README.md:120` xác nhận *"primitive gọi tay (chưa có scheduler)"*. Hệ quả: bảng `app.idempotency_records` chỉ được dọn nếu có người gọi tay; ghi nhận cho Phase 3/6 (chưa phải finding).
 - Cổng khởi động: `AdminLimitConfigVerifier.onApplicationBootstrap()` (`admin-auth/admin-limit-config-verifier.ts:19-34`) ném `StartupConfigError(['ADMIN_RATE_LIMIT_HMAC_KEY','ADMIN_RATE_LIMIT_KEY_ID'])` nếu bảng cấu hình không đọc được hoặc không khớp: backend từ chối khởi động. Báo cáo bản trước bỏ sót.
 - Gắn lúc khởi động: `WalletModule.onModuleInit()` (`wallet/wallet.module.ts:34-36`) gắn `DelegatingDriverWalletPort` vào `WalletDriverPort`.
 - Hook: 10 lớp `OnApplicationBootstrap` + 2 `OnModuleInit` (bản trước đếm 24 lần xuất hiện của mọi hook kể cả shutdown, gây hiểu nhầm).
 - `NotificationSignal` (`notifications/notification-signal.ts`) dùng `EventEmitter` trong tiến trình để đánh thức long-poll; không có cạnh trong graph.
-- Chưa mở: `audit/standalone-audit-recorder.ts`, `transaction/transaction-manager.ts` (`setTimeout` nội bộ, không phải tác vụ định kỳ).
+- Chưa mở: `platform/audit/standalone-audit-recorder.ts`, `platform/transaction/transaction-manager.ts` (`setTimeout` nội bộ, không phải tác vụ định kỳ).
 
 ## 3b. Token DI (`provide: <TOKEN>`) trong các `*.module.ts` (grep, ĐÃ MỞ SOURCE)
 24 token khác nhau, Graphify không thấy cạnh từ người dùng token tới lớp bind: `OTP_PROVIDER` (2), `ACTIVATION_OTP_PROVIDER` (2), `CLIENT_DEVICE_TRUST` (2), `ACCOUNT_ORIGIN_POLICY` (2), `DRIVER_WALLET_PORT`, `ORDER_DELIVERY_PORT`, `FEEDBACK_ORDER_PORT`, `DELIVERY_OFFER_PORT`, `SHIPPER_WORK_PORT`, `SHIPPER_LOCATION_PORT`, `ROUTE_MATRIX_PORT`, `COMMISSION_ADJUSTMENT_PORT`, `AVAILABLE_BALANCE_PORT`, `PUSH_PROVIDER`, `PASSWORD_HASHER`, `OPS_SYSTEM_PROBE`, `OPS_DISCORD_CLIENT`, `M14_ROUTING`, `DATABASE_POOL`, `APP_CONFIG`, `APP_LOGGER`, `APP_COMPAT_MATRIX`, `CLIENT_AUTH_SETTINGS`, `ADMIN_LIMITER_KEY`, `TEST_SMS_LIFECYCLE`. (Antigravity đếm 16 cổng nghiệp vụ; con số 24 gồm cả token cấu hình/hạ tầng.)

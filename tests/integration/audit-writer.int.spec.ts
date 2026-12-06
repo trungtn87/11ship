@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
-import { AuditEntryError } from '../../apps/backend/src/audit/audit-entry';
-import { JsonValidationError } from '../../apps/backend/src/shared/json/safe-json';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
+import { AuditEntryError } from '../../apps/backend/src/platform/audit/audit-entry';
+import { JsonValidationError } from '../../apps/backend/src/platform/shared/json/safe-json';
 import {
   auditCount,
   auditEntry,

@@ -15,7 +15,7 @@ import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispat
 import { ReminderBatcher } from '../../apps/backend/src/notifications/reminder-batcher';
 import { NotificationRepository } from '../../apps/backend/src/notifications/notification-repository';
 import { CATEGORY_OF_KIND } from '../../apps/backend/src/notifications/notification-constants';
-import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { ApiResponse, AuthApp, createActiveShopFor, createServiceArea, dataOf, errorCode, grantStrayRole, obtainProof, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
 

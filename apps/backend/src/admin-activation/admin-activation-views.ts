@@ -1,4 +1,4 @@
-import { ActivationErrorDetails } from '../common/app-errors';
+import { ActivationErrorDetails } from '../platform/common/app-errors';
 import { OTP_WRONG_LIMIT, TOTP_WRONG_LIMIT } from './admin-activation-constants';
 import { AttemptRow, ChallengeRow } from './admin-activation-repository';
 

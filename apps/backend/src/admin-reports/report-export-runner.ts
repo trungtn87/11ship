@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
 import { AdminReportService } from './admin-report-service';
 
 export const EXPORT_POLL_MS = 5_000;

@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { DriverBankRepository } from '../driver/driver-bank-repository';
 import { DriverRepository } from '../driver/driver-repository';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { EligibilityParametersRepository } from './eligibility-parameters-repository';
 import { batchStops, BatchOrder, BatchReason, DEFAULT_BATCH_BUDGET, evaluateBatch } from './shipping-batching';
 import { EligibilityFacts, EligibilityReason, evaluateEligibility, LatLng } from './shipping-eligibility';

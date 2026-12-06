@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { AudienceRole, ComplaintCategory, ComplaintStatus, FeedbackScope, MessageKind, MessageVisibility, PartyRole } from './feedback-constants';
 import { escapeLike } from './review-repository';
 

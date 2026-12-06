@@ -1,4 +1,4 @@
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 
 // The weekly business-hours rules of M02-A (docs/tasks/M02-A-shop-management.md sections 2, 3 and 10), as PURE
 // functions: no I/O, no clock, no database. They decide what a legal schedule is and what its canonical form is; the

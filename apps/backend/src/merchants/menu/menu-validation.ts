@@ -1,11 +1,11 @@
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import {
   boundedText,
   objectWithKeys,
   positiveVersion,
   reject,
 } from '../../accounts/onboarding/shop-onboarding-validation';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import {
   MENU_IMAGE_CONTENT_TYPES,
   MENU_IMAGE_MAX_BYTES,

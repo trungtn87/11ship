@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { backoffDelayMs } from '../../apps/backend/src/outbox/outbox-backoff';
-import { FakeOutboxPublisher } from '../../apps/backend/src/outbox/fake-outbox-publisher.fixture';
+import { backoffDelayMs } from '../../apps/backend/src/platform/outbox/outbox-backoff';
+import { FakeOutboxPublisher } from '../../apps/backend/src/platform/outbox/fake-outbox-publisher.fixture';
 import { captureLogs, dbClockMs } from './support/audit-outbox-fixtures';
 import {
   ageLease,

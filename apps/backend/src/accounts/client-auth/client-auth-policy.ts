@@ -1,10 +1,10 @@
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { AppConfig } from '../../config/app-config';
-import { ClientAuthConfig, ClientPhoneVerificationMode, isLocalWebMode } from '../../config/client-auth-config';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { AppConfig } from '../../platform/config/app-config';
+import { ClientAuthConfig, ClientPhoneVerificationMode, isLocalWebMode } from '../../platform/config/client-auth-config';
 import { ClientPlatform } from './client-auth-constants';
 import { ClientConsentInput, ClientDevice } from './client-auth-validation';
-import { TERMS_PAGE_VERSION } from '../../legal/terms-page';
-import { PRIVACY_PAGE_VERSION } from '../../legal/privacy-page';
+import { TERMS_PAGE_VERSION } from '../../platform/legal/terms-page';
+import { PRIVACY_PAGE_VERSION } from '../../platform/legal/privacy-page';
 
 // Server-side policy of the client registration (M01.03), decided from the validated startup configuration and never from
 // anything a request says about itself (no X-Forwarded-For, no app label, no header).

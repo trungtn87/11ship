@@ -1,5 +1,5 @@
-import { AppEnvironment } from '../../config/app-config';
-import { StartupConfigError } from '../../config/startup-config-error';
+import { AppEnvironment } from '../../platform/config/app-config';
+import { StartupConfigError } from '../../platform/config/startup-config-error';
 import { FakeOtpProvider } from './fake-otp-provider';
 import { OtpProvider } from './otp-provider';
 

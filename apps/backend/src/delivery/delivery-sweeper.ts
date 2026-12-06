@@ -1,10 +1,10 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { OPERATIONS } from './delivery-constants';
 import { DeliveryRecorder } from './delivery-recorder';
 import { DeliveryRepository } from './delivery-repository';

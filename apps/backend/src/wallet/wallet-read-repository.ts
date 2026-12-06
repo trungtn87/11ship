@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // Plain READS of the wallet tables for the Shipper's own history and for the administration's finance screens (M04-C). No statement here writes, locks or creates a
 // wallet. Every figure comes from ONE SQL statement (one snapshot) so a balance and the ledger it is checked against can never be read at two moments. Amounts arrive

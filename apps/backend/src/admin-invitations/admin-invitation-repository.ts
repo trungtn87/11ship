@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { CLOCK_CTE, epochMs, toSafeInteger } from '../accounts/auth/auth-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 export type InvitationApp = 'CUSTOMER' | 'SHOP' | 'DRIVER';
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'SUPERSEDED' | 'EXPIRED' | 'PHONE_CONFLICT';

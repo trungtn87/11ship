@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CLOCK, ms, num, numOrNull } from './ops-sql';
 
 // SQL of what the gateway phone reports besides its heartbeat (M13). Kept apart so the SMS gateway module can record it without importing the rest of M13.

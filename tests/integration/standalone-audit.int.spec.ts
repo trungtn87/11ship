@@ -3,12 +3,12 @@ import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import type { AddressInfo } from 'node:net';
 import { Pool, PoolClient } from 'pg';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
-import { AuditAppender, StandaloneAuditRecorder } from '../../apps/backend/src/audit/standalone-audit-recorder';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
+import { AuditAppender, StandaloneAuditRecorder } from '../../apps/backend/src/platform/audit/standalone-audit-recorder';
 import { configureApp } from '../../apps/backend/src/app.setup';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { LoggingModule } from '../../apps/backend/src/logging/logging.module';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { LoggingModule } from '../../apps/backend/src/platform/logging/logging.module';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { eventually } from './support/async-helpers';
 import { DenialHarnessModule } from './support/audit-denial-harness';
 import {

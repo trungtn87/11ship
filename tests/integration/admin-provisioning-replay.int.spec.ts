@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { parseCreateInvitationBody } from '../../apps/backend/src/admin-provisioning/admin-provisioning-validation';
-import { AppError, TechnicalError } from '../../apps/backend/src/common/app-errors';
-import { Keyring } from '../../apps/backend/src/crypto/keyring';
-import { FIXTURE_MASTER_K1, FIXTURE_MASTER_K2, fixtureKeyring } from '../../apps/backend/src/crypto/test-keys.fixture';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { AppError, TechnicalError } from '../../apps/backend/src/platform/common/app-errors';
+import { Keyring } from '../../apps/backend/src/platform/crypto/keyring';
+import { FIXTURE_MASTER_K1, FIXTURE_MASTER_K2, fixtureKeyring } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { AdminApp, adminData, adminErrorCode, count, startAdminApp } from './support/admin-fixtures';
 import { failureOf } from './support/async-helpers';
 import { randomPhone } from './support/auth-fixtures';

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parsers of the administrator-management routes (M12-C). The actor comes from the session and the target from the path; a body never names an actor,
 // a role or a membership. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID, echoing nothing.

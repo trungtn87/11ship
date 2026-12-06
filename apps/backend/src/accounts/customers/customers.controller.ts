@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { CustomersService } from './customers-service';
 import { parseAddressCreateBody, parseAddressDefaultKind, parseAddressId, parseAddressUpdateBody, rejectBodyAndQuery, rejectQuery } from './customers-validation';
 import { parsePlaceQuery, PlaceSearchService } from './place-search';

@@ -5,19 +5,19 @@ import { SessionLookup } from '../admin-auth/admin-session-repository';
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
-import { AuditWriter } from '../audit/audit-writer';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
-import { freshClockMs } from '../idempotency/idempotency-repository';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
 import { ChatRoomType } from '../order-chat/order-chat-constants';
 import { OrderChatParticipants } from '../order-chat/order-chat-participants';
 import { OrderChatRepository } from '../order-chat/order-chat-repository';
 import { AdminAccess, ChatAdmin, OrderChatService } from '../order-chat/order-chat-service';
 import { PageQuery, SendInput } from '../order-chat/order-chat-validation';
-import { isCanonicalUuid } from '../shared/identifiers';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 
 type Right = 'view' | 'review';
 

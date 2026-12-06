@@ -1,6 +1,6 @@
 import { COMPLAINT_CATEGORIES, COMPLAINT_STATUSES, ComplaintCategory, ComplaintStatus, MODERATION_REASONS, ModerationReason, NOTE_MAX_CODEPOINTS, PartyRole, REVIEW_KINDS, ReviewKind } from '../feedback/feedback-constants';
 import { dayStart, integerParam, invalid, onlyKeys, plainObject, queryText } from '../delivery/admin-delivery-validation';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parsers of the Administration's M11 routes. The actor comes from the session and the target from the path; a body never names an actor, a
 // status or a visibility: each action has its own conditions in the service. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID.

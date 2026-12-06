@@ -7,8 +7,8 @@ import { AdminRightsReader } from '../admin-m12/admin-rights';
 import { Period, resolvePeriod, vietnamDay } from '../admin-m12/vietnam-time';
 import { OverviewQuery } from '../admin-overview/admin-overview-validation';
 import { mayReadReportData, Report, ReportBuilder, REPORT_KINDS } from '../admin-reports/report-builder';
-import { TransactionManager } from '../transaction/transaction-manager';
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../finance-access/finance-access-constants';
 import { BusinessTradeReader } from '../orders/business-trade-reader';
 

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
 import { DeliveryState } from '../delivery/delivery-constants';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { OrderActor, OrderStatus } from './order-constants';
 
 // SQL of app.customer_carts, app.orders, app.order_items and app.order_events (M10 owns the four). Every method takes the caller's TransactionContext: none of

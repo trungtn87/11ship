@@ -1,7 +1,7 @@
 import { parseReason } from '../admin-access/admin-access-validation';
-import { AppError } from '../common/app-errors';
-import { foldVietnamese, likeContains } from '../shared/fold-vietnamese';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { foldVietnamese, likeContains } from '../platform/shared/fold-vietnamese';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { SHOP_STATUSES, ShopStatus } from '../merchants/shop/shop-types';
 import { SETUP_STATES, SetupState } from '../merchants/shop-setup/shop-setup-rules';
 

@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parsers of the three account-read queries (M01-ADMIN account read). Anything that is not exactly the documented
 // shape is ADMIN_INPUT_INVALID: a repeated parameter, an unknown key, a padded number, a control character.

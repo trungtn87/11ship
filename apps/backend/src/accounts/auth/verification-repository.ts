@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
-import { LockKey } from '../../shared/lock-key';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { LockKey } from '../../platform/shared/lock-key';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { OTP_QUOTA_PURPOSES } from './auth-constants';
 import { CLOCK_CTE, epochMs, toSafeInteger } from './auth-db';
 

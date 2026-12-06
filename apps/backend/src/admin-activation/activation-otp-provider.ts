@@ -1,4 +1,4 @@
-import { ActivationOtpMode } from '../config/admin-activation-config';
+import { ActivationOtpMode } from '../platform/config/admin-activation-config';
 
 // The activation OTP delivery port (contract section 13). Like Auth's OTP port it is defined here and bound EXPLICITLY by
 // whoever builds the application: there is no production SMS adapter yet (a later task), the module never invents one,

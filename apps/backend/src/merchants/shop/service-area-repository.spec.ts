@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { assertPinInArea, containingServiceArea, distanceMeters, placeOfPin, ServiceAreaRow } from './service-area-repository';
 
 // Issue #252: the pin guard and the resolver share ONE distance formula, so a save and a public read cannot disagree.

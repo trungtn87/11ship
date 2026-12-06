@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { encodeCursor, parseCancelTopupRequest, parseCreateTopupRequest, parseRequestIdParam, parseTopupListQuery } from './topup-request-validation';
 
 const ID = '3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b';

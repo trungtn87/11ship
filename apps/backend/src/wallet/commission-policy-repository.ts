@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // SQL of app.wallet_commission_policies (M04-C): the commission per successful delivery, as append-only versions. The CURRENT policy is the highest version.
 // An assignment snapshots {amount, label} when it is accepted (M07), so reading the current policy here never changes a hold, a capture or a release that already exists.

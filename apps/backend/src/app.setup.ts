@@ -2,24 +2,24 @@ import { INestApplication } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { activationTransportMiddleware } from './admin-activation/admin-activation.controller';
 import { ACTIVATION_ROUTE_PREFIX } from './admin-activation/admin-activation-constants';
-import { ADMIN_AUTH_ROUTE_PREFIX, ADMIN_ROUTE_PREFIX, adminTransportMiddleware } from './http/admin-transport.middleware';
+import { ADMIN_AUTH_ROUTE_PREFIX, ADMIN_ROUTE_PREFIX, adminTransportMiddleware } from './platform/http/admin-transport.middleware';
 import {
   CLIENT_AUTH_ROUTE_PREFIX,
   CLIENT_PROFILE_ROUTE_PREFIXES,
   clientAuthTransportMiddleware,
-} from './http/client-auth-transport.middleware';
+} from './platform/http/client-auth-transport.middleware';
 import { ACCOUNT_RECOVERY_ROUTE_PREFIX } from './accounts/account-recovery/account-recovery-constants';
 import { DELETE_ACCOUNT_PAGE_PATH } from './accounts/account-deletion/account-deletion-page';
 import { isPublicTrackingPath } from './delivery/delivery-share-link';
-import { TERMS_PAGE_PATH } from './legal/terms-page';
-import { PRIVACY_PAGE_PATH } from './legal/privacy-page';
-import { AllExceptionsFilter } from './http/all-exceptions.filter';
-import { createRequestContextMiddleware } from './http/request-context.middleware';
-import { CLIENT_WEB_CORS_PREFIXES, clientWebCorsMiddleware } from './http/client-web-cors';
-import { APP_CONFIG, AppConfig } from './config/app-config';
-import { ClientWebConfig } from './config/client-web-config';
-import { JsonLogger } from './logging/json-logger';
-import { APP_LOGGER } from './logging/logging.module';
+import { TERMS_PAGE_PATH } from './platform/legal/terms-page';
+import { PRIVACY_PAGE_PATH } from './platform/legal/privacy-page';
+import { AllExceptionsFilter } from './platform/http/all-exceptions.filter';
+import { createRequestContextMiddleware } from './platform/http/request-context.middleware';
+import { CLIENT_WEB_CORS_PREFIXES, clientWebCorsMiddleware } from './platform/http/client-web-cors';
+import { APP_CONFIG, AppConfig } from './platform/config/app-config';
+import { ClientWebConfig } from './platform/config/client-web-config';
+import { JsonLogger } from './platform/logging/json-logger';
+import { APP_LOGGER } from './platform/logging/logging.module';
 
 export const GLOBAL_PREFIX = 'v1';
 

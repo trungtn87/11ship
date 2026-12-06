@@ -15,14 +15,14 @@ import {
   SHOP_NAME_MAX_LENGTH,
   SHOP_ZALO_MAX_LENGTH,
 } from '../../accounts/onboarding/onboarding-constants';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import {
   BusinessInterval,
   canonicalizeBusinessHours,
   MAX_INTERVALS_PER_WEEK,
 } from '../shop/business-hours';
 import { ShopProfileFields } from '../shop/shop-repository';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 
 // Strict request-body parsers of Shop management (M02-A, task section 4). Like the A2S parsers they are pure: no I/O
 // and no Nest pipeline magic. A body is accepted only when it is a plain JSON object whose keys are a subset of the

@@ -1,4 +1,4 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseCanonicalToken } from '../accounts/auth/tokens';
 import { parsePassword } from '../accounts/auth/auth-validation';
 import { isTotpCodeShape } from '../admin-auth/totp';

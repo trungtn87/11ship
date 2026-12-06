@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { OutboxEventError } from '../../apps/backend/src/outbox/outbox-event';
-import { OutboxWriter } from '../../apps/backend/src/outbox/outbox-writer';
-import { JsonValidationError } from '../../apps/backend/src/shared/json/safe-json';
+import { OutboxEventError } from '../../apps/backend/src/platform/outbox/outbox-event';
+import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
+import { JsonValidationError } from '../../apps/backend/src/platform/shared/json/safe-json';
 import { dbClockMs, newResourceId, outboxEvent, outboxRowsOf, SECRET_MARKER } from './support/audit-outbox-fixtures';
 import { countItems, createHarness, errorOf, IdempotencyHarness, insertItem, newScopeId } from './support/idempotency-fixtures';
 import { UUID_PATTERN } from './support/test-helpers';

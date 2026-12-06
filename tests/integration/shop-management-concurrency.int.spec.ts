@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { ShopAvailabilityReader } from '../../apps/backend/src/merchants/shop/shop-availability-reader';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { eventually } from './support/async-helpers';
 import {
   advisoryWaiterExists,

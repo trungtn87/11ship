@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { fixtureKeyring } from '../crypto/test-keys.fixture';
+import { fixtureKeyring } from '../platform/crypto/test-keys.fixture';
 
 describe('M13 sealed operations secret (the Discord webhook)', () => {
   const v = fixtureKeyring().active();

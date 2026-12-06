@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
 import { DriverBankRepository } from '../../apps/backend/src/driver/driver-bank-repository';
 import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
 import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
 import { EligibilityParametersRepository } from '../../apps/backend/src/shipping-policy/eligibility-parameters-repository';

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { DEFAULT_OPS_CONFIG } from '../config/ops-config';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { DEFAULT_OPS_CONFIG } from '../platform/config/ops-config';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import {
   CheckState,
   DetectedBy,

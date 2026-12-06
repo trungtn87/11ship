@@ -3,9 +3,9 @@ import { CUSTOMER_ROLE } from '../auth/auth-constants';
 import { AuthPrincipal } from '../auth/auth-principal';
 import { UserRepository } from '../auth/user-repository';
 import { ClientSessionAuthority } from '../client-auth/client-session-authority';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { ServiceAreaRepository } from '../../merchants/shop/service-area-repository';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 /** One choice of GET /v1/onboarding/shop/service-areas. Exactly these two fields: no code, no status, no geometry. */
 export interface ServiceAreaChoice {

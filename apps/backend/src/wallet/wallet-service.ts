@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
 import { DriverRepository } from '../driver/driver-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { WalletRepository } from './wallet-repository';
 import { HoldStatus, HoldSummary, unprovisionedView, viewOfRow, WalletHoldRow, WalletView } from './wallet-types';
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { DEFAULT_ACTIVATION_LIMITS } from '../../apps/backend/src/config/admin-activation-config';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { DEFAULT_ACTIVATION_LIMITS } from '../../apps/backend/src/platform/config/admin-activation-config';
 import { adminData, adminErrorCode } from './support/admin-fixtures';
 import {
   act,

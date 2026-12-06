@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { ShipperLocation, ShipperLocationPort } from '../shipping-policy/shipping-ports';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { LOCATION_FRESH_MS } from './delivery-constants';
 import { locationValid } from './delivery-rules';
 

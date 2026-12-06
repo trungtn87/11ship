@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/glo
 import { SmsQueueService } from '../../apps/backend/src/integrations/sms-gateway/sms-queue-service';
 import { SmsQueueSweeper } from '../../apps/backend/src/integrations/sms-gateway/sms-queue-sweeper';
 import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';
-import { SmsGatewayConfig } from '../../apps/backend/src/config/sms-gateway-config';
+import { SmsGatewayConfig } from '../../apps/backend/src/platform/config/sms-gateway-config';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { digestToken } from '../../apps/backend/src/accounts/auth/tokens';
 import {

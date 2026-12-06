@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import { M14RouteClient } from '../delivery/m14-route-client';
 import { ShopSnapshot } from '../merchants/shop/shop-availability-reader';
 import { gateOf } from '../merchants/shop-setup/shop-setup-gate';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DiscoveryRouteService, MAX_CONCURRENT_ROUTES } from './discovery-route-service';
 import { parseRouteDistancesBody } from './discovery-route-validation';
 

@@ -1,9 +1,9 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseReason } from '../admin-access/admin-access-validation';
 import { SHIPPER_LIST_STATUSES, ShipperListFilter, ShipperListStatus } from '../driver/driver-admin-query-repository';
 import { DRIVER_TYPES, DriverType } from '../driver/driver-types';
-import { foldVietnamese, likeContains } from '../shared/fold-vietnamese';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { foldVietnamese, likeContains } from '../platform/shared/fold-vietnamese';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parsers of the Shipper management routes of the administration web (M03). The actor comes from the session and the target from
 // the path; a body never names an actor, a role or a status. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID.

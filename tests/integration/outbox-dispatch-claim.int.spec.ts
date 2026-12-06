@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { FakeOutboxPublisher } from '../../apps/backend/src/outbox/fake-outbox-publisher.fixture';
+import { FakeOutboxPublisher } from '../../apps/backend/src/platform/outbox/fake-outbox-publisher.fixture';
 import { dbClockMs } from './support/audit-outbox-fixtures';
 import {
   ageLease,

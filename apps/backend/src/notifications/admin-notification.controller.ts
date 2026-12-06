@@ -4,7 +4,7 @@ import { Inject } from '@nestjs/common';
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { AdminNotificationService } from './admin-notification-service';
 import { parseAdminNotificationId, parseAdminSearchQuery, parseConfigBody, parseNoQuery } from './admin-notification-validation';
 import { NotificationBroadcastService } from './notification-broadcast-service';

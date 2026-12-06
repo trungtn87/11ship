@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AccountOrigin, UserRepository, UserStatus } from './user-repository';
 
 /** What the administration module may know about an account. Nothing here grants a right. */

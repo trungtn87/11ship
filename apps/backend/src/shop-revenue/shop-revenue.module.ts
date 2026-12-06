@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { ShopModule } from '../merchants/shop/shop.module';
 import { ShopRevenueReader } from '../orders/shop-revenue-reader';
-import { TransactionModule } from '../transaction/transaction.module';
+import { TransactionModule } from '../platform/transaction/transaction.module';
 import { ShopRevenueController } from './shop-revenue-controller';
 import { ShopRevenueService } from './shop-revenue-service';
 

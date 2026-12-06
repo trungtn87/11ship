@@ -1,4 +1,4 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 
 // M12: every period of the administration (overview, reports, exports) is a stretch of days of the Vietnam clock (Asia/Ho_Chi_Minh, UTC+7, no daylight
 // saving since 1975). A period is [fromMs, toMs): the first instant of its first day up to, and excluding, the first instant of the day after its last day.

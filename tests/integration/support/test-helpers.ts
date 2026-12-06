@@ -13,8 +13,8 @@ import {
   AppConfig,
   formatInvalidConfigMessage,
   loadConfig,
-} from '../../../apps/backend/src/config/app-config';
-import { JsonLogger } from '../../../apps/backend/src/logging/json-logger';
+} from '../../../apps/backend/src/platform/config/app-config';
+import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
 
 // Compiled location is <root>/.test-dist/tests/integration/support, so the repo root is 4 levels up.
 export const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');

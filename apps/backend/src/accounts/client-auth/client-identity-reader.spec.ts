@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ClientIdentityReader } from './client-identity-reader';
 
 const CONTEXT = {} as TransactionContext;

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // M10's read side for the administration overview and reports (M12). Plain counts over the owner's own table; nothing is written. An Order is counted by the moment it was
 // CREATED (a customer sending it) or the moment it ENDED, never mixed with its deliveries: a recall creates a new delivery and never a new Order.

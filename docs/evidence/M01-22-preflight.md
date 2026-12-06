@@ -40,7 +40,7 @@ Kết luận: có bằng chứng tương thích (M00-L), **không có blocker**.
 | `accounts/auth/otp-provider-binding.ts` | có (`bindOtpProvider`) | thêm nhánh TEST_INBOX, giữ nguyên các nhánh cũ |
 | `admin-activation/activation-otp-providers.ts` | có (`bindActivationOtpProvider`) | thêm nhánh TEST_INBOX |
 | delivery port type | `accounts/auth/otp-provider.ts`, `admin-activation/activation-otp-provider.ts` | **không đổi** port; `ActivationOtpMode` mở rộng thêm `TEST_INBOX` |
-| config parser | `config/app-config.ts`, `config/admin-activation-config.ts` | thêm khóa mới, giữ khóa cũ |
+| config parser | `platform/config/app-config.ts`, `platform/config/admin-activation-config.ts` | thêm khóa mới, giữ khóa cũ |
 | bootstrap | `main.ts`, `app.module.ts` | wiring lifecycle |
 | `tools/local/11ship-test-sms.cmd` | `tools/local/` có 6 wrapper launcher | thêm 1 wrapper riêng |
 | `scripts/test-sms-inbox.mjs` | `scripts/` có | tạo mới |

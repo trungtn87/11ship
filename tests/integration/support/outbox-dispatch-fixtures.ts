@@ -1,20 +1,20 @@
 import { Pool } from 'pg';
-import { DEFAULT_OUTBOX_CONFIG, OutboxConfig } from '../../../apps/backend/src/config/outbox-config';
-import { JsonLogger } from '../../../apps/backend/src/logging/json-logger';
+import { DEFAULT_OUTBOX_CONFIG, OutboxConfig } from '../../../apps/backend/src/platform/config/outbox-config';
+import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
 import {
   ClaimedOutboxEvent,
   OutboxDispatchStore,
   OutboxDispatchStorePort,
   OutboxLease,
   OutboxTransactionRunner,
-} from '../../../apps/backend/src/outbox/outbox-dispatch-store';
-import { FakeOutboxPublisher } from '../../../apps/backend/src/outbox/fake-outbox-publisher.fixture';
-import { OutboxDispatcher } from '../../../apps/backend/src/outbox/outbox-dispatcher';
-import { OutboxPublisher } from '../../../apps/backend/src/outbox/outbox-publisher';
-import { OutboxWriter } from '../../../apps/backend/src/outbox/outbox-writer';
-import { poolClientSource } from '../../../apps/backend/src/transaction/pg-client-source';
-import { TransactionContext } from '../../../apps/backend/src/transaction/transaction-context';
-import { TransactionManager } from '../../../apps/backend/src/transaction/transaction-manager';
+} from '../../../apps/backend/src/platform/outbox/outbox-dispatch-store';
+import { FakeOutboxPublisher } from '../../../apps/backend/src/platform/outbox/fake-outbox-publisher.fixture';
+import { OutboxDispatcher } from '../../../apps/backend/src/platform/outbox/outbox-dispatcher';
+import { OutboxPublisher } from '../../../apps/backend/src/platform/outbox/outbox-publisher';
+import { OutboxWriter } from '../../../apps/backend/src/platform/outbox/outbox-writer';
+import { poolClientSource } from '../../../apps/backend/src/platform/transaction/pg-client-source';
+import { TransactionContext } from '../../../apps/backend/src/platform/transaction/transaction-context';
+import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { Deferred, deferred, eventually } from './async-helpers';
 import { outboxEvent, OutboxRow } from './audit-outbox-fixtures';
 import { loadIntegrationConfig } from './test-helpers';

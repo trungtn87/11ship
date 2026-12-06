@@ -1,7 +1,7 @@
 import { BusinessTradeReader } from './business-trade-reader';
 import { Module } from '@nestjs/common';
-import { AuditModule } from '../audit/audit.module';
-import { OutboxModule } from '../outbox/outbox.module';
+import { AuditModule } from '../platform/audit/audit.module';
+import { OutboxModule } from '../platform/outbox/outbox.module';
 import { OrderDeliveryAdapter } from './order-delivery-adapter';
 import { OrderFeedbackAdapter } from './order-feedback-adapter';
 import { OrderRecorder } from './order-recorder';

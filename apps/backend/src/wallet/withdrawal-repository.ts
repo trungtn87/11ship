@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { MAX_WALLET_VND } from './wallet-types';
 
 // SQL of app.wallet_withdrawals, its event trail and the OUT side of the bank registry (M04-C). Nothing here decides: the services check the rights, the

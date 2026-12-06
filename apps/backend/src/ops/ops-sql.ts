@@ -1,4 +1,4 @@
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 
 // Small helpers shared by the M13 repositories. Times are read as epoch milliseconds and written with the database clock (never an application clock) unless a
 // caller states an observation time it measured itself.

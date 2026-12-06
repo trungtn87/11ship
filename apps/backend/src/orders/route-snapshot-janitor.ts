@@ -1,9 +1,9 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
-import { safeErrorCode } from '../common/safe-error';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { safeErrorCode } from '../platform/common/safe-error';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { RouteSnapshotRepository } from './route-snapshot-repository';
 
 // P6-2 review round 2 (D6-3, Codex MEDIUM-1): a quote's snapshot that nothing references is kept for this long, then removed. Lead to confirm the value.

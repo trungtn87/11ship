@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { ShopAvailabilityReader, ShopSnapshot } from '../shop/shop-availability-reader';
 import { ShopRepository } from '../shop/shop-repository';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ShopActivation } from './shop-activation';
 import { gateOf, ShopGateResult, ShopSetupGate } from './shop-setup-gate';
 

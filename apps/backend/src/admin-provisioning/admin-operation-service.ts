@@ -11,12 +11,12 @@ import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminLimitsRepository } from '../admin-auth/admin-limits-repository';
 import { matchTotp } from '../admin-auth/totp';
 import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
-import { AuditWriter } from '../audit/audit-writer';
-import { AdminAuthRateLimitError, AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AdminAuthRateLimitError, AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { AdminInvitationReader, InvitationDetail } from './admin-invitation-reader';
 import { AdminOperationRepository, OperationRow } from './admin-operation-repository';
 import {

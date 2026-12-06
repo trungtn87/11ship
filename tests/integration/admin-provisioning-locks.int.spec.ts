@@ -8,7 +8,7 @@ import { AdminIdentityParticipant } from '../../apps/backend/src/accounts/auth/a
 import { AdminPasswordVerifier } from '../../apps/backend/src/accounts/auth/admin-password-verifier';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import {
   OperationRequest,
   parseCreateInvitationBody,
@@ -16,9 +16,9 @@ import {
   parseReissueBody,
   parseRevokeBody,
 } from '../../apps/backend/src/admin-provisioning/admin-provisioning-validation';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
-import { TransactionClientSource, TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
+import { TransactionClientSource, TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { ADMIN_PASSWORD, AdminApp, adminErrorCode, count, rewindAcceptedStep, startAdminApp, totpNow } from './support/admin-fixtures';
 import { failureOf } from './support/async-helpers';
 import { waitForBlockedBackends } from './support/lock-fixtures';

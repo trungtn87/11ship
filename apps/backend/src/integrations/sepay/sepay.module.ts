@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { AuditModule } from '../../audit/audit.module';
+import { AuditModule } from '../../platform/audit/audit.module';
 import { DriverModule } from '../../driver/driver.module';
-import { OutboxModule } from '../../outbox/outbox.module';
-import { TransactionModule } from '../../transaction/transaction.module';
+import { OutboxModule } from '../../platform/outbox/outbox.module';
+import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { WalletModule } from '../../wallet/wallet.module';
 import { SepayReconciliationCursorRepository } from './sepay-reconciliation-cursor-repository';
 import { SepayReconciliationService } from './sepay-reconciliation.service';

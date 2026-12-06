@@ -1,5 +1,5 @@
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
-import { OutboxPublishEvent } from '../../apps/backend/src/outbox/outbox-publisher';
+import { OutboxPublishEvent } from '../../apps/backend/src/platform/outbox/outbox-publisher';
 import { randomInt, randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';

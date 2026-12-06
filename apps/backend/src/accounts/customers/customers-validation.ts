@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { isWellFormed } from '../auth/auth-validation';
 import { requireNormalizedPhone } from '../auth/phone';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { objectWithKeys, positiveVersion } from '../onboarding/shop-onboarding-validation';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import {
   ADDRESS_DESCRIPTION_MAX_LENGTH,
   ADDRESS_DISPLAY_NAME_MAX_LENGTH,

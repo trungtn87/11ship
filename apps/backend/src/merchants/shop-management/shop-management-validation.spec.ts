@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { BadRequestException } from '@nestjs/common';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { parseBusinessHoursBody, parseShopProfileUpdateBody } from './shop-management-validation';
 
 const AREA = '123e4567-e89b-42d3-a456-426614174000';

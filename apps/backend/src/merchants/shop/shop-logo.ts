@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 
 export interface ShopLogo {
   readonly content_type: 'image/png' | 'image/jpeg' | 'image/webp';

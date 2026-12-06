@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { toSafeInteger } from '../accounts/auth/auth-db';
-import { ReplayEnvelope } from '../crypto/key-version';
-import { TransactionContext } from '../transaction/transaction-context';
+import { ReplayEnvelope } from '../platform/crypto/key-version';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 export type FactorState = 'PENDING' | 'ACTIVE';
 

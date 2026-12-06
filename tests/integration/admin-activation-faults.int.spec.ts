@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { AppError } from '../../apps/backend/src/common/app-errors';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
 import { ADMIN_PASSWORD, adminData, totpNow } from './support/admin-fixtures';
 import {
   activationLockSequence,

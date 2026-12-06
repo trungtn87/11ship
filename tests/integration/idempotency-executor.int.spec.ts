@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { CryptoError } from '../../apps/backend/src/crypto/crypto-error';
-import { Keyring } from '../../apps/backend/src/crypto/keyring';
-import { FIXTURE_MASTER_K1, FIXTURE_MASTER_K2, fixtureKeyring } from '../../apps/backend/src/crypto/test-keys.fixture';
-import { TransactionError } from '../../apps/backend/src/transaction/transaction-error';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { CryptoError } from '../../apps/backend/src/platform/crypto/crypto-error';
+import { Keyring } from '../../apps/backend/src/platform/crypto/keyring';
+import { FIXTURE_MASTER_K1, FIXTURE_MASTER_K2, fixtureKeyring } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
+import { TransactionError } from '../../apps/backend/src/platform/transaction/transaction-error';
 import { deferred } from './support/async-helpers';
 import {
   appCodeOf,

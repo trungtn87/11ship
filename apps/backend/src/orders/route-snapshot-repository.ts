@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { RouteLeg } from '../delivery/m14-route-client';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // P6-2 (#294): the immutable route snapshot behind a checkout quote. A row is the M14 answer itself (route_version, whole metres, seconds, polyline6);
 // the database refuses UPDATE / DELETE / TRUNCATE, so the distance and geometry an Order points to never change.

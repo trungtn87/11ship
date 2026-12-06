@@ -1,9 +1,9 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
-import { safeErrorCode } from '../common/safe-error';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { safeErrorCode } from '../platform/common/safe-error';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 
 const EVERY_MS = 60 * 60_000;
 const BATCH_SIZE = 200; // Matches the cap in purge_stale_shipper_locations().

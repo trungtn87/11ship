@@ -3,7 +3,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, R
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { AdminFeedbackService } from './admin-feedback-service';
 import { parseComplaintAction, parseComplaintActionBody, parseComplaintQuery, parseId, parseModerationBody, parseNoQuery, parseReviewAction, parseReviewQuery } from './admin-feedback-validation';
 

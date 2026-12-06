@@ -2,8 +2,8 @@ import { Controller, Get, Inject, Query, Req } from '@nestjs/common';
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport } from '../admin-shippers/admin-shipper.controller';
-import { AppError } from '../common/app-errors';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AppError } from '../platform/common/app-errors';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { AdminConfigService } from './admin-config-service';
 import { CONFIG_GROUP_KEYS, ConfigGroupKey } from './admin-config-repository';
 

@@ -12,7 +12,7 @@ if (!existsSync(path.join(dist, 'notifications', 'push-provider.js'))) {
   console.error('push:check: the compiled application is missing. Run "npm run build" first.');
   process.exit(1);
 }
-const { parsePushConfig } = require(path.join(dist, 'config', 'push-config.js'));
+const { parsePushConfig } = require(path.join(dist, 'platform', 'config', 'push-config.js'));
 const { FcmPushProvider } = require(path.join(dist, 'notifications', 'push-provider.js'));
 
 const argv = process.argv.slice(2);

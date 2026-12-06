@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { bindActivationOtpProvider } from '../../admin-activation/activation-otp-providers';
-import { DEFAULT_ACTIVATION_LIMITS } from '../../config/admin-activation-config';
-import { StartupConfigError } from '../../config/startup-config-error';
+import { DEFAULT_ACTIVATION_LIMITS } from '../../platform/config/admin-activation-config';
+import { StartupConfigError } from '../../platform/config/startup-config-error';
 import { bindOtpProvider } from '../../accounts/auth/otp-provider-binding';
 import { FakeOtpProvider } from '../../accounts/auth/fake-otp-provider';
 import { TestSmsInbox } from './test-sms-inbox';

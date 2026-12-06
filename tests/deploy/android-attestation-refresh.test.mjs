@@ -19,7 +19,7 @@ describe('android attestation refresh', () => {
     const written = JSON.parse(readFileSync(file, 'utf8'));
     assert.deepEqual(written, { fetched_at: '2026-10-14T10:00:00.000Z', entries: { '1a2b': { status: 'REVOKED' }, ff: { status: 'SUSPENDED' } } });
     assert.equal(statSync(file).mode & 0o777, 0o640);
-    const { parseRevocationSnapshot } = require('../../apps/backend/dist/config/client-device-config.js');
+    const { parseRevocationSnapshot } = require('../../apps/backend/dist/platform/config/client-device-config.js');
     assert.ok(parseRevocationSnapshot(written) !== undefined);
   });
 

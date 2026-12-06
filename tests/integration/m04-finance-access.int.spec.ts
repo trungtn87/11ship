@@ -5,8 +5,8 @@ import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-au
 import { FinanceAccessParticipant } from '../../apps/backend/src/finance-access/finance-access-participant';
 import { AdminAccountReadRepository } from '../../apps/backend/src/admin-accounts/admin-account-read-repository';
 import { FinanceAccessRepository } from '../../apps/backend/src/finance-access/finance-access-repository';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, AdminResponse, cookieFrom, loginStep, preauthCookies, rewindAcceptedStep, sessionCookies, startAdminApp, totpNow } from './support/admin-fixtures';
 import { begin, ok, post } from './support/activation-fixtures';
 import { randomPhone, countRows, Phone } from './support/auth-fixtures';

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import tls from 'node:tls';
 import { ADMIN_PREAUTH_COOKIE, ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin-auth/admin-auth-constants';
-import { installAdminWebHosting } from '../../apps/backend/src/http/admin-web-hosting';
+import { installAdminWebHosting } from '../../apps/backend/src/platform/http/admin-web-hosting';
 import { ADMIN_ORIGIN, AdminApp, count, createSystem, enrollAndLogin, rewindAcceptedStep, startAdminApp, SystemAccount, totpNow } from './support/admin-fixtures';
 import { freePort, repoRoot, runScript } from './support/admin-web-harness';
 import { Browser, CdpCookie, launchChrome, Page } from './support/cdp';

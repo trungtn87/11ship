@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
+import { TechnicalError } from '../../platform/common/app-errors';
 import { isWellFormed } from '../auth/auth-validation';
 
 export const PLACE_SEARCH_FETCH = Symbol('PLACE_SEARCH_FETCH');

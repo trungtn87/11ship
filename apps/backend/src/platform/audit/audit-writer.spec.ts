@@ -111,7 +111,7 @@ describe('AuditWriter.append — one INSERT inside the caller transaction', () =
     // occurred_at is not a bound parameter: nothing the application knows can end up in it.
     expect(((calls[0] as Call).values as unknown[]).some((value) => value instanceof Date)).toBe(false);
 
-    const code = codeOf('audit/audit-writer.ts');
+    const code = codeOf('platform/audit/audit-writer.ts');
     expect(code).not.toMatch(/Date\.now|new Date|performance\.now|hrtime/);
   });
 
@@ -190,7 +190,7 @@ describe('AuditWriter — participant only', () => {
   });
 
   it('never imports a pool or a transaction manager and never controls a transaction', () => {
-    const code = codeOf('audit/audit-writer.ts');
+    const code = codeOf('platform/audit/audit-writer.ts');
     expect(code).not.toMatch(/from 'pg'/);
     expect(code).not.toMatch(/TransactionManager|withTransaction|PoolClient|\bPool\b/);
     expect(code).not.toMatch(/\bBEGIN\b|\bCOMMIT\b|\bROLLBACK\b|SAVEPOINT/);

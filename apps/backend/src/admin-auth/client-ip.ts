@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { normalizeIp } from '../config/admin-auth-config';
+import { normalizeIp } from '../platform/config/admin-auth-config';
 
 /**
  * The client address used for rate limits (M01-D-LOGIN). It is the socket's remote address. Only when that address is

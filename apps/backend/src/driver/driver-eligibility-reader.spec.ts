@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DriverEligibilityReader } from './driver-eligibility-reader';
 import { DRIVER_STATUSES, DriverStatus } from './driver-types';
 

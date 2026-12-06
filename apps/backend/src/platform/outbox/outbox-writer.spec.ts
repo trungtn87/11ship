@@ -75,7 +75,7 @@ describe('OutboxWriter.append — one INSERT in the caller transaction', () => {
     expect(text.match(/clock\.sampled_at/g)).toHaveLength(2);
     expect(text).toContain("'PENDING', 0, clock.sampled_at, NULL, NULL, NULL, NULL");
     expect(((calls[0] as Call).values as unknown[]).some((value) => value instanceof Date)).toBe(false);
-    expect(codeOf('outbox/outbox-writer.ts')).not.toMatch(/Date\.now|new Date|performance\.now|hrtime/);
+    expect(codeOf('platform/outbox/outbox-writer.ts')).not.toMatch(/Date\.now|new Date|performance\.now|hrtime/);
   });
 });
 
@@ -117,7 +117,7 @@ describe('OutboxWriter — write path only', () => {
   });
 
   it('contains no transaction control and no dispatcher concern', () => {
-    const code = codeOf('outbox/outbox-writer.ts') + codeOf('outbox/outbox-event.ts') + codeOf('outbox/outbox.module.ts');
+    const code = codeOf('platform/outbox/outbox-writer.ts') + codeOf('platform/outbox/outbox-event.ts') + codeOf('platform/outbox/outbox.module.ts');
     expect(code).not.toMatch(/from 'pg'|TransactionManager|withTransaction|PoolClient|\bBEGIN\b|\bCOMMIT\b|\bROLLBACK\b|SAVEPOINT/);
     expect(code).not.toMatch(/claim|acknowledge|\back\b|\bnack\b|lease|retry|backoff|reclaim|redrive|publisher|broker|redis|worker|dispatch|\bDEAD\b|PROCESSING|SKIP LOCKED/i);
   });

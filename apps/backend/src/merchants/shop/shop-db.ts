@@ -1,4 +1,4 @@
-import { TechnicalError } from '../../common/app-errors';
+import { TechnicalError } from '../../platform/common/app-errors';
 
 // Small helpers of the Shop repositories. M02 does not import from Auth (the dependency runs the other way),
 // so the two tiny helpers it needs live here.

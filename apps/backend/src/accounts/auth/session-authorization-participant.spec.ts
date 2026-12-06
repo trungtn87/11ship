@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../../common/app-errors';
-import { codeOf as sourceOf } from '../../shared/source-scan.fixture';
+import { AppError } from '../../platform/common/app-errors';
+import { codeOf as sourceOf } from '../../platform/shared/source-scan.fixture';
 import { fakeContext } from './auth-fakes.fixture';
 import { SessionActor, SessionAuthorizationParticipant } from './session-authorization-participant';
 import { LockedSession, SessionRepository, SharedLockedSession } from './session-repository';

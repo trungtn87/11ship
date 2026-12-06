@@ -1,4 +1,4 @@
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { maskName, maskPhone } from '../wallet/finance-masking';
 
 /** The Shipper as a finance screen may show them: the Shipper code and the status whole, the name and the phone masked. */

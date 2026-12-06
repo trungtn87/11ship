@@ -120,7 +120,7 @@ describe('prepareOutboxEvent — payload goes through the shared safe-JSON valid
   });
 
   it('uses the shared validator and policy, with no private copy', () => {
-    const code = codeOf('outbox/outbox-event.ts');
+    const code = codeOf('platform/outbox/outbox-event.ts');
     expect(code).toContain("from '../shared/json/safe-json'");
     expect(code).toContain('OUTBOX_PAYLOAD_POLICY');
     expect(code).not.toMatch(/JSON\.stringify|JSON\.parse/);

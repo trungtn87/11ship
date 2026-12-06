@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { M14GatewayProbe } from './m14-gateway-probe';
 import { M14_ROUTING, M14RouteClient } from './m14-route-client';
 

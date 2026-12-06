@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { fakeTransactions } from './auth-fakes.fixture';
 import { SessionRepository, SessionView } from './session-repository';
 import { bearerTokenFrom, SessionService } from './session-service';

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // SQL of the anomaly SIGNALS (issue #242). A case is evidence for a person to review; nothing here touches an account, a wallet, an order or the right to take work.
 // The rules count only what the stored rows prove: a cancellation by the system, a search that found nobody, a shop's refusal or an Admin action is never the

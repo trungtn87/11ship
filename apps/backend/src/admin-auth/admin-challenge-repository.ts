@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { CLOCK_CTE, epochMs, toSafeInteger } from '../accounts/auth/auth-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CHALLENGE_ATTEMPT_LIMIT } from './admin-auth-constants';
 
 export interface ChallengeRow {

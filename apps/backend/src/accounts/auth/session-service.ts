@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { AppError } from '../../common/app-errors';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError } from '../../platform/common/app-errors';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
 import { AuthPrincipal } from './auth-principal';
 import { SessionRepository } from './session-repository';

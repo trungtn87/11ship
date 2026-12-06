@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { WithdrawalRepository, WithdrawalRow } from './withdrawal-repository';
 
 // M04-C: the money side of a withdrawal, in four steps that follow its life (ADR-004 4.1 and 7). Each takes the caller's TransactionContext and commits nothing:

@@ -1,16 +1,16 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, jest } from '@jest/globals';
-import { AppConfig } from '../config/app-config';
-import { JsonLogger } from '../logging/json-logger';
-import { orphanRetentionSeconds } from '../shared/orphan-retention';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AppConfig } from '../platform/config/app-config';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { orphanRetentionSeconds } from '../platform/shared/orphan-retention';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { AttachmentJanitor, AttachmentJanitorRuntime } from './attachment-janitor';
 import { ComplaintRepository } from './complaint-repository';
 import { FeedbackRecorder } from './feedback-recorder';
 import { UNLINKED_ATTACHMENT_TTL_HOURS } from './feedback-constants';
 
-// Compiled location is <root>/.test-dist/apps/backend/src/feedback, so the repository root is 5 levels up (see shared/source-scan.fixture.ts).
+// Compiled location is <root>/.test-dist/apps/backend/src/feedback, so the repository root is 5 levels up (see platform/shared/source-scan.fixture.ts).
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..', '..');
 const BATCH = 200;
 

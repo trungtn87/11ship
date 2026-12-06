@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { epochMs, toSafeInteger } from '../accounts/auth/auth-db';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { TERMINAL_STATES } from '../delivery/delivery-constants';
 import { ENDED_STATUSES } from '../orders/order-constants';
 import { evaluateAvailability } from '../merchants/shop/shop-availability-reader';
@@ -8,7 +8,7 @@ import { hasHoursSql, hasPickupPointSql, inHoursSql, localTimeCtes, pinInAreaSql
 import { sellableItemExistsSql } from '../merchants/menu/menu-readiness-sql';
 import { effectiveAvailability, evaluateSetup, SetupEvaluation, SetupState } from '../merchants/shop-setup/shop-setup-rules';
 import { ShopAvailability, ShopStatus } from '../merchants/shop/shop-types';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ScheduleFilter } from './admin-shop-validation';
 
 // READ-ONLY projections of the shop-management pages of the administration web (M02 "Quản lý quán"). No INSERT, UPDATE, DELETE or lock clause here:

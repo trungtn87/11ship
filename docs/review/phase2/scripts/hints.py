@@ -1,9 +1,9 @@
 # Lead-authored English search hints per requirement. Hints locate CANDIDATE code; they are NOT a verdict that the requirement is met.
 H = {
-'M00-R-01': ['setGlobalPrefix','GLOBAL_PREFIX'], 'M00-R-02': ['idempotency/idempotency-executor','idempotency-key'],
+'M00-R-01': ['setGlobalPrefix','GLOBAL_PREFIX'], 'M00-R-02': ['platform/idempotency/idempotency-executor','idempotency-key'],
 'M00-R-03': ['expected_version','expectedVersion'], 'M00-R-04': ['AllExceptionsFilter','http/'], 'M00-R-05': ['unknown_fee','FEE_UNKNOWN'],
-'M00-R-06': ['outbox/outbox-dispatcher','outbox/'], 'M00-R-07': ['audit/'], 'M00-R-08': ['transaction/transaction-manager','TransactionContext'],
-'M00-R-09': ['database/migrations'], 'M00-R-10': ['config/app-config','TEST_INBOX'],
+'M00-R-06': ['platform/outbox/outbox-dispatcher','platform/outbox/'], 'M00-R-07': ['platform/audit/'], 'M00-R-08': ['platform/transaction/transaction-manager','TransactionContext'],
+'M00-R-09': ['database/migrations'], 'M00-R-10': ['platform/config/app-config','TEST_INBOX'],
 'M01-R-01': ['accounts/auth/auth-constants','SupportedRole','ADMIN_WEB'], 'M01-R-02': ['accounts/auth/registration-service','accounts/client-auth/client-auth.controller','phone-verifications'],
 'M01-R-03': ['accounts/account-recovery/'], 'M01-R-04': ['system-settings/otp-policy','accounts/auth/verification-service'], 'M01-R-05': ['phone-normalizer','normalizeVietnamesePhone','phone'],
 'M01-R-06': ['password-hasher','password-policy','changePassword'], 'M01-R-07': ['session-auth.guard','accounts/auth/session-service','SessionAuthGuard'],
@@ -87,7 +87,7 @@ H.update({
 'M14-R-01': ['mobile/packages/n11_m14/lib','delivery/shipper-location'], 'M14-R-02': ['delivery/shipper-location','shipping-policy/shipping-eligibility-service'], 'M14-R-03': ['delivery/shipper-location','mobile/packages/n11_m14/lib'],
 'M14-R-04': ['delivery/shipper-location','shipper-self/shipper-self-service'], 'M14-R-05': ['mobile/ship/lib/ship_alerts','mobile/ship/lib/ship_home'], 'M14-R-06': ['mobile/packages/n11_m14_map/lib'],
 'M14-R-07': ['accounts/customers/place-search','mobile/packages/n11_m14_map/lib'], 'M14-R-08': ['delivery/shipper-location','database/migrations'], 'M14-R-09': ['delivery/delivery-tracking-public.controller','delivery/delivery-views'],
-'M14-R-10': ['delivery/m14-route-client','delivery/m14-routing.module','config/m14-routing-config'], 'M14-R-11': ['mobile/packages/n11_m14_map/lib',_N+'m10/m10_customer_views'],
+'M14-R-10': ['delivery/m14-route-client','delivery/m14-routing.module','platform/config/m14-routing-config'], 'M14-R-11': ['mobile/packages/n11_m14_map/lib',_N+'m10/m10_customer_views'],
 'M14-R-12': ['mobile/ship/lib/ship_home','shipping-policy/shipping-eligibility.ts'], 'M14-R-13': ['mobile/ship/lib/ship_online','shipper-self/shipper-self-service'], 'M14-R-14': ['mobile/packages/n11_m14/lib'],
 'M14-R-15': ['delivery/shipper-location','delivery/delivery-views'],
 })

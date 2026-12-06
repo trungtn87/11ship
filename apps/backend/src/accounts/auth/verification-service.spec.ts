@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { StandaloneAuditRecorder } from '../../audit/standalone-audit-recorder';
-import { AppError, OtpRefusalError, TechnicalError } from '../../common/app-errors';
-import { AuthConfig, OtpHmacKey } from '../../config/auth-config';
+import { StandaloneAuditRecorder } from '../../platform/audit/standalone-audit-recorder';
+import { AppError, OtpRefusalError, TechnicalError } from '../../platform/common/app-errors';
+import { AuthConfig, OtpHmacKey } from '../../platform/config/auth-config';
 import { fakeTransactions } from './auth-fakes.fixture';
 import { computeOtpDigest } from './otp';
 import { OtpProvider } from './otp-provider';

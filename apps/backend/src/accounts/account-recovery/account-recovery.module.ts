@@ -2,10 +2,10 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { AdminChallengeRepository } from '../../admin-auth/admin-challenge-repository';
 import { AdminMembershipRepository } from '../../admin-auth/admin-membership-repository';
 import { AdminSessionRepository } from '../../admin-auth/admin-session-repository';
-import { AuditModule } from '../../audit/audit.module';
-import { IdempotencyModule } from '../../idempotency/idempotency.module';
-import { TransactionModule } from '../../transaction/transaction.module';
-import { OutboxModule } from '../../outbox/outbox.module';
+import { AuditModule } from '../../platform/audit/audit.module';
+import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
+import { TransactionModule } from '../../platform/transaction/transaction.module';
+import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { AccountRecoveryController, AdminAccountRecoveryController } from './account-recovery.controller';
 import { AccountRecoveryService } from './account-recovery-service';
 

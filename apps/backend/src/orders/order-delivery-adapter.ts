@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
 import { ACTIVE_STATES } from '../delivery/delivery-constants';
 import { OrderDeliveryPort } from '../delivery/delivery-order-port';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ORDER_OPERATIONS } from './order-constants';
 import { OrderRecorder } from './order-recorder';
 import { OrderRepository, OrderRow } from './order-repository';

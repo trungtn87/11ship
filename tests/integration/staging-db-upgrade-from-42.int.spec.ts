@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Client } from 'pg';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
-import { Keyring } from '../../apps/backend/src/crypto/keyring';
-import { fixtureKeyring, FIXTURE_MASTER_K2 } from '../../apps/backend/src/crypto/test-keys.fixture';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
+import { Keyring } from '../../apps/backend/src/platform/crypto/keyring';
+import { fixtureKeyring, FIXTURE_MASTER_K2 } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
 import { D2_ORIGIN_NAME, D2_ORIGIN_UP_SQL, S42_ORIGIN_UP_SQL } from './support/account-origin-histories';
 import {
   ADMIN_PASSWORD,

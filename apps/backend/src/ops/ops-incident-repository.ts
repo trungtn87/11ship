@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DetectedBy, DiscordSeverity, IncidentSeverity, IncidentStatus, NotificationKind, OpsSource } from './ops-constants';
 import { redactDetail, redactText } from './ops-redact';
 import { CLOCK, fromMs, jsonOf, ms, num, numOrNull } from './ops-sql';

@@ -3,7 +3,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, UseG
 import { AllowLockedDriver } from '../accounts/auth/allow-locked-driver';
 import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../accounts/customer-profile/customer-profile-validation';
 import { DriverWalletService } from './driver-wallet-service';
 import { parseCancelWithdrawal, parseCreateWithdrawal, parseFeedQuery, parseHoldsQuery, parseWithdrawalIdParam, parseWithdrawalListQuery } from './driver-wallet-validation';

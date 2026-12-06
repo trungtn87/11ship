@@ -1,5 +1,5 @@
 import { Client } from 'pg';
-import { safeErrorCode } from '../../../apps/backend/src/common/safe-error';
+import { safeErrorCode } from '../../../apps/backend/src/platform/common/safe-error';
 
 // The only target integration tests may touch. Compared against what the server reports,
 // never against the name or suffix written in the connection URL.

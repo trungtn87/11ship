@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 /**
  * Read-only lookups the automatic bank-evidence path (SePay webhook, M04 step 1) needs BEFORE it takes its locks. They live in the wallet

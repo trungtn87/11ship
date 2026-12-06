@@ -11,10 +11,10 @@ import { ClientDeviceProofService } from '../accounts/client-device/client-devic
 import { ClientDeviceRepository } from '../accounts/client-device/client-device-repository';
 import { ClientDeviceTrust } from '../accounts/client-device/client-device-trust';
 import { requestMessage, sha256Hex } from '../accounts/client-device/device-messages';
-import { AppError } from '../common/app-errors';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AppError } from '../platform/common/app-errors';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { NotificationController } from './notification.controller';
 import { NotificationInboxService } from './notification-inbox-service';
 

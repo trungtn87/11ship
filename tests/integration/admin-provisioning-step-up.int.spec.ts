@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/glo
 import { base32Decode } from '../../apps/backend/src/admin-auth/base32';
 import { hotp } from '../../apps/backend/src/admin-auth/totp';
 import { canonicalPayload, parseOperationBody } from '../../apps/backend/src/admin-provisioning/admin-provisioning-validation';
-import { fixtureKeyring } from '../../apps/backend/src/crypto/test-keys.fixture';
+import { fixtureKeyring } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
 import {
   AdminApp,
   adminErrorCode,

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../accounts/customer-profile/customer-profile-validation';
 import { NotificationInboxService } from './notification-inbox-service';
 import { parseChangesQuery, parseEmptyBody, parseInboxQuery, parseNotificationId, parseReadBody, parseSettingsBody, parseTokenBody } from './notification-validation';

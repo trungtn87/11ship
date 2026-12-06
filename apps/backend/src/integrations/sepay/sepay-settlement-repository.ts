@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { SepayTransferEvent } from './sepay-event';
 
 export type InboxState = 'RECEIVED' | 'CREDITED' | 'NEEDS_ADMIN' | 'IGNORED' | 'LINKED';

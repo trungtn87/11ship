@@ -1,6 +1,6 @@
-import { AppError } from '../../common/app-errors';
-import { OutboxEventInput } from '../../outbox/outbox-event';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { AppError } from '../../platform/common/app-errors';
+import { OutboxEventInput } from '../../platform/outbox/outbox-event';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { SepayTransferEvent } from './sepay-event';
 import { SepaySettlementService } from './sepay-settlement-service';
 import { SepayWebhookService } from './sepay-webhook.service';

@@ -48,7 +48,7 @@ export const UNLINKED_ATTACHMENT_LIMIT = 20;
 /**
  * Issue #261: the shortest time a picture uploaded for a complaint and never attached is kept. The database row guard (migration
  * 1797379200000_complaint-orphan-attachment-janitor) refuses any delete younger than 24 hours: keep the two equal (a unit test checks it).
- * A longer replay window of the upload (IDEMPOTENCY_REPLAY_TTL_SECONDS) raises the retention; see shared/orphan-retention.ts.
+ * A longer replay window of the upload (IDEMPOTENCY_REPLAY_TTL_SECONDS) raises the retention; see platform/shared/orphan-retention.ts.
  */
 export const UNLINKED_ATTACHMENT_TTL_HOURS = 24;
 

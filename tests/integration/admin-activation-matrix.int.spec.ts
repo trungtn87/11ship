@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/glo
 import { parseRevokeBody } from '../../apps/backend/src/admin-provisioning/admin-provisioning-validation';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { generateToken } from '../../apps/backend/src/accounts/auth/tokens';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { eventually } from './support/async-helpers';
 import { ADMIN_PASSWORD, adminData, adminErrorCode, AdminResponse, cookieFrom, totpNow } from './support/admin-fixtures';
 import {

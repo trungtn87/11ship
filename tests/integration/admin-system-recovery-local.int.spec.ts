@@ -6,13 +6,13 @@ import { runAdminAuthCli } from '../../apps/backend/src/admin-auth/cli/admin-aut
 import { AdminMembershipRepository } from '../../apps/backend/src/admin-auth/admin-membership-repository';
 import { AdminSessionRepository } from '../../apps/backend/src/admin-auth/admin-session-repository';
 import { SystemRecoveryService } from '../../apps/backend/src/admin-auth/system-recovery-service';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { AdminSessionRevocationParticipant } from '../../apps/backend/src/accounts/auth/admin-session-revocation-participant';
 import { AdminPasswordVerifier } from '../../apps/backend/src/accounts/auth/admin-password-verifier';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
-import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { randomPhone } from './support/auth-fixtures';
 import {
   AdminApp,

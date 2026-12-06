@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { DriverWalletAccess } from '../driver-wallet/driver-wallet-access';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { WalletIncomeRepository } from '../wallet/wallet-income-repository';
 import { buildIncomeSummary } from './driver-income-summary';
 import { IncomePeriod } from './driver-income-validation';

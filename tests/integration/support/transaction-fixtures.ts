@@ -1,14 +1,14 @@
 import { Pool } from 'pg';
-import { DatabaseConfig } from '../../../apps/backend/src/config/app-config';
-import { createPool } from '../../../apps/backend/src/database/create-pool';
-import { JsonLogger } from '../../../apps/backend/src/logging/json-logger';
-import { poolClientSource } from '../../../apps/backend/src/transaction/pg-client-source';
-import { QueryRows } from '../../../apps/backend/src/transaction/transaction-context';
+import { DatabaseConfig } from '../../../apps/backend/src/platform/config/app-config';
+import { createPool } from '../../../apps/backend/src/platform/database/create-pool';
+import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
+import { poolClientSource } from '../../../apps/backend/src/platform/transaction/pg-client-source';
+import { QueryRows } from '../../../apps/backend/src/platform/transaction/transaction-context';
 import {
   TransactionClient,
   TransactionClientSource,
   TransactionManager,
-} from '../../../apps/backend/src/transaction/transaction-manager';
+} from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { eventually } from './async-helpers';
 
 export function testPool(base: DatabaseConfig, overrides: Partial<DatabaseConfig> = {}): Pool {

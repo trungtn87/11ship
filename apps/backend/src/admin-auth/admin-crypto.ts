@@ -1,8 +1,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { TechnicalError } from '../common/app-errors';
-import { CryptoError } from '../crypto/crypto-error';
-import { AdminCsrfType, AdminTotpBinding, fingerprintsEqual, KeyVersion, ReplayEnvelope } from '../crypto/key-version';
-import { Keyring } from '../crypto/keyring';
+import { TechnicalError } from '../platform/common/app-errors';
+import { CryptoError } from '../platform/crypto/crypto-error';
+import { AdminCsrfType, AdminTotpBinding, fingerprintsEqual, KeyVersion, ReplayEnvelope } from '../platform/crypto/key-version';
+import { Keyring } from '../platform/crypto/keyring';
 import { TOTP_SECRET_BYTES } from './admin-auth-constants';
 
 export type RandomBytesFn = (size: number) => Buffer;

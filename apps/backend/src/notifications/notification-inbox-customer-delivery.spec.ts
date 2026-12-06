@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { NotificationInboxService } from './notification-inbox-service';
 import { NotificationRecipients } from './notification-recipients';
 import { NotificationRow } from './notification-repository';

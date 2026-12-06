@@ -3,9 +3,9 @@ import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-partic
 import { AdminPasswordVerifier } from '../accounts/auth/admin-password-verifier';
 import { LoginInput } from '../accounts/auth/auth-validation';
 import { digestToken } from '../accounts/auth/tokens';
-import { AuditWriter } from '../audit/audit-writer';
-import { AdminAuthRateLimitError, AppError } from '../common/app-errors';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AdminAuthRateLimitError, AppError } from '../platform/common/app-errors';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_PREAUTH_TTL_SECONDS,

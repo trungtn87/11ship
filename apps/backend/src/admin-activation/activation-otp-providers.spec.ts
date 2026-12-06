@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { DEFAULT_ACTIVATION_LIMITS } from '../config/admin-activation-config';
-import { StartupConfigError } from '../config/startup-config-error';
+import { DEFAULT_ACTIVATION_LIMITS } from '../platform/config/admin-activation-config';
+import { StartupConfigError } from '../platform/config/startup-config-error';
 import { ACTIVATION_SMS_GATEWAY_BINDING, bindActivationOtpProvider, FakeActivationOtpProvider, TestDisplayActivationOtpProvider } from './activation-otp-providers';
 
 const PHONE = '+84901234567';

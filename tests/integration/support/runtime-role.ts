@@ -1,5 +1,5 @@
-import { TransactionContext } from '../../../apps/backend/src/transaction/transaction-context';
-import { TransactionManager } from '../../../apps/backend/src/transaction/transaction-manager';
+import { TransactionContext } from '../../../apps/backend/src/platform/transaction/transaction-context';
+import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { ALLOWED_TEST_USER } from './assert-test-target';
 import { AuthApp } from './auth-fixtures';
 

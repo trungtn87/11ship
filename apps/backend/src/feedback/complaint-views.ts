@@ -1,4 +1,4 @@
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { AudienceRole, PartyRole } from './feedback-constants';
 import { reconsiderationOpen, visibleToParty, visibleToSubmitter } from './feedback-rules';
 import { RECONSIDERATION_WINDOW_MS } from './feedback-constants';

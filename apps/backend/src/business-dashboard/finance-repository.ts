@@ -1,9 +1,9 @@
-import { OutboxWriter } from '../outbox/outbox-writer';
+import { OutboxWriter } from '../platform/outbox/outbox-writer';
 import { DriverRepository } from '../driver/driver-repository';
 import { ShopRepository } from '../merchants/shop/shop-repository';
 import { Injectable } from '@nestjs/common';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 export interface FinanceRow {
   request_id: string; kind: 'TOPUP' | 'SHOP_PAYMENT'; owner_user_id: string; shop_id: string | null;

@@ -3,7 +3,7 @@ import { NotFoundException, Body, Controller, Get, Headers, HttpCode, Inject, Pa
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { parseHoldBody, parsePageQuery, parseSendBody } from '../order-chat/order-chat-validation';
 import { AdminOrderChatService } from '../admin-orders/admin-order-chat-service';
 import { AdminDeliveryService } from './admin-delivery-service';

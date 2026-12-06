@@ -3,13 +3,13 @@ import { AdminRights, AdminRightsReader } from '../admin-m12/admin-rights';
 import { DAY_MS, Period, resolvePeriod, startOfVietnamDay, vietnamDay } from '../admin-m12/vietnam-time';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { ShipperLocationRepository } from '../delivery/shipper-location';
 import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
 import { PERMISSION_REPORT_READ } from '../finance-access/finance-access-constants';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { FunnelCohort, OpsAnalyticsRepository, SourceFilter } from './ops-analytics-repository';
 import { OpsAnomalySettingsRepository } from './ops-anomaly-repository';
 

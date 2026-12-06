@@ -8,14 +8,14 @@ import {
   NotFoundException,
   Param,
 } from '@nestjs/common';
-import { AppError, isAppErrorCode } from '../../../apps/backend/src/common/app-errors';
-import { CryptoError } from '../../../apps/backend/src/crypto/crypto-error';
-import { JsonValidationError } from '../../../apps/backend/src/shared/json/safe-json';
-import { TransactionManager } from '../../../apps/backend/src/transaction/transaction-manager';
+import { AppError, isAppErrorCode } from '../../../apps/backend/src/platform/common/app-errors';
+import { CryptoError } from '../../../apps/backend/src/platform/crypto/crypto-error';
+import { JsonValidationError } from '../../../apps/backend/src/platform/shared/json/safe-json';
+import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import {
   TransactionError,
   TransactionFailureReason,
-} from '../../../apps/backend/src/transaction/transaction-error';
+} from '../../../apps/backend/src/platform/transaction/transaction-error';
 
 export const HARNESS_SECRET = 'SECRET_MARKER_HARNESS_4b7d';
 

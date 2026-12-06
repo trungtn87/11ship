@@ -4,10 +4,10 @@ import webpush from 'web-push';
 import { BusinessPushService } from './business-push-service';
 import { BusinessFinanceService } from './finance-service';
 import { AdminSessionRepository } from '../admin-auth/admin-session-repository';
-import { AppConfig } from '../config/app-config';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
-import { AppError } from '../common/app-errors';
+import { AppConfig } from '../platform/config/app-config';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
+import { AppError } from '../platform/common/app-errors';
 
 afterEach(()=>{jest.restoreAllMocks();});
 function rig(options:{expired?:boolean;denied?:boolean;attempts?:number}={}){

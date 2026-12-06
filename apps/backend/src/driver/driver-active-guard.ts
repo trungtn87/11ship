@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DriverStatus } from './driver-types';
 
 /** What a caller learns about a driver that passed the active guard. */

@@ -5,9 +5,9 @@ import { SessionAuthorizationParticipant } from '../../apps/backend/src/accounts
 import { SessionRepository } from '../../apps/backend/src/accounts/auth/session-repository';
 import { ShopProfileQueryService } from '../../apps/backend/src/accounts/onboarding/shop-profile-query-service';
 import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
-import { AppError } from '../../apps/backend/src/common/app-errors';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
 import { ClientDeviceRepository } from '../../apps/backend/src/accounts/client-device/client-device-repository';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { failureOf } from './support/async-helpers';
 import { managerFor } from './support/transaction-fixtures';
 import {

@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
 import { BusinessDiscordNotifier } from './business-discord-notifier';
 import webpush from 'web-push';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { FinanceIdentity, BusinessFinanceService } from './finance-service';
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { subscription } from './finance-validation';
 import { AdminSessionRepository } from '../admin-auth/admin-session-repository';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 
 @Injectable()
 export class BusinessPushService implements OnApplicationBootstrap,OnApplicationShutdown {

@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { TopupRequestRow, TopupRequestState } from '../wallet/topup-request-repository';
 import { TopupRequestService } from './topup-request-service';
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError, TechnicalError } from '../../common/app-errors';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { isNativeSession } from '../client-device/client-device-constants';
-import { AppConfig } from '../../config/app-config';
+import { AppConfig } from '../../platform/config/app-config';
 import { CLIENT_PLATFORMS, isClientPlatform, isPasswordMobilePlatform } from './client-auth-constants';
 import {
   assertConsentSupported,

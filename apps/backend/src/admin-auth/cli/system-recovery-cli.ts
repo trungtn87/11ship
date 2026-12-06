@@ -1,11 +1,11 @@
 import { Pool } from 'pg';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AdminSessionRevocationParticipant } from '../../accounts/auth/admin-session-revocation-participant';
 import { AdminPasswordVerifier } from '../../accounts/auth/admin-password-verifier';
 import { Argon2idPasswordHasher } from '../../accounts/auth/password-hasher';
 import { UserRepository } from '../../accounts/auth/user-repository';
-import { poolClientSource } from '../../transaction/pg-client-source';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { poolClientSource } from '../../platform/transaction/pg-client-source';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { AdminChallengeRepository } from '../admin-challenge-repository';
 import { AdminCliError } from '../admin-cli-errors';
 import { AdminMembershipRepository } from '../admin-membership-repository';

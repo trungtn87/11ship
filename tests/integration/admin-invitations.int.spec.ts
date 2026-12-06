@@ -6,8 +6,8 @@ import {
   CreateInvitationInput,
 } from '../../apps/backend/src/admin-invitations/admin-invitation-participant';
 import { AdminInvitationRepository, InvitationPermission } from '../../apps/backend/src/admin-invitations/admin-invitation-repository';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
-import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { deferred, failureOf } from './support/async-helpers';
 import { purgePhone, randomPhone } from './support/auth-fixtures';
 import { waitForBlockedBackends } from './support/lock-fixtures';

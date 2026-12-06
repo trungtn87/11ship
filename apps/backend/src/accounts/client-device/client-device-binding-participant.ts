@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AppError } from '../../common/app-errors';
-import { OutboxWriter } from '../../outbox/outbox-writer';
+import { AppError } from '../../platform/common/app-errors';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { SessionRepository } from '../auth/session-repository';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { DEVICE_REPLACED_EVENT_SCHEMA_VERSION, DEVICE_REPLACED_EVENT_TYPE } from './client-device-constants';
 import { ClientDeviceRepository, DeviceApp } from './client-device-repository';
 import { NativeAuthProof } from './client-device-proof-service';

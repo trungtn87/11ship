@@ -1,6 +1,6 @@
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { RouteSnapshotRepository, RouteSnapshotRow } from './route-snapshot-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // P6-3 (#294): the `route` of an Order or delivery detail, read from the immutable snapshot the checkout quote (P6-2) pointed to. No M14 call happens
 // here and nothing is recomputed. An Order or delivery without a snapshot (created before P6-2) gets `route: null` and `legacy_reference_only: true`:

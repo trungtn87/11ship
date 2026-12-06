@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { DEFAULT_ACTIVATION_LIMITS } from '../config/admin-activation-config';
+import { DEFAULT_ACTIVATION_LIMITS } from '../platform/config/admin-activation-config';
 import { AttemptRow, ChallengeRow } from './admin-activation-repository';
 import { otpStatusOf, stateBody as stateBodyWith, stateGetsCsrf, wireReason, ViewInput } from './admin-activation-views';
 

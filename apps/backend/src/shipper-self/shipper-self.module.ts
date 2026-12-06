@@ -1,12 +1,12 @@
 import { WalletModule } from '../wallet/wallet.module';
 import { DynamicModule, Module } from '@nestjs/common';
-import { AuditModule } from '../audit/audit.module';
+import { AuditModule } from '../platform/audit/audit.module';
 import { DriverModule } from '../driver/driver.module';
-import { IdempotencyModule } from '../idempotency/idempotency.module';
+import { IdempotencyModule } from '../platform/idempotency/idempotency.module';
 import { ShipperLocationModule } from '../delivery/shipper-location.module';
 import { ShipperSettlementModule } from '../shipper-settlement/shipper-settlement.module';
-import { OutboxModule } from '../outbox/outbox.module';
-import { TransactionModule } from '../transaction/transaction.module';
+import { OutboxModule } from '../platform/outbox/outbox.module';
+import { TransactionModule } from '../platform/transaction/transaction.module';
 import { ShipperSelfController } from './shipper-self.controller';
 import { ShipperSelfService } from './shipper-self-service';
 

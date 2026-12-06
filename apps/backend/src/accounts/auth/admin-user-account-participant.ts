@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, isOrdinaryClientAccount } from './account-origin';
 import { SessionRepository } from './session-repository';
 import { AdminLockTargetRow, LockReason, UserRepository, UserStatus } from './user-repository';

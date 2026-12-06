@@ -3,7 +3,7 @@ import { OpsGatewayUpdate } from '../../ops/ops-gateway-update';
 import { SmsGatewayAuthGuard, GatewayRequest } from './sms-gateway-auth.guard';
 import { parseAckBody, parseClaimBody, parseHeartbeatBody, parseJobId } from './sms-gateway-validation';
 import { SmsQueueService } from './sms-queue-service';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 
 function deviceOf(request: GatewayRequest): string {
   if (request.gatewayDeviceId === undefined) {

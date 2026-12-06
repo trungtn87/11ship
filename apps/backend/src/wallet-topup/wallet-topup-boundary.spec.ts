@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { codeOf } from '../shared/source-scan.fixture';
+import { codeOf } from '../platform/shared/source-scan.fixture';
 
 // Structural facts of M04-B2.1 (Shipper top-up requests), proven on the code with comments removed.
 

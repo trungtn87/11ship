@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { OVERVIEW_RANGES, OverviewRange } from '../admin-m12/vietnam-time';
 import { ReportBasis } from '../delivery/delivery-report-reader';
 import { REPORT_KINDS, ReportKind } from './report-builder';

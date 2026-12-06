@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 /**
  * What M03 needs from the Shipper wallet (M04) and nothing more. M04 is not built yet: the default binding answers "not available",

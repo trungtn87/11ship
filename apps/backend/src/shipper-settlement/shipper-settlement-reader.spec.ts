@@ -1,7 +1,7 @@
 import { expect, it } from '@jest/globals';
 import { DeliveryRepository } from '../delivery/delivery-repository';
 import { ComplaintRepository } from '../feedback/complaint-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ShipperSettlementReader } from './shipper-settlement-reader';
 
 it.each([[0, 0, false, false], [1, 0, true, false], [0, 1, false, true]])('M03 closure sees actual delivery count %s and unsettled finance count %s', async (work, finance, activeWork, pendingFinance) => {

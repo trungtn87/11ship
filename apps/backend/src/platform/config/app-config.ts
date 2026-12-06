@@ -13,7 +13,7 @@ import { AdminWebHostingConfig, parseAdminWebHosting } from './admin-web-hosting
 import { Keyring, parseKeyringConfig } from '../crypto/keyring';
 import { DatabaseTls, resolveDatabaseTls } from '../database/tls-config';
 import { parseSmsGateway, SMS_GATEWAY_ENABLED_ENV, SmsGatewayConfig } from './sms-gateway-config';
-import { loadTestInboxConfig, TestInboxConfig } from '../integrations/test-sms/test-sms-config';
+import { loadTestInboxConfig, TestInboxConfig } from '../../integrations/test-sms/test-sms-config';
 import { ClientDeviceConfig, parseClientDevice } from './client-device-config';
 import { ClientWebConfig, parseClientWeb } from './client-web-config';
 import {

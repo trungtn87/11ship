@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DriverEligibilityReader } from '../../driver/driver-eligibility-reader';
 import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { WalletAccountActivityReader } from '../../wallet/wallet-account-activity-reader';
 
 /**

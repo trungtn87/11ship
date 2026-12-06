@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MenuReadinessReader } from '../menu/menu-readiness-reader';
 import { ShopSnapshot } from '../shop/shop-availability-reader';
 import { ShopAvailability } from '../shop/shop-types';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { effectiveAvailability, evaluateSetup, factsOf, isPublicReason, SetupEvaluation } from './shop-setup-rules';
 
 export interface ShopGateResult {

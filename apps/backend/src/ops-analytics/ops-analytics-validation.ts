@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { SourceFilter } from './ops-analytics-repository';
 import { AnalyticsQuery, AnalyticsRange } from './ops-analytics-service';
 import { AnomalyAction, ANOMALY_ACTIONS } from './ops-anomaly-service';

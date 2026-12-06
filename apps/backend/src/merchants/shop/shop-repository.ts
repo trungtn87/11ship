@@ -1,7 +1,7 @@
 import { ShopLogo } from './shop-logo';
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { CLOCK_CTE, toSafeInteger } from './shop-db';
 import { OWNER_MEMBER_ROLE, ShopStatus } from './shop-types';
 

@@ -1,8 +1,8 @@
 import { Controller, DynamicModule, Get, Inject, Module, Param, Req } from '@nestjs/common';
-import { StandaloneAuditRecorder } from '../../../apps/backend/src/audit/standalone-audit-recorder';
-import { AppError } from '../../../apps/backend/src/common/app-errors';
-import { RequestWithContext } from '../../../apps/backend/src/http/request-context.middleware';
-import { TransactionManager } from '../../../apps/backend/src/transaction/transaction-manager';
+import { StandaloneAuditRecorder } from '../../../apps/backend/src/platform/audit/standalone-audit-recorder';
+import { AppError } from '../../../apps/backend/src/platform/common/app-errors';
+import { RequestWithContext } from '../../../apps/backend/src/platform/http/request-context.middleware';
+import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { denial } from './audit-outbox-fixtures';
 import { IdempotencyHarness, insertItem } from './idempotency-fixtures';
 

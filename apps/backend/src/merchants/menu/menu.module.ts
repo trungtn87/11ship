@@ -1,14 +1,14 @@
 import { ShopEntitlements } from '../shop-entitlements/shop-entitlements';
 import { FeedbackReadModule } from '../../feedback/feedback-read.module';
 import { DynamicModule, Module } from '@nestjs/common';
-import { AuditModule } from '../../audit/audit.module';
-import { IdempotencyModule } from '../../idempotency/idempotency.module';
+import { AuditModule } from '../../platform/audit/audit.module';
+import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { OrdersCoreModule } from '../../orders/orders-core.module';
-import { OutboxModule } from '../../outbox/outbox.module';
+import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { ShopSetupCoreModule } from '../shop-setup/shop-setup-core.module';
 import { MenuReadinessModule } from './menu-readiness.module';
 import { ShopModule } from '../shop/shop.module';
-import { TransactionModule } from '../../transaction/transaction.module';
+import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { DiscoveryController, MenuOwnerController, MenuPublicController } from './menu.controller';
 import { DiscoveryService } from './discovery-service';
 import { MenuRepository } from './menu-repository';

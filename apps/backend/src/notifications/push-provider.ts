@@ -1,6 +1,6 @@
 import { createSign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { PushConfig } from '../config/push-config';
+import { PushConfig } from '../platform/config/push-config';
 
 // The outbound edge of M08 for Android. A push is "SENT" only when the provider ACCEPTED the message (HTTP 200 with a message name); that says nothing about
 // the phone showing it or the user reading it. Nothing here logs or returns the token, the credential or a provider response body: errors are reduced to a fixed

@@ -1,14 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Pool, PoolClient } from 'pg';
-import { DatabaseConfig } from '../../../apps/backend/src/config/app-config';
-import { AppError } from '../../../apps/backend/src/common/app-errors';
-import { fixtureKeyring } from '../../../apps/backend/src/crypto/test-keys.fixture';
-import { Keyring } from '../../../apps/backend/src/crypto/keyring';
-import { IdempotencyCleanup } from '../../../apps/backend/src/idempotency/idempotency-cleanup';
+import { DatabaseConfig } from '../../../apps/backend/src/platform/config/app-config';
+import { AppError } from '../../../apps/backend/src/platform/common/app-errors';
+import { fixtureKeyring } from '../../../apps/backend/src/platform/crypto/test-keys.fixture';
+import { Keyring } from '../../../apps/backend/src/platform/crypto/keyring';
+import { IdempotencyCleanup } from '../../../apps/backend/src/platform/idempotency/idempotency-cleanup';
 import {
   DEFAULT_IDEMPOTENCY_CONFIG,
   IdempotencyConfig,
-} from '../../../apps/backend/src/idempotency/idempotency-config';
+} from '../../../apps/backend/src/platform/idempotency/idempotency-config';
 import {
   IdempotencyExecutor,
   IdempotencyExecutorOptions,
@@ -16,10 +16,10 @@ import {
   IdempotentResult,
   ReplayAuthorizationHook,
   TransactionRunner,
-} from '../../../apps/backend/src/idempotency/idempotency-executor';
-import { idempotencyLockKey } from '../../../apps/backend/src/shared/lock-key';
-import { poolClientSource } from '../../../apps/backend/src/transaction/pg-client-source';
-import { TransactionContext } from '../../../apps/backend/src/transaction/transaction-context';
+} from '../../../apps/backend/src/platform/idempotency/idempotency-executor';
+import { idempotencyLockKey } from '../../../apps/backend/src/platform/shared/lock-key';
+import { poolClientSource } from '../../../apps/backend/src/platform/transaction/pg-client-source';
+import { TransactionContext } from '../../../apps/backend/src/platform/transaction/transaction-context';
 import { eventually } from './async-helpers';
 import { loadIntegrationConfig } from './test-helpers';
 import { managerFor, testPool } from './transaction-fixtures';

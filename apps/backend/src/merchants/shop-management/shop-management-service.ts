@@ -1,12 +1,12 @@
 import { businessHoursRefreshMs } from '../shop/business-hours-refresh';
 import { shopLogoFingerprint } from '../shop/shop-logo';
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
-import { OutboxWriter } from '../../outbox/outbox-writer';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { canonicalizeBusinessHours, toWire } from '../shop/business-hours';
 import { assertPinInArea, ServiceAreaRepository } from '../shop/service-area-repository';
 import { AVAILABILITY_TIME_ZONE } from '../shop/shop-availability-sql';
@@ -17,8 +17,8 @@ import { ShopRepository, ShopRow } from '../shop/shop-repository';
 import { ShopAvailability } from '../shop/shop-types';
 import { ShopActivation } from '../shop-setup/shop-activation';
 import { ShopSetupGate } from '../shop-setup/shop-setup-gate';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
   SHOP_BUSINESS_HOURS_REPLACE_OPERATION_ID,
   SHOP_BUSINESS_HOURS_UPDATED_EVENT_TYPE,

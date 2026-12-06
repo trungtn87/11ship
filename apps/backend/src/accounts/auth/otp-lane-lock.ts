@@ -1,4 +1,4 @@
-import { deriveLockKey, LockKey } from '../../shared/lock-key';
+import { deriveLockKey, LockKey } from '../../platform/shared/lock-key';
 import { OTP_IP_LOCK_DOMAIN, OTP_REQUEST_LOCK_DOMAIN } from './auth-constants';
 
 /**

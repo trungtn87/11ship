@@ -30,7 +30,7 @@ describe('AuditModule', () => {
   });
 
   it('does not import TransactionModule (no cycle) and is not wired into AppModule yet', () => {
-    expect(codeOf('audit/audit.module.ts')).not.toMatch(/TransactionModule|imports\s*:/);
+    expect(codeOf('platform/audit/audit.module.ts')).not.toMatch(/TransactionModule|imports\s*:/);
     expect(codeOf('app.module.ts')).not.toMatch(/AuditModule|OutboxModule/);
   });
 });
@@ -43,6 +43,6 @@ describe('OutboxModule', () => {
   });
 
   it('has no imports and does not reference TransactionModule', () => {
-    expect(codeOf('outbox/outbox.module.ts')).not.toMatch(/TransactionModule|imports\s*:/);
+    expect(codeOf('platform/outbox/outbox.module.ts')).not.toMatch(/TransactionModule|imports\s*:/);
   });
 });

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { AuditEntry, StandaloneAuditEntry } from '../../../apps/backend/src/audit/audit-entry';
-import { OutboxEventInput } from '../../../apps/backend/src/outbox/outbox-event';
-import { JsonLogger } from '../../../apps/backend/src/logging/json-logger';
+import { AuditEntry, StandaloneAuditEntry } from '../../../apps/backend/src/platform/audit/audit-entry';
+import { OutboxEventInput } from '../../../apps/backend/src/platform/outbox/outbox-event';
+import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
 
 // Shared fixtures of the M00-C1B integration suites (real PostgreSQL). app.audit_logs is append-only, so
 // tests can never delete their rows: every test isolates itself with a random request id (audit) or a
