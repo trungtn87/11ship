@@ -1,11 +1,11 @@
 import { OrderTimeoutSweeper } from '../order-timeouts/order-timeout-sweeper';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { ORDER_OPERATIONS, SCHEDULE_REMINDER_GRACE_MS, SCHEDULE_REMINDER_LEAD_MS } from './order-constants';
 import { OrderRecorder } from './order-recorder';
 import { OrderRepository } from './order-repository';

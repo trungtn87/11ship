@@ -226,7 +226,7 @@ describe('OutboxDispatchStore.fail', () => {
 });
 
 describe('OutboxDispatchStore — what the SQL is allowed to do (static)', () => {
-  const code = codeOf('outbox/outbox-dispatch-store.ts');
+  const code = codeOf('platform/outbox/outbox-dispatch-store.ts');
 
   it('uses the PostgreSQL clock for every persisted time decision and no application clock', () => {
     expect(code).not.toMatch(/Date\.now|new Date|performance\.now|hrtime|Math\.random|randomUUID/);

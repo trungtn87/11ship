@@ -1,4 +1,4 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { DAY_MS, OVERVIEW_RANGES, OverviewRange, parseVietnamDay } from '../admin-m12/vietnam-time';
 
 export interface OverviewQuery {

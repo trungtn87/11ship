@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { requireAuthConfig } from '../auth/auth-config.provider';
-import { AppError } from '../../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../../config/app-config';
-import { AccountDeletionQuota, DEFAULT_ACCOUNT_DELETION_CONFIG } from '../../config/account-deletion-config';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError } from '../../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { AccountDeletionQuota, DEFAULT_ACCOUNT_DELETION_CONFIG } from '../../platform/config/account-deletion-config';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 /**
  * The quota of POST /v1/account-deletion/confirm (P5-6a, OD-26). It is its own table (app.account_delete_limits) and its own key space, so it

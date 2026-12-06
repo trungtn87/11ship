@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { toSafeInteger } from '../driver/driver-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { FeePolicy } from './shipping-fee-policy';
 
 /** The v1.0 "after the last band" formula. Kept ONLY to show an old version in the history; no pricing code reads it. */

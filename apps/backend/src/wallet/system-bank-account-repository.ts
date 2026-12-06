@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // SQL of app.system_owned_bank_accounts for the SYSTEM configuration (M04-B2.2a): read, and INSERT of an account that is NOT yet receiving.
 // The INSERT writes the literal false (M04-B2.2a). The only UPDATE (M04-B2.2b) is the SYSTEM switch of can_receive, at the expected version: identity never changes.

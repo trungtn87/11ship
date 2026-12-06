@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../audit/audit-writer';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ACTIVATION_AUDIT_ACTIONS, RESOURCE_ATTEMPT, RESOURCE_CHALLENGE } from './admin-activation-constants';
 import { AdminActivationRepository } from './admin-activation-repository';
 

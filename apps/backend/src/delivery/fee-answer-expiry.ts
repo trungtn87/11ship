@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { DriverRepository } from '../driver/driver-repository';
-import { AppError } from '../common/app-errors';
-import { freshClockMs } from '../idempotency/idempotency-repository';
+import { AppError } from '../platform/common/app-errors';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { OPERATIONS } from './delivery-constants';
 import { DeliveryHandback, FEE_EXPIRED_REASON } from './delivery-handback';
 import { DeliveryRecorder } from './delivery-recorder';

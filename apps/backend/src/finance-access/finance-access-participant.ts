@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { LockedActor } from '../admin-provisioning/admin-system-actor';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { isExpiredAt } from '../admin-auth/admin-expiry';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { FinancePermissionKey, GRANTABLE_FINANCE_PERMISSIONS } from './finance-access-constants';
 import { AdminAccountReadRepository } from '../admin-accounts/admin-account-read-repository';
 import { FinanceAccessRepository } from './finance-access-repository';

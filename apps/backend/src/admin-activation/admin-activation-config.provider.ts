@@ -1,6 +1,6 @@
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { AdminActivationConfig } from '../config/admin-activation-config';
-import { StartupConfigError } from '../config/startup-config-error';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { AdminActivationConfig } from '../platform/config/admin-activation-config';
+import { StartupConfigError } from '../platform/config/startup-config-error';
 
 /** Injection token of the validated activation configuration. */
 export const ADMIN_ACTIVATION_CONFIG = Symbol('ADMIN_ACTIVATION_CONFIG');

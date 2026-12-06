@@ -18,10 +18,10 @@ test('documented push:check command starts from a standalone release and refuses
       cpSync(join(root, from), join(release, to));
     }
     const dist = join(release, 'apps', 'backend', 'dist');
-    mkdirSync(join(dist, 'config'), { recursive: true });
+    mkdirSync(join(dist, 'platform', 'config'), { recursive: true });
     mkdirSync(join(dist, 'notifications'), { recursive: true });
     // The packaged CLI should stop before touching the provider when no FCM configuration exists.
-    writeFileSync(join(dist, 'config', 'push-config.js'), 'exports.parsePushConfig = () => ({ ok: true, config: undefined });');
+    writeFileSync(join(dist, 'platform', 'config', 'push-config.js'), 'exports.parsePushConfig = () => ({ ok: true, config: undefined });');
     writeFileSync(join(dist, 'notifications', 'push-provider.js'), 'exports.FcmPushProvider = class { constructor() { throw new Error("provider must not start"); } };');
     const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', '--silent', 'push:check'], {
       cwd: release,

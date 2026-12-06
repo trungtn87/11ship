@@ -1,11 +1,11 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { OutboxDispatcher } from '../outbox/outbox-dispatcher';
-import { OutboxDispatchStore } from '../outbox/outbox-dispatch-store';
-import { OutboxPublisher, OutboxPublishEvent } from '../outbox/outbox-publisher';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { OutboxDispatcher } from '../platform/outbox/outbox-dispatcher';
+import { OutboxDispatchStore } from '../platform/outbox/outbox-dispatch-store';
+import { OutboxPublisher, OutboxPublishEvent } from '../platform/outbox/outbox-publisher';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { NotificationEventService } from './notification-event-service';
 import { NotificationRepository } from './notification-repository';
 import { NotificationSignal } from './notification-signal';

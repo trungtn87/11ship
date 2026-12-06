@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ActorType, AssignmentStatus, Custody, DeliveryState, FeeMode, FeePayer, GoodsCondition, FailReasonCode, MAX_PICKUP_REMINDERS } from './delivery-constants';
 
 // SQL of app.deliveries, app.delivery_assignments, app.delivery_events and app.delivery_incidents (M07 owns the four). Every method takes the

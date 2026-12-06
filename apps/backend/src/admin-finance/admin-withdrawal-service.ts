@@ -4,9 +4,9 @@ import { SessionLookup } from '../admin-auth/admin-session-repository';
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
-import { AuditWriter } from '../audit/audit-writer';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
 import { DriverRepository } from '../driver/driver-repository';
 import {
@@ -17,11 +17,11 @@ import {
   FINANCE_PERMISSION_WITHDRAWAL_RECONCILE,
 } from '../finance-access/finance-access-constants';
 import { FinanceAccessParticipant } from '../finance-access/finance-access-participant';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { OutboxWriter } from '../outbox/outbox-writer';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { OutboxWriter } from '../platform/outbox/outbox-writer';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { driverIdentityView } from './admin-finance-views';
 import { maskAccountNumber, maskName } from '../wallet/finance-masking';
 import { SystemBankAccountRepository } from '../wallet/system-bank-account-repository';

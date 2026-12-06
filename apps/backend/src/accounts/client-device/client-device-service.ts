@@ -1,10 +1,10 @@
 import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { exactObject } from '../auth/auth-validation';
-import { AppError, DeviceRateLimitedError, TechnicalError } from '../../common/app-errors';
-import { parseIdempotencyKey } from '../../idempotency/idempotency-key';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError, DeviceRateLimitedError, TechnicalError } from '../../platform/common/app-errors';
+import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { verifyAttestation, VerifiedAttestation } from './android-attestation';
 import {
   CHALLENGE_TTL_SECONDS,

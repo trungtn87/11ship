@@ -6,12 +6,12 @@ import { configureApp } from '../../apps/backend/src/app.setup';
 import {
   APP_ERROR_DEFINITIONS,
   AppErrorCode,
-} from '../../apps/backend/src/common/app-errors';
-import { JsonLogger } from '../../apps/backend/src/logging/json-logger';
-import { LoggingModule } from '../../apps/backend/src/logging/logging.module';
+} from '../../apps/backend/src/platform/common/app-errors';
+import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
+import { LoggingModule } from '../../apps/backend/src/platform/logging/logging.module';
 import { ErrorHarnessModule, HARNESS_SECRET } from './support/error-harness';
 import { loadIntegrationConfig, UUID_PATTERN } from './support/test-helpers';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { expectPoolRecovered, faultySource, managerFor, testPool } from './support/transaction-fixtures';
 
 interface Envelope {

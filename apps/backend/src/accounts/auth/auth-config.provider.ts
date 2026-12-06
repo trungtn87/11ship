@@ -1,6 +1,6 @@
-import { APP_CONFIG, AppConfig } from '../../config/app-config';
-import { AuthConfig } from '../../config/auth-config';
-import { StartupConfigError } from '../../config/startup-config-error';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { AuthConfig } from '../../platform/config/auth-config';
+import { StartupConfigError } from '../../platform/config/startup-config-error';
 
 /** Injection token of the validated Auth configuration. */
 export const AUTH_CONFIG = Symbol('AUTH_CONFIG');

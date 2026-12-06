@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { computeShippingFee, FeePolicy, samePolicy, validateFeePolicy } from './shipping-fee-policy';
 import { evaluateQuote, recheckQuote } from './shipping-fee-quote';
 import { parseApplyBody, parsePreviewBody, parseSaveDraftBody } from './shipping-fee-policy-validation';

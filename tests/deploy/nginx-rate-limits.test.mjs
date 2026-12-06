@@ -227,7 +227,7 @@ describe('routes and numbers match the backend', () => {
     const matches = matcherOf(locationOf('ship11_deletion').header);
     assert.match(backendSource('accounts/account-deletion/account-deletion.controller.ts'), /@Controller\('account-deletion'\)/);
     assert.match(backendSource('accounts/account-deletion/account-deletion.controller.ts'), /@Post\('confirm'\)/);
-    const cfg = backendSource('config/account-deletion-config.ts');
+    const cfg = backendSource('platform/config/account-deletion-config.ts');
     assert.match(cfg, /ip: Object\.freeze\(\{ limit: 20, windowSeconds: 600 \}\)/);
     assert.equal(zones(nginx).get('ship11_deletion'), 2);
     assert.match('/v1/account-deletion/confirm/', matches);
@@ -259,7 +259,7 @@ describe('routes and numbers match the backend', () => {
 
   test('the global prefix is v1, so every route above is under /v1 except the two aliases the backend rewrites', () => {
     assert.match(backendSource('app.setup.ts'), /export const GLOBAL_PREFIX = 'v1';/);
-    assert.match(backendSource('health/health.controller.ts'), /@Controller\('health'\)/);
+    assert.match(backendSource('platform/health/health.controller.ts'), /@Controller\('health'\)/);
   });
 });
 
@@ -278,7 +278,7 @@ describe('429 answer has the backend error envelope (JSON)', () => {
     assert.deepEqual(Object.keys(json), ['error']);
     assert.deepEqual(Object.keys(json.error).sort(), ['code', 'details', 'message', 'request_id']);
     assert.deepEqual(json.error.details, {});
-    const envelope = backendSource('http/error-envelope.ts');
+    const envelope = backendSource('platform/http/error-envelope.ts');
     const known = /429: \{ code: '([A-Z_]+)', message: '([^']+)' \}/.exec(envelope);
     assert.ok(known, 'backend KNOWN[429] must exist');
     assert.equal(json.error.code, known[1]);

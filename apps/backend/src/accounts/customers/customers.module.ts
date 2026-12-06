@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { AuditModule } from '../../audit/audit.module';
-import { IdempotencyModule } from '../../idempotency/idempotency.module';
-import { TransactionModule } from '../../transaction/transaction.module';
+import { AuditModule } from '../../platform/audit/audit.module';
+import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
+import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { CustomersController } from './customers.controller';
 import { CustomersRepository } from './customers-repository';
 import { CustomersService } from './customers-service';

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import {
   DEFAULT_PURGE_DAYS,
   DEFAULT_RETRY_BASE_SECONDS,

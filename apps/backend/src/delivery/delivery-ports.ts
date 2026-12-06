@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { BatchOrder } from '../shipping-policy/shipping-batching';
 import { DeliveryOffer, DeliveryOfferPort, ShipperOpenWork, ShipperWorkPort } from '../shipping-policy/shipping-ports';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CommissionPolicyRepository } from '../wallet/commission-policy-repository';
-import { ShipperFreeWindow } from '../config/shipper-free-window';
+import { ShipperFreeWindow } from '../platform/config/shipper-free-window';
 import { DeliveryRepository } from './delivery-repository';
 
 // What M06 may know about M07, answered from M07's own tables. M06 never sees a phone number or an address text: only what its rules need.

@@ -1,15 +1,15 @@
 import { WalletService } from '../../wallet/wallet-service';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { RoleGrantParticipant } from '../auth/role-grant-participant';
 import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
-import { AppError, TechnicalError } from '../../common/app-errors';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { DriverRepository } from '../../driver/driver-repository';
-import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
-import { OutboxWriter } from '../../outbox/outbox-writer';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { DriverOnboardingInput } from './driver-onboarding-validation';
 import {
   DRIVER_CREATE_OPERATION_ID,

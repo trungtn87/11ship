@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { FakeOutboxPublisher } from '../../apps/backend/src/outbox/fake-outbox-publisher.fixture';
-import { OutboxDispatchStore, OutboxTransactionRunner } from '../../apps/backend/src/outbox/outbox-dispatch-store';
+import { FakeOutboxPublisher } from '../../apps/backend/src/platform/outbox/fake-outbox-publisher.fixture';
+import { OutboxDispatchStore, OutboxTransactionRunner } from '../../apps/backend/src/platform/outbox/outbox-dispatch-store';
 import { eventually } from './support/async-helpers';
 import {
   ageLease,

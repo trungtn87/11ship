@@ -9,10 +9,10 @@ import { ClientDeviceProofService } from '../accounts/client-device/client-devic
 import { ClientDeviceRepository } from '../accounts/client-device/client-device-repository';
 import { ClientDeviceTrust } from '../accounts/client-device/client-device-trust';
 import { requestMessage, sha256Hex } from '../accounts/client-device/device-messages';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { TopupRequestService } from './topup-request-service';
 import { WalletTopupController } from './wallet-topup.controller';
 

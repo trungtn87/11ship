@@ -3,7 +3,7 @@ import { TERMINAL_STATES } from '../delivery/delivery-constants';
 import { ENDED_STATUSES } from '../orders/order-constants';
 import { pinInAreaSql, pinInCircleSql } from '../merchants/shop/shop-availability-sql';
 import { toSafeInteger } from '../merchants/shop/shop-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { Coverage } from './admin-service-area-validation';
 
 export interface AreaRecord {

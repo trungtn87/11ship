@@ -5,7 +5,7 @@ import '../config.dart';
 import '../tokens.dart';
 import 'session_controller.dart';
 
-// The public privacy and terms pages of the server (apps/backend/src/legal: PRIVACY_PAGE_PATH and TERMS_PAGE_PATH). The iOS launch channel accepts
+// The public privacy and terms pages of the server (apps/backend/src/platform/legal: PRIVACY_PAGE_PATH and TERMS_PAGE_PATH). The iOS launch channel accepts
 // exactly these two paths (N11NativePlugin.swift, Launch.legalPaths); change them together.
 const String kPrivacyPagePath = '/chinh-sach-quyen-rieng-tu';
 const String kTermsPagePath = '/dieu-khoan-su-dung';

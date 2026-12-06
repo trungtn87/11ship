@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ipLimiterIdentity, resolveClientIp } from '../../admin-auth/client-ip';
-import { APP_CONFIG, AppConfig } from '../../config/app-config';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 
 export interface OtpIpRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;

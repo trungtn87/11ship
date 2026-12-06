@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual, X509Certificate } from 'node:crypto';
-import { AppError, TechnicalError } from '../../common/app-errors';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { ClientApp } from '../client-auth/client-auth-constants';
-import { RevocationSnapshot } from '../../config/client-device-config';
+import { RevocationSnapshot } from '../../platform/config/client-device-config';
 import {
   children,
   DerError,

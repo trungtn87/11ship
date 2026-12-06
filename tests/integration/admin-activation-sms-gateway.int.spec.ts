@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
 import { SmsQueueService } from '../../apps/backend/src/integrations/sms-gateway/sms-queue-service';
 import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';
-import { SmsGatewayConfig } from '../../apps/backend/src/config/sms-gateway-config';
+import { SmsGatewayConfig } from '../../apps/backend/src/platform/config/sms-gateway-config';
 import { adminTestEnv } from './support/admin-fixtures';
 import { act, attemptsOf, begin, challengesOf, Invite, newInvite, post, ok, getState } from './support/activation-fixtures';
 import { api, ApiResponse, dataOf } from './support/auth-fixtures';

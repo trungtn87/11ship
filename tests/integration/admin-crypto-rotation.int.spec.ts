@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { Keyring } from '../../apps/backend/src/crypto/keyring';
-import { FIXTURE_MASTER_K2 } from '../../apps/backend/src/crypto/test-keys.fixture';
+import { Keyring } from '../../apps/backend/src/platform/crypto/keyring';
+import { FIXTURE_MASTER_K2 } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
 import {
   AdminApp,
   adminData,

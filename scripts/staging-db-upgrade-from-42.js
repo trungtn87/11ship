@@ -683,10 +683,10 @@ async function verify(client, { files, historyTable = `${MIGRATIONS_SCHEMA}.${MI
 function loadDefaultDeps() {
   const dist = path.join(REPO_ROOT, 'apps', 'backend', 'dist');
   const wanted = {
-    tls: path.join(dist, 'database', 'tls-config.js'),
-    safeError: path.join(dist, 'common', 'safe-error.js'),
-    keyring: path.join(dist, 'crypto', 'keyring.js'),
-    audit: path.join(dist, 'audit', 'audit-writer.js'),
+    tls: path.join(dist, 'platform', 'database', 'tls-config.js'),
+    safeError: path.join(dist, 'platform', 'common', 'safe-error.js'),
+    keyring: path.join(dist, 'platform', 'crypto', 'keyring.js'),
+    audit: path.join(dist, 'platform', 'audit', 'audit-writer.js'),
   };
   if (!Object.values(wanted).every((file) => fs.existsSync(file))) {
     return undefined;

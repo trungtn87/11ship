@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { AuditWriter } from '../audit/audit-writer';
-import { safeErrorCode } from '../common/safe-error';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
-import { OutboxWriter } from '../outbox/outbox-writer';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { safeErrorCode } from '../platform/common/safe-error';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
+import { OutboxWriter } from '../platform/outbox/outbox-writer';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { TopupRequestRepository } from '../wallet/topup-request-repository';
 
 /** Owner 2026-11-27: a request the Shipper never reported ends after 24 hours (Owner 2026-11-27, first 1h then 24h). Reported requests never expire. */

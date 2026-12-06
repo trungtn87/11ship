@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
+import { TechnicalError } from '../../platform/common/app-errors';
 import {
   ACCOUNT_ORIGIN_POLICY,
   AccountOriginPolicy,
   isOrdinaryClientAccount,
   standardAccountOriginPolicy,
 } from './account-origin';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import {
   CONSENT_CLIENT_APPS,
   CONSENT_VERSION_PATTERN,

@@ -3,7 +3,7 @@ import { AuthPrincipal } from '../auth/auth-principal';
 import { fakeTransactions } from '../auth/auth-fakes.fixture';
 import { UserRepository } from '../auth/user-repository';
 import { ClientSessionAuthority } from '../client-auth/client-session-authority';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { ActiveServiceAreaRow, ServiceAreaRepository } from '../../merchants/shop/service-area-repository';
 import { ShopServiceAreaQueryService } from './shop-service-area-query-service';
 

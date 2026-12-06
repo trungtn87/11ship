@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { MAX_WALLET_VND } from '../wallet/wallet-types';
 import { ReconciliationReason, RECONCILIATION_REASONS, WITHDRAWAL_STATES, WithdrawalCursor, WithdrawalState } from '../wallet/withdrawal-repository';
 import { decodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../wallet-topup/topup-request-validation';

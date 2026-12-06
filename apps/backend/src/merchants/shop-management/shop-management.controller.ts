@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Body, Controller, Get, Headers, Put, Req, UseGuards } from '@nestjs/common';
 import { actorOf, AuthenticatedRequest } from '../../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { ShopManagementService } from './shop-management-service';
 import { parseBusinessHoursBody, parseShopProfileUpdateBody } from './shop-management-validation';
 

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { toSafeInteger } from '../driver/driver-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // "Thời gian trả lời đề xuất phí" (Cài đặt › Đơn hàng): how many minutes the payer has to answer a fee a Shipper proposed. SYSTEM changes it, an ADMIN reads it.
 // The value lives in app.order_parameters and is read from the database on every use (no cache, no default in code): a change applies to the counter-offers made

@@ -1,4 +1,4 @@
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { VN_MOBILE_PREFIXES } from './vn-mobile-prefixes.generated';
 
 // Phone contract (M01-A1 task section 7). A1 supports Vietnamese mobile numbers only. After the outer

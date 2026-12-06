@@ -1,5 +1,5 @@
 import type { OrderRow } from '../orders/order-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // The adapter M07 talks to now that M10 (food orders) exists. M07 never reads an Order table: a delivery that carries an Order asks this port (implemented by
 // the Orders module, bound in DeliveryModule) whether a new call is allowed, and reports a completed delivery to the CURRENT Order. A direct call (an outside

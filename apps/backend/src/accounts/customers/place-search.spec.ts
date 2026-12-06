@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, jest } from '@jest/globals';
-import { TechnicalError } from '../../common/app-errors';
+import { TechnicalError } from '../../platform/common/app-errors';
 import { parsePhoton, parsePlaceQuery, PlaceFetcher, PlaceSearchService } from './place-search';
 
 const photon = (features: unknown[]) => ({ features });

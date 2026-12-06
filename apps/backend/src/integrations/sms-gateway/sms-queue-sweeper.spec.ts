@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { JsonLogger } from '../../logging/json-logger';
+import { JsonLogger } from '../../platform/logging/json-logger';
 import { SMS_SWEEP_LOG_EVERY, SmsQueueSweeper } from './sms-queue-sweeper';
 import { SmsQueueService } from './sms-queue-service';
 

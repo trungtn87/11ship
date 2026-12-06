@@ -2,10 +2,10 @@ import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../../../apps/backend/src/app.module';
-import { formatInvalidConfigMessage, loadConfig } from '../../../apps/backend/src/config/app-config';
-import { describeStartupFailure } from '../../../apps/backend/src/config/startup-failure';
-import { IdempotencyModule } from '../../../apps/backend/src/idempotency/idempotency.module';
-import { JsonLogger } from '../../../apps/backend/src/logging/json-logger';
+import { formatInvalidConfigMessage, loadConfig } from '../../../apps/backend/src/platform/config/app-config';
+import { describeStartupFailure } from '../../../apps/backend/src/platform/config/startup-failure';
+import { IdempotencyModule } from '../../../apps/backend/src/platform/idempotency/idempotency.module';
+import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
 
 // Stand-in for the module graph M01 will have: the real AppModule plus a module that imports
 // IdempotencyModule. It runs the same startup path as main.ts (config parsed first, abortOnError

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { DriverRepository } from '../driver/driver-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import {
   Agreement,
   AGREEMENT_REASONS,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { codeOf } from '../../shared/source-scan.fixture';
+import { codeOf } from '../../platform/shared/source-scan.fixture';
 
 // P5-6a (OD-26): while an owner's account deletion is pending, every entry point that STARTS or TAKES new work must refuse (ACCOUNT_DELETE_PENDING),
 // and the ordinary lock methods must NOT (the running work is finished normally). The gate is opt-in per entry point, so this list is the contract:

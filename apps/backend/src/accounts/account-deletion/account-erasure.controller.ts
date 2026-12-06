@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
 import { OtpClientIp, OtpIpRequest } from '../auth/otp-client-ip';

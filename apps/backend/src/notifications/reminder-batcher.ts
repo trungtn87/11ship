@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { reminderCopy } from './notification-composer';
 import { CATEGORY_OF_KIND, PICKUP_REMINDER_STALE_MS, PUSH_TTL_MS, REMINDER_GATHER_MS, SEARCH_REMINDER_STALE_MS } from './notification-constants';
 import { NotificationPushQueue } from './notification-push-queue';

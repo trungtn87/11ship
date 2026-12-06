@@ -3,7 +3,7 @@ import { normalizeVietnamPhone } from '../accounts/auth/phone';
 import { shaped, text } from '../delivery/delivery-validation';
 import { AGREEMENT_REASONS, AgreementReason } from '../shipping-policy/shipping-fee-agreement';
 import { MAX_FEE_VND } from '../shipping-policy/shipping-fee-policy';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { MAX_CART_LINES, MAX_ITEM_NOTE, MAX_LINE_QUANTITY, MAX_ORDER_NOTE, MAX_REASON } from './order-constants';
 
 // Strict parsers of the M10 requests. Every body is an exact object (required keys plus the few optional ones named): no key may be added, so no customer id,

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
-import { AppError, TechnicalError } from '../../common/app-errors';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { SepayWebhookService } from './sepay-webhook.service';
 import { API_KEY, buildService, CODE, freshStore, NOW, REQUEST_ID, SECRET } from './sepay-test-harness';
 

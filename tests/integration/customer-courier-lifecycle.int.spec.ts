@@ -9,7 +9,7 @@ import { ShipperLocationJanitor } from '../../apps/backend/src/delivery/shipper-
 import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispatcher';
 import { PUSH_PROVIDER, PushMessage } from '../../apps/backend/src/notifications/push-provider';
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
-import { OutboxPublishEvent } from '../../apps/backend/src/outbox/outbox-publisher';
+import { OutboxPublishEvent } from '../../apps/backend/src/platform/outbox/outbox-publisher';
 import { eventually } from './support/async-helpers';
 import { ApiResponse, AuthApp, createServiceArea, dataOf, errorCode, startAuthApp } from './support/auth-fixtures';
 import { Customer, Json, newCustomer, newShipper, PRIVACY, Shipper, TERMS, walletOf } from './support/m10-fixtures';

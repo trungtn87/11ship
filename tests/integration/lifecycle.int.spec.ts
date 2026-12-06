@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { Pool } from 'pg';
-import { DATABASE_POOL } from '../../apps/backend/src/database/database.constants';
+import { DATABASE_POOL } from '../../apps/backend/src/platform/database/database.constants';
 import { loadIntegrationConfig, startApp } from './support/test-helpers';
 
 // F09 — closing the app must end the HTTP server and the pool, leaving no open handles.

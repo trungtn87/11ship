@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { JsonObject } from '../../idempotency/idempotency-executor';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 @Injectable()
 export class ShopEntitlements {
   async policy(c:TransactionContext,lock=false):Promise<{visible_limit:number;messages_per_minute:number;version:string}> {

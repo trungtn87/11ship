@@ -1,5 +1,5 @@
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 /** Supplement existing actor/correlation audit with safe state, stage and commission facts in the same transaction. */
 export async function cancellationAudit(
   c: TransactionContext,

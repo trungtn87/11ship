@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { OWNER_MEMBER_ROLE, OwnerShopEligibility, ShopStatus } from './shop-types';
 
 /**

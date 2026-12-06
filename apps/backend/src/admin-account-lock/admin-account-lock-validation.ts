@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parser of the lock / unlock body (M01-ADMIN, D15). Exactly {expected_version, reason}: the target comes from the path,
 // the actor from the session, the new status from the route. Anything else is ADMIN_INPUT_INVALID.

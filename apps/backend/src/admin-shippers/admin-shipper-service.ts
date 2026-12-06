@@ -8,9 +8,9 @@ import { AccountActivityRegistry } from '../accounts/account-lifecycle/account-a
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
-import { AuditWriter } from '../audit/audit-writer';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
 import { DriverBankRepository, DriverBankRow } from '../driver/driver-bank-repository';
 import { DriverEventRepository } from '../driver/driver-event-repository';
@@ -18,12 +18,12 @@ import { DriverPatch, DriverRepository, DriverRow, NOW } from '../driver/driver-
 import { DRIVER_WALLET_PORT, DriverWalletPort } from '../driver/driver-wallet-port';
 import { holderMatchesName } from '../driver/shipper-banks';
 import { ShipperViewBuilder } from '../driver/shipper-view';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { OutboxWriter } from '../outbox/outbox-writer';
-import { isCanonicalUuid } from '../shared/identifiers';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { OutboxWriter } from '../platform/outbox/outbox-writer';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { ShipperListQuery } from './admin-shipper-validation';
 
 const RESOURCE = 'driver';

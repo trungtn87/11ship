@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { resolvePeriod, startOfVietnamDay, vietnamDay } from './vietnam-time';
 
 // 2026-10-18T18:30:00Z is already 01:30 of 2026-10-19 in Vietnam: the day that counts is the Vietnam one.

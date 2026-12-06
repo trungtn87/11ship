@@ -6,7 +6,7 @@ const { resolve, isAbsolute } = require('node:path');
 class DiagnosticError extends Error {}
 
 async function checkAndroid(env = process.env, root = process.env.SHIP11_DIAGNOSTIC_ROOT ?? resolve(__dirname, '../..'), now = Date.now()) {
-  const { parseClientDevice } = require(`${root}/apps/backend/dist/config/client-device-config.js`);
+  const { parseClientDevice } = require(`${root}/apps/backend/dist/platform/config/client-device-config.js`);
   const { trustFromConfig } = require(`${root}/apps/backend/dist/accounts/client-device/client-device-trust.js`);
   const { currentSnapshot } = require(`${root}/apps/backend/dist/accounts/client-device/android-attestation.js`);
   const result = parseClientDevice({ appEnv: env.APP_ENV, host: env.HOST ?? '127.0.0.1', env });
@@ -58,7 +58,7 @@ async function main() {
     return;
   }
   if (mode !== 'check') throw new Error('unknown mode');
-  const { loadConfig } = require(`${root}/apps/backend/dist/config/app-config.js`);
+  const { loadConfig } = require(`${root}/apps/backend/dist/platform/config/app-config.js`);
   const config = loadConfig(process.env);
   if (!config.ok) throw new DiagnosticError(`invalid variables: ${config.invalid.join(', ')}`);
   const result = await checkAndroid();

@@ -24,7 +24,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 ORIG = ROOT / 'docs' / 'brand' / 'originals'
 WEB_BRAND = ROOT / 'apps' / 'client-shared' / 'public' / 'brand'
-# The admin console is served through an explicit allowlist (apps/backend/src/http/admin-web-hosting.ts): PNGs only at the site root.
+# The admin console is served through an explicit allowlist (apps/backend/src/platform/http/admin-web-hosting.ts): PNGs only at the site root.
 ADMIN_BRAND = ROOT / 'apps' / 'admin-web' / 'public'
 FLUTTER_BRAND = ROOT / 'mobile' / 'packages' / 'n11_shared' / 'assets' / 'brand'
 MANIFEST = ROOT / 'docs' / 'brand' / 'brand-assets.json'

@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CommissionHoldService } from '../wallet/commission-hold-service';
 import { DeliveryCancel } from './delivery-cancel';
 import { DeliveryRecorder } from './delivery-recorder';

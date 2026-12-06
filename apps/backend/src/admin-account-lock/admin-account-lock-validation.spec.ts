@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseLockBody, parseTargetUserId } from './admin-account-lock-validation';
 
 const ID = '11111111-1111-4111-8111-111111111111';

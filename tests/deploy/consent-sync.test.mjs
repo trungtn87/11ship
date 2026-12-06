@@ -10,8 +10,8 @@ import { generateWebLegalSource, GENERATED_PATH } from '../../scripts/legal/offi
 const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
 const policyDart = read('mobile/packages/n11_shared/lib/src/account/legal_policy_draft.dart');
 const session = read('mobile/packages/n11_shared/lib/src/account/session_controller.dart');
-const termsPage = read('apps/backend/src/legal/terms-page.ts');
-const privacyPage = read('apps/backend/src/legal/privacy-page.ts');
+const termsPage = read('apps/backend/src/platform/legal/terms-page.ts');
+const privacyPage = read('apps/backend/src/platform/legal/privacy-page.ts');
 const doc = read('docs/current/M01-terms-page-20261112.md');
 const env = read('ops/vinahost/production.env.example');
 

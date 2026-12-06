@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parser of POST /v1/discovery/route-distances (issue #190, section 6). Unknown keys, a missing key, a non-finite number, a point outside the
 // globe, a repeated or malformed shop id and more than MAX_SHOPS ids are the generic 400; nothing is echoed. The customer's position is the only personal

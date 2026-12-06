@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { CUSTOMER_ROLE } from '../auth/auth-constants';
 import { AuthPrincipal } from '../auth/auth-principal';
 import { UserRepository } from '../auth/user-repository';
 import { ClientActor, ClientSessionAuthority } from '../client-auth/client-session-authority';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
   ADDRESS_MAX_VERSION,
   CUSTOMER_ADDRESS_CREATE_OPERATION_ID,

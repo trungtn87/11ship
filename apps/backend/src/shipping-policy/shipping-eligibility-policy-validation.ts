@@ -1,4 +1,4 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseReason } from '../admin-access/admin-access-validation';
 import { EligibilityValues } from './eligibility-parameters-repository';
 

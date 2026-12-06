@@ -3,7 +3,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, R
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport } from '../admin-shippers/admin-shipper.controller';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { OpsAnalyticsService } from './ops-analytics-service';
 import { OpsAnomalyService } from './ops-anomaly-service';
 import { parseActionBody, parseAnalyticsQuery, parseAnomalyListQuery, parseCaseId, parseDrilldownQuery, parseSettingsBody } from './ops-analytics-validation';

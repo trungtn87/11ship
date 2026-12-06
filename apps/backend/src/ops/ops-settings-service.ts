@@ -1,10 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { DEFAULT_OPS_CONFIG, OpsConfig } from '../config/ops-config';
-import { CryptoError } from '../crypto/crypto-error';
-import { Keyring } from '../crypto/keyring';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { DEFAULT_OPS_CONFIG, OpsConfig } from '../platform/config/ops-config';
+import { CryptoError } from '../platform/crypto/crypto-error';
+import { Keyring } from '../platform/crypto/keyring';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DISCORD_WEBHOOK_HOSTS } from './ops-constants';
 import { OpsRepository, OpsConfigRow, SealedWebhook } from './ops-repository';
 import { OpsSettings, resolveSettings } from './ops-settings';

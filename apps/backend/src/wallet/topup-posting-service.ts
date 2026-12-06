@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError, TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { TopupSettlementRepository } from './topup-settlement-repository';
 import { MAX_WALLET_VND } from './wallet-types';
 import { TopupSettler } from './topup-settler';

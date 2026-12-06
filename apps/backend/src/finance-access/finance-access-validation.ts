@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { GrantablePermissionKey, isGrantablePermission } from './finance-access-constants';
 
 // Strict parsers of the finance routes of the administration (M04-B2.2a). The actor comes from the session and the target from the path; a body

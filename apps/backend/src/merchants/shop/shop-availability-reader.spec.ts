@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { evaluateAvailability, RawShopSnapshot, ShopAvailabilityReader, toShopSnapshot } from './shop-availability-reader';
 import { OWNER_SNAPSHOT_SQL, PRODUCTION_CLOCK, SHOP_SNAPSHOT_SQL } from './shop-availability-sql';
 

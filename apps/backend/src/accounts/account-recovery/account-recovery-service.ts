@@ -11,18 +11,18 @@ import { RECOVER_ACCOUNT_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RESET_PASSWORD_P
 import { ProofRepository } from '../auth/proof-repository';
 import { digestToken, parseCanonicalToken } from '../auth/tokens';
 import { OtpRequestResult, OtpVerifyResult, VerificationService } from '../auth/verification-service';
-import { AppError } from '../../common/app-errors';
-import { freshClockMs } from '../../idempotency/idempotency-repository';
-import { TransactionManager } from '../../transaction/transaction-manager';
-import { AuditWriter } from '../../audit/audit-writer';
-import { TechnicalError } from '../../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../../config/app-config';
-import { AccountRecoveryMode } from '../../config/account-recovery-config';
-import { IdempotencyExecutor } from '../../idempotency/idempotency-executor';
-import { parseIdempotencyKey } from '../../idempotency/idempotency-key';
-import { OutboxWriter } from '../../outbox/outbox-writer';
+import { AppError } from '../../platform/common/app-errors';
+import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
+import { AuditWriter } from '../../platform/audit/audit-writer';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { AccountRecoveryMode } from '../../platform/config/account-recovery-config';
+import { IdempotencyExecutor } from '../../platform/idempotency/idempotency-executor';
+import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { SystemSettingsReader } from '../../system-settings/system-settings-reader';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import {
   RECOVER_AUDIT_ACTION,
   RECOVER_OPERATION_ID,

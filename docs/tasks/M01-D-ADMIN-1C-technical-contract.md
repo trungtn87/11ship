@@ -810,7 +810,7 @@ Test khác: lịch xem xét khóa — mỗi route chạy dưới `log_statement`
 
 ## 18. File dự kiến (PR triển khai, đổi khi review)
 
-3 migration (A, B, C?), `apps/backend/src/admin-activation/*`, `crypto/key-version.ts`, `common/app-errors.ts`, `config`, móc `invalidateActivationFor` trong module 1B, test + evidence.
+3 migration (A, B, C?), `apps/backend/src/admin-activation/*`, `platform/crypto/key-version.ts`, `platform/common/app-errors.ts`, `config`, móc `invalidateActivationFor` trong module 1B, test + evidence.
 
 ## 19. Gate và ma trận từng ứng dụng
 

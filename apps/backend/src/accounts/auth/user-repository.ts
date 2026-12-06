@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AccountOrigin, isAccountOrigin } from './account-origin';
 import { SUPPORTED_ROLES } from './auth-constants';
 import { CLOCK_CTE } from './auth-db';

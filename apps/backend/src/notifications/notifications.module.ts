@@ -1,5 +1,5 @@
-import { OutboxModule } from '../outbox/outbox.module';
-import { AuditModule } from '../audit/audit.module';
+import { OutboxModule } from '../platform/outbox/outbox.module';
+import { AuditModule } from '../platform/audit/audit.module';
 import { OpsCoreModule } from '../ops/ops-core.module';
 import { BusinessFinanceRepository } from '../business-dashboard/finance-repository';
 import { DynamicModule, Module } from '@nestjs/common';
@@ -13,7 +13,7 @@ import { ShopModule } from '../merchants/shop/shop.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { NotificationRecipients } from './notification-recipients';
 import { ShippingEligibilityModule } from '../shipping-policy/shipping-eligibility.module';
-import { TransactionModule } from '../transaction/transaction.module';
+import { TransactionModule } from '../platform/transaction/transaction.module';
 import { NotificationController } from './notification.controller';
 import { NotificationEventService } from './notification-event-service';
 import { NotificationInboxService } from './notification-inbox-service';

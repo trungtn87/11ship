@@ -3,11 +3,11 @@ import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { LIMIT_KINDS } from '../admin-auth/admin-auth-constants';
 import { ipLimiterIdentity } from '../admin-auth/client-ip';
 import { AdminLimitsRepository, BucketRef } from '../admin-auth/admin-limits-repository';
-import { AdminAuthRateLimitError } from '../common/app-errors';
-import { AdminAuthConfig, AdminLimiterKey } from '../config/admin-auth-config';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
-import { AdminActivationConfig } from '../config/admin-activation-config';
+import { AdminAuthRateLimitError } from '../platform/common/app-errors';
+import { AdminAuthConfig, AdminLimiterKey } from '../platform/config/admin-auth-config';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
+import { AdminActivationConfig } from '../platform/config/admin-activation-config';
 import { ADMIN_ACTIVATION_CONFIG } from './admin-activation-config.provider';
 
 /**

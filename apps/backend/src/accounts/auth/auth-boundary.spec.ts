@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
-import { codeOf, sourcePath } from '../../shared/source-scan.fixture';
+import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
 // Structural facts of M01-A1, proven on the code with comments removed. They complement the behavioural specs:
 // what Auth may and may not depend on, where the expensive and external calls sit, and that nothing secret can

@@ -31,7 +31,7 @@ No PASS or DONE claim is made here. Acceptance document: [M00-M01-post-merge-rep
 
 ### §2 Bounded rollback and disposition
 
-| Acceptance | Test (`apps/backend/src/transaction/transaction-manager.spec.ts`, describe "rollback and disposition share the transaction deadline") |
+| Acceptance | Test (`apps/backend/src/platform/transaction/transaction-manager.spec.ts`, describe "rollback and disposition share the transaction deadline") |
 | --- | --- |
 | Callback throws AppError, ROLLBACK never answers: finishes by the deadline, client destroyed once, identical original error | "callback throws an AppError and ROLLBACK never answers…" |
 | Slow ROLLBACK within budget → normal release once; beyond budget → destroy once | "a slow ROLLBACK that still answers inside the budget…", "…answers only after the budget destroys…" |

@@ -1,5 +1,5 @@
-import { AdminActivationConfig } from '../config/admin-activation-config';
-import { StartupConfigError } from '../config/startup-config-error';
+import { AdminActivationConfig } from '../platform/config/admin-activation-config';
+import { StartupConfigError } from '../platform/config/startup-config-error';
 import { ActivationOtpDelivery, ActivationOtpProvider } from './activation-otp-provider';
 
 // In-memory providers for a development or test environment ONLY. Neither writes the OTP or the phone to any log or

@@ -5,12 +5,12 @@ import { resolvePeriod } from '../admin-m12/vietnam-time';
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
-import { AuditWriter } from '../audit/audit-writer';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { PERMISSION_AUDIT_READ } from '../finance-access/finance-access-constants';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { AdminOperationsRepository, AuditRow, BackupJobRow, BackupRow, RestoreRow } from './admin-operations-repository';
 import { AuditFilter, RestoreRequestBody } from './admin-operations-validation';
 

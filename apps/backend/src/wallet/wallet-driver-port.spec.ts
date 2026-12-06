@@ -1,13 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 import { DriverRepository } from '../driver/driver-repository';
 import { ShipperWalletParametersReader } from '../driver/shipper-wallet-parameters';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CommissionPolicyRepository } from './commission-policy-repository';
 import { WalletDriverPort } from './wallet-driver-port';
 import { WalletReadRepository } from './wallet-read-repository';
 import { WalletService } from './wallet-service';
-import { ShipperFreeWindow } from '../config/shipper-free-window';
-import { AppConfig } from '../config/app-config';
+import { ShipperFreeWindow } from '../platform/config/shipper-free-window';
+import { AppConfig } from '../platform/config/app-config';
 
 const context = {} as TransactionContext;
 function rig(over: { available?: bigint; confirmed?: bigint; initial?: boolean; minimum?: number; balance?: bigint; holds?: number; open?: number; pending?: boolean; freeUntilMs?: number } = {}) {

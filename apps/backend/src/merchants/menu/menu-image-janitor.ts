@@ -1,18 +1,18 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
-import { safeErrorCode } from '../../common/safe-error';
-import { APP_CONFIG, AppConfig } from '../../config/app-config';
-import { DEFAULT_OPS_CONFIG } from '../../config/ops-config';
-import { JsonLogger } from '../../logging/json-logger';
-import { APP_LOGGER } from '../../logging/logging.module';
-import { TransactionManager } from '../../transaction/transaction-manager';
-import { orphanRetentionSeconds } from '../../shared/orphan-retention';
+import { safeErrorCode } from '../../platform/common/safe-error';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { DEFAULT_OPS_CONFIG } from '../../platform/config/ops-config';
+import { JsonLogger } from '../../platform/logging/json-logger';
+import { APP_LOGGER } from '../../platform/logging/logging.module';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
+import { orphanRetentionSeconds } from '../../platform/shared/orphan-retention';
 import { MenuRepository } from './menu-repository';
 
 const BATCH = 200;
 const MAX_BATCHES_PER_RUN = 25;
 const EVERY_MS = 60 * 60_000;
 
-// Retention rule shared with the complaint picture janitor (shared/orphan-retention.ts); re-exported for existing callers.
+// Retention rule shared with the complaint picture janitor (platform/shared/orphan-retention.ts); re-exported for existing callers.
 export { orphanRetentionSeconds };
 
 /**

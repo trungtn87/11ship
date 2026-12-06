@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { NotificationPushQueue } from './notification-push-queue';
 import { NotificationRepository } from './notification-repository';
 import { FcmPushProvider, PUSH_PROVIDER, UnconfiguredPushProvider } from './push-provider';

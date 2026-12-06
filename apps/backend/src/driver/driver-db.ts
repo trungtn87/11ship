@@ -1,4 +1,4 @@
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 
 // Small helpers of the Driver repositories. M03 does not import from Auth or Shop, so the two tiny helpers it
 // needs live here (the Shop module keeps its own copy for the same reason).

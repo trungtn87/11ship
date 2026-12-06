@@ -43,6 +43,6 @@ describe('backoffDelayMs — min(cap, base * 2^(attempt_count - 1)), no jitter',
   });
 
   it('has no randomness and no clock', () => {
-    expect(codeOf('outbox/outbox-backoff.ts')).not.toMatch(/Math\.random|randomInt|randomBytes|Date\.now|new Date|performance/);
+    expect(codeOf('platform/outbox/outbox-backoff.ts')).not.toMatch(/Math\.random|randomInt|randomBytes|Date\.now|new Date|performance/);
   });
 });

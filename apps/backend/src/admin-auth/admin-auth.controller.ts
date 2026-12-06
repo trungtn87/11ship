@@ -12,8 +12,8 @@ import {
   Res,
 } from '@nestjs/common';
 import { parseAdminLoginBody, parseEmptyBody, isJsonContentType, parseTotpBody } from './admin-auth-validation';
-import { AppError } from '../common/app-errors';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AppError } from '../platform/common/app-errors';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import {
   ADMIN_PREAUTH_COOKIE,
   ADMIN_SESSION_COOKIE,

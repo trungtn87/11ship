@@ -4,8 +4,8 @@ import { CustomerProfileRepository } from '../auth/customer-profile-repository';
 import { actorOf, AuthPrincipal } from '../auth/auth-principal';
 import { SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
 import { SessionRepository } from '../auth/session-repository';
-import { AppError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { AppError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ClientApp, ClientPlatform, isClientApp, isClientPlatform } from './client-auth-constants';
 import { assertPlatformAllowed, CLIENT_AUTH_SETTINGS, ClientAuthSettings } from './client-auth-policy';
 

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { DeployStatus, IngestKeyScope, ReleaseComponent, ReleasePriority, ReleaseStatus } from './ops-constants';
 import { redactText } from './ops-redact';
 import { CLOCK, fromMs, ms, num, numOrNull } from './ops-sql';

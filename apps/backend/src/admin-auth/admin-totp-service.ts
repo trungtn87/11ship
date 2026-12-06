@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { digestToken } from '../accounts/auth/tokens';
-import { AuditWriter } from '../audit/audit-writer';
-import { AdminAuthRateLimitError, AppError } from '../common/app-errors';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AdminAuthRateLimitError, AppError } from '../platform/common/app-errors';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_SESSION_TTL_SECONDS,

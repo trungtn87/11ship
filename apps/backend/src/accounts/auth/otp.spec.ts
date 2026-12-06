@@ -1,9 +1,9 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
-import { OtpHmacKey } from '../../config/auth-config';
+import { OtpHmacKey } from '../../platform/config/auth-config';
 import { computeOtpDigest, digestsEqual, generateOtp, isOtpShape } from './otp';
 import { otpRequestLockKey } from './otp-lane-lock';
-import { deriveLockKey } from '../../shared/lock-key';
+import { deriveLockKey } from '../../platform/shared/lock-key';
 import { createHash } from 'node:crypto';
 
 const KEY_BYTES = Buffer.alloc(32, 3);

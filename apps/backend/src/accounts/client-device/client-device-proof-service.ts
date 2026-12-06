@@ -1,10 +1,10 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
-import { AppError, TechnicalError } from '../../common/app-errors';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { ClientApp } from '../client-auth/client-auth-constants';
-import { parseIdempotencyKey } from '../../idempotency/idempotency-key';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { digestBytes, isNativeSession } from './client-device-constants';
 import { CLIENT_DEVICE_TRUST, ClientDeviceTrust } from './client-device-trust';
 import { ClientDeviceRepository, GrantRow, KeyRow, SessionBindingRow } from './client-device-repository';

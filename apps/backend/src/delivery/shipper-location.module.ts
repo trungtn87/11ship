@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { TransactionModule } from '../transaction/transaction.module';
+import { TransactionModule } from '../platform/transaction/transaction.module';
 import { ShipperLocationJanitor } from './shipper-location-janitor';
 import { ShipperLocationReader, ShipperLocationRepository } from './shipper-location';
 

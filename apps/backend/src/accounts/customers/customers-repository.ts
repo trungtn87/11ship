@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AddressLabel } from './customers-constants';
 import { AddressFields } from './customers-validation';
 

@@ -1,5 +1,5 @@
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 // Test-only fakes for the Auth service unit specs (excluded from the build). They let a spec prove ORDER and
 // BOUNDARY facts (what runs inside a transaction, which lock comes first) without a database. Everything about

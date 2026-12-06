@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { ChatDoor, OrderChatService } from './order-chat-service';
 import { parsePageQuery, parseRoomId, parseSendBody } from './order-chat-validation';
 

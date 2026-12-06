@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { toSafeInteger } from './driver-db';
 
 // Shipper wallet parameters (M03 setting, read by M04). Minimum top-up and withdrawal per request in whole VND. The values live in

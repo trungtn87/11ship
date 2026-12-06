@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { AccountOrigin, isAccountOrigin } from '../accounts/auth/account-origin';
 import { epochMs, toSafeInteger } from '../accounts/auth/auth-db';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { FOLD_FROM, FOLD_TO } from './admin-account-read-validation';
 
 // READ-ONLY projections for the administration web (M01-ADMIN account read). No INSERT, UPDATE, DELETE or lock clause here:

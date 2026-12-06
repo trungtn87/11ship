@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
 import { ShopRepository, ShopRow } from '../../merchants/shop/shop-repository';
 import { ShopStatus } from '../../merchants/shop/shop-types';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 /**
  * The owned Shop profile as GET /v1/onboarding/shop/profile returns it. Every field a client needs to rebuild

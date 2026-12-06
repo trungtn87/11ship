@@ -59,7 +59,7 @@ const MAX_FIELDS_ANOMALY = 5;
 
 export class ReportError extends Error {}
 
-// ---------- Discord webhook: cùng luật với apps/backend/src/config/business-discord-config.ts (bản sao, không import) ----------
+// ---------- Discord webhook: cùng luật với apps/backend/src/platform/config/business-discord-config.ts (bản sao, không import) ----------
 export function isDiscordWebhook(raw) {
   if (typeof raw !== 'string' || raw.length < 40 || raw.length > 220) return false;
   try {

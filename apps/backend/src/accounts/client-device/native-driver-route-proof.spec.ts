@@ -10,10 +10,10 @@ import { ClientDeviceProofService } from './client-device-proof-service';
 import { ClientDeviceRepository } from './client-device-repository';
 import { ClientDeviceTrust } from './client-device-trust';
 import { requestMessage, sha256Hex } from './device-messages';
-import { JsonLogger } from '../../logging/json-logger';
-import { APP_LOGGER } from '../../logging/logging.module';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { JsonLogger } from '../../platform/logging/json-logger';
+import { APP_LOGGER } from '../../platform/logging/logging.module';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 // These paths mirror real native controllers; the probe isolates HTTP parsing and the actual session guard
 // from business state, so a missing rawBody hook fails before any domain validation can obscure it.

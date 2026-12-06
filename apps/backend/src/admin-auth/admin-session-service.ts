@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { digestToken } from '../accounts/auth/tokens';
 import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
-import { AuditWriter } from '../audit/audit-writer';
-import { AppError } from '../common/app-errors';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AppError } from '../platform/common/app-errors';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { ADMIN_AUDIT_ACTIONS, AdminRole } from './admin-auth-constants';
 import { AdminChallengeRepository } from './admin-challenge-repository';
 import { AdminCredentialChecks } from './admin-credential-checks';

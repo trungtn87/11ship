@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { toSafeInteger } from '../merchants/shop/shop-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 /** Public, lifetime quantities only. No customer/order details leave the Orders module. */
 @Injectable()

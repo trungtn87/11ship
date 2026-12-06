@@ -1,7 +1,7 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { CATEGORY_ORDER_MAX, normalizeCategoryName } from '../merchants/menu/menu-category-name';
-import { foldVietnamese, likeContains } from '../shared/fold-vietnamese';
+import { foldVietnamese, likeContains } from '../platform/shared/fold-vietnamese';
 import { CategoryStatus } from '../merchants/menu/menu-category-admin-repository';
 
 // Strict parsers of the dish-group management routes (M02, Administration web). The actor comes from the session and the target

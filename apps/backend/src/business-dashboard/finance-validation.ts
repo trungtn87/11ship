@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 export const invalid = (): never => { throw new AppError('ADMIN_INPUT_INVALID'); };
 export function object(value: unknown, keys: readonly string[]): Record<string, unknown> {

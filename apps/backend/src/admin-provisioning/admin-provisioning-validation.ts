@@ -1,9 +1,9 @@
 import { isTotpCodeShape } from '../admin-auth/totp';
 import { normalizeVietnamPhone } from '../accounts/auth/phone';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { InvitationApp, InvitationPermission, InvitationStatus } from '../admin-invitations/admin-invitation-repository';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import {
   FULL_NAME_MAX_CODE_POINTS,
   LIST_DEFAULT_LIMIT,

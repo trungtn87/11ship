@@ -5,8 +5,8 @@ import {
   FIXTURE_K1_BASE64,
   FIXTURE_K2_BASE64,
   FIXTURE_KEYRING_ENV,
-} from '../../apps/backend/src/crypto/test-keys.fixture';
-import { createTestPki } from '../../apps/backend/src/database/test-tls.fixture';
+} from '../../apps/backend/src/platform/crypto/test-keys.fixture';
+import { createTestPki } from '../../apps/backend/src/platform/database/test-tls.fixture';
 import { COMPILED_MAIN, minimalChildEnv } from './support/test-helpers';
 
 // F05 — the real compiled entry point must exit nonzero on bad configuration and name only the

@@ -4,9 +4,9 @@ import { DeliveryRecorder } from '../../../apps/backend/src/delivery/delivery-re
 import { DeliveryRepository, NewDelivery } from '../../../apps/backend/src/delivery/delivery-repository';
 import { dropoffAreaOf, newDeliveryCode } from '../../../apps/backend/src/delivery/delivery-rules';
 import { parseCreateBody } from '../../../apps/backend/src/delivery/delivery-validation';
-import { freshClockMs } from '../../../apps/backend/src/idempotency/idempotency-repository';
+import { freshClockMs } from '../../../apps/backend/src/platform/idempotency/idempotency-repository';
 import { ShippingFeeAgreementService } from '../../../apps/backend/src/shipping-policy/shipping-fee-agreement-service';
-import { TransactionManager } from '../../../apps/backend/src/transaction/transaction-manager';
+import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { AuthApp } from './auth-fixtures';
 
 // OD-5: POST /v1/shop/me/deliveries is closed (410 DELIVERY_DIRECT_CREATE_DISABLED), so a suite that needs a shop-created (DIRECT) delivery builds it

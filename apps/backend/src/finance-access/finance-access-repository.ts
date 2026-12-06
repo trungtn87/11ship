@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { FinanceGrantState } from './finance-access-constants';
 
 // SQL of app.admin_finance_grants (M04-B2.2a). Writers lock the row FOR UPDATE after the target's user and membership rows; the participant that

@@ -19,7 +19,7 @@ Backend setPassword hiện chỉ nhận OTP_VERIFIED và otp_verified_at; DB CHE
 9. Lỗi kỹ thuật NOT_FOUND/backend unavailable/config sai không hiển thị “lời mời hết hạn”. Token lời mời sai/hết hạn/thu hồi vẫn dùng message LINK_INVALID thống nhất theo bảo mật hiện có, không lộ nguyên nhân nội bộ. Không bypass token hoặc tự tạo tài khoản vì endpoint lỗi.
 
 ## File/tài liệu dùng lại
-- apps/backend/src/config/admin-activation-config.ts, app-config.ts; app.module.ts và activation module wiring đang có (tra import thực tế).
+- apps/backend/src/platform/config/admin-activation-config.ts, app-config.ts; app.module.ts và activation module wiring đang có (tra import thực tế).
 - apps/backend/src/admin-activation/admin-activation-service.ts: start/state/restart/setPassword; admin-activation-repository.ts, admin-activation-views.ts, controller, config provider.
 - database/migrations/1792281600000_create-admin-activation.sql chỉ tham chiếu CHECK/trigger; migration mới Claude đặt sau timestamp cuối nhánh.
 - apps/admin-web/src/core/activation-api.ts, activation-controller.ts, messages.ts; dom/activation-view.ts; scripts/admin-web-dev.mjs; provisioning-api.ts chỉ khi cần tái hiện tạo link.

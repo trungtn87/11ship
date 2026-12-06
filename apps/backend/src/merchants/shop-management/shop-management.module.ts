@@ -1,10 +1,10 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { AuditModule } from '../../audit/audit.module';
-import { IdempotencyModule } from '../../idempotency/idempotency.module';
-import { OutboxModule } from '../../outbox/outbox.module';
+import { AuditModule } from '../../platform/audit/audit.module';
+import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
+import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { ShopSetupCoreModule } from '../shop-setup/shop-setup-core.module';
 import { ShopModule } from '../shop/shop.module';
-import { TransactionModule } from '../../transaction/transaction.module';
+import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { ShopManagementController } from './shop-management.controller';
 import { ShopLogoController } from './shop-logo.controller';
 import { ShopLogoService } from './shop-logo-service';

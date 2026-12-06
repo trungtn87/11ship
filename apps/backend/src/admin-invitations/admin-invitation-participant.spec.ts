@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { AdminInvitationParticipant, CreateInvitationInput, MAX_INVITATION_TTL_SECONDS } from './admin-invitation-participant';
 import { AdminInvitationRepository, InvitationPermission } from './admin-invitation-repository';
 

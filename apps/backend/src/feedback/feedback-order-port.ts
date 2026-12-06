@@ -1,4 +1,4 @@
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // What M11 asks of M10 (food orders): whether an ORDER belongs to the customer ACCOUNT that placed it (never to someone who merely shares a phone number:
 // a person who receives on behalf has no right of their own) and whether it is completed. The Orders module implements it (orders/order-feedback-adapter.ts).

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { SMS_ACK_RESULTS, SMS_APP_VERSION_PATTERN, SMS_ERROR_CODE_PATTERN, SmsAckResult } from './sms-gateway-constants';
 
 function optionalBoolean(value: unknown): boolean | null {

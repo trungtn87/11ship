@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { CLOCK_CTE, epochMs, toSafeInteger } from '../accounts/auth/auth-db';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { OPERATION_ATTEMPT_LIMIT, OPERATION_TTL_SECONDS, OperationAction } from './admin-provisioning-constants';
 
 export type OperationStatus = 'PENDING' | 'VERIFIED' | 'CONSUMED' | 'INVALIDATED';

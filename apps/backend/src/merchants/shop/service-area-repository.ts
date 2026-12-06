@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { AppError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { AppError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { EARTH_RADIUS_M } from './shop-availability-sql';
 import { ServiceAreaStatus } from './shop-types';
 

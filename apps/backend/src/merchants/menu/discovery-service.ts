@@ -1,11 +1,11 @@
 import { ReviewRepository } from '../../feedback/review-repository';
 import { Injectable } from '@nestjs/common';
 import { OrderSalesReader } from '../../orders/order-sales-reader';
-import { foldVietnamese, likeContains } from '../../shared/fold-vietnamese';
+import { foldVietnamese, likeContains } from '../../platform/shared/fold-vietnamese';
 import { toSafeInteger } from '../shop/shop-db';
 import { DiscoverableShop, ShopDiscoveryReader } from '../shop/shop-discovery-reader';
 import { ServiceAreaRepository } from '../shop/service-area-repository';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { MenuReadinessReader } from './menu-readiness-reader';
 import { MenuRepository } from './menu-repository';
 import { DiscoveryQuery } from './discovery-validation';

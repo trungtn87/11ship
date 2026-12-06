@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { toSafeInteger } from '../driver/driver-db';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { Agreement, AgreementPatch, AgreementReason, AgreementStatus, EventType, FeeMode, FeePayer, rejectedKey } from './shipping-fee-agreement';
 
 export type ActorType = 'SHOP' | 'DRIVER' | 'CUSTOMER' | 'ADMIN' | 'SYSTEM';

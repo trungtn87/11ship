@@ -1,9 +1,9 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
-import { safeErrorCode } from '../common/safe-error';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { DEFAULT_OPS_CONFIG } from '../config/ops-config';
-import { JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
+import { safeErrorCode } from '../platform/common/safe-error';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { DEFAULT_OPS_CONFIG } from '../platform/config/ops-config';
+import { JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
 import { OpsAnalyticsService } from './ops-analytics-service';
 import { OpsAnomalyService } from './ops-anomaly-service';
 

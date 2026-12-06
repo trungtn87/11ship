@@ -5,7 +5,7 @@ import { DriverRepository } from '../driver/driver-repository';
 import { ENDED_STATUSES, OrderStatus } from '../orders/order-constants';
 import { OrderRepository, OrderRow } from '../orders/order-repository';
 import { ShopRepository } from '../merchants/shop/shop-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ChatRoomType } from './order-chat-constants';
 
 // WHO belongs to a room, decided from the owners' tables at the moment of asking (never from a client, an old notification or a role name):

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { complaintScopeSql } from '../feedback/complaint-repository';
 import { FeedbackScope } from '../feedback/feedback-constants';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 /** One record still waiting, as stored. The service adds the wording, the rights and the sort; nothing here is invented or counted twice. */
 export interface QueueRecord {

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { AuditFilter } from './admin-operations-validation';
 
 export interface AuditRow {

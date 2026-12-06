@@ -4,11 +4,11 @@ import { CUSTOMER_ROLE } from '../accounts/auth/auth-constants';
 import { CustomerProfileRepository } from '../accounts/auth/customer-profile-repository';
 import { UserRepository } from '../accounts/auth/user-repository';
 import { ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { DeliveryActors } from '../delivery/delivery-actors';
 import { DriverRow } from '../driver/driver-repository';
 import { ShopRow } from '../merchants/shop/shop-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { PartyRole } from './feedback-constants';
 
 // Who is calling M11, re-checked INSIDE the business transaction under the locks (the guard of the HTTP layer is only a precheck). The three roles

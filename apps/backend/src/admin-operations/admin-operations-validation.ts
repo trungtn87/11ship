@@ -1,6 +1,6 @@
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseVietnamDay } from '../admin-m12/vietnam-time';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parsers of the audit, backup and restore-request routes (M12-F). Every filter is closed and bounded; nothing is accepted that the screen does not send.
 

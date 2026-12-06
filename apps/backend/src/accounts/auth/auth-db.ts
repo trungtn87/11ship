@@ -1,4 +1,4 @@
-import { TechnicalError } from '../../common/app-errors';
+import { TechnicalError } from '../../platform/common/app-errors';
 
 // Small helpers shared by the Auth repositories. Timestamps that take part in a comparison are read as
 // integer epoch milliseconds computed by PostgreSQL, so no JavaScript Date parsing (and no application clock)

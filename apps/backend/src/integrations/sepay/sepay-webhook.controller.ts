@@ -1,5 +1,5 @@
 import { Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
+import { TechnicalError } from '../../platform/common/app-errors';
 import { SepayWebhookService } from './sepay-webhook.service';
 
 interface RawRequest {

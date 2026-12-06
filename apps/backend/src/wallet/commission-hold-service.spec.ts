@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CommissionHoldService } from './commission-hold-service';
 import { WalletRepository } from './wallet-repository';
 import { WalletHoldRow } from './wallet-types';

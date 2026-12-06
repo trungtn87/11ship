@@ -8,8 +8,8 @@ import {
 } from '../../apps/backend/src/merchants/shop/business-hours';
 import { RawShopSnapshot, ShopAvailabilityReader, toShopSnapshot } from '../../apps/backend/src/merchants/shop/shop-availability-reader';
 import { buildAvailabilitySnapshotSql } from '../../apps/backend/src/merchants/shop/shop-availability-sql';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
-import { AppError } from '../../apps/backend/src/common/app-errors';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
 import { AuthApp, dataOf, meOf, startAuthApp } from './support/auth-fixtures';
 import {
   createShopOwner,

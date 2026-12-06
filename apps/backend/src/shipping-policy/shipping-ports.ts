@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { WalletService } from '../wallet/wallet-service';
 import { WalletDriverPort } from '../wallet/wallet-driver-port';
 import { BatchOrder } from './shipping-batching';

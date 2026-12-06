@@ -3,10 +3,10 @@ import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { SessionActor, SessionAuthorizationParticipant } from '../accounts/auth/session-authorization-participant';
 import { UserRepository } from '../accounts/auth/user-repository';
 import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { DriverRepository, DriverRow } from '../driver/driver-repository';
 import { ShopRepository, ShopRow } from '../merchants/shop/shop-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // Who is calling, re-checked INSIDE the business transaction under the locks (the guard of the HTTP layer is only a precheck): the session, its
 // role context and the ownership are decided from the locked rows, so a revocation, a role switch or an expiry during a lock wait refuses the

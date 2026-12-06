@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
-import { codeOf, sourcePath } from '../shared/source-scan.fixture';
+import { codeOf, sourcePath } from '../platform/shared/source-scan.fixture';
 import { DRIVER_STATUSES, DRIVER_TYPES } from './driver-types';
 
 // Structural facts of the M01-A2D module split, proven on the code with comments removed.

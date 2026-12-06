@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { AuditModule } from '../../audit/audit.module';
+import { AuditModule } from '../../platform/audit/audit.module';
 import { MenuReadinessModule } from '../menu/menu-readiness.module';
-import { OutboxModule } from '../../outbox/outbox.module';
+import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { ShopModule } from '../shop/shop.module';
 import { ShopActivation } from './shop-activation';
 import { ShopSetupGate } from './shop-setup-gate';

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, REGISTER_PURPOSE } from './auth-constants';
 import { ClientPlatform, isClientPlatform } from '../client-auth/client-auth-constants';
 import { isOtpShape } from './otp';

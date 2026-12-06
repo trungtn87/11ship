@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { isWellFormed } from '../../accounts/auth/auth-validation';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { foldVietnamese } from '../../shared/fold-vietnamese';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { foldVietnamese } from '../../platform/shared/fold-vietnamese';
 
 // Strict query parsers of the public discovery routes (M02, docs/current/M02-discovery-UI-LOCKED-20261016.md). Unknown parameters,
 // repeated parameters and malformed values are the generic 400; nothing is echoed.

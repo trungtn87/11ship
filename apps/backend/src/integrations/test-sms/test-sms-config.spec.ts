@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { loadConfig } from '../../config/app-config';
+import { loadConfig } from '../../platform/config/app-config';
 import { loadTestInboxConfig } from './test-sms-config';
 
 const DB = 'postgres://ship11_dev:secret@127.0.0.1:5432/ship11_dev';

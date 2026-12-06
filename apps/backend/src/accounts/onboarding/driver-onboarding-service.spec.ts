@@ -1,15 +1,15 @@
 import { WalletService } from '../../wallet/wallet-service';
 import { describe, expect, it } from '@jest/globals';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { fakeContext } from '../auth/auth-fakes.fixture';
 import { RoleGrantParticipant } from '../auth/role-grant-participant';
 import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { DriverRepository, DriverRow, NewDriverFields } from '../../driver/driver-repository';
-import { IdempotencyExecutor, IdempotentRequest, IdempotentResult } from '../../idempotency/idempotency-executor';
-import { OutboxWriter } from '../../outbox/outbox-writer';
-import { codeOf as sourceOf } from '../../shared/source-scan.fixture';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { IdempotencyExecutor, IdempotentRequest, IdempotentResult } from '../../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
+import { codeOf as sourceOf } from '../../platform/shared/source-scan.fixture';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { DriverOnboardingService } from './driver-onboarding-service';
 import { DriverOnboardingInput } from './driver-onboarding-validation';
 

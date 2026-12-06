@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { TechnicalError } from '../common/app-errors';
+import { TechnicalError } from '../platform/common/app-errors';
 import { DeliveryCancel } from '../delivery/delivery-cancel';
 import { DeliveryRecorder } from '../delivery/delivery-recorder';
 import { DeliveryRepository } from '../delivery/delivery-repository';
 import { DriverRepository } from '../driver/driver-repository';
-import { freshClockMs } from '../idempotency/idempotency-repository';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
 import { OrderRecorder } from '../orders/order-recorder';
 import { OrderRepository } from '../orders/order-repository';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { TimeoutSnapshot, timeoutDue } from './timeout-policy';
 
 /** Hints only: each item is rechecked in its own transaction under driver -> delivery -> order locks.

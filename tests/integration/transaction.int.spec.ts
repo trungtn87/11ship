@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool } from 'pg';
-import { createPool } from '../../apps/backend/src/database/create-pool';
-import { JsonLogger } from '../../apps/backend/src/logging/json-logger';
+import { createPool } from '../../apps/backend/src/platform/database/create-pool';
+import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
 import { loadIntegrationConfig } from './support/test-helpers';
 
 // F04 — commit/rollback on ONE PoolClient held for the whole transaction. Atomicity is never

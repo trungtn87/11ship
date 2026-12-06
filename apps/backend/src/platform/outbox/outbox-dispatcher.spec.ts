@@ -584,7 +584,7 @@ describe('OutboxDispatcher — construction and structure', () => {
   });
 
   it('is an engine, not a worker: no timers that re-run cycles, no loop, no clock, no database driver', () => {
-    const code = codeOf('outbox/outbox-dispatcher.ts');
+    const code = codeOf('platform/outbox/outbox-dispatcher.ts');
     expect(code).not.toMatch(/setInterval|setImmediate|while\s*\(true\)|for\s*\(\s*;\s*;\s*\)/);
     expect(code).not.toMatch(/Date\.now|new Date|performance\.now|hrtime/);
     expect(code).not.toMatch(/from 'pg'|TransactionManager|transaction-manager|pg-client-source/);
@@ -594,7 +594,7 @@ describe('OutboxDispatcher — construction and structure', () => {
   });
 
   it('never persists or logs anything from a publisher error: the error value is not even named', () => {
-    const code = codeOf('outbox/outbox-dispatcher.ts');
+    const code = codeOf('platform/outbox/outbox-dispatcher.ts');
     // The rejection handler of the publisher promise ignores its argument.
     expect(code).toContain("() => 'failed' as const");
     expect(code).not.toMatch(/\.message|\.stack/);

@@ -2,10 +2,10 @@ import { WalletService } from '../wallet/wallet-service';
 import { cancellationAudit } from '../order-timeouts/cancellation-audit';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../audit/audit-writer';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { OutboxWriter } from '../outbox/outbox-writer';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../platform/outbox/outbox-writer';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ActorType, DELIVERY_EVENT_SCHEMA, DELIVERY_RESOURCE } from './delivery-constants';
 import { DeliveryRepository, DeliveryRow } from './delivery-repository';
 

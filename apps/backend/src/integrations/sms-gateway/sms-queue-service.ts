@@ -2,17 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { OtpPolicyRepository } from '../../accounts/auth/otp-policy-repository';
 import { VerificationRepository } from '../../accounts/auth/verification-repository';
-import { AppError, OtpRefusalError, TechnicalError } from '../../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../../config/app-config';
-import { SmsGatewayConfig } from '../../config/sms-gateway-config';
-import { CryptoError } from '../../crypto/crypto-error';
-import { safeCauseOf } from '../../common/safe-cause';
-import { JsonLogger } from '../../logging/json-logger';
-import { APP_LOGGER } from '../../logging/logging.module';
-import { Keyring } from '../../crypto/keyring';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionError } from '../../transaction/transaction-error';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AppError, OtpRefusalError, TechnicalError } from '../../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { SmsGatewayConfig } from '../../platform/config/sms-gateway-config';
+import { CryptoError } from '../../platform/crypto/crypto-error';
+import { safeCauseOf } from '../../platform/common/safe-cause';
+import { JsonLogger } from '../../platform/logging/json-logger';
+import { APP_LOGGER } from '../../platform/logging/logging.module';
+import { Keyring } from '../../platform/crypto/keyring';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionError } from '../../platform/transaction/transaction-error';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
   renderOtpSms,
   SMS_ACK_RESULTS,
@@ -24,7 +24,7 @@ import {
 import { ClaimedJob, JobOwner, SmsGatewayRepository } from './sms-gateway-repository';
 import { OpsTelemetryRepository } from '../../ops/ops-telemetry-repository';
 import { OpsGatewayUpdate } from '../../ops/ops-gateway-update';
-import { JsonObject } from '../../idempotency/idempotency-executor';
+import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { ClaimInput, HeartbeatTelemetry } from './sms-gateway-validation';
 
 export interface SmsDelivery {

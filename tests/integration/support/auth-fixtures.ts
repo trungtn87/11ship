@@ -5,9 +5,9 @@ import { Pool } from 'pg';
 import { FakeOtpProvider } from '../../../apps/backend/src/accounts/auth/fake-otp-provider';
 import { ClientDeviceTrust } from '../../../apps/backend/src/accounts/client-device/client-device-trust';
 import { unverifiedTestScopeId } from '../../../apps/backend/src/accounts/client-auth/client-registration-service';
-import { AppConfig } from '../../../apps/backend/src/config/app-config';
-import { AuthConfig, OtpHmacKey } from '../../../apps/backend/src/config/auth-config';
-import { fixtureKeyring } from '../../../apps/backend/src/crypto/test-keys.fixture';
+import { AppConfig } from '../../../apps/backend/src/platform/config/app-config';
+import { AuthConfig, OtpHmacKey } from '../../../apps/backend/src/platform/config/auth-config';
+import { fixtureKeyring } from '../../../apps/backend/src/platform/crypto/test-keys.fixture';
 import { loadIntegrationConfig, RunningApp, startApp } from './test-helpers';
 import { testPool } from './transaction-fixtures';
 

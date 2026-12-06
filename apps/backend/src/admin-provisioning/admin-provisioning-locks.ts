@@ -1,6 +1,6 @@
-import { AdminLimiterKey } from '../config/admin-auth-config';
-import { deriveLockKey } from '../shared/lock-key';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AdminLimiterKey } from '../platform/config/admin-auth-config';
+import { deriveLockKey } from '../platform/shared/lock-key';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { PHONE_LOCK_DOMAIN, PHONE_LOCK_LIMITER_KIND } from './admin-provisioning-constants';
 
 // The two lock statements of M01-D-ADMIN-1B that are not row locks of a repository (contract sections 8.1 and 8.5).

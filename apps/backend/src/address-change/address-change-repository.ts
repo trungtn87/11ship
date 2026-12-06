@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { AddressChangeStatus, AddressChangeTargetActor } from './address-change-constants';
 
 export interface AddressChangeRequestRow {

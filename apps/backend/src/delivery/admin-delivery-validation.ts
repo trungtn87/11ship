@@ -1,5 +1,5 @@
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { ADMIN_DELIVERY_GROUPS, AdminDeliveryGroup } from './delivery-repository';
 
 // Strict parsers of the Administration web's delivery routes (M07.07). The actor comes from the session and the target from the path; a body never

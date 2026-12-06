@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { DiscordBody, DiscordClient, DiscordResult, FetchDiscordClient } from '../ops/ops-discord';
 import { DriverRepository } from '../driver/driver-repository';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 
 // One-way Discord notice for the business finance chat. The body carries ONLY: a fixed title, the kind, the displayed request code, the requested
 // amount and a link to the chat. Never chat text, balances, names or other personal data. Called from BusinessPushService.tick(); it owns no timer.

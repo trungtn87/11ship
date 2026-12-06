@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { parseImageUploadBody, parseItemCreateBody, parseItemUpdateBody, parseItemVersionBody, sniffImageType } from './menu-validation';
 
 const CATEGORY = '11111111-1111-4111-8111-111111111111';

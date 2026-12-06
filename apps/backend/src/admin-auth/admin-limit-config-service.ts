@@ -1,8 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AdminLimiterConfig } from '../config/admin-auth-config';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AdminLimiterConfig } from '../platform/config/admin-auth-config';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { AdminCliError } from './admin-cli-errors';
 import { AdminLimitConfigRepository, LimitConfigRow } from './admin-limit-config-repository';
 

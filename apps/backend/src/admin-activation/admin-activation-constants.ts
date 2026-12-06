@@ -1,5 +1,5 @@
 // Fixed values of M01-D-ADMIN-1C (administration account activation). The TTLs and thresholds of section 7 are
-// configuration (config/admin-activation-config.ts, defaults = section 7, OD-7/OD-9); what stays here is what the
+// configuration (platform/config/admin-activation-config.ts, defaults = section 7, OD-7/OD-9); what stays here is what the
 // database CHECKs fix and the transport/domain names.
 
 /** Activation-session cookie. Distinct from the login cookies; never accepted in place of them. */

@@ -1,5 +1,5 @@
 import { InvitationPermission } from '../admin-invitations/admin-invitation-repository';
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { InvitationDetail } from './admin-invitation-reader';
 import { OperationRow } from './admin-operation-repository';
 import { OPERATION_ATTEMPT_LIMIT } from './admin-provisioning-constants';

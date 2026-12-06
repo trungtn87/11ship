@@ -3,12 +3,12 @@ import { businessHoursRefreshMs } from '../shop/business-hours-refresh';
 import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { OrderSalesReader } from '../../orders/order-sales-reader';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
-import { OutboxWriter } from '../../outbox/outbox-writer';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { toWire } from '../shop/business-hours';
 import { requireActiveShop } from '../shop/shop-guards';
 import { AVAILABILITY_TIME_ZONE } from '../shop/shop-availability-sql';
@@ -17,8 +17,8 @@ import { ShopRepository, ShopRow } from '../shop/shop-repository';
 import { ShopActivation } from '../shop-setup/shop-activation';
 import { publicContactOf } from '../shop-setup/shop-public-contact';
 import { ShopSetupGate } from '../shop-setup/shop-setup-gate';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
   MENU_EVENT_SCHEMA_VERSION,
   MENU_IMAGES_MAX_PER_SHOP,

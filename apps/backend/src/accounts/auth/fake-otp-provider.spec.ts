@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { FakeOtpProvider } from './fake-otp-provider';
 import { bindOtpProvider } from './otp-provider-binding';
-import { StartupConfigError } from '../../config/startup-config-error';
+import { StartupConfigError } from '../../platform/config/startup-config-error';
 
 describe('FakeOtpProvider', () => {
   it('keeps what it was asked to send, per phone, newest last', async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import { AuthenticatedRequest } from '../auth/auth-principal';
 import { OtpClientIp, OtpIpRequest } from '../auth/otp-client-ip';
-import { APP_CONFIG, AppConfig } from '../../config/app-config';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { AccountDeletionService } from './account-deletion-service';
 import { parseAccountDeletionBody } from './account-deletion-validation';
 import {

@@ -2,11 +2,11 @@ import { BUSINESS_DOWN_SQL, BUSINESS_UP_SQL } from './support/business-migration
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { TransactionError } from '../../apps/backend/src/transaction/transaction-error';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { TransactionError } from '../../apps/backend/src/platform/transaction/transaction-error';
 import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
 import { NotIntegratedDriverWalletPort } from '../../apps/backend/src/driver/driver-wallet-port';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
 import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
 import { eventually, failureOf } from './support/async-helpers';

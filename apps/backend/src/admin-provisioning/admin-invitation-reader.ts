@@ -5,7 +5,7 @@ import {
   InvitationPermission,
   InvitationStatus,
 } from '../admin-invitations/admin-invitation-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ListCursor } from './admin-provisioning-validation';
 
 /** Everything the SYSTEM administrator may see of an invitation. Never the token digest, never a link. */

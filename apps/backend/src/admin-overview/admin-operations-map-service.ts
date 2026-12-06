@@ -3,16 +3,16 @@ import { AdminRightsReader } from '../admin-m12/admin-rights';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AdminServiceAreaRepository } from '../admin-service-areas/admin-service-area-repository';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { LOCATION_LIVE_SECONDS, LOCATION_STALE_SECONDS } from '../delivery/delivery-constants';
 import { locationValid } from '../delivery/delivery-rules';
 import { ShipperLocationRepository } from '../delivery/shipper-location';
 import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { ShopRepository } from '../merchants/shop/shop-repository';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { Inject } from '@nestjs/common';
 
 /** Points drawn per kind. One more is read to learn whether more exist; the answer then says `truncated`, it never silently cuts. */

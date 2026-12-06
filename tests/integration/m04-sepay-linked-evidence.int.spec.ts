@@ -1,13 +1,13 @@
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { DriverRepository } from '../../apps/backend/src/driver/driver-repository';
-import { OutboxWriter } from '../../apps/backend/src/outbox/outbox-writer';
+import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { SepaySettlementRepository } from '../../apps/backend/src/integrations/sepay/sepay-settlement-repository';
 import { SepaySettlementService } from '../../apps/backend/src/integrations/sepay/sepay-settlement-service';
 import { SepayWebhookService } from '../../apps/backend/src/integrations/sepay/sepay-webhook.service';
-import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { topupTransferCodeOf } from '../../apps/backend/src/wallet-topup/topup-transfer-code';
 import { TopupAutoLookupRepository } from '../../apps/backend/src/wallet/topup-auto-lookup-repository';
 import { TopupPostingService } from '../../apps/backend/src/wallet/topup-posting-service';

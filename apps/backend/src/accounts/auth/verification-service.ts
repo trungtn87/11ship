@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { StandaloneAuditRecorder } from '../../audit/standalone-audit-recorder';
-import { AppError, OtpRefusalError, TechnicalError } from '../../common/app-errors';
-import { AuthConfig } from '../../config/auth-config';
-import { freshClockMs } from '../../idempotency/idempotency-repository';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { StandaloneAuditRecorder } from '../../platform/audit/standalone-audit-recorder';
+import { AppError, OtpRefusalError, TechnicalError } from '../../platform/common/app-errors';
+import { AuthConfig } from '../../platform/config/auth-config';
+import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
 import { AUDIT_ACTIONS, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE } from './auth-constants';
 import { AUTH_CONFIG } from './auth-config.provider';

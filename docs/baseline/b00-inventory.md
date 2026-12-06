@@ -31,16 +31,16 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `admin-provisioning` | `apps/backend/src/admin-provisioning` |
 | `auth` | `apps/backend/src/accounts/auth` |
 | `client-device` | `apps/backend/src/accounts/client-device` |
-| `crypto` | `apps/backend/src/crypto` |
+| `crypto` | `apps/backend/src/platform/crypto` |
 | `customer-profile` | `apps/backend/src/accounts/customer-profile` |
-| `health` | `apps/backend/src/health` |
-| `http` | `apps/backend/src/http` |
-| `logging` | `apps/backend/src/logging` |
+| `health` | `apps/backend/src/platform/health` |
+| `http` | `apps/backend/src/platform/http` |
+| `logging` | `apps/backend/src/platform/logging` |
 | `order-timeouts` | `apps/backend/src/order-timeouts` |
-| `shared` | `apps/backend/src/shared` |
+| `shared` | `apps/backend/src/platform/shared` |
 | `sms-gateway` | `apps/backend/src/integrations/sms-gateway` |
 | `test-sms` | `apps/backend/src/integrations/test-sms` |
-| `transaction` | `apps/backend/src/transaction` |
+| `transaction` | `apps/backend/src/platform/transaction` |
 
 ### route (87)
 
@@ -118,8 +118,8 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `POST /v1/driver/wallet/withdrawals` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:66` |
 | `GET /v1/driver/wallet/withdrawals/:withdrawal_id` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:72` |
 | `POST /v1/driver/wallet/withdrawals/:withdrawal_id/cancel` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:78` |
-| `GET /v1/health/live` | `apps/backend/src/health/health.controller.ts:13` |
-| `GET /v1/health/ready` | `apps/backend/src/health/health.controller.ts:18` |
+| `GET /v1/health/live` | `apps/backend/src/platform/health/health.controller.ts:13` |
+| `GET /v1/health/ready` | `apps/backend/src/platform/health/health.controller.ts:18` |
 | `GET /v1/admin/system-settings/order-parameters` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:50` |
 | `POST /v1/admin/system-settings/order-parameters/draft` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:62` |
 | `POST /v1/admin/system-settings/order-parameters/apply` | `apps/backend/src/shipping-policy/shipping-fee-policy.controller.ts:72` |
@@ -265,7 +265,7 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | Tên | Vị trí |
 |---|---|
 | `business-push-service` | `apps/backend/src/business-dashboard/business-push-service.ts` |
-| `idempotency-cleanup` | `apps/backend/src/idempotency/idempotency-cleanup.ts` |
+| `idempotency-cleanup` | `apps/backend/src/platform/idempotency/idempotency-cleanup.ts` |
 | `push-dispatcher` | `apps/backend/src/notifications/push-dispatcher.ts` |
 | `ops-analytics-runtime` | `apps/backend/src/ops-analytics/ops-analytics-runtime.ts` |
 | `ops-runtime` | `apps/backend/src/ops/ops-runtime.ts` |

@@ -3,7 +3,7 @@ import { RoleGrantParticipant } from '../auth/role-grant-participant';
 import { WalletService } from '../../wallet/wallet-service';
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from '../auth/account-origin';
 import { CUSTOMER_ROLE, REGISTER_PURPOSE } from '../auth/auth-constants';
 import { AUTH_CONFIG } from '../auth/auth-config.provider';
@@ -16,16 +16,16 @@ import { digestToken, parseCanonicalToken } from '../auth/tokens';
 import { UserRepository } from '../auth/user-repository';
 import { SystemSettingsReader } from '../../system-settings/system-settings-reader';
 import { OTP_REGISTRATION_ENABLED } from '../../system-settings/system-settings-constants';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { AuthConfig } from '../../config/auth-config';
-import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
-import { parseIdempotencyKey } from '../../idempotency/idempotency-key';
-import { freshClockMs } from '../../idempotency/idempotency-repository';
-import { OutboxWriter } from '../../outbox/outbox-writer';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { AuthConfig } from '../../platform/config/auth-config';
+import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key';
+import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { isOrdinaryClientAccount } from '../auth/account-origin';
-import { TransactionContext } from '../../transaction/transaction-context';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import {
   CLIENT_REGISTER_AUDIT_ACTION,
   CLIENT_REGISTER_OPERATION_ID,

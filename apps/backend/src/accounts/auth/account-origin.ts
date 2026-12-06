@@ -1,4 +1,4 @@
-import { AppEnvironment } from '../../config/app-config';
+import { AppEnvironment } from '../../platform/config/app-config';
 
 // Account origin policy (M00-D2 reconciled with the administration Auth of main, issue #49).
 //

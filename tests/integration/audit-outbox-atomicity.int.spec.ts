@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
-import { OutboxWriter } from '../../apps/backend/src/outbox/outbox-writer';
-import { IdempotentResult } from '../../apps/backend/src/idempotency/idempotency-executor';
-import { TransactionContext } from '../../apps/backend/src/transaction/transaction-context';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
+import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
+import { IdempotentResult } from '../../apps/backend/src/platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { auditEntry, auditRowsOf, newRequestId, newResourceId, outboxEvent, outboxRowsOf } from './support/audit-outbox-fixtures';
 import {
   countItems,

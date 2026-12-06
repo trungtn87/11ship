@@ -41,13 +41,13 @@ Không có public business endpoint.
 ## 3. File scope dự kiến
 
 Được tạo/sửa:
-- `apps/backend/src/transaction/**`
-- `apps/backend/src/idempotency/**`
-- `apps/backend/src/audit/**`
-- `apps/backend/src/outbox/**`
+- `apps/backend/src/platform/transaction/**`
+- `apps/backend/src/platform/idempotency/**`
+- `apps/backend/src/platform/audit/**`
+- `apps/backend/src/platform/outbox/**`
 - config module hiện có để thêm M00-C1 config
-- apps/backend/src/database/** cho timeout/client lifecycle
-- apps/backend/src/http/** và common/safe-error.ts cho typed error registry/safe logging
+- apps/backend/src/platform/database/** cho timeout/client lifecycle
+- apps/backend/src/platform/http/** và platform/common/safe-error.ts cho typed error registry/safe logging
 - shared bounded/canonical JSON primitive và crypto tests theo convention repo
 - `database/migrations/**`
 - `tests/integration/**`

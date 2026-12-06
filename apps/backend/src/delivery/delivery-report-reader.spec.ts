@@ -1,5 +1,5 @@
 import { expect, it, jest } from '@jest/globals';
-import type { TransactionContext } from '../transaction/transaction-context';
+import type { TransactionContext } from '../platform/transaction/transaction-context';
 import { ACTIVE_STATES } from './delivery-constants';
 import { DeliveryReportReader } from './delivery-report-reader';
 

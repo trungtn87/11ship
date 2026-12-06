@@ -2,11 +2,11 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, R
 import { randomUUID } from 'node:crypto';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { AdminRequest, AdminTransport, Csrf } from '../admin-shippers/admin-shipper.controller';
 import { AuthenticatedRequest } from '../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { parseConfirmBody, parseRejectBody } from '../admin-topups/admin-topup-validation';
 import { parseOverviewQuery } from '../admin-overview/admin-overview-validation';
 import { BusinessFinanceService, FinanceIdentity } from './finance-service';

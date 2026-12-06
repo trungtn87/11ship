@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AppError } from '../../apps/backend/src/common/app-errors';
-import { Keyring } from '../../apps/backend/src/crypto/keyring';
-import { FIXTURE_MASTER_K2, fixtureKeyring } from '../../apps/backend/src/crypto/test-keys.fixture';
+import { AppError } from '../../apps/backend/src/platform/common/app-errors';
+import { Keyring } from '../../apps/backend/src/platform/crypto/keyring';
+import { FIXTURE_MASTER_K2, fixtureKeyring } from '../../apps/backend/src/platform/crypto/test-keys.fixture';
 import { deferred, eventually } from './support/async-helpers';
 import {
   ageRecord,

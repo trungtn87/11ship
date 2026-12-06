@@ -1,7 +1,7 @@
 import { ShopLogo } from './shop-logo';
 import { Injectable } from '@nestjs/common';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { BusinessInterval, BusinessIntervalWire, fromWire } from './business-hours';
 import { buildAvailabilitySnapshotSql, OWNER_SNAPSHOT_SQL, SHOP_SNAPSHOT_SQL } from './shop-availability-sql';
 import { toSafeInteger } from './shop-db';

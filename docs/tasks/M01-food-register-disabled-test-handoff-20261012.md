@@ -47,7 +47,7 @@ Dùng chung controller/adapter có branch theo config server, không nhúng poli
 - apps/client-shared/src/register-flow.ts; auth/client.ts, auth/contract.ts, auth/session.ts; consent.ts; screens/register-live.ts, screens/auth.ts.
 - apps/food-web/src/screens.ts; scripts/client-web-dev.mjs; không dựng lại F11/F01/components.
 - apps/backend/src/accounts/client-auth/client-auth.controller.ts, client-auth-validation.ts, client-registration-service.ts, client-auth-policy.ts.
-- apps/backend/src/config/client-auth-config.ts và nơi wiring config; accounts/auth/account-origin.ts, user-repository.ts, customer-provisioning-participant.ts, customer-profile-repository.ts.
+- apps/backend/src/platform/config/client-auth-config.ts và nơi wiring config; accounts/auth/account-origin.ts, user-repository.ts, customer-provisioning-participant.ts, customer-profile-repository.ts.
 - client-identity-reader.ts, client-session-authority.ts, client-login-service.ts; accounts/auth/session-auth.guard.ts và primitive eligibility chỉ đọc/sửa đúng chỗ cần thống nhất origin, không audit lại cả module.
 - database/migrations/1792627200000_allow-staging-fixture-account-origin.sql là tham chiếu pattern/schema, không sửa file cũ; migration mới là phần Claude làm.
 

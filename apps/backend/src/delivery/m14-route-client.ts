@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { M14RoutingConfig } from '../config/m14-routing-config';
+import { M14RoutingConfig } from '../platform/config/m14-routing-config';
 import { isValidPoint, LatLng } from '../shipping-policy/shipping-eligibility';
 import { RouteMatrixPort, RouteMatrixResult } from '../shipping-policy/shipping-ports';
 

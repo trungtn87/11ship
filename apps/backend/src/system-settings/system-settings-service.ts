@@ -4,14 +4,14 @@ import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-syste
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { SessionLookup } from '../admin-auth/admin-session-repository';
-import { AuditWriter } from '../audit/audit-writer';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { isCanonicalUuid } from '../shared/identifiers';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../platform/idempotency/idempotency-executor';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import {
   OTP_PASSWORD_RESET_ENABLED,
   OTP_REGISTRATION_ENABLED,

@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { UserRepository } from '../accounts/auth/user-repository';
 import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { DriverRepository, DriverRow } from '../driver/driver-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 /**
  * Who the caller of a Shipper wallet route is, decided INSIDE the route's transaction (M04-C). The 11Ship app, the DRIVER hat on the locked session and the

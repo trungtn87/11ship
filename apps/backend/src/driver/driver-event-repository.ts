@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { CLOCK_CTE, toSafeInteger } from './driver-db';
 
 export type DriverActorType = 'DRIVER' | 'ADMIN' | 'SYSTEM';

@@ -6,8 +6,8 @@ import { isJsonContentType } from '../admin-auth/admin-auth-validation';
 import { readCookieToken } from '../admin-auth/admin-cookies';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { resolveClientIp } from '../admin-auth/client-ip';
-import { AppError } from '../common/app-errors';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AppError } from '../platform/common/app-errors';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { AdminServiceAreaService } from './admin-service-area-service';
 import { parseAreaId, parseCreateAreaBody, parseImpactQuery, parseStatusAreaBody, parseUpdateAreaBody } from './admin-service-area-validation';
 

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { readSepayConfig } from './sepay-config';
 import { parseSepayEvent } from './sepay-event';
 import { SepaySettlementService } from './sepay-settlement-service';

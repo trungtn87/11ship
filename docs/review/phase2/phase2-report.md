@@ -69,7 +69,7 @@
 5. Vòng Dart `shell ↔ m08_views ↔ account_views`.
 6. Mở nốt các luồng F1/F4/F5/F6/F11 và các route công khai chưa mở limiter (M01-R-08 giới hạn đăng nhập, OTP).
 7. `AdminAuthModule` gom cả `BusinessClientController` (API quán): xác nhận chủ ý và hệ quả khi `ADMIN_AUTH_ENABLED=false`.
-8. `idempotency/idempotency-cleanup.ts`: chưa xác nhận nơi khởi động.
+8. `platform/idempotency/idempotency-cleanup.ts`: chưa xác nhận nơi khởi động.
 9. Mọi nội dung 214 dòng B-00 chưa rà ngữ nghĩa (từ Phase 1) vẫn thuộc Phase 3; G-8 không thay thế.
 
 ## 7. Đối chiếu tiêu chí hoàn thành (mục 6 handoff)

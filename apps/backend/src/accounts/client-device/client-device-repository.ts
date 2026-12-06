@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { toSafeInteger } from '../auth/auth-db';
-import { TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 // SQL of the native device binding (contract11 section 9). One repository, seven tables, no other module writes them. Every
 // instant comes from the database clock; the application clock never decides an expiry here.

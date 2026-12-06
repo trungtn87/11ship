@@ -1,7 +1,7 @@
 import { X509Certificate } from 'node:crypto';
 import { statSync, readFileSync } from 'node:fs';
 import { ClientApp } from '../client-auth/client-auth-constants';
-import { ClientDeviceConfig, ClientDeviceSigner, parseRevocationSnapshot, RevocationSnapshot } from '../../config/client-device-config';
+import { ClientDeviceConfig, ClientDeviceSigner, parseRevocationSnapshot, RevocationSnapshot } from '../../platform/config/client-device-config';
 
 /** Injection token of the pinned device trust. Undefined when the native gate is off: every ANDROID request is then a 503. */
 export const CLIENT_DEVICE_TRUST = Symbol('CLIENT_DEVICE_TRUST');

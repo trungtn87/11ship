@@ -214,8 +214,8 @@ async function defaultRunMigrations({ client, dir, log, schema = MIGRATIONS_SCHE
 
 function loadDefaultDeps() {
   const dist = path.join(REPO_ROOT, 'apps', 'backend', 'dist');
-  const tlsModule = path.join(dist, 'database', 'tls-config.js');
-  const safeErrorModule = path.join(dist, 'common', 'safe-error.js');
+  const tlsModule = path.join(dist, 'platform', 'database', 'tls-config.js');
+  const safeErrorModule = path.join(dist, 'platform', 'common', 'safe-error.js');
   if (!existsSync(tlsModule) || !existsSync(safeErrorModule)) {
     return undefined;
   }

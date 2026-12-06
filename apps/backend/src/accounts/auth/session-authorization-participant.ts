@@ -1,9 +1,9 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ClientDeviceRepository } from '../client-device/client-device-repository';
-import { AppError } from '../../common/app-errors';
-import { freshClockMs } from '../../idempotency/idempotency-repository';
-import { isCanonicalUuid } from '../../shared/identifiers';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { AppError } from '../../platform/common/app-errors';
+import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import {
   ACCOUNT_ORIGIN_POLICY,
   AccountOriginPolicy,

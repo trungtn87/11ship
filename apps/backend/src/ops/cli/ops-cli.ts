@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { CliEnvSource, connectedIdentityMatches, resolveCliTarget } from '../../admin-auth/cli/cli-target-guard';
-import { safeErrorCode } from '../../common/safe-error';
-import { poolClientSource } from '../../transaction/pg-client-source';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { safeErrorCode } from '../../platform/common/safe-error';
+import { poolClientSource } from '../../platform/transaction/pg-client-source';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { INGEST_KEY_SCOPES, IngestKeyScope } from '../ops-constants';
 import { OpsReleaseRepository } from '../ops-release-repository';
 

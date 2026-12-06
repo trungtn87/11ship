@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 /**
  * The read port the setup readiness of a shop (issue #190) consumes: does the shop have a first sellable dish, and which of these shops do. It reads

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ACTIVE_STATES } from './delivery-constants';
 
 // M07's read side for the administration reports (M12-E). Plain aggregates over the owner's own tables (deliveries, delivery_assignments, delivery_incidents); nothing is

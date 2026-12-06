@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../../common/app-errors';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TechnicalError } from '../../platform/common/app-errors';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { toSafeInteger } from '../shop/shop-db';
 import { MenuImageContentType, MenuItemStatus } from './menu-constants';
 import { MenuItemFields } from './menu-validation';

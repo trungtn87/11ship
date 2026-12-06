@@ -1,5 +1,5 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { TransactionModule } from '../../transaction/transaction.module';
+import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { ShopModule } from '../shop/shop.module';
 import { ShopSetupController } from './shop-setup.controller';
 import { ShopSetupCoreModule } from './shop-setup-core.module';

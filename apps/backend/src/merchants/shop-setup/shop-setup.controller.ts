@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Controller, Get, Req, UseGuards } from '@nestjs/common';
 import { actorOf, AuthenticatedRequest } from '../../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { ShopSetupQueryService } from './shop-setup-query-service';
 
 /** HTTP adapter of the setup checklist. The user comes only from the authenticated session; the answer is the owner's own shop or null. */

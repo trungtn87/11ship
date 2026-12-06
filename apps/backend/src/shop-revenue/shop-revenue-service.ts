@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { actorOf, AuthPrincipal } from '../accounts/auth/auth-principal';
 import { SessionAuthorizationParticipant } from '../accounts/auth/session-authorization-participant';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { safeJsonNumber } from '../driver-wallet/driver-wallet-validation';
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { ShopAvailabilityReader } from '../merchants/shop/shop-availability-reader';
 import { ShopRevenueCursor, ShopRevenuePeriod, ShopRevenueReader, SHOP_REVENUE_TIME_ZONE } from '../orders/shop-revenue-reader';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { encodeRevenueCursor } from './shop-revenue-validation';
 
 /** fee-like average: sum / count rounded half up to a whole VND; null when count is 0 (never 0). */

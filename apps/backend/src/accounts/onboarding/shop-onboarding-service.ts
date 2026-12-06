@@ -1,17 +1,17 @@
 import { shopLogoFingerprint } from '../../merchants/shop/shop-logo';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../../audit/audit-writer';
+import { AuditWriter } from '../../platform/audit/audit-writer';
 import { RoleGrantParticipant } from '../auth/role-grant-participant';
 import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
-import { AppError, TechnicalError } from '../../common/app-errors';
-import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
-import { OutboxWriter } from '../../outbox/outbox-writer';
-import { isCanonicalUuid } from '../../shared/identifiers';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../../platform/outbox/outbox-writer';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { assertPinInArea, ServiceAreaRepository } from '../../merchants/shop/service-area-repository';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { ShopActivation } from '../../merchants/shop-setup/shop-activation';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import {
   ONBOARDING_AUDIT_ACTIONS,
   ONBOARDING_SCOPE_TYPE,

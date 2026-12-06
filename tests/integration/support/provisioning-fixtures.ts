@@ -18,16 +18,16 @@ import { AdminOperationService } from '../../../apps/backend/src/admin-provision
 import { AdminSystemActor } from '../../../apps/backend/src/admin-provisioning/admin-system-actor';
 import { AdminIdentityParticipant } from '../../../apps/backend/src/accounts/auth/admin-identity-participant';
 import { UserRepository } from '../../../apps/backend/src/accounts/auth/user-repository';
-import { AuditWriter, AuditWriterOptions } from '../../../apps/backend/src/audit/audit-writer';
-import { Keyring } from '../../../apps/backend/src/crypto/keyring';
-import { requireKeyring } from '../../../apps/backend/src/idempotency/idempotency.module';
-import { IdempotencyExecutor } from '../../../apps/backend/src/idempotency/idempotency-executor';
-import { poolClientSource } from '../../../apps/backend/src/transaction/pg-client-source';
+import { AuditWriter, AuditWriterOptions } from '../../../apps/backend/src/platform/audit/audit-writer';
+import { Keyring } from '../../../apps/backend/src/platform/crypto/keyring';
+import { requireKeyring } from '../../../apps/backend/src/platform/idempotency/idempotency.module';
+import { IdempotencyExecutor } from '../../../apps/backend/src/platform/idempotency/idempotency-executor';
+import { poolClientSource } from '../../../apps/backend/src/platform/transaction/pg-client-source';
 import {
   TransactionClient,
   TransactionClientSource,
   TransactionManager,
-} from '../../../apps/backend/src/transaction/transaction-manager';
+} from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin-auth/admin-auth-constants';
 import {
   AdminApp,

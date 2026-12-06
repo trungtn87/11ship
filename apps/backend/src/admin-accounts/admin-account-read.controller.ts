@@ -2,8 +2,8 @@ import { Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { ADMIN_SESSION_COOKIE } from '../admin-auth/admin-auth-constants';
 import { readCookieToken } from '../admin-auth/admin-cookies';
-import { AppError } from '../common/app-errors';
-import { AdminAuthConfig } from '../config/admin-auth-config';
+import { AppError } from '../platform/common/app-errors';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
 import { AdminAccountReadService } from './admin-account-read-service';
 import { parseAdministratorListQuery, parseNoQuery, parseUserId, parseUserListQuery } from './admin-account-read-validation';
 

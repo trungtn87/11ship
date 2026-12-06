@@ -6,7 +6,7 @@ import { M14RoutingModule } from '../delivery/m14-routing.module';
 import { ShipperLocationReader } from '../delivery/shipper-location';
 import { ShipperLocationModule } from '../delivery/shipper-location.module';
 import { DriverModule } from '../driver/driver.module';
-import { TransactionModule } from '../transaction/transaction.module';
+import { TransactionModule } from '../platform/transaction/transaction.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { EligibilityParametersRepository } from './eligibility-parameters-repository';
 import { FeeAnswerParameterReader, OrderParametersRepository } from './fee-answer-parameter';

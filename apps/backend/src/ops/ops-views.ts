@@ -1,4 +1,4 @@
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { CheckRow } from './ops-repository';
 import { CheckState, COMPONENT_LABEL, ReleaseComponent, SOURCE_LABEL } from './ops-constants';
 import { IncidentRow, MaintenanceRow, NotificationRow } from './ops-incident-repository';

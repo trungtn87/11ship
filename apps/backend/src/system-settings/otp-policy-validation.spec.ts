@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { OTP_POLICY_BOUNDS, OTP_POLICY_KEYS } from '../accounts/auth/otp-policy-repository';
 import { parseOtpPolicyBody } from './otp-policy-validation';
 

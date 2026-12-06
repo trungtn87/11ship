@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { TechnicalError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { TechnicalError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // Shop revenue (issue #391): the value of the dishes of COMPLETED orders of ONE shop over a Vietnam calendar period. Read only. One statement per read, so
 // the totals and the per-day rows are one snapshot and always agree. No other money is involved: no delivery fee, no tip, no COD, no wallet movement.

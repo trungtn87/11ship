@@ -5,18 +5,18 @@ import { AdminCliError } from '../../apps/backend/src/admin-auth/admin-cli-error
 import { AdminLimitConfigRepository } from '../../apps/backend/src/admin-auth/admin-limit-config-repository';
 import { AdminLimitConfigService } from '../../apps/backend/src/admin-auth/admin-limit-config-service';
 import { AdminMembershipRepository } from '../../apps/backend/src/admin-auth/admin-membership-repository';
-import { AuditWriter } from '../../apps/backend/src/audit/audit-writer';
+import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { AdminIdentityParticipant } from '../../apps/backend/src/accounts/auth/admin-identity-participant';
 import { AdminPasswordVerifier } from '../../apps/backend/src/accounts/auth/admin-password-verifier';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { UserRepository } from '../../apps/backend/src/accounts/auth/user-repository';
-import { AdminLimiterConfig, loadLimiterConfig } from '../../apps/backend/src/config/admin-auth-config';
-import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
+import { AdminLimiterConfig, loadLimiterConfig } from '../../apps/backend/src/platform/config/admin-auth-config';
+import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import {
   TransactionClient,
   TransactionClientSource,
   TransactionManager,
-} from '../../apps/backend/src/transaction/transaction-manager';
+} from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { ADMIN_PASSWORD, adminTestEnv, initLimitConfig, purgeSystem } from './support/admin-fixtures';
 import { Deferred, deferred } from './support/async-helpers';
 import { purgePhone, randomPhone } from './support/auth-fixtures';

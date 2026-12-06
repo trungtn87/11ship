@@ -5,11 +5,11 @@ import { AdminMembershipRepository } from '../admin-auth/admin-membership-reposi
 import { SessionLookup } from '../admin-auth/admin-session-repository';
 import { UserRepository } from '../accounts/auth/user-repository';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
-import { AppError } from '../common/app-errors';
+import { AppError } from '../platform/common/app-errors';
 import { FinanceAccessRepository } from '../finance-access/finance-access-repository';
 import { isWalletPermission, WALLET_SCOPE_APP } from '../finance-access/wallet-scope';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { TransactionContext } from '../transaction/transaction-context';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 /**
  * What an administrator may do RIGHT NOW (M12). SYSTEM may do everything M12 shows. An ADMIN has only what the CURRENT rows say: the M01 app permissions

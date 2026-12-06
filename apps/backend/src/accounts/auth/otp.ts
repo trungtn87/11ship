@@ -1,6 +1,6 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
-import { OtpHmacKey } from '../../config/auth-config';
-import { canonicalJson } from '../../shared/json/safe-json';
+import { OtpHmacKey } from '../../platform/config/auth-config';
+import { canonicalJson } from '../../platform/shared/json/safe-json';
 import { OTP_DIGEST_DOMAIN, OTP_LENGTH } from './auth-constants';
 
 // OTP generation and digest (M01-A1 task sections 12 and 13). The OTP is six ASCII digits drawn with

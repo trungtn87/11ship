@@ -10,7 +10,7 @@ import {
   Post,
   Res,
 } from '@nestjs/common';
-import { IdempotencyExecutor } from '../../../apps/backend/src/idempotency/idempotency-executor';
+import { IdempotencyExecutor } from '../../../apps/backend/src/platform/idempotency/idempotency-executor';
 import { IdempotencyHarness, SECRET_TOKEN, insertItem } from './idempotency-fixtures';
 
 export const IDEMPOTENCY_HARNESS = Symbol('IDEMPOTENCY_HARNESS');

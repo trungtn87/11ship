@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { ShopRevenueCursor, ShopRevenuePeriod } from '../orders/shop-revenue-reader';
 
 // GET /v1/shop/revenue/summary?from&to and GET /v1/shop/revenue/orders?from&to&limit&cursor (issue #391). Only these keys exist. A failure never echoes the value.

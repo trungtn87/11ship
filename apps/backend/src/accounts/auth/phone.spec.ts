@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { isAllocatedMobile, normalizeVietnamMobile, normalizeVietnamPhone, requireNormalizedPhone, requireVietnamMobile } from './phone';
 import { VN_MOBILE_PREFIXES } from './vn-mobile-prefixes.generated';
 

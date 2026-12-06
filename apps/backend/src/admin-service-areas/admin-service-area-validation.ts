@@ -1,6 +1,6 @@
 import { parseReason } from '../admin-access/admin-access-validation';
-import { AppError } from '../common/app-errors';
-import { isCanonicalUuid } from '../shared/identifiers';
+import { AppError } from '../platform/common/app-errors';
+import { isCanonicalUuid } from '../platform/shared/identifiers';
 
 // Strict parsers of the Administration "Vùng hoạt động" routes (issue #253). The bounds are the database's own CHECKs; nothing is defaulted.
 

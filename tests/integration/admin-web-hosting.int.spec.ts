@@ -4,7 +4,7 @@ import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { join, relative, sep } from 'node:path';
 import { formatRoute, parseRoute, Route } from '../../apps/admin-web/src/core/routes';
-import { installAdminWebHosting, publicAdminAsset } from '../../apps/backend/src/http/admin-web-hosting';
+import { installAdminWebHosting, publicAdminAsset } from '../../apps/backend/src/platform/http/admin-web-hosting';
 import { runScript } from './support/admin-web-harness';
 import { loadIntegrationConfig, REPO_ROOT, RunningApp, startApp } from './support/test-helpers';
 

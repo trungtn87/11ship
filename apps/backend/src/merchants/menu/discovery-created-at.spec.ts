@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { codeOf } from '../../shared/source-scan.fixture';
+import { codeOf } from '../../platform/shared/source-scan.fixture';
 
 // Issue #411 (Owner 21/11): the shop list carries the public creation date so the client can fill "Quán nổi bật" and "Quán gần bạn" with the
 // newest shops. Source-level proof: additive field only, selected from the Shop table, nothing private added.

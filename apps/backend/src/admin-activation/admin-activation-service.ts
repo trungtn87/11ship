@@ -14,21 +14,21 @@ import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-partic
 import { AdminPasswordVerifier } from '../accounts/auth/admin-password-verifier';
 import { generateOtp } from '../accounts/auth/otp';
 import { digestToken } from '../accounts/auth/tokens';
-import { AuditWriter } from '../audit/audit-writer';
+import { AuditWriter } from '../platform/audit/audit-writer';
 import {
   ActivationErrorDetails,
   ActivationStateError,
   AdminAuthRateLimitError,
   AppError,
   TechnicalError,
-} from '../common/app-errors';
-import { ActivationLimits, ActivationPhoneVerificationMode, AdminActivationConfig } from '../config/admin-activation-config';
-import { AdminLimiterKey } from '../config/admin-auth-config';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
-import { freshClockMs } from '../idempotency/idempotency-repository';
-import { JsonObject } from '../shared/json/json-object';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+} from '../platform/common/app-errors';
+import { ActivationLimits, ActivationPhoneVerificationMode, AdminActivationConfig } from '../platform/config/admin-activation-config';
+import { AdminLimiterKey } from '../platform/config/admin-auth-config';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
+import { freshClockMs } from '../platform/idempotency/idempotency-repository';
+import { JsonObject } from '../platform/shared/json/json-object';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { ADMIN_ACTIVATION_CONFIG } from './admin-activation-config.provider';
 import {
   ACTIVATION_AUDIT_ACTIONS,

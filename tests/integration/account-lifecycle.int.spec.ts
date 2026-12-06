@@ -5,9 +5,9 @@ import { AccountActivityRegistry } from '../../apps/backend/src/accounts/account
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { SessionAuthorizationParticipant } from '../../apps/backend/src/accounts/auth/session-authorization-participant';
 import { ShopAvailabilityReader } from '../../apps/backend/src/merchants/shop/shop-availability-reader';
-import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';
-import { SmsGatewayConfig } from '../../apps/backend/src/config/sms-gateway-config';
+import { SmsGatewayConfig } from '../../apps/backend/src/platform/config/sms-gateway-config';
 import {
   AdminApp,
   adminData,

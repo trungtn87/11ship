@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AUTH_CONFIG } from '../auth/auth-config.provider';
-import { AuthConfig } from '../../config/auth-config';
-import { AppError } from '../../common/app-errors';
-import { TransactionManager } from '../../transaction/transaction-manager';
+import { AuthConfig } from '../../platform/config/auth-config';
+import { AppError } from '../../platform/common/app-errors';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 /** Durable quota before Argon2: 30 attempts/minute per normalized phone, shared across instances.
  * Includes unknown accounts and retries. Client device IDs and app labels cannot reset the budget.

@@ -1,10 +1,10 @@
 import { cancellationAudit } from '../order-timeouts/cancellation-audit';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { AuditWriter } from '../audit/audit-writer';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { OutboxWriter } from '../outbox/outbox-writer';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AuditWriter } from '../platform/audit/audit-writer';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { OutboxWriter } from '../platform/outbox/outbox-writer';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { ORDER_EVENT_SCHEMA, ORDER_RESOURCE, OrderActor, OUTBOX_ORDER_CHANGED } from './order-constants';
 import { OrderRepository, OrderRow } from './order-repository';
 

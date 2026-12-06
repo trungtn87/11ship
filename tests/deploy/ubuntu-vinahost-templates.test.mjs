@@ -118,7 +118,7 @@ describe('env template', () => {
   });
 
   test('is accepted by the real configuration loader once placeholders are filled', () => {
-    const configFile = path('apps/backend/dist/config/app-config.js');
+    const configFile = path('apps/backend/dist/platform/config/app-config.js');
     assert.ok(existsSync(configFile), 'the compiled application is missing: run "npm run build" first');
     const { loadConfig } = require(configFile);
     const key32 = Buffer.alloc(32, 7).toString('base64');
@@ -225,7 +225,7 @@ describe('production env template', () => {
     const { mkdtempSync, writeFileSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
-    const configFile = path('apps/backend/dist/config/app-config.js');
+    const configFile = path('apps/backend/dist/platform/config/app-config.js');
     assert.ok(existsSync(configFile), 'the compiled application is missing: run "npm run build" first');
     const { loadConfig } = require(configFile);
     const dir = mkdtempSync(join(tmpdir(), 'prod-env-'));

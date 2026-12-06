@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Put, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { actorOf, AuthenticatedRequest } from '../../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
-import { AppError } from '../../common/app-errors';
+import { AppError } from '../../platform/common/app-errors';
 import { DiscoveryService } from './discovery-service';
 import { parseAreaPosition, parseDiscoveryQuery } from './discovery-validation';
 import { MenuService } from './menu-service';

@@ -3,8 +3,8 @@ import { FINANCE_ADJUSTMENT_RIGHT } from '../admin-feedback/admin-feedback-servi
 import { AdminRights, AdminRightsReader } from '../admin-m12/admin-rights';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
-import { AppError } from '../common/app-errors';
-import { APP_CONFIG, AppConfig } from '../config/app-config';
+import { AppError } from '../platform/common/app-errors';
+import { APP_CONFIG, AppConfig } from '../platform/config/app-config';
 import { DeliveryRepository } from '../delivery/delivery-repository';
 import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
 import { DriverRepository } from '../driver/driver-repository';
@@ -18,9 +18,9 @@ import {
   SHOP_PAYMENT_READ,
   SHOP_PAYMENT_RECORD,
 } from '../finance-access/finance-access-constants';
-import { JsonObject } from '../idempotency/idempotency-executor';
-import { TransactionContext } from '../transaction/transaction-context';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
+import { TransactionContext } from '../platform/transaction/transaction-context';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { ShopRepository } from '../merchants/shop/shop-repository';
 import { WalletReportReader } from '../wallet/wallet-report-reader';
 import { AdminActionQueueReader, QueueRecord } from './admin-action-queue-reader';

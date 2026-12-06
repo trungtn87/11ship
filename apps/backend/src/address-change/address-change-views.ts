@@ -1,4 +1,4 @@
-import { JsonObject } from '../idempotency/idempotency-executor';
+import { JsonObject } from '../platform/idempotency/idempotency-executor';
 import { AddressChangeRequestRow } from './address-change-repository';
 
 export function addressChangeView(req: AddressChangeRequestRow | undefined, nowMs: number, includeDetails = true): JsonObject | null {

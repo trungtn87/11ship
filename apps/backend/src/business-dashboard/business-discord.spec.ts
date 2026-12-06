@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { parseBusinessDiscordConfig, isBusinessDiscordWebhook, BUSINESS_DISCORD_WEBHOOK_ENV } from '../config/business-discord-config';
+import { parseBusinessDiscordConfig, isBusinessDiscordWebhook, BUSINESS_DISCORD_WEBHOOK_ENV } from '../platform/config/business-discord-config';
 import { isValidDiscordWebhook } from '../ops/ops-settings-service';
 import { DiscordResult, FetchDiscordClient } from '../ops/ops-discord';
 import { buildBusinessNotice, BusinessDiscordNotifier, businessChatLink } from './business-discord-notifier';
 import { BusinessPushService } from './business-push-service';
-import { AppConfig } from '../config/app-config';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { AppConfig } from '../platform/config/app-config';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { DriverRepository } from '../driver/driver-repository';
 
 const HOOK = 'https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';

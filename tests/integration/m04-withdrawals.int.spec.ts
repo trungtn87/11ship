@@ -1,5 +1,5 @@
 import { AccountActivityRegistry } from '../../apps/backend/src/accounts/account-lifecycle/account-activity-registry';
-import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
 import { WithdrawalMoneyService } from '../../apps/backend/src/wallet/withdrawal-money-service';
 import { WithdrawalRepository } from '../../apps/backend/src/wallet/withdrawal-repository';

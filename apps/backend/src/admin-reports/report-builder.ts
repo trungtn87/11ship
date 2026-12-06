@@ -6,8 +6,8 @@ import { DriverRepository } from '../driver/driver-repository';
 import { FeedbackReportReader } from '../feedback/feedback-report-reader';
 import { OrderReportReader } from '../orders/order-report-reader';
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../finance-access/finance-access-constants';
-import { AppError } from '../common/app-errors';
-import { TransactionContext } from '../transaction/transaction-context';
+import { AppError } from '../platform/common/app-errors';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 import { WalletReportReader } from '../wallet/wallet-report-reader';
 
 export const REPORT_KINDS = ['deliveries', 'shops', 'shippers', 'quality', 'money'] as const;

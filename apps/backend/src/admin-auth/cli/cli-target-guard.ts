@@ -1,4 +1,4 @@
-import { DatabaseTls, resolveDatabaseTls } from '../../database/tls-config';
+import { DatabaseTls, resolveDatabaseTls } from '../../platform/database/tls-config';
 
 // Target guard of the administration operator commands (M01-D-LOGIN). The commands write an account, a membership and
 // the limiter configuration, so they refuse any target they cannot positively identify. Every problem names a variable

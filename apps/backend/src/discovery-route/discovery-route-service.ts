@@ -3,7 +3,7 @@ import { M14RouteClient } from '../delivery/m14-route-client';
 import { ShopSetupGate } from '../merchants/shop-setup/shop-setup-gate';
 import { ShopAvailabilityReader } from '../merchants/shop/shop-availability-reader';
 import { LatLng } from '../shipping-policy/shipping-eligibility';
-import { TransactionManager } from '../transaction/transaction-manager';
+import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { RouteDistancesInput } from './discovery-route-validation';
 
 export type RouteDistanceStatus = 'ROUTE' | 'UNAVAILABLE';

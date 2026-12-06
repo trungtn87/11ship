@@ -1,4 +1,4 @@
-import { TransactionContext } from '../transaction/transaction-context';
+import { TransactionContext } from '../platform/transaction/transaction-context';
 
 // The money part of an outcome adjustment belongs to M04 (the wallet package): M11 never writes a ledger row or a hold. M04 posts a refund or an extra charge of
 // a commission through its adjustment gate (wallet/wallet-adjustment-service.ts), bound to this port by the wallet package's adapter. A missing balance is a result

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
-import { AuditWriter } from '../../audit/audit-writer';
-import { prepareAuditEntry } from '../../audit/audit-entry';
+import { AuditWriter } from '../../platform/audit/audit-writer';
+import { prepareAuditEntry } from '../../platform/audit/audit-entry';
 import { UserRepository } from '../auth/user-repository';
 import { SessionRepository } from '../auth/session-repository';
-import { IdempotencyExecutor } from '../../idempotency/idempotency-executor';
-import { TransactionManager } from '../../transaction/transaction-manager';
-import { TransactionContext } from '../../transaction/transaction-context';
+import { IdempotencyExecutor } from '../../platform/idempotency/idempotency-executor';
+import { TransactionManager } from '../../platform/transaction/transaction-manager';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ClientSessionAuthority } from './client-session-authority';
 import { ClientPasswordService } from './client-password-service';
 

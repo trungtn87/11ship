@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { DEFAULT_ACTIVATION_LIMITS } from '../../apps/backend/src/config/admin-activation-config';
+import { DEFAULT_ACTIVATION_LIMITS } from '../../apps/backend/src/platform/config/admin-activation-config';
 import { generateToken } from '../../apps/backend/src/accounts/auth/tokens';
 import { ADMIN_PASSWORD, adminData, adminErrorCode } from './support/admin-fixtures';
 import {

@@ -3,10 +3,10 @@ import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { ADMIN_SESSION_COOKIE } from '../admin-auth/admin-auth-constants';
 import { readCookieToken } from '../admin-auth/admin-cookies';
 import { AdminSessionService } from '../admin-auth/admin-session-service';
-import { AppError } from '../common/app-errors';
-import { AdminAuthConfig } from '../config/admin-auth-config';
-import { ErrorLogQuery, JsonLogger } from '../logging/json-logger';
-import { APP_LOGGER } from '../logging/logging.module';
+import { AppError } from '../platform/common/app-errors';
+import { AdminAuthConfig } from '../platform/config/admin-auth-config';
+import { ErrorLogQuery, JsonLogger } from '../platform/logging/json-logger';
+import { APP_LOGGER } from '../platform/logging/logging.module';
 
 interface AdminRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
