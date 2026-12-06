@@ -3,7 +3,7 @@ import { AdminAccountReadRepository, AdminApp, PermissionRow } from '../admin-ac
 import { AdminRole } from '../admin-auth/admin-auth-constants';
 import { AdminMembershipRepository } from '../admin-auth/admin-membership-repository';
 import { SessionLookup } from '../admin-auth/admin-session-repository';
-import { UserRepository } from '../auth/user-repository';
+import { UserRepository } from '../accounts/auth/user-repository';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AppError } from '../common/app-errors';
 import { FinanceAccessRepository } from '../finance-access/finance-access-repository';

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { OtpPolicyRepository } from '../../auth/otp-policy-repository';
-import { VerificationRepository } from '../../auth/verification-repository';
+import { OtpPolicyRepository } from '../../accounts/auth/otp-policy-repository';
+import { VerificationRepository } from '../../accounts/auth/verification-repository';
 import { AppError, OtpRefusalError, TechnicalError } from '../../common/app-errors';
 import { APP_CONFIG, AppConfig } from '../../config/app-config';
 import { SmsGatewayConfig } from '../../config/sms-gateway-config';

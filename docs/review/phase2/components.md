@@ -11,16 +11,16 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 
 | Module | File | Controller | Route | Provider | Import module (tối đa 8) |
 |---|---|---|---|---|---|
-| `AccountRecoveryModule` | `account-recovery/account-recovery.module.ts` | 2 | 14 | 4 | AuditModule, IdempotencyModule, OutboxModule, TransactionModule |
+| `AccountRecoveryModule` | `accounts/account-recovery/account-recovery.module.ts` | 2 | 14 | 4 | AuditModule, IdempotencyModule, OutboxModule, TransactionModule |
 | `AddressChangeModule` | `address-change/address-change.module.ts` | 0 | 0 | 2 | AddressChangeReadModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShippingEligibilityModule, ShopModule … |
 | `AddressChangeReadModule` | `address-change/address-change-read.module.ts` | 0 | 0 | 1 | — |
 | `AdminAuthModule` | `admin-auth/admin-auth.module.ts` | 33 | 204 | 88 | AuditModule, DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, NotificationsReadModule, OpsCoreModule, OrderChatServiceModule … |
 | `AppModule` | `app.module.ts` | 0 | 0 | 0 | AccountRecoveryModule, AdminAuthModule, ConfigModule, CustomerProfileModule, CustomersModule, DatabaseModule, DiscoveryRouteModule, DriverWalletModule … |
 | `AuditModule` | `audit/audit.module.ts` | 0 | 0 | 4 | — |
-| `AuthModule` | `auth/auth.module.ts` | 3 | 16 | 39 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, SmsGatewayModule, TransactionModule, WalletModule |
+| `AuthModule` | `accounts/auth/auth.module.ts` | 3 | 16 | 39 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, SmsGatewayModule, TransactionModule, WalletModule |
 | `ConfigModule` | `config/config.module.ts` | 0 | 0 | 0 | — |
-| `CustomerProfileModule` | `customer-profile/customer-profile.module.ts` | 1 | 2 | 1 | AuditModule, DriverModule, IdempotencyModule, TransactionModule |
-| `CustomersModule` | `customers/customers.module.ts` | 1 | 9 | 3 | AuditModule, IdempotencyModule, TransactionModule |
+| `CustomerProfileModule` | `accounts/customer-profile/customer-profile.module.ts` | 1 | 2 | 1 | AuditModule, DriverModule, IdempotencyModule, TransactionModule |
+| `CustomersModule` | `accounts/customers/customers.module.ts` | 1 | 9 | 3 | AuditModule, IdempotencyModule, TransactionModule |
 | `DatabaseModule` | `database/database.module.ts` | 0 | 0 | 3 | — |
 | `DeliveryCoreModule` | `delivery/delivery-core.module.ts` | 0 | 0 | 6 | AddressChangeReadModule, AuditModule, DeliveryReadModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShippingEligibilityModule … |
 | `DeliveryModule` | `delivery/delivery.module.ts` | 4 | 39 | 6 | AddressChangeModule, DeliveryCoreModule, DriverModule, IdempotencyModule, M14RoutingModule, OrdersCoreModule, ShipperSettlementModule, TransactionModule |
@@ -38,7 +38,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `MenuReadinessModule` | `merchants/menu/menu-readiness.module.ts` | 0 | 0 | 1 | — |
 | `NotificationsModule` | `notifications/notifications.module.ts` | 1 | 10 | 10 | DeliveryReadModule, DriverModule, FeedbackReadModule, NotificationsReadModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, ShipperLocationModule … |
 | `NotificationsReadModule` | `notifications/notifications-read.module.ts` | 0 | 0 | 4 | — |
-| `OnboardingModule` | `onboarding/onboarding.module.ts` | 2 | 5 | 4 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule, WalletModule |
+| `OnboardingModule` | `accounts/onboarding/onboarding.module.ts` | 2 | 5 | 4 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule, WalletModule |
 | `OpsCoreModule` | `ops/ops-core.module.ts` | 0 | 0 | 11 | TransactionModule |
 | `OpsModule` | `ops/ops.module.ts` | 1 | 8 | 5 | NotificationsReadModule, OpsCoreModule, TransactionModule |
 | `OrderChatCoreModule` | `order-chat/order-chat-core.module.ts` | 0 | 0 | 2 | DeliveryReadModule, DriverModule, OrdersCoreModule, ShopModule |

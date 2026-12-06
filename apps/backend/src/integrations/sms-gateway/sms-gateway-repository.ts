@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { epochMs, toSafeInteger } from '../../auth/auth-db';
+import { epochMs, toSafeInteger } from '../../accounts/auth/auth-db';
 import { deriveLockKey } from '../../shared/lock-key';
 import { TransactionContext } from '../../transaction/transaction-context';
 import { SMS_ENQUEUE_LOCK_DOMAIN, SmsJobStatus, SmsPurpose } from './sms-gateway-constants';

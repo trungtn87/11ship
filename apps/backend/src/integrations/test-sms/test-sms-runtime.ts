@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { ActivationOtpProvider } from '../../admin-activation/activation-otp-provider';
-import { OtpProvider } from '../../auth/otp-provider';
+import { OtpProvider } from '../../accounts/auth/otp-provider';
 import { TestInboxConfig, isLoopbackHost } from './test-sms-config';
 import { startTestSmsListener, RunningTestSmsListener } from './test-sms-listener';
 import { TestSmsInbox } from './test-sms-inbox';

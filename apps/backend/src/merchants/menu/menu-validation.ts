@@ -4,7 +4,7 @@ import {
   objectWithKeys,
   positiveVersion,
   reject,
-} from '../../onboarding/shop-onboarding-validation';
+} from '../../accounts/onboarding/shop-onboarding-validation';
 import { isCanonicalUuid } from '../../shared/identifiers';
 import {
   MENU_IMAGE_CONTENT_TYPES,

@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
-import { exactObject } from '../auth/auth-validation';
-import { normalizeFullName } from '../client-auth/client-auth-validation';
-import { DRIVER_PLATE_NUMBER_MAX_LENGTH } from '../onboarding/onboarding-constants';
+import { exactObject } from '../accounts/auth/auth-validation';
+import { normalizeFullName } from '../accounts/client-auth/client-auth-validation';
+import { DRIVER_PLATE_NUMBER_MAX_LENGTH } from '../accounts/onboarding/onboarding-constants';
 import { findBank, ShipperBank } from '../driver/shipper-banks';
 
 // Strict parsers of the Shipper's own M03 commands. Every body is an exact object: no key may be added, so no status, type, review

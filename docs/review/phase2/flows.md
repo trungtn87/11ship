@@ -12,14 +12,14 @@
 **Yêu cầu liên quan:** M01-R-02..10, M01-R-18..20
 
 **Entry point (từ decorator):**
-- `POST /v1/auth/phone-verifications` → `AuthController.requestOtp` (`auth/auth.controller.ts:42`)
-- `GET /v1/auth/phone-verifications/:verificationId` → `AuthController.deliveryStatus` (`auth/auth.controller.ts:49`)
-- `POST /v1/auth/phone-verifications/:verificationId/verify` → `AuthController.verifyOtp` (`auth/auth.controller.ts:55`)
-- `POST /v1/auth/register` → `AuthController.register` (`auth/auth.controller.ts:67`)
-- `POST /v1/auth/login` → `AuthController.loginUser` (`auth/auth.controller.ts:81`)
-- `POST /v1/auth/role/select` → `AuthController.selectRole` (`auth/auth.controller.ts:88`)
-- `GET /v1/auth/me` → `AuthController.me` (`auth/auth.controller.ts:96`)
-- `GET /v1/client-auth/config` → `ClientAuthController.config` (`client-auth/client-auth.controller.ts:61`)
+- `POST /v1/auth/phone-verifications` → `AuthController.requestOtp` (`accounts/auth/auth.controller.ts:42`)
+- `GET /v1/auth/phone-verifications/:verificationId` → `AuthController.deliveryStatus` (`accounts/auth/auth.controller.ts:49`)
+- `POST /v1/auth/phone-verifications/:verificationId/verify` → `AuthController.verifyOtp` (`accounts/auth/auth.controller.ts:55`)
+- `POST /v1/auth/register` → `AuthController.register` (`accounts/auth/auth.controller.ts:67`)
+- `POST /v1/auth/login` → `AuthController.loginUser` (`accounts/auth/auth.controller.ts:81`)
+- `POST /v1/auth/role/select` → `AuthController.selectRole` (`accounts/auth/auth.controller.ts:88`)
+- `GET /v1/auth/me` → `AuthController.me` (`accounts/auth/auth.controller.ts:96`)
+- `GET /v1/client-auth/config` → `ClientAuthController.config` (`accounts/client-auth/client-auth.controller.ts:61`)
 - … và 22 route khác (xem `nest.json`)
 
 **ĐÃ MỞ SOURCE:** `reset-test` bị chặn bởi `assertOpen()` (503 trừ khi `accountRecoveryMode=DISABLED_TEST`, `account-recovery-service.ts:101-105`); đường OTP đi qua `assertSmsOtpOpen()` + công tắc DB `otp_password_reset_enabled` (`:108-122`); `effectiveAppMode()` báo cho client (`:125-131`). Tồn tại **hai** controller API đăng ký/đăng nhập: `AuthController` (`/v1/auth/*`, legacy) và `ClientAuthController` (`/v1/client-auth/*`); app dùng `/v1/client-auth/logout` (Dart `session_controller.dart:502+`). Phase 3 cần xác định `AuthController` còn client nào gọi không (**CHỈ TỪ GRAPH/chưa kiểm**).
@@ -159,18 +159,18 @@ Push FCM: `push-provider.ts` (OAuth JWT → `messages:send`); trạng thái hoã
 **Yêu cầu liên quan:** M01-R-11,15,16, M04-R-13
 
 **Entry point (từ decorator):**
-- `GET /v1/client-auth/config` → `ClientAuthController.config` (`client-auth/client-auth.controller.ts:61`)
-- `POST /v1/client-auth/register` → `ClientAuthController.register` (`client-auth/client-auth.controller.ts:76`)
-- `POST /v1/client-auth/login` → `ClientAuthController.loginUser` (`client-auth/client-auth.controller.ts:98`)
-- `GET /v1/client-auth/me` → `ClientAuthController.me` (`client-auth/client-auth.controller.ts:112`)
-- `POST /v1/client-auth/change-password` → `ClientAuthController.changePassword` (`client-auth/client-auth.controller.ts:122`)
-- `POST /v1/client-auth/context` → `ClientAuthController.selectContext` (`client-auth/client-auth.controller.ts:133`)
-- `POST /v1/client-auth/logout` → `ClientAuthController.logout` (`client-auth/client-auth.controller.ts:151`)
+- `GET /v1/client-auth/config` → `ClientAuthController.config` (`accounts/client-auth/client-auth.controller.ts:61`)
+- `POST /v1/client-auth/register` → `ClientAuthController.register` (`accounts/client-auth/client-auth.controller.ts:76`)
+- `POST /v1/client-auth/login` → `ClientAuthController.loginUser` (`accounts/client-auth/client-auth.controller.ts:98`)
+- `GET /v1/client-auth/me` → `ClientAuthController.me` (`accounts/client-auth/client-auth.controller.ts:112`)
+- `POST /v1/client-auth/change-password` → `ClientAuthController.changePassword` (`accounts/client-auth/client-auth.controller.ts:122`)
+- `POST /v1/client-auth/context` → `ClientAuthController.selectContext` (`accounts/client-auth/client-auth.controller.ts:133`)
+- `POST /v1/client-auth/logout` → `ClientAuthController.logout` (`accounts/client-auth/client-auth.controller.ts:151`)
 
 **ĐÃ MỞ SOURCE (server):** `POST /v1/client-auth/logout` **cố ý không guard**, service tự xác thực token để retry sau thu hồi vẫn trả 204 (`client-auth.controller.ts:152-166`).
 **ĐÃ MỞ SOURCE (client):** `SessionController.logout()` (`n11_shared/.../session_controller.dart:502-540`) tăng `_epoch`, xóa token, `_toGuest()` (xóa `_identity`, `_profile`, `_pending`, `:227-233`) rồi mới gọi server.
 **Dẫn mối cho #295 (ĐÃ MỞ SOURCE, chưa chạy app):** `mobile/ship/lib/ship_tabs.dart:201` dựng `WalletListItem(...)` **không điều kiện** theo `session.status`, trong khi dòng 202-203 ngay bên dưới chỉ hiện "Trao đổi nạp tiền" và "Dừng hoạt động / Rút tiền" khi `signedIn`; `ship_tabs.dart:141` cũng dựng `WalletEntry(session: session)` không điều kiện. Đây là **ứng viên nguyên nhân #295**, cần Phase 3 xác nhận bằng chạy app hoặc test. NOT TESTED.
-**Xóa tài khoản:** thư mục `account-lifecycle/` (server). `ĐÃ MỞ SOURCE`: `account-lifecycle/` chỉ có `account-activity-registry.ts` và `account-record-reader.ts` (không controller); trong 412 route chỉ có 4 `@Delete` (`cart`, `addresses/:addressId`, `addresses/:addressId/defaults/:kind`, `push-token`), không route nào là yêu cầu xóa tài khoản. Khớp lead Phase 3/4 "không có xóa tài khoản trong app" (phía server); chưa kiểm phía Admin Web (`M01-R-11` nói Admin thực thi).
+**Xóa tài khoản:** thư mục `accounts/account-lifecycle/` (server). `ĐÃ MỞ SOURCE`: `accounts/account-lifecycle/` chỉ có `account-activity-registry.ts` và `account-record-reader.ts` (không controller); trong 412 route chỉ có 4 `@Delete` (`cart`, `addresses/:addressId`, `addresses/:addressId/defaults/:kind`, `push-token`), không route nào là yêu cầu xóa tài khoản. Khớp lead Phase 3/4 "không có xóa tài khoản trong app" (phía server); chưa kiểm phía Admin Web (`M01-R-11` nói Admin thực thi).
 
 ## F10 Tác vụ nền theo lịch
 

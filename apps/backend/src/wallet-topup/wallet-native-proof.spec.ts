@@ -4,11 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@je
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { configureApp } from '../app.setup';
-import { SessionService } from '../auth/session-service';
-import { ClientDeviceProofService } from '../client-device/client-device-proof-service';
-import { ClientDeviceRepository } from '../client-device/client-device-repository';
-import { ClientDeviceTrust } from '../client-device/client-device-trust';
-import { requestMessage, sha256Hex } from '../client-device/device-messages';
+import { SessionService } from '../accounts/auth/session-service';
+import { ClientDeviceProofService } from '../accounts/client-device/client-device-proof-service';
+import { ClientDeviceRepository } from '../accounts/client-device/client-device-repository';
+import { ClientDeviceTrust } from '../accounts/client-device/client-device-trust';
+import { requestMessage, sha256Hex } from '../accounts/client-device/device-messages';
 import { JsonLogger } from '../logging/json-logger';
 import { APP_LOGGER } from '../logging/logging.module';
 import { TransactionContext } from '../transaction/transaction-context';

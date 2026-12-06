@@ -1,6 +1,6 @@
 import { PermissionRow, UserDetailRow } from '../admin-accounts/admin-account-read-repository';
-import { AccountOriginPolicy } from '../auth/account-origin';
-import { isLockableAccount } from '../auth/admin-user-account-participant';
+import { AccountOriginPolicy } from '../accounts/auth/account-origin';
+import { isLockableAccount } from '../accounts/auth/admin-user-account-participant';
 
 // The ONE rule that says whether an administrator may lock / unlock an account, from the actor's CURRENT permissions and the
 // target's FULL role set (D15). It is pure: the lock command, its replay authorization and the allowed_actions hint of the

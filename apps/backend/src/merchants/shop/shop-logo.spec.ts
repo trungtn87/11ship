@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { AppError } from '../../common/app-errors';
 import { classifyException } from '../../http/error-envelope';
 import { parseShopLogo, shopLogoFingerprint } from './shop-logo';
-import { parseShopProfileBody } from '../../onboarding/shop-onboarding-validation';
+import { parseShopProfileBody } from '../../accounts/onboarding/shop-onboarding-validation';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVR4nGN8tEOeAQaYGJAAACppAb0V3EgsAAAAAElFTkSuQmCC';
 const logo = { content_type: 'image/png', data_base64: png };

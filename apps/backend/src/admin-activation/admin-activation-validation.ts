@@ -1,8 +1,8 @@
 import { AppError } from '../common/app-errors';
-import { parseCanonicalToken } from '../auth/tokens';
-import { parsePassword } from '../auth/auth-validation';
+import { parseCanonicalToken } from '../accounts/auth/tokens';
+import { parsePassword } from '../accounts/auth/auth-validation';
 import { isTotpCodeShape } from '../admin-auth/totp';
-import { isOtpShape } from '../auth/otp';
+import { isOtpShape } from '../accounts/auth/otp';
 import { MAX_BODY_BYTES } from './admin-activation-constants';
 
 // Strict parsers of the activation bodies. Every failure is the same 400 ADMIN_INPUT_INVALID: it never says which field

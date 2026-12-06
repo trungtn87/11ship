@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { AdminIdentityParticipant } from '../auth/admin-identity-participant';
-import { AdminPasswordVerifier } from '../auth/admin-password-verifier';
-import { LoginInput } from '../auth/auth-validation';
-import { digestToken } from '../auth/tokens';
+import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
+import { AdminPasswordVerifier } from '../accounts/auth/admin-password-verifier';
+import { LoginInput } from '../accounts/auth/auth-validation';
+import { digestToken } from '../accounts/auth/tokens';
 import { AuditWriter } from '../audit/audit-writer';
 import { AdminAuthRateLimitError, AppError } from '../common/app-errors';
 import { TransactionManager } from '../transaction/transaction-manager';

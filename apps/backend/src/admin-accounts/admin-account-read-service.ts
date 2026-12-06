@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AccountActivityRegistry } from '../account-lifecycle/account-activity-registry';
+import { AccountActivityRegistry } from '../accounts/account-lifecycle/account-activity-registry';
 import { detailAllowedActions } from '../admin-account-lock/admin-account-lock-policy';
 import { AdminCrypto } from '../admin-auth/admin-crypto';
 import { AdminRole } from '../admin-auth/admin-auth-constants';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { maskPhone } from '../admin-provisioning/admin-provisioning-views';
-import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy } from '../auth/account-origin';
+import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy } from '../accounts/auth/account-origin';
 import { AppError } from '../common/app-errors';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { freshClockMs } from '../idempotency/idempotency-repository';

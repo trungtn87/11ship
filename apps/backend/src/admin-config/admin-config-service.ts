@@ -14,7 +14,7 @@ import { NotificationRepository } from '../notifications/notification-repository
 import { SHIPPER_SEARCH_RADIUS_M } from '../shipping-policy/shipping-eligibility';
 import { EligibilityParametersRepository } from '../shipping-policy/eligibility-parameters-repository';
 import { ShippingFeePolicyRepository } from '../shipping-policy/shipping-fee-policy-repository';
-import { OtpPolicyRepository } from '../auth/otp-policy-repository';
+import { OtpPolicyRepository } from '../accounts/auth/otp-policy-repository';
 import { SystemSettingsRepository } from '../system-settings/system-settings-repository';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { AdminConfigRepository, CONFIG_AUDIT_ACTIONS, ConfigGroupKey } from './admin-config-repository';

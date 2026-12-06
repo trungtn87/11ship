@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { generateToken } from '../../apps/backend/src/auth/tokens';
+import { generateToken } from '../../apps/backend/src/accounts/auth/tokens';
 import { adminErrorCode, AdminResponse } from './support/admin-fixtures';
 import { act, ActivationApp, bucketRows, startActivationApp } from './support/activation-fixtures';
 

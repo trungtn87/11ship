@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
+import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { ADMIN_ORIGIN, ADMIN_PASSWORD, AdminApp, adminData, count, rewindAcceptedStep, startAdminApp, totpNow } from './support/admin-fixtures';
 import { begin, ok, post } from './support/activation-fixtures';
 import { freePort, repoRoot, runScript, startFront } from './support/admin-web-harness';

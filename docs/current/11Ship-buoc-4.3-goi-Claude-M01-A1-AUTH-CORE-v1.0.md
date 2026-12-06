@@ -640,7 +640,7 @@ Nếu repo dùng NestJS modular convention, logical decomposition nên tương �
 apps/backend/
   src/
     modules/
-      auth/
+      accounts/auth/
         controllers/
         services/
         repositories/

@@ -1,5 +1,5 @@
 import { isTotpCodeShape } from '../admin-auth/totp';
-import { normalizeVietnamPhone } from '../auth/phone';
+import { normalizeVietnamPhone } from '../accounts/auth/phone';
 import { AppError } from '../common/app-errors';
 import { InvitationApp, InvitationPermission, InvitationStatus } from '../admin-invitations/admin-invitation-repository';
 import { JsonObject } from '../idempotency/idempotency-executor';

@@ -5,7 +5,7 @@ import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisionin
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../audit/audit-writer';
-import { OTP_POLICY_BOUNDS, OTP_POLICY_KEYS, OtpPolicy, OtpPolicyChange, OtpPolicyRepository } from '../auth/otp-policy-repository';
+import { OTP_POLICY_BOUNDS, OTP_POLICY_KEYS, OtpPolicy, OtpPolicyChange, OtpPolicyRepository } from '../accounts/auth/otp-policy-repository';
 import { AppError } from '../common/app-errors';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';

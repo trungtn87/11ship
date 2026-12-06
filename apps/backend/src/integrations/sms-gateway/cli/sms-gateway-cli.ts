@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { CliEnvSource, connectedIdentityMatches, resolveCliTarget } from '../../../admin-auth/cli/cli-target-guard';
-import { generateToken } from '../../../auth/tokens';
+import { generateToken } from '../../../accounts/auth/tokens';
 import { safeErrorCode } from '../../../common/safe-error';
 import { poolClientSource } from '../../../transaction/pg-client-source';
 import { TransactionManager } from '../../../transaction/transaction-manager';

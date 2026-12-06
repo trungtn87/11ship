@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, KeyObject, randomBytes, randomUUID, sign as cryptoSign, X509Certificate } from 'node:crypto';
-import { ClientApp } from '../../../apps/backend/src/client-auth/client-auth-constants';
-import { ClientDeviceTrust } from '../../../apps/backend/src/client-device/client-device-trust';
-import { authMessage, registerKeyMessage, requestMessage, sha256Hex, JOIN_KEY_PREFIX } from '../../../apps/backend/src/client-device/device-messages';
+import { ClientApp } from '../../../apps/backend/src/accounts/client-auth/client-auth-constants';
+import { ClientDeviceTrust } from '../../../apps/backend/src/accounts/client-device/client-device-trust';
+import { authMessage, registerKeyMessage, requestMessage, sha256Hex, JOIN_KEY_PREFIX } from '../../../apps/backend/src/accounts/client-device/device-messages';
 import { RevocationSnapshot } from '../../../apps/backend/src/config/client-device-config';
 import { ApiResponse, AuthApp } from './auth-fixtures';
 

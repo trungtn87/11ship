@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { digestToken } from '../auth/tokens';
+import { digestToken } from '../accounts/auth/tokens';
 import { AuditWriter } from '../audit/audit-writer';
 import { AdminAuthRateLimitError, AppError } from '../common/app-errors';
 import { freshClockMs } from '../idempotency/idempotency-repository';

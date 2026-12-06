@@ -1,8 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AccountDeletionSweeper } from '../../apps/backend/src/account-deletion/account-deletion-sweeper';
-import { AccountActivityRegistry } from '../../apps/backend/src/account-lifecycle/account-activity-registry';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
+import { AccountDeletionSweeper } from '../../apps/backend/src/accounts/account-deletion/account-deletion-sweeper';
+import { AccountActivityRegistry } from '../../apps/backend/src/accounts/account-lifecycle/account-activity-registry';
+import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, sessionCookies, startAdminApp } from './support/admin-fixtures';
 import { grantRole, PASSWORD, Phone, randomPhone } from './support/auth-fixtures';
 import { insertCommissionSource } from './support/delivery-fixtures';

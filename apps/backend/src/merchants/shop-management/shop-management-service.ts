@@ -2,7 +2,7 @@ import { businessHoursRefreshMs } from '../shop/business-hours-refresh';
 import { shopLogoFingerprint } from '../shop/shop-logo';
 import { Injectable } from '@nestjs/common';
 import { AuditWriter } from '../../audit/audit-writer';
-import { SessionActor, SessionAuthorizationParticipant } from '../../auth/session-authorization-participant';
+import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { AppError, TechnicalError } from '../../common/app-errors';
 import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
 import { OutboxWriter } from '../../outbox/outbox-writer';

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
+import { SessionAuthorizationParticipant } from '../accounts/auth/session-authorization-participant';
 import { Injectable } from '@nestjs/common';
-import { AuthPrincipal } from '../auth/auth-principal';
+import { AuthPrincipal } from '../accounts/auth/auth-principal';
 import { AppError, TechnicalError } from '../common/app-errors';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
 import { freshClockMs } from '../idempotency/idempotency-repository';

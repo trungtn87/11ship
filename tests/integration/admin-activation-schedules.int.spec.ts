@@ -4,7 +4,7 @@ import { parseReissueBody, parseRevokeBody } from '../../apps/backend/src/admin-
 import { AdminActivationService } from '../../apps/backend/src/admin-activation/admin-activation-service';
 import { poolClientSource } from '../../apps/backend/src/transaction/pg-client-source';
 import { TransactionClientSource } from '../../apps/backend/src/transaction/transaction-manager';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
+import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { waitForBlockedBackends } from './support/lock-fixtures';
 import { ADMIN_PASSWORD, adminData, totpNow } from './support/admin-fixtures';
 import {

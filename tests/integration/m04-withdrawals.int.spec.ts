@@ -1,4 +1,4 @@
-import { AccountActivityRegistry } from '../../apps/backend/src/account-lifecycle/account-activity-registry';
+import { AccountActivityRegistry } from '../../apps/backend/src/accounts/account-lifecycle/account-activity-registry';
 import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
 import { NotificationEventService } from '../../apps/backend/src/notifications/notification-event-service';
 import { WithdrawalMoneyService } from '../../apps/backend/src/wallet/withdrawal-money-service';

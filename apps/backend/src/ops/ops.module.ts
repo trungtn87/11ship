@@ -1,5 +1,5 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { OtpClientIp } from '../auth/otp-client-ip';
+import { OtpClientIp } from '../accounts/auth/otp-client-ip';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { NotificationsReadModule } from '../notifications/notifications-read.module';
 import { TransactionModule } from '../transaction/transaction.module';

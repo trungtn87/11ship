@@ -1,4 +1,4 @@
-import { normalizeVietnamPhone } from '../../auth/phone';
+import { normalizeVietnamPhone } from '../../accounts/auth/phone';
 import { Platform } from './test-sms-platform';
 import { ResolvedRepo, StateError, StateFailure, VerifiedState, readVerifiedState, resolveRepo } from './test-sms-state';
 import { TestSmsPurpose } from './test-sms-types';

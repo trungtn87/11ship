@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { PermissionRow } from '../admin-accounts/admin-account-read-repository';
-import { ACCOUNT_ORIGIN_POLICY } from '../auth/account-origin';
+import { ACCOUNT_ORIGIN_POLICY } from '../accounts/auth/account-origin';
 import { allowedLockActions, lockEligibility } from './admin-account-lock-policy';
 
 const row = (app: PermissionRow['app'], canView: boolean, canLock: boolean): PermissionRow => ({ app, canView, canReviewProfile: false, canLock });

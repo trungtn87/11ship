@@ -1,7 +1,7 @@
 // Input rules shared by the controller and the view. They mirror the backend exactly and never "repair" a value the
 // backend would refuse.
 
-// Same contract as apps/backend/src/auth/phone.ts: after trimming the outer whitespace, 0XXXXXXXXX, 84XXXXXXXXX or
+// Same contract as apps/backend/src/accounts/auth/phone.ts: after trimming the outer whitespace, 0XXXXXXXXX, 84XXXXXXXXX or
 // +84XXXXXXXXX with exactly nine ASCII digits. Nothing inside the number is repaired (spaces, dots, Unicode digits).
 const VIETNAM_MOBILE = /^(?:\+84|84|0)[0-9]{9}$/;
 const MAX_PHONE_INPUT = 64;

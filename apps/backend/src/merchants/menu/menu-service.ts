@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { OrderSalesReader } from '../../orders/order-sales-reader';
 import { AuditWriter } from '../../audit/audit-writer';
-import { SessionActor, SessionAuthorizationParticipant } from '../../auth/session-authorization-participant';
+import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { AppError, TechnicalError } from '../../common/app-errors';
 import { IdempotencyExecutor, JsonObject } from '../../idempotency/idempotency-executor';
 import { OutboxWriter } from '../../outbox/outbox-writer';

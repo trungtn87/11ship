@@ -1,7 +1,7 @@
 import { DriverModule } from '../driver/driver.module';
 import { OrderTimeoutSweeper } from '../order-timeouts/order-timeout-sweeper';
 import { DynamicModule, Module } from '@nestjs/common';
-import { CustomersModule } from '../customers/customers.module';
+import { CustomersModule } from '../accounts/customers/customers.module';
 import { DeliveryCoreModule } from '../delivery/delivery-core.module';
 import { M14RoutingModule } from '../delivery/m14-routing.module';
 import { IdempotencyModule } from '../idempotency/idempotency.module';

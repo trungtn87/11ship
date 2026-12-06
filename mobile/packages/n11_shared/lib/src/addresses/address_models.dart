@@ -1,7 +1,7 @@
 import '../account/models.dart';
 
 // M05-B: the delivery address book of the signed-in customer. Contract: docs/current/11Ship-M05-design-approved-v1.0.md and
-// apps/backend/src/customers. Nothing here is invented: every address comes from the server.
+// apps/backend/src/accounts/customers. Nothing here is invented: every address comes from the server.
 
 enum AddressLabel {
   home('HOME', 'Nhà'),

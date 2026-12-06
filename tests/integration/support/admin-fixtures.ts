@@ -7,9 +7,9 @@ import { runAdminAuthCli } from '../../../apps/backend/src/admin-auth/cli/admin-
 import { ADMIN_PREAUTH_COOKIE, ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin-auth/admin-auth-constants';
 import { base32Decode } from '../../../apps/backend/src/admin-auth/base32';
 import { hotp, stepAt } from '../../../apps/backend/src/admin-auth/totp';
-import { Argon2idPasswordHasher } from '../../../apps/backend/src/auth/password-hasher';
-import { FakeOtpProvider } from '../../../apps/backend/src/auth/fake-otp-provider';
-import { SMS_GATEWAY_BINDING } from '../../../apps/backend/src/auth/otp-provider-binding';
+import { Argon2idPasswordHasher } from '../../../apps/backend/src/accounts/auth/password-hasher';
+import { FakeOtpProvider } from '../../../apps/backend/src/accounts/auth/fake-otp-provider';
+import { SMS_GATEWAY_BINDING } from '../../../apps/backend/src/accounts/auth/otp-provider-binding';
 import { SmsGatewayConfig } from '../../../apps/backend/src/config/sms-gateway-config';
 import { ActivationOtpProvider } from '../../../apps/backend/src/admin-activation/activation-otp-provider';
 import { ACTIVATION_SMS_GATEWAY_BINDING } from '../../../apps/backend/src/admin-activation/activation-otp-providers';

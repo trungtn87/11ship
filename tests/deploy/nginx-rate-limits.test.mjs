@@ -200,9 +200,9 @@ describe('routes and numbers match the backend', () => {
 
   test('client login: the backend limit is per PHONE (30/min), so the per-IP rate here is a new backstop, not a mirror', () => {
     const matches = matcherOf(locationOf('ship11_client_login').header);
-    assert.match(backendSource('client-auth/client-auth.controller.ts'), /@Controller\('client-auth'\)/);
-    assert.match(backendSource('client-auth/client-auth.controller.ts'), /@Post\('login'\)/);
-    assert.match(backendSource('client-auth/client-login-limiter.ts'), /30 attempts\/minute per normalized phone/);
+    assert.match(backendSource('accounts/client-auth/client-auth.controller.ts'), /@Controller\('client-auth'\)/);
+    assert.match(backendSource('accounts/client-auth/client-auth.controller.ts'), /@Post\('login'\)/);
+    assert.match(backendSource('accounts/client-auth/client-login-limiter.ts'), /30 attempts\/minute per normalized phone/);
     for (const path of ['/v1/client-auth/login', '/v1/client-auth/login/']) {
       assert.match(path, matches, `${path} must be limited`);
     }
@@ -210,11 +210,11 @@ describe('routes and numbers match the backend', () => {
 
   test('OTP send: exactly the create routes, not the verify routes, trailing slash variants included', () => {
     const matches = matcherOf(locationOf('ship11_otp_send').header);
-    assert.match(backendSource('auth/auth.controller.ts'), /@Controller\('auth'\)[\s\S]*@Post\('phone-verifications'\)/);
-    assert.match(backendSource('account-recovery/account-recovery.controller.ts'), /@Controller\('account-recovery'\)/);
-    assert.match(backendSource('account-recovery/account-recovery.controller.ts'), /@Post\('otp'\)/);
-    assert.match(backendSource('account-recovery/account-recovery.controller.ts'), /@Post\('locked\/otp'\)/);
-    assert.match(backendSource('account-recovery/account-recovery.controller.ts'), /@Controller\('admin-recovery'\)[\s\S]*@Post\('otp'\)/);
+    assert.match(backendSource('accounts/auth/auth.controller.ts'), /@Controller\('auth'\)[\s\S]*@Post\('phone-verifications'\)/);
+    assert.match(backendSource('accounts/account-recovery/account-recovery.controller.ts'), /@Controller\('account-recovery'\)/);
+    assert.match(backendSource('accounts/account-recovery/account-recovery.controller.ts'), /@Post\('otp'\)/);
+    assert.match(backendSource('accounts/account-recovery/account-recovery.controller.ts'), /@Post\('locked\/otp'\)/);
+    assert.match(backendSource('accounts/account-recovery/account-recovery.controller.ts'), /@Controller\('admin-recovery'\)[\s\S]*@Post\('otp'\)/);
     for (const path of ['/v1/auth/phone-verifications', '/v1/account-recovery/otp', '/v1/account-recovery/locked/otp', '/v1/admin-recovery/otp', '/v1/auth/phone-verifications/']) {
       assert.match(path, matches, `${path} must be limited`);
     }
@@ -225,8 +225,8 @@ describe('routes and numbers match the backend', () => {
 
   test('account deletion: confirm route, rate ≈ ACCOUNT_DELETE_IP_LIMIT (20) per ACCOUNT_DELETE_IP_WINDOW_SECONDS (600 s) = 2/min', () => {
     const matches = matcherOf(locationOf('ship11_deletion').header);
-    assert.match(backendSource('account-deletion/account-deletion.controller.ts'), /@Controller\('account-deletion'\)/);
-    assert.match(backendSource('account-deletion/account-deletion.controller.ts'), /@Post\('confirm'\)/);
+    assert.match(backendSource('accounts/account-deletion/account-deletion.controller.ts'), /@Controller\('account-deletion'\)/);
+    assert.match(backendSource('accounts/account-deletion/account-deletion.controller.ts'), /@Post\('confirm'\)/);
     const cfg = backendSource('config/account-deletion-config.ts');
     assert.match(cfg, /ip: Object\.freeze\(\{ limit: 20, windowSeconds: 600 \}\)/);
     assert.equal(zones(nginx).get('ship11_deletion'), 2);

@@ -4,7 +4,7 @@ import { AdminCrypto } from '../admin-auth/admin-crypto';
 import { isExpiredAt } from '../admin-auth/admin-expiry';
 import { AdminFactorRepository, FactorRow } from '../admin-auth/admin-factor-repository';
 import { AdminSessionRepository, AdminSessionRow, SessionLookup } from '../admin-auth/admin-session-repository';
-import { digestToken } from '../auth/tokens';
+import { digestToken } from '../accounts/auth/tokens';
 import { AppError } from '../common/app-errors';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';

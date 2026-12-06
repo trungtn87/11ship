@@ -1,9 +1,9 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
-import { AllowLockedDriver } from '../auth/allow-locked-driver';
-import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
-import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { AllowLockedDriver } from '../accounts/auth/allow-locked-driver';
+import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
+import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { AppError } from '../common/app-errors';
-import { rejectBodyAndQuery } from '../customer-profile/customer-profile-validation';
+import { rejectBodyAndQuery } from '../accounts/customer-profile/customer-profile-validation';
 import { DriverIncomeService } from './driver-income.service';
 import { parseIncomePeriod } from './driver-income-validation';
 

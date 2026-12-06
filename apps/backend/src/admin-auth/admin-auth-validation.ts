@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { LoginInput, parseLoginBody } from '../auth/auth-validation';
+import { LoginInput, parseLoginBody } from '../accounts/auth/auth-validation';
 import { ADMIN_APP, ADMIN_PLATFORM } from './admin-auth-constants';
 import { isTotpCodeShape } from './totp';
 

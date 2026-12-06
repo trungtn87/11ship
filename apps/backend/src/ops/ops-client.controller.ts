@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
-import { OtpClientIp, OtpIpRequest } from '../auth/otp-client-ip';
-import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
-import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { OtpClientIp, OtpIpRequest } from '../accounts/auth/otp-client-ip';
+import { AuthenticatedRequest, AuthPrincipal } from '../accounts/auth/auth-principal';
+import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { AppError } from '../common/app-errors';
 import { PublicRateLimiter } from '../delivery/public-rate-limiter';
 import { OpsIngestService } from './ops-ingest-service';

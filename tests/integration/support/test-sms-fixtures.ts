@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { ActivationOtpDelivery, ActivationOtpProvider } from '../../../apps/backend/src/admin-activation/activation-otp-provider';
-import { OtpProvider } from '../../../apps/backend/src/auth/otp-provider';
+import { OtpProvider } from '../../../apps/backend/src/accounts/auth/otp-provider';
 import { AppConfig } from '../../../apps/backend/src/config/app-config';
 import { AuthConfig } from '../../../apps/backend/src/config/auth-config';
 import { fixtureKeyring } from '../../../apps/backend/src/crypto/test-keys.fixture';

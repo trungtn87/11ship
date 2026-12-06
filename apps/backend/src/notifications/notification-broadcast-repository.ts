@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { CUSTOMER_ROLE } from '../auth/auth-constants';
+import { CUSTOMER_ROLE } from '../accounts/auth/auth-constants';
 import { TransactionContext } from '../transaction/transaction-context';
 import { BroadcastAudience, BroadcastBody } from './notification-broadcast-validation';
 import { NotificationApp } from './notification-constants';

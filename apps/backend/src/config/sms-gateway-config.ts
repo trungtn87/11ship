@@ -1,4 +1,4 @@
-import { normalizeVietnamPhone } from '../auth/phone';
+import { normalizeVietnamPhone } from '../accounts/auth/phone';
 
 // Configuration of the SMS gateway (issue #102). Pure validation: nothing here reads the environment by itself and only the
 // NAMES of invalid variables are ever reported, never their values (the allowlist holds phone numbers).

@@ -18,12 +18,12 @@ Tổng sau review Codex (06/11): A=29, B=16, R=5, X=2, C=0.
 ## Bảng 52 handler
 | # | Vị trí | Route | Loại | Lý do / ghi chú |
 |---|---|---|---|---|
-| 1 | `account-recovery/account-recovery.controller.ts:49` | `POST /account-recovery/otp` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
-| 2 | `account-recovery/account-recovery.controller.ts:58` | `POST /account-recovery/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
-| 3 | `account-recovery/account-recovery.controller.ts:92` | `POST /account-recovery/locked/otp` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
-| 4 | `account-recovery/account-recovery.controller.ts:100` | `POST /account-recovery/locked/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
-| 5 | `account-recovery/account-recovery.controller.ts:153` | `POST /account-recovery/otp` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
-| 6 | `account-recovery/account-recovery.controller.ts:161` | `POST /account-recovery/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
+| 1 | `accounts/account-recovery/account-recovery.controller.ts:49` | `POST /account-recovery/otp` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
+| 2 | `accounts/account-recovery/account-recovery.controller.ts:58` | `POST /account-recovery/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
+| 3 | `accounts/account-recovery/account-recovery.controller.ts:92` | `POST /account-recovery/locked/otp` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
+| 4 | `accounts/account-recovery/account-recovery.controller.ts:100` | `POST /account-recovery/locked/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
+| 5 | `accounts/account-recovery/account-recovery.controller.ts:153` | `POST /account-recovery/otp` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
+| 6 | `accounts/account-recovery/account-recovery.controller.ts:161` | `POST /account-recovery/otp/:verificationId/verify` | A | Miễn (OTP): khôi phục tài khoản; mỗi bước dùng mã OTP dùng một lần và hạn chế tần suất |
 | 7 | `admin-activation/admin-activation.controller.ts:86` | `POST /admin-activation/start` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
 | 8 | `admin-activation/admin-activation.controller.ts:95` | `POST /admin-activation/restart` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
 | 9 | `admin-activation/admin-activation.controller.ts:118` | `POST /admin-activation/otp/request` | A | Miễn (OTP và khởi động/khởi động lại luồng kích hoạt bằng thử thách dùng một lần) |
@@ -38,12 +38,12 @@ Tổng sau review Codex (06/11): A=29, B=16, R=5, X=2, C=0.
 | 18 | `admin-auth/admin-auth.controller.ts:163` | `POST /admin-auth/logout` | A | Miễn (đăng nhập, TOTP, đăng xuất của Admin) |
 | 19 | `admin-provisioning/admin-provisioning.controller.ts:59` | `POST /admin/operations` | R | BẮT BUỘC: mỗi lần gọi tạo UUID mới, đổi thao tác live cũ thành `REPLACED`, chèn thao tác mới và audit mới; retry sau mất phản hồi vô hiệu thao tác vừa nhận (Codex, `admin-operation-service.ts:99-178`). Admin dùng CSRF nên cần cơ chế khóa tương đương cho tạo thao tác |
 | 20 | `admin-provisioning/admin-provisioning.controller.ts:72` | `POST /admin/operations/:operation_id/verify` | B | Miễn: bước xác thực dùng một lần (TOTP, state, khóa dòng) chỉ cho `PENDING` chuyển một lần, retry không thi hành nghiệp vụ lần hai (Codex, `admin-operation-service.ts:193+`) |
-| 21 | `auth/auth.controller.ts:43` | `POST /auth/phone-verifications` | A | Miễn (OTP) |
-| 22 | `auth/auth.controller.ts:56` | `POST /auth/phone-verifications/:verificationId/verify` | A | Miễn (OTP) |
-| 23 | `auth/auth.controller.ts:82` | `POST /auth/login` | X | Sẽ bị gỡ bởi OD-1 (route legacy), không cần xét |
-| 24 | `auth/auth.controller.ts:89` | `POST /auth/role/select` | X | Sẽ bị gỡ bởi OD-1 (route legacy), không cần xét |
-| 25 | `client-auth/client-auth.controller.ts:156` | `POST /client-auth/logout` | A | Miễn (đăng xuất) |
-| 26 | `client-device/client-device.controller.ts:17` | `POST /client-auth/device/challenges` | A | Miễn (thử thách thiết bị là mã dùng một lần) |
+| 21 | `accounts/auth/auth.controller.ts:43` | `POST /auth/phone-verifications` | A | Miễn (OTP) |
+| 22 | `accounts/auth/auth.controller.ts:56` | `POST /auth/phone-verifications/:verificationId/verify` | A | Miễn (OTP) |
+| 23 | `accounts/auth/auth.controller.ts:82` | `POST /auth/login` | X | Sẽ bị gỡ bởi OD-1 (route legacy), không cần xét |
+| 24 | `accounts/auth/auth.controller.ts:89` | `POST /auth/role/select` | X | Sẽ bị gỡ bởi OD-1 (route legacy), không cần xét |
+| 25 | `accounts/client-auth/client-auth.controller.ts:156` | `POST /client-auth/logout` | A | Miễn (đăng xuất) |
+| 26 | `accounts/client-device/client-device.controller.ts:17` | `POST /client-auth/device/challenges` | A | Miễn (thử thách thiết bị là mã dùng một lần) |
 | 27 | `delivery/delivery-customer.controller.ts:90` | `POST /customers/me/deliveries/:delivery_id/tracking-link` | R | BẮT BUỘC: code hiện thu hồi liên kết cũ rồi sinh token và tracking_id mới, nên retry làm URL vừa trả mất hiệu lực (Codex, `delivery-customer-service.ts:447-483`). Đã sửa lý do ở bản trước (tài liệu nói "miễn nếu trả liên kết đang hoạt động", không đúng với code) |
 | 28 | `delivery/delivery-customer.controller.ts:103` | `POST /customers/me/deliveries/:delivery_id/tracking-link/toggle-location` | B | Miễn tự nhiên: đặt trạng thái đích (bật/tắt, thu hồi), lặp lại không đổi kết quả |
 | 29 | `delivery/delivery-customer.controller.ts:110` | `POST /customers/me/deliveries/:delivery_id/tracking-link/revoke` | B | Miễn tự nhiên: đặt trạng thái đích (bật/tắt, thu hồi), lặp lại không đổi kết quả |

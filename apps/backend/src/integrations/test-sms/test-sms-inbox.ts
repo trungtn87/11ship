@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { normalizeVietnamPhone } from '../../auth/phone';
+import { normalizeVietnamPhone } from '../../accounts/auth/phone';
 import {
   TEST_SMS_CAPACITY,
   TEST_SMS_CHANNEL,

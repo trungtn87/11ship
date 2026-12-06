@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { digestToken, parseCanonicalToken } from '../../auth/tokens';
+import { digestToken, parseCanonicalToken } from '../../accounts/auth/tokens';
 import { AppError } from '../../common/app-errors';
 import { TransactionManager } from '../../transaction/transaction-manager';
 import { SmsGatewayRepository } from './sms-gateway-repository';

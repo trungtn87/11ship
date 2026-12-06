@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { SessionLookup } from '../admin-auth/admin-session-repository';
 import { AdminRole } from '../admin-auth/admin-auth-constants';
 import { AdminAccountReadRepository } from '../admin-accounts/admin-account-read-repository';
-import { AccountActivityRegistry } from '../account-lifecycle/account-activity-registry';
+import { AccountActivityRegistry } from '../accounts/account-lifecycle/account-activity-registry';
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(root, 'config/vn-mobile-prefixes.json');
 const targets = {
-  ts: join(root, 'apps/backend/src/auth/vn-mobile-prefixes.generated.ts'),
+  ts: join(root, 'apps/backend/src/accounts/auth/vn-mobile-prefixes.generated.ts'),
   dart: join(root, 'mobile/packages/n11_shared/lib/src/account/vn_mobile_prefixes.g.dart'),
 };
 

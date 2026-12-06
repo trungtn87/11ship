@@ -29,10 +29,10 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `admin-menu-categories` | `apps/backend/src/admin-menu-categories` |
 | `admin-orders` | `apps/backend/src/admin-orders` |
 | `admin-provisioning` | `apps/backend/src/admin-provisioning` |
-| `auth` | `apps/backend/src/auth` |
-| `client-device` | `apps/backend/src/client-device` |
+| `auth` | `apps/backend/src/accounts/auth` |
+| `client-device` | `apps/backend/src/accounts/client-device` |
 | `crypto` | `apps/backend/src/crypto` |
-| `customer-profile` | `apps/backend/src/customer-profile` |
+| `customer-profile` | `apps/backend/src/accounts/customer-profile` |
 | `health` | `apps/backend/src/health` |
 | `http` | `apps/backend/src/http` |
 | `logging` | `apps/backend/src/logging` |
@@ -98,17 +98,17 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `GET /v1/admin/invitations/:invitation_id` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:118` |
 | `POST /v1/admin/invitations/:invitation_id/reissue` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:125` |
 | `POST /v1/admin/invitations/:invitation_id/revoke` | `apps/backend/src/admin-provisioning/admin-provisioning.controller.ts:143` |
-| `POST /v1/auth/phone-verifications` | `apps/backend/src/auth/auth.controller.ts:43` |
-| `GET /v1/auth/phone-verifications/:verificationId` | `apps/backend/src/auth/auth.controller.ts:51` |
-| `POST /v1/auth/phone-verifications/:verificationId/verify` | `apps/backend/src/auth/auth.controller.ts:56` |
-| `POST /v1/auth/register` | `apps/backend/src/auth/auth.controller.ts:68` |
-| `POST /v1/auth/login` | `apps/backend/src/auth/auth.controller.ts:82` |
-| `POST /v1/auth/role/select` | `apps/backend/src/auth/auth.controller.ts:89` |
-| `GET /v1/auth/me` | `apps/backend/src/auth/auth.controller.ts:97` |
-| `POST /v1/client-auth/device/challenges` | `apps/backend/src/client-device/client-device.controller.ts:17` |
-| `POST /v1/client-auth/device/registrations` | `apps/backend/src/client-device/client-device.controller.ts:24` |
-| `GET /v1/customer/me/profile` | `apps/backend/src/customer-profile/customer-profile.controller.ts:21` |
-| `PUT /v1/customer/me/profile` | `apps/backend/src/customer-profile/customer-profile.controller.ts:27` |
+| `POST /v1/auth/phone-verifications` | `apps/backend/src/accounts/auth/auth.controller.ts:43` |
+| `GET /v1/auth/phone-verifications/:verificationId` | `apps/backend/src/accounts/auth/auth.controller.ts:51` |
+| `POST /v1/auth/phone-verifications/:verificationId/verify` | `apps/backend/src/accounts/auth/auth.controller.ts:56` |
+| `POST /v1/auth/register` | `apps/backend/src/accounts/auth/auth.controller.ts:68` |
+| `POST /v1/auth/login` | `apps/backend/src/accounts/auth/auth.controller.ts:82` |
+| `POST /v1/auth/role/select` | `apps/backend/src/accounts/auth/auth.controller.ts:89` |
+| `GET /v1/auth/me` | `apps/backend/src/accounts/auth/auth.controller.ts:97` |
+| `POST /v1/client-auth/device/challenges` | `apps/backend/src/accounts/client-device/client-device.controller.ts:17` |
+| `POST /v1/client-auth/device/registrations` | `apps/backend/src/accounts/client-device/client-device.controller.ts:24` |
+| `GET /v1/customer/me/profile` | `apps/backend/src/accounts/customer-profile/customer-profile.controller.ts:21` |
+| `PUT /v1/customer/me/profile` | `apps/backend/src/accounts/customer-profile/customer-profile.controller.ts:27` |
 | `POST /v1/discovery/route-distances` | `apps/backend/src/discovery-route/discovery-route.controller.ts:13` |
 | `GET /v1/driver/wallet` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:33` |
 | `GET /v1/driver/wallet/holds` | `apps/backend/src/driver-wallet/driver-wallet.controller.ts:39` |

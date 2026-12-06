@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { AdminSessionRevocationParticipant } from '../auth/admin-session-revocation-participant';
-import { AdminPasswordVerifier } from '../auth/admin-password-verifier';
-import { UserRepository } from '../auth/user-repository';
+import { AdminSessionRevocationParticipant } from '../accounts/auth/admin-session-revocation-participant';
+import { AdminPasswordVerifier } from '../accounts/auth/admin-password-verifier';
+import { UserRepository } from '../accounts/auth/user-repository';
 import { AuditWriter } from '../audit/audit-writer';
 import { TechnicalError } from '../common/app-errors';
 import { TransactionContext } from '../transaction/transaction-context';

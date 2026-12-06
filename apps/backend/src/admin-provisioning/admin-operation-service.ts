@@ -10,7 +10,7 @@ import { AdminFactorRepository } from '../admin-auth/admin-factor-repository';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminLimitsRepository } from '../admin-auth/admin-limits-repository';
 import { matchTotp } from '../admin-auth/totp';
-import { AdminIdentityParticipant } from '../auth/admin-identity-participant';
+import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
 import { AuditWriter } from '../audit/audit-writer';
 import { AdminAuthRateLimitError, AppError } from '../common/app-errors';
 import { APP_CONFIG, AppConfig } from '../config/app-config';

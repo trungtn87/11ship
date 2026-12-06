@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'n11_shared.dart';
 
 // Test doubles for the account flow (used by the package's own tests and by the two apps' tests). They simulate the contract of
-// the server (apps/backend/src/client-device and client-auth) and of the Keystore bridge closely enough to drive the controller
+// the server (apps/backend/src/accounts/client-device and accounts/client-auth) and of the Keystore bridge closely enough to drive the controller
 // and the screens end to end. They verify NOTHING cryptographic: signatures are placeholders, the real proofs are checked by the
 // backend integration tests and, on a real phone, by the Owner. Never imported by the apps themselves.
 

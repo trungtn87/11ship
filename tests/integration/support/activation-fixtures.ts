@@ -12,13 +12,13 @@ import { AdminActivationLimiter } from '../../../apps/backend/src/admin-activati
 import { AdminActivationRepository } from '../../../apps/backend/src/admin-activation/admin-activation-repository';
 import { AdminActivationService } from '../../../apps/backend/src/admin-activation/admin-activation-service';
 import { AdminInvitationReader } from '../../../apps/backend/src/admin-provisioning/admin-invitation-reader';
-import { AdminIdentityParticipant } from '../../../apps/backend/src/auth/admin-identity-participant';
-import { AdminPasswordVerifier } from '../../../apps/backend/src/auth/admin-password-verifier';
+import { AdminIdentityParticipant } from '../../../apps/backend/src/accounts/auth/admin-identity-participant';
+import { AdminPasswordVerifier } from '../../../apps/backend/src/accounts/auth/admin-password-verifier';
 import { AuditWriter } from '../../../apps/backend/src/audit/audit-writer';
 import { TransactionClientSource, TransactionManager } from '../../../apps/backend/src/transaction/transaction-manager';
 import { FakeActivationOtpProvider } from '../../../apps/backend/src/admin-activation/activation-otp-providers';
 import { ACTIVATION_COOKIE } from '../../../apps/backend/src/admin-activation/admin-activation-constants';
-import { digestToken, generateToken } from '../../../apps/backend/src/auth/tokens';
+import { digestToken, generateToken } from '../../../apps/backend/src/accounts/auth/tokens';
 import {
   ADMIN_PASSWORD,
   AdminApp,

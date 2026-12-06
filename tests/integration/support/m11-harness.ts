@@ -11,7 +11,7 @@ import { TransactionManager } from '../../../apps/backend/src/transaction/transa
 import { DeliveryRepository } from '../../../apps/backend/src/delivery/delivery-repository';
 import { DriverRepository } from '../../../apps/backend/src/driver/driver-repository';
 import { CommissionHoldService } from '../../../apps/backend/src/wallet/commission-hold-service';
-import { FakeOtpProvider } from '../../../apps/backend/src/auth/fake-otp-provider';
+import { FakeOtpProvider } from '../../../apps/backend/src/accounts/auth/fake-otp-provider';
 import { COMMISSION_ADJUSTMENT_PORT, CommissionAdjustmentPort, CommissionAdjustmentRequest, CommissionAdjustmentResult } from '../../../apps/backend/src/feedback/feedback-finance-port';
 import { ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin-auth/admin-auth-constants';
 import { ADMIN_PASSWORD, AdminApp, adminData, AdminResponse, cookieFrom, loginStep, preauthCookies, rewindAcceptedStep, sessionCookies, startAdminApp, totpNow } from './admin-fixtures';

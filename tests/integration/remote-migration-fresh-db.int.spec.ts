@@ -5,7 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Client } from 'pg';
-import { FakeOtpProvider } from '../../apps/backend/src/auth/fake-otp-provider';
+import { FakeOtpProvider } from '../../apps/backend/src/accounts/auth/fake-otp-provider';
 import { fixtureKeyring } from '../../apps/backend/src/crypto/test-keys.fixture';
 import { api, authTestConfig, randomPhone } from './support/auth-fixtures';
 import { configWithDatabaseUrl, loadIntegrationConfig, REPO_ROOT, startApp } from './support/test-helpers';

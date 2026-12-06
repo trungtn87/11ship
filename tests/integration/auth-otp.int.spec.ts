@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { computeOtpDigest } from '../../apps/backend/src/auth/otp';
-import { otpPhoneLockKey } from '../../apps/backend/src/auth/otp-lane-lock';
+import { computeOtpDigest } from '../../apps/backend/src/accounts/auth/otp';
+import { otpPhoneLockKey } from '../../apps/backend/src/accounts/auth/otp-lane-lock';
 import { eventually } from './support/async-helpers';
 import { loadIntegrationConfig, setOtpPolicy } from './support/test-helpers';
 import {

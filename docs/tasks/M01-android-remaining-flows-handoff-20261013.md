@@ -12,9 +12,9 @@ Trong phiên Claude hiện tại không đọc lại AGENTS/CLAUDE/quy trình/ha
 - docs/current/M01-workstreams-20261012.md: M01-QUAN/XE/RESET/ANDROID và §5.
 - docs/tasks/M01-A2-onboarding.md: chỉ phần quán rồi phần shipper.
 - docs/ui/m01-food-web.md F20–F23; docs/ui/m01-ship-web.md S12–S13 và S15; reset Food F13. UI web là tham chiếu bố cục/trạng thái, không viết lại nghiệp vụ.
-- PR #85 head d32d51d: apps/client-shared/src/shop-flow.ts, screens/shop-live.ts, auth/{contract,client}.ts; backend onboarding/shop-onboarding.controller.ts + validation/service hiện có.
-- PR #88 head 63faa208: apps/client-shared/src/driver-flow.ts và màn driver live (xác nhận đúng đường dẫn trước đọc); backend onboarding/driver-onboarding.controller.ts, customer-profile/driver-me.controller.ts.
-- PR #93 head 5272ceb: apps/client-shared/src/recovery-flow.ts, screens/reset-live.ts; apps/backend/src/account-recovery/account-recovery.controller.ts và config/validation.
+- PR #85 head d32d51d: apps/client-shared/src/shop-flow.ts, screens/shop-live.ts, auth/{contract,client}.ts; backend accounts/onboarding/shop-onboarding.controller.ts + validation/service hiện có.
+- PR #88 head 63faa208: apps/client-shared/src/driver-flow.ts và màn driver live (xác nhận đúng đường dẫn trước đọc); backend accounts/onboarding/driver-onboarding.controller.ts, customer-profile/driver-me.controller.ts.
+- PR #93 head 5272ceb: apps/client-shared/src/recovery-flow.ts, screens/reset-live.ts; apps/backend/src/accounts/account-recovery/account-recovery.controller.ts và config/validation.
 - Dùng nền mới #95: mobile/packages/n11_shared/lib/src/account/{api_client,native_auth,models,session_controller,session_factory,account_views}.dart; shell/components; mobile/{food,ship}/lib/*_tabs.dart.
 - scripts/native-gateway.mjs; mobile/tool/android-templates/kotlin/ và manifest; test helper native-device-binding.int.spec.ts. Không đọc toàn module/PR.
 

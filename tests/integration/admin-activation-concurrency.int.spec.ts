@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/globals';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-hasher';
+import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { adminData, adminErrorCode, cookieFrom, totpNow } from './support/admin-fixtures';
 import {
   ACTIVATION_COOKIE,

@@ -5,7 +5,7 @@ import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisionin
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor, LockedActor } from '../admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../audit/audit-writer';
-import { UserRepository } from '../auth/user-repository';
+import { UserRepository } from '../accounts/auth/user-repository';
 import { AppError } from '../common/app-errors';
 import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';

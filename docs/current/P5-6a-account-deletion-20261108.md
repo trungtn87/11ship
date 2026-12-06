@@ -17,7 +17,7 @@ Mọi lỗi xác thực (SĐT không tồn tại, sai mật khẩu, tài khoản
 
 ### Điểm chặn việc mới khi PENDING (`ACCOUNT_DELETE_PENDING`, 409)
 
-Khách đặt đơn, đặt lại đơn, tạo giao hàng; quán gọi lại giao hàng, tạo yêu cầu thanh toán (tạo giao hàng trực tiếp đã đóng bởi OD-5); shipper nhận chuyến, thương lượng phí chuyến chưa nhận, nạp mới (danh sách chuyến trả rỗng); **rút tiền KHÔNG bị chặn** (OD-31, xem dưới); tạo hồ sơ shipper, tạo quán mới. Quán của chủ đang PENDING đọc như quán của chủ bị khóa (không nhận đơn mới; danh sách công khai ẩn). Việc đang chạy (xác nhận/chuẩn bị đơn, giao, hoàn tất, hủy, hoa hồng, khoản tiền đang xử lý) **không bị chặn**. Hợp đồng nằm ở `apps/backend/src/account-deletion/new-work-gate.spec.ts`: route mới tạo việc mới phải gọi `assertNewWorkAllowed` và được thêm vào danh sách đó.
+Khách đặt đơn, đặt lại đơn, tạo giao hàng; quán gọi lại giao hàng, tạo yêu cầu thanh toán (tạo giao hàng trực tiếp đã đóng bởi OD-5); shipper nhận chuyến, thương lượng phí chuyến chưa nhận, nạp mới (danh sách chuyến trả rỗng); **rút tiền KHÔNG bị chặn** (OD-31, xem dưới); tạo hồ sơ shipper, tạo quán mới. Quán của chủ đang PENDING đọc như quán của chủ bị khóa (không nhận đơn mới; danh sách công khai ẩn). Việc đang chạy (xác nhận/chuẩn bị đơn, giao, hoàn tất, hủy, hoa hồng, khoản tiền đang xử lý) **không bị chặn**. Hợp đồng nằm ở `apps/backend/src/accounts/account-deletion/new-work-gate.spec.ts`: route mới tạo việc mới phải gọi `assertNewWorkAllowed` và được thêm vào danh sách đó.
 
 ### Rút số dư ví (OD-31, phương án B — Owner chọn 2026-11-08)
 

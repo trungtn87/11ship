@@ -12,7 +12,7 @@ export const ZALO_MAX = 160;
 export const FACEBOOK_MAX = 300;
 export const PLATE_MAX = 32;
 
-// Same contract as apps/backend/src/auth/phone.ts: after trimming the outer whitespace, 0XXXXXXXXX, 84XXXXXXXXX or
+// Same contract as apps/backend/src/accounts/auth/phone.ts: after trimming the outer whitespace, 0XXXXXXXXX, 84XXXXXXXXX or
 // +84XXXXXXXXX with exactly nine ASCII digits. Nothing inside the number is repaired.
 const VIETNAM_MOBILE = /^(?:\+84|84|0)[0-9]{9}$/;
 const MAX_PHONE_INPUT = 64;

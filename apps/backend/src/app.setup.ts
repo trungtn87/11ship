@@ -8,8 +8,8 @@ import {
   CLIENT_PROFILE_ROUTE_PREFIXES,
   clientAuthTransportMiddleware,
 } from './http/client-auth-transport.middleware';
-import { ACCOUNT_RECOVERY_ROUTE_PREFIX } from './account-recovery/account-recovery-constants';
-import { DELETE_ACCOUNT_PAGE_PATH } from './account-deletion/account-deletion-page';
+import { ACCOUNT_RECOVERY_ROUTE_PREFIX } from './accounts/account-recovery/account-recovery-constants';
+import { DELETE_ACCOUNT_PAGE_PATH } from './accounts/account-deletion/account-deletion-page';
 import { isPublicTrackingPath } from './delivery/delivery-share-link';
 import { TERMS_PAGE_PATH } from './legal/terms-page';
 import { PRIVACY_PAGE_PATH } from './legal/privacy-page';

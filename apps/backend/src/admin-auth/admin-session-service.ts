@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { digestToken } from '../auth/tokens';
-import { AdminIdentityParticipant } from '../auth/admin-identity-participant';
+import { digestToken } from '../accounts/auth/tokens';
+import { AdminIdentityParticipant } from '../accounts/auth/admin-identity-participant';
 import { AuditWriter } from '../audit/audit-writer';
 import { AppError } from '../common/app-errors';
 import { freshClockMs } from '../idempotency/idempotency-repository';
