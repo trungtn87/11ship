@@ -4,7 +4,7 @@ import { AuthPrincipal } from '../auth/auth-principal';
 import { UserRepository } from '../auth/user-repository';
 import { ClientSessionAuthority } from '../client-auth/client-session-authority';
 import { AppError } from '../common/app-errors';
-import { ServiceAreaRepository } from '../shop/service-area-repository';
+import { ServiceAreaRepository } from '../merchants/shop/service-area-repository';
 import { TransactionManager } from '../transaction/transaction-manager';
 
 /** One choice of GET /v1/onboarding/shop/service-areas. Exactly these two fields: no code, no status, no geometry. */

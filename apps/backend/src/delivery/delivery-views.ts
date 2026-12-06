@@ -7,7 +7,7 @@ import { Agreement, answerIsWaiting, feeAllowsAssignment, revisionIsPending } fr
 import { SHIPPER_SEARCH_RADIUS_M } from '../shipping-policy/shipping-eligibility';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../transaction/transaction-context';
-import { ServiceAreaRepository } from '../shop/service-area-repository';
+import { ServiceAreaRepository } from '../merchants/shop/service-area-repository';
 import { BEFORE_PICKUP_STATES, RUNNING_STATES } from './delivery-constants';
 import { AssignmentRow, DeliveryRepository, DeliveryRow, EventRow, IncidentRow } from './delivery-repository';
 import { FEE_EXPIRED_REASON, FEE_NOT_AGREED_REASON } from './delivery-handback';

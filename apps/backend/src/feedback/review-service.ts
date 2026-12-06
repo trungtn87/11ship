@@ -6,8 +6,8 @@ import { DeliveryRepository, DeliveryRow } from '../delivery/delivery-repository
 import { DriverRepository } from '../driver/driver-repository';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
 import { isCanonicalUuid } from '../shared/identifiers';
-import { ShopSetupGate } from '../shop-setup/shop-setup-gate';
-import { ShopAvailabilityReader } from '../shop/shop-availability-reader';
+import { ShopSetupGate } from '../merchants/shop-setup/shop-setup-gate';
+import { ShopAvailabilityReader } from '../merchants/shop/shop-availability-reader';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { Caller, FeedbackActors } from './feedback-actors';

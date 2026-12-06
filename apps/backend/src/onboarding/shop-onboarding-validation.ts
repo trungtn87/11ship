@@ -1,9 +1,9 @@
-import { parseShopLogo } from '../shop/shop-logo';
+import { parseShopLogo } from '../merchants/shop/shop-logo';
 import { BadRequestException } from '@nestjs/common';
 import { isWellFormed } from '../auth/auth-validation';
 import { requireNormalizedPhone } from '../auth/phone';
 import { isCanonicalUuid } from '../shared/identifiers';
-import { ShopProfileFields } from '../shop/shop-repository';
+import { ShopProfileFields } from '../merchants/shop/shop-repository';
 import {
   SHOP_ADDRESS_MAX_LENGTH,
   SHOP_FACEBOOK_MAX_LENGTH,

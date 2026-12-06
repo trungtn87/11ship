@@ -2,8 +2,8 @@ import { parseReason } from '../admin-access/admin-access-validation';
 import { AppError } from '../common/app-errors';
 import { foldVietnamese, likeContains } from '../shared/fold-vietnamese';
 import { isCanonicalUuid } from '../shared/identifiers';
-import { SHOP_STATUSES, ShopStatus } from '../shop/shop-types';
-import { SETUP_STATES, SetupState } from '../shop-setup/shop-setup-rules';
+import { SHOP_STATUSES, ShopStatus } from '../merchants/shop/shop-types';
+import { SETUP_STATES, SetupState } from '../merchants/shop-setup/shop-setup-rules';
 
 // Strict parsers of the shop-management routes of the administration web (M02 "Quản lý quán"). The actor comes from the session and the target
 // from the path; a body never names an actor, a status or a right. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID.
@@ -16,7 +16,7 @@ export const SEARCH_MAX_CODEPOINTS = 80;
 export const SCHEDULE_FILTERS = ['OPEN', 'CLOSED'] as const;
 export type ScheduleFilter = (typeof SCHEDULE_FILTERS)[number];
 
-export type { SetupState } from '../shop-setup/shop-setup-rules';
+export type { SetupState } from '../merchants/shop-setup/shop-setup-rules';
 
 export const MENU_STATUS_FILTERS = ['VISIBLE', 'HIDDEN'] as const;
 export type MenuStatusFilter = (typeof MENU_STATUS_FILTERS)[number];

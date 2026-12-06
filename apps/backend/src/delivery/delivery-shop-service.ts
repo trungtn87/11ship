@@ -6,7 +6,7 @@ import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempoten
 import { freshClockMs } from '../idempotency/idempotency-repository';
 import { DriverRepository } from '../driver/driver-repository';
 import { isCanonicalUuid } from '../shared/identifiers';
-import { requireActiveShop } from '../shop/shop-guards';
+import { requireActiveShop } from '../merchants/shop/shop-guards';
 import { answerIsWaiting, revisionIsPending } from '../shipping-policy/shipping-fee-agreement';
 import { AgreementOutcome, ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../transaction/transaction-context';

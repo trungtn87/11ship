@@ -13,7 +13,7 @@ import { JsonObject } from '../idempotency/idempotency-executor';
 import { evaluateEligibility } from '../shipping-policy/shipping-eligibility';
 import { EligibilityParametersRepository } from '../shipping-policy/eligibility-parameters-repository';
 import { AVAILABLE_BALANCE_PORT, AvailableBalancePort, SHIPPER_LOCATION_PORT, SHIPPER_WORK_PORT, ShipperLocationPort, ShipperWorkPort } from '../shipping-policy/shipping-ports';
-import { ShopDiscoveryReader } from '../shop/shop-discovery-reader';
+import { ShopDiscoveryReader } from '../merchants/shop/shop-discovery-reader';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { CommissionPolicyRepository } from '../wallet/commission-policy-repository';

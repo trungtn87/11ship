@@ -1,4 +1,4 @@
-import { ShopSetupModule } from './shop-setup/shop-setup.module';
+import { ShopSetupModule } from './merchants/shop-setup/shop-setup.module';
 import { DiscoveryRouteModule } from './discovery-route/discovery-route.module';
 import { DynamicModule, Module } from '@nestjs/common';
 import { ActivationOtpProvider } from './admin-activation/activation-otp-provider';
@@ -19,7 +19,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { JsonLogger } from './logging/json-logger';
 import { LoggingModule } from './logging/logging.module';
-import { MenuModule } from './menu/menu.module';
+import { MenuModule } from './merchants/menu/menu.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { OpsModule } from './ops/ops.module';
 import { OrderChatModule } from './order-chat/order-chat.module';
@@ -31,7 +31,7 @@ import { SepayModule } from './integrations/sepay/sepay.module';
 import { DriverWalletModule } from './driver-wallet/driver-wallet.module';
 import { ShopRevenueModule } from './shop-revenue/shop-revenue.module';
 import { DriverIncomeModule } from './driver-income/driver-income.module';
-import { ShopManagementModule } from './shop-management/shop-management.module';
+import { ShopManagementModule } from './merchants/shop-management/shop-management.module';
 import { StoppableRuntime, TestSmsModule } from './integrations/test-sms/test-sms.module';
 import { TransactionModule } from './transaction/transaction.module';
 

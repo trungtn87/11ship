@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../common/app-errors';
 import { DriverEligibilityReader } from '../driver/driver-eligibility-reader';
-import { ShopEligibilityReader } from '../shop/shop-eligibility-reader';
+import { ShopEligibilityReader } from '../merchants/shop/shop-eligibility-reader';
 import { TransactionContext } from '../transaction/transaction-context';
 import { AccountRecordReader } from './account-record-reader';
 

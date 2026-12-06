@@ -7,7 +7,7 @@ import { ComplaintRepository } from '../feedback/complaint-repository';
 import { freshClockMs } from '../idempotency/idempotency-repository';
 import { OrderChatParticipants, ChatRecipient } from '../order-chat/order-chat-participants';
 import { OrderRepository } from '../orders/order-repository';
-import { ShopRepository } from '../shop/shop-repository';
+import { ShopRepository } from '../merchants/shop/shop-repository';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TopupRequestRepository } from '../wallet/topup-request-repository';

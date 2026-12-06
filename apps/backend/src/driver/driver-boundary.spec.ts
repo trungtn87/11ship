@@ -26,7 +26,7 @@ function productionFiles(): string[] {
 describe('Driver (M03) module boundary', () => {
   it('imports nothing from Auth, Onboarding or Shop and imports no Nest module: every dependency runs towards it', () => {
     const code = codeIn('driver');
-    expect(code).not.toMatch(/from '\.\.\/(auth|onboarding|shop)\//);
+    expect(code).not.toMatch(/from '\.\.\/(auth|onboarding|merchants\/shop)\//);
     expect(codeOf('driver/driver.module.ts')).not.toMatch(/imports:/);
   });
 

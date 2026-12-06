@@ -10,7 +10,7 @@ import { DeliveryShopService } from '../delivery/delivery-shop-service';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
 import { freshClockMs } from '../idempotency/idempotency-repository';
 import { isCanonicalUuid } from '../shared/identifiers';
-import { requireActiveShop } from '../shop/shop-guards';
+import { requireActiveShop } from '../merchants/shop/shop-guards';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { ORDER_OPERATIONS, ORDER_SCOPE_TYPE } from './order-constants';

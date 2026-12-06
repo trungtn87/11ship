@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { isWellFormed } from '../auth/auth-validation';
 import { AppError } from '../common/app-errors';
-import { sniffImageType } from '../menu/menu-validation';
+import { sniffImageType } from '../merchants/menu/menu-validation';
 import { shaped, text } from '../delivery/delivery-validation';
 import { isCanonicalUuid } from '../shared/identifiers';
 import {

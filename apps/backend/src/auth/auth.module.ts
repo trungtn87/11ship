@@ -23,7 +23,7 @@ import { ClientSessionService } from '../client-auth/client-session-service';
 import { DriverModule } from '../driver/driver.module';
 import { IdempotencyModule } from '../idempotency/idempotency.module';
 import { OutboxModule } from '../outbox/outbox.module';
-import { ShopModule } from '../shop/shop.module';
+import { ShopModule } from '../merchants/shop/shop.module';
 import { SystemSettingsReader } from '../system-settings/system-settings-reader';
 import { SystemSettingsRepository } from '../system-settings/system-settings-repository';
 import { TransactionModule } from '../transaction/transaction.module';

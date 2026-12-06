@@ -44,7 +44,7 @@ describe('entry points of NEW work refuse while the account deletion is pending'
   });
 
   it('a shop whose OWNER is pending reads like a locked owner in the public listing and in the availability snapshot', () => {
-    for (const file of ['shop/shop-availability-sql.ts', 'shop/shop-discovery-reader.ts']) {
+    for (const file of ['merchants/shop/shop-availability-sql.ts', 'merchants/shop/shop-discovery-reader.ts']) {
       expect(read(file)).toContain('delete_requested_at IS NOT NULL');
     }
   });

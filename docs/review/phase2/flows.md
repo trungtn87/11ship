@@ -144,11 +144,11 @@ Push FCM: `push-provider.ts` (OAuth JWT → `messages:send`); trạng thái hoã
 
 **Entry point (từ decorator):**
 - `POST /v1/discovery/route-distances` → `DiscoveryRouteController.distances` (`discovery-route/discovery-route.controller.ts:12`)
-- `GET /v1/service-areas` → `DiscoveryController.areas` (`menu/menu.controller.ts:132`)
-- `GET /v1/service-areas/resolve` → `DiscoveryController.resolveArea` (`menu/menu.controller.ts:138`)
-- `GET /v1/menu-categories` → `DiscoveryController.categories` (`menu/menu.controller.ts:145`)
-- `GET /v1/discovery/shops` → `DiscoveryController.shops` (`menu/menu.controller.ts:151`)
-- `GET /v1/discovery/dishes` → `DiscoveryController.dishes` (`menu/menu.controller.ts:158`)
+- `GET /v1/service-areas` → `DiscoveryController.areas` (`merchants/menu/menu.controller.ts:132`)
+- `GET /v1/service-areas/resolve` → `DiscoveryController.resolveArea` (`merchants/menu/menu.controller.ts:138`)
+- `GET /v1/menu-categories` → `DiscoveryController.categories` (`merchants/menu/menu.controller.ts:145`)
+- `GET /v1/discovery/shops` → `DiscoveryController.shops` (`merchants/menu/menu.controller.ts:151`)
+- `GET /v1/discovery/dishes` → `DiscoveryController.dishes` (`merchants/menu/menu.controller.ts:158`)
 
 **ĐÃ MỞ SOURCE:** chỉ có **một** client định tuyến phía backend: `delivery/m14-route-client.ts` (`POST {origin}/route`, hai điểm, motorcycle, không fallback, làm tròn mét tại `:43`). Người gọi: `discovery-route-service` (`route`), `order-customer-service` (`routeResult`), `delivery-customer/shop/shipper-service`, `address-change-service`, và cổng `ROUTE_MATRIX_PORT` (`shipping-eligibility.module.ts:48`). Cả hai đường Home và đặt đơn lấy pickup từ cùng `pickupLat/Lng` của snapshot quán (`discovery-route-service.ts:48-54`, `order-customer-service.ts:202`).
 **Hệ quả cho #294 (617 m ≠ 720 m):** phía backend **không** có hai thuật toán khác nhau. Chênh lệch phải đến từ (a) điểm xuất phát khác nhau (GPS thiết bị so với địa chỉ đã lưu), (b) cache/điều kiện Valhalla, hoặc (c) client Dart. Phase 3 tập trung vào (a) và (c). Phía Dart: `m02/route_distance.dart:129` gọi `routeDistances(fix.latitude, fix.longitude, …)` bằng vị trí GPS; luồng đặt đơn của m10 chưa mở.

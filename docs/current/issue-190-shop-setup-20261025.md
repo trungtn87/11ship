@@ -6,7 +6,7 @@ Quán được tính xong bước FIRST_ITEM khi có ít nhất 1 món `VISIBLE`
 Cập nhật 25/10/2026. Một PR tổng: backend + 11Food + Admin Web. Chưa merge/deploy/migrate VPS.
 
 ## Nguồn sự thật: server tính từ dữ liệu thật
-Bốn bước (không lưu cờ, tính lại mỗi lần đọc): (1) tài khoản; (2) tên, địa chỉ, SĐT liên hệ, khu vực đang hoạt động **và lịch hoạt động**; (3) tọa độ lấy hàng (không phải (0,0), địa chỉ nhập tay không thay GPS); (4) ≥1 món `VISIBLE`, giá > 0; **ảnh là tùy chọn**. Quy tắc một chỗ: `apps/backend/src/shop-setup/shop-setup-rules.ts` (+ `menu/menu-readiness-sql.ts`, `shop/shop-availability-sql.ts::hasPickupPointSql`).
+Bốn bước (không lưu cờ, tính lại mỗi lần đọc): (1) tài khoản; (2) tên, địa chỉ, SĐT liên hệ, khu vực đang hoạt động **và lịch hoạt động**; (3) tọa độ lấy hàng (không phải (0,0), địa chỉ nhập tay không thay GPS); (4) ≥1 món `VISIBLE`, giá > 0; **ảnh là tùy chọn**. Quy tắc một chỗ: `apps/backend/src/merchants/shop-setup/shop-setup-rules.ts` (+ `merchants/menu/menu-readiness-sql.ts`, `merchants/shop/shop-availability-sql.ts::hasPickupPointSql`).
 
 Công khai = quán `ACTIVE` + chủ quán không bị khóa + đủ 4 bước. Mọi API công khai dùng cùng cổng `ShopSetupGate`: `GET /v1/shops/:id`, `/v1/shops/:id/reviews`, logo, `GET /v1/discovery/shops|dishes` (và lọc nhóm món), giỏ/kiểm tra/đặt/đặt lại (M10), xem trước của Admin. Quán cũ `ACTIVE` thiếu điều kiện bị chặn như quán mới. Ngoài giờ nhưng đã thiết lập: vẫn xem được menu/liên hệ, chỉ không đặt mới. Đơn đã tạo không bị đụng.
 

@@ -10,7 +10,7 @@ import { locationValid } from '../delivery/delivery-rules';
 import { ShipperLocationRepository } from '../delivery/shipper-location';
 import { DriverAdminQueryRepository } from '../driver/driver-admin-query-repository';
 import { JsonObject } from '../idempotency/idempotency-executor';
-import { ShopRepository } from '../shop/shop-repository';
+import { ShopRepository } from '../merchants/shop/shop-repository';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { Inject } from '@nestjs/common';

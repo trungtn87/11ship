@@ -4,7 +4,7 @@ import { SessionAuthorizationParticipant } from '../auth/session-authorization-p
 import { AppError } from '../common/app-errors';
 import { safeJsonNumber } from '../driver-wallet/driver-wallet-validation';
 import { JsonObject } from '../idempotency/idempotency-executor';
-import { ShopAvailabilityReader } from '../shop/shop-availability-reader';
+import { ShopAvailabilityReader } from '../merchants/shop/shop-availability-reader';
 import { ShopRevenueCursor, ShopRevenuePeriod, ShopRevenueReader, SHOP_REVENUE_TIME_ZONE } from '../orders/shop-revenue-reader';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';

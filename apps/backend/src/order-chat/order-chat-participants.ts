@@ -4,7 +4,7 @@ import { DeliveryRepository, DeliveryRow } from '../delivery/delivery-repository
 import { DriverRepository } from '../driver/driver-repository';
 import { ENDED_STATUSES, OrderStatus } from '../orders/order-constants';
 import { OrderRepository, OrderRow } from '../orders/order-repository';
-import { ShopRepository } from '../shop/shop-repository';
+import { ShopRepository } from '../merchants/shop/shop-repository';
 import { TransactionContext } from '../transaction/transaction-context';
 import { ChatRoomType } from './order-chat-constants';
 

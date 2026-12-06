@@ -7,7 +7,7 @@ import { ClientSessionAuthority } from '../client-auth/client-session-authority'
 import { AppError } from '../common/app-errors';
 import { DeliveryActors } from '../delivery/delivery-actors';
 import { DriverRow } from '../driver/driver-repository';
-import { ShopRow } from '../shop/shop-repository';
+import { ShopRow } from '../merchants/shop/shop-repository';
 import { TransactionContext } from '../transaction/transaction-context';
 import { PartyRole } from './feedback-constants';
 
