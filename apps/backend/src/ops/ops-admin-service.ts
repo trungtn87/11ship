@@ -13,7 +13,7 @@ import { APP_CONFIG, AppConfig } from '../config/app-config';
 import { DEFAULT_OPS_CONFIG } from '../config/ops-config';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../idempotency/idempotency-executor';
 import { freshClockMs } from '../idempotency/idempotency-repository';
-import { SmsGatewayOpsReader } from '../sms-gateway/sms-gateway-ops-reader';
+import { SmsGatewayOpsReader } from '../integrations/sms-gateway/sms-gateway-ops-reader';
 import { TransactionContext } from '../transaction/transaction-context';
 import { TransactionManager } from '../transaction/transaction-manager';
 import { CHECK_API, CHECK_BACKUP, CHECK_CPU, CHECK_DATABASE, CHECK_EXTERNAL_PROBE, CHECK_HTTPS, CHECK_M14, CHECK_MEMORY, CHECK_M08_STALE_EVENT, CHECK_M08_STALE_HIGH, CHECK_NOTIFICATIONS, CHECK_OTP_SEND, CHECK_PUBLIC_API, CHECK_RESTORE_TEST, CHECK_WORKER, COMPONENT_LABEL, GATEWAY_FACETS, gatewayCheckKey, IngestKeyScope, SOURCE_LABEL } from './ops-constants';

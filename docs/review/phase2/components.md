@@ -55,8 +55,8 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `ShopModule` | `shop/shop.module.ts` | 0 | 0 | 6 | — |
 | `ShopSetupCoreModule` | `shop-setup/shop-setup-core.module.ts` | 0 | 0 | 2 | AuditModule, MenuReadinessModule, OutboxModule, ShopModule |
 | `ShopSetupModule` | `shop-setup/shop-setup.module.ts` | 1 | 1 | 1 | ShopModule, ShopSetupCoreModule, TransactionModule |
-| `SmsGatewayModule` | `sms-gateway/sms-gateway.module.ts` | 1 | 4 | 9 | OpsCoreModule, TransactionModule |
-| `TestSmsModule` | `test-sms/test-sms.module.ts` | 0 | 0 | 1 | — |
+| `SmsGatewayModule` | `integrations/sms-gateway/sms-gateway.module.ts` | 1 | 4 | 9 | OpsCoreModule, TransactionModule |
+| `TestSmsModule` | `integrations/test-sms/test-sms.module.ts` | 0 | 0 | 1 | — |
 | `TransactionModule` | `transaction/transaction.module.ts` | 0 | 0 | 3 | — |
 | `WalletModule` | `wallet/wallet.module.ts` | 0 | 0 | 17 | DriverModule |
 | `WalletTopupModule` | `wallet-topup/wallet-topup.module.ts` | 1 | 5 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, TransactionModule, WalletModule |
@@ -92,7 +92,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 |---|---|---|---|
 | Order sweeper (hết hạn đơn) | `orders/order-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
 | Delivery sweeper (hạn tìm shipper/phí) | `delivery/delivery-sweeper.ts` | setInterval 30 s | onApplicationBootstrap |
-| SMS queue sweeper | `sms-gateway/sms-queue-sweeper.ts` | setInterval 30 s | start() gọi trong constructor/khởi tạo |
+| SMS queue sweeper | `integrations/sms-gateway/sms-queue-sweeper.ts` | setInterval 30 s | start() gọi trong constructor/khởi tạo |
 | Outbox → M08 consumer | `notifications/notification-runtime.ts + outbox/outbox-dispatcher.ts` | tick 2 s | onApplicationBootstrap |
 | Retention thông báo | `notifications/notification-runtime.ts` | 10 phút | onApplicationBootstrap |
 | Export báo cáo Admin | `admin-reports/report-export-runner.ts` | 5 s | onApplicationBootstrap |

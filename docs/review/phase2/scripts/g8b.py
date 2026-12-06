@@ -20,7 +20,7 @@ for c in nest['controllers']:
     for r in c['routes']: ctrl_by_file[c['file']].append((c['name'], r))
 AREA = {
  'M00': ['transaction','idempotency','outbox','audit','config','database','logging','http','common'],
- 'M01': ['auth','client-auth','client-device','account-recovery','account-lifecycle','admin-auth','admin-activation','admin-invitations','onboarding','sms-gateway','mobile/packages/n11_shared/lib/src/account','mobile/packages/n11_shared/lib/src/flows'],
+ 'M01': ['auth','client-auth','client-device','account-recovery','account-lifecycle','admin-auth','admin-activation','admin-invitations','onboarding','integrations/sms-gateway','mobile/packages/n11_shared/lib/src/account','mobile/packages/n11_shared/lib/src/flows'],
  'M02': ['shop','shop-management','shop-setup','menu','discovery-route','admin-menu-categories','admin-shops','admin-service-areas','mobile/packages/n11_shared/lib/src/m02'],
  'M03': ['shipper-self','driver','admin-shippers','mobile/packages/n11_shared/lib/src/flows/driver'],
  'M04': ['wallet','driver-wallet','wallet-topup','admin-topups','admin-finance','finance-access','shipper-settlement','business-dashboard','shop-entitlements','mobile/packages/n11_shared/lib/src/wallet','mobile/packages/n11_shared/lib/src/finance'],
@@ -31,7 +31,7 @@ AREA = {
  'M10': ['orders','admin-orders','order-chat','order-timeouts','address-change','mobile/packages/n11_shared/lib/src/m10'],
  'M11': ['feedback','admin-feedback','mobile/packages/n11_shared/lib/src/m11'],
  'M12': ['admin-','ops','business-dashboard','system-settings','apps/admin-web'],
- 'M13': ['ops','sms-gateway','mobile/gateway','mobile/packages/n11_shared/lib/src/m13'],
+ 'M13': ['ops','integrations/sms-gateway','mobile/gateway','mobile/packages/n11_shared/lib/src/m13'],
  'M14': ['delivery','discovery-route','shipping-policy','mobile/packages/n11_m14','mobile/packages/n11_m14_map','mobile/ship'],
 }
 def in_area(f, mod): return any(('/' + a) in f or f.startswith(a) or ('src/' + a) in f for a in AREA.get(mod, []))

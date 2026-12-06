@@ -1,4 +1,4 @@
-import { isLoopbackHost } from '../test-sms/test-sms-config';
+import { isLoopbackHost } from '../integrations/test-sms/test-sms-config';
 import { isProductionOnLoopback } from './client-auth-config';
 
 // Gate of the administration USER account mutations (lock / unlock; handoff M01-admin-account-lock, decision D15).

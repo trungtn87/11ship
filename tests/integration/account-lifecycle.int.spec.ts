@@ -6,7 +6,7 @@ import { Argon2idPasswordHasher } from '../../apps/backend/src/auth/password-has
 import { SessionAuthorizationParticipant } from '../../apps/backend/src/auth/session-authorization-participant';
 import { ShopAvailabilityReader } from '../../apps/backend/src/shop/shop-availability-reader';
 import { TransactionManager } from '../../apps/backend/src/transaction/transaction-manager';
-import { runSmsGatewayCli } from '../../apps/backend/src/sms-gateway/cli/sms-gateway-cli';
+import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';
 import { SmsGatewayConfig } from '../../apps/backend/src/config/sms-gateway-config';
 import {
   AdminApp,

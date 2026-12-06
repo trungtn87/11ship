@@ -1,5 +1,5 @@
 import { safeErrorCode } from '../common/safe-error';
-import { TestSmsStartupError } from '../test-sms/test-sms-types';
+import { TestSmsStartupError } from '../integrations/test-sms/test-sms-types';
 import { StartupConfigError } from './startup-config-error';
 
 /**

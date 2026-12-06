@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { runSmsGatewayCli } from '../../apps/backend/src/sms-gateway/cli/sms-gateway-cli';
+import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli';
 import { SmsGatewayConfig } from '../../apps/backend/src/config/sms-gateway-config';
 import { ADMIN_ORIGIN, AdminApp, adminTestEnv, createAdminMember, loginBody, startAdminApp } from './support/admin-fixtures';
 import { freePort, repoRoot, runScript, startFront as startAdminFront } from './support/admin-web-harness';

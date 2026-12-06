@@ -36,7 +36,7 @@ Kết luận: có bằng chứng tương thích (M00-L), **không có blocker**.
 
 | Dự kiến | Thực tế trên main | Hành động |
 |---|---|---|
-| `apps/backend/src/test-sms/` | chưa có | tạo mới |
+| `apps/backend/src/integrations/test-sms/` | chưa có | tạo mới |
 | `auth/otp-provider-binding.ts` | có (`bindOtpProvider`) | thêm nhánh TEST_INBOX, giữ nguyên các nhánh cũ |
 | `admin-activation/activation-otp-providers.ts` | có (`bindActivationOtpProvider`) | thêm nhánh TEST_INBOX |
 | delivery port type | `auth/otp-provider.ts`, `admin-activation/activation-otp-provider.ts` | **không đổi** port; `ActivationOtpMode` mở rộng thêm `TEST_INBOX` |

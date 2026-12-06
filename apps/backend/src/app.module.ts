@@ -27,12 +27,12 @@ import { OrdersModule } from './orders/orders.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { ShipperSelfModule } from './shipper-self/shipper-self.module';
 import { WalletTopupModule } from './wallet-topup/wallet-topup.module';
-import { SepayModule } from './sepay/sepay.module';
+import { SepayModule } from './integrations/sepay/sepay.module';
 import { DriverWalletModule } from './driver-wallet/driver-wallet.module';
 import { ShopRevenueModule } from './shop-revenue/shop-revenue.module';
 import { DriverIncomeModule } from './driver-income/driver-income.module';
 import { ShopManagementModule } from './shop-management/shop-management.module';
-import { StoppableRuntime, TestSmsModule } from './test-sms/test-sms.module';
+import { StoppableRuntime, TestSmsModule } from './integrations/test-sms/test-sms.module';
 import { TransactionModule } from './transaction/transaction.module';
 
 export interface AppModuleOptions {

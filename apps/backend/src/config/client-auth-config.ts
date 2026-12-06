@@ -1,4 +1,4 @@
-import { isLoopbackHost } from '../test-sms/test-sms-config';
+import { isLoopbackHost } from '../integrations/test-sms/test-sms-config';
 
 // Configuration of the client registration (M01.03). Pure validation: nothing here reads the environment by itself and only
 // the NAMES of invalid variables are ever reported, never their values.

@@ -5,7 +5,7 @@
 // The two per-attempt wrong-code limits (OTP 5, TOTP 5) and the TOTP bucket limit (5) are NOT configurable: the schema
 // fixes them (CHECK attempt_count <= 5, totp_attempt_count <= 5). Only the NAMES of invalid variables are ever reported,
 // never their values.
-import { isLoopbackHost } from '../test-sms/test-sms-config';
+import { isLoopbackHost } from '../integrations/test-sms/test-sms-config';
 import { EnvSource } from './admin-auth-config';
 
 export const ACTIVATION_OTP_MODES = ['FAKE', 'TEST_DISPLAY', 'TEST_INBOX', 'SMS'] as const;

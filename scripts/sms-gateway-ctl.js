@@ -5,7 +5,7 @@
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 
-const cli = path.join(__dirname, '..', 'apps', 'backend', 'dist', 'sms-gateway', 'cli', 'sms-gateway-cli.js');
+const cli = path.join(__dirname, '..', 'apps', 'backend', 'dist', 'integrations', 'sms-gateway', 'cli', 'sms-gateway-cli.js');
 if (!existsSync(cli)) {
   console.error('sms-gateway:ctl: the compiled application is missing. Run "npm run build" first.');
   process.exit(1);
