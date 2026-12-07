@@ -6,8 +6,8 @@ import { SessionLookup } from '../admin-auth/admin-session-repository';
 import { UserRepository } from '../../accounts/auth/user-repository';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AppError } from '../../platform/common/app-errors';
-import { FinanceAccessRepository } from '../../finance-access/finance-access-repository';
-import { isWalletPermission, WALLET_SCOPE_APP } from '../../finance-access/wallet-scope';
+import { FinanceAccessRepository } from '../../finance/finance-access/finance-access-repository';
+import { isWalletPermission, WALLET_SCOPE_APP } from '../../finance/finance-access/wallet-scope';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 

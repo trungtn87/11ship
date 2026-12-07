@@ -7,8 +7,8 @@ import { NotIntegratedDriverWalletPort } from '../../apps/backend/src/orders-del
 import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
-import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
-import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
+import { WalletRepository } from '../../apps/backend/src/finance/wallet/wallet-repository';
+import { WalletService } from '../../apps/backend/src/finance/wallet/wallet-service';
 import { eventually, failureOf } from './support/async-helpers';
 import { AuthApp, createActiveShopFor, createDriverFor, purgePhone, randomPhone, startAuthApp } from './support/auth-fixtures';
 import { insertCommissionSource, M07_INVARIANT_TRIGGERS } from './support/delivery-fixtures';

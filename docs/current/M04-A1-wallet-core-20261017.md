@@ -13,7 +13,7 @@ Trigger/hàm: `driver_wallets_guard` (chỉ tạo ở 0đ; danh tính bất bi�
 ## Không ghi được tiền đầu tiên khi chưa có chứng từ nguồn
 Mọi dòng ledger cần nguồn hợp lệ (topup, rút, hoa hồng/assignment, adjustment) nhưng các bảng nguồn thuộc gói sau. Vì vậy trong A1 ledger **không có cột nguồn** và cổng `wallet_ledger_a_source_gate` từ chối mọi INSERT (`WALLET_LEDGER_SOURCE_NOT_AVAILABLE`); ví chỉ có thể ở 0đ. Không dùng `source_id` đa hình thiếu FK. Lộ trình từng bước (cũng ghi trong migration): migration của gói tạo bảng nguồn phải trong **một transaction** (1) khẳng định ledger còn rỗng, (2) thêm cột nguồn có FK thật + CHECK đúng một nguồn khớp `entry_kind` + UNIQUE theo nguồn, (3) thay `wallet_ledger_source_gate()` chỉ cho phép dòng có nguồn tồn tại cùng ví/số tiền; A2 thay điều kiện `held = 0` bằng `H = SUM(hold ACTIVE)`. Không có thời điểm nào ghi được ledger thiếu nguồn.
 
-## API / port nội bộ (`apps/backend/src/wallet`)
+## API / port nội bộ (`apps/backend/src/finance/wallet`)
 - `WalletService.readWallet(context, driverId)`: chỉ đọc; Shipper chưa có ví → `{provisioned:false, 0n, 0n, 0n}` (GET không tạo ví).
 - `WalletService.ensureZeroWallet(context, driverId)`: khóa driver (`DriverRepository.lockById`) rồi tạo ví 0đ nếu chưa có (UNIQUE + `ON CONFLICT DO NOTHING`); driver không tồn tại → `DRIVER_NOT_FOUND`. Không tạo tiền, không ledger.
 - Tất cả nhận `TransactionContext` của người gọi: không mở/commit transaction, không giữ pool, không gọi mạng. Số tiền là `bigint` ở cả PostgreSQL và TypeScript.

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { CommissionHoldService } from '../../wallet/commission-hold-service';
+import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
 import { AddressChangeRepository } from '../address-change/address-change-repository';
 import { OPERATIONS } from './delivery-constants';
 import { DeliveryRecorder } from './delivery-recorder';

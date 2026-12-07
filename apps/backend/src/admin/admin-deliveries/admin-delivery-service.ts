@@ -24,11 +24,11 @@ import { foldVietnamese, likeContains } from '../../platform/shared/fold-vietnam
 import { ShippingFeeAgreementService } from '../../orders-delivery/shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { FINANCE_PERMISSION_READ } from '../../finance-access/finance-access-constants';
-import { FinanceAccessRepository } from '../../finance-access/finance-access-repository';
-import { holdsWalletScope } from '../../finance-access/wallet-scope';
-import { CommissionHoldService } from '../../wallet/commission-hold-service';
-import { WalletReportReader } from '../../wallet/wallet-report-reader';
+import { FINANCE_PERMISSION_READ } from '../../finance/finance-access/finance-access-constants';
+import { FinanceAccessRepository } from '../../finance/finance-access/finance-access-repository';
+import { holdsWalletScope } from '../../finance/finance-access/wallet-scope';
+import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
+import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 
 type Right = 'view' | 'review' | 'lock';
 

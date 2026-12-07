@@ -10,7 +10,7 @@ import { ShipperLocationModule } from '../orders-delivery/delivery/shipper-locat
 import { DriverModule } from '../orders-delivery/driver/driver.module';
 import { FeedbackReadModule } from '../orders-delivery/feedback/feedback-read.module';
 import { ShopModule } from '../merchants/shop/shop.module';
-import { WalletModule } from '../wallet/wallet.module';
+import { WalletModule } from '../finance/wallet/wallet.module';
 import { NotificationRecipients } from './notification-recipients';
 import { ShippingEligibilityModule } from '../orders-delivery/shipping-policy/shipping-eligibility.module';
 import { TransactionModule } from '../platform/transaction/transaction.module';

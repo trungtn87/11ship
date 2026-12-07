@@ -4,7 +4,7 @@ import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
 import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
-import { parseFinanceId, parseNoFinanceQuery } from '../../finance-access/finance-access-validation';
+import { parseFinanceId, parseNoFinanceQuery } from '../../finance/finance-access/finance-access-validation';
 import { AdminFinanceReadService } from './admin-finance-read-service';
 import { parseCommissionBody, parseLedgerQuery, parseWalletListQuery } from './admin-finance-read-validation';
 import { AdminWithdrawalService } from './admin-withdrawal-service';

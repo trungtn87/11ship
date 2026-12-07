@@ -1,4 +1,4 @@
-import { WalletService } from '../../wallet/wallet-service';
+import { WalletService } from '../../finance/wallet/wallet-service';
 import { cancellationAudit } from '../order-timeouts/cancellation-audit';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';

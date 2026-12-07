@@ -1,8 +1,8 @@
 import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
-import { TOPUP_REQUEST_STATES, TopupListCursor, TopupRequestState } from '../../wallet/topup-request-repository';
-import { MAX_WALLET_VND } from '../../wallet/wallet-types';
-import { decodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../wallet-topup/topup-request-validation';
+import { TOPUP_REQUEST_STATES, TopupListCursor, TopupRequestState } from '../../finance/wallet/topup-request-repository';
+import { MAX_WALLET_VND } from '../../finance/wallet/wallet-types';
+import { decodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../finance/wallet-topup/topup-request-validation';
 
 // Strict parsers of the administration routes of the top-up requests (M04-B2.2b). The actor comes from the session and the request from the path; a body
 // never names an actor, a Shipper, a wallet, a role, a state or a ledger field. Anything else is ADMIN_INPUT_INVALID, echoing nothing.

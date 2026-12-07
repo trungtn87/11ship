@@ -8,7 +8,7 @@ import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError } from '../../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
-import { PERMISSION_REPORT_EXPORT } from '../../finance-access/finance-access-constants';
+import { PERMISSION_REPORT_EXPORT } from '../../finance/finance-access/finance-access-constants';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ExportBody, ReportFilter } from './admin-report-validation';

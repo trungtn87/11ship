@@ -6,8 +6,8 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AccountActivityRegistry } from './account-activity-registry';
 import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eligibility-reader';
-import { WalletAccountActivityReader } from '../../wallet/wallet-account-activity-reader';
-import { WalletAdjustmentService } from '../../wallet/wallet-adjustment-service';
+import { WalletAccountActivityReader } from '../../finance/wallet/wallet-account-activity-reader';
+import { WalletAdjustmentService } from '../../finance/wallet/wallet-adjustment-service';
 
 export type DeletionOutcome =
   | { readonly kind: 'DELETED'; readonly relatedData: readonly string[] }

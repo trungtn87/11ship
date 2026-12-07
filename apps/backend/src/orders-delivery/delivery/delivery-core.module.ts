@@ -6,7 +6,7 @@ import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { ShippingEligibilityModule } from '../shipping-policy/shipping-eligibility.module';
 import { ShopModule } from '../../merchants/shop/shop.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
-import { WalletModule } from '../../wallet/wallet.module';
+import { WalletModule } from '../../finance/wallet/wallet.module';
 import { DeliveryActors } from './delivery-actors';
 import { DeliveryCancel } from './delivery-cancel';
 import { DeliveryHandback } from './delivery-handback';

@@ -4,7 +4,7 @@ import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
 import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
-import { parseFinanceId, parseNoFinanceQuery } from '../../finance-access/finance-access-validation';
+import { parseFinanceId, parseNoFinanceQuery } from '../../finance/finance-access/finance-access-validation';
 import { AdminTopupService } from './admin-topup-service';
 import { parseAdminTopupListQuery, parseConfirmBody, parseRejectBody, parseSepayDismissBody } from './admin-topup-validation';
 

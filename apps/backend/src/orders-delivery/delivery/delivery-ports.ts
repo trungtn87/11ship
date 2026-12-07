@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { BatchOrder } from '../shipping-policy/shipping-batching';
 import { DeliveryOffer, DeliveryOfferPort, ShipperOpenWork, ShipperWorkPort } from '../shipping-policy/shipping-ports';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { CommissionPolicyRepository } from '../../wallet/commission-policy-repository';
+import { CommissionPolicyRepository } from '../../finance/wallet/commission-policy-repository';
 import { ShipperFreeWindow } from '../../platform/config/shipper-free-window';
 import { DeliveryRepository } from './delivery-repository';
 

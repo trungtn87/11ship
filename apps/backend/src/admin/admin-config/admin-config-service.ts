@@ -6,7 +6,7 @@ import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { SEARCH_MINUTES } from '../../orders-delivery/delivery/delivery-constants';
 import { LOCATION_LIVE_SECONDS, LOCATION_MAX_ACCURACY_M, LOCATION_STALE_SECONDS } from '../../orders-delivery/delivery/delivery-constants';
-import { CommissionPolicyRepository } from '../../wallet/commission-policy-repository';
+import { CommissionPolicyRepository } from '../../finance/wallet/commission-policy-repository';
 import { FEE_ANSWER_MINUTES_KEY, OrderParametersRepository } from '../../orders-delivery/shipping-policy/fee-answer-parameter';
 import { ShipperWalletParametersRepository } from '../../orders-delivery/driver/shipper-wallet-parameters';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';

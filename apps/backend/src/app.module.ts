@@ -26,11 +26,11 @@ import { OrderChatModule } from './orders-delivery/order-chat/order-chat.module'
 import { OrdersModule } from './orders-delivery/orders/orders.module';
 import { OnboardingModule } from './accounts/onboarding/onboarding.module';
 import { ShipperSelfModule } from './orders-delivery/shipper-self/shipper-self.module';
-import { WalletTopupModule } from './wallet-topup/wallet-topup.module';
+import { WalletTopupModule } from './finance/wallet-topup/wallet-topup.module';
 import { SepayModule } from './integrations/sepay/sepay.module';
-import { DriverWalletModule } from './driver-wallet/driver-wallet.module';
-import { ShopRevenueModule } from './shop-revenue/shop-revenue.module';
-import { DriverIncomeModule } from './driver-income/driver-income.module';
+import { DriverWalletModule } from './finance/driver-wallet/driver-wallet.module';
+import { ShopRevenueModule } from './finance/shop-revenue/shop-revenue.module';
+import { DriverIncomeModule } from './finance/driver-income/driver-income.module';
 import { ShopManagementModule } from './merchants/shop-management/shop-management.module';
 import { StoppableRuntime, TestSmsModule } from './integrations/test-sms/test-sms.module';
 import { TransactionModule } from './platform/transaction/transaction.module';

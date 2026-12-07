@@ -17,12 +17,12 @@ import {
   SHOP_ENTITLEMENT_MANAGE,
   SHOP_PAYMENT_READ,
   SHOP_PAYMENT_RECORD,
-} from '../../finance-access/finance-access-constants';
+} from '../../finance/finance-access/finance-access-constants';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
-import { WalletReportReader } from '../../wallet/wallet-report-reader';
+import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 import { AdminActionQueueReader, QueueRecord } from './admin-action-queue-reader';
 import { ActionQueueQuery, QUEUE_KINDS, QueueKind } from './admin-overview-validation';
 

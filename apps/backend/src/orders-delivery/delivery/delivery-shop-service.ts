@@ -11,7 +11,7 @@ import { answerIsWaiting, revisionIsPending } from '../shipping-policy/shipping-
 import { AgreementOutcome, ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { CommissionHoldService } from '../../wallet/commission-hold-service';
+import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
 import { DELIVERY_SCOPE_TYPE, OPERATIONS } from './delivery-constants';
 import { DeliveryActors, ShopCaller } from './delivery-actors';
 import { ORDER_DELIVERY_PORT, OrderDeliveryPort } from './delivery-order-port';

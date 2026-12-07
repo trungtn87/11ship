@@ -1,4 +1,4 @@
-import { WalletReadRepository } from '../../wallet/wallet-read-repository';
+import { WalletReadRepository } from '../../finance/wallet/wallet-read-repository';
 import { Injectable } from '@nestjs/common';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
@@ -18,7 +18,7 @@ import { AcceptingInput, BankUpdateInput, ClosureRequestInput, ProfileUpdateInpu
 import { ShipperViewBuilder } from '../driver/shipper-view';
 import { ShipperLocationReader, shouldShareLocation } from '../delivery/shipper-location';
 import { LOCATION_LIVE_SECONDS } from '../delivery/delivery-constants';
-import { ShipperSettlementReader } from '../../shipper-settlement/shipper-settlement-reader';
+import { ShipperSettlementReader } from '../../finance/shipper-settlement/shipper-settlement-reader';
 
 const SCOPE_TYPE = 'user';
 const RESOURCE = 'driver';

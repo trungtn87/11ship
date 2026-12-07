@@ -3,7 +3,7 @@ import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eli
 import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { WalletAccountActivityReader } from '../../wallet/wallet-account-activity-reader';
+import { WalletAccountActivityReader } from '../../finance/wallet/wallet-account-activity-reader';
 
 /**
  * Orders and deliveries still being processed (the same list the delivery sweeper treats as "not ended"). Nothing here is a new state or a

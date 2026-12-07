@@ -10,7 +10,7 @@ import { answerIsWaiting, revisionIsPending } from '../shipping-policy/shipping-
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { CommissionHoldService } from '../../wallet/commission-hold-service';
+import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
 import { BEFORE_PICKUP_STATES, DELIVERY_SCOPE_TYPE, OPERATIONS, RUNNING_STATES } from './delivery-constants';
 import { DeliveryCancel } from './delivery-cancel';
 import { FeeAnswerExpiry } from './fee-answer-expiry';

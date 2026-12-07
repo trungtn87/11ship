@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AppError } from '../../apps/backend/src/platform/common/app-errors';
-import { CommissionPolicyRepository } from '../../apps/backend/src/wallet/commission-policy-repository';
+import { CommissionPolicyRepository } from '../../apps/backend/src/finance/wallet/commission-policy-repository';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { AuthApp, startAuthApp } from './support/auth-fixtures';
 import { cleanupOrders, Customer, newCustomer, PRIVACY, TERMS } from './support/m10-fixtures';

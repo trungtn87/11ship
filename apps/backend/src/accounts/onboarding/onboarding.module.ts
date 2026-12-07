@@ -1,4 +1,4 @@
-import { WalletModule } from '../../wallet/wallet.module';
+import { WalletModule } from '../../finance/wallet/wallet.module';
 import { DynamicModule, Module } from '@nestjs/common';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { DriverModule } from '../../orders-delivery/driver/driver.module';

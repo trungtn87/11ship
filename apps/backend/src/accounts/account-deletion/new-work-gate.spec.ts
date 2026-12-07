@@ -12,8 +12,8 @@ const ENTRY_POINTS: ReadonlyArray<readonly [file: string, calls: number, what: s
   ['orders-delivery/delivery/delivery-customer-service.ts', 1, 'customer creates a delivery'],
   ['orders-delivery/delivery/delivery-shop-service.ts', 1, 'shop recalls a delivery (the direct create is closed, OD-5)'],
   ['orders-delivery/delivery/delivery-shipper-service.ts', 5, 'list offers, accept, counter, agree or skip, and replay an offer without holding its assignment'],
-  ['wallet-topup/topup-request-service.ts', 1, 'new top-up request'],
-  ['driver-wallet/driver-withdrawal-service.ts', 0, 'withdrawal is NOT gated (OD-31: the owner who asked for deletion keeps it to get the balance back)'],
+  ['finance/wallet-topup/topup-request-service.ts', 1, 'new top-up request'],
+  ['finance/driver-wallet/driver-withdrawal-service.ts', 0, 'withdrawal is NOT gated (OD-31: the owner who asked for deletion keeps it to get the balance back)'],
   ['accounts/onboarding/driver-onboarding-service.ts', 1, 'new Shipper profile'],
   ['accounts/onboarding/shop-onboarding-service.ts', 1, 'new shop'],
   ['admin/business-dashboard/finance-service.ts', 1, 'new shop payment request'],
@@ -33,9 +33,9 @@ describe('entry points of NEW work refuse while the account deletion is pending'
   });
 
   it('the withdrawal is the one exception (OD-31): it keeps working for the owner who asked for the deletion, but a VIOLATION / SECURITY lock never qualifies', () => {
-    expect(read('driver-wallet/driver-withdrawal-service.ts')).toContain('this.access.withdrawalAllowed(context, actor, driver)');
-    expect(read('driver-wallet/driver-wallet-service.ts')).toContain('withdrawal_allowed: await this.access.withdrawalAllowed(context, actor, driver)');
-    expect(read('driver-wallet/driver-wallet-access.ts')).toContain('this.users.hasDeletionWalletException(context, actor.userId)');
+    expect(read('finance/driver-wallet/driver-withdrawal-service.ts')).toContain('this.access.withdrawalAllowed(context, actor, driver)');
+    expect(read('finance/driver-wallet/driver-wallet-service.ts')).toContain('withdrawal_allowed: await this.access.withdrawalAllowed(context, actor, driver)');
+    expect(read('finance/driver-wallet/driver-wallet-access.ts')).toContain('this.users.hasDeletionWalletException(context, actor.userId)');
     const repository = read('accounts/auth/user-repository.ts');
     const sql = repository.slice(repository.indexOf('async hasDeletionWalletException'));
     expect(sql).toContain("status = 'ACTIVE' AND delete_requested_at IS NOT NULL");

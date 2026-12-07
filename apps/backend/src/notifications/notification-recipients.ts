@@ -10,8 +10,8 @@ import { OrderRepository } from '../orders-delivery/orders/order-repository';
 import { ShopRepository } from '../merchants/shop/shop-repository';
 import { ShippingFeeAgreementService } from '../orders-delivery/shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../platform/transaction/transaction-context';
-import { TopupRequestRepository } from '../wallet/topup-request-repository';
-import { WithdrawalRepository } from '../wallet/withdrawal-repository';
+import { TopupRequestRepository } from '../finance/wallet/topup-request-repository';
+import { WithdrawalRepository } from '../finance/wallet/withdrawal-repository';
 
 // Read-only lookups that turn an identifier from an event into the ACCOUNT that receives the notification, THROUGH the repositories of the modules that own
 // the tables (Shop, Driver, Wallet, Delivery, M06): M08 issues no SQL against them. The recipient is always an account that owns the business object (the

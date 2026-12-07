@@ -10,7 +10,7 @@ import { TransactionContext } from '../../../apps/backend/src/platform/transacti
 import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { DeliveryRepository } from '../../../apps/backend/src/orders-delivery/delivery/delivery-repository';
 import { DriverRepository } from '../../../apps/backend/src/orders-delivery/driver/driver-repository';
-import { CommissionHoldService } from '../../../apps/backend/src/wallet/commission-hold-service';
+import { CommissionHoldService } from '../../../apps/backend/src/finance/wallet/commission-hold-service';
 import { FakeOtpProvider } from '../../../apps/backend/src/accounts/auth/fake-otp-provider';
 import { COMMISSION_ADJUSTMENT_PORT, CommissionAdjustmentPort, CommissionAdjustmentRequest, CommissionAdjustmentResult } from '../../../apps/backend/src/orders-delivery/feedback/feedback-finance-port';
 import { ADMIN_SESSION_COOKIE } from '../../../apps/backend/src/admin/admin-auth/admin-auth-constants';

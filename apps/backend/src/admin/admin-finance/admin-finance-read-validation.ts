@@ -2,9 +2,9 @@ import { AppError } from '../../platform/common/app-errors';
 import { foldVietnamese, likeContains } from '../../platform/shared/fold-vietnamese';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { ShipperListFilter } from '../../orders-delivery/driver/driver-admin-query-repository';
-import { ADMIN_LEDGER_KINDS, AdminLedgerCursor, AdminLedgerKind, WalletCursor } from '../../wallet/wallet-read-repository';
-import { COMMISSION_POLICY_MAX_VND } from '../../wallet/commission-policy-repository';
-import { TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../wallet-topup/topup-request-validation';
+import { ADMIN_LEDGER_KINDS, AdminLedgerCursor, AdminLedgerKind, WalletCursor } from '../../finance/wallet/wallet-read-repository';
+import { COMMISSION_POLICY_MAX_VND } from '../../finance/wallet/commission-policy-repository';
+import { TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../finance/wallet-topup/topup-request-validation';
 
 // Strict parsers of the administration finance reads and of the commission change (M04-C). Anything unknown is ADMIN_INPUT_INVALID, echoing nothing.
 

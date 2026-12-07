@@ -4,7 +4,7 @@ Mục tiêu: Shipper dùng session hợp lệ để tạo, xem và hủy yêu c�
 
 ## Base, nguồn quyết định
 - PR #129 (M04-B1 nguồn nạp tiền) đã merge vào `main` bằng commit `d6f483519bc8d03a08e6fe0d3ad4d54dd87204fa`. Khi bắt đầu code **fetch latest main**, không dựa vào SHA cố định vì có tác vụ khác cùng repo.
-- Đọc `docs/tasks/M04-B-topup-implementation-20261017.md`, `docs/current/ADR-004-driver-wallet-consistency.md` v0.2, `docs/current/M04-B1-topup-source-core-20261017.md`, `docs/ui/m04/README.md`; kiến trúc tham khảo `apps/backend/src/orders-delivery/shipper-self`, `apps/backend/src/accounts/client-auth/client-session-authority.ts`, `apps/backend/src/orders-delivery/driver/shipper-wallet-parameters.ts`, `apps/backend/src/wallet`, `apps/backend/src/platform/idempotency`.
+- Đọc `docs/tasks/M04-B-topup-implementation-20261017.md`, `docs/current/ADR-004-driver-wallet-consistency.md` v0.2, `docs/current/M04-B1-topup-source-core-20261017.md`, `docs/ui/m04/README.md`; kiến trúc tham khảo `apps/backend/src/orders-delivery/shipper-self`, `apps/backend/src/accounts/client-auth/client-session-authority.ts`, `apps/backend/src/orders-delivery/driver/shipper-wallet-parameters.ts`, `apps/backend/src/finance/wallet`, `apps/backend/src/platform/idempotency`.
 - B1 có `app.wallet_topup_requests` với PENDING → CONFIRMED/REJECTED/CANCELLED, owner (wallet_id, driver_id), amount_requested_vnd, created_by_user_id, version, resolution fields; hiện runtime chỉ SELECT. A1/B1 ledger source gate vẫn đóng và không được mở trong B2.1.
 - App 11Ship đã duyệt UI (giữ 5 tab), B2.1 chỉ backend. Không thay UI hay build APK.
 

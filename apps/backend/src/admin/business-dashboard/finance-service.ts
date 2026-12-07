@@ -1,4 +1,4 @@
-import { SystemBankAccountRepository } from '../../wallet/system-bank-account-repository';
+import { SystemBankAccountRepository } from '../../finance/wallet/system-bank-account-repository';
 import { ShopEntitlements } from '../../merchants/shop-entitlements/shop-entitlements';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { randomUUID } from 'node:crypto';
@@ -10,8 +10,8 @@ import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { UserRepository } from '../../accounts/auth/user-repository';
 import { ClientSessionAuthority } from '../../accounts/client-auth/client-session-authority';
 import { AppError } from '../../platform/common/app-errors';
-import { FinanceAccessParticipant } from '../../finance-access/finance-access-participant';
-import { FinancePermissionKey, FINANCE_PERMISSION_READ, FINANCE_PERMISSION_TOPUP_RECORD, SHOP_PAYMENT_READ, SHOP_PAYMENT_RECORD, SHOP_ENTITLEMENT_MANAGE } from '../../finance-access/finance-access-constants';
+import { FinanceAccessParticipant } from '../../finance/finance-access/finance-access-participant';
+import { FinancePermissionKey, FINANCE_PERMISSION_READ, FINANCE_PERMISSION_TOPUP_RECORD, SHOP_PAYMENT_READ, SHOP_PAYMENT_RECORD, SHOP_ENTITLEMENT_MANAGE } from '../../finance/finance-access/finance-access-constants';
 import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { ShopRepository } from '../../merchants/shop/shop-repository';

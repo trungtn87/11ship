@@ -1,5 +1,5 @@
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
-import { maskName, maskPhone } from '../../wallet/finance-masking';
+import { maskName, maskPhone } from '../../finance/wallet/finance-masking';
 
 /** The Shipper as a finance screen may show them: the Shipper code and the status whole, the name and the phone masked. */
 export function driverIdentityView(identity: { shipperCode: string; fullName: string; status: string; phone: string } | undefined): JsonObject {
