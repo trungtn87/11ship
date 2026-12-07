@@ -1246,13 +1246,8 @@ class HomeShopFullCard extends StatelessWidget {
         !shop.open && (shop.logoUrl == null || shop.logoUrl!.isEmpty);
     final List<DishHit> shownDishes = dishes.take(3).toList();
 
-    return Semantics(
-      button: true,
-      label:
-          '${shop.name}, ${rated ? '$score sao' : 'chưa có đánh giá'}, $semanticsMeta',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Opacity(
+    // Only the "open shop" header is one merged node; each dish chip below is its own button (name, price, opens that dish).
+    return Opacity(
         opacity: shop.open ? 1.0 : 0.74,
         child: Container(
           decoration: BoxDecoration(
@@ -1273,7 +1268,13 @@ class HomeShopFullCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Row(
+                    Semantics(
+                      button: true,
+                      label:
+                          '${shop.name}, ${rated ? '$score sao' : 'chưa có đánh giá'}, $semanticsMeta',
+                      excludeSemantics: true,
+                      onTap: onTap,
+                      child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         SizedBox(
@@ -1497,6 +1498,7 @@ class HomeShopFullCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    ),
                     if (shownDishes.isNotEmpty) ...<Widget>[
                       const SizedBox(height: 10),
                       SingleChildScrollView(
@@ -1524,7 +1526,6 @@ class HomeShopFullCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -1554,7 +1555,12 @@ class _DishPreviewChip extends StatelessWidget {
         ),
       ),
     );
-    return Material(
+    return Semantics(
+      button: true,
+      label: dish.priceVnd > 0 ? '${dish.name}, ${formatVnd(dish.priceVnd)}' : dish.name,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
       color: const Color(0xFFFFFAF0),
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
@@ -1619,6 +1625,7 @@ class _DishPreviewChip extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -2920,20 +2927,26 @@ class _PositionButton extends StatelessWidget {
     return Padding(
       padding: inlineWithArea ? EdgeInsets.zero : const EdgeInsets.only(left: N11Space.gap2),
       child: Material(
-        color: N11Colors.white,
-        shape: const RoundedRectangleBorder(
-          side: BorderSide(color: N11Colors.homeLocateBorder),
-          borderRadius: BorderRadius.all(Radius.circular(15)),
-        ),
+        color: Colors.transparent,
         child: InkWell(
           key: const Key('discovery-locate'),
-          borderRadius: const BorderRadius.all(Radius.circular(15)),
+          borderRadius: const BorderRadius.all(Radius.circular(22)),
           onTap: busy ? null : retry ?? position.locate,
-          // Exactly 30 high (a Center here would take the whole 48 px header height); at least 78 wide.
-          child: Container(
+          // Touch area at least 44 high; the visible pill below stays exactly 30 high and at least 78 wide.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Container(
             height: 30,
             constraints: const BoxConstraints(minWidth: 78),
             padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: N11Colors.white,
+              border: Border.all(color: N11Colors.homeLocateBorder),
+              borderRadius: const BorderRadius.all(Radius.circular(15)),
+            ),
             child: Center(
               widthFactor: 1,
               child: inlineWithArea
@@ -2970,6 +2983,8 @@ class _PositionButton extends StatelessWidget {
                         color: N11Colors.homeLocateInk,
                       ),
                     ),
+            ),
+          ),
             ),
           ),
         ),

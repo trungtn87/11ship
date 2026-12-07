@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import 'form_feedback.dart';
 import 'info_hint.dart';
@@ -186,6 +187,7 @@ class N11Button extends StatefulWidget {
 
 class _N11ButtonState extends State<N11Button> {
   bool _pressed = false;
+  bool _focused = false;
 
   void _submit() {
     if (widget.loading || widget.onPressed == null) return;
@@ -224,10 +226,26 @@ class _N11ButtonState extends State<N11Button> {
     return Semantics(
       button: true,
       enabled: enabled,
+      focusable: enabled,
       label: widget.label,
       excludeSemantics: true,
       onTap: enabled ? _submit : null,
-      child: GestureDetector(
+      // Keyboard / switch access: the button takes focus (Tab) and Enter / Space activate it, with a visible focus ring.
+      child: FocusableActionDetector(
+        enabled: enabled,
+        onShowFocusHighlight: (bool value) => setState(() => _focused = value),
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (ActivateIntent _) {
+            _submit();
+            return null;
+          }),
+        },
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: enabled ? (TapDownDetails _) => setState(() => _pressed = true) : null,
         onTapCancel: () => setState(() => _pressed = false),
@@ -238,7 +256,9 @@ class _N11ButtonState extends State<N11Button> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: background,
-              border: Border.all(color: border, width: borderWidth),
+              border: _focused && enabled
+                  ? Border.all(color: N11Colors.black, width: 3)
+                  : Border.all(color: border, width: borderWidth),
               borderRadius: radius,
             ),
             child: Padding(
@@ -262,6 +282,7 @@ class _N11ButtonState extends State<N11Button> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -813,10 +834,19 @@ class N11ListItem extends StatelessWidget {
     final Color ink = soon ? N11Colors.disabledInk : N11Colors.black;
     final Widget? end =
         trailing ?? (soon ? const N11Chip('Sắp có', kind: ChipKind.soon) : (enabled ? const Icon(Icons.chevron_right, size: 22, color: N11Colors.ink2) : null));
+    // Screen readers hear everything the row shows: title, value/subtitle, and why it is locked ("Sắp có" or the trailing chip).
+    final String? trailingText = trailing is N11Chip ? (trailing! as N11Chip).label : (soon ? 'Sắp có' : null);
+    final String semanticsLabel = <String>[
+      title,
+      if (sub != null && sub!.trim().isNotEmpty) sub!.trim(),
+      if (trailingText != null && trailingText.isNotEmpty) trailingText,
+    ].join(' · ');
+    // Only a row with an action is a button; an information row or a locked row is read but is not announced as a button.
+    final bool actionable = onTap != null;
     return Semantics(
-      button: true,
-      enabled: enabled,
-      label: title,
+      button: actionable,
+      enabled: actionable ? enabled : null,
+      label: semanticsLabel,
       excludeSemantics: true,
       onTap: enabled ? onTap : null,
       child: InkWell(
@@ -1281,12 +1311,15 @@ class _NavTab extends StatelessWidget {
                 child: Icon(item.icon, size: 22, color: active ? N11Colors.accentOrange : N11Colors.ink2),
               ),
               const SizedBox(height: 2),
+              // The selected label uses the dark orange ink (contrast 5.44:1 on white); the icon stays bright orange.
+              // At large text scales the label wraps to two lines instead of being cut with "…".
               Text(
                 item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
+                softWrap: true,
+                overflow: TextOverflow.visible,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11.5, fontWeight: active ? FontWeight.w800 : FontWeight.w600, color: active ? N11Colors.accentOrange : N11Colors.ink2),
+                style: TextStyle(fontSize: 11.5, height: 1.15, fontWeight: active ? FontWeight.w800 : FontWeight.w600, color: active ? N11Colors.navActiveInk : N11Colors.ink2),
               ),
             ],
           ),

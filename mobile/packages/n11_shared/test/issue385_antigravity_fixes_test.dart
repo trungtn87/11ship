@@ -144,8 +144,18 @@ void main() {
     await tester.pumpAndSettle();
     final Finder pill = find.byKey(const Key('discovery-locate'));
     expect(pill, findsOneWidget);
-    expect(tester.getSize(pill).height, 30);
+    // The touch area (the keyed InkWell) is at least 44 high; the drawn pill inside it stays exactly 30 high.
+    expect(tester.getSize(pill).height, greaterThanOrEqualTo(44));
     expect(tester.getSize(pill).width, greaterThanOrEqualTo(78));
+    final Finder drawn = find.descendant(of: pill, matching: find.byType(Container));
+    expect(tester.getSize(drawn.first).height, 30);
+    expect(tester.getSize(drawn.first).width, greaterThanOrEqualTo(78));
+    // A tap 6 px above the drawn pill (inside the touch area) still presses it.
+    final Rect shown = tester.getRect(drawn.first);
+    final int before = gps.calls;
+    await tester.tapAt(Offset(shown.center.dx, shown.top - 6));
+    await tester.pumpAndSettle();
+    expect(gps.calls, before + 1);
     expect(tester.takeException(), isNull);
   });
 }

@@ -714,9 +714,9 @@ class _EditSheetState extends State<_EditSheet> {
                         Text(l.name, style: N11Text.bodyStrong),
                         if ((l.note ?? '').trim().isNotEmpty) Text('Ghi chú: ${l.note!.trim()}', key: Key('edit-note-${l.lineId}'), style: N11Text.caption),
                         Row(children: <Widget>[
-                          IconButton(key: Key('edit-minus-${l.lineId}'), onPressed: (_qty[l.lineId] ?? 1) > 1 ? () => setState(() => _qty[l.lineId] = _qty[l.lineId]! - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+                          IconButton(key: Key('edit-minus-${l.lineId}'), tooltip: 'Giảm số lượng ${l.name}', onPressed: (_qty[l.lineId] ?? 1) > 1 ? () => setState(() => _qty[l.lineId] = _qty[l.lineId]! - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
                           Text('${_qty[l.lineId]}', key: Key('edit-qty-${l.lineId}'), style: N11Text.bodyStrong),
-                          IconButton(key: Key('edit-plus-${l.lineId}'), onPressed: () => setState(() => _qty[l.lineId] = _qty[l.lineId]! + 1), icon: const Icon(Icons.add_circle, color: N11Colors.yellowStrong)),
+                          IconButton(key: Key('edit-plus-${l.lineId}'), tooltip: 'Tăng số lượng ${l.name}', onPressed: () => setState(() => _qty[l.lineId] = _qty[l.lineId]! + 1), icon: const Icon(Icons.add_circle, color: N11Colors.yellowStrong)),
                           const SizedBox(width: N11Space.gap2),
                           Expanded(
                               child: N11Field(
