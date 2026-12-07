@@ -5,6 +5,7 @@
 .early-bar .c-logo { width: 90px; height: 40px; object-fit: contain; }
 .early-content { padding-top: 36px; padding-bottom: max(32px, var(--safe-bottom)); }
 .early-intro { gap: 12px; padding-bottom: 12px; }
+.early-celebrate { align-self: center; display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; font-size: 3rem; line-height: 1; background: var(--c-yellow-soft); }
 .early-title { font-size: clamp(1.7rem, 6vw, 2.15rem); line-height: 1.18; letter-spacing: -.035em; margin: 0; }
 .early-intro .c-lead { font-size: 1rem; line-height: 1.6; }
 .early-symbol, .dish-thumb { display: grid; place-items: center; width: 56px; height: 56px; flex-shrink: 0; border-radius: var(--r-card); color: var(--c-black); background: var(--c-yellow-soft); }
