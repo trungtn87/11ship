@@ -8,7 +8,7 @@ Nguồn thiết kế: `11Ship-M11-Functional-UI-LOCKED-v1.0.md` (OWNER_APPROVED 
 |---|---|---|
 | M11.01 | Đánh giá quán (khách) / shipper (khách, quán); tổng hợp điểm; phản hồi của quán có lịch sử; trang đánh giá công khai của quán; điểm theo nguồn cho shipper | `database/migrations/1794355200000_create-m11-reviews-complaints.sql`, `apps/backend/src/orders-delivery/feedback/review-*.ts`, `review.controller.ts`, `mobile/.../m11/m11_rating_views.dart` |
 | M11.02 | Gửi phản ánh (6 nhóm), ảnh minh chứng (≤5 ảnh, ≤5 MB, kiểm chữ ký tệp), theo dõi, bổ sung, giải trình của bên liên quan, yêu cầu xem xét lại trong 7 ngày | `orders-delivery/feedback/complaint-*.ts`, `complaint.controller.ts`, `m11_complaint_views.dart` |
-| M11.03 | Admin Web **Đánh giá** và **Phản ánh**: lọc/tìm, tiếp nhận, phân công, ghi chú nội bộ, yêu cầu bổ sung, kết luận, đóng, quyết định xem xét lại, ẩn/khôi phục đánh giá, điều chỉnh kết quả giao, điều chỉnh hoa hồng (cổng M04) | `apps/backend/src/admin-feedback/`, `apps/admin-web/src/dom/feedback-view.ts`, `core/feedback*.ts` |
+| M11.03 | Admin Web **Đánh giá** và **Phản ánh**: lọc/tìm, tiếp nhận, phân công, ghi chú nội bộ, yêu cầu bổ sung, kết luận, đóng, quyết định xem xét lại, ẩn/khôi phục đánh giá, điều chỉnh kết quả giao, điều chỉnh hoa hồng (cổng M04) | `apps/backend/src/admin/admin-feedback/`, `apps/admin-web/src/dom/feedback-view.ts`, `core/feedback*.ts` |
 | M08 | Nhắc đánh giá **một lần** (thông báo thường, không popup) sau giao thành công/thất bại; thông báo hồ sơ phản ánh (đã tiếp nhận/cần bổ sung/kết luận/mở lại) và mục tiêu `COMPLAINT` | `notification-composer.ts`, `notification-complaint-composer.ts`, `notification-event-service.ts` |
 
 ## 2. Quyết định kỹ thuật (không đổi nghiệp vụ đã duyệt)

@@ -7,7 +7,7 @@
 
 const path = require('node:path');
 
-const { buildDiscordBody } = require(path.join(__dirname, '..', '..', '.test-dist', 'apps', 'backend', 'src', 'ops', 'ops-discord.js'));
+const { buildDiscordBody } = require(path.join(__dirname, '..', '..', '.test-dist', 'apps', 'backend', 'src', 'admin', 'ops', 'ops-discord.js'));
 
 const AT = '2026-11-30T20:00:00.000Z'; // 03:00 01/12/2026 in Vietnam time
 const SAMPLES = [

@@ -13,7 +13,7 @@ import { parseIdempotencyKey } from '../../platform/idempotency/idempotency-key'
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { OrderRepository } from '../orders/order-repository';
 import { buildDeliveryStory, buildOrderStory, StoryDelivery } from '../orders/order-story';
-import { OpsSettingsService } from '../../ops/ops-settings-service';
+import { OpsSettingsService } from '../../admin/ops/ops-settings-service';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';

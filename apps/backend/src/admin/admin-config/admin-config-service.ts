@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BACKUP_POLICY } from '../../admin-operations/admin-operations-service';
-import { AdminRightsReader } from '../../admin-m12/admin-rights';
+import { BACKUP_POLICY } from '../admin-operations/admin-operations-service';
+import { AdminRightsReader } from '../admin-m12/admin-rights';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';

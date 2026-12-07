@@ -4,7 +4,7 @@ Hoàn thiện M13 hiện có (#181), không làm lại. Không khẳng định V
 
 ## 1. Nguồn sự thật và compatibility matrix
 
-`apps/backend/src/ops/app-compatibility.json` đi **cùng bản build backend**: mức `min_client_version_code` mà backend đang chạy đòi hỏi, riêng `FOOD` và `SHIP` (versionCode hai app không chung ngưỡng), kèm `contract_revision` và `reason` (tiếng Việt, hiện cho người dùng; bắt buộc khi min > 1). Đổi file này = đổi hợp đồng, đi qua PR + preflight, không chỉnh tay trên VPS.
+`apps/backend/src/admin/ops/app-compatibility.json` đi **cùng bản build backend**: mức `min_client_version_code` mà backend đang chạy đòi hỏi, riêng `FOOD` và `SHIP` (versionCode hai app không chung ngưỡng), kèm `contract_revision` và `reason` (tiếng Việt, hiện cho người dùng; bắt buộc khi min > 1). Đổi file này = đổi hợp đồng, đi qua PR + preflight, không chỉnh tay trên VPS.
 
 | Nguồn | Cho biết |
 |---|---|

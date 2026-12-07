@@ -26,7 +26,7 @@ test('the workflow never takes versionCode from run_number and reads the pubspec
 });
 
 test('current app code, CI and tests name only the official applicationIds (gateway excluded)', () => {
-  const files = ['mobile/tool/prepare-android.sh', 'mobile/tool/check-apk-permissions.sh', 'apps/backend/src/ops/ops-constants.ts', 'apps/backend/src/platform/config/client-device-config.ts', '.github/workflows/mobile-apk.yml'];
+  const files = ['mobile/tool/prepare-android.sh', 'mobile/tool/check-apk-permissions.sh', 'apps/backend/src/admin/ops/ops-constants.ts', 'apps/backend/src/platform/config/client-device-config.ts', '.github/workflows/mobile-apk.yml'];
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
     assert.equal(/vn\.eleven\.(food|ship)\.test/.test(text), false, `${file} still names a .test applicationId`);

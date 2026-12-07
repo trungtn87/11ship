@@ -235,7 +235,7 @@ describe('routes and numbers match the backend', () => {
 
   test('APK download: GET /v1/app-updates/download/:release_id is limited; the check and compatibility reads are not', () => {
     const matches = matcherOf(locationOf('ship11_app_download').header);
-    const src = backendSource('ops/ops-client.controller.ts');
+    const src = backendSource('admin/ops/ops-client.controller.ts');
     const route = /@Get\('app-updates\/download\/:release_id'\)/.exec(src);
     assert.ok(route, 'the download route must exist in the ops client controller');
     assert.match('/v1/app-updates/download/abc123', matches);
@@ -247,7 +247,7 @@ describe('routes and numbers match the backend', () => {
 
   test('M13 ingest: the three machine routes are limited by one prefix; the app client routes are not', () => {
     const matches = matcherOf(locationOf('ship11_ops_ingest').header);
-    const src = backendSource('ops/ops-client.controller.ts');
+    const src = backendSource('admin/ops/ops-client.controller.ts');
     const routes = [...src.matchAll(/@Post\('(ops\/ingest\/[a-z]+)'\)/g)].map((m) => `/v1/${m[1]}`);
     assert.equal(routes.length, 3, 'probe, backup and deploy');
     for (const path of [...routes, '/v1/ops/ingest/probe/']) {

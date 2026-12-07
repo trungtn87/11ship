@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { DeliveryCoreModule } from '../delivery/delivery-core.module';
-import { OpsCoreModule } from '../../ops/ops-core.module';
+import { OpsCoreModule } from '../../admin/ops/ops-core.module';
 import { OrdersCoreModule } from '../orders/orders-core.module';
 import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';

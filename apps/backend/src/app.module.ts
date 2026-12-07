@@ -21,7 +21,7 @@ import { JsonLogger } from './platform/logging/json-logger';
 import { LoggingModule } from './platform/logging/logging.module';
 import { MenuModule } from './merchants/menu/menu.module';
 import { NotificationsModule } from './notifications/notifications.module';
-import { OpsModule } from './ops/ops.module';
+import { OpsModule } from './admin/ops/ops.module';
 import { OrderChatModule } from './orders-delivery/order-chat/order-chat.module';
 import { OrdersModule } from './orders-delivery/orders/orders.module';
 import { OnboardingModule } from './accounts/onboarding/onboarding.module';

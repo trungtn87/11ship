@@ -22,8 +22,8 @@ import {
   SmsPurpose,
 } from './sms-gateway-constants';
 import { ClaimedJob, JobOwner, SmsGatewayRepository } from './sms-gateway-repository';
-import { OpsTelemetryRepository } from '../../ops/ops-telemetry-repository';
-import { OpsGatewayUpdate } from '../../ops/ops-gateway-update';
+import { OpsTelemetryRepository } from '../../admin/ops/ops-telemetry-repository';
+import { OpsGatewayUpdate } from '../../admin/ops/ops-gateway-update';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { ClaimInput, HeartbeatTelemetry } from './sms-gateway-validation';
 

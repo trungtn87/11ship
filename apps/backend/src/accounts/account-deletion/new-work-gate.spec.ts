@@ -16,7 +16,7 @@ const ENTRY_POINTS: ReadonlyArray<readonly [file: string, calls: number, what: s
   ['driver-wallet/driver-withdrawal-service.ts', 0, 'withdrawal is NOT gated (OD-31: the owner who asked for deletion keeps it to get the balance back)'],
   ['accounts/onboarding/driver-onboarding-service.ts', 1, 'new Shipper profile'],
   ['accounts/onboarding/shop-onboarding-service.ts', 1, 'new shop'],
-  ['business-dashboard/finance-service.ts', 1, 'new shop payment request'],
+  ['admin/business-dashboard/finance-service.ts', 1, 'new shop payment request'],
 ];
 
 describe('entry points of NEW work refuse while the account deletion is pending', () => {

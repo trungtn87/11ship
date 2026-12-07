@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
-import { AdminTopupService } from '../admin-topups/admin-topup-service';
+import { AdminTopupService } from '../admin/admin-topups/admin-topup-service';
 import { OutboxEventInput } from '../platform/outbox/outbox-event';
 import { OutboxPublishEvent } from '../platform/outbox/outbox-publisher';
 import { API_KEY, buildService, CODE, DRIVER_ID, freshStore, NOW, REQUEST_ID, SECRET, WALLET_ID } from '../integrations/sepay/sepay-test-harness';

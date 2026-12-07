@@ -36,7 +36,7 @@ import { NotificationRecipients } from './notification-recipients';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
 import { MAX_WALLET_VND } from '../wallet/wallet-types';
 import { AuditWriter } from '../platform/audit/audit-writer';
-import { OpsRepository } from '../ops/ops-repository';
+import { OpsRepository } from '../admin/ops/ops-repository';
 import { isHighPriorityKind, isTimeBound, STALE_AUDIT_ACTION, STALE_METRIC } from './notification-stale';
 
 /** At most this many Shippers are asked about per search round (nearest first). */

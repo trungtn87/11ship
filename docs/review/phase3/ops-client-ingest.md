@@ -1,6 +1,6 @@
 # Phase 3 — `ops-client.controller.ts` (carry-over G-7)
 
-SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. **ĐÃ MỞ SOURCE**: `ops/ops-client.controller.ts` (toàn bộ), `ops/ops-ingest-service.ts:25-103,318-340`, `ops/ops-validation.ts:335-435`, `platform/http/client-auth-transport.middleware.ts`, `app.setup.ts:43-46`. Runtime NOT TESTED.
+SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. **ĐÃ MỞ SOURCE**: `admin/ops/ops-client.controller.ts` (toàn bộ), `admin/ops/ops-ingest-service.ts:25-103,318-340`, `admin/ops/ops-validation.ts:335-435`, `platform/http/client-auth-transport.middleware.ts`, `app.setup.ts:43-46`. Runtime NOT TESTED.
 
 Controller không có tiền tố `@Controller('x')`; route nằm ở `ops/...` và `app-updates/...` dưới global prefix `/v1`.
 

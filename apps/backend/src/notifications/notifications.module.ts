@@ -1,7 +1,7 @@
 import { OutboxModule } from '../platform/outbox/outbox.module';
 import { AuditModule } from '../platform/audit/audit.module';
-import { OpsCoreModule } from '../ops/ops-core.module';
-import { BusinessFinanceRepository } from '../business-dashboard/finance-repository';
+import { OpsCoreModule } from '../admin/ops/ops-core.module';
+import { BusinessFinanceRepository } from '../admin/business-dashboard/finance-repository';
 import { DynamicModule, Module } from '@nestjs/common';
 import { OrderChatCoreModule } from '../orders-delivery/order-chat/order-chat-core.module';
 import { OrdersCoreModule } from '../orders-delivery/orders/orders-core.module';
