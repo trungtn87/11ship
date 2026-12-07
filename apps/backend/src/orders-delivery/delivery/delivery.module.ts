@@ -1,7 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { DriverModule } from '../driver/driver.module';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
-import { ShipperSettlementModule } from '../../shipper-settlement/shipper-settlement.module';
+import { ShipperSettlementModule } from '../../finance/shipper-settlement/shipper-settlement.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { DeliveryCoreModule } from './delivery-core.module';
 import { ORDER_DELIVERY_PORT } from './delivery-order-port';

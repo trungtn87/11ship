@@ -16,12 +16,12 @@ import { AVAILABLE_BALANCE_PORT, AvailableBalancePort, SHIPPER_LOCATION_PORT, SH
 import { ShopDiscoveryReader } from '../../merchants/shop/shop-discovery-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { CommissionPolicyRepository } from '../../wallet/commission-policy-repository';
+import { CommissionPolicyRepository } from '../../finance/wallet/commission-policy-repository';
 import { FeedbackReportReader } from '../../orders-delivery/feedback/feedback-report-reader';
 import { OrderReportReader } from '../../orders-delivery/orders/order-report-reader';
-import { WalletReportReader } from '../../wallet/wallet-report-reader';
+import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 import { OverviewQuery } from './admin-overview-validation';
-import { FINANCE_PERMISSION_READ } from '../../finance-access/finance-access-constants';
+import { FINANCE_PERMISSION_READ } from '../../finance/finance-access/finance-access-constants';
 
 /** A shortcut to the list that makes the number: the web opens `area` with `query`, and the list answers with the same filter (the tile and the list share one definition). */
 interface Link {

@@ -87,19 +87,19 @@ Tức là một lần "nhận đơn" đi qua M06, M04, M10 (address-change), M07
 **Yêu cầu liên quan:** M04-R-*, M03-R-04..06,10
 
 **Entry point (từ decorator):**
-- `GET /v1/admin/finance/access/me` → `FinanceAccessController.mine` (`finance-access/finance-access.controller.ts:29`)
-- `GET /v1/admin/finance/access/admins/:user_id` → `FinanceAccessController.ofAdmin` (`finance-access/finance-access.controller.ts:36`)
-- `POST /v1/admin/finance/access/admins/:user_id/grant` → `FinanceAccessController.grant` (`finance-access/finance-access.controller.ts:43`)
-- `POST /v1/admin/finance/access/admins/:user_id/revoke` → `FinanceAccessController.revoke` (`finance-access/finance-access.controller.ts:49`)
-- `GET /v1/admin/finance/bank-accounts` → `FinanceAccessController.listAccounts` (`finance-access/finance-access.controller.ts:55`)
-- `GET /v1/admin/finance/bank-accounts/:account_id` → `FinanceAccessController.account` (`finance-access/finance-access.controller.ts:62`)
-- `POST /v1/admin/finance/bank-accounts` → `FinanceAccessController.createAccount` (`finance-access/finance-access.controller.ts:69`)
-- `POST /v1/admin/finance/bank-accounts/:account_id/receiving` → `FinanceAccessController.receiving` (`finance-access/finance-access.controller.ts:79`)
+- `GET /v1/admin/finance/access/me` → `FinanceAccessController.mine` (`finance/finance-access/finance-access.controller.ts:29`)
+- `GET /v1/admin/finance/access/admins/:user_id` → `FinanceAccessController.ofAdmin` (`finance/finance-access/finance-access.controller.ts:36`)
+- `POST /v1/admin/finance/access/admins/:user_id/grant` → `FinanceAccessController.grant` (`finance/finance-access/finance-access.controller.ts:43`)
+- `POST /v1/admin/finance/access/admins/:user_id/revoke` → `FinanceAccessController.revoke` (`finance/finance-access/finance-access.controller.ts:49`)
+- `GET /v1/admin/finance/bank-accounts` → `FinanceAccessController.listAccounts` (`finance/finance-access/finance-access.controller.ts:55`)
+- `GET /v1/admin/finance/bank-accounts/:account_id` → `FinanceAccessController.account` (`finance/finance-access/finance-access.controller.ts:62`)
+- `POST /v1/admin/finance/bank-accounts` → `FinanceAccessController.createAccount` (`finance/finance-access/finance-access.controller.ts:69`)
+- `POST /v1/admin/finance/bank-accounts/:account_id/receiving` → `FinanceAccessController.receiving` (`finance/finance-access/finance-access.controller.ts:79`)
 - … và 33 route khác (xem `nest.json`)
 
-**ĐÃ MỞ SOURCE:** hold hoa hồng ở F3. Admin xác nhận nạp: `POST /v1/admin/finance/topup-requests/:request_id/confirm` (`admin/admin-topups/admin-topup.controller.ts:48`). Phía ví có `wallet/topup-posting-service.ts`, `topup-settlement-repository.ts`, `withdrawal-money-service.ts`, `wallet-adjustment-service.ts`, `wallet-commission-adjustment.adapter.ts`.
-**Cầu nối nối động (ĐÃ MỞ SOURCE):** M11 → M04 qua cổng `COMMISSION_ADJUSTMENT_PORT` (Symbol), bind `useExisting: WalletCommissionAdjustmentAdapter` ở `admin-auth.module.ts:264`. Graph chỉ thấy import `feedback-finance-port.ts`; cạnh tới `wallet/` chỉ xuất hiện qua adapter.
-**Chuỗi tiên quyết mobile ↔ Admin Web (bổ sung theo review Antigravity; phần ĐÃ MỞ SOURCE):** shipper nộp hồ sơ `POST /v1/driver/me/submit` (`shipper-self.controller.ts:56`) và tạo yêu cầu nạp trên mobile; Admin xác nhận nạp trên Web; chỉ khi đó Admin duyệt shipper: `admin-shipper-service.ts:222-223` ném `DRIVER_FUNDING_REQUIRED` nếu `wallet.fundingForActivation(...).funded` sai. Ngưỡng cụ thể (Antigravity ghi 100.000 đ) **chưa được Lead kiểm**. `fundingForActivation` đi qua cổng `DRIVER_WALLET_PORT` (`orders-delivery/driver/driver-wallet-port.ts`): `DelegatingDriverWalletPort` mặc định trỏ `NotIntegratedDriverWalletPort` rồi được `WalletModule.onModuleInit()` gắn thật bằng `this.port.bind(this.wallet)` (`wallet/wallet.module.ts:34-36`): graph không thấy cạnh này.
+**ĐÃ MỞ SOURCE:** hold hoa hồng ở F3. Admin xác nhận nạp: `POST /v1/admin/finance/topup-requests/:request_id/confirm` (`admin/admin-topups/admin-topup.controller.ts:48`). Phía ví có `finance/wallet/topup-posting-service.ts`, `topup-settlement-repository.ts`, `withdrawal-money-service.ts`, `wallet-adjustment-service.ts`, `wallet-commission-adjustment.adapter.ts`.
+**Cầu nối nối động (ĐÃ MỞ SOURCE):** M11 → M04 qua cổng `COMMISSION_ADJUSTMENT_PORT` (Symbol), bind `useExisting: WalletCommissionAdjustmentAdapter` ở `admin-auth.module.ts:264`. Graph chỉ thấy import `feedback-finance-port.ts`; cạnh tới `finance/wallet/` chỉ xuất hiện qua adapter.
+**Chuỗi tiên quyết mobile ↔ Admin Web (bổ sung theo review Antigravity; phần ĐÃ MỞ SOURCE):** shipper nộp hồ sơ `POST /v1/driver/me/submit` (`shipper-self.controller.ts:56`) và tạo yêu cầu nạp trên mobile; Admin xác nhận nạp trên Web; chỉ khi đó Admin duyệt shipper: `admin-shipper-service.ts:222-223` ném `DRIVER_FUNDING_REQUIRED` nếu `wallet.fundingForActivation(...).funded` sai. Ngưỡng cụ thể (Antigravity ghi 100.000 đ) **chưa được Lead kiểm**. `fundingForActivation` đi qua cổng `DRIVER_WALLET_PORT` (`orders-delivery/driver/driver-wallet-port.ts`): `DelegatingDriverWalletPort` mặc định trỏ `NotIntegratedDriverWalletPort` rồi được `WalletModule.onModuleInit()` gắn thật bằng `this.port.bind(this.wallet)` (`finance/wallet/wallet.module.ts:34-36`): graph không thấy cạnh này.
 **Chưa mở:** thân hàm confirm, đối soát tiền đến muộn (M04-R-14), luồng rút tiền, cô lập quyền ví theo scope DRIVER (M04-R-15).
 
 ## F6 Thông báo

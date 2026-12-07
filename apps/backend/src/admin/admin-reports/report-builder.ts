@@ -5,10 +5,10 @@ import { DeliveryReportReader, ReportBasis } from '../../orders-delivery/deliver
 import { DriverRepository } from '../../orders-delivery/driver/driver-repository';
 import { FeedbackReportReader } from '../../orders-delivery/feedback/feedback-report-reader';
 import { OrderReportReader } from '../../orders-delivery/orders/order-report-reader';
-import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../../finance-access/finance-access-constants';
+import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../../finance/finance-access/finance-access-constants';
 import { AppError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { WalletReportReader } from '../../wallet/wallet-report-reader';
+import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 
 export const REPORT_KINDS = ['deliveries', 'shops', 'shippers', 'quality', 'money'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];

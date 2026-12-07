@@ -3,7 +3,7 @@ import { AuditModule } from '../../platform/audit/audit.module';
 import { DriverModule } from '../../orders-delivery/driver/driver.module';
 import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
-import { WalletModule } from '../../wallet/wallet.module';
+import { WalletModule } from '../../finance/wallet/wallet.module';
 import { SepayReconciliationCursorRepository } from './sepay-reconciliation-cursor-repository';
 import { SepayReconciliationService } from './sepay-reconciliation.service';
 import { SepayReconciliationSweeper } from './sepay-reconciliation-sweeper';

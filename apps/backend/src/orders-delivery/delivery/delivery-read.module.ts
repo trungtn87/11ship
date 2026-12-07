@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { WalletModule } from '../../wallet/wallet.module';
+import { WalletModule } from '../../finance/wallet/wallet.module';
 import { DeliveryOfferReader, ShipperWorkReader } from './delivery-ports';
 import { DeliveryReportReader } from './delivery-report-reader';
 import { DeliveryRepository } from './delivery-repository';

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { WalletService } from '../../wallet/wallet-service';
-import { WalletDriverPort } from '../../wallet/wallet-driver-port';
+import { WalletService } from '../../finance/wallet/wallet-service';
+import { WalletDriverPort } from '../../finance/wallet/wallet-driver-port';
 import { BatchOrder } from './shipping-batching';
 import { LatLng } from './shipping-eligibility';
 

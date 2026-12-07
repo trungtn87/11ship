@@ -34,7 +34,7 @@ import { NotificationConfig, NotificationRepository } from './notification-repos
 import { NotificationPushQueue } from './notification-push-queue';
 import { NotificationRecipients } from './notification-recipients';
 import { isCanonicalUuid } from '../platform/shared/identifiers';
-import { MAX_WALLET_VND } from '../wallet/wallet-types';
+import { MAX_WALLET_VND } from '../finance/wallet/wallet-types';
 import { AuditWriter } from '../platform/audit/audit-writer';
 import { OpsRepository } from '../admin/ops/ops-repository';
 import { isHighPriorityKind, isTimeBound, STALE_AUDIT_ACTION, STALE_METRIC } from './notification-stale';

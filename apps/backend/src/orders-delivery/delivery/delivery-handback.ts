@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { CommissionHoldService } from '../../wallet/commission-hold-service';
+import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
 import { ActorType } from './delivery-constants';
 import { AssignmentRow, DeliveryPatch, DeliveryRepository, DeliveryRow } from './delivery-repository';
 import { stateAfterRelease } from './delivery-rules';

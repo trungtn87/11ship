@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
-import { IncomeTotalsRow, WalletIncomeRepository } from '../../apps/backend/src/wallet/wallet-income-repository';
-import { parseIncomePeriod } from '../../apps/backend/src/driver-income/driver-income-validation';
+import { IncomeTotalsRow, WalletIncomeRepository } from '../../apps/backend/src/finance/wallet/wallet-income-repository';
+import { parseIncomePeriod } from '../../apps/backend/src/finance/driver-income/driver-income-validation';
 import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
-import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
-import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
+import { WalletRepository } from '../../apps/backend/src/finance/wallet/wallet-repository';
+import { WalletService } from '../../apps/backend/src/finance/wallet/wallet-service';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';

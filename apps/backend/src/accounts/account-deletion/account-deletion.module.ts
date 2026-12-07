@@ -3,7 +3,7 @@ import { AuditModule } from '../../platform/audit/audit.module';
 import { IdempotencyModule } from '../../platform/idempotency/idempotency.module';
 import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { DriverModule } from '../../orders-delivery/driver/driver.module';
-import { WalletModule } from '../../wallet/wallet.module';
+import { WalletModule } from '../../finance/wallet/wallet.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { AccountDeletionController, DeleteAccountPageController } from './account-deletion.controller';
 import { AccountDeletionLimiter } from './account-deletion-limiter';

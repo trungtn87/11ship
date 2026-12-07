@@ -56,7 +56,7 @@ interface QueueDbRow {
 }
 
 /**
- * SQL of the SePay inbox only (sepay_transfer_inbox). Lookups on wallet tables are in wallet/topup-auto-lookup-repository.ts (package rule), and the
+ * SQL of the SePay inbox only (sepay_transfer_inbox). Lookups on wallet tables are in finance/wallet/topup-auto-lookup-repository.ts (package rule), and the
  * locks and the credit are the existing DriverRepository, TopupRequestRepository and TopupPostingService, in ADR-004 order.
  *
  * The runtime role has SELECT, INSERT and UPDATE on this table and nothing else. Every change below is an UPDATE guarded by the state it expects,

@@ -13,7 +13,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { DriverBankRepository } from '../../orders-delivery/driver/driver-bank-repository';
 import { DriverRepository } from '../../orders-delivery/driver/driver-repository';
-import { WithdrawalMoneyService } from '../../wallet/withdrawal-money-service';
+import { WithdrawalMoneyService } from '../../finance/wallet/withdrawal-money-service';
 import { AccountDeletionLimiter } from './account-deletion-limiter';
 import { AccountDeletionInput } from './account-deletion-validation';
 

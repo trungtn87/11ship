@@ -11,8 +11,8 @@ import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agr
 import { ShippingEligibilityService } from '../shipping-policy/shipping-eligibility-service';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { CommissionHoldService } from '../../wallet/commission-hold-service';
-import { CommissionPolicyRepository } from '../../wallet/commission-policy-repository';
+import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
+import { CommissionPolicyRepository } from '../../finance/wallet/commission-policy-repository';
 import { DELIVERY_SCOPE_TYPE, OPERATIONS } from './delivery-constants';
 import { DeliveryActors, ShipperCaller } from './delivery-actors';
 import { ORDER_DELIVERY_PORT, OrderDeliveryPort } from './delivery-order-port';
@@ -24,7 +24,7 @@ import { DestinationInput, LocationInput, ReasonInput, VersionInput } from './de
 import { DeliveryViews, feeDeciderOf } from './delivery-views';
 import { FREE_COMMISSION_POLICY, ShipperFreeWindow } from '../../platform/config/shipper-free-window';
 import { M14RouteClient } from './m14-route-client';
-import { ShipperSettlementReader } from '../../shipper-settlement/shipper-settlement-reader';
+import { ShipperSettlementReader } from '../../finance/shipper-settlement/shipper-settlement-reader';
 import { ShipperLocationRepository, shouldShareLocation } from './shipper-location';
 
 /** Reports arriving within this long after the switch went OFF (or the account changed) are not stored as a live position. */

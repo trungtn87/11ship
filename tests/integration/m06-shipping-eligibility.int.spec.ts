@@ -4,8 +4,8 @@ import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/ad
 import { DriverBankRepository } from '../../apps/backend/src/orders-delivery/driver/driver-bank-repository';
 import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
-import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
-import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
+import { WalletRepository } from '../../apps/backend/src/finance/wallet/wallet-repository';
+import { WalletService } from '../../apps/backend/src/finance/wallet/wallet-service';
 import { EligibilityParametersRepository } from '../../apps/backend/src/orders-delivery/shipping-policy/eligibility-parameters-repository';
 import { BatchOrder } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-batching';
 import { LatLng } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility';

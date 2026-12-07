@@ -7,8 +7,8 @@ import { TransactionError } from '../../apps/backend/src/platform/transaction/tr
 import { DriverRepository } from '../../apps/backend/src/orders-delivery/driver/driver-repository';
 import { NotIntegratedDriverWalletPort } from '../../apps/backend/src/orders-delivery/driver/driver-wallet-port';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
-import { WalletRepository } from '../../apps/backend/src/wallet/wallet-repository';
-import { WalletService } from '../../apps/backend/src/wallet/wallet-service';
+import { WalletRepository } from '../../apps/backend/src/finance/wallet/wallet-repository';
+import { WalletService } from '../../apps/backend/src/finance/wallet/wallet-service';
 import { eventually, failureOf } from './support/async-helpers';
 import { AuthApp, createDriverFor, purgePhone, randomPhone, rowLockWaiters, startAuthApp } from './support/auth-fixtures';
 import { WALLET_DOWN_SQL, WALLET_UP_SQL, FINANCE_DOWN_SQL, FINANCE_UP_SQL, POSTING_DOWN_SQL, POSTING_UP_SQL, TOPUP_DOWN_SQL, TOPUP_UP_SQL } from './support/wallet-migration-sql';

@@ -27,7 +27,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `DeliveryReadModule` | `orders-delivery/delivery/delivery-read.module.ts` | 0 | 0 | 4 | WalletModule |
 | `DiscoveryRouteModule` | `orders-delivery/discovery-route/discovery-route.module.ts` | 1 | 1 | 1 | M14RoutingModule, ShopModule, ShopSetupCoreModule, TransactionModule |
 | `DriverModule` | `orders-delivery/driver/driver.module.ts` | 0 | 0 | 10 | — |
-| `DriverWalletModule` | `driver-wallet/driver-wallet.module.ts` | 1 | 8 | 3 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperSettlementModule, TransactionModule, WalletModule |
+| `DriverWalletModule` | `finance/driver-wallet/driver-wallet.module.ts` | 1 | 8 | 3 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperSettlementModule, TransactionModule, WalletModule |
 | `FeedbackModule` | `orders-delivery/feedback/feedback.module.ts` | 3 | 20 | 6 | DeliveryCoreModule, DriverModule, FeedbackReadModule, IdempotencyModule, OrdersCoreModule, ShopModule, ShopSetupCoreModule, TransactionModule |
 | `FeedbackReadModule` | `orders-delivery/feedback/feedback-read.module.ts` | 0 | 0 | 4 | AuditModule, OutboxModule |
 | `HealthModule` | `platform/health/health.module.ts` | 1 | 2 | 0 | — |
@@ -49,7 +49,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `OutboxModule` | `platform/outbox/outbox.module.ts` | 0 | 0 | 1 | — |
 | `ShipperLocationModule` | `orders-delivery/delivery/shipper-location.module.ts` | 0 | 0 | 2 | — |
 | `ShipperSelfModule` | `orders-delivery/shipper-self/shipper-self.module.ts` | 1 | 9 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShipperLocationModule, ShipperSettlementModule, TransactionModule, WalletModule |
-| `ShipperSettlementModule` | `shipper-settlement/shipper-settlement.module.ts` | 0 | 0 | 1 | DeliveryReadModule, FeedbackReadModule |
+| `ShipperSettlementModule` | `finance/shipper-settlement/shipper-settlement.module.ts` | 0 | 0 | 1 | DeliveryReadModule, FeedbackReadModule |
 | `ShippingEligibilityModule` | `orders-delivery/shipping-policy/shipping-eligibility.module.ts` | 0 | 0 | 13 | DeliveryReadModule, DriverModule, M14RoutingModule, ShipperLocationModule, TransactionModule, WalletModule |
 | `ShopManagementModule` | `merchants/shop-management/shop-management.module.ts` | 2 | 4 | 2 | AuditModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule |
 | `ShopModule` | `merchants/shop/shop.module.ts` | 0 | 0 | 6 | — |
@@ -58,8 +58,8 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `SmsGatewayModule` | `integrations/sms-gateway/sms-gateway.module.ts` | 1 | 4 | 9 | OpsCoreModule, TransactionModule |
 | `TestSmsModule` | `integrations/test-sms/test-sms.module.ts` | 0 | 0 | 1 | — |
 | `TransactionModule` | `platform/transaction/transaction.module.ts` | 0 | 0 | 3 | — |
-| `WalletModule` | `wallet/wallet.module.ts` | 0 | 0 | 17 | DriverModule |
-| `WalletTopupModule` | `wallet-topup/wallet-topup.module.ts` | 1 | 5 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, TransactionModule, WalletModule |
+| `WalletModule` | `finance/wallet/wallet.module.ts` | 0 | 0 | 17 | DriverModule |
+| `WalletTopupModule` | `finance/wallet-topup/wallet-topup.module.ts` | 1 | 5 | 1 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, TransactionModule, WalletModule |
 
 **Quan sát (HEURISTIC, đã kiểm một phần):**
 - Không có vòng phụ thuộc ở cấp module NestJS (SCC = 0) và không có `forwardRef`. Chỉ `DatabaseModule` là `@Global`.
@@ -105,7 +105,7 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 **Hiệu chỉnh theo review Antigravity (đã tự kiểm lại ở source):**
 - `IdempotencyCleanup` **không được khởi động ở đâu**: chỉ là provider (`platform/idempotency/idempotency.module.ts:33-38`, `useFactory`), không có `setInterval`/cron/script nào gọi (grep toàn `apps` và `scripts`); `README.md:120` xác nhận *"primitive gọi tay (chưa có scheduler)"*. Hệ quả: bảng `app.idempotency_records` chỉ được dọn nếu có người gọi tay; ghi nhận cho Phase 3/6 (chưa phải finding).
 - Cổng khởi động: `AdminLimitConfigVerifier.onApplicationBootstrap()` (`admin/admin-auth/admin-limit-config-verifier.ts:19-34`) ném `StartupConfigError(['ADMIN_RATE_LIMIT_HMAC_KEY','ADMIN_RATE_LIMIT_KEY_ID'])` nếu bảng cấu hình không đọc được hoặc không khớp: backend từ chối khởi động. Báo cáo bản trước bỏ sót.
-- Gắn lúc khởi động: `WalletModule.onModuleInit()` (`wallet/wallet.module.ts:34-36`) gắn `DelegatingDriverWalletPort` vào `WalletDriverPort`.
+- Gắn lúc khởi động: `WalletModule.onModuleInit()` (`finance/wallet/wallet.module.ts:34-36`) gắn `DelegatingDriverWalletPort` vào `WalletDriverPort`.
 - Hook: 10 lớp `OnApplicationBootstrap` + 2 `OnModuleInit` (bản trước đếm 24 lần xuất hiện của mọi hook kể cả shutdown, gây hiểu nhầm).
 - `NotificationSignal` (`notifications/notification-signal.ts`) dùng `EventEmitter` trong tiến trình để đánh thức long-poll; không có cạnh trong graph.
 - Chưa mở: `platform/audit/standalone-audit-recorder.ts`, `platform/transaction/transaction-manager.ts` (`setTimeout` nội bộ, không phải tác vụ định kỳ).

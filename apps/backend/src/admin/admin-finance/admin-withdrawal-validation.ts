@@ -1,8 +1,8 @@
 import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
-import { MAX_WALLET_VND } from '../../wallet/wallet-types';
-import { ReconciliationReason, RECONCILIATION_REASONS, WITHDRAWAL_STATES, WithdrawalCursor, WithdrawalState } from '../../wallet/withdrawal-repository';
-import { decodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../wallet-topup/topup-request-validation';
+import { MAX_WALLET_VND } from '../../finance/wallet/wallet-types';
+import { ReconciliationReason, RECONCILIATION_REASONS, WITHDRAWAL_STATES, WithdrawalCursor, WithdrawalState } from '../../finance/wallet/withdrawal-repository';
+import { decodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../finance/wallet-topup/topup-request-validation';
 
 // Strict parsers of the administration routes of the withdrawals (M04-C). The actor comes from the session and the withdrawal from the path; a body never names an
 // actor, a Shipper, a wallet, a role, a state, an amount of the request or a ledger field. Anything else is ADMIN_INPUT_INVALID, echoing nothing.

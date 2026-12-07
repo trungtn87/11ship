@@ -1,4 +1,4 @@
-import { WalletService } from '../../wallet/wallet-service';
+import { WalletService } from '../../finance/wallet/wallet-service';
 import { describe, expect, it } from '@jest/globals';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { fakeContext } from '../auth/auth-fakes.fixture';

@@ -7,7 +7,7 @@ import { AppError } from '../../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { ShipperLocationRepository } from '../../orders-delivery/delivery/shipper-location';
 import { DriverAdminQueryRepository } from '../../orders-delivery/driver/driver-admin-query-repository';
-import { PERMISSION_REPORT_READ } from '../../finance-access/finance-access-constants';
+import { PERMISSION_REPORT_READ } from '../../finance/finance-access/finance-access-constants';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { FunnelCohort, OpsAnalyticsRepository, SourceFilter } from './ops-analytics-repository';

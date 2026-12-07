@@ -1,4 +1,4 @@
-import { WalletService } from '../../wallet/wallet-service';
+import { WalletService } from '../../finance/wallet/wallet-service';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AuditWriter } from '../../platform/audit/audit-writer';

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { WalletAccountActivityReader } from '../../wallet/wallet-account-activity-reader';
+import { WalletAccountActivityReader } from '../../finance/wallet/wallet-account-activity-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 export interface ErasureVerification {

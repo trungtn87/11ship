@@ -1,5 +1,5 @@
-import { ShipperSettlementReader } from '../../shipper-settlement/shipper-settlement-reader';
-import { WalletReadRepository } from '../../wallet/wallet-read-repository';
+import { ShipperSettlementReader } from '../../finance/shipper-settlement/shipper-settlement-reader';
+import { WalletReadRepository } from '../../finance/wallet/wallet-read-repository';
 import { Inject, Injectable } from '@nestjs/common';
 import { SessionLookup } from '../admin-auth/admin-session-repository';
 import { AdminRole } from '../admin-auth/admin-auth-constants';

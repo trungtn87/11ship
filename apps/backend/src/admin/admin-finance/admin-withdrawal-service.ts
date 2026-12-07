@@ -15,21 +15,21 @@ import {
   FINANCE_PERMISSION_WITHDRAWAL_CONFIRM,
   FINANCE_PERMISSION_WITHDRAWAL_PROCESS,
   FINANCE_PERMISSION_WITHDRAWAL_RECONCILE,
-} from '../../finance-access/finance-access-constants';
-import { FinanceAccessParticipant } from '../../finance-access/finance-access-participant';
+} from '../../finance/finance-access/finance-access-constants';
+import { FinanceAccessParticipant } from '../../finance/finance-access/finance-access-participant';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { driverIdentityView } from './admin-finance-views';
-import { maskAccountNumber, maskName } from '../../wallet/finance-masking';
-import { SystemBankAccountRepository } from '../../wallet/system-bank-account-repository';
-import { WithdrawalMoneyService } from '../../wallet/withdrawal-money-service';
-import { WithdrawalEventKind, WithdrawalRepository, WithdrawalRow } from '../../wallet/withdrawal-repository';
-import { encodeCursor } from '../../wallet-topup/topup-request-validation';
-import { safeJsonNumber } from '../../driver-wallet/driver-wallet-validation';
-import { requestCodeOf } from '../../driver-wallet/driver-withdrawal-service';
+import { maskAccountNumber, maskName } from '../../finance/wallet/finance-masking';
+import { SystemBankAccountRepository } from '../../finance/wallet/system-bank-account-repository';
+import { WithdrawalMoneyService } from '../../finance/wallet/withdrawal-money-service';
+import { WithdrawalEventKind, WithdrawalRepository, WithdrawalRow } from '../../finance/wallet/withdrawal-repository';
+import { encodeCursor } from '../../finance/wallet-topup/topup-request-validation';
+import { safeJsonNumber } from '../../finance/driver-wallet/driver-wallet-validation';
+import { requestCodeOf } from '../../finance/driver-wallet/driver-withdrawal-service';
 import { AdminWithdrawalListQuery, MarkPaidBody, OutgoingEvidence, ReconcileBody, ReportBody, VersionBody } from './admin-withdrawal-validation';
 
 type Command = 'start' | 'paid' | 'report' | 'reconcile';

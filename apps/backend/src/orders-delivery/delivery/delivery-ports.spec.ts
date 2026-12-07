@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { ShipperFreeWindow } from '../../platform/config/shipper-free-window';
 import { AppConfig } from '../../platform/config/app-config';
-import { CommissionPolicyRepository } from '../../wallet/commission-policy-repository';
+import { CommissionPolicyRepository } from '../../finance/wallet/commission-policy-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { DeliveryOfferReader } from './delivery-ports';
 import { DeliveryRepository } from './delivery-repository';
