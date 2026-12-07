@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { launchChrome, OVERFLOW } from '../client-shell/support/chrome.mjs';
 
 const dist = fileURLToPath(new URL('../../apps/early-web/dist-design', import.meta.url));
+const SUCCESS = 'Đăng ký thành công! Tài khoản đã sẵn sàng. Trong lúc chờ app chính thức hãy cùng tham gia nhóm của chúng mình để nhận hỗ trợ và góp ý nhé';
 const photo = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/sioAAAAASUVORK5CYII=';
 
 test('mobile preview covers both roles, shop onboarding, returning login and menu editing', { timeout: 60_000 }, async t => {
@@ -59,13 +60,15 @@ test('mobile preview covers both roles, shop onboarding, returning login and men
 
   await register('0981234123', 'Shipper', true);
   await wait('Đăng ký thành công');
-  assert.equal(await page.evaluate(visibleText('Ứng dụng 11Ship chưa phát hành')), true);
+  assert.equal(await page.evaluate(visibleText(SUCCESS)), true);
+  assert.equal(await page.evaluate(`(() => { const a = document.querySelector('#join-group'); return [a.href, a.target, a.rel, a.textContent.trim()].join('|'); })()`),
+    'https://www.facebook.com/groups/11local|_blank|noopener noreferrer|Tham gia nhóm Facebook');
   await shot('04-thanh-cong-shipper');
-  await click('Đăng xuất');
+  await page.evaluate('window.earlySignOut()');
   await signIn('0981234123');
   await wait('Đăng ký thành công');
-  assert.equal(await page.evaluate(visibleText('Ứng dụng 11Ship chưa phát hành')), true);
-  await click('Đăng xuất');
+  assert.equal(await page.evaluate(visibleText(SUCCESS)), true);
+  await page.evaluate('window.earlySignOut()');
   await wait('Chào mừng bạn trở lại');
   await page.evaluate('document.querySelector("#app header button").click()');
   await register('0989234123', 'Chủ quán');
@@ -73,7 +76,9 @@ test('mobile preview covers both roles, shop onboarding, returning login and men
   await shot('05-hoi-thong-tin-quan');
   await click('Không, để sau');
   await wait('Đăng ký thành công');
-  await click('Đăng xuất');
+  assert.equal(await page.evaluate(visibleText(SUCCESS)), true);
+  await shot('04b-thanh-cong-chu-quan');
+  await page.evaluate('window.earlySignOut()');
   await signIn('0989234123');
   await wait('Hồ sơ cửa hàng');
   await page.waitFor('document.querySelector("#shop-name").disabled === false', 'shop profile loaded');
@@ -123,7 +128,7 @@ test('mobile preview covers both roles, shop onboarding, returning login and men
   await wait('Chưa có món');
   await click('Hoàn tất');
   await wait('Đăng ký thành công');
-  await click('Đăng xuất');
+  await page.evaluate('window.earlySignOut()');
   await signIn('0989234123');
   await wait('Chưa có món');
   assert.deepEqual(page.problems, []);
