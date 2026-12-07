@@ -97,7 +97,7 @@ export const APP_ERROR_DEFINITIONS = {
   DRIVER_STATE_CONFLICT: { status: 409, message: 'The Shipper profile is not in a state that allows this action' },
   DRIVER_PROFILE_LOCKED: { status: 409, message: 'This part of the Shipper profile can no longer be changed here' },
   DRIVER_PROFILE_INCOMPLETE: { status: 409, message: 'The Shipper profile is missing required information' },
-  BANK_HOLDER_MISMATCH: { status: 400, message: 'The bank account holder must match the Shipper name' },
+  BANK_OTP_MISMATCH: { status: 409, message: 'The bank account changed after the verification code was sent; request a new code' },
   DRIVER_BANK_NOT_VERIFIED: { status: 409, message: 'The bank account has not been verified' },
   DRIVER_FUNDING_REQUIRED: { status: 409, message: 'The Shipper needs the initial funding before the profile can be approved' },
   DRIVER_NOT_ACTIVE: { status: 409, message: 'The Shipper is not active' },

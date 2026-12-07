@@ -48,13 +48,28 @@ void main() {
       expect(jsonEncode(t.server.profile), isNot(contains('driver_type')));
     });
 
-    test('bank save sends the exact body, goes back to UNVERIFIED and each write bumps the version', () async {
+    test('bank save: the code for the exact details is checked first, the save carries its proof, a holder equal to the name is VERIFIED', () async {
       final t = await start(profile: baseProfile());
       await t.driver.loadBanks();
       expect(t.driver.banks.map((BankOption o) => o.code), <String>['VCB', 'TCB']);
-      expect(await t.driver.saveBank(bankCode: 'VCB', accountNumber: '0123 4567-89', accountHolder: ' Nguyễn Văn Tài '), isTrue);
-      expect(t.server.commands.single.$2, <String, Object?>{'expected_version': 1, 'bank_code': 'VCB', 'account_number': '0123456789', 'account_holder': 'Nguyễn Văn Tài'});
-      expect(t.driver.profile!.bank!.verificationState, 'UNVERIFIED');
+      // A wrong code is refused and nothing is saved.
+      final BankOtpChallenge? challenge = await t.driver.requestBankOtp(bankCode: 'VCB', accountNumber: '0123 4567-89', accountHolder: ' Nguyễn Văn Tài ');
+      expect(challenge?.verificationId, 'bank-otp-1');
+      expect(await t.driver.verifyBankOtp(verificationId: 'bank-otp-1', otp: '000000'), isNull);
+      expect(t.driver.failure?.code, 'OTP_INVALID');
+      expect(t.server.commands, isEmpty);
+      // The right code gives the proof; the save sends it with the exact body.
+      final String? token = await t.driver.verifyBankOtp(verificationId: 'bank-otp-1', otp: '123456');
+      expect(token, 'BANK-PROOF-TOKEN');
+      expect(await t.driver.saveBank(bankCode: 'VCB', accountNumber: '0123 4567-89', accountHolder: ' Nguyễn Văn Tài ', verificationToken: token!), isTrue);
+      expect(t.server.commands.single.$2, <String, Object?>{
+        'expected_version': 1,
+        'bank_code': 'VCB',
+        'account_number': '0123456789',
+        'account_holder': 'Nguyễn Văn Tài',
+        'verification_token': 'BANK-PROOF-TOKEN',
+      });
+      expect(t.driver.profile!.bank!.verificationState, 'VERIFIED');
       expect(t.driver.profile!.version, 2);
       expect(await t.driver.submitForReview(), isTrue);
       expect(t.driver.profile!.submitted, isTrue);
