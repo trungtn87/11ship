@@ -120,4 +120,6 @@ export function start(root: HTMLElement, origin: string, fetcher: typeof fetch, 
   });
   window.addEventListener('beforeunload', event => { if (leave.dirty()) event.preventDefault(); });
   renderFlow();
+  // Preview/test hook: the real session ends by expiry or reload; the preview test simulates that.
+  return { signOut: () => navigate('logout') };
 }

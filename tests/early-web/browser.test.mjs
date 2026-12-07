@@ -64,11 +64,11 @@ test('mobile preview covers both roles, shop onboarding, returning login and men
   assert.equal(await page.evaluate(`(() => { const a = document.querySelector('#join-group'); return [a.href, a.target, a.rel, a.textContent.trim()].join('|'); })()`),
     'https://www.facebook.com/groups/11local|_blank|noopener noreferrer|Tham gia nhóm Facebook');
   await shot('04-thanh-cong-shipper');
-  await click('Đăng xuất');
+  await page.evaluate('window.earlySignOut()');
   await signIn('0981234123');
   await wait('Đăng ký thành công');
   assert.equal(await page.evaluate(visibleText(SUCCESS)), true);
-  await click('Đăng xuất');
+  await page.evaluate('window.earlySignOut()');
   await wait('Chào mừng bạn trở lại');
   await page.evaluate('document.querySelector("#app header button").click()');
   await register('0989234123', 'Chủ quán');
@@ -78,7 +78,7 @@ test('mobile preview covers both roles, shop onboarding, returning login and men
   await wait('Đăng ký thành công');
   assert.equal(await page.evaluate(visibleText(SUCCESS)), true);
   await shot('04b-thanh-cong-chu-quan');
-  await click('Đăng xuất');
+  await page.evaluate('window.earlySignOut()');
   await signIn('0989234123');
   await wait('Hồ sơ cửa hàng');
   await page.waitFor('document.querySelector("#shop-name").disabled === false', 'shop profile loaded');
@@ -128,7 +128,7 @@ test('mobile preview covers both roles, shop onboarding, returning login and men
   await wait('Chưa có món');
   await click('Hoàn tất');
   await wait('Đăng ký thành công');
-  await click('Đăng xuất');
+  await page.evaluate('window.earlySignOut()');
   await signIn('0989234123');
   await wait('Chưa có món');
   assert.deepEqual(page.problems, []);
