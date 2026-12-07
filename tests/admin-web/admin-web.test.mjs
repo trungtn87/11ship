@@ -29,17 +29,17 @@ describe('menu by permission', () => {
   it('ADMIN without grants sees Tổng quan and the (read-only) system parameters, nothing else', async () => {
     const m = await load(real, 'core/menu.js');
     // Owner decision 2026-10-17: every administrator may READ the system parameters (SYSTEM alone edits them).
-    assert.deepEqual(ids(m.visibleMenu('ADMIN', m.NO_GRANTS)), ['overview-group', 'overview', 'reports', 'settings-group', 'config', 'zones', 'parameters-shipper-wallet', 'parameters-otp', 'shipping-policy', 'logs-group', 'audit']);
+    assert.deepEqual(ids(m.visibleMenu('ADMIN', m.NO_GRANTS)), ['overview-group', 'overview', 'reports', 'settings-group', 'config', 'zones', 'wallet-fees', 'parameters-shipper-wallet', 'parameters-otp', 'shipping-policy', 'logs-group', 'audit']);
   });
   it('ADMIN with a grant sees that entry, never administrators, invitations or the system settings', async () => {
     const m = await load(real, 'core/menu.js');
     const seen = ids(m.visibleMenu('ADMIN', new Set(['users', 'shops'])));
-    assert.deepEqual(seen, ['overview-group', 'overview', 'reports', 'shops-group', 'shops', 'users', 'users-list', 'users-locked', 'settings-group', 'config', 'zones', 'parameters-shipper-wallet', 'parameters-otp', 'shipping-policy', 'logs-group', 'audit']);
+    assert.deepEqual(seen, ['overview-group', 'overview', 'reports', 'shops-group', 'shops', 'users', 'users-list', 'users-locked', 'settings-group', 'config', 'zones', 'wallet-fees', 'parameters-shipper-wallet', 'parameters-otp', 'shipping-policy', 'logs-group', 'audit']);
     assert.ok(!seen.includes('administrators') && !seen.includes('invitations') && !seen.includes('system-settings'));
   });
   it('"Danh mục › Nhóm món" needs the catalog grant (SHOP VIEW + the catalog right); SYSTEM always sees it', async () => {
     const m = await load(real, 'core/menu.js');
-    assert.deepEqual(ids(m.visibleMenu('ADMIN', new Set(['catalog']))), ['overview-group', 'overview', 'reports', 'shops-group', 'catalog-categories', 'settings-group', 'config', 'zones', 'parameters-shipper-wallet', 'parameters-otp', 'shipping-policy', 'logs-group', 'audit']);
+    assert.deepEqual(ids(m.visibleMenu('ADMIN', new Set(['catalog']))), ['overview-group', 'overview', 'reports', 'shops-group', 'catalog-categories', 'settings-group', 'config', 'zones', 'wallet-fees', 'parameters-shipper-wallet', 'parameters-otp', 'shipping-policy', 'logs-group', 'audit']);
     assert.ok(!ids(m.visibleMenu('ADMIN', new Set(['users', 'shops', 'drivers']))).includes('catalog-categories'));
     assert.ok(ids(m.visibleMenu('SYSTEM')).includes('catalog-categories'));
     assert.equal(m.canOpenRoute('ADMIN', new Set(['users', 'shops']), { name: 'categories' }), false);

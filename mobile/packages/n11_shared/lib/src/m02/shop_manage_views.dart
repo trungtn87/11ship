@@ -19,6 +19,8 @@ import 'schedule.dart';
 import 'shop_ops_controller.dart';
 import 'shop_revenue_data.dart';
 import 'shop_revenue_view.dart';
+import '../wallet/shop_wallet_screen.dart';
+import '../wallet/wallet_http.dart';
 import 'shop_setup_controller.dart';
 import 'shop_setup_views.dart';
 
@@ -234,6 +236,8 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
         N11ListItem(key: const Key('manage-hours'), icon: Icons.schedule, title: 'Giờ hoạt động', sub: hoursSub, onTap: incomplete ? null : () => _open(HoursScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null),
         N11ListItem(key: const Key('manage-menu'), icon: Icons.restaurant_menu, title: 'Thực đơn', sub: 'Món, ảnh, nhóm, hiện/ẩn', onTap: incomplete ? null : () => _open(MenuListScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null),
         N11ListItem(key: const Key('manage-preview'), icon: Icons.visibility_outlined, title: 'Xem trước thực đơn', sub: 'Như khách sẽ thấy', onTap: incomplete ? null : () => _open(PreviewScreen(flows: widget.flows)), trailing: incomplete ? const N11Chip('Cần hồ sơ') : null),
+        if (ops.session.status == SessionStatus.signedIn)
+          N11ListItem(key: const Key('manage-wallet'), icon: Icons.account_balance_wallet_outlined, title: 'Ví của tôi', sub: 'Số dư, nợ phí và nạp tiền', onTap: () => _open(ShopWalletScreen(source: HttpShopWalletSource(ops.session)))),
         // #391: the owner's dish value from completed orders. Shown even before the setup is complete: it reads zeros, never a made-up figure.
         N11ListItem(key: const Key('manage-revenue'), icon: Icons.bar_chart_outlined, title: 'Doanh thu quán', sub: 'Giá trị món từ đơn đã hoàn tất, theo ngày', onTap: () => _open(ShopRevenueScreen(source: HttpShopRevenueSource(session: ops.session), openOrder: widget.openOrder))),
       ]),

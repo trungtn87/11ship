@@ -48,11 +48,12 @@ class WalletFailure implements Exception {
   String toString() => 'WalletFailure($message, unknown: $outcomeUnknown)';
 }
 
-/// Writes. Only a source that really can write has one; the UI disables every "create / cancel" control when [WalletSource.writes] is null.
-abstract class WalletWrites {
-  /// Creates a topup REQUEST in state "Chờ xác nhận". It never adds money: only an Admin confirms a topup.
+/// A shop or driver can create a request before transferring money.
+abstract interface class TopupWriter {
   Future<TopupRequest> createTopup(int amount, {String? proofName});
+}
 
+abstract class WalletWrites implements TopupWriter {
   /// Creates a withdrawal REQUEST in state "Chờ xử lý".
   Future<WithdrawalRequest> createWithdrawal(int amount);
 
@@ -72,6 +73,8 @@ abstract class WalletSource {
 
   /// Null = nothing can be created or cancelled (buttons are disabled with [notWiredReason]).
   WalletWrites? get writes;
+
+  TopupWriter? get topupWriter => writes;
 
   bool get canWrite => writes != null;
 

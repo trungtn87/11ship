@@ -1,0 +1,45 @@
+import { ApiClient } from './api.js';
+
+export const feeLabels = {
+  shop_fee_per_order_vnd: 'Phí quán mỗi đơn hoàn tất (VND)',
+  shop_monthly_promo_vnd: 'Khuyến mãi hằng tháng của quán (VND)',
+  shipper_monthly_promo_vnd: 'Khuyến mãi hằng tháng của shipper (VND)',
+  shop_topup_min_vnd: 'Mức nạp tối thiểu của quán (VND)',
+  shipper_promo_refund_min_orders: 'Số đơn hoàn tất tháng trước để được hoàn (đơn)',
+  shipper_promo_refund_percent: 'Tỷ lệ hoàn trên hoa hồng tháng trước đã trả từ ví chính (%)',
+};
+type FeeKey = keyof typeof feeLabels;
+export const feeKeys = Object.keys(feeLabels) as FeeKey[];
+export type FeeValues = Record<FeeKey, number>;
+export interface WalletFees {
+  version: number;
+  values: FeeValues;
+}
+
+export function bounds(key: FeeKey): readonly [number, number] {
+  const min = key === 'shop_topup_min_vnd' || key === 'shipper_promo_refund_min_orders' ? 1 : 0;
+  return [min, key === 'shipper_promo_refund_percent' ? 100 : 1_000_000_000];
+}
+
+export function parseFees(data: Record<string, unknown>): WalletFees | undefined {
+  if (typeof data.version !== 'number' || !Number.isSafeInteger(data.version) || data.version < 0) return undefined;
+  const values = {} as FeeValues;
+  for (const key of feeKeys) {
+    const value = data[key];
+    const [min, max] = bounds(key);
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) return undefined;
+    values[key] = value;
+  }
+  return { version: data.version, values };
+}
+
+const path = '/admin/system-settings/wallet-fees';
+export class WalletFeesApi extends ApiClient {
+  read() {
+    return this.call({ method: 'GET', path }, parseFees);
+  }
+
+  save(csrf: string, saved: WalletFees, key: string) {
+    return this.call({ method: 'POST', path, csrf, idempotencyKey: key, body: { expected_version: saved.version, ...saved.values } }, parseFees);
+  }
+}

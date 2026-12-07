@@ -278,6 +278,7 @@ export const MENU: readonly MenuGroup[] = [
           { id: 'config', label: 'Cấu hình tập trung', route: { name: 'config' }, ready: true, access: 'any' },
           { id: 'order-timeouts', label: 'Thời hạn xử lý đơn', route: { name: 'order-timeouts' }, ready: true, access: 'order-timeouts' },
           { id: 'zones', label: 'Vùng hoạt động', route: { name: 'zones' }, ready: true, access: 'any' },
+          { id: 'wallet-fees', label: 'Phí và khuyến mãi', route: { name: 'wallet-fees' }, ready: true, access: 'any' },
           { id: 'parameters-shipper-wallet', label: 'Ví Shipper', route: { name: 'wallet-parameters' }, ready: true, access: 'any' },
           { id: 'parameters-otp', label: 'SMS & OTP', route: { name: 'otp-policy' }, ready: true, access: 'any' },
           { id: 'shipping-policy', label: 'Phí & điều kiện giao', route: { name: 'shipping-policy' }, ready: true, access: 'any' },
@@ -350,6 +351,7 @@ export function canOpenRoute(role: AdminRole, grants: Grants, route: Route): boo
     case 'config':
     case 'activate':
     case 'reset':
+    case 'wallet-fees':
     case 'wallet-parameters':
     case 'otp-policy':
     case 'zones':
@@ -441,6 +443,8 @@ export function activeMenuId(route: Route): string {
       return 'reviews';
     case 'complaints':
       return 'complaints';
+    case 'wallet-fees':
+      return 'wallet-fees';
     case 'wallet-parameters':
       return 'parameters-shipper-wallet';
     case 'otp-policy':
@@ -543,6 +547,8 @@ export function breadcrumb(route: Route): readonly string[] {
       return ['Phản hồi & thông báo', 'Đánh giá'];
     case 'complaints':
       return ['Phản hồi & thông báo', 'Phản ánh'];
+    case 'wallet-fees':
+      return ['Cài đặt', 'Phí và khuyến mãi'];
     case 'wallet-parameters':
       return ['Cài đặt', 'Ví Shipper'];
     case 'otp-policy':
