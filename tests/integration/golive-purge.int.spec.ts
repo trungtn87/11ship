@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { PassThrough } from 'node:stream';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { Client } from 'pg';
 import { REPO_ROOT } from './support/test-helpers';
 
@@ -38,12 +39,27 @@ interface PurgeResult {
   summary: Record<string, number | string>;
   plan: { system: { userId: string }; truncate: string[]; deleteOrder: string[]; attribution: Array<{ table: string; column: string; rows: number }> };
 }
+interface Evidence {
+  ok: boolean;
+  reason?: string;
+  source?: string;
+  backupId?: string;
+  ageMinutes?: number;
+}
+interface PurgeOptions {
+  execute?: boolean;
+  confirmed?: boolean;
+  backup?: Evidence;
+  systemUserId?: string;
+  log?: (line: string) => void;
+}
+type EngineClient = Pick<Client, 'query'>;
 interface PurgeLib {
-  PurgeError: new (message: string) => Error;
-  purge(client: Client, options: { execute?: boolean; confirmed?: boolean; backup?: { ok: boolean }; log?: (line: string) => void }): Promise<PurgeResult>;
+  PurgeError: new (message: string) => Error & { outcome: string };
+  purge(client: EngineClient, options: PurgeOptions): Promise<PurgeResult>;
   buildPlan(client: Client): Promise<{ tables: Array<{ table: string; policy: string; total: number; keep: number; delete: number }> }>;
-  finalReport(client: Client): Promise<{ rows: Array<{ table: string; rows: number }>; systemLogin: { ready: boolean; sessionsLeft: number } }>;
-  checkBackupFreshness(client: Client, options: { dir?: string; maxAgeMinutes?: number; now?: number }): Promise<{ ok: boolean; reason?: string; source?: string }>;
+  finalReport(client: Client): Promise<{ rows: Array<{ table: string; rows: number }>; systemLogin: { structureOk: boolean; signInTested: boolean; sessionsLeft: number } }>;
+  checkBackupFreshness(client: EngineClient, options: { maxAgeMinutes?: number; now?: number }): Promise<Evidence>;
 }
 interface PolicyLib {
   KEEP: string[];
@@ -68,7 +84,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     shipper: randomUUID(),
     customer: randomUUID(),
   };
-  let spool = '';
+  const approval = async (): Promise<PurgeOptions> => ({ execute: true, confirmed: true, backup: await lib.checkBackupFreshness(client, { maxAgeMinutes: 60 }), systemUserId: ids.system });
 
   async function allCounts(): Promise<Record<string, number>> {
     const tables = (await q(`SELECT tablename FROM pg_tables WHERE schemaname = 'app' ORDER BY 1`)).map((r) => String(r.tablename));
@@ -277,13 +293,12 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     // A verified backup of the last minutes (the gate of the execute mode).
     await client.query(
       `INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, offsite, verified_at, stage, trigger_kind)
-       VALUES (gen_random_uuid(), 'MANUAL', 'SUCCEEDED', now() - interval '5 minutes', now() - interval '4 minutes', 1000, repeat('a', 64), 'x', true, false, now() - interval '3 minutes', 'LOCAL', 'MANUAL')`,
+       VALUES (gen_random_uuid(), 'MANUAL', 'SUCCEEDED', now() - interval '5 minutes', now() - interval '4 minutes', 1000, repeat('a', 64), (SELECT name FROM app.pgmigrations ORDER BY id DESC LIMIT 1), true, false, now() - interval '3 minutes', 'LOCAL', 'MANUAL')`,
     );
   }
 
   beforeAll(async () => {
     assertDisposableUrl(PURGE_URL);
-    spool = mkdtempSync(path.join(tmpdir(), 'golive-spool-'));
     await client.connect();
     const identity = (await q('SELECT current_database() AS db, current_user AS usr, (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS su'))[0];
     if (identity?.db !== ALLOWED_DATABASE || identity?.usr !== OWNER_ROLE || identity?.su !== false) {
@@ -291,17 +306,21 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     }
     await client.query('CREATE SCHEMA IF NOT EXISTS app');
     // The runner `npm run db:migrate` uses, as a child process (jest cannot load the ESM package in-process).
-    await execFileAsync(process.execPath, [path.join(REPO_ROOT, 'node_modules', 'node-pg-migrate', 'bin', 'node-pg-migrate.js'), 'up', '--migrations-dir', 'database/migrations'], {
+    await execFileAsync(process.execPath, [path.join(REPO_ROOT, 'node_modules', 'node-pg-migrate', 'bin', 'node-pg-migrate.js'), 'up', '--migrations-dir', 'database/migrations', '--migrations-schema', 'app'], {
       cwd: REPO_ROOT,
       env: { PATH: process.env.PATH, APP_ENV: 'test', DATABASE_URL: PURGE_URL },
       maxBuffer: 16 * 1024 * 1024,
     });
     await seed();
+    // Original states other than ENABLED, and a trigger that does not fire on any operation of the purge: all must come back exactly as they were.
+    await client.query('ALTER TABLE app.audit_logs DISABLE TRIGGER audit_logs_append_only');
+    await client.query('ALTER TABLE app.wallet_ledger_entries ENABLE REPLICA TRIGGER wallet_ledger_append_only');
+    await client.query('ALTER TABLE app.wallet_holds ENABLE ALWAYS TRIGGER wallet_holds_no_delete');
+    await client.query('CREATE TRIGGER zz_insert_only BEFORE INSERT ON app.orders FOR EACH ROW EXECUTE FUNCTION app.backup_records_reject_delete()');
   }, 300_000);
 
   afterAll(async () => {
     await client.end().catch(() => undefined);
-    if (spool !== '') rmSync(spool, { recursive: true, force: true });
   });
 
   it('classifies every table of the migrated schema (a table nobody classified would stop the purge)', async () => {
@@ -337,32 +356,135 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     await client.query('ROLLBACK');
   });
 
-  it('execute refuses without the typed confirmation and without a fresh backup, changing nothing', async () => {
+  it('execute refuses without the typed confirmation, without backup evidence and without the confirmed SYSTEM id, changing nothing', async () => {
     const before = await allCounts();
-    await expect(lib.purge(client, { execute: true, confirmed: false, backup: { ok: true } })).rejects.toThrow(/typed confirmation/);
-    await expect(lib.purge(client, { execute: true, confirmed: true, backup: { ok: false } })).rejects.toThrow(/no backup/);
+    const ok = await approval();
+    await expect(lib.purge(client, { ...ok, confirmed: false })).rejects.toThrow(/typed confirmation/);
+    await expect(lib.purge(client, { ...ok, backup: { ok: false } })).rejects.toThrow(/no backup/);
+    await expect(lib.purge(client, { ...ok, backup: { ok: true } })).rejects.toThrow(/no backup/); // evidence without a backup id
+    await expect(lib.purge(client, { ...ok, systemUserId: undefined })).rejects.toThrow(/confirmed SYSTEM/);
     expect(await allCounts()).toEqual(before);
   });
 
-  it('backup gate: a verified record or a spool file of the last 60 minutes passes, an older or missing one does not', async () => {
-    expect((await lib.checkBackupFreshness(client, { dir: path.join(spool, 'missing'), maxAgeMinutes: 60 })).ok).toBe(true); // seeded record, 4 minutes old
-    expect((await lib.checkBackupFreshness(client, { maxAgeMinutes: 60, now: Date.now() + 3 * 3600_000 })).ok).toBe(false); // the same record seen 3 hours later
-    const file = path.join(spool, 'ship11-MANUAL-20261122T010203Z-abcdef12.manifest.json');
-    writeFileSync(file, '{}');
-    const hoursAgo = new Date(Date.now() - 5 * 3600_000);
-    utimesSync(file, hoursAgo, hoursAgo);
-    const stale = await lib.checkBackupFreshness(client, { dir: spool, maxAgeMinutes: 60, now: Date.now() + 3 * 3600_000 });
-    expect(stale.ok).toBe(false);
-    utimesSync(file, new Date(), new Date());
-    expect((await lib.checkBackupFreshness(client, { dir: spool, maxAgeMinutes: 60, now: Date.now() + 3 * 3600_000 })).source).toContain('manifest');
+  describe('backup gate', () => {
+    const SET_STARTED = `UPDATE app.backup_records SET started_at = timestamptz '2026-12-01 00:00:00+00', finished_at = timestamptz '2026-12-01 00:01:00+00'`;
+    const RESTORE = `UPDATE app.backup_records SET started_at = now() - interval '5 minutes', finished_at = now() - interval '4 minutes', schema_version = (SELECT name FROM app.pgmigrations ORDER BY id DESC LIMIT 1)`;
+    const startedMs = Date.parse('2026-12-01T00:00:00Z');
+    const check = (now?: number): Promise<Evidence> => lib.checkBackupFreshness(client, { maxAgeMinutes: 60, now });
+
+    afterEach(async () => {
+      await client.query(RESTORE);
+    });
+
+    it('passes for the verified record of the current schema and names it', async () => {
+      const id = String((await q('SELECT backup_id::text AS id FROM app.backup_records'))[0]?.id);
+      const evidence = await check();
+      expect(evidence.ok).toBe(true);
+      expect(evidence.backupId).toBe(id);
+      expect(evidence.source).toBe('backup_records');
+    });
+
+    it('compares the age exactly (milliseconds): 60 minutes passes, one millisecond more does not, the future does not', async () => {
+      await client.query(SET_STARTED);
+      expect((await check(startedMs + 60 * 60000)).ok).toBe(true);
+      const over = await check(startedMs + 60 * 60000 + 1);
+      expect(over.ok).toBe(false);
+      expect(over.reason).toContain('at most 60');
+      const future = await check(startedMs - 1);
+      expect(future.ok).toBe(false);
+      expect(future.reason).toContain('future');
+    });
+
+    it('measures from started_at: an old snapshot whose upload was retried (finished_at is new) is NOT fresh', async () => {
+      await client.query(`UPDATE app.backup_records SET started_at = now() - interval '5 hours', finished_at = now()`);
+      const evidence = await check();
+      expect(evidence.ok).toBe(false);
+      expect(evidence.reason).toContain('at most 60');
+    });
+
+    it('is bound to the database: a record of another schema version is not evidence', async () => {
+      await client.query(`UPDATE app.backup_records SET schema_version = 'some-other-schema'`);
+      const evidence = await check();
+      expect(evidence.ok).toBe(false);
+      expect(evidence.reason).toContain('current schema');
+    });
+
+    it('a spool folder is not evidence: with no record, a fresh manifest without its bundle gives ok:false', async () => {
+      const spool = mkdtempSync(path.join(tmpdir(), 'golive-spool-'));
+      writeFileSync(path.join(spool, 'ship11-MANUAL-20261201T000000Z-abcdef12.manifest.json'), '{}');
+      await client.query('BEGIN');
+      try {
+        await client.query('ALTER TABLE app.backup_records DISABLE TRIGGER backup_records_no_delete');
+        await client.query('DELETE FROM app.backup_records');
+        const evidence = await lib.checkBackupFreshness(client, { maxAgeMinutes: 60, dir: spool } as { maxAgeMinutes: number });
+        expect(evidence.ok).toBe(false);
+      } finally {
+        await client.query('ROLLBACK');
+        rmSync(spool, { recursive: true, force: true });
+      }
+      expect(Number((await q('SELECT count(*)::int AS n FROM app.backup_records'))[0]?.n)).toBe(1);
+    });
   });
 
-  it('a failure in the middle rolls EVERYTHING back (rows, attribution and trigger states)', async () => {
+  it('execute is refused when the approved backup expires, another backup answers, or the SYSTEM account is not the confirmed one, before anything is deleted', async () => {
+    const before = await allCounts();
+    const ok = await approval();
+    try {
+      await client.query(`UPDATE app.backup_records SET started_at = now() - interval '3 hours'`);
+      await expect(lib.purge(client, ok)).rejects.toThrow(/approved backup is no longer valid/);
+    } finally {
+      await client.query(`UPDATE app.backup_records SET started_at = now() - interval '5 minutes'`);
+    }
+    await expect(lib.purge(client, { ...ok, backup: { ...(ok.backup as Evidence), backupId: randomUUID() } })).rejects.toThrow(/not the one that was approved/);
+    await expect(lib.purge(client, { ...ok, systemUserId: randomUUID() })).rejects.toThrow(/not the one that was confirmed/);
+    expect(await allCounts()).toEqual(before);
+  });
+
+  it('keeps the migration history (app.pgmigrations): it is classified, and an empty one or a missing classified table stops execute', async () => {
+    expect(policy.KEEP).toContain('pgmigrations');
+    const history = Number((await q('SELECT count(*)::int AS n FROM app.pgmigrations'))[0]?.n);
+    expect(history).toBeGreaterThan(0);
+    // The dry run ends with ROLLBACK, so the statements below (inside this transaction) are undone by the call itself.
+    await client.query('BEGIN');
+    await client.query('DELETE FROM app.pgmigrations');
+    await expect(lib.purge(client, { execute: false })).rejects.toThrow(/migration history .* is empty/);
+    await client.query('ROLLBACK');
+    expect(Number((await q('SELECT count(*)::int AS n FROM app.pgmigrations'))[0]?.n)).toBe(history);
+
+    const before = await allCounts();
+    await client.query('BEGIN');
+    await client.query('DROP TABLE app.account_delete_limits'); // a classified table that this database does not have
+    await expect(lib.purge(client, await approval())).rejects.toThrow(/classified tables are missing/);
+    await client.query('ROLLBACK');
+    expect(await allCounts()).toEqual(before);
+  });
+
+  it('only the approved triggers are switched off: an unapproved one that would fire stops the purge, others stay as they are', async () => {
+    const plan = (await lib.purge(client, {})).plan;
+    const target = plan.truncate[0] ?? '';
+    expect(target).not.toBe('');
+    await client.query(`CREATE TRIGGER zz_unapproved BEFORE TRUNCATE ON app."${target}" FOR EACH STATEMENT EXECUTE FUNCTION app.backup_records_reject_delete()`);
+    try {
+      const before = await allCounts();
+      await expect(lib.purge(client, {})).rejects.toThrow(/not approved/);
+      await expect(lib.purge(client, await approval())).rejects.toThrow(new RegExp(`${target}.zz_unapproved`));
+      expect(await allCounts()).toEqual(before);
+      expect(await triggerStates()).toContain(`${target}.zz_unapproved=O`); // never switched off
+    } finally {
+      await client.query(`DROP TRIGGER zz_unapproved ON app."${target}"`);
+    }
+  });
+
+  it('a failure in the middle rolls EVERYTHING back (rows, attribution and trigger states, including DISABLED / REPLICA / ALWAYS)', async () => {
     const before = { counts: await allCounts(), triggers: await triggerStates(), config: await configChecksums() };
+    expect(before.triggers).toContain('audit_logs.audit_logs_append_only=D');
+    expect(before.triggers).toContain('wallet_ledger_entries.wallet_ledger_append_only=R');
+    expect(before.triggers).toContain('wallet_holds.wallet_holds_no_delete=A');
+    expect(before.triggers).toContain('orders.zz_insert_only=O');
     // The kept configuration refuses SYSTEM as an author: the attribution UPDATE fails after the triggers were already switched off.
     await client.query(`ALTER TABLE app.system_settings ADD CONSTRAINT zz_no_system_author CHECK (updated_by <> '${ids.system}'::uuid)`);
     try {
-      await expect(lib.purge(client, { execute: true, confirmed: true, backup: { ok: true } })).rejects.toBeDefined();
+      await expect(lib.purge(client, await approval())).rejects.toBeDefined();
     } finally {
       await client.query('ALTER TABLE app.system_settings DROP CONSTRAINT zz_no_system_author');
     }
@@ -370,9 +492,28 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(Number((await q('SELECT count(*)::int AS n FROM app.users'))[0]?.n)).toBe(5);
   });
 
+  it('rolls back when the CONTENT of kept rows changes during the purge even though every row count stays the same', async () => {
+    const mutations = [
+      `UPDATE app.users SET password_hash = password_hash || 'x' WHERE user_id = '${ids.system}'`,
+      `UPDATE app.admin_totp_factors SET ciphertext = decode('ffff', 'hex') WHERE user_id = '${ids.system}'`,
+      `UPDATE app.system_settings SET bool_value = NOT bool_value WHERE setting_key = 'otp_registration_enabled'`,
+      `UPDATE app.pgmigrations SET name = name || 'x' WHERE id = (SELECT max(id) FROM app.pgmigrations)`,
+    ];
+    for (const mutation of mutations) {
+      const before = { counts: await allCounts(), triggers: await triggerStates(), config: await configChecksums(), users: await q('SELECT user_id, password_hash FROM app.users ORDER BY 1') };
+      const ok = await approval();
+      // The statement runs inside the purge transaction, right before its TRUNCATE.
+      const tampering = {
+        query: (text: string, params?: unknown[]) => (text.startsWith('TRUNCATE') ? client.query(mutation).then(() => client.query(text, params)) : client.query(text, params)),
+      } as unknown as EngineClient;
+      await expect(lib.purge(tampering, ok)).rejects.toThrow(/content of the kept rows changed/);
+      expect({ counts: await allCounts(), triggers: await triggerStates(), config: await configChecksums(), users: await q('SELECT user_id, password_hash FROM app.users ORDER BY 1') }).toEqual(before);
+    }
+  });
+
   it('execute keeps ONLY SYSTEM, keeps the configuration, moves attribution to SYSTEM and restores the triggers', async () => {
     const before = { triggers: await triggerStates(), config: await configChecksums(), counts: await allCounts() };
-    const result = await lib.purge(client, { execute: true, confirmed: true, backup: { ok: true } });
+    const result = await lib.purge(client, await approval());
     expect(result.mode).toBe('execute');
 
     const users = await q('SELECT user_id FROM app.users');
@@ -382,10 +523,11 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(Number((await q(`SELECT count(*)::int AS n FROM app.admin_totp_factors WHERE user_id = $1 AND state = 'ACTIVE'`, [ids.system]))[0]?.n)).toBe(1);
     expect(Number((await q('SELECT count(*)::int AS n FROM app.admin_auth_challenges'))[0]?.n)).toBe(0);
 
-    // Every wiped table is empty; every KEEP table kept its rows.
+    // Every wiped table is empty; every KEEP table kept its rows (the migration history included).
     const after = await allCounts();
     for (const t of policy.WIPE) expect({ t, n: after[t] }).toEqual({ t, n: 0 });
     for (const t of policy.KEEP) expect({ t, n: after[t] }).toEqual({ t, n: before.counts[t] });
+    expect(after.pgmigrations).toBeGreaterThan(0);
     // The kept configuration is byte-for-byte the same apart from the attribution columns; the trigger states are the original ones.
     expect(await configChecksums()).toEqual(before.config);
     expect(await triggerStates()).toBe(before.triggers);
@@ -396,23 +538,52 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect((await q(`SELECT component FROM app.ops_version_reports`)).map((r) => r.component)).toEqual(['BACKEND']);
     expect((await q('SELECT policy_version FROM app.wallet_commission_policies ORDER BY 1')).map((r) => r.policy_version)).toEqual([1, 2]);
 
-    // No orphan foreign key anywhere, and SYSTEM can still sign in.
+    // The structure of the SYSTEM account is intact; a real sign-in is NOT claimed (it needs the password and a TOTP code).
     const report = await lib.finalReport(client);
-    expect(report.systemLogin.ready).toBe(true);
+    expect(report.systemLogin.structureOk).toBe(true);
+    expect(report.systemLogin.signInTested).toBe(false);
     expect(report.systemLogin.sessionsLeft).toBe(0);
     expect(report.rows.length).toBe(Object.keys(after).length);
   });
 
   it('can be run again: the second execute is a clean no-op (idempotent)', async () => {
     const before = { counts: await allCounts(), config: await configChecksums(), triggers: await triggerStates() };
-    const again = await lib.purge(client, { execute: true, confirmed: true, backup: { ok: true } });
+    const again = await lib.purge(client, await approval());
     expect(Number(again.summary.wipeRows) + Number(again.summary.partialRowsToDelete) + Number(again.summary.attributionRowsToMove)).toBe(0);
     expect({ counts: await allCounts(), config: await configChecksums(), triggers: await triggerStates() }).toEqual(before);
+  });
+
+  it('a connection lost during COMMIT is "outcome unknown" (and here it WAS committed); a rejection by the server is a rollback', async () => {
+    const addCustomer = async (phone: string): Promise<string> => {
+      const userId = randomUUID();
+      await insertUser(userId, phone, 'PHONE_VERIFIED');
+      await client.query(`INSERT INTO app.user_roles (user_id, role, created_at) VALUES ($1::uuid, 'CUSTOMER', now())`, [userId]);
+      return userId;
+    };
+    const usersLeft = async (): Promise<number> => Number((await q('SELECT count(*)::int AS n FROM app.users'))[0]?.n);
+
+    await addCustomer('+84900000198');
+    const rejecting = {
+      query: (text: string, params?: unknown[]) => (text === 'COMMIT' ? Promise.reject(Object.assign(new Error('could not serialize access'), { severity: 'ERROR', code: '40001' })) : client.query(text, params)),
+    } as unknown as EngineClient;
+    const rejected = await lib.purge(rejecting, await approval()).then(() => undefined, (error: Error & { outcome: string }) => error);
+    expect(rejected?.outcome).toBe('ROLLED_BACK');
+    expect(await usersLeft()).toBe(2); // the server rejected the COMMIT: the customer is still there
+
+    const lost = {
+      query: (text: string, params?: unknown[]) => (text === 'COMMIT' ? client.query('COMMIT').then(() => Promise.reject(new Error('Connection terminated unexpectedly'))) : client.query(text, params)),
+    } as unknown as EngineClient;
+    const unknown = await lib.purge(lost, await approval()).then(() => undefined, (error: Error & { outcome: string }) => error);
+    expect(unknown?.outcome).toBe('UNKNOWN');
+    expect(unknown?.message).toContain('OUTCOME UNKNOWN');
+    expect(unknown?.message).not.toMatch(/nothing was changed/i);
+    expect(await usersLeft()).toBe(1); // ...and the data really was committed
   });
 
   it('the command line: dry run, a wrong confirmation changes nothing, the right one prints the SYSTEM login check', async () => {
     const cli = requireJs(path.join(REPO_ROOT, 'scripts', 'golive-purge.js')) as {
       main(options: Record<string, unknown>): Promise<number>;
+      readLine(prompt: string, stdin: PassThrough, stdout: PassThrough): Promise<string>;
     };
     const identitySql = (requireJs(path.join(REPO_ROOT, 'scripts', 'db-remote-target.js')) as { SELF_HOSTED_IDENTITY_SQL: string }).SELF_HOSTED_IDENTITY_SQL;
     const env = {
@@ -442,26 +613,31 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     });
     const run = async (argv: string[], typed = ''): Promise<{ code: number; text: string }> => {
       const lines: string[] = [];
-      const code = await cli.main({ argv, env, deps: makeDeps(), out: (l: string) => lines.push(l), err: (l: string) => lines.push(l), ask: async () => typed });
+      const code = await cli.main({ argv, env, deps: makeDeps(), out: (l: string) => lines.push(l), err: (l: string) => lines.push(l), ask: (prompt: string) => {
+          // The real readline over a stream, as the terminal would deliver it (a newline-terminated line).
+          const stdin = new PassThrough();
+          stdin.end(typed + String.fromCharCode(10));
+          return cli.readLine(prompt, stdin, new PassThrough());
+        } });
       return { code, text: lines.join('\n') };
     };
     const before = await allCounts();
 
-    const dry = await run(['--backup-dir', spool]);
+    const dry = await run([]);
     expect(dry.code).toBe(0);
     expect(dry.text).toContain('DRY RUN');
     expect(dry.text).toContain('backup gate (60 min): OK');
 
-    const wrong = await run(['--execute', '--backup-dir', spool], 'WIPE everything');
+    const wrong = await run(['--execute'], 'WIPE everything');
     expect(wrong.code).toBe(1);
     expect(wrong.text).toContain('did not match');
     expect(await allCounts()).toEqual(before);
 
     const phrase = `WIPE localhost:5432/ship11_staging KEEP SYSTEM ${ids.system.slice(0, 8)}`;
-    const right = await run(['--execute', '--backup-dir', spool], phrase);
+    const right = await run(['--execute'], phrase);
     expect(right.code).toBe(0);
     expect(right.text).toContain('EXECUTED: committed.');
-    expect(right.text).toContain('SYSTEM can sign in: YES');
+    expect(right.text).toContain('SYSTEM account structure intact: YES');
     expect(right.text).not.toContain('x@'); // no connection string or password in the output
   });
 

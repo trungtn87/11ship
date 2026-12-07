@@ -359,7 +359,12 @@ jobs:
             --expect "finds nothing to do on a second run=passed" \
             --expect "runbook per-table grants cover exactly the tables=passed" \
             --expect "M01.03 client registration succeeds as the restricted runtime role=passed" \
-            --expect "execute keeps ONLY SYSTEM=passed"
+            --expect "execute keeps ONLY SYSTEM=passed" \
+            --expect "rolls back when the CONTENT of kept rows changes=passed" \
+            --expect "execute is refused when the approved backup expires=passed" \
+            --expect "only the approved triggers are switched off=passed" \
+            --expect "keeps the migration history=passed" \
+            --expect "a connection lost during COMMIT=passed"
 
       # M01.07: images of the real 11Food register flow (real Chrome, real front, real backend and PostgreSQL), as annotations.
       # When an integration run fails the job log ends with the PostgreSQL container's own log, which can bury the jest output. This prints the exact failing

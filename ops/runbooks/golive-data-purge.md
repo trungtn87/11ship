@@ -12,7 +12,8 @@ Công cụ: `scripts/golive-purge.js` (engine `scripts/lib/golive-purge.js`, dan
 ## Điều kiện chạy (từ chối nếu thiếu)
 
 - Có đúng một SYSTEM, user và membership ACTIVE, có mật khẩu và TOTP factor ACTIVE. Thiếu hoặc nhiều hơn một → từ chối, không ghi gì.
-- Có backup trong 60 phút gần nhất: bản ghi `app.backup_records` (state SUCCEEDED, đã verify) **hoặc** tệp `ship11-*.manifest.json` / `.tar.enc` trong spool (`--backup-dir`, mặc định `BACKUP_DIR` hoặc `/var/backups/11ship/spool`). Chạy `ops/backup/backup.sh` ngay trước. Không có cờ bỏ qua.
+- Có bản backup của đúng DB này trong 60 phút gần nhất: bản ghi `app.backup_records` (state SUCCEEDED, đã mã hóa và restore-verify, `schema_version` = migration mới nhất trong `app.pgmigrations`). Tuổi tính từ `started_at` (không dùng `finished_at`, vì retry upload cập nhật mốc đó cho snapshot cũ), so chính xác đến mili-giây, mốc ở tương lai bị từ chối. Tệp trong spool KHÔNG phải bằng chứng (manifest thiếu bundle, bundle đang ghi). Chạy `ops/backup/backup.sh` ngay trước. Không có cờ bỏ qua. Engine kiểm lại bản backup đã duyệt (đúng ID, còn hạn) và đúng UUID SYSTEM đã xác nhận dưới advisory lock ngay trước thao tác ghi đầu tiên.
+- `app.pgmigrations` (lịch sử migration của runner SELF_HOSTED, schema `app`) được giữ nguyên; script từ chối nếu rỗng, và `--execute` từ chối nếu thiếu bất kỳ bảng đã phân loại nào.
 - Môi trường như `db:migrate:remote`: `APP_ENV=production`, `DB_REMOTE_TARGET=SELF_HOSTED`, `ship11_migrator`, TLS verify-full, `MIGRATION_CONFIRM_TARGET=localhost:5432/ship11_staging`. Dừng API/worker/timer/ingress ghi trước (maintenance); script chỉ giữ advisory lock và `lock_timeout 15s`, không dừng dịch vụ.
 
 ## Chạy
@@ -30,11 +31,11 @@ Chuỗi xác nhận có dạng `WIPE localhost:5432/ship11_staging KEEP SYSTEM <
 ## Cách thực thi (một transaction)
 
 1. Khóa advisory, dựng lại kế hoạch từ catalog, kiểm SYSTEM/phân loại.
-2. `ALTER TABLE … DISABLE TRIGGER <tên>` đúng các trigger người dùng (append-only/no-delete) trên đúng các bảng bị đụng tới; lưu trạng thái gốc. Không DROP, không `DISABLE TRIGGER ALL`, không `session_replication_role`, không động tới trigger FK nội bộ.
+2. `ALTER TABLE … DISABLE TRIGGER <tên>` chỉ các trigger có tên trong `TRIGGER_EXCEPTIONS` (policy) và thật sự kích hoạt trên thao tác của script (TRUNCATE/DELETE/UPDATE attribution); lưu trạng thái gốc (O/A/R/D) và khôi phục đúng. Trigger khác sẽ kích hoạt trên các thao tác đó mà chưa được duyệt → script từ chối (không tắt); trigger không kích hoạt (INSERT-only, REPLICA, DISABLED) không bị đụng. Không DROP, không `DISABLE TRIGGER ALL`, không `session_replication_role`.
 3. Chuyển attribution sang SYSTEM; `TRUNCATE … RESTRICT` một câu cho tập bảng WIPE khép kín (identity tiếp tục, không reset sequence); DELETE có thứ tự cho bảng còn bị bảng giữ lại tham chiếu và cho bảng PARTIAL.
 4. `SET CONSTRAINTS ALL IMMEDIATE`, bật lại từng trigger về đúng trạng thái gốc.
-5. Kiểm hậu điều kiện: chỉ còn user SYSTEM; đúng 1 SYSTEM ACTIVE + TOTP ACTIVE; bảng WIPE = 0; PARTIAL = đúng kế hoạch; KEEP không đổi số hàng; không còn FK mồ côi; không còn attribution trỏ tới tài khoản đã xóa; trạng thái trigger bằng ban đầu. Sai bất kỳ điều gì → ROLLBACK toàn bộ (kể cả trigger).
-6. Sau COMMIT in số hàng còn lại của từng bảng, trạng thái đăng nhập của SYSTEM (user ACTIVE, membership SYSTEM ACTIVE, mật khẩu, TOTP ACTIVE) và số phiên còn lại (0).
+5. Kiểm hậu điều kiện: chỉ còn user SYSTEM; đúng 1 SYSTEM ACTIVE + TOTP ACTIVE; bảng WIPE = 0; PARTIAL = đúng kế hoạch; KEEP không đổi số hàng **và không đổi nội dung** (checksum từng hàng giữ lại: hash mật khẩu, ciphertext/iv/tag TOTP, cấu hình, lịch sử migration; chỉ loại các cột attribution được phép chuyển); không còn FK mồ côi; không còn attribution trỏ tới tài khoản đã xóa; trạng thái trigger bằng ban đầu. Sai bất kỳ điều gì → ROLLBACK toàn bộ (kể cả trigger).
+6. Sau COMMIT in số hàng còn lại của từng bảng, kiểm tra **cấu trúc** tài khoản SYSTEM (user ACTIVE, membership SYSTEM ACTIVE, có hash mật khẩu, TOTP ACTIVE) và số phiên còn lại (0). Script KHÔNG kiểm tra đăng nhập thật: phải tự đăng nhập SYSTEM bằng mật khẩu + mã TOTP. Lỗi sau COMMIT (ghi `--report-file`, truy vấn báo cáo) thoát mã 2 và báo "COMMITTED: đã áp dụng", không bao giờ báo "nothing was changed". Mất kết nối đúng lúc COMMIT thoát mã 3, "OUTCOME UNKNOWN": chạy dry-run để xem trạng thái thật trước khi làm gì khác.
 
 Chạy lại là an toàn: lần hai không còn gì để xóa (no-op) nhưng vẫn kiểm đủ hậu điều kiện.
 

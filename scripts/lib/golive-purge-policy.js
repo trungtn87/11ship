@@ -40,6 +40,9 @@ const KEEP = Object.freeze([
   'sepay_reconciliation_cursor',
   // The rollback evidence. backup_records is never deleted (trigger) and the backup files are outside this script.
   'backup_records',
+  // The migration history of the self-hosted runner (migrationsSchema app, table pgmigrations): it stays intact, and the purge refuses to
+  // run when it is missing or empty.
+  'pgmigrations',
 ]);
 
 // keep: SQL predicate over the table (alias-free); $1 is the SYSTEM user id. Rows where the predicate is true stay.
@@ -193,6 +196,70 @@ const WIPE = Object.freeze([
 // Attribution columns that carry a user id WITHOUT a foreign key (the FK ones are discovered from the catalog). Moved to SYSTEM too.
 const SOFT_ATTRIBUTION = Object.freeze([{ table: 'ops_anomaly_settings', column: 'updated_by' }]);
 
+// The user triggers (table.name) that the purge may switch off for the length of its transaction, because they would fire on an operation it
+// performs: the append-only / no-delete / no-truncate guards of the tables it wipes, and the update guards of the kept configuration whose
+// attribution moves to SYSTEM. Anything else that would fire on those operations stops the purge (it is never switched off silently); triggers
+// that do not fire on them (INSERT-only, REPLICA / DISABLED) are never touched. Regenerate by running the dry run: it lists unapproved ones.
+const TRIGGER_EXCEPTIONS = Object.freeze([
+  'admin_finance_grants.admin_finance_grants_guard',
+  'admin_finance_grants.admin_finance_grants_no_delete',
+  'admin_invitations.admin_invitation_transition_guard',
+  'audit_logs.audit_logs_append_only',
+  'backup_jobs.backup_jobs_no_delete',
+  'cancellation_transitions.cancellation_transitions_immutable',
+  'complaint_adjustments.complaint_adjustments_no_delete',
+  'complaint_attachments.complaint_attachments_no_truncate',
+  'complaint_messages.complaint_messages_append_only',
+  'complaint_reconsiderations.complaint_reconsiderations_no_delete',
+  'complaints.complaints_no_delete',
+  'deliveries.deliveries_no_delete',
+  'delivery_assignments.delivery_assignments_no_delete',
+  'delivery_events.delivery_events_append_only',
+  'delivery_incidents.delivery_incidents_no_delete',
+  'driver_promo_usages.driver_promo_usages_append_only',
+  'driver_wallets.driver_wallets_no_delete',
+  'ops_events.ops_events_no_truncate',
+  'order_events.order_events_append_only',
+  'order_items.order_items_no_delete',
+  'order_parameter_changes.order_parameter_changes_append_only',
+  'order_timeout_policy_changes.timeout_policy_changes_immutable',
+  'orders.orders_no_delete',
+  'report_export_jobs.report_export_jobs_no_delete',
+  'restore_requests.restore_requests_no_delete',
+  'review_moderations.review_moderations_append_only',
+  'review_replies.review_replies_no_delete',
+  'review_reply_history.review_reply_history_append_only',
+  'reviews.reviews_no_delete',
+  'route_snapshots.route_snapshots_append_only',
+  'sepay_transfer_inbox.sepay_transfer_inbox_no_delete',
+  'shipper_promo_buckets.shipper_promo_buckets_no_delete',
+  'shipper_promo_refunds.shipper_promo_refunds_append_only',
+  'shipping_eligibility_parameter_changes.shipping_eligibility_changes_append_only',
+  'shipping_eligibility_parameters.shipping_eligibility_parameters_guard',
+  'shipping_fee_agreement_events.shipping_fee_agreement_events_append_only',
+  'shipping_fee_agreements.shipping_fee_agreements_no_delete',
+  'shipping_fee_policy_drafts.shipping_fee_policy_drafts_guard',
+  'shipping_fee_policy_versions.shipping_fee_policy_versions_immutable',
+  'shop_entitlement_grants.shop_entitlement_grants_no_truncate',
+  'shop_fee_accruals.shop_fee_accruals_append_only',
+  'shop_promo_buckets.shop_promo_buckets_no_delete',
+  'shop_wallet_ledger_entries.shop_wallet_ledger_append_only',
+  'shop_wallet_settlements.shop_wallet_settlements_append_only',
+  'shop_wallet_topup_requests.shop_wallet_topup_requests_no_delete',
+  'shop_wallet_topups.shop_wallet_topups_append_only',
+  'shop_wallets.shop_wallets_no_delete',
+  'wallet_adjustments.wallet_adjustments_append_only',
+  'wallet_bank_transaction_claims.wallet_bank_transaction_claims_append_only',
+  'wallet_bank_transactions.wallet_bank_transactions_append_only',
+  'wallet_commission_policies.wallet_commission_policies_append_only',
+  'wallet_holds.wallet_holds_no_delete',
+  'wallet_ledger_entries.wallet_ledger_append_only',
+  'wallet_topup_requests.wallet_topup_requests_no_delete',
+  'wallet_topups.wallet_topups_append_only',
+  'wallet_withdrawal_events.wallet_withdrawal_events_append_only',
+  'wallet_withdrawals.wallet_withdrawals_no_delete',
+]);
+
 function classify(table) {
   if (KEEP.includes(table)) return 'KEEP';
   if (Object.prototype.hasOwnProperty.call(PARTIAL, table)) return 'PARTIAL';
@@ -200,4 +267,4 @@ function classify(table) {
   return undefined;
 }
 
-module.exports = { SCHEMA, KEEP, PARTIAL, WIPE, SOFT_ATTRIBUTION, classify };
+module.exports = { SCHEMA, KEEP, PARTIAL, WIPE, SOFT_ATTRIBUTION, TRIGGER_EXCEPTIONS, classify };

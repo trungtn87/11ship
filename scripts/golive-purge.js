@@ -1,6 +1,6 @@
 'use strict';
 
-// `node scripts/golive-purge.js [--execute] [--backup-dir <dir>] [--report-file <file>]` — go-live data purge (issue #439): keeps ONLY the
+// `node scripts/golive-purge.js [--execute] [--report-file <file>]` — go-live data purge (issue #439): keeps ONLY the
 // SYSTEM account and the configuration allowlist (scripts/lib/golive-purge-policy.js), wipes every other account and all test business data.
 //
 // Default is a DRY RUN: prints the rows that would be deleted / kept per table and writes nothing. --execute additionally needs the exact
@@ -14,20 +14,21 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { TARGET_SELF_HOSTED } = require('./db-remote-target.js');
 const { checkRemoteTargets, checkConnectedIdentity } = require('./db-migrate-remote.js');
-const { PurgeError, buildPlan, purge, finalReport, checkBackupFreshness } = require('./lib/golive-purge.js');
+const engineLib = require('./lib/golive-purge.js');
+const { PurgeError } = engineLib;
 
 const PROGRAM = 'golive-purge';
-const DEFAULT_BACKUP_DIR = '/var/backups/11ship/spool';
 const MAX_BACKUP_AGE_MINUTES = 60;
+const EXIT_COMMITTED_REPORT_FAILED = 2; // committed, only the report failed
+const EXIT_UNKNOWN = 3; // the connection was lost while COMMIT was in flight
 
 function parseArgs(argv) {
-  const opts = { execute: false, backupDir: process.env.BACKUP_DIR || DEFAULT_BACKUP_DIR, reportFile: undefined };
+  const opts = { execute: false, reportFile: undefined };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--execute') opts.execute = true;
-    else if (arg === '--backup-dir' && argv[i + 1]) opts.backupDir = argv[++i];
     else if (arg === '--report-file' && argv[i + 1]) opts.reportFile = argv[++i];
-    else return { problem: `unknown argument ${arg}. Options: --execute, --backup-dir <dir>, --report-file <file>.` };
+    else return { problem: `unknown argument ${arg}. Options: --execute, --report-file <file>.` };
   }
   return opts;
 }
@@ -36,9 +37,11 @@ function readLine(prompt, stdin = process.stdin, stdout = process.stdout) {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: stdin, output: stdout, terminal: false });
     stdout.write(prompt);
+    // The first resolve wins: settle with the typed line BEFORE closing (close fires synchronously and would otherwise resolve ''), and with ''
+    // only when the input ended without a line (EOF).
     rl.once('line', (line) => {
-      rl.close();
       resolve(line.replace(/\r$/, ''));
+      rl.close();
     });
     rl.once('close', () => resolve(''));
   });
@@ -53,7 +56,8 @@ function loadDefaultDeps() {
   return { resolveDatabaseTls: require(tlsModule).resolveDatabaseTls, safeErrorCode: require(safeErrorModule).safeErrorCode, createClient: (config) => new Client(config) };
 }
 
-async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, err = console.error, ask = readLine }) {
+async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, err = console.error, ask = readLine, engine = engineLib, identity = checkConnectedIdentity }) {
+  const { buildPlan, purge, checkBackupFreshness } = engine;
   const fail = (message) => {
     err(`${PROGRAM}: ${message}`);
     return 1;
@@ -74,45 +78,66 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
   client.on('error', () => undefined);
   try {
     await client.connect();
-    const identityProblem = await checkConnectedIdentity(client);
+    const identityProblem = await identity(client);
     if (identityProblem !== undefined) return fail(identityProblem);
     out(`${PROGRAM}: connected over verified TLS to ${targets.confirmTarget} as the migration role. Mode: ${opts.execute ? 'EXECUTE' : 'DRY RUN (nothing is written)'}`);
 
-    // Refuse BEFORE anything else when the gate cannot be met; the dry run reports the same gate but does not stop on it.
-    const backup = await checkBackupFreshness(client, { dir: opts.backupDir, maxAgeMinutes: MAX_BACKUP_AGE_MINUTES });
-    out(`${PROGRAM}: backup gate (${MAX_BACKUP_AGE_MINUTES} min): ${backup.ok ? `OK, newest ${backup.ageMinutes} min old (${backup.source})` : `NOT MET: ${backup.reason}`}`);
+    // The evidence is one verified backup record of this database, measured from its start time (see checkBackupFreshness). The dry run reports
+    // the gate but does not stop on it.
+    const backup = await checkBackupFreshness(client, { maxAgeMinutes: MAX_BACKUP_AGE_MINUTES });
+    out(`${PROGRAM}: backup gate (${MAX_BACKUP_AGE_MINUTES} min): ${backup.ok ? `OK, backup ${backup.backupId.slice(0, 8)} started ${backup.ageMinutes} min ago (${backup.source})` : `NOT MET: ${backup.reason}`}`);
 
     let confirmed = false;
+    let systemUserId;
     if (opts.execute) {
       if (!backup.ok) return fail('REFUSED: take a backup first (ops/backup/backup.sh), then run again within 60 minutes. Nothing was changed.');
-      const plan = await buildPlan(client); // refusal reasons (no/many SYSTEM, unclassified table) surface before the prompt
-      const phrase = `WIPE ${targets.confirmTarget} KEEP SYSTEM ${plan.system.userId.slice(0, 8)}`;
+      const plan = await buildPlan(client); // refusal reasons (no/many SYSTEM, unclassified table, unapproved trigger) surface before the prompt
+      systemUserId = plan.system.userId;
+      const phrase = `WIPE ${targets.confirmTarget} KEEP SYSTEM ${systemUserId.slice(0, 8)}`;
       out(`${PROGRAM}: this permanently deletes every account except SYSTEM and all test business data (see the dry run). Type exactly:\n  ${phrase}`);
       const typed = await ask('> ');
       if (typed !== phrase) return fail('the confirmation text did not match. Nothing was changed.');
       confirmed = true;
     }
 
-    const result = await purge(client, { execute: opts.execute, confirmed, backup, log: out });
-    if (opts.execute) {
-      const report = await finalReport(client);
+    let result;
+    try {
+      // The engine re-checks the confirmed SYSTEM id and the approved backup under its lock, right before the first write.
+      result = await purge(client, { execute: opts.execute, confirmed, backup, systemUserId, maxBackupAgeMinutes: MAX_BACKUP_AGE_MINUTES, log: out });
+    } catch (error) {
+      if (error instanceof PurgeError && error.outcome === 'UNKNOWN') {
+        err(`${PROGRAM}: ${error.message}`);
+        return EXIT_UNKNOWN;
+      }
+      throw error;
+    }
+    if (!opts.execute) return 0;
+
+    // From here the purge IS committed: nothing below may say it was rolled back.
+    out(`\n${PROGRAM}: EXECUTED: committed.`);
+    try {
+      const report = await engine.finalReport(client);
       out(`\n${PROGRAM}: rows left per table:`);
       for (const r of report.rows) out(`  ${r.table.padEnd(45)} ${r.rows}`);
-      out(`${PROGRAM}: SYSTEM can sign in: ${report.systemLogin.ready ? 'YES' : 'NO'} (${report.systemLogin.checks}); sessions left: ${report.systemLogin.sessionsLeft}`);
+      out(`${PROGRAM}: SYSTEM account structure intact: ${report.systemLogin.structureOk ? 'YES' : 'NO'} (${report.systemLogin.checks}); sessions left: ${report.systemLogin.sessionsLeft}`);
+      out(`${PROGRAM}: a real sign-in was NOT tested here: sign in as SYSTEM with the password and a TOTP code before reopening the system.`);
       if (opts.reportFile) {
         writeFileSync(opts.reportFile, JSON.stringify({ at: new Date().toISOString(), summary: result.summary, rows: report.rows, systemLogin: report.systemLogin }, null, 2), { mode: 0o600 });
       }
+    } catch (error) {
+      err(`${PROGRAM}: COMMITTED: the purge IS applied and is NOT rolled back. Only the report failed (${deps.safeErrorCode(error)}). Run the dry run (no --execute) to see the state, and treat the system as purged.`);
+      return EXIT_COMMITTED_REPORT_FAILED;
     }
     return 0;
   } catch (error) {
     if (error instanceof PurgeError) return fail(error.message);
-    return fail(`unexpected failure (${deps.safeErrorCode(error)}); the transaction was rolled back, nothing was changed.`);
+    return fail(`unexpected failure before the commit (${deps.safeErrorCode(error)}); the transaction was rolled back, nothing was changed.`);
   } finally {
     await client.end().catch(() => undefined);
   }
 }
 
-module.exports = { main, parseArgs, PROGRAM };
+module.exports = { main, parseArgs, readLine, PROGRAM };
 
 if (require.main === module) {
   main({ argv: process.argv.slice(2), env: process.env }).then(
