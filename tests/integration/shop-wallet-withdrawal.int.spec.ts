@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { AuthPrincipal } from '../../apps/backend/src/accounts/auth/auth-principal';
 import { CustomerProfileRepository } from '../../apps/backend/src/accounts/auth/customer-profile-repository';
@@ -17,7 +17,10 @@ import { ShopWithdrawalService } from '../../apps/backend/src/finance/shop-walle
 import { TopupAutoLookupRepository } from '../../apps/backend/src/finance/wallet/topup-auto-lookup-repository';
 import { SystemBankAccountRepository } from '../../apps/backend/src/finance/wallet/system-bank-account-repository';
 import { WalletFeeParametersRepository } from '../../apps/backend/src/finance/wallet/wallet-fee-parameters-repository';
-import { monthKeyOf, previousMonthKey } from '../../apps/backend/src/finance/wallet/wallet-month';
+// The module object itself is needed (not a namespace copy) so the clock the services read can be simulated.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+import idempotencyClock = require('../../apps/backend/src/platform/idempotency/idempotency-repository');
+import { monthKeyOf, nextMonthKey, previousMonthKey } from '../../apps/backend/src/finance/wallet/wallet-month';
 import { DeliveryActors, ShopCaller } from '../../apps/backend/src/orders-delivery/delivery/delivery-actors';
 import { ShopRepository } from '../../apps/backend/src/merchants/shop/shop-repository';
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
@@ -759,6 +762,111 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
         await expect(feeService.update('t', 'c', parseWalletFeeParametersBody({ ...six, expected_version: 1 }), key(), meta())).rejects.toMatchObject({ code: 'WALLET_FEE_PARAMETER_VERSION_CONFLICT' });
       } finally {
         await setParams({ withdrawalMin: 50_000, shopFee: 10_000 });
+      }
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------------------------------------------
+  describe('a command that waits for the wallet lock across 00:00 on day 1 (Vietnam time)', () => {
+    // The command starts in the last instant of a month and gets the wallet lock just after midnight: the month it settles must be the one that has just closed.
+    // The database clock the services read is simulated; the wait for the lock is real (a second connection holds the wallet).
+    const nextMonthStartMs = (): number => {
+      const [year, month] = nextMonthKey(monthKeyOf(Date.now())).split('-').map(Number) as [number, number];
+      return Date.UTC(year, month - 1, 1, -7);
+    };
+    const cases: Array<['shop' | 'admin', boolean]> = [['shop', false], ['shop', true], ['admin', false], ['admin', true]];
+
+    async function waitUntilBlocked(): Promise<void> {
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        const blocked = await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active'`);
+        if (Number(blocked.rows[0]!.n) > 0) {
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error('the command never waited for the wallet lock');
+    }
+
+    it.each(cases)('%s refund, wallet read first: %s', async (path, readFirst) => {
+      await setParams({ shopPromo: 500_000 });
+      const clock = { now: nextMonthStartMs() - 100 };
+      const spy = jest.spyOn(idempotencyClock, 'freshClockMs');
+      try {
+        const shop = await verifiedShop(100_000);
+        const w = await create(shop, 100_000);
+        const orderId = await makeOrder(shop.shopId, shop.userId);
+        await tx(async (context) => {
+          const wallet = await walletRows.lockByShop(context, shop.shopId);
+          // The fee of the month that is about to close.
+          await walletRows.insertAccrual(context, { walletId: wallet!.walletId, shopId: shop.shopId, orderId, monthKey: monthKeyOf(Date.now()), amountVnd: 50_000n });
+        });
+        let admin1 = '';
+        if (path === 'admin') {
+          admin1 = await asAdmin();
+          await start(w.withdrawal_id, w.version);
+          await admin.reportReconciliation('t', 'c', w.withdrawal_id, { expectedVersion: w.version + 1, reason: 'UNKNOWN_OUTCOME', evidence: undefined }, key(), meta());
+        }
+        if (readFirst) {
+          // The wallet is read after midnight first: that read settles the closed month under its own lock.
+          spy.mockImplementation(async () => nextMonthStartMs() + 100);
+          await options(shop);
+        }
+        spy.mockImplementation(async () => clock.now);
+        const hold = await pool.connect();
+        let command: Promise<unknown>;
+        try {
+          await hold.query('BEGIN');
+          await hold.query('SELECT 1 FROM app.shop_wallets WHERE shop_id = $1::uuid FOR UPDATE', [shop.shopId]);
+          command =
+            path === 'shop'
+              ? service.cancel(shop.principal, w.withdrawal_id, w.version, key(), randomUUID())
+              : (adminUser = admin1, admin.reconcile('t', 'c', w.withdrawal_id, { expectedVersion: w.version + 2, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT', evidence: undefined }, key(), meta()));
+          const settledCommand = command.then(() => undefined, (error: unknown) => error);
+          await waitUntilBlocked();
+          // Midnight passes while the command waits.
+          clock.now = nextMonthStartMs() + 100;
+          await hold.query('COMMIT');
+          const error = await settledCommand;
+          expect(error).toBeUndefined();
+        } finally {
+          hold.release();
+        }
+        expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
+        const settlement = (await pool.query<{ from_main_vnd: string; from_promo_vnd: string }>('SELECT from_main_vnd::text, from_promo_vnd::text FROM app.shop_wallet_settlements WHERE shop_id = $1::uuid', [shop.shopId])).rows;
+        expect(settlement).toEqual([{ from_main_vnd: '0', from_promo_vnd: '50000' }]);
+      } finally {
+        spy.mockRestore();
+        await setParams({ shopPromo: 0 });
+      }
+    });
+
+    it('a withdrawal request that waits across midnight settles the month that has just closed before it decides the limit', async () => {
+      const clock = { now: nextMonthStartMs() - 100 };
+      const spy = jest.spyOn(idempotencyClock, 'freshClockMs');
+      try {
+        const shop = await verifiedShop(300_000);
+        const orderId = await makeOrder(shop.shopId, shop.userId);
+        await tx(async (context) => {
+          const wallet = await walletRows.lockByShop(context, shop.shopId);
+          await walletRows.insertAccrual(context, { walletId: wallet!.walletId, shopId: shop.shopId, orderId, monthKey: monthKeyOf(Date.now()), amountVnd: 50_000n });
+        });
+        spy.mockImplementation(async () => clock.now);
+        const hold = await pool.connect();
+        try {
+          await hold.query('BEGIN');
+          await hold.query('SELECT 1 FROM app.shop_wallets WHERE shop_id = $1::uuid FOR UPDATE', [shop.shopId]);
+          const command = create(shop, 250_000).then(() => 'CREATED', (error: unknown) => (error as { code?: string }).code);
+          await waitUntilBlocked();
+          clock.now = nextMonthStartMs() + 100;
+          await hold.query('COMMIT');
+          // After midnight the 50.000 is settled from the wallet (no promotion), so only 250.000 is left and 250.000 may be withdrawn: nothing is double counted.
+          expect(await command).toBe('CREATED');
+        } finally {
+          hold.release();
+        }
+        expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+      } finally {
+        spy.mockRestore();
       }
     });
   });

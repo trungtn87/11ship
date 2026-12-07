@@ -7,7 +7,6 @@ import { CustomerProfileRepository } from '../../accounts/auth/customer-profile-
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
-import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
@@ -150,10 +149,10 @@ export class ShopWithdrawalService {
   async options(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopWriter(context, principal);
-      const nowMs = await freshClockMs(context);
       const params = await this.parameters.feeParameters(context);
-      const wallet = await this.wallets.lockSettledWallet(context, shop.shopId, nowMs);
-      const max = await this.wallets.maxWithdrawable(context, wallet, nowMs);
+      // The month is decided from a clock read after the wallet lock (a wait across 00:00 on day 1 must settle the month that just closed).
+      const wallet = await this.wallets.lockSettledWallet(context, shop.shopId);
+      const max = await this.wallets.maxWithdrawable(context, wallet);
       const bank = await this.banks.find(context, shop.shopId);
       return {
         balance_vnd: safeJsonNumber(wallet.balanceVnd),
@@ -197,10 +196,10 @@ export class ShopWithdrawalService {
         if (amount < params.shopWithdrawalMinVnd) {
           throw new AppError('WITHDRAWAL_AMOUNT_BELOW_MINIMUM');
         }
-        const nowMs = await freshClockMs(context);
-        // The shop wallet is the LAST lock. Everything below is decided under it: two requests at once cannot both pass the limit.
-        const wallet = await this.wallets.lockSettledWallet(context, caller.shop.shopId, nowMs);
-        if (amount > (await this.wallets.maxWithdrawable(context, wallet, nowMs))) {
+        // The shop wallet is the LAST lock. Everything below is decided under it: two requests at once cannot both pass the limit. The month (settlement and the
+        // current month's fees) comes from a clock read after that lock.
+        const wallet = await this.wallets.lockSettledWallet(context, caller.shop.shopId);
+        if (amount > (await this.wallets.maxWithdrawable(context, wallet))) {
           throw new AppError('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
         }
         const row = await this.withdrawals.insertPending(context, { withdrawalId: randomUUID(), walletId: wallet.walletId, shopId: caller.shop.shopId, amountVnd: amount, createdByUserId: caller.actor.userId });
@@ -223,7 +222,7 @@ export class ShopWithdrawalService {
         const caller = await this.actors.shopWriter(context, principal);
         // The closed months are settled under the wallet lock BEFORE the refund is added (never with the money that comes back), so the outcome does not depend on
         // whether the shop read its wallet first. A shop without a wallet has no withdrawal: the lookup below then reads as not found.
-        const wallet = await this.wallets.lockSettledWallet(context, caller.shop.shopId, await freshClockMs(context));
+        const wallet = await this.wallets.lockSettledWallet(context, caller.shop.shopId);
         const current = await this.withdrawals.lockOwned(context, withdrawalId, caller.shop.shopId);
         if (current === undefined) {
           throw new AppError('WITHDRAWAL_NOT_FOUND');
