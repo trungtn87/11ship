@@ -332,15 +332,6 @@ export class ShopWithdrawalRepository {
     return { payoutId: row.payout_id, bankId: row.bank_id, systemAccountId: row.system_account_id, amountVnd: BigInt(row.amount_vnd), occurredAtMs: safeNumber(row.occurred_ms) };
   }
 
-  /** The shop names the Administrator sees next to a request (the caller masks them). */
-  async identities(context: TransactionContext, shopIds: readonly string[]): Promise<Map<string, { name: string; phone: string }>> {
-    const result = await context.query<{ shop_id: string; name: string; phone: string }>(
-      'SELECT shop_id::text AS shop_id, name, contact_phone_normalized AS phone FROM app.shops WHERE shop_id = ANY($1::uuid[])',
-      [[...new Set(shopIds)]],
-    );
-    return new Map(result.rows.map((row) => [row.shop_id, { name: row.name, phone: row.phone }]));
-  }
-
   async hasPayout(context: TransactionContext, withdrawalId: string): Promise<boolean> {
     const result = await context.query('SELECT 1 FROM app.shop_wallet_withdrawal_payouts WHERE withdrawal_id = $1::uuid', [withdrawalId]);
     return result.rowCount === 1;

@@ -105,6 +105,15 @@ export class ShopRepository {
     return new Map(rows.map(r=>[r.shop_id,r.name]));
   }
 
+  /** The name and contact phone of shops (read only), for the Administration lists of shop money requests; the caller masks them. */
+  async identitiesOf(context: TransactionContext, ids: readonly string[]): Promise<ReadonlyMap<string, { name: string; phone: string }>> {
+    const result = await context.query<{ shop_id: string; name: string; phone: string }>(
+      'SELECT shop_id::text AS shop_id, name, contact_phone_normalized AS phone FROM app.shops WHERE shop_id = ANY($1::uuid[])',
+      [[...new Set(ids)]],
+    );
+    return new Map(result.rows.map((row) => [row.shop_id, { name: row.name, phone: row.phone }]));
+  }
+
   async saveLogo(context: TransactionContext, shopId: string, logo: ShopLogo | null | undefined): Promise<void> {
     if (logo === undefined) return;
     await context.query('UPDATE app.shops SET logo = $2::jsonb WHERE shop_id = $1::uuid', [shopId, logo === null ? null : JSON.stringify(logo)]);

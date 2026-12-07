@@ -95,7 +95,7 @@ export class AdminShopWithdrawalService {
       await this.#authorize(context, known, FINANCE_PERMISSION_READ);
       const rows = await this.withdrawals.listForAdmin(context, { state: query.state, limit: query.limit + 1, after: query.after });
       const page = rows.slice(0, query.limit);
-      const identities = await this.withdrawals.identities(context, page.map((row) => row.shopId));
+      const identities = await this.shops.identitiesOf(context, page.map((row) => row.shopId));
       const last = page[page.length - 1];
       return { items: page.map((row) => summary(row, identities.get(row.shopId))), next_cursor: rows.length > query.limit && last !== undefined ? encodeCursor(last.createdAtMs, last.withdrawalId) : null };
     });
@@ -117,7 +117,7 @@ export class AdminShopWithdrawalService {
       await setBusinessLockTimeout(context, this.#lockTimeoutMs);
       await this.#authorize(context, known, FINANCE_PERMISSION_READ);
       const rows = await this.banks.listUnverified(context, BANK_QUEUE_LIMIT);
-      const identities = await this.withdrawals.identities(context, rows.map((row) => row.shopId));
+      const identities = await this.shops.identitiesOf(context, rows.map((row) => row.shopId));
       return { items: rows.map((row) => bankSummary(row, identities.get(row.shopId))) };
     });
   }
@@ -474,7 +474,7 @@ export class AdminShopWithdrawalService {
     }
     const nowMs = await freshClockMs(context);
     const rights = await this.#rights(context, locked, nowMs);
-    const identities = await this.withdrawals.identities(context, [row.shopId]);
+    const identities = await this.shops.identitiesOf(context, [row.shopId]);
     const events = await this.withdrawals.listEvents(context, withdrawalId);
     const me = locked.known.userId;
     const isOwner = row.processingOwnerUserId === me;
