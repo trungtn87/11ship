@@ -150,9 +150,9 @@ export class ShopWithdrawalService {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopWriter(context, principal);
       const params = await this.parameters.feeParameters(context);
-      // The month is decided from a clock read after the wallet lock (a wait across 00:00 on day 1 must settle the month that just closed).
-      const wallet = await this.wallets.lockSettledWallet(context, shop.shopId);
-      const max = await this.wallets.maxWithdrawable(context, wallet);
+      // ONE clock read, after the wallet lock: the same instant (month) settles the closed months and decides the limit.
+      const { wallet, nowMs } = await this.wallets.lockSettledWalletAt(context, shop.shopId);
+      const max = await this.wallets.maxWithdrawable(context, wallet, nowMs);
       const bank = await this.banks.find(context, shop.shopId);
       return {
         balance_vnd: safeJsonNumber(wallet.balanceVnd),
@@ -197,9 +197,9 @@ export class ShopWithdrawalService {
           throw new AppError('WITHDRAWAL_AMOUNT_BELOW_MINIMUM');
         }
         // The shop wallet is the LAST lock. Everything below is decided under it: two requests at once cannot both pass the limit. The month (settlement and the
-        // current month's fees) comes from a clock read after that lock.
-        const wallet = await this.wallets.lockSettledWallet(context, caller.shop.shopId);
-        if (amount > (await this.wallets.maxWithdrawable(context, wallet))) {
+        // current month's fees) comes from ONE clock read after that lock.
+        const { wallet, nowMs } = await this.wallets.lockSettledWalletAt(context, caller.shop.shopId);
+        if (amount > (await this.wallets.maxWithdrawable(context, wallet, nowMs))) {
           throw new AppError('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
         }
         const row = await this.withdrawals.insertPending(context, { withdrawalId: randomUUID(), walletId: wallet.walletId, shopId: caller.shop.shopId, amountVnd: amount, createdByUserId: caller.actor.userId });

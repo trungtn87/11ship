@@ -776,9 +776,10 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     };
     const cases: Array<['shop' | 'admin', boolean]> = [['shop', false], ['shop', true], ['admin', false], ['admin', true]];
 
-    async function waitUntilBlocked(): Promise<void> {
+    /** Waits until a session is blocked BY THE CONNECTION THAT HOLDS THE WALLET (its pid is in pg_blocking_pids of the waiting session), not by any other lock wait. */
+    async function waitUntilBlockedBy(holderPid: number): Promise<void> {
       for (let attempt = 0; attempt < 60; attempt += 1) {
-        const blocked = await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND state = 'active'`);
+        const blocked = await pool.query<{ n: string }>('SELECT count(*)::text AS n FROM pg_stat_activity WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid))', [holderPid]);
         if (Number(blocked.rows[0]!.n) > 0) {
           return;
         }
@@ -786,6 +787,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       }
       throw new Error('the command never waited for the wallet lock');
     }
+    const pidOf = async (client: PoolClient): Promise<number> => (await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
 
     it.each(cases)('%s refund, wallet read first: %s', async (path, readFirst) => {
       await setParams({ shopPromo: 500_000 });
@@ -822,7 +824,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
               ? service.cancel(shop.principal, w.withdrawal_id, w.version, key(), randomUUID())
               : (adminUser = admin1, admin.reconcile('t', 'c', w.withdrawal_id, { expectedVersion: w.version + 2, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT', evidence: undefined }, key(), meta()));
           const settledCommand = command.then(() => undefined, (error: unknown) => error);
-          await waitUntilBlocked();
+          await waitUntilBlockedBy(await pidOf(hold));
           // Midnight passes while the command waits.
           clock.now = nextMonthStartMs() + 100;
           await hold.query('COMMIT');
@@ -837,6 +839,34 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       } finally {
         spy.mockRestore();
         await setParams({ shopPromo: 0 });
+      }
+    });
+
+    it('options and create read the clock once: midnight between the settlement and the limit changes neither (wallet 300.000, fee 50.000 of the month, limit 250.000)', async () => {
+      const shop = await verifiedShop(300_000);
+      const orderId = await makeOrder(shop.shopId, shop.userId);
+      await tx(async (context) => {
+        const wallet = await walletRows.lockByShop(context, shop.shopId);
+        await walletRows.insertAccrual(context, { walletId: wallet!.walletId, shopId: shop.shopId, orderId, monthKey: monthKeyOf(Date.now()), amountVnd: 50_000n });
+      });
+      // The first read of a command is just before midnight, every later read just after it: a command that read twice would settle with one month and bound with the next.
+      const spy = jest.spyOn(idempotencyClock, 'freshClockMs');
+      const midnightBetweenReads = () => {
+        let reads = 0;
+        spy.mockImplementation(async () => {
+          reads += 1;
+          return reads === 1 ? nextMonthStartMs() - 100 : nextMonthStartMs() + 100;
+        });
+      };
+      try {
+        midnightBetweenReads();
+        expect((await options(shop)).max_withdrawable_vnd).toBe(250_000);
+        midnightBetweenReads();
+        await expect(create(shop, 300_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_INSUFFICIENT_AVAILABLE' });
+        expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '300000', arrears_vnd: '0' });
+        expect(await ledgerKinds(shop.shopId)).toEqual(['TOPUP:300000']);
+      } finally {
+        spy.mockRestore();
       }
     });
 
@@ -856,7 +886,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
           await hold.query('BEGIN');
           await hold.query('SELECT 1 FROM app.shop_wallets WHERE shop_id = $1::uuid FOR UPDATE', [shop.shopId]);
           const command = create(shop, 250_000).then(() => 'CREATED', (error: unknown) => (error as { code?: string }).code);
-          await waitUntilBlocked();
+          await waitUntilBlockedBy(await pidOf(hold));
           clock.now = nextMonthStartMs() + 100;
           await hold.query('COMMIT');
           // After midnight the 50.000 is settled from the wallet (no promotion), so only 250.000 is left and 250.000 may be withdrawn: nothing is double counted.

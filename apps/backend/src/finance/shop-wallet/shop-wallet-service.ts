@@ -193,6 +193,20 @@ export class ShopWalletService {
     return this.#settledWallet(context, shopId, nowMs);
   }
 
+  /**
+   * Like lockSettledWallet, and also returns the database clock it used: read ONCE, after the lock is held, and used for the settlement. The caller uses the same
+   * instant (so the same month) for everything it decides next (the limit of a withdrawal), never a second read.
+   */
+  async lockSettledWalletAt(context: TransactionContext, shopId: string): Promise<{ readonly wallet: ShopWalletRow; readonly nowMs: number }> {
+    await this.repository.ensureWallet(context, shopId);
+    const locked = await this.repository.lockByShop(context, shopId);
+    if (locked === undefined) {
+      throw new TechnicalError('internal', 'Shop wallet vanished');
+    }
+    const nowMs = await freshClockMs(context);
+    return { wallet: await this.#settleClosedMonths(context, locked, nowMs), nowMs };
+  }
+
   /** Settles every closed month under a wallet the caller already holds FOR UPDATE, then returns the wallet as it stands (a refund must never land before it). */
   async settleLocked(context: TransactionContext, wallet: ShopWalletRow, nowMs?: number): Promise<ShopWalletRow> {
     // The clock is read now, with the lock already held (see lockSettledWallet).
