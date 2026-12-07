@@ -401,13 +401,14 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       } finally {
         client.release();
       }
-      // Shipper first, then the shop: the shop credit is refused by the database and nothing is credited.
+      // Shipper first, then the shop: the shop credit answers bank_record_exists and nothing is credited.
       const second = `OW${randomUUID().slice(0, 8)}`;
       const b = await shopCredit(second);
       const holder = await pool.connect();
       try {
         await claim(holder, second);
-        await expect(b.run()).rejects.toThrow(/BANK_TRANSACTION_ALREADY_CLAIMED/);
+        // The loser is a valid duplicate (Backlog G3 item 9), not an error: nothing is credited.
+        await expect(b.run()).resolves.toEqual({ kind: 'bank_record_exists' });
       } finally {
         holder.release();
       }
@@ -419,7 +420,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       try {
         await racer.query('BEGIN');
         await claim(racer, third);
-        const pending = c.run().then(() => 'credited', (error: Error) => (/BANK_TRANSACTION_ALREADY_CLAIMED/.test(error.message) ? 'refused' : `other: ${error.message}`));
+        const pending = c.run().then((outcome) => (outcome.kind === 'bank_record_exists' ? 'refused' : `other: ${outcome.kind}`), (error: Error) => `error: ${error.message}`);
         await new Promise((resolve) => setTimeout(resolve, 500));
         await racer.query('COMMIT');
         expect(await pending).toBe('refused');
@@ -793,16 +794,23 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await refundsOf(driverId)).toEqual([
         { month_key: '2027-01-01', source_month_key: '2026-12-01', completed_orders: '2', commission_from_wallet_vnd: '20000', eligible: true, refund_vnd: '2000' },
       ]);
-      expect(await bucketsOf(driverId)).toEqual([{ month_key: '2027-01-01', granted_vnd: '2000', used_vnd: '1000' }]);
+      // December was decided at level 0 and is frozen as a bucket granted nothing (Backlog G3 item 5); only January is granted the refund.
+      expect(await bucketsOf(driverId)).toEqual([
+        { month_key: '2026-12-01', granted_vnd: '0', used_vnd: '0' },
+        { month_key: '2027-01-01', granted_vnd: '2000', used_vnd: '1000' },
+      ]);
 
       // A second capture of January reads the stored refund (no second grant) and the bucket still caps the spending: 1000 left, 4000 from the main wallet.
       await complete(await accepted(shop, driverId, 5_000), JAN(6), JAN(6));
       expect(await refundsOf(driverId)).toHaveLength(1);
-      expect(await bucketsOf(driverId)).toEqual([{ month_key: '2027-01-01', granted_vnd: '2000', used_vnd: '2000' }]);
+      expect(await bucketsOf(driverId)).toEqual([
+        { month_key: '2026-12-01', granted_vnd: '0', used_vnd: '0' },
+        { month_key: '2027-01-01', granted_vnd: '2000', used_vnd: '2000' },
+      ]);
       expect(await stateOf(walletId)).toEqual({ balance: '76000', held: '0', debits: ['-10000', '-10000', '-4000'] });
     });
 
-    it('below the minimum number of deliveries the refund is recorded as 0 and no bucket is granted', async () => {
+    it('below the minimum number of deliveries the refund is recorded as 0 and no money is granted (the months are frozen as buckets granted 0)', async () => {
       await setParams({ shipperPromo: 0, refundMinOrders: 2, refundPercent: 10 });
       const shop = await makeShop();
       const { driverId } = await fundedShipper(shop.shopId, shop.userId, 100_000);
@@ -813,7 +821,10 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await refundsOf(driverId)).toEqual([
         { month_key: '2027-01-01', source_month_key: '2026-12-01', completed_orders: '1', commission_from_wallet_vnd: '10000', eligible: false, refund_vnd: '0' },
       ]);
-      expect(await bucketsOf(driverId)).toEqual([]);
+      expect(await bucketsOf(driverId)).toEqual([
+        { month_key: '2026-12-01', granted_vnd: '0', used_vnd: '0' },
+        { month_key: '2027-01-01', granted_vnd: '0', used_vnd: '0' },
+      ]);
     });
 
     it('a refund that does not follow the rule is refused by the database, and the refund row is append-only', async () => {
