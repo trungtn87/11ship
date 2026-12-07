@@ -605,6 +605,83 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(await usersLeft()).toBe(1); // ...and the data really was committed
   });
 
+  it('FATAL / PANIC at COMMIT (57P01) is never reported as a rollback: engine and command line say UNKNOWN (exit 3) while the data IS committed; a failing ROLLBACK is not swallowed', async () => {
+    const addCustomer = async (phone: string): Promise<void> => {
+      const userId = randomUUID();
+      await insertUser(userId, phone, 'PHONE_VERIFIED');
+      await client.query(`INSERT INTO app.user_roles (user_id, role, created_at) VALUES ($1::uuid, 'CUSTOMER', now())`, [userId]);
+    };
+    const usersLeft = async (): Promise<number> => Number((await q('SELECT count(*)::int AS n FROM app.users'))[0]?.n);
+    const fatal = (): Error => Object.assign(new Error('terminating connection due to administrator command'), { severity: 'FATAL', code: '57P01' });
+    const outcomeOf = (error: unknown): string | undefined => (error as { outcome?: string } | undefined)?.outcome;
+    const failure = async (target: EngineClient): Promise<Error | undefined> => lib.purge(target, await approval()).then(() => undefined, (error: Error) => error);
+
+    // Engine: the COMMIT really happens, then the server reports FATAL.
+    await addCustomer('+84900000197');
+    expect(await usersLeft()).toBe(2);
+    const committedThenFatal = {
+      query: (text: string, params?: unknown[]) => (text === 'COMMIT' ? client.query('COMMIT').then(() => Promise.reject(fatal())) : client.query(text, params)),
+    } as unknown as EngineClient;
+    const error = await failure(committedThenFatal);
+    expect(outcomeOf(error)).toBe('UNKNOWN');
+    expect(error?.message).toContain('OUTCOME UNKNOWN');
+    expect(error?.message).not.toMatch(/nothing was changed/i);
+    expect(await usersLeft()).toBe(1);
+
+    // A rejection (ERROR) whose ROLLBACK then fails: the rollback is not claimed.
+    await addCustomer('+84900000196');
+    const rollbackFails = {
+      query: (text: string, params?: unknown[]) =>
+        text === 'COMMIT'
+          ? Promise.reject(Object.assign(new Error('could not serialize access'), { severity: 'ERROR', code: '40001' }))
+          : text === 'ROLLBACK'
+            ? Promise.reject(new Error('Connection terminated unexpectedly'))
+            : client.query(text, params),
+    } as unknown as EngineClient;
+    const notClaimed = await failure(rollbackFails);
+    expect(outcomeOf(notClaimed)).toBe('UNKNOWN');
+    expect(notClaimed?.message).not.toMatch(/nothing was changed/i);
+    await client.query('ROLLBACK').catch(() => undefined); // the stand-in never sent ROLLBACK: end the open transaction
+    expect(await usersLeft()).toBe(2);
+
+    // Command line with the real engine: the same FATAL after a real COMMIT gives exit 3 and no "nothing was changed".
+    const cli = requireJs(path.join(REPO_ROOT, 'scripts', 'golive-purge.js')) as { main(options: Record<string, unknown>): Promise<number> };
+    const identitySql = (requireJs(path.join(REPO_ROOT, 'scripts', 'db-remote-target.js')) as { SELF_HOSTED_IDENTITY_SQL: string }).SELF_HOSTED_IDENTITY_SQL;
+    const env = {
+      APP_ENV: 'production',
+      DB_REMOTE_TARGET: 'SELF_HOSTED',
+      MIGRATION_DATABASE_URL: 'postgres://ship11_migrator:x@localhost:5432/ship11_staging',
+      DATABASE_URL: 'postgres://ship11_app:y@localhost:5432/ship11_staging',
+      MIGRATION_CONFIRM_TARGET: 'localhost:5432/ship11_staging',
+    };
+    const deps = {
+      resolveDatabaseTls: () => ({ ok: true, tls: { ca: 'x' } }),
+      safeErrorCode: () => 'X',
+      createClient: () => {
+        const real = new Client({ connectionString: PURGE_URL });
+        const wrapped = {
+          connect: () => real.connect(),
+          on: () => wrapped,
+          end: () => real.end(),
+          query: (text: string, params?: unknown[]) =>
+            text === identitySql
+              ? Promise.resolve({ rows: [{ database_name: 'ship11_staging', user_name: 'ship11_migrator', session_user_name: 'ship11_migrator', privileged: false, server_port: 5432, tls: true }] })
+              : text === 'COMMIT'
+                ? real.query('COMMIT').then(() => Promise.reject(fatal()))
+                : real.query(text, params),
+        };
+        return wrapped;
+      },
+    };
+    const lines: string[] = [];
+    const phrase = `WIPE localhost:5432/ship11_staging KEEP SYSTEM ${ids.system.slice(0, 8)}`;
+    const code = await cli.main({ argv: ['--execute'], env, deps, out: (l: string) => lines.push(l), err: (l: string) => lines.push(l), ask: async () => phrase });
+    expect(code).toBe(3);
+    expect(lines.join(String.fromCharCode(10))).toContain('OUTCOME UNKNOWN');
+    expect(lines.join(String.fromCharCode(10))).not.toMatch(/nothing was changed/i);
+    expect(await usersLeft()).toBe(1); // committed
+  });
+
   it('the command line: dry run, a wrong confirmation changes nothing, the right one prints the SYSTEM login check', async () => {
     const cli = requireJs(path.join(REPO_ROOT, 'scripts', 'golive-purge.js')) as {
       main(options: Record<string, unknown>): Promise<number>;

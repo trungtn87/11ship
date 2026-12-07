@@ -332,8 +332,13 @@ async function assertPostconditions(client, plan, before) {
   if (problems.length > 0) throw new PurgeError(`post-condition check failed; the transaction is rolled back:\n  - ${problems.join('\n  - ')}`, problems);
 }
 
-// A server error (PostgreSQL ErrorResponse) carries a severity; a dropped connection or a timeout does not.
-const isServerError = (error) => error !== null && typeof error === 'object' && typeof error.severity === 'string';
+// Evidence that the server REFUSED the COMMIT: an ordinary ERROR (severity ERROR, e.g. 40001 or 23xxx) that is not a connection exception (class 08).
+// FATAL / PANIC (the session or the server is going away, e.g. 57P01), a dropped connection and a timeout prove nothing about whether the
+// transaction committed, so they are never reported as a rollback.
+const isCommitRejection = (error) =>
+  error !== null && typeof error === 'object' && error.severity === 'ERROR' && !(typeof error.code === 'string' && error.code.startsWith('08'));
+const UNKNOWN_MESSAGE =
+  'OUTCOME UNKNOWN: the connection or the server session was lost while COMMIT was in flight. The purge MAY have been applied. Run the dry run (no --execute) to see the actual state before doing anything else.';
 
 /**
  * Dry run (execute=false) or the real purge (execute=true, confirmed=true). Returns { mode, plan, summary, committed }.
@@ -409,13 +414,18 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
   try {
     await client.query('COMMIT');
   } catch (error) {
-    if (isServerError(error)) {
-      await client.query('ROLLBACK').catch(() => undefined);
+    if (isCommitRejection(error)) {
+      // Only now is a rollback claimed, and only if the ROLLBACK itself is acknowledged; its failure is never swallowed.
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        throw new PurgeError(UNKNOWN_MESSAGE, undefined, 'UNKNOWN');
+      }
       throw new PurgeError('COMMIT was rejected by the server; the transaction is rolled back. Nothing was changed.', undefined, 'ROLLED_BACK');
     }
-    // The connection dropped while COMMIT was in flight: the server may or may not have committed. Do not claim either.
+    // FATAL / PANIC, a lost connection or a timeout: the server may or may not have committed. Claim neither.
     throw new PurgeError(
-      'OUTCOME UNKNOWN: the connection was lost while COMMIT was in flight. The purge MAY have been applied. Run the dry run (no --execute) to see the actual state before doing anything else.',
+      UNKNOWN_MESSAGE,
       undefined,
       'UNKNOWN',
     );
