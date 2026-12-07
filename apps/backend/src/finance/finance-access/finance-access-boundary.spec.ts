@@ -7,15 +7,15 @@ import { parseBankAccountBody, parseFinanceId, parseGrantBody } from './finance-
 // Structural facts of M04-B2.2a (finance access and the receiving accounts of the system), proven on the code with comments removed.
 
 const files = (): string[] =>
-  readdirSync(sourcePath('finance-access'))
+  readdirSync(sourcePath('finance/finance-access'))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
-    .map((name) => `finance-access/${name}`);
+    .map((name) => `finance/finance-access/${name}`);
 const code = (): string => files().map((file) => codeOf(file)).join('\n');
 const ID = '3f2b8c1e-4a5d-4e6f-8a7b-9c0d1e2f3a4b';
 
 describe('M04-B2.2a boundary', () => {
   it('exposes exactly the documented routes, none that changes or deletes an account or moves money (the receiving switch is the only change)', () => {
-    const controller = codeOf('finance-access/finance-access.controller.ts');
+    const controller = codeOf('finance/finance-access/finance-access.controller.ts');
     expect(controller).toContain("@Controller('admin/finance')");
     expect(controller).not.toMatch(/SessionAuthGuard|AuthPrincipal/);
     expect(controller.match(/@(Get|Put|Post|Patch|Delete)\('[^']*'\)/g)).toEqual([
@@ -37,16 +37,16 @@ describe('M04-B2.2a boundary', () => {
     }
     expect(code()).not.toMatch(/app\.(driver_wallets|wallet_\w+|system_owned_bank_accounts)\b/);
     expect(code()).not.toMatch(/\bledger\b|balance_vnd|held_vnd|wallet_ledger|can_receive\s*=\s*true|setCanReceive|enableReceiving/i);
-    expect(codeOf('finance-access/finance-access-repository.ts')).not.toMatch(/\bDELETE\s+FROM\b|\bTRUNCATE\b/i);
+    expect(codeOf('finance/finance-access/finance-access-repository.ts')).not.toMatch(/\bDELETE\s+FROM\b|\bTRUNCATE\b/i);
   });
 
   it('every SYSTEM-only call re-checks the actor under the locks, after the database clock: no cookie-only decision', () => {
-    for (const file of ['finance-access/finance-access-service.ts', 'finance-access/system-bank-account-service.ts']) {
+    for (const file of ['finance/finance-access/finance-access-service.ts', 'finance/finance-access/system-bank-account-service.ts']) {
       const service = codeOf(file);
       expect(service).toContain('this.actor.assertLive(locked, await freshClockMs(context))');
       expect(service.indexOf('this.actor.lock(context, known')).toBeLessThan(service.indexOf('assertLive'));
     }
-    const access = codeOf('finance-access/finance-access-service.ts');
+    const access = codeOf('finance/finance-access/finance-access-service.ts');
     // Lock order of a change: actor locks, then the target USER row, then its membership, then the right row.
     expect(access.indexOf('this.#lockSystem(context, known')).toBeLessThan(access.indexOf('this.users.lockById('));
     expect(access.indexOf('this.users.lockById(')).toBeLessThan(access.indexOf('this.memberships.lock('));
@@ -56,7 +56,7 @@ describe('M04-B2.2a boundary', () => {
   it('a right is never derived from the app permissions or the Shipper review rights, and SYSTEM is never given a row', () => {
     // OD-27 narrows this rule, it does not break it: the DRIVER scope is an ADDITIONAL condition on a wallet.* grant (read only by the participant, through the
     // wallet-scope helper) and never produces a right by itself. Everything else in this module still never looks at the app permissions.
-    const participant = 'finance-access/finance-access-participant.ts';
+    const participant = 'finance/finance-access/finance-access-participant.ts';
     const others = files().filter((file) => file !== participant).map((file) => codeOf(file)).join('\n');
     expect(others).not.toMatch(/can_review_profile|can_lock|admin_app_permissions|AdminAccountReadRepository|canViewDriver|permissions\(/);
     const own = codeOf(participant);

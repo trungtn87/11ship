@@ -5,7 +5,7 @@ import { codeOf } from '../../platform/shared/source-scan.fixture';
 
 describe('Shipper top-up request boundary (M04-B2.1)', () => {
   it('exposes exactly the documented routes behind the client session guard; the only path parameter is the request id', () => {
-    const controller = codeOf('wallet-topup/wallet-topup.controller.ts');
+    const controller = codeOf('finance/wallet-topup/wallet-topup.controller.ts');
     expect(controller).toContain('@UseGuards(SessionAuthGuard)');
     expect(controller).toContain("@Controller('driver/wallet')");
     expect(controller.match(/@(Get|Put|Post|Patch|Delete)\('[^']*'\)/g)).toEqual([
@@ -21,7 +21,7 @@ describe('Shipper top-up request boundary (M04-B2.1)', () => {
   });
 
   it('issues no SQL, opens no transaction itself and writes only through the idempotency executor, once per command', () => {
-    const service = codeOf('wallet-topup/topup-request-service.ts');
+    const service = codeOf('finance/wallet-topup/topup-request-service.ts');
     expect(service).not.toMatch(/\.query\(|DATABASE_POOL|from 'pg'|\bBEGIN\b|COMMIT|ROLLBACK/);
     expect(service.split('this.executor.execute(').length - 1).toBe(3);
     // Lock order: the user and CURRENT session rows, then the driver row, before any request or wallet statement.
@@ -31,12 +31,12 @@ describe('Shipper top-up request boundary (M04-B2.1)', () => {
   });
 
   it('moves no money: it never touches the ledger, a topup, a bank record, a balance or a hold, and does not open a Shipper to orders', () => {
-    const code = [codeOf('wallet-topup/topup-request-service.ts'), codeOf('wallet-topup/wallet-topup.controller.ts'), codeOf('wallet-topup/topup-request-validation.ts')].join('\n');
+    const code = [codeOf('finance/wallet-topup/topup-request-service.ts'), codeOf('finance/wallet-topup/wallet-topup.controller.ts'), codeOf('finance/wallet-topup/topup-request-validation.ts')].join('\n');
     expect(code).not.toMatch(/ledger|wallet_topups|bank_transactions|balance|held|reserve|capture|release|creditTopup|DRIVER_WALLET_PORT|readinessForOrders/i);
   });
 
   it('takes the minimum from the database parameter reader, with no amount of its own', () => {
-    const service = codeOf('wallet-topup/topup-request-service.ts');
+    const service = codeOf('finance/wallet-topup/topup-request-service.ts');
     expect(service).toContain('this.limits.limits(context)');
     expect(service).not.toMatch(/100_?000|100000/);
   });
