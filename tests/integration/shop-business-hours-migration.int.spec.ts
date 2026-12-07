@@ -90,7 +90,6 @@ describe('M02-A — Shop business-hours migration', () => {
       '1798848000000_account-anonymize-addresses',
       '1798934400000_standard-fee-after-address-change',
       '1799020800000_notification-broadcasts',
-      '1799107200000_driver-bank-otp',
       '1799193600000_shop-wallet-monthly-fee'
     ]);
     expect(HOURS).toBe('1791763200000_create-shop-business-hours');
