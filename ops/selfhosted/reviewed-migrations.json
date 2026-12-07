@@ -152,6 +152,10 @@
     "1799020800000_notification-broadcasts": {
       "sha256": "9543f72f8c567fceeba340ee7538b07ad82de8ddee217c5d28dcff8a423725c8",
       "review": "PR #526; compatibility review 2026-12-03: Up creates only the empty app.notification_broadcasts table, with a foreign key to the sending user and a unique actor/idempotency key. Existing tables, rows, and notification kinds are unchanged, so the previous backend keeps working. The new backend needs the table to resume batches safely; the existing runtime grants file gives ship11_app SELECT, INSERT, and UPDATE. Down drops only the new table and refuses while it contains any broadcast history. Production migration still requires explicit Owner authorization."
+    },
+    "1799107200000_driver-bank-otp": {
+      "sha256": "c9dd94da20f3972ff86b06c9df80a3ac6c0bf867f79ac770615d166561c0e4a4",
+      "review": "PR #561; compatibility review 2026-12-07 (drafted by the implementing agent, pending ChatGPT and Owner confirmation): Up only adds two nullable varchar(64) columns, binding_digest, to app.phone_verifications and app.verification_proofs, each with a CHECK allowing NULL or 64 lowercase hex. No existing row, constraint or index changes; existing rows get NULL. The previous backend neither reads nor writes these columns. Down drops the two columns and their checks. Note: a rollback to the previous backend keeps the schema compatible, but that backend again accepts bank saves without a code, so it is not a safe runtime fallback for the new bank flow."
     }
   }
 }

@@ -24,6 +24,7 @@ import { M10_DOWN_SQL, M10_MIGRATION_NAME, M10_UP_SQL } from './support/m10-migr
 import { M11_DOWN_SQL, M11_MIGRATION_NAME, M11_UP_SQL } from './support/m11-migration-sql';
 import { ADJUSTMENT_DOWN_SQL, ADJUSTMENT_MIGRATION_NAME, ADJUSTMENT_UP_SQL } from './support/adjustment-migration-sql';
 import { SEPAY_DOWN_SQL, SEPAY_UP_SQL } from './support/sepay-migration-sql';
+import { DRIVER_BANK_OTP_DOWN_SQL, DRIVER_BANK_OTP_MIGRATION_NAME, DRIVER_BANK_OTP_UP_SQL } from './support/driver-bank-otp-migration-sql';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
@@ -66,6 +67,7 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
   let temporaryShopRight = false;
   let temporaryOtpPolicy = false;
   let temporarySepayInbox = false;
+  let temporaryDriverBankOtp = false;
   let originalMigrationHistory: Array<{ id: number; name: string; run_on: string }> = [];
   const shippers: Shipper[] = [];
   const pool = (): Pool => admin.pool;
@@ -161,6 +163,15 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
         await pool().query(PASSWORD_SESSION_DOWN_SQL);
         temporaryPasswordSchema = false;
       }
+      // The driver bank code columns: kept when the history records their migration as applied (the runner will not run it again); taken off
+      // only when it is not recorded, so the runner applies the migration itself and does not find the columns already there.
+      if (temporaryDriverBankOtp) {
+        const recorded = await pool().query('SELECT 1 FROM public.pgmigrations WHERE name = $1', [DRIVER_BANK_OTP_MIGRATION_NAME]);
+        if (recorded.rowCount === 0) {
+          await pool().query(DRIVER_BANK_OTP_DOWN_SQL);
+        }
+        temporaryDriverBankOtp = false;
+      }
       const result = runNpmScript('db:migrate', [], minimalChildEnv({ APP_ENV: 'test', DATABASE_URL: process.env.DATABASE_URL }));
       expect(result.status).toBe(0);
     }
@@ -204,6 +215,9 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     // M04 SePay step 1 (the newest migration): the schema of main needs its columns for the request path; removed before the runner applies it.
     await pool().query(SEPAY_UP_SQL);
     temporarySepayInbox = true;
+    // The OTP request and verify paths write and read binding_digest (migration 1799107200000_driver-bank-otp): the code of this release needs it.
+    await pool().query(DRIVER_BANK_OTP_UP_SQL);
+    temporaryDriverBankOtp = true;
     await setOtpPolicy(process.env.DATABASE_URL as string);
     system = await systemSession(admin);
     recorder = await activatedAdmin(`Admin ghi ${tag}`);

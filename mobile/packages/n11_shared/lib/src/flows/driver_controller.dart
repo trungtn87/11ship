@@ -315,10 +315,10 @@ String driverBlockLabel(String block) {
 /// A refusal of an M03 command in words. Falls back to the common wording for anything else.
 String? driverRefusalMessage(AuthFailure failure) {
   switch (failure.code) {
-    case 'BANK_HOLDER_MISMATCH':
-      return 'Tên chủ tài khoản phải khớp với họ tên Shipper (không phân biệt chữ hoa và dấu).';
+    case 'BANK_OTP_MISMATCH':
+      return 'Thông tin tài khoản đã thay đổi sau khi nhận mã. Hãy nhận mã mới cho thông tin hiện tại.';
     case 'DRIVER_PROFILE_INCOMPLETE':
-      return 'Hồ sơ chưa đủ thông tin: hãy khai báo tài khoản ngân hàng đúng tên Shipper.';
+      return 'Hồ sơ chưa đủ thông tin: hãy khai báo tài khoản ngân hàng nhận tiền.';
     case 'DRIVER_PROFILE_LOCKED':
       return 'Họ tên không sửa được khi hồ sơ đang chờ duyệt hoặc đã duyệt.';
     case 'DRIVER_STATE_CONFLICT':
@@ -334,6 +334,14 @@ String? driverRefusalMessage(AuthFailure failure) {
     default:
       return null;
   }
+}
+
+/// A bank-account code that was requested: [queued] is true while the SMS still waits in the phone gateway (the code cannot be entered yet).
+class BankOtpChallenge {
+  const BankOtpChallenge({required this.verificationId, required this.queued});
+
+  final String verificationId;
+  final bool queued;
 }
 
 enum DriverLoad { idle, loading, ready, failed }
@@ -523,8 +531,54 @@ class DriverController extends ChangeNotifier {
     });
   }
 
-  /// PUT the bank account. Any change makes the server require a new verification; the holder must be the Shipper's name.
-  Future<bool> saveBank({required String bankCode, required String accountNumber, required String accountHolder}) {
+  /// Step 1 of a bank change: the server sends a code to the signed-in account's own phone for exactly these bank details.
+  /// Null when refused (the reason is in [failure]).
+  Future<BankOtpChallenge?> requestBankOtp({required String bankCode, required String accountNumber, required String accountHolder}) async {
+    final ApiResponse? response = await _plainCall('POST', '/v1/driver/me/bank/otp', <String, Object?>{
+      'bank_code': bankCode,
+      'account_number': accountNumber.replaceAll(RegExp(r'[\s-]'), ''),
+      'account_holder': accountHolder.trim(),
+    });
+    if (response == null) {
+      return null;
+    }
+    final Object? data = response.data;
+    if (data is! Map<String, Object?> || data['verification_id'] is! String) {
+      _setFailure(const AuthFailure(AuthFailureKind.badResponse));
+      return null;
+    }
+    return BankOtpChallenge(verificationId: data['verification_id']! as String, queued: data['delivery_status'] == 'PENDING_DELIVERY');
+  }
+
+  /// Step 2: the code is checked once. The answer is the one-time proof the bank save spends. Null when refused.
+  Future<String?> verifyBankOtp({required String verificationId, required String otp}) async {
+    final ApiResponse? response = await _plainCall('POST', '/v1/driver/me/bank/otp/verify', <String, Object?>{'verification_id': verificationId, 'otp': otp});
+    if (response == null) {
+      return null;
+    }
+    final Object? data = response.data;
+    if (data is! Map<String, Object?> || data['verification_token'] is! String) {
+      _setFailure(const AuthFailure(AuthFailureKind.badResponse));
+      return null;
+    }
+    return data['verification_token']! as String;
+  }
+
+  /// Whether the SMS of a bank code has left the sending phone: `SENT` or `UNCERTAIN` (may have left) allow the code to be entered.
+  /// Null when the state cannot be read now; the screen simply asks again.
+  Future<String?> bankOtpDelivery(String verificationId) async {
+    try {
+      final ApiResponse response = await session.protectedCall('GET', '/v1/auth/phone-verifications/$verificationId');
+      final Object? data = response.data;
+      return response.status == 200 && data is Map<String, Object?> && data['delivery_status'] is String ? data['delivery_status']! as String : null;
+    } on AuthFailure {
+      return null;
+    }
+  }
+
+  /// Step 3: PUT the bank account with the proof of step 2. Any change needs a new code; the server marks the account VERIFIED when the
+  /// holder is the Shipper's name, and otherwise leaves it UNVERIFIED for an Administrator.
+  Future<bool> saveBank({required String bankCode, required String accountNumber, required String accountHolder, required String verificationToken}) {
     final DriverProfile? current = _profile;
     if (_busy || current == null) {
       return Future<bool>.value(false);
@@ -534,7 +588,44 @@ class DriverController extends ChangeNotifier {
       'bank_code': bankCode,
       'account_number': accountNumber.replaceAll(RegExp(r'[\s-]'), ''),
       'account_holder': accountHolder.trim(),
+      'verification_token': verificationToken,
     });
+  }
+
+  /// A bank-code call that does not change the profile: the busy flag and the failure are shown, nothing else.
+  Future<ApiResponse?> _plainCall(String method, String path, Map<String, Object?> payload) async {
+    if (_busy) {
+      return null;
+    }
+    final int epoch = _epoch;
+    _busy = true;
+    _failure = null;
+    _notify();
+    try {
+      final ApiResponse response = await session.protectedCall(method, path, body: jsonEncode(payload));
+      if (epoch != _epoch) {
+        return null;
+      }
+      if (response.status != 200 && response.status != 201) {
+        throw failureOf(response);
+      }
+      _busy = false;
+      _notify();
+      return response;
+    } on AuthFailure catch (failure) {
+      if (epoch == _epoch) {
+        _failure = failure;
+        _busy = false;
+        _notify();
+      }
+      return null;
+    }
+  }
+
+  void _setFailure(AuthFailure failure) {
+    _busy = false;
+    _failure = failure;
+    _notify();
   }
 
   /// Sends the profile for review (draft or rejected only; the server refuses a second send).

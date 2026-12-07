@@ -753,14 +753,24 @@ class FakeDriverServer {
           profile!['full_name'] = body['full_name'];
           profile!['plate_number'] = body['plate_number'];
         });
+    // The bank code (DRIVER_BANK): the code 123456 is the fake inbox's code; the proof spent by the save is BANK-PROOF-TOKEN.
+    transport.routes['POST /v1/driver/me/bank/otp'] = (String m, String p, Map<String, String> h, String b) async =>
+        json(200, <String, Object?>{'data': <String, Object?>{'verification_id': 'bank-otp-1', 'expires_in_seconds': 300, 'resend_after_seconds': 60}});
+    transport.routes['POST /v1/driver/me/bank/otp/verify'] = (String m, String p, Map<String, String> h, String b) async =>
+        b.contains('"123456"') ? json(200, <String, Object?>{'data': <String, Object?>{'verification_token': 'BANK-PROOF-TOKEN', 'purpose': 'DRIVER_BANK', 'expires_in_seconds': 600}}) : apiError(400, 'OTP_INVALID');
     transport.routes['PUT /v1/driver/me/bank'] = (String m, String p, Map<String, String> h, String b) async => _command(p, b, (Map<String, Object?> body) {
+          if (body['verification_token'] != 'BANK-PROOF-TOKEN') {
+            throw StateError('OTP_INVALID');
+          }
           final String code = body['bank_code']! as String;
+          // The name decides the proof: a holder equal to the profile name is VERIFIED at once, any other waits for an Administrator.
+          final bool sameName = body['account_holder'] == profile!['full_name'];
           bank = <String, Object?>{
             'bank_code': code,
             'bank_name': code == 'VCB' ? 'Vietcombank' : 'Techcombank',
             'account_number': body['account_number'],
             'account_holder': body['account_holder'],
-            'verification_state': 'UNVERIFIED',
+            'verification_state': sameName ? 'VERIFIED' : 'UNVERIFIED',
             'rejection_reason': null,
           };
           profile!['accepting_deliveries'] = false;

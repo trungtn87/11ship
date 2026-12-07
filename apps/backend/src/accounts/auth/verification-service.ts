@@ -7,13 +7,13 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
-import { AUDIT_ACTIONS, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE } from './auth-constants';
+import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE } from './auth-constants';
 import { AUTH_CONFIG } from './auth-config.provider';
 import { computeOtpDigest, digestsEqual, generateOtp } from './otp';
 import { otpIpLockKey, otpPhoneLockKey } from './otp-lane-lock';
 import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { isQueuedReceipt, OTP_PROVIDER, OtpDelivery, OtpProvider } from './otp-provider';
-import { generateToken } from './tokens';
+import { digestToken, generateToken } from './tokens';
 import { UserRepository } from './user-repository';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { VerificationRepository } from './verification-repository';
@@ -73,7 +73,7 @@ export class VerificationService {
     @Optional() private readonly systemSettings?: SystemSettingsReader,
   ) {}
 
-  async requestOtp(phoneNormalized: string, purpose: string, clientIp: string, issueWhileOff?: boolean): Promise<OtpRequestResult> {
+  async requestOtp(phoneNormalized: string, purpose: string, clientIp: string, issueWhileOff?: boolean, bindingDigest: string | null = null): Promise<OtpRequestResult> {
     // SYSTEM turned the registration OTP off: no code is issued (nothing is sent, no SMS is spent). The application registers
     // without a proof; the SMS gateway itself stays on for the other purposes. The recovery of a locked account has its own request.
     // The switch is for the REGISTRATION code only: the owner's erasure code (purpose ACCOUNT_DELETE) is never skipped by it.
@@ -117,6 +117,7 @@ export class VerificationService {
         otpDigest,
         otpTtlSeconds: this.config.otpTtlSeconds,
         resendSeconds: policy.values.cooldown_seconds,
+        bindingDigest,
       });
     });
     const resendSeconds = (policy as OtpPolicy).values.cooldown_seconds;
@@ -202,6 +203,7 @@ export class VerificationService {
         otpDigest,
         otpTtlSeconds: this.config.otpTtlSeconds,
         resendSeconds,
+        bindingDigest: null,
       });
       return (await isEligible(context)) && readiness.deliverable;
     });
@@ -272,7 +274,8 @@ export class VerificationService {
   /** Delivery state of a REGISTER challenge, for the client that created it. Says nothing about any account. */
   async getDelivery(verificationId: string): Promise<OtpDeliveryStatus> {
     const view = await this.transactions.withTransaction((context) => this.verifications.deliveryView(context, verificationId));
-    if (view === undefined || view.purpose !== REGISTER_PURPOSE) {
+    // The same answer for the Shipper's bank code (queued by the same gateway): it tells the app when the code can be entered.
+    if (view === undefined || (view.purpose !== REGISTER_PURPOSE && view.purpose !== DRIVER_BANK_PURPOSE)) {
       throw new AppError('OTP_INVALID');
     }
     if (view.status === 'PENDING_DELIVERY') {
@@ -285,6 +288,51 @@ export class VerificationService {
       return { delivery_status: view.expired ? 'EXPIRED' : view.jobStatus === 'UNKNOWN' ? 'UNCERTAIN' : 'SENT' };
     }
     return { delivery_status: 'CLOSED' };
+  }
+
+  /** The digest of the exact bank content a DRIVER_BANK code is bound to (keyed by the server secret; the content itself is never stored here). */
+  bankBindingDigest(bankCode: string, accountNumber: string, accountHolder: string): string {
+    return this.config.otpHmacKey.hmacSha256Hex(JSON.stringify([DRIVER_BANK_BINDING_DOMAIN, bankCode, accountNumber, accountHolder]));
+  }
+
+  /**
+   * Shipper bank change (Owner decision 2026-12-07): the code goes ONLY to the phone of the signed-in account (the caller passes that phone; no
+   * other number is accepted here) and the challenge is bound to the exact bank content. A later change of that content needs a new code.
+   */
+  async requestBankOtp(phoneNormalized: string, clientIp: string, bankBindingDigest: string): Promise<OtpRequestResult> {
+    return this.requestOtp(phoneNormalized, DRIVER_BANK_PURPOSE, clientIp, undefined, bankBindingDigest);
+  }
+
+  /** Checks that a DRIVER_BANK challenge belongs to this phone and purpose, then verifies the code. The proof carries the challenge's binding. */
+  async verifyBankOtp(phoneNormalized: string, verificationId: string, otp: string, requestId: string): Promise<OtpVerifyResult> {
+    const owner = await this.transactions.withTransaction((context) => this.verifications.challengeOwner(context, verificationId));
+    if (owner === undefined || owner.purpose !== DRIVER_BANK_PURPOSE || owner.phoneNormalized !== phoneNormalized) {
+      throw new AppError('OTP_INVALID');
+    }
+    return this.verifyOtp(verificationId, otp, requestId, DRIVER_BANK_PURPOSE);
+  }
+
+  /**
+   * The one spend point of a DRIVER_BANK proof. It runs inside the bank-save transaction, so the lock and the consumption commit or roll back
+   * together with the save. Refused: an unknown token or one of another phone or purpose (OTP_INVALID), a spent or invalidated proof
+   * (OTP_ALREADY_USED), an expired one (OTP_EXPIRED), and a proof issued for different bank content (BANK_OTP_MISMATCH).
+   */
+  async spendBankProof(context: TransactionContext, token: string, phoneNormalized: string, bankBindingDigest: string): Promise<void> {
+    const proof = await this.verifications.lockProofByDigest(context, digestToken(token));
+    if (proof === undefined || proof.purpose !== DRIVER_BANK_PURPOSE || proof.phoneNormalized !== phoneNormalized) {
+      throw new AppError('OTP_INVALID');
+    }
+    if (proof.consumed || proof.invalidated) {
+      throw new AppError('OTP_ALREADY_USED');
+    }
+    // The clock is read AFTER the lock: the wait for the lock may have lasted past the expiry.
+    if (proof.expiresAtMs <= (await freshClockMs(context))) {
+      throw new AppError('OTP_EXPIRED');
+    }
+    if (proof.bindingDigest === null || !digestsEqual(proof.bindingDigest, bankBindingDigest)) {
+      throw new AppError('BANK_OTP_MISMATCH');
+    }
+    await this.verifications.consumeProof(context, proof.proofId);
   }
 
   async verifyOtp(
@@ -381,6 +429,7 @@ export class VerificationService {
       purpose: row.purpose,
       tokenDigest: digest,
       proofTtlSeconds: this.config.proofTtlSeconds,
+      bindingDigest: row.bindingDigest,
     });
     return { kind: 'verified', token };
   }
