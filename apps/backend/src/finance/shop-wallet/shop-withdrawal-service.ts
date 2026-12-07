@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
-import { VerificationService } from '../../accounts/auth/verification-service';
+import { OtpRequestOnce, OtpRequestResult, VerificationService } from '../../accounts/auth/verification-service';
 import { digestToken } from '../../accounts/auth/tokens';
 import { CustomerProfileRepository } from '../../accounts/auth/customer-profile-repository';
 import { AuditWriter } from '../../platform/audit/audit-writer';
@@ -27,7 +27,7 @@ const RESOURCE = 'shop_wallet_withdrawal';
 const BANK_RESOURCE = 'shop_bank_account';
 const EVENT_CHANGED = 'shop.wallet.withdrawal.changed.v1';
 const EVENT_BANK_CHANGED = 'shop.bank.changed.v1';
-const OPERATION = { create: 'shop.wallet.withdrawal.create.v1', cancel: 'shop.wallet.withdrawal.cancel.v1', bank: 'shop.bank.save.v1' } as const;
+const OPERATION = { create: 'shop.wallet.withdrawal.create.v1', cancel: 'shop.wallet.withdrawal.cancel.v1', bank: 'shop.bank.save.v1', bankOtp: 'shop.bank.otp.request.v1' } as const;
 
 /** What a person can quote to the support desk: the first eight hex digits of the id, upper-case (same rule as the Shipper's). */
 export const shopRequestCodeOf = (id: string): string => id.replace(/-/g, '').slice(0, 8).toUpperCase();
@@ -64,10 +64,26 @@ export class ShopWithdrawalService {
     });
   }
 
-  /** Step 1: the code goes to the phone of the signed-in account ONLY, bound to the bank content sent here. */
-  async requestBankOtp(principal: AuthPrincipal, input: ShopBankFields, clientIp: string): Promise<JsonObject> {
+  /**
+   * Step 1: the code goes to the phone of the signed-in account ONLY, bound to the bank content sent here. It takes an Idempotency-Key: the same key (and the same
+   * content) answers with the first challenge and neither issues a second code nor sends a second SMS; the same key with other content is refused by the executor.
+   */
+  async requestBankOtp(principal: AuthPrincipal, input: ShopBankFields, key: string | readonly string[] | undefined, clientIp: string): Promise<JsonObject> {
     await this.transactions.withTransaction((context) => this.actors.shopReader(context, principal));
-    const sent = await this.verification.requestBankOtp(principal.phoneNormalized, clientIp, this.verification.bankBindingDigest(input.bank.code, input.accountNumber, input.accountHolder, 'SHOP'));
+    const binding = this.verification.bankBindingDigest(input.bank.code, input.accountNumber, input.accountHolder, 'SHOP');
+    const once: OtpRequestOnce = {
+      run: async (prepare) => {
+        const outcome = await this.executor.execute(
+          { scopeType: SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATION.bankOtp, idempotencyKey: key, logicalRequest: { binding_digest: binding }, replay: this.#replay(principal) },
+          async (context) => {
+            const result = await prepare(context);
+            return { status: 200, replayGuard: { user_id: principal.userId }, payload: { ...result } };
+          },
+        );
+        return { replayed: outcome.replayed, result: outcome.payload as unknown as OtpRequestResult };
+      },
+    };
+    const sent = await this.verification.requestBankOtp(principal.phoneNormalized, clientIp, binding, 'SHOP', once);
     return {
       verification_id: sent.verification_id,
       expires_in_seconds: sent.expires_in_seconds,
@@ -79,7 +95,7 @@ export class ShopWithdrawalService {
   /** Step 2: checks the code of this phone's bank challenge and returns the one-time proof the save spends. */
   async verifyBankOtp(principal: AuthPrincipal, input: BankOtpVerifyInput, requestId: string): Promise<JsonObject> {
     await this.transactions.withTransaction((context) => this.actors.shopReader(context, principal));
-    const proof = await this.verification.verifyBankOtp(principal.phoneNormalized, input.verificationId, input.otp, requestId);
+    const proof = await this.verification.verifyBankOtp(principal.phoneNormalized, input.verificationId, input.otp, requestId, 'SHOP');
     return { verification_token: proof.verification_token, purpose: proof.purpose, expires_in_seconds: proof.expires_in_seconds };
   }
 
@@ -104,7 +120,7 @@ export class ShopWithdrawalService {
         if ((await this.withdrawals.openCount(context, shop.shopId)) > 0) {
           throw new AppError('SHOP_WITHDRAWAL_OPEN');
         }
-        await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest);
+        await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest, 'SHOP');
         const profile = await this.profiles.findProfile(context, actor.userId);
         const autoVerified = profile?.fullName != null && holderMatchesName(profile.fullName, input.accountHolder);
         const current = await this.banks.find(context, shop.shopId);
@@ -220,9 +236,9 @@ export class ShopWithdrawalService {
       { scopeType: SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATION.cancel, idempotencyKey: key, logicalRequest: { withdrawal_id: withdrawalId, expected_version: expectedVersion }, replay: this.#replay(principal) },
       async (context) => {
         const caller = await this.actors.shopWriter(context, principal);
-        // The closed months are settled under the wallet lock BEFORE the refund is added (never with the money that comes back), so the outcome does not depend on
-        // whether the shop read its wallet first. A shop without a wallet has no withdrawal: the lookup below then reads as not found.
-        const wallet = await this.wallets.lockSettledWallet(context, caller.shop.shopId);
+        // The wallet is locked first and NOTHING is settled yet: the ceiling for the refund is checked before the settlement writes. A shop without a wallet has no
+        // withdrawal: the lookup below then reads as not found.
+        const locked = await this.wallets.lockWalletOnly(context, caller.shop.shopId);
         const current = await this.withdrawals.lockOwned(context, withdrawalId, caller.shop.shopId);
         if (current === undefined) {
           throw new AppError('WITHDRAWAL_NOT_FOUND');
@@ -233,6 +249,10 @@ export class ShopWithdrawalService {
         if (current.version !== expectedVersion) {
           throw new AppError('VERSION_CONFLICT');
         }
+        this.wallets.assertCreditFits(locked, current.amountVnd);
+        // The closed months are settled under the wallet lock BEFORE the refund is added (never with the money that comes back), so the outcome does not depend on
+        // whether the shop read its wallet first.
+        const wallet = await this.wallets.settleLocked(context, locked);
         const cancelled = await this.withdrawals.cancelByShop(context, withdrawalId, expectedVersion, caller.actor.userId);
         if (cancelled === undefined) {
           throw new TechnicalError('internal', 'Withdrawal changed under its lock');

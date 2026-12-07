@@ -62,7 +62,8 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
       throw new TechnicalError('internal', 'Order changed under its lock');
     }
     // The platform fee of the shop: a debit of this month, once per order (Owner 2026-12-06). The shop wallet row is locked last, after the order.
-    await this.shopWallet.accrueForCompletedOrder(context, { shopId: order.shopId, orderId, nowMs: await freshClockMs(context) });
+    await this.shopWallet.accrueForCompletedOrder(context, { shopId: order.shopId, orderId, // ONE instant: the order's own ended_at (just written above), so the fee and the end of the order are in the same Vietnam month.
+      nowMs: after.endedAtMs ?? (await freshClockMs(context)) });
     await this.recorder.record(context, {
       order: after,
       type: 'completed',

@@ -132,7 +132,7 @@ export class OrderShopService {
       this.#expect(order, input.expectedVersion, 'PENDING_CONFIRMATION');
       requireActiveShop(caller.shop);
       // Accepting an order needs the wallet and the month's promotion to cover more than the shop owes (Owner 2026-12-06); a zero fee or the free window always passes.
-      if (!(await this.shopWallet.canAcceptOrders(context, caller.shop.shopId, await freshClockMs(context)))) {
+      if (!(await this.shopWallet.canAcceptOrders(context, caller.shop.shopId))) {
         throw new AppError('SHOP_WALLET_DEBT_BLOCKED');
       }
       const items = await this.orders.listItems(context, orderId);

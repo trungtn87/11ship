@@ -1,4 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
+import { AppError } from '../../platform/common/app-errors';
+import { codeOf } from '../../platform/shared/source-scan.fixture';
 import { ShopFeeFreeWindow } from '../../platform/config/shop-fee-free-window';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { monthKeyOf } from '../wallet/wallet-month';
@@ -19,10 +21,13 @@ interface Settlement { accrued: bigint; arrearsIn: bigint; fromMain: bigint; fro
 class MemoryShopWallets {
   params: FeeParameters = { shipperMonthlyPromoVnd: 0n, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n, shopWithdrawalMinVnd: 50_000n, shipperPromoRefundMinOrders: 100n, shipperPromoRefundPercent: 10n };
   wallet: ShopWalletRow | undefined;
+  request: unknown;
   accruals = new Map<string, { month: string; amount: bigint }>();
   settlements = new Map<string, Settlement>();
   buckets = new Map<string, { granted: bigint; used: bigint; version: bigint }>();
   ledger: { kind: string; delta: bigint; after: bigint }[] = [];
+  /** The order of the row locks and of the database-clock reads one command makes. */
+  log: string[] = [];
 
   asRepository(): ShopWalletRepository {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the fake repository is an object literal whose methods close over this state
@@ -31,13 +36,20 @@ class MemoryShopWallets {
       ensureWallet: async () => {
         self.wallet ??= { walletId: 'wallet-1', shopId: SHOP, balanceVnd: 0n, arrearsVnd: 0n, version: 1n };
       },
-      lockByShop: async () => self.wallet,
-      lockById: async () => self.wallet,
+      lockByShop: async () => {
+        self.log.push('wallet');
+        return self.wallet;
+      },
+      lockById: async () => {
+        self.log.push('wallet');
+        return self.wallet;
+      },
       accruedInMonth: async (_c: unknown, _w: string, month: string) => [...self.accruals.values()].filter((a) => a.month === month).reduce((sum, a) => sum + a.amount, 0n),
       unsettledMonths: async (_c: unknown, _w: string, current: string) =>
         [...new Set([...self.accruals.values()].map((a) => a.month))].filter((m) => m < current && !self.settlements.has(m)).sort(),
       hasSettlement: async (_c: unknown, _w: string, month: string) => self.settlements.has(month),
       lockBucket: async (_c: unknown, _s: string, month: string): Promise<PromoBucketRow | undefined> => {
+        self.log.push('bucket');
         const b = self.buckets.get(month);
         return b === undefined ? undefined : { grantedVnd: b.granted, usedVnd: b.used, version: b.version };
       },
@@ -60,6 +72,20 @@ class MemoryShopWallets {
         if (i.accruedVnd + i.arrearsInVnd !== i.fromMainVnd + i.fromPromoVnd + i.arrearsOutVnd) throw new Error('settlement does not add up');
         self.settlements.set(i.monthKey, { accrued: i.accruedVnd, arrearsIn: i.arrearsInVnd, fromMain: i.fromMainVnd, fromPromo: i.fromPromoVnd, arrearsOut: i.arrearsOutVnd });
       },
+      insertRequest: async () => {
+        self.log.push('request');
+        return { requestId: 'request-1' };
+      },
+      lockRequest: async () => {
+        self.log.push('request');
+        return self.request;
+      },
+      topupExists: async () => false,
+      insertTopup: async () => {
+        self.log.push('topup');
+        return true;
+      },
+      confirmRequest: async () => undefined,
       lastLedger: async () => (self.ledger.length === 0 ? undefined : { sequenceNo: BigInt(self.ledger.length), balanceAfterVnd: self.ledger[self.ledger.length - 1]!.after }),
       insertLedger: async (_c: unknown, i: { kind: string; deltaVnd: bigint; balanceAfterVnd: bigint }) => {
         self.ledger.push({ kind: i.kind, delta: i.deltaVnd, after: i.balanceAfterVnd });
@@ -78,12 +104,23 @@ class MemoryShopWallets {
   }
 }
 
+/** A context whose only statement is the database clock read (freshClockMs): it logs the read, so a test sees where it happens relative to the locks. */
+function clockContext(memory: MemoryShopWallets, nowMs: number): TransactionContext {
+  return {
+    query: async () => {
+      memory.log.push('clock');
+      return { rows: [{ now_ms: String(nowMs) }], rowCount: 1 };
+    },
+  } as unknown as TransactionContext;
+}
+
 function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number) {
   const memory = new MemoryShopWallets();
   memory.params = { ...memory.params, shopFeePerOrderVnd: 10_000n, ...params };
   const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({} as never) : ({ shopFeeFree: { untilMs: freeUntilMs } } as never));
   const parameters = { feeParameters: async () => memory.params } as unknown as WalletFeeParametersRepository;
-  const service = new ShopWalletService(memory.asRepository(), window, parameters, { bankRecordExists: async () => false } as unknown as TopupAutoLookupRepository);
+  const registry = { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
+  const service = new ShopWalletService(memory.asRepository(), window, parameters, registry);
   const complete = (orderId: string, nowMs: number) => service.accrueForCompletedOrder(context, { shopId: SHOP, orderId, nowMs });
   const can = (nowMs: number) => service.canAcceptOrders(context, SHOP, nowMs);
   return { memory, service, complete, can };
@@ -286,5 +323,187 @@ describe('Monthly settlement at 00:00 on day 1 (Asia/Ho_Chi_Minh), lazily', () =
       ['MONTH_DEBIT', -10_000n, 90_000n],
     ]);
     expect(monthKeyOf(JAN(1, 0))).toBe('2027-01-01');
+  });
+});
+
+const MAX = 9_007_199_254_740_991n;
+
+describe('Backlog G3: one instant after the wallet lock (overview and top-up request)', () => {
+  it('overview without an instant reads the database clock ONCE, after the wallet lock, and the month follows that instant', async () => {
+    const { memory, service } = setup();
+    memory.fund(100_000n);
+    memory.log.length = 0;
+    const view = await service.overview(clockContext(memory, JAN(2)), SHOP);
+    expect(memory.log.indexOf('wallet')).toBeGreaterThanOrEqual(0);
+    expect(memory.log.filter((entry) => entry === 'clock')).toHaveLength(1);
+    expect(memory.log.indexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
+    expect(view.currentMonthKey).toBe('2027-01-01');
+  });
+
+  it('a top-up request without an instant does the same', async () => {
+    const { memory, service } = setup();
+    memory.fund(1n);
+    memory.log.length = 0;
+    await service.createTopupRequest(clockContext(memory, JAN(2)), { shopId: SHOP, userId: 'u', amountVnd: 100_000n });
+    expect(memory.log.filter((entry) => entry === 'clock')).toHaveLength(1);
+    expect(memory.log.indexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
+    expect(memory.log.indexOf('request')).toBeGreaterThan(memory.log.indexOf('clock'));
+  });
+
+  it('the acceptance gate with no instant also reads the clock after the lock for its decision (the free window needs one read before, and only for the window)', async () => {
+    const { memory, service } = setup();
+    memory.fund(1n);
+    memory.log.length = 0;
+    await expect(service.canAcceptOrders(clockContext(memory, JAN(2)), SHOP)).resolves.toBe(true);
+    expect(memory.log.indexOf('wallet')).toBeGreaterThan(-1);
+    expect(memory.log.lastIndexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
+  });
+});
+
+describe('Backlog G3: the fee month is the month of the completion instant', () => {
+  it('an order completed at 23:59:59.999 on the last day is owed by THAT month even when the wallet lock is taken after 00:00 (no clock is read)', async () => {
+    const { memory, complete } = setup();
+    memory.fund(100_000n);
+    await expect(complete('late', vn(2026, 12, 31, 23, 59, 59, 999))).resolves.toBe(10_000n);
+    expect(memory.accruals.get('late')?.month).toBe('2026-12-01');
+  });
+
+  it('the first millisecond of the month belongs to the new month', async () => {
+    const { memory, complete } = setup();
+    await complete('first', vn(2027, 1, 1, 0, 0, 0, 0));
+    expect(memory.accruals.get('first')?.month).toBe('2027-01-01');
+  });
+
+  it('when a command that ran in between already settled the completion month, the fee is owed by the month open now (never left in a settled month)', async () => {
+    const { memory, service } = setup();
+    memory.fund(100_000n);
+    memory.settlements.set('2026-12-01', { accrued: 0n, arrearsIn: 0n, fromMain: 0n, fromPromo: 0n, arrearsOut: 0n });
+    await expect(service.accrueForCompletedOrder(clockContext(memory, vn(2027, 1, 1, 0, 0, 5)), { shopId: SHOP, orderId: 'late', nowMs: vn(2026, 12, 31, 23, 59, 59, 999) })).resolves.toBe(10_000n);
+    expect(memory.accruals.get('late')?.month).toBe('2027-01-01');
+  });
+
+  it('the order adapter hands the accrual the very ended_at it wrote for the order', () => {
+    const source = codeOf('orders-delivery/orders/order-delivery-adapter.ts');
+    expect(source).toMatch(/nowMs: after\.endedAtMs \?\? \(await freshClockMs\(context\)\)/);
+  });
+});
+
+describe('Backlog G3: an empty month writes nothing and never fails', () => {
+  it('a month with no fee and no debt creates no settlement and no ledger row', async () => {
+    const { memory, service } = setup();
+    memory.fund(50_000n);
+    const before = memory.ledger.length;
+    await expect(service.overview(context, SHOP, vn(2027, 3, 10))).resolves.toMatchObject({ balanceVnd: 50_000n, arrearsVnd: 0n });
+    expect(memory.settlements.size).toBe(0);
+    expect(memory.ledger).toHaveLength(before);
+    await expect(service.lockSettledWalletAt({ query: async () => ({ rows: [{ now_ms: String(vn(2027, 3, 10)) }], rowCount: 1 }) } as unknown as TransactionContext, SHOP)).resolves.toBeDefined();
+    expect(memory.settlements.size).toBe(0);
+  });
+
+  it('a shop with no wallet yet is created at zero and settles nothing', async () => {
+    const { memory, service } = setup();
+    await service.overview(context, SHOP, JAN(2));
+    expect(memory.wallet).toMatchObject({ balanceVnd: 0n, arrearsVnd: 0n });
+    expect(memory.settlements.size).toBe(0);
+  });
+});
+
+describe('Backlog G3: the promotion level of a month is frozen, a zero too', () => {
+  it('a month decided at level 0 stays at 0 when the Owner raises the level in the middle of it', async () => {
+    const { memory, service } = setup({ shopMonthlyPromoVnd: 0n });
+    expect((await service.overview(context, SHOP, DEC(5))).promoRemainingVnd).toBe(0n);
+    expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 0n, used: 0n });
+    memory.params = { ...memory.params, shopMonthlyPromoVnd: 9_000n };
+    expect((await service.overview(context, SHOP, DEC(20))).promoRemainingVnd).toBe(0n);
+    // The settlement of that month reuses the zero bucket: nothing is paid by promotion.
+    for (const id of ['a', 'b']) await service.accrueForCompletedOrder(context, { shopId: SHOP, orderId: id, nowMs: DEC(21) });
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.settlements.get('2026-12-01')).toMatchObject({ fromPromo: 0n, arrearsOut: 20_000n });
+    expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 0n });
+    // The next month gets the level configured then.
+    expect((await service.overview(context, SHOP, JAN(2))).promoRemainingVnd).toBe(9_000n);
+  });
+
+  it('a month closed without any decision inside it is settled at the level configured at the settlement, a zero level included, and then fixed', async () => {
+    const { memory, service } = setup({ shopMonthlyPromoVnd: 0n });
+    await service.accrueForCompletedOrder(context, { shopId: SHOP, orderId: 'a', nowMs: DEC(5) });
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 0n, used: 0n });
+    expect(memory.settlements.get('2026-12-01')).toMatchObject({ fromPromo: 0n, arrearsOut: 10_000n });
+  });
+
+  it('a free month (fee 0 or the free window) creates no bucket', async () => {
+    const { memory, service } = setup({ shopFeePerOrderVnd: 0n });
+    await service.overview(context, SHOP, DEC(5));
+    expect(memory.buckets.size).toBe(0);
+  });
+});
+
+describe('Backlog G3: the balance ceiling for a credit, checked before anything is written', () => {
+  it('a refund or a top-up that would pass the ceiling is TOPUP_WALLET_LIMIT_EXCEEDED, not "insufficient"', async () => {
+    const { memory, service } = setup();
+    memory.fund(MAX - 5n);
+    const wallet = memory.wallet!;
+    expect(() => service.assertCreditFits(wallet, 5n)).not.toThrow();
+    expect(() => service.assertCreditFits(wallet, 6n)).toThrow(AppError);
+    expect(() => service.assertCreditFits(wallet, 6n)).toThrow(expect.objectContaining({ code: 'TOPUP_WALLET_LIMIT_EXCEEDED' }) as never);
+    const ledgerBefore = memory.ledger.length;
+    await expect(service.postWithdrawalEntry(context, wallet, { kind: 'WITHDRAW_REFUND', withdrawalId: 'w', amountVnd: 6n })).rejects.toMatchObject({ code: 'TOPUP_WALLET_LIMIT_EXCEEDED' });
+    expect(memory.ledger).toHaveLength(ledgerBefore);
+    await expect(service.postWithdrawalEntry(context, wallet, { kind: 'WITHDRAW_DEBIT', withdrawalId: 'w', amountVnd: MAX })).rejects.toMatchObject({ code: 'WITHDRAWAL_INSUFFICIENT_AVAILABLE' });
+  });
+
+  it('the cancel and the Admin "certainly not sent" check the ceiling BEFORE the closed months are settled (no settlement row is left by a refused refund)', async () => {
+    const { memory, complete, service } = setup();
+    memory.fund(MAX - 5n);
+    await complete('dec', DEC(5));
+    const locked = await service.lockWalletOnly(context, SHOP);
+    expect(() => service.assertCreditFits(locked, 6n)).toThrow();
+    expect(memory.settlements.size).toBe(0);
+    const settled = await service.settleLocked(context, locked, JAN(2));
+    expect(memory.settlements.size).toBe(1);
+    expect(settled.balanceVnd).toBe(MAX - 5n - 10_000n);
+  });
+
+  it('a top-up that would pass the ceiling is refused before the settlement writes anything', async () => {
+    const { memory, complete, service } = setup();
+    memory.fund(MAX - 5n);
+    await complete('dec', DEC(5));
+    memory.request = { requestId: 'request-1', walletId: 'wallet-1', amountRequestedVnd: 6n, state: 'PENDING', version: 1n };
+    const outcome = await service.creditTopupFromBank(context, { walletId: 'wallet-1', requestId: 'request-1', bankId: 'SEPAY', systemAccountId: 's', canonicalTransactionId: 't', amountVnd: 6n, receivedAtIso: '2027-01-02T00:00:00Z', nowMs: JAN(2) });
+    expect(outcome).toEqual({ kind: 'wallet_limit' });
+    expect(memory.settlements.size).toBe(0);
+    expect(memory.ledger).toHaveLength(1);
+  });
+});
+
+describe('Backlog G3: one lock order on every shop wallet path (the wallet row, then the promotion bucket, then the request)', () => {
+  it('an overview that creates the bucket locks the wallet first', async () => {
+    const { memory, service } = setup({ shopMonthlyPromoVnd: 5_000n });
+    memory.fund(1n);
+    memory.log.length = 0;
+    await service.overview(context, SHOP, DEC(5));
+    expect(memory.log.indexOf('wallet')).toBe(0);
+    expect(memory.log.indexOf('bucket')).toBeGreaterThan(memory.log.indexOf('wallet'));
+  });
+
+  it('a settlement that spends the closed month promotion takes the wallet, then that bucket', async () => {
+    const { memory, complete, service } = setup({ shopMonthlyPromoVnd: 5_000n });
+    await complete('dec', DEC(5));
+    memory.log.length = 0;
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.log[0]).toBe('wallet');
+    expect(memory.log.indexOf('bucket')).toBeGreaterThan(0);
+  });
+
+  it('a top-up credit locks the wallet, then the request, then settles (buckets last)', async () => {
+    const { memory, complete, service } = setup({ shopMonthlyPromoVnd: 5_000n });
+    await complete('dec', DEC(5));
+    memory.request = { requestId: 'request-1', walletId: 'wallet-1', amountRequestedVnd: 100_000n, state: 'PENDING', version: 1n };
+    memory.log.length = 0;
+    await service.creditTopupFromBank(context, { walletId: 'wallet-1', requestId: 'request-1', bankId: 'SEPAY', systemAccountId: 's', canonicalTransactionId: 't', amountVnd: 100_000n, receivedAtIso: '2027-01-02T00:00:00Z', nowMs: JAN(2) });
+    expect(memory.log.slice(0, 2)).toEqual(['wallet', 'request']);
+    expect(memory.log.indexOf('bucket')).toBeGreaterThan(1);
+    expect(memory.log.indexOf('topup')).toBeGreaterThan(memory.log.indexOf('bucket'));
   });
 });

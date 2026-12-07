@@ -145,7 +145,8 @@ describe('C22-A0 — typed errors over real HTTP', () => {
     // + 1 deletion-request wallet gate code (ACCOUNT_DELETE_BALANCE_REMAINS: wallet above zero and no verified bank account)
     // + 2 shop wallet withdrawal codes (Owner 2026-12-07, PR #566: SHOP_BANK_NOT_FOUND, SHOP_WITHDRAWAL_OPEN)
     // the total is pinned so that an accidental addition or removal is still caught.
-    expect(codes).toHaveLength(250);
+    // + 1 shop owner account closure gate code (SHOP_WALLET_NOT_SETTLED: balance, arrears, unsettled monthly fee or open withdrawal)
+    expect(codes).toHaveLength(251);
     expect(codes).toEqual(expect.arrayContaining(['INVALID_SHOP_LOGO', 'SHOP_LOGO_TOO_LARGE', 'LOGIN_RATE_LIMITED', 'BUSINESS_CHAT_RATE_LIMITED', 'MENU_VISIBLE_LIMIT_REACHED', 'GATEWAY_CLAIM_CONFLICT', 'ACCOUNT_DELETE_BALANCE_REMAINS']));
     expect(codes.filter((code) => code.startsWith('ADMIN_'))).toHaveLength(22);
     expect(codes.filter((code) => code.startsWith('IDEMPOTENCY_') || code === 'INVALID_IDEMPOTENCY_KEY')).toHaveLength(6);

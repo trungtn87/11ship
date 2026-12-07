@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { BANK_RECORD_RECOVERY } from './bank-claim';
 import { settlerColumns, TopupSettler } from './topup-settler';
 
 // SQL of the money posted by an administrator's confirmation (M04-B2.2b): the wallet row lock, the receiving account lock, the bank record (IN), the topup, the
@@ -61,7 +62,7 @@ export class TopupSettlementRepository {
     return row === undefined ? undefined : { sequenceNo: Number(amount(row.sequence_no)), balanceAfterVnd: amount(row.balance_after_vnd) };
   }
 
-  /** The bank transaction identity is unique across the whole system: the loser of a race, or a repeat of anyone's, inserts nothing and gets false. */
+  /** The bank transaction identity is unique across the whole system (and owned by ONE wallet owner kind): the loser of a race, a repeat of anyone's, or a transfer a shop already owns inserts nothing and gets false. */
   async insertBankRecord(
     context: TransactionContext,
     input: { bankRecordId: string; bankId: string; systemAccountId: string; canonicalTransactionId: string; amountVnd: bigint; occurredAtIso: string; topupId: string },
@@ -71,7 +72,7 @@ export class TopupSettlementRepository {
        SELECT $1::uuid, $2, $3::uuid, $4, 'IN', $5::bigint, $6::timestamptz, $7::uuid, NULL, date_trunc('milliseconds', clock_timestamp())
        ON CONFLICT (bank_id, system_owned_account_id, canonical_transaction_id) DO NOTHING`,
       [input.bankRecordId, input.bankId, input.systemAccountId, input.canonicalTransactionId, input.amountVnd.toString(), input.occurredAtIso, input.topupId],
-      { recoverUniqueConstraint: 'business_bank_receipts_pkey' },
+      BANK_RECORD_RECOVERY,
     );
     return result.rowCount === 1;
   }

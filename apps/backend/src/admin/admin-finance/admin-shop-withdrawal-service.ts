@@ -195,7 +195,8 @@ export class AdminShopWithdrawalService {
         if (ctx.current.bankRecordId !== null || (await this.withdrawals.hasPayout(ctx.context, ctx.current.withdrawalId))) {
           throw new AppError('WITHDRAWAL_STATE_CONFLICT');
         }
-        // Closed months are settled under the wallet lock before the money comes back.
+        // The ceiling for the refund is checked before anything is written; closed months are then settled under the wallet lock before the money comes back.
+        this.wallets.assertCreditFits(ctx.wallet, ctx.current.amountVnd);
         const settled = await this.wallets.settleLocked(ctx.context, ctx.wallet);
         await this.wallets.postWithdrawalEntry(ctx.context, settled, { kind: 'WITHDRAW_REFUND', withdrawalId: ctx.current.withdrawalId, amountVnd: ctx.current.amountVnd });
         const after = await this.withdrawals.resolveNotSent(ctx.context, ctx.current.withdrawalId, body.expectedVersion, ctx.locked.known.userId);

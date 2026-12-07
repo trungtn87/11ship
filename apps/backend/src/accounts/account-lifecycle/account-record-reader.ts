@@ -3,7 +3,7 @@ import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eli
 import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { WalletAccountActivityReader } from '../../finance/wallet/wallet-account-activity-reader';
+import { ShopWalletsOpen, WalletAccountActivityReader } from '../../finance/wallet/wallet-account-activity-reader';
 
 /**
  * Orders and deliveries still being processed (the same list the delivery sweeper treats as "not ended"). Nothing here is a new state or a
@@ -140,6 +140,11 @@ export class AccountRecordReader {
   }
 
   /** A balance or a held amount of the shipper wallet: money still owed, so the account waits before anonymization (OD-31). */
+  /** What the shops the user OWNS still hold or owe in their wallets (balance, arrears, an unsettled monthly fee, a withdrawal not finished). */
+  async shopWalletsOpen(context: TransactionContext, userId: string): Promise<ShopWalletsOpen> {
+    return this.wallets.shopWalletsOpen(context, await this.shops.ownedShopIds(context, userId));
+  }
+
   async walletBalanceOpen(context: TransactionContext, userId: string): Promise<boolean> {
     const who = await this.#who(context, userId);
     return this.wallets.hasOpenBalance(context, who.driverId);
@@ -191,6 +196,17 @@ export class AccountRecordReader {
       await this.shopRows.lockShopForUpdate(context, shopId);
     }
     await this.wallets.lockWallet(context, who.driverId);
+    // The shop wallet is the LAST lock of a shop money path (after the shop): a shop owner's wallets are taken after the shops, in id order.
+    await this.wallets.lockShopWallets(context, await this.shops.ownedShopIds(context, userId));
+  }
+
+  /** The shops the user owns FOR UPDATE, then their wallets (the shop wallet last): the locks that make a read of `shopWalletsOpen` mean something. */
+  async lockShopSources(context: TransactionContext, userId: string): Promise<void> {
+    const shopIds = await this.shops.ownedShopIds(context, userId);
+    for (const shopId of shopIds) {
+      await this.shopRows.lockShopForUpdate(context, shopId);
+    }
+    await this.wallets.lockShopWallets(context, shopIds);
   }
 
   async #who(context: TransactionContext, userId: string): Promise<Who> {

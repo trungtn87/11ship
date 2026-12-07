@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { isBankClaimConflict } from './bank-claim';
 import { MAX_WALLET_VND } from './wallet-types';
 
 // SQL of app.wallet_withdrawals, its event trail and the OUT side of the bank registry (M04-C). Nothing here decides: the services check the rights, the
@@ -390,7 +391,7 @@ export class WithdrawalRepository {
       [input.bankRecordId, input.bankId, input.systemAccountId, input.canonicalTransactionId, input.amountVnd.toString(), input.occurredAtIso, input.withdrawalId],
     );
     } catch (error) {
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505' && 'constraint' in error && error.constraint === 'business_bank_receipts_pkey') throw new AppError('BANK_TRANSACTION_ALREADY_RECORDED');
+      if (isBankClaimConflict(error) || (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505' && 'constraint' in error && error.constraint === 'business_bank_receipts_pkey')) throw new AppError('BANK_TRANSACTION_ALREADY_RECORDED');
       throw error;
     }
     return result.rowCount === 1;

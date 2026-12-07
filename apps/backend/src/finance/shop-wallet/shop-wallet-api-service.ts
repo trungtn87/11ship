@@ -3,7 +3,6 @@ import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { AppError } from '../../platform/common/app-errors';
 import { DeliveryActors } from '../../orders-delivery/delivery/delivery-actors';
 import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
-import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
@@ -55,7 +54,8 @@ export class ShopWalletApiService {
   async overview(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopWriter(context, principal);
-      return overviewView(await this.wallets.overview(context, shop.shopId, await freshClockMs(context)));
+      // No instant is passed: the service reads the database clock once, AFTER the wallet lock, and decides the month from it.
+      return overviewView(await this.wallets.overview(context, shop.shopId));
     });
   }
 
@@ -112,7 +112,7 @@ export class ShopWalletApiService {
         if ((await this.accounts.listReceivingAccounts(context)).length === 0) {
           throw new AppError('TOPUP_RECEIVING_ACCOUNT_NOT_CONFIGURED');
         }
-        const row = await this.wallets.createTopupRequest(context, { shopId: shop.shopId, userId: actor.userId, amountVnd: BigInt(amountVnd), nowMs: await freshClockMs(context) });
+        const row = await this.wallets.createTopupRequest(context, { shopId: shop.shopId, userId: actor.userId, amountVnd: BigInt(amountVnd) });
         return { status: 201, replayGuard: { user_id: actor.userId }, payload: requestView(row) };
       },
     );

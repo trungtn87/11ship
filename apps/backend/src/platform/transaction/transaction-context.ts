@@ -12,12 +12,21 @@ export interface QueryRows<R extends object = Record<string, unknown>> {
  * roll back, release or open another transaction. After the transaction ends (commit, rollback,
  * deadline) it is CLOSED and every query is rejected before the connection is touched.
  */
+/**
+ * Which unique violation one participant statement may recover from. `recoverUniqueConstraint` names the violated constraint. A conflict raised by a trigger
+ * function has no constraint name: `recoverUniqueMessage` then matches the start of its message (a fixed code the function raises, never client text).
+ */
+export interface UniqueRecovery {
+  readonly recoverUniqueConstraint: string;
+  readonly recoverUniqueMessage?: string;
+}
+
 export interface TransactionContext {
   readonly isActive: boolean;
   /** When requested, an immediate violation of the named unique constraint returns zero rows without aborting the transaction. */
   query<R extends object = Record<string, unknown>>(
     text: string,
     values?: readonly unknown[],
-    options?: { readonly recoverUniqueConstraint: string },
+    options?: UniqueRecovery,
   ): Promise<QueryRows<R>>;
 }

@@ -33,11 +33,11 @@ export class ShopWithdrawalController {
     return { data: await this.service.readBank(this.#principal(request)) };
   }
 
-  /** Step 1 of a bank change: the code goes to the signed-in account's own phone, bound to the bank content in this body. */
+  /** Step 1 of a bank change: the code goes to the signed-in account's own phone, bound to the bank content in this body; takes an Idempotency-Key. */
   @Post('bank/otp')
   @HttpCode(200)
-  async requestBankOtp(@Body() body: unknown, @Req() request: AuthenticatedRequest & OtpIpRequest) {
-    return { data: await this.service.requestBankOtp(this.#principal(request), parseShopBankOtpRequest(body), this.clientIp.identity(request)) };
+  async requestBankOtp(@Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest & OtpIpRequest) {
+    return { data: await this.service.requestBankOtp(this.#principal(request), parseShopBankOtpRequest(body), key, this.clientIp.identity(request)) };
   }
 
   /** Step 2: the code is checked once; the answer is the proof the next PUT spends. */

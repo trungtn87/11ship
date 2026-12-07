@@ -35,10 +35,9 @@ export class ShipperPromoService {
     if (bucket === undefined) {
       const params = await this.parameters.feeParameters(context);
       const refund = await this.#refundFor(context, input.driverId, month, params);
+      // The level of the month is FIXED into the bucket at the first capture of the month, even a level of zero (a bucket granted nothing): the Owner raising the
+      // configured level in the middle of the month does not change a month whose level was already decided.
       const granted = params.shipperMonthlyPromoVnd + refund;
-      if (granted === 0n) {
-        return 0n;
-      }
       await context.query(
         `INSERT INTO app.shipper_promo_buckets (driver_id, month_key, granted_vnd, used_vnd, version, created_at, updated_at)
          VALUES ($1::uuid, $2::date, $3::bigint, 0, 1, ${CLOCK}, ${CLOCK}) ON CONFLICT (driver_id, month_key) DO NOTHING`,
