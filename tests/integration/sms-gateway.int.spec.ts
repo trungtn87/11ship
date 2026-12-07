@@ -202,7 +202,7 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(job).not.toBeNull();
       const message = job as NonNullable<typeof job>;
       expect(message.to).toBe(phone.normalized);
-      expect(message.text).toMatch(/^11Ship: Ma xac thuc dang ky cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
+      expect(message.text).toMatch(/^11Food&Ship: Ma OTP cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
       const otp = otpOf(message.text);
 
       // Handed to the phone but not reported: still no way to verify, even with the right code.
@@ -716,7 +716,7 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const oldToken = String(dataOf(before).access_token);
 
       const { id, otp, text } = await deliverReset(user.phone.local);
-      expect(text).toMatch(/^11Ship: Ma dat lai mat khau cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
+      expect(text).toMatch(/^11Food&Ship: Ma OTP cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
       expect((await jobOf(id))?.purpose).toBe('RESET_PASSWORD');
 
       // A REGISTER verify route does not accept a RESET challenge, and the other way round.

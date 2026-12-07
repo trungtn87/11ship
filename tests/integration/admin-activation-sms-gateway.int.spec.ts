@@ -90,7 +90,7 @@ describe('admin activation OTP through the SMS gateway (ADMIN_ACTIVATION)', () =
 
     const job = await claim();
     expect(job?.to).toBe(invite.phone.normalized);
-    expect(job?.text).toMatch(/^11Ship: Ma kich hoat quan tri cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
+    expect(job?.text).toMatch(/^11Food&Ship: Ma OTP cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
     expect((await ackJob(job as Job, 'SENT')).status).toBe(200);
     expect((await challengesOf(app.pool, attemptId))[0]?.status).toBe('PENDING');
     expect((await jobs())[0]).toMatchObject({ status: 'SENT', has_payload: false });
