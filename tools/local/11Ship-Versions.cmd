@@ -1,6 +1,6 @@
 @echo off
 setlocal
-node "%~dp0versions\server.mjs" --open
+set "SHIP11_VERSIONS_SERVER=%~dp0versions\server.mjs"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; & node.exe $env:SHIP11_VERSIONS_SERVER --open; exit $LASTEXITCODE"
 set "code=%errorlevel%"
-if not "%code%"=="0" pause
 exit /b %code%
