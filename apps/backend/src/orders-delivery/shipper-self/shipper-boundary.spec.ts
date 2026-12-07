@@ -36,7 +36,7 @@ describe('Shipper own endpoints boundary (M03)', () => {
       expect(code).not.toMatch(/driver_type|driverType|PLATFORM|EXTERNAL/);
     }
     // The administration views are the only ones that read it.
-    expect(codeOf('admin-shippers/admin-shipper-service.ts')).toContain('driver_type: driver.driverType');
+    expect(codeOf('admin/admin-shippers/admin-shipper-service.ts')).toContain('driver_type: driver.driverType');
   });
 
   it('writes only through the idempotency executor, once per command shell, and never issues SQL itself', () => {
@@ -53,7 +53,7 @@ describe('Shipper own endpoints boundary (M03)', () => {
 
 describe('Shipper administration boundary (M03)', () => {
   it('every command route sits behind the administration transport, never behind the client session', () => {
-    const controller = codeOf('admin-shippers/admin-shipper.controller.ts');
+    const controller = codeOf('admin/admin-shippers/admin-shipper.controller.ts');
     expect(controller).not.toMatch(/SessionAuthGuard|AuthPrincipal/);
     expect(controller).toContain("@Controller('admin/shippers')");
     expect(controller).toContain("@Controller('admin/system-settings/shipper-wallet')");
@@ -72,20 +72,20 @@ describe('Shipper administration boundary (M03)', () => {
   });
 
   it('there is no route to add a Shipper or to delete one, and no body can name the actor or the new status', () => {
-    const controller = codeOf('admin-shippers/admin-shipper.controller.ts');
+    const controller = codeOf('admin/admin-shippers/admin-shipper.controller.ts');
     expect(controller).not.toMatch(/@(Put|Delete|Patch)\(/);
-    const validation = codeOf('admin-shippers/admin-shipper-validation.ts');
+    const validation = codeOf('admin/admin-shippers/admin-shipper-validation.ts');
     // The only 'status' a request may carry is the LIST filter (a query); no command body has a status, actor or user.
     expect(validation).not.toMatch(/'actor|actor_id|user_id/);
     expect(validation.match(/onlyKeys\(source, \[[^\]]*\]/g)?.join(' ')).not.toMatch(/status|actor|user/);
   });
 
   it('the SQL stays in the Driver module: the administration services issue none', () => {
-    expect(codeIn('admin-shippers')).not.toMatch(/\.query\(|DATABASE_POOL|from 'pg'|app\.\w+/);
+    expect(codeIn('admin/admin-shippers')).not.toMatch(/\.query\(|DATABASE_POOL|from 'pg'|app\.\w+/);
   });
 
   it('every command refuses the administrator\'s own Shipper profile, after the permission and before any change', () => {
-    const service = codeOf('admin-shippers/admin-shipper-service.ts');
+    const service = codeOf('admin/admin-shippers/admin-shipper-service.ts');
     const body = service.slice(service.indexOf('async (context) => {'));
     const order = ['this.#authorize(context, known, RIGHT[command])', 'this.drivers.lockById(', "'DRIVER_SELF_ACTION_FORBIDDEN'", 'driver.version !== input.expectedVersion', 'this.#apply('].map((marker) => body.indexOf(marker));
     expect(order.every((index) => index >= 0)).toBe(true);
@@ -93,7 +93,7 @@ describe('Shipper administration boundary (M03)', () => {
   });
 
   it('the wallet parameters follow the shared parameter rule: SYSTEM writes, any administrator reads, no permission row is consulted', () => {
-    const service = codeOf('admin-shippers/shipper-wallet-parameters-service.ts');
+    const service = codeOf('admin/admin-shippers/shipper-wallet-parameters-service.ts');
     expect(service).toContain('assertParameterAccess(this.actor, locked, nowMs, access)');
     expect(service).toContain("#lockActor(context, known, 'read')");
     expect(service.match(/#lockActor\(context, known, 'write'\)/g)).toHaveLength(2);

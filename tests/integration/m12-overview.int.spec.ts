@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { purgeShopDisplayCodes } from './support/shop-display-fixtures';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { resolvePeriod } from '../../apps/backend/src/admin-m12/vietnam-time';
+import { resolvePeriod } from '../../apps/backend/src/admin/admin-m12/vietnam-time';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } from './support/admin-fixtures';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';

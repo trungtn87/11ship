@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // APK–backend compatibility preflight (issue #193).
 //
-// The minimum client versionCode a backend demands lives in apps/backend/src/ops/app-compatibility.json and is deployed WITH the backend. Raising it is a
+// The minimum client versionCode a backend demands lives in apps/backend/src/admin/ops/app-compatibility.json and is deployed WITH the backend. Raising it is a
 // breaking change: phones below it are told to update, so a PUBLISHED, downloadable APK at or above the new minimum must already exist, and the old API
 // must stay alive until phones moved. This script refuses a promote that would break that, and prints the compatibility matrix for the deploy report.
 //
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const MATRIX_PATH = path.join(root, 'apps/backend/src/ops/app-compatibility.json');
+export const MATRIX_PATH = path.join(root, 'apps/backend/src/admin/ops/app-compatibility.json');
 export const COMPONENTS = ['FOOD', 'SHIP'];
 
 /** Validates the matrix file shape; returns { revision, mins } or throws. */

@@ -6,7 +6,7 @@ Thiết kế đã duyệt giữ nguyên (không sửa tài liệu thiết kế).
 
 | Gói | Nội dung | Vị trí chính |
 |---|---|---|
-| A | Sự kiện/nhật ký append-only, làm sạch dữ liệu nhạy cảm, bản sao audit ADMIN, lưu giữ cấu hình được | `apps/backend/src/ops/*`, migration `1795737600000_create-m13-ops.sql` |
+| A | Sự kiện/nhật ký append-only, làm sạch dữ liệu nhạy cảm, bản sao audit ADMIN, lưu giữ cấu hình được | `apps/backend/src/admin/ops/*`, migration `1795737600000_create-m13-ops.sql` |
 | B | Giám sát Gateway (nhịp, pin, sạc, SIM, kết quả chưa báo, hàng đợi); số dư SIM luôn "Chưa xác định" | `ops-monitors`, `integrations/sms-gateway/*` |
 | C | Giám sát máy chủ (tiến trình, DB, ổ đĩa, RAM/CPU, HTTPS, backup, M14) | `ops-collector`, `ops-system-probe` |
 | D | Sự cố NEW→ACKNOWLEDGED→IN_PROGRESS→RECOVERED→CLOSED, gộp theo fingerprint, leo thang, nhắc, bảo trì theo phạm vi, tạm hoãn; Discord (webhook mã hóa, allowlist host, không mention, retry/429) | `ops-engine`, `ops-discord` |

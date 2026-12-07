@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
-import { OpsGatewayUpdate } from '../../ops/ops-gateway-update';
+import { OpsGatewayUpdate } from '../../admin/ops/ops-gateway-update';
 import { SmsGatewayAuthGuard, GatewayRequest } from './sms-gateway-auth.guard';
 import { parseAckBody, parseClaimBody, parseHeartbeatBody, parseJobId } from './sms-gateway-validation';
 import { SmsQueueService } from './sms-queue-service';

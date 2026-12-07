@@ -4,7 +4,7 @@ import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { DEFAULT_OPS_CONFIG } from '../../platform/config/ops-config';
 import { JsonLogger } from '../../platform/logging/json-logger';
 import { APP_LOGGER } from '../../platform/logging/logging.module';
-import { OpsSettingsService } from '../../ops/ops-settings-service';
+import { OpsSettingsService } from '../../admin/ops/ops-settings-service';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { OrderChatRepository } from './order-chat-repository';
 

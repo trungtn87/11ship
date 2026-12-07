@@ -13,7 +13,7 @@ Phép đo: script `imports.py`, file sản phẩm (không `*.spec`, `*.test`, `t
 | File | Số import từ test | Kết luận | Cách loại trừ nối động (`ĐÃ MỞ SOURCE`) |
 |---|---|---|---|
 | `apps/backend/src/main.ts` | 0 | Entry point | điểm vào Node |
-| `apps/backend/src/ops/cli/ops-cli.ts` | 1 | Không chết | `scripts/ops-ctl.js:9` nạp `dist/ops/cli/ops-cli.js` |
+| `apps/backend/src/admin/ops/cli/ops-cli.ts` | 1 | Không chết | `scripts/ops-ctl.js:9` nạp `dist/admin/ops/cli/ops-cli.js` |
 | `apps/backend/src/integrations/sms-gateway/cli/sms-gateway-cli.ts` | 6 | Không chết | `scripts/sms-gateway-ctl.js:8` |
 | `apps/backend/src/accounts/auth/staging-fixture-seeder.ts` | 2 | Không chết | `scripts/staging-seed-fixtures.js:43` |
 | `apps/backend/src/integrations/test-sms/tool-session.ts` | 1 | Không chết | `scripts/test-sms-inbox.mjs:19-24` |

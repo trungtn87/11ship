@@ -1,4 +1,4 @@
-import { BusinessFinanceRepository } from '../business-dashboard/finance-repository';
+import { BusinessFinanceRepository } from '../admin/business-dashboard/finance-repository';
 import { Injectable } from '@nestjs/common';
 import { DeliveryRepository } from '../orders-delivery/delivery/delivery-repository';
 import { ShipperLocationRepository } from '../orders-delivery/delivery/shipper-location';

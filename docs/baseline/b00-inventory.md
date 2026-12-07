@@ -23,11 +23,11 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 |---|---|
 | `admin-accounts` | `apps/backend/src/admin/admin-accounts` |
 | `admin-activation` | `apps/backend/src/admin/admin-activation` |
-| `admin-finance` | `apps/backend/src/admin-finance` |
+| `admin-finance` | `apps/backend/src/admin/admin-finance` |
 | `admin-invitations` | `apps/backend/src/admin/admin-invitations` |
-| `admin-m12` | `apps/backend/src/admin-m12` |
-| `admin-menu-categories` | `apps/backend/src/admin-menu-categories` |
-| `admin-orders` | `apps/backend/src/admin-orders` |
+| `admin-m12` | `apps/backend/src/admin/admin-m12` |
+| `admin-menu-categories` | `apps/backend/src/admin/admin-menu-categories` |
+| `admin-orders` | `apps/backend/src/admin/admin-orders` |
 | `admin-provisioning` | `apps/backend/src/admin/admin-provisioning` |
 | `auth` | `apps/backend/src/accounts/auth` |
 | `client-device` | `apps/backend/src/accounts/client-device` |
@@ -58,38 +58,38 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 | `POST /v1/password` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:144` |
 | `POST /v1/totp/enrollment` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:157` |
 | `POST /v1/complete` | `apps/backend/src/admin/admin-activation/admin-activation.controller.ts:170` |
-| `GET /v1/admin/deliveries` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:31` |
-| `GET /v1/admin/deliveries/:delivery_id` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:37` |
-| `POST /v1/admin/deliveries/:delivery_id/actions/:action` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:44` |
-| `GET /v1/admin/deliveries/:delivery_id/chat` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:65` |
-| `POST /v1/admin/deliveries/:delivery_id/chat` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:71` |
-| `GET /v1/admin/deliveries/:delivery_id/chat-hold` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:78` |
-| `POST /v1/admin/deliveries/:delivery_id/chat-hold/:change` | `apps/backend/src/admin-deliveries/admin-delivery.controller.ts:85` |
-| `GET /v1/admin/finance/overview` | `apps/backend/src/admin-finance/admin-finance.controller.ts:34` |
-| `GET /v1/admin/finance/wallets` | `apps/backend/src/admin-finance/admin-finance.controller.ts:41` |
-| `GET /v1/admin/finance/wallets/:driver_id` | `apps/backend/src/admin-finance/admin-finance.controller.ts:47` |
-| `GET /v1/admin/finance/transactions` | `apps/backend/src/admin-finance/admin-finance.controller.ts:54` |
-| `GET /v1/admin/finance/reconciliation` | `apps/backend/src/admin-finance/admin-finance.controller.ts:60` |
-| `POST /v1/admin/finance/reconciliation/check` | `apps/backend/src/admin-finance/admin-finance.controller.ts:67` |
-| `GET /v1/admin/finance/commission-policy` | `apps/backend/src/admin-finance/admin-finance.controller.ts:76` |
-| `POST /v1/admin/finance/commission-policy` | `apps/backend/src/admin-finance/admin-finance.controller.ts:83` |
-| `GET /v1/admin/finance/withdrawal-source-accounts` | `apps/backend/src/admin-finance/admin-finance.controller.ts:95` |
-| `GET /v1/admin/finance/withdrawals` | `apps/backend/src/admin-finance/admin-finance.controller.ts:102` |
-| `GET /v1/admin/finance/withdrawals/:withdrawal_id` | `apps/backend/src/admin-finance/admin-finance.controller.ts:108` |
-| `POST /v1/admin/finance/withdrawals/:withdrawal_id/start-processing` | `apps/backend/src/admin-finance/admin-finance.controller.ts:115` |
-| `POST /v1/admin/finance/withdrawals/:withdrawal_id/mark-paid` | `apps/backend/src/admin-finance/admin-finance.controller.ts:125` |
-| `POST /v1/admin/finance/withdrawals/:withdrawal_id/report-reconciliation` | `apps/backend/src/admin-finance/admin-finance.controller.ts:135` |
-| `POST /v1/admin/finance/withdrawals/:withdrawal_id/reconcile` | `apps/backend/src/admin-finance/admin-finance.controller.ts:145` |
-| `GET /v1/admin/menu-categories` | `apps/backend/src/admin-menu-categories/admin-menu-category.controller.ts:44` |
-| `POST /v1/admin/menu-categories` | `apps/backend/src/admin-menu-categories/admin-menu-category.controller.ts:55` |
-| `POST /v1/admin/menu-categories/:category_id` | `apps/backend/src/admin-menu-categories/admin-menu-category.controller.ts:72` |
-| `GET /v1/admin/orders` | `apps/backend/src/admin-orders/admin-order.controller.ts:31` |
-| `GET /v1/admin/orders/:order_id` | `apps/backend/src/admin-orders/admin-order.controller.ts:37` |
-| `POST /v1/admin/orders/:order_id/actions/:action` | `apps/backend/src/admin-orders/admin-order.controller.ts:44` |
-| `GET /v1/admin/orders/:order_id/chat` | `apps/backend/src/admin-orders/admin-order.controller.ts:65` |
-| `POST /v1/admin/orders/:order_id/chat` | `apps/backend/src/admin-orders/admin-order.controller.ts:71` |
-| `GET /v1/admin/orders/:order_id/chat-hold` | `apps/backend/src/admin-orders/admin-order.controller.ts:78` |
-| `POST /v1/admin/orders/:order_id/chat-hold/:change` | `apps/backend/src/admin-orders/admin-order.controller.ts:86` |
+| `GET /v1/admin/deliveries` | `apps/backend/src/admin/admin-deliveries/admin-delivery.controller.ts:31` |
+| `GET /v1/admin/deliveries/:delivery_id` | `apps/backend/src/admin/admin-deliveries/admin-delivery.controller.ts:37` |
+| `POST /v1/admin/deliveries/:delivery_id/actions/:action` | `apps/backend/src/admin/admin-deliveries/admin-delivery.controller.ts:44` |
+| `GET /v1/admin/deliveries/:delivery_id/chat` | `apps/backend/src/admin/admin-deliveries/admin-delivery.controller.ts:65` |
+| `POST /v1/admin/deliveries/:delivery_id/chat` | `apps/backend/src/admin/admin-deliveries/admin-delivery.controller.ts:71` |
+| `GET /v1/admin/deliveries/:delivery_id/chat-hold` | `apps/backend/src/admin/admin-deliveries/admin-delivery.controller.ts:78` |
+| `POST /v1/admin/deliveries/:delivery_id/chat-hold/:change` | `apps/backend/src/admin/admin-deliveries/admin-delivery.controller.ts:85` |
+| `GET /v1/admin/finance/overview` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:34` |
+| `GET /v1/admin/finance/wallets` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:41` |
+| `GET /v1/admin/finance/wallets/:driver_id` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:47` |
+| `GET /v1/admin/finance/transactions` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:54` |
+| `GET /v1/admin/finance/reconciliation` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:60` |
+| `POST /v1/admin/finance/reconciliation/check` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:67` |
+| `GET /v1/admin/finance/commission-policy` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:76` |
+| `POST /v1/admin/finance/commission-policy` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:83` |
+| `GET /v1/admin/finance/withdrawal-source-accounts` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:95` |
+| `GET /v1/admin/finance/withdrawals` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:102` |
+| `GET /v1/admin/finance/withdrawals/:withdrawal_id` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:108` |
+| `POST /v1/admin/finance/withdrawals/:withdrawal_id/start-processing` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:115` |
+| `POST /v1/admin/finance/withdrawals/:withdrawal_id/mark-paid` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:125` |
+| `POST /v1/admin/finance/withdrawals/:withdrawal_id/report-reconciliation` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:135` |
+| `POST /v1/admin/finance/withdrawals/:withdrawal_id/reconcile` | `apps/backend/src/admin/admin-finance/admin-finance.controller.ts:145` |
+| `GET /v1/admin/menu-categories` | `apps/backend/src/admin/admin-menu-categories/admin-menu-category.controller.ts:44` |
+| `POST /v1/admin/menu-categories` | `apps/backend/src/admin/admin-menu-categories/admin-menu-category.controller.ts:55` |
+| `POST /v1/admin/menu-categories/:category_id` | `apps/backend/src/admin/admin-menu-categories/admin-menu-category.controller.ts:72` |
+| `GET /v1/admin/orders` | `apps/backend/src/admin/admin-orders/admin-order.controller.ts:31` |
+| `GET /v1/admin/orders/:order_id` | `apps/backend/src/admin/admin-orders/admin-order.controller.ts:37` |
+| `POST /v1/admin/orders/:order_id/actions/:action` | `apps/backend/src/admin/admin-orders/admin-order.controller.ts:44` |
+| `GET /v1/admin/orders/:order_id/chat` | `apps/backend/src/admin/admin-orders/admin-order.controller.ts:65` |
+| `POST /v1/admin/orders/:order_id/chat` | `apps/backend/src/admin/admin-orders/admin-order.controller.ts:71` |
+| `GET /v1/admin/orders/:order_id/chat-hold` | `apps/backend/src/admin/admin-orders/admin-order.controller.ts:78` |
+| `POST /v1/admin/orders/:order_id/chat-hold/:change` | `apps/backend/src/admin/admin-orders/admin-order.controller.ts:86` |
 | `POST /v1/admin/operations` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:59` |
 | `POST /v1/admin/operations/:operation_id/verify` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:72` |
 | `GET /v1/admin/operations/:operation_id` | `apps/backend/src/admin/admin-provisioning/admin-provisioning.controller.ts:87` |
@@ -264,11 +264,11 @@ Main SHA `fb3ba2ce18ada300dbbf65749096f400780f4e31`. Đối chiếu với `docs/
 
 | Tên | Vị trí |
 |---|---|
-| `business-push-service` | `apps/backend/src/business-dashboard/business-push-service.ts` |
+| `business-push-service` | `apps/backend/src/admin/business-dashboard/business-push-service.ts` |
 | `idempotency-cleanup` | `apps/backend/src/platform/idempotency/idempotency-cleanup.ts` |
 | `push-dispatcher` | `apps/backend/src/notifications/push-dispatcher.ts` |
-| `ops-analytics-runtime` | `apps/backend/src/ops-analytics/ops-analytics-runtime.ts` |
-| `ops-runtime` | `apps/backend/src/ops/ops-runtime.ts` |
+| `ops-analytics-runtime` | `apps/backend/src/admin/ops-analytics/ops-analytics-runtime.ts` |
+| `ops-runtime` | `apps/backend/src/admin/ops/ops-runtime.ts` |
 | `order-timeout-sweeper` | `apps/backend/src/orders-delivery/order-timeouts/order-timeout-sweeper.ts` |
 | `sms-queue-sweeper` | `apps/backend/src/integrations/sms-gateway/sms-queue-sweeper.ts` |
 | `test-sms-runtime` | `apps/backend/src/integrations/test-sms/test-sms-runtime.ts` |

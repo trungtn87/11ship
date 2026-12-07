@@ -39,8 +39,8 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | `NotificationsModule` | `notifications/notifications.module.ts` | 1 | 10 | 10 | DeliveryReadModule, DriverModule, FeedbackReadModule, NotificationsReadModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, ShipperLocationModule … |
 | `NotificationsReadModule` | `notifications/notifications-read.module.ts` | 0 | 0 | 4 | — |
 | `OnboardingModule` | `accounts/onboarding/onboarding.module.ts` | 2 | 5 | 4 | AuditModule, DriverModule, IdempotencyModule, OutboxModule, ShopModule, ShopSetupCoreModule, TransactionModule, WalletModule |
-| `OpsCoreModule` | `ops/ops-core.module.ts` | 0 | 0 | 11 | TransactionModule |
-| `OpsModule` | `ops/ops.module.ts` | 1 | 8 | 5 | NotificationsReadModule, OpsCoreModule, TransactionModule |
+| `OpsCoreModule` | `admin/ops/ops-core.module.ts` | 0 | 0 | 11 | TransactionModule |
+| `OpsModule` | `admin/ops/ops.module.ts` | 1 | 8 | 5 | NotificationsReadModule, OpsCoreModule, TransactionModule |
 | `OrderChatCoreModule` | `orders-delivery/order-chat/order-chat-core.module.ts` | 0 | 0 | 2 | DeliveryReadModule, DriverModule, OrdersCoreModule, ShopModule |
 | `OrderChatModule` | `orders-delivery/order-chat/order-chat.module.ts` | 4 | 10 | 0 | OrderChatServiceModule |
 | `OrderChatServiceModule` | `orders-delivery/order-chat/order-chat-service.module.ts` | 0 | 0 | 3 | DeliveryCoreModule, OpsCoreModule, OrderChatCoreModule, OrdersCoreModule, OutboxModule, TransactionModule |
@@ -95,12 +95,12 @@ Nguồn: script `nest.py` đọc **49 file `*.module.ts`**, **69 controller**, *
 | SMS queue sweeper | `integrations/sms-gateway/sms-queue-sweeper.ts` | setInterval 30 s | start() gọi trong constructor/khởi tạo |
 | Outbox → M08 consumer | `notifications/notification-runtime.ts + platform/outbox/outbox-dispatcher.ts` | tick 2 s | onApplicationBootstrap |
 | Retention thông báo | `notifications/notification-runtime.ts` | 10 phút | onApplicationBootstrap |
-| Export báo cáo Admin | `admin-reports/report-export-runner.ts` | 5 s | onApplicationBootstrap |
+| Export báo cáo Admin | `admin/admin-reports/report-export-runner.ts` | 5 s | onApplicationBootstrap |
 | Retention chat đơn | `orders-delivery/order-chat/order-chat-retention.ts` | 30 phút | onApplicationBootstrap |
 | Dọn ảnh phản ánh mồ côi | `orders-delivery/feedback/attachment-janitor.ts` | 60 phút | onApplicationBootstrap |
-| Ops runtime (thu thập, retention) | `ops/ops-runtime.ts` | tick 15 s; thu thập 60 s; retention 30 phút | onApplicationBootstrap |
-| Ops analytics (snapshot, phát hiện) | `ops-analytics/ops-analytics-runtime.ts` | 15 phút; 60 phút | onApplicationBootstrap |
-| Mini Business push | `business-dashboard/business-push-service.ts` | 10 s (bỏ qua khi appEnv=test) | onApplicationBootstrap |
+| Ops runtime (thu thập, retention) | `admin/ops/ops-runtime.ts` | tick 15 s; thu thập 60 s; retention 30 phút | onApplicationBootstrap |
+| Ops analytics (snapshot, phát hiện) | `admin/ops-analytics/ops-analytics-runtime.ts` | 15 phút; 60 phút | onApplicationBootstrap |
+| Mini Business push | `admin/business-dashboard/business-push-service.ts` | 10 s (bỏ qua khi appEnv=test) | onApplicationBootstrap |
 
 **Hiệu chỉnh theo review Antigravity (đã tự kiểm lại ở source):**
 - `IdempotencyCleanup` **không được khởi động ở đâu**: chỉ là provider (`platform/idempotency/idempotency.module.ts:33-38`, `useFactory`), không có `setInterval`/cron/script nào gọi (grep toàn `apps` và `scripts`); `README.md:120` xác nhận *"primitive gọi tay (chưa có scheduler)"*. Hệ quả: bảng `app.idempotency_records` chỉ được dọn nếu có người gọi tay; ghi nhận cho Phase 3/6 (chưa phải finding).

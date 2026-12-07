@@ -3,7 +3,7 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, R
 import { ADMIN_AUTH_CONFIG } from '../admin/admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin/admin-auth/admin-limiter';
 import { AdminAuthConfig } from '../platform/config/admin-auth-config';
-import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
+import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin/admin-shippers/admin-shipper.controller';
 import { FinanceAccessService, GrantCommand } from './finance-access-service';
 import { parseBankAccountBody, parseFinanceId, parseGrantBody, parseNoFinanceQuery, parseReceivingBody } from './finance-access-validation';
 import { SystemBankAccountService } from './system-bank-account-service';

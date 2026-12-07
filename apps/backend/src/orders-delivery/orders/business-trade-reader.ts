@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { Period } from '../../admin-m12/vietnam-time';
+import { Period } from '../../admin/admin-m12/vietnam-time';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { complaintScopeSql } from '../feedback/complaint-repository';

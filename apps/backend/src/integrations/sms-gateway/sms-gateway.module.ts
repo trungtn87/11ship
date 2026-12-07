@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { OtpPolicyRepository } from '../../accounts/auth/otp-policy-repository';
 import { VerificationRepository } from '../../accounts/auth/verification-repository';
-import { OpsCoreModule } from '../../ops/ops-core.module';
+import { OpsCoreModule } from '../../admin/ops/ops-core.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { SmsGatewayAuthGuard } from './sms-gateway-auth.guard';
 import { SmsGatewayActivationOtpProvider } from './sms-gateway-activation-otp-provider';

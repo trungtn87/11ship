@@ -9,7 +9,7 @@ import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { activatedAdmin, changeGrant, getAs, permission, postAs, purgeDeliveriesOfShops, seedDelivery, systemLoginOf } from './support/m12-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { newShipper, PRIVACY, TERMS } from './support/m10-fixtures';
-import { BusinessPushService } from '../../apps/backend/src/business-dashboard/business-push-service';
+import { BusinessPushService } from '../../apps/backend/src/admin/business-dashboard/business-push-service';
 import { BUSINESS_DOWN_SQL } from './support/business-migration-sql';
 import { eventually } from './support/async-helpers';
 

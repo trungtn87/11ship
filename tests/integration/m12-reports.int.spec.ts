@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { purgeShopDisplayCodes } from './support/shop-display-fixtures';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { AdminReportService, EXPORT_KEEP_SECONDS } from '../../apps/backend/src/admin-reports/admin-report-service';
+import { AdminReportService, EXPORT_KEEP_SECONDS } from '../../apps/backend/src/admin/admin-reports/admin-report-service';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, startAdminApp } from './support/admin-fixtures';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';

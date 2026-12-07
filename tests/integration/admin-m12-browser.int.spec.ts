@@ -9,7 +9,7 @@ import { ADMIN_ORIGIN, AdminApp, rewindAcceptedStep, startAdminApp, totpNow } fr
 import { freePort, repoRoot, runScript, startFront } from './support/admin-web-harness';
 import { Browser, launchChrome, Page } from './support/cdp';
 import { createActiveShopFor } from './support/auth-fixtures';
-import { AdminReportService } from '../../apps/backend/src/admin-reports/admin-report-service';
+import { AdminReportService } from '../../apps/backend/src/admin/admin-reports/admin-report-service';
 import { ActivatedAdmin, activatedAdmin, permission, purgeDeliveriesOfShops, purgeBackups, purgeExportJobs, purgeGrants, seedDelivery } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 

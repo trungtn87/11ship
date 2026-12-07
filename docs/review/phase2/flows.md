@@ -97,7 +97,7 @@ Tức là một lần "nhận đơn" đi qua M06, M04, M10 (address-change), M07
 - `POST /v1/admin/finance/bank-accounts/:account_id/receiving` → `FinanceAccessController.receiving` (`finance-access/finance-access.controller.ts:79`)
 - … và 33 route khác (xem `nest.json`)
 
-**ĐÃ MỞ SOURCE:** hold hoa hồng ở F3. Admin xác nhận nạp: `POST /v1/admin/finance/topup-requests/:request_id/confirm` (`admin-topups/admin-topup.controller.ts:48`). Phía ví có `wallet/topup-posting-service.ts`, `topup-settlement-repository.ts`, `withdrawal-money-service.ts`, `wallet-adjustment-service.ts`, `wallet-commission-adjustment.adapter.ts`.
+**ĐÃ MỞ SOURCE:** hold hoa hồng ở F3. Admin xác nhận nạp: `POST /v1/admin/finance/topup-requests/:request_id/confirm` (`admin/admin-topups/admin-topup.controller.ts:48`). Phía ví có `wallet/topup-posting-service.ts`, `topup-settlement-repository.ts`, `withdrawal-money-service.ts`, `wallet-adjustment-service.ts`, `wallet-commission-adjustment.adapter.ts`.
 **Cầu nối nối động (ĐÃ MỞ SOURCE):** M11 → M04 qua cổng `COMMISSION_ADJUSTMENT_PORT` (Symbol), bind `useExisting: WalletCommissionAdjustmentAdapter` ở `admin-auth.module.ts:264`. Graph chỉ thấy import `feedback-finance-port.ts`; cạnh tới `wallet/` chỉ xuất hiện qua adapter.
 **Chuỗi tiên quyết mobile ↔ Admin Web (bổ sung theo review Antigravity; phần ĐÃ MỞ SOURCE):** shipper nộp hồ sơ `POST /v1/driver/me/submit` (`shipper-self.controller.ts:56`) và tạo yêu cầu nạp trên mobile; Admin xác nhận nạp trên Web; chỉ khi đó Admin duyệt shipper: `admin-shipper-service.ts:222-223` ném `DRIVER_FUNDING_REQUIRED` nếu `wallet.fundingForActivation(...).funded` sai. Ngưỡng cụ thể (Antigravity ghi 100.000 đ) **chưa được Lead kiểm**. `fundingForActivation` đi qua cổng `DRIVER_WALLET_PORT` (`orders-delivery/driver/driver-wallet-port.ts`): `DelegatingDriverWalletPort` mặc định trỏ `NotIntegratedDriverWalletPort` rồi được `WalletModule.onModuleInit()` gắn thật bằng `this.port.bind(this.wallet)` (`wallet/wallet.module.ts:34-36`): graph không thấy cạnh này.
 **Chưa mở:** thân hàm confirm, đối soát tiền đến muộn (M04-R-14), luồng rút tiền, cô lập quyền ví theo scope DRIVER (M04-R-15).
@@ -125,17 +125,17 @@ Push FCM: `push-provider.ts` (OAuth JWT → `messages:send`); trạng thái hoã
 **Yêu cầu liên quan:** M12-R-*, M03-R-06, M07-R-09, M13-R-13
 
 **Entry point (từ decorator):**
-- `GET /v1/admin/shippers` → `AdminShipperController.list` (`admin-shippers/admin-shipper.controller.ts:94`)
-- `GET /v1/admin/shippers/:driver_id` → `AdminShipperController.detail` (`admin-shippers/admin-shipper.controller.ts:100`)
-- `POST /v1/admin/shippers/:driver_id/approve` → `AdminShipperController.approve` (`admin-shippers/admin-shipper.controller.ts:107`)
-- `POST /v1/admin/shippers/:driver_id/reject` → `AdminShipperController.reject` (`admin-shippers/admin-shipper.controller.ts:113`)
-- `POST /v1/admin/shippers/:driver_id/lock` → `AdminShipperController.lock` (`admin-shippers/admin-shipper.controller.ts:119`)
-- `POST /v1/admin/shippers/:driver_id/unlock` → `AdminShipperController.unlock` (`admin-shippers/admin-shipper.controller.ts:125`)
-- `POST /v1/admin/shippers/:driver_id/classification` → `AdminShipperController.classify` (`admin-shippers/admin-shipper.controller.ts:131`)
-- `POST /v1/admin/shippers/:driver_id/bank/verify` → `AdminShipperController.bankVerify` (`admin-shippers/admin-shipper.controller.ts:137`)
+- `GET /v1/admin/shippers` → `AdminShipperController.list` (`admin/admin-shippers/admin-shipper.controller.ts:94`)
+- `GET /v1/admin/shippers/:driver_id` → `AdminShipperController.detail` (`admin/admin-shippers/admin-shipper.controller.ts:100`)
+- `POST /v1/admin/shippers/:driver_id/approve` → `AdminShipperController.approve` (`admin/admin-shippers/admin-shipper.controller.ts:107`)
+- `POST /v1/admin/shippers/:driver_id/reject` → `AdminShipperController.reject` (`admin/admin-shippers/admin-shipper.controller.ts:113`)
+- `POST /v1/admin/shippers/:driver_id/lock` → `AdminShipperController.lock` (`admin/admin-shippers/admin-shipper.controller.ts:119`)
+- `POST /v1/admin/shippers/:driver_id/unlock` → `AdminShipperController.unlock` (`admin/admin-shippers/admin-shipper.controller.ts:125`)
+- `POST /v1/admin/shippers/:driver_id/classification` → `AdminShipperController.classify` (`admin/admin-shippers/admin-shipper.controller.ts:131`)
+- `POST /v1/admin/shippers/:driver_id/bank/verify` → `AdminShipperController.bankVerify` (`admin/admin-shippers/admin-shipper.controller.ts:137`)
 - … và 34 route khác (xem `nest.json`)
 
-**ĐÃ MỞ SOURCE (`admin-orders/admin-order.controller.ts`):** mỗi route đi `AdminTransport.read/write` (cookie + CSRF) → service **kiểm quyền lại dưới khóa**; `act` nhận hành động từ đường dẫn, chỉ lấy `expectedVersion` + `reason` từ body; không có route đặt trạng thái trực tiếp (comment `:13-15`).
+**ĐÃ MỞ SOURCE (`admin/admin-orders/admin-order.controller.ts`):** mỗi route đi `AdminTransport.read/write` (cookie + CSRF) → service **kiểm quyền lại dưới khóa**; `act` nhận hành động từ đường dẫn, chỉ lấy `expectedVersion` + `reason` từ body; không có route đặt trạng thái trực tiếp (comment `:13-15`).
 **Chưa mở:** các controller admin khác (mỗi cái có `#ingress`/`#readGuard` riêng: `admin-service-area.controller.ts:47,69`).
 
 ## F8 Định tuyến và khoảng cách (liên quan #294, #299)

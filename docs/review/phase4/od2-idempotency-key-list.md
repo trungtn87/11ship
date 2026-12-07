@@ -58,11 +58,11 @@ Tổng sau review Codex (06/11): A=29, B=16, R=5, X=2, C=0.
 | 38 | `notifications/notification.controller.ts:62` | `PUT /notifications/push-token` | B | Miễn tự nhiên: cài đặt, đã đọc, đăng ký/hủy push token, mở thông báo đều đặt trạng thái đích |
 | 39 | `notifications/notification.controller.ts:68` | `DELETE /notifications/push-token` | B | Miễn tự nhiên: cài đặt, đã đọc, đăng ký/hủy push token, mở thông báo đều đặt trạng thái đích |
 | 40 | `notifications/notification.controller.ts:75` | `POST /notifications/:notification_id/open` | B | Miễn tự nhiên: cài đặt, đã đọc, đăng ký/hủy push token, mở thông báo đều đặt trạng thái đích |
-| 41 | `ops/ops-client.controller.ts:25` | `POST /ops/ingest/probe` | A | Miễn (telemetry và nhận báo cáo vận hành) |
-| 42 | `ops/ops-client.controller.ts:32` | `POST /ops/ingest/backup` | A | Miễn (telemetry và nhận báo cáo vận hành) |
-| 43 | `ops/ops-client.controller.ts:39` | `POST /ops/ingest/deploy` | A | Miễn (telemetry và nhận báo cáo vận hành) |
-| 44 | `ops/ops-client.controller.ts:49` | `POST /ops/client/logs` | A | Miễn (telemetry và nhận báo cáo vận hành) |
-| 45 | `ops/ops-client.controller.ts:56` | `POST /ops/client/version` | A | Miễn (telemetry và nhận báo cáo vận hành) |
+| 41 | `admin/ops/ops-client.controller.ts:25` | `POST /ops/ingest/probe` | A | Miễn (telemetry và nhận báo cáo vận hành) |
+| 42 | `admin/ops/ops-client.controller.ts:32` | `POST /ops/ingest/backup` | A | Miễn (telemetry và nhận báo cáo vận hành) |
+| 43 | `admin/ops/ops-client.controller.ts:39` | `POST /ops/ingest/deploy` | A | Miễn (telemetry và nhận báo cáo vận hành) |
+| 44 | `admin/ops/ops-client.controller.ts:49` | `POST /ops/client/logs` | A | Miễn (telemetry và nhận báo cáo vận hành) |
+| 45 | `admin/ops/ops-client.controller.ts:56` | `POST /ops/client/version` | A | Miễn (telemetry và nhận báo cáo vận hành) |
 | 46 | `orders-delivery/orders/order-customer.controller.ts:39` | `PUT /customers/me/cart` | B | Miễn tự nhiên: thay thế hoặc xóa toàn bộ giỏ hàng của khách |
 | 47 | `orders-delivery/orders/order-customer.controller.ts:44` | `DELETE /customers/me/cart` | B | Miễn tự nhiên: thay thế hoặc xóa toàn bộ giỏ hàng của khách |
 | 48 | `orders-delivery/orders/order-customer.controller.ts:50` | `POST /customers/me/orders/preview` | A | Miễn (xem trước, không ghi) |
