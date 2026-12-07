@@ -35,6 +35,8 @@ abstract final class N11Colors {
   static const Color homeInk = Color(0xFF242424);
   static const Color homeLocateBorder = Color(0xFFE7B628);
   static const Color homeLocateInk = Color(0xFFA65300);
+  /// Selected bottom-tab label: same #A65300 as [homeLocateInk] (5.44:1 on white); the icon keeps [accentOrange].
+  static const Color navActiveInk = homeLocateInk;
   static const Color black = Color(0xFF1C1917);
   static const Color white = Color(0xFFFFFFFF);
   static const Color bg = Color(0xFFF7F8FA);
