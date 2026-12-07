@@ -113,7 +113,7 @@ export function registrationScreen(flow: Registration, next: (id: string) => voi
       break;
     case 'driver-done':
     case 'done':
-      main.append(h('div', { class: 'early-intro c-stack' }, h('div', { class: 'early-celebrate', 'aria-hidden': 'true' }, '🎉'),
+      main.append(h('div', { class: 'early-intro c-stack' }, h('img', { class: 'early-celebrate', src: 'success.svg', alt: '', width: '160', height: '160' }),
         h('h1', { class: 'early-title early-success-text', id: 'success-text' }, SUCCESS_TEXT)));
       main.append(h('a', { class: 'c-btn c-btn--primary', id: 'join-group', href: FACEBOOK_GROUP_URL, target: '_blank', rel: 'noopener noreferrer' },
         h('span', { class: 'c-btn__label' }, 'Tham gia nhóm Facebook')));
