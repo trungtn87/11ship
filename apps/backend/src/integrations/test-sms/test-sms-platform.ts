@@ -1,14 +1,6 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
-// OS facts the test SMS inbox needs, behind small injectable functions so every branch is unit-testable on any OS:
-//  - the START TIME of a process (PID + start time identify a backend instance; a reused PID has another start time);
-//  - the current OS user id (POSIX uid, Windows SID);
-//  - the Windows PowerShell runner used for ACL work (there is no chmod on Windows).
-// The same functions are used by the backend (to publish its identity) and by the operator tool (to verify it), so
-// both sides always compute the same value.
-
-/** Runs an executable and returns stdout. Rejects on a non-zero exit, a timeout or output above the cap. */
 export type CommandRunner = (
   file: string,
   args: readonly string[],
@@ -36,16 +28,13 @@ export const runCommand: CommandRunner = (file, args, env) =>
     );
   });
 
-/** Linux USER_HZ is a fixed ABI constant (100): one clock tick is 10 ms. */
 const LINUX_TICK_MS = 10;
 
-/** Field 22 of /proc/<pid>/stat (start time in clock ticks since boot). The command name may contain spaces. */
 export function parseLinuxStartTicks(stat: string): number | undefined {
   const close = stat.lastIndexOf(')');
   if (close < 0) {
     return undefined;
   }
-  // After ")" the fields start at number 3 (state). starttime is field 22 -> index 19.
   const fields = stat.slice(close + 2).trim().split(' ');
   const ticks = Number(fields[19]);
   return Number.isSafeInteger(ticks) && ticks >= 0 ? ticks : undefined;
@@ -61,7 +50,6 @@ const MONTHS: Readonly<Record<string, number>> = {
   Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
 };
 
-/** `ps -o lstart=` prints local time like "Sun Oct 11 07:30:12 2026" (macOS and other BSD-like systems). */
 export function parsePsStartTime(output: string): number | undefined {
   const match = /^\s*[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(\d{4})\s*$/.exec(output);
   if (match === null) {
@@ -117,7 +105,6 @@ export interface Platform {
   readonly platform: NodeJS.Platform;
   readonly pid: number;
   readonly runner: CommandRunner;
-  /** Epoch milliseconds when the process started, or undefined when no such process exists. Rejects if unknowable. */
   processStartTime(pid: number): Promise<number | undefined>;
   currentUserId(): Promise<string>;
 }

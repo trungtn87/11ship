@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// #433/#434: the customer's order list (Figma F03A mẫu 3). Covers the status → progress mapper, the single-row filters with the real counts,
-// navigation back to the list, 0/1/many and long data, loading/error/retry, and layout at 360/390/430dp with a 1.3x font scale.
-
 Future<void> settle(WidgetTester tester) async {
   for (int i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 30));
@@ -31,7 +28,6 @@ Future<void> tapKey(WidgetTester tester, Key k) async {
 
 OrderRuntime runtimeWith(CustomerOrderSource customer) => OrderRuntime(customer: customer, shop: SampleShopOrders(SampleOrderStore()), cart: CartController(source: customer));
 
-/// A customer source whose list is given by the test (synthetic data, long text, failures), counting each request.
 class _ListSource extends SampleCustomerOrders {
   _ListSource(this.rows, {this.failFirst = false}) : super(SampleOrderStore());
 

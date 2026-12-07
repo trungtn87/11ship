@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-// The M11 migration (ratings and complaints): it references app.users, app.shops, app.drivers, app.deliveries and app.delivery_assignments and widens one CHECK of
-// M08's notifications, so it goes down BEFORE M08 and M07 and comes back up AFTER them.
 export const M11_MIGRATION_NAME = '1794355200000_create-m11-reviews-complaints';
 const file = path.resolve(__dirname, '..', '..', '..', '..', 'database', 'migrations', `${M11_MIGRATION_NAME}.sql`);
 const sql = readFileSync(file, 'utf8');

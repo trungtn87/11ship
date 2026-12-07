@@ -1,6 +1,3 @@
-// Migration 1799107200000_driver-bank-otp: the binding_digest columns and checks that the OTP request and verify paths write and read.
-// A test that rebuilds the auth tables from older SQL needs them before it sends a code (the request path is the same for every purpose).
-// Idempotent on purpose: the runner may find them already there. The Down removes them only when the runner has to apply the migration itself.
 export const DRIVER_BANK_OTP_MIGRATION_NAME = '1799107200000_driver-bank-otp';
 
 export const DRIVER_BANK_OTP_UP_SQL = `

@@ -3,9 +3,6 @@ import { Transport, TransportRequest, TransportResponse } from './api';
 import { checkEvidence, EvidenceDraft, SourceAccount } from './finance-ops';
 import { AdminFinanceOpsApi, createFinanceOpsSource, parseCheckResult, parseCommissionPolicy, parseLedgerPage, parseOverview, parseReconciliation, parseShopBanks, parseSourceAccounts, parseWalletPage, parseWithdrawalDetail, parseWithdrawalPage } from './finance-ops-api';
 
-// The operating finance model and its HTTP client (M04-C): the transfer-evidence form, the strict parsers (a body that is not the contract is "no usable answer"),
-// the EXACT body, path and key of every command, and the closed outcome mapping (a lost answer is UNKNOWN: the page resends the same command, never another).
-
 const ID = '11111111-1111-4111-8111-111111111111';
 const ACC = '22222222-2222-4222-8222-222222222222';
 const DRV = '33333333-3333-4333-8333-333333333333';
@@ -70,7 +67,6 @@ describe('transfer evidence form (M04-C)', () => {
     expect(bad.ready).toBeUndefined();
     expect(checkEvidence(draft({ paidAt: '2026-10-19T09:30' }), 50000, accounts, NOW, true).errors.paidAt).toBeDefined();
     expect(checkEvidence(draft({ accountId: 'unknown' }), 50000, accounts, NOW, true).errors.accountId).toBeDefined();
-    // The destination statement is only required where the transfer is claimed to be complete.
     expect(checkEvidence(draft({ destinationChecked: false }), 50000, accounts, NOW, false).ready).toBeDefined();
   });
   it('a different amount is flagged as a mismatch (the page reports instead of recording PAID)', () => {
@@ -159,7 +155,6 @@ describe('finance ops client (M04-C)', () => {
     const { transport, requests } = scripted(reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }));
     const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport), session());
     const evidence = { actualVnd: 50000, bankId: 'VCB', accountId: ACC, transactionId: '000AbC', paidAt: '2026-10-18T09:30:00.000Z' };
-    // A transfer already on record (no evidence sent) must NOT be sent as checked by the web.
     await source.reconcile({ key: 'r1', withdrawalId: ID, version: 3, outcome: 'CONFIRMED_PAID', reasonCode: 'STATEMENT_CONFIRMED' });
     await source.reconcile({ key: 'r2', withdrawalId: ID, version: 3, outcome: 'CONFIRMED_PAID', reasonCode: 'STATEMENT_CONFIRMED', destinationChecked: true });
     await source.markPaid({ key: 'r3', withdrawalId: ID, version: 2, evidence, destinationChecked: false });

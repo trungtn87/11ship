@@ -38,7 +38,6 @@ const EVENT: Readonly<Record<ShopStatusCommand, string>> = {
 };
 const RESOURCE = 'shop';
 
-/** Reasons the audit rows carry; the screen turns the operation name into a sentence. */
 export const SHOP_ADMIN_AUDIT_ACTIONS: readonly string[] = [OPERATION.disable, OPERATION.enable, SHOP_SETUP_AUDIT_ACTIONS.requestInfo, SHOP_SETUP_AUDIT_ACTIONS.clearRequest, SHOP_SETUP_AUDIT_ACTIONS.autoActivated, SHOP_SETUP_AUDIT_ACTIONS.requestAutoCleared];
 
 export type ShopSetupCommand = 'request-info' | 'clear-request';
@@ -46,7 +45,6 @@ export type ShopSetupCommand = 'request-info' | 'clear-request';
 interface Authorized {
   readonly role: AdminRole;
   readonly actorId: string;
-  /** May disable / enable (SYSTEM, or an ADMIN whose CURRENT SHOP row has VIEW and the shop-management right). */
   readonly manage: boolean;
 }
 
@@ -58,7 +56,6 @@ const availabilityView = (availability: ShopAvailability): JsonObject => ({ onli
 
 const logoUrl = (snapshot: ShopSnapshot): string | null => (snapshot.logo == null ? null : `/v1/shops/${snapshot.shopId}/logo?v=${String(snapshot.version)}`);
 
-/** Why a DISABLED shop cannot be switched on yet, from the stored profile (the same conditions the onboarding completion checks). */
 function enableBlockers(snapshot: ShopSnapshot, areaStatus: string | null): string[] {
   const blockers: string[] = [];
   if (snapshot.pickupLat === null || snapshot.pickupLng === null) {
@@ -90,7 +87,6 @@ function historyView(row: HistoryRow): JsonObject {
   return {
     audit_id: row.auditId,
     occurred_at: iso(row.occurredAtMs),
-    // An owner is told only by role: the page never shows a login phone of an actor.
     actor: row.actorType === 'USER' ? { type: 'OWNER', name: null } : { type: row.actorType === 'SYSTEM' ? 'SYSTEM' : 'ADMIN', name: row.actorName },
     action: row.action,
     version: row.version,
@@ -100,16 +96,6 @@ function historyView(row: HistoryRow): JsonObject {
   };
 }
 
-/**
- * Shop management for the administration web (M02 "Quản lý quán"): the list, the detail with the schedule, the dishes, the history and the customer
- * preview (reads), and the two status commands DISABLE / ENABLE (writes). SYSTEM, or an ADMIN whose CURRENT permission rows give VIEW on the SHOP app
- * (read) plus the shop-management right on SHOP (disable / enable: the separate `can_manage_shops` right; `can_lock`, which locks accounts, gives nothing here). The backend decides on every read and
- * write under the actor's locks and the database clock; the screen only hides what it cannot use.
- *
- * There is NO route that edits a profile, a schedule, a price or a dish: the owner keeps doing that in 11Food. A status command changes one column
- * (ACTIVE <-> DISABLED) and the version, writes the audit row (actor, reason, before / after, version) and the outbox event in the same transaction, and
- * touches no order, no delivery and no account. Lock order: the executor's record -> the actor's locks -> the shop row FOR UPDATE -> audit -> outbox.
- */
 @Injectable()
 export class AdminShopService {
   readonly #lockTimeoutMs: number;
@@ -197,11 +183,6 @@ export class AdminShopService {
     });
   }
 
-  /**
-   * "Xem như khách": what a customer would be shown for this shop right now, built from the same stored data and the same rule as GET /v1/shops/:id
-   * (an ACTIVE shop in an ACTIVE area; VISIBLE dishes only; no phone, Zalo, Facebook or GPS). When customers cannot see the shop at all the answer says so
-   * (`visible_to_customers: false` and the reason); it never invents a preview.
-   */
   async preview(sessionToken: string | undefined, shopId: string): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.#read(known, async (context) => {
@@ -212,7 +193,6 @@ export class AdminShopService {
       const facts = await this.reads.facts(context, shopId);
       const gate = gateOf(snapshot, facts?.hasSellableItem === true);
       if (!gate.publicVisible) {
-        // Issue #190: the same gate as the customer page. The answer says WHY (the setup is incomplete, or the shop is locked), never an invented preview.
         const hidden: JsonObject = { visible_to_customers: false, reason: gate.availability.reason, shop_id: shopId, setup_state: gate.setup.state, missing: [...gate.setup.missing] };
         return hidden;
       }
@@ -271,16 +251,13 @@ export class AdminShopService {
         }
         const from = name === 'disable' ? 'ACTIVE' : 'DISABLED';
         if (shop.status !== from) {
-          // A draft is finished and switched on by its owner (the onboarding flow); a shop already in the wanted state needs nothing.
           throw new AppError('SHOP_STATE_CONFLICT');
         }
         const work = await this.reads.openWork(context, shopId);
         if (name === 'disable' && (work.ordersOpen > 0 || work.activeDeliveries > 0)) {
-          // Counted again here, under the shop row lock, never from the popup's figures: nothing is cancelled or ended to make room.
           throw new AppError('SHOP_HAS_OPEN_WORK');
         }
         if (name === 'enable') {
-          // The same conditions as the onboarding completion: a pickup point and an ACTIVE service area (held FOR SHARE until commit).
           if (shop.pickupLat === null || shop.pickupLng === null || shop.serviceAreaId === null) {
             throw new AppError('SHOP_PROFILE_INCOMPLETE');
           }
@@ -292,8 +269,6 @@ export class AdminShopService {
         const to = name === 'disable' ? 'DISABLED' : 'ACTIVE';
         const version = await this.shops.changeStatus(context, shopId, from, to, shop.version);
         if (name === 'enable') {
-          // Re-enabling never bypasses the setup: the shop is public only if every condition holds. A shop that never was set up and now is complete
-          // (it was locked before its first dish, say) is activated by the system here, once, with its own audit row.
           await this.activation.reconcile(context, shopId, meta.requestId, 'admin_enable');
         }
         await this.audit.append(context, {
@@ -329,12 +304,6 @@ export class AdminShopService {
     );
   }
 
-  /**
-   * request-info / clear-request (issue #190): the administrator's "please complete the setup" note and its withdrawal. SYSTEM, or an ADMIN with the
-   * shop-management right. They change one pair of columns (note + time), never a condition of the setup, a status or the profile version. A command
-   * that finds the shop already in the wanted state changes and logs NOTHING (a second key, a retry, a double tap), so the history carries one row per
-   * real transition. Lock order: the executor's record -> the actor's locks -> the shop row FOR UPDATE -> audit -> outbox.
-   */
   async setupCommand(
     name: ShopSetupCommand,
     sessionToken: string | undefined,
@@ -371,7 +340,6 @@ export class AdminShopService {
           if (snapshot === undefined || facts === undefined) {
             throw new AppError('SHOP_NOT_FOUND');
           }
-          // A locked shop is the owner's no-go zone and a complete one has nothing to ask for.
           if (shop.status === 'DISABLED' || snapshot.ownerLocked || evaluateSetup(factsOf(snapshot, facts.hasSellableItem)).complete) {
             throw new AppError('SHOP_STATE_CONFLICT');
           }
@@ -434,8 +402,6 @@ export class AdminShopService {
     if (auth.manage && snapshot.status === 'DISABLED') {
       actions.push('ENABLE');
     }
-    // Issue #190: an administrator can ask the owner to complete the setup only while something is missing, and can withdraw that request. Neither
-    // changes a condition: the shop becomes public only when the real rows satisfy all of them.
     if (auth.manage && snapshot.status !== 'DISABLED' && !snapshot.ownerLocked && !setup.complete) {
       actions.push('REQUEST_INFO');
     }
@@ -482,10 +448,6 @@ export class AdminShopService {
     };
   }
 
-  /**
-   * Actor locks in the module order, the CURRENT permission rows (ADMIN) and the database clock after the last lock, then the right: SYSTEM; or an ADMIN with
-   * VIEW on SHOP, and for a write also the shop-management right of the SHOP row. Nothing from the client decides it.
-   */
   async #authorize(context: TransactionContext, known: SessionLookup, right: 'view' | 'manage'): Promise<Authorized> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = locked.checked.membership.adminRole;

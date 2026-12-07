@@ -5,10 +5,6 @@ import { brand, h, message } from './dom.js';
 import { icon } from './icons.js';
 import { renderMenu } from './sidebar.js';
 
-// The frame of every signed-in page: sidebar (240 px, or a 64 px rail, or a drawer on a narrow screen), top bar with the
-// breadcrumb, and the content area. It draws no business content. The real app and the design preview use this same
-// function, so the Owner reviews the real frame.
-
 const COLLAPSE_KEY = '11admin.sidebar';
 
 export interface KeyValueStore {
@@ -17,13 +13,9 @@ export interface KeyValueStore {
 }
 
 export interface ShellOptions {
-  /** Called when "Đăng xuất" is chosen. */
   readonly onLogout: () => void;
-  /** Where the collapsed/expanded choice is remembered. Omitted (design preview) = remembered nowhere. */
   readonly store?: KeyValueStore;
-  /** Preview only: start collapsed or with the drawer open. */
   readonly initial?: { readonly collapsed?: boolean; readonly drawerOpen?: boolean; readonly accountMenuOpen?: boolean };
-  /** Tells whether the window is narrow (drawer mode). Default: the browser's `matchMedia(DRAWER_QUERY)`. */
   readonly viewport?: DrawerViewport;
 }
 
@@ -42,16 +34,13 @@ export interface ShellState {
 
 export interface ShellLayout {
   readonly root: HTMLElement;
-  /** Where the page content goes. Focused after a route change. */
   readonly content: HTMLElement;
   readonly notice: HTMLElement;
   readonly error: HTMLElement;
   readonly logout: HTMLButtonElement;
-  /** The text inside the logout item (changes to "Đang đăng xuất…" while the request runs). */
   readonly logoutLabel: HTMLElement;
   render(state: ShellState): void;
   setDrawer(open: boolean): void;
-  /** Removes the listener this frame put on the document. */
   dispose(): void;
 }
 
@@ -67,7 +56,6 @@ function writeCollapsed(store: KeyValueStore | undefined, collapsed: boolean): v
   try {
     store?.setItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
   } catch {
-    // Not kept (storage blocked): the choice still holds for this page.
   }
 }
 
@@ -83,7 +71,6 @@ export function buildShell(options: ShellOptions): ShellLayout {
   let lastActive: string | undefined;
   let last: ShellState | undefined;
   const viewport: DrawerViewport | undefined = options.viewport ?? (typeof window.matchMedia === 'function' ? window.matchMedia(DRAWER_QUERY) : undefined);
-  // The rail (collapsed) is a desktop-only mode; in drawer mode the menu is always shown in full.
   const compact = (): boolean => compactSidebar(collapsed, viewport?.matches === true);
 
   const root = h('div', { class: 'shell' });
@@ -222,10 +209,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
     }
   };
   document.addEventListener('click', outside);
-  // Crossing the breakpoint switches mode: the drawer starts closed on the way in and out, and the saved rail choice is kept.
   const onViewport = (): void => {
-    // No slide animation while the mode changes: a sidebar that is still sliding away (or kept visible by the delayed
-    // visibility transition) would sit on top of the menu button for a moment and swallow the first tap.
     root.classList.add('shell-instant');
     drawerOpen = false;
     closeAccountMenu();
@@ -234,7 +218,6 @@ export function buildShell(options: ShellOptions): ShellLayout {
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => root.classList.remove('shell-instant')));
   };
   viewport?.addEventListener('change', onViewport);
-  // Actions that are only announced never run.
   root.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('[aria-disabled="true"]') !== null) {
       event.preventDefault();
@@ -259,7 +242,6 @@ export function buildShell(options: ShellOptions): ShellLayout {
     },
     render: (state) => {
       last = state;
-      // Opening a page (a bookmark, a reload) shows its own menu entry: the parent of the current page opens once per page.
       const activeId = activeMenuId(state.route);
       if (activeId !== lastActive) {
         lastActive = activeId;
@@ -278,7 +260,6 @@ export function buildShell(options: ShellOptions): ShellLayout {
       crumbs.replaceChildren(
         ...breadcrumb(state.route).map((text, index, all) => h('li', index === all.length - 1 ? { 'aria-current': 'page' } : {}, text)),
       );
-      // ADMIN resets a forgotten password through the public page; SYSTEM recovers through the server tools (design D08/D09).
       resetEntry.replaceChildren(
         state.role === 'SYSTEM'
           ? h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'aria-disabled': 'true', title: 'SYSTEM khôi phục bằng công cụ trên máy chủ' }, icon('key', 18), h('span', {}, 'Đặt lại mật khẩu'), h('span', { class: 'side-badge' }, 'Máy chủ'))

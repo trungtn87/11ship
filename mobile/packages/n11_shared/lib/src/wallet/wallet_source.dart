@@ -1,13 +1,7 @@
 import 'wallet_models.dart';
 
-// The data seam of the wallet screens. A screen asks a [WalletSource] and draws whatever state comes back; it never invents a value.
-// Real builds use [NotWiredWalletSource] (every read says "not wired", no number exists). The preview and the tests use
-// SampleWalletSource (wallet_sample.dart). When the M04 backend exists, a real source implements this interface and the screens
-// stay as they are.
-
 const String kWalletNotWiredReason = 'Ví chưa được nối với máy chủ.';
 
-/// What one read answered.
 sealed class WalletLoad<T> {
   const WalletLoad();
 }
@@ -26,7 +20,6 @@ class WalletFailed<T> extends WalletLoad<T> {
   final String message;
 }
 
-/// A read that worked and has nothing to show (no transactions yet).
 class WalletEmpty<T> extends WalletLoad<T> {
   const WalletEmpty();
 }
@@ -36,8 +29,6 @@ class WalletReady<T> extends WalletLoad<T> {
   final T value;
 }
 
-/// A write that did not complete, with the sentence to show. [outcomeUnknown] means the server may have done it: the person's next tap
-/// sends the SAME command again (the source keeps its Idempotency-Key), never a new one.
 class WalletFailure implements Exception {
   const WalletFailure(this.message, {this.outcomeUnknown = false});
 
@@ -48,18 +39,15 @@ class WalletFailure implements Exception {
   String toString() => 'WalletFailure($message, unknown: $outcomeUnknown)';
 }
 
-/// A shop or driver can create a request before transferring money.
 abstract interface class TopupWriter {
   Future<TopupRequest> createTopup(int amount, {String? proofName});
 }
 
 abstract class WalletWrites implements TopupWriter {
-  /// Creates a withdrawal REQUEST in state "Chờ xử lý".
   Future<WithdrawalRequest> createWithdrawal(int amount);
 
   Future<void> cancelTopup(String code);
 
-  /// "Xác nhận đã chuyển tiền": marks the transfer as made. The request stays PENDING; it never adds money. Idempotent on the server.
   Future<TopupRequest> reportTopup(String code);
 
   Future<void> cancelWithdrawal(String code);
@@ -68,10 +56,8 @@ abstract class WalletWrites implements TopupWriter {
 abstract class WalletSource {
   const WalletSource();
 
-  /// True only for illustrative data: every screen then shows "Dữ liệu minh họa · không phải số dư thật".
   bool get isSample;
 
-  /// Null = nothing can be created or cancelled (buttons are disabled with [notWiredReason]).
   WalletWrites? get writes;
 
   TopupWriter? get topupWriter => writes;
@@ -80,37 +66,29 @@ abstract class WalletSource {
 
   String get notWiredReason => kWalletNotWiredReason;
 
-  /// The minimum amounts the server currently asks for (a real source learns them from the wallet summary; others use the defaults).
   int get minTopup => kMinTopup;
   int get minWithdraw => kMinWithdraw;
 
-  /// Whether creating a top-up of this amount has an expired replay in this session.
   bool topupReplayExpired(int amount) => false;
 
-  /// Call after the driver checks the earlier request and confirms a new top-up.
   void clearExpiredTopupReplay(int amount) {}
 
   Future<WalletLoad<Wallet>> wallet();
   Future<WalletLoad<List<WalletTxn>>> recentTxns();
   Future<WalletLoad<List<WalletTxn>>> txns(TxnFilter filter);
 
-  /// True while the server still has older rows of [filter] after what [txns] and [moreTxns] returned (the history screen then offers "Tải thêm").
   bool hasMoreTxns(TxnFilter filter) => false;
 
-  /// The next older page of [filter], continuing where [txns] / the last call stopped. Empty when nothing is left.
   Future<WalletLoad<List<WalletTxn>>> moreTxns(TxnFilter filter) async => const WalletReady<List<WalletTxn>>(<WalletTxn>[]);
 
   Future<WalletLoad<TopupRequest>> topup(String code);
   Future<WalletLoad<WithdrawalRequest>> withdrawal(String code);
 
-  /// The verified receiving account (M03 owns it).
   Future<WalletLoad<ReceivingAccount>> bankAccount();
 
-  /// The system account to transfer to, with the content to type, for a topup.
   Future<WalletLoad<BankTransferInfo>> transferInfo();
 }
 
-/// The source of every real build until the M04 backend exists: all reads answer "not wired", nothing is written, no number exists.
 class NotWiredWalletSource extends WalletSource {
   const NotWiredWalletSource();
 

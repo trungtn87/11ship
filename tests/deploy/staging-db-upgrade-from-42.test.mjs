@@ -1,6 +1,3 @@
-// Issue #49 follow-up: the gates and the pure parts of `npm run staging:db-upgrade-from-42`, exercised with fake collaborators
-// (no database, no network, no compiled application). The behaviour against PostgreSQL (the rebuild, the SYSTEM login after it,
-// the rollback, the recovery) is covered by tests/integration/staging-db-upgrade-from-42.int.spec.ts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

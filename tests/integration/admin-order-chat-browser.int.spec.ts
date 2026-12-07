@@ -18,11 +18,6 @@ import { createInvitation, createPayload, systemSession, SystemSession } from '.
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// Issue #191, Administration web in a REAL Chrome against the real front, backend and PostgreSQL: "Trao đổi đơn hàng" and "Lưu lịch sử trao đổi" in the order
-// and the delivery drawers. ORDER and DIRECT rooms, the rights (view / send / hold), open / closed / expired, complaint and manual hold, a lost answer retried
-// with the SAME key (one message, one hold), a drawer changed while a request is on its way, a draft kept across a refresh, and what people typed shown as text.
-// Screenshots of the real pages go to .test-results/admin-order-chat-shots.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const PAYLOAD = '<img src=x onerror="window.__xss=1"> <b>đậm</b> & "trích"';
 
@@ -93,8 +88,6 @@ describe('admin order chat (real browser)', () => {
   const texts = (page: Page, selector: string): Promise<string[]> => page.evaluate<string[]>(`[...document.querySelectorAll(${JSON.stringify(selector)})].map((e) => e.textContent.trim())`);
   const waitChat = (page: Page, predicate: string): Promise<void> => page.waitFor(`(() => { const items = [...document.querySelectorAll('.chat-feed li')].map((li) => li.textContent); const keep = document.querySelector('.chat-keep')?.textContent ?? ''; const state = document.querySelector('.chat-state')?.textContent ?? ''; return ${predicate}; })()`);
   const noSideways = (page: Page): Promise<boolean> => page.evaluate<boolean>(`document.documentElement.scrollWidth <= window.innerWidth`);
-
-  // ---- the application side (customer, shop) -----------------------------------------------------------------------------------
 
   const call = (token: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<ApiResponse> =>
     app.call(method, path, { bearer: token, ...(method !== 'GET' ? { headers: { 'idempotency-key': randomUUID() } } : {}), ...(body === undefined ? {} : { body }) });
@@ -234,13 +227,10 @@ describe('admin order chat (real browser)', () => {
     await asViewer(page);
     await openOrder(page, String(order.code));
     await waitChat(page, `items.length >= 3`);
-    // Open by default, collapsible; the label is exactly the specified one.
     expect(await page.evaluate<string>(`document.querySelector('.chat-toggle').textContent`)).toBe('Trao đổi đơn hàng');
     expect(await page.evaluate<string>(`document.querySelector('.chat-toggle').getAttribute('aria-expanded')`)).toBe('true');
-    // What people typed is TEXT: no element, no script ran, the exact characters are on the page.
     expect(await page.evaluate<boolean>(`document.querySelector('.chat-feed img') === null && document.querySelector('.chat-feed b') === null && window.__xss === undefined`)).toBe(true);
     expect(await texts(page, '.chat-message .chat-text')).toContain(PAYLOAD);
-    // Name, role and time per message; milestones are neutral lines without a sender.
     const first = await page.evaluate<{ name: string; role: string; time: string }>(
       `(() => { const li = [...document.querySelectorAll('.chat-message')].find((x) => x.querySelector('.chat-text').textContent === ${JSON.stringify(PAYLOAD)}); return { name: li.querySelector('.chat-name').textContent, role: li.querySelector('.chat-role').textContent, time: li.querySelector('time').textContent }; })()`,
     );
@@ -249,21 +239,17 @@ describe('admin order chat (real browser)', () => {
     expect(first.time).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/u);
     expect(await page.evaluate<number>(`document.querySelectorAll('.chat-system').length`)).toBeGreaterThanOrEqual(1);
     expect(await page.evaluate<boolean>(`document.querySelector('.chat-system .chat-name') === null`)).toBe(true);
-    // The investigation log of the drawer is still there, and the chat does not repeat the technical events.
     expect(await page.evaluate<boolean>(`[...document.querySelectorAll('#order-drawer h3')].some((h) => h.textContent === 'Diễn biến')`)).toBe(true);
     expect((await texts(page, '.chat-feed')).join(' ')).not.toMatch(/order\.|delivery\.|_BY_|\.v1/u);
-    // Who sees what: the note says the participants read it; the real days; the viewer has NO hold button.
     expect(await page.text('.chat-note')).toContain('các bên tham gia');
     await waitChat(page, `keep.includes('7 ngày') && keep.includes('Hồ sơ đang mở')`);
     expect(await press(page, 'Giữ chứng cứ')).toBe(false);
     expect(await press(page, 'Kết thúc giữ chứng cứ')).toBe(false);
     await shot(page, 'order-chat-open-desktop');
-    // Collapse and open again.
     await page.click('.chat-toggle');
     await page.waitFor(`document.querySelector('.chat-body').hidden === true`);
     await page.click('.chat-toggle');
     await page.waitFor(`document.querySelector('.chat-body').hidden === false`);
-    // Send: nothing on screen or in the table before the server acknowledged; after it, one message with the staff label.
     await page.fill('.chat-input', 'Bộ phận hỗ trợ đang xem đơn');
     expect(await page.text('.chat-count')).toBe(`${String([...'Bộ phận hỗ trợ đang xem đơn'].length)}/500`);
     expect(await press(page, 'Gửi')).toBe(true);
@@ -273,15 +259,12 @@ describe('admin order chat (real browser)', () => {
     const mine = await page.evaluate<string>(`document.querySelector('.chat-mine .chat-role').textContent`);
     expect(mine).toBe('Admin');
     expect((await app.pool.query('SELECT sender_role FROM app.order_chat_messages WHERE order_id = $1::uuid AND body = $2', [id, 'Bộ phận hỗ trợ đang xem đơn'])).rows[0]).toMatchObject({ sender_role: 'ADMIN' });
-    // The customer sees the staff message with its own label.
     const asCustomer = good(await call(customer.token, 'GET', `/customers/me/orders/${id}/chat`));
     expect((asCustomer.items as Json[]).some((i) => i.type === 'message' && (i.sender as Json).role === 'ADMIN' && i.body === 'Bộ phận hỗ trợ đang xem đơn')).toBe(true);
-    // Too long: refused on the page, nothing is sent.
     await page.fill('.chat-input', 'a'.repeat(501));
     expect(await page.evaluate<boolean>(`document.querySelector('.chat-composer button[type=submit]').disabled`)).toBe(true);
     expect(await page.evaluate<boolean>(`document.querySelector('.chat-count').classList.contains('chat-count-over')`)).toBe(true);
     await page.fill('.chat-input', '');
-    // 390 px: no sideways scroll, the composer and the feed fit.
     await page.viewport(390, 844, true);
     await page.waitFor(`document.querySelector('.chat-block')`);
     expect(await noSideways(page)).toBe(true);
@@ -293,7 +276,6 @@ describe('admin order chat (real browser)', () => {
   it('a refresh brings new messages without losing the draft or the reading place, and older messages page in', async () => {
     const order = await confirmedOrder();
     const id = String(order.order_id);
-    // 40 messages straight into the table (the send limit is 12 a minute): the newest page holds 30, the rest is behind "Xem tin cũ hơn".
     await app.pool.query(
       `INSERT INTO app.order_chat_messages (message_id, room_type, order_id, sender_user_id, sender_role, sender_name, body, client_key, created_at)
        SELECT gen_random_uuid(), 'ORDER', $1::uuid, $2::uuid, 'CUSTOMER', 'Khách Trao đổi', 'Tin số ' || n, gen_random_uuid(), date_trunc('milliseconds', now()) - make_interval(secs => 100 - n) FROM generate_series(1, 40) n`,
@@ -305,11 +287,9 @@ describe('admin order chat (real browser)', () => {
     await asViewer(page);
     await openOrder(page, String(order.code));
     await waitChat(page, `items.some((t) => t.includes('Tin số 40'))`);
-    // One page is 30 entries of the feed (messages and milestones together); the rest is behind "Xem tin cũ hơn".
     expect(await page.evaluate<number>(`document.querySelectorAll('.chat-feed .chat-item').length`)).toBe(30);
     expect(await page.evaluate<boolean>(`!document.querySelector('.chat-older').hidden`)).toBe(true);
     expect(await texts(page, '.chat-message .chat-text')).not.toContain('Tin số 1');
-    // Older page: the reading place stays on what was read (nothing jumps to the top or the bottom).
     await page.evaluate(`document.querySelector('.chat-feed').scrollTop = 0`);
     const anchorBefore = await page.evaluate<number>(`(() => { const li = [...document.querySelectorAll('.chat-message')].find((x) => x.textContent.includes('Tin số 20')); return li.getBoundingClientRect().top - document.querySelector('.chat-feed').getBoundingClientRect().top; })()`);
     expect(await press(page, 'Xem tin cũ hơn')).toBe(true);
@@ -318,7 +298,6 @@ describe('admin order chat (real browser)', () => {
     expect(await page.evaluate<number>(`document.querySelectorAll('.chat-message').length`)).toBe(40);
     const anchorAfter = await page.evaluate<number>(`(() => { const li = [...document.querySelectorAll('.chat-message')].find((x) => x.textContent.includes('Tin số 20')); return li.getBoundingClientRect().top - document.querySelector('.chat-feed').getBoundingClientRect().top; })()`);
     expect(Math.abs(anchorAfter - anchorBefore)).toBeLessThan(4);
-    // A draft, a reading place in the middle, and a new message from the customer: "Tải tin mới" adds it and touches neither.
     await page.fill('.chat-input', 'đang gõ dở');
     await page.evaluate(`document.querySelector('.chat-feed').scrollTop = 40`);
     await customerSays(id, 'Tin mới từ khách');
@@ -326,7 +305,6 @@ describe('admin order chat (real browser)', () => {
     await waitChat(page, `items.some((t) => t.includes('Tin mới từ khách'))`);
     expect(await page.evaluate<string>(`document.querySelector('.chat-input').value`)).toBe('đang gõ dở');
     expect(await page.evaluate<number>(`document.querySelector('.chat-feed').scrollTop`)).toBe(40);
-    // Offline: the page says so, keeps what it has and the draft; online again, the refresh works.
     await page.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     expect(await press(page, 'Tải tin mới')).toBe(true);
     await waitChat(page, `state.includes('Mất kết nối')`);
@@ -351,7 +329,6 @@ describe('admin order chat (real browser)', () => {
     await page.fill('.chat-input', 'Tin cần gửi đúng một lần');
     await page.interceptResponses(`*/v1/admin/orders/${id}/chat`);
     expect(await press(page, 'Gửi')).toBe(true);
-    // The server really stores it; the answer never reaches the page.
     for (let guard = 0; guard < 10; guard += 1) {
       const paused = await page.nextPausedResponse();
       if (paused.status === 201) {
@@ -396,7 +373,6 @@ describe('admin order chat (real browser)', () => {
     expect(await texts(page, '.chat-message .chat-text')).toContain('Tin trước khi đóng');
     await waitChat(page, `keep.includes('Hồ sơ đóng lúc') && keep.includes('Hết hạn lúc')`);
     await shot(page, 'order-chat-closed-desktop');
-    // Past the retention: the messages are gone for good and the page says so; the business log of the drawer is untouched.
     await backdateEnd(id, 8);
     await page.reload();
     await page.waitFor(`document.querySelector('#order-search')`);
@@ -422,7 +398,6 @@ describe('admin order chat (real browser)', () => {
     await waitChat(page, `items.some((t) => t.includes('Bằng chứng cần giữ')) && keep.includes('Giữ chứng cứ')`);
     expect(await page.evaluate<boolean>(`document.querySelector('.chat-composer').hidden`)).toBe(true);
     expect(await press(page, 'Kết thúc giữ chứng cứ')).toBe(false);
-    // Reason and confirmation are both required; nothing is sent before.
     expect(await press(page, 'Giữ chứng cứ', 'document.querySelector(".chat-keep")')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
     expect(await press(page, 'Giữ chứng cứ', 'document.querySelector(".dialog")')).toBe(true);
@@ -433,7 +408,6 @@ describe('admin order chat (real browser)', () => {
     expect(await audits('admin.order_chat.hold.v1', id)).toBe(0);
     await shot(page, 'order-chat-hold-dialog-desktop');
     await page.click('#chat-hold-sure');
-    // The answer is lost: the dialog freezes on "Thử lại"; the retry is the same request (one hold, one audit row).
     await page.interceptResponses(`*/v1/admin/orders/${id}/chat-hold/place`);
     expect(await press(page, 'Giữ chứng cứ', 'document.querySelector(".dialog")')).toBe(true);
     const paused = await page.nextPausedResponse();
@@ -451,7 +425,6 @@ describe('admin order chat (real browser)', () => {
     expect(await press(page, 'Giữ chứng cứ', 'document.querySelector(".chat-keep")')).toBe(false);
     await waitChat(page, `keep.includes('Đang được giữ')`);
     await shot(page, 'order-chat-hold-placed-desktop');
-    // A complaint about the order is open: releasing the manual hold changes nothing about the complaint hold.
     const complaintId = randomUUID();
     complaints.push(complaintId);
     await app.pool.query(
@@ -489,14 +462,12 @@ describe('admin order chat (real browser)', () => {
     await page.goto(`${origin}/operations/orders`);
     await page.waitFor(`document.querySelector('#order-search')`);
     await page.waitFor(`document.querySelector(${JSON.stringify(`button[aria-label="Xem đơn ${String(first.code)}"]`)}) && document.querySelector(${JSON.stringify(`button[aria-label="Xem đơn ${String(second.code)}"]`)})`);
-    // The first order's chat answer is held back; the second order is opened meanwhile.
     await page.interceptResponses(`*/v1/admin/orders/${String(first.order_id)}/chat*`);
     await page.click(`button[aria-label="Xem đơn ${String(first.code)}"]`);
     const held = await page.nextPausedResponse();
     await page.click(`button[aria-label="Xem đơn ${String(second.code)}"]`);
     await page.waitFor(`document.querySelectorAll('#order-drawer .chat-block').length === 1`);
     await waitChat(page, `items.some((t) => t.includes('Chỉ có trong đơn thứ hai'))`);
-    // Only now the earlier answer arrives: it must change nothing.
     await page.send('Fetch.continueRequest', { requestId: held.requestId });
     await page.stopIntercepting();
     await new Promise((resolve) => setTimeout(resolve, 800));
@@ -523,7 +494,6 @@ describe('admin order chat (real browser)', () => {
     await page.viewport(1280, 900, false);
     await page.send('Network.clearBrowserCookies');
     await asSystem(page);
-    // ORDER delivery: the order's messages, in the order's room.
     await openDelivery(page, String(orderDelivery.code));
     await waitChat(page, `items.some((t) => t.includes('Tin của đơn có giao hàng'))`);
     expect(await page.evaluate<string>(`document.querySelector('.drawer .chat-block').getAttribute('data-room')`)).toBe('ORDER');
@@ -534,7 +504,6 @@ describe('admin order chat (real browser)', () => {
     expect((await app.pool.query('SELECT order_id, delivery_id, sender_role FROM app.order_chat_messages WHERE body = $1', ['SYSTEM nhắn từ màn giao hàng'])).rows[0]).toMatchObject({ order_id: id, delivery_id: null, sender_role: 'SYSTEM' });
     expect(await page.evaluate<boolean>(`[...document.querySelectorAll('.drawer h3')].some((h) => h.textContent === 'Diễn biến')`)).toBe(true);
     await shot(page, 'delivery-chat-order-desktop');
-    // DIRECT delivery: the delivery's own room, and not the order's messages.
     await openDelivery(page, String(direct.code));
     await waitChat(page, `items.some((t) => t.includes('Tin giao trực tiếp'))`);
     expect(await page.evaluate<string>(`document.querySelector('.drawer .chat-block').getAttribute('data-room')`)).toBe('DIRECT');
@@ -590,7 +559,6 @@ describe('admin order chat (real browser)', () => {
       expect(refusal).toContain('report.read');
       expect(refusal).toContain('Các mục khác vẫn dùng bình thường');
       expect(await page.evaluate<number>(`document.querySelectorAll('.business-nav button').length`)).toBe(6);
-      // Another tab on the same session still opens: the refusal of one tab is not a blank application.
       await page.goto(origin + '/business/finance');
       await page.waitFor(`document.querySelector('.business-error') && !document.querySelector('.business-error').hidden && document.querySelector('.business-error').textContent.includes('wallet.read')`);
       await page.goto(origin + '/business/orders');
@@ -628,7 +596,6 @@ describe('admin order chat (real browser)', () => {
       await page.waitFor(`document.querySelectorAll('.business-request').length > 0`);
       await page.evaluate(open);
       await page.waitFor(`[...document.querySelectorAll('.business-content button')].some((b) => b.textContent.includes('Hủy đơn món'))`);
-      // No reason: refused before anything is sent. With a reason and the confirmation: sent once, then the detail is read again from the server.
       await page.evaluate(`window.confirm = () => true; true`);
       expect(await press(page, 'Xác nhận: Hủy đơn món')).toBe(true);
       expect(await page.evaluate<string>(`document.querySelector('.business-error').textContent`)).toContain('Lý do là bắt buộc');
@@ -655,7 +622,6 @@ describe('admin order chat (real browser)', () => {
       expect(await page.evaluate<number>(`document.querySelectorAll('.business-nav button').length`)).toBe(6);
       expect(await noSideways(page)).toBe(true);
       const text = await page.evaluate<string>(`document.querySelector('.business-ops').textContent`);
-      // The number is a separate round badge (aria-hidden) and the title is its own <h3>, so match them as parts, not as one "1 · Title" string.
       const cards = await page.evaluate<{ badge: string; title: string }[]>(`[...document.querySelectorAll('.business-ops .biz-card')].map((c) => ({ badge: c.querySelector('.biz-num-badge')?.textContent ?? '', title: c.querySelector('h3')?.textContent ?? '' }))`);
       expect(cards.slice(0, 4)).toEqual([
         { badge: '1', title: 'Không tìm được shipper' },

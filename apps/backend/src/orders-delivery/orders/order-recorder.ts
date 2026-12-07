@@ -8,26 +8,17 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { ORDER_EVENT_SCHEMA, ORDER_RESOURCE, OrderActor, OUTBOX_ORDER_CHANGED } from './order-constants';
 import { OrderRepository, OrderRow } from './order-repository';
 
-// The three records every Order change leaves, written in the SAME transaction as the change: the history event (what the customer, the shop and the Admin
-// read), the audit row (who did it and why) and the outbox event (what M08 turns into a notification after the commit). They carry identifiers, the status
-// and the version only: no phone, no address, no amount, no dish.
-
 export interface OrderChange {
-  /** The Order AFTER the change. */
   readonly order: OrderRow;
-  /** Short suffix of the event, e.g. `placed`, `confirmed`, `cancelled_by_customer`. */
   readonly type: string;
   readonly actorType: OrderActor;
   readonly actorId: string | null;
   readonly note?: string | null;
-  /** Before / after of an edit, kept on the history event for the customer and the Admin. */
   readonly details?: JsonObject | null;
   readonly operation: string;
   readonly requestId: string;
   readonly metadata?: JsonObject;
-  /** False for a step that tells nobody (an edit before confirmation, a payment note). Default true. */
   readonly notify?: boolean;
-  /** Issue #260: the confirmed dish money differs from the first one (told to the customer without any amount). */
   readonly priceChanged?: boolean;
 }
 

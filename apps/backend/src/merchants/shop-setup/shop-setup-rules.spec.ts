@@ -28,7 +28,6 @@ describe('shop setup rules (issue #190)', () => {
     expect(fresh).toMatchObject({ complete: false, missing: ['PICKUP_OUTSIDE_AREA'], state: 'INCOMPLETE', publicVisible: false });
     expect(fresh.steps.find((step) => step.key === 'LOCATION')).toEqual({ key: 'LOCATION', done: false, missing: ['PICKUP_OUTSIDE_AREA'] });
     expect(evaluateSetup({ ...complete, pickupInArea: false, activatedAt: '2026-10-30T00:00:00.000Z' })).toMatchObject({ state: 'NEEDS_REVIEW', publicVisible: false });
-    // No pin at all stays the older code; an unknown (absent) answer never blocks.
     expect(evaluateSetup({ ...complete, hasPickupPoint: false, pickupInArea: false }).missing).toEqual(['PICKUP_POINT']);
     expect(evaluateSetup({ ...complete }).complete).toBe(true);
   });
@@ -53,7 +52,6 @@ describe('shop setup rules (issue #190)', () => {
   it('a shop that was activated and lost a condition needs a check; a pending request also does; both stay hidden while incomplete', () => {
     expect(evaluateSetup({ ...complete, hasSellableItem: false, activatedAt: '2026-10-24T01:00:00.000Z' })).toMatchObject({ state: 'NEEDS_REVIEW', publicVisible: false });
     expect(evaluateSetup({ ...complete, hasHours: false, requestPending: true })).toMatchObject({ state: 'NEEDS_REVIEW', publicVisible: false });
-    // A request on a complete shop does not hide it: the request is a note, not a condition.
     expect(evaluateSetup({ ...complete, requestPending: true })).toMatchObject({ state: 'NEEDS_REVIEW', publicVisible: true });
   });
 

@@ -37,7 +37,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
   let pickupAreaName = '';
 
   beforeAll(async () => {
-    // Setup local real M14 routing HTTP server
     router = http.createServer((request, response) => {
       request.resume();
       response.setHeader('content-type', 'application/json');
@@ -67,7 +66,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     alice = await newCustomer(app, `Khách Alice ${tag}`);
     bob = await newCustomer(app, `Khách Bob ${tag}`);
 
-    // Ensure fee policy exists in test database
     const existing = await app.pool.query('SELECT 1 FROM app.shipping_fee_policy_versions LIMIT 1');
     if ((existing.rowCount ?? 0) === 0) {
       await app.pool.query(
@@ -164,7 +162,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     }
   }
 
-  // Helpers
   const asCustomer = (c: Customer, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key = randomUUID()): Promise<ApiResponse> =>
     app.call(method, path, { bearer: c.token, ...(method !== 'GET' ? { headers: { 'idempotency-key': key } } : {}), ...(body === undefined ? {} : { body }) });
 
@@ -236,7 +233,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const inbox = await asShipper(shipper, 'GET', '/notifications');
     expect(dataOf(inbox).items).toContainEqual(expect.objectContaining({ kind: 'NEW_OFFERS', title: 'Có đơn giao hàng mới' }));
     const pushes = app.running.app.get(PushDispatcher);
-    while ((await pushes.runOnce()).claimed > 0) { /* drain queued pushes */ }
+    while ((await pushes.runOnce()).claimed > 0) {  }
     expect(sent).toContainEqual(expect.objectContaining({ token, kind: 'NEW_OFFERS' }));
 
     for (const source of ['DIRECT', 'ORDER']) {
@@ -364,11 +361,10 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(data.source).toBe('CUSTOMER');
     expect(data.state).toBe('waiting_driver');
     expect(data.fee.payer).toBe('SENDER');
-    expect(data.fee.amount_vnd).toBe(10000); // 2.5km fits 0-3km tier (10,000 VND)
+    expect(data.fee.amount_vnd).toBe(10000);
     expect(data.recipient_pays_vnd).toBe(0);
     expect(data.cod_vnd).toBe(0);
 
-    // Verify row in database
     const dbRow = (await app.pool.query('SELECT source, shop_id, order_id, fee_payer, fee_mode, fee_vnd FROM app.deliveries WHERE delivery_id = $1::uuid', [data.delivery_id])).rows[0];
     expect(dbRow.source).toBe('CUSTOMER');
     expect(dbRow.shop_id).toBeNull();
@@ -379,7 +375,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
   });
 
   it('2. Customer creates delivery without GPS pins (requires agreed fee, sets fee_mode=AGREED)', async () => {
-    // Missing GPS and missing agreed fee -> 400 FEE_REQUIRED
     const bad = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Trần Nhận Hàng',
       recipient_phone: '0912345678',
@@ -390,7 +385,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(bad.status).toBe(400);
     expect(errorCode(bad)).toBe('FEE_REQUIRED');
 
-    // With agreed fee -> 201
     const ok = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Trần Nhận Hàng',
       recipient_phone: '0912345678',
@@ -414,7 +408,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
   });
 
   it('3. COD validation, recipient payment sum and limits', async () => {
-    // COD > 10,000,000 VND -> 400
     const overLimit = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Người Nhận',
       recipient_phone: '0912345678',
@@ -425,7 +418,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     });
     expect(overLimit.status).toBe(400);
 
-    // Invalid fee_payer (rejects 'CUSTOMER' / 'SHOP' on customer courier) -> 400
     const invalidPayer = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Người Nhận',
       recipient_phone: '0912345678',
@@ -436,7 +428,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     });
     expect(invalidPayer.status).toBe(400);
 
-    // Valid COD with RECIPIENT payer -> recipient_pays_vnd = cod + fee
     const validCod = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Lê Văn COD',
       recipient_phone: '0933333333',
@@ -454,7 +445,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(codData.cod_vnd).toBe(450_000);
     expect(codData.fee.amount_vnd).toBe(30_000);
     expect(codData.fee.payer).toBe('RECIPIENT');
-    expect(codData.recipient_pays_vnd).toBe(480_000); // 450k + 30k
+    expect(codData.recipient_pays_vnd).toBe(480_000);
   });
 
   it('4. Shipper accepts delivery; double accept race condition rejected', async () => {
@@ -473,7 +464,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(deliveryRes) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Shipper1 and Shipper2 race to accept
     const [res1, res2] = await Promise.all([
       asShipper(s1, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}),
       asShipper(s2, 'POST', `/driver/deliveries/${deliveryId}/accept`, {}),
@@ -484,17 +474,14 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const loser = res1.status === 200 ? s2 : s1;
     const winnerRes = res1.status === 200 ? res1 : res2;
 
-    // Verify assignment in DB
     const assignments = await app.pool.query('SELECT driver_id, status FROM app.delivery_assignments WHERE delivery_id = $1::uuid', [deliveryId]);
     expect(assignments.rows).toHaveLength(1);
     expect(assignments.rows[0].driver_id).toBe(winner.driverId);
     expect(assignments.rows[0].status).toBe('ACTIVE');
 
-    // Winner wallet has commission held (1000 VND), loser wallet is untouched
     const loserWallet = await walletOf(app, loser);
     expect(loserWallet.held).toBe(0);
 
-    // Complete delivery so winner has no pending work
     const p = await asShipper(winner, 'POST', `/driver/deliveries/${deliveryId}/pickup`, { expected_version: (dataOf(winnerRes) as Json).version });
     await asShipper(winner, 'POST', `/driver/deliveries/${deliveryId}/complete`, { expected_version: (dataOf(p) as Json).version });
   });
@@ -502,7 +489,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
   it('5. Full lifecycle: Pickup -> Complete -> Ledger Check (No COD in platform ledger)', async () => {
     const s = await newShipper(app, drivers, 100_000);
 
-    // Delivery with 500,000 VND COD and 20,000 VND delivery fee
     const res = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Đặng Hoàn Thành',
       recipient_phone: '0955555555',
@@ -516,32 +502,27 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Shipper accepts
     const accepted = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {});
     expect(accepted.status).toBe(200);
     const acceptedData = dataOf(accepted) as Json;
 
-    // Shipper picks up
     const picked = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/pickup`, {
       expected_version: acceptedData.version,
     });
     expect(picked.status).toBe(200);
 
-    // Customer cannot cancel after pickup
     const cancelTry = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/cancel`, {
       reason: 'Khách muốn hủy',
       expected_version: (dataOf(picked) as Json).version,
     });
     expect(cancelTry.status).toBeGreaterThanOrEqual(400);
 
-    // Shipper completes
     const completed = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/complete`, {
       expected_version: (dataOf(picked) as Json).version,
     });
     expect(completed.status).toBe(200);
     expect((dataOf(completed) as Json).state).toBe('completed');
 
-    // Verify wallet ledger: Check that COD amount (500,000 VND) NEVER touched wallet ledger!
     const ledgerRows = await app.pool.query(
       'SELECT delta_vnd, entry_kind FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid',
       [s.walletId],
@@ -563,7 +544,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const delivery = dataOf(res) as Json;
     createdDeliveryIds.push(delivery.delivery_id);
 
-    // Customer cancels before any driver accepts
     const cancelled = await asCustomer(alice, 'POST', `/customers/me/deliveries/${delivery.delivery_id}/cancel`, {
       reason: 'Tôi đổi ý không gửi nữa',
       expected_version: delivery.version,
@@ -584,11 +564,9 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Bob tries to read Alice's delivery
     const readTry = await asCustomer(bob, 'GET', `/customers/me/deliveries/${deliveryId}`);
     expect([403, 404]).toContain(readTry.status);
 
-    // Bob tries to cancel Alice's delivery
     const cancelTry = await asCustomer(bob, 'POST', `/customers/me/deliveries/${deliveryId}/cancel`, {
       reason: 'Phá hoại',
       expected_version: 1,
@@ -612,11 +590,9 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const path = `/customers/me/deliveries/${deliveryId}/tracking-link`;
     const withKey = (key: string, bearer = alice.token) => app.call('POST', path, { bearer, headers: { 'idempotency-key': key } });
 
-    // (e) no key -> 400
     const missing = await app.call('POST', path, { bearer: alice.token });
     expect([missing.status, errorCode(missing)]).toEqual([400, 'IDEMPOTENCY_KEY_REQUIRED']);
 
-    // (a) same key: the same link, the old one is not revoked, no second row
     const key = randomUUID();
     const first = await withKey(key);
     expect(first.status).toBe(201);
@@ -626,22 +602,19 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect((await rows()).rows.map((r) => r.revoked)).toEqual([false]);
     expect((await app.call('GET', `/public/tracking/${String((dataOf(first) as Json).token)}`)).status).toBe(200);
 
-    // (b) the same key for another delivery is a different request
     const reused = await app.call('POST', `/customers/me/deliveries/${randomUUID()}/tracking-link`, { bearer: alice.token, headers: { 'idempotency-key': key } });
     expect([reused.status, errorCode(reused)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
 
-    // (c) two concurrent requests with one key: one link
     const raceKey = randomUUID();
     const [x, y] = await Promise.all([withKey(raceKey), withKey(raceKey)]);
     expect([x.status, y.status]).toEqual([201, 201]);
     expect(dataOf(x)).toEqual(dataOf(y));
-    expect((await rows()).rows).toHaveLength(2); // the first link (now revoked by the deliberate new action) + the race link
+    expect((await rows()).rows).toHaveLength(2);
 
-    // (d) a new key is a new link; the previous one is revoked as before
     const next = await withKey(randomUUID());
     expect(next.status).toBe(201);
     expect(String((dataOf(next) as Json).token)).not.toBe(String((dataOf(first) as Json).token));
-    expect((await rows()).rows.filter((r) => !r.revoked)).toHaveLength(1); // only the newest link is live
+    expect((await rows()).rows.filter((r) => !r.revoked)).toHaveLength(1);
     expect(((await app.call('GET', `/public/tracking/${String((dataOf(first) as Json).token)}`)).body as { data?: { status?: string } }).data?.status).toBe('EXPIRED');
   });
 
@@ -660,7 +633,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     createdDeliveryIds.push(deliveryId);
     const path = `/customers/me/deliveries/${deliveryId}/tracking-link`;
     const send = () => app.call('POST', path, { bearer: alice.token, headers: { 'idempotency-key': randomUUID() } });
-    // Barrier: an outside transaction holds the delivery row until BOTH requests are provably blocked on it, so they really overlap.
     const holder = await app.pool.connect();
     let both: Promise<[Awaited<ReturnType<typeof send>>, Awaited<ReturnType<typeof send>>]>;
     try {
@@ -687,7 +659,7 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     for (const token of tokens) {
       statuses.push(String(((await app.call('GET', `/public/tracking/${token}`)).body as { data?: { status?: string } }).data?.status));
     }
-    expect(statuses.filter((status) => status === 'EXPIRED')).toHaveLength(1); // the replaced token no longer works
+    expect(statuses.filter((status) => status === 'EXPIRED')).toHaveLength(1);
     expect(statuses.filter((status) => status !== 'EXPIRED')).toHaveLength(1);
   });
 
@@ -705,18 +677,15 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Generate tracking link
     const linkRes = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/tracking-link`);
     expect(linkRes.status).toBe(201);
     const linkData = dataOf(linkRes) as Json;
     expect(linkData.token).toBeDefined();
     expect(linkData.tracking_url).toBeDefined();
-    // Short share link: 22-character token on /t/ (legacy 32-character links on /track/ keep working).
     expect(String(linkData.tracking_url)).toMatch(/\/t\/[A-Za-z0-9_-]{22}$/);
     const token = String(linkData.token);
     expect(token).toHaveLength(22);
 
-    // Public JSON endpoint access: GET /v1/public/tracking/:token
     const publicJson = await app.call('GET', `/public/tracking/${token}`);
     expect(publicJson.status).toBe(200);
     expect(publicJson.headers.get('cache-control')).toContain('no-store');
@@ -730,33 +699,26 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     expect(trackData.recipient_pays_vnd).toBe(225_000);
     expect(trackData.location).toBeNull();
 
-    // Public HTML tracking page via route rewrite: GET /t/:token (short link) on root
     const shortResponse = await fetch(`${app.running.baseUrl}/t/${token}`);
     expect(shortResponse.status).toBe(200);
     expect(await shortResponse.text()).toContain("L.map('map')");
-    // The legacy path keeps answering as well
     const htmlResponse = await fetch(`${app.running.baseUrl}/track/${token}`);
     expect(htmlResponse.status).toBe(200);
     const htmlText = await htmlResponse.text();
-    // XSS prevented: script tag is escaped
     expect(htmlText).not.toContain('<script>alert("xss")</script>');
     expect(htmlText).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
-    // Leaflet map included
     expect(htmlText).toContain('unpkg.com/leaflet');
     expect(htmlText).toContain("L.map('map')");
 
-    // Toggle location sharing ON without GPS pins fails with 409 DELIVERY_STATE_CONFLICT
     const toggleFail = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/tracking-link/toggle-location`, {
       share_location: true,
     });
     expect(toggleFail.status).toBe(409);
 
-    // Revoke link
     const revoked = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/tracking-link/revoke`);
     expect(revoked.status).toBe(200);
     expect((dataOf(revoked) as Json).revoked).toBe(true);
 
-    // After revocation, public tracking returns EXPIRED and wipes active data
     const deadJson = await app.call('GET', `/public/tracking/${token}`);
     expect(deadJson.status).toBe(200);
     expect((dataOf(deadJson) as Json).status).toBe('EXPIRED');
@@ -777,17 +739,14 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Accept -> Pickup -> Complete
     const a = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {});
     const p = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/pickup`, { expected_version: (dataOf(a) as Json).version });
     await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/complete`, { expected_version: (dataOf(p) as Json).version });
 
-    // Review state before rating
     const preReview = await asCustomer(alice, 'GET', `/customers/me/deliveries/${deliveryId}/review`);
     expect(preReview.status).toBe(200);
     expect((dataOf(preReview) as Json).shipper.can_review).toBe(true);
 
-    // Customer rates shipper
     const rateRes = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/review/shipper`, {
       stars: 5,
       comment: 'Tài xế giao rất nhanh và nhiệt tình',
@@ -796,7 +755,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const reviewData = dataOf(rateRes) as Json;
     expect(reviewData.review.review_id).toBeDefined();
 
-    // Verify DB row: shop_id and order_id MUST be null, reviews_guard passed
     const dbReview = (
       await app.pool.query(
         'SELECT delivery_id, shop_id, order_id, reviewer_user_id, driver_id, stars, comment FROM app.reviews WHERE delivery_id = $1::uuid',
@@ -813,7 +771,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       comment: 'Tài xế giao rất nhanh và nhiệt tình',
     });
 
-    // Already reviewed -> can_review is now false
     const postReview = await asCustomer(alice, 'GET', `/customers/me/deliveries/${deliveryId}/review`);
     expect(postReview.status).toBe(200);
     expect((dataOf(postReview) as Json).shipper.can_review).toBe(false);
@@ -833,17 +790,14 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Accept by shipper
     await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {});
 
-    // Customer gets chat room seat: GET /v1/customers/me/deliveries/:id/chat
     const chatSeat = await asCustomer(alice, 'GET', `/customers/me/deliveries/${deliveryId}/chat`);
     expect(chatSeat.status).toBe(200);
     const seatData = dataOf(chatSeat) as Json;
     expect(seatData.room.id).toBe(deliveryId);
     expect(seatData.room.open).toBe(true);
 
-    // Customer creates complaint for delivery: POST /v1/customers/me/complaints
     const complaintRes = await asCustomer(alice, 'POST', '/customers/me/complaints', {
       category: 'SERVICE',
       delivery_id: deliveryId,
@@ -853,7 +807,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const complaintData = dataOf(complaintRes) as Json;
     expect(complaintData.complaint.complaint_id).toBeDefined();
 
-    // Verify complaint row in DB has shop_id NULL
     const dbComplaint = (
       await app.pool.query('SELECT complaint_id, shop_id, delivery_id FROM app.complaints WHERE complaint_id = $1::uuid', [
         complaintData.complaint.complaint_id,
@@ -879,13 +832,11 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Shipper counters fee
     const counterRes = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/fee/counter`, {
       amount_vnd: 28000,
     });
     expect(counterRes.status).toBe(200);
 
-    // Customer views delivery detail: checks contract shape
     const detailRes = await asCustomer(alice, 'GET', `/customers/me/deliveries/${deliveryId}`);
     expect(detailRes.status).toBe(200);
     const d = dataOf(detailRes) as Json;
@@ -900,7 +851,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       delivery_id: deliveryId, assignment: null, shipper: d.shipper, fee_decision: d.fee_decision,
     }));
 
-    // Customer accepts counter fee
     const acceptRes = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/fee/counter-accept`, {
       expected_version: d.version,
     });
@@ -925,17 +875,14 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Shipper counters fee
     await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/fee/counter`, {
       amount_vnd: 35000,
     });
 
-    // Customer views detail
     const detailRes = await asCustomer(alice, 'GET', `/customers/me/deliveries/${deliveryId}`);
     const d = dataOf(detailRes) as Json;
     expect(d.can.decide_fee).toBe(true);
 
-    // Customer rejects counter
     const rejectRes = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/fee/counter-reject`, {
       expected_version: d.version,
     });
@@ -1049,7 +996,6 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
   it('13. GPS enables live tracking, only the owner can manage the link, and an ended delivery cannot create a link', async () => {
     const s = await newShipper(app, drivers, 100_000);
 
-    // Create delivery with full GPS
     const res = await asCustomer(alice, 'POST', '/customers/me/deliveries', {
       recipient_name: 'Khách GPS Live',
       recipient_phone: '0911002200',
@@ -1066,12 +1012,10 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     const deliveryId = String((dataOf(res) as Json).delivery_id);
     createdDeliveryIds.push(deliveryId);
 
-    // Create tracking link
     const linkRes = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/tracking-link`);
     expect(linkRes.status).toBe(201);
     const token = String((dataOf(linkRes) as Json).token);
 
-    // With GPS, toggling location sharing ON succeeds
     const toggleOn = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/tracking-link/toggle-location`, {
       share_location: true,
     });
@@ -1101,11 +1045,9 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     }
     expect(await linkRows()).toEqual(linksBefore);
 
-    // Shipper accepts delivery
     const accepted = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/accept`, {});
     expect(accepted.status).toBe(200);
 
-    // Shipper sends GPS location report
     const locRes = await app.call('PUT', '/driver/location', {
       bearer: s.token,
       body: {
@@ -1116,21 +1058,17 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
     });
     expect(locRes.status).toBe(200);
 
-    // Public tracking now returns shipper live location
     const publicTrack = await app.call('GET', `/public/tracking/${token}`);
     expect(publicTrack.status).toBe(200);
     const trackData = dataOf(publicTrack) as Json;
     expect(trackData.location).toBeDefined();
     expect(trackData.location.lat).toBe(21.0300);
 
-    // Shipper completes delivery
     const picked = await asShipper(s, 'POST', `/driver/deliveries/${deliveryId}/pickup`, {
       expected_version: (dataOf(accepted) as Json).version,
     });
     expect(picked.status).toBe(200);
 
-    // One old idle position, one fresh idle position, and one equally old
-    // position belonging to the shipper currently carrying the delivery.
     const fresh = await newShipper(app, drivers, 100_000);
     await app.pool.query(
       `INSERT INTO app.shipper_latest_locations (driver_id, lat, lng, recorded_at)
@@ -1153,12 +1091,10 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       expected_version: (dataOf(picked) as Json).version,
     });
 
-    // Public tracking returns EXPIRED after completion
     const expiredTrack = await app.call('GET', `/public/tracking/${token}`);
     expect(expiredTrack.status).toBe(200);
     expect((dataOf(expiredTrack) as Json).status).toBe('EXPIRED');
 
-    // Cannot create new tracking link on completed delivery (409 DELIVERY_STATE_CONFLICT)
     const lateLink = await asCustomer(alice, 'POST', `/customers/me/deliveries/${deliveryId}/tracking-link`);
     expect(lateLink.status).toBe(409);
   });

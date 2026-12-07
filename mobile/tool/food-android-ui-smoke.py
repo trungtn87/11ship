@@ -15,7 +15,6 @@ import xml.etree.ElementTree as ET
 
 
 def _apk(pattern):
-    # The workflow names the APK 11Food-v<versionName>.apk; exactly one file must match (a stale copy is refused).
     found = sorted(glob.glob(pattern))
     if len(found) != 1:
         raise SystemExit(f"expected one APK matching {pattern}, found {found}")
@@ -65,7 +64,6 @@ try:
     adb('shell', 'svc', 'data', 'enable')
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
-    # The brand logo (which exposed the text 11Food) is no longer on the Home (#282); the search field and the shop heading prove the Home.
     wait('Tìm quán hoặc món')
     wait('Gần bạn')
     capture('01-food-home-v5-390x844')

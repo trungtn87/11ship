@@ -3,10 +3,6 @@ import { formatRoute, Route } from '../core/routes.js';
 import { CoverageInput, validateCoverage, Zone, ZoneImpact, ZonesApi } from '../core/zones-api.js';
 import { formatNumber, h, pageHeader, primary, secondary, svg } from './dom.js';
 
-// Hệ thống -> Vùng hoạt động (issue #253): the list and one area. SYSTEM creates, edits and switches areas; every administrator reads. The server decides
-// again on every call. Nothing here deletes an area. The admin page loads no third-party tile (its CSP is img-src 'self'), so the circle is drawn as a
-// scaled sketch with its centre and radius written out (no third-party call, no external URL).
-
 export interface ZonesHost {
   readonly role: 'SYSTEM' | 'ADMIN';
   readonly csrf: () => string | undefined;
@@ -40,7 +36,6 @@ function circleText(zone: Zone): string {
   return zone.coverage === null ? 'Chưa cấu hình GPS' : `${zone.coverage.lat.toFixed(5)}, ${zone.coverage.lng.toFixed(5)} · bán kính ${zone.coverage.radiusM.toLocaleString('vi-VN')} m`;
 }
 
-/** A scaled sketch of the circle (north up) with its centre and the radius; not a map, so it needs no tile provider. */
 export function circleSketch(coverage: CoverageInput | null): HTMLElement {
   if (coverage === null) return h('p', { class: 'hint' }, 'Chưa cấu hình GPS: chưa có vòng phủ để xem.');
   const node = svg(
@@ -225,7 +220,6 @@ class ZonesPage {
     this.root.replaceChildren(h('section', { class: 'content content-wide' }, this.#link({ name: 'zones' }, '← Danh sách vùng', 'table-link'), ...blocks));
   }
 
-  /** Shared by the edit and the switch forms: preview, confirm, send once per logical request. */
   #guarded(parts: { zone: Zone; submit: HTMLButtonElement; previewButton: HTMLButtonElement; reason: HTMLInputElement; preview: HTMLElement; change: () => { impact: { status?: 'ACTIVE' | 'INACTIVE'; coverage?: CoverageInput }; fingerprint: string } | undefined; send: (token: string, key: string, reason: string, confirm: boolean) => Promise<ApiResult<Zone>> }): { confirm: HTMLInputElement; confirmRow: HTMLElement; onSubmit: (event: Event) => void } {
     const confirm = h('input', { type: 'checkbox', id: `confirm-${parts.submit.id}` });
     const confirmRow = h('label', { class: 'field', hidden: true }, confirm, ' Tôi đã xem tác động và xác nhận thay đổi');
@@ -276,7 +270,6 @@ class ZonesPage {
           this.#status.textContent = 'Đã lưu.';
         } else {
           this.#status.textContent = errorText(result, this.host);
-          // The server counted again under lock and wants the confirmation: show the figures.
           if (result.kind === 'error' && result.code === 'SERVICE_AREA_IMPACT_CONFIRM_REQUIRED') {
             needsConfirm = true;
             confirmRow.hidden = false;

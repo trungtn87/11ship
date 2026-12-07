@@ -7,7 +7,6 @@ import '../widgets/components.dart';
 import 'help_articles.dart';
 import 'help_search.dart';
 
-/// The reader's role for the help list. Works without a sign-in: a guest sees the guest articles.
 HelpRole helpRoleFor(SessionController session, HelpApp app) {
   if (session.status != SessionStatus.signedIn) {
     return HelpRole.guest;
@@ -18,7 +17,6 @@ HelpRole helpRoleFor(SessionController session, HelpApp app) {
   return session.identity?.activeRole == 'SHOP_OWNER' ? HelpRole.shopOwner : HelpRole.customer;
 }
 
-/// The "Trợ giúp" row of an Account tab. Opens the help list for the current reader (guest, customer, shop owner or shipper).
 N11ListItem helpCenterEntry(BuildContext context, {required SessionController session, required HelpApp app}) {
   return N11ListItem(
     key: const Key('open-help-center'),
@@ -53,7 +51,6 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     final List<HelpArticle> visible = helpArticlesFor(app: widget.app, role: widget.role);
     final List<HelpArticle> found = searchHelpArticles(visible, _search.text);
 
-    // Sections keep the catalogue order of their first article.
     final Map<String, List<HelpArticle>> byGroup = <String, List<HelpArticle>>{};
     for (final HelpArticle article in found) {
       byGroup.putIfAbsent(article.group, () => <HelpArticle>[]).add(article);
@@ -98,7 +95,6 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
   }
 }
 
-/// One article: its steps numbered in order, then the closing remark.
 class HelpArticleScreen extends StatelessWidget {
   const HelpArticleScreen({super.key, required this.article});
 

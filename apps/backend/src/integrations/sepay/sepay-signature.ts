@@ -1,6 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-/** SePay's documented replay window: a signed timestamp more than five minutes away from this server's clock is refused. */
 export const SEPAY_SIGNATURE_WINDOW_SECONDS = 300;
 
 export type SepaySignatureVerdict = 'VALID' | 'MISSING_HEADERS' | 'BAD_SIGNATURE' | 'BAD_TIMESTAMP' | 'EXPIRED';
@@ -9,11 +8,6 @@ function singleHeader(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/**
- * HMAC-SHA256 over `{X-SePay-Timestamp}.{raw body}` (the bytes exactly as received, never a re-serialised object), compared in constant
- * time. The signature is checked BEFORE the timestamp window, so an unsigned or forged request learns nothing about the clock.
- * Header values are never returned or logged by this function.
- */
 export function verifySepaySignature(input: {
   readonly secret: string;
   readonly timestampHeader: unknown;

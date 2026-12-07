@@ -17,12 +17,6 @@ import {
   totpNow,
 } from './support/admin-fixtures';
 
-// M01-D-LOGIN - the response is lost AFTER the server committed.
-// The browser never sees the 200 (no session cookie arrives), so it retries the very same request. The contract:
-//  * the retry is refused as a consumed step (401 ADMIN_PREAUTH_INVALID), never replayed: no second session, no second
-//    audit row, the factor is not activated again (same generation, same version);
-//  * the user continues from the password step: a new login hands out a new step, and the TOTP replay guard makes the
-//    code of the already used 30-second step wait for the next step.
 describe('M01-D-LOGIN - lost response after commit', () => {
   let app: AdminApp;
   let system: SystemAccount;
@@ -61,7 +55,6 @@ describe('M01-D-LOGIN - lost response after commit', () => {
     const secret = String(adminData(started).secret);
     const code = totpNow(secret);
 
-    // The server commits; the client "loses" this response and keeps nothing from it.
     const lost = await app.call('POST', '/totp/enrollment/verify', { body: { code }, cookies: preauthCookies(preauth), csrf: preauth.csrf });
     expect(lost.status).toBe(200);
     const afterCommit = {
@@ -76,12 +69,10 @@ describe('M01-D-LOGIN - lost response after commit', () => {
     expect(afterCommit.enrolled).toBe(1);
     expect(afterCommit.completed).toBe(1);
 
-    // The retry of the same request (same cookie, same CSRF token, same code).
     const retry = await app.call('POST', '/totp/enrollment/verify', { body: { code }, cookies: preauthCookies(preauth), csrf: preauth.csrf });
     expect(retry.status).toBe(401);
     expect(adminErrorCode(retry)).toBe('ADMIN_PREAUTH_INVALID');
     expect(cookieFrom(retry, ADMIN_SESSION_COOKIE)).toBeUndefined();
-    // Starting the enrollment again with the consumed step cannot touch the active factor either.
     const restart = await app.call('POST', '/totp/enrollment', { body: {}, cookies: preauthCookies(preauth), csrf: preauth.csrf });
     expect(restart.status).toBe(401);
 
@@ -90,8 +81,6 @@ describe('M01-D-LOGIN - lost response after commit', () => {
     expect(await auditCount(ADMIN_AUDIT_ACTIONS.totpEnrolled)).toBe(afterCommit.enrolled);
     expect(await auditCount(ADMIN_AUDIT_ACTIONS.loginCompleted)).toBe(afterCommit.completed);
 
-    // Continuing: the authenticator already holds the secret, so the user logs in again and verifies with a code of a
-    // later 30-second step. (The real-clock wait for that step is the next test; here the accepted step is moved back.)
     const next = await loginStep(app, system);
     expect(next.nextStep).toBe('VERIFY_TOTP');
     const sameStepCode = await app.call('POST', '/totp/verify', { body: { code }, cookies: preauthCookies(next), csrf: next.csrf });
@@ -108,7 +97,6 @@ describe('M01-D-LOGIN - lost response after commit', () => {
   it('verify: the retry creates no second session or audit row; a new login continues once the next TOTP step starts (real clock)', async () => {
     const first = await enrollAndLogin(app, system);
     const step = await loginStep(app, system);
-    // Let the TOTP step used by the enrollment pass, in real time, so the lost verify below uses a genuinely later step.
     const periodMs = 30_000;
     const untilNextStep = periodMs - (Date.now() % periodMs) + 250;
     await new Promise((resolve) => setTimeout(resolve, untilNextStep));
@@ -132,15 +120,12 @@ describe('M01-D-LOGIN - lost response after commit', () => {
     expect(await sessionCount()).toBe(before.sessions);
     expect(await auditCount(ADMIN_AUDIT_ACTIONS.loginCompleted)).toBe(before.completed);
 
-    // The session of the lost response exists server side (the user simply never received its cookie); the user
-    // continues with a new password step. The used step's code is refused (replay guard) ...
     const next = await loginStep(app, system);
     const replay = await app.call('POST', '/totp/verify', { body: { code }, cookies: preauthCookies(next), csrf: next.csrf });
     expect(replay.status).toBe(400);
     expect(adminErrorCode(replay)).toBe('ADMIN_TOTP_INVALID');
     expect(await sessionCount()).toBe(before.sessions);
 
-    // ... and the code of the following step completes it, in real time.
     const wait = periodMs - (Date.now() % periodMs) + 250;
     await new Promise((resolve) => setTimeout(resolve, wait));
     const continued = await app.call('POST', '/totp/verify', {
@@ -150,7 +135,6 @@ describe('M01-D-LOGIN - lost response after commit', () => {
     });
     expect(continued.status).toBe(200);
     expect(await sessionCount()).toBe(before.sessions + 1);
-    // Only the newest session is live; the one nobody received a cookie for was revoked by this successful second factor.
     expect(
       await count(app.pool, 'SELECT 1 FROM app.admin_sessions WHERE user_id = $1::uuid AND revoked_at IS NULL', [system.userId]),
     ).toBe(1);

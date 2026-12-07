@@ -10,9 +10,6 @@ import 'm02_format.dart';
 import 'schedule.dart';
 import 'shop_ops_controller.dart';
 
-// Q03 (Giờ hoạt động) and Q04 (Chỉnh giờ). One "Lưu lịch" writes the whole week; "Xong" in the editor only changes the draft.
-// There is no open/close switch: the shop opens and closes by this schedule alone.
-
 class HoursScreen extends StatefulWidget {
   const HoursScreen({super.key, required this.flows});
 
@@ -187,14 +184,12 @@ class _HoursScreenState extends State<HoursScreen> {
   Future<void> _edit(int? day) => Navigator.of(context).push(n11Route(HourEditorScreen(flows: widget.flows, day: day)));
 }
 
-/// A tiny wrapper so the words are computed once per build.
 class AuthFailureView {
   const AuthFailureView(this.text);
 
   final String text;
 }
 
-/// Q04: edit one day, or "Cả tuần" (day == null) which fills all seven days of the draft when applied.
 class HourEditorScreen extends StatefulWidget {
   const HourEditorScreen({super.key, required this.flows, required this.day});
 
@@ -258,7 +253,6 @@ class _HourEditorScreenState extends State<HourEditorScreen> {
     return false;
   }
 
-  /// The week as it would be after "Xong" / "Áp dụng": what is checked.
   WeekSchedule get _candidate {
     final WeekSchedule week = copyWeek(ops.hoursDraft);
     if (_all) {
@@ -500,7 +494,6 @@ class _HourEditorScreenState extends State<HourEditorScreen> {
   }
 }
 
-/// Changes stay inside the sheet until Xong; dismissing keeps the editor draft.
 class _HourWheelPicker extends StatefulWidget {
   const _HourWheelPicker({required this.label, required this.value, required this.allow24});
 

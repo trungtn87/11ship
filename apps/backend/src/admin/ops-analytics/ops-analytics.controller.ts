@@ -13,11 +13,6 @@ interface StatusResponse {
 }
 type Header = string | string[] | undefined;
 
-/**
- * Issues #241 / #242 of the Mini Business: GET /v1/admin/ops-analytics (the four operations questions, with a drill-down), GET /v1/admin/ops-anomalies (the signals to review),
- * POST .../:id/action (review / check / dismiss / reopen / note) and POST .../settings (SYSTEM). The SESSION cookie is the only credential; every right is decided again by the
- * service under its locks. No route here changes an account, a wallet, an order or the right to take work.
- */
 @Controller('admin')
 export class OpsAnalyticsController {
   readonly #transport: AdminTransport;

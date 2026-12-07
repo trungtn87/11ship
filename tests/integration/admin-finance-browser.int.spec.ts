@@ -12,11 +12,6 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { createDriverFor, Phone, purgePhone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M04-B3a on the Administration web in a REAL Chrome against the real front, backend and PostgreSQL: the finance rights decide what each session
-// sees, the Admin reads the top-up requests, confirms the amount really received (not the requested one) or rejects, a bank transaction is
-// recorded once, a lost answer keeps the same key and never posts twice, and SYSTEM manages the receiving accounts and the rights from the pages.
-// Screenshots of the real pages go to .test-results/admin-finance-shots.
-
 const tag = randomBytes(2).toString('hex').toUpperCase();
 const READ = 'wallet.read';
 const RECORD = 'wallet.topup.record';
@@ -65,7 +60,6 @@ describe('admin finance (real browser)', () => {
     return { phone, userId: (found.rows[0] as { user_id: string }).user_id, secret };
   }
 
-  /** API setup with the SYSTEM session of the fixture: done BEFORE any SYSTEM login in the page (which ends that session). */
   async function sysPost(path: string, body: unknown): Promise<Record<string, unknown>> {
     await app.clearLimits();
     const response = await app.call('POST', path, { basePath: '/v1/admin', body, cookies: sessionCookies(system.login), csrf: system.login.csrf, headers: { 'idempotency-key': randomUUID() } });
@@ -222,7 +216,6 @@ describe('admin finance (real browser)', () => {
     const page: Page = await (browser as Browser).newPage();
     await page.viewport(1280, 900, false);
 
-    // No right: no menu entry, a direct URL is forbidden, nothing of the request is shown.
     await page.send('Network.clearBrowserCookies');
     await signIn(page, person(none));
     await waitMenu(page, `!!document.querySelector('a[href="/system/parameters/shipper-wallet"]')`);
@@ -236,7 +229,6 @@ describe('admin finance (real browser)', () => {
     await page.goto(`${origin}/finance/bank-accounts`);
     await page.waitFor(`document.body.innerText.includes('Không có quyền')`);
 
-    // Record without read: nothing listed, a sentence says what to ask for.
     await page.send('Network.clearBrowserCookies');
     await signIn(page, person(recorder));
     await waitMenu(page, `!!document.querySelector('a[href="/system/parameters/shipper-wallet"]')`);
@@ -245,7 +237,6 @@ describe('admin finance (real browser)', () => {
     await page.waitFor(`document.body.innerText.includes('Cần quyền xem yêu cầu nạp tiền')`);
     expect(await text(page)).not.toContain(a.requestId.slice(0, 8));
 
-    // Read only: sees the list and the detail, no decision form.
     await page.send('Network.clearBrowserCookies');
     await signIn(page, person(reader));
     await waitMenu(page, `!!document.querySelector('a[href="/finance/topups"]')`);
@@ -270,7 +261,6 @@ describe('admin finance (real browser)', () => {
     await waitMenu(page, `!!document.querySelector('a[href="/finance/bank-accounts"]')`);
     await page.goto(`${origin}/finance/bank-accounts`);
     await page.waitFor(`document.querySelector('#accounts-title') && document.body.innerText.includes(${JSON.stringify(apiAccount.number)})`);
-    // Add: the number stays text (leading zero kept), the account starts OFF.
     const number = `0${String(Math.floor(1e10 + Math.random() * 9e10))}`;
     expect(await setValue(page, '#account-bank', 'tcb')).toBe(true);
     expect(await setValue(page, '#account-number', number)).toBe(true);
@@ -280,12 +270,10 @@ describe('admin finance (real browser)', () => {
     const created = (await app.pool.query('SELECT system_account_id::text AS id, bank_id, account_number, can_receive FROM app.system_owned_bank_accounts WHERE account_number = $1', [number])).rows;
     expect(created).toMatchObject([{ bank_id: 'TCB', account_number: number, can_receive: false }]);
     accountIds.push((created[0] as { id: string }).id);
-    // Invalid input is stopped in the page, nothing is sent.
     expect(await setValue(page, '#account-bank', 'x')).toBe(true);
     expect(await press(page, 'Thêm tài khoản (chưa bật nhận tiền)')).toBe(true);
     await page.waitFor(`document.body.innerText.includes('Mã ngân hàng gồm 2-16')`);
     await shot(page, 'bank-accounts-desktop');
-    // Switch on with a confirmation, then off with the consequence in words.
     const rowButton = (label: string): Promise<boolean> =>
       page.evaluate<boolean>(`(() => { const row = [...document.querySelectorAll('.table tbody tr')].find((r) => r.textContent.includes(${JSON.stringify(number)})); const b = row && [...row.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
     expect(await rowButton('Bật nhận tiền')).toBe(true);
@@ -301,7 +289,6 @@ describe('admin finance (real browser)', () => {
     await page.waitFor(`document.body.innerText.includes('Đã tắt')`);
     expect((await app.pool.query('SELECT can_receive, version::int AS v FROM app.system_owned_bank_accounts WHERE account_number = $1', [number])).rows[0]).toEqual({ can_receive: false, v: 3 });
 
-    // The shop pages also open on a fresh navigation with the SYSTEM session.
     for (const [path, title, empty] of [
       ['shop-bank-accounts', 'shop-bank-title', 'Không có tài khoản chờ xác minh'],
       ['shop-withdrawals', 'withdrawals-title', 'Không có yêu cầu'],
@@ -311,7 +298,6 @@ describe('admin finance (real browser)', () => {
       await shot(page, path);
     }
 
-    // Rights: the administrators list has a button per administrator; both rights start OFF; granting is one command.
     await page.goto(`${origin}/accounts/administrators`);
     await page.waitFor(`[...document.querySelectorAll('.table tbody tr')].some((r) => r.textContent.includes(${JSON.stringify(`Admin được cấp ${tag}`)}))`);
     expect(await page.evaluate<boolean>(`(() => { const row = [...document.querySelectorAll('.table tbody tr')].find((r) => r.textContent.includes(${JSON.stringify(`Admin được cấp ${tag}`)})); const b = row && [...row.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Quản lý'); if (!b) return false; b.click(); return true; })()`)).toBe(true);
@@ -341,7 +327,6 @@ describe('admin finance (real browser)', () => {
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(one.requestId.slice(0, 8))})`);
     await shot(page, 'topup-list-desktop');
 
-    // Confirm one: the form never pre-fills the requested amount; an empty form sends nothing.
     await page.goto(`${origin}/finance/topups/${one.requestId}`);
     await page.waitFor(`document.querySelector('#confirm-actual')`);
     expect(await page.evaluate<string>(`document.querySelector('#confirm-actual').value`)).toBe('');
@@ -358,7 +343,6 @@ describe('admin finance (real browser)', () => {
     expect(summary).not.toContain(apiAccount.number);
     expect(summary).toContain(`****${apiAccount.number.slice(-4)}`);
     await shot(page, 'topup-confirm-summary');
-    // A double click is ONE request.
     await page.evaluate(`(() => { const b = [...document.querySelectorAll('.dialog button')].find((x) => x.textContent.trim() === 'Xác nhận đã nhận tiền'); b.click(); b.click(); return true; })()`);
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Thành công')`);
     expect(page.posts(`/v1/admin/finance/topup-requests/${one.requestId}/confirm`)).toBe(1);
@@ -370,7 +354,6 @@ describe('admin finance (real browser)', () => {
     expect((await app.pool.query('SELECT status FROM app.drivers WHERE driver_id = $1::uuid', [one.driverId])).rows[0]).toEqual({ status: 'PENDING' });
     await shot(page, 'topup-detail-confirmed');
 
-    // The same bank code for another request: a sentence, nothing posted, the request stays pending.
     await page.goto(`${origin}/finance/topups/${two.requestId}`);
     await fillConfirm(page, apiAccount.id, '50000', code);
     expect(await press(page, 'Kiểm tra và xác nhận')).toBe(true);
@@ -381,7 +364,6 @@ describe('admin finance (real browser)', () => {
     expect(await ledgerCount(two.walletId)).toBe(0);
     expect(await walletOf(two.walletId)).toEqual({ balance: '0', version: '1' });
 
-    // Reject two with a reason code only.
     expect(await setValue(page, '#reject-reason', 'DUPLICATE_REQUEST', 'change')).toBe(true);
     expect(await press(page, 'Từ chối yêu cầu')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
@@ -390,7 +372,6 @@ describe('admin finance (real browser)', () => {
     expect(await stateOf(two.requestId)).toBe('REJECTED');
     expect(await ledgerCount(two.walletId)).toBe(0);
 
-    // Lists: one tab per server state; no total.
     await page.goto(`${origin}/finance/topups?status=CONFIRMED`);
     await page.waitFor(`[...document.querySelectorAll('.table tbody tr')].some((r) => r.textContent.includes(${JSON.stringify(one.requestId.slice(0, 8))}) && r.textContent.includes('60.000đ') && r.textContent.includes('100.000đ'))`);
     await page.goto(`${origin}/finance/topups?status=REJECTED`);
@@ -417,16 +398,14 @@ describe('admin finance (real browser)', () => {
     await page.interceptResponses(`*${path}`);
     expect(await press(page, 'Xác nhận đã nhận tiền', 'document.querySelector(".dialog")')).toBe(true);
     const paused = await page.nextPausedResponse();
-    await page.failResponse(paused.requestId); // the server DID commit; the page never hears it
+    await page.failResponse(paused.requestId);
     await page.stopIntercepting();
     await page.waitFor(`document.body.innerText.includes('Chưa xác định kết quả')`);
     expect(page.posts(path)).toBe(1);
-    expect(await ledgerCount(s.walletId)).toBe(1); // already committed
+    expect(await ledgerCount(s.walletId)).toBe(1);
     expect(await page.evaluate<boolean>(`!document.querySelector('.message-notice') || true`)).toBe(true);
     await shot(page, 'topup-unknown-outcome');
-    // The page offered no new command: the form is replaced by the unknown panel.
     expect(await page.evaluate<boolean>(`!document.querySelector('#confirm-actual')`)).toBe(true);
-    // Same command again (same key and body): the server replays, nothing is posted twice.
     expect(await press(page, 'Gửi lại cùng lệnh')).toBe(true);
     await page.waitFor(`document.body.innerText.includes('máy chủ đã xác nhận') && document.body.innerText.includes('Thành công')`);
     expect(page.posts(path)).toBe(2);
@@ -451,7 +430,6 @@ describe('admin finance (real browser)', () => {
     await page.waitFor(`document.querySelector('#topup-title') && document.body.innerText.includes('90.000đ')`);
     expect(await noOverflow(page)).toBe(true);
     await shot(page, 'topup-detail-phone');
-    // SYSTEM (API) revokes the read right; the next read of the page is refused and the content is gone after the rights are read again.
     const revoked = await app.call('POST', `/finance/access/admins/${reader.userId}/revoke`, { basePath: '/v1/admin', body: { permission_key: READ, expected_version: 1 }, cookies: sessionCookies(system.login), csrf: system.login.csrf, headers: { 'idempotency-key': randomUUID() } });
     expect([200, 401]).toContain(revoked.status);
     if (revoked.status === 200) {

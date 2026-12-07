@@ -162,7 +162,6 @@ describe('admin web Shippers - model, routes and menu', () => {
     const labels = (role: 'SYSTEM' | 'ADMIN', grants: ReadonlySet<'drivers' | 'users'>) => allLeaves().filter((leaf) => visibleMenu(role, grants as never).some((g) => g.items.some((i) => i.id === leaf.id || i.children?.some((c) => c.id === leaf.id)))).map((leaf) => leaf.id);
     expect(labels('SYSTEM', new Set())).toEqual(expect.arrayContaining(['drivers', 'parameters-shipper-wallet']));
     expect(labels('ADMIN', new Set(['drivers']))).toContain('drivers');
-    // Every administrator sees the parameters, whatever it was granted; SYSTEM alone edits them (the server decides).
     expect(labels('ADMIN', new Set(['drivers']))).toContain('parameters-shipper-wallet');
     expect(labels('ADMIN', new Set())).toContain('parameters-shipper-wallet');
     expect(labels('ADMIN', new Set(['users']))).not.toContain('drivers');

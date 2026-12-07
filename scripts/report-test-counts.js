@@ -1,11 +1,5 @@
 'use strict';
 
-// CI helper: reads a Jest --json result file and publishes the counts as GitHub annotations
-// (visible without downloading the job log). Optionally enforces expectations:
-//   --max-pending N            fail when more than N tests were skipped
-//   --expect "text=status"     fail unless a test whose full name contains `text` has that status
-//                              (passed | pending | failed)
-// Usage: node scripts/report-test-counts.js <label> <jest-json> [options]
 const { readFileSync, existsSync } = require('node:fs');
 
 const [label, file, ...rest] = process.argv.slice(2);
@@ -18,7 +12,6 @@ for (let i = 0; i < rest.length; i += 1) {
   if (rest[i] === '--log') logFile = rest[i + 1];
 }
 if (!existsSync(file)) {
-  // Jest produced no result file: surface the tail of its output so the cause is readable.
   let tail = '';
   if (logFile && existsSync(logFile)) {
     tail = readFileSync(logFile, 'utf8').split('\n').slice(-25).join('%0A').slice(0, 3000);

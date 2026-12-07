@@ -54,9 +54,6 @@ class MainActivity : FlutterActivity() {
                                 response.error("PHONE", "Số nhận không hợp lệ.", null)
                             !hasSmsPermission() ->
                                 response.error("PERMISSION", "Chưa được cấp SEND_SMS.", null)
-                            // FEATURE_TELEPHONY_MESSAGING is a diagnostic flag, not
-                            // an authoritative capability test on every OEM ROM.
-                            // Let SmsManager report a real send error instead.
                             else -> try {
                                 @Suppress("DEPRECATION")
                                 val manager = if (Build.VERSION.SDK_INT >= 31) {
@@ -121,7 +118,6 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    /** Verifies the credential against the VPS first; nothing is stored unless the server accepted it. */
     private fun pair(baseUrl: String, credential: String, response: MethodChannel.Result) {
         val url = baseUrl.trim().trimEnd('/')
         val secret = credential.trim()
@@ -160,16 +156,12 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
-    // --- self-update (M13) ----------------------------------------------------------------------------------------------
-
-    /** The last offer the server made to this stopped phone. Only the stopped phone asks for one, and the file is never taken from anywhere else. */
     @Volatile
     private var offer: UpdateOffer? = null
 
     private fun updateTelemetry(): Telemetry =
         DeviceTelemetry.read(this, GatewayStore.unreportedCount(this), "IDLE", GatewayStore.lastError(this))
 
-    /** Asks the server (as a stopped phone) whether a newer version is ready, and says why not when it is not. Nothing is downloaded here. */
     private fun updateCheck(response: MethodChannel.Result) {
         val base = GatewayStore.baseUrl(this)
         val credential = GatewayStore.loadCredential(this)
@@ -210,10 +202,6 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
-    /**
-     * Downloads the offered file, verifies size and SHA-256 and only then hands it to the Android installer (the person confirms there). The
-     * application id and the signing key are unchanged: Android refuses an update signed by another key.
-     */
     private fun updateInstall(response: MethodChannel.Result) {
         val base = GatewayStore.baseUrl(this)
         val credential = GatewayStore.loadCredential(this)
@@ -231,7 +219,6 @@ class MainActivity : FlutterActivity() {
                 dir.listFiles()?.forEach { it.delete() }
                 file = File(dir, "gateway-${current.versionCode}.apk")
                 GatewayApi(base, credential).downloadUpdate(current, file)
-                // Verified once while saving; verified again right before the installer opens it.
                 val again = file.inputStream().use { UpdateRules.sha256Hex(it) }
                 if (!again.equals(current.sha256, ignoreCase = true)) {
                     file.delete()
@@ -261,7 +248,6 @@ class MainActivity : FlutterActivity() {
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             } catch (e: Exception) {
-                // The settings screen is not available; the code below tells the person what is missing.
             }
             response.error("INSTALL_PERMISSION", "Hãy cho phép 11Ship SMS Gateway cài ứng dụng, rồi bấm cập nhật lại.", null)
             return

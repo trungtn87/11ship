@@ -1,5 +1,3 @@
-/// State of the native gateway service, as reported by MainActivity over the method channel.
-/// Nothing here can hold an OTP or a message text: the native side never exposes them.
 class GatewayState {
   const GatewayState({
     this.paired = false,
@@ -36,7 +34,6 @@ class GatewayState {
   final bool pendingReport;
   final String appVersion;
 
-  /// The version the VPS last offered while the gateway was running; informational (the update itself needs the gateway stopped).
   final String? updateHint;
 
   factory GatewayState.fromMap(Map<dynamic, dynamic>? map) {
@@ -64,7 +61,6 @@ class GatewayState {
     );
   }
 
-  /// The VPS line of the status card.
   String vpsStatus() {
     if (!paired) return 'Chưa ghép cặp với VPS.';
     if (authFailed) return 'VPS từ chối mã ghép cặp. Ghép cặp lại bằng mã mới.';
@@ -135,7 +131,6 @@ String describeError(String? code) {
   }
 }
 
-/// The answer of "Kiểm tra bản cập nhật": the native side asks the VPS as a STOPPED phone and says why an update cannot start yet.
 class UpdateInfo {
   const UpdateInfo({required this.state, this.versionName, this.sizeBytes, this.priority});
 
@@ -156,7 +151,6 @@ class UpdateInfo {
 
   bool get ready => state == 'READY';
 
-  /// Plain Vietnamese for each state. Nothing here claims a cause the phone does not know.
   String describe() {
     final String version = versionName == null ? '' : ' $versionName';
     switch (state) {

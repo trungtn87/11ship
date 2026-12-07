@@ -18,15 +18,9 @@ const T0 = 1_800_000_000_000;
 
 type Raw = Record<string, unknown>;
 
-/**
- * Scripted stand-in for PostgreSQL: it answers the exact statements of the executor, records every
- * statement in order and emulates a single idempotency row. No SQL is interpreted beyond recognizing
- * which statement it is; the real SQL is exercised by the integration suite.
- */
 class FakeDb {
   readonly statements: Array<{ text: string; values: readonly unknown[] }> = [];
   row: Raw | undefined;
-  /** Successive answers of clock_timestamp(); the last one repeats. */
   clocks: number[] = [T0];
   advisoryError: unknown;
   rowLockError: unknown;
@@ -109,7 +103,6 @@ class FakeDb {
       return { rows: [], rowCount: 1 };
     }
     if (text.startsWith('SELECT 1')) {
-      // a replay-authorization hook's own read
       return { rows: [], rowCount: 0 };
     }
     throw new Error(`unexpected statement: ${text}`);
@@ -165,7 +158,6 @@ function codeOf(error: unknown): string {
   return (error as AppError).code;
 }
 
-/** Runs one execution that creates the record, then moves the clock to `at`. */
 async function seeded(
   db: FakeDb,
   executor: IdempotencyExecutor,
@@ -249,8 +241,6 @@ describe('IdempotencyExecutor: new record', () => {
     expect(outcome).toEqual({ status: 422, payload: { code: 'X' }, replayed: false, persisted: false });
     expect(db.row).toBeUndefined();
     expect(db.kinds()).not.toContain('insert');
-    // The fake runner "commits" when the callback resolves; the executor must instead throw so the real
-    // manager rolls back. A thrown callback never reaches the fake's commit counter.
     expect(db.commits).toBe(0);
   });
 
@@ -345,7 +335,6 @@ describe('IdempotencyExecutor: advisory lock and lock_timeout', () => {
     const error = await errorOf(make(db).execute(request(), work));
     expect(error).toBe(db.rowLockError);
     expect(work).not.toHaveBeenCalled();
-    // the business budget had been restored BEFORE the row lock was requested
     expect(db.kinds()).toEqual([
       'lock_timeout=250ms',
       'advisory',
@@ -511,7 +500,6 @@ describe('IdempotencyExecutor: replay of a live record', () => {
   it('re-reads the clock after the hook: crossing the expiry during the hook refuses the replay', async () => {
     const db = new FakeDb();
     await seeded(db, make(db));
-    // first clock (record lookup) is still inside the window; the final one is at the expiry
     db.clocks = [T0 + 900_000 - 1, T0 + 900_000];
     const decrypt = jest.spyOn(KeyVersion.prototype, 'decryptReplay');
     try {
@@ -684,7 +672,6 @@ describe('IdempotencyExecutor: sensitive replay authorization', () => {
       expect(seen[1]).toEqual({ proof_id: 'p1' });
       expect(decrypt).toHaveBeenCalledTimes(1);
     } catch (error) {
-      // the hook's own query is not scripted; treat the unscripted statement as part of the contract
       throw error;
     } finally {
       decrypt.mockRestore();

@@ -1,12 +1,8 @@
-// HTTP client of the shipping-fee table (M06-A): GET /v1/admin/shipping-fee-policy, POST .../draft, .../apply, .../preview. Cookie-only
-// (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a body without the documented
-// shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
 import { ConditionChange, ConditionsRead, ConditionsState, ConditionValues, LegacyTail, PolicyRead, PolicyState, PolicyTable, PolicyTier, PolicyVersionInfo, PolicyWriteResult, PreviewResult, ShippingPolicySource } from './shipping-policy.js';
 
-/** The transport's base: this client's paths start with /admin. */
 export const SHIPPING_POLICY_BASE = '/v1';
 
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -50,7 +46,6 @@ export function parseVersion(value: unknown): PolicyVersionInfo | undefined {
   if (table === undefined || appliedAt === undefined || appliedBy === undefined || note === undefined || tail === undefined || typeof raw.legacy !== 'boolean' || !whole(raw.version_no) || raw.version_no < 1) {
     return undefined;
   }
-  // A current (v1.1) version has exactly three bands and no tail; only a legacy one may differ.
   if (!raw.legacy && (table.tiers.length !== 3 || tail !== null)) {
     return undefined;
   }
@@ -108,7 +103,6 @@ export function parseConditions(data: Record<string, unknown>): ConditionsState 
   return { ...values, version: data.version, updatedAt, searchRadiusM: fixed.search_radius_m, history };
 }
 
-/** A write answers with the active table and the draft only (no history); the page reads the whole state again afterwards. */
 const parseWriteAck = (data: Record<string, unknown>): true | undefined => (record(data.draft) !== undefined && 'active' in data ? true : undefined);
 
 const toBody = (table: PolicyTable): Record<string, unknown> => ({ tiers: table.tiers.map((t) => ({ from_m: t.fromM, to_m: t.toM, fee_vnd: t.feeVnd })) });
@@ -183,7 +177,6 @@ async function writeResult(result: ApiResult<unknown>, session: CsrfPort): Promi
   if (result.kind === 'ok') {
     return { kind: 'ok' };
   }
-  // No usable answer, or a server fault (503 TRANSACTION_OUTCOME_UNKNOWN included): the write may have happened.
   if (result.kind === 'network' || result.status >= 500) {
     return { kind: 'unknown' };
   }
@@ -192,7 +185,6 @@ async function writeResult(result: ApiResult<unknown>, session: CsrfPort): Promi
     case 'SHIPPING_ELIGIBILITY_VERSION_CONFLICT':
       return { kind: 'conflict' };
     case 'ADMIN_CSRF_INVALID':
-      // Refused before anything ran; a fresh token is read and the admin retries with the SAME key.
       await session.refresh();
       return { kind: 'unknown' };
     case 'ADMIN_SESSION_INVALID':
@@ -212,7 +204,6 @@ async function writeResult(result: ApiResult<unknown>, session: CsrfPort): Promi
   }
 }
 
-/** The real ShippingPolicySource. It keeps nothing: no table, no version, no key. */
 export function createShippingPolicySource(api: ShippingPolicyApi, session?: CsrfPort): ShippingPolicySource {
   return {
     async read(): Promise<PolicyRead> {

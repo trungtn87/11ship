@@ -7,9 +7,6 @@ import { describeStartupFailure } from '../../../apps/backend/src/platform/confi
 import { IdempotencyModule } from '../../../apps/backend/src/platform/idempotency/idempotency.module';
 import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
 
-// Stand-in for the module graph M01 will have: the real AppModule plus a module that imports
-// IdempotencyModule. It runs the same startup path as main.ts (config parsed first, abortOnError
-// false, only variable names printed) but never listens and never contacts the database.
 async function bootstrap(): Promise<void> {
   const result = loadConfig(process.env);
   if (!result.ok) {

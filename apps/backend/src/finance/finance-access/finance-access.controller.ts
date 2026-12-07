@@ -8,12 +8,6 @@ import { FinanceAccessService, GrantCommand } from './finance-access-service';
 import { parseBankAccountBody, parseFinanceId, parseGrantBody, parseNoFinanceQuery, parseReceivingBody } from './finance-access-validation';
 import { SystemBankAccountService } from './system-bank-account-service';
 
-/**
- * /v1/admin/finance (M04-B2.2a, Administration web). The SESSION cookie is the only credential (Origin, quota, CSRF as every administration
- * write); the actor comes from the session and the target from the path, never from a body. Reading the caller's own rights is open to any live
- * administration session; everything else is SYSTEM only and is checked again under the actor's locks in the service. There is no route that
- * changes or deletes a receiving account; switching one on or off is SYSTEM only (B2.2b), and no route here moves money. No-store comes from the module.
- */
 @Controller('admin/finance')
 export class FinanceAccessController {
   readonly #transport: AdminTransport;

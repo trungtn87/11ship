@@ -6,10 +6,6 @@ import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M00.04: connection state of the phone apps. Pure logic of client-shared (health.ts, errors.ts, connection.ts,
-// environment.ts), run on the compiled output with a fake clock and a fake fetch. Real servers are used elsewhere:
-// connection-browser.test.mjs (real browser) and tests/integration/client-health.int.spec.ts (real backend).
-
 let out;
 let lib;
 let dist;
@@ -23,7 +19,6 @@ before(() => {
 });
 after(() => rmSync(out, { recursive: true, force: true }));
 
-/** Manual clock: nothing fires until `advance`. */
 class Clock {
   constructor() {
     this.t = 1_000_000;
@@ -64,7 +59,6 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const LIVE_OK = () => json({ data: { status: 'ok' } });
 const READY_OK = () => json({ data: { status: 'ready' } });
 
-/** fetch fake: `handler(url, init, index)` returns a Response, a promise, or throws. Every call is recorded. */
 function fakeFetch(handler) {
   const calls = [];
   const fn = (url, init) => {
@@ -79,7 +73,6 @@ function fakeFetch(handler) {
   return fn;
 }
 
-/** A pending request that rejects when it is aborted (what a real fetch does). */
 const abortable = (init) =>
   new Promise((_, reject) => {
     init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
@@ -308,7 +301,7 @@ describe('health: generation guard (a stale answer never overwrites a newer stat
     const pending = [];
     const { monitor } = await monitorWith((url) => {
       if (pending.length === 0) {
-        return new Promise((resolve) => pending.push(resolve)); // check A: parked, ignores abort
+        return new Promise((resolve) => pending.push(resolve));
       }
       return url.endsWith('/live') ? LIVE_OK() : READY_OK();
     });
@@ -318,7 +311,7 @@ describe('health: generation guard (a stale answer never overwrites a newer stat
     const second = await b;
     assert.equal(second.phase, 'ready');
     const generation = second.generation;
-    pending[0](json({ data: { status: 'nonsense' } })); // A answers late, with a bad body
+    pending[0](json({ data: { status: 'nonsense' } }));
     const late = await a;
     assert.equal(late.phase, 'ready', 'the late answer of A is ignored');
     assert.equal(monitor.snapshot().generation, generation);
@@ -329,7 +322,7 @@ describe('health: generation guard (a stale answer never overwrites a newer stat
     const parked = [];
     const { monitor } = await monitorWith((url, init, index) => {
       if (index === 1) {
-        return new Promise((resolve) => parked.push(resolve)); // check A: live (call 0) ok, ready (call 1) parked
+        return new Promise((resolve) => parked.push(resolve));
       }
       return url.endsWith('/live') ? LIVE_OK() : READY_OK();
     });
@@ -338,7 +331,7 @@ describe('health: generation guard (a stale answer never overwrites a newer stat
     assert.equal(monitor.snapshot().live.state, 'ok');
     const second = await monitor.check();
     assert.equal(second.phase, 'ready');
-    parked[0](json({ error: { code: 'SERVICE_UNAVAILABLE' } }, 503)); // A's ready answers 503 after B finished
+    parked[0](json({ error: { code: 'SERVICE_UNAVAILABLE' } }, 503));
     await a;
     assert.equal(monitor.snapshot().phase, 'ready', 'the old 503 does not replace the newer "ready"');
     assert.equal(monitor.snapshot().ready.state, 'ok');

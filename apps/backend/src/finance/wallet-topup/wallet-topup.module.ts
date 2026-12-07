@@ -9,11 +9,6 @@ import { TopupExpiryJob, TopupExpirySweeper } from './topup-expiry';
 import { TopupRequestService } from './topup-request-service';
 import { WalletTopupController } from './wallet-topup.controller';
 
-/**
- * The Shipper's top-up request endpoints under /v1/driver/wallet (M04-B2.1). It sits ABOVE Auth (session guard, ClientSessionAuthority),
- * Driver (M03 repositories, the wallet parameters) and the Wallet core (zero wallet, request SQL): nothing imports it. `auth` must be
- * the very same object AppModule passes to its imports. It opens no money path: the ledger source gate of M04-A1 is untouched.
- */
 @Module({})
 export class WalletTopupModule {
   static register(auth: DynamicModule): DynamicModule {

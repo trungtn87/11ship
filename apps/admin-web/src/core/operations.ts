@@ -1,5 +1,3 @@
-// Types and the not-wired source of "Nhật ký" and "Sao lưu và phục hồi" (M12-F). The audit log is READ here and nothing else (there is no edit or delete anywhere); the backup history
-// says honestly what exists; a restore REQUEST is recorded here and performed by an operator (the page says so). The server decides every right again.
 
 import { Failure } from './accounts.js';
 import { CommandResult } from './commands.js';
@@ -18,7 +16,6 @@ export interface AuditItem {
   readonly resourceVersion: number | null;
   readonly outcome: AuditOutcome;
   readonly reasonCode: string | null;
-  /** Already redacted by the server; shown as key/value text, never as HTML. */
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
@@ -81,7 +78,6 @@ export interface BackupJob {
   readonly finishedAt: string | null;
 }
 
-/** One plain sentence per code the backup job can report (see BACKUP_FAILURE_TEXT of the server). A code without a sentence is shown as the code itself, never as a guess. */
 export const BACKUP_ERROR_TEXT: Readonly<Record<string, string>> = {
   DRIVE_NOT_CONFIGURED: 'Chưa nối Google Drive. Sao lưu chỉ nằm trên VPS.',
   DRIVE_AUTH: 'Google Drive từ chối quyền truy cập. Cần kết nối lại Drive.',
@@ -136,10 +132,8 @@ export type BackupRead = { readonly kind: 'ready'; readonly page: BackupPage } |
 export interface OperationsSource {
   readAudit(query: AuditQuery): Promise<AuditRead>;
   readBackups(): Promise<BackupRead>;
-  /** Each call sends exactly one request and never repeats it by itself. */
   requestRestore(input: { readonly backupId: string; readonly reason: string; readonly key: string }): Promise<CommandResult>;
   cancelRestore(input: { readonly requestId: string; readonly expectedVersion: number; readonly key: string }): Promise<CommandResult>;
-  /** "Sao lưu ngay": queues one background job. Same key = same job. */
   runBackup(input: { readonly key: string }): Promise<CommandResult>;
 }
 

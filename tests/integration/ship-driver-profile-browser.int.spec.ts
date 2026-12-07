@@ -9,8 +9,6 @@ import { freePort, repoRoot } from './support/admin-web-harness';
 import { Browser, launchChrome, Page } from './support/cdp';
 import { minimalChildEnv } from './support/test-helpers';
 
-// M03: real browser registration provisions the active Shipper without a second onboarding form.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const MOBILE = { width: 390, height: 844, mobile: true };
@@ -40,7 +38,6 @@ describe('M01 — 11Ship driver profile in a real browser against the real backe
     const spki = new X509Certificate(readFileSync(certPath)).publicKey.export({ type: 'spki', format: 'der' });
     const spkiHash = createHash('sha256').update(spki).digest('base64');
 
-    // The no-OTP test registration (#82) is how the Owner's local account is made.
     app = await startAuthApp({}, { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY }, clientPhoneVerificationMode: 'DISABLED_TEST' } });
 
     const port = await freePort();
@@ -138,7 +135,6 @@ describe('M01 — 11Ship driver profile in a real browser against the real backe
   }, 180_000);
 });
 
-/** Writes the screenshots to .test-results/ship-driver-shots (CI uploads them as an artifact). */
 function publishShots(shots: readonly Shot[]): void {
   if (shots.length === 0) {
     return;

@@ -6,32 +6,14 @@ import { ShipperPromoService } from './shipper-promo-service';
 import { WalletRepository } from './wallet-repository';
 import { WalletHoldRow } from './wallet-types';
 
-// M04-A2.2: the commission of a delivery, in three steps that follow the life of an assignment (ADR-004 4.1).
-//
-//   reserveCommission   accept:      available >= amount   ->  a hold ACTIVE, held += amount          (no ledger row)
-//   captureCommission   completed:   hold ACTIVE           ->  CAPTURED, the commission is paid first from the Shipper's monthly promotion (ShipperPromoService), the rest by a
-//                                                              COMMISSION_DEBIT: balance -= (amount - promo), held -= amount (no ledger row when promo covers all)
-//   releaseCommission   cancel/fail: hold ACTIVE           ->  RELEASED, held -= amount              (no ledger row)
-//
-// Each takes the caller's TransactionContext and commits nothing: it runs in the transaction that also moves the assignment, so the hold, the
-// assignment and the delivery change together or not at all (the database checks their agreement at COMMIT). The caller holds the DRIVER row
-// lock (the root of every money path); each step then locks the wallet row. The amount is the one SNAPSHOTTED on the assignment, never the
-// current setting. A repeat of capture or release on a hold already in that state is answered `already`, with nothing written; the opposite
-// terminal state is `conflict`. Amounts are bigint end to end. The database gates (the hold source gate, the ledger source gate, the deferred
-// wallet and commission invariants) refuse anything this code might get wrong.
-
 export type ReserveOutcome =
   | { readonly kind: 'reserved'; readonly hold: WalletHoldRow }
-  /** The wallet does not exist or its available money (balance - held) is below the amount. Nothing was written. */
   | { readonly kind: 'insufficient' };
 
 export type SettleOutcome =
   | { readonly kind: 'done'; readonly hold: WalletHoldRow }
-  /** This very transition already happened (a repeat). Nothing was written. */
   | { readonly kind: 'already'; readonly hold: WalletHoldRow }
-  /** The hold is in the opposite terminal state (or there is none). Nothing was written. */
   | { readonly kind: 'conflict' }
-  /** The assignment was accepted commission-free (commission 0, no hold exists): nothing is taken or given back. Nothing was written. */
   | { readonly kind: 'free' };
 
 interface LockedWallet {
@@ -58,7 +40,6 @@ export class CommissionHoldService {
     private readonly promos: ShipperPromoService,
   ) {}
 
-  /** Sets `amountVnd` aside for `assignmentId`. The assignment row must already exist in this transaction (the database gate checks it). */
   async reserveCommission(context: TransactionContext, input: { readonly driverId: string; readonly assignmentId: string; readonly amountVnd: bigint }): Promise<ReserveOutcome> {
     if (input.amountVnd <= 0n) {
       throw new TechnicalError('internal', 'A commission hold needs a positive amount');
@@ -77,7 +58,6 @@ export class CommissionHoldService {
     return { kind: 'reserved', hold: await this.#hold(context, input.assignmentId) };
   }
 
-  /** The delivery completed: take the commission that was set aside, promotion first (month of `nowMs`, Vietnam time). Once. */
   async captureCommission(context: TransactionContext, assignmentId: string, nowMs: number): Promise<SettleOutcome> {
     const hold = await this.#lockHold(context, assignmentId);
     if (hold === undefined && (await this.#isCommissionFree(context, assignmentId))) {
@@ -93,7 +73,6 @@ export class CommissionHoldService {
     const balance = bigintOf(wallet.balance_vnd);
     const held = bigintOf(wallet.held_vnd);
     if (held < hold.amountVnd || balance < hold.amountVnd) {
-      // The money that was reserved is not there: never debit what is not held. The transaction rolls back and nothing is repaired.
       throw new TechnicalError('internal', 'Commission hold exceeds the wallet');
     }
     await this.#resolve(context, hold, 'CAPTURED');
@@ -111,7 +90,6 @@ export class CommissionHoldService {
     return { kind: 'done', hold: await this.#hold(context, assignmentId) };
   }
 
-  /** The assignment ended without a successful delivery: give the commission back. Once. */
   async releaseCommission(context: TransactionContext, assignmentId: string): Promise<SettleOutcome> {
     const hold = await this.#lockHold(context, assignmentId);
     if (hold === undefined && (await this.#isCommissionFree(context, assignmentId))) {
@@ -132,7 +110,6 @@ export class CommissionHoldService {
     return { kind: 'done', hold: await this.#hold(context, assignmentId) };
   }
 
-  /** The hold of an assignment as stored (a plain read), or undefined. */
   async holdOf(context: TransactionContext, assignmentId: string): Promise<WalletHoldRow | undefined> {
     const row = await this.wallets.findHoldBySource(context, assignmentId);
     return row;
@@ -146,7 +123,6 @@ export class CommissionHoldService {
     return hold;
   }
 
-  /** A commission-free assignment (commission 0) has no hold by design (the database invariant agrees). */
   async #isCommissionFree(context: TransactionContext, assignmentId: string): Promise<boolean> {
     const result = await context.query<{ commission_vnd: string }>('SELECT commission_vnd::text AS commission_vnd FROM app.delivery_assignments WHERE assignment_id = $1::uuid', [assignmentId]);
     return result.rows[0]?.commission_vnd === '0';
@@ -190,7 +166,6 @@ export class CommissionHoldService {
     }
   }
 
-  /** Moves the wallet by a delta of the balance and of the held amount (both may be negative) and advances its version; the checks are the database's. */
   async #moveWallet(context: TransactionContext, wallet: LockedWallet, balanceDelta: bigint, heldDelta: bigint): Promise<void> {
     const updated = await context.query(
       `UPDATE app.driver_wallets

@@ -1,9 +1,5 @@
 import { Failure } from './accounts.js';
 
-// Types and wording of "Vận hành hệ thống" (M13): overview, incidents, SMS Gateway, log, versions & updates, configuration & maintenance. Pure data: no DOM
-// and no network. The page draws what the server said. A missing or stale measurement is "Chưa có dữ liệu" / "Dữ liệu cũ", never green; a cause is shown only
-// when the server's evidence names it; the Discord webhook never reaches this code (the server only says "configured").
-
 export const OPS_PAGE_SIZE = 20;
 
 export type OpsLevel = 'SYSTEM' | 'HANDLE' | 'VIEW' | 'NONE';
@@ -93,7 +89,6 @@ export interface OpsMaintenance {
   readonly state: 'ACTIVE' | 'SCHEDULED' | 'ENDED' | 'CANCELLED';
 }
 
-/** The independent probe outside the VPS, as the server can truthfully say it (#264): four states, never "configured" without an active key. */
 export const PROBE_STATUSES = ['NOT_CONFIGURED', 'WAITING_FIRST_REPORT', 'ACTIVE', 'STALE'] as const;
 export type ProbeStatus = (typeof PROBE_STATUSES)[number];
 export interface OpsProbe {
@@ -109,7 +104,6 @@ export interface OpsProbe {
   readonly webhookNote: string;
 }
 
-/** The short VPS card of the overview. */
 export interface VpsSummary {
   readonly collectorStale: boolean;
   readonly collectorState: 'ACTIVE' | 'STALE' | 'NO_DATA';
@@ -328,7 +322,6 @@ export interface ComponentVersion {
   readonly published: ReleaseRow | null;
   readonly status: string;
   readonly statusLabel: string;
-  /** #193: the backend's minimum client build and whether a downloadable APK meets it (null for components without one). */
   readonly compatibility: { readonly ok: boolean; readonly minClientVersionCode: number; readonly summary: string } | null;
 }
 
@@ -388,7 +381,6 @@ export interface ConfigSave {
   readonly settings: Readonly<Record<string, number>>;
   readonly discordEnabled: boolean;
   readonly minSeverity: 'WARNING' | 'CRITICAL';
-  /** undefined = keep, null = remove, a string = replace (typed once into a password field; never read back). */
   readonly webhook: string | null | undefined;
 }
 
@@ -441,7 +433,6 @@ export interface OpsSource {
 const NOT_WIRED_READ = { kind: 'failed', failure: 'unknown' } as const;
 const NOT_WIRED_WRITE = { kind: 'not-wired' } as const;
 
-/** Nothing wired: every page says it cannot read, every control reports "not wired". No sample data exists in the real build. */
 export const NOT_WIRED_OPS: OpsSource = {
   me: async () => NOT_WIRED_READ,
   overview: async () => NOT_WIRED_READ,
@@ -468,7 +459,6 @@ export const DEFAULT_LOG_QUERY: LogQuery = { group: '', source: '', level: '', c
 
 export const canHandle = (level: OpsLevel): boolean => level === 'SYSTEM' || level === 'HANDLE';
 
-/** Reasons a write can fail, in words. */
 export const WRITE_MESSAGE: Record<Exclude<OpsWrite['kind'], 'ok'>, string> = {
   conflict: 'Dữ liệu vừa được người khác thay đổi. Hãy tải lại rồi thử lại.',
   'state-conflict': 'Trạng thái hiện tại không cho phép thao tác này. Với việc đóng khi kiểm tra vẫn lỗi, hãy tick xác nhận và ghi lý do.',
@@ -480,11 +470,8 @@ export const WRITE_MESSAGE: Record<Exclude<OpsWrite['kind'], 'ok'>, string> = {
   'not-wired': 'Chưa kết nối máy chủ.',
 };
 
-// ---- VPS monitoring helpers (pure) ------------------------------------------------------------------------------------------------------
-
 export const VPS_WINDOW_MS: Record<VpsRange, number> = { '1h': 3_600_000, '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000 };
 
-/** Splits a series into runs: a distance longer than twice the expected step ends the run, so the chart never draws a line across missing samples. */
 export function splitSegments(points: readonly VpsPoint[], expectedStepSeconds: number): VpsPoint[][] {
   const limit = expectedStepSeconds * 2000;
   const runs: VpsPoint[][] = [];

@@ -11,10 +11,6 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { Phone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M06-A on the Administration web in a REAL Chrome against the real front, backend and PostgreSQL: the fee table page (tiers, tail,
-// live validation, preview, draft, apply with its confirmation, the history), and the read-only view of an ADMIN. Screenshots of the real
-// pages go to .test-results/admin-shipping-policy-shots.
-
 const tag = randomBytes(2).toString('hex').toUpperCase();
 
 interface Person {
@@ -149,14 +145,11 @@ describe('admin shipping fee table (real browser)', () => {
     expect(await page.evaluate<boolean>(`!!document.querySelector('a[href="/system/shipping-fee-policy"]')`)).toBe(true);
     await page.goto(`${origin}/system/shipping-fee-policy`);
     await page.waitFor(`document.querySelector('#sp-title') && document.querySelector('#sp-verdict')`);
-    // No table yet: nothing is priced, and the page says so (never 0đ). Exactly three bands, no add/remove, no tail formula.
     expect(await text(page, '#sp-verdict')).toContain('chưa hợp lệ');
     expect(await page.evaluate<boolean>(`[...document.querySelectorAll('button')].filter((b) => ['Lưu bản nháp', 'Áp dụng bảng giá'].includes(b.textContent.trim())).every((b) => b.disabled)`)).toBe(true);
     expect(await page.evaluate<boolean>(`document.querySelectorAll('.sp-rows .sp-row:not(.sp-row-head)').length === 3 && ![...document.querySelectorAll('button')].some((b) => /Thêm mốc|Xóa mốc/.test(b.textContent + (b.getAttribute('aria-label') ?? ''))) && !document.querySelector('#sp-tail-base') && !document.body.innerText.includes('Phí nền') && !document.body.innerText.includes('Mỗi thêm')`)).toBe(true);
-    // The fixed search radius is shown read-only (it comes from the server, 3 km), never as an input.
     await page.waitFor(`document.querySelector('#sp-preview-radius') && document.querySelector('#sp-preview-radius').textContent.includes('3 km')`);
 
-    // Typing: a bound not above the previous one is named at once and nothing can be saved.
     await page.fill('#sp-row-0-to', '3');
     await page.fill('#sp-row-0-fee', '10000');
     await page.fill('#sp-row-1-to', '3');
@@ -169,11 +162,9 @@ describe('admin shipping fee table (real browser)', () => {
     await shot(page, 'policy-bound-error');
     await page.fill('#sp-row-1-to', '6');
     await page.waitFor(`document.querySelector('#sp-verdict').textContent.includes('✓ Ba khung liên tục')`);
-    // The lower bound of band 2 follows the upper bound of band 1.
     expect(await text(page, '#sp-row-1-from')).toBe('3');
     expect(await text(page, '#sp-row-2-from')).toBe('6');
 
-    // The preview prices the table being edited, from the server: every boundary, and beyond the last bound there is no fee.
     const feeIs = (value: string): string => `document.querySelector('#sp-preview-fee').textContent === ${JSON.stringify(value)}`;
     await page.fill('#sp-preview-km', '2.999');
     await page.waitFor(feeIs('10.000đ'));
@@ -189,15 +180,13 @@ describe('admin shipping fee table (real browser)', () => {
     await page.fill('#sp-preview-km', '5.5');
     await page.waitFor(feeIs('15.000đ'));
     await shot(page, 'policy-table-edited');
-    expect(await count(app.pool, 'SELECT 1 FROM app.shipping_fee_policy_versions')).toBe(0); // typing and previewing write nothing
+    expect(await count(app.pool, 'SELECT 1 FROM app.shipping_fee_policy_versions')).toBe(0);
 
-    // A draft is saved but not in force.
     expect(await press(page, 'Lưu bản nháp')).toBe(true);
     await page.waitFor(`document.querySelector('#sp-status').textContent.includes('Đã lưu bản nháp')`);
     expect(await count(app.pool, 'SELECT 1 FROM app.shipping_fee_policy_drafts WHERE tiers IS NOT NULL')).toBe(1);
     expect(await count(app.pool, 'SELECT 1 FROM app.shipping_fee_policy_versions')).toBe(0);
 
-    // Apply asks first; cancelling changes nothing.
     expect(await press(page, 'Áp dụng bảng giá')).toBe(true);
     await page.waitFor(`document.querySelector('[role=dialog]') && document.querySelector('[role=dialog]').textContent.includes('phiên bản 1')`);
     await shot(page, 'policy-apply-confirm');
@@ -211,7 +200,6 @@ describe('admin shipping fee table (real browser)', () => {
     expect(await count(app.pool, 'SELECT 1 FROM app.shipping_fee_policy_versions WHERE version_no = 1')).toBe(1);
     expect(await text(page, '#sp-verdict')).toContain('Đang áp dụng phiên bản 1');
 
-    // Change one tier and apply again: version 2; the history lists both and says what changed.
     await page.fill('#sp-row-0-fee', '9000');
     await page.waitFor(`!([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Áp dụng bảng giá').disabled)`);
     expect(await press(page, 'Áp dụng bảng giá')).toBe(true);
@@ -225,7 +213,6 @@ describe('admin shipping fee table (real browser)', () => {
     expect(await text(page, '#sp-version-2')).toContain('Khung 1');
     expect(await text(page, '#sp-version-1')).toContain(`Bảng giá đầu ${tag}`);
     await shot(page, 'policy-history');
-    // The conditions tab: the fixed 5 km radius is read-only, the limits are validated, saved once and logged.
     await page.click('#sp-tab-conditions');
     await page.waitFor(`document.querySelector('#sp-cond-external') && document.querySelector('#sp-cond-external').value === '3'`);
     expect(await text(page, '#sp-cond-radius')).toBe('3 km');

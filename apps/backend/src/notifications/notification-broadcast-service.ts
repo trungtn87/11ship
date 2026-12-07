@@ -49,8 +49,6 @@ export class NotificationBroadcastService {
       await this.broadcasts.begin(context, known.userId, key, hash, input);
     });
 
-    // Lock one checkpoint per transaction. The inbox, push queue and cursor commit together so a retry
-    // can resume after a connection loss or rollback, even after the general idempotency replay TTL.
     for (;;) {
       const batch = await this.transactions.withTransaction(async (context) => {
         const locked = await this.#authorize(context, known);

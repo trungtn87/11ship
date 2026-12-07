@@ -1,7 +1,3 @@
-// Model of "Vận hành › Quán" (M02 shop management). PLAIN DATA, the port the pages talk to, and the one state machine of the disable / enable
-// popup. dom/shops-view.ts draws it and core/shops-api.ts is the real source. The page shows only what the server said: it never decides a right,
-// a status, or whether a shop is open. "Hồ sơ" (profile status) and "Theo lịch" (open / closed by the schedule) are two different facts, both
-// computed by the server; nothing is derived from the clock of this browser.
 
 import { Failure } from './accounts.js';
 
@@ -30,7 +26,6 @@ export const PROFILE_FILTER_LABEL: Record<ProfileFilter, string> = { ALL: 'Mọi
 export const SCHEDULE_FILTER_LABEL: Record<ScheduleFilter, string> = { ALL: 'Mở/đóng theo lịch: tất cả', OPEN: 'Đang mở theo lịch', CLOSED: 'Đang đóng theo lịch' };
 export const MENU_STATUS_LABEL: Record<MenuStatusFilter, string> = { ALL: 'Hiện và ẩn', VISIBLE: 'Đang hiện', HIDDEN: 'Đang ẩn' };
 
-/** Issue #190: the four states of the shop setup (Owner decision 2026-10-24), computed by the server from the real data. */
 export const SETUP_FILTER_LABEL: Record<SetupFilter, string> = { ALL: 'Mọi trạng thái thiết lập', INCOMPLETE: 'Chưa hoàn tất', ACTIVATED: 'Đã kích hoạt', LOCKED: 'Tạm khóa', NEEDS_REVIEW: 'Cần kiểm tra' };
 export const SETUP_STATE: Record<SetupState, { readonly label: string; readonly tone: 'ok' | 'wait' | 'lock' | 'neutral' }> = {
   INCOMPLETE: { label: 'Chưa hoàn tất', tone: 'wait' },
@@ -62,7 +57,6 @@ export interface SetupInfo {
   readonly totalSteps: number;
   readonly steps: readonly { readonly key: string; readonly done: boolean; readonly missing: readonly string[] }[];
   readonly missing: readonly string[];
-  /** Customers can see the shop now (every condition holds, shop ACTIVE, owner not locked). */
   readonly public: boolean;
   readonly request: { readonly note: string; readonly requestedAt: string } | null;
   readonly lock: { readonly kind: string; readonly reason: string | null } | null;
@@ -77,7 +71,6 @@ export const PROFILE_STATUS: Record<ShopStatus, { readonly label: string; readon
 
 export type AvailabilityReason = 'SHOP_DISABLED' | 'SHOP_INCOMPLETE' | 'SERVICE_AREA_INACTIVE' | 'NO_BUSINESS_HOURS' | 'NO_PICKUP_POINT' | 'NO_SELLABLE_ITEM' | 'OUTSIDE_BUSINESS_HOURS' | 'ONLINE';
 
-/** The state "by the schedule" and why, in the order the server decides it. */
 export const AVAILABILITY_LABEL: Record<AvailabilityReason, { readonly label: string; readonly tone: 'ok' | 'wait' | 'lock' | 'neutral' }> = {
   ONLINE: { label: 'Đang mở', tone: 'ok' },
   OUTSIDE_BUSINESS_HOURS: { label: 'Đóng · ngoài giờ', tone: 'neutral' },
@@ -174,12 +167,10 @@ export interface ShopDetail {
   readonly hours: readonly BusinessInterval[];
   readonly menuVisible: number;
   readonly menuHidden: number;
-  /** Orders not in an end status of M10 (the ones that block a disable), and two of its parts for the reader. */
   readonly ordersOpen: number;
   readonly ordersPendingConfirmation: number;
   readonly ordersPreparing: number;
   readonly activeDeliveries: number;
-  /** The server says a disable would be refused now: orders or deliveries are not finished. */
   readonly disableBlocked: boolean;
   readonly enableBlockers: readonly string[];
   readonly actions: readonly ShopCommandName[];
@@ -272,7 +263,6 @@ export interface ShopCommandRequest {
   readonly name: ShopCommandName;
   readonly version: number;
   readonly reason: string;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
@@ -282,9 +272,7 @@ export type ShopCommandResult =
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
-  /** The server looked at it and said no (a code the page turns into a sentence). Nothing changed. */
   | { readonly kind: 'refused'; readonly code: string }
-  /** The answer was lost: the command MAY have been executed. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -305,7 +293,6 @@ export interface ShopSource {
   menu(id: string, query: MenuQuery): Promise<MenuRead>;
   history(id: string, page: number): Promise<HistoryRead>;
   preview(id: string): Promise<PreviewRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   command(request: ShopCommandRequest): Promise<ShopCommandResult>;
 }
 
@@ -318,15 +305,12 @@ export const NOT_WIRED_SHOPS: ShopSource = {
   command: () => Promise.resolve({ kind: 'not-wired' }),
 };
 
-// ---- formatting (pure) -----------------------------------------------------------------------------------------------------
-
 export const WEEKDAY_LABEL: readonly string[] = ['Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
 
 export function clock(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 }
 
-/** One interval as text: "08:00 – 22:00", "22:00 – 02:00 (hôm sau)", "Cả ngày (24 giờ)" for 00:00-24:00 or exactly 24 hours. */
 export function intervalText(interval: BusinessInterval): string {
   if (interval.endDayOffset === 0 && interval.startMinute === 0 && interval.endMinute === 1440) {
     return 'Cả ngày (24 giờ)';
@@ -337,7 +321,6 @@ export function intervalText(interval: BusinessInterval): string {
   return `${clock(interval.startMinute)} – ${interval.endMinute === 1440 ? '24:00' : clock(interval.endMinute)}${interval.endDayOffset === 1 ? ' (hôm sau)' : ''}`;
 }
 
-/** The week as seven lines (Monday first), several intervals per day in time order; a day with none is "Nghỉ". */
 export function weekLines(hours: readonly BusinessInterval[]): readonly { readonly label: string; readonly intervals: readonly string[] }[] {
   return WEEKDAY_LABEL.map((label, index) => ({
     label,
@@ -356,7 +339,6 @@ export function ownerText(owner: OwnerInfo | null): string {
   return owner === null ? 'Chưa có chủ quán' : `${owner.name ?? 'Chủ quán'} · ${owner.phone}`;
 }
 
-/** "+84912345678" -> "0912 345 678" for reading; anything else is shown as received. */
 export function displayPhone(phone: string): string {
   const match = /^\+84(\d{9})$/.exec(phone);
   if (match === null) {
@@ -368,19 +350,14 @@ export function displayPhone(phone: string): string {
 
 export const OPEN_WORK_BLOCKED = 'Quán còn đơn hoặc giao hàng chưa kết thúc. Hãy xử lý xong trước khi vô hiệu hóa.';
 
-/** The figures behind the refusal: orders not ended (of which waiting / being prepared) and deliveries still running. */
 export const OPEN_WORK_COUNTS = (open: number, pending: number, preparing: number, deliveries: number): string =>
   `Đơn chưa kết thúc: ${String(open)} (chờ xác nhận ${String(pending)}, đang chuẩn bị ${String(preparing)}). Lượt giao đang chạy: ${String(deliveries)}.`;
-
-// ---- the disable / enable popup (pure state machine) -----------------------------------------------------------------------
 
 export type FlowPhase = 'editing' | 'sending' | 'unknown' | 'conflict' | 'done' | 'closed';
 
 export interface FlowView {
   readonly phase: FlowPhase;
-  /** A sentence for the status area, if any. */
   readonly message: string | null;
-  /** Text for the reason field's error, if any. */
   readonly reasonError: string | null;
 }
 
@@ -407,15 +384,6 @@ export function failureMessage(result: ShopCommandResult): string | null {
   }
 }
 
-/**
- * One disable / enable intent, from the click on the button to the answer.
- *  - The intent (version, reason, Idempotency-Key) is fixed by the FIRST submit and kept while the result is unknown or the request is only
- *    throttled: a retry sends exactly the same request. While it is sending or unknown the reason is locked and `canDismiss` is false, so the
- *    dialog cannot be closed and the page behind it cannot be reloaded into a second write.
- *  - A conflict (the shop moved on) drops the intent, keeps the typed reason and demands `refreshed(...)` with the NEW version read from the
- *    server before it can be confirmed again, with a new key.
- *  - A refusal (a business "no") changes nothing, drops the intent and lets the person edit and confirm again with a new key.
- */
 export class StatusFlow {
   #phase: FlowPhase = 'editing';
   #intent: ShopCommandRequest | undefined;
@@ -446,12 +414,10 @@ export class StatusFlow {
     return this.#version;
   }
 
-  /** The key of the intent in flight (tests and the view's retry label); undefined when no intent exists. */
   get key(): string | undefined {
     return this.#intent?.key;
   }
 
-  /** The reason field and the buttons that leave the dialog are frozen while a write may still be running or its result is unknown. */
   get locked(): boolean {
     return this.#phase === 'sending' || this.#phase === 'unknown';
   }
@@ -460,7 +426,6 @@ export class StatusFlow {
     return !this.locked;
   }
 
-  /** The person typed: kept so a conflict or a refusal never loses it. Ignored while the reason is locked. */
   typed(text: string): void {
     if (!this.locked && this.#intent === undefined) {
       this.#reason = text;
@@ -490,7 +455,6 @@ export class StatusFlow {
         break;
       case 'unknown':
       case 'rate-limited':
-        // The same intent stays: a retry is the same request with the same key.
         this.#phase = 'unknown';
         break;
       case 'conflict':
@@ -512,7 +476,6 @@ export class StatusFlow {
     return result;
   }
 
-  /** The detail was read again after a conflict: confirm is possible again, against the version just read, with a new key. */
   refreshed(version: number): void {
     if (this.#phase !== 'conflict') {
       return;
@@ -522,7 +485,6 @@ export class StatusFlow {
     this.#message = 'Đã đọc trạng thái mới. Kiểm tra lại rồi xác nhận nếu vẫn muốn thực hiện.';
   }
 
-  /** The popup was left (Hủy). Refused while a write may be running. */
   dismiss(): boolean {
     if (!this.canDismiss) {
       return false;

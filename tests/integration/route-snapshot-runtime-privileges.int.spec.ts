@@ -10,10 +10,6 @@ import { cleanupOrders, Customer, newCustomer, PRIVACY, TERMS } from './support/
 import { asRuntimeRole, rolledBack } from './support/runtime-role';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// P6-2 route snapshots read WITHOUT a row lock (no FOR KEY SHARE). Each test runs its route-snapshot work with the runtime matrix on
-// app.route_snapshots (SELECT, INSERT: ops/selfhosted/02-runtime-grants.sql). Without it a lock that needs UPDATE would pass here and fail on the VPS
-// with "permission denied for table route_snapshots". The transactions are rolled back; see support/runtime-role.ts for the limits.
-
 const ROUTE_TABLE = 'app.route_snapshots';
 const ROUTE_GRANTS = 'SELECT, INSERT';
 
@@ -73,7 +69,6 @@ describe('P6-2 route snapshots under the runtime privileges (no row lock)', () =
 
   it('(c) an Order that points to a snapshot which no longer exists fails with ORDER_QUOTE_CHANGED (the pair guard refuses it first), not a generic database error', async () => {
     const orders = app.running.app.get(OrderRepository);
-    // The Order's distance must equal the snapshot's distance (the pair guard); the missing-snapshot case uses any distance.
     const order = (routeSnapshotId: string | null, distanceM = 2500): NewOrder => ({
       orderId: randomUUID(),
       code: newOrderCode(),
@@ -105,9 +100,6 @@ describe('P6-2 route snapshots under the runtime privileges (no row lock)', () =
     expect(error).toBeInstanceOf(AppError);
     expect((error as AppError).code).toBe('ORDER_QUOTE_CHANGED');
 
-    // Control: an Order that points to an existing snapshot is stored. It runs as the OWNER, not the restricted role: the foreign-key check on
-    // orders.route_snapshot_id runs with the referenced table owner's privileges (the migrator in production), and revoking the owner's own UPDATE
-    // here would break that check and tell us nothing about the runtime role. The restricted-role cases are the ones above and in (a) and (b).
     const stored = await rolledBack(app, async (context) => {
       const snapshots = app.running.app.get(RouteSnapshotRepository);
       const route = leg();

@@ -109,7 +109,6 @@ describe('loadConfig — outbox dispatcher (M00-C1C)', () => {
       'OUTBOX_PUBLISH_TIMEOUT_MS',
     ]);
     expect(outboxOf({ OUTBOX_PUBLISH_TIMEOUT_MS: '5000', OUTBOX_LEASE_MS: '7001' }).leaseMs).toBe(7001);
-    // The default lease (30 s) no longer fits a timeout of 29 s.
     expect(invalidOf({ OUTBOX_PUBLISH_TIMEOUT_MS: '28000' })).toEqual(['OUTBOX_LEASE_MS', 'OUTBOX_PUBLISH_TIMEOUT_MS']);
   });
 
@@ -168,7 +167,7 @@ describe('assertOutboxConfig — guard for a config object handed straight to th
       { backoffCapMs: 300_001 },
       { maxAttempts: 2.5 },
       { publishTimeoutMs: Number.NaN },
-      { publishTimeoutMs: 29_000 }, // lease 30000 <= 29000 + 2000
+      { publishTimeoutMs: 29_000 },
       { leaseMs: 7000, publishTimeoutMs: 5000 },
       { backoffBaseMs: 2000, backoffCapMs: 1000 },
     ];

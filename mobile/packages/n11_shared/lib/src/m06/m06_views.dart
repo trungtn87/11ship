@@ -9,14 +9,6 @@ import 'm06_models.dart';
 import 'm06_sample.dart';
 import 'm06_source.dart';
 
-// M06 UI phase: the three phone screens approved on 16/10/2026 (docs/ui/M06-UI-Reference-2026-10-16.html, "Ứng dụng 11Food và 11Ship").
-//   11Food  ShippingFeeScreen       "Phí giao hàng"      fee, distance and who pays, in the shop's call-a-Shipper flow
-//   11Ship  OrderOfferScreen        "Đơn có thể nhận"    what a Shipper may see BEFORE accepting (no phone, no address, no map)
-//   11Ship  BatchEvaluationScreen   "Đánh giá ghép đơn"  eligible / cannot batch, with the short reason
-// The screens only DRAW what a source says. Calling a Shipper, accepting an order and delivering are M07's; maps and GPS are M14's: the buttons
-// those would need stay disabled with their reason unless the owning module hands in the action. A fee that is not known reads "Chưa xác định
-// phí", never 0đ. With no connected source (real builds) each screen shows what is missing and nothing else.
-
 const String kFeeUnknownText = 'Chưa xác định phí';
 const String kOutOfRangeText = 'Ngoài bảng giá';
 const String kAgreementReason =
@@ -28,7 +20,6 @@ const String kContinueReason =
 const String kAcceptReason =
     'Chưa nhận được đơn lúc này.';
 
-/// "Dữ liệu minh họa" banner of every screen fed by sample data.
 class M06SampleBanner extends StatelessWidget {
   const M06SampleBanner({super.key});
 
@@ -57,7 +48,6 @@ String _minutes(int seconds) {
       : '${m.toStringAsFixed(1).replaceAll('.', ',')} phút';
 }
 
-/// Loads one read and draws loading / not ready / failed itself; [builder] draws only a ready value. "Thử lại" reloads.
 class M06Loader<T> extends StatefulWidget {
   const M06Loader(
       {super.key,
@@ -197,9 +187,6 @@ Widget _page(String title, bool sample, List<Widget> children) =>
         session: null,
         children: <Widget>[if (sample) const M06SampleBanner(), ...children]);
 
-// ---- shared pieces of the fee agreement ----------------------------------------------------------------------------------
-
-/// Whole VND typed by a person ("25000", "25.000"); null for anything else or above the technical limit (no silent clamp).
 int? parseAgreedFee(String text) {
   final String cleaned = text.trim().replaceAll(RegExp(r'[.\s]'), '');
   if (!RegExp(r'^\d{1,8}$').hasMatch(cleaned)) {
@@ -209,7 +196,6 @@ int? parseAgreedFee(String text) {
   return value <= kAgreedFeeMax ? value : null;
 }
 
-/// A note that looks like it carries a phone number (8 or more digits once separators are removed): refused before it reaches a Shipper.
 bool noteLooksLikePhone(String note) => RegExp(r'\+?\d{8,}').hasMatch(note.replaceAll(RegExp(r'[\s.\-()]'), ''));
 
 String _payerText(FeePayer payer) => payer == FeePayer.customer ? 'Khách trả ship' : 'Quán trả ship';
@@ -226,13 +212,11 @@ String _amountOrUnknown(int? amount) => amount == null ? kFeeUnknownText : forma
       AgreementState.expired => (label: 'Đề xuất hết hạn', kind: ChipKind.bad),
     };
 
-/// The agreement as a card (used by both apps): status, payer, the amounts and the reason. Nothing that is not final is called "the fee".
 class FeeAgreementCard extends StatelessWidget {
   const FeeAgreementCard({super.key, required this.agreement, this.forShipper = false});
 
   final FeeAgreementView agreement;
 
-  /// The Shipper's view hides nothing more than the shop's, but words the status from their side.
   final bool forShipper;
 
   @override
@@ -262,15 +246,11 @@ class FeeAgreementCard extends StatelessWidget {
   }
 }
 
-// ---- 11Food: Phí giao hàng -------------------------------------------------------------------------------------------
-
 class ShippingFeeScreen extends StatefulWidget {
   const ShippingFeeScreen({super.key, required this.source, this.actions});
 
   final ShippingFeeSource source;
 
-  /// Handed in by M07/M06 once the shop's call-a-Shipper flow is connected. Null (today): every button that would send something stays disabled
-  /// with its reason, and the screen never creates a request, a fee or an agreement by itself.
   final ShopFeeActions? actions;
 
   @override
@@ -460,18 +440,13 @@ class _ShippingFeeScreenState extends State<ShippingFeeScreen> {
   }
 }
 
-// ---- 11Ship: Đơn có thể nhận ----------------------------------------------------------------------------------------
-
 class OrderOfferScreen extends StatefulWidget {
   const OrderOfferScreen({super.key, required this.source, this.onAccept, this.actions});
 
   final OrderOfferSource source;
 
-  /// Handed in by M07 once acceptance exists. Null (today): "Nhận đơn" stays disabled with its reason. The screen never accepts by itself, and
-  /// a preview of "eligible" is not an acceptance: M07 checks again when it commits.
   final VoidCallback? onAccept;
 
-  /// Handed in once the fee agreement is connected: agree, skip or counter-offer a proposed fee. Null: those buttons stay disabled with their reason.
   final ShipperFeeActions? actions;
 
   @override
@@ -621,8 +596,6 @@ class _EligibilityBanner extends StatelessWidget {
   }
 }
 
-// ---- 11Ship: Đánh giá ghép đơn --------------------------------------------------------------------------------------
-
 class BatchEvaluationScreen extends StatelessWidget {
   const BatchEvaluationScreen({super.key, required this.source});
 
@@ -668,7 +641,6 @@ class BatchEvaluationScreen extends StatelessWidget {
                       'M07 phải kiểm tra lại trước khi xác nhận nhận đơn. Bạn vẫn tự chọn thứ tự giao.',
                   icon: Icons.info_outline),
               const SizedBox(height: N11Space.gap4),
-              // Never an accept action: acceptance is M07's. The label follows the evaluation.
               N11Button(
                   key: const Key('m06-batch-action'),
                   label: blocked == null

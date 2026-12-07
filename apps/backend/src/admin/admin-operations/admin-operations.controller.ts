@@ -7,10 +7,6 @@ import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { AdminOperationsService } from './admin-operations-service';
 import { parseAuditQuery, parseCancelBody, parseEmptyBody, parseNoOperationsQuery, parseOperationsId, parseRestoreBody } from './admin-operations-validation';
 
-/**
- * M12-F. GET /v1/admin/audit (audit.read; read only), GET /v1/admin/backups (SYSTEM), POST /v1/admin/restore-requests and .../:id/cancel (SYSTEM, idempotent, audited).
- * No route edits or deletes an audit row, deletes a backup record, or performs a restore.
- */
 @Controller('admin')
 export class AdminOperationsController {
   readonly #transport: AdminTransport;

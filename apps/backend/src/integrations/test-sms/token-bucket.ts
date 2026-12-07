@@ -1,5 +1,3 @@
-// A small token bucket with an injectable clock. The test SMS listener uses it for the read quota (capacity 10, one
-// token back per second = 60 requests per minute with a burst of 10) and, separately, to bound unauthenticated abuse.
 
 export type BucketTake = { readonly ok: true } | { readonly ok: false; readonly retryAfterSeconds: number };
 

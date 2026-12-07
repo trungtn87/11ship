@@ -105,7 +105,8 @@ class _ShopWithdrawalScreenState extends State<ShopWithdrawalScreen> {
       String? status;
       try {
         status = await source.bankDelivery(id);
-      } catch (_) {/* Retry a lost status read. */}
+      // ignore: empty_catches
+      } catch (_) {}
       if (!mounted || challenge != id) return;
       if (status == 'SENT' || status == 'UNCERTAIN') {
         setState(() => delivered = true);

@@ -13,14 +13,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * Everything this app keeps about the device binding, in the no-backup area of the app's private storage (android:allowBackup is
- * false and noBackupFilesDir is excluded from every backup anyway).
- *  - device.json  : the legacy device_id metadata, the id the SERVER gave the key and the binding it last saw. NOT secret.
- *  - session.bin  : the access token, AES-256-GCM encrypted with a non-exportable Android Keystore key.
- * The token is never written in the clear, never logged and never handed to the other app. Both files are shared with the
- * Binder service of the same app (same process data directory), so access is synchronized.
- */
 class N11DeviceStore(private val context: Context) {
     private val lock = Any()
     private val metaFile get() = File(context.noBackupFilesDir, "device.json")
@@ -73,7 +65,6 @@ class N11DeviceStore(private val context: Context) {
         writeMeta(meta)
     }
 
-    /** A new key invalidates what the server knew about the old one. */
     fun clearKeyState() = synchronized(lock) {
         val meta = readMeta()
         meta.remove("keyId")
@@ -81,8 +72,6 @@ class N11DeviceStore(private val context: Context) {
         meta.remove("generation")
         writeMeta(meta)
     }
-
-    // ---- token ------------------------------------------------------------------------------------------------------
 
     private fun tokenKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -109,7 +98,6 @@ class N11DeviceStore(private val context: Context) {
         }
     }
 
-    /** The stored token, or null when there is none or it cannot be decrypted (the file is then removed). */
     fun readToken(): String? = synchronized(lock) {
         if (!tokenFile.exists()) return null
         try {
@@ -125,7 +113,6 @@ class N11DeviceStore(private val context: Context) {
     }
 
     fun clearToken() = synchronized(lock) {
-        // Overwrite then delete: the file never lingers with a usable ciphertext.
         if (tokenFile.exists()) {
             tokenFile.writeBytes(ByteArray(64).also { SecureRandom().nextBytes(it) })
             tokenFile.delete()

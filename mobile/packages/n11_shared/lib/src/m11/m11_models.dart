@@ -1,8 +1,3 @@
-// M11 (ratings and complaints) data the phone screens draw. Wire contract: docs/current/M11-implementation-20261018.md. Parsed strictly: a body that is
-// not what the contract says is a [FormatException], never a half-filled screen. Nothing here invents a value.
-//
-// PRIVACY BY TYPE. A rating of a Shipper ([ShipperReview]) has no field for who wrote it, only the source (customer or shop). A complaint seen by a
-// related party ([ComplaintDetail] with [ComplaintDetail.relation] == party) carries no body and no pictures of the submitter: the server sends none.
 
 Map<String, Object?> _obj(Object? v) => v is Map<String, Object?> ? v : throw const FormatException('object');
 List<Object?> _list(Object? v) => v is List<Object?> ? v : throw const FormatException('list');
@@ -13,11 +8,9 @@ bool _bool(Object? v) => v is bool ? v : throw const FormatException('bool');
 DateTime _time(Object? v) => DateTime.parse(_str(v)).toLocal();
 DateTime? _timeOrNull(Object? v) => v == null ? null : _time(v);
 
-/// The party a person acts as in M11: which route family of the server they use.
 enum M11Role { customer, shop, shipper }
 
 extension M11RoleWire on M11Role {
-  /// The path prefix of the role's routes under /v1.
   String get prefix => switch (this) {
         M11Role.customer => 'customers/me',
         M11Role.shop => 'shop/me',
@@ -31,16 +24,12 @@ extension M11RoleWire on M11Role {
       };
 }
 
-// ---- ratings ---------------------------------------------------------------------------------------------------------
-
-/// Average to one decimal and the count; [average] is null when nobody rated (never a default star).
 class RatingSummary {
   const RatingSummary({required this.average, required this.count, required this.distribution});
 
   final double? average;
   final int count;
 
-  /// Index 0 = one star ... index 4 = five stars.
   final List<int> distribution;
 
   bool get isEmpty => count == 0;
@@ -60,7 +49,6 @@ class RatingSummary {
   }
 }
 
-/// A rating its own author wrote (stars, comment, time).
 class OwnReview {
   const OwnReview({required this.reviewId, required this.stars, required this.comment, required this.createdAt});
 
@@ -84,7 +72,6 @@ class ShopReply {
 
   final String body;
 
-  /// Null on the public page (it carries no version).
   final int? version;
   final DateTime updatedAt;
 
@@ -98,7 +85,6 @@ class ShopReply {
   }
 }
 
-/// One line of a shop's customer ratings (public page and the shop's own page).
 class ShopReview {
   const ShopReview({required this.reviewId, required this.reviewerName, required this.stars, required this.comment, required this.createdAt, required this.reply, this.orderCode});
 
@@ -146,7 +132,6 @@ class ShopReviewPage {
   }
 }
 
-/// The open or closed complaint a Shipper already filed about a rating of them.
 class ReviewComplaintRef {
   const ReviewComplaintRef({required this.complaintId, required this.code, required this.status});
 
@@ -213,7 +198,6 @@ class ShipperReviewPage {
   }
 }
 
-/// The Shipper card shown to the person who rates them: name and the combined score only.
 class RatedShipper {
   const RatedShipper({required this.name, required this.code, required this.rating});
 
@@ -227,7 +211,6 @@ class RatedShipper {
   }
 }
 
-/// The shop's side of one finished delivery: may it rate the Shipper, and what it already rated.
 class ShopDeliveryReviewState {
   const ShopDeliveryReviewState({required this.deliveryCode, required this.shipper, required this.canReview, required this.review});
 
@@ -247,7 +230,6 @@ class ShopDeliveryReviewState {
   }
 }
 
-/// The customer's side of one customer delivery (no order): may they rate the Shipper, and what they already rated.
 class CustomerDeliveryReviewState {
   const CustomerDeliveryReviewState({required this.deliveryCode, required this.shipper, required this.canReview, required this.review});
 
@@ -268,7 +250,6 @@ class CustomerDeliveryReviewState {
   }
 }
 
-/// The customer's side of one order: the shop and the Shipper they may rate.
 class CustomerOrderReviewState {
   const CustomerOrderReviewState({required this.orderCode, required this.orderCompleted, required this.shopName, required this.canReviewShop, required this.shopReview, required this.shipper, required this.canReviewShipper, required this.shipperReview});
 
@@ -299,8 +280,6 @@ class CustomerOrderReviewState {
     );
   }
 }
-
-// ---- complaints ------------------------------------------------------------------------------------------------------
 
 enum ComplaintStatus { pending, inProgress, awaitingInfo, resolved, closedNoAction }
 
@@ -357,7 +336,6 @@ extension ComplaintCategoryText on ComplaintCategory {
       };
 }
 
-/// What a complaint is about. Exactly one id is set; the server decides whether the caller may file about it.
 class ComplaintSubject {
   const ComplaintSubject.order(String this.orderId)
       : deliveryId = null,
@@ -452,10 +430,8 @@ class EvidenceRef {
 class ThreadLine {
   const ThreadLine({required this.kind, required this.mine, required this.body, required this.createdAt, required this.evidence});
 
-  /// SUBMITTED, APPENDED, SUPPLEMENT, PARTY_RESPONSE, RECEIVED, REQUEST_INFO, CONCLUSION, CLOSED, REOPEN_REQUEST, REOPEN_DECISION.
   final String kind;
 
-  /// Written by the person looking (YOU), as opposed to the support team.
   final bool mine;
   final String? body;
   final DateTime createdAt;
@@ -513,7 +489,6 @@ class ComplaintDetail {
   final bool asParty;
   final String relatedCode;
 
-  /// Null for a related party: it is never shown the submitter's text.
   final String? body;
   final String? conclusion;
   final String? closeReason;
@@ -521,11 +496,9 @@ class ComplaintDetail {
   final DateTime? closedAt;
   final int version;
 
-  /// The Administration is waiting for THIS person.
   final bool awaitingYou;
   final bool canSupplement;
 
-  /// Server-decided (inside 7 days of the closing, once per closing): the app never counts days itself.
   final bool canRequestReconsideration;
   final DateTime? reconsiderationExpiresAt;
   final List<ReconsiderationLine> reconsiderations;
@@ -565,7 +538,6 @@ class ComplaintDetail {
   }
 }
 
-/// The answer of opening or adding to a complaint: whether it was added to an older open file instead of creating a new one.
 class ComplaintFiled {
   const ComplaintFiled({required this.appended, required this.complaint});
 

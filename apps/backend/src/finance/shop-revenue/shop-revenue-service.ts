@@ -10,17 +10,12 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { encodeRevenueCursor } from './shop-revenue-validation';
 
-/** fee-like average: sum / count rounded half up to a whole VND; null when count is 0 (never 0). */
 export function averageOf(total: bigint, count: bigint): bigint | null {
   if (count === 0n) {
     return null;
   }
   return (2n * total + count) / (2n * count);
 }
-/**
- * The owner's shop revenue (issue #391), read only. The shop is NOT taken from the request: the session must be a SHOP context of an active role, and the shop is
- * the one the session's user owns (the same snapshot the shop management read uses). A user without a shop reads as not found.
- */
 @Injectable()
 export class ShopRevenueService {
   constructor(

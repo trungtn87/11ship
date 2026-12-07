@@ -1,8 +1,5 @@
 import { encodeQr, qrPath } from '../core/qr.js';
 
-// DOM helpers shared by every view. Nodes are built with createElement/textContent only (no innerHTML), so no server
-// value can become markup.
-
 export type Attrs = Record<string, string | boolean | undefined>;
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Node | string | undefined)[]): HTMLElementTagNameMap[K] {
@@ -18,7 +15,6 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
       element.append(child);
     }
   }
-  // Dense tables cut long text with an ellipsis (styles.css): a text-only cell keeps its full value in the hover title.
   const [only] = children;
   if ((tag === 'td' || tag === 'th') && children.length === 1 && typeof only === 'string' && attrs.title === undefined) {
     element.setAttribute('title', only);
@@ -37,7 +33,6 @@ export function svg(tag: string, attrs: Record<string, string>, ...children: SVG
   return element;
 }
 
-/** 24x24, stroke 2, round caps: the brand icon grid. */
 export function eyeIcon(open: boolean): SVGElement {
   const paths = [
     svg('path', { d: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z' }),
@@ -53,11 +48,6 @@ export function eyeIcon(open: boolean): SVGElement {
   );
 }
 
-/**
- * The brand slot: the Owner-approved "11" logo (public/logo-11-ui.png, cropped and resized from docs/brand/originals by
- * tools/brand/build-brand-assets.py; never redrawn) followed by the name of this console. The logo has dark ink, so on the dark
- * sidebar it sits on a light tile (see styles.css).
- */
 export function brand(): HTMLElement {
   return h(
     'div',
@@ -67,10 +57,6 @@ export function brand(): HTMLElement {
   );
 }
 
-/**
- * The page around the signed-out screens (login, 2FA, activation, reset): a dark panel that says this is the ADMIN area,
- * and the screen's card on the light side (M01 Design, AdminView). On narrow screens the panel shrinks to a band on top.
- */
 export function authPage(card: HTMLElement): HTMLElement {
   const aside = h(
     'aside',
@@ -89,7 +75,6 @@ export function authPage(card: HTMLElement): HTMLElement {
 }
 
 export function message(kind: 'error' | 'notice' | 'warning', id: string): HTMLElement {
-  // Live regions exist from the first render (empty) so screen readers announce later changes.
   return h('p', { id, class: `message message-${kind}`, role: kind === 'error' ? 'alert' : 'status', hidden: true });
 }
 
@@ -114,7 +99,6 @@ export function secondary(label: string): HTMLButtonElement {
   return h('button', { type: 'button', class: 'btn btn-secondary' }, label);
 }
 
-/** The QR of an otpauth URI as an inline SVG (drawn locally; the URI goes nowhere). White quiet zone, dark modules. */
 export function renderQr(uri: string, size = 208): SVGElement {
   const matrix = encodeQr(uri);
   const quiet = 4;
@@ -127,10 +111,6 @@ export function renderQr(uri: string, size = 208): SVGElement {
   );
 }
 
-/**
- * dd/mm/yyyy HH:mm on the VIETNAM clock (Asia/Ho_Chi_Minh), whatever zone the browser is set to: every moment of the administration (periods, filters,
- * reports) is a Vietnam moment, so a time on screen must not shift with the machine of whoever looks at it. Unparseable input is shown as is (never throws).
- */
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -141,19 +121,16 @@ export function formatDateTime(iso: string): string {
   return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}`;
 }
 
-/** Format number with vi-VN dot thousands separator (e.g. 51.898). */
 export function formatNumber(value: number): string {
   return value.toLocaleString('vi-VN');
 }
 
-/** Format money in VND with vi-VN dot separator (e.g. 10.000đ, +500.000đ, −15.000đ). */
 export function formatMoney(value: number, opts?: { readonly signed?: boolean; readonly unit?: string }): string {
   const abs = Math.abs(value).toLocaleString('vi-VN');
   const sign = opts?.signed ? (value > 0 ? '+' : value < 0 ? '−' : '') : value < 0 ? '−' : '';
   return `${sign}${abs}${opts?.unit ?? 'đ'}`;
 }
 
-/** Format duration in seconds to human-readable Vietnamese (e.g. "24 ngày 8 giờ"). */
 export function formatDurationVi(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) {
     return String(seconds);
@@ -176,13 +153,11 @@ export function formatDurationVi(seconds: number): string {
   return remHours > 0 ? `${days.toLocaleString('vi-VN')} ngày ${remHours} giờ` : `${days.toLocaleString('vi-VN')} ngày`;
 }
 
-/** Table cell for money/amount with right alignment, tabular-nums, and optional +/- tint. */
 export function moneyCell(value: number, opts?: { readonly signed?: boolean; readonly unit?: string }): HTMLTableCellElement {
   const tone = opts?.signed ? (value > 0 ? ' money-pos' : value < 0 ? ' money-neg' : '') : '';
   return h('td', { class: `cell-end cell-money${tone}` }, formatMoney(value, opts));
 }
 
-/** Shared page header with title on the left and optional updated timestamp + refresh button on the right. */
 export function pageHeader(
   titleText: string,
   opts?: {
@@ -213,7 +188,6 @@ export function pageHeader(
   return h('div', { class: 'content-head' }, titleEl, meta.length > 0 ? h('div', { class: 'content-head-meta' }, ...meta) : undefined);
 }
 
-/** A six-digit code field: numeric keypad, one-time-code autofill, and paste/typing reduced to ASCII digits (leading zeros kept: it is a string). */
 export function codeInput(id: string, errorId: string): HTMLInputElement {
   return h('input', {
     id,
@@ -229,7 +203,6 @@ export function codeInput(id: string, errorId: string): HTMLInputElement {
   });
 }
 
-/** Copies text with the Clipboard API; false when the browser refuses (the caller shows a manual-copy hint). */
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -239,7 +212,6 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** The small "Bước x/y · title" label above a step. */
 export function stepLabel(text: string): HTMLElement {
   return h('p', { class: 'step-label' }, text);
 }

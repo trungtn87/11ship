@@ -13,11 +13,6 @@ import { managerFor, testPool } from './support/transaction-fixtures';
 import { TOPUP_DOWN_SQL, TOPUP_UP_SQL } from './support/wallet-migration-sql';
 import { WITHDRAWAL_DOWN_SQL, WITHDRAWAL_UP_SQL } from './support/withdrawal-migration-sql';
 
-// M04-B1 against a REAL PostgreSQL test database: the topup SOURCE core (system receiving accounts, requests, the bank-transaction registry,
-// confirmed topups, the typed ledger source). No money can be posted in this package: the A1 ledger source gate is untouched. The rules
-// BEHIND that gate are proven inside transactions that are ALWAYS rolled back, with the ledger gate lifted by the test role only inside
-// that transaction (afterwards the gates are checked to be active again). Only the race test commits rows, with the gate lifted for a
-// moment, and it removes everything it wrote (and restores the gate) before it ends.
 describe('M04-B1 - topup sources, bank registry and ledger source (schema, invariants, races, down latch)', () => {
   const service = new WalletService(new WalletRepository(), new DriverRepository());
   const phonesToPurge: string[] = [];
@@ -83,7 +78,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
   }
   const NONE = { system_owned_bank_accounts: 0, wallet_topup_requests: 0, wallet_bank_transactions: 0, wallet_topups: 0, topup_ledger: 0 };
 
-  // ---- fixtures: every statement runs on the given client (a transaction that is rolled back by the caller) ----
   const digits = (): string => String(Math.floor(1e9 + Math.random() * 9e9));
 
   async function account(client: PoolClient, canReceive = true, bank = 'VCB'): Promise<string> {
@@ -127,7 +121,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
   const confirm = (client: PoolClient, requestId: string): Promise<unknown> =>
     client.query(`UPDATE app.wallet_topup_requests SET state = 'CONFIRMED', resolved_by_user_id = created_by_user_id, resolved_at = now(), updated_at = now(), version = version + 1 WHERE request_id = $1::uuid`, [requestId]);
 
-  /** The full, valid posting of one topup (what B2 will do in one transaction). */
   async function post(client: PoolClient, owner: Owner, input: { accountId: string; txid?: string; amount?: number; requestId?: string | null; sequence?: number; before?: number }): Promise<{ topupId: string; bankRecordId: string }> {
     const amount = input.amount ?? 100_000;
     const topupId = randomUUID();
@@ -142,7 +135,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
     return { topupId, bankRecordId };
   }
 
-  /** A transaction that is ALWAYS rolled back, with ONLY the A1 ledger gate lifted. Afterwards nothing remains and every guard is active. */
   async function rolledBack(run: (client: PoolClient) => Promise<void>): Promise<void> {
     const client = await pool.connect();
     try {
@@ -157,13 +149,11 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
     expect(await sourceRows()).toEqual(NONE);
   }
 
-  /** Runs the commit-time checks now (the deferred triggers and foreign keys fire), then defers them again. */
   async function checkNow(client: PoolClient): Promise<void> {
     await client.query('SET CONSTRAINTS ALL IMMEDIATE');
     await client.query('SET CONSTRAINTS ALL DEFERRED');
   }
 
-  /** Each refusal aborts the PostgreSQL transaction, so every probe runs in its own savepoint. */
   async function refused(client: PoolClient, label: string, run: () => Promise<unknown>, needle: string): Promise<void> {
     await client.query(`SAVEPOINT ${label}`);
     const error = await failureOf(run);
@@ -171,12 +161,9 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
     expect([label, error === undefined ? 'no error' : needle.split('|').some((alternative) => messageOf(error).includes(alternative)) ? 'refused' : messageOf(error)]).toEqual([label, 'refused']);
   }
 
-  // =====================================================================================================
   it('1. fail closed: the gate refuses a credit without a matching topup source, a complete posting passes it (B2.2b) and a rollback leaves nothing (ledger, topup, bank record, request credit)', async () => {
-    // The ledger gate refuses the credit, whatever the source row says.
     const direct = await failureOf(() => credit(pool as unknown as PoolClient, { wallet: a.walletId, topupId: null, delta: 1000 }));
     expect(messageOf(direct)).toContain('WALLET_LEDGER_SOURCE_NOT_AVAILABLE');
-    // A whole posting against the real gate (opened by B2.2b for a matching TOPUP source): accepted inside the transaction; the rollback leaves nothing behind.
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -187,7 +174,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
       await client.query('ROLLBACK').catch(() => undefined);
       client.release();
     }
-    // Everything except the ledger can be written, but it cannot COMMIT: the topup is not posted (no ledger) and the links do not close.
     const half = await pool.connect();
     try {
       await half.query('BEGIN');
@@ -211,14 +197,13 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
     await rolledBack(async (client) => {
       const accountId = await account(client);
       const requestId = await request(client, a, 100_000);
-      const { topupId } = await post(client, a, { accountId, amount: 60_000, requestId }); // the bank shows 60k although 100k was asked
+      const { topupId } = await post(client, a, { accountId, amount: 60_000, requestId });
       await checkNow(client);
       const rows = await client.query<{ requested: string; actual: string; state: string }>(
         `SELECT r.amount_requested_vnd::text AS requested, t.actual_amount_vnd::text AS actual, r.state FROM app.wallet_topup_requests r JOIN app.wallet_topups t ON t.request_id = r.request_id WHERE t.topup_id = $1::uuid`,
         [topupId],
       );
       expect(rows.rows[0]).toEqual({ requested: '100000', actual: '60000', state: 'CONFIRMED' });
-      // A second topup on the same wallet continues the chain (no request: a direct record).
       await post(client, a, { accountId, amount: 40_000, sequence: 2, before: 60_000 });
       await checkNow(client);
       expect((await client.query<{ b: string }>('SELECT balance_vnd::text AS b FROM app.driver_wallets WHERE wallet_id = $1::uuid', [a.walletId])).rows[0]?.b).toBe('100000');
@@ -293,7 +278,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
         await credit(client, { wallet: a.walletId, topupId, delta: 5000, sequence: 2, balanceAfter: 10_000 });
       }, 'wallet_ledger_entries_topup_uq');
 
-      // The ledger carries its source typed: TOPUP needs a topup, every other kind cannot name one.
       await refused(client, 'topup_kind_without_source', () => credit(client, { wallet: a.walletId, topupId: null, delta: 5000 }), 'wallet_ledger_entries_topup_source_ck');
       await refused(client, 'other_kind_with_source', () => credit(client, { wallet: a.walletId, topupId: randomUUID(), delta: 5000, kind: 'ADJUSTMENT_CREDIT' }), 'wallet_ledger_entries_topup_source_ck');
       await refused(client, 'ledger_with_unknown_topup', async () => {
@@ -337,7 +321,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
         await post(client, a, { accountId, amount: 5000, requestId });
         await post(client, a, { accountId, amount: 5000, requestId, sequence: 2, before: 5000 });
       }, 'wallet_topups_request_uq');
-      // PENDING alone is harmless: it exists, credits nothing and leaves the balance at 0.
       await request(client, a, 250_000);
       await checkNow(client);
       expect((await client.query<{ b: string }>('SELECT balance_vnd::text AS b FROM app.driver_wallets WHERE wallet_id = $1::uuid', [a.walletId])).rows[0]?.b).toBe('0');
@@ -352,18 +335,15 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
         bankRecord(client, { id: randomUUID(), accountId: account, bank, txid, amount: 1000, topupId: randomUUID() });
       await insertOne('FT2610170001');
       await refused(client, 'same_identity', () => insertOne('FT2610170001'), 'wallet_bank_transactions_identity_uq');
-      // The namespace is (bank, system account, id): other account, same id is a different transaction. Case and leading zeros are NOT folded.
       await insertOne('FT2610170001', otherAccount);
       await insertOne('ft2610170001');
       await insertOne('0012');
       await insertOne('12');
       await refused(client, 'same_zero_folded', () => insertOne('0012'), 'wallet_bank_transactions_identity_uq');
-      // The edge is trimmed by the service, the database refuses anything else: nothing is silently rewritten.
       for (const [label, txid] of [['empty', ''], ['leading_space', ' FT1'], ['trailing_space', 'FT1 '], ['control', 'FT\u00001'], ['newline', 'FT1\n'], ['too_long', 'X'.repeat(129)]] as const) {
         await refused(client, `bad_txid_${label}`, () => insertOne(txid), label === 'too_long' ? 'too long' : label === 'control' ? '' : 'wallet_bank_transactions_txid_ck');
       }
-      await insertOne('FT 20 1'); // an inner space is part of the id
-      // The account must be a receiving system account of the same bank; OUT is closed until withdrawals exist.
+      await insertOne('FT 20 1');
       await refused(client, 'unknown_account', () => bankRecord(client, { id: randomUUID(), accountId: randomUUID(), txid: 'U1', amount: 1000, topupId: randomUUID() }), 'wallet_bank_transactions_account_fk|WALLET_BANK_ACCOUNT_NOT_RECEIVING|WALLET_BANK_ACCOUNT_NOT_FOUND');
       await refused(client, 'wrong_bank_for_account', () => insertOne('B1', accountId, 'ACB'), 'wallet_bank_transactions_account_fk|WALLET_BANK_ACCOUNT_NOT_RECEIVING|WALLET_BANK_ACCOUNT_NOT_FOUND');
       const closed = await account(client, false);
@@ -387,7 +367,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
         await refused(client, `${table}_truncate`, () => client.query(`TRUNCATE app.${table}`), 'append-only|cannot truncate');
       }
       await refused(client, 'ledger_update', () => client.query('UPDATE app.wallet_ledger_entries SET delta_vnd = 1 WHERE topup_id = $1::uuid', [topupId]), 'append-only');
-      // System accounts: identity fixed, the receiving flag can change with a version bump, never deleted.
       const update = (set: string): Promise<unknown> => client.query(`UPDATE app.system_owned_bank_accounts SET ${set} WHERE system_account_id = $1::uuid`, [accountId]);
       await refused(client, 'account_number', () => update(`account_number = '999999999', version = version + 1`), 'WALLET_SYSTEM_ACCOUNT_IDENTITY_IMMUTABLE');
       await refused(client, 'account_holder', () => update(`account_holder = 'SOMEONE', version = version + 1`), 'WALLET_SYSTEM_ACCOUNT_IDENTITY_IMMUTABLE');
@@ -396,7 +375,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
       await update('can_receive = false, updated_at = now(), version = version + 1');
       await refused(client, 'account_delete', () => client.query('DELETE FROM app.system_owned_bank_accounts'), 'never deleted');
       await refused(client, 'account_truncate', () => client.query('TRUNCATE app.system_owned_bank_accounts'), 'never deleted|cannot truncate');
-      // Requests: the owner and the amount never change; one transition out of PENDING, then final; no delete.
       const pending = await request(client, a, 50_000);
       const move = (id: string, set: string): Promise<unknown> => client.query(`UPDATE app.wallet_topup_requests SET ${set} WHERE request_id = $1::uuid`, [id]);
       await refused(client, 'req_amount', () => move(pending, 'amount_requested_vnd = 1, version = version + 1'), 'WALLET_TOPUP_REQUEST_IDENTITY_IMMUTABLE');
@@ -406,7 +384,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
       await refused(client, 'req_unknown_state', () => move(pending, `state = 'LOST', version = version + 1`), 'WALLET_TOPUP_REQUEST_TRANSITION_REFUSED');
       await refused(client, 'req_version', () => move(pending, `state = 'CANCELLED', resolved_by_user_id = created_by_user_id, resolved_at = now(), updated_at = now(), version = version + 3`), 'WALLET_TOPUP_REQUEST_VERSION_CONFLICT');
       await refused(client, 'req_resolved_without_actor', () => move(pending, `state = 'CANCELLED', updated_at = now(), version = version + 1`), 'wallet_topup_requests_resolved_ck');
-      // An end state needs BOTH resolution fields: each one alone is refused, for every end state.
       for (const end of ['CONFIRMED', 'REJECTED', 'CANCELLED']) {
         await refused(client, `${end.toLowerCase()}_only_time`, () => move(pending, `state = '${end}', resolved_at = now(), updated_at = now(), version = version + 1`), 'wallet_topup_requests_resolved_ck');
         await refused(client, `${end.toLowerCase()}_only_actor`, () => move(pending, `state = '${end}', resolved_by_user_id = created_by_user_id, updated_at = now(), version = version + 1`), 'wallet_topup_requests_resolved_ck');
@@ -416,10 +393,9 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
         await refused(client, `cancelled_to_${next.toLowerCase()}`, () => move(pending, `state = '${next}', version = version + 1`), 'WALLET_TOPUP_REQUEST_TRANSITION_REFUSED');
       }
       await refused(client, 'confirmed_to_cancelled', () => move(requestId, `state = 'CANCELLED', version = version + 1`), 'WALLET_TOPUP_REQUEST_TRANSITION_REFUSED');
-      await checkNow(client); // settle the deferred events first, so the refusal below is the table's own rule
+      await checkNow(client);
       await refused(client, 'req_delete', () => client.query('DELETE FROM app.wallet_topup_requests'), 'never deleted');
       await refused(client, 'req_truncate', () => client.query('TRUNCATE app.wallet_topup_requests'), 'never deleted|cannot truncate');
-      // Creation rules: PENDING at version 1; the wallet and its driver agree; positive bounded amount; a real creator.
       const insert = (set: { state?: string; amount?: number; driver?: string; creator?: string }): Promise<unknown> =>
         client.query(
           `INSERT INTO app.wallet_topup_requests (request_id, wallet_id, driver_id, amount_requested_vnd, state, created_by_user_id, created_at, updated_at, resolved_at, resolved_by_user_id)
@@ -447,8 +423,8 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
     try {
       await client.query('BEGIN');
       const before = await snapshot(client);
-      await client.query(BUSINESS_DOWN_SQL); // Newest dependent schema, with its history refusal intact.
-      await client.query(WITHDRAWAL_DOWN_SQL); // M04-C withdrawals: down before M04 sources
+      await client.query(BUSINESS_DOWN_SQL);
+      await client.query(WITHDRAWAL_DOWN_SQL);
       await client.query(TOPUP_DOWN_SQL);
       const gone = await client.query(`SELECT 1 FROM information_schema.tables WHERE table_schema = 'app' AND table_name IN ('system_owned_bank_accounts', 'wallet_topup_requests', 'wallet_bank_transactions', 'wallet_topups')`);
       expect(gone.rowCount).toBe(0);
@@ -506,7 +482,7 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
         await reader.query('SELECT count(*) FROM app.wallet_topups');
         await migrator.query('BEGIN');
         await migrator.query(BUSINESS_DOWN_SQL);
-        await migrator.query(WITHDRAWAL_DOWN_SQL); // M04-C withdrawals depend on the registry: newest, down first
+        await migrator.query(WITHDRAWAL_DOWN_SQL);
         const migrating = migrator.query(TOPUP_DOWN_SQL).then(() => undefined, (error: unknown) => error);
         await eventually(async () => (await waiting()) >= 1, 'the down migration blocked behind the open reader');
         await reader.query('COMMIT');
@@ -522,8 +498,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
     });
 
     it('two writers racing for ONE bank transaction: exactly one posting commits, the other is refused by the registry and leaves nothing', async () => {
-      // The only test that COMMITS: the ledger gate is lifted for the duration (test role = migrator), the accounts and rows are created
-      // for two throw-away Shippers and everything is removed, and the gate restored, in the finally block.
       const owner1 = await makeOwner();
       const owner2 = await makeOwner();
       const setup = await pool.connect();
@@ -544,7 +518,7 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
           await writer2.query('BEGIN');
           const topup1 = randomUUID();
           const bank1 = randomUUID();
-          await bankRecord(writer1, { id: bank1, accountId, txid, amount: 100_000, topupId: topup1 }); // takes the identity first
+          await bankRecord(writer1, { id: bank1, accountId, txid, amount: 100_000, topupId: topup1 });
           const topup2 = randomUUID();
           const bank2 = randomUUID();
           const second = bankRecord(writer2, { id: bank2, accountId, txid, amount: 100_000, topupId: topup2 }).then(() => undefined, (error: unknown) => error);
@@ -580,7 +554,6 @@ describe('M04-B1 - topup sources, bank registry and ledger source (schema, invar
           await setup.query('ROLLBACK').catch(() => undefined);
           setup.release();
         }
-        // Cleanup: purge the committed rows of both Shippers (user triggers lifted only for this transaction), then the account, then the gate.
         await pool.query(`ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER ${LEDGER_GATE}`);
         for (const phone of phonesToPurge.splice(phonesToPurge.length - 2)) {
           await purgePhone(pool, phone);

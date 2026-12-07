@@ -5,12 +5,11 @@ import { BusinessDashboard } from './business-view.js';
 import { startReset } from './reset-start.js';
 const clock:Clock={now:()=>Date.now(),setTimeout:(f,ms)=>window.setTimeout(f,ms),clearTimeout:h=>window.clearTimeout(h as number)};
 function deviceId():string {
-  try {const old=localStorage.getItem('11admin.device_id');if(old&&/^web-[0-9a-f]{32}$/.test(old))return old;}catch{/* blocked storage */}
-  const id='web-'+crypto.randomUUID().replaceAll('-','');try{localStorage.setItem('11admin.device_id',id);}catch{/* ephemeral label */}return id;
+  try {const old=localStorage.getItem('11admin.device_id');if(old&&/^web-[0-9a-f]{32}$/.test(old))return old;}catch{ }
+  const id='web-'+crypto.randomUUID().replaceAll('-','');try{localStorage.setItem('11admin.device_id',id);}catch{ }return id;
 }
 if((location.pathname==='/business'||location.pathname==='/business.html'))history.replaceState(null,'','/business/'+location.search);
 const root=document.getElementById('app');
-// Forgot password inside the installed PWA (issue #235): a page UNDER /business/ so a standalone window keeps it in scope and returns to /business/.
 const resetPage=location.pathname.replace(/\/+$/,'')==='/business/reset';
 if(root&&resetPage){
   startReset(root,'/business/');

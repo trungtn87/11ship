@@ -3,9 +3,6 @@ import { text, shaped } from '../delivery/delivery-validation';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { CHAT_MAX_BODY, CHAT_PAGE_DEFAULT, CHAT_PAGE_MAX } from './order-chat-constants';
 
-// Strict parsers of the order chat requests. A body is exactly `{ body }`: no sender, role, room, time or state arrives from a client. Failures are a plain 400
-// that echoes nothing. Pure: no I/O.
-
 function reject(): never {
   throw new BadRequestException();
 }
@@ -16,17 +13,14 @@ export interface SendInput {
 
 export function parseSendBody(value: unknown): SendInput {
   const input = shaped(value, ['body']);
-  // `text` normalises (NFC, whitespace folded to single spaces, trimmed), refuses control characters and ill-formed UTF-16, and counts code points.
   return { body: text(input.body, 1, CHAT_MAX_BODY) };
 }
 
 export interface PageQuery {
   readonly limit: number;
-  /** Position to read OLDER than (opaque to the client); null = the newest page. */
   readonly before: FeedCursor | null;
 }
 
-/** The place of an entry in the feed: its time, then milestones before messages, then the id. The feed is read newest first. */
 export interface FeedCursor {
   readonly atMs: number;
   readonly rank: 0 | 1;
@@ -82,7 +76,6 @@ export interface HoldInput {
   readonly reason: string;
 }
 
-/** An evidence hold is placed or released with a reason (3..300 characters), nothing else. */
 export function parseHoldBody(value: unknown): HoldInput {
   const input = shaped(value, ['reason']);
   return { reason: text(input.reason, 3, 300) };

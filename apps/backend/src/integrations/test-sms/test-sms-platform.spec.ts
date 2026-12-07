@@ -8,10 +8,7 @@ import {
   parsePsStartTime,
 } from './test-sms-platform';
 
-// A real /proc/<pid>/stat line: the command name is in parentheses and may itself contain spaces and parentheses.
 const STAT_FIELDS_AFTER_COMM = 'R 1 1 1 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 987654 1000000 100 18446744073709551615';
-// fields: state(3) ppid(4) pgrp(5) session(6) tty(7) tpgid(8) flags(9) minflt(10) cminflt(11) majflt(12) cmajflt(13)
-//         utime(14) stime(15) cutime(16) cstime(17) priority(18) nice(19) threads(20) itrealvalue(21) starttime(22)
 
 describe('process start time parsing', () => {
   it('reads starttime (field 22) after the closing parenthesis of the command name', () => {

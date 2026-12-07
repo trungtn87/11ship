@@ -98,7 +98,6 @@ void main() {
       expect(shop.failure?.diagnostic, contains('/v1/onboarding/shop/profile'));
       expect(server.completed, 0);
       final RecordedRequest first = t.api.to('PUT', '/v1/onboarding/shop/profile').single;
-      // A real server replays the same key. This fake checks the replay intent, then returns its committed result.
       t.api.routes['GET /v1/onboarding/shop/profile'] = original;
       t.api.routes['PUT /v1/onboarding/shop/profile'] = (String m, String p, Map<String, String> h, String b) async {
         expect(h['idempotency-key'], first.headers['idempotency-key']);
@@ -236,7 +235,6 @@ void main() {
     });
   });
 
-  // The SMS_OTP flow is the only reset the app has: a verified code first, then the password with the one-use proof.
   Future<ResetController> verifiedReset(FakeApiTransport server, SessionController session) async {
     final ResetController reset = ResetController(transport: server, session: session);
     await reset.loadConfig();
@@ -303,8 +301,6 @@ void main() {
         ..contactPhone = '0901234567'
         ..addressText = '12 Đường Làng';
       final FakeHandler committed = t.api.routes['PUT /v1/onboarding/shop/profile']!;
-      // The server commits the first request, the gateway loses the answer; the retry with the SAME key gets the stored answer back
-      // (what the idempotency record does) and never runs a second mutation.
       final Map<String, ApiResponse> stored = <String, ApiResponse>{};
       t.api.routes['PUT /v1/onboarding/shop/profile'] = (String m, String p, Map<String, String> h, String b) async {
         final String key = h['idempotency-key']!;
@@ -434,9 +430,7 @@ void main() {
 
       await tester.pumpWidget(MaterialApp(home: ShopFormScreen(controller: shop)));
       await tester.pump();
-      // The web edits the shop: v2 on the server, the phone still holds v1.
       server.profile = <String, Object?>{...server.profile!, 'name': 'Quán v2 (web)', 'address_text': '2 Phố Mới', 'version': 2};
-      // A save from the stale form meets the conflict; the controller reads v2 back.
       await tester.enterText(find.byKey(const Key('shop-zalo')), 'zalo.moi');
       await tester.pump();
       await tester.runAsync(() => shop.saveDraft());
@@ -445,7 +439,6 @@ void main() {
       expect(find.widgetWithText(TextField, 'Quán v2 (web)'), findsOneWidget);
       expect(tester.widget<AddressLocationField>(find.byKey(const Key('shop-address'))).text, '2 Phố Mới');
 
-      // Edit one field only, then save: name and address stay v2.
       await tester.enterText(find.byKey(const Key('shop-zalo')), 'zalo.sau');
       await tester.pump();
       await tester.runAsync(() => shop.saveDraft());

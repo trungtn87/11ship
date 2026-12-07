@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Issue #388: the ⓘ hint hides long explanations behind an icon next to the label. Checks: the icon opens the exact text, closing works,
-// the label and any state/validation stay visible, the 360dp layout does not overflow at text scale 1.0 and 1.3, and the Gọi ship form still
-// sends the same delivery.
-
 Future<void> mountAt(WidgetTester tester, Widget screen, {double textScale = 1.0, bool scaffold = true, Size logical = const Size(360, 800)}) async {
   tester.view.physicalSize = Size(logical.width * 3, logical.height * 3);
   tester.view.devicePixelRatio = 3;

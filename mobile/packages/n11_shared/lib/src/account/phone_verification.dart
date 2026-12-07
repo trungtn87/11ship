@@ -7,14 +7,6 @@ import 'api_client.dart';
 import 'models.dart';
 import 'vn_mobile.dart';
 
-// REGISTER phone verification (issue #102): POST /v1/auth/phone-verifications {phone, purpose: REGISTER}, GET
-// /v1/auth/phone-verifications/{id} (delivery state), POST /v1/auth/phone-verifications/{id}/verify {otp}. Public routes: no
-// Bearer, no device proof. The OTP proof (verification_token) does NOT replace the native device proof: it is sent in the
-// register body, which the session controller still signs with the device key.
-//
-// The SMS is sent by a paired phone, so the code is NOT usable until the server says SENT. This controller never pretends otherwise:
-// it polls the delivery state and only offers the code field once the SMS was sent (or may have been: UNCERTAIN).
-
 enum OtpStep { idle, requesting, waiting, sent, verifying, verified }
 
 enum OtpDelivery { pending, sent, uncertain, failed, expired, closed }
@@ -48,24 +40,17 @@ class PhoneVerificationController extends ChangeNotifier {
   AuthFailure? get failure => _failure;
   String? get verifiedPhone => _step == OtpStep.verified ? _phone : null;
 
-  /// True after the server closed the challenge for too many wrong codes (OTP_LOCKED): the flow is back at its first step, its
-  /// temporary data is gone and the server still holds the cooldown. Cleared by the next request or by [reset].
   bool get lockedOut => _lockedOut;
 
-  /// Tries left on the current challenge after a wrong code, as the SERVER counted them; null until a wrong code was answered.
   int? get attemptsRemaining => _failure?.kind == AuthFailureKind.otpInvalid ? _failure?.attemptsRemaining : null;
 
-  /// The number the current challenge was requested for (trimmed), if any.
   String? get phone => _phone;
 
-  /// The one-use proof for the register body; null until the code was verified.
   String? get token => _step == OtpStep.verified ? _token : null;
   bool get busy => _step == OtpStep.requesting || _step == OtpStep.verifying;
 
-  /// The code field is offered only once the SMS left (or may have left) the sending phone.
   bool get canEnterCode => _step == OtpStep.sent || _step == OtpStep.verifying;
 
-  /// Remaining server-defined cooldown, rounded up for the UI; no new resend rule.
   int get resendSeconds {
     final DateTime? at = _resendAt;
     if (at == null) return 0;
@@ -94,7 +79,6 @@ class PhoneVerificationController extends ChangeNotifier {
     }
   }
 
-  /// The phone field was edited: whatever was asked or proven for another number is gone.
   void reset() {
     _epoch++;
     _step = OtpStep.idle;
@@ -112,7 +96,6 @@ class PhoneVerificationController extends ChangeNotifier {
     if (busy || !canResend) {
       return false;
     }
-    // Not an allocated Vietnamese mobile number: refused here, before any request (the backend refuses it too, creating nothing).
     if (otpPhoneError(phone) != null) {
       _failure = const AuthFailure(AuthFailureKind.invalidPhone);
       _notify();
@@ -143,7 +126,6 @@ class PhoneVerificationController extends ChangeNotifier {
       _verificationId = id;
       _phone = phone.trim();
       _resendAt = _clock().add(Duration(seconds: resend is int ? resend : 60));
-      // A synchronous provider omits delivery_status: the code is already out. The SMS queue says PENDING_DELIVERY.
       if (data['delivery_status'] == 'PENDING_DELIVERY') {
         _step = OtpStep.waiting;
         _delivery = OtpDelivery.pending;
@@ -161,7 +143,6 @@ class PhoneVerificationController extends ChangeNotifier {
       }
       _step = OtpStep.idle;
       _failure = failure;
-      // The cooldown / quota is the SERVER's: its remaining time becomes the wait shown and enforced on the button.
       final int? wait = failure.kind == AuthFailureKind.rateLimited ? failure.retryAfterSeconds : null;
       if (wait != null) {
         _resendAt = _clock().add(Duration(seconds: wait));
@@ -208,7 +189,6 @@ class PhoneVerificationController extends ChangeNotifier {
         _notify();
         return;
       } on AuthFailure {
-        // A lost poll is simply tried again; the code stays unusable until the server says SENT.
         continue;
       }
     }
@@ -252,8 +232,6 @@ class PhoneVerificationController extends ChangeNotifier {
         return false;
       }
       if (failure.kind == AuthFailureKind.otpLocked) {
-        // The challenge is closed: back to the first step with nothing of this flow kept (no id, no number, no proof). The cooldown
-        // stays (`_resendAt` is the one set when the code was requested): going back is no way around it, and the server enforces it.
         _epoch++;
         _step = OtpStep.idle;
         _delivery = OtpDelivery.pending;
@@ -265,7 +243,6 @@ class PhoneVerificationController extends ChangeNotifier {
         _notify();
         return false;
       }
-      // A wrong code can be retried on the same challenge (the server counts attempts and locks); an unknown outcome as well.
       _step = failure.kind == AuthFailureKind.otpInvalid || failure.outcomeUnknown ? OtpStep.sent : OtpStep.idle;
       if (_step == OtpStep.idle) {
         _resendAt = null;

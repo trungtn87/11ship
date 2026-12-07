@@ -26,9 +26,6 @@ import {
   wholeTableText,
 } from './support/idempotency-fixtures';
 
-// M00-C1A1 — executor against a REAL PostgreSQL: C02, C03, C04, C05, C06, C07, C08 (storage, size,
-// missing key), C09 and C29. Concurrency order is decided by barriers on the server (pg_locks) and by
-// deferred promises, never by sleeping or a bare Promise.all.
 describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
   let h: IdempotencyHarness;
 
@@ -68,7 +65,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
       const calls = { n: 0 };
       const entered = deferred();
       const release = deferred();
-      // Long advisory wait: the test, not the timeout, decides when the owner finishes.
       const executor = h.executor({ config: { advisoryWaitMs: 4000 } });
 
       const owner = executor.execute(requestOf({ harness: h, scopeId, key }), async (context) => {
@@ -81,7 +77,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
       await entered.promise;
 
       const second = executor.execute(requestOf({ harness: h, scopeId, key }), createItemWork(h, scopeId, calls));
-      // The second request is provably blocked on the advisory lock of the deterministic two-int32 pair.
       await waitForAdvisoryWaiter(h.pool, lockPairOf(h.scopeType, scopeId, 'fixture.create.v1', key));
       release.resolve();
 
@@ -136,7 +131,7 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
 
       const retry = await executor.execute(requestOf({ harness: h, scopeId, key }), createItemWork(h, scopeId, calls));
       expect(retry.replayed).toBe(false);
-      expect(calls.n).toBe(2); // the failed attempt was rolled back; one committed execution
+      expect(calls.n).toBe(2);
       expect(await countItems(h, scopeId)).toBe(1);
       expect(await recordsOf(h, scopeId, key)).toHaveLength(1);
     });
@@ -181,7 +176,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
       expect(await countItems(h, scopeA)).toBe(2);
       expect(await countItems(h, scopeB)).toBe(1);
 
-      // and each one still replays independently
       const again = await executor.execute(requestOf({ harness: h, scopeId: scopeB, key }), createItemWork(h, scopeB, calls));
       expect(again.replayed).toBe(true);
       expect(calls.n).toBe(3);
@@ -208,12 +202,12 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
       }
       const base = await fingerprintOf({ name: 'a', password: SECRET_PASSWORD });
       expect(base).toMatch(/^[0-9a-f]{64}$/);
-      expect(await fingerprintOf({ password: SECRET_PASSWORD, name: 'a' })).toBe(base); // key order
+      expect(await fingerprintOf({ password: SECRET_PASSWORD, name: 'a' })).toBe(base);
       expect(await fingerprintOf({ name: 'a', password: `${SECRET_PASSWORD}x` })).not.toBe(base);
-      expect(await fingerprintOf({ name: 'a ', password: SECRET_PASSWORD })).not.toBe(base); // no trim
+      expect(await fingerprintOf({ name: 'a ', password: SECRET_PASSWORD })).not.toBe(base);
       const composed = await fingerprintOf({ name: 'é' });
       const decomposed = await fingerprintOf({ name: 'é' });
-      expect(composed).not.toBe(decomposed); // no NFC/NFD normalization
+      expect(composed).not.toBe(decomposed);
     });
 
     it('a record made under key k1 is still recognized after the active key becomes k2 (record key is used)', async () => {
@@ -359,7 +353,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
       const holder = await LockHolder.begin(h.pool);
       let error: unknown;
       try {
-        // Only the ROW lock is held; the advisory lock is free, so the executor passes it.
         await holder.lockRecordRow(h, scopeId, key);
         error = await errorOf(() =>
           h.executor({ config: { businessLockTimeoutMs: 100 } }).execute(requestOf({ harness: h, scopeId, key }), createItemWork(h, scopeId, calls)),
@@ -383,7 +376,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
         const holder = await LockHolder.begin(local.pool);
         try {
           await holder.advisory(lockPairOf(local.scopeType, scopeId, 'fixture.create.v1', key));
-          // lock_timeout (4 s) is longer than statement_timeout (300 ms): the statement timeout wins.
           const error = await errorOf(() =>
             local.executor({ config: { advisoryWaitMs: 4000 } }).execute(requestOf({ harness: local, scopeId, key }), createItemWork(local, scopeId, { n: 0 })),
           );
@@ -445,7 +437,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
         const id = await insertItem(h, context, scopeId, 'B');
         return { status: 201, replayGuard: { grant_id: scopeId }, payload: { item_id: id, who: 'B' } };
       });
-      // B is blocked on the SAME advisory pair although its key is different (redundant serialization).
       await waitForAdvisoryWaiter(h.pool, { first: 123_456, second: -654_321 });
       release.resolve();
 
@@ -457,7 +448,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
       expect(await countItems(h, scopeId)).toBe(2);
       expect(await recordsOf(h, scopeId)).toHaveLength(2);
 
-      // Each key still replays its own result, never the other's.
       const replayA = await executor.execute(requestOf({ harness: h, scopeId, key: keyA }), createItemWork(h, scopeId, calls));
       const replayB = await executor.execute(requestOf({ harness: h, scopeId, key: keyB }), createItemWork(h, scopeId, calls));
       expect((replayA.payload as { who: string }).who).toBe('A');
@@ -479,7 +469,6 @@ describe('M00-C1A1 — idempotency executor on real PostgreSQL', () => {
           },
         );
         expect(inside).toBe('612ms');
-        // Same (only) pooled connection afterwards: SET LOCAL semantics left no trace.
         const after = (await single.pool.query<{ lock_timeout: string }>('SHOW lock_timeout')).rows[0]?.lock_timeout;
         expect(after).toBe(baseline);
       } finally {

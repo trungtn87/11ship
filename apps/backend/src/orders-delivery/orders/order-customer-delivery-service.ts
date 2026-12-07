@@ -26,14 +26,6 @@ import { OrderRepository, OrderRow } from './order-repository';
 import { FeeDecisionInput, ReasonInput } from './order-validation';
 import { OrderViews } from './order-views';
 
-/**
- * What the CUSTOMER of an ORDER may do to the delivery of their own order after the shop confirmed it (Owner decision 2026-10-23, 11Food):
- *  - answer the delivery fee a Shipper proposed, when the customer is the one who pays it (a refusal sends the delivery back to the search at its earlier
- *    fee; the Order is untouched);
- *  - cancel the Order after the Shipper has picked up the goods: the creator of the request owns that cancellation. The Shipper's commission is given back,
- *    the goods stay the Shipper's responsibility until the shop settles them (an OPEN goods incident), and nothing completes the delivery.
- * Lock order is the whole system's: user -> session -> Shipper (driver) -> delivery -> Order (this path takes no shop lock, so it cannot wait on the shop's).
- */
 @Injectable()
 export class OrderCustomerDeliveryService {
   constructor(
@@ -73,7 +65,6 @@ export class OrderCustomerDeliveryService {
     };
   }
 
-  /** The running delivery of the customer's own Order, with its Shipper (if any) locked FIRST and then the delivery itself. */
   async #lockRunning(context: TransactionContext, actor: ClientActor, orderId: string): Promise<DeliveryRow> {
     const peek = await this.orders.findOfCustomer(context, orderId, actor.userId);
     if (peek === undefined) {
@@ -97,11 +88,7 @@ export class OrderCustomerDeliveryService {
     return delivery;
   }
 
-  // ---- the fee the Shipper proposed ------------------------------------------------------------------------------------------
-
   async decideFee(principal: AuthPrincipal, orderId: string, input: FeeDecisionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
-    // An offer whose answer time ran out is dropped and COMMITTED first, in its own transaction: refusing the late answer below rolls this command back and the
-    // expiry must survive that.
     await this.feeAnswers.expireIfDueForOrder(orderId);
     return this.feeAnswers.saveExpiryIfRefused(() => this.#decideFeeRun(principal, orderId, input, key, requestId), () => this.feeAnswers.expireIfDueForOrder(orderId));
   }
@@ -129,7 +116,6 @@ export class OrderCustomerDeliveryService {
         if (agreement !== undefined && !answerIsWaiting(agreement) && (await this.agreements.answerWasDropped(context, agreement.agreementId))) {
           throw new AppError('FEE_ANSWER_EXPIRED');
         }
-        // Expiry commits before this command and advances the delivery version; report that cause before rejecting the caller's old version.
         if (delivery.version !== input.expectedVersion) {
           throw new AppError('VERSION_CONFLICT');
         }
@@ -138,12 +124,10 @@ export class OrderCustomerDeliveryService {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
         const revisionBy = revisionOpen ? agreement.revisionBy : null;
-        // Refusing the SHOP's own proposal would leave the request without any fee: only a Shipper's counter-offer (or a proposal to change a final fee) can be refused (the shop cancels otherwise).
         const refusable = agreement.status === 'COUNTERED' || agreement.pendingSource === 'COUNTER' || revisionOpen;
         if (!input.accept && !refusable) {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
-        // A proposal to change a FINAL fee is answered in one step by the payer.
         const steps: AgreementAction[] =
           agreement.status === 'COUNTERED' || revisionOpen
             ? input.accept
@@ -156,7 +140,7 @@ export class OrderCustomerDeliveryService {
         let last: Awaited<ReturnType<ShippingFeeAgreementService['act']>> | undefined;
         for (const action of steps) {
           if (action.type === 'CUSTOMER_CONFIRM' && current.status !== 'AWAITING_CUSTOMER') {
-            break; // settled without needing the customer's confirmation (the amount was the base fee)
+            break;
           }
           last = await this.agreements.act(context, {
             agreementId: current.agreementId,
@@ -181,9 +165,7 @@ export class OrderCustomerDeliveryService {
         if (last === undefined) {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
-        // The agreed amount becomes the delivery's fee in the same commit, also when it replaces a fee that was already final.
         let after = await this.#touch(context, delivery, current.finalFeeVnd !== null && current.finalFeeVnd !== delivery.feeVnd ? { feeVnd: current.finalFeeVnd } : {});
-        // A refused proposal of the Shipper who already holds the delivery ends their turn: the fee stays as it was and the delivery goes back to the search.
         let turnEnded = false;
         if (!input.accept && revisionBy !== null) {
           const ended = await this.handback.endProposerTurn(context, after, revisionBy, { status: 'CANCELLED_BY_SYSTEM', actor: 'SYSTEM', reason: FEE_NOT_AGREED_REASON, stoppedReason: 'Hết thời gian tìm shipper', nowMs: await freshClockMs(context) });
@@ -217,13 +199,6 @@ export class OrderCustomerDeliveryService {
     return updated;
   }
 
-  // ---- cancelling after pickup -----------------------------------------------------------------------------------------------
-
-  /**
-   * "Hủy đơn" by the customer AFTER the Shipper picked up the goods. The Shipper cannot cancel or fail the delivery any more, and the shop is not the creator
-   * of the request, so this is the ONE way an ORDER ends once it is on the road. The delivery ends cancelled, the Order ends cancelled by the customer, the
-   * commission is given back, and the goods incident stays open for the shop. A refusal never changes anything.
-   */
   async cancelAfterPickup(principal: AuthPrincipal, orderId: string, input: ReasonInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
@@ -248,7 +223,6 @@ export class OrderCustomerDeliveryService {
           throw new AppError('ORDER_STATE_CONFLICT');
         }
         if (!creatorMayCancelAfterPickup(delivery.state, delivery.source, 'CUSTOMER')) {
-          // Before pickup the customer asks the shop; the order of another source never reaches this path.
           throw new AppError('ORDER_STATE_CONFLICT');
         }
         const reason = input.reason.slice(0, 200);

@@ -2,10 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { OtpDelivery, OtpProvider, OtpQueuedReceipt, OtpReadiness } from '../../accounts/auth/otp-provider';
 import { SmsQueueService } from './sms-queue-service';
 
-/**
- * The real OTP adapter (issue #102): it only QUEUES the message, so it answers `queued` and never "delivered". The queue
- * reports the outcome later through the gateway acknowledgement.
- */
 @Injectable()
 export class SmsGatewayOtpProvider implements OtpProvider {
   constructor(private readonly queue: SmsQueueService) {}

@@ -57,7 +57,6 @@ describe('resolveCliTarget', () => {
     expect(
       resolveCliTarget({ ...base, MIGRATION_DATABASE_URL: MIGRATION.replace('/postgres', '/other') }),
     ).toMatchObject({ ok: false });
-    // Without a CA the target is refused before the confirmation is even compared.
     expect(resolveCliTarget({ ...base, MIGRATION_CONFIRM_TARGET: `aws-0-eu.pooler.supabase.com:5432/postgres/${REF}` })).toMatchObject({ ok: false });
   });
 });
@@ -87,10 +86,6 @@ describe('resolveLocalRecoveryTarget (M01-RESET)', () => {
   });
 });
 
-// M00-VPS-01 package A: DB_REMOTE_TARGET selects the target of the staging operator commands. Not set means SUPABASE
-// (the tests above); SELF_HOSTED is the one PostgreSQL 17 on the same machine. tests/deploy/db-remote-target-parity.test.mjs
-// runs a wider case matrix through this guard and the JavaScript operator commands and requires the same verdicts.
-// A public self-signed certificate that only exists so that DB_SSL_CA parses; it is trusted nowhere.
 const TEST_CA =
   '-----BEGIN CERTIFICATE-----\n' +
   'MIIB8TCCAZegAwIBAgIUA1t34UidnUnWoldq7eY5gacRngEwCgYIKoZIzj0EAwIw\n' +
@@ -159,10 +154,8 @@ describe('resolveCliTarget — DB_REMOTE_TARGET', () => {
   it('production is accepted ONLY on the exact SELF_HOSTED target, with every other coordinate still exact', () => {
     const ok = resolveCliTarget({ ...SH_ENV, APP_ENV: 'production' });
     expect(ok).toMatchObject({ ok: true, target: { appEnv: 'production', selfHosted: true, expected: { database: 'ship11_staging', user: 'ship11_migrator' } } });
-    // Without the selector, or with SUPABASE, production is refused.
     expect(resolveCliTarget({ ...SH_ENV, APP_ENV: 'production', DB_REMOTE_TARGET: undefined })).toMatchObject({ ok: false });
     expect(resolveCliTarget({ ...SH_ENV, APP_ENV: 'production', DB_REMOTE_TARGET: 'SUPABASE' })).toMatchObject({ ok: false });
-    // Wrong host / database / role / confirmation / CA are refused exactly as in staging.
     expect(resolveCliTarget({ ...SH_ENV, APP_ENV: 'production', MIGRATION_DATABASE_URL: SH_MIGRATION.replace('localhost', '127.0.0.1') })).toMatchObject({ ok: false });
     expect(resolveCliTarget({ ...SH_ENV, APP_ENV: 'production', MIGRATION_DATABASE_URL: SH_MIGRATION.replace('ship11_staging', 'ship11_production') })).toMatchObject({ ok: false });
     expect(resolveCliTarget({ ...SH_ENV, APP_ENV: 'production', MIGRATION_CONFIRM_TARGET: 'localhost:5432/other' })).toMatchObject({ ok: false });
@@ -170,7 +163,6 @@ describe('resolveCliTarget — DB_REMOTE_TARGET', () => {
     for (const appEnv of ['development', 'test']) {
       const refused = resolveCliTarget({ APP_ENV: appEnv, DB_REMOTE_TARGET: 'SELF_HOSTED', DATABASE_URL: 'postgres://ship11_dev:p@localhost:5432/ship11_dev' });
       expect(refused).toMatchObject({ ok: false });
-      // Even the exact self-hosted staging variables are refused when APP_ENV is not staging.
       expect(resolveCliTarget({ ...SH_ENV, APP_ENV: appEnv })).toMatchObject({ ok: false });
     }
   });

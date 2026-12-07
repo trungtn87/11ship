@@ -14,15 +14,11 @@ import 'm08_models.dart';
 import 'm08_push.dart';
 import 'm08_source.dart';
 
-// The M08 screens of both apps: the bell with its unread count, the inbox (Tất cả / Chưa đọc, grouped by day, mark one or all read, open the object) and
-// the notification settings. They draw what the server said. A push shown on the status bar is never counted as read; opening from the inbox is.
-
 const String kOfflineText = 'Mất kết nối — dữ liệu có thể chưa cập nhật';
 const String kNoAccessText = 'Bạn không còn quyền xem nội dung này';
 const String kOfferGoneText = 'Đơn này không còn có thể nhận';
 const String kEndedText = 'Nội dung này đã kết thúc. Bạn đang xem ở lịch sử.';
 
-/// Where "Hôm nay / Hôm qua / Trước đó" and "5 phút trước" are counted from: the phone's clock, only for wording (the order of rows is the server's).
 String groupLabel(DateTime when, DateTime now) {
   final DateTime day = DateTime(when.year, when.month, when.day);
   final DateTime today = DateTime(now.year, now.month, now.day);
@@ -74,7 +70,6 @@ IconData _iconOf(NotificationItem item) => switch (item.kind) {
   _ => Icons.notifications_outlined,
 };
 
-/// The status chip of a row (always text, never colour alone), or null.
 (String, ChipKind)? _chipOf(NotificationItem item) {
   if (item.expired &&
       (item.kind == 'NEW_OFFERS' ||
@@ -91,7 +86,6 @@ IconData _iconOf(NotificationItem item) => switch (item.kind) {
   };
 }
 
-/// The bell at the top of a screen, with the number of unread notifications.
 class NotificationBell extends StatelessWidget {
   const NotificationBell({
     super.key,
@@ -145,7 +139,6 @@ class NotificationBell extends StatelessWidget {
   }
 }
 
-/// Routes an opened notification to its object. The apps implement it (what a delivery detail or a wallet screen is differs per app).
 typedef NotificationRouter = Future<void> Function(
   BuildContext context,
   NotificationItem? item,
@@ -153,8 +146,6 @@ typedef NotificationRouter = Future<void> Function(
   ShellActions actions,
 );
 
-/// Opens one notification: asks the server (right and state are re-checked now), then routes, or says why it cannot be opened. Shared by the inbox row and by
-/// a tap on a push. A lost connection is stated and nothing is shown as read.
 Future<void> openNotification(
   BuildContext context,
   NotificationController controller,
@@ -195,9 +186,6 @@ Future<void> openNotification(
     return;
   }
   if (outcome.kind == OpenKind.noAccess) {
-    // Food accounts can own both hats. The first open is deliberately made
-    // under the current server context; only a server-granted second context
-    // is tried, and the object endpoint is checked again after switching.
     final SessionController session = controller.session;
     final String? originalRole = session.identity?.activeRole;
     final String? alternateRole =
@@ -220,8 +208,8 @@ Future<void> openNotification(
           session.identity?.activeRole != originalRole) {
         try {
           await session.selectContext(originalRole);
+        // ignore: empty_catches
         } on Object {
-          // The server may have revoked that context meanwhile; never invent it locally.
         }
       }
     }
@@ -241,8 +229,6 @@ Future<void> openNotification(
   await router(context, item, outcome, actions);
 }
 
-// ---- inbox -------------------------------------------------------------------------------------------------------------------
-
 class NotificationInboxBody extends StatefulWidget {
   const NotificationInboxBody({
     super.key,
@@ -256,7 +242,6 @@ class NotificationInboxBody extends StatefulWidget {
   final NotificationRouter router;
   final ShellActions actions;
 
-  /// Tests only.
   final DateTime Function()? now;
 
   @override
@@ -314,7 +299,6 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody> {
               kind: BannerKind.warn,
               title: kOfflineText,
             ),
-          // A refused or failed answer is not a lost connection: say that, and offer to load again. The list shown stays as it is.
           if (!c.offline && c.failure != null && c.state != InboxLoad.failed)
             N11Banner(
               key: const Key('inbox-error'),
@@ -584,7 +568,6 @@ class NotificationRow extends StatelessWidget {
   }
 }
 
-/// The inbox as a page opened from the bell (back arrow, "Đánh dấu đã đọc").
 class NotificationInboxScreen extends StatelessWidget {
   const NotificationInboxScreen({
     super.key,
@@ -598,7 +581,6 @@ class NotificationInboxScreen extends StatelessWidget {
   final NotificationRouter router;
   final ShellActions actions;
 
-  /// Opens the settings page (an entry at the top right).
   final WidgetBuilder? settingsBuilder;
 
   Future<void> _markAll(BuildContext context) async {
@@ -703,7 +685,6 @@ class NotificationInboxScreen extends StatelessWidget {
   }
 }
 
-/// The inbox as the body of the existing "Thông báo" tab (Ship), with the same mark-all and settings entries on top.
 class NotificationTabBody extends StatelessWidget {
   const NotificationTabBody({
     super.key,
@@ -784,8 +765,6 @@ class NotificationTabBody extends StatelessWidget {
   }
 }
 
-// ---- settings ----------------------------------------------------------------------------------------------------------------
-
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({
     super.key,
@@ -797,7 +776,6 @@ class NotificationSettingsScreen extends StatefulWidget {
   final NotificationSource source;
   final PushSync push;
 
-  /// Only the Shipper app has the "Đơn có thể nhận" group.
   final bool shipper;
 
   @override
@@ -828,7 +806,6 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Coming back from the phone's own settings: read the permission again.
     if (state == AppLifecycleState.resumed) {
       unawaited(
         widget.push.resync().then((_) {
@@ -861,7 +838,6 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     }
   }
 
-  /// The change is shown only after the server confirmed it; a lost answer leaves the switch where it was and says so.
   Future<void> _change(NotificationSettings next) async {
     if (_saving) {
       return;
@@ -1106,7 +1082,6 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   }
 }
 
-/// The app bar of a pushed page: back arrow and title.
 class N11AppBarBack extends StatelessWidget {
   const N11AppBarBack({super.key, required this.title});
 

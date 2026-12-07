@@ -1,8 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { codeOf } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M04-B2.1 (Shipper top-up requests), proven on the code with comments removed.
-
 describe('Shipper top-up request boundary (M04-B2.1)', () => {
   it('exposes exactly the documented routes behind the client session guard; the only path parameter is the request id', () => {
     const controller = codeOf('finance/wallet-topup/wallet-topup.controller.ts');
@@ -24,7 +22,6 @@ describe('Shipper top-up request boundary (M04-B2.1)', () => {
     const service = codeOf('finance/wallet-topup/topup-request-service.ts');
     expect(service).not.toMatch(/\.query\(|DATABASE_POOL|from 'pg'|\bBEGIN\b|COMMIT|ROLLBACK/);
     expect(service.split('this.executor.execute(').length - 1).toBe(3);
-    // Lock order: the user and CURRENT session rows, then the driver row, before any request or wallet statement.
     expect(service.indexOf("this.authority.lock(context, principal, 'update')")).toBeLessThan(service.indexOf('this.drivers.lockByUserId('));
     const create = service.slice(service.indexOf('async create('));
     expect(create.indexOf('this.#writer(context, principal)')).toBeLessThan(create.indexOf('this.wallets.ensureZeroWallet('));

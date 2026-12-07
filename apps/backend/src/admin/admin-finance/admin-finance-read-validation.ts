@@ -6,8 +6,6 @@ import { ADMIN_LEDGER_KINDS, AdminLedgerCursor, AdminLedgerKind, WalletCursor } 
 import { COMMISSION_POLICY_MAX_VND } from '../../finance/wallet/commission-policy-repository';
 import { TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../finance/wallet-topup/topup-request-validation';
 
-// Strict parsers of the administration finance reads and of the commission change (M04-C). Anything unknown is ADMIN_INPUT_INVALID, echoing nothing.
-
 function invalid(): never {
   throw new AppError('ADMIN_INPUT_INVALID');
 }
@@ -71,7 +69,6 @@ export interface AdminWalletListQuery {
   readonly limit: number;
   readonly after: WalletCursor | undefined;
 }
-/** GET wallets: `q` (Shipper code, name or phone, at most 60 characters), `limit` (1..50) and `cursor`. */
 export function parseWalletListQuery(query: unknown): AdminWalletListQuery {
   const record = source(query, ['q', 'limit', 'cursor']);
   const q = text(record, 'q');
@@ -94,7 +91,6 @@ export interface AdminLedgerQuery {
   readonly limit: number;
   readonly after: AdminLedgerCursor | undefined;
 }
-/** GET transactions: `kind`, `driver_id`, `limit` (1..50) and `cursor`. */
 export function parseLedgerQuery(query: unknown): AdminLedgerQuery {
   const record = source(query, ['kind', 'driver_id', 'limit', 'cursor']);
   const kind = text(record, 'kind');
@@ -113,7 +109,6 @@ export interface CommissionBody {
   readonly expectedVersion: number;
   readonly commissionVnd: number;
 }
-/** POST commission: exact {expected_version (the policy version in force), commission_vnd (1..1.000.000.000)}. */
 export function parseCommissionBody(body: unknown): CommissionBody {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return invalid();

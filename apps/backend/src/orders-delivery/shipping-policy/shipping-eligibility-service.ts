@@ -22,7 +22,6 @@ import {
   ShipperWorkPort,
 } from './shipping-ports';
 
-/** How long a route computed by `preview` may back a `confirm` (the places must also be unchanged). */
 export const ROUTE_SNAPSHOT_TTL_MS = 60_000;
 
 export type DecisionReason = EligibilityReason | BatchReason | 'ROUTE_STALE';
@@ -36,7 +35,6 @@ export interface RouteSnapshot {
 
 export interface Decision {
   readonly eligible: boolean;
-  /** Empty when eligible. A fixed vocabulary M07 and the apps turn into short sentences. */
   readonly reasons: readonly DecisionReason[];
   readonly distanceToShopM: number | null;
   readonly batch: { readonly applicable: boolean; readonly sequence: readonly string[]; readonly delaysSeconds: Readonly<Record<string, number>> } | null;
@@ -44,7 +42,6 @@ export interface Decision {
 
 export interface Preview {
   readonly decision: Decision;
-  /** Pass it back to `confirm` inside the commit transaction; undefined when no route was needed or computed. */
   readonly route: RouteSnapshot | undefined;
 }
 
@@ -56,17 +53,6 @@ interface Gathered {
   readonly params: { readonly maxDelaySeconds: number; readonly pickupServiceSeconds: number; readonly handoffServiceSeconds: number };
 }
 
-/**
- * M06-B/C entry point for M07. It decides; it never accepts, assigns, holds money or notifies.
- *
- *  - `preview`: read-only, in its own short transactions. The route service (M14) is called OUTSIDE any transaction.
- *  - `confirm`: for M07's commit transaction. It locks the Shipper's row FIRST (the same root lock every money/assignment path uses, so two
- *    simultaneous acceptances by one Shipper are serialized and the second sees the first's assignment and hold), re-reads every fact, requires
- *    the route snapshot to still describe the same places and be young, and decides again. M07 must insert the assignment and take the hold in
- *    that same transaction; the lock holds until it commits.
- *
- * Every fact comes from its owner through a port whose default answer is "not connected": the check then refuses (fail closed).
- */
 @Injectable()
 export class ShippingEligibilityService {
   constructor(
@@ -87,7 +73,6 @@ export class ShippingEligibilityService {
     if (!verdict.eligible) {
       return { decision: { eligible: false, reasons: verdict.reasons, distanceToShopM: verdict.distanceToShopM, batch: null }, route: undefined };
     }
-    // The route is asked for outside any transaction, and only when there is work to protect and the data to ask with.
     let route: RouteSnapshot | undefined;
     const points = this.#points(gathered);
     if (points !== undefined) {
@@ -99,10 +84,6 @@ export class ShippingEligibilityService {
     return { decision: this.#decide(gathered, route, verdict.distanceToShopM), route };
   }
 
-  /**
-   * Read-only, in ONE short transaction: the eligibility RULES (not the batching route) for several deliveries, to list what a Shipper may take. It asks M14 for
-   * nothing; a listed "eligible" is a promise of nothing: `confirm` decides again at the commit. Order of the answers = order of `deliveryIds`.
-   */
   async precheck(request: { driverId: string; deliveryIds: readonly string[] }, nowMs: number): Promise<Decision[]> {
     return this.transactions.withTransaction(async (context) => {
       const decisions: Decision[] = [];
@@ -131,7 +112,6 @@ export class ShippingEligibilityService {
     return this.#decide(gathered, route, verdict.distanceToShopM);
   }
 
-  /** [driver, ...stops] when batching applies (the Shipper has open work) and every point exists; otherwise undefined. */
   #points(g: Gathered): readonly LatLng[] | undefined {
     if (g.open.length === 0 || g.location === undefined || g.offer === undefined) {
       return undefined;

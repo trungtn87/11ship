@@ -7,9 +7,6 @@ import { createTestSmsRuntime, TestSmsRuntime, TestSmsRuntimeOptions } from './t
 import { readVerifiedState, resolveRepo } from './test-sms-state';
 import { TestSmsStartupError } from './test-sms-types';
 
-// TS07/TS08 (runtime): the lifecycle of the shared inbox + listener + discovery state, restart semantics and the
-// "refuse before anything opens" guard. Real files and real loopback sockets; no database.
-
 const posix = process.platform === 'linux' || process.platform === 'darwin';
 const dirs: string[] = [];
 const runtimes: TestSmsRuntime[] = [];
@@ -163,13 +160,11 @@ describe('lifecycle', () => {
     const first = make(dir);
     await first.start();
     const state = await readFile(path.join(dir, '.11ship-local', 'test-sms', 'state.json'), 'utf8');
-    // The same OS process cannot play "another backend": pretend to be the real parent process (alive, other start time).
     const pretenderPid = process.pid + 100_000;
     const ownStart = await platform.processStartTime(process.pid);
     const other = make(dir, {
       platform: { ...platform, pid: pretenderPid, processStartTime: (pid) => (pid === pretenderPid ? Promise.resolve((ownStart ?? 0) + 1) : platform.processStartTime(pid)) },
     });
-    // Real PID of this process is in the state; the pretender has a different PID, so the state is "owned by a live other".
     expect(await startupCode(other.start())).toBe('TEST_INBOX_STATE_IN_USE');
     expect(await readFile(path.join(dir, '.11ship-local', 'test-sms', 'state.json'), 'utf8')).toBe(state);
     expect(other.listenerPort).toBeUndefined();
@@ -201,7 +196,6 @@ describe('startup failures close everything that was opened', () => {
     expect(stopped).toBe(1);
     expect(runtime.inbox.size()).toBe(0);
     await expect(readFile(path.join(dir, '.11ship-local', 'test-sms', 'state.json'))).rejects.toThrow();
-    // The failed start gave its ownership up: another backend can start at once.
     const next = make(dir);
     await next.start();
     expect(next.listenerPort).toBeGreaterThan(0);

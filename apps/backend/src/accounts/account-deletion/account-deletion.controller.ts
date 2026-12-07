@@ -17,12 +17,6 @@ interface HeaderResponse {
   setHeader(name: string, value: string): unknown;
 }
 
-/**
- * When PUBLIC_WEB_ORIGIN is configured, a browser request must come from exactly that origin (the Origin header of a cross-site page or of a
- * sandboxed one never matches). A request with no Origin header (the mobile app, a command line) is not a browser cross-site request and passes:
- * the password in the body is the only authority, never an ambient cookie. Without the setting the Origin header is NOT compared at all (the page posts to a
- * relative path, so it works on whatever origin serves it): the setting is optional and only a browser-side defence in depth; production should declare it.
- */
 export function originAllowed(origin: string | string[] | undefined, configured: string | undefined): boolean {
   if (configured === undefined || origin === undefined) {
     return true;
@@ -30,10 +24,6 @@ export function originAllowed(origin: string | string[] | undefined, configured:
   return typeof origin === 'string' && origin === configured;
 }
 
-/**
- * HTTP adapter of the owner's account deletion (P5-6a, OD-26). Public like /v1/account-recovery: it reads no cookie, Bearer token or CSRF value,
- * and APP_USER accounts are the only ones it can ever find. No-store headers come from clientAuthTransportMiddleware (app.setup.ts).
- */
 @Controller('account-deletion')
 export class AccountDeletionController {
   constructor(
@@ -59,10 +49,6 @@ export class AccountDeletionController {
   }
 }
 
-/**
- * The public page /delete-account and its two assets, served from the backend's own origin (app.setup.ts maps the unprefixed path to this
- * controller). Static strings: nothing here reads the request, the database or a file.
- */
 @Controller(DELETE_ACCOUNT_PAGE_PATH)
 export class DeleteAccountPageController {
   @Get()

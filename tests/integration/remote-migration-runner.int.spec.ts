@@ -7,11 +7,6 @@ import { Client } from 'pg';
 import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { REPO_ROOT } from './support/test-helpers';
 
-// M00-D1: what `npm run db:migrate:remote` relies on from PostgreSQL and node-pg-migrate, proven on the guarded
-// test database. The remote command itself cannot run in CI (no TLS database, no Supabase), so its two moving
-// parts are exercised directly: the SQL that reads the migration history, and the node-pg-migrate runner call on
-// an already-connected client. Nothing here leaves a change behind: the runner has nothing to apply on the fully
-// migrated database, and every history edit is rolled back.
 interface MigrationState {
   files: string[];
   applied: string[];
@@ -35,9 +30,6 @@ const execFileAsync = promisify(execFile);
 const nodeRequire = createRequire(__filename);
 const script = nodeRequire(path.join(REPO_ROOT, 'scripts', 'db-migrate-remote.js')) as RemoteMigrationScript;
 const MIGRATIONS_DIR = path.join(REPO_ROOT, 'database', 'migrations');
-// The remote command keeps its history in the "app" schema. The guarded test database was migrated by
-// `npm run db:migrate`, which uses node-pg-migrate's default (public.pgmigrations), so these tests point the same
-// code at that schema. The schema is a parameter of the code under test, not a different code path.
 const HISTORY_SCHEMA = 'public';
 
 describe('M00-D1 — the remote migration path against a real PostgreSQL', () => {
@@ -46,7 +38,7 @@ describe('M00-D1 — the remote migration path against a real PostgreSQL', () =>
   beforeAll(async () => {
     client = new Client({ connectionString: process.env.DATABASE_URL });
     await client.connect();
-    await assertTestDatabaseTarget(client); // never touch anything before the guard has passed
+    await assertTestDatabaseTarget(client);
   });
 
   afterAll(async () => {
@@ -54,8 +46,6 @@ describe('M00-D1 — the remote migration path against a real PostgreSQL', () =>
   });
 
   it('reads the real migration history accurately, including pending migrations', async () => {
-    // Other migration integration suites can leave the guarded CI database one migration behind.
-    // Verify the actual state instead of assuming every file has already been recorded.
     const state = await script.readMigrationState(client, MIGRATIONS_DIR, HISTORY_SCHEMA);
     expect(state.files.length).toBeGreaterThanOrEqual(7);
     expect(state.applied.every((name) => state.files.includes(name))).toBe(true);
@@ -102,9 +92,6 @@ describe('M00-D1 — the remote migration path against a real PostgreSQL', () =>
 
   it('lets node-pg-migrate apply pending migrations on an already-connected client and become a no-op', async () => {
     const before = await script.readMigrationState(client, MIGRATIONS_DIR, HISTORY_SCHEMA);
-    // node-pg-migrate is loaded with a dynamic import(), which Jest's module sandbox does not allow.
-    // Apply only genuine pending migrations on the guarded disposable test database via a child Node process,
-    // then verify the resulting fully applied history and repeat to prove the second run is a no-op.
     const childSource = `
       const { Client } = require('pg');
       const script = require(${JSON.stringify(path.join(REPO_ROOT, 'scripts', 'db-migrate-remote.js'))});
@@ -131,7 +118,6 @@ describe('M00-D1 — the remote migration path against a real PostgreSQL', () =>
     const after = await script.readMigrationState(client, MIGRATIONS_DIR, HISTORY_SCHEMA);
     expect(after.applied).toEqual(after.files);
     expect(after.pending).toEqual([]);
-    // A second runner call over the same live client must apply nothing.
     const second = await execFileAsync(process.execPath, ['-e', childSource], {
       cwd: REPO_ROOT, env: process.env, timeout: 60000,
     });

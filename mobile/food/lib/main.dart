@@ -20,9 +20,7 @@ void main() {
   final AppConfig config = AppConfig.fromEnvironment();
   final SessionController session = createSessionController(ClientApp.food, config);
   final AppFlows flows = createFlows(ClientApp.food, session, config, picker: DeviceImagePicker(), pushPort: MethodChannelPushPort(), orderMapBuilder: foodMapBuilder(), orderPinPicker: foodPinPicker());
-  // Cold start: the stored token is checked with the server (`me`) before anything personal is shown.
   session.start();
-  // M13: update check (a notice only), version report and the offline error queue. Null when this build has no server address.
   final OpsClient? ops = createOpsClient(ClientApp.food, session, config);
   ops?.installCrashHooks();
   ops?.start();

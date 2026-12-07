@@ -1,7 +1,3 @@
-// Administration web authentication configuration (M01-D-LOGIN). Pure data and validation: nothing here reads the
-// environment by itself or talks to a database. TTLs, thresholds and window sizes are NOT configuration: they are
-// constants of the admin-auth module, so no variable can silently loosen a gate. Only the names of invalid variables
-// are ever reported, never their values.
 import { createHmac } from 'node:crypto';
 import { inspect } from 'node:util';
 import { isIP } from 'node:net';
@@ -14,7 +10,6 @@ const MAX_PROXIES = 16;
 
 const KEY_CHECK_CONTEXT = '11ship.admin-auth.limit-config.v1';
 
-/** Redacting holder of the limiter key. The only operations are keyed digests; the bytes are never exposed. */
 export class AdminLimiterKey {
   readonly #key: Buffer;
 
@@ -26,14 +21,12 @@ export class AdminLimiterKey {
     Object.freeze(this);
   }
 
-  /** HMAC-SHA-256 hex over the canonical tuple (kind, identity): the bucket_key stored in admin_auth_limits. */
   bucketKey(kind: string, identity: string): string {
     return createHmac('sha256', this.#key)
       .update(JSON.stringify(['admin-auth-limit.v1', kind, identity]), 'utf8')
       .digest('hex');
   }
 
-  /** Keyed check value stored in admin_auth_limit_config: proves the configured secret is the original one. */
   keyCheck(): string {
     return createHmac('sha256', this.#key).update(KEY_CHECK_CONTEXT, 'utf8').digest('hex');
   }
@@ -57,20 +50,10 @@ export interface AdminLimiterConfig {
 }
 
 export interface AdminAuthConfig {
-  /** Exact canonical HTTPS origins allowed in the Origin header of administration POSTs. */
   readonly allowedOrigins: readonly string[];
-  /** Exact proxy addresses whose single X-Forwarded-For entry is believed. Default: none. */
   readonly trustedProxyIps: readonly string[];
   readonly limiter: AdminLimiterConfig;
-  /**
-   * M01-D-ADMIN-1B. Lifetime of a NEW invitation, snapshotted into its expires_at at creation (changing it never extends
-   * an existing invitation). ADMIN_INVITATION_TTL_HOURS: default 72, an integer 1..168.
-   */
   readonly invitationTtlSeconds: number;
-  /**
-   * M01-D-ADMIN-1B. Origin of the activation link (`<origin>/activate#t=<token>`). ADMIN_ACTIVATION_ORIGIN is REQUIRED
-   * when the module is enabled and must be one of allowedOrigins; it is never chosen automatically.
-   */
   readonly activationOrigin: string;
 }
 
@@ -79,7 +62,6 @@ export const MIN_INVITATION_TTL_HOURS = 1;
 export const MAX_INVITATION_TTL_HOURS = 168;
 const TTL_HOURS_SHAPE = /^[1-9][0-9]{0,2}$/;
 
-/** Hours as seconds; absent -> the default; anything that is not a canonical integer 1..168 -> undefined. */
 export function parseInvitationTtlHours(raw: string | undefined): number | undefined {
   if (raw === undefined) {
     return DEFAULT_INVITATION_TTL_HOURS * 3600;
@@ -91,7 +73,6 @@ export function parseInvitationTtlHours(raw: string | undefined): number | undef
   return hours >= MIN_INVITATION_TTL_HOURS && hours <= MAX_INVITATION_TTL_HOURS ? hours * 3600 : undefined;
 }
 
-/** Required, a canonical HTTPS origin, and (when the allowlist itself is valid) one of the allowed origins. */
 export function parseActivationOrigin(raw: string | undefined, allowedOrigins: readonly string[] | undefined): string | undefined {
   if (raw === undefined || !isCanonicalHttpsOrigin(raw)) {
     return undefined;
@@ -115,7 +96,6 @@ export function parseLimiterKey(raw: string): AdminLimiterKey | undefined {
   return new AdminLimiterKey(bytes);
 }
 
-/** The limiter key id and secret, as the operator command and the module both read them. Names only on failure. */
 export function loadLimiterConfig(
   env: EnvSource,
 ): { ok: true; limiter: AdminLimiterConfig } | { ok: false; invalid: readonly string[] } {
@@ -144,7 +124,6 @@ function parseJsonArray(raw: string): unknown[] | undefined {
   }
 }
 
-/** Canonical HTTPS origin: scheme + host[:port] only, as the browser would send it. No path, query, userinfo, wildcard. */
 export function isCanonicalHttpsOrigin(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 255 || value.includes('*')) {
     return false;
@@ -166,10 +145,6 @@ export function isCanonicalHttpsOrigin(value: unknown): value is string {
 
 const MAPPED_V4 = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i;
 
-/**
- * Canonical text of an IPv4/IPv6 literal, or undefined when the text is not exactly one address (zone ids, ports,
- * brackets and CIDR are refused). IPv4-mapped IPv6 is reported as the IPv4 address.
- */
 export function normalizeIp(raw: string): string | undefined {
   if (typeof raw !== 'string') {
     return undefined;
@@ -215,7 +190,6 @@ export function parseTrustedProxyIps(raw: string | undefined): readonly string[]
   const normalized: string[] = [];
   for (const item of list) {
     const ip = typeof item === 'string' ? normalizeIp(item) : undefined;
-    // Exact literals only: the configured text must already be the canonical form, so what is compared is what was written.
     if (ip === undefined || ip !== item) {
       return undefined;
     }
@@ -224,12 +198,6 @@ export function parseTrustedProxyIps(raw: string | undefined): readonly string[]
   return Object.freeze([...new Set(normalized)]);
 }
 
-/**
- * ADMIN_AUTH_ENABLED (default false). Disabled: the module is not wired, nothing is validated beyond the flag itself
- * and no limiter is created. Enabled: ADMIN_AUTH_ALLOWED_ORIGINS, ADMIN_RATE_LIMIT_HMAC_KEY, ADMIN_RATE_LIMIT_KEY_ID and
- * (M01-D-ADMIN-1B) ADMIN_ACTIVATION_ORIGIN are required; ADMIN_AUTH_TRUSTED_PROXY_IPS (default []) and
- * ADMIN_INVITATION_TTL_HOURS (default 72) must be valid when set.
- */
 export function loadAdminAuthConfig(
   env: EnvSource,
 ): { ok: true; config: AdminAuthConfig | undefined } | { ok: false; invalid: readonly string[] } {

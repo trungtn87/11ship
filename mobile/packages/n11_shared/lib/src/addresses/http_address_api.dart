@@ -36,7 +36,6 @@ DeliveryAddress parseAddress(Object? raw) {
   );
 }
 
-/// /v1/customers/me/addresses over the signed session (the M01 token and device proof are added by [SessionController]).
 class HttpAddressApi implements AddressApi {
   HttpAddressApi({required this.session});
 

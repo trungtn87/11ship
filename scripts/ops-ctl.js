@@ -1,8 +1,5 @@
 'use strict';
 
-// `npm run ops:ctl -- ingest-key create --label <name> --scope PROBE|BACKUP|DEPLOY | ingest-key list | ingest-key revoke --key-id <uuid>` — operator tool of
-// M13 (the machine credentials of the external probe, the backup job and the deploy pipeline). A thin launcher: all rules live in the compiled application.
-// Needs `npm run build` first.
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 

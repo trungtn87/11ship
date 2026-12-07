@@ -24,17 +24,12 @@ import { eventually } from './async-helpers';
 import { loadIntegrationConfig } from './test-helpers';
 import { managerFor, testPool } from './transaction-fixtures';
 
-// Shared fixtures of the M00-C1A1 integration suites. Everything here talks to the REAL PostgreSQL
-// test database. Rows of app.idempotency_records are isolated by a random scope_type per harness, and
-// the business tables live in a random schema that is dropped afterwards.
-
 export const SECRET_PASSWORD = 'SECRET_MARKER_PASSWORD_7e41';
 export const SECRET_TOKEN = 'SECRET_MARKER_ACCESS_TOKEN_93ac';
 
 export interface IdempotencyHarness {
   readonly pool: Pool;
   readonly schema: string;
-  /** Random scope_type owned by this harness; cleanup deletes only rows with it. */
   readonly scopeType: string;
   readonly items: string;
   readonly grants: string;
@@ -64,7 +59,6 @@ export async function createHarness(
   await pool.query(
     `CREATE TABLE ${items} (id bigserial PRIMARY KEY, label text NOT NULL, scope_id text NOT NULL)`,
   );
-  // Authorization state a sensitive replay depends on (stand-in for a session / proof / user row).
   await pool.query(
     `CREATE TABLE ${grants} (grant_id text PRIMARY KEY, owner_id text NOT NULL, revoked boolean NOT NULL DEFAULT false)`,
   );
@@ -133,7 +127,6 @@ export function requestOf(input: RequestInput): IdempotentRequest {
   };
 }
 
-/** Business effect of the fixture operation: one row in the harness items table. */
 export async function insertItem(
   harness: IdempotencyHarness,
   context: TransactionContext,
@@ -147,7 +140,6 @@ export async function insertItem(
   return Number(result.rows[0]?.id);
 }
 
-/** The fixture business callback: one insert, one secret in the replayable response. */
 export function createItemWork(harness: IdempotencyHarness, scopeId: string, calls: { n: number }) {
   return async (context: TransactionContext): Promise<IdempotentResult> => {
     calls.n += 1;
@@ -210,7 +202,6 @@ export async function onlyRecord(
   return rows[0];
 }
 
-/** Whole table as text, to prove that no plaintext secret is stored anywhere. */
 export async function wholeTableText(harness: IdempotencyHarness, scopeId: string): Promise<string> {
   const result = await harness.pool.query<{ dump: string }>(
     `SELECT t::text AS dump FROM app.idempotency_records t WHERE scope_type = $1 AND scope_id = $2`,
@@ -219,7 +210,6 @@ export async function wholeTableText(harness: IdempotencyHarness, scopeId: strin
   return result.rows.map((row) => row.dump).join('\n');
 }
 
-/** Clock of the database server, in epoch ms (the only clock the executor trusts). */
 export async function dbNowMs(pool: Pool): Promise<number> {
   const result = await pool.query<{ ms: string }>(
     'SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS ms',
@@ -227,7 +217,6 @@ export async function dbNowMs(pool: Pool): Promise<number> {
   return Number(result.rows[0]?.ms);
 }
 
-/** Waits (bounded, on the SERVER clock) until `instant` is no longer in the future. */
 export async function waitUntilDbClockReaches(pool: Pool, instant: Date): Promise<void> {
   await eventually(
     async () => (await dbNowMs(pool)) >= instant.getTime(),
@@ -237,11 +226,6 @@ export async function waitUntilDbClockReaches(pool: Pool, instant: Date): Promis
   );
 }
 
-/**
- * Moves a record's three instants back in time together. This keeps every table CHECK valid and
- * makes a window "elapse" instantly without sleeping. It must NOT be used on a record whose replay
- * will still be decrypted: replay_expires_at is bound into the AAD.
- */
 export async function ageRecord(
   harness: IdempotencyHarness,
   recordId: string,
@@ -275,7 +259,6 @@ export function lockPairOf(
   return { first, second };
 }
 
-/** An independent connection with an open transaction, used to hold locks while a request waits. */
 export class LockHolder {
   readonly #client: PoolClient;
   #open = true;
@@ -330,10 +313,6 @@ export class LockHolder {
   }
 }
 
-/**
- * Deterministic barrier on the SERVER: resolves once some backend is waiting for the advisory lock
- * of `pair` (pg_locks shows advisory waiters with objsubid = 2 and unsigned class/object ids).
- */
 export async function waitForAdvisoryWaiter(pool: Pool, pair: LockKeyPair): Promise<void> {
   await eventually(
     async () => {
@@ -351,7 +330,6 @@ export async function waitForAdvisoryWaiter(pool: Pool, pair: LockKeyPair): Prom
   );
 }
 
-/** Deterministic barrier: some backend of this database is blocked on a lock of the record table. */
 export async function waitForRecordRowWaiter(pool: Pool): Promise<void> {
   await eventually(
     async () => {
@@ -368,10 +346,6 @@ export async function waitForRecordRowWaiter(pool: Pool): Promise<void> {
   );
 }
 
-/**
- * Deterministic barrier: a backend of this database is blocked on a lock while running a statement
- * that contains `fragment`.
- */
 export async function waitForBlockedStatement(pool: Pool, fragment: string): Promise<void> {
   await eventually(
     async () => {
@@ -389,12 +363,6 @@ export async function waitForBlockedStatement(pool: Pool, fragment: string): Pro
   );
 }
 
-/**
- * Fixture replay-authorization hook (what Auth will implement later). It locks the grant row FOR
- * SHARE, reads its state AFTER the lock, and is read-only. Revoked/missing/not owned -> deny.
- * `onLocked` lets a test pause AFTER the lock is held and BEFORE the replay is decrypted.
- */
-/** Denial raised by the FIXTURE hooks (the real Auth module will use its own error). */
 export class ReplayDenied extends Error {
   constructor(reason: string) {
     super(`replay denied: ${reason}`);

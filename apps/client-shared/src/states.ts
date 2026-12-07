@@ -1,15 +1,12 @@
-// User-facing Vietnamese copy for the states every screen must handle (03-ui-catalog section 2, C01-C10) and for the
-// failures a backend call can return. One file so the wording can change without touching logic. No sentence here says
-// a thing was saved, sent, paid or activated: those words are only written from a real backend result.
 
 export type FailureCode =
-  | 'OFFLINE' // C03: the request could not reach the server
-  | 'TIMEOUT' // C03
-  | 'SESSION_EXPIRED' // C04
-  | 'FORBIDDEN' // C05
-  | 'VERSION_CONFLICT' // C06
-  | 'OUTCOME_UNKNOWN' // C07
-  | 'RATE_LIMITED' // C09
+  | 'OFFLINE'
+  | 'TIMEOUT'
+  | 'SESSION_EXPIRED'
+  | 'FORBIDDEN'
+  | 'VERSION_CONFLICT'
+  | 'OUTCOME_UNKNOWN'
+  | 'RATE_LIMITED'
   | 'INVALID_PHONE'
   | 'INVALID_CREDENTIALS'
   | 'OTP_INVALID'
@@ -17,26 +14,24 @@ export type FailureCode =
   | 'OTP_LOCKED'
   | 'PHONE_ALREADY_REGISTERED'
   | 'PROVIDER_UNAVAILABLE'
-  | 'NOT_WIRED' // C10: the backend contract for this action does not exist yet
-  // Codes of the real client-auth adapter (apps/client-shared/src/auth). Each has ONE fixed copy below: nothing the server
-  // wrote is ever shown.
+  | 'NOT_WIRED'
   | 'OTP_ALREADY_USED'
-  | 'PROOF_INVALID' // the phone proof is missing, wrong, expired or for another purpose: verify the phone again
-  | 'PROOF_USED' // the phone proof was already consumed by another request
+  | 'PROOF_INVALID'
+  | 'PROOF_USED'
   | 'ACCOUNT_DISABLED'
   | 'ROLE_NOT_AVAILABLE'
   | 'CONSENT_UNSUPPORTED'
-  | 'RESULT_NOT_REPLAYABLE' // the earlier result cannot be shown again: the person signs in again
+  | 'RESULT_NOT_REPLAYABLE'
   | 'DEVICE_PROOF_REQUIRED'
   | 'SERVICE_UNAVAILABLE'
   | 'REGISTRATION_UNAVAILABLE'
   | 'BAD_REQUEST'
-  | 'BAD_RESPONSE' // the server answered with something that is not the agreed shape
-  | 'IN_PROGRESS' // another request of the same kind is still running
-  | 'SHOP_EXISTS' // the shop can no longer be changed through onboarding (it exists in another state)
-  | 'SHOP_INCOMPLETE' // completion refused: the draft lacks a field, the pickup point or the area
-  | 'AREA_INVALID' // the chosen service area is not an active one any more
-  | 'DRIVER_EXISTS' // this account already has a driver profile: it is read, never created again
+  | 'BAD_RESPONSE'
+  | 'IN_PROGRESS'
+  | 'SHOP_EXISTS'
+  | 'SHOP_INCOMPLETE'
+  | 'AREA_INVALID'
+  | 'DRIVER_EXISTS'
   | 'UNKNOWN';
 
 export const STATE_COPY = {
@@ -76,7 +71,6 @@ export const STATE_COPY = {
   soon: 'Sắp có',
 } as const;
 
-/** What to tell the person for a failure code. `NOT_WIRED` never reaches the person as an error: the button is disabled with its reason instead. */
 export function failureMessage(code: FailureCode, retryAfterSeconds?: number): { readonly title: string; readonly text: string } {
   switch (code) {
     case 'OFFLINE':

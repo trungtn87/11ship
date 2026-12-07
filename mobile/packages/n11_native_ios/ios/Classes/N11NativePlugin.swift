@@ -3,9 +3,6 @@ import Flutter
 import Security
 import UIKit
 
-/// The iOS counterpart of the Android channels (mobile/tool/android-templates/kotlin). Same channel names and answers as the Dart side expects
-/// (n11_shared: device_bridge.dart, location.dart, shop_contact.dart, order_sections.dart, m13_update.dart, m08_push.dart).
-/// iOS sessions are PASSWORD sessions: there is no key attestation and no peer app, so the device channel only serves the local token store.
 public class N11NativePlugin: NSObject, FlutterPlugin {
     public static func register(with registrar: FlutterPluginRegistrar) {
         let messenger = registrar.messenger()
@@ -26,8 +23,6 @@ public class N11NativePlugin: NSObject, FlutterPlugin {
 
     private let locator = OneShotLocator()
 
-    // FlutterPlugin gives one handler for every channel; the channel name is not passed, so each method name below is unique per channel
-    // except `dial` (launch and dialer behave the same). Push has its own channel handler (N11Push.swift).
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {
         case "deviceId":
@@ -43,7 +38,6 @@ public class N11NativePlugin: NSObject, FlutterPlugin {
             TokenStore.clear()
             result(nil)
         case "currentKey", "generateKey", "saveKeyId", "deleteKey", "sign", "rememberBinding", "forgetBinding", "peer", "requestEndorsement":
-            // Device keys and the peer app are Android-only legacy; an iOS session never uses them.
             result(FlutterError(code: "UNSUPPORTED", message: nil, details: nil))
         case "currentFix":
             locator.currentFix(result)
@@ -54,7 +48,6 @@ public class N11NativePlugin: NSObject, FlutterPlugin {
             let url = (call.arguments as? [String: Any])?["url"] as? String ?? ""
             Launch.open(url, result)
         case "browse":
-            // iOS only: the public privacy and terms pages. Android answers notImplemented, and the Dart side then copies the link instead.
             let url = (call.arguments as? [String: Any])?["url"] as? String ?? ""
             Launch.browse(url, result)
         case "dataDirectory":
@@ -65,8 +58,6 @@ public class N11NativePlugin: NSObject, FlutterPlugin {
     }
 }
 
-/// Session token and a stable per-install device id. The token lives in the Keychain (this device only, after first unlock). The Keychain survives
-/// an uninstall on iOS, so the first launch after a (re)install removes any token left behind: an old session never comes back by itself.
 enum TokenStore {
     private static let service = "vn.eleven.n11.session"
     private static let account = "token"
@@ -115,8 +106,6 @@ enum TokenStore {
     }
 }
 
-/// Dial and open mirror N11LaunchChannel.kt: a number must be +84 and nine digits, a link must be https on a fixed host list without credentials,
-/// a port or a fragment. Anything else is refused before the system is asked. Answers false (never an error) when nothing can handle it.
 enum Launch {
     private static let hosts: Set<String> = ["zalo.me", "m.me", "www.facebook.com"]
 
@@ -141,8 +130,6 @@ enum Launch {
         UIApplication.shared.open(url, options: [:]) { ok in result(ok) }
     }
 
-    /// The two public legal pages of the configured server (backend paths chinh-sach-quyen-rieng-tu and dieu-khoan-su-dung). The host is the one the
-    /// app was built for, so it is not fixed here; the path must be exactly one of these, over https, without credentials, query or fragment.
     static let legalPaths: Set<String> = ["/chinh-sach-quyen-rieng-tu", "/dieu-khoan-su-dung"]
 
     static func legalPage(_ value: String) -> URL? {
@@ -166,8 +153,6 @@ enum DataDirectory {
     }
 }
 
-/// One fresh position, like N11LocationChannel.kt: DENIED / DISABLED / TIMEOUT / UNAVAILABLE as the Dart side expects. A fix older than 30 seconds is
-/// ignored (the system may first hand back a cached one), and the request gives up after 20 seconds.
 final class OneShotLocator: NSObject, CLLocationManagerDelegate {
     private var manager: CLLocationManager?
     private var pending: FlutterResult?

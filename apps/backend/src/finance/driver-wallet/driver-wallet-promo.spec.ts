@@ -1,8 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { DriverWalletService } from './driver-wallet-service';
 
-// GET /v1/driver/wallet adds two read-only figures (Backlog G3, item 14): the promotion left this month and the promotion refund granted for this month. Defaults 0.
-
 const NOW = Date.UTC(2026, 11, 10, 5, 0, 0);
 
 function summary(promo: { remainingVnd: bigint; refundVnd: bigint }) {

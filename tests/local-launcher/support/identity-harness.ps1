@@ -1,13 +1,3 @@
-# Test helper for tests/local-launcher/launcher.Tests.ps1 (task M00.03). Not a product script.
-# Like relaunch-harness.ps1 it stands in for "the launcher" in a sandbox checkout (same parameters, loads the launcher
-# file that sits NEXT TO IT, runs the real entry point Invoke-LauncherMain), but its operating-system seams are backed by
-# FILES in <repo>\.11ship-local (fakeos.procs, fakeos.listeners, fakeos.next). Several real launcher processes therefore
-# see the SAME fake process table, so the suite can prove that two launchers started together build once, start ONE
-# backend, and only ever stop the process that is recorded for this checkout.
-# Everything it does is appended to <repo>\.11ship-local\harness-calls-<pid>.log (with whether the shared lock was held).
-# SHIP11_HARNESS_START_DELAY_MS keeps a freshly "started" backend unrecorded for a while: a second launcher that was not
-# held back by the lock would run into it.
-# ASCII on purpose: Windows PowerShell 5.1 reads a BOM-less script as ANSI.
 param(
   [string]$Command = 'Menu',
   [string]$App,
@@ -34,7 +24,6 @@ function Write-Call([string]$Text) {
   $dir = Join-Path $script:Repo '.11ship-local'
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $line = ('{0} pid={1} {2}' -f [DateTime]::UtcNow.Ticks, $PID, $Text) + "`n"
-  # One writer per file: concurrent AppendAllText calls can overwrite each other on Unix.
   for ($attempt = 0; $attempt -lt 20; $attempt++) {
     try { [IO.File]::AppendAllText((Join-Path $dir ('harness-calls-{0}.log' -f $PID)), $line); return } catch { Start-Sleep -Milliseconds 50 }
   }
@@ -52,7 +41,6 @@ function docker.exe {
   if ($args[0] -eq 'compose' -and $args -contains 'version') { return 'Docker Compose version v5.5.1' }
   if ($args[0] -eq 'inspect') { return 'healthy' }
   if ($args[0] -eq 'exec') {
-    # The DEV database is fully migrated: every migration file of the checkout counts as applied.
     $sql = [string]$args[$args.Count - 1]
     if ($sql.Contains('to_regclass')) { return 't' }
     if ($sql.StartsWith('SELECT name')) { return (@(Get-MigrationFiles) -join "`n") }
@@ -65,7 +53,6 @@ function npm.cmd {
   if ($line -eq '--version') { return '11.9.0' }
   Write-Call ('npm {0} lockheld={1} cwd={2}' -f $line, (Test-HarnessLockHeld), (Split-Path -Leaf (Get-Location).Path))
   if ($line -eq 'run build') {
-    # Same content every time, so the build fingerprint is the same every time.
     New-Item -ItemType Directory -Force -Path $script:BackendDist | Out-Null
     [IO.File]::WriteAllText((Join-Path $script:BackendDist 'main.js'), '// harness build')
   }
@@ -73,7 +60,6 @@ function npm.cmd {
 
 . (Join-Path $PSScriptRoot '11ship-launcher.ps1')
 
-# The launcher declared the same parameters again while loading and reset them: put the given values back.
 $Command = $given.Command
 if ($given.App) { $App = $given.App }
 $Yes = $given.Yes
@@ -84,9 +70,7 @@ $RelaunchToken = $given.Token
 $RelaunchFromSha = $given.From
 $RelaunchToSha = $given.To
 $RelaunchLauncherHash = $given.Hash
-# The launcher re-runs itself through this file, so the new process gets the same fakes.
 $script:RelaunchScript = $harnessPath
-# ---- the fake operating system: one text file per table, shared by every launcher process of this checkout ----
 function Get-FakeOsPath([string]$Name) { return (Join-Path (Join-Path $script:Repo '.11ship-local') ('fakeos.' + $Name)) }
 function Read-FakeLines([string]$Name) {
   $path = Get-FakeOsPath $Name
@@ -157,10 +141,7 @@ function Get-HttpResult([string]$Url) {
 
 Write-Call ('start marker={0} command={1} yes={2} keep={3} force={4} nopause={5} token={6}' -f $script:TestMarker, $Command, $Yes, $KeepDatabases, $ForceDependencies, $NoPause, $RelaunchToken)
 $delay = 0
-# Only the re-run launcher waits, so the suite can look at the moment between the two owners of the lock.
 if ($RelaunchToken -and [int]::TryParse([string]$env:SHIP11_HARNESS_DELAY_MS, [ref]$delay) -and $delay -gt 0) { Start-Sleep -Milliseconds $delay }
-# Test barrier (F1): this process has loaded the launcher code that is on disk NOW. It waits here, before it asks for the
-# lock, until the suite creates the file; by then another launcher may have replaced the code on disk.
 if (!$RelaunchToken -and $env:SHIP11_HARNESS_WAIT_FILE) {
   $until = [DateTime]::UtcNow.AddSeconds(240)
   while (!(Test-Path -LiteralPath $env:SHIP11_HARNESS_WAIT_FILE) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 100 }

@@ -9,7 +9,6 @@ import { AppError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
-/** The SYSTEM actor as seen by one 1B transaction, under its locks. */
 export interface LockedActor {
   readonly known: SessionLookup;
   readonly checked: CheckedAdmin;
@@ -18,22 +17,10 @@ export interface LockedActor {
 }
 
 export interface ActorLockModes {
-  /** L4/L5: 'write' = FOR UPDATE on user and membership from the start (F1), 'read' = FOR SHARE. */
   readonly user: 'write' | 'read';
-  /** L6: 'write' only for verify (advanceStep); never upgraded inside a transaction. */
   readonly factor: 'write' | 'read';
 }
 
-/**
- * Authorization of the SYSTEM administrator for every M01-D-ADMIN-1B route (contract sections 6.0 and 8.1).
- *  - precheck(): WITHOUT locks, only to refuse early: cookie -> session lookup -> CSRF (POST). Never the decision.
- *  - lock(): in the module order L4 users -> L5 admin_memberships -> L6 admin_totp_factors -> L7 admin_sessions, each
- *    in ONE mode for the whole transaction. Checks what does not depend on time: account ACTIVE, password binding,
- *    membership ACTIVE at the issued version, factor ACTIVE and equal to the session's factor id/version (F5: every GET
- *    too), session not revoked.
- *  - assertLive(): AFTER the caller's last lock, with the database clock read then: session not expired, and the
- *    membership is SYSTEM (an ADMIN session gets ADMIN_FORBIDDEN, never a SYSTEM action).
- */
 @Injectable()
 export class AdminSystemActor {
   constructor(
@@ -50,7 +37,6 @@ export class AdminSystemActor {
     }
     const digest = digestToken(sessionToken);
     const known = await this.transactions.withTransaction((context) => this.sessions.findByDigest(context, digest));
-    // The unlocked lookup only filters early; the decision is taken again under the locks.
     if (known === undefined || known.revoked || known.expiredAtLookup) {
       throw new AppError('ADMIN_SESSION_INVALID');
     }
@@ -90,17 +76,12 @@ export class AdminSystemActor {
     return { known, checked, factor, session };
   }
 
-  /**
-   * The read-only account reads (M01-ADMIN account read) accept SYSTEM and ADMIN alike: same session checks as assertLive,
-   * without its SYSTEM requirement. Each read then authorizes its own scope from the role and the current permissions.
-   */
   assertSessionLive(actor: LockedActor, nowMs: number): void {
     if (isExpiredAt(actor.session.expiresAtMs, nowMs)) {
       throw new AppError('ADMIN_SESSION_INVALID');
     }
   }
 
-  /** `nowMs` MUST be freshClockMs read after the LAST lock of the transaction (contract section 8.5). */
   assertLive(actor: LockedActor, nowMs: number): void {
     if (isExpiredAt(actor.session.expiresAtMs, nowMs)) {
       throw new AppError('ADMIN_SESSION_INVALID');

@@ -6,10 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// M11 phone layer: the strict wire parse (including privacy by type), the HTTP source (paths, bodies, the operation key kept for a retry) and the
-// screens against a scripted source: a star must be chosen, a rating is confirmed before it is sent, the server alone decides which complaint
-// actions exist, and a related party never sees the submitter's text.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Map<String, Object?> summaryJson({double? average = 4.5, int count = 2}) => <String, Object?>{

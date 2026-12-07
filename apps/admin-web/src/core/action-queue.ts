@@ -1,7 +1,3 @@
-// Model of "Việc cần xử lý" (#216): the FILES behind the to-do figures of the overview, with why each waits, since when and where to open it. PLAIN DATA plus the
-// small rules the page applies to what the server said (labels, age text, the link a row opens). Nothing is counted here: the server sends one row per file, a
-// source the administrator may not see is FORBIDDEN and one that failed is ERROR - neither is ever shown as an empty list or 0 - and the page never invents a
-// "late" mark: it prints one only when the server says `overdue: true` by a rule the system already has.
 
 import { Failure } from './accounts.js';
 
@@ -32,7 +28,6 @@ export const QUEUE_KIND_LABEL: Record<QueueKind, string> = {
   SHOP_PAYMENT_AWAITING_GRANT: 'Đã nhận tiền, chờ cấp quyền thực đơn',
 };
 
-/** The status codes a row may carry, in the words an administrator reads. An unknown code is shown as is, never hidden. */
 export const QUEUE_STATUS_LABEL: Record<string, string> = {
   search_stopped: 'Ngừng tìm shipper',
   PENDING_CONFIRMATION: 'Chờ quán xác nhận',
@@ -50,7 +45,6 @@ export const QUEUE_STATUS_LABEL: Record<string, string> = {
 
 export const WAITING_ON_LABEL: Record<string, string> = { ADMIN: 'Quản trị', SHOP: 'Quán', SHIPPER: 'Shipper', SUBMITTER: 'Người gửi' };
 
-/** Where a row opens. Only the closed set of areas the server may name; `business-finance` is the separate Business console, never a path the server wrote. */
 export type QueueLinkArea = 'deliveries' | 'orders' | 'complaints' | 'shipper' | 'finance-topup' | 'finance-withdrawal' | 'business-finance';
 export const QUEUE_LINK_AREAS: readonly QueueLinkArea[] = ['deliveries', 'orders', 'complaints', 'shipper', 'finance-topup', 'finance-withdrawal', 'business-finance'];
 
@@ -62,17 +56,13 @@ export interface QueueLink {
 export interface QueueItem {
   readonly key: string;
   readonly kind: QueueKind;
-  /** null = the server hides the code of this row (outside the caller's scope); shown as a dash, the row stays. */
   readonly code: string | null;
   readonly status: string;
   readonly reason: string;
-  /** ISO instant the file began to wait. */
   readonly waitingSince: string;
   readonly ageSeconds: number;
-  /** true only by a rule the system already has; null = no such rule (never printed as "on time" either). */
   readonly overdue: boolean | null;
   readonly waitingOn: string | null;
-  /** HANDLE: the administrator holds the right to act on the owning screen; VIEW: only to read. The owning endpoint checks again. */
   readonly action: 'HANDLE' | 'VIEW';
   readonly link: QueueLink;
   readonly detail: Readonly<Record<string, string | number | null>>;
@@ -95,7 +85,6 @@ export type QueueSort = (typeof QUEUE_SORTS)[number];
 export interface QueueQuery {
   readonly kind?: QueueKind;
   readonly status?: string;
-  /** `YYYY-MM-DD` days of the Vietnam calendar, on the moment the file began to wait. */
   readonly from?: string;
   readonly to?: string;
   readonly sort?: QueueSort;
@@ -106,12 +95,10 @@ export type ActionQueueRead =
   | { readonly kind: 'not-wired'; readonly reason: string }
   | { readonly kind: 'failed'; readonly failure: Failure; readonly retryAfterSec?: number };
 
-/** Why a source is not a list, in words; it is never an empty table. */
 export function sourceProblemText(status: 'FORBIDDEN' | 'ERROR'): string {
   return status === 'FORBIDDEN' ? 'Bạn không có quyền xem mục này' : 'Không tải được mục này';
 }
 
-/** "3 giờ 5 phút", "2 ngày 4 giờ", "45 giây": the two largest non-zero units of a wait. */
 export function ageText(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const units: ReadonlyArray<readonly [number, string]> = [
@@ -133,10 +120,6 @@ export function ageText(seconds: number): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * What opening a row does. A detail screen is opened only with a well-formed id; anything else falls back to the list the row belongs to. The Business console is a
- * separate page: its address is built here from a checked request id, never taken from the server as text.
- */
 export type QueueTarget = { readonly kind: 'route'; readonly area: 'deliveries' | 'orders' | 'complaints' | 'shippers' | 'finance-topups' | 'finance-withdrawals'; readonly query: Readonly<Record<string, string>> } | { readonly kind: 'detail'; readonly area: 'shipper' | 'finance-topup' | 'finance-withdrawal'; readonly id: string } | { readonly kind: 'page'; readonly href: string };
 
 export function queueTarget(link: QueueLink): QueueTarget {

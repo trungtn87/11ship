@@ -39,35 +39,17 @@ import { TransactionModule } from './platform/transaction/transaction.module';
 export interface AppModuleOptions {
   config: AppConfig;
   logger: JsonLogger;
-  /**
-   * Auth Core. Optional so that tests of unrelated parts can build an app without Auth's database and
-   * secrets; main.ts always passes it. When present, an explicit OTP provider binding is required.
-   */
   auth?: AuthModuleOptions;
-  /**
-   * The activation OTP provider (M01-D-ADMIN-1C). Bound EXPLICITLY by main.ts from ADMIN_ACTIVATION_OTP_MODE; when the
-   * activation is enabled with REQUIRED phone verification and no provider is bound, startup stops (no fallback to a
-   * fake). With DISABLED_TEST there is no OTP step and binding a provider is refused.
-   */
   activationOtpProvider?: ActivationOtpProvider | ActivationSmsGatewayBinding;
-  /**
-   * The test SMS inbox runtime (M01.22). Passed by main.ts ONLY when TEST_INBOX is active (explicit, development/test,
-   * loopback): it ties the private listener and its discovery state to the application's shutdown.
-   */
   testSms?: StoppableRuntime;
 }
 
 @Module({})
 export class AppModule {
-  // Configuration and logger are validated/created by the caller and injected. This keeps
-  // tests free to build an app without mutating process.env.
   static register(options: AppModuleOptions): DynamicModule {
-    // Built once: Onboarding must import the same Auth module object the application imports.
     const auth = options.auth === undefined ? undefined : AuthModule.register(options.auth);
-    // Built once: the Orders module imports the very same Delivery module object the application imports.
     const delivery = auth === undefined ? undefined : DeliveryModule.register(auth);
     const activationConfig = options.config.adminActivation;
-    // REQUIRED phone verification needs the explicit provider; DISABLED_TEST has no OTP step and must not have one.
     if (activationConfig !== undefined && activationConfig.phoneVerificationMode === 'REQUIRED' && options.activationOtpProvider === undefined) {
       throw new StartupConfigError(['ADMIN_ACTIVATION_OTP_MODE']);
     }
@@ -94,8 +76,6 @@ export class AppModule {
         ...(auth === undefined
           ? []
           : [auth, OnboardingModule.register(auth), ShopSetupModule.register(auth), DiscoveryRouteModule, ShopManagementModule.register(auth), MenuModule.register(auth), CustomerProfileModule.register(auth), CustomersModule.register(auth), ShipperSelfModule.register(auth), ShopWithdrawalModule.register(auth), WalletTopupModule.register(auth), DriverWalletModule.register(auth), ShopRevenueModule.register(auth), DriverIncomeModule.register(auth), delivery as DynamicModule, OrdersModule.register(auth, delivery as DynamicModule), OrderChatModule.register(auth), FeedbackModule.register(auth), NotificationsModule.register(auth), OpsModule.register(auth), AccountRecoveryModule.register(auth), AccountDeletionModule.register(auth)]),
-        // Administration web authentication: only when ADMIN_AUTH_ENABLED=true (config.adminAuth is then present),
-        // on top of the one Auth module object above. Disabled (the default): nothing is wired or exposed.
         ...(auth === undefined || options.config.adminAuth === undefined ? [] : [AdminAuthModule.register(auth, activation)]),
       ],
     };

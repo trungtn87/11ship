@@ -1,15 +1,5 @@
 import { FailureCode } from './states.js';
 
-// The seam between the screens (display) and the backend (calls). A screen asks a PORT for a result and shows it; it
-// never builds a URL or reads a cookie. When a backend piece becomes available, only the port implementation and the flag
-// in features.ts change, the screens stay.
-//
-// The request/response shapes below are the OLD PROPOSALS written from the design set before the backend existed. They are NOT
-// the wire format and they are too small for it: no verification_id, no phone proof, no consent versions, no device, no
-// identity/session. The real, tested adapter of the backend that is on main now is apps/client-shared/src/auth (createAuthClient);
-// its types are the reference. The screens keep using these ports (all NOT_WIRED) until the packages that connect them (M01.07-.10)
-// map the screen inputs onto the adapter, so nothing here changes in this package.
-
 export type Outcome<T> =
   | { readonly kind: 'ok'; readonly value: T }
   | { readonly kind: 'failure'; readonly code: FailureCode; readonly retryAfterSeconds?: number };
@@ -19,16 +9,13 @@ export const failure = (code: FailureCode, retryAfterSeconds?: number): Outcome<
   retryAfterSeconds === undefined ? { kind: 'failure', code } : { kind: 'failure', code, retryAfterSeconds };
 
 export interface OtpIssued {
-  /** Seconds until the code expires (server value). */
   readonly expiresInSeconds: number;
-  /** Seconds until a new code may be requested (server value; the UI never shortens it). */
   readonly resendInSeconds: number;
 }
 
 export interface SignedInAccount {
   readonly phoneMasked: string;
   readonly fullName: string | null;
-  /** Roles as the server reports them (CUSTOMER, SHOP_OWNER, DRIVER). The client never grants or changes one. */
   readonly roles: readonly string[];
 }
 
@@ -79,10 +66,6 @@ export interface ClientPorts {
 
 const notWired = (): Promise<Outcome<never>> => Promise.resolve(failure('NOT_WIRED'));
 
-/**
- * The ports of this release: every call answers NOT_WIRED and never "ok". Used so the screens exist and can be exercised
- * without pretending a backend answered. A test asserts none of these can ever return `ok`.
- */
 export const NOT_WIRED_PORTS: ClientPorts = {
   auth: {
     requestRegisterOtp: notWired,

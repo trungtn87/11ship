@@ -15,12 +15,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * The Shipper's own wallet under /v1/driver/wallet (M04-C), behind the client session guard. Identity is the principal only: there is no driver, wallet or user
- * id in any path, query or body, and the only path parameter is a withdrawal id that is resolved against the caller's own Shipper (another Shipper's withdrawal
- * reads as not found). Every GET is side-effect free. The wallet of a LOCKED driver stays reachable (Owner decision 2026-10-14: balance, history, withdrawal).
- * No route here changes a balance: a withdrawal request only sets money aside, and only an administration command records the transfer.
- */
 @AllowLockedDriver()
 @UseGuards(SessionAuthGuard)
 @Controller('driver/wallet')
@@ -83,7 +77,6 @@ export class DriverWalletController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

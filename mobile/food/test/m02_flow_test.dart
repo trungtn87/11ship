@@ -46,7 +46,6 @@ void main() {
     await updates.check();
     await tester.pumpWidget(ListenableBuilder(listenable: session, builder: (BuildContext context, Widget? child) => N11App(updates: updates, navigationIdentity: session.identity?.userId, brand: foodBrand, tabs: buildFoodTabs(session, flows: flows), config: config, transport: healthy(), pollInterval: Duration.zero)));
     await tester.pump();
-    // 4-tab bottom bar: no tab-shop; owner opens Quản lý quán from Tài khoản.
     expect(find.byKey(const Key('tab-shop')), findsNothing);
     await tester.tap(find.byKey(const Key('tab-account')));
     await tester.pumpAndSettle();
@@ -56,7 +55,6 @@ void main() {
     expect(find.text('Thông tin quán, thực đơn và đơn hàng'), findsOneWidget);
     await tester.tap(find.byKey(const Key('account-shop-manage-card')));
     await tester.pumpAndSettle();
-    // Not in shop mode yet: nothing is read, the person enters the mode with their own tap.
     expect(find.byKey(const Key('shop-tab-enter')), findsOneWidget);
     expect(shop.reads, 0);
     await tester.tap(find.byKey(const Key('shop-tab-enter')));
@@ -95,7 +93,6 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Issue #190: the setup checklist sits above the list, so the list is below the first screen: the owner scrolls to it.
     expect(find.text('Hoàn tất thiết lập cửa hàng'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('manage-menu')));
     await tester.pump();

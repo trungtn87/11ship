@@ -1,14 +1,7 @@
-// The public page /delete-account (P5-6a, Owner decision OD-26): the web way to ask for the deletion of an 11Food / 11Ship account.
-// Same origin as the API (its script posts to a RELATIVE path, so no host name is written anywhere), no inline script or style (the page's CSP
-// allows only its own two files), the three assets are plain strings so nothing depends on a file or a build step on the server.
-//
-// Authentication is phone + CURRENT password only (no separate OTP). The consequences are shown BEFORE the confirm button and the button stays
-// disabled until the person ticks that they understood them. There is no cancel after the confirmation (OD-26).
 
 export const DELETE_ACCOUNT_PAGE_PATH = 'delete-account';
 export const DELETE_ACCOUNT_CONFIRM_PATH = '/v1/account-deletion/confirm';
 
-/** The page's own security headers. Everything it loads comes from its own origin; it can talk only to its own API. */
 export const DELETE_ACCOUNT_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'content-security-policy':
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'none'; font-src 'none'; " +

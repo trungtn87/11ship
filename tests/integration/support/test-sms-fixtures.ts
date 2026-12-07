@@ -14,10 +14,6 @@ import { api, ApiOptions, ApiResponse, authTestConfig, CONSENT, purgePhone, purg
 import { loadIntegrationConfig, RunningApp, startApp } from './test-helpers';
 import { testPool } from './transaction-fixtures';
 
-// Fixtures of the M01.22 suites: the REAL Nest pipeline and the REAL PostgreSQL, with the OTP delivered into the
-// REAL test inbox and read back through the REAL private listener and the operator tool's own HTTP client, exactly the
-// way the PC tool reads it. Test database only (TEST5433, guarded by the integration global setup).
-
 export interface InboxHarness {
   readonly inbox: TestSmsInbox;
   readonly listener: RunningTestSmsListener;
@@ -26,7 +22,6 @@ export interface InboxHarness {
   stop(): Promise<void>;
 }
 
-/** The listener clock advances one second per call, so the read quota never blocks a long scenario (it has its own suite). */
 export async function startInboxHarness(): Promise<InboxHarness> {
   const inbox = new TestSmsInbox();
   const token = randomBytes(32).toString('base64url');
@@ -41,7 +36,6 @@ export async function startInboxHarness(): Promise<InboxHarness> {
   };
 }
 
-/** Reads the newest code of a number and purpose the way the PC tool does: list (masked), then one detail. */
 export async function readOtp(harness: InboxHarness, purpose: TestSmsPurpose, phoneNormalized: string): Promise<string> {
   const [newest] = await harness.client.list({ purpose, phone: phoneNormalized, limit: 1 });
   if (newest === undefined) {
@@ -52,7 +46,6 @@ export async function readOtp(harness: InboxHarness, purpose: TestSmsPurpose, ph
 
 export type InboxFault = 'REJECT' | 'THROW' | 'LOST_RESPONSE' | 'HANG';
 
-/** REGISTER adapter with scripted faults around the real inbox adapter. */
 export class ScriptedRegisterInbox implements OtpProvider {
   readonly #real: TestInboxOtpProvider;
   readonly #script: InboxFault[] = [];
@@ -95,7 +88,6 @@ export class ScriptedRegisterInbox implements OtpProvider {
   }
 }
 
-/** ADMIN_ACTIVATION adapter with scripted faults around the real inbox adapter. */
 export class ScriptedActivationInbox implements ActivationOtpProvider {
   readonly mode = 'TEST_INBOX' as const;
   readonly #real: TestInboxActivationOtpProvider;
@@ -153,7 +145,6 @@ export interface InboxAuthApp {
   close(): Promise<void>;
 }
 
-/** Same wiring as startAuthApp, except the OTP provider is the TEST_INBOX adapter (REGISTER). */
 export async function startInboxAuthApp(
   authOverrides: Partial<AuthConfig> = {},
   configOverride: Partial<AppConfig> = {},
@@ -190,7 +181,6 @@ export async function startInboxAuthApp(
   };
 }
 
-/** True when `text` contains the code as a standalone 6-digit number (not part of a longer digit run). */
 export function containsCode(text: string, code: string): boolean {
   return new RegExp(`(?<![0-9])${code}(?![0-9])`).test(text);
 }

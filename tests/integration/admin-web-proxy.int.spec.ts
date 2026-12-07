@@ -8,11 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { freePort, runScript, startFront } from './support/admin-web-harness';
 
-// M01-D-LOGIN-UI - communication timeout of the local HTTPS front (scripts/admin-web-dev.mjs), run as its own process.
-// The "backend" here is a FAULT-INJECTION server owned by this test (it never answers, stalls a body, or answers at
-// once), because a real backend cannot be made to hang on demand. The real backend is exercised by the browser spec.
-// The upstream timeout is shortened to 600 ms for the test; the default is 15 s.
-
 const TIMEOUT_MS = 600;
 
 interface UpstreamEvent {
@@ -43,15 +38,15 @@ describe('M01-D-LOGIN-UI - local HTTPS front: upstream timeout and cleanup', () 
         event.closedAt = Date.now();
       });
       if (event.path.endsWith('/state')) {
-        return; // never answers: no status line, no headers
+        return;
       }
       if (event.path.endsWith('/me')) {
         response.writeHead(200, { 'content-type': 'application/json' });
-        response.write('{"data":'); // headers and part of a body, then silence
+        response.write('{"data":');
         return;
       }
       if (event.path.endsWith('/logout')) {
-        return; // the browser goes away before this answers
+        return;
       }
       response.writeHead(200, { 'content-type': 'application/json', 'set-cookie': '__Host-x=1; Path=/; Secure; HttpOnly' });
       response.end('{"data":{"ok":true}}');

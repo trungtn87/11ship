@@ -52,7 +52,6 @@ describe('Canonical JSON v1 — literal vectors', () => {
   });
 
   it('orders by UTF-16 code units, not by code points', () => {
-    // U+1F600 is the surrogate pair D83D DE00; U+FF5E is a single unit FF5E. D83D < FF5E.
     expect(canonicalJson({ '～': 1, '\u{1F600}': 2 })).toBe('{"\u{1F600}":2,"～":1}');
   });
 
@@ -208,17 +207,13 @@ describe('JSON validator — bounds (C26)', () => {
   it('allows 8 nested containers and rejects the 9th', () => {
     expect(() => validateJson(nested(8), LOGICAL_REQUEST_POLICY)).not.toThrow();
     expect(reasonOf(nested(9))).toBe('depth');
-    // Arrays count as containers too.
     expect(reasonOf([[[[[[[[[1]]]]]]]]])).toBe('depth');
     expect(() => validateJson([[[[[[[[1]]]]]]]], LOGICAL_REQUEST_POLICY)).not.toThrow();
   });
 
   it('stops at the 65536-node cap before building any large text', () => {
-    // 1 array node + 65535 elements = 65536 visited values: allowed.
     expect(() => validateJson(new Array<number>(65_535).fill(0), BIG_BYTES)).not.toThrow();
-    // One more value is over the cap.
     expect(reasonOf(new Array<number>(65_536).fill(0), BIG_BYTES)).toBe('node_cap');
-    // A shared reference visited many times counts every visit.
     const shared = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     expect(reasonOf(new Array<unknown>(7_000).fill(shared), BIG_BYTES)).toBe('node_cap');
   });
@@ -229,12 +224,10 @@ describe('JSON validator — bounds (C26)', () => {
   });
 
   it('counts UTF-8 BYTES, not characters, against the cap', () => {
-    // {"a":"..."} is 8 bytes of framing plus the string; "é" is 2 bytes.
     const atCap = { a: 'é'.repeat(4_092) };
     expect(validateJson(atCap, AUDIT_METADATA_POLICY).byteLength).toBe(8 * 1024);
     expect(reasonOf({ a: 'é'.repeat(4_093) }, AUDIT_METADATA_POLICY)).toBe('size');
 
-    // 2049 emoji are only 2049 * 2 = 4098 UTF-16 units (< 8192) but 8196 UTF-8 bytes.
     const emoji = { a: '\u{1F600}'.repeat(2_049) };
     expect(emoji.a.length).toBeLessThan(8 * 1024);
     expect(reasonOf(emoji, AUDIT_METADATA_POLICY)).toBe('size');
@@ -327,7 +320,6 @@ describe('JSON validator — secret key policy is separate per mode (C26)', () =
         '{"access_token":"tok","password":" pass word ","phone":"+84901234567","verification_token":"opaque"}',
       );
     }
-    // The very same object is refused as metadata.
     expect(reasonOf(logical, AUDIT_METADATA_POLICY)).toBe('secret_key');
   });
 });

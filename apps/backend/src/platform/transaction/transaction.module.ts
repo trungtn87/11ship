@@ -5,8 +5,6 @@ import { DATABASE_POOL } from '../database/database.constants';
 import { poolClientSource } from './pg-client-source';
 import { TransactionManager } from './transaction-manager';
 
-// Only a coordinator injects the manager. A participant (repository/service) receives a
-// TransactionContext as an argument and never the manager or the pool.
 @Module({
   providers: [
     {

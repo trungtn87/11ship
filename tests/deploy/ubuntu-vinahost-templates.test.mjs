@@ -1,6 +1,3 @@
-// Static checks of the Ubuntu/VinaHost deployment templates (M00-VPS-01, gói B). Nothing here touches a server or a database.
-// The env template is also run through the REAL configuration loader of the compiled application (placeholders replaced
-// with throwaway valid values), so the template cannot drift from what the service accepts.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -18,7 +15,6 @@ const nginxFull = read('ops/vinahost/nginx-11ship-staging.conf');
 const nginxBootstrap = read('ops/vinahost/nginx-11ship-staging-bootstrap.conf');
 const runbook = read('ops/runbooks/ubuntu-vinahost-staging.md');
 
-/** The text without comment lines: comments may name what is forbidden (to explain it). */
 function code(text) {
   return text.split('\n').filter((line) => !line.trimStart().startsWith('#')).join('\n');
 }
@@ -63,12 +59,9 @@ describe('systemd restart limit (review F4)', () => {
     const burst = value('StartLimitBurst');
     const restartSec = value('RestartSec');
     assert.ok(interval > 0 && burst > 0 && restartSec > 0);
-    // The limit must be reachable: `burst` restarts, each `restartSec` apart, fit inside the interval. (systemd's default of
-    // 5 starts in 10 s is NOT reachable with RestartSec=5.)
     assert.ok(burst * restartSec < interval, `${burst} x ${restartSec} s must fit in ${interval} s`);
-    // And it is finite and small: at most one restart per minute on average would be weaker than the intent.
     assert.ok(burst <= 10);
-    assert.match(service, /reset-failed 11ship-staging/, 'the recovery command is next to the limit');
+    assert.match(runbook, /systemctl reset-failed 11ship-staging/, 'the runbook documents the recovery command');
   });
 
   test('the runbook tells the operator how to read the error, fix the environment and recover', () => {
@@ -136,7 +129,6 @@ describe('env template', () => {
     const result = loadConfig(filled);
     assert.deepEqual(result.ok ? [] : result.invalid, []);
     assert.equal(result.ok, true);
-    // Sanity: the loader really is strict about the things this template promises.
     assert.equal(loadConfig({ ...filled, ADMIN_ACTIVATION_ORIGIN: 'https://other.example' }).ok, false);
     assert.equal(loadConfig({ ...filled, ADMIN_AUTH_ALLOWED_ORIGINS: `["http://${HOST}"]` }).ok, false);
   });
@@ -207,7 +199,6 @@ describe('build script inputs', () => {
   });
 });
 
-// ---- the real operating build (Owner decision 2026-10-14) -----------------------------------------------------------------------
 describe('production env template', () => {
   const production = read('ops/vinahost/production.env.example');
   const env = parseEnv(production);
@@ -252,7 +243,6 @@ describe('production env template', () => {
     const result = loadConfig(filled);
     assert.deepEqual(result.ok ? [] : result.invalid, []);
     assert.equal(result.ok, true);
-    // The guards are real: dropping a trust input, or opening a bypass, stops the start.
     const { CLIENT_DEVICE_ATTESTATION_ROOTS_FILE: _roots, ...withoutRoots } = filled;
     assert.equal(loadConfig(withoutRoots).ok, false);
     assert.equal(loadConfig({ ...filled, CLIENT_AUTH_PHONE_VERIFICATION_MODE: 'DISABLED_TEST' }).ok, false);

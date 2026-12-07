@@ -1,16 +1,11 @@
 import { h } from './dom.js';
 
-// A modal dialog: role="dialog" aria-modal, a focus trap, Esc to close, focus returned to what opened it. The caller builds the
-// body and the buttons. Nothing here knows about the screens that use it (lock/unlock of a user, later others).
-
 export interface DialogOptions {
   readonly title: string;
   readonly description?: string;
   readonly body: readonly Node[];
   readonly actions: readonly HTMLElement[];
-  /** Called when the dialog is dismissed with Esc (not when the caller closes it). Omit to make Esc do nothing. */
   readonly onDismiss?: () => void;
-  /** Where to mount. The page body by default; the design preview mounts it inside its desktop frame. */
   readonly host?: HTMLElement;
 }
 

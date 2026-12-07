@@ -158,7 +158,6 @@ describe('what is not allowed to move a task', () => {
 describe('review gate', () => {
   const head = 'b'.repeat(40);
   const REVIEW_CONTEXT = '11ship/chatgpt-review';
-  // A review label counts only with a trusted status for exactly this head; see review-sha.test.mjs.
   const backed = (state, sha = head) => ({ sha, context: REVIEW_CONTEXT, state });
   const open = (labels, review_status, extra = {}) =>
     pr({

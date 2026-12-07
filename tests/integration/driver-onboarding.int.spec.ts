@@ -20,9 +20,6 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// M01-A2D — Driver onboarding through the REAL Nest pipeline on a REAL PostgreSQL (acceptance A03-26..A03-30,
-// the Driver parts of C01..C08, the /auth/me projection, DRIVER selection rules, privacy). Races and faults
-// live in sibling suites.
 describe('M01-A2D — Driver onboarding', () => {
   let app: AuthApp;
 
@@ -44,7 +41,6 @@ describe('M01-A2D — Driver onboarding', () => {
   const me = (token: string): Promise<ApiResponse> => meOf(app, token);
   const selectRole = (token: string, role: string): Promise<ApiResponse> =>
     selectContext(app, token, role === 'SHOP' ? 'SHOP_OWNER' : role);
-  /** A fresh SHIP web session of the user: DRIVER is only worn there, and driver onboarding is a SHIP-app hint (OD-1). */
   const shipOf = async (user: Registered): Promise<string> =>
     String(dataOf(await loginUser(app, user, { ...SHIP_DEVICE, device_id: `ship-${randomUUID().slice(0, 12)}` })).access_token);
   const count = (sql: string, values: unknown[]): Promise<number> => countRows(app.pool, sql, values);
@@ -100,7 +96,6 @@ describe('M01-A2D — Driver onboarding', () => {
         version: 1,
       });
       expect(Object.keys(data).sort()).toEqual(['accepting_deliveries', 'driver_id', 'role_granted', 'status', 'version']);
-      // Creating the profile logs nobody in: no token, no selected role.
       expect(response.text).not.toContain('access_token');
       expect(response.text).not.toContain('refresh_token');
 
@@ -143,14 +138,14 @@ describe('M01-A2D — Driver onboarding', () => {
       const ship = await shipOf(user);
       expect(dataOf(await me(ship))).toMatchObject({
         onboarding: { shop: 'NOT_STARTED', driver: 'NOT_STARTED' },
-        onboarding_required: true, // SHIP app: driver onboarding is still to do
+        onboarding_required: true,
       });
       expect((await create(ship, driverBody())).status).toBe(201);
 
       const data = dataOf(await me(ship));
       expect(data).toMatchObject({
         available_roles: ['CUSTOMER', 'DRIVER'],
-        active_role: 'CUSTOMER', // creating the Driver did not switch the session's context
+        active_role: 'CUSTOMER',
         onboarding: { shop: 'NOT_STARTED', driver: 'ACTIVE' },
         onboarding_required: false,
         role_selection_required: false,
@@ -159,7 +154,6 @@ describe('M01-A2D — Driver onboarding', () => {
       const selected = await selectRole(ship, 'DRIVER');
       expect(selected.status).toBe(200);
       expect(dataOf(selected)).toMatchObject({ active_role: 'DRIVER', available_roles: ['CUSTOMER', 'DRIVER'] });
-      // A fresh SHIP login reports the same and wears DRIVER by default.
       const login = dataOf(await loginUser(app, user, { device_id: 'device-driver-login', platform: 'WEB', app: 'SHIP' }));
       expect([login.available_roles, login.onboarding_required, login.active_role]).toEqual([['CUSTOMER', 'DRIVER'], false, 'DRIVER']);
     });
@@ -332,8 +326,8 @@ describe('M01-A2D — Driver onboarding', () => {
         onboarding_required: false,
         role_selection_required: false,
       });
-      expect((await selectRole(user.accessToken, 'SHOP')).status).toBe(200); // FOOD session
-      expect((await selectRole(await shipOf(user), 'DRIVER')).status).toBe(200); // SHIP session
+      expect((await selectRole(user.accessToken, 'SHOP')).status).toBe(200);
+      expect((await selectRole(await shipOf(user), 'DRIVER')).status).toBe(200);
     });
 
     it('Driver creation then Shop completion: the same result', async () => {
@@ -453,7 +447,6 @@ describe('M01-A2D — Driver onboarding', () => {
   describe('privacy (A03-30)', () => {
     it('name, plate and the raw request never reach audit, outbox, idempotency metadata, responses to others or logs', async () => {
       const user = await registerUser(app);
-      // Short enough for the 32-character plate once the suffix is added.
       const marker = `PM${randomUUID().replace(/-/g, '').slice(0, 14)}`;
       const key = randomUUID();
       const response = await create(
@@ -482,7 +475,6 @@ describe('M01-A2D — Driver onboarding', () => {
             [user.userId],
           )
         ).rows.map((row) => row.t),
-        // /auth/me exposes the state, never the name or the plate.
         [(await me(user.accessToken)).text],
         app.running.logs,
       ].flat();

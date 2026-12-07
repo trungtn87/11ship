@@ -60,11 +60,6 @@ export interface PublicMenuItem {
   readonly categoryId: string;
 }
 
-/**
- * SQL for app.menu_categories, app.menu_images and app.menu_items (M02-MON). Every method takes the caller's TransactionContext:
- * none of them begins, commits or rolls back anything. Lock order inside a mutation (after user, session and shop): category,
- * image, then the dish row.
- */
 @Injectable()
 export class MenuRepository {
   async countVisibleItems(context:TransactionContext,shopId:string):Promise<number> {
@@ -78,7 +73,6 @@ export class MenuRepository {
     return result.rows.map((row) => ({ categoryId: row.category_id, name: row.name, status: row.status }));
   }
 
-  /** The dishes of a shop that are not deleted, newest first inside a stable order. */
   async listItems(context: TransactionContext, shopId: string): Promise<MenuItemRow[]> {
     const result = await context.query<RawItem>(
       `SELECT ${ITEM_COLUMNS}
@@ -90,7 +84,6 @@ export class MenuRepository {
     return result.rows.map(toItem);
   }
 
-  /** Dishes customers may see: VISIBLE ones only. The group may be INACTIVE (the link is kept; it is not a reason to hide). */
   async listPublicItems(context: TransactionContext, shopId: string): Promise<PublicMenuItem[]> {
     const result = await context.query<{
       item_id: string;
@@ -126,7 +119,6 @@ export class MenuRepository {
     return row === undefined ? undefined : { categoryId: row.category_id, name: row.name, status: row.status };
   }
 
-  /** True when the picture exists and belongs to the shop; the row is locked FOR SHARE until the transaction ends. */
   async lockOwnImageShared(context: TransactionContext, imageId: string, shopId: string): Promise<boolean> {
     const result = await context.query(
       `SELECT image_id FROM app.menu_images WHERE image_id = $1::uuid AND shop_id = $2::uuid FOR SHARE`,
@@ -143,11 +135,6 @@ export class MenuRepository {
     return toSafeInteger(result.rows[0]?.n);
   }
 
-  /**
-   * OD-2: removes pictures that were uploaded and never attached to a dish (no menu_items row points at them), 24 hours after the upload.
-   * A picture a dish uses is protected twice: the NOT EXISTS here and the menu_items_image_fk foreign key; a picture a dish save is
-   * attaching right now is locked FOR SHARE by that save, so SKIP LOCKED leaves it alone.
-   */
   async purgeOrphanImages(context: TransactionContext, limit: number, retentionSeconds: number): Promise<{ count: number; bytes: number }> {
     const result = await context.query<{ n: string; bytes: string | null }>(
       `WITH doomed AS (
@@ -172,7 +159,6 @@ export class MenuRepository {
     return toSafeInteger(result.rows[0]?.n);
   }
 
-  /** The dish of this shop (never another's), locked FOR UPDATE, whatever its status. */
   async lockItem(context: TransactionContext, shopId: string, itemId: string): Promise<MenuItemRow | undefined> {
     const result = await context.query<RawItem>(
       `SELECT ${ITEM_COLUMNS} FROM app.menu_items WHERE item_id = $1::uuid AND shop_id = $2::uuid FOR UPDATE`,
@@ -182,10 +168,6 @@ export class MenuRepository {
     return row === undefined ? undefined : toItem(row);
   }
 
-  /**
-   * The dishes of this shop among `itemIds` (never another shop's), locked FOR SHARE in id order so that a price or status change by the shop waits until the
-   * Order that read it has committed (M10: the price the Order keeps is the price in force at that instant). Ids that are not dishes of the shop are absent.
-   */
   async lockItemsShared(context: TransactionContext, shopId: string, itemIds: readonly string[]): Promise<MenuItemRow[]> {
     const result = await context.query<RawItem>(
       `SELECT ${ITEM_COLUMNS} FROM app.menu_items WHERE shop_id = $1::uuid AND item_id = ANY($2::uuid[]) ORDER BY item_id FOR SHARE`,
@@ -286,7 +268,6 @@ export class MenuRepository {
     return row === undefined ? undefined : { contentType: row.content_type, data: row.data };
   }
 
-  /** Which of these shops have at least one VISIBLE dish (inside the group when one is given). */
   async shopIdsWithPublicItem(context: TransactionContext, shopIds: readonly string[], categoryId: string | null): Promise<Set<string>> {
     if (shopIds.length === 0) {
       return new Set();
@@ -300,11 +281,6 @@ export class MenuRepository {
     return new Set(result.rows.map((row) => row.shop_id));
   }
 
-  /**
-   * One page of the VISIBLE dishes of these shops whose folded name contains the term (`likePattern` is already a LIKE body of the folded
-   * term, null = no term), inside the group when one is given. `shopIds` is already in the order the shops are shown (open first, then
-   * name): the dishes follow that order, then their folded name, then the id, so a page is exact and stable for the whole matching set.
-   */
   async searchPublicItems(
     context: TransactionContext,
     shopIds: readonly string[],

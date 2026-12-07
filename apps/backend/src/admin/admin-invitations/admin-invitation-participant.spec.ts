@@ -4,9 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { AdminInvitationParticipant, CreateInvitationInput, MAX_INVITATION_TTL_SECONDS } from './admin-invitation-participant';
 import { AdminInvitationRepository, InvitationPermission } from './admin-invitation-repository';
 
-// M01-D-ADMIN-1A participant, with a recording repository: input is refused BEFORE any statement, the write order is
-// insert -> every permission -> seal, and a terminal transition passes exactly the columns its status allows.
-
 const CONTEXT = {} as TransactionContext;
 const ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_ID = '22222222-2222-4222-8222-222222222222';

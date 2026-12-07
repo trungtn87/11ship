@@ -4,7 +4,6 @@ import { computeShippingFee, FeePolicy, samePolicy, validateFeePolicy } from './
 import { evaluateQuote, recheckQuote } from './shipping-fee-quote';
 import { parseApplyBody, parsePreviewBody, parseSaveDraftBody } from './shipping-fee-policy-validation';
 
-// The v1.1 example table of the approved design (NOT a seeded price): 0-<3 km 10.000, 3-<6 km 15.000, 6-10 km 20.000 (10 km included).
 const POLICY: FeePolicy = {
   tiers: [
     { fromM: 0, toM: 3000, feeVnd: 10000 },
@@ -21,7 +20,7 @@ describe('M06-A v1.1 computeShippingFee: exactly three bands', () => {
   it('prices every band and every boundary: 3 km is band 2, 6 km is band 3, exactly 10 km is still band 3', () => {
     expect(priced(0)).toBe(10000);
     expect(priced(2999)).toBe(10000);
-    expect(priced(2999.9)).toBe(10000); // metres as M14 gives them: no km rounding
+    expect(priced(2999.9)).toBe(10000);
     expect(priced(3000)).toBe(15000);
     expect(priced(5999)).toBe(15000);
     expect(priced(6000)).toBe(20000);
@@ -35,7 +34,6 @@ describe('M06-A v1.1 computeShippingFee: exactly three bands', () => {
     expect(computeShippingFee(POLICY, 10000.1)).toEqual({ status: 'OUT_OF_PRICE_RANGE', feeVnd: null });
     expect(computeShippingFee(POLICY, 10001)).toEqual({ status: 'OUT_OF_PRICE_RANGE', feeVnd: null });
     expect(computeShippingFee(POLICY, 999_999)).toEqual({ status: 'OUT_OF_PRICE_RANGE', feeVnd: null });
-    // No huge fee can come out of any distance: a fee is only ever one of the three entered amounts or null.
     for (const m of [0, 1, 2999, 3000, 5999, 6000, 10000, 10001, 50_000, 1_000_000, 5_000_000]) {
       const fee = computeShippingFee(POLICY, m).feeVnd;
       expect(fee === null || [10000, 15000, 20000].includes(fee)).toBe(true);
@@ -46,7 +44,7 @@ describe('M06-A v1.1 computeShippingFee: exactly three bands', () => {
     const own: FeePolicy = { tiers: [{ fromM: 0, toM: 1500, feeVnd: 7000 }, { fromM: 1500, toM: 4200, feeVnd: 7000 }, { fromM: 4200, toM: 8000, feeVnd: 3000 }] };
     expect(computeShippingFee(own, 1499).feeVnd).toBe(7000);
     expect(computeShippingFee(own, 1500).feeVnd).toBe(7000);
-    expect(computeShippingFee(own, 4200).feeVnd).toBe(3000); // a cheaper band after a dearer one is allowed
+    expect(computeShippingFee(own, 4200).feeVnd).toBe(3000);
     expect(computeShippingFee(own, 8000).feeVnd).toBe(3000);
     expect(computeShippingFee(own, 8001).feeVnd).toBeNull();
   });

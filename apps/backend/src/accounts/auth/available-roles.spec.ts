@@ -3,16 +3,11 @@ import { OwnerDriverEligibility } from '../../orders-delivery/driver/driver-type
 import { OwnerShopEligibility } from '../../merchants/shop/shop-types';
 import { availableRoles, effectiveActiveRole, roleContext } from './available-roles';
 
-// The single rule behind `available_roles`, `onboarding_required` and `role_selection_required` (A2S review
-// addendum, extended by A2D). Login, /me and role selection all report through it, so the matrix is proven
-// once, here.
-
 const NOT_STARTED: OwnerShopEligibility = { onboarding: 'NOT_STARTED', selectable: false };
 const INCOMPLETE: OwnerShopEligibility = { onboarding: 'INCOMPLETE', selectable: false };
 const ACTIVE: OwnerShopEligibility = { onboarding: 'COMPLETED', selectable: true };
 const DISABLED: OwnerShopEligibility = { onboarding: 'COMPLETED', selectable: false };
 
-// Driver eligibility as M03's read port reports it.
 const NO_DRIVER: OwnerDriverEligibility = { onboarding: 'NOT_STARTED', selectable: false };
 const PENDING: OwnerDriverEligibility = { onboarding: 'PENDING_APPROVAL', selectable: true };
 const DRIVER_ACTIVE: OwnerDriverEligibility = { onboarding: 'ACTIVE', selectable: true };
@@ -107,7 +102,6 @@ describe('roleContext', () => {
       onboarding_required: false,
       role_selection_required: false,
     });
-    // Even without the role row: a finished onboarding is never asked for again.
     expect(roleContext([], DISABLED, NO_DRIVER, null).onboarding_required).toBe(false);
   });
 
@@ -146,7 +140,6 @@ describe('roleContext', () => {
       onboarding_required: true,
       role_selection_required: false,
     });
-    // A stray DRIVER role beside an ACTIVE shop: the shop alone is offered.
     expect(roleContext(['DRIVER', 'SHOP'], ACTIVE, NO_DRIVER, null).available_roles).toEqual(['SHOP']);
   });
 
@@ -160,7 +153,6 @@ describe('roleContext', () => {
         ]);
       }
     }
-    // The other roles still work around it.
     expect(roleContext(['DRIVER', 'SHOP'], ACTIVE, CLOSED, null)).toEqual({
       available_roles: ['SHOP'],
       onboarding_required: false,
@@ -182,19 +174,16 @@ describe('roleContext', () => {
   });
 
   it('a stored role that is no longer available does not count as selected: selection is required again, or not at all', () => {
-    // DRIVER stored, Driver now CLOSED, SHOP still usable: something to select, nothing selected.
     expect(roleContext(['DRIVER', 'SHOP'], ACTIVE, CLOSED, 'DRIVER')).toEqual({
       available_roles: ['SHOP'],
       onboarding_required: false,
       role_selection_required: true,
     });
-    // SHOP stored, Shop now DISABLED, DRIVER usable.
     expect(roleContext(['DRIVER', 'SHOP'], DISABLED, PENDING, 'SHOP')).toEqual({
       available_roles: ['DRIVER'],
       onboarding_required: false,
       role_selection_required: true,
     });
-    // Nothing usable at all: no selection and no onboarding loop, whatever is stored.
     expect(roleContext(['SHOP'], DISABLED, NO_DRIVER, 'SHOP')).toEqual({
       available_roles: [],
       onboarding_required: false,

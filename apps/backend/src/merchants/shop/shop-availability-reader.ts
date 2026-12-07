@@ -7,7 +7,6 @@ import { buildAvailabilitySnapshotSql, OWNER_SNAPSHOT_SQL, SHOP_SNAPSHOT_SQL } f
 import { toSafeInteger } from './shop-db';
 import { SERVICE_AREA_STATUSES, SHOP_STATUSES, ShopAvailability, ShopStatus } from './shop-types';
 
-/** The raw row of the snapshot statement (see shop-availability-sql.ts). */
 export interface RawShopSnapshot {
   logo?: ShopLogo | null;
   shop_id: string;
@@ -26,21 +25,14 @@ export interface RawShopSnapshot {
   hours: unknown;
   has_hours: boolean;
   in_hours: boolean;
-  /** Issue #190 columns (optional so a test row built before them still maps). */
   has_pickup_point?: boolean;
-  /** Issue #252 column (optional: a row built without it means the pin is not known to be outside). */
   pickup_in_area?: boolean;
   activated_at?: string | null;
   setup_request_note?: string | null;
   setup_request_at?: string | null;
-  /** The OWNER account is locked (optional: a test row built without it means "not locked"). */
   owner_locked?: boolean;
 }
 
-/**
- * Everything GET /v1/shop/me returns about a shop, read in ONE statement: profile, status, version, the schedule
- * and the availability computed at one instant. `accepting_orders` is deliberately not part of it.
- */
 export interface ShopSnapshot {
   readonly logo?: ShopLogo;
   readonly shopId: string;
@@ -56,15 +48,10 @@ export interface ShopSnapshot {
   readonly version: number;
   readonly hours: readonly BusinessInterval[];
   readonly availability: ShopAvailability;
-  /** A real pickup point is stored (issue #190); the same fact the availability reason NO_PICKUP_POINT is built on. */
   readonly hasPickupPoint: boolean;
-  /** Issue #252: false only when the area HAS a configured circle and the stored pin lies outside it. */
   readonly pickupInArea?: boolean;
-  /** ISO 8601 UTC: when the system first activated the shop, or null while it has not been set up completely. */
   readonly activatedAt: string | null;
-  /** The administrator's pending request to complete the setup, or null. */
   readonly setupRequest: { readonly note: string; readonly at: string } | null;
-  /** The OWNER account is locked (availability then reads SHOP_DISABLED whatever the shop status is). */
   readonly ownerLocked: boolean;
   readonly areaStatus: string | null;
 }
@@ -99,11 +86,6 @@ function parseHours(raw: unknown): BusinessInterval[] {
   });
 }
 
-/**
- * ONLINE iff the shop is ACTIVE AND its service area is ACTIVE AND the instant lies in at least one interval.
- * The first failing condition is the reason, in the documented order. A status nobody recognizes is a broken
- * invariant, never "ONLINE by default": it is a technical error.
- */
 export function evaluateAvailability(
   status: string,
   areaStatus: string | null,
@@ -123,7 +105,6 @@ export function evaluateAvailability(
   if (status === 'INCOMPLETE') {
     return { online: false, reason: 'SHOP_INCOMPLETE', evaluatedAt };
   }
-  // ACTIVE: an ACTIVE shop always has an area (database CHECK + FK), so a missing or unknown area status is broken.
   if (areaStatus === null || !(SERVICE_AREA_STATUSES as readonly string[]).includes(areaStatus)) {
     return broken();
   }
@@ -133,7 +114,6 @@ export function evaluateAvailability(
   if (!hasHours) {
     return { online: false, reason: 'NO_BUSINESS_HOURS', evaluatedAt };
   }
-  // A pin outside the configured area is a pickup point that does not count (issue #252): the shop is not set up, never "online in the wrong area".
   if (!hasPickupPoint || !pickupInArea) {
     return { online: false, reason: 'NO_PICKUP_POINT', evaluatedAt };
   }
@@ -143,7 +123,6 @@ export function evaluateAvailability(
   return { online: true, reason: 'ONLINE', evaluatedAt };
 }
 
-/** Maps the raw statement row to the snapshot. Exported so a test that supplies its own clock uses the same code. */
 export function toShopSnapshot(row: RawShopSnapshot): ShopSnapshot {
   if (typeof row.has_hours !== 'boolean' || typeof row.in_hours !== 'boolean' || !isShopStatus(row.status)) {
     return broken();
@@ -172,44 +151,26 @@ export function toShopSnapshot(row: RawShopSnapshot): ShopSnapshot {
   };
 }
 
-/**
- * The read side of M02-A: the shop, its schedule and its availability in ONE statement and one snapshot.
- *
- * It is a participant, not a coordinator: it takes the caller's TransactionContext, opens no transaction and takes no
- * session or user lock (the coordinator's authorization does). It reads, writes nothing and locks nothing. The clock
- * is the PostgreSQL clock, sampled once inside the statement; no application or device clock is ever used.
- *
- * `availabilityOf` is the read port a later Order module consumes. A GET that says ONLINE grants nothing: Order must
- * re-check through a write/lock port inside the transaction that creates an order (that port is not part of this
- * slice).
- */
 @Injectable()
 export class ShopAvailabilityReader {
-  /** The shop the user OWNS, or undefined when the user owns none. Membership and shop are one snapshot. */
   async snapshotOfOwner(context: TransactionContext, userId: string): Promise<ShopSnapshot | undefined> {
     const result = await context.query<RawShopSnapshot>(OWNER_SNAPSHOT_SQL, [userId]);
     const row = result.rows[0];
     return row === undefined ? undefined : toShopSnapshot(row);
   }
 
-  /** The shop with this id, whatever its status, or undefined when there is none (the public shop view decides what to show). */
   async snapshotOfShop(context: TransactionContext, shopId: string): Promise<ShopSnapshot | undefined> {
     const result = await context.query<RawShopSnapshot>(SHOP_SNAPSHOT_SQL, [shopId]);
     const row = result.rows[0];
     return row === undefined ? undefined : toShopSnapshot(row);
   }
 
-  /**
-   * The shop with this id as it would be at `atMs` (a wanted time of a scheduled Order): the same statement as the live one with the instant given as a
-   * parameter, so a shift past midnight and a 24-hour shop are decided by the very same rule. Undefined when there is no such shop.
-   */
   async snapshotOfShopAt(context: TransactionContext, shopId: string, atMs: number): Promise<ShopSnapshot | undefined> {
     const result = await context.query<RawShopSnapshot>(SHOP_AT_SQL, [shopId, new Date(atMs).toISOString()]);
     const row = result.rows[0];
     return row === undefined ? undefined : toShopSnapshot(row);
   }
 
-  /** The availability of one shop. Throws the typed SHOP_NOT_FOUND when there is no such shop. */
   async availabilityOf(context: TransactionContext, shopId: string): Promise<ShopAvailability> {
     const result = await context.query<RawShopSnapshot>(SHOP_SNAPSHOT_SQL, [shopId]);
     const row = result.rows[0];

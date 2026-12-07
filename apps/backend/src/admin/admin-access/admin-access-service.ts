@@ -35,16 +35,6 @@ const iso = (ms: number | null): string | null => (ms === null ? null : new Date
 const toInput = (row: PermissionRow): AppPermissionInput => ({ app: row.app, canView: row.canView, canReviewProfile: row.canReviewProfile, canLock: row.canLock, canManageCatalog: row.canManageCatalog === true, canManageShops: row.canManageShops === true, canCancelOrders: row.canCancelOrders === true });
 const permissionView = (row: AppPermissionInput): JsonObject => ({ app: row.app, can_view: row.canView, can_review_profile: row.canReviewProfile, can_lock: row.canLock, can_manage_catalog: row.canManageCatalog, can_manage_shops: row.canManageShops, can_cancel_orders: row.canCancelOrders });
 
-/**
- * M12-C: SYSTEM manages the ADMIN accounts - the application permissions, the function rights (finance, reports, audit: the existing grant routes), the lock
- * and the sessions. ADMIN has no route here at all: every method re-checks SYSTEM under the actor's locks after the database clock was read, so an administrator
- * can never raise their own rights or touch another, and SYSTEM itself is never a target (the target must be an ADMIN membership).
- *
- * A change is one transaction opened by the idempotency executor: record -> actor locks -> target user FOR UPDATE -> target membership FOR UPDATE -> optimistic
- * check (membership version, or the fingerprint of the permission rows the screen saw) -> write -> audit with before / after and the reason. A lock or a
- * permission change takes effect at the target's NEXT request: the permission rows are read live and a lock bumps the membership version the sessions are
- * bound to. The shipper's operating-area configuration is not part of any of this.
- */
 @Injectable()
 export class AdminAccessService {
   readonly #lockTimeoutMs: number;
@@ -65,7 +55,6 @@ export class AdminAccessService {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
   }
 
-  /** The matrix: every ADMIN with the application permissions, the function rights and the tokens a change must echo. SYSTEM only. */
   async matrix(sessionToken: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -82,7 +71,6 @@ export class AdminAccessService {
           user_id: row.userId,
           full_name: row.fullName,
           phone_masked: maskPhone(row.phoneNormalized),
-          // The account is usable only when the membership AND the user account are active.
           status: row.membershipStatus === 'ACTIVE' && row.accountStatus === 'ACTIVE' ? 'ACTIVE' : 'DISABLED',
           membership_status: row.membershipStatus,
           membership_version: row.membershipVersion,
@@ -121,7 +109,6 @@ export class AdminAccessService {
       if (!(await this.memberships.setStatus(context, targetId, membership.version, next))) {
         throw new AppError('ADMIN_ACCESS_VERSION_CONFLICT');
       }
-      // Locking ends every session now; unlocking never revives one (the administrator signs in again, password and Authenticator).
       if (command === 'lock') {
         await this.sessions.revokeAllForUser(context, targetId);
       }
@@ -169,7 +156,6 @@ export class AdminAccessService {
         const locked = await this.#lockSystem(context, known, 'write');
         const user = await this.users.lockById(context, targetId);
         const membership = user === undefined ? undefined : await this.memberships.lock(context, targetId);
-        // Only an ADMIN membership can be managed: SYSTEM is never a target, and an unknown id looks like any other missing administrator.
         if (membership === undefined || membership.adminRole !== 'ADMIN') {
           throw new AppError('ADMIN_ACCESS_NOT_FOUND');
         }

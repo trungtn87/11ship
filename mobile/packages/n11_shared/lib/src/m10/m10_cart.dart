@@ -13,10 +13,6 @@ import '../m11/m11_source.dart';
 import 'm10_models.dart';
 import 'm10_source.dart';
 
-// The customer's cart as the phone holds it. The SERVER keeps the cart (so it survives leaving the app, a restart or another phone) and prices it again
-// whenever it is read: what the phone shows as a price is what the customer last saw, never a price that was agreed. One cart belongs to ONE shop; adding a
-// dish of another shop asks the person first ([CartController.needsReplace]). The same dish with the same note is one line, another note is another line.
-
 String _key(String itemId, String? note) => '$itemId|${(note ?? '').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase()}';
 
 class CartController extends ChangeNotifier {
@@ -32,7 +28,6 @@ class CartController extends ChangeNotifier {
   bool get availabilityStale => _availabilityStale;
   bool _reading = false;
   int _mutationEpoch = 0;
-  // Counts every change of what the cart holds (a save of an edit, a read applied, an adoption). A screen that priced an earlier generation must price again.
   int _generation = 0;
   int get generation => _generation;
   Future<void>? _inFlight;
@@ -59,22 +54,17 @@ class CartController extends ChangeNotifier {
   int get count => _lines.fold(0, (int s, DraftLine l) => s + l.quantity);
   int get itemsVnd => _lines.fold(0, (int s, DraftLine l) => s + l.totalVnd);
 
-  /// The last save / read failed: the cart on screen may be newer than the server's. It is kept and saved again at the next change.
   M07Failure? get failure => _failure;
   bool get unsaved => _dirty;
 
-  /// How many of this dish (all notes) are in the cart.
   int quantityOf(String itemId) => _lines.where((DraftLine l) => l.itemId == itemId).fold(0, (int s, DraftLine l) => s + l.quantity);
 
   bool needsReplace(String shopId) => _shopId != null && _shopId != shopId && _lines.isNotEmpty;
 
-  /// Reads the saved cart (prices and availability as the server has them NOW).
   Future<void> load() async {
     await _loadApplied();
   }
 
-  /// Reads the saved cart AGAIN after a changed-cart refusal and says whether the NEW cart is now applied. A read that was already pending may have
-  /// been answered before the server changed the cart, so it is waited for and never trusted: a fresh read follows it. Only that fresh read counts.
   Future<bool> reloadAfterRefusal() async {
     while (_inFlight != null) {
       await _inFlight;
@@ -82,8 +72,6 @@ class CartController extends ChangeNotifier {
     return _loadApplied();
   }
 
-  /// Like [load] but reports whether the cart read was applied. False: nothing new was applied (a read or a save is busy, the save failed, the
-  /// read failed, or the cart changed meanwhile).
   Future<bool> _loadApplied() async {
     if (_reading) return false;
     if (_syncing) {
@@ -91,8 +79,6 @@ class CartController extends ChangeNotifier {
       return false;
     }
     if (_dirty) {
-      // Retry the same cart contents before reading, so reconnect never discards edits
-      // and the explicit Retry button can recover a previously failed save.
       await _save();
       if (_dirty || _disposed) return false;
     }
@@ -155,11 +141,9 @@ class CartController extends ChangeNotifier {
 
   final Set<String> _unavailable = <String>{};
 
-  /// A dish the server no longer sells (flagged by the last read): the cart shows it and cannot send it.
   bool isUnavailable(DraftLine line) => _unavailable.contains(_key(line.itemId, line.note));
   bool get hasUnavailable => _lines.any(isUnavailable);
 
-  /// Adds [by] of a dish (same note -> same line). When the cart holds another shop's dishes the caller must have asked and passed [replace].
   Future<void> add({required String shopId, required String shopName, required String itemId, required String name, required int priceVnd, String? note, int by = 1, bool replace = false}) async {
     if (needsReplace(shopId) && !replace) {
       throw StateError('Ask before replacing the cart');
@@ -183,7 +167,6 @@ class CartController extends ChangeNotifier {
     await _save();
   }
 
-  /// Sets the quantity of one line (0 removes it).
   Future<void> setQuantity(DraftLine line, int quantity) async {
     final int at = _lines.indexWhere((DraftLine l) => _key(l.itemId, l.note) == _key(line.itemId, line.note));
     if (at < 0) {
@@ -197,7 +180,6 @@ class CartController extends ChangeNotifier {
     await _save();
   }
 
-  /// The "−" of a menu row: takes one off the last line of that dish.
   Future<void> decrease(String itemId) async {
     final int at = _lines.lastIndexWhere((DraftLine l) => l.itemId == itemId);
     if (at >= 0) {
@@ -219,7 +201,6 @@ class CartController extends ChangeNotifier {
     await _save();
   }
 
-  /// Replaces the cart with what the server answered (after "đặt lại" or a refresh).
   void adopt(CartView? view) {
     _mutationEpoch++;
     _apply(view);
@@ -229,7 +210,6 @@ class CartController extends ChangeNotifier {
     _notify();
   }
 
-  /// The Order was sent: the cart of that shop has become the Order (the server emptied it too).
   void sent() {
     _mutationEpoch++;
     _apply(null);
@@ -262,7 +242,6 @@ class CartController extends ChangeNotifier {
           }
           _failure = null;
         } on M07Failure catch (failure) {
-          // Offline or refused: what is on screen stays; it is saved again with the next change or the next read.
           _failure = failure;
           _availabilityStale = true;
           freshness.failed();
@@ -290,33 +269,25 @@ class CartController extends ChangeNotifier {
   }
 }
 
-/// What the order screens of the app share: the cart and the two sources. Built once per app (food); [current] is how a menu row finds the cart without
-/// every screen between the home and the menu having to pass it down. Null in a build or a test that has no orders.
 class OrderRuntime {
   OrderRuntime({required this.customer, required this.shop, required this.cart, this.mapBuilder, this.pinPicker, this.canOrder = _always, this.addresses, this.session, this.location, this.feedback, this.picker});
 
-  /// The address book (M05) the checkout picks from, and the session the recipient is pre-filled from.
   final AddressBookController? addresses;
   final SessionController? session;
 
-  /// One foreground position fix, taken only when the customer presses "Dùng vị trí hiện tại" at the checkout (no tracking). Null = no GPS in this build.
   final LocationProvider? location;
 
-  /// M11: the customer's ratings and complaints under a finished order. Null = this build has none.
   final M11Source? feedback;
   final ImagePickerPort? picker;
 
   static bool _always() => true;
 
-  /// Whether the person using the app may order now (signed in as a customer, not in the shop's hat). A guest taps + and is asked to sign in.
   final bool Function() canOrder;
 
   final CustomerOrderSource customer;
   final ShopOrderSource shop;
   final CartController cart;
 
-  /// How this build draws the M14 map and lets a person pin a point. Null = this build has no map: the screens say the points in words and the checkout
-  /// goes without a pin ("Chưa xác định phí"). Nothing is faked.
   final M07MapBuilder? mapBuilder;
   final M07PinPickerBuilder? pinPicker;
 

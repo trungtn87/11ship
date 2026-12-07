@@ -99,7 +99,6 @@ void main() {
     expect(files, isNotEmpty);
     for (final File f in files) {
       final String text = f.readAsStringSync();
-      // The word may appear in comments that explain the rule; an actual assignment/call never may.
       expect(RegExp(r'badCertificateCallback\s*=|\.badCertificateCallback\s*\(|allowLegacyUnsafeRenegotiation').hasMatch(text), isFalse, reason: f.path);
     }
   });

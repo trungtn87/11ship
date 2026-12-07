@@ -8,10 +8,6 @@ import { ADDRESS_MAX, FACEBOOK_MAX, isValidPhone, normalizeOptionalLink, normali
 import { failureBanner } from './feedback.js';
 import { appPage } from './layout.js';
 
-// F20-F23 of 11Food connected to the server through env.shop (shop-flow.ts). The screens only DISPLAY the controller's state and send
-// intents; the design-preview versions stay in apps/food-web/src/screens.ts. Nothing here says "saved", "completed" or "locked" unless
-// the server's answer says so, and nothing is sample data.
-
 const GEO_COPY: Readonly<Record<GeoFailure, { readonly title: string; readonly text: string }>> = {
   DENIED: { title: 'Chưa được cấp quyền vị trí', text: 'Bạn vẫn có thể lưu hồ sơ không có vị trí. Hãy cấp quyền cho trình duyệt rồi thử lại khi đang ở quán.' },
   UNAVAILABLE: { title: 'Chưa xác định được vị trí', text: 'Thiết bị chưa trả về vị trí. Hãy ra nơi thoáng hoặc bật định vị rồi thử lại. Bạn vẫn có thể lưu hồ sơ không có vị trí.' },
@@ -28,7 +24,6 @@ function formatMeasured(ms: number): string {
 
 const formatCoordinate = (value: number): string => value.toFixed(6);
 
-/** The measured/saved point as a definition list: coordinates, accuracy and time exactly as the device gave them (none are made up). */
 function pointDetails(point: Pick<PickupPoint, 'lat' | 'lng' | 'accuracyMeters' | 'measuredAtMs'> | GeoFix): HTMLElement {
   const row = (label: string, value: string, id: string): HTMLElement => h('div', { class: 'c-kv' }, h('dt', {}, label), h('dd', { id }, value));
   return h(
@@ -41,7 +36,6 @@ function pointDetails(point: Pick<PickupPoint, 'lat' | 'lng' | 'accuracyMeters' 
   );
 }
 
-/** Enter the shop context (the server decides) and open F23. A shop the server locked still opens F23 so the person sees why. */
 export async function enterShopContext(env: ScreenEnv): Promise<void> {
   const shop = env.shop;
   if (shop === undefined || env.account?.activeRole === 'SHOP_OWNER') {
@@ -59,7 +53,6 @@ export async function enterShopContext(env: ScreenEnv): Promise<void> {
   env.go('shop-home');
 }
 
-/** Back to the customer side: the CUSTOMER context is selected first when the shop context is the active one. */
 export async function leaveToCustomer(env: ScreenEnv): Promise<void> {
   const shop = env.shop;
   if (shop === undefined || env.account?.activeRole !== 'SHOP_OWNER') {
@@ -82,8 +75,6 @@ const loadingBanner = (): HTMLElement => banner({ kind: 'info', text: STATE_COPY
 function failureOf(step: Exclude<ShopStep, { kind: 'ok' } | { kind: 'stale' }>, onRetry?: () => void): HTMLElement {
   return failureBanner(step.code, { retryAfterSeconds: step.retryAfterSeconds, ...(onRetry === undefined ? {} : { onRetry }) });
 }
-
-// ---- F20 ----------------------------------------------------------------------------------------------------------
 
 export function liveShopStart(env: ScreenEnv, shop: ShopController): HTMLElement {
   shop.arrive();
@@ -132,8 +123,6 @@ export function liveShopStart(env: ScreenEnv, shop: ShopController): HTMLElement
   });
 }
 
-// ---- F21 ----------------------------------------------------------------------------------------------------------
-
 export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompleted?: () => void): HTMLElement {
   shop.arrive();
   const name = textField({ id: 'shop-name', label: 'Tên quán', icon: 'store', maxLength: SHOP_NAME_MAX, placeholder: 'Tên quán của bạn' });
@@ -149,7 +138,6 @@ export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompl
     ['facebook', facebook],
   ];
 
-  // The service area: a list the server gave. Never typed, never guessed from the position.
   const areaSelect = h('select', { id: 'shop-area', name: 'shop-area', 'aria-describedby': 'shop-area-note shop-area-error' });
   const areaError = h('p', { id: 'shop-area-error', class: 'c-error', 'aria-live': 'polite', hidden: true });
   const areaNote = h('p', { id: 'shop-area-note', class: 'c-hint' });
@@ -189,12 +177,10 @@ export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompl
         firstBad = field.input;
       }
     }
-    // The area is NOT required to save a draft (the draft may be saved without it); completing needs it.
     firstBad?.focus();
     return firstBad !== undefined;
   };
 
-  /** Rebuilds the options of the area list from the controller (what the server gave) and selects the chosen one. */
   const drawAreas = (): void => {
     const state = shop.state();
     const editable = shop.editable();
@@ -373,7 +359,6 @@ export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompl
       }
       return;
     }
-    // An unknown outcome offers "Thử lại": the same form re-sends the SAME request (same key and body).
     feedback.replaceChildren(failureOf(step, step.unresolved ? () => void runSave() : undefined));
   };
 
@@ -438,7 +423,6 @@ export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompl
     }
   });
 
-  // C08: unsaved shop details are asked about before leaving. Moving to F22 and back is part of the flow: nothing is asked then.
   env.guard({
     dirty: () => !shop.flowing() && shop.dirty(),
     wipe: () => shop.discardEdits(),
@@ -448,8 +432,6 @@ export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompl
   void firstLoad();
   return appPage({ title: 'Hồ sơ cửa hàng', onBack: () => env.go('shop-start'), bodyClass: 'c-stack', body: [form] });
 }
-
-// ---- F22 ----------------------------------------------------------------------------------------------------------
 
 export interface LocationMap {
   place(latitude: number, longitude: number): void;
@@ -516,7 +498,6 @@ export function liveShopLocation(env: ScreenEnv, shop: ShopController, picker?: 
         plot?.place(step.fix.lat, step.fix.lng);
       }
       if (step.kind === 'failure') {
-        // No position was produced: nothing is shown as a measurement.
         info.prepend(banner({ kind: 'warn', ...GEO_COPY[step.reason] }));
       }
     });
@@ -528,7 +509,6 @@ export function liveShopLocation(env: ScreenEnv, shop: ShopController, picker?: 
     shop.keepForFlow();
     env.go('shop-onboarding');
   });
-  // An unconfirmed measurement is dropped when the person leaves; what was typed in F21 is kept (that screen decides what to ask).
   env.guard({ dirty: () => false, wipe: () => shop.discardCandidate() });
   draw();
   if (!shop.state().loaded) {
@@ -569,8 +549,6 @@ export function liveShopLocation(env: ScreenEnv, shop: ShopController, picker?: 
     body: [map, info, fetchButton, h('div', { class: 'c-stack c-stack--tight' }, confirm, confirmReason), textLink('Lưu hồ sơ không có vị trí', back)],
   });
 }
-
-// ---- F23 ----------------------------------------------------------------------------------------------------------
 
 export function liveShopHome(env: ScreenEnv, shop: ShopController): HTMLElement {
   shop.arrive();

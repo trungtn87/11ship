@@ -12,15 +12,6 @@ import 'address_views.dart';
 import 'place_index.dart';
 import 'place_search.dart';
 
-// The one address flow shared by Đặt món (delivery point) and Gọi ship (pickup and drop-off), modelled on ShopeeFood:
-//   A  the confirm block (AddressLocationField with "Chỉnh sửa") opens B, never the map;
-//   B  SavedAddressListScreen: "Tìm vị trí", the map icon, the address in use (with "Sửa"), saved addresses (a tap picks it at once),
-//      "Thêm địa chỉ mới";
-//   C  AddressLocationPicker: the map with a centre pin, typed text (a description only), suggestions from the built-in offline index,
-//      "Vị trí hiện tại", one "Lưu địa chỉ". Only B's "Sửa", "Thêm địa chỉ mới", the map icon, or a search result open C.
-// Coordinates are what routing and fees use; the text is only the description. Nothing here calls an external geocoder.
-
-/// What the person chose: a saved address of the book (its own id is sent by the caller) or a typed text with an optional pin.
 class SharedAddressSelection {
   const SharedAddressSelection.saved(DeliveryAddress address)
       : saved = address,
@@ -33,7 +24,6 @@ class SharedAddressSelection {
   final AddressLocation? location;
 }
 
-/// Opens the shared flow. [mapOnly] skips B and opens C directly (the "Địa chỉ khác" action). Null = the person went back.
 Future<SharedAddressSelection?> pickSharedAddress(
   BuildContext context, {
   required AddressLocation initial,
@@ -75,7 +65,6 @@ class SharedAddressDeps {
   final PlaceSearchApi? searchApi;
 }
 
-/// C, with the shared rules (no pin required, a pin must stay inside the covered area).
 Future<SharedAddressSelection?> _openMap(BuildContext context,
     SharedAddressDeps deps, AddressLocation initial) async {
   final AddressLocation? picked = await Navigator.of(context)
@@ -104,7 +93,6 @@ String savedAddressTitle(DeliveryAddress a) {
   };
 }
 
-/// B. Pops with a [SharedAddressSelection]; a saved tap pops at once, without the map.
 class SavedAddressListScreen extends StatefulWidget {
   const SavedAddressListScreen(
       {super.key, required this.deps, required this.initial, this.selectedId});
@@ -318,7 +306,6 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
             ));
           }
         }
-        // Nhà and Công ty are offered when the book has none of them yet.
         final bool hasHome = b.addresses
             .any((DeliveryAddress a) => a.label == AddressLabel.home);
         final bool hasOffice = b.addresses

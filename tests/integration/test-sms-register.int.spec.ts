@@ -11,9 +11,6 @@ import {
 } from './support/auth-fixtures';
 import { containsCode, InboxAuthApp, readOtp, startInboxAuthApp } from './support/test-sms-fixtures';
 
-// M01.22 (TS01, TS03, TS04, TS06-privacy) — REGISTER through the REAL Nest pipeline and REAL PostgreSQL with the OTP
-// delivered into the TEST_INBOX and read back through the real private listener, as the PC tool reads it. The OTP core
-// (digest, TTL, cooldown, attempts, one-use proof) must behave exactly as with the in-memory fake.
 describe('M01.22 — REGISTER OTP through the test inbox', () => {
   let app: InboxAuthApp;
 
@@ -59,7 +56,6 @@ describe('M01.22 — REGISTER OTP through the test inbox', () => {
 
     const otp = await readOtp(app.harness, 'REGISTER', phone.normalized);
     expect(otp).toMatch(/^[0-9]{6}$/);
-    // The product API never carries the code, not even in the request that caused it.
     expect(containsCode(requested.text, otp)).toBe(false);
     expect(requested.text).not.toContain('otp');
 
@@ -136,7 +132,7 @@ describe('M01.22 — REGISTER OTP through the test inbox', () => {
 
     const blocked = await requestOtp(phone);
     expect([blocked.status, errorCode(blocked)]).toEqual([429, 'OTP_RATE_LIMITED']);
-    expect(app.harness.inbox.size()).toBe(before); // a refused request wrote nothing into the inbox either
+    expect(app.harness.inbox.size()).toBe(before);
 
     await ageVerification(app.pool, firstId, 61);
     const second = await requestOtp(phone);

@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M01-D-ADMIN-1B, proven on the code with comments removed.
-
 const FILES = readdirSync(sourcePath('admin/admin-provisioning'))
   .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
   .map((name) => `admin/admin-provisioning/${name}`);

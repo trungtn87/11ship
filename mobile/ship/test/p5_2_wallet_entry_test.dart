@@ -7,10 +7,6 @@ import 'package:n11_shared/testing.dart';
 import 'package:ship/ship_tabs.dart';
 import 'package:ship/ship_wallet.dart';
 
-// #295: the wallet is reachable only while the session is the live, signed-in one. Guest, logout, ended / revoked session and starting / unverified show no
-// "Ví của tôi" anywhere (Tài khoản, Thu nhập, Trang chủ, notification target); a valid driver and a locked wallet-only driver keep it; a wallet left open
-// closes at logout and the next account never sees the previous one's numbers, not even from a late answer.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 const String idA = '11111111-1111-4111-8111-111111111111';
 const String idB = '22222222-2222-4222-8222-222222222222';
@@ -44,7 +40,6 @@ class Rig {
   final FakeApiTransport api;
   final SessionController session;
 
-  /// The identity the server answers to the next login / me.
   Map<String, Object?> who = driverJson();
 
   Future<void> login() => session.login(phone: '0901234567', password: 'Correct-Horse-9');
@@ -91,7 +86,6 @@ const Key accountEntry = Key('account-wallet-entry');
 const Key incomeEntry = Key('wallet-entry');
 const String homeButton = 'Ví tiền / Nạp tiền';
 
-/// The entries the issue names: Tài khoản, Thu nhập and the Trang chủ button.
 Future<({bool account, bool income, bool home})> entries(WidgetTester tester) async {
   await openTab(tester, 'home');
   final bool home = find.text(homeButton).evaluate().isNotEmpty;
@@ -130,7 +124,6 @@ void main() {
     final e = await entries(tester);
     expect((e.account, e.income, e.home), (false, false, false));
     expect(find.text('Ví tiền'), findsNothing);
-    // #396: a guest sees neither the profile hub nor any wallet / financial action (#295).
     expect(find.byKey(const Key('account-profile-hub')), findsNothing);
     expect(find.text('Thông tin & Hồ sơ'), findsNothing);
     expect(find.text('Trao đổi nạp tiền'), findsNothing);
@@ -189,24 +182,20 @@ void main() {
     expect(e.account, isTrue);
     expect(e.income, isTrue);
     expect(e.home, isFalse, reason: 'Home has no wallet button any more (#392)');
-    // #396: Tài khoản has ONE profile entry and ONE wallet entry; the old separate rows are gone.
     expect(find.byKey(const Key('account-profile-hub')), findsOneWidget);
     expect(find.text('Ví của tôi'), findsNothing);
     expect(find.text('Trao đổi nạp tiền'), findsNothing);
     expect(find.text('Dừng hoạt động / Rút tiền'), findsNothing);
     expect(find.byKey(const Key('driver-entry')), findsNothing);
-    // The wallet page holds the financial requests and stop / withdraw, both for a valid driver.
     await tester.ensureVisible(find.byKey(accountEntry));
     await tester.tap(find.byKey(accountEntry));
     await tester.pumpAndSettle();
     expect(find.text('Ví tiền'), findsWidgets);
     await tester.ensureVisible(find.byKey(const Key('wallet-requests-entry')));
     expect(find.byKey(const Key('wallet-requests-entry')), findsOneWidget);
-    // This rig builds the tabs without the driver controller (flows), so the stop / withdraw row is not offered here: it needs a driver.
     expect(find.byKey(const Key('wallet-closure-entry')), findsNothing);
     Navigator.of(tester.element(find.byKey(const Key('wallet-card')))).pop();
     await tester.pumpAndSettle();
-    // Thông tin & Hồ sơ holds the personal information and the shipper profile as two sections (no controller here: the profile is "not connected").
     await tester.ensureVisible(find.byKey(const Key('account-profile-hub')));
     await tester.tap(find.byKey(const Key('account-profile-hub')));
     await tester.pumpAndSettle();
@@ -337,8 +326,6 @@ void main() {
     expect(find.byKey(const Key('wallet-card')), findsNothing, reason: 'after logout');
   });
 
-  // HIGH-1 / HIGH-2: the profile / activity routes and the withdrawal screen they push are not walletHomeRoute; they take the WalletSource directly.
-  // The guard checks the epoch the source was CREATED under, fixed before the route exists, not the one seen at the first build.
   Future<void> pushWithdraw(WidgetTester tester, Route<void> route) async {
     unawaited(Navigator.of(tester.element(find.byKey(const Key('tab-home')))).push(route));
     await tester.pump();
@@ -377,7 +364,7 @@ void main() {
     final Rig r = rig();
     await boot(tester, r);
     await loginAndSettle(tester, r);
-    final Route<void> routeOfA = withdrawRoute(r.session); // the source of A is created here
+    final Route<void> routeOfA = withdrawRoute(r.session);
     await r.session.logout();
     await tester.pumpAndSettle();
     r.who = driverJson(id: idB);
@@ -401,7 +388,6 @@ void main() {
     expect(find.byType(WithdrawScreen), findsOneWidget);
   });
 
-  // OD-31: the locked-account banner says the deletion sentence only for a deletion lock; any other lock (or an older server without the flag) keeps the general one.
   const String deletionSentence = 'Tài khoản đang trong quá trình xóa. Bạn chỉ có thể rút toàn bộ số dư ví; sau đó tài khoản sẽ được đóng.';
   const String generalLockSentence = 'Bạn không nhận đơn mới và không dùng các chức năng giao hàng.';
 
@@ -442,7 +428,6 @@ void main() {
     expect(find.byType(WithdrawScreen), findsOneWidget);
     Navigator.of(tester.element(find.byType(WithdrawScreen))).pop();
     await tester.pumpAndSettle();
-    // The account list is longer now ("Thông tin & Hồ sơ" sits above the wallet row): scroll the row into view as a user would.
     await tester.ensureVisible(find.byKey(accountEntry));
     await tester.tap(find.byKey(accountEntry));
     await tester.pumpAndSettle();

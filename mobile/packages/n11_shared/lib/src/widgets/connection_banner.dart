@@ -5,9 +5,6 @@ import '../errors.dart';
 import '../health.dart';
 import 'components.dart';
 
-/// Connection banner (catalog F06, C03). One element under the app bar of every screen that does not show the connection state
-/// itself. It follows the [HealthMonitor]: nothing is shown while the server is ready, so a stale "connected" mark can never stay on
-/// screen; when a check runs, or the server is not usable, it says so in Vietnamese and offers "Thử lại".
 class ConnectionBanner extends StatefulWidget {
   const ConnectionBanner({super.key, required this.monitor});
 
@@ -57,8 +54,6 @@ IconData bannerIconOf(HealthPhase phase) {
 }
 
 class _ConnectionBannerState extends State<ConnectionBanner> {
-  /// The last phase that was not "checking". A background re-check after a good answer stays invisible (no flicker every poll);
-  /// the first check and any re-check after a problem are shown.
   HealthPhase? _settled;
 
   @override
@@ -138,8 +133,6 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
   }
 }
 
-/// Whether the check says our SERVER cannot be used (a problem the person can only retry), as opposed to still checking or fine. It never says why the
-/// phone is offline: only the operating system can say that.
 bool healthPhaseIsServerProblem(HealthPhase phase) {
   switch (phase) {
     case HealthPhase.offline:
@@ -155,7 +148,6 @@ bool healthPhaseIsServerProblem(HealthPhase phase) {
   }
 }
 
-/// Gives a screen inside the shell the one [HealthMonitor] of the app (a screen that draws its own connection state, such as the 11Ship home).
 class HealthScope extends InheritedNotifier<HealthMonitor> {
   const HealthScope({super.key, required HealthMonitor monitor, required super.child}) : super(notifier: monitor);
 

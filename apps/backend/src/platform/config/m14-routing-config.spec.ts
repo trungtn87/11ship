@@ -19,7 +19,6 @@ describe('M14 routing configuration', () => {
     expect(parse({ M14_ROUTING_ORIGIN: 'http://127.0.0.1:18014' }, 'production')).toEqual({ ok: true, config: { origin: 'http://127.0.0.1:18014', timeoutMs: 8000 } });
     expect(parse({ M14_ROUTING_ORIGIN: 'http://localhost:18014' }, 'production')).toMatchObject({ ok: true });
     expect(parse({ M14_ROUTING_ORIGIN: 'http://[::1]:18014' }, 'production')).toMatchObject({ ok: true });
-    // Only loopback: a private or public address, or a look-alike host name, stays refused over http in production.
     for (const bad of ['http://10.0.0.5:18014', 'http://103.9.78.67:18014', 'http://127.0.0.1.evil.example', 'http://localhost.example:18014', 'http://0.0.0.0:18014', 'http://127.0.0.1:18014/route', 'http://user:pw@127.0.0.1:18014']) {
       expect([bad, parse({ M14_ROUTING_ORIGIN: bad }, 'production')]).toEqual([bad, { ok: false, invalid: ['M14_ROUTING_ORIGIN'] }]);
     }

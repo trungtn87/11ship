@@ -22,7 +22,6 @@ import vn.eleven.m14.routing.*
 import java.io.IOException
 import java.util.concurrent.Executors
 
-/** No history classes or database: official M14 retains one latest fix only. */
 class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
     EventChannel.StreamHandler, PluginRegistry.RequestPermissionsResultListener {
     private lateinit var context: Context
@@ -52,7 +51,6 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
         onCancel(null)
         channel.setMethodCallHandler(null); events.setStreamHandler(null)
         worker.shutdownNow()
-        // User-started foreground collection stops only by explicit stop, notification or process death.
     }
     private fun snapshot(): Map<String, Any?> {
         val p = RecorderService.preferences(context)
@@ -61,7 +59,6 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
         val wallAge = System.currentTimeMillis()-p.getLong("time",0)
         val locationEnabled = locationEnabled()
         val permitted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
-        // What the operating system says about the Internet right now (a validated network). It says nothing about whether OUR server answers.
         val connectivity=context.getSystemService(ConnectivityManager::class.java)
         val internet=connectivity?.getNetworkCapabilities(connectivity.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true
         return mapOf("recording" to RecorderService.runningInProcess,
@@ -72,7 +69,6 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
             "accuracy" to if(p.contains("accuracy")) p.getFloat("accuracy",0f).toDouble() else null,
             "fixState" to p.getString("fixState", "UNAVAILABLE"),
             "time" to if(p.contains("time")) p.getLong("time",0) else null,
-            // What the service itself got back from the server (it is the only sender): when the last report was accepted, and the server's words.
             "uploadedAt" to if(p.contains("uploadedAt")) p.getLong("uploadedAt",0) else null,
             "uploadState" to p.getString("uploadState",null),
             "shouldShare" to if(p.contains("shouldShare")) p.getBoolean("shouldShare",false) else null,
@@ -140,12 +136,10 @@ class M14Plugin: FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
             }
             "stop" -> {
                 cancelStart("Đã dừng yêu cầu chia sẻ vị trí")
-                // Stops the service and forgets its link even if the service was already gone, so nothing can restart or send afterwards.
                 ShipLocationService.clearLink(context)
                 context.stopService(Intent(context,ShipLocationService::class.java)); result.success(null)
             }
             "openSettings" -> {
-                // Opens the phone's own screen only; the app never turns GPS on or grants a permission by itself.
                 val intent=when(call.argument<String>("kind")) {
                     "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
                     "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName)

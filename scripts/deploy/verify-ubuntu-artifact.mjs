@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// Verifies a built Ubuntu artifact the way the VPS operator will use it (M00-VPS-01, gói B):
-//   node scripts/deploy/verify-ubuntu-artifact.mjs <path-to-.tar.gz> <expected-40-hex-sha>
-// Checks, in a fresh temporary directory: the .sha256 file matches the archive; the archive holds one top-level folder named
-// after the SHA; RELEASE.json names that SHA; every MANIFEST.sha256 entry matches; no source map / .env / key file; the
-// compiled application and the operator tools load from the extracted tree (the native Argon2 module really hashes and
-// verifies); both web builds are live and the early registration build names the source SHA; the operator commands refuse, with their fixed
-// codes, when no target is configured. It starts no server and contacts no database.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -110,7 +103,6 @@ try {
     }
   }
 
-  // Load the compiled app and the native module from the extracted tree. A scrubbed environment: nothing from the build.
   const probe = `
     require('reflect-metadata');
     require('./apps/backend/dist/app.module.js');
@@ -132,8 +124,6 @@ try {
     fail(`the extracted application does not load: ${loaded.stderr.trim().split('\n').pop()}`);
   }
 
-  // The operator commands must refuse (exit 1) with no target configured, proving they start from the artifact.
-  // Exercise the documented npm command too: a script present in the repository is not enough if the runtime manifest omits it.
   const pushCheck = spawnSync('npm', ['run', '--silent', 'push:check'], { cwd: rel, env: scrubbed, encoding: 'utf8' });
   if (pushCheck.status !== 1 || !pushCheck.stderr.includes('push:check: NOT_CONFIGURED')) {
     fail('npm run push:check must start from the artifact and refuse NOT_CONFIGURED with no credentials');

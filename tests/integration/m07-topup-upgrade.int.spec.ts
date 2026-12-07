@@ -29,11 +29,6 @@ import { createInvitation, createPayload, systemSession, SystemSession } from '.
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 
-// M07 over a database that ALREADY holds M04 money. The M07 migration is taken off (its own Down, which must keep TOPUP working), real TOPUP money is posted
-// the way the product posts it (Shipper request over HTTP, Admin confirmation over HTTP, M04's posting service), the M07 migration is applied on top, and
-// everything must be exactly as it was; then M07 runs on that money: another top-up, accept (hold), complete (one debit), cancel and fail (release), and the
-// ledger gate still refuses every source it must refuse. Both applications (administration and client) share the one test database.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const tag = randomBytes(3).toString('hex').toUpperCase();
@@ -72,10 +67,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
   const shippers: Shipper[] = [];
   const pool = (): Pool => admin.pool;
 
-  // This test temporarily removes/reapplies M07 and its dependants. Re-inserting history rows
-  // gives them NEW serial IDs and run_on timestamps, which makes a later node-pg-migrate checkOrder
-  // fail even though the schema was restored. Keep the original IDs and the exact PostgreSQL
-  // timestamp text: parsing run_on as a JS Date would silently discard microseconds.
   async function restoreMigrationHistory(): Promise<void> {
     if (originalMigrationHistory.length === 0) return;
     const affectedNames = new Set([
@@ -107,10 +98,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     }
   }
 
-  /**
-   * The M07 migration goes in and out as the runner would do it: its SQL, then its row in the history (so `npm run db:migrate` stays consistent). M08
-   * (notifications) references M07's deliveries, so it leaves BEFORE M07 and comes back AFTER it, with its own history row.
-   */
   async function runMigration(sql: string, record: 'insert' | 'delete', name: string = M07_MIGRATION_NAME): Promise<void> {
     const c = await pool().connect();
     try {
@@ -143,8 +130,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     }
     if (record === 'insert' && name === WITHDRAWAL_MIGRATION_NAME) {
       await restoreMigrationHistory();
-      // Remove the temporary auth overlay before the normal runner applies all pending migrations.
-      // These historical fixtures use legacy sessions, which the Down preserves.
       if (temporaryOtpPolicy) {
         await pool().query(OTP_POLICY_DOWN_SQL);
         temporaryOtpPolicy = false;
@@ -163,8 +148,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
         await pool().query(PASSWORD_SESSION_DOWN_SQL);
         temporaryPasswordSchema = false;
       }
-      // The driver bank code columns: kept when the history records their migration as applied (the runner will not run it again); taken off
-      // only when it is not recorded, so the runner applies the migration itself and does not find the columns already there.
       if (temporaryDriverBankOtp) {
         const recorded = await pool().query('SELECT 1 FROM public.pgmigrations WHERE name = $1', [DRIVER_BANK_OTP_MIGRATION_NAME]);
         if (recorded.rowCount === 0) {
@@ -200,7 +183,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     originalMigrationHistory = (await pool().query<{ id: number; name: string; run_on: string }>(
       'SELECT id, name, run_on::text AS run_on FROM public.pgmigrations ORDER BY id',
     )).rows;
-    // Back to the schema of main: M07 is taken off through its own Down (it is empty, so the safety latch lets it go).
     await runMigration(WITHDRAWAL_DOWN_SQL, 'delete', WITHDRAWAL_MIGRATION_NAME);
     await runMigration(M07_DOWN_SQL, 'delete');
     m07Applied = false;
@@ -212,10 +194,8 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     temporaryShopRight = true;
     await pool().query(OTP_POLICY_UP_SQL);
     temporaryOtpPolicy = true;
-    // M04 SePay step 1 (the newest migration): the schema of main needs its columns for the request path; removed before the runner applies it.
     await pool().query(SEPAY_UP_SQL);
     temporarySepayInbox = true;
-    // The OTP request and verify paths write and read binding_digest (migration 1799107200000_driver-bank-otp): the code of this release needs it.
     await pool().query(DRIVER_BANK_OTP_UP_SQL);
     temporaryDriverBankOtp = true;
     await setOtpPolicy(process.env.DATABASE_URL as string);
@@ -249,7 +229,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     }
   });
 
-  /** Everything this suite committed, newest dependants first, with only the user triggers of those tables lifted for the transaction. */
   async function removeCommittedRows(): Promise<void> {
     const c: PoolClient = await pool().connect();
     const tables = ['wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'deliveries', 'shipping_fee_agreement_events', 'shipping_fee_agreements', 'shipping_fee_policy_versions', 'admin_finance_grants'];
@@ -274,13 +253,13 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
         await c.query('DELETE FROM app.shipping_fee_policy_versions');
       }
       await c.query('DELETE FROM app.admin_finance_grants');
-      await c.query('SET CONSTRAINTS ALL IMMEDIATE'); // the deferred withdrawal foreign keys fire now, before the triggers come back
+      await c.query('SET CONSTRAINTS ALL IMMEDIATE');
       for (const table of tables) {
         await c.query(`ALTER TABLE app.${table} ENABLE TRIGGER USER`);
       }
       await c.query('COMMIT');
       for (const s of shippers) {
-        await purgePhone(pool(), s.phone.normalized); // wallets, ledger (TOPUP), topups, bank records, requests, driver, user
+        await purgePhone(pool(), s.phone.normalized);
       }
       await c.query('BEGIN');
       await c.query('ALTER TABLE app.system_owned_bank_accounts DISABLE TRIGGER wallet_system_accounts_no_delete');
@@ -294,8 +273,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
       c.release();
     }
   }
-
-  // ---- admin side ------------------------------------------------------------------------------------------------------------------
 
   async function activatedAdmin(fullName: string): Promise<{ phone: Phone; userId: string; secret: string }> {
     const phone = randomPhone();
@@ -327,14 +304,11 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     return admin.call('POST', path, { basePath: '/v1/admin', body, cookies: sessionCookies(who), csrf: who.csrf, headers: { 'idempotency-key': key } });
   }
 
-  // ---- Shipper / shop side ---------------------------------------------------------------------------------------------------------
-
   const asShipper = (s: Shipper, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key: string = randomUUID()): Promise<ApiResponse> =>
     client.call(method, path, { bearer: s.token, ...(method !== 'GET' ? { headers: { 'idempotency-key': key } } : {}), ...(body === undefined ? {} : { body }) });
   const asShop = (method: 'GET' | 'POST', path: string, body?: unknown): Promise<ApiResponse> =>
     client.call(method, path, { bearer: shop.token, ...(method === 'POST' ? { headers: { 'idempotency-key': randomUUID() } } : {}), ...(body === undefined ? {} : { body }) });
 
-  /** An ACTIVE Shipper with a verified bank, in the DRIVER context, a fresh position near the shop and an EMPTY wallet (the money comes from a real top-up). */
   async function newShipper(): Promise<Shipper> {
     const phone = randomPhone();
     client.track(phone.normalized);
@@ -368,13 +342,11 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     return shipper;
   }
 
-  /** The latest position lives in an M07 table, so it can only be reported once M07 is in. */
   async function reportLocation(s: Shipper): Promise<void> {
     const located = await asShipper(s, 'PUT', '/driver/location', { lat: 21.0005, lng: 105.8005, accuracy_m: 20 });
     expect([200, 204]).toContain(located.status);
   }
 
-  /** The product's own path: the Shipper asks (HTTP), the Admin with the record right confirms against the bank statement (HTTP, M04's posting service). */
   async function realTopup(s: Shipper, amount: number): Promise<void> {
     const requested = await asShipper(s, 'POST', '/driver/wallet/topup-requests', { amount_vnd: amount });
     expect([requested.status, requested.text.slice(0, 200)]).toEqual([201, requested.text.slice(0, 200)]);
@@ -421,8 +393,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     expect([accepted.status, accepted.text.slice(0, 300)]).toEqual([200, accepted.text.slice(0, 300)]);
     return dataOf(accepted) as Json;
   }
-
-  // ---- tests (in order: they share the database state) ------------------------------------------------------------------------------
 
   let shipper: Shipper;
   let before: Snapshot;
@@ -472,7 +442,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     const def = await gateDefinition();
     expect(def).toContain("entry_kind = 'TOPUP'");
     expect(def).toContain('COMMISSION_DEBIT');
-    // The fee table M06 needs, then the M07 flows below.
     const existing = await pool().query('SELECT 1 FROM app.shipping_fee_policy_versions LIMIT 1');
     if ((existing.rowCount ?? 0) === 0) {
       await pool().query(`INSERT INTO app.shipping_fee_policy_versions (version_id, version_no, schema_version, tiers, applied_by, applied_at) VALUES ($1::uuid, 1, 2, $2::jsonb, $3::uuid, now())`, [
@@ -495,7 +464,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
 
   it('accept holds the commission, complete debits it exactly once, cancel (before or, by the creator, after pickup) and give-back release it', async () => {
     await reportLocation(shipper);
-    // accept + complete
     const a = await acceptNew(shipper);
     expect(await money(shipper)).toEqual({ balance: 330_000, held: 1000 });
     const picked = dataOf(await asShipper(shipper, 'POST', `/driver/deliveries/${String(a.delivery_id)}/pickup`, { expected_version: a.version })) as Json;
@@ -503,16 +471,13 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     expect([done.status, done.text.slice(0, 200)]).toEqual([200, done.text.slice(0, 200)]);
     expect(await money(shipper)).toEqual({ balance: 329_000, held: 0 });
     expect((await pool().query(`SELECT 1 FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid AND entry_kind = 'COMMISSION_DEBIT' AND delta_vnd = -1000`, [shipper.walletId])).rowCount).toBe(1);
-    // accept + shop cancel
     const b = await acceptNew(shipper);
     expect(await money(shipper)).toEqual({ balance: 329_000, held: 1000 });
     expect((await asShop('POST', `/shop/me/deliveries/${String(b.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: b.version })).status).toBe(200);
     expect(await money(shipper)).toEqual({ balance: 329_000, held: 0 });
-    // accept + shipper release
     const c = await acceptNew(shipper);
     expect((await asShipper(shipper, 'POST', `/driver/deliveries/${String(c.delivery_id)}/release`, { reason: 'Xe hỏng', expected_version: c.version })).status).toBe(200);
     expect(await money(shipper)).toEqual({ balance: 329_000, held: 0 });
-    // accept + pickup: the Shipper can no longer fail it; the creator (the shop of this direct call) cancels and the commission is given back
     const d = await acceptNew(shipper);
     const pickedD = dataOf(await asShipper(shipper, 'POST', `/driver/deliveries/${String(d.delivery_id)}/pickup`, { expected_version: d.version })) as Json;
     const failed = await asShipper(shipper, 'POST', `/driver/deliveries/${String(d.delivery_id)}/fail`, { expected_version: pickedD.version, reason_code: 'OTHER', goods_condition: 'WITH_SHIPPER', note: 'x' });
@@ -521,7 +486,6 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     const cancelledD = await asShop('POST', `/shop/me/deliveries/${String(d.delivery_id)}/cancel`, { reason: 'Khách không nhận', expected_version: pickedD.version });
     expect([cancelledD.status, cancelledD.text.slice(0, 200)]).toEqual([200, cancelledD.text.slice(0, 200)]);
     expect(await money(shipper)).toEqual({ balance: 329_000, held: 0 });
-    // Everything adds up: balance = ledger, the TOPUP rows are the ones from before, and exactly one debit was ever taken.
     expect(await ledgerSum(shipper)).toBe(329_000);
     const kinds = (await pool().query<{ entry_kind: string }>('SELECT entry_kind FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid ORDER BY sequence_no', [shipper.walletId])).rows.map((row) => row.entry_kind);
     expect(kinds).toEqual(['TOPUP', 'TOPUP', 'TOPUP', 'COMMISSION_DEBIT']);

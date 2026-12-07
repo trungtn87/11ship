@@ -11,7 +11,6 @@ export interface Trade {transactions:number;goods_vnd:number;goods_note:string;s
 export interface BusinessReports {generated_at:string;period:{from_day:string;to_day:string};comparison_label:string;trade:Trade;previous_trade:Trade;reports:Record<string,{status:string;current?:Report;previous?:Report}>}
 export class BusinessApiError extends Error {constructor(readonly code:string,readonly status:number){super(code);}}
 export class BusinessApi {
-  // Kept only in memory. A retry of an uncertain mutation reuses its logical request's key.
   private epoch=0;
   private readonly pending=new Map<string,string>();
   constructor(private readonly auth:AdminAuthController){}

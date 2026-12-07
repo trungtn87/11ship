@@ -508,7 +508,6 @@ describe('AllExceptionsFilter', () => {
         response: { code: 'IDEMPOTENCY_KEY_REUSED', message: SECRET },
       });
       const { reply, logs } = run(impostor);
-      // `status: 409` is honoured as a plain client status, but the public code is the generic one.
       expect(reply.body.error.code).toBe('CONFLICT');
       expect(reply.body.error.message).toBe('Conflict');
       expect(reply.body.error.details).toEqual({});

@@ -15,17 +15,10 @@ export interface AdminSessionRow {
   readonly factorId: string;
   readonly factorVersion: number;
   readonly revoked: boolean;
-  /**
-   * Epoch milliseconds from the database. A row read UNDER A LOCK deliberately carries no "expired" flag: whether it is
-   * expired is decided by comparing this value with a database clock read AFTER the last lock was granted
-   * (isExpiredAt + freshClockMs), because a flag computed inside the locking statement can predate the lock wait.
-   */
   readonly expiresAtMs: number;
 }
 
-/** The unlocked lookup by cookie digest: its flag is an early filter only, never the decision to accept a credential. */
 export interface SessionLookup extends AdminSessionRow {
-  /** True when the database clock had passed expires_at when this lookup statement ran (no lock, no wait). */
   readonly expiredAtLookup: boolean;
 }
 
@@ -51,11 +44,9 @@ const COLUMNS = `session_id, user_id, csrf_nonce, csrf_key_id, password_binding,
        membership_version, factor_id, factor_version,
        revoked_at IS NOT NULL AS revoked, ${epochMs('expires_at')} AS expires_ms`;
 
-/** Locking reads: no clock expression in a statement that can wait for a lock. */
 const SELECT = `SELECT ${COLUMNS}
   FROM app.admin_sessions`;
 
-/** The plain lookup never waits for a lock, so its clock reading is current when it is taken. */
 const LOOKUP = `SELECT ${COLUMNS}, expires_at <= clock_timestamp() AS expired_at_lookup
   FROM app.admin_sessions`;
 
@@ -93,7 +84,6 @@ export interface NewAdminSession {
   readonly ttlSeconds: number;
 }
 
-/** SQL for app.admin_sessions. The plaintext cookie value never reaches this class, only its digest. */
 @Injectable()
 export class AdminSessionRepository {
   async findByDigest(context: TransactionContext, tokenDigest: string): Promise<SessionLookup | undefined> {
@@ -114,7 +104,6 @@ export class AdminSessionRepository {
     return row === undefined ? undefined : toSession(row);
   }
 
-  /** Revokes every session of the user that is not revoked yet (expired but unrevoked ones included). */
   async revokeAllForUser(context: TransactionContext, userId: string): Promise<void> {
     await context.query(
       `UPDATE app.admin_sessions
@@ -160,7 +149,6 @@ export class AdminSessionRepository {
     return { sessionId, expiresAtMs: toSafeInteger(row.expires_ms) };
   }
 
-  /** True when this call revoked the session. */
   async revoke(context: TransactionContext, sessionId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_sessions

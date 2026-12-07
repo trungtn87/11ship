@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M03 (Shipper management), proven on the code with comments removed.
-
 function filesIn(directory: string): string[] {
   return readdirSync(sourcePath(directory))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
@@ -37,7 +35,6 @@ describe('Shipper own endpoints boundary (M03)', () => {
     for (const code of [codeIn('orders-delivery/shipper-self'), codeOf('orders-delivery/driver/shipper-view.ts')]) {
       expect(code).not.toMatch(/driver_type|driverType|PLATFORM|EXTERNAL/);
     }
-    // The administration views are the only ones that read it.
     expect(codeOf('admin/admin-shippers/admin-shipper-service.ts')).toContain('driver_type: driver.driverType');
   });
 
@@ -70,7 +67,6 @@ describe('Shipper administration boundary (M03)', () => {
       "@Post(':driver_id/closure/reject')",
       "@Post(':driver_id/closure/finalize')",
       '@Post()',
-      // the wallet fee parameters controller (Owner 2026-12-06) in the same file: its own update route
       '@Post()',
     ]);
   });
@@ -79,7 +75,6 @@ describe('Shipper administration boundary (M03)', () => {
     const controller = codeOf('admin/admin-shippers/admin-shipper.controller.ts');
     expect(controller).not.toMatch(/@(Put|Delete|Patch)\(/);
     const validation = codeOf('admin/admin-shippers/admin-shipper-validation.ts');
-    // The only 'status' a request may carry is the LIST filter (a query); no command body has a status, actor or user.
     expect(validation).not.toMatch(/'actor|actor_id|user_id/);
     expect(validation.match(/onlyKeys\(source, \[[^\]]*\]/g)?.join(' ')).not.toMatch(/status|actor|user/);
   });

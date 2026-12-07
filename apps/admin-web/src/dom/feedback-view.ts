@@ -34,21 +34,13 @@ import { formatDateTime, h, message, primary, secondary, setMessage } from './do
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Đánh giá" and "Vận hành › Phản ánh" (M11.03). It draws what the server said and sends one request per click: the pages decide no right
-// and no state (the buttons follow the `can` list the server returned for this Admin and this file; the server refuses again whatever is sent). There is no
-// control that edits the stars or the text of a rating and none that sets a status. Money is a separate right: its button exists only when the server says
-// this Admin holds it. Every node is created with createElement/textContent (no innerHTML). While an action runs its popup is locked, so it cannot be
-// sent twice; after an unknown outcome only "Thử lại" (the same Idempotency-Key) is offered. Popups close with "Quay lại", never with a bare "Hủy".
-
 export interface FeedbackHost {
   readonly source: FeedbackSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** Where popups are mounted (the page body by default). */
   readonly dialogHost?: HTMLElement;
 }
 
@@ -85,7 +77,6 @@ function failureText(result: ActionResult): string | undefined {
 
 const clean = (value: string): string => value.normalize('NFC').replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/[^\S\n]+/gu, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
-/** Shared shell of both pages: the paging, the drawer, the failure handling. */
 abstract class Page {
   protected disposed = false;
   protected latest = 0;
@@ -174,13 +165,11 @@ abstract class Page {
     return h('div', { class: 'table-card' }, h('table', { class: 'table' }, h('caption', { class: 'sr-only' }, caption), h('thead', {}, head), h('tbody', {}, ...rows)));
   }
 
-  /** The popup of one action. One request in flight; an unknown outcome offers only the same request again. */
   protected dialog(opts: {
     readonly title: string;
     readonly description: string;
     readonly confirm: string;
     readonly fields: readonly Node[];
-    /** Validates the inputs and builds the intent, or returns an error text. Called once: a retry reuses the same intent (and key). */
     readonly build: () => { readonly error: string } | { readonly send: () => Promise<ActionResult> };
     readonly onDone: () => Promise<void>;
   }): void {
@@ -247,8 +236,6 @@ abstract class Page {
     this.handle = openDialog({ title: opts.title, description: opts.description, body: [...opts.fields, problem, status], actions: [back, confirm], ...(this.host.dialogHost === undefined ? {} : { host: this.host.dialogHost }) });
   }
 }
-
-// =========================================================================================================== reviews
 
 export class ReviewListView extends Page {
   readonly #search: HTMLInputElement;
@@ -458,8 +445,6 @@ export class ReviewListView extends Page {
 
 const REVIEW_COLUMNS = ['Nguồn', 'Đánh giá', 'Quán', 'Shipper', 'Mã', 'Hiển thị', 'Ngày', 'Thao tác'] as const;
 const COMPLAINT_COLUMNS = ['Mã hồ sơ', 'Nội dung', 'Người gửi', 'Nhóm', 'Trạng thái', 'Ngày tạo', 'Thao tác'] as const;
-
-// ======================================================================================================== complaints
 
 const ACTION_LABEL: Record<ComplaintActionName, string> = {
   receive: 'Tiếp nhận',
@@ -846,7 +831,6 @@ const PENDING_REASON_TEXT: Record<string, string> = {
   M04_UNAVAILABLE: 'Phân hệ Ví chưa xử lý được yêu cầu',
 };
 
-/** Code, kind, direction, amount, status, why it waits, when it was made and when it was last tried: what finance needs to see about one adjustment. */
 function adjustmentMeta(a: AdjustmentRecord): string {
   const parts = [
     `Mã điều chỉnh: ${a.id}`,

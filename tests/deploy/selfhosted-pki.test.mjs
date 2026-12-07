@@ -1,5 +1,3 @@
-// make-pki.sh: the two certificate procedures behave as the runbook says (review F3). Real openssl, real TLS handshakes in
-// Node with verification ON (rejectUnauthorized true, host name checked): nothing here disables a check.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -19,7 +17,6 @@ function run(...args) {
 function fingerprint(file) {
   return execFileSync('openssl', ['x509', '-in', file, '-noout', '-fingerprint', '-sha256'], { encoding: 'utf8' }).trim();
 }
-/** One TLS connection to a throwaway server presenting `serverDir`'s certificate, verified against `trust`. */
 function handshake({ serverDir, trust, servername = 'localhost' }) {
   return new Promise((resolve) => {
     const server = tls.createServer({ key: read(serverDir, 'server.key'), cert: read(serverDir, 'server.crt'), minVersion: 'TLSv1.3' }, (socket) => socket.end());
@@ -81,7 +78,6 @@ describe('make-pki.sh: renew-leaf keeps the CA', () => {
 
   test('refuses an existing target, a key of another CA, a loose key mode and a missing CA directory', () => {
     assert.equal(run('renew-leaf', join(work, 'a'), join(work, 'b')).status, 1);
-    // ca.key of CA "c" with ca.crt of CA "a".
     const mixed = join(work, 'mixed');
     cpSync(join(work, 'a'), mixed, { recursive: true });
     cpSync(join(work, 'c', 'ca.key'), join(mixed, 'ca.key'));
@@ -111,11 +107,9 @@ describe('CA rotation: the client trust store decides', () => {
     const refused = await handshake({ serverDir: join(work, 'c'), trust: oldTrust });
     assert.equal(refused.ok, false);
     assert.match(refused.code, /UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_GET_ISSUER_CERT/);
-    // Step 1 of the runbook: trust BOTH. The old server certificate still verifies, and so does the new one.
     const both = `${oldTrust}${newTrust}`;
     assert.deepEqual(await handshake({ serverDir: join(work, 'a'), trust: both }), { ok: true });
     assert.deepEqual(await handshake({ serverDir: join(work, 'c'), trust: both }), { ok: true });
-    // Step 3: only the new CA. The old server certificate is now refused (the old CA is retired).
     assert.deepEqual(await handshake({ serverDir: join(work, 'c'), trust: newTrust }), { ok: true });
     assert.equal((await handshake({ serverDir: join(work, 'a'), trust: newTrust })).ok, false);
   });

@@ -1,10 +1,3 @@
-// HTTP client of M01-D-ADMIN-1B (/v1/admin): SYSTEM creates, reissues and revokes ADMIN invitations behind a step-up
-// TOTP operation. Routes, bodies and response keys are exactly the ones in docs/tasks/M01-D-ADMIN-WEB-api-inventory.md
-// (taken from the backend controller and views); nothing here invents a field or an endpoint.
-//
-// Every mutation goes through an operation: createOperation -> verifyOperation -> the business POST that carries the
-// operation id and the SAME canonical payload. `operationBody` builds that payload once, so the operation and the
-// business request cannot drift (the server fingerprints the payload and compares).
 
 import { ApiClient, ApiResult, record, str } from './api.js';
 
@@ -21,7 +14,6 @@ export interface Permission {
   readonly canView: boolean;
   readonly canReviewProfile: boolean;
   readonly canLock: boolean;
-  /** Dish-group management (SHOP only). Absent = false. */
   readonly canManageCatalog?: boolean;
   readonly canManageShops?: boolean;
   readonly canCancelOrders?: boolean;
@@ -32,14 +24,12 @@ export interface InvitationSummary {
   readonly status: InvitationStatus;
   readonly version: number;
   readonly fullName: string;
-  /** The server masks the phone ("09•• ••• 101"); the full number never comes back. */
   readonly phoneMasked: string;
   readonly note: string | null;
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly terminalAt: string | null;
   readonly successorId: string | null;
-  /** status PENDING and past `expiresAt`, decided by the database clock. */
   readonly expired: boolean;
 }
 
@@ -54,9 +44,7 @@ export interface InvitationPage {
 
 export interface IssuedInvitation {
   readonly invitation: InvitationDetail;
-  /** `<origin>/activate#t=<token>`: a secret. Kept in memory of the success screen only. */
   readonly activationLink: string;
-  /** Set by a reissue: the invitation that was replaced (its link is dead). */
   readonly supersededInvitationId?: string;
 }
 
@@ -75,7 +63,6 @@ export type OperationRequest =
       readonly invitationId: string;
       readonly expectedVersion: number;
       readonly reason: string;
-      /** null = key absent = "copy the old snapshot". An explicit empty list is never sent. */
       readonly permissions: readonly Permission[] | null;
     }
   | {
@@ -99,7 +86,6 @@ export interface OperationVerified {
 export interface OperationView {
   readonly operationId: string;
   readonly action: OperationAction;
-  /** The stored status (PENDING, VERIFIED, CONSUMED, INVALIDATED, ...), verbatim. */
   readonly status: string;
   readonly expiresAt: string;
   readonly expired: boolean;
@@ -130,17 +116,12 @@ function permissionsWire(permissions: readonly Permission[]): Record<string, unk
     can_view: permission.canView,
     can_review_profile: permission.canReviewProfile,
     can_lock: permission.canLock,
-    // Only when granted: the wire form of a request without the right is unchanged.
     ...(permission.canManageCatalog === true ? { can_manage_catalog: true } : {}),
     ...(permission.canManageShops === true ? { can_manage_shops: true } : {}),
     ...(permission.canCancelOrders === true ? { can_cancel_orders: true } : {}),
   }));
 }
 
-/**
- * The payload of an operation, in the wire shape of the backend parser. The business request of the same action sends
- * exactly this object plus `operation_id` (and, for reissue/revoke, the invitation id travels in the URL instead).
- */
 export function operationPayload(request: OperationRequest): Record<string, unknown> {
   switch (request.action) {
     case 'CREATE_INVITATION':
@@ -162,7 +143,6 @@ export function operationPayload(request: OperationRequest): Record<string, unkn
   }
 }
 
-/** The body of the business POST: the operation payload without the id that is already in the URL, plus operation_id. */
 export function businessBody(operationId: string, request: OperationRequest): Record<string, unknown> {
   const { invitation_id: _inUrl, ...rest } = operationPayload(request);
   void _inUrl;
@@ -212,10 +192,6 @@ function nullableString(value: unknown): string | null | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/**
- * One invitation as the backend shows it. The create/reissue view has no terminal_at / successor_id / expired (a fresh
- * invitation is none of those), the detail and list views do; missing ones default to their "fresh" value.
- */
 function summaryOf(value: unknown): InvitationSummary | undefined {
   const item = record(value);
   if (item === undefined) {
@@ -286,7 +262,6 @@ function actionOf(value: unknown): OperationAction | undefined {
 }
 
 export class AdminProvisioningApi extends ApiClient {
-  /** Step 1 of every mutation: the server fingerprints the payload and opens a 120 s operation. */
   createOperation(csrf: string, request: OperationRequest, idempotencyKey: string): Promise<ApiResult<OperationCreated>> {
     return this.call(
       { method: 'POST', path: '/operations', body: { action: request.action, payload: operationPayload(request) }, csrf, idempotencyKey },
@@ -302,7 +277,6 @@ export class AdminProvisioningApi extends ApiClient {
     );
   }
 
-  /** Step 2: a fresh TOTP code. Never repeated automatically: a lost answer is read with `readOperation`. */
   verifyOperation(csrf: string, operationId: string, code: string): Promise<ApiResult<OperationVerified>> {
     return this.call({ method: 'POST', path: `/operations/${operationId}/verify`, body: { code }, csrf }, (data) => {
       const expiresAt = str(data.expires_at);
@@ -313,7 +287,6 @@ export class AdminProvisioningApi extends ApiClient {
     });
   }
 
-  /** The way back from an unknown outcome: what the server knows about the operation, never written by a GET. */
   readOperation(operationId: string): Promise<ApiResult<OperationView>> {
     return this.call({ method: 'GET', path: `/operations/${operationId}` }, (data) => {
       const action = actionOf(data.action);
@@ -351,7 +324,6 @@ export class AdminProvisioningApi extends ApiClient {
     });
   }
 
-  /** `idempotencyKey` is chosen once per logical request by the caller and reused for any deliberate repeat. */
   createInvitation(
     csrf: string,
     idempotencyKey: string,

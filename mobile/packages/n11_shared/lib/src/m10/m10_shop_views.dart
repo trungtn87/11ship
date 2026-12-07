@@ -26,18 +26,11 @@ import 'order_chat_models.dart';
 import 'order_chat_view.dart';
 import 'order_sections.dart';
 
-// The shop's side of M10 in 11Food: "Đơn hàng" with two parts — "Đơn món" (what customers ordered in the app) and "Giao hàng" (calls for a Shipper, from an
-// order or direct, M07) —, the filters, the detail with every step: edit before confirming (after contacting the customer), confirm (a reason when edited),
-// refuse, "Gọi shipper" (which itself means the dishes are ready: there is no "Đã chuẩn bị xong" step), cancel the dish order BEFORE pickup (ends the waiting
-// delivery too; after pickup only the customer who placed the order can cancel it) and close an order as not completed once its goods were settled.
-// The app records no payment of the dishes (Owner decision 2026-10-23).
-
 class ShopOrdersTab extends StatefulWidget {
   const ShopOrdersTab({super.key, required this.runtime, required this.deliveries, this.deliveriesBuilder});
 
   final OrderRuntime runtime;
 
-  /// M07: the delivery source, used by the "Giao hàng" part and by the goods handling from an order.
   final ShopDeliverySource? deliveries;
   final Widget Function(ShopDeliverySource source)? deliveriesBuilder;
 
@@ -236,8 +229,6 @@ class _ShopOrderListState extends State<ShopOrderList> {
   }
 }
 
-// ---- the detail ------------------------------------------------------------------------------------------------------
-
 class ShopOrderDetailScreen extends StatefulWidget {
   const ShopOrderDetailScreen({super.key, required this.runtime, required this.orderId, this.deliveries, this.mapBuilder});
 
@@ -255,7 +246,6 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
 
   ShopOrderSource get source => widget.runtime.shop;
 
-  /// "Trao đổi đơn hàng", held above the collapsible card so closing it keeps the typed text, the pages read and the key of a send in flight.
   OrderChatController? _chat;
 
   @override
@@ -334,7 +324,6 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     }
   }
 
-  /// The call; when the fee table cannot price this order the server says FEE_REQUIRED and the shop proposes a fee (the payer and the Shipper settle it).
   Future<void> _callWith(OrderView o, String payer, AgreedFeeProposal? fee) async {
     var needsFee = false;
     await act(fee == null ? 'call' : 'call-fee-${fee.amountVnd}-${fee.reasonCode}', (String key) async {
@@ -437,7 +426,6 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[for (int i = 0; i < buttons.length; i++) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : N11Space.gap2), child: buttons[i])]);
   }
 
-  /// The shop's incident guidance: the same widget as before, opened from the "?" in a sheet.
   Widget _guidance(OrderView o, DeliveryView? d, {required bool expanded}) => OrderIncidentGuidance(
         role: 'SHOP',
         orderStatus: o.status,
@@ -465,7 +453,6 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
         ),
       );
 
-  /// The notes of the order that are not warnings: they sit behind the card's ⓘ and are read on tap (the warnings stay as banners).
   List<String> _orderNotes(OrderView o) => <String>[
         if (o.allowed('edit')) 'Đổi nội dung hoặc tăng tiền cần được khách đồng ý trước. Khi xác nhận đơn đã sửa, bạn phải ghi lý do.',
         if (o.display == DisplayStatus.delivering) 'Đơn này do khách đặt nên chỉ khách mới hủy được. Nếu shipper báo không giao được, hãy gọi khách và shipper để thống nhất.',
@@ -475,19 +462,16 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     final DeliveryView? d = o.shopDelivery;
     final bool live = !o.ended;
     return vstack(<Widget>[
-      // Issue #238: the customer replaced the content while the Order waited; this screen always shows the newest version (a confirm of an older one is refused).
       if (o.customerEdited && o.status == 'PENDING_CONFIRMATION')
         N11Banner(key: const Key('order-customer-edited'), kind: BannerKind.info, title: 'Khách vừa cập nhật đơn hàng', text: 'Nội dung đơn đã thay đổi (lần ${o.customerEditCount}). Hãy xem lại món, ghi chú và địa chỉ trước khi xác nhận.'),
       N11Card(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            // The order code is already the page title; the name is the customer's, shown as the customer's page shows the shop's.
             Row(
               children: <Widget>[
                 Expanded(child: Text(o.recipient.name, key: const Key('order-recipient'), style: N11Text.h2)),
                 if (_orderNotes(o).isNotEmpty) InfoHint(buttonKey: const Key('order-header-info'), tapSize: kTapMin, title: 'Ghi chú về đơn', message: _orderNotes(o).join('\n\n')),
-                // The incident guidance: a small "?" beside the title, the same content in a sheet (no separate card in the page).
                 Semantics(
                   button: true,
                   label: 'Hướng dẫn xử lý sự cố',
@@ -537,14 +521,11 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
       if (o.scheduleConflict) const N11Banner(key: Key('order-schedule-conflict'), kind: BannerKind.warn, title: 'Giờ hẹn nằm ngoài giờ hoạt động mới', text: 'Quán đã đổi lịch sau khi nhận đơn. Đơn vẫn giữ nguyên, không tự hủy — hãy liên hệ khách để xử lý.'),
       if (o.display == DisplayStatus.searchStopped) const N11Banner(key: Key('order-search-stopped'), kind: BannerKind.warn, title: 'Chưa tìm được shipper', text: 'Đơn món vẫn còn. Bạn có thể gọi lại shipper hoặc hủy đơn món.'),
       if (o.display == DisplayStatus.deliveryFailed && !o.allowed('call_shipper')) const N11Banner(key: Key('order-goods-out'), kind: BannerKind.error, title: 'Hàng chưa về quán', text: 'Giao thất bại. Khi hàng còn ở shipper hoặc chưa rõ thì chưa gọi lại được. Xác nhận hàng đã về hoặc đã xử lý ở phần giao hàng.'),
-      // Same order as the customer's page: the Shipper (open, with "Gọi"), then the customer, then the incident guidance, the dishes, the money, the rest.
       if (d != null) _deliverySection(o, d),
-      // The customer: the number on the ORDER (the one the customer typed for the recipient), never the account's number.
       OrderSection(
         id: 'customer',
         title: 'Khách / Người nhận',
         summary: [o.recipient.name, dialNumberText(o.recipient.phone) ?? ''].where((String s) => s.isNotEmpty).join(' · '),
-        // Closed by default: the name and the number are in the header, the page reads at a glance. The name and the call stay in the header.
         initiallyExpanded: false,
         trailing: live ? QuickCall(phone: o.recipient.phone, who: 'khách') : null,
         builder: (BuildContext _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
@@ -572,7 +553,6 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
                   ? 'Xem bản đồ · Đang theo dõi shipper'
                   : 'Xem bản đồ · Chưa có vị trí shipper',
           info: InfoHint(buttonKey: const Key('order-map-info'), tapSize: kTapMin, title: 'Bản đồ giao hàng', message: 'Vị trí shipper chỉ hiện khi shipper đang giữ đơn và đã chia sẻ vị trí. Khi đơn đã kết thúc, bản đồ chỉ còn các điểm đã lưu.'),
-          // Closed by default: the heavy map is not built until the shop asks for it.
           builder: (BuildContext _) => OrderMapCard(
             framed: false,
             showHints: false,
@@ -596,7 +576,6 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     ]);
   }
 
-  /// Times that really happened (from the order and its delivery) and the route distance only when it is a measured route; nothing is guessed.
   Widget _otherInfo(OrderView o, DeliveryView? d) {
     final DateTime? pickedUp = d?.assignment?.pickedUpAt;
     final int? distance = d != null && d.fee.basis == 'ROUTE' ? d.fee.distanceM : null;
@@ -609,13 +588,9 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     ]);
   }
 
-  /// The current call for a Shipper, read and acted on inside the order: there is no second page for it. Its card is the Shipper block (open, with "Gọi"),
-  /// the status and the cancel of the request sit under it (compact panel); a second or later call is named in its summary. Earlier calls are milestones of
-  /// "Trao đổi đơn hàng".
   Widget _deliverySection(OrderView o, DeliveryView d) {
     final ShopDeliverySource? source = widget.deliveries;
     if (source == null) {
-      // Without the delivery source there is no panel: the Shipper's card still shows the same name, the number and the call.
       final AssignmentView? a = d.assignment;
       if (a == null) {
         return const SizedBox.shrink();

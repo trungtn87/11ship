@@ -32,7 +32,6 @@ export interface JobByAttempt {
   readonly leaseActive: boolean;
 }
 
-/** The challenge a job belongs to: an account OTP (phone_verifications) or an admin activation OTP (its own challenge table). */
 export type JobOwner =
   | { readonly kind: 'VERIFICATION'; readonly id: string }
   | { readonly kind: 'ACTIVATION'; readonly id: string };
@@ -64,16 +63,13 @@ function ownerOf(row: { verification_id: string | null; activation_challenge_id:
   return { kind: 'VERIFICATION', id: row.verification_id as string };
 }
 
-/** SQL for the SMS gateway tables. Every method takes the caller's TransactionContext. */
 @Injectable()
 export class SmsGatewayRepository {
-  /** Serializes the cap check + insert of the queue until the transaction ends. */
   async lockEnqueue(context: TransactionContext): Promise<void> {
     const key = deriveLockKey(SMS_ENQUEUE_LOCK_DOMAIN, ['queue']);
     await context.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [key[0], key[1]]);
   }
 
-  /** True only when the control row exists and says sending is enabled (absent = disabled, fail closed). */
   async sendingEnabled(context: TransactionContext): Promise<boolean> {
     const result = await context.query<{ sending_enabled: boolean }>(
       'SELECT sending_enabled FROM app.sms_gateway_control WHERE singleton',
@@ -90,7 +86,6 @@ export class SmsGatewayRepository {
     );
   }
 
-  /** Number of ACTIVE devices that polled recently, reported permission to send and are not paused. */
   async countReadyDevices(context: TransactionContext, onlineWindowSeconds: number): Promise<number> {
     const result = await context.query<{ n: string }>(
       `SELECT count(*)::text AS n
@@ -113,7 +108,6 @@ export class SmsGatewayRepository {
     return toSafeInteger(result.rows[0]?.n ?? '0');
   }
 
-  /** The OTP expiry of a challenge, as epoch ms of the database clock; undefined when it does not exist. */
   async verificationExpiry(context: TransactionContext, verificationId: string): Promise<{ readonly expiresAtMs: number; readonly nowMs: number } | undefined> {
     const result = await context.query<{ expires_ms: string; now_ms: string }>(
       `SELECT ${epochMs('expires_at')} AS expires_ms, ${epochMs('clock_timestamp()')} AS now_ms
@@ -152,10 +146,6 @@ export class SmsGatewayRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * Admin activation (Owner decision 2026-10-14): the same queue, a challenge of its own. The job is only created for a challenge
-   * that is still PENDING_DELIVERY; its expiry is the challenge's expiry. Returns false when nothing was inserted.
-   */
   async insertActivationJob(
     context: TransactionContext,
     job: { jobId: string; challengeId: string; phoneNormalized: string; sealed: SealedPayload },
@@ -175,7 +165,6 @@ export class SmsGatewayRepository {
     return result.rowCount === 1;
   }
 
-  /** The activation challenge follows the job: PENDING_DELIVERY -> PENDING (verifiable) after SENT / UNKNOWN. */
   async activationMarkPending(context: TransactionContext, challengeId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_activation_otp_challenges SET status = 'PENDING'
@@ -185,11 +174,6 @@ export class SmsGatewayRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * The gateway closed the job as undeliverable (FAILED / EXPIRED). A challenge still waiting becomes DELIVERY_FAILED; one an
-   * UNKNOWN job had already made PENDING and nobody tried yet (attempt_count 0) becomes INVALIDATED (the only legal end of a
-   * PENDING challenge besides a verification). Anything else is left alone.
-   */
   async activationFailDelivery(context: TransactionContext, challengeId: string): Promise<void> {
     await context.query(
       `UPDATE app.admin_activation_otp_challenges
@@ -205,7 +189,6 @@ export class SmsGatewayRepository {
     );
   }
 
-  /** QUEUED jobs whose OTP is (almost) gone become EXPIRED and their ciphertext is erased. Returns their challenges. */
   async expireQueued(context: TransactionContext, minRemainingSeconds: number): Promise<JobOwner[]> {
     const result = await context.query<{ verification_id: string | null; activation_challenge_id: string | null }>(
       `UPDATE app.sms_jobs
@@ -219,7 +202,6 @@ export class SmsGatewayRepository {
     return result.rows.map(ownerOf);
   }
 
-  /** CLAIMED jobs whose lease ran out without an acknowledgement become UNKNOWN (never resent). */
   async expireLeases(context: TransactionContext): Promise<JobOwner[]> {
     const result = await context.query<{ verification_id: string | null; activation_challenge_id: string | null }>(
       `UPDATE app.sms_jobs
@@ -231,7 +213,6 @@ export class SmsGatewayRepository {
     return result.rows.map(ownerOf);
   }
 
-  /** Hands the oldest sendable job to this device attempt. Concurrent claims never get the same job (SKIP LOCKED). */
   async claimNext(
     context: TransactionContext,
     args: { deviceId: string; attemptId: string; leaseSeconds: number },
@@ -351,7 +332,6 @@ export class SmsGatewayRepository {
     };
   }
 
-  /** Final transition. The ciphertext is erased in the same statement. */
   async finishJob(context: TransactionContext, jobId: string, status: 'SENT' | 'FAILED' | 'UNKNOWN', resultCode: string | null): Promise<void> {
     await context.query(
       `UPDATE app.sms_jobs
@@ -370,8 +350,6 @@ export class SmsGatewayRepository {
       [jobId],
     );
   }
-
-  // --- devices ---------------------------------------------------------------------------------------------------
 
   async insertDevice(context: TransactionContext, args: { deviceId: string; label: string; credentialDigest: string }): Promise<void> {
     await context.query(

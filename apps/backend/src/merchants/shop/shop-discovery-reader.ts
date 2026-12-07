@@ -2,11 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { AVAILABILITY_TIME_ZONE, pinInAreaSql } from './shop-availability-sql';
 
-/**
- * A shop a customer may be shown (issue #190): ACTIVE, in an ACTIVE area, its owner account not locked, with a weekly schedule AND a real pickup point,
- * and what the schedule says at the one instant of the read. A shop without a schedule or a pickup point is "not set up", not "closed": it is not
- * listed at all (a closed shop that IS set up stays listed). Whether it also has a sellable dish is the Menu module's fact, joined by the coordinator.
- */
 export interface DiscoverableShop {
   readonly hasLogo?: boolean;
   readonly logoVersion?: string;
@@ -17,12 +12,9 @@ export interface DiscoverableShop {
   readonly pickupLng?: number | null;
   readonly hasHours: boolean;
   readonly inHours: boolean;
-  /** Issue #411 (Owner 21/11): the public creation date of the shop, ISO 8601; null when the row has none. Nothing private. */
   readonly createdAt?: string | null;
 }
 
-// The same schedule test as the availability read port (shop-availability-sql.ts): one MATERIALIZED PostgreSQL instant, local time in
-// Asia/Ho_Chi_Minh, open minute inclusive, close exclusive, the Sunday -> Monday wrap. It reads only the Shop tables.
 const ELIGIBLE_SHOPS_SQL = `
 WITH clock AS MATERIALIZED (
   SELECT clock_timestamp() AS instant
@@ -60,10 +52,6 @@ SELECT s.shop_id, s.name, s.address_text, s.pickup_lat, s.pickup_lng, s.created_
    AND NOT EXISTS (SELECT 1 FROM app.shop_members om JOIN app.users ou ON ou.user_id = om.user_id WHERE om.shop_id = s.shop_id AND om.member_role = 'OWNER' AND (ou.status <> 'ACTIVE' OR ou.delete_requested_at IS NOT NULL))
  ORDER BY s.shop_id`;
 
-/**
- * Read side of customer discovery (M02): the shops of one service area that may be shown at all, with their open/closed state. Whether
- * a shop also has a public dish is the Menu module's fact, so the coordinator joins the two; this port never reads a menu table.
- */
 @Injectable()
 export class ShopDiscoveryReader {
   async eligibleShopsOfArea(context: TransactionContext, serviceAreaId: string): Promise<DiscoverableShop[]> {
@@ -71,11 +59,6 @@ export class ShopDiscoveryReader {
     return result.rows.map((row) => ({ shopId: row.shop_id, pickupLat: row.pickup_lat == null ? null : Number(row.pickup_lat), pickupLng: row.pickup_lng == null ? null : Number(row.pickup_lng), hasLogo: row.has_logo === true, logoVersion: row.logo_version, name: row.name, addressText: row.address_text, hasHours: row.has_hours, inHours: row.in_hours, createdAt: row.created_at == null ? null : new Date(row.created_at).toISOString() }));
   }
 
-  /**
-   * How many shops are taking orders RIGHT NOW (M12 overview): ACTIVE shop, ACTIVE area, owner account not locked, and inside its weekly hours at the one
-   * PostgreSQL instant of the read. It is the very predicate of `availability` (shop-availability-sql.ts), counted instead of listed.
-   */
-  /** Include closed and off-page shops: open-only lists must wake when a currently absent shop opens. */
   async nextRefreshMs(context: TransactionContext, areaId: string): Promise<number | null> {
     const result = await context.query<{ delay: string | null }>(`
       WITH clock AS MATERIALIZED (SELECT clock_timestamp() AS t),

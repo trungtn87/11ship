@@ -24,10 +24,6 @@ import {
 } from './cli-target-guard';
 import { CliInputError, readBootstrapInput } from './stdin-input';
 
-/**
- * What the SERVER says about the open connection. Read-only. Identical to SELF_HOSTED_IDENTITY_SQL in
- * scripts/db-remote-target.js (the parity test compares the two texts).
- */
 export const SELF_HOSTED_IDENTITY_SQL =
   'SELECT current_database() AS database_name, current_user AS user_name, session_user AS session_user_name, ' +
   'inet_server_port() AS server_port, ' +
@@ -38,18 +34,12 @@ export type AdminCliCommand = 'init-limit-config' | 'bootstrap-system' | 'recove
 
 export interface AdminCliIo {
   readonly env: CliEnvSource;
-  /** Command-line arguments after the script name (only `recover-system` reads them). */
   readonly argv?: readonly string[];
   readonly stdin: Readable;
   readonly out: (line: string) => void;
   readonly err: (line: string) => void;
 }
 
-/**
- * Operator commands (`npm run admin-auth:init-limit-config`, `npm run admin-auth:bootstrap-system`). They never print
- * a phone number, a password, a key, a URL or a user id: success is one fixed word, refusal one fixed code.
- * Exit code: 0 created or unchanged, 1 refused or failed, 2 usage.
- */
 export async function runAdminAuthCli(command: string, io: AdminCliIo): Promise<number> {
   const program = `admin-auth:${command}`;
   const fail = (message: string, code = 1): number => {
@@ -72,7 +62,6 @@ export async function runAdminAuthCli(command: string, io: AdminCliIo): Promise<
     return fail(`invalid or missing configuration. Check environment variable(s): ${limiter.invalid.join(', ')}`);
   }
 
-  // Bootstrap reads its credentials BEFORE any connection, so a malformed input touches nothing.
   let input: { phoneNormalized: string; password: string } | undefined;
   if (command === 'bootstrap-system') {
     try {
@@ -95,8 +84,6 @@ export async function runAdminAuthCli(command: string, io: AdminCliIo): Promise<
 
   try {
     if (target.selfHosted) {
-      // Self-hosted staging: the server itself must report ship11_staging / ship11_migrator / port 5432 / TLS in use /
-      // no elevated role attribute, before anything is read or written.
       const identity = await pool.query<SelfHostedIdentityRow>(SELF_HOSTED_IDENTITY_SQL);
       const problem = selfHostedIdentityProblem(identity.rows[0]);
       if (problem !== undefined) {

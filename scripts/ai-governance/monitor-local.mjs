@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Windows Scheduled Task entrypoint: read-only worktree watcher.
-// Fetches remote references and snapshots status; DOES NOT checkout, merge, commit, push or alter files.
 import { spawnSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';

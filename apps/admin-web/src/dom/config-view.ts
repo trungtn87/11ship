@@ -4,10 +4,6 @@ import { DialogHandle, openDialog } from './dialog.js';
 import { formatDateTime, h, pageHeader, primary, secondary } from './dom.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Cài đặt › Cấu hình tập trung" (M12-D). It shows what each owning module holds, the rules that are fixed (no edit anywhere), and the history of changes. A change is
-// compared (old → new), needs a reason and a confirmation, and is sent to the owner's own command with the version the screen was loaded with; a lost answer is retried only
-// with the same Idempotency-Key. A revert is an ordinary change that puts an old value back as a NEW version. Every node is created with createElement/textContent.
-
 export interface ConfigHost {
   readonly source: ConfigSource;
   readonly newKey: () => string;
@@ -186,7 +182,6 @@ export class ConfigView {
 
   #historyItem(change: ConfigChange): HTMLElement {
     const reason = typeof change.metadata.reason === 'string' ? change.metadata.reason : null;
-    // A revert puts the OLD value of one key back through the ordinary change flow (compare, reason, confirm), so it is a new version and the history keeps both.
     const key = typeof change.metadata.setting_key === 'string' ? change.metadata.setting_key : typeof change.metadata.param_key === 'string' ? change.metadata.param_key : undefined;
     const old = change.metadata.old_value;
     const group = this.#groups.get(change.group);
@@ -204,8 +199,6 @@ export class ConfigView {
       h('div', {}, h('p', { class: 'timeline-label' }, describeChange(change)), h('p', { class: 'timeline-meta' }, `${formatDateTime(change.at)} · ${change.actorName}`), reason === null ? h('p', { class: 'timeline-reason' }, 'Không ghi lý do (thay đổi trước khi có ô lý do)') : h('p', { class: 'timeline-reason' }, `Lý do: ${reason}`), revert),
     );
   }
-
-  // ---- the change flow -------------------------------------------------------------------------------------------------------------
 
   #edit(group: ConfigGroup, preset: Readonly<Record<string, number | boolean>> = {}): void {
     const edit = group.edit;
@@ -254,7 +247,6 @@ export class ConfigView {
         error.hidden = false;
         return;
       }
-      // The same intent keeps the same key: a retry after an unknown outcome is the SAME command.
       command ??= { kind: edit.kind, version: group.version as number, values: { ...draft }, reason: why, key: this.host.newKey() };
       confirm.disabled = true;
       back.disabled = true;

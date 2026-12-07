@@ -23,7 +23,6 @@ interface Call {
 
 type Script = (call: Call, index: number) => unknown[] | Error;
 
-/** A runner whose context answers from a script; it records the transactions and every statement. */
 class FakeRunner implements OutboxTransactionRunner {
   transactions = 0;
   readonly calls: Call[] = [];
@@ -47,7 +46,7 @@ class FakeRunner implements OutboxTransactionRunner {
     };
     const value = await work(context);
     if (this.failure !== undefined) {
-      throw this.failure; // models a COMMIT whose outcome is unknown: the work ran, the caller gets an error
+      throw this.failure;
     }
     return value;
   }
@@ -75,7 +74,7 @@ function claimRow(n: number): Record<string, unknown> {
     event_schema_version: 2,
     resource_type: 'order',
     resource_id: `ord-${n}`,
-    resource_version: '7', // bigint comes back from pg as a string
+    resource_version: '7',
     occurred_at: new Date('2026-10-07T01:02:03.456Z'),
     payload: { a: n },
     attempt_count: 3,
@@ -134,8 +133,6 @@ describe('OutboxDispatchStore.claim', () => {
     const error = await rejection(new OutboxDispatchStore(runner, config()).claim(1));
     expect(error).toBeInstanceOf(AppError);
     expect((error as AppError).code).toBe('TRANSACTION_OUTCOME_UNKNOWN');
-    // The statements ran (that is what a committed-but-unacknowledged claim looks like), yet the caller
-    // received no event: nothing can be published from that batch.
     expect(runner.calls).toHaveLength(2);
   });
 
@@ -253,7 +250,6 @@ describe('OutboxDispatchStore — what the SQL is allowed to do (static)', () =>
         expect(clause).not.toMatch(new RegExp(`\\b${column}\\b`));
       }
     }
-    // And the statements are updates only: no INSERT, DELETE or TRUNCATE.
     expect(code).not.toMatch(/\bINSERT\b|\bDELETE\b|\bTRUNCATE\b|\bDROP\b/);
   });
 

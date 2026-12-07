@@ -43,7 +43,6 @@ function toFactor(row: RawFactor): FactorRow {
   };
 }
 
-/** SQL for app.admin_totp_factors. The secret is only ever ciphertext here. */
 @Injectable()
 export class AdminFactorRepository {
   async lock(context: TransactionContext, userId: string): Promise<FactorRow | undefined> {
@@ -66,7 +65,6 @@ export class AdminFactorRepository {
     return row === undefined ? undefined : toFactor(row);
   }
 
-  /** A new generation: version 1, PENDING, owned by one challenge. */
   async insertPending(
     context: TransactionContext,
     input: { userId: string; factorId: string; keyId: string; envelope: ReplayEnvelope; challengeId: string },
@@ -93,12 +91,10 @@ export class AdminFactorRepository {
     }
   }
 
-  /** Removes the stale PENDING generation of a user (never an ACTIVE factor). */
   async deletePending(context: TransactionContext, userId: string): Promise<void> {
     await context.query(`DELETE FROM app.admin_totp_factors WHERE user_id = $1::uuid AND state = 'PENDING'`, [userId]);
   }
 
-  /** PENDING -> ACTIVE. Keeps factor_id and version (the identity of the secret generation). */
   async activate(context: TransactionContext, input: { factorId: string; step: number }): Promise<void> {
     const result = await context.query(
       `UPDATE app.admin_totp_factors f
@@ -112,7 +108,6 @@ export class AdminFactorRepository {
     }
   }
 
-  /** Moves the accepted step forward only. */
   async advanceStep(context: TransactionContext, input: { factorId: string; step: number }): Promise<void> {
     const result = await context.query(
       `UPDATE app.admin_totp_factors

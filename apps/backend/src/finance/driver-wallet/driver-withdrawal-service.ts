@@ -24,18 +24,10 @@ const RESOURCE = 'wallet_withdrawal';
 const EVENT_CHANGED = 'wallet.withdrawal.changed.v1';
 const OPERATION = { create: 'wallet.withdrawal.create.v1', cancel: 'wallet.withdrawal.cancel.v1' } as const;
 
-/** What a person can quote to the support desk: the first eight hex digits of the id, upper-case. Derived, never stored, never a secret. */
 export function requestCodeOf(id: string): string {
   return id.replace(/-/g, '').slice(0, 8).toUpperCase();
 }
 
-/**
- * The Shipper's own WITHDRAWAL requests (M04-C). A request asks for money to be paid out by hand; this service never debits the wallet: it reserves the amount (a
- * WITHDRAWAL hold, held += amount, balance unchanged) when the request is made and gives it back when the Shipper cancels a PENDING one. The debit happens only
- * when an administrator records the manual transfer as PAID (admin-withdrawal-service). The caller is the authenticated principal only. Each write is ONE transaction
- * opened by the idempotency executor, in the lock order of ADR-004 3.1: record -> user row -> CURRENT session row -> driver row FOR UPDATE -> wallet FOR UPDATE ->
- * withdrawal -> hold -> audit -> outbox -> the executor's record. A replay answers only after the CURRENT session, role and profile are authorized again.
- */
 @Injectable()
 export class DriverWithdrawalService {
   constructor(
@@ -82,16 +74,11 @@ export class DriverWithdrawalService {
       { scopeType: SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATION.create, idempotencyKey: key, logicalRequest: { amount_vnd: amountVnd }, replay: this.#replay(principal) },
       async (context) => {
         const { actor, driver } = await this.access.writer(context, principal);
-        // Owner lock 2026-10-28: a NEW withdrawal exists only while the Shipper is CLOSING (ACTIVE, SUSPENDED, PENDING and CLOSED never), decided under the
-        // driver row lock whatever key or route the request used. It is always the WHOLE balance, so the usual minimum does not apply (5.000 VND is paid back).
-        // Owner decision OD-31 (P5-6a): the only other way in is the owner's own account deletion (pending, or locked DELETE_REQUEST) to get the balance
-        // back; a VIOLATION / SECURITY lock never qualifies. Every other check below is the same for both.
         if (!(await this.access.withdrawalAllowed(context, actor, driver))) {
           throw new AppError('WITHDRAWAL_ONLY_WHEN_CLOSING');
         }
         const wallet = await this.money.lockWalletOfDriver(context, driver.driverId);
         if (wallet === undefined) {
-          // No wallet means no money: nothing is created for a withdrawal.
           throw new AppError('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
         }
         const obligations = await this.settlement.obligations(context, driver.driverId);
@@ -121,7 +108,6 @@ export class DriverWithdrawalService {
       },
       async (context) => {
         const { actor, driver } = await this.access.writer(context, principal);
-        // ADR-004 3.1: the Shipper root, then the wallet, then the withdrawal (the source row).
         if ((await this.money.lockWalletOfDriver(context, driver.driverId)) === undefined) {
           throw new AppError('WITHDRAWAL_NOT_FOUND');
         }
@@ -138,7 +124,6 @@ export class DriverWithdrawalService {
         await this.money.release(context, current);
         const cancelled = await this.withdrawals.cancelByShipper(context, withdrawalId, expectedVersion, actor.userId);
         if (cancelled === undefined) {
-          // Locked and checked just above: unreachable. Never guess; the whole transaction rolls back.
           throw new TechnicalError('internal', 'Withdrawal changed under its lock');
         }
         await this.#record(context, actor, requestId, OPERATION.cancel, 'cancelled', 'CANCELLED', 'PENDING', cancelled, null);
@@ -182,10 +167,8 @@ export class DriverWithdrawalService {
       resourceId: row.withdrawalId,
       resourceVersion: row.version,
       outcome: 'SUCCESS',
-      // The amount is money data the audit allowlist carries; no bank, account number or holder name ever.
       metadata: { change, state: row.state, amount_vnd: safeJsonNumber(row.amountVnd) },
     });
-    // The event carries the identifier, the state and the version only: no amount owner, bank, phone, note or picture.
     await this.outbox.append(context, {
       eventType: EVENT_CHANGED,
       eventSchemaVersion: 1,
@@ -197,7 +180,6 @@ export class DriverWithdrawalService {
   }
 }
 
-/** The Shipper's view of their own request: the destination MASKED to its last four digits (the full snapshot stays with the administration). */
 function view(row: WithdrawalRow): JsonObject {
   return {
     withdrawal_id: row.withdrawalId,

@@ -4,9 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { BANK_RECORD_RECOVERY } from './bank-claim';
 import { settlerColumns, TopupSettler } from './topup-settler';
 
-// SQL of the money posted by an administrator's confirmation (M04-B2.2b): the wallet row lock, the receiving account lock, the bank record (IN), the topup, the
-// ledger credit and the balance. Only TopupPostingService calls it, in that order, inside the caller's transaction. Every amount is bound as text and parsed to bigint.
-
 export interface LockedWallet {
   readonly walletId: string;
   readonly driverId: string;
@@ -42,7 +39,6 @@ export class TopupSettlementRepository {
     return row === undefined ? undefined : { walletId: row.wallet_id, driverId: row.driver_id, balanceVnd: amount(row.balance_vnd), heldVnd: amount(row.held_vnd), version: Number(amount(row.version)) };
   }
 
-  /** The receiving account, FOR SHARE: a switch-off (FOR UPDATE) waits for a confirmation that already passed this check. */
   async lockAccountShared(context: TransactionContext, accountId: string): Promise<LockedAccount | undefined> {
     const result = await context.query<{ bank_id: string; can_receive: boolean }>(
       `SELECT a.bank_id, a.can_receive FROM app.system_owned_bank_accounts a WHERE a.system_account_id = $1::uuid FOR SHARE`,
@@ -62,7 +58,6 @@ export class TopupSettlementRepository {
     return row === undefined ? undefined : { sequenceNo: Number(amount(row.sequence_no)), balanceAfterVnd: amount(row.balance_after_vnd) };
   }
 
-  /** The bank transaction identity is unique across the whole system (and owned by ONE wallet owner kind): the loser of a race, a repeat of anyone's, or a transfer a shop already owns inserts nothing and gets false. */
   async insertBankRecord(
     context: TransactionContext,
     input: { bankRecordId: string; bankId: string; systemAccountId: string; canonicalTransactionId: string; amountVnd: bigint; occurredAtIso: string; topupId: string },
@@ -99,7 +94,6 @@ export class TopupSettlementRepository {
     );
   }
 
-  /** balance_vnd = the new balance, version +1, at the version read under the lock; held_vnd is not in the statement. */
   async addToBalance(context: TransactionContext, input: { walletId: string; expectedVersion: number; newBalanceVnd: bigint }): Promise<void> {
     const result = await context.query(
       `UPDATE app.driver_wallets

@@ -22,7 +22,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const requestId = request.requestId ?? randomUUID();
     const classified = classifyException(exception);
 
-    // Map only fixed route families to app/module; never log the URL, query, parameters or raw exception.
     const original = (request as RequestWithContext & { originalUrl?: unknown }).originalUrl;
     const route = typeof original === 'string' ? original.split('?')[0] : '';
     const family = /^\/v1\/(driver\/wallet|driver|customers|customer|shop|onboarding|orders|admin|admin-auth|sms-gateway)(?:\/|$)/.exec(route)?.[1];
@@ -32,12 +31,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const moduleName = family === 'driver/wallet' ? 'M04' :
       family?.startsWith('admin') ? 'ADMIN' : family === 'orders' ? 'M10' : family === 'driver' ? 'M03' : 'GENERAL';
 
-    // Express route.path is registered server code, unlike originalUrl which contains user data.
     const template = (request as RequestWithContext & { route?: { path?: unknown } }).route?.path;
     const safeRoute = typeof template === 'string' && /^\/[A-Za-z0-9/:._-]{0,127}$/.test(template) ? template : undefined;
 
-    // Only whitelisted metadata is logged. The exception message and stack are never logged; `cause` is a fixed identifier
-    // (a transaction reason or the fixed text of our own technical errors, as a slug), see safeCauseOf.
     this.logger.log(classified.status >= 500 ? 'error' : 'warn', 'request_failed', {
       request_id: requestId,
       method: safeMethod(request.method),
@@ -51,7 +47,6 @@ export class AllExceptionsFilter implements ExceptionFilter {
     });
 
     if (classified.retryAfterSeconds !== undefined) {
-      // Only the typed rate-limit errors carry this value (see classifyException); it is a finite integer >= 1.
       this.httpAdapterHost.httpAdapter.setHeader(response, 'Retry-After', String(classified.retryAfterSeconds));
     }
     this.httpAdapterHost.httpAdapter.reply(

@@ -128,7 +128,6 @@ describe('admin web Feedback - source', () => {
     expect((await run({ ...base, name: 'decide-reconsideration', decision: 'REOPEN', body: 'ok' }))?.body).toEqual({ expected_version: 3, decision: 'REOPEN', reason: 'ok' });
     expect((await run({ ...base, name: 'adjust-result', correctedResult: 'NOT_DELIVERED', body: 'lý do', historyReviewed: true }))?.body).toEqual({ expected_version: 3, corrected_result: 'NOT_DELIVERED', reason: 'lý do', history_reviewed: true });
     expect((await run({ ...base, name: 'adjust-commission', direction: 'REFUND_TO_SHIPPER', amountVnd: 1000, body: 'hoàn' }))?.body).toEqual({ expected_version: 3, direction: 'REFUND_TO_SHIPPER', amount_vnd: 1000, reason: 'hoàn', history_reviewed: false });
-    // A retry re-sends nothing about the money: only the note, to the SAME adjustment on the server.
     const retried = await run({ ...base, name: 'retry-commission', body: 'đã nạp', direction: 'CHARGE_TO_SHIPPER', amountVnd: 5 });
     expect(retried?.body).toEqual({ expected_version: 3, reason: 'đã nạp' });
     expect(retried).toMatchObject({ method: 'POST', path: `/admin/complaints/${ID}/actions/retry-commission`, idempotencyKey: 'k' });

@@ -10,14 +10,6 @@ export interface WebhookResponse {
   readonly body: Record<string, unknown>;
 }
 
-/**
- * SePay transaction webhook (M04 step 1). Order of work, all decided on the server:
- *   1. configuration (fail closed: no secret or a wrong prefix -> 503, nothing stored);
- *   2. HMAC-SHA256 over the raw body and the timestamp, constant-time, five-minute window (401 / 400, nothing stored);
- *   3. strict payload validation (400, nothing stored);
- *   4. ONE database transaction, the shared settlement (SepaySettlementService): record, decide, and credit only when every rule holds;
- *   5. 200 {"success": true} only after that transaction commits. An error in step 4 rolls the whole thing back and SePay retries.
- */
 @Injectable()
 export class SepayWebhookService {
   constructor(
@@ -47,7 +39,6 @@ export class SepayWebhookService {
     if (event === undefined) {
       return { status: 400, body: { success: false, error: 'PAYLOAD_INVALID' } };
     }
-    // A repeat (SePay retries, or the same transfer already seen by the reconciliation job) changes nothing and still answers success.
     await this.transactions.withTransaction((context) => this.settlement.settle(context, event, config));
     return { status: 200, body: { success: true } };
   }

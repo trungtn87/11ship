@@ -13,11 +13,6 @@ import 'm10_cart.dart';
 import 'm10_models.dart';
 import 'm10_source.dart';
 
-// Issue #238: "Sửa đơn" — the customer changes an Order that still waits for the shop (dishes and quantities, note, recipient, delivery address). Nothing is
-// written until "Lưu thay đổi": the screen first asks the server to price THIS draft ("Xem lại số tiền": the same check as the checkout, today's prices and the
-// fee quote), shows the new total, and only then sends the edit with the prices and the quote the customer saw. A closed or abandoned editor changes nothing; a
-// failed save keeps what was typed. If the shop confirmed meanwhile the server writes nothing and the customer is told to contact the shop.
-
 const String kEditLockedText = 'Quán đã xác nhận đơn. Bạn vui lòng liên hệ quán để thay đổi.';
 
 String _vnd(int amount) {
@@ -59,11 +54,9 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
   late final TextEditingController _name = TextEditingController(text: widget.order.recipient.name);
   late final TextEditingController _phone = TextEditingController(text: widget.order.recipient.phone);
   late DraftAddress _address = DraftAddress.typed(widget.order.recipient.addressText, lat: widget.order.recipient.lat, lng: widget.order.recipient.lng);
-  // The tip the order already has: the server prices the fee as quote + tip, so a save without it would drop the customer's tip. Only a deliberate change alters it.
   late final int _tipVnd = widget.order.money.fee.tipVnd;
   CheckoutPreview? _preview;
   bool _previewing = false;
-  // Bumped by every change of the draft: a price check started for an older draft is dropped when it finally answers (A then B quickly: only B counts).
   int _draftEpoch = 0;
   String? _message;
   bool _locked = false;
@@ -94,7 +87,6 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
 
   int get _itemsTotal => _lines.fold(0, (int sum, _EditLine l) => sum + l.quantity * l.priceVnd);
 
-  /// Any change makes the earlier price check void: the server prices the new draft again before it can be saved.
   void _touched() => setState(() {
         _draftEpoch++;
         _preview = null;
@@ -118,7 +110,6 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
       setState(() {
         _preview = preview;
         _previewing = false;
-        // Today's prices replace what the editor held: the customer sees them in the lines and confirms them by saving.
         for (final PreviewLine p in preview.lines) {
           final int index = _lines.indexWhere((_EditLine l) => l.itemId == p.itemId && l.note == p.note);
           if (index >= 0 && p.priceVnd != null) _lines[index].priceVnd = p.priceVnd!;
@@ -154,7 +145,6 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
     if (failure?.code == 'ORDER_EDIT_LOCKED') {
       setState(() => _locked = true);
     } else if (failure?.code == 'ORDER_QUOTE_CHANGED' || failure?.code == 'ORDER_CART_CHANGED') {
-      // The draft stays as typed; the customer prices it again and sees what changed.
       setState(() => _preview = null);
     }
   }
@@ -196,7 +186,6 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
     }
   }
 
-  /// The address book entry (text and pin together), or typed text + a confirmed pin through the checkout's own [AddressLocationPicker] (one map).
   Future<void> _pickAddress() async {
     final List<DeliveryAddress> book = widget.runtime.addresses?.addresses ?? const <DeliveryAddress>[];
     final Object? choice = await showModalBottomSheet<Object>(
@@ -229,7 +218,6 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
         mapBuilder: builder == null ? null : (BuildContext context, double? lat, double? lng, void Function(double, double) onPick) => builder(context, lat: lat, lng: lng, onPick: onPick),
       ),
     ));
-    // Back without confirming keeps the order's address; another session never writes into this draft.
     if (picked == null || !mounted || _locked || session?.sessionEpoch != epoch || (session != null && session.status != SessionStatus.signedIn)) return;
     _address = DraftAddress.typed(picked.text, lat: picked.latitude, lng: picked.longitude);
     _touched();

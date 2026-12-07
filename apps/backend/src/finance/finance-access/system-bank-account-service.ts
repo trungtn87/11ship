@@ -21,14 +21,6 @@ const EVENT_CREATED = 'system.bank_account.created.v1';
 const OPERATION_RECEIVING = 'admin.system_bank_account.receiving.v1';
 const EVENT_RECEIVING = 'system.bank_account.receiving_changed.v1';
 
-/**
- * The receiving accounts OF THE SYSTEM (M04-B2.2a/b), SYSTEM only: read the list or one account, add a new one and switch receiving on or off. A new
- * account is ALWAYS created not receiving (can_receive = false); `setReceiving` is the only way to change the flag (versioned, row locked, audited, a
- * no-op change is a conflict). Switching OFF does not touch recorded money; money that arrives for a switched-off account cannot be recorded until
- * SYSTEM switches it on again. There is no command to change or delete an account; the identity (bank, number, holder) never changes, so another account is added instead. The same bank and number twice is one
- * conflict that says nothing else. Number and holder are the SYSTEM's own data, shown only to SYSTEM here; the audit row and the event carry the
- * identifier and the bank code, never the number or the holder.
- */
 @Injectable()
 export class SystemBankAccountService {
   readonly #lockTimeoutMs: number;

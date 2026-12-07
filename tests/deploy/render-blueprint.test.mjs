@@ -1,5 +1,3 @@
-// M00-D1: the shipped render.yaml stays inside what the Owner authorized. Pure Node, no dependencies; runs with
-// `npm run deploy:test` (also in CI). This is a structural check, not Render's own Blueprint validation.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +11,6 @@ const shipped = read('render.yaml');
 const nodeVersion = read('.node-version').trim();
 
 const problemsOf = (text) => validateRenderBlueprint(text, { nodeVersion });
-// Replaces exactly one occurrence; a typo in the test fails loudly instead of testing nothing.
 const mutate = (from, to) => {
   assert.ok(shipped.includes(from), `fixture drifted: ${from}`);
   return shipped.replace(from, to);

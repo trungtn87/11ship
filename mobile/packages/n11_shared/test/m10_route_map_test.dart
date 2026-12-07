@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// The order map draws the stored road (never a new one) and says in words when there is none. Three cases: a route-backed Order, an Order before
-// route snapshots (legacy) and an Order the shop created directly. Nothing here is an error; a missing road is neutral text.
-
-// Standard polyline encoding at precision 6, only to build the stored geometry for the test.
 String _encode6(List<List<double>> points) {
   final StringBuffer out = StringBuffer();
   int prevLat = 0;
@@ -149,11 +145,9 @@ void main() {
       ),
     ));
     await tester.pump();
-    // The stored road is drawn (not an empty line) while the position card is shown.
     expect(find.byKey(const Key('m07-location-card')), findsOneWidget);
     expect(road, isNotNull);
     expect(road!.length, 3, reason: 'the stored road must reach the map on the live-position path');
-    // The position marker (the Shipper) is among the pins, at the shared position.
     expect(pins!.any((M07MapPin p) => p.label == 'shipper' && (p.lat - 22.663).abs() < 1e-9 && (p.lng - 106.252).abs() < 1e-9), isTrue);
     expect(pins!.any((M07MapPin p) => p.label == 'Điểm giao'), isTrue);
     expect(tester.takeException(), isNull);

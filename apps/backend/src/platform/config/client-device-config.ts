@@ -2,48 +2,27 @@ import { readFileSync } from 'node:fs';
 import { parseCaBundle } from '../database/tls-config';
 import { isLocalWebMode, isProductionOnLoopback } from './client-auth-config';
 
-// Legacy APK compatibility ONLY: new password/OTP Android sessions do not use this configuration.
-// Set CLIENT_AUTH_ANDROID_ENABLED=false for a fresh password-only installation; retain true during old-APK rollout.
-// Configuration of the native Android binding (M01-ANDROID; contract11 sections 7 and 9). Pure validation: only the NAMES of
-// invalid variables are ever reported, never a value, a path or a file's content.
-//
-//   CLIENT_AUTH_ANDROID_ENABLED               true | false (default false). true only for APP_ENV development/test, or
-//                                             production (Owner decision 2026-10-14), AND a loopback bind: staging, a remote bind
-//                                             or an unknown APP_ENV + true stops startup. Production still needs every trust input.
-//   CLIENT_DEVICE_ENVIRONMENT                 non-secret identifier signed into every proof (same value in the native build)
-//   CLIENT_DEVICE_ALLOWED_SIGNERS_FILE        JSON exact {FOOD:{package_name,signer_sha256},SHIP:{package_name,signer_sha256}}
-//   CLIENT_DEVICE_ATTESTATION_ROOTS_FILE      PEM of the Android attestation roots the OPERATOR pinned (never the OS roots)
-//   CLIENT_DEVICE_ATTESTATION_REVOCATION_FILE JSON snapshot {fetched_at, entries:{<serial hex>:{status}}} of the official
-//                                             Android attestation status list; older than 24 hours means 503 at verify time
-//
-// When the legacy gate is off these four variables are not read; legacy enrollment is closed.
-// Ordinary Android password authentication and PASSWORD sessions still work.
-
 export const CLIENT_AUTH_ANDROID_ENABLED_ENV = 'CLIENT_AUTH_ANDROID_ENABLED';
 export const CLIENT_DEVICE_ENVIRONMENT_ENV = 'CLIENT_DEVICE_ENVIRONMENT';
 export const CLIENT_DEVICE_ALLOWED_SIGNERS_FILE_ENV = 'CLIENT_DEVICE_ALLOWED_SIGNERS_FILE';
 export const CLIENT_DEVICE_ATTESTATION_ROOTS_FILE_ENV = 'CLIENT_DEVICE_ATTESTATION_ROOTS_FILE';
 export const CLIENT_DEVICE_ATTESTATION_REVOCATION_FILE_ENV = 'CLIENT_DEVICE_ATTESTATION_REVOCATION_FILE';
 
-/** The official applicationIds (Owner 13/11/2026); fixed, never change between updates. */
 export const NATIVE_PACKAGES = { FOOD: 'vn.eleven.food', SHIP: 'vn.eleven.ship' } as const;
 
 const ENVIRONMENT_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const MAX_JSON_BYTES = 16 * 1024;
-// The official revocation list grows with the device fleet; match the refresh tool's 8 MiB bound.
 const MAX_REVOCATION_JSON_BYTES = 8 * 1024 * 1024;
 
 export interface ClientDeviceSigner {
   readonly packageName: string;
-  /** Lowercase hex SHA-256 of the DER signing certificate. */
   readonly signerSha256: string;
 }
 
 export interface ClientDeviceConfig {
   readonly environment: string;
   readonly signers: { readonly FOOD: ClientDeviceSigner; readonly SHIP: ClientDeviceSigner };
-  /** One PEM certificate per entry. */
   readonly attestationRoots: readonly string[];
   readonly revocationFile: string;
 }
@@ -53,11 +32,9 @@ export type ClientDeviceConfigResult =
   | { readonly ok: false; readonly invalid: readonly string[] };
 
 export interface ClientDeviceConfigInput {
-  /** Undefined when APP_ENV itself is invalid (that variable is reported on its own). */
   readonly appEnv: string | undefined;
   readonly host: string;
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** Injectable for tests; defaults to reading UTF-8. */
   readonly readFile?: (path: string) => string;
 }
 
@@ -73,7 +50,6 @@ export function parseClientDevice(input: ClientDeviceConfigInput): ClientDeviceC
   if (raw !== 'true') {
     return { ok: false, invalid: [CLIENT_AUTH_ANDROID_ENABLED_ENV] };
   }
-  // An invalid APP_ENV is reported by its own name; the gate is only judged against a known environment.
   if (input.appEnv === undefined) {
     return { ok: true, enabled: false, config: undefined };
   }
@@ -179,7 +155,6 @@ function parseSigners(value: unknown): ClientDeviceConfig['signers'] | undefined
   }
   const food = parseSigner(value['FOOD'], NATIVE_PACKAGES.FOOD);
   const ship = parseSigner(value['SHIP'], NATIVE_PACKAGES.SHIP);
-  // Two apps, one persistent signer (the Binder join needs it): both entries name the same certificate.
   if (food === undefined || ship === undefined || food.signerSha256 !== ship.signerSha256) {
     return undefined;
   }
@@ -192,11 +167,9 @@ function parseRevocationShape(value: unknown): true | undefined {
 
 export interface RevocationSnapshot {
   readonly fetchedAtMs: number;
-  /** Lowercase hex certificate serials (no leading zeros) whose status is not a plain "good". */
   readonly revokedSerials: ReadonlySet<string>;
 }
 
-/** The snapshot file: {fetched_at: ISO, entries: {<serial hex>: {status: "REVOKED"|"SUSPENDED"|...}}}. */
 export function parseRevocationSnapshot(value: unknown): RevocationSnapshot | undefined {
   if (!isPlainObject(value) || !hasExactKeys(value, ['fetched_at', 'entries'])) {
     return undefined;

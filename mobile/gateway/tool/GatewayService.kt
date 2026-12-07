@@ -24,17 +24,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/**
- * Foreground service that polls the 11Ship backend over HTTPS and sends the OTP SMS it is handed.
- *
- * Safety rules (issue #102):
- *  - a job is claimed once; whatever happens, one result is reported: SENT (the radio accepted it), FAILED (it was not sent) or
- *    UNKNOWN (no usable report). An UNKNOWN or crashed attempt is NEVER sent again;
- *  - only recipients +84 + nine digits and the fixed 11Food&Ship OTP text (plus the legacy 11Ship texts during the transition) are accepted, whatever the server says;
- *  - the text (the OTP) lives in a local variable for the duration of the send: it is not logged, not stored, not shown in the
- *    notification or the UI;
- *  - SmsManager.sendTextMessage returning does NOT mean sent: the sent PendingIntent result decides.
- */
 class GatewayService : Service() {
     companion object {
         @Volatile
@@ -68,7 +57,6 @@ class GatewayService : Service() {
     @Volatile
     private var stopRequested = false
 
-    /** IDLE, SENDING (a message is with the radio) or REPORTING (a result is being delivered): sent with the heartbeat so the server never updates a busy phone. */
     @Volatile
     private var currentTask = "IDLE"
     private var worker: Thread? = null
@@ -93,7 +81,6 @@ class GatewayService : Service() {
                                 GatewayApi(base, cred).ack(job, attempt, "DELIVERED", null)
                             }
                         } catch (e: Exception) {
-                            // The delivery receipt is optional; the SENT report already decided the outcome.
                         }
                     }.start()
                 }
@@ -142,13 +129,10 @@ class GatewayService : Service() {
         try {
             unregisterReceiver(resultReceiver)
         } catch (e: Exception) {
-            // Already gone.
         }
         wakeLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }
-
-    // --- loop -----------------------------------------------------------------------------------------------------------
 
     private fun loop() {
         var backoffSeconds = 0
@@ -191,10 +175,7 @@ class GatewayService : Service() {
                         GatewayStore.setUpdateHint(this, beat.update?.versionName)
                         lastBeat = now
                     }
-                    // A result that did not reach the server yet comes first: no new job is claimed (so the single pending slot
-                    // can never be overwritten and lose a sent SMS) until the server has acknowledged it.
                     if (!flusher.mayClaim()) {
-                        // The report stays stored and visible: the code says why (for example ACK_HTTP_429 or ACK_HTTP_403).
                         GatewayStore.recordConnection(this, false, flusher.lastFailureCode ?: "ACK_PENDING", null)
                         setStatus("Chờ báo kết quả gửi về VPS, tạm chưa nhận việc mới")
                         if (!sleepSeconds(pollSeconds)) break
@@ -237,13 +218,11 @@ class GatewayService : Service() {
                 if (!sleepSeconds(pollSeconds)) break
             }
         } finally {
-            // Tell the server this phone no longer takes work, so that no OTP is queued for a phone that stopped.
             api?.let {
                 try {
                     currentTask = "IDLE"
                     it.heartbeat(versionName(), hasSmsPermission(), true, versionCode(), telemetry())
                 } catch (e: Exception) {
-                    // Best effort: the server also notices the missing heartbeats.
                 }
             }
             running = false
@@ -272,8 +251,6 @@ class GatewayService : Service() {
         else -> "ERROR"
     }
 
-    // --- one job --------------------------------------------------------------------------------------------------------
-
     private fun process(api: GatewayApi, job: GatewayApi.Job) {
         if (!PHONE.matches(job.to) || !TEXT.matches(job.text) || job.text.length > 160) {
             GatewayStore.clearClaimRequestId(this)
@@ -285,10 +262,7 @@ class GatewayService : Service() {
             report(api, job.jobId, job.attemptId, "FAILED", "NO_PERMISSION")
             return
         }
-        // Written BEFORE the radio is touched: if the process dies from here on, the next start reports UNKNOWN and never resends.
         if (!GatewayStore.markAttempt(this, job.jobId, job.attemptId)) {
-            // Commit failed: fail closed. Do NOT clear claim_request_id, do NOT touch radio / send SMS.
-            // Leave the job to be swept by server lease expiry.
             return
         }
         GatewayStore.clearClaimRequestId(this)
@@ -307,7 +281,6 @@ class GatewayService : Service() {
             try {
                 smsManager().sendTextMessage(job.to, null, job.text, sentPi, deliveredPi)
             } catch (e: Exception) {
-                // Refused before anything reached the radio.
                 report(api, job.jobId, job.attemptId, "FAILED", "SEND_EXCEPTION")
                 return
             }
@@ -333,13 +306,11 @@ class GatewayService : Service() {
         else -> "ERROR_$code"
     }
 
-    /** Records the result durably first, then tells the server (idempotent on the server, retried until it answers). */
     private fun report(api: GatewayApi, jobId: String, attemptId: String, result: String, errorCode: String?) {
         activeApi = api
         flusher.record(PendingReport(jobId, attemptId, result, errorCode))
         GatewayStore.clearAttempt(this)
         GatewayStore.countResult(this, result == "SENT")
-        // If the server cannot be reached the report stays stored; the loop does not claim again until it is delivered.
         currentTask = "REPORTING"
         try {
             flusher.flush()
@@ -348,7 +319,6 @@ class GatewayService : Service() {
         }
     }
 
-    /** A previous run died between "about to send" and "reported": it may or may not have sent. Report UNKNOWN, never resend. */
     private fun recoverCrashedAttempt() {
         val crashed = GatewayStore.attempt(this) ?: return
         if (GatewayStore.pending(this) == null) {
@@ -359,8 +329,6 @@ class GatewayService : Service() {
         }
         GatewayStore.clearAttempt(this)
     }
-
-    // --- helpers --------------------------------------------------------------------------------------------------------
 
     private fun hasSmsPermission() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
@@ -397,7 +365,6 @@ class GatewayService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        // Never contains a code, a number or any message text.
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle("11Ship SMS Gateway")

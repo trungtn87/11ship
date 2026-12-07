@@ -7,7 +7,6 @@ import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-pro
 import { DriverIncomeService } from './driver-income.service';
 import { parseIncomePeriod } from './driver-income-validation';
 
-/** GET /v1/driver/income/summary?from&to: the Shipper's own income for a period (issue #395). Read only, behind the client session guard. */
 @AllowLockedDriver()
 @UseGuards(SessionAuthGuard)
 @Controller('driver/income')
@@ -23,7 +22,6 @@ export class DriverIncomeController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

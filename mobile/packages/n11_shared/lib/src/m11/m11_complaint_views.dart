@@ -11,14 +11,8 @@ import 'm11_models.dart';
 import 'm11_source.dart';
 import 'm11_widgets.dart';
 
-// Complaint screens of M11.02: file (category, text, up to 5 pictures), follow ("Phản ánh của tôi"), supplement and ask for a reconsideration.
-// The server is the source of truth: the screens show what it sent (status, who is awaited, whether a reconsideration is still possible) and
-// never count days or guess a status. A write keeps its operation key until the server answered, so a retry never files twice.
-
 const int kMaxEvidence = 5;
 
-/// The evidence pictures of one line of the thread, loaded from the server only when the person opens the file (the server checks the right for each
-/// picture; a refused or lost one says so, it never shows a broken image). Tapping one enlarges it.
 class EvidenceThumbs extends StatelessWidget {
   const EvidenceThumbs({super.key, required this.source, required this.role, required this.pictures});
 
@@ -88,7 +82,6 @@ class _ThumbState extends State<_Thumb> {
   }
 }
 
-/// Evidence pictures chosen on the phone: each is uploaded on choosing, and its id kept so that a retry of the submit sends the same ones.
 class _EvidenceBox extends StatelessWidget {
   const _EvidenceBox({required this.count, required this.busy, required this.onAdd, required this.onRemoveLast, this.failure});
 
@@ -125,7 +118,6 @@ class _EvidenceBox extends StatelessWidget {
   }
 }
 
-/// Picks and uploads evidence pictures one by one; shared by the form and the supplement screen.
 mixin _EvidenceUploads<T extends StatefulWidget> on State<T> {
   final List<String> evidenceIds = <String>[];
   String? evidenceFailure;
@@ -171,12 +163,10 @@ mixin _EvidenceUploads<T extends StatefulWidget> on State<T> {
       });
 }
 
-/// Category choices: the order/delivery groups, or the single "Đánh giá shipper" group for a complaint about a rating.
 List<ComplaintCategory> _categoriesFor(ComplaintSubject subject) => subject.reviewId != null
     ? const <ComplaintCategory>[ComplaintCategory.shipperReview]
     : const <ComplaintCategory>[ComplaintCategory.deliveryResult, ComplaintCategory.goods, ComplaintCategory.moneyFee, ComplaintCategory.service, ComplaintCategory.other];
 
-/// The complaint form. The related code is attached by the app; the server checks that the person is really a party of it.
 class ComplaintFormScreen extends StatefulWidget {
   const ComplaintFormScreen({super.key, required this.source, required this.role, required this.subject, required this.subjectLabel, required this.picker});
 
@@ -184,7 +174,6 @@ class ComplaintFormScreen extends StatefulWidget {
   final M11Role role;
   final ComplaintSubject subject;
 
-  /// "Đơn OD-123", "Yêu cầu giao SH-45" or "Đánh giá 2 sao": what the complaint is about.
   final String subjectLabel;
   final ImagePickerPort picker;
 
@@ -280,7 +269,6 @@ String _kindLabel(ThreadLine line) => switch (line.kind) {
       _ => 'Cập nhật',
     };
 
-/// One complaint: status, what the Administration waits for, the thread, the conclusion and the actions the SERVER allows.
 class ComplaintDetailScreen extends StatelessWidget {
   const ComplaintDetailScreen({super.key, required this.source, required this.role, required this.complaintId, required this.picker, this.notice});
 
@@ -289,7 +277,6 @@ class ComplaintDetailScreen extends StatelessWidget {
   final String complaintId;
   final ImagePickerPort picker;
 
-  /// One line shown above the file (for example after filing).
   final String? notice;
 
   @override
@@ -375,7 +362,6 @@ class ComplaintDetailScreen extends StatelessWidget {
   }
 }
 
-/// Sends the reconsideration request and shows its result (kept as a screen so the operation key survives a lost answer).
 class _ReconsiderSend extends StatefulWidget {
   const _ReconsiderSend({required this.source, required this.role, required this.id, required this.reason});
 
@@ -410,7 +396,6 @@ class _ReconsiderSendState extends State<_ReconsiderSend> with M07Actions<_Recon
   }
 }
 
-/// Adds text and/or pictures to a complaint (the submitter's supplement, or a related party's response).
 class SupplementScreen extends StatefulWidget {
   const SupplementScreen({super.key, required this.source, required this.role, required this.detail, required this.picker});
 
@@ -473,7 +458,6 @@ class _SupplementScreenState extends State<SupplementScreen> with M07Actions<Sup
   }
 }
 
-/// "Phản ánh của tôi": open / closed files filed by the person, and the files that involve them as a related party.
 class ComplaintsScreen extends StatefulWidget {
   const ComplaintsScreen({super.key, required this.source, required this.role, required this.picker});
 

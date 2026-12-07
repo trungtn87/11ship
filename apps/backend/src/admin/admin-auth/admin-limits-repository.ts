@@ -4,17 +4,14 @@ import { CLOCK_CTE, epochMs, toSafeInteger } from '../../accounts/auth/auth-db';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { LimitKind } from './admin-auth-constants';
 
-/** One bucket as seen by a transaction that holds its row lock. */
 export interface BucketState {
   readonly bucketKey: string;
   readonly failureCount: number;
-  /** Whole seconds until the lock ends (>= 1), or 0 when the bucket is not locked. */
   readonly lockedRemainingSeconds: number;
 }
 
 export interface RequestReservation {
   readonly allowed: boolean;
-  /** Seconds to the end of the current window (>= 1); meaningful when not allowed. */
   readonly retryAfterSeconds: number;
 }
 
@@ -38,19 +35,8 @@ function toState(row: RawState): BucketState {
   };
 }
 
-/**
- * SQL for app.admin_auth_limits. Every time value comes from the PostgreSQL clock, and every decision about a bucket is
- * made while the caller's transaction holds that bucket's row lock (or inside one atomic statement), so any number of
- * application instances share the same counters. Buckets are keyed digests (see AdminLimiterKey), never identities.
- */
 @Injectable()
 export class AdminLimitsRepository {
-  /**
-   * Atomic fixed-window reserve of one request slot. The window starts at the first request and is never extended by a
-   * refused request (the counter is capped just above the limit). The slot is NOT given back when the business
-   * request later fails: this is a request quota, not a failure budget. The statement clock may be read before a
-   * conflicting insert obtains its row lock; updated_at must never go behind the row that won that race.
-   */
   async reserveRequest(
     context: TransactionContext,
     input: { bucketKey: string; kind: LimitKind; limit: number; windowSeconds: number },
@@ -83,11 +69,6 @@ export class AdminLimitsRepository {
     return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(remainingMs / 1000)) };
   }
 
-  /**
-   * Creates the missing rows, locks all of them in ascending bucket_key order (the one global order, so two
-   * transactions that need the same buckets can never deadlock), clears expired locks and expired failure windows,
-   * and returns the current state of each. The caller then decides, records failures and commits.
-   */
   async lockBuckets(
     context: TransactionContext,
     buckets: readonly BucketRef[],
@@ -130,7 +111,6 @@ export class AdminLimitsRepository {
     return this.#states(context, keys);
   }
 
-  /** The same view without locking or writing: an expired lock or window counts as clear. */
   async peek(context: TransactionContext, bucketKeys: readonly string[]): Promise<BucketState[]> {
     return this.#states(context, [...bucketKeys]);
   }
@@ -148,11 +128,6 @@ export class AdminLimitsRepository {
     return result.rows.map(toState);
   }
 
-  /**
-   * One failure on a bucket this transaction holds locked and has just seen unlocked. The window starts at the first
-   * failure; reaching the limit locks the bucket for lockSeconds from now. A locked bucket is never touched, so a lock
-   * is not extended by anything that happens while it runs.
-   */
   async recordFailure(
     context: TransactionContext,
     input: { bucketKey: string; limit: number; lockSeconds: number },
@@ -174,7 +149,6 @@ export class AdminLimitsRepository {
     );
     const row = result.rows[0];
     if (row === undefined) {
-      // The bucket was already locked: nothing changes, and the lock keeps its original end.
       const [state] = await this.#states(context, [input.bucketKey]);
       if (state === undefined) {
         throw new TechnicalError('internal', 'Rate-limit bucket is missing');

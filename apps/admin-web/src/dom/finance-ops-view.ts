@@ -47,15 +47,6 @@ import { icon, UiIconName } from './icons.js';
 import { Column, FinanceAdminHost, cell, definition, noticeBlock, outcomeText, pageHead, readPanel, sessionGone, tableCard, when } from './finance-admin-view.js';
 import { emptyPanel, skeleton } from './states.js';
 
-// DOM of the operating finance pages of the administration (M04-C): the overview, the Shipper wallets, the withdrawals (claim, record the manual transfer, reconcile),
-// the transactions, the reconciliation and the commission policy. It draws what the server answered and decides nothing: every right is read from the server and
-// asked again by it on every call. Every node is created with createElement/textContent (no innerHTML). Nothing is stored (no storage, no URL, no console): the
-// transaction code, the amount and the account live in the form for as long as the page does.
-//
-// Money safety of the browser side (the same rules as the top-up pages): ONE click is ONE request (the button is disabled and the late answer of a closed page is
-// dropped); the Idempotency-Key and the exact command of an intent are made once and kept in a closure; after an unknown outcome only "Gửi lại cùng lệnh" (the SAME key,
-// the SAME body) and "Kiểm tra trạng thái" (a read) are offered - the page never sends a different command by itself, and never a second TRANSFER: it only records one.
-
 export interface FinanceOpsHost extends Omit<FinanceAdminHost, 'source'> {
   readonly shop?: boolean;
   readonly ops: FinanceOpsSource;
@@ -108,8 +99,6 @@ const link = (route: Route, label: string, host: Pick<FinanceAdminHost, 'go'>): 
 };
 
 type Raw = Exclude<FinanceRead<unknown>, { kind: 'ready' }>;
-
-// ---- M04-A01: overview and the commission policy -----------------------------------------------------------------------------------
 
 export class OpsOverviewView {
   readonly #body = h('div', { class: 'results' });
@@ -208,7 +197,6 @@ export class OpsOverviewView {
     return parts;
   }
 
-  /** The commission per delivery: everybody who may read finance sees it; only SYSTEM changes it (the server decides again). */
   #commissionBlock(current: number): HTMLElement {
     const rows: (HTMLElement | undefined)[] = [
       h('h2', { class: 'subtitle' }, 'Hoa hồng mỗi đơn giao thành công'),
@@ -329,8 +317,6 @@ export class OpsOverviewView {
     return h('div', { class: 'message message-warning', role: 'alert' }, 'Chưa xác định kết quả đổi hoa hồng. "Gửi lại cùng lệnh" dùng đúng khóa và nội dung cũ nên không ghi trùng.', h('div', { class: 'detail-actions' }, check, resend));
   }
 }
-
-// ---- M04-A02: Shipper wallets ----------------------------------------------------------------------------------------------------
 
 export class WalletListView {
   readonly #results = h('div', { class: 'results' });
@@ -524,8 +510,6 @@ function ledgerSentence(row: LedgerItem): string {
   return `${base}${status}${after} · ${when(row.at)}`;
 }
 
-// ---- M04-A06: transactions ---------------------------------------------------------------------------------------------------------
-
 export class TransactionsView {
   readonly #results = h('div', { class: 'results' });
   readonly #kind = h('select', { id: 'ledger-kind', class: 'select' }, h('option', { value: 'ALL' }, 'Tất cả loại'), ...LEDGER_KINDS.map((kind) => h('option', { value: kind }, LEDGER_KIND_LABEL[kind])));
@@ -653,8 +637,6 @@ export class TransactionsView {
   }
 }
 
-// ---- M04-A06: reconciliation -------------------------------------------------------------------------------------------------------
-
 export class ReconciliationPageView {
   readonly #body = h('div', { class: 'results' });
   readonly #notice = noticeBlock('ops-reconciliation-notice', 'warning');
@@ -763,8 +745,6 @@ export class ReconciliationPageView {
     this.#notice.set(text.text === '' ? FINANCE_FORBIDDEN_MESSAGE : text.text);
   }
 }
-
-// ---- M04-A05: withdrawals ----------------------------------------------------------------------------------------------------------
 
 export class WithdrawalListView {
   readonly #results = h('div', { class: 'results' });
@@ -886,7 +866,6 @@ export class WithdrawalListView {
   }
 }
 
-/** What an intent sends, kept as a closure with its key: a retry after an unknown outcome calls the SAME one. */
 interface Pending {
   readonly label: string;
   readonly send: () => Promise<FinanceOutcome>;
@@ -934,7 +913,6 @@ export class WithdrawalDetailView {
     this.#dialog?.close();
     this.#dialog = undefined;
     this.#pending = undefined;
-    // The draft (amount, transaction code, time, account) is dropped with the page.
     for (const input of [this.#actual, this.#transaction, this.#paidAt]) {
       input.value = '';
     }
@@ -1155,7 +1133,6 @@ export class WithdrawalDetailView {
       this.#field('Căn cứ', 'wd-reason-code', this.#reasonCode),
       h('p', { class: 'hint' }, detail.outgoing === null ? 'Nếu kết luận "đã chuyển": nhập chứng từ dưới đây.' : 'Đã có giao dịch chuyển đi ghi nhận ở trên; chỉ cần chọn kết luận.'),
       ...(detail.outgoing === null ? this.#evidenceFields() : []),
-      // Always asked: a transfer already on record still needs the administrator's own confirmation of the right destination (never assumed).
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-destination' }, this.#destination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận'), this.#errors.destinationChecked),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-not-sent' }, this.#notSent, ' Ngân hàng đã xác nhận lệnh chuyển CHƯA/KHÔNG được thực hiện (chỉ cho kết luận "chưa chuyển")')),
       h('div', { class: 'detail-actions' }, go),
@@ -1225,7 +1202,6 @@ export class WithdrawalDetailView {
     if (!RECONCILIATION_REASONS.includes(reason)) {
       return;
     }
-    // The evidence is optional here: when ANY field is filled, all of it must be valid.
     const touched = this.#actual.value.trim() !== '' || this.#transaction.value.trim() !== '' || this.#paidAt.value !== '' || this.#account.value !== '';
     let evidence: OutgoingEvidenceInput | undefined;
     if (touched) {
@@ -1323,7 +1299,6 @@ export class WithdrawalDetailView {
     this.#dialog = undefined;
   }
 
-  /** Sends ONE command. A second click while it runs is ignored; the answer of a page that was left is dropped. */
   async #run(pending: Pending): Promise<void> {
     if (this.#busy) {
       return;
@@ -1346,7 +1321,6 @@ export class WithdrawalDetailView {
       return;
     }
     if (outcome.kind === 'unknown') {
-      // Keep the SAME key and body. Nothing else is sent until the Admin chooses.
       this.#pending = pending;
       this.#notice.set(FINANCE_UNKNOWN_MESSAGE);
       this.#draw();

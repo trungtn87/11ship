@@ -4,9 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #191 on the phone: the independent cards of the order detail, the quick call, the dishes without pictures, the closed map that builds nothing, no order
-// code for the customer, and "Trao đổi đơn hàng" (feed, paging, send, retry with the same key, a closed room, a refusal that is never shown as sent).
-
 Future<void> mount(WidgetTester tester, Widget screen, {Size size = const Size(1080, 9000)}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 3;
@@ -303,7 +300,6 @@ void main() {
       await tap(tester, key('section-chat-header'));
       expect(key('chat-input'), findsNothing);
       await tap(tester, key('section-chat-header'));
-      // The draft lives with the box while it is on screen; the controller (above the card) never sent it and never lost the feed.
       expect(api.sends, 0);
       expect(c.items, isEmpty);
     });

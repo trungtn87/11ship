@@ -7,10 +7,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
 
-/** One bounded foreground fix. GPS and network race; a coarse fix gets a short chance to improve.
- * No last-known/default position, background start, or Google Play Services dependency.
- * Each request owns its listener/timers: late callbacks cannot complete a subsequent request.
- */
 class FreshLocationRequest(
     private val manager: LocationManager,
     private val handler: Handler,
@@ -50,7 +46,6 @@ class FreshLocationRequest(
                 if (!finePermission || location.accuracy <= 100f) {
                     complete()
                 } else if (settle == null) {
-                    // Do not leave someone indoors waiting for a satellite fix after the network answered.
                     settle = Runnable { if (active) complete() }.also { handler.postDelayed(it, 5_000L) }
                 }
             }
@@ -94,7 +89,7 @@ class FreshLocationRequest(
     }
 
     fun cancel() {
-        active = false // Clear before removing updates, even if a callback is already queued.
+        active = false
         deadline?.let { handler.removeCallbacks(it) }; deadline = null
         settle?.let { handler.removeCallbacks(it) }; settle = null
         listener?.let { try { manager.removeUpdates(it) } catch (_: SecurityException) {} }

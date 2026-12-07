@@ -7,10 +7,6 @@ import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { AdminAccessService } from './admin-access-service';
 import { parseAccessId, parseNoAccessQuery, parsePermissionsBody, parseRevokeBody, parseStatusBody } from './admin-access-validation';
 
-/**
- * /v1/admin/access (M12-C). SYSTEM only, enforced again by the service under the actor's locks: the matrix of the administrators and the four commands
- * (permissions, lock, unlock, revoke sessions). The target comes from the path, the actor from the session; a body never names either. No-store comes from the module.
- */
 @Controller('admin/access')
 export class AdminAccessController {
   readonly #transport: AdminTransport;

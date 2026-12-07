@@ -16,12 +16,6 @@ import { FeedbackReadModule } from './feedback-read.module';
 import { PublicReviewController, ReviewController } from './review.controller';
 import { ReviewService } from './review-service';
 
-/**
- * M11, the apps' side: ratings (customer -> shop, customer -> Shipper, shop -> Shipper), the shop's reply, the public shop ratings, and complaints with their
- * pictures, follow-up and reconsideration. The Administration routes are wired with the other Admin routes. `auth` must be the very same object AppModule
- * passes to its imports. The customer's rating and complaint read the Order through the M10 adapter (the Order of the ACCOUNT that placed it, completed or not); the
- * shop's and the Shipper's flows start from a delivery of M07.
- */
 @Module({})
 export class FeedbackModule {
   static register(auth: DynamicModule): DynamicModule {

@@ -1,7 +1,5 @@
 name: AI Governance readiness
 
-# Read-only, trusted main-branch code: never check out or execute PR head with pull_request_target.
-# Developer may code despite local/remote drift. This gate evaluates READY FOR REVIEW evidence only.
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]

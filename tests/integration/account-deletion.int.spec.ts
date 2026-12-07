@@ -2,7 +2,6 @@ import { m14RouteAnswer } from './support/m14-fake-route';
 import { createHash, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
-// The real module object (not a namespace copy), so the Argon2 operations can be counted.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import argon2 = require('argon2');
 import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -35,11 +34,6 @@ import {
 } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// P5-6a (Owner decision OD-26) on the REAL Nest pipeline and a REAL PostgreSQL (TEST database only): the owner's public account deletion
-// (POST /v1/account-deletion/confirm and the page /delete-account), its separate quota, the generic authentication error, the pending state
-// (every entry that starts NEW work refuses, the running work is finished), the sweeper that finishes a pending request exactly once, and the
-// races between the confirmation and the work it must not lose.
-
 const PUBLIC_ORIGIN = 'https://delete.example.test';
 
 describe('P5-6a public account deletion', () => {
@@ -69,7 +63,6 @@ describe('P5-6a public account deletion', () => {
         configOverride: {
           clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY },
           accountRecoveryMode: 'SMS_OTP',
-          // The address budget is lifted for the many requests of this suite (all from one loopback address); the phone budget is the default 5/15 min.
           accountDeletion: { ...DEFAULT_ACCOUNT_DELETION_CONFIG, publicOrigin: PUBLIC_ORIGIN, ip: { limit: 10_000, windowSeconds: 600 } },
         },
         overrides: [{ provide: M14_ROUTING, useValue: { origin, timeoutMs: 3000 } }],
@@ -90,15 +83,8 @@ describe('P5-6a public account deletion', () => {
     policyVersion = Number(activePolicy.rows[0]?.version_no ?? 1);
   }, 300_000);
 
-  /**
-   * The WITHDRAWALS the OD-31 tests committed (events, the hold, the withdrawal itself) are append-only history: removed here with the guards of exactly
-   * those tables lifted for one transaction, before the generic cleanup, so no other suite finds them (M04 asserts an empty hold table).
-   */
-  // Complaints, their messages and pictures, and reviews with their replies reference orders and shops; they are never deleted by the product, so
-  // this suite's own rows are removed here (the table triggers are off for this cleanup only), before the orders are removed.
   async function purgeCommunityRecords(userIds: readonly string[]): Promise<void> {
     const client = await app.pool.connect();
-    // Round 3: the reconsiderations (of the complaints) and the moderations (of the reviews) reference their parents, so they go first.
     const tables = ['complaint_attachments', 'complaint_messages', 'complaint_reconsiderations', 'complaints', 'review_moderations', 'review_reply_history', 'review_replies', 'reviews'];
     try {
       await client.query('BEGIN');
@@ -150,13 +136,11 @@ describe('P5-6a public account deletion', () => {
   }
 
   afterAll(async () => {
-    // The first cleanup error is kept: closing the application must not replace it.
     let cleanupError: unknown;
     try {
       await purgeWithdrawalsOf(drivers);
       await app.pool.query('DELETE FROM app.account_deletion_requests WHERE user_id = ANY($1::uuid[]) OR user_id IN (SELECT user_id FROM app.users WHERE anonymized_at IS NOT NULL)', [[...extraCustomers, ...extraUsers]]);
       await purgeCommunityRecords([shop.userId, ...extraUsers, ...extraCustomers]);
-      // Every customer that ordered at this suite's shops (some were not tracked above): their orders go with the shops.
       const orderers = (await app.pool.query<{ customer_user_id: string }>('SELECT DISTINCT customer_user_id FROM app.orders WHERE shop_id = ANY($1::uuid[])', [[shop.shopId, ...extraShops]])).rows.map((row) => row.customer_user_id);
       await cleanupOrders(app, {
         shopIds: [shop.shopId, ...extraShops],
@@ -182,18 +166,12 @@ describe('P5-6a public account deletion', () => {
     await app.pool.query('DELETE FROM app.account_delete_limits');
   });
 
-  // ---- helpers ---------------------------------------------------------------------------------------------------------------------
-
   const confirm = (phone: { local: string }, password: string = PASSWORD, key: string | null = randomUUID(), headers: Record<string, string> = {}): Promise<ApiResponse> =>
     app.call('POST', '/account-deletion/confirm', { headers: { ...(key === null ? {} : { 'idempotency-key': key }), ...headers }, body: { phone: phone.local, password } });
   const login = (phone: { local: string }, password: string = PASSWORD): Promise<ApiResponse> =>
     app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: phone.local, password, device: { device_id: 'web-food-0010', platform: 'WEB', app: 'FOOD' } } });
   const me = (token: string): Promise<ApiResponse> => app.call('GET', '/client-auth/me', { bearer: token });
   const resultOf = (response: ApiResponse): unknown => response.body.data?.result;
-  /**
-   * The owner's erasure from the signed-in app (Owner order 2026-11-23): sign in, a one-time code to the phone, the code confirmed, then the
-   * erasure job. Answers DELETED once the account is anonymized, otherwise what the step answered.
-   */
   const ageChallenges = (normalizedPhone: string): Promise<unknown> =>
     withoutTriggers(['phone_verifications'], (q) =>
       q.query("UPDATE app.phone_verifications SET created_at = created_at - interval '1 hour', expires_at = expires_at - interval '1 hour' WHERE phone_normalized = $1", [normalizedPhone]),
@@ -253,10 +231,8 @@ describe('P5-6a public account deletion', () => {
       client.release();
     }
   }
-  /** A made-up order row (the repository's usual fixture for rows owned by another module). */
   async function insertOrder(customerId: string, shopId: string, status: 'PENDING_CONFIRMATION' | 'PREPARING' | 'COMPLETED'): Promise<string> {
     const orderId = randomUUID();
-    // One dish line of 50.000 VND, so the order's amounts equal its lines (the order-invariant trigger checks it whenever the order is written again).
     await withoutTriggers(['orders', 'order_items'], async (q) => {
       await q.query(
         `INSERT INTO app.orders (order_id, code, client_ref, customer_user_id, shop_id, status, shop_name, shop_phone, shop_address_text, recipient_name, recipient_phone, address_text,
@@ -273,8 +249,6 @@ describe('P5-6a public account deletion', () => {
     });
     return orderId;
   }
-  // An order that is no longer in progress. CANCELLED_BY_SHOP needs no delivery (a COMPLETED order needs exactly one completed delivery, which
-  // these fixtures do not create), so the order-invariant trigger accepts it when the anonymization touches the row.
   const finishOrder = (orderId: string): Promise<unknown> =>
     withoutTriggers(['orders'], (q) =>
       q.query(
@@ -284,15 +258,7 @@ describe('P5-6a public account deletion', () => {
     );
   const anonymized = async (userId: string): Promise<boolean> =>
     (await countRows(app.pool, 'SELECT 1 FROM app.users WHERE user_id = $1::uuid AND anonymized_at IS NOT NULL', [userId])) === 1;
-  /**
-   * The wallet is EMPTIED at the database level, the way the money leaves it when the shipper's balance is paid out. The payout itself (bank record,
-   * processing owner, paid evidence) is covered by m04-withdrawals and is not modelled here: an open request is closed as CANCELLED_BY_SHIPPER, its
-   * hold settled, and balance and held amount are set to zero. Only the gate of the account lifecycle is under test.
-   */
   async function emptyWallet(driverId: string): Promise<void> {
-    // The database state must stay consistent (the withdrawal and wallet invariants run whenever a withdrawal row is written again): an open
-    // request closed as CANCELLED_BY_SHIPPER releases its hold (no debit), and the balance leaves the wallet through ONE ledger debit of the
-    // same amount, so balance = ledger sum and the last balance = 0.
     await withoutTriggers(['wallet_withdrawals', 'wallet_holds', 'driver_wallets', 'wallet_ledger_entries'], async (q) => {
       await q.query(
         `UPDATE app.wallet_holds SET status = 'RELEASED', resolved_at = now()
@@ -312,7 +278,6 @@ describe('P5-6a public account deletion', () => {
            FROM app.driver_wallets w WHERE w.driver_id = $1::uuid AND w.balance_vnd > 0`,
         [driverId],
       );
-      // The deferred foreign-key checks of the inserted row run now, so the table can be re-enabled in this transaction.
       await q.query('SET CONSTRAINTS ALL IMMEDIATE');
       await q.query('UPDATE app.driver_wallets SET balance_vnd = 0, held_vnd = 0 WHERE driver_id = $1::uuid', [driverId]);
     });
@@ -332,19 +297,15 @@ describe('P5-6a public account deletion', () => {
   const placeOrder = (c: Customer, body: Json = checkoutBody()): Promise<ApiResponse> =>
     app.call('POST', '/customers/me/orders', { bearer: c.token, headers: { 'idempotency-key': randomUUID() }, body });
 
-  // ---- the separate quota, the generic error ------------------------------------------------------------------------------------
-
   it('a wrong password only spends the deletion budget: the sixth attempt is 429, the account is untouched and login (its own budget) still works', async () => {
     const c = await customer();
     const loginBudgetBefore = await countRows(app.pool, 'SELECT 1 FROM app.client_login_limits');
     for (let attempt = 0; attempt < 5; attempt += 1) {
       expect(refused(await confirm(c.phone, 'Wrong-Password-1'))).toEqual({ status: 401, code: 'INVALID_CREDENTIALS' });
     }
-    // The budget of the phone is spent: even the CORRECT password is refused now, with the quota error (and nothing is deleted).
     expect(refused(await confirm(c.phone, PASSWORD))).toEqual({ status: 429, code: 'ACCOUNT_DELETE_RATE_LIMITED' });
     expect(await userRow(c.userId)).toMatchObject({ status: 'ACTIVE', lock_reason: null, pending: false });
     expect(await liveSessions(c.userId)).toBeGreaterThan(0);
-    // Not a single row of the login quota was written by the deletion attempts, and the login still answers.
     expect(await countRows(app.pool, 'SELECT 1 FROM app.client_login_limits')).toBe(loginBudgetBefore);
     expect((await login(c.phone)).status).toBe(200);
   });
@@ -356,7 +317,6 @@ describe('P5-6a public account deletion', () => {
       await login(c.phone, 'Wrong-Password-1');
     }
     expect(await attemptsTotal()).toBe(0);
-    // ... and eight login failures did not take the account's deletion away from its owner.
     expect(await erase(c.phone)).toBe('DELETED');
   });
 
@@ -366,9 +326,7 @@ describe('P5-6a public account deletion', () => {
     const limiter = new AccountDeletionLimiter(transactions, { auth: { otpHmacKey: key }, accountDeletion: { ...DEFAULT_ACCOUNT_DELETION_CONFIG, ip: { limit: 2, windowSeconds: 600 } } } as never);
     await limiter.reserve('10.0.0.1', '0911111111');
     await limiter.reserve('10.0.0.1', '0922222222');
-    // The third request from the same address is refused although the phone numbers are new...
     await expect(limiter.reserve('10.0.0.1', '0933333333')).rejects.toMatchObject({ code: 'ACCOUNT_DELETE_RATE_LIMITED' });
-    // ... another address is fine, until the PHONE budget (5) is spent from many addresses.
     for (let n = 0; n < 5; n += 1) {
       await limiter.reserve(`10.0.1.${n}`, '0944444444');
     }
@@ -394,10 +352,8 @@ describe('P5-6a public account deletion', () => {
       const response = await confirm(phone, password);
       answers.push({ status: response.status, code: errorCode(response), message: response.body.error?.message, delta: (await attemptsTotal()) - before });
     }
-    // Same status, same code, same message, and exactly two counter increments (address + phone) for every one of them.
     expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
     expect(answers[0]).toEqual({ status: 401, code: 'INVALID_CREDENTIALS', message: 'The phone number or password is not correct', delta: 2 });
-    // A violation lock is not undone, purged or even reported: the row is exactly as it was.
     expect(await userRow(violation.userId)).toMatchObject({ status: 'DISABLED', lock_reason: 'VIOLATION', pending: false });
   });
 
@@ -409,12 +365,9 @@ describe('P5-6a public account deletion', () => {
     expect(await attemptsTotal()).toBe(0);
     expect(refused(await confirm(c.phone, PASSWORD, randomUUID(), { origin: 'https://evil.example.test' }))).toMatchObject({ status: 403 });
     expect(await attemptsTotal()).toBe(0);
-    // The configured origin passes (here the wrong password answers the generic error), and so does a client that sends no Origin at all.
     expect(refused(await confirm(c.phone, 'Wrong-Password-1', randomUUID(), { origin: PUBLIC_ORIGIN }))).toEqual({ status: 401, code: 'INVALID_CREDENTIALS' });
     expect(await userRow(c.userId)).toMatchObject({ status: 'ACTIVE', pending: false });
   });
-
-  // ---- the immediate outcomes ----------------------------------------------------------------------------------------------------
 
   it('the password path only LOCKS the account (Owner order 2026-11-23): sessions revoked, nothing anonymized; the same key answers again without a second effect', async () => {
     const c = await customer();
@@ -449,13 +402,9 @@ describe('P5-6a public account deletion', () => {
     expect(order).toEqual(before);
     expect(await countRows(app.pool, `SELECT 1 FROM app.user_roles WHERE user_id = $1::uuid`, [c.userId])).toBeGreaterThan(0);
     expect(await audits('account.delete.finalized.v1', c.userId)).toBe(1);
-    // A retry (same key, or a new one) is answered; nothing is written twice.
     expect(refused(await confirm(c.phone, PASSWORD, randomUUID()))).toEqual({ status: 401, code: 'INVALID_CREDENTIALS' });
     expect(await audits('account.delete.finalized.v1', c.userId)).toBe(1);
   });
-
-  // ---- pending ------------------------------------------------------------------------------------------------------------------
-
 
   it('the account of a pending SHOP OWNER takes no new orders, starts no delivery of its own; its existing orders are finished normally', async () => {
     const owner = await createShopOwner(app);
@@ -469,24 +418,17 @@ describe('P5-6a public account deletion', () => {
     const earlierId = String(dataOf(earlier).order_id);
     await markPending(owner.userId);
 
-    // Another customer cannot order from the shop any more (it reads like a locked owner) ...
     const other = await customer();
     expect(refused(await placeOrder(other, checkoutBody(owner.shopId, ownerDish)))).toEqual({ status: 409, code: 'ORDER_SHOP_NOT_OPEN' });
-    // ... the shop cannot recall a delivery or open a payment request ...
     const recallable = await insertDeliveryRow(app.pool, { shopId: owner.shopId, userId: owner.userId });
-    // (A shop-created DIRECT delivery cannot be recalled at all since OD-5; the gate is reached by an order-linked one.)
     await app.pool.query('ALTER TABLE app.deliveries DISABLE TRIGGER USER');
     await app.pool.query("UPDATE app.deliveries SET source = 'ORDER', order_id = $1::uuid WHERE delivery_id = $2::uuid", [earlierId, recallable]);
     await app.pool.query('ALTER TABLE app.deliveries ENABLE TRIGGER USER');
     expect(refused(await app.call('POST', `/shop/me/deliveries/${recallable}/recall`, { bearer: owner.token, headers: { 'idempotency-key': randomUUID() }, body: {} }))).toEqual({ status: 409, code: 'ACCOUNT_DELETE_PENDING' });
-    // (The shop payment request route is wired with the Administration routes, not in this application: its gate is pinned by new-work-gate.spec.ts.)
-    // ... but the order it already has is confirmed and read as usual.
     const view = await app.call('GET', `/shop/me/orders/${earlierId}`, { bearer: owner.token });
     expect(view.status).toBe(200);
     expect((await app.call('POST', `/shop/me/orders/${earlierId}/confirm`, { bearer: owner.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: dataOf(view).version } })).status).toBe(200);
   });
-
-  // ---- OD-31: the owner who asked for the deletion keeps the WITHDRAWAL to get the balance back ----------------------------------
 
   const phoneOf = async (userId: string): Promise<{ local: string }> => {
     const normalized = String((await app.pool.query<{ p: string }>('SELECT phone_normalized AS p FROM app.users WHERE user_id = $1::uuid', [userId])).rows[0]?.p);
@@ -507,10 +449,8 @@ describe('P5-6a public account deletion', () => {
     const created = await withdraw(shipper.token, 50_000);
     expect(created.status).toBe(201);
     expect(await walletOf(shipper.driverId)).toEqual({ balance: '50000', held: '50000' });
-    // One open request only: the second is refused whatever its amount.
     expect(refused(await withdraw(shipper.token, 50_000)).status).toBeGreaterThanOrEqual(400);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.wallet_withdrawals WHERE driver_id = $1::uuid', [shipper.driverId])).toBe(1);
-    // ... and the top-up is still gated.
     expect(refused(await app.call('POST', '/driver/wallet/topup-requests', { bearer: shipper.token, headers: { 'idempotency-key': randomUUID() }, body: { amount_vnd: 100_000 } }))).toEqual({ status: 409, code: 'ACCOUNT_DELETE_PENDING' });
   });
 
@@ -546,16 +486,12 @@ describe('P5-6a public account deletion', () => {
     }
   });
 
-
-  // ---- Codex review: Argon2 work of every refusal, the phone alias bucket, the 503 atomicity, the administrative lock -----------
-
   it('every refusal (unknown phone, wrong password, locked VIOLATION, administration account, fixture) does ZERO hashing and exactly ONE Argon2 verification', async () => {
     const wrong = await customer();
     const violation = await customer();
     await app.pool.query(`UPDATE app.users SET status = 'DISABLED', lock_reason = 'VIOLATION', locked_at = now(), version = version + 1 WHERE user_id = $1::uuid`, [violation.userId]);
     const fixture = await customer();
     await app.pool.query(`UPDATE app.users SET account_origin = 'STAGING_FIXTURE', phone_verified_at = NULL WHERE user_id = $1::uuid`, [fixture.userId]);
-    // An administration account (scope ADMIN, never found by a client phone lookup).
     const donor = await customer();
     const administration = { phone: { local: `09${String(Math.floor(10_000_000 + Math.random() * 89_999_999))}` }, userId: randomUUID() };
     await app.pool.query(
@@ -595,14 +531,11 @@ describe('P5-6a public account deletion', () => {
     for (const spelling of spellings) {
       expect(refused(await confirm({ local: spelling }, 'Wrong-Password-1'))).toEqual({ status: 401, code: 'INVALID_CREDENTIALS' });
     }
-    // Five attempts under five spellings spent ONE phone budget (plus the address budget): the sixth, under yet another spelling, is refused.
     expect(await countRows(app.pool, 'SELECT 1 FROM app.account_delete_limits')).toBe(2);
     expect(refused(await confirm({ local: `84${national}` }, PASSWORD))).toEqual({ status: 429, code: 'ACCOUNT_DELETE_RATE_LIMITED' });
     expect(await userRow(c.userId)).toMatchObject({ status: 'ACTIVE', pending: false });
   });
 
-
-  /** An administrative lock on an account whose deletion is pending (what the Administration lock leaves behind), without the Administration application. */
   const lockedByAdmin = (userId: string, reason: 'VIOLATION' | 'SECURITY'): Promise<unknown> =>
     app.pool.query(`UPDATE app.users SET status = 'DISABLED', lock_reason = $2, locked_at = now(), version = version + 1 WHERE user_id = $1::uuid`, [userId, reason]);
 
@@ -636,11 +569,8 @@ describe('P5-6a public account deletion', () => {
     expect([offers.status, dataOf(offers).offers]).toEqual([200, []]);
     expect(refused(await app.call('POST', `/driver/deliveries/${waiting}/accept`, { bearer: shipper.token, headers: { 'idempotency-key': randomUUID() }, body: {} }))).toEqual({ status: 409, code: 'ACCOUNT_DELETE_PENDING' });
     expect(refused(await app.call('POST', '/driver/wallet/topup-requests', { bearer: shipper.token, headers: { 'idempotency-key': randomUUID() }, body: { amount_vnd: 100_000 } }))).toEqual({ status: 409, code: 'ACCOUNT_DELETE_PENDING' });
-    // (A WITHDRAWAL is not gated: OD-31, see the dedicated tests above.)
-    // The delivery stays free for everybody else.
     expect(await countRows(app.pool, `SELECT 1 FROM app.deliveries WHERE delivery_id = $1::uuid AND state = 'waiting_driver'`, [waiting])).toBe(1);
 
-    // A pending account does not start a NEW role either.
     const fresh = await customer();
     const shipLogin = await app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: fresh.phone.local, password: PASSWORD, device: { ...WEB_SHIP } } });
     expect(shipLogin.status).toBe(200);
@@ -650,12 +580,6 @@ describe('P5-6a public account deletion', () => {
     expect(await countRows(app.pool, 'SELECT 1 FROM app.drivers WHERE user_id = $1::uuid', [fresh.userId])).toBe(0);
   });
 
-  // ---- the sweeper ----------------------------------------------------------------------------------------------------------------
-
-
-
-  // Owner decision 2026-11-22 (Apple 5.1.1(v)). The case a reviewer can meet: an account with NO order that still holds a saved address, a cart, a
-  // push token and a notification. The old rule only locked it (every such row counted as "data to keep"); now it is anonymized and the number is free.
   it('account tokens and profile are removed, other records stay and the number can register a new account', async () => {
     const c = await customer();
     const sessionId = (await app.pool.query<{ session_id: string }>('SELECT session_id FROM app.sessions WHERE user_id = $1::uuid LIMIT 1', [c.userId])).rows[0]?.session_id;
@@ -691,10 +615,7 @@ describe('P5-6a public account deletion', () => {
     expect(await countRows(app.pool, 'SELECT 1 FROM app.notifications WHERE recipient_user_id = $1::uuid', [c.userId])).toBe(1);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.sessions WHERE user_id = $1::uuid', [c.userId])).toBe(0);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.customer_profiles WHERE user_id = $1::uuid', [c.userId])).toBe(0);
-    // The tombstone is never signed in to, and the old number no longer finds it.
     expect((await login(c.phone)).status).toBe(401);
-    // The real number is released: the same phone registers a NEW account (new id) and signs in normally. The OTP resend cooldown of the
-    // earlier verification would last minutes in real life; the test removes that one-time verification row instead of waiting.
     await app.pool.query(`DELETE FROM app.verification_proofs WHERE phone_normalized = $1`, [c.phone.normalized]);
     await app.pool.query(`DELETE FROM app.phone_verifications WHERE phone_normalized = $1`, [c.phone.normalized]);
     const proof = await obtainProof(app, c.phone as unknown as Parameters<typeof obtainProof>[1]);
@@ -708,17 +629,12 @@ describe('P5-6a public account deletion', () => {
     expect((await login(c.phone)).status).toBe(200);
   });
 
-  // The tombstone cannot be re-enabled: the database refuses an anonymized row that becomes ACTIVE (users_anonymized_ck), whoever writes it.
   it('an anonymized account cannot be unlocked or reactivated: the database refuses it', async () => {
     const c = await customer();
     expect(await erase(c.phone)).toBe('DELETED');
     await expect(app.pool.query(`UPDATE app.users SET status = 'ACTIVE', lock_reason = NULL, locked_at = NULL WHERE user_id = $1::uuid`, [c.userId])).rejects.toMatchObject({ code: '23514' });
     expect(await userRow(c.userId)).toMatchObject({ status: 'DISABLED', lock_reason: 'DELETE_REQUEST' });
   });
-
-  // ---- B (Owner 2026-11-22): every personal record of the account, not only the profile ----------------------------------------------------
-  // Each record keeps its row, its money, its state and its time; only the personal text, number or name goes. These cases are red on the
-  // code before migration 1798243200000, where those records still carried the data after the deletion.
 
   it('order and delivery addresses, coordinates, notes and financial snapshots stay intact', async () => {
     const c = await customer();
@@ -751,7 +667,6 @@ describe('P5-6a public account deletion', () => {
   it('the delivery address book of the account is anonymized: names, phone, description, position, note and default flags are replaced or removed, the rows and ids stay; another account keeps its addresses', async () => {
     const c = await customer();
     const other = await customer();
-    // At most one default per customer (partial unique index): only the address that is passed as the default gets the flags.
     const addAddress = async (userId: string, recipient: string | null, position: [number, number] | null, isDefault: boolean): Promise<string> => {
       await app.pool.query('INSERT INTO app.customers (id, user_id) VALUES (gen_random_uuid(), $1::uuid) ON CONFLICT (user_id) DO NOTHING', [userId]);
       const inserted = await app.pool.query<{ id: string }>(
@@ -788,9 +703,7 @@ describe('P5-6a public account deletion', () => {
       is_delivery_default: false,
       is_pickup_default: false,
     });
-    // A sparse address keeps its NULL recipient and NULL position; the placeholders and the version rule still apply.
     expect(await read(sparse)).toMatchObject({ id: sparse, version: '2', recipient_name: null, display_name: 'Đã ẩn danh', latitude: null, longitude: null, delivery_note: null, is_active: false, is_default: false });
-    // The address of another account is not touched by this erasure.
     expect(await read(foreign)).toEqual(foreignBefore);
   });
 
@@ -832,7 +745,6 @@ describe('P5-6a public account deletion', () => {
     expect(await erase(c.phone)).toBe('DELETED');
     expect(await countRows(app.pool, 'SELECT 1 FROM app.complaint_attachments WHERE uploader_user_id = $1::uuid', [c.userId])).toBe(0);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.complaint_attachments WHERE attachment_id = $1::uuid', [foreign])).toBe(1);
-    // Cleanup of this case only: the other customer's picture is removed here, so the suite can purge that customer at the end.
     await withoutTriggers(['complaint_attachments'], (q) => q.query('DELETE FROM app.complaint_attachments WHERE attachment_id = $1::uuid', [foreign]));
   });
 
@@ -856,9 +768,6 @@ describe('P5-6a public account deletion', () => {
     expect(await countRows(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE phone_normalized = $1', [c.phone.normalized])).toBe(0);
     expect(await countRows(app.pool, "SELECT 1 FROM app.phone_verifications WHERE verification_id = $1::uuid AND phone_normalized ~ '^\\+999[0-9]{11}$'", [verificationId])).toBe(1);
   });
-
-  // ---- C (Owner 2026-11-22, second round): the names, texts and metadata that the first round left in other tables -----------------------
-  // Each row keeps its id, state and time; only the personal text, name or number goes. Red on the code before this round.
 
   async function insertComplaint(orderId: string, submitter: string, over: { body: string; shopId?: string; driverId?: string; driverName?: string; closed?: boolean }): Promise<string> {
     const complaintId = randomUUID();
@@ -962,14 +871,9 @@ describe('P5-6a public account deletion', () => {
     expect((await app.pool.query('SELECT body FROM app.review_reply_history WHERE review_id = $1::uuid', [review])).rows).toEqual([{ body: 'Cảm ơn anh Nguyễn Khách' }]);
   });
 
-  // The exception of the guards is opened by app.anonymize_app_user only. A session of the RUNTIME role may hold UPDATE/DELETE on these tables
-  // and may run set_config itself: that must not open the exception (app.account_anonymize_on requires the owner of the SECURITY DEFINER
-  // function). The probe role (ship11_runtime_probe, created by ci.yml and the local test database) has the runtime grants of the tables
-  // below and nothing else. Every case is rolled back. Before the owner check each refused case below SUCCEEDED (red on the old code).
   describe('the anonymization exception is closed to a runtime session', () => {
     const PROBE = 'ship11_runtime_probe';
 
-    /** Runs `work` as the probe role (after `grants`, inside a transaction that is always rolled back). */
     async function asRuntimeProbe(grants: string[], work: (client: PoolClient) => Promise<void>): Promise<void> {
       const client = await app.pool.connect();
       try {
@@ -989,7 +893,6 @@ describe('P5-6a public account deletion', () => {
       }
     }
 
-    /** Runs one statement inside a savepoint and returns its error message (undefined when it succeeded), then undoes it. */
     async function attempt(client: PoolClient, sql: string, params: unknown[] = []): Promise<string | undefined> {
       await client.query('SAVEPOINT attempt');
       let failure: string | undefined;
@@ -1012,7 +915,6 @@ describe('P5-6a public account deletion', () => {
         await client.query("SELECT set_config('app.account_anonymize_user', $1, true)", [c.userId]);
         const failure = await attempt(client, "UPDATE app.complaints SET body = 'Đã ẩn danh', version = version + 1, updated_at = now() WHERE complaint_id = $1::uuid", [complaint]);
         expect(failure).toBeDefined();
-        // The guard refuses it, not the grant (the probe holds UPDATE on this table).
         expect(failure).not.toMatch(/permission denied/);
         const row = await client.query('SELECT body FROM app.complaints WHERE complaint_id = $1::uuid', [complaint]);
         expect(row.rows[0]).toEqual({ body: 'Nội dung khiếu nại' });
@@ -1028,7 +930,6 @@ describe('P5-6a public account deletion', () => {
           'GRANT SELECT, DELETE ON app.complaint_attachments TO ship11_runtime_probe',
         ],
         async (client) => {
-          // The picture is written inside the same rolled-back transaction, as the owner (the probe holds no INSERT).
           await client.query(`RESET ROLE`);
           await client.query(
             `INSERT INTO app.complaint_attachments (attachment_id, uploader_user_id, complaint_id, message_id, content_type, byte_size, data, created_at)
@@ -1059,7 +960,6 @@ describe('P5-6a public account deletion', () => {
           'GRANT SELECT ON app.complaints TO ship11_runtime_probe',
         ],
         async (client) => {
-          // An argon2-shaped value that verifies no password (the constraint users_password_hash_ck needs the prefix).
           const unusable = '$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
           await app.pool.query("INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '1 second', now() + interval '5 minutes')", [randomUUID(), c.userId, randomUUID()]);
           const done = await client.query('SELECT app.anonymize_app_user($1::uuid, $2::text) AS done', [c.userId, unusable]);
@@ -1071,8 +971,6 @@ describe('P5-6a public account deletion', () => {
     });
   });
 
-  // Round 3 (Owner 2026-11-23, Codex): one canary per table. A canary is a unique text written for the account; after the deletion it must
-  // be in no column of that row any more, while the row, its id, its state and its amounts stay.
   describe('canary text of the further tables', () => {
     const canary = (label: string): string => `CANARY-${label}-${randomUUID()}`;
     const rowText = async (sql: string, params: unknown[]): Promise<string> =>
@@ -1120,7 +1018,6 @@ describe('P5-6a public account deletion', () => {
     });
 
     it("driver events: the driver's event reason and detail stay intact", async () => {
-      // No balance: a Shipper with money stays PENDING (the rule tested above), this case is about the data of the driver.
       const s = await newShipper(app, drivers, 0);
       const event = randomUUID();
       const mine = canary('DRIVER-EVENT');
@@ -1192,7 +1089,6 @@ describe('P5-6a public account deletion', () => {
     extraUsers.push(s.userId);
     await emptyWallet(s.driverId);
     const buyer = await customer();
-    // A finished delivery of this shipper (cancelled, so nothing is in progress) with its assignment; written directly, the fixture needs no money.
     const deliveryId = await insertDeliveryRow(app.pool, { shopId: shop.shopId, userId: buyer.userId });
     await withoutTriggers(['deliveries'], (q) => q.query(`UPDATE app.deliveries SET state = 'cancelled_by_system', ended_at = now() WHERE delivery_id = $1::uuid`, [deliveryId]));
     const assignmentId = randomUUID();
@@ -1296,12 +1192,6 @@ describe('P5-6a public account deletion', () => {
     expect(await countRows(app.pool, 'SELECT 1 FROM app.shop_members WHERE user_id = $1::uuid', [owner.userId])).toBe(1);
   });
 
-  // ---- races ----------------------------------------------------------------------------------------------------------------------
-
-  /**
-   * Plays a command that is IN FLIGHT on the account: it holds the user row FOR UPDATE (what every writer takes first). `inside` runs in that
-   * transaction (the work it commits); `release` commits and lets the queued requests go. Always released, even when the test fails.
-   */
   async function holdUserRow(userId: string): Promise<{ inside: (sql: string, values?: unknown[]) => Promise<unknown>; release: () => Promise<void> }> {
     const client = await app.pool.connect();
     let open = true;
@@ -1320,7 +1210,6 @@ describe('P5-6a public account deletion', () => {
       },
     };
   }
-  /** Waits until `count` requests are blocked on a user row lock (a command's lockById, or the shared read before it), in the order they were started. */
   async function waitForWaiters(count: number): Promise<void> {
     for (let attempt = 0; attempt < 800; attempt += 1) {
       if ((await rowLockWaitersRunning(app.pool, '%FROM app.users WHERE user_id = $1::uuid FOR %')) >= count) return;
@@ -1333,15 +1222,11 @@ describe('P5-6a public account deletion', () => {
   it('race (wallet gate): a top-up that commits while the deletion is being decided is seen by the gate: the deletion is refused (409 ACCOUNT_DELETE_BALANCE_REMAINS) and the account stays ACTIVE', async () => {
     const shipper = await newShipper(app, drivers, 0);
     extraUsers.push(shipper.userId);
-    // No verified bank account (the state after a change of bank): the balance alone decides the gate.
     await app.pool.query(
       `UPDATE app.driver_bank_accounts SET verification_state = 'UNVERIFIED', verified_by = NULL, verified_at = NULL WHERE driver_id = $1::uuid`,
       [shipper.driverId],
     );
     const phone = await phoneOf(shipper.userId);
-    // The top-up posting: it takes the driver row and the wallet row (the locks the gate takes too), credits 100.000đ, and commits only later.
-    // The ledger source gate is lifted for this one credit (as the fixture credit does). It is switched OUTSIDE the open transaction: an ALTER TABLE
-    // cannot run in a transaction whose INSERT has already queued trigger events ("pending trigger events").
     await app.pool.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER wallet_ledger_a_source_gate');
     const topup = await app.pool.connect();
     let open = true;
@@ -1355,7 +1240,6 @@ describe('P5-6a public account deletion', () => {
         [randomUUID(), shipper.walletId],
       );
       await topup.query('UPDATE app.driver_wallets SET balance_vnd = 100000, version = version + 1 WHERE wallet_id = $1::uuid', [shipper.walletId]);
-      // The deletion asks for the same locks while the top-up is still open: it must queue behind them, not read the old balance.
       const deletion = confirm(phone);
       deletion.catch(() => undefined);
       let queued = false;
@@ -1371,7 +1255,6 @@ describe('P5-6a public account deletion', () => {
     } finally {
       if (open) await topup.query('ROLLBACK').catch(() => undefined);
       topup.release();
-      // The gate is restored once the top-up is over (committed or rolled back), again outside any transaction.
       await app.pool.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER wallet_ledger_a_source_gate');
     }
   }, 60_000);
@@ -1386,7 +1269,6 @@ describe('P5-6a public account deletion', () => {
       await waitForWaiters(2);
       await hold.release();
       const [confirmation, order] = await Promise.all([confirming, placing]);
-      // Nothing was in progress when the confirmation ran, so the account was anonymized; the late order finds no valid session.
       expect(resultOf(confirmation)).toBe('LOCKED');
       expect(order.status).toBeGreaterThanOrEqual(400);
       expect(await userRow(c.userId)).toMatchObject({ status: 'DISABLED', lock_reason: 'DELETE_REQUEST' });
@@ -1407,9 +1289,6 @@ describe('P5-6a public account deletion', () => {
     expect((await userRow(c.userId))?.pending).toBe(false);
   });
 
-
-  // ---- the page ---------------------------------------------------------------------------------------------------------------------
-
   it('the page /delete-account is served from the backend origin with its own two assets, a strict CSP, the consequences before the button and no host name', async () => {
     const base = app.running.baseUrl;
     const page = await fetch(`${base}/delete-account`);
@@ -1419,7 +1298,6 @@ describe('P5-6a public account deletion', () => {
     expect(page.headers.get('cache-control')).toBe('no-store');
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
     expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
-    // The consequences are shown, and they come BEFORE the confirm button.
     for (const phrase of ['Không thể hủy sau khi xác nhận', 'khóa ngay', 'đăng xuất bạn khỏi mọi thiết bị', 'mất quyền thao tác với chuyến đó', 'dữ liệu phải lưu', 'Số dư ví']) {
       expect(html).toContain(phrase);
     }
@@ -1441,12 +1319,9 @@ describe('P5-6a public account deletion', () => {
     expect((await app.call('POST', '/account-deletion/cancel', { body: {} })).status).toBe(404);
   });
 
-  // ---- The owner's erasure from the signed-in app (Owner order 2026-11-23) ------------------------------------------------------------------------
-
   describe('erasure from the app: pre-check, one-time code, one-time request, erasure job', () => {
     let savedIpPerHour: number | undefined;
     beforeAll(async () => {
-      // One loopback address sends every code of this suite: the hourly address budget is lifted for this block only (restored afterwards).
       savedIpPerHour = (await app.pool.query<{ ip_per_hour: number }>('SELECT ip_per_hour FROM app.otp_policy WHERE policy_id = 1')).rows[0]?.ip_per_hour;
       await withoutTriggers(['otp_policy'], (q) => q.query('UPDATE app.otp_policy SET ip_per_hour = 500 WHERE policy_id = 1'));
     });
@@ -1461,7 +1336,6 @@ describe('P5-6a public account deletion', () => {
       (await app.pool.query<{ status: string }>('SELECT status FROM app.users WHERE user_id = $1::uuid', [userId])).rows[0]?.status;
     const normalizedOf = (phone: { local: string }): string => `+84${phone.local.slice(1)}`;
     const codesOf = (response: ApiResponse): string[] => ((response.body.data as { blockers?: Array<{ code: string }> } | undefined)?.blockers ?? []).map((b) => b.code);
-    // Every code request of this block goes through here: the registration code of the fixture is not a recent send for the erasure.
     const tokenOf = async (phone: { local: string; normalized?: string }): Promise<string> => {
       await ageChallenges(phone.normalized ?? `+84${phone.local.slice(1)}`);
       return String((await login({ local: phone.local })).body.data?.access_token);
@@ -1470,7 +1344,6 @@ describe('P5-6a public account deletion', () => {
     it('the erasure function refuses an account with no valid request (none, expired), whoever calls it', async () => {
       const c = await customer();
       await expect(app.pool.query('SELECT app.anonymize_app_user($1::uuid, $2::text)', [c.userId, 'x'])).rejects.toThrow(/ACCOUNT_ERASURE_NOT_REQUESTED/);
-      // An expired request does not open it.
       await app.pool.query(
         "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '2 minutes', now() - interval '1 minute')",
         [randomUUID(), c.userId, randomUUID()],
@@ -1624,7 +1497,6 @@ describe('P5-6a public account deletion', () => {
       const oldConfirmation = { verification_id: expiredId, otp: oldOtp, ...consent };
       expect(resultOf(await app.call('POST', confirmPath, { bearer: token, body: oldConfirmation }))).toBe('ERASURE_SCHEDULED');
 
-      // Simulate a gateway delivery receipt for the existing OTP recovery route.
       const provider = Object.assign(app.provider, {
         assertReady: async () => ({ deliverable: true }),
         sendResetOtp: async (phone: string, otp: string, delivery: OtpDelivery) => {
@@ -1713,7 +1585,6 @@ describe('P5-6a public account deletion', () => {
       const consumed = (await app.pool.query<{ consumed_at: Date | null }>('SELECT consumed_at FROM app.account_deletion_requests WHERE request_id = $1::uuid', [requestId])).rows[0]?.consumed_at;
       expect(consumed).toBeInstanceOf(Date);
       const version = (await userRow(c.userId))?.version;
-      // The replay changes nothing: the request is spent, so it cannot erase again (and no new request can be written for an anonymized account).
       const second = await app.pool.query('SELECT app.anonymize_app_user($1::uuid, $2::text) AS done', [c.userId, unusable]);
       expect(second.rows[0]).toEqual({ done: false });
       expect((await userRow(c.userId))?.version).toBe(version);

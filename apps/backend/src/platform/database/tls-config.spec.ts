@@ -28,7 +28,6 @@ function tlsOf(result: ReturnType<typeof resolveDatabaseTls>) {
   return result.tls;
 }
 
-// A rejected result is printed by startup (names only). Whatever it contains must never echo a secret.
 function expectNoSecretIn(value: unknown, ...secrets: string[]): void {
   const text = JSON.stringify(value);
   for (const secret of secrets) {
@@ -55,7 +54,6 @@ describe('resolveDatabaseTls: fail closed in staging and production', () => {
     expect(invalidOf(resolveDatabaseTls({ env, required: true, databaseUrl: BASE_URL }))).toEqual([
       'NODE_TLS_REJECT_UNAUTHORIZED',
     ]);
-    // Even padded with whitespace, and even when the CA is missing as well.
     expect(
       invalidOf(
         resolveDatabaseTls({
@@ -116,7 +114,6 @@ describe('resolveDatabaseTls: where the CA comes from', () => {
       resolveDatabaseTls({ env: { DB_SSL_CA_FILE: path }, required: true, databaseUrl: BASE_URL }),
     );
     expect(tls.rejectUnauthorized).toBe(true);
-    // CRLF is normalized: the CA handed to TLS is byte-identical to the LF form.
     expect(tls.ca).toBe(pki.caPem.trim() + '\n');
   });
 
@@ -190,8 +187,6 @@ describe('resolveDatabaseTls: a CA that is not a clean certificate bundle is ref
 });
 
 describe('resolveDatabaseTls: the connection URL may not override the verified TLS', () => {
-  // node-postgres merges URL query parameters OVER the explicit pool options, so each of these would silently
-  // replace the verified `ssl` object (or another explicit option) if it reached the driver.
   const overrides = [
     '?sslmode=no-verify',
     '?sslmode=disable',

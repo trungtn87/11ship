@@ -6,9 +6,6 @@ import { ActivatedAdmin, activatedAdmin, getAs, permission, postAs, systemLoginO
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { setOtpPolicy } from './support/test-helpers';
 
-// Issue #117 on a REAL PostgreSQL: Hệ thống › SMS & OTP. SYSTEM reads and changes the six OTP limits, an ADMIN reads and never changes, the transport checks (session,
-// CSRF, Origin), the optimistic version, validation with safe bounds (never 0), the audit/history rows, and the effect on the very next OTP request without a restart.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const PATH = '/system-settings/otp-policy';
 const CHANGED = { cooldown_seconds: 45, max_wrong_attempts: 4, phone_per_hour: 2, phone_per_day: 4, ip_per_hour: 7, global_per_day: 25 } as const;
@@ -79,14 +76,12 @@ describe('issue #117 — SMS & OTP policy (Admin API)', () => {
     expect(audit.rows[0]?.actor_id).toBe(system.account.userId);
     expect(audit.rows[0]?.metadata).toMatchObject({ from_values: { cooldown_seconds: 60 }, to_values: CHANGED, reason: 'Thử nghiệm giới hạn' });
 
-    // In force for the very next request, with no restart: the response tells the app the new cooldown.
     const phone = randomPhone();
     admin.track(phone.normalized);
     const requested = await api(admin.running.baseUrl, 'POST', '/auth/phone-verifications', { body: { phone: phone.local, purpose: 'REGISTER' } });
     expect(requested.status).toBe(201);
     expect(dataOf(requested).resend_after_seconds).toBe(45);
 
-    // The central configuration page reads the same row.
     const groups = adminData(await getAs(admin, systemLoginOf(system), '/config/groups')) as { groups: Array<{ key: string; values: Array<{ key: string; value: unknown }> }> };
     const security = groups.groups.find((group) => group.key === 'security');
     expect(security?.values.find((value) => value.key === 'phone_per_day')?.value).toBe(4);

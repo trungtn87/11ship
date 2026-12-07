@@ -7,9 +7,6 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-// M01.22 operator tool, outside Jest: the real .cmd wrapper, the real Node entry point and the compiled backend
-// modules (needs `npm run build`; in CI the build runs first). The in-process behaviour is covered by the Jest specs.
-
 const root = path.resolve(import.meta.dirname, '..', '..');
 const wrapper = path.join(root, 'tools', 'local', '11ship-test-sms.cmd');
 const entry = path.join(root, 'scripts', 'test-sms-inbox.mjs');
@@ -27,7 +24,6 @@ test('wrapper: ASCII, UTF-8 console, exits with the tool code, pauses only for a
   assert.match(text, /SHIP11_NO_PAUSE/);
   assert.match(text, /node scripts\\test-sms-inbox\.mjs$/m);
   assert.match(text, /exit \/b %code%/);
-  // No argument is forwarded: a code, a token or a number is never put on a command line.
   assert.doesNotMatch(text, /%\*|%1/);
 });
 
@@ -105,10 +101,8 @@ test('Windows: the real .cmd wrapper, started the way a double-click starts it, 
     t.skip('backend not built (npm run build)');
     return;
   }
-  // Explorer starts "cmd.exe /c <wrapper>": that command line is what the wrapper uses to detect a double-click.
   const run = spawnSync('cmd.exe', ['/d', '/c', wrapper], { encoding: 'utf8', input: '', timeout: 90_000, env: { ...process.env, SHIP11_NO_PAUSE: '1' } });
   const out = `${run.stdout}${run.stderr}`;
-  // Either the backend of the real repository is not running (exit 1) or a developer one is (exit 0); never a crash.
   assert.ok(run.status === 0 || run.status === 1, out);
   assert.match(out, /Hộp OTP test|H.p OTP test|Backend|repo/);
 });

@@ -7,14 +7,8 @@ import { extname, join, normalize, sep } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M00.04, real browser: the Food and Ship builds run in headless Chromium, served by a small server that also answers
-// /v1/health/*. The health answers here are CONTROLLED (mock) so that every failure can be provoked on demand; the answers
-// of the real backend are checked in tests/integration/client-health.int.spec.ts (real Nest app, real PostgreSQL).
-// Set SHOT_DIR to write a JPEG of each state (evidence images for the PR).
-
 const CHROME_CANDIDATES = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'];
 
-/** CHROME_BIN, or the first known install path. Like the Admin browser test: never skipped, it fails when no Chrome exists. */
 function findChrome() {
   const configured = process.env.CHROME_BIN;
   if (configured !== undefined && configured !== '') {
@@ -35,8 +29,6 @@ function findChrome() {
   }
   return found;
 }
-
-// ---- minimal Chrome DevTools Protocol client (no dependency) -----------------------------------------------------------
 
 class Cdp {
   constructor(socket) {
@@ -102,8 +94,6 @@ class Page {
       } else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
         this.problems.push(`console.error: ${message.params.args.map((arg) => arg.value ?? arg.description).join(' ')}`);
       } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error' && message.params.entry.source !== 'network') {
-        // Chrome logs every non-2xx / dropped request as a "network" error. The tests provoke those on purpose (503, 500,
-        // a dropped connection), so only the other sources count: security (CSP), javascript, rendering, violation.
         this.problems.push(`log: ${message.params.entry.text} ${message.params.entry.url ?? ''}`);
       }
     });
@@ -144,7 +134,6 @@ class Page {
   async press(key) {
     const code = key === 'Tab' ? 9 : 13;
     const base = { key, code: key === 'Tab' ? 'Tab' : 'Enter', windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
-    // `keyDown` with text is what produces the key press that activates a focused button; `rawKeyDown` would not.
     await this.send('Input.dispatchKeyEvent', key === 'Enter' ? { type: 'keyDown', ...base, text: '\r' } : { type: 'rawKeyDown', ...base });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   }
@@ -165,7 +154,6 @@ let cdp;
 async function launchBrowser() {
   profileDir = mkdtempSync(join(tmpdir(), 'client-browser-profile-'));
   const args = ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, '--force-color-profile=srgb', 'about:blank'];
-  // Own process group on POSIX, so that stopBrowser can kill Chrome's helper processes with it.
   chrome = spawn(findChrome(), args, { stdio: ['ignore', 'ignore', 'pipe'], detached: process.platform !== 'win32' });
   const endpoint = await new Promise((resolve, reject) => {
     let text = '';
@@ -197,10 +185,7 @@ async function closePage(page) {
   await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => undefined);
 }
 
-// ---- server: the built app + controlled health answers -----------------------------------------------------------------
-
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
-// Like the hosting the real app gets: nothing inline, nothing from elsewhere; requests only to the same origin.
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function startServer(root) {
@@ -208,7 +193,7 @@ function startServer(root) {
   const hits = [];
   const hung = new Set();
   const answer = (mode, okBody, request, response, isReady) => {
-    const headers = { 'content-type': 'application/json', // A cache that obeys this would reuse the answer for an hour: the app must still ask every time.
+    const headers = { 'content-type': 'application/json',
       'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' };
     switch (mode) {
       case 'ok':
@@ -251,7 +236,6 @@ function startServer(root) {
       return;
     }
     if (!existsSync(file) || statSync(file).isDirectory()) {
-      // Real routes of the app (/diagnostics, /account...) open index.html, like the hosting does.
       file = extname(url.pathname) === '' ? join(root, 'index.html') : file;
     }
     if (!existsSync(file)) {
@@ -287,8 +271,6 @@ function startServer(root) {
     });
   });
 }
-
-// ---- helpers run inside the page --------------------------------------------------------------------------------------
 
 const small = `(() => {
   const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !el.closest('[hidden]'); };
@@ -327,15 +309,12 @@ before(async () => {
 after(async () => {
   cdp?.close();
   try {
-    // Servers first, always: a failed browser teardown must not leave the test process alive.
     await food?.close();
     await ship?.close();
-    // Kill the whole browser tree (renderer, GPU and storage helpers keep files in the profile directory).
     await stopBrowser();
   } finally {
     rmSync(out, { recursive: true, force: true });
     if (profileDir !== undefined) {
-      // Temporary profile cleanup only: a busy directory is reported, it does not fail the suite.
       try {
         rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       } catch (error) {
@@ -345,7 +324,6 @@ after(async () => {
   }
 });
 
-/** Kills Chrome and waits until the main process has exited, so it stops writing into the profile directory. */
 async function stopBrowser() {
   const proc = chrome;
   if (proc === undefined) {
@@ -353,8 +331,6 @@ async function stopBrowser() {
   }
   const mainExited = proc.exitCode !== null || proc.signalCode !== null;
   const exited = mainExited ? Promise.resolve() : new Promise((resolve) => proc.once('exit', resolve));
-  // Always sweep the whole browser, even when the main process already exited on its own: its helpers (renderer, GPU,
-  // storage service) can outlive it and keep files open in the profile directory.
   killBrowserProcesses(proc.pid, profileDir);
   let timer;
   const timeout = new Promise((_resolve, reject) => {
@@ -367,10 +343,6 @@ async function stopBrowser() {
   }
 }
 
-/**
- * Windows: every chrome.exe that was started with this profile (orphaned helpers have no living parent, so a tree kill
- * from the main pid misses them). POSIX: the process group created at spawn time (detached: true).
- */
 function killBrowserProcesses(pid, profile) {
   if (process.platform === 'win32') {
     if (profile !== undefined) {
@@ -576,12 +548,12 @@ describe('11Food in a real browser: banner on a normal screen', () => {
       await page.waitFor(`document.querySelector('.c-connection')?.getAttribute('data-connection') === 'ready'`, 'ready');
       food.health.live = 'slow';
       food.health.slowMs = 1500;
-      await page.evaluate(`window.dispatchEvent(new Event('online'))`); // check A: live answers "ok" only after 1.5 s
+      await page.evaluate(`window.dispatchEvent(new Event('online'))`);
       await sleep(150);
       food.health.live = 'drop';
-      await page.evaluate(`window.dispatchEvent(new Event('online'))`); // check B: the connection drops at once
+      await page.evaluate(`window.dispatchEvent(new Event('online'))`);
       await page.waitFor(phaseIs('offline'), 'offline from the newer check');
-      await sleep(1700); // long enough for the server to have answered A
+      await sleep(1700);
       assert.equal((await page.evaluate(banner)).phase, 'offline', 'the old "ok" did not bring back a connected state');
       food.health.slowMs = 900;
     });
@@ -677,7 +649,7 @@ describe('11Food in a real browser: diagnostics copy and accessibility', () => {
         await page.press('Tab');
         const name = await page.evaluate(`document.activeElement.id || document.activeElement.getAttribute('data-tab') || document.activeElement.getAttribute('aria-label') || document.activeElement.tagName`);
         if (name === 'BODY') {
-          break; // the Tab order has gone all the way round
+          break;
         }
         order.push(name);
         const ring = await page.evaluate(`(() => { const s = getComputedStyle(document.activeElement); return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none'; })()`);

@@ -24,11 +24,6 @@ import {
   waitForCalls,
 } from './support/outbox-dispatch-fixtures';
 
-// M00-C1C — C24: the crash / unknown-outcome matrix of ADR-003 §13.6, on a real PostgreSQL.
-// "Crash" means the real thing where PostgreSQL allows it (the claiming backend is terminated before COMMIT) and
-// otherwise the state-equivalent (the process never gets to its next step). "COMMIT unknown" is injected at the
-// client boundary of the real pool, in BOTH forms the caller cannot tell apart: the server committed and only the
-// answer was lost, or the COMMIT never reached the server. The database then shows which one it was.
 describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
   let h: DispatchHarness;
 
@@ -44,7 +39,6 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
     await h.reset();
   });
 
-  /** A healthy dispatcher over the real store; the recovery side of every scenario. */
   function healthy(publisher: FakeOutboxPublisher, config = {}) {
     return h.dispatcher({ publisher, config });
   }
@@ -71,7 +65,6 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
         expect(row.locked_at).toBeNull();
       }
 
-      // Recovery needs nothing special: the next healthy cycle claims them as attempt 1.
       const retry = await healthy(publisher).dispatchOnce();
       expect(retry.claimed).toBe(3);
       expect(retry.published).toBe(3);
@@ -82,12 +75,12 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
   describe('2. claim COMMIT succeeded, then the process crashes before publishing', () => {
     it('the rows stay PROCESSING under an active lease, then the lease expires and a new attempt (attempt + 1, new token) publishes them', async () => {
       const ids = await seedEvents(h, 2);
-      const doomed = await h.store().claim(2); // committed; "the process dies here": nothing is published or acked
+      const doomed = await h.store().claim(2);
       expect(doomed.events).toHaveLength(2);
 
       const publisher = new FakeOutboxPublisher('resolve');
       const early = await healthy(publisher).dispatchOnce();
-      expect(early.claimed).toBe(0); // the lease is still active
+      expect(early.claimed).toBe(0);
       expect(publisher.calls).toHaveLength(0);
 
       for (const id of ids) {
@@ -118,15 +111,15 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
       const summary = await dispatcher.dispatchOnce();
       expect(summary.claimFailure).toBe('CLAIM_OUTCOME_UNKNOWN');
       expect(summary.claimed).toBe(0);
-      expect(publisher.calls).toHaveLength(0); // never published from an unconfirmed claim
+      expect(publisher.calls).toHaveLength(0);
 
       for (const id of ids) {
         const row = await rowOf(h, id);
-        expect(row.status).toBe('PROCESSING'); // it did commit
+        expect(row.status).toBe('PROCESSING');
         expect(row.attempt_count).toBe(1);
         expect(row.lock_token).not.toBeNull();
       }
-      expect((await healthy(publisher).dispatchOnce()).claimed).toBe(0); // active lease: not taken
+      expect((await healthy(publisher).dispatchOnce()).claimed).toBe(0);
 
       for (const id of ids) {
         await ageLease(h, id);
@@ -208,14 +201,14 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
       const summary = await h.dispatcher({ publisher, store: ackOverLossy('ack-lost-after-commit') }).dispatchOnce();
 
       expect(summary.transitionErrors).toBe(1);
-      expect(summary.published).toBe(0); // the dispatcher cannot know
+      expect(summary.published).toBe(0);
       const row = await rowOf(h, id as string);
       expect(row.status).toBe('PUBLISHED');
       expect(row.published_at).not.toBeNull();
       expect(row.lock_token).toBeNull();
 
       expect((await healthy(publisher).dispatchOnce()).claimed).toBe(0);
-      expect(publisher.eventIds).toEqual([id]); // delivered exactly the one time here
+      expect(publisher.eventIds).toEqual([id]);
     });
 
     it('the ack COMMIT never reached the server: the row stays PROCESSING and is published again after lease expiry', async () => {
@@ -246,7 +239,6 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
     it('the fail COMMIT was applied and its answer lost: the row IS PENDING with a backoff and the fixed error code, retried only when due', async () => {
       const [id] = await seedEvents(h, 1);
       const publisher = new FakeOutboxPublisher('reject');
-      // A long backoff keeps the row not-due for the whole test, however slow the machine is.
       const slow = { backoffBaseMs: 200_000, backoffCapMs: 300_000 };
       const summary = await h
         .dispatcher({ publisher, store: failOverLossy('ack-lost-after-commit', slow), config: slow })
@@ -321,7 +313,7 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
       const summaryA = await cycleA;
       expect(summaryA.staleNoop).toBe(1);
       expect(summaryA.retryScheduled).toBe(0);
-      expect(await rowOf(h, id as string)).toEqual(holder); // untouched by the stale fail
+      expect(await rowOf(h, id as string)).toEqual(holder);
 
       first(publisherB.calls).resolve();
       expect((await cycleB).published).toBe(1);
@@ -371,15 +363,15 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
       const crashing = (): ReturnType<typeof healthy> =>
         h.dispatcher({ publisher, config: cfg, store: crashingStore(new OutboxDispatchStore(h.manager, testOutboxConfig(cfg)), 'ack') });
 
-      await crashing().dispatchOnce(); // attempt 1, ack lost
+      await crashing().dispatchOnce();
       await ageLease(h, id as string);
-      await crashing().dispatchOnce(); // attempt 2 (the last), ack lost
+      await crashing().dispatchOnce();
       expect((await rowOf(h, id as string)).attempt_count).toBe(2);
       await ageLease(h, id as string);
 
       const summary = await healthy(publisher, cfg).dispatchOnce();
       expect(summary.deadMarked).toBe(1);
-      expect(publisher.eventIds).toEqual([id, id]); // delivered twice, never a third time
+      expect(publisher.eventIds).toEqual([id, id]);
       expect(await statusCounts(h)).toEqual({ DEAD: 1 });
     });
   });
@@ -387,7 +379,7 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
   describe('9. a publisher that ignores the AbortSignal and never settles', () => {
     it('keeps its slots after the timeout: later cycles claim 0 and create no more hung promises, even with due work waiting', async () => {
       const ids = await seedEvents(h, 5);
-      const publisher = new FakeOutboxPublisher('manual'); // never settles, ignores the signal
+      const publisher = new FakeOutboxPublisher('manual');
       const counting = new CountingRunner(h.manager);
       const dispatcher = h.dispatcher({
         publisher,
@@ -396,13 +388,13 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
       });
 
       const first1 = await dispatcher.dispatchOnce();
-      expect(first1.claimed).toBe(2); // min(batch 10, free slots 2): never 10
+      expect(first1.claimed).toBe(2);
       expect(first1.timedOut).toBe(2);
       expect(publisher.calls).toHaveLength(2);
       expect(publisher.calls.every((call) => call.signal.aborted)).toBe(true);
       expect(dispatcher.unsettledPublishCount).toBe(2);
       const afterFirst = await statusCounts(h);
-      expect(afterFirst).toEqual({ PENDING: 5 }); // 2 timed out back to PENDING, 3 never claimed
+      expect(afterFirst).toEqual({ PENDING: 5 });
       const timedOutRows = (await Promise.all(ids.map((id) => rowOf(h, id)))).filter((row) => row.attempt_count === 1);
       expect(timedOutRows).toHaveLength(2);
       for (const row of timedOutRows) {
@@ -415,13 +407,12 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
         expect(next.claimLimit).toBe(0);
         expect(next.claimed).toBe(0);
       }
-      expect(counting.transactions).toBe(transactionsBefore); // the dispatcher did not even ask the database
-      expect(publisher.calls).toHaveLength(2); // and created no further promise
+      expect(counting.transactions).toBe(transactionsBefore);
+      expect(publisher.calls).toHaveLength(2);
       expect(dispatcher.unsettledPublishCount).toBe(2);
       const untouched = (await Promise.all(ids.map((id) => rowOf(h, id)))).filter((row) => row.attempt_count === 0);
       expect(untouched).toHaveLength(3);
 
-      // One hung publisher finally settles: exactly one slot returns and exactly one row is claimed.
       first(publisher.calls).reject(new Error('finally'));
       await eventually(async () => dispatcher.freePublishSlots === 1, 'a slot is released when the promise settles');
       const resumed = await dispatcher.dispatchOnce();
@@ -452,25 +443,23 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
 
       expect(drained.drained).toBe(false);
       expect(drained.unsettledPublishers).toBe(2);
-      expect(elapsed).toBeLessThan(3000); // the deadline, not the 5 s publish timeout
+      expect(elapsed).toBeLessThan(3000);
       expect(publisher.calls.every((call) => call.signal.aborted)).toBe(true);
 
       const summary = await cycle;
       expect(summary.abandoned).toBe(2);
       for (const id of ids) {
         const row = await rowOf(h, id);
-        expect(row.status).toBe('PROCESSING'); // uncertain: left to lease recovery, no transition attempted
+        expect(row.status).toBe('PROCESSING');
         expect(row.attempt_count).toBe(1);
       }
 
-      // No claim after shutdown, and no database work at all.
       const transactions = counting.transactions;
       const after = await dispatcher.dispatchOnce();
       expect(after.stopped).toBe(true);
       expect(after.claimed).toBe(0);
       expect(counting.transactions).toBe(transactions);
 
-      // Recovery: another dispatcher reclaims once the leases are stale.
       for (const id of ids) {
         await ageLease(h, id);
       }
@@ -517,18 +506,18 @@ describe('M00-C1C C24 — crash and unknown-outcome matrix', () => {
 
       const gate = gated.arm();
       const cycle = dispatcher.dispatchOnce();
-      await gate.reached; // the claim transaction is open with the rows marked
+      await gate.reached;
       const result = await dispatcher.drain(100);
       expect(result.drained).toBe(false);
       expect(result.cycleStillRunning).toBe(true);
 
-      gate.release(); // the claim now commits, after the shutdown deadline
+      gate.release();
       const summary = await cycle;
       expect(summary.claimed).toBe(2);
       expect(summary.abandoned).toBe(2);
       expect(publisher.calls).toHaveLength(0);
       for (const id of ids) {
-        expect((await rowOf(h, id)).status).toBe('PROCESSING'); // committed, unpublished: the lease recovers them
+        expect((await rowOf(h, id)).status).toBe('PROCESSING');
       }
     });
   });

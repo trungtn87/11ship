@@ -10,7 +10,7 @@ LoadCredentialEncrypted=backup-passphrase:/etc/11ship/backup/passphrase.cred
 LoadCredentialEncrypted=ops-ingest-key:/etc/11ship/backup/ops-ingest-key.cred
 Environment=BACKUP_PASSPHRASE_FILE=%d/backup-passphrase
 Environment=BACKUP_INGEST_KEY_FILE=%d/ops-ingest-key
-# Kind PRE_MIGRATION: kept apart from the daily and weekly chains (retention keeps the newest one), so a deploy never pushes a daily or weekly copy out.
+
 Environment=BACKUP_KIND=PRE_MIGRATION
 Environment=BACKUP_TRIGGER=DEPLOY
 ExecStart=/opt/11ship/tools/backup/backup.sh

@@ -9,9 +9,6 @@ import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repositor
 import { PromoBucketRow, ShopWalletRepository, ShopWalletRow } from './shop-wallet-repository';
 import { ShopWalletService } from './shop-wallet-service';
 
-// The money rules of the shop wallet (Owner decision 2026-12-06) against an in-memory repository that keeps the same invariants as the database
-// (one fee per order, one settlement per month, 0 <= used <= granted, balance never negative). The database itself is proved in the integration test.
-
 const vn = (year: number, month: number, day: number, hour = 12, minute = 0, second = 0, ms = 0): number => Date.UTC(year, month - 1, day, hour - 7, minute, second, ms);
 const context = {} as TransactionContext;
 const SHOP = 'shop-1';
@@ -26,7 +23,6 @@ class MemoryShopWallets {
   settlements = new Map<string, Settlement>();
   buckets = new Map<string, { granted: bigint; used: bigint; version: bigint }>();
   ledger: { kind: string; delta: bigint; after: bigint }[] = [];
-  /** The order of the row locks and of the database-clock reads one command makes. */
   log: string[] = [];
 
   asRepository(): ShopWalletRepository {
@@ -104,7 +100,6 @@ class MemoryShopWallets {
   }
 }
 
-/** A context whose only statement is the database clock read (freshClockMs): it logs the read, so a test sees where it happens relative to the locks. */
 function clockContext(memory: MemoryShopWallets, nowMs: number): TransactionContext {
   return {
     query: async () => {
@@ -284,7 +279,6 @@ describe('Monthly settlement at 00:00 on day 1 (Asia/Ho_Chi_Minh), lazily', () =
     await complete('dec', DEC(5));
     await service.overview(context, SHOP, JAN(1, 0));
     expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 12_000n, used: 10_000n });
-    // The level of January is fixed into its bucket by the first overview that decides acceptance; a later change does not reach it, February gets the new level.
     expect(memory.buckets.get('2027-01-01')).toMatchObject({ granted: 12_000n, used: 0n });
     memory.params = { ...memory.params, shopMonthlyPromoVnd: 4_000n };
     expect((await service.overview(context, SHOP, JAN(2))).promoRemainingVnd).toBe(12_000n);
@@ -356,7 +350,6 @@ describe('Backlog G3: one instant after the wallet lock (overview and top-up req
     memory.log.length = 0;
     await expect(service.canAcceptOrders(clockContext(memory, JAN(2)), SHOP)).resolves.toBe(true);
     expect(memory.log.indexOf('wallet')).toBeGreaterThan(-1);
-    // Exactly ONE read, after the lock: it serves the free window and the money alike.
     expect(memory.log.filter((entry) => entry === 'clock')).toHaveLength(1);
     expect(memory.log.indexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
   });
@@ -417,12 +410,10 @@ describe('Backlog G3: the promotion level of a month is frozen, a zero too', () 
     expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 0n, used: 0n });
     memory.params = { ...memory.params, shopMonthlyPromoVnd: 9_000n };
     expect((await service.overview(context, SHOP, DEC(20))).promoRemainingVnd).toBe(0n);
-    // The settlement of that month reuses the zero bucket: nothing is paid by promotion.
     for (const id of ['a', 'b']) await service.accrueForCompletedOrder(context, { shopId: SHOP, orderId: id, nowMs: DEC(21) });
     await service.overview(context, SHOP, JAN(1, 0));
     expect(memory.settlements.get('2026-12-01')).toMatchObject({ fromPromo: 0n, arrearsOut: 20_000n });
     expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 0n });
-    // The next month gets the level configured then.
     expect((await service.overview(context, SHOP, JAN(2))).promoRemainingVnd).toBe(9_000n);
   });
 

@@ -7,9 +7,6 @@ import { API_KEY, buildService, CODE, freshStore, NOW, SECRET } from './sepay-te
 import { SepayWebhookService } from './sepay-webhook.service';
 import { createHmac } from 'node:crypto';
 
-// Fail closed (Codex 2026-11-22, finding 3), the held-row recovery (finding 2) and the cursor stall (finding 4), proven on the in-memory fakes.
-// The same behaviour on the real schema is in tests/integration/m04-sepay-auto-topup.int.spec.ts.
-
 const UUID_1 = '0b6e8a2c-7f1d-4c3a-9e5b-000000000001';
 const ON = { SEPAY_AUTO_TOPUP_ENABLED: 'true', SEPAY_WEBHOOK_SECRET: SECRET, SEPAY_API_KEY: API_KEY };
 

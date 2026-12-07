@@ -21,7 +21,6 @@ export type JsonRejectReason =
   | 'size'
   | 'secret_key';
 
-/** The message carries only the fixed reason: never a key name, a value or a path. */
 export class JsonValidationError extends TechnicalError {
   readonly reason: JsonRejectReason;
 
@@ -33,9 +32,7 @@ export class JsonValidationError extends TechnicalError {
 }
 
 export interface ValidatedJson {
-  /** Canonical JSON v1 text. */
   readonly canonical: string;
-  /** UTF-8 byte length of `canonical`. */
   readonly byteLength: number;
 }
 
@@ -56,11 +53,6 @@ const SECRET_KEY_SUFFIXES: readonly string[] = [
 ];
 const SECRET_KEY_EXACT: ReadonlySet<string> = new Set(['pwd', 'dsn', 'otp', 'jwt', 'bearer']);
 
-/**
- * Normalizes a key name (Unicode compatibility fold, lower case, letters and digits only) so
- * `accessToken`, `access_token` and `ACCESS-TOKEN` are the same name, then checks a deny-list.
- * This is a defensive last line for metadata, not a guarantee that a payload is free of secrets.
- */
 export function isSecretKeyName(key: string): boolean {
   const normalized = key
     .normalize('NFKC')
@@ -105,7 +97,6 @@ function walk(value: unknown, depth: number, state: WalkState): void {
       if (!Number.isFinite(value)) {
         throw new JsonValidationError('non_finite_number');
       }
-      // -0 is normalized to 0; every other number follows JSON.stringify.
       emit(state, Object.is(value, -0) ? '0' : JSON.stringify(value));
       return;
     case 'boolean':
@@ -124,7 +115,6 @@ function walk(value: unknown, depth: number, state: WalkState): void {
     return;
   }
 
-  // A Proxy could run arbitrary code on any property access, so it is refused before anything else.
   if (types.isProxy(value)) {
     throw new JsonValidationError('proxy');
   }
@@ -149,14 +139,12 @@ function walkArray(array: unknown[], depth: number, state: WalkState): void {
     throw new JsonValidationError('custom_prototype');
   }
   const { length } = array;
-  // Checked before iterating so a huge sparse array cannot stall the process.
   if (length > state.policy.maxNodes - state.nodes) {
     throw new JsonValidationError('node_cap');
   }
   if (Object.getOwnPropertySymbols(array).length > 0) {
     throw new JsonValidationError('symbol_key');
   }
-  // Own names of a plain array are exactly its indices plus "length".
   const names = Object.getOwnPropertyNames(array);
   if (names.length < length + 1) {
     throw new JsonValidationError('sparse_array');
@@ -195,15 +183,12 @@ function walkObject(object: object, depth: number, state: WalkState): void {
     throw new JsonValidationError('node_cap');
   }
 
-  // Default sort compares UTF-16 code units, which is what Canonical JSON v1 requires. The text is
-  // written key by key, so numeric-looking keys are NOT re-ordered the way JSON.stringify would.
   names.sort();
 
   emit(state, '{');
   names.forEach((name, position) => {
     const descriptor = Object.getOwnPropertyDescriptor(object, name);
     if (descriptor === undefined || !('value' in descriptor)) {
-      // Accessors are never invoked: no getter of untrusted input is ever run.
       throw new JsonValidationError('accessor');
     }
     if (!descriptor.enumerable) {
@@ -222,18 +207,12 @@ function walkObject(object: object, depth: number, state: WalkState): void {
   emit(state, '}');
 }
 
-/**
- * Validates `value` against `policy` and returns its Canonical JSON v1 text.
- * Traversal limits (depth, node count, running byte size) are enforced WHILE walking, before any
- * large string exists. Getters, toJSON and Proxy traps of the input are never run.
- */
 export function validateJson(value: unknown, policy: JsonPolicy): ValidatedJson {
   const state: WalkState = { policy, ancestors: new Set(), parts: [], nodes: 0, bytes: 0 };
   walk(value, 0, state);
   return { canonical: state.parts.join(''), byteLength: state.bytes };
 }
 
-/** Canonical JSON v1 for a value that is not secret-scanned (HMAC input, AAD, lock tuples). */
 export function canonicalJson(value: unknown, policy: JsonPolicy = LOGICAL_REQUEST_POLICY): string {
   return validateJson(value, policy).canonical;
 }

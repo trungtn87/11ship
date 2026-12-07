@@ -1,6 +1,3 @@
-// Model of "Báo cáo" (M12-E): five reports and their exports. PLAIN DATA plus the port the page talks to (dom/reports-view.ts draws it, core/reports-api.ts is the real source).
-// A figure whose source does not exist is `null` with a note, never 0; a rate always shows its numerator and denominator; every report says the moment it counts at. An export is a
-// background job: the page shows its state and offers the file only when the job is DONE.
 
 import { Failure } from './accounts.js';
 import { CommandResult } from './commands.js';
@@ -35,7 +32,6 @@ export interface ReportSummaryItem {
   readonly value: number | string | null;
   readonly format: CellFormat;
   readonly note: string | null;
-  /** The filter of the delivery list this number counts. */
   readonly link: Readonly<Record<string, string>> | null;
 }
 
@@ -89,14 +85,12 @@ export type DownloadResult = { readonly kind: 'ok'; readonly fileName: string; r
 export interface ExportRequest {
   readonly query: ReportQuery;
   readonly format: 'csv' | 'xlsx';
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
 export interface ReportSource {
   read(query: ReportQuery): Promise<ReportRead>;
   listExports(): Promise<ExportListRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   createExport(request: ExportRequest): Promise<CommandResult>;
   download(jobId: string): Promise<DownloadResult>;
 }

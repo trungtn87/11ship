@@ -18,11 +18,6 @@ import { DeliveryTrackingPublicController } from './delivery-tracking-public.con
 import { M14RoutingModule } from './m14-routing.module';
 import { AddressChangeModule } from '../address-change/address-change.module';
 
-/**
- * M07, the delivery flow: the shop's routes under /v1/shop/me/deliveries, the customer's routes under /v1/customers/me/deliveries, the Shipper's routes under /v1/driver/deliveries and /v1/driver/location, and the
- * timers (the search ends at 30 minutes, the reminders). The Administration routes are wired with the other Admin routes. `auth` must be the very same
- * object AppModule passes to its imports. The M10 order adapter (Orders core module, repository only) is bound to the port; a direct call (an outside order) never uses it.
- */
 @Module({})
 export class DeliveryModule {
   static register(auth: DynamicModule): DynamicModule {

@@ -3,9 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-/// #392 "Đơn có thể nhận" under the Home map. Reads the SAME offer source as the Orders tab (ShipperDeliverySource.offers) and shows only the offers the
-/// server marks eligible, at most [kHomeOfferLimit]. A tap opens the Orders tab, where the existing accept / fee rules and server checks apply; nothing
-/// is accepted from Home. A fee or distance is shown only when the server gave a number.
 const int kHomeOfferLimit = 3;
 
 class HomeOffers extends StatefulWidget {
@@ -21,13 +18,10 @@ class HomeOffers extends StatefulWidget {
 
   final ShipperDeliverySource source;
 
-  /// True only when the Shipper is online, not paused and the phone can give a position: then offers are fetched and shown.
   final bool receiving;
 
-  /// Plain sentence shown instead of offers when [receiving] is false (never a promise that an order exists).
   final String notReceivingText;
 
-  /// The online switch, offered as the one action while offline. Null = no button.
   final VoidCallback? onGoOnline;
   final VoidCallback? onOpenOrders;
   final Duration refreshEvery;
@@ -63,7 +57,6 @@ class _HomeOffersState extends State<HomeOffers> {
     super.dispose();
   }
 
-  /// Starts or stops watching the offers. Stopping clears the list, so an offline Shipper never sees offers as if ready.
   void _sync() {
     _timer?.cancel();
     _timer = null;
@@ -157,7 +150,6 @@ class _HomeOffersState extends State<HomeOffers> {
             ],
           );
     if (!_failed) return list;
-    // A later refresh failed: keep what was loaded, say so, and offer a retry in the same block.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -198,7 +190,6 @@ class _HomeOffersState extends State<HomeOffers> {
       );
 }
 
-/// One compact offer: code, shop, and only the figures the server stated (distance, fee).
 class _OfferTile extends StatelessWidget {
   const _OfferTile({required this.offer, this.onTap});
   final OfferView offer;

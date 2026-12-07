@@ -2,8 +2,6 @@ import { describe, expect, it } from '@jest/globals';
 import { RouteSnapshotRepository, RouteSnapshotRow } from './route-snapshot-repository';
 import { routeFieldsOf, routeView } from './route-snapshot-view';
 
-// P6-3 (#294): the `route` of a view. These cases are pure: the database paths are in tests/integration/p6-3-route-view.int.spec.ts.
-
 const SNAPSHOT: RouteSnapshotRow = {
   id: '22222222-2222-4222-8222-222222222222',
   routeVersion: 'valhalla-3.9.1/motorcycle-shortest/test-a',
@@ -12,7 +10,6 @@ const SNAPSHOT: RouteSnapshotRow = {
   geometry: '_p~iF~ps|U_ulLnnqC_mqNvxq`@',
 };
 
-/** A snapshot reader that records how often it is asked: the view must read at most once per call (no N+1). */
 function fakeSnapshots(row: RouteSnapshotRow | undefined): { repo: RouteSnapshotRepository; reads: string[] } {
   const reads: string[] = [];
   const repo = {

@@ -4,9 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { RoleGrantParticipant, GrantableRole } from './role-grant-participant';
 import { UserRepository } from './user-repository';
 
-// The narrow participant onboarding coordinators use to grant a role (A2S: SHOP, A2D: DRIVER). It must never
-// become a way to grant any other role. Authorization of the caller is SessionAuthorizationParticipant's job.
-
 const CONTEXT = {} as TransactionContext;
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 

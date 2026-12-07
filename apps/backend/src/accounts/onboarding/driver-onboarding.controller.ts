@@ -10,11 +10,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * HTTP adapter of Driver onboarding. It parses strictly, calls one service and wraps the result in { data }.
- * The user comes only from the authenticated session; no business rule lives here. It selects no role and mints
- * no token: the client keeps its session and calls role/select if it wants the DRIVER context.
- */
 @Controller('onboarding/driver')
 @UseGuards(SessionAuthGuard)
 export class DriverOnboardingController {

@@ -23,15 +23,6 @@ const HISTORY_LIMIT = 30;
 const iso = (ms: number): string => new Date(ms).toISOString();
 const groupVersion = (rows: readonly WalletParameter[]): number => rows.reduce((sum, row) => sum + row.version, 0);
 
-/**
- * Cài đặt → Tham số hệ thống → Ví Shipper: the minimum top-up and the minimum withdrawal PER REQUEST, in whole VND. SYSTEM changes
- * it, any ADMIN reads it (admin/system-settings/system-parameter-access.ts, the rule of every system parameter): the backend checks the role under the
- * actor's locks on every read and write (an ADMIN write gets ADMIN_FORBIDDEN). The values are stored in the database and read from it on every use, so a change
- * applies to the next request and never touches a transaction that already happened. These are NOT the minimum wallet balance for
- * taking orders (an M04 rule). One transaction: record -> actor locks -> both rows FOR UPDATE -> version check -> writes -> change
- * log (old value, new value, actor, time) -> audit -> outbox -> COMMIT. The screen carries one version for the pair (the sum of the
- * row versions), so a second session that saved in between is a conflict, never a silent overwrite.
- */
 @Injectable()
 export class ShipperWalletParametersService {
   readonly #lockTimeoutMs: number;
@@ -132,7 +123,6 @@ export class ShipperWalletParametersService {
     );
   }
 
-  /** The administration actor under the module's locks, the database clock read after them, then the parameter access rule. */
   async #lockActor(context: TransactionContext, known: SessionLookup, access: ParameterAccess): Promise<LockedActor> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const nowMs = await freshClockMs(context);

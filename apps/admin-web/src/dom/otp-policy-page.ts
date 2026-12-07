@@ -4,11 +4,6 @@ import { formatDateTimeVn } from './accounts-view.js';
 import { h, message, primary, secondary, setMessage } from './dom.js';
 import { skeleton, statePanel } from './states.js';
 
-// DOM of "Hệ thống › Tham số hệ thống › SMS & OTP" (issue #117). It draws the server's six limits and sends exactly the edit the person made: no value of its
-// own, nothing stored in the browser. SYSTEM edits; any other administrator sees the same numbers read-only (the server refuses a write from them again).
-// One Idempotency-Key per intent: an unknown outcome is retried with the same key and body, an edited form is a new intent. Nodes are built with
-// createElement/textContent only.
-
 export function otpPolicyPage(root: HTMLElement, csrf: () => string | undefined, onSessionLost: () => void): void {
   const api = new OtpPolicyApi(fetchTransport(window.fetch.bind(window), { base: '/v1' }));
   const body = h('div', { class: 'detail' });
@@ -61,7 +56,7 @@ export function otpPolicyPage(root: HTMLElement, csrf: () => string | undefined,
       input.value = String(state.values[field.key]);
       input.disabled = locked;
       input.addEventListener('input', () => {
-        intent = undefined; // an edited form is a new intent
+        intent = undefined;
         update();
       });
       inputs.set(field.key, input);

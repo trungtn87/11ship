@@ -3,14 +3,11 @@ import { Pool } from 'pg';
 import { DATABASE_POOL } from '../../apps/backend/src/platform/database/database.constants';
 import { loadIntegrationConfig, startApp } from './support/test-helpers';
 
-// F09 — closing the app must end the HTTP server and the pool, leaving no open handles.
-// Jest is run WITHOUT --forceExit, so a leaked handle makes the whole run hang and fail.
 describe('F09 — clean shutdown', () => {
   it('closes the HTTP server and the database pool', async () => {
     const running = await startApp(loadIntegrationConfig());
     const pool = running.app.get<Pool>(DATABASE_POOL);
 
-    // Open at least one real connection so there is something to close.
     const ready = await fetch(`${running.baseUrl}/v1/health/ready`);
     expect(ready.status).toBe(200);
     expect(pool.totalCount).toBeGreaterThan(0);

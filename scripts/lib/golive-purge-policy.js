@@ -1,14 +1,5 @@
 'use strict';
 
-// Go-live data purge (issue #439): the ONE place that says what is kept and what is wiped. Every table of schema app MUST appear
-// in exactly one list. A table that is in none of them (a migration added after this file) makes the purge refuse to run, so a new table
-// is always reviewed and classified by a person; nothing is ever wiped or kept by accident.
-//
-//   KEEP     configuration / infrastructure. Every row stays. Only attribution columns (created_by, updated_by ...) that point at an
-//            account that is about to be deleted are moved to the SYSTEM account.
-//   PARTIAL  rows that belong to SYSTEM or to the infrastructure stay (the predicate below), all other rows are deleted.
-//   WIPE     test business data. Every row goes.
-
 const SCHEMA = 'app';
 
 const KEEP = Object.freeze([
@@ -36,16 +27,11 @@ const KEEP = Object.freeze([
   'ops_releases',
   'ops_deploys',
   'ops_anomaly_settings',
-  // The cursor row is the replay boundary of the bank-transfer poller: it must survive so that wiping the inbox cannot re-import history.
   'sepay_reconciliation_cursor',
-  // The rollback evidence. backup_records is never deleted (trigger) and the backup files are outside this script.
   'backup_records',
-  // The migration history of the self-hosted runner (migrationsSchema app, table pgmigrations): it stays intact, and the purge refuses to
-  // run when it is missing or empty.
   'pgmigrations',
 ]);
 
-// keep: SQL predicate over the table (alias-free); $1 is the SYSTEM user id. Rows where the predicate is true stay.
 const PARTIAL = Object.freeze({
   users: { keep: 'user_id = $1', rowOwnerColumn: 'user_id' },
   user_roles: { keep: 'user_id = $1', rowOwnerColumn: 'user_id' },
@@ -55,14 +41,11 @@ const PARTIAL = Object.freeze({
   admin_app_permissions: { keep: 'user_id = $1', rowOwnerColumn: 'user_id' },
   admin_finance_grants: { keep: 'user_id = $1', rowOwnerColumn: 'user_id' },
   ops_admin_scopes: { keep: 'user_id = $1', rowOwnerColumn: 'user_id' },
-  // Only the challenge that a kept TOTP factor still references (PENDING enrolment); the history is wiped.
   admin_auth_challenges: {
     keep: `challenge_id IN (SELECT pending_challenge_id FROM ${SCHEMA}.admin_totp_factors WHERE user_id = $1 AND pending_challenge_id IS NOT NULL)`,
     rowOwnerColumn: 'user_id',
   },
-  // Gateway / backend / web / map reports describe infrastructure and stay; reports of personal phones (FOOD, SHIP) go.
   ops_version_reports: { keep: "component NOT IN ('FOOD', 'SHIP')" },
-  // Only the maintenance window that is in force while the purge runs (it is the wipe window itself); the schedule history goes.
   ops_maintenance: { keep: 'cancelled_at IS NULL AND starts_at <= now() AND ends_at > now()' },
 });
 
@@ -197,13 +180,8 @@ const WIPE = Object.freeze([
   'wallet_withdrawals',
 ]);
 
-// Attribution columns that carry a user id WITHOUT a foreign key (the FK ones are discovered from the catalog). Moved to SYSTEM too.
 const SOFT_ATTRIBUTION = Object.freeze([{ table: 'ops_anomaly_settings', column: 'updated_by' }]);
 
-// The user triggers (table.name) that the purge may switch off for the length of its transaction, because they would fire on an operation it
-// performs: the append-only / no-delete / no-truncate guards of the tables it wipes, and the update guards of the kept configuration whose
-// attribution moves to SYSTEM. Anything else that would fire on those operations stops the purge (it is never switched off silently); triggers
-// that do not fire on them (INSERT-only, REPLICA / DISABLED) are never touched. Regenerate by running the dry run: it lists unapproved ones.
 const TRIGGER_EXCEPTIONS = Object.freeze([
   'admin_finance_grants.admin_finance_grants_guard',
   'admin_finance_grants.admin_finance_grants_no_delete',

@@ -15,12 +15,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * The Shipper's deliveries (M07), behind the client session guard. Identity is the principal only: the only identifier in a path is the delivery, and
- * a delivery this Shipper never held reads as not found. Before accepting, a Shipper reads only the offer (no phone, no street address, no map point);
- * the contacts and the map points belong to the Shipper who holds it, and go away when the assignment ends. Every write takes an Idempotency-Key and,
- * where the record can have moved, the expected version.
- */
 @UseGuards(SessionAuthGuard)
 @Controller('driver')
 export class DeliveryShipperController {
@@ -110,11 +104,9 @@ export class DeliveryShipperController {
   @Post('deliveries/:delivery_id/fail')
   @HttpCode(200)
   fail(): never {
-    // The route stays only so an old app gets a clear, fixed refusal; the Shipper has no "failed" any more (Owner decision 2026-10-23).
     return this.shipper.fail();
   }
 
-  /** The Shipper's LATEST position (M14): overwrites the previous one, keeps no trail. */
   @Put('location')
   @HttpCode(200)
   async location(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
@@ -141,7 +133,6 @@ export class DeliveryShipperController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

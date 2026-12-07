@@ -4,9 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Issue #238: the customer edits an Order that still waits for the shop. Nothing is written until the money was seen and "Lưu thay đổi" is pressed; closing the
-// editor changes nothing; if the shop confirmed meanwhile the save writes nothing and says to contact the shop; once confirmed there is no "Sửa đơn".
-
 Future<void> settle(WidgetTester tester) async {
   for (int i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 30));
@@ -51,7 +48,6 @@ void main() {
     final String itemId = before.items.first.itemId;
     await mount(tester, CustomerOrderDetailScreen(runtime: runtime, orderId: id));
 
-    // Opened and closed without saving: nothing was written.
     await tap(tester, key('order-edit'));
     expect(key('order-edit-save'), findsOneWidget);
     expect(tester.widget<N11Button>(key('order-edit-save')).onPressed, isNull, reason: 'the money must be checked first');
@@ -67,7 +63,6 @@ void main() {
     await tap(tester, key('order-edit-review'));
     expect(key('order-edit-compare'), findsOneWidget);
     expect(tester.widget<N11Button>(key('order-edit-save')).onPressed, isNotNull);
-    // Any further change voids the check again.
     await tap(tester, key('order-edit-plus-$itemId'));
     expect(tester.widget<N11Button>(key('order-edit-save')).onPressed, isNull);
     await tap(tester, key('order-edit-review'));

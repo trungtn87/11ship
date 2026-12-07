@@ -16,10 +16,10 @@ import urllib.request
 origin = sys.argv[1].rstrip('/')
 total = int(sys.argv[2]) if len(sys.argv) > 2 else 40
 parallel = int(sys.argv[3]) if len(sys.argv) > 3 else 4
-A = {'lat': 22.6672017, 'lon': 106.2638557}  # Đường Pác Bó
-B = {'lat': 22.6566272, 'lon': 106.2585301}  # Đường Tân An
+A = {'lat': 22.6672017, 'lon': 106.2638557}
+B = {'lat': 22.6566272, 'lon': 106.2585301}
 pairs = [(A, B), (B, A)]
-for i in range(1, 8):  # nudged variants so the backend-side cache would not hide the engine
+for i in range(1, 8):
     d = i * 0.0007
     pairs.append(({'lat': A['lat'] - d, 'lon': A['lon']}, {'lat': B['lat'], 'lon': B['lon'] + d}))
 

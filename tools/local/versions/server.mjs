@@ -67,7 +67,6 @@ async function optional(action) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
-// A flat folder also keeps tags such as test/a and test/a/b independent.
 function folder(name) {
   const leaf = name.replaceAll('/', '!');
   if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(leaf) || leaf.endsWith('.')) {
@@ -154,7 +153,6 @@ async function backup() {
     const tags = heads.filter(line => line.includes(' refs/tags/'));
     const metadata = path.join(temp, 'backup.txt');
     await writeFile(metadata, ['SHA: ' + sha, 'Ngày: ' + date.toISOString(), 'Tag:', ...tags, ''].join('\n'));
-    // Publish complete files without replacing another backup from the same minute.
     await publishFile(metadata, base + '.txt');
     try { await publishFile(bundle, base + '.bundle'); }
     catch (error) { await rm(base + '.txt'); throw error; }

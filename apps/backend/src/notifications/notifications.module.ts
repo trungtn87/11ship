@@ -23,12 +23,6 @@ import { NotificationSignal } from './notification-signal';
 import { PushDispatcher } from './push-dispatcher';
 import { ReminderBatcher } from './reminder-batcher';
 
-/**
- * M08: the account's inbox, settings and push link (routes under /v1/notifications) and the background worker (outbox consumer, reminder batching, push
- * sending, retention). `auth` must be the very same object AppModule passes to its imports. The push provider is the real FCM client when the operator
- * configured it, and an explicit "not configured" provider otherwise (every push is then recorded as skipped, never as sent). The Administration routes
- * are wired with the other Admin routes and use the exports below.
- */
 @Module({})
 export class NotificationsModule {
   static register(auth: DynamicModule): DynamicModule {

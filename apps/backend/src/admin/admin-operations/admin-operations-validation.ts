@@ -2,8 +2,6 @@ import { AppError } from '../../platform/common/app-errors';
 import { parseVietnamDay } from '../admin-m12/vietnam-time';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 
-// Strict parsers of the audit, backup and restore-request routes (M12-F). Every filter is closed and bounded; nothing is accepted that the screen does not send.
-
 const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };
@@ -24,7 +22,6 @@ export const AUDIT_DEFAULT_LIMIT = 50;
 export const AUDIT_MAX_LIMIT = 100;
 
 export interface AuditFilter {
-  /** Inclusive first and exclusive last instant (epoch ms), from the Vietnam days typed by the caller; undefined = the default window. */
   readonly fromDay?: string;
   readonly toDay?: string;
   readonly action?: string;
@@ -44,7 +41,6 @@ const text = (value: unknown, pattern: RegExp): string | undefined => {
   return typeof value === 'string' && pattern.test(value) ? value : invalid();
 };
 
-/** GET /audit?from=&to=&action=&actor_id=&resource_type=&resource_id=&outcome=&request_id=&limit=&cursor= */
 export function parseAuditQuery(query: unknown): AuditFilter {
   const q = plain(query, ['from', 'to', 'action', 'actor_id', 'resource_type', 'resource_id', 'outcome', 'request_id', 'limit', 'cursor']);
   const from = text(q.from, /^\d{4}-\d{2}-\d{2}$/);
@@ -110,7 +106,6 @@ export interface RestoreRequestBody {
   readonly reason: string;
 }
 
-/** POST /restore-requests {backup_id, reason} */
 export function parseRestoreBody(body: unknown): RestoreRequestBody {
   const b = plain(body, ['backup_id', 'reason']);
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
@@ -120,13 +115,11 @@ export function parseRestoreBody(body: unknown): RestoreRequestBody {
   return { backupId: b.backup_id, reason };
 }
 
-/** POST /restore-requests/:id/cancel {expected_version} */
 export function parseCancelBody(body: unknown): { expectedVersion: number } {
   const b = plain(body, ['expected_version']);
   return typeof b.expected_version === 'number' && Number.isSafeInteger(b.expected_version) && b.expected_version >= 1 ? { expectedVersion: b.expected_version } : invalid();
 }
 
-/** POST /backups/run takes no input: the actor comes from the session and the kind is always MANUAL. */
 export function parseEmptyBody(body: unknown): void {
   if (body === undefined || body === null) {
     return;

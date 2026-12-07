@@ -19,9 +19,7 @@ export interface AreaRecord {
 
 export interface AreaCounts {
   readonly shopsTotal: number;
-  /** ACTIVE, ever activated, owner not locked: the shops customers may see today (before schedule and dishes). */
   readonly shopsPublic: number;
-  /** Shops with a stored pin that lies outside the area's CURRENT circle (0 while the area has no circle). */
   readonly pinsOutside: number;
 }
 
@@ -29,9 +27,7 @@ export interface AreaImpact {
   readonly shopsTotal: number;
   readonly shopsPublic: number;
   readonly pinsOutsideCurrent: number;
-  /** Pins outside the circle that WOULD be in force (the proposed one, else the current one). */
   readonly pinsOutsideProposed: number;
-  /** Public shops whose pin is outside the proposed circle but was inside the current one (they would stop being listed). */
   readonly publicShopsNewlyOutside: number;
   readonly ordersOpen: number;
   readonly activeDeliveries: number;
@@ -62,7 +58,6 @@ function toRecord(row: Raw): AreaRecord {
 const PUBLIC_SHOP = `s.status = 'ACTIVE' AND s.activated_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM app.shop_members om JOIN app.users ou ON ou.user_id = om.user_id WHERE om.shop_id = s.shop_id AND om.member_role = 'OWNER' AND ou.status <> 'ACTIVE')`;
 
-/** SQL of the SYSTEM-only management of app.service_areas (issue #253). A row is only inserted or updated: nothing here deletes an area. */
 @Injectable()
 export class AdminServiceAreaRepository {
   async list(context: TransactionContext): Promise<{ area: AreaRecord; counts: AreaCounts }[]> {
@@ -95,14 +90,9 @@ export class AdminServiceAreaRepository {
     return row?.counts ?? { shopsTotal: 0, shopsPublic: 0, pinsOutside: 0 };
   }
 
-  /**
-   * What a change would do, counted at one snapshot (a circle that is not proposed stays as it is). The caller holds the area row FOR UPDATE when this
-   * backs a write. Pure reads of shops, orders and deliveries: nothing is moved, closed or rewritten.
-   */
   async impact(context: TransactionContext, area: AreaRecord, proposed: Coverage | null): Promise<AreaImpact> {
     const next = proposed ?? area.coverage;
     const cur = area.coverage;
-    // Every parameter is referenced whatever the circles are (PostgreSQL cannot type an unused one); a missing circle simply proves nothing (never "outside").
     const outsideNext = `($5::integer IS NOT NULL AND s.pickup_lat IS NOT NULL AND NOT ${pinInCircleSql('s', '$3::double precision', '$4::double precision', '$5::integer')})`;
     const outsideCur = `($8::integer IS NOT NULL AND s.pickup_lat IS NOT NULL AND NOT ${pinInCircleSql('s', '$6::double precision', '$7::double precision', '$8::integer')})`;
     const result = await context.query<{ total: string; pub: string; out_cur: string; out_next: string; newly: string; orders: string; deliveries: string }>(

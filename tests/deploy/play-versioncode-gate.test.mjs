@@ -1,10 +1,3 @@
-// Guard for the Play submitted-versionCode gate (STORE-01 PR-B, M13.07). Runs in `npm run deploy:test` (ci.yml).
-//  1. The committed record mobile/release/play-submitted-versioncode.json has the exact schema and is valid.
-//  2. The record never goes DOWN compared with origin/main (a submitted versionCode can never be lowered).
-//  3. The gate in mobile/tool/play_versioncode_gate.py refuses equal, lower, missing, malformed, wrong-app and non-integer cases,
-//     and accepts a bundle above the record (1.0.0+1 with the empty initial record passes).
-//  4. mobile/tool/check-aab-release.py calls the gate, so an AAB at or below the record fails the release check.
-// No secret, no Play access. The only network use is fetching origin/main's record in CI-style checks (fail closed if unreachable).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -16,7 +9,6 @@ const RECORD = 'mobile/release/play-submitted-versioncode.json';
 const GATE = 'mobile/tool/play_versioncode_gate.py';
 const CHECKER = 'mobile/tool/check-aab-release.py';
 
-// CI runners have python3; a Windows dev box may only have `python`. Pick whichever runs.
 function python() {
   for (const bin of ['python3', 'python']) {
     const r = spawnSync(bin, ['--version'], { encoding: 'utf8' });
@@ -47,7 +39,6 @@ function withDir(fn) {
   try { return fn(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-// Run the gate CLI against a record given as a JS value OR as raw text.
 function gate(args, record) {
   return withDir(dir => {
     const file = join(dir, 'record.json');
@@ -62,9 +53,6 @@ function gateRaw(args) {
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
-// ---- 1. the committed record ----
-
-// Checks the shape of the REAL record only. It does not pin the submitted values: those move forward as Owner confirms uploads.
 test('the committed record is valid: schema, rule, package, integer values, and date/name once something is submitted', () => {
   const real = JSON.parse(readFileSync(RECORD, 'utf8'));
   assert.equal(real.schema, SCHEMA);
@@ -94,14 +82,11 @@ test('the committed record and the README tell the same update rule (a separate 
   }
 });
 
-// ---- 2. the CI guard: no decrease against origin/main ----
-
 test('the record does not decrease compared with origin/main (fresh fetch; fails closed if origin is unreachable)', () => {
   const fetched = spawnSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', 'main'], { encoding: 'utf8' });
   assert.equal(fetched.status, 0, `cannot fetch origin/main to compare the record: ${fetched.stderr}`);
   const base = spawnSync('git', ['show', `FETCH_HEAD:${RECORD}`], { encoding: 'utf8' });
   if (base.status !== 0) {
-    // First introduction of the record on main: nothing to compare yet.
     assert.match(base.stderr, /does not exist|exists on disk, but not in/, base.stderr);
     return;
   }
@@ -132,8 +117,6 @@ test('the not-decreased guard refuses a lowered value and accepts an equal or hi
   });
 });
 
-// ---- 3. the gate ----
-
 test('1.0.0+1 passes against the empty initial record (food and ship)', () => {
   const food = gate(['check', 'food', '1'], emptyRecord());
   assert.equal(food.status, 0, food.out);
@@ -149,7 +132,6 @@ test('a versionCode above the submitted one passes; equal fails; lower fails (pe
   assert.equal(equal.status, 1);
   assert.match(equal.out, /must be greater than the highest Play-submitted versionCode 5/);
   assert.equal(gate(['check', 'food', '4'], rec).status, 1);
-  // ship is gated by its own record: 6 is above food's 5 but below ship's 9
   assert.equal(gate(['check', 'ship', '6'], rec).status, 1, 'ship is not gated by the food value');
   assert.equal(gate(['check', 'ship', '10'], rec).status, 0);
 });
@@ -221,7 +203,6 @@ test('a submitted record needs a version name and an owner-confirmed date', () =
   badDate.apps.food.owner_confirmed_on = '2026-02-30';
   assert.equal(gate(['check', 'food', '4'], badDate).status, 1);
 
-  // Python 3.11+ fromisoformat would accept the compact form; the YYYY-MM-DD regex must refuse it first.
   for (const bad of ['20261120', '2026-11-20T00:00', '2026-11-20\n', ' 2026-11-20', '２０２６-11-20']) {
     const compact = submittedRecord(3, 3);
     compact.apps.food.owner_confirmed_on = bad;
@@ -257,8 +238,6 @@ test('a bundle versionCode that is not a positive integer is refused by the gate
   assert.equal(gate(['check', 'gateway', '2'], emptyRecord()).status, 1, 'only food and ship');
 });
 
-// ---- 4. the release checker calls the gate ----
-
 const ANDROID = 'xmlns:android="http://schemas.android.com/apk/res/android"';
 const NET = 'android.permission.INTERNET';
 const PEER = 'vn.eleven.n11.permission.PEER_ENDORSEMENT';
@@ -281,8 +260,6 @@ function runChecker(code) {
   });
 }
 
-// The checker has no record override (it is pinned), so these read the committed food value and test the boundary
-// relative to it: value+1 passes, value fails. The numbers stay correct as Owner records new uploads.
 const committedFood = () => JSON.parse(readFileSync(RECORD, 'utf8')).apps.food.highest_submitted_version_code;
 
 test('check-aab-release.py passes a versionCode one above the committed record and prints the gate line', () => {

@@ -8,7 +8,6 @@ import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { TopupRequestRepository } from '../wallet/topup-request-repository';
 
-/** Owner 2026-11-27: a request the Shipper never reported ends after 24 hours (Owner 2026-11-27, first 1h then 24h). Reported requests never expire. */
 export const TOPUP_EXPIRY_AFTER_MINUTES = 24 * 60;
 export const TOPUP_EXPIRY_INTERVAL_MS = 5 * 60_000;
 const BATCH = 200;
@@ -17,7 +16,6 @@ const EVENT_CHANGED = 'wallet.topup_request.changed.v1';
 const ACTION_EXPIRED = 'wallet.topup_request.expired.v1';
 const ACTOR_ID = 'topup_expiry';
 
-/** One run of the expiry job: ends the due requests in one transaction, one audit line and one event for each. Returns how many it ended. */
 @Injectable()
 export class TopupExpiryJob {
   constructor(
@@ -56,7 +54,6 @@ export class TopupExpiryJob {
   }
 }
 
-/** Timer for the expiry job. One run at a time per process; a failed run is logged with a fixed code and retried by the next tick. */
 @Injectable()
 export class TopupExpirySweeper implements OnModuleInit, OnModuleDestroy {
   #timer: ReturnType<typeof setInterval> | undefined;

@@ -23,12 +23,6 @@ import {
   WalletAvailableBalancePort,
 } from './shipping-ports';
 
-/**
- * M06: the eligibility and batching decision and the fee agreement (proposal / counter-offer) for M07, the fee-policy reader, and the repository of the
- * Admin-managed parameters. It exposes NO route of its own
- * (the Admin parameter routes live with the other Admin routes). The M07 delivery/work ports and the M14 location/route ports are bound to
- * "not connected" until those modules provide theirs: every acceptance check then refuses honestly. The balance is the real M04 read model.
- */
 @Module({
   imports: [TransactionModule, DriverModule, WalletModule, DeliveryReadModule, ShipperLocationModule, M14RoutingModule],
   providers: [
@@ -40,8 +34,6 @@ import {
     OrderParametersRepository,
     FeeAnswerParameterReader,
     ShippingFeeAgreementService,
-    // M07 and M14 are connected: the ports answer from M07's tables and M14's latest position / routing service. A fact the owner cannot give is
-    // still `undefined` / unavailable, and the check then refuses (fail closed).
     { provide: DELIVERY_OFFER_PORT, useExisting: DeliveryOfferReader },
     { provide: SHIPPER_WORK_PORT, useExisting: ShipperWorkReader },
     { provide: SHIPPER_LOCATION_PORT, useExisting: ShipperLocationReader },

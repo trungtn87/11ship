@@ -11,7 +11,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The 8 MB map package must be read once per process, retried after a failure and never started twice by views created/disposed together (#299, #323). */
 class OnceLoaderTest {
     @Test fun loadsOnceAndReusesTheResult() {
         val loader = OnceLoader<List<String>>()
@@ -110,7 +109,6 @@ class OnceLoaderTest {
         assertEquals("pkg", loader.get { error("must be cached") })
     }
 
-    /** A view disposed while the package is still loading just stops using the result; the load finishes once and the next view gets the cached value. */
     @Test fun aViewDisposedMidLoadDoesNotLoseOrRestartTheLoad() {
         val loader = OnceLoader<String>()
         val calls = AtomicInteger()
@@ -122,7 +120,6 @@ class OnceLoaderTest {
                 loader.get { calls.incrementAndGet(); inLoad.countDown(); release.await(10, TimeUnit.SECONDS); "pkg" }
             }
             assertTrue(inLoad.await(10, TimeUnit.SECONDS))
-            // The first view is disposed here: nothing will use its result, and nothing cancels the shared load.
             release.countDown()
             assertEquals("pkg", first.get(10, TimeUnit.SECONDS))
             assertEquals("pkg", loader.get { calls.incrementAndGet(); "again" })

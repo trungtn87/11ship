@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// M07 phone screens. Sample sources feed them and are always labelled; the checks that matter: the shop cannot cancel after pickup, a
-// reason is required to cancel, the Shipper sees no phone / address / map before accepting, a lost answer keeps the form and retries with the
-// SAME operation key, a conflict reloads, an old position is never drawn as live, and an unknown fee is never 0đ.
-
 Future<void> mount(WidgetTester tester, Widget screen) async {
   tester.view.physicalSize = const Size(1080, 7200);
   tester.view.devicePixelRatio = 3;
@@ -14,7 +10,6 @@ Future<void> mount(WidgetTester tester, Widget screen) async {
   await settle(tester);
 }
 
-/// Several short pumps: the screens refresh on timers, so pumpAndSettle would never finish.
 Future<void> settle(WidgetTester tester) async {
   for (int i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 30));
@@ -71,7 +66,6 @@ void main() {
       });
       expect(d.state, DeliveryState.waitingDriver);
       expect(d.fee.amountVnd, isNull);
-      // What the Shipper is asked follows the server's permission, not a null amount or a missing map point.
       expect(d.recipient.hasPoint, isFalse);
       expect(d.needsFee, isTrue);
       expect(d.fee.decider, 'SHOP');
@@ -103,7 +97,7 @@ void main() {
       expect(key('m07-sample-banner'), findsOneWidget);
       expect(key('m07-card-d-wait'), findsOneWidget);
       expect(key('m07-card-d-done'), findsOneWidget);
-      expect(containing('Cần xử lý'), findsWidgets); // the stopped search and the open incident
+      expect(containing('Cần xử lý'), findsWidgets);
       await tap(tester, key('m07-filter'));
       await tap(tester, key('order-filter-completed'));
       await tap(tester, key('order-filter-apply'));
@@ -130,7 +124,6 @@ void main() {
       expect(key('m07-cancel'), findsOneWidget);
       await tap(tester, key('m07-cancel'));
       expect(containing('Không tự hủy đơn món'), findsOneWidget);
-      // Submitting an empty reason explains the field and keeps the dialog open; Back remains available.
       expect(find.text('Quay lại'), findsOneWidget);
       expect(find.text('Hủy'), findsNothing);
       await tap(tester, key('m07-reason-confirm'));
@@ -160,7 +153,6 @@ void main() {
       await tap(tester, key('m07-reason-confirm'));
       final DeliveryView after = await source.get('d-run');
       expect(after.state, DeliveryState.cancelledByMerchant);
-      // The goods are NOT assumed to be back: an open incident asks the shop to settle them before it can call again.
       expect(after.incident?.isOpen, isTrue);
       expect(key('m07-incident'), findsOneWidget);
       expect(key('m07-recall'), findsNothing);
@@ -204,7 +196,7 @@ void main() {
       await mount(tester, ShopDeliveryDetailScreen(source: source, deliveryId: 'd-fail'));
       expect(key('m07-incident'), findsOneWidget);
       expect(containing('Hàng đang ở shipper hoặc chưa rõ'), findsOneWidget);
-      expect(key('m07-recall'), findsNothing); // cannot call again while the goods are out
+      expect(key('m07-recall'), findsNothing);
       await tap(tester, key('m07-custody-returned'));
       await tap(tester, key('m07-confirm-yes'));
       expect(containing('Hàng đã về quán'), findsWidgets);
@@ -233,12 +225,11 @@ void main() {
       await mount(tester, Scaffold(body: SingleChildScrollView(child: ShipperDeliveryHub(source: source))));
       await tap(tester, key('m07-ship-tab-offers'));
       expect(key('m07-offer-o-1'), findsOneWidget);
-      // No customer phone, no street address, no map: the offer type has no field for them.
       expect(containing('0900000002'), findsNothing);
       expect(containing('Số 9'), findsNothing);
       expect(find.byType(CustomPaint).evaluate().where((e) => e.widget.key == const Key('m07-ship-map')), isEmpty);
-      expect(containing('Chưa xác định phí'), findsOneWidget); // the offer without a fee
-      expect(tester.widget<N11Button>(key('m07-accept-o-2')).onPressed, isNull); // not eligible
+      expect(containing('Chưa xác định phí'), findsOneWidget);
+      expect(tester.widget<N11Button>(key('m07-accept-o-2')).onPressed, isNull);
       expect(containing('3 km'), findsWidgets);
       await unmount(tester);
     });
@@ -302,7 +293,7 @@ void main() {
       await mount(tester, ShipperDeliveryDetailScreen(source: source, deliveryId: 'm-acc'));
       expect(key('m07-missing-banner'), findsOneWidget);
       expect(containing('Phí giao chưa được chốt'), findsWidgets);
-      expect(key('m07-pickup'), findsNothing); // the server did not allow pickup yet
+      expect(key('m07-pickup'), findsNothing);
       expect(key('m07-confirm-fee'), findsOneWidget);
       expect(containing('Điểm giao'), findsNothing);
       expect(containing('ghim'), findsNothing);
@@ -387,12 +378,11 @@ void main() {
       await mount(tester, Scaffold(body: SingleChildScrollView(child: ShipperDeliveryHub(source: source))));
       await tap(tester, key('m07-ship-tab-offers'));
       expect(key('m07-fee-counter'), findsOneWidget);
-      expect(key('m07-fee-agree'), findsNothing); // nothing to agree to: the fee is already settled
+      expect(key('m07-fee-agree'), findsNothing);
       await tap(tester, key('m07-fee-counter'));
       await tester.enterText(find.descendant(of: key('m07-counter-amount'), matching: find.byType(EditableText)), '20000');
       await tap(tester, key('m07-counter-send'));
       expect(source.proposed, <int>[20000]);
-      // The server now reports the waiting proposal: the offer says so and "Nhận đơn" is closed until it is answered.
       expect(key('m07-offer-waiting'), findsOneWidget);
       expect(containing('đang chờ quán (người trả phí) trả lời'), findsOneWidget);
       expect(tester.widget<N11Button>(key('m07-accept-t-1')).onPressed, isNull);
@@ -415,7 +405,7 @@ void main() {
       expect(containing('Chưa nhận hàng được cho đến khi khách đồng ý'), findsOneWidget);
       expect(key('m07-pickup'), findsNothing);
       expect(key('m07-propose-fee'), findsNothing);
-      expect(key('m07-release'), findsOneWidget); // giving the delivery up stays possible
+      expect(key('m07-release'), findsOneWidget);
       expect(key('m07-fail'), findsNothing);
       await unmount(tester);
     });
@@ -554,13 +544,10 @@ void main() {
           ),
         ),
       );
-      // Skip button must not exist
       expect(key('m07-fee-skip'), findsNothing);
       expect(find.text('Bỏ qua'), findsNothing);
-      // The drop-off shows its AREA only (no pinned point, no street address): the card line is "Giao: <area>"
       expect(find.text('Giao: Khu vực bí mật'), findsOneWidget);
       expect(find.text('Khu vực giao'), findsNothing);
-      // COD and recipient pays are displayed
       expect(find.text('Thu hộ (COD)'), findsOneWidget);
       expect(find.text('200.000đ'), findsOneWidget);
       expect(find.text('Người nhận trả'), findsOneWidget);
@@ -606,17 +593,12 @@ void main() {
       await tapSharedAddress(tester, 'm07-c-dropoff-addr', 'Số 10 Phố Trúc');
       await tap(tester, find.text('Xong'));
       await tester.enterText(key('m07-c-goods'), 'Hộp quà');
-      // Toggle COD
       await tap(tester, find.text('Thu hộ tiền hàng (COD)'));
       await tester.enterText(key('m07-c-cod-amount'), '200000');
-      // Set recipient pays fee
       await tap(tester, find.text('Người nhận trả'));
-      // Custom fee
       await tester.enterText(key('m07-c-fee-amount'), '25000');
       await settle(tester);
-      // Recipient total summary should show COD + fee
       expect(find.textContaining('225.000đ (200.000đ COD + 25.000đ ship)'), findsOneWidget);
-      // Submit
       await tap(tester, key('m07-c-submit'));
       expect(find.text('Xác nhận gọi shipper?'), findsOneWidget);
       await tap(tester, find.text('Gọi shipper ngay'));
@@ -641,7 +623,6 @@ void main() {
       await tap(tester, find.text('Xong'));
       await tester.enterText(key('m07-c-fee-amount'), '20000');
 
-      // Chips only -> both goodsDescription and note use joined chips.
       await tap(tester, key('m07-c-chip-Đồ ăn'));
       await tap(tester, key('m07-c-chip-Giao gấp'));
       await tap(tester, key('m07-c-submit'));
@@ -652,7 +633,6 @@ void main() {
       expect(source.lastInput?.note, 'Đồ ăn, Giao gấp');
       await unmount(tester);
 
-      // Typed text + chips -> goodsDescription uses typed text, note uses joined chips.
       final _RecordingCustomerSource source2 = _RecordingCustomerSource();
       await mount(tester, CustomerCallScreen(source: source2));
       await tap(tester, key('m07-c-sender-edit'));
@@ -715,10 +695,8 @@ void main() {
       expect(find.text('Thu hộ (COD)'), findsOneWidget);
       expect(find.text('200.000đ'), findsWidgets);
       expect(find.text('Theo dõi & Chia sẻ công khai'), findsOneWidget);
-      // Create link
       await tap(tester, find.text('Tạo liên kết chia sẻ cho người nhận'));
       expect(find.textContaining('https://11ship.app/track/sample-track-cd-wait'), findsOneWidget);
-      // Revoke link
       await tap(tester, find.text('Thu hồi liên kết chia sẻ'));
       expect(find.text('Tạo liên kết chia sẻ cho người nhận'), findsOneWidget);
       await unmount(tester);
@@ -731,7 +709,6 @@ void main() {
       expect(find.text('Shipper Mẫu'), findsOneWidget);
       expect(find.text('SĐT: 0900000003'), findsOneWidget);
       expect(find.text('Biển số: 11A-000.00'), findsOneWidget);
-      // Create link and toggle live location on GPS-enabled delivery
       await tap(tester, find.text('Tạo liên kết chia sẻ cho người nhận'));
       await tap(tester, find.text('Chia sẻ vị trí shipper trực tiếp'));
       expect(find.text('Thu hồi liên kết chia sẻ'), findsOneWidget);
@@ -779,7 +756,6 @@ void main() {
   });
 }
 
-/// A customer's order as the shop sees its request: the Shipper's position is shown and only the customer can cancel.
 class _OrderShop extends SampleShopSource {
   _OrderShop(this._order);
 
@@ -835,7 +811,6 @@ DeliveryView _held({String ownOutcome = '', DeliveryState state = DeliveryState.
   );
 }
 
-/// Offers: a table fee (no agreement) that the Shipper may question. Proposing makes the server report the waiting proposal.
 class _TableOfferShipper extends SampleShipperSource {
   final List<int> proposed = <int>[];
   bool _waiting = false;
@@ -869,7 +844,6 @@ class _TableOfferShipper extends SampleShipperSource {
   }
 }
 
-/// A Shipper who already holds a delivery whose fee is settled; proposing puts the proposal on the delivery.
 class _HeldShipper extends SampleShipperSource {
   final List<int> proposed = <int>[];
   DeliveryView _view = _held();
@@ -898,7 +872,6 @@ class _FixedMine extends SampleShipperSource {
   Future<List<DeliveryView>> mine({required bool history}) async => _items;
 }
 
-/// A shop whose delivery has a Shipper's proposal about the fee in force, waiting for the payer.
 class _NegotiationShop extends SampleShopSource {
   _NegotiationShop({required this.decider, this.payer = 'SHOP', required this.can});
 
@@ -987,7 +960,6 @@ class _RecordingCustomerSource extends SampleCustomerDeliverySource {
   }
 }
 
-/// #413: a Gọi ship point through the shared flow: the block opens the saved list, "Thêm địa chỉ mới" opens the map, Save returns the text.
 Future<void> tapSharedAddress(WidgetTester tester, String fieldKey, String text) async {
   await tester.ensureVisible(find.byKey(Key(fieldKey)));
   await tester.tap(find.byKey(Key(fieldKey)));

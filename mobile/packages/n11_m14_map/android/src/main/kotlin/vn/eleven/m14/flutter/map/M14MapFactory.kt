@@ -21,7 +21,6 @@ import org.maplibre.android.maps.*
 import vn.eleven.m14.map.*
 import java.util.concurrent.Executors
 
-/** One loader thread for every map view: a view created again must not start another 8 MB parse beside the running one (#299). */
 private val mapLoader=Executors.newSingleThreadExecutor { r -> Thread(r,"m14-map-load").apply { isDaemon=true } }
 
 class M14MapFactory(private val messenger: BinaryMessenger): PlatformViewFactory(StandardMessageCodec.INSTANCE) {
@@ -44,7 +43,6 @@ private class M14MapView(context: Context, id: Int, messenger: BinaryMessenger, 
     private var loadError: String?=null
     private var centerRequest=0
     private var initialCameraApplied=false
-    /** True once the person panned/pinched; a GPS update then redraws the area but never moves the camera under their fingers. */
     private var userMoved=false
     private var disposed=false
     private var resumed=false
@@ -84,15 +82,10 @@ private class M14MapView(context: Context, id: Int, messenger: BinaryMessenger, 
                             current.uiSettings.isLogoEnabled=false
                             current.setStyle(style) { if(!disposed) {
                                 ready=true
-                                // Style readiness is the product's real ready signal (the same
-                                // event sent to Flutter). A headless emulator may never emit a
-                                // separate fully-rendered frame callback, so accessibility must
-                                // not stay stuck at "Đang mở" after a usable offline map exists.
                                 frame.contentDescription="Bản đồ offline Cao Bằng đã hiển thị"
                                 draw()
                                 channel.invokeMethod("ready",null)
                             } }
-                            // Regional fallback only. The first valid point/route later replaces it with a viewport-based fit.
                             current.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(22.665,106.257),12.0))
                             current.addOnCameraMoveListener { pins.invalidate() }
                             current.addOnCameraMoveStartedListener { reason -> if(reason==MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) userMoved=true }
@@ -137,7 +130,6 @@ private class M14MapView(context: Context, id: Int, messenger: BinaryMessenger, 
         if(!initialCameraApplied) {
             val important=pins.pins.map { LatLng(it.latitude,it.longitude) } + coords
             if(important.isNotEmpty()) {
-                // A person who already panned/pinched before the first fix keeps their view; the fit is only for a map nobody has touched.
                 if(!userMoved) { fitImportant(current, important, circle?.radiusM ?: DEFAULT_FIT_RADIUS_M); redraw(current) }
                 initialCameraApplied=true
             }
@@ -155,7 +147,6 @@ private class M14MapView(context: Context, id: Int, messenger: BinaryMessenger, 
         val requested=(data?.get("center_request") as? Number)?.toInt()?:0
         if(requested!=centerRequest) {
             centerRequest=requested
-            // The explicit "back to my position" button: fit the whole area again, wherever the person had panned to.
             val centre=circle?.let { LatLng(it.lat,it.lon) } ?: pins.pins.firstOrNull()?.let { LatLng(it.latitude,it.longitude) }
             if(centre!=null) { fitRadius(current, centre, circle?.radiusM ?: DEFAULT_FIT_RADIUS_M); userMoved=false; redraw(current) }
         }
@@ -163,12 +154,10 @@ private class M14MapView(context: Context, id: Int, messenger: BinaryMessenger, 
         if(coords.size>1) current.addPolyline(PolylineOptions().addAll(coords).color(Color.rgb(25,110,230)).width(5f))
         if(circle!=null) drawRadius(current, circle)
     }
-    /** Redraw the pin overlay right after a camera command so pins are drawn for the new viewport on the first tap. */
     private fun redraw(current: MapLibreMap) {
         pins.invalidate()
         pins.post { pins.invalidate() }
     }
-    /** The receiving area, only when its centre is a usable position (never (0,0), NaN or out of range) and the radius is positive. */
     private fun radiusCircle(): RadiusCircle? {
         val c=data?.get("radius_circle") as? Map<*,*> ?: return null
         val lat=(c["lat"] as? Number)?.toDouble(); val lon=(c["lon"] as? Number)?.toDouble(); val radius=(c["radius_m"] as? Number)?.toDouble()
@@ -178,10 +167,6 @@ private class M14MapView(context: Context, id: Int, messenger: BinaryMessenger, 
             (c["fill_color"] as? Number)?.toInt(),
             (c["outside_color"] as? Number)?.toInt())
     }
-    /**
-     * Inside: the original map colours (no tint unless a fill is asked for). Outside: a neutral translucent grey, drawn as a polygon with a hole so the
-     * map stays fully pannable and its names/roads stay readable. The boundary is its own polyline so it can be thick and clear.
-     */
     private fun drawRadius(current: MapLibreMap, c: RadiusCircle) {
         val ring=RadiusGeometry.ring(c.lat,c.lon,c.radiusM).map { LatLng(it[0],it[1]) }
         if(c.outsideColor!=null) current.addPolygon(PolygonOptions()
@@ -200,7 +185,6 @@ private class M14MapView(context: Context, id: Int, messenger: BinaryMessenger, 
         val bounds=LatLngBounds.Builder().includes(points).build()
         current.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds,64))
     }
-    /** Fit the whole circle of [radiusM] (default 5 km for the address picker) plus [FIT_PADDING_DP] on every side, independent of screen density/aspect ratio. */
     private fun fitRadius(current: MapLibreMap, center: LatLng, radiusM: Double) {
         val b=RadiusGeometry.bounds(center.latitude,center.longitude,radiusM)
         val bounds=LatLngBounds.Builder().include(LatLng(b[0],b[1])).include(LatLng(b[2],b[3])).build()

@@ -29,9 +29,9 @@ describe('HOTP (RFC 4226 appendix D)', () => {
 describe('TOTP (RFC 6238 SHA-1 vectors, last 6 of the 8-digit values)', () => {
   it.each([
     [59, '287082'],
-    [1111111109, '081804'], // leading zero
-    [1111111111, '050471'], // leading zero
-    [1234567890, '005924'], // two leading zeros
+    [1111111109, '081804'],
+    [1111111111, '050471'],
+    [1234567890, '005924'],
     [2000000000, '279037'],
     [20000000000, '353130'],
   ])('time %i -> %s', (time, expected) => {
@@ -56,8 +56,8 @@ describe('matchTotp window and replay', () => {
 
   it('never accepts a step that is not greater than the last accepted one', () => {
     const step = stepAt(now);
-    expect(matchTotp(SECRET, current, now, step)).toBeUndefined(); // replay
-    expect(matchTotp(SECRET, previous, now, step)).toBeUndefined(); // going backwards
+    expect(matchTotp(SECRET, current, now, step)).toBeUndefined();
+    expect(matchTotp(SECRET, previous, now, step)).toBeUndefined();
     expect(matchTotp(SECRET, current, now, step - 1)).toBe(step);
     expect(matchTotp(SECRET, previous, now, step - 2)).toBe(step - 1);
   });

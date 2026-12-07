@@ -33,7 +33,6 @@ describe('parseCanonicalToken', () => {
 
   it('refuses every non-canonical shape', () => {
     const { token } = generateToken();
-    // The last of 43 characters carries 2 data bits and 4 unused bits; 'B' has non-zero unused bits.
     const nonCanonicalTail = `${token.slice(0, 42)}B`;
     const bad = [
       '',
@@ -52,7 +51,6 @@ describe('parseCanonicalToken', () => {
     for (const value of bad) {
       expect([value, parseCanonicalToken(value)]).toEqual([value, undefined]);
     }
-    // A 43-character string whose last character carries non-zero unused bits is not what we issue.
     expect(parseCanonicalToken(nonCanonicalTail)).toBeUndefined();
     for (const value of [undefined, null, 1, {}, []]) {
       expect(parseCanonicalToken(value)).toBeUndefined();

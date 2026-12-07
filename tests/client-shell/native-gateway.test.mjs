@@ -8,9 +8,6 @@ import { after, before, describe, it } from 'node:test';
 import { createLocalCertificate } from '../../scripts/admin-web-cert.mjs';
 import { createNativeGateway, FORWARDED_REQUEST_HEADERS, NATIVE_ROUTES, PUBLIC_FORWARDED_REQUEST_HEADERS } from '../../scripts/native-gateway.mjs';
 
-// The local native gateway (M01-ANDROID): an exact allowlist, the body byte for byte, the target unchanged, and only the proof
-// headers. Real TLS and real HTTP listeners; the backend is a stand-in that records what reaches it.
-
 let work;
 let tls;
 before(() => {
@@ -177,7 +174,6 @@ describe('native gateway', () => {
       assert.equal(seen.headers.cookie, undefined);
       assert.equal(seen.headers['x-forwarded-for'], undefined);
       assert.equal(seen.headers['x-evil'], undefined);
-      // The answer: only the allowlisted headers come back (the binding headers yes, a cookie or a banner no).
       assert.equal(result.headers['x-device-binding-id'], 'b-1');
       assert.equal(result.headers['x-device-binding-generation'], '1');
       assert.equal(result.headers['set-cookie'], undefined);

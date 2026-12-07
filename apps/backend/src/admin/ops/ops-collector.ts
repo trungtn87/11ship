@@ -23,7 +23,6 @@ import { OpsSettings, defaultSettings } from './ops-settings';
 import { STALE_METRIC } from '../../notifications/notification-stale';
 import { CHECK_VPS, snapshotValue } from './ops-vps';
 
-/** Probe liveness: no report for this long (after at least one) is its own warning. The probe reports every few minutes (ops/external-probe). */
 export const EXTERNAL_PROBE_STALE_SECONDS = 15 * 60;
 const HTTPS_EVERY_MS = 55 * 60_000;
 const CLIENT_KINDS = { app: ['CRASH', 'ACTION_ERROR'], m14: ['MAP_ERROR', 'ROUTE_ERROR', 'GPS_STALE'], push: ['PUSH_ERROR'] } as const;
@@ -34,16 +33,6 @@ interface DbOutage {
   announced: boolean;
 }
 
-/**
- * One pass of the lightweight server monitoring (design section 5, about once a minute): the database, the process's own HTTP surface, CPU / memory / disk,
- * the event queue, the gateway phones and OTP queue, backups, HTTPS expiry, the independent probe's liveness, M08 and M14, and the app error bursts. Each step is
- * independent (one failing step never stops the others) and reports through the engine.
- *
- * The one thing a database-backed monitor cannot do is record that the database is down. So the database check is first: while it fails, the outage lives
- * in memory; once the third consecutive failure is reached the channel is told DIRECTLY (webhook cached from the last good pass, no database), and when the
- * database answers again the whole outage is written as one incident with its real start time. A failing database is never shown as healthy and never as
- * "no problem": the answer for the period is a recorded outage.
- */
 @Injectable()
 export class OpsCollector {
   readonly #config: OpsConfig;
@@ -88,7 +77,6 @@ export class OpsCollector {
     return this.#outage !== undefined;
   }
 
-  /** One full pass; never overlaps itself, never throws. */
   async collectOnce(): Promise<void> {
     if (this.#running) {
       return;
@@ -124,8 +112,6 @@ export class OpsCollector {
       this.logger?.log('warn', 'ops_collect_step_failed', { code: safeErrorCode(error), kind: name });
     }
   }
-
-  // ---- database (first: nothing else can be recorded without it) ----
 
   async #database(): Promise<boolean> {
     const started = Date.now();
@@ -190,7 +176,6 @@ export class OpsCollector {
     if (outage.announced || outage.failures < needed) {
       return;
     }
-    // Direct, in-memory notice: no database, no queue. Skipped (and said so in the log) when the channel is off, unconfigured, or a maintenance window covers the database.
     const now = Date.now();
     const silenced = this.#cache.maintenance.some((m) => m.endsAtMs > now && m.scopes.includes('DATABASE'));
     if (!this.#cache.enabled || this.#cache.url === undefined || silenced) {
@@ -212,8 +197,6 @@ export class OpsCollector {
     }
   }
 
-  // ---- machine ----
-
   async #machine(): Promise<void> {
     const cpu = this.probe.cpuPercent();
     const memory = this.probe.memoryPercent();
@@ -234,8 +217,6 @@ export class OpsCollector {
       }
     });
   }
-
-  // ---- VPS (#247): the wider read-only picture of the host, kept as the latest snapshot plus the history metrics ----
 
   async #vps(): Promise<void> {
     const snap = this.probe.hostSnapshot(this.#config.diskPaths);
@@ -265,8 +246,6 @@ export class OpsCollector {
     });
   }
 
-  // ---- API ----
-
   async #api(): Promise<void> {
     const result = await this.probe.selfHealth();
     this.#lastApiLatencyMs = result.ok ? result.latencyMs : null;
@@ -286,19 +265,15 @@ export class OpsCollector {
     });
   }
 
-  // ---- worker and queue ----
-
   async #worker(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
       const stats = await this.repo.outboxStats(context);
       await this.repo.insertMetric(context, 'outbox_pending', stats.pending);
-      // What this very process is: the one "running version" the server can state from evidence (a deploy report alone does not prove what runs).
       if (this.#config.backendVersion !== 'unknown') {
         await this.releases.recordVersionReport(context, { component: 'BACKEND', reporterRef: 'self', versionName: this.#config.backendVersion, versionCode: null });
       }
       const history = (await this.repo.recentMetrics(context, 'outbox_pending', Date.now() - 3_600_000, 60)).map((p) => p.value);
       await this.engine.observe(context, evaluateQueue({ pending: stats.pending, oldestDueAgeMs: stats.oldestDueAgeMs, history }, this.#cache.settings));
-      // The worker's own beat: this very pass ran. (A second place — the external probe and the read-time staleness — notices when it stops.)
       await this.engine.observe(context, {
         checkKey: CHECK_WORKER,
         source: 'WORKER',
@@ -311,8 +286,6 @@ export class OpsCollector {
       });
     });
   }
-
-  // ---- SMS gateway ----
 
   async #gateway(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
@@ -345,8 +318,6 @@ export class OpsCollector {
     });
   }
 
-  // ---- backup, HTTPS ----
-
   async #backup(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
       const nowMs = Date.now();
@@ -357,7 +328,6 @@ export class OpsCollector {
     });
   }
 
-  /** The deployed APK contract against what can really be downloaded (#193): a breaking minimum with no downloadable APK is a SYSTEM-visible fault, never silence. */
   async #appCompat(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
       for (const component of APP_COMPONENTS) {
@@ -376,9 +346,6 @@ export class OpsCollector {
     await this.transactions.withTransaction((context) => this.engine.observe(context, evaluateHttps(days, this.#cache.settings)));
   }
 
-  // ---- independent probe ----
-
-  /** The probe reports through the ingest endpoint; here only its SILENCE is noticed, and only after it has reported at least once (never reporting = "not activated"). */
   async #externalProbe(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
       const row = await this.repo.findCheck(context, CHECK_EXTERNAL_PROBE);
@@ -401,8 +368,6 @@ export class OpsCollector {
     });
   }
 
-  // ---- M08 and M14 ----
-
   async #notificationsCheck(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
       const q = await this.notifications.workQueue(context);
@@ -411,7 +376,6 @@ export class OpsCollector {
         checkKey: CHECK_NOTIFICATIONS,
         source: 'NOTIFICATIONS',
         state: backlog ? 'WARNING' : 'OK',
-        // Push is deferred by the Owner: "not configured" is a displayed fact about the optional push channel, not a failure of the inbox pipeline.
         value: { dead_events: q.deadOutbox, late_pushes: q.stuck, late_reminders: q.pendingReminders, push_provider: this.push.configured ? 'CONFIGURED' : 'NOT_CONFIGURED' },
         evidenceCode: backlog ? 'NOTIFY_BACKLOG' : 'NOTIFY_OK',
         staleAfterSeconds: 300,
@@ -421,7 +385,6 @@ export class OpsCollector {
     });
   }
 
-  /** P6-9: the consumer writes one metric point per dropped / late event; Operations looks at the last 30 minutes, once per check. */
   async #staleEvents(): Promise<void> {
     const windowMinutes = 30;
     await this.transactions.withTransaction(async (context) => {
@@ -452,8 +415,6 @@ export class OpsCollector {
     );
   }
 
-  // ---- errors the apps reported ----
-
   async #clientBursts(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
       const settings = this.#cache.settings;
@@ -465,7 +426,6 @@ export class OpsCollector {
         { source: 'M14', label: 'GPS / bản đồ / định tuyến', kinds: CLIENT_KINDS.m14, perVersion: false },
         { source: 'NOTIFICATIONS', label: 'Đẩy thông báo trên app', kinds: CLIENT_KINDS.push, perVersion: false },
       ];
-      // Versions that already have an open incident are evaluated again even with no new errors, so the incident can recover.
       const live = await this.incidents.listLive(context);
       for (const g of groups) {
         const versions = new Set<string | null>(g.perVersion ? await this.repo.clientErrorVersions(context, g.source, g.kinds, since) : [null]);

@@ -55,7 +55,7 @@ describe('admin web 1C client', () => {
     const invalid = await api.verifyOtp('c', '123456');
     expect(invalid.kind === 'error' && viewFromStepInvalid(invalid.details)).toEqual({ state: 'PASSWORD_SET', expiresAt: 'e' });
     const plain = await api.setPassword('c', 'x');
-    expect(plain).toEqual({ kind: 'error', status: 400, code: 'ADMIN_INPUT_INVALID' }); // empty details are not reported
+    expect(plain).toEqual({ kind: 'error', status: 400, code: 'ADMIN_INPUT_INVALID' });
     expect(otpStatus('NONE').status).toBe(200);
   });
 

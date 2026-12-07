@@ -7,9 +7,7 @@ import { complaintScopeSql } from '../feedback/complaint-repository';
 const safe=(v:string):number=>{const n=Number(v);if(!Number.isSafeInteger(n))throw new TechnicalError('internal','Aggregate exceeds safe integer');return n;};
 @Injectable()
 export class BusinessTradeReader {
-  /** `complaintScope` is the caller's complaint view (issue #261): complaint counts and resolution time cover only the files inside it; no unscoped total. */
   async summary(c:TransactionContext,p:Period,money:boolean,complaintScope:{readonly shop:boolean;readonly driver:boolean}):Promise<JsonObject> {
-    // Each customer Order and each root DIRECT call is one transaction. Recalls never add a transaction or duplicate its goods.
     const rows=(await c.query<Record<string,string>>(`WITH trades AS (
       SELECT o.order_id AS id,o.shop_id,o.items_total_vnd AS goods FROM app.orders o
         WHERE o.created_at>=to_timestamp($1::bigint/1000.0) AND o.created_at<to_timestamp($2::bigint/1000.0)

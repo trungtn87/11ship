@@ -4,10 +4,6 @@ import FirebaseMessaging
 import UIKit
 import UserNotifications
 
-/// M08 push for iOS (n11_shared m08_push.dart), the counterpart of N11PushChannel.kt. Firebase Messaging delivers through APNs; the app is configured from
-/// four client identifiers that prepare-ios.sh writes into Info.plist (N11_FCM_*; not secrets, they ship in every build). Without them the app answers
-/// `supported:false` and says so. Dart binds the token to the signed-in session; nothing here talks to the server, and the message content is never logged.
-/// A tap carries only the notification id, which Dart opens from the SERVER. In the foreground nothing is drawn (the live sync updates the screen).
 final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, MessagingDelegate {
     static func register(with registrar: FlutterPluginRegistrar) {
         let instance = shared
@@ -29,7 +25,6 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
         (Bundle.main.object(forInfoDictionaryKey: key) as? String) ?? ""
     }
 
-    /// True when the build carries the Firebase identifiers and the provider is up.
     private func configure() -> Bool {
         if FirebaseApp.app() != nil { return true }
         let appId = plist("N11_FCM_APP_ID"), sender = plist("N11_FCM_SENDER_ID"), project = plist("N11_FCM_PROJECT_ID"), key = plist("N11_FCM_API_KEY")
@@ -65,7 +60,6 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
         }
     }
 
-    /// granted: notifications allowed; denied: the person said no; unknown: never asked.
     private func permission(_ settings: UNNotificationSettings) -> String {
         switch settings.authorizationStatus {
         case .authorized, .provisional, .ephemeral: return "granted"
@@ -103,8 +97,6 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
         }
     }
 
-    // MARK: APNs and Firebase
-
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         if FirebaseApp.app() != nil { Messaging.messaging().apnsToken = deviceToken }
     }
@@ -113,8 +105,6 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
         guard let token = fcmToken else { return }
         DispatchQueue.main.async { self.channel?.invokeMethod("token", arguments: token) }
     }
-
-    // MARK: Notifications
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {

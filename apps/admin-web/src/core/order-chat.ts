@@ -1,7 +1,3 @@
-// Model of "Trao đổi đơn hàng" in the Administration drawers (issue #191): the text chat of ONE order (ORDER room) or ONE direct delivery (DIRECT room) plus the
-// "Lưu lịch sử trao đổi" area (retention days, complaint hold, manual evidence hold). PLAIN DATA plus the port the panel talks to: dom/order-chat-panel.ts draws it,
-// core/order-chat-api.ts is the real source. The page shows only what the server said: it never decides who may send, whether the room is open or whether
-// the history expired, and it never reports a send or a hold before the server acknowledged it.
 
 import { Failure } from './accounts.js';
 
@@ -11,7 +7,6 @@ export const CHAT_REASON_MAX = 300;
 
 export type ChatRoomKind = 'ORDER' | 'DIRECT';
 
-/** The room to talk in: an ORDER room is the order's id; a DIRECT room is the direct delivery's id. An ORDER delivery uses the room of its order. */
 export interface ChatRoomRef {
   readonly kind: ChatRoomKind;
   readonly id: string;
@@ -25,7 +20,6 @@ export type ChatItem =
 
 export interface ChatRoomState {
   readonly open: boolean;
-  /** The server's decision for THIS account now (view right, room open, not expired). */
   readonly canSend: boolean;
   readonly retentionDays: number;
   readonly expiresAt: string | null;
@@ -34,10 +28,8 @@ export interface ChatRoomState {
 
 export interface ChatPage {
   readonly room: ChatRoomState;
-  /** Oldest first, as drawn. */
   readonly items: readonly ChatItem[];
   readonly hasMore: boolean;
-  /** Cursor of the next OLDER page, or null. */
   readonly nextBefore: string | null;
 }
 
@@ -68,7 +60,6 @@ export type HoldReadResult =
 export interface ChatSendRequest {
   readonly room: ChatRoomRef;
   readonly body: string;
-  /** Idempotency-Key of THIS message. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
@@ -81,7 +72,6 @@ export type ChatSendResult =
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
   | { readonly kind: 'refused'; readonly code: string }
-  /** The answer was lost: the message MAY be stored. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -96,7 +86,6 @@ export interface HoldRequest {
 
 export type HoldResult =
   | { readonly kind: 'ok' }
-  /** The state changed under the Admin (already held / not held / no longer allowed): reload, nothing was changed by this request. */
   | { readonly kind: 'conflict' }
   | { readonly kind: 'expired' }
   | { readonly kind: 'not-found' }
@@ -118,7 +107,6 @@ export const CHAT_ROLE_LABEL: Record<ChatSenderRole, string> = {
 export interface OrderChatSource {
   read(room: ChatRoomRef, before: string | null): Promise<ChatReadResult>;
   holdOverview(room: ChatRoomRef): Promise<HoldReadResult>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   send(request: ChatSendRequest): Promise<ChatSendResult>;
   hold(request: HoldRequest): Promise<HoldResult>;
 }

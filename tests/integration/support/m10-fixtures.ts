@@ -3,10 +3,6 @@ import { expect } from '@jest/globals';
 import { ApiResponse, AuthApp, dataOf, obtainProof, PASSWORD, randomPhone } from './auth-fixtures';
 import { createItemWithPicture, createCategory } from './menu-fixtures';
 
-// M10 fixtures: a customer account on the 11Food app, a Shipper with a funded wallet and a position, the shop's weekly schedule, the dishes and the cleanup of
-// the rows an Order test leaves (orders and deliveries are never deleted by the application, so a test removes exactly its own rows with the user triggers of
-// those tables lifted for the statement). Everything goes through the real HTTP pipeline except the test-only wallet funding (the money-in path is M04).
-
 export const TERMS = 'terms-20261114-v3';
 export const PRIVACY = 'privacy-20261114-v3';
 export const WEB_SHIP = { device_id: 'web-ship-0010', platform: 'WEB', app: 'SHIP' };
@@ -42,7 +38,6 @@ export async function newCustomer(app: AuthApp, name = `Khách ${tag}`): Promise
   return { userId: String(dataOf(registered).user_id), token: String(dataOf(loggedIn).access_token), phone: { local: phone.local, normalized: phone.normalized } };
 }
 
-/** Open 24 hours every day: the shop is online now and at any wanted time. */
 export async function openAllWeek(app: AuthApp, shopId: string): Promise<void> {
   await app.pool.query('DELETE FROM app.shop_business_hours WHERE shop_id = $1::uuid', [shopId]);
   for (let weekday = 1; weekday <= 7; weekday += 1) {
@@ -53,7 +48,6 @@ export async function openAllWeek(app: AuthApp, shopId: string): Promise<void> {
   }
 }
 
-/** Replaces the shop's schedule with exactly these intervals (weekday, start, end, endDayOffset). */
 export async function setHours(app: AuthApp, shopId: string, intervals: readonly (readonly [number, number, number, number])[]): Promise<void> {
   await app.pool.query('DELETE FROM app.shop_business_hours WHERE shop_id = $1::uuid', [shopId]);
   for (const [weekday, start, end, offset] of intervals) {
@@ -78,13 +72,11 @@ export async function newDish(app: AuthApp, shopToken: string, name: string, pri
   return { itemId: String(item.item_id), name, price };
 }
 
-/** An instant `days` days ahead at the given Vietnam wall-clock time (UTC+7, no daylight saving). */
 export function vietnamInstant(days: number, hour: number, minute = 0): Date {
   const now = new Date(Date.now() + 7 * 3_600_000);
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, hour - 7, minute));
 }
 
-/** ISO weekday (Monday = 1) of an instant on the Vietnam wall clock. */
 export function vietnamWeekday(at: Date): number {
   const day = new Date(at.getTime() + 7 * 3_600_000).getUTCDay();
   return day === 0 ? 7 : day;
@@ -122,7 +114,6 @@ export async function newShipper(app: AuthApp, drivers: string[], funds = 50_000
   return shipper;
 }
 
-/** Test-only funding: the money-in path (M04-B2/B3) is not under test, so the ledger credit is written with the source gate lifted in ONE transaction. */
 async function fund(app: AuthApp, driverId: string, amount: number): Promise<string> {
   const client = await app.pool.connect();
   try {
@@ -133,7 +124,6 @@ async function fund(app: AuthApp, driverId: string, amount: number): Promise<str
       walletId = randomUUID();
       await client.query(`INSERT INTO app.driver_wallets (wallet_id, driver_id, balance_vnd, held_vnd, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, 0, 0, 1, now(), now())`, [walletId, driverId]);
     }
-    // A zero balance is the wallet row alone: the ledger refuses a zero delta (wallet_ledger_entries_delta_ck).
     if (amount === 0) {
       await client.query('COMMIT');
       return walletId;
@@ -156,7 +146,6 @@ export async function walletOf(app: AuthApp, s: Shipper): Promise<{ balance: num
   return { balance: Number(row?.balance_vnd), held: Number(row?.held_vnd) };
 }
 
-/** Moves the whole search window of a delivery into the past by whole minutes (the guard that keeps it immutable is lifted for this statement only). */
 export async function ageDelivery(app: AuthApp, deliveryId: string, minutes: number): Promise<void> {
   const client = await app.pool.connect();
   try {
@@ -178,10 +167,6 @@ export async function ageDelivery(app: AuthApp, deliveryId: string, minutes: num
   }
 }
 
-/**
- * Removes the order, delivery and wallet rows of the given shops, Shippers and customers, in one transaction with the user triggers of those tables lifted (the
- * application never deletes them). The phones themselves are purged afterwards by app.close(). Errors are NOT swallowed.
- */
 export async function cleanupOrders(app: AuthApp, input: { shopIds: readonly string[]; customerIds: readonly string[]; drivers: readonly string[]; userIds: readonly string[]; policyAdded?: boolean }): Promise<void> {
   const client = await app.pool.connect();
   const tables = [
@@ -224,10 +209,8 @@ export async function cleanupOrders(app: AuthApp, input: { shopIds: readonly str
     await client.query(`DELETE FROM app.orders WHERE shop_id = ANY($1::uuid[]) OR customer_user_id = ANY($2::uuid[])`, [shops, customers]);
     await client.query('DELETE FROM app.customer_carts WHERE shop_id = ANY($1::uuid[]) OR user_id = ANY($2::uuid[])', [shops, customers]);
     await client.query('DELETE FROM app.shipper_latest_locations WHERE driver_id = ANY($1::uuid[])', [drivers]);
-    // Owner order 2026-11-23: the forfeit of an erasure is a wallet adjustment of the wallet (it references it): it goes first.
     await client.query(`DELETE FROM app.wallet_adjustments WHERE wallet_id IN (${wallets})`, [drivers]);
     await client.query('DELETE FROM app.driver_wallets WHERE driver_id = ANY($1::uuid[])', [drivers]);
-    // The notified accounts are the given ones and the Shippers' own accounts (offers, reminders).
     const notified = `SELECT user_id FROM app.drivers WHERE driver_id = ANY($2::uuid[])`;
     await client.query(`DELETE FROM app.notification_pushes WHERE recipient_user_id = ANY($1::uuid[]) OR recipient_user_id IN (${notified})`, [[...input.userIds], drivers]);
     await client.query(`DELETE FROM app.notifications WHERE recipient_user_id = ANY($1::uuid[]) OR recipient_user_id IN (${notified})`, [[...input.userIds], drivers]);

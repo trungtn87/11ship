@@ -18,10 +18,6 @@ import {
 } from './test-sms-state';
 import { TestSmsStartupError } from './test-sms-types';
 
-// F1 — ownership of the discovery state is serialized BETWEEN PROCESSES from claim to publish to cleanup.
-// Deterministic: every interleaving is forced with barriers placed at the exact step (StateHooks), never with sleeps.
-// "Processes" are separate Platform objects with their own PID in a fake process table; files are real.
-
 const posix = process.platform === 'linux' || process.platform === 'darwin';
 const DB = 'postgres://ship11_dev:secret@127.0.0.1:5432/ship11_dev';
 const dirs: string[] = [];
@@ -54,7 +50,6 @@ function processAt(pid: number, table: Map<number, number>, startedAtMs: number,
   };
 }
 
-/** n parties wait at `wait()`; all are released together once the n-th arrives. */
 function barrier(parties: number): { wait(): Promise<void>; arrived(): number; opened: Promise<void> } {
   let arrived = 0;
   let open!: () => void;
@@ -74,7 +69,6 @@ function barrier(parties: number): { wait(): Promise<void>; arrived(): number; o
   };
 }
 
-/** A latch the test opens by hand; `reached` resolves when the paused code arrives at the hook. */
 function pause(): { hook(): Promise<void>; reached: Promise<void>; resume(): void } {
   let resume!: () => void;
   let reach!: () => void;
@@ -124,7 +118,7 @@ describe('1. two instances both reach the claim step before any publish', () => 
 
     const results = await Promise.allSettled([claimOwnership(a, repo, hooks), claimOwnership(b, repo, hooks)]);
 
-    expect(gate.arrived()).toBe(2); // both really were at the claim step together
+    expect(gate.arrived()).toBe(2);
     const winners = results.filter((r) => r.status === 'fulfilled');
     const losers = results.filter((r) => r.status === 'rejected');
     expect(winners).toHaveLength(1);
@@ -137,7 +131,6 @@ describe('1. two instances both reach the claim step before any publish', () => 
     await publishState(winnerPlatform, repo, winnerClaim, { port: 40111, token: 'W'.repeat(43) });
     const published = await stateText(repo);
 
-    // The loser retrying (now sequentially) still cannot touch anything.
     const loserPlatform = winnerIsA ? b : a;
     expect(await failureOf(claimOwnership(loserPlatform, repo))).toBe('IN_USE');
     expect(await stateText(repo)).toBe(published);
@@ -166,7 +159,7 @@ describe('1. two instances both reach the claim step before any publish', () => 
     const repo = await resolveRepo(dead, root);
     const deadClaim = await claimOwnership(dead, repo);
     await publishState(dead, repo, deadClaim, { port: 40001, token: 'D'.repeat(43) });
-    table.delete(4242); // crash: no cleanup ran
+    table.delete(4242);
 
     const a = processAt(5151, table, T0 + 1000);
     const b = processAt(6161, table, T0 + 2000);
@@ -179,7 +172,6 @@ describe('1. two instances both reach the claim step before any publish', () => 
     expect((loser.reason as StateError).failure).toBe('IN_USE');
     const winner = (results.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<Awaited<ReturnType<typeof claimOwnership>>>).value;
     expect(winner.generation).toBe(2);
-    // Between the takeover and the publish, the dead owner's leftover state is NOT served to the tool.
     const winnerPlatform = results[0]?.status === 'fulfilled' ? a : b;
     expect(await failureOf(readVerifiedState(winnerPlatform, repo))).toBe('STALE');
     await publishState(winnerPlatform, repo, winner, { port: 40222, token: 'N'.repeat(43) });
@@ -229,18 +221,16 @@ describe('2. the losing instance fails startup but the winner state and token st
     const winnerPlatform = winner === first ? a : b;
     const repo = await resolveRepo(winnerPlatform, root);
 
-    expect(loser.listeners()).toBe(0); // the loser never opened a listener
+    expect(loser.listeners()).toBe(0);
     const connection = await readVerifiedState(winnerPlatform, repo);
     const before = await stateText(repo);
     const locksBefore = (await readdir(repo.location.dir)).sort();
 
-    // The loser's own cleanup (its start() already ran it, and we run it again) removes nothing of the winner.
     await loser.runtime.stop();
     await loser.runtime.stop();
     expect(await stateText(repo)).toBe(before);
     expect((await readdir(repo.location.dir)).sort()).toEqual(locksBefore);
 
-    // The winner's token and listener still work, and it still holds the chain.
     const reply = await fetch(`http://127.0.0.1:${connection.port}/messages`, { headers: { Authorization: `Bearer ${connection.token}` } });
     expect(reply.status).toBe(200);
     expect((await readVerifiedState(winnerPlatform, repo)).token).toBe(connection.token);
@@ -286,11 +276,11 @@ describe('3. cleanup of the old instance racing the publish of the new one', () 
       await removeOwnState(owner, repo, claim, { beforeRemoveState: stopping.hook });
       await releaseOwnership(owner, repo, claim);
     })();
-    await stopping.reached; // the old instance is inside cleanup, state.json still there
+    await stopping.reached;
 
     const newcomer = processAt(7272, table, T0 + 7000);
     expect(await failureOf(claimOwnership(newcomer, repo))).toBe('IN_USE');
-    expect(await stateText(repo)).toBe(ownerState); // nothing of the old owner was touched by the newcomer
+    expect(await stateText(repo)).toBe(ownerState);
 
     stopping.resume();
     await stop;
@@ -314,7 +304,7 @@ describe('3. cleanup of the old instance racing the publish of the new one', () 
       await removeOwnState(owner, repo, claim);
       await releaseOwnership(owner, repo, claim, { beforeRelease: releasing.hook });
     })();
-    await releasing.reached; // state.json is already gone, ownership not yet released
+    await releasing.reached;
     await expect(readFile(repo.location.file)).rejects.toThrow();
 
     const newcomer = processAt(5151, table, T0 + 1000);
@@ -335,26 +325,24 @@ describe('3. cleanup of the old instance racing the publish of the new one', () 
     const repo = await resolveRepo(oldPlatform, root);
     const oldClaim = await claimOwnership(oldPlatform, repo);
     await publishState(oldPlatform, repo, oldClaim, { port: 40001, token: 'O'.repeat(43) });
-    table.delete(4242); // it is considered dead (crash / lost the process table entry)
+    table.delete(4242);
 
     const fresh = processAt(5151, table, T0 + 1000);
-    const claim = await claimOwnership(fresh, repo); // takeover: generation 2
+    const claim = await claimOwnership(fresh, repo);
     const publishing = pause();
     const publish = publishState(fresh, repo, claim, { port: 40002, token: 'N'.repeat(43) }, { beforePublishRename: publishing.hook });
-    await publishing.reached; // new state is written to its temp file but NOT renamed yet
+    await publishing.reached;
 
-    // The old instance's late cleanup runs now, in the middle of the new publish.
     expect(await removeOwnState(oldPlatform, repo, oldClaim)).toBe(false);
     await releaseOwnership(oldPlatform, repo, oldClaim);
-    table.set(4242, T0); // the old process turns out to be alive after all
-    expect(await failureOf(claimOwnership(oldPlatform, repo))).toBe('IN_USE'); // and it cannot reclaim over the live one
+    table.set(4242, T0);
+    expect(await failureOf(claimOwnership(oldPlatform, repo))).toBe('IN_USE');
 
     publishing.resume();
     await publish;
     const connection = await readVerifiedState(fresh, repo);
     expect(connection).toMatchObject({ port: 40002, token: 'N'.repeat(43) });
     expect(await readdir(repo.location.dir)).toEqual(['owner.2.lock', 'state.json']);
-    // The new owner's own cleanup still works afterwards.
     expect(await removeOwnState(fresh, repo, claim)).toBe(true);
   });
 
@@ -368,7 +356,6 @@ describe('3. cleanup of the old instance racing the publish of the new one', () 
     const taken = pause();
     const publish = publishState(owner, repo, claim, { port: 1, token: 'X'.repeat(43) }, { beforePublishRename: taken.hook });
     await taken.reached;
-    // Another instance (we pretend this one went stale) takes the chain over at generation 2.
     table.delete(4242);
     const intruder = processAt(5151, table, T0 + 1000);
     const intruderClaim = await claimOwnership(intruder, repo);
@@ -409,7 +396,7 @@ describe('4. crash, stale owner and PID reuse', () => {
     const repo = await resolveRepo(original, root);
     const claim = await claimOwnership(original, repo);
     await publishState(original, repo, claim, { port: 40001, token: 'D'.repeat(43) });
-    table.set(4242, T0 + 777_000); // PID 4242 now belongs to an unrelated, newer process
+    table.set(4242, T0 + 777_000);
 
     const reader = processAt(9999, table, T0 + 500);
     expect(await failureOf(readVerifiedState(reader, repo))).toBe('STALE');

@@ -16,23 +16,12 @@ import {
 import { DialogHandle, openDialog } from './dialog.js';
 import { formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
 
-// "Trao đổi đơn hàng" in the Administration drawers (issue #191), shared by the Order and the Delivery detail: the one feed of messages and neutral business
-// milestones of the room the server names, a composer (when the server says this account may send), and "Lưu lịch sử trao đổi" (retention, complaint hold,
-// manual evidence hold). Drawn with createElement/textContent only: what people typed is text, never markup.
-//
-// Rules kept here: the page decides nothing (room open, may send, expired and may hold all come from the server); a message is shown only after the server
-// acknowledged it; one Idempotency-Key per message / hold intent, kept until the intent ends, so an unknown outcome retries the SAME key; a refresh never
-// touches the draft and keeps the reading position; a panel that is disposed (drawer changed, screen left) cancels its timer, closes its popup and ignores
-// every answer that was still on its way, so the data of an earlier record is never shown in a later one.
-
 export interface ChatPanelHost {
   readonly source: OrderChatSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly dialogHost?: HTMLElement;
-  /** Pause between two automatic reads of the newest messages (default 15 s). */
   readonly pollMs?: number;
 }
 
@@ -44,7 +33,6 @@ const compare = (a: ChatItem, b: ChatItem): number => {
   if (byTime !== 0) {
     return byTime;
   }
-  // Same moment: a milestone before a message, then by id (the order the server pages in).
   const rank = (item: ChatItem): number => (item.type === 'system' ? 0 : 1);
   return rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 };
@@ -125,7 +113,6 @@ export class OrderChatPanel {
   #collapsed = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #handle: DialogHandle | undefined;
-  /** The message being sent / retried: its body and key stay together until it is acknowledged or dropped. */
   #pending: ChatSendRequest | undefined;
   #sending = false;
   #pendingUnknown = false;
@@ -166,7 +153,6 @@ export class OrderChatPanel {
     this.#renderComposer();
   }
 
-  /** Reads the newest messages and the retention state, then keeps reading them while the room is open. */
   start(): void {
     this.#setState('Đang tải trao đổi…');
     void this.refresh();
@@ -179,8 +165,6 @@ export class OrderChatPanel {
     this.#handle?.close();
     this.#handle = undefined;
   }
-
-  // ---- reading ---------------------------------------------------------------------------------------------------------------
 
   #setCollapsed(collapsed: boolean): void {
     this.#collapsed = collapsed;
@@ -197,14 +181,12 @@ export class OrderChatPanel {
   #schedule(): void {
     clearTimeout(this.#timer);
     this.#timer = undefined;
-    // A closed or expired room has nothing new to wait for; a collapsed panel does not read at all.
     if (this.#disposed || this.#collapsed || this.#roomState === undefined || !this.#roomState.open || this.#roomState.expired) {
       return;
     }
     this.#timer = setTimeout(() => void this.refresh(), this.#host.pollMs ?? POLL_MS);
   }
 
-  /** Reads again now; a read already on its way is followed by one more, so a change just made (a send, a hold) is never missed. */
   async refresh(): Promise<void> {
     if (this.#reading) {
       this.#again = true;
@@ -282,7 +264,6 @@ export class OrderChatPanel {
     this.#setState(text);
   }
 
-  /** Newest page in: new items join, known ones stay, and a gap (more new items than one page) restarts from the new page. */
   #merge(page: { readonly items: readonly ChatItem[]; readonly hasMore: boolean; readonly nextBefore: string | null }): void {
     const known = new Set(this.#items.map((item) => item.id));
     const newest = this.#items.length === 0 ? 0 : Date.parse((this.#items[this.#items.length - 1] as ChatItem).at);
@@ -325,8 +306,6 @@ export class OrderChatPanel {
     this.#roomState = result.page.room;
     this.#paint(false, 'older');
   }
-
-  // ---- drawing ---------------------------------------------------------------------------------------------------------------
 
   #setState(text: string | undefined): void {
     this.#state.textContent = text ?? '';
@@ -376,8 +355,6 @@ export class OrderChatPanel {
     );
   }
 
-  // ---- sending ---------------------------------------------------------------------------------------------------------------
-
   #onInput(): void {
     this.#renderComposer();
   }
@@ -389,7 +366,6 @@ export class OrderChatPanel {
     const used = length(normalize(this.#input.value));
     this.#count.textContent = `${String(used)}/${String(CHAT_BODY_MAX)}`;
     this.#count.classList.toggle('chat-count-over', used > CHAT_BODY_MAX);
-    // While an outcome is unknown the box is locked: the retry must carry exactly the same message under the same key.
     this.#input.disabled = this.#sending || this.#pendingUnknown;
     this.#send.disabled = this.#sending || used === 0 || used > CHAT_BODY_MAX;
     this.#send.textContent = this.#sending ? 'Đang gửi…' : this.#pendingUnknown ? 'Thử lại' : 'Gửi';
@@ -423,7 +399,6 @@ export class OrderChatPanel {
       return;
     }
     if (result.kind === 'ok') {
-      // Acknowledged by the server: only now does the message exist on screen and the draft go.
       this.#pending = undefined;
       this.#pendingUnknown = false;
       this.#input.value = '';
@@ -441,18 +416,14 @@ export class OrderChatPanel {
     }
     this.#pendingUnknown = result.kind === 'unknown';
     if (!this.#pendingUnknown) {
-      // Refused for good: the next attempt is a new intent (new key); the draft stays so nothing typed is lost.
       this.#pending = undefined;
     }
     setMessage(this.#sendStatus, sendText(result.kind, result.kind === 'rate-limited' ? result.retryAfterSec : undefined));
     this.#renderComposer();
     if (result.kind === 'closed' || result.kind === 'expired' || result.kind === 'forbidden' || result.kind === 'not-found') {
-      // The room changed under the Admin: show the server's state now (read-only / expired / gone), keep the draft in the box.
       void this.refresh();
     }
   }
-
-  // ---- "Lưu lịch sử trao đổi" --------------------------------------------------------------------------------------------------
 
   #renderKeep(): void {
     const overview = this.#overview;
@@ -561,7 +532,6 @@ export class OrderChatPanel {
       lock(false);
       confirm.textContent = again ? 'Thử lại' : title;
       if (result.kind !== 'unknown') {
-        // The intent ended without effect: a later try is a new intent. Conflicts / expiry / refusals only offer "Quay lại".
         intent = undefined;
         confirm.disabled = result.kind === 'conflict' || result.kind === 'expired' || result.kind === 'not-found' || result.kind === 'forbidden';
         if (result.kind === 'conflict' || result.kind === 'expired') {

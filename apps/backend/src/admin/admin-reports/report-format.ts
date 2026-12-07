@@ -1,9 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
 
-// The two export formats of the administration reports (M12-E), written by hand so nothing is added to the build: a CSV text and a minimal .xlsx (a zip of five XML parts).
-// A cell is a number or a text. A TEXT that starts with = + - @ TAB or CR would be run as a formula by a spreadsheet, so it is written with a leading apostrophe
-// (the OWASP rule); a number is written as a number and never as text. Control characters are removed from every text.
-
 export type Cell = string | number | null;
 
 export interface Sheet {
@@ -14,7 +10,6 @@ export interface Sheet {
 const FORMULA_START = /^[=+\-@\t\r]/;
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
-/** The text a spreadsheet must show for `value`: no control characters, and never something it could run as a formula. */
 export function safeText(value: string): string {
   const clean = value.replace(CONTROL, '');
   return FORMULA_START.test(clean) ? `'${clean}` : clean;
@@ -31,12 +26,9 @@ function csvCell(cell: Cell): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** UTF-8 with a byte order mark (Excel opens Vietnamese text correctly) and CRLF line ends. */
 export function buildCsv(rows: readonly (readonly Cell[])[]): Buffer {
   return Buffer.from(`﻿${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`, 'utf8');
 }
-
-// ---- xlsx ---------------------------------------------------------------------------------------------------------------------------------
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -92,7 +84,6 @@ function sheetXml(rows: readonly (readonly Cell[])[]): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
 }
 
-/** The sheet name rules of Excel: at most 31 characters, none of : \ / ? * [ ]. */
 const sheetName = (name: string): string => name.replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || 'Sheet';
 
 function zip(files: ReadonlyArray<{ name: string; data: Buffer }>): Buffer {
@@ -106,10 +97,10 @@ function zip(files: ReadonlyArray<{ name: string; data: Buffer }>): Buffer {
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x0800, 6); // UTF-8 names
-    local.writeUInt16LE(8, 8); // deflate
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(8, 8);
     local.writeUInt16LE(0, 10);
-    local.writeUInt16LE(0x21, 12); // 1980-01-01
+    local.writeUInt16LE(0x21, 12);
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(compressed.length, 18);
     local.writeUInt32LE(file.data.length, 22);

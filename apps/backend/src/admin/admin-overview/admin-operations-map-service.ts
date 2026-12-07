@@ -15,16 +15,8 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { Inject } from '@nestjs/common';
 
-/** Points drawn per kind. One more is read to learn whether more exist; the answer then says `truncated`, it never silently cuts. */
 const MAP_LIMIT = 300;
 
-/**
- * Issue #262 (IV): the operations map of the Administration. It hands the web the real coordinates the system holds (the service-area circles, the pins of the active
- * shops, the latest position of the Shipper who switched Online) and nothing else; the web draws them as an internal sketch on the WGS84 plane (no tiles, no third-party
- * map, no route, no directions). A position is `LIVE` up to 120 s, `STALE` up to 600 s and is not given after that; an Online Shipper without a usable position is only
- * counted, never drawn at an invented place. Scope: shops need the SHOP app VIEW, Shippers the DRIVER app VIEW (a Shipper's name additionally needs the review right of
- * DRIVER); the zones need either. SYSTEM sees all.
- */
 @Injectable()
 export class AdminOperationsMapService {
   readonly #lockTimeoutMs: number;

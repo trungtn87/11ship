@@ -19,7 +19,6 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
     expect(find.byType(AndroidView), findsOneWidget);
     await tester.runAsync(() => ready.future.timeout(const Duration(seconds: 60)));
-    // Two real OSM road vertices; this is an explicit route request, never a GPS fix.
     final Map<String, dynamic> route = await client.calculate(
       origin: 'https://one1ship-m14-routing.onrender.com',
       startLat: 22.6672017, startLon: 106.2638557,
@@ -30,7 +29,7 @@ void main() {
     expect((await client.savedRoute())!['km'], route['km']);
     expect((await client.status())['recording'], false);
     expect((await client.status())['lat'], null);
-    await tester.pumpWidget(const SizedBox()); // Exercise platform-view disposal.
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
 }

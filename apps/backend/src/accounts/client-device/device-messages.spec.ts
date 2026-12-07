@@ -10,9 +10,6 @@ import {
   toBase64Url,
 } from './device-messages';
 
-// The canonical messages are a cross-language contract: the Dart client (mobile/packages/n11_shared/test/device_proof_test.dart) and
-// the Kotlin join (mobile/tool/android-templates/kotlin-test/N11PeerPolicyTest.kt) assert the SAME literal strings, so a change on
-// either side that is not mirrored fails there.
 const spkiHash = sha256Hex(Buffer.from('spki'));
 const body = Buffer.from('{"phone":"0901234567","password":"x"}');
 const NONCE = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

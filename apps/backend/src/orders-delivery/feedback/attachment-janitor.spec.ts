@@ -10,7 +10,6 @@ import { ComplaintRepository } from './complaint-repository';
 import { FeedbackRecorder } from './feedback-recorder';
 import { UNLINKED_ATTACHMENT_TTL_HOURS } from './feedback-constants';
 
-// Compiled location is <root>/.test-dist/apps/backend/src/orders-delivery/feedback, so the repository root is 6 levels up (see platform/shared/source-scan.fixture.ts).
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..', '..', '..');
 const BATCH = 200;
 
@@ -91,12 +90,12 @@ describe('#261 attachment janitor', () => {
     const runtime = new AttachmentJanitorRuntime({ runOnce } as unknown as AttachmentJanitor, { ops: { collectorEnabled: true } } as unknown as AppConfig, logger);
 
     const first = runtime.tick();
-    await runtime.tick(); // still running: skipped
+    await runtime.tick();
     expect(runOnce).toHaveBeenCalledTimes(1);
     release?.();
     await first;
 
-    await runtime.tick(); // a later run fails: logged, not thrown
+    await runtime.tick();
     expect(runOnce).toHaveBeenCalledTimes(2);
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0]).toEqual(['error', 'complaint_picture_janitor_failed', { code: expect.any(String) }]);

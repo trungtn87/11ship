@@ -4,7 +4,6 @@ import android.location.Location
 import vn.eleven.m14.gps.RecorderService
 import vn.eleven.m14.history.HistoryStore
 
-/** History is compiled into the isolated test app only. */
 class TestRecorderService: RecorderService() {
     private val history by lazy { HistoryStore(this) }
     private var first = true

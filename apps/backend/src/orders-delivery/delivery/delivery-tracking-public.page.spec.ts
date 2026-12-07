@@ -6,8 +6,8 @@ import { DeliveryCustomerService, PublicTrackResult } from './delivery-customer-
 import { isPublicTrackingPath, issueShareToken, trackingUrlFor } from './delivery-share-link';
 import { DeliveryTrackingPublicController, TOKEN_PATTERN, moneyHtml, progressStep } from './delivery-tracking-public.controller';
 
-const LONG_TOKEN = 'abcdefghijklmnopqrstuvwxyz012345'; // 32 characters: a legacy link
-const SHORT_TOKEN = 'abcdefghijklmnopqrstuv'; // 22 characters: a new link
+const LONG_TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
+const SHORT_TOKEN = 'abcdefghijklmnopqrstuv';
 const res = { setHeader: (): void => undefined };
 const req = { ip: '198.51.100.20', headers: {}, socket: { remoteAddress: '198.51.100.20' } };
 
@@ -28,7 +28,6 @@ const ACTIVE: PublicTrackResult = {
   location: null,
 };
 
-/** The money block only, so that script text cannot satisfy an assertion. */
 function moneySection(html: string): string {
   const match = html.match(/<div id="money">([\s\S]*?)<\/section>/);
   if (!match) throw new Error('money block not rendered');
@@ -201,7 +200,6 @@ describe('progress and location', () => {
     }).renderHtml(SHORT_TOKEN, req, res);
     expect(fresh).toContain('Cập nhật lúc 10:05');
     expect(fresh).toContain('<div id="map"></div>');
-    // The page script also contains the warning text, so check the rendered notice element only.
     expect(fresh).toMatch(/<div id="loc-notice" class="notice">Cập nhật lúc 10:05<\/div>/);
 
     const stale = await controllerReturning({

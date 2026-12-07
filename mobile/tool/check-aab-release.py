@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
-# Checks the MERGED manifest of a Play bundle (AAB) before it is published as a release artifact. The manifest comes from
-# `bundletool dump manifest --bundle=<aab>` (XML), so the rules see what Play will see, after every plugin's manifest is merged.
-# Exits 1 with a GitHub annotation on the first group of violations. Public values only; no secret is read or printed.
-#
-# Checked: package id, versionName/versionCode (equal to mobile/<app>/pubspec.yaml via app-version.sh), targetSdkVersion >= 36,
-# the permission allowlist (the same list as mobile/tool/check-apk-permissions.sh, so an AAB and an APK cannot disagree), no
-# REQUEST_INSTALL_PACKAGES anywhere, no background location anywhere, and the location service only where the app allows it:
-# Food: approximate location only; Ship: ShipLocationService with the location foreground type (name "location" or flag 0x8, see
-# has_location_fgs) and FOREGROUND_SERVICE_LOCATION.
-# Usage: check-aab-release.py <food|ship> <manifest.xml> <expected versionName> <expected versionCode>
 import re
 import sys
 import xml.etree.ElementTree as ET
 
-# Same directory as this script: the Play submitted-versionCode gate (STORE-01 PR-B, M13.07).
 import play_versioncode_gate as play_gate
 
 ANDROID = '{http://schemas.android.com/apk/res/android}'
@@ -44,7 +33,6 @@ APPS = {
         'may_have_fgs_location': True,
     },
 }
-# Never allowed in any Play build, whatever the app (install packages: M13 only tells, never installs; background location is not requested).
 NEVER = {'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.ACCESS_BACKGROUND_LOCATION'}
 
 
@@ -52,10 +40,6 @@ def fail(title, message):
     print(f'::error title={title}::{message}')
     sys.exit(1)
 
-
-# foregroundServiceType is a set of flags. bundletool may print it as the name ("location"), a '|' list ("location|dataSync"), or the
-# numeric/hex flag value (location = 0x8, so "8", "0x8", "9" = dataSync|location). Location is present when the name is listed or bit 0x8
-# is set. "dataSync" (1), "0" and a missing attribute are NOT location.
 LOCATION_FGS_BIT = 0x8
 
 
@@ -94,7 +78,6 @@ def main(argv):
         fail('version mismatch', f"bundle {root.get(ANDROID + 'versionName')}/{root.get(ANDROID + 'versionCode')} "
                                  f'but pubspec says {want_name}/{want_code}')
 
-    # The versionCode must be above the highest versionCode Google Play has accepted for THIS package (per-package record).
     if not want_code.isdigit():
         fail('version mismatch', f'pubspec versionCode must be a positive integer, got {want_code!r}')
     try:
@@ -116,7 +99,6 @@ def main(argv):
     never = sorted(permissions & NEVER)
     if never:
         fail('forbidden permission', f'{app_name} must not request: ' + ', '.join(never))
-    # AndroidX adds a receiver permission named after THIS app's own package only; another package's prefix is refused.
     own_receiver = spec['package'] + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
     allowed = spec['allowed'] | {own_receiver}
     unexpected = sorted(permissions - allowed)
@@ -134,7 +116,6 @@ def main(argv):
             fail('missing permission', f'{app_name} must declare {need}')
     fgs = {'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_LOCATION'}
     if spec['may_have_fgs_location']:
-        # Ship's location service is a foreground service of type location: BOTH permissions are required, never one alone.
         missing = sorted(fgs - permissions)
         if missing:
             fail('missing permission', 'ship must declare ' + ' and '.join(missing) + ' (location foreground service)')

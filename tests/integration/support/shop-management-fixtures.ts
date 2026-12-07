@@ -13,9 +13,6 @@ import {
   sessionIdOfToken,
 } from './auth-fixtures';
 
-// M02-A fixtures: an ACTIVE shop whose owner is already in the SHOP context, the three Shop management calls and a
-// compact "what exists now" snapshot used to prove that a refused or failed command changed nothing.
-
 export interface ShopOwner {
   readonly user: Registered;
   readonly userId: string;
@@ -39,7 +36,6 @@ export const interval = (weekday: number, start: number, end: number, offset = 0
   end_day_offset: offset,
 });
 
-/** A registered user with an ACTIVE owned shop (version 2, no schedule) and a session in the SHOP context. */
 export async function createShopOwner(app: AuthApp, options: { areaId?: string } = {}): Promise<ShopOwner> {
   const user = await registerUser(app);
   const areaId = options.areaId ?? (await createServiceArea(app.pool));
@@ -146,7 +142,6 @@ async function count(pool: Pool, sql: string, value: string): Promise<number> {
   return result.rows[0]?.n ?? 0;
 }
 
-/** Everything a Shop management command may change, for before/after equality. */
 export async function shopState(pool: Pool, owner: ShopOwner): Promise<ShopState> {
   const shop = await pool.query<{
     version: string | number;
@@ -193,7 +188,6 @@ export async function shopState(pool: Pool, owner: ShopOwner): Promise<ShopState
   };
 }
 
-/** Fault trigger for DELETE (installFault in auth-fixtures covers INSERT and UPDATE). */
 export async function installDeleteFault(pool: Pool, name: string, table: string, condition: string): Promise<void> {
   if (!/^[a-z_]+$/.test(name) || !/^app\.[a-z_]+$/.test(table)) {
     throw new Error('unsafe fault identifiers');
@@ -210,7 +204,6 @@ export async function installDeleteFault(pool: Pool, name: string, table: string
   await pool.query(`CREATE TRIGGER ${name} BEFORE DELETE ON ${table} FOR EACH ROW EXECUTE FUNCTION app.${name}()`);
 }
 
-/** Local Vietnam week position of "now + offsetMinutes", from the database clock: ISO weekday and minute of day. */
 export async function localSlot(pool: Pool, offsetMinutes: number): Promise<{ weekday: number; minute: number }> {
   const result = await pool.query<{ weekday: number; minute: number }>(
     `SELECT extract(isodow FROM t)::int AS weekday, (extract(hour FROM t) * 60 + extract(minute FROM t))::int AS minute
@@ -224,11 +217,6 @@ export async function localSlot(pool: Pool, offsetMinutes: number): Promise<{ we
   return row;
 }
 
-/**
- * Barrier: a row trigger on app.shop_business_hours that waits for an advisory lock a test holds, on the INSERT of
- * ONE shop's rows. By then the replacing request already holds the user, session, membership and shop rows and has
- * deleted the old schedule (uncommitted), so "a backend waits on the advisory lock" proves it is mid-transaction.
- */
 export async function installHoursInsertStall(pool: Pool, shopId: string, key: readonly [number, number]): Promise<void> {
   if (!/^[0-9a-f-]{36}$/.test(shopId)) {
     throw new Error('unsafe shop id');
@@ -253,10 +241,6 @@ export async function removeHoursInsertStall(pool: Pool): Promise<void> {
   await pool.query('DROP FUNCTION IF EXISTS app.test_stall_hours_insert()');
 }
 
-/**
- * Makes the owner's shop SET UP (issue #190): a schedule that is open all week (weekday 1-7, 00:00-24:00) and one sellable dish (on sale, price > 0, a
- * picture). The shop row from `createShopOwner` already has its pickup point. Pass `hours: false` / `dish: false` to leave one condition missing.
- */
 export async function completeSetup(app: AuthApp, owner: ShopOwner, options: { hours?: boolean; dish?: boolean; categoryId?: string; dishName?: string } = {}): Promise<void> {
   if (options.hours !== false) {
     await insertHours(app.pool, owner.shopId, [1, 2, 3, 4, 5, 6, 7].map((weekday) => interval(weekday, 0, 1440)));

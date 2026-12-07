@@ -6,7 +6,6 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.telephony.TelephonyManager
 
-/** What the phone itself can tell without any extra permission. A value the device does not give is null / UNKNOWN: it is never guessed. The SIM balance is never read or reported. */
 class Telemetry(
     val batteryPercent: Int?,
     val charging: Boolean?,
@@ -32,7 +31,6 @@ object DeviceTelemetry {
                 }
             }
         } catch (e: Exception) {
-            // Stays unknown.
         }
         return Telemetry(percent, charging, simState(ctx), unreportedResults, currentTask, lastErrorCode)
     }

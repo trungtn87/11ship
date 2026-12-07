@@ -5,12 +5,8 @@ import { IncidentRow, MaintenanceRow, NotificationRow } from './ops-incident-rep
 import { DeployRow, ReleaseRow } from './ops-release-repository';
 import { EventRow } from './ops-repository';
 
-// Pure mappers from rows to the JSON the Administration receives, and the Vietnamese words for each state. Nothing here reads a clock except where a caller passes
-// `nowMs`, and nothing here can show a made-up status: a missing or stale check is NO_DATA / STALE, never OK.
-
 export const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/** What a check looks like to a person. NO_DATA = "Chưa có dữ liệu"; STALE = measured once but not recently ("Dữ liệu cũ"): neither is green. */
 export type DisplayState = 'OK' | 'WARNING' | 'CRITICAL' | 'NO_DATA' | 'STALE';
 
 export function displayState(row: CheckRow | undefined, nowMs: number): DisplayState {
@@ -21,7 +17,6 @@ export function displayState(row: CheckRow | undefined, nowMs: number): DisplayS
 
 const WORST: Readonly<Record<DisplayState, number>> = { OK: 0, STALE: 1, NO_DATA: 1, WARNING: 2, CRITICAL: 3 };
 
-/** The worst of several states (a failure beats "no data", which beats OK). An empty list is NO_DATA. */
 export function worstState(states: readonly DisplayState[]): DisplayState {
   if (states.length === 0) return 'NO_DATA';
   return states.reduce((a, b) => (WORST[b] > WORST[a] ? b : a));
@@ -154,7 +149,6 @@ export function incidentView(i: IncidentRow, o: { assigneeLabel: string | null; 
     closed_while_failing: i.closedWhileFailing,
     snoozed_until: i.snoozedUntilMs !== null && i.snoozedUntilMs > o.nowMs ? iso(i.snoozedUntilMs) : null,
     in_maintenance: i.inMaintenance,
-    // The real state of the check right now: a closed or acknowledged incident never hides a check that still fails.
     check_state: o.checkState,
     check_state_label: o.checkState === null ? null : STATE_LABEL[o.checkState],
     reopens_incident_id: i.reopensIncidentId,
@@ -217,7 +211,6 @@ export function releaseView(r: ReleaseRow, o: { reporters?: number }): JsonObjec
     version_name: r.versionName,
     version_code: r.versionCode,
     release_notes: r.releaseNotes,
-    // The file name is the SERVER's own file; its checksum and size were computed from that file when the release was registered.
     artifact: r.artifactName === null ? null : { name: r.artifactName, sha256: r.artifactSha256, size_bytes: r.artifactSizeBytes },
     min_backend_version: r.minBackendVersion,
     min_supported_version_code: r.minSupportedVersionCode,
@@ -228,7 +221,6 @@ export function releaseView(r: ReleaseRow, o: { reporters?: number }): JsonObjec
     released_at: iso(r.releasedAtMs),
     has_db_migration: r.hasDbMigration,
     rollback_note: r.rollbackNote,
-    // A database migration cannot be promised to roll back with the application: it is assessed on its own.
     rollback_warning: r.hasDbMigration ? 'Bản này có thay đổi cơ sở dữ liệu: quay lại bản ứng dụng không tự khôi phục cơ sở dữ liệu, cần đánh giá riêng.' : null,
     reporters_running: o.reporters ?? null,
     created_at: iso(r.createdAtMs),

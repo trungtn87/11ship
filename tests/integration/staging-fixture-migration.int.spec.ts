@@ -9,21 +9,9 @@ import { D2_ORIGIN_NAME, D2_ORIGIN_UP_SQL, S42_ORIGIN_UP_SQL } from './support/a
 import { ACCOUNT_SCOPE_DOWN_SQL } from './support/account-scope-migration-sql';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';
 
-// Issue #49 — the STAGING_FIXTURE account origin and the migration-history matrix of account_origin.
-//
-// Two earlier branches (PR #27 and PR #42) added the same column under another timestamp (1791849600000). The current
-// main owns 1791936000000_add-users-account-origin, and ONE new forward-only migration (1792627200000) replaces the two
-// CHECK constraints. This suite builds every database history that matters and states what happens on each:
-//   fresh            -> applies cleanly, the column exists exactly once;
-//   main history     -> upgrades in place, every existing row keeps its origin and its verification time;
-//   D2 history       -> the runner REFUSES (an applied migration the repository does not have), atomically, nothing changes;
-//   #42 history      -> the runner REFUSES likewise; the new migration's SQL converges that structure to the same constraints.
-// Like the other migration suites it RESETS the guarded test database and always leaves it fully migrated.
-
 const FILES = readdirSync(path.join(REPO_ROOT, 'database', 'migrations')).filter((file) => file.endsWith('.sql')).sort();
 const NAMES = FILES.map((file) => file.replace(/\.sql$/, ''));
 const NEW = '1792627200000_allow-staging-fixture-account-origin';
-// The test-unverified origin migration (DISABLED_TEST registration) is the next, newest one; it keeps every origin of NEW.
 const TEST_ORIGIN = '1792713600000_allow-test-unverified-account-origin';
 const ORIGIN = '1791936000000_add-users-account-origin';
 const sqlOf = (name: string): { up: string; down: string } => {
@@ -65,8 +53,6 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
     );
     return result.rows[0]?.n ?? 0;
   }
-  // The accounts THIS suite inserted: removed again in afterAll (by id, nothing else), because a left-over test-unverified account would make the Down
-  // guard of the account-scope migration ("test-unverified accounts exist") refuse in whatever suite runs next.
   const inserted: string[] = [];
   async function insertUser(origin: string, verified: boolean): Promise<string> {
     const userId = randomUUID();
@@ -78,7 +64,6 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
     inserted.push(userId);
     return userId;
   }
-  /** Runs the first `count` migration files through the real runner. */
   const migrateFirst = (count: number): void => {
     expect(migrate([String(count)]).status).toBe(0);
   };
@@ -125,7 +110,6 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
         expect(code).not.toMatch(/IF\s+NOT\s+EXISTS|DROP\s+\w+\s+IF\s+EXISTS|CASCADE/i);
         expect(code).not.toMatch(/ADD\s+COLUMN|DROP\s+COLUMN|\bUPDATE\b|\bDELETE\b|\bINSERT\b/i);
       }
-      // The only IF EXISTS in the file is the PL/pgSQL guard of the down migration (a SELECT, not DDL).
       expect(stripComments(up)).not.toMatch(/IF\s+EXISTS/i);
       expect(stripComments(down).match(/IF\s+EXISTS/gi)).toHaveLength(1);
       expect(stripComments(up)).toContain("'STAGING_FIXTURE'");
@@ -187,7 +171,6 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
     });
 
     it('down then up (rolled back) works on a database without fixtures and restores the same constraints', async () => {
-      // Taken at the state this migration produced (the newer test-unverified migration is not applied yet).
       await reset();
       migrateFirst(NAMES.indexOf(NEW) + 1);
       const before = await originConstraints();
@@ -270,7 +253,6 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
       expect(await history()).toEqual(historyBefore);
       expect(await originColumns()).toBe(1);
 
-      // The structure already holds all three origins; the new migration's SQL replaces the constraints with the same text.
       await client.query(sqlOf(NEW).up);
       expect(await originConstraints()).toEqual(fresh);
       await reset();
@@ -296,8 +278,6 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
 
     it('the down refuses while a test-unverified account exists and, without one, restores the previous constraints (rolled back)', async () => {
       const { up, down } = sqlOf(TEST_ORIGIN);
-      // The newest migration (account scope, PHONE_UNVERIFIED) sits on top of these constraints: it is taken down first, in the same
-      // rolled-back transaction, so that this migration is compared with its own state.
       await client.query('BEGIN');
       let withTest: Awaited<ReturnType<typeof originConstraints>>;
       try {

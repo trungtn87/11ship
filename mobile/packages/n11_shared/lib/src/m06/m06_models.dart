@@ -1,12 +1,6 @@
-// M06 UI phase (docs/current/M06-design-UI-LOCKED-2026-10-16.md section 5): what the three phone screens may show.
-//
-// PRIVACY BY TYPE. [OrderOfferView] (what a Shipper sees BEFORE accepting) has no field for a customer phone, a detailed address or a drop-off
-// coordinate, so no screen built on it can show one. Money is whole VND; a fee that is not known is `null` (shown "Chưa xác định phí"), never 0.
 
-/// Who pays the delivery fee (the shop picks it when calling a Shipper; payment itself is outside the wallet).
 enum FeePayer { customer, shop }
 
-/// 11Food, "Phí giao hàng": what M06 knows about the delivery being requested.
 class ShippingFeeView {
   const ShippingFeeView(
       {required this.pickupConfirmed,
@@ -16,34 +10,25 @@ class ShippingFeeView {
       this.outOfPriceRange = false,
       this.agreement});
 
-  /// The shop position (M02) is confirmed.
   final bool pickupConfirmed;
 
-  /// The customer chose a drop-off position. False when the order only has a text description.
   final bool dropoffChosen;
 
-  /// Route distance in metres from M14; null when there is no valid route (never a straight-line guess).
   final int? distanceMeters;
 
-  /// Fee from the policy in force; null = not determined (no drop-off position, no route, or no policy applied).
   final int? feeVnd;
 
-  /// The route distance is beyond the last band: there is no table fee ("Ngoài bảng giá", not 0đ) and nothing is added automatically.
   final bool outOfPriceRange;
 
-  /// null until the shop chose how the fee is set.
   final FeeAgreementView? agreement;
 
   bool get feeKnown => feeVnd != null && distanceMeters != null;
 }
 
-/// Technical cap of a final delivery fee (same as the backend): above it the app refuses the amount instead of clamping it.
 const int kAgreedFeeMax = 10000000;
 
-/// How the fee is set: from the three bands, or agreed between the parties.
 enum FeeMode { standard, agreed }
 
-/// Why the shop proposes an agreed fee.
 enum FeeReason { urgent, bulky, badWeather, outsideTable, other }
 
 String feeReasonText(FeeReason reason) => switch (reason) {
@@ -54,10 +39,8 @@ String feeReasonText(FeeReason reason) => switch (reason) {
       FeeReason.other => 'Khác',
     };
 
-/// Where the agreement stands. Only `accepted` and `locked` carry a final fee.
 enum AgreementState { proposed, countered, awaitingCustomer, accepted, declined, expired, locked }
 
-/// The fee agreement of one delivery as an app draws it. No phone, address or coordinate is part of it.
 class FeeAgreementView {
   const FeeAgreementView({
     required this.mode,
@@ -81,12 +64,10 @@ class FeeAgreementView {
   final int? proposedFeeVnd;
   final int? counterFeeVnd;
 
-  /// null until the fee is final (never 0).
   final int? finalFeeVnd;
   final DateTime? expiresAt;
 }
 
-/// The result of the eligibility check (M06-B) as the app draws it: eligible, or the reason codes (see [m06ReasonText]).
 class EligibilityView {
   const EligibilityView(
       {required this.eligible, this.reasonCodes = const <String>[]});
@@ -95,7 +76,6 @@ class EligibilityView {
   final List<String> reasonCodes;
 }
 
-/// 11Ship, "Đơn có thể nhận": ONLY what the rules allow before acceptance. No phone, no street address, no map position of the drop-off.
 class OrderOfferView {
   const OrderOfferView({
     required this.orderRef,
@@ -112,21 +92,17 @@ class OrderOfferView {
   final String orderRef;
   final String shopName;
 
-  /// A district-level description ("Khu vực TP. Cao Bằng"), not an address.
   final String pickupArea;
   final String dropoffArea;
   final int? distanceToShopMeters;
   final int? goodsVnd;
 
-  /// null = "Chưa xác định phí".
   final int? shipFeeVnd;
   final EligibilityView eligibility;
 
-  /// The fee proposal for an AGREED delivery (amount, reason): shown before accepting. No phone, address or coordinate is part of it.
   final FeeAgreementView? agreement;
 }
 
-/// One "try to add this order" result of the batching rule (M06-C).
 class BatchAttempt {
   const BatchAttempt(
       {required this.label,
@@ -135,19 +111,15 @@ class BatchAttempt {
       this.addedDelaySeconds,
       this.reasonCode});
 
-  /// "đơn B", "thêm C".
   final String label;
   final bool ok;
 
-  /// The old order's ETA after the batch (null when it could not be computed).
   final DateTime? etaAfter;
 
-  /// Total delay against the ORIGINAL ETA, in seconds (cumulative).
   final int? addedDelaySeconds;
   final String? reasonCode;
 }
 
-/// 11Ship, "Đánh giá ghép đơn": the protected order, its ORIGINAL ETA, the limit and the attempts.
 class BatchEvaluationView {
   const BatchEvaluationView(
       {required this.orderRef,
@@ -161,8 +133,6 @@ class BatchEvaluationView {
   final List<BatchAttempt> attempts;
 }
 
-/// Short Vietnamese sentence for each reason code M06 returns (docs/current/M06-BC-eligibility-batching-20261017.md). Unknown codes get a
-/// neutral sentence: the app never shows a raw code to a person.
 String m06ReasonText(String code) => switch (code) {
       'DRIVER_NOT_ACTIVE' => 'Hồ sơ shipper chưa được duyệt hoặc đang bị khóa.',
       'DRIVER_NOT_ACCEPTING' => 'Bạn đang tắt nhận đơn.',

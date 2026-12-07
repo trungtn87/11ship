@@ -12,10 +12,6 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// M01-A2D fault matrix: a failure at ANY persistence step of Driver creation leaves nothing behind (no driver,
-// role, audit, outbox event or idempotency record), reveals nothing, and does not consume the
-// Idempotency-Key: the same key and request succeeds afterwards. Faults are PostgreSQL triggers that raise a
-// non-application server error for the rows of ONE test user only.
 describe('M01-A2D — Driver onboarding fault matrix', () => {
   let app: AuthApp;
 

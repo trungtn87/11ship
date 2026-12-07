@@ -6,11 +6,6 @@ import { rejectBodyAndQuery } from '../accounts/customer-profile/customer-profil
 import { NotificationInboxService } from './notification-inbox-service';
 import { parseChangesQuery, parseEmptyBody, parseInboxQuery, parseNotificationId, parseReadBody, parseSettingsBody, parseTokenBody } from './notification-validation';
 
-/**
- * The account's notifications (M08), behind the client session guard, for both apps (the session says which one). Identity is the principal only; the one
- * identifier in a path is the notification, and one of another account or app reads as not found. None of these writes is a business command: they only
- * change the account's own read marks, settings and push link, so they need no Idempotency-Key (repeating any of them is harmless).
- */
 @UseGuards(SessionAuthGuard)
 @Controller('notifications')
 export class NotificationController {
@@ -24,7 +19,6 @@ export class NotificationController {
   @Get('changes')
   async changes(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
     const q = parseChangesQuery(query);
-    // The wait is bounded (25 s), so a client that went away only costs one more short round.
     return { data: await this.inbox.changes(this.#principal(request), q.afterSeq, q.waitSeconds, new AbortController().signal) };
   }
 
@@ -81,7 +75,6 @@ export class NotificationController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

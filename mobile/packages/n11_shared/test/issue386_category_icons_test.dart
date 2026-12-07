@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/src/m02/category_icons.dart';
 
-// Issue #386: each 11Food category has its own icon, keyed by category_id. The 14 ids are the live inventory (GET /v1/menu-categories).
-
 const Map<String, String> kInventory = <String, String>{
   '97d3dfad-cff8-44fd-93c1-ead32f32a4ee': 'Nước giải khát',
   'bd3093f5-73a3-4c9f-99c8-3982fe871be6': 'Trà – Cà phê – Trà sữa',
@@ -53,7 +51,6 @@ void main() {
   });
 
   test('the mapping is by id, not by display name or position', () {
-    // The same name under a different id (a re-created group) must not inherit the old icon.
     expect(categoryIconFor('not-an-inventory-id'), kCategoryFallbackIcon);
     expect(kCategoryIcons.containsKey('Nước giải khát'), isFalse);
   });

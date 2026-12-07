@@ -3,11 +3,6 @@ import 'dart:typed_data';
 
 import 'n11_shared.dart';
 
-// Test doubles for the account flow (used by the package's own tests and by the two apps' tests). They simulate the contract of
-// the server (apps/backend/src/accounts/client-device and accounts/client-auth) and of the Keystore bridge closely enough to drive the controller
-// and the screens end to end. They verify NOTHING cryptographic: signatures are placeholders, the real proofs are checked by the
-// backend integration tests and, on a real phone, by the Owner. Never imported by the apps themselves.
-
 class FakeDeviceBridge implements DeviceBridge {
   FakeDeviceBridge({this.supported = true, this.peerState});
 
@@ -96,13 +91,11 @@ class FakeDeviceBridge implements DeviceBridge {
 
 typedef FakeHandler = Future<ApiResponse> Function(String method, String path, Map<String, String> headers, String body);
 
-/// A scripted server: routes by "METHOD path", records every request, and can be told to lose an answer.
 class FakeApiTransport implements ApiTransport {
   FakeApiTransport();
 
   final Map<String, FakeHandler> routes = <String, FakeHandler>{};
   final List<RecordedRequest> requests = <RecordedRequest>[];
-  /// The per-call timeout each request was sent with (null = the transport default).
   final List<Duration?> timeouts = <Duration?>[];
   AuthFailure? failNext;
 
@@ -153,7 +146,6 @@ Map<String, Object?> identityJson({String name = 'Nguyễn Văn An', int version
       'session': <String, Object?>{'expires_at': '2026-10-20T00:00:00.000Z'},
     };
 
-/// Server doubles for the device protocol and the account endpoints. [registration] is the mode GET /config answers.
 void installAccountRoutes(FakeApiTransport transport, {String registration = 'REQUIRED', String token = 'fake-access-token-0123456789'}) {
   int challenge = 0;
   transport.routes['GET /v1/client-auth/config'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'registration_verification': registration}});
@@ -173,9 +165,6 @@ void installAccountRoutes(FakeApiTransport transport, {String registration = 'RE
       json(200, <String, Object?>{'data': <String, Object?>{'user_id': '11111111-1111-4111-8111-111111111111', 'full_name': 'Nguyễn Văn An', 'version': 1}});
 }
 
-// ---- doubles for the three connected flows (shop, driver, reset) ------------------------------------------------------------
-
-/// A position source that never touches the phone. [next] is what the single press returns; [failure] makes it fail.
 class FakeLocationProvider implements LocationProvider {
   LocationFix? next = LocationFix(latitude: 10.0123, longitude: 106.0456, accuracyMeters: 12, takenAt: DateTime.utc(2026, 10, 13));
   LocationFailure? failure;
@@ -192,7 +181,6 @@ class FakeLocationProvider implements LocationProvider {
   }
 }
 
-/// The shop side of the server: one owner, one optional profile, ACTIVE areas, complete + context.
 class FakeShopServer {
   FakeShopServer(FakeApiTransport transport, {this.areas = const <Map<String, String>>[<String, String>{'service_area_id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'name': 'Khu trung tâm'}]}) {
     transport.routes['GET /v1/onboarding/shop/profile'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': profile});
@@ -258,9 +246,6 @@ class FakeShopServer {
       };
 }
 
-/// The shop-management side of the server (GET /v1/shop/me, PUT profile, PUT business-hours) with the real rules a screen depends on:
-/// an exact expected_version, an Idempotency-Key that replays the stored answer without a second effect, DISABLED = no write.
-/// [loseAnswerOnce] commits the next write and then loses the answer (the outcome the app must treat as UNKNOWN).
 class FakeShopOpsServer {
   FakeShopOpsServer(FakeApiTransport transport) {
     transport.routes['GET /v1/shop/me'] = (String m, String p, Map<String, String> h, String b) async {
@@ -315,18 +300,14 @@ class FakeShopOpsServer {
   int reads = 0;
   bool loseAnswerOnce = false;
 
-  /// When set, a profile save is refused with this code (HTTP 400) and nothing is stored (issue #252: PICKUP_OUTSIDE_SERVICE_AREA).
   String? profileRefusal;
 
-  /// Every write that reached the server and had an effect (a replay does not add one).
   final List<Map<String, Object?>> effects = <Map<String, Object?>>[];
 
-  /// Every write request that arrived, replays included.
   final List<String> arrived = <String>[];
   final Map<String, ApiResponse> _byKey = <String, ApiResponse>{};
   final Map<String, String> _bodyOfKey = <String, String>{};
 
-  /// Issue #190: the setup checklist as the server computes it from this fixture (schedule, point) and [hasSellableDish].
   bool hasSellableDish = false;
   String? requestNote;
   int? setupFailure;
@@ -377,7 +358,6 @@ class FakeShopOpsServer {
         'availability': <String, Object?>{'online': reason == 'ONLINE', 'reason': reason, 'evaluated_at': '2026-10-14T11:30:00.000Z'},
       };
 
-  /// The server edits the shop by itself (another phone): version moves on.
   void changeElsewhere({String? newName}) {
     name = newName ?? '$name (sửa nơi khác)';
     version++;
@@ -421,8 +401,6 @@ class FakeShopOpsServer {
   }
 }
 
-/// An in-memory [MenuApi] that follows the rules a screen depends on: exact versions, one effect per Idempotency-Key, soft delete,
-/// hidden dishes stay in the owner's list. [loseAnswerOnce] commits the next write and then loses the answer.
 class FakeMenuApi implements MenuApi {
   FakeMenuApi({List<MenuCategory>? categories, List<MenuItem>? items})
       : categories = categories ?? <MenuCategory>[const MenuCategory(id: 'c1', name: 'Ốc', active: true), const MenuCategory(id: 'c2', name: 'Hải sản', active: true)],
@@ -555,7 +533,6 @@ class FakeMenuApi implements MenuApi {
     return result;
   }
 
-  /// Another phone edits a dish: its version moves on.
   void editElsewhere(String id, {String? name, bool? hidden}) {
     final MenuItem c = items.firstWhere((MenuItem i) => i.id == id);
     _replace(MenuItem(id: id, name: name ?? c.name, description: c.description, priceVnd: c.priceVnd, categoryId: c.categoryId, imageRef: c.imageRef, imageUrl: c.imageUrl, hidden: hidden ?? c.hidden, version: c.version + 1));
@@ -603,8 +580,6 @@ class FakePublicShopApi implements PublicShopApi {
   }
 }
 
-/// An in-memory [DiscoveryApi] with the visible-data rules the screens rely on (shops of ONE area, folded search, open filter, paging).
-/// [gate] lets a test hold an answer back to prove the latest request wins.
 class FakeDiscoveryApi implements DiscoveryApi {
   Future<AreaChoice?> Function(double latitude, double longitude)? areaResolver;
   @override
@@ -623,7 +598,6 @@ class FakeDiscoveryApi implements DiscoveryApi {
   List<FakeShopEntry> entries;
   bool offline = false;
 
-  /// Road distances in metres by shop id (issue #190). A shop missing here, or mapped to null, has no known road.
   Map<String, int?> roads = <String, int?>{};
   final List<({double latitude, double longitude, List<String> shopIds})> routeRequests = <({double latitude, double longitude, List<String> shopIds})>[];
   bool routeOffline = false;
@@ -718,9 +692,6 @@ class FakeDishEntry {
   final String categoryId;
 }
 
-/// The driver side (M03): GET driver/me is null until the one POST (M01 onboarding); the M03 commands change the profile the way the
-/// server does (version +1, bank back to UNVERIFIED on a change, accepting only with every condition). [profile] is the stored profile
-/// in the server's own shape; tests may set it directly, and the [walletReady] flag stands in for the M04 answer.
 class FakeDriverServer {
   FakeDriverServer(FakeApiTransport transport) {
     transport.routes['GET /v1/driver/me'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': _view()});
@@ -753,7 +724,6 @@ class FakeDriverServer {
           profile!['full_name'] = body['full_name'];
           profile!['plate_number'] = body['plate_number'];
         });
-    // The bank code (DRIVER_BANK): the code 123456 is the fake inbox's code; the proof spent by the save is BANK-PROOF-TOKEN.
     transport.routes['POST /v1/driver/me/bank/otp'] = (String m, String p, Map<String, String> h, String b) async =>
         json(200, <String, Object?>{'data': <String, Object?>{'verification_id': 'bank-otp-1', 'expires_in_seconds': 300, 'resend_after_seconds': 60}});
     transport.routes['POST /v1/driver/me/bank/otp/verify'] = (String m, String p, Map<String, String> h, String b) async =>
@@ -763,7 +733,6 @@ class FakeDriverServer {
             throw StateError('OTP_INVALID');
           }
           final String code = body['bank_code']! as String;
-          // The name decides the proof: a holder equal to the profile name is VERIFIED at once, any other waits for an Administrator.
           final bool sameName = body['account_holder'] == profile!['full_name'];
           bank = <String, Object?>{
             'bank_code': code,
@@ -793,7 +762,6 @@ class FakeDriverServer {
           profile!['accepting_deliveries'] = on;
         });
     transport.routes['POST /v1/driver/me/closure-request'] = (String m, String p, Map<String, String> h, String b) async => _command(p, b, (Map<String, Object?> body) {
-          // Like the server: a SUSPENDED Shipper may close to get the balance back; the suspension reason stays and the status returns on cancel.
           if (profile!['status'] != 'ACTIVE' && profile!['status'] != 'SUSPENDED') {
             throw StateError('DRIVER_STATE_CONFLICT');
           }
@@ -811,24 +779,19 @@ class FakeDriverServer {
         });
   }
 
-  /// The stored profile in the server's shape (without bank / readiness / closure, which [_view] derives); null = none yet.
   Map<String, Object?>? profile;
 
-  /// The stored bank account (server shape) or null.
   Map<String, Object?>? bank;
   bool walletReady = false;
   String? closureNote;
   String closureFrom = 'ACTIVE';
 
-  /// 11Ship: when on, the profile carries `presence` and switching on needs [locationReady] (a position reported and still fresh), like the server.
   bool sendPresence = false;
   bool locationReady = false;
 
-  /// A delivery is still in progress (or goods are still with the Shipper): the position must keep being shared.
   bool hasActiveWork = false;
   int locationReports = 0;
 
-  /// PUT /v1/driver/location the way the server answers: the report makes the position fresh and says whether sharing must go on.
   void enableLocationRoutes(FakeApiTransport transport) {
     sendPresence = true;
     transport.routes['PUT /v1/driver/location'] = (String m, String p, Map<String, String> h, String b) async {
@@ -842,7 +805,6 @@ class FakeDriverServer {
   }
   final List<Map<String, Object?>> posts = <Map<String, Object?>>[];
 
-  /// What the M03 commands received, in order: path and decoded body.
   final List<(String, Map<String, Object?>)> commands = <(String, Map<String, Object?>)>[];
 
   Map<String, Object?>? _view() {
@@ -904,10 +866,8 @@ class FakeDriverServer {
   }
 }
 
-/// The public reset routes. [mode] is what GET config answers.
 void installResetRoutes(FakeApiTransport transport, {String mode = 'SMS_OTP'}) {
   transport.routes['GET /v1/account-recovery/config'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'mode': mode}});
-  // SMS_OTP (issue #102): the same generic answer for every number; the code the fake server accepts is [otp].
   transport.routes['POST /v1/account-recovery/otp'] = (String m, String p, Map<String, String> h, String b) async =>
       json(200, <String, Object?>{'data': <String, Object?>{'verification_id': '44444444-4444-4444-8444-444444444444', 'expires_in_seconds': 300, 'resend_after_seconds': 60, 'delivery_status': 'PENDING_DELIVERY'}});
   transport.routes['POST /v1/account-recovery/otp/44444444-4444-4444-8444-444444444444/verify'] = (String m, String p, Map<String, String> h, String b) async =>
@@ -915,7 +875,6 @@ void installResetRoutes(FakeApiTransport transport, {String mode = 'SMS_OTP'}) {
   transport.routes['POST /v1/account-recovery/reset'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'next': 'LOGIN'}});
 }
 
-/// The public routes of the recovery of an account locked at its owner's request. [mode] is what GET locked/config answers.
 void installRecoverRoutes(FakeApiTransport transport, {String mode = 'SMS_OTP'}) {
   transport.routes['GET /v1/account-recovery/locked/config'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'mode': mode}});
   transport.routes['POST /v1/account-recovery/locked/otp'] = (String m, String p, Map<String, String> h, String b) async =>
@@ -925,8 +884,6 @@ void installRecoverRoutes(FakeApiTransport transport, {String mode = 'SMS_OTP'})
   transport.routes['POST /v1/account-recovery/locked/recover'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'next': 'LOGIN'}});
 }
 
-/// The REGISTER OTP routes. [queued] = the server accepted the code into the SMS queue (PENDING_DELIVERY, then [deliveries] in
-/// order); otherwise the provider is synchronous and the answer has no delivery_status. The code the fake accepts is 123456.
 void installOtpRoutes(FakeApiTransport transport, {bool queued = true, List<String> deliveries = const <String>['PENDING_DELIVERY', 'SENT']}) {
   const String id = '55555555-5555-4555-8555-555555555555';
   int polls = 0;
@@ -941,8 +898,6 @@ void installOtpRoutes(FakeApiTransport transport, {bool queued = true, List<Stri
       b.contains('"123456"') ? json(200, <String, Object?>{'data': <String, Object?>{'verification_token': 'REGISTER-PROOF-TOKEN-0123456789', 'purpose': 'REGISTER', 'expires_in_seconds': 600}}) : apiError(400, 'OTP_INVALID');
 }
 
-
-/// A [ContactLauncher] that records what was asked and answers as told (issue #190): [result] false = "no app can handle it".
 class FakeContactLauncher implements ContactLauncher {
   bool result = true;
   bool throwing = false;

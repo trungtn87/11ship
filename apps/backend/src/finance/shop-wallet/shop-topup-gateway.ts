@@ -3,10 +3,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { ShopWalletRepository, TopupRequestRow } from './shop-wallet-repository';
 import { ShopWalletService, TopupCreditOutcome } from './shop-wallet-service';
 
-/**
- * What the automatic bank matching (SePay) may ask of the shop wallet: find a shop top-up request by its NAP code, know whether a bank reference was already
- * credited to a shop, and credit a matching transfer. It adds no rule of its own (ShopWalletService owns them).
- */
 @Injectable()
 export class ShopTopupGateway {
   constructor(

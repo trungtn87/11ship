@@ -1,6 +1,3 @@
-// M00-D1: the gates of `npm run db:migrate:remote`, exercised with fake collaborators (no database, no network).
-// The real runner API and the SQL that reads the history are exercised against PostgreSQL by
-// tests/integration/remote-migration-runner.int.spec.ts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +10,7 @@ const { main, parseDatabaseUrl, checkSessionPoolerTarget, listMigrationFiles } =
 const PASSWORD = 'SECRET_MARKER_REMOTE_MIGRATE_3f9';
 const CA = '-----BEGIN CERTIFICATE-----\nSECRET_MARKER_CA_BODY\n-----END CERTIFICATE-----\n';
 const HOST = 'pooler.example.test';
-const REF = 'abcdefghij0123456789'; // fake 20-character project ref
+const REF = 'abcdefghij0123456789';
 const OTHER_REF = 'zyxwvutsrq9876543210';
 const urlFor = ({ role, ref = REF, host = HOST, port = 5432, db = 'postgres' }) =>
   `postgres://${role}.${ref}:${PASSWORD}@${host}:${port}/${db}`;
@@ -29,7 +26,6 @@ const GOOD_ENV = {
 };
 const FILES = ['100_a', '200_b', '300_c'];
 
-// A harness that records everything the script does and everything it prints.
 const GOOD_IDENTITY = {
   database_name: 'ship11_staging',
   user_name: 'ship11_migrator',
@@ -91,8 +87,6 @@ function harness({
   return { log, deps, client };
 }
 
-// The script lists real files; point the fake at the real directory but make "pending" deterministic by
-// choosing applied names from the real file list.
 const realFiles = listMigrationFiles();
 const run = async (env, argv, h) =>
   main({ argv, env, deps: h.deps, out: (m) => h.log.out.push(m), err: (m) => h.log.err.push(m) });
@@ -232,10 +226,10 @@ describe('db:migrate:remote gates (nothing connects before every gate passes)', 
     for (const confirm of [
       undefined,
       '',
-      `${HOST}/postgres`, // the old host/database form no longer identifies the target
+      `${HOST}/postgres`,
       `${HOST}:5432/other/${REF}`,
       `other-host:5432/postgres/${REF}`,
-      `${HOST}:5432/postgres/${OTHER_REF}`, // same host and database, different project
+      `${HOST}:5432/postgres/${OTHER_REF}`,
       `${HOST}:6543/postgres/${REF}`,
       `${TARGET} `,
     ]) {
@@ -377,10 +371,6 @@ describe('helpers', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
-// M00-VPS-01 package A: DB_REMOTE_TARGET=SELF_HOSTED (PostgreSQL 17 on the same machine, staging only).
-// The Supabase tests above are untouched and still pass: the selector defaults to SUPABASE.
-// ---------------------------------------------------------------------------------------------------------------------
 const SH_TARGET = 'localhost:5432/ship11_staging';
 const shUrl = ({ user, host = 'localhost', port = 5432, db = 'ship11_staging', suffix = '' }) =>
   `postgres://${user}:${PASSWORD}@${host}:${port}/${db}${suffix}`;
@@ -471,7 +461,7 @@ describe('db:migrate:remote DB_REMOTE_TARGET=SELF_HOSTED — gates (nothing conn
       'localhost:5432/ship11_test',
       '127.0.0.1:5432/ship11_staging',
       'localhost:5433/ship11_staging',
-      'localhost:5432/ship11_staging/abcdefghij0123456789', // the Supabase form is not the self-hosted target
+      'localhost:5432/ship11_staging/abcdefghij0123456789',
     ]) {
       const h = harness();
       assert.equal(await run({ ...SH_ENV, MIGRATION_CONFIRM_TARGET: confirm }, ['--apply'], h), 1, String(confirm));

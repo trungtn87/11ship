@@ -26,13 +26,6 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const COMMISSION_OPERATION = 'admin.wallet_commission_policy.change.v1';
 const DRIFT_OPERATION = 'admin.wallet_reconciliation.check.v1';
 
-/**
- * The read side of the administration's finance screens (M04-C): the overview, the wallets, the transactions and the reconciliation, plus the commission policy.
- * Every read needs `wallet.read` (SYSTEM implicit) asked again under the locks. Figures come from ONE statement each (one database snapshot), so a balance and the ledger it is
- * compared with can never be read at two moments. A difference between a balance, a held amount and the ledger / ACTIVE holds is REPORTED and never repaired: the one
- * write here is the audited "run the check" command, which records that a drift was seen (it changes no balance, hold or ledger row).
- * Personal data is masked on the server: the name to initials, the phone to its last three digits. No bank detail is ever returned by these reads.
- */
 @Injectable()
 export class AdminFinanceReadService {
   readonly #lockTimeoutMs: number;
@@ -141,7 +134,6 @@ export class AdminFinanceReadService {
     });
   }
 
-  /** The reconciliation screen: what the database says about every wallet right now. READ ONLY (the audited command below is the one that records a finding). */
   reconciliation(sessionToken: string | undefined): Promise<JsonObject> {
     return this.#read(sessionToken, async (context) => {
       const o = await this.reads.overview(context);
@@ -166,7 +158,6 @@ export class AdminFinanceReadService {
     });
   }
 
-  /** Runs the check and RECORDS a finding (audit + outbox) when a drift exists. It never changes a balance, a hold or a ledger row. Needs the reconcile right. */
   runCheck(sessionToken: string | undefined, csrf: unknown, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     return this.actor.precheck(sessionToken, { required: true, header: csrf }).then((known) =>
       this.executor.execute(
@@ -216,8 +207,6 @@ export class AdminFinanceReadService {
     );
   }
 
-  // ---- commission policy ---------------------------------------------------------------------------------------------------------------------------------
-
   commissionPolicy(sessionToken: string | undefined): Promise<JsonObject> {
     return this.#read(sessionToken, async (context) => {
       const rows = await this.policies.list(context, 30);
@@ -225,7 +214,6 @@ export class AdminFinanceReadService {
     });
   }
 
-  /** SYSTEM only. Appends a new policy version; it reaches only the assignments accepted AFTER it (each assignment snapshotted its own amount). */
   changeCommission(sessionToken: string | undefined, csrf: unknown, body: CommissionBody, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     return this.actor.precheck(sessionToken, { required: true, header: csrf }).then((known) =>
       this.executor.execute(
@@ -281,8 +269,6 @@ export class AdminFinanceReadService {
     );
   }
 
-  // ---- shell ---------------------------------------------------------------------------------------------------------------------------------------------
-
   async #read(sessionToken: string | undefined, work: (context: TransactionContext) => Promise<JsonObject>): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -299,7 +285,6 @@ export class AdminFinanceReadService {
     return { locked, nowMs };
   }
 
-  /** SYSTEM only: the actor under the locks, the clock after them, then the SYSTEM requirement (an ADMIN gets ADMIN_FORBIDDEN). */
   async #systemOnly(context: TransactionContext, known: SessionLookup): Promise<LockedActor> {
     const locked = await this.actor.lock(context, known, { user: 'write', factor: 'read' });
     this.actor.assertLive(locked, await freshClockMs(context));

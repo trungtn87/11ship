@@ -1,16 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-// M07 rows for the suites of OTHER modules whose tables now point at a delivery (M04 commission holds, M06 fee agreements): the foreign keys are real, so a
-// test needs a real delivery / assignment behind its ids. Nothing here goes through the application; these are plain INSERTs of valid rows.
-
 export interface Queryable {
   query(text: string, values?: unknown[]): Promise<{ rowCount: number | null }>;
 }
 
-/** The two deferred invariants of M07 (delivery / assignment / hold agree). Fixtures that insert the assignment before its hold defer them around the pair. */
 export const M07_INVARIANT_TRIGGERS = ['app.deliveries_invariants', 'app.delivery_assignments_invariants'] as const;
 
-/** A `waiting_driver` delivery of the shop. Returns its id. */
 export async function insertDeliveryRow(q: Queryable, input: { shopId: string; userId: string; deliveryId?: string }): Promise<string> {
   const deliveryId = input.deliveryId ?? randomUUID();
   await q.query(
@@ -28,11 +23,6 @@ export async function insertDeliveryRow(q: Queryable, input: { shopId: string; u
 
 export type SourceOutcome = 'ACTIVE' | 'RELEASED' | 'CAPTURED';
 
-/**
- * The assignment that a commission hold of the given final status belongs to, inserted directly in the matching state (ACTIVE: delivery accepted; RELEASED:
- * assignment cancelled, delivery searching again; CAPTURED: delivery and assignment completed), so the M07 invariant holds once the hold has that status.
- * The hold itself is inserted by the caller, with the invariants deferred (M07_INVARIANT_TRIGGERS) until it exists.
- */
 export async function insertCommissionSource(q: Queryable, input: { shopId: string; userId: string; driverId: string; amountVnd: number; outcome: SourceOutcome }): Promise<string> {
   const deliveryId = randomUUID();
   const assignmentId = randomUUID();

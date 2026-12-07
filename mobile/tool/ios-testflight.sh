@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Builds, signs and uploads ONE iOS app to TestFlight (macOS runner only). Signing is Apple's cloud-managed automatic signing, authorised by an App Store
-# Connect API key: no certificate or provisioning profile is stored anywhere. The key file exists only inside RUNNER_TEMP for this run and is removed on exit.
-# Inputs (environment): IOS_ASC_KEY_P8_BASE64 (secret), IOS_ASC_KEY_ID, IOS_ASC_ISSUER_ID, IOS_TEAM_ID (public identifiers), APP_VERSION_NAME, APP_VERSION_CODE,
-# API_BASE_URL, APP_ID, SOURCE_SHA, DEVICE_ENVIRONMENT. Nothing is printed except step names; the key is never echoed.
-# Usage: mobile/tool/ios-testflight.sh <food|ship>
 set -euo pipefail
 app="${1:-}"
 case "$app" in food|ship) ;; *) echo "usage: $0 <food|ship>" >&2; exit 2 ;; esac
@@ -38,9 +33,6 @@ flutter build ios --release --no-codesign \
   --dart-define=SIGNING_MODE="stable" \
   --dart-define=DEVICE_ENVIRONMENT="$DEVICE_ENVIRONMENT"
 
-# The archive is left unsigned: a signed archive asks for a development profile,
-# which needs a registered device. The export below signs with the cloud-managed
-# distribution certificate and profile.
 cd ios
 xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$work/Runner.xcarchive" \

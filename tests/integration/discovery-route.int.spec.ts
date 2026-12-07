@@ -8,8 +8,6 @@ import { AuthApp, dataOf, startAuthApp } from './support/auth-fixtures';
 import { createCategory } from './support/menu-fixtures';
 import { completeSetup, createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// Issue #190, section 6 — the road distance on the shop cards: from the PICKUP point of each public shop to the customer's position (P6-4 / #294), by the M14 routing
-// service (here a stand-in that answers a fixed road length, longer than any straight line), through the real Nest pipeline.
 describe('issue #190 — POST /v1/discovery/route-distances', () => {
   let app: AuthApp;
   let router: http.Server;
@@ -21,7 +19,6 @@ describe('issue #190 — POST /v1/discovery/route-distances', () => {
   beforeAll(async () => {
     router = http.createServer((request, response) => {
       if (request.method === 'GET') {
-        // The backend's startup probe of /health (M14GatewayProbe): answered, not recorded as a route request.
         request.resume();
         response.setHeader('content-type', 'application/json');
         response.end(JSON.stringify(m14HealthAnswer()));
@@ -38,7 +35,6 @@ describe('issue #190 — POST /v1/discovery/route-distances', () => {
           response.end(JSON.stringify({ error_code: 442 }));
           return;
         }
-        // One-way roads: only a leg that STARTS at a shop pickup point (lat 21.0, lon 105.8) has the shop -> GPS length; the reverse is shorter.
         const fromShop = asked.locations[0]?.lat === 21 && asked.locations[0]?.lon === 105.8;
         response.end(JSON.stringify(m14RouteAnswer(fromShop ? ROAD_KM : ROAD_KM - 4, 1200)));
       });
@@ -71,11 +67,8 @@ describe('issue #190 — POST /v1/discovery/route-distances', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(entries(response)).toEqual([{ shop_id: shop.shopId, status: 'ROUTE', distance_m: Math.round(ROAD_KM * 1000) }]);
-    // The fixture's road is not the straight line: this is what proves the number is a route and not Haversine.
     const straight = haversineMeters(origin, { lat: 21.0, lng: 105.8 });
     expect(Math.abs(straight - ROAD_KM * 1000)).toBeGreaterThan(2000);
-    // The routing service was asked pickup -> customer GPS (pickup from the server's own row); the reverse leg answers 7.2 km, so the 11200 above
-    // also proves the direction.
     expect(hits).toEqual([{ locations: [{ lat: 21, lon: 105.8 }, { lat: 21.05, lon: 105.85 }] }]);
   });
 

@@ -292,7 +292,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CustomerOrderDetailScreen), findsOneWidget);
     expect(f.source.opens, 1);
-    // A real Android sequence (the framework asserts on a direct paused -> resumed).
     for (final AppLifecycleState s in <AppLifecycleState>[AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
@@ -443,7 +442,6 @@ void main() {
   });
 }
 
-// The Food shell keeps 4 destinations visible in every account mode.
 void callShipTabTests() {
   testWidgets('customer mode: four tabs in order, Gọi ship opens the call form in one tap',
       (WidgetTester tester) async {
@@ -455,7 +453,6 @@ void callShipTabTests() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('m07-c-pickup-addr')), findsOneWidget);
     expect(find.byType(N11BottomNav), findsOneWidget);
-    // Home is one tap away again.
     await tester.tap(find.byKey(const Key('tab-home')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('m07-c-pickup-addr')), findsNothing);

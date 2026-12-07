@@ -1,7 +1,3 @@
-// Model of the "Cài đặt hệ thống" page (Owner decision 2026-10-14): the SYSTEM account's switches. The first group is "Xác thực số điện
-// thoại": two independent OTP switches. They are PLAIN DATA: dom/settings-view.ts draws them, and `SettingsSource` supplies them. The real
-// source (core/settings-api.ts) talks to /v1/admin/system-settings; NOT_WIRED_SETTINGS answers "not wired" and never invents a value.
-// The page only ever shows what the server said; whether the signed-in administrator may open it is decided by the server too (SYSTEM only).
 
 import { Failure } from './accounts.js';
 
@@ -17,20 +13,15 @@ export interface SettingChange {
   readonly key: SettingKey;
   readonly oldValue: boolean;
   readonly newValue: boolean;
-  /** The id of the SYSTEM account that saved it (the page never shows a phone number or a name it did not receive). */
   readonly changedBy: string;
-  /** ISO timestamp. */
   readonly changedAt: string;
 }
 
 export interface PhoneVerificationSettings {
-  /** The version of the whole group; sent back with a save so a stale screen cannot overwrite a newer change. */
   readonly version: number;
   readonly otpRegistrationEnabled: boolean;
   readonly otpPasswordResetEnabled: boolean;
-  /** ISO timestamp of the last change, or null when the defaults were never changed. */
   readonly updatedAt: string | null;
-  /** Newest first. */
   readonly history: readonly SettingChange[];
 }
 
@@ -40,7 +31,6 @@ export type SettingsState =
   | { readonly kind: 'failed'; readonly failure: Failure; readonly retryAfterSec?: number }
   | { readonly kind: 'ready'; readonly settings: PhoneVerificationSettings };
 
-/** The edit in progress: what the switches show now, before "Lưu". "Hủy" goes back to what the server last said. */
 export interface SettingsDraft {
   readonly otpRegistrationEnabled: boolean;
   readonly otpPasswordResetEnabled: boolean;
@@ -53,30 +43,25 @@ export interface SettingsScreen {
   readonly state: SettingsState;
   readonly draft?: SettingsDraft;
   readonly phase: SettingsPhase;
-  /** Shown in the status area (the server answer), never as a toast. */
   readonly error?: string;
 }
 
 export const NOT_WIRED_SETTINGS_REASON = 'Cài đặt hệ thống chưa được nối với máy chủ. Không có giá trị nào được hiển thị.';
 
 export interface SaveCommand {
-  /** The version of the settings the admin looked at. */
   readonly version: number;
   readonly otpRegistrationEnabled: boolean;
   readonly otpPasswordResetEnabled: boolean;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
 export type SaveResult =
   | { readonly kind: 'ok' }
-  /** SYSTEM_SETTING_VERSION_CONFLICT: somebody saved in between. Nothing was changed. */
   | { readonly kind: 'conflict' }
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
   | { readonly kind: 'rejected' }
-  /** The answer was lost: the save MAY have been executed. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -91,7 +76,6 @@ export const SETTINGS_MESSAGE = {
 
 export interface SettingsSource {
   read(): Promise<SettingsState>;
-  /** Saves the group. Sends exactly one request per call and never repeats it by itself. */
   save(command: SaveCommand): Promise<SaveResult>;
 }
 

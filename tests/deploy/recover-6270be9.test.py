@@ -27,7 +27,6 @@ class RecoveryTests(unittest.TestCase):
         (self.base / 'releases' / OLD).mkdir()
         (self.base / 'current').symlink_to(self.base / 'releases' / OLD)
         (self.base / 'tools').mkdir()
-        # The one-off recovery pins the exact updater installed on the VPS; this fixture IS that reviewed file, so improving scripts/deploy/vps-update.py does not touch it.
         shutil.copyfile(ROOT / 'tests/deploy/fixtures/vps-update-reviewed-6270be9.py', self.base / 'tools/vps-update.py')
         self.policy = self.root / 'migration-compatibility.json'
         self.policy.write_text(json.dumps({'historical': 'preserved'}))
@@ -37,8 +36,6 @@ class RecoveryTests(unittest.TestCase):
     def run_policy(self):
         code = SOURCE.replace("Path('/opt/11ship')", 'Path(' + repr(str(self.base)) + ')').replace(
             "Path('/etc/11ship/migration-compatibility.json')", 'Path(' + repr(str(self.policy)) + ')')
-        # The VPS operator is root; CI's temporary files belong to runner. Model
-        # only this fixture's owner metadata without changing the production guard.
         harness = """from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch

@@ -1,31 +1,21 @@
-// Structural checks for render.yaml (M00-D1). This is NOT Render's own validation: it enforces what the project
-// authorized (one Free web service, no database/worker, no auto deploy, secrets never inline, no migration in
-// build/start) so a later edit cannot widen the scope without a failing test. Official validation with the Render
-// CLI (`render blueprints validate render.yaml`) is a separate step when that tool is available.
-//
-//   node scripts/deploy/validate-render-blueprint.mjs [render.yaml]
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseYaml } from '../progress/yaml-subset.mjs';
 
-// Variables that must be entered in the Render dashboard (sync: false) and never carry a value in the file.
 export const REQUIRED_SECRET_KEYS = [
   'DATABASE_URL',
   'DB_SSL_CA',
   'AUTH_OTP_HMAC_SECRET',
   'CRYPTO_ACTIVE_KEY_ID',
   'CRYPTO_KEYRING',
-  // Issue #49 (same-origin Admin web): origins are entered in the dashboard.
   'ADMIN_AUTH_ALLOWED_ORIGINS',
   'ADMIN_ACTIVATION_ORIGIN',
   'ADMIN_RATE_LIMIT_HMAC_KEY',
 ];
 
-// Any key that looks like a secret must be sync: false, whatever its name is spelled like.
 const SECRET_LOOKING_KEY = /(SECRET|PASSWORD|TOKEN|KEYRING|HMAC|DATABASE_URL|DB_SSL_CA|PRIVATE|CREDENTIAL)/i;
-// Literals that must never appear anywhere in the file, comments included.
 const FORBIDDEN_LITERALS = [
   [/postgres(ql)?:\/\//i, 'a database connection URL'],
   [/-----BEGIN [A-Z ]+-----/, 'a PEM block'],
@@ -33,7 +23,6 @@ const FORBIDDEN_LITERALS = [
   [/\bsb_(secret|publishable)_[A-Za-z0-9_-]+/, 'a Supabase key'],
 ];
 
-/** Returns a list of problems (empty when the Blueprint is within the authorized scope). */
 export function validateRenderBlueprint(text, { nodeVersion } = {}) {
   const problems = [];
   const bad = (message) => problems.push(message);
@@ -78,7 +67,6 @@ export function validateRenderBlueprint(text, { nodeVersion } = {}) {
     if (/migrat/i.test(command)) bad(`${label} must not run migrations (they run explicitly, never at build or start)`);
   }
 
-  // Automatic deploys stay off until the exact reviewed commit has passed remote acceptance.
   if (service.autoDeployTrigger !== 'off') bad('autoDeployTrigger must be "off"');
   if (service.autoDeploy === true) bad('autoDeploy must not be enabled');
 
@@ -101,8 +89,6 @@ export function validateRenderBlueprint(text, { nodeVersion } = {}) {
   expectValue('NODE_ENV', 'production');
   expectValue('HOST', '0.0.0.0');
   expectValue('DB_POOL_MAX', '2');
-  // The same-origin Admin web is required; the activation of invited administrators has no OTP adapter on Render, so it may not be switched on here; and no
-  // fake/test OTP mode may be set on Render.
   expectValue('ADMIN_WEB_STAGING_ENABLED', 'true');
   expectValue('ADMIN_AUTH_ENABLED', 'true');
   for (const key of ['ADMIN_ACTIVATION_ENABLED', 'ADMIN_ACTIVATION_OTP_MODE']) {
@@ -127,11 +113,9 @@ export function validateRenderBlueprint(text, { nodeVersion } = {}) {
     if (entry === undefined) bad(`${key} must be declared as a secret (sync: false)`);
     else if (entry.sync !== false || entry.value !== undefined) bad(`${key} must be "sync: false" with no value`);
   }
-  // The running service must never hold the migration credential.
   for (const key of byKey.keys()) {
     if (/^MIGRATION_/.test(key)) bad(`${key}: the service must not hold migration credentials`);
   }
-  // Staging must never be pointed at the in-memory fake OTP path by pretending to be development.
   if (byKey.get('APP_ENV')?.value === 'development') bad('APP_ENV must never be development on Render');
 
   return problems;

@@ -25,7 +25,6 @@ describe('parseLockBody', () => {
     expect(parseLockBody({ expected_version: 3, reason: 'r', lock_reason: 'VIOLATION' }, true).lockReason).toBe('VIOLATION');
     refused(() => parseLockBody({ expected_version: 3, reason: 'r', lock_reason: 'DELETE_REQUEST' }, true));
     refused(() => parseLockBody({ expected_version: 3, reason: 'r', lock_reason: 'security' }, true));
-    // unlock and delete take exactly two fields
     refused(() => parseLockBody({ expected_version: 3, reason: 'r', lock_reason: 'SECURITY' }));
     refused(() => parseLockBody({ expected_version: 3, reason: 'r', lock_reason: 'SECURITY', extra: 1 }, true));
   });

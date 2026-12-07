@@ -19,13 +19,6 @@ import { ADJUSTMENT_DOWN_SQL, ADJUSTMENT_UP_SQL } from './support/adjustment-mig
 import { WALLET_HOLD_DOWN_SQL, WALLET_HOLD_UP_SQL } from './support/wallet-hold-migration-sql';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';
 
-// M01-A2D — the Driver onboarding migration (app.drivers only; Driver operating areas were removed by the Owner, task section 22), with the same rules as the M00,
-// Auth and Shop migrations: clean install, a no-op second up, a REAL upgrade from the Shop-onboarding schema,
-// drift that fails loudly and atomically, an explicit down, and a database that enforces the invariants on its
-// own.
-//
-// Like the other migration suites this one RESETS the guarded test database (after the target guard passed)
-// and always leaves it fully migrated for the specs that follow.
 describe('M01-A2D — Driver onboarding migration', () => {
   const migrationsDir = path.join(REPO_ROOT, 'database', 'migrations');
   const files = readdirSync(migrationsDir).filter((file) => file.endsWith('.sql')).sort();
@@ -190,7 +183,6 @@ describe('M01-A2D — Driver onboarding migration', () => {
     expect(strip(downSql).split(';').map((s) => s.trim()).filter((s) => s.length > 0)).toEqual(['DROP TABLE app.drivers']);
     const created = [...strip(upSql).matchAll(/\bCREATE\s+TABLE\s+([A-Za-z0-9_."]+)/gi)].map((match) => match[1]);
     expect(created).toEqual(['app.drivers']);
-    // Scope: no bank, wallet, approval, order, delivery table; no seed INSERT; no trigger or function.
     expect(statements).not.toMatch(/\b(bank|wallet|approval|order|delivery|assignment|closure)\w*/i);
     expect(statements).not.toMatch(/\bINSERT\b/i);
     expect(statements).not.toMatch(/\bCREATE\s+(TRIGGER|FUNCTION)\b/i);
@@ -201,21 +193,20 @@ describe('M01-A2D — Driver onboarding migration', () => {
     expect(migrate(PRE_TIMEOUT_MIGRATION_ARGS).status).toBe(0);
     await client.query('BEGIN');
     try {
-      // The M03 migration references app.drivers: it goes down first and comes back up last.
-      await client.query(WITHDRAWAL_DOWN_SQL); // M04 withdrawals: the very newest, down first, up last
-      await client.query(ADJUSTMENT_DOWN_SQL); // M04 adjustment gate: replaces the ledger gate of M07 and adds its source: the very newest, down first, up last
-      await client.query(M11_DOWN_SQL); // M11: references users, shops, drivers, orders, deliveries and widens an M08 constraint: the very newest, down first, up last
-      await client.query(M10_DOWN_SQL); // M10: references users, shops, dishes, addresses and deliveries: the very newest, down first, up last
-      await client.query(M08_DOWN_SQL); // M08: references users, sessions and deliveries: the very newest, down first, up last
-      await client.query(M07_DOWN_SQL); // M07: references users, shops, drivers, wallets and fee agreements: the very newest, down first, up last
-      await client.query(POSTING_DOWN_SQL); // M04-B2.2b: replaces one function and needs the topup tables: newest, down first, up last
-      await client.query(FINANCE_DOWN_SQL); // M04-B2.2a: newest, down first, up last
-      await client.query(V11_DOWN_SQL); // M06 v1.1: references app.users, the very newest: down first, up last
-      await client.query(FEE_POLICY_DOWN_SQL); // M06-A: references app.users: down first, up last
-      await client.query(ELIGIBILITY_DOWN_SQL); // M06-B/C: references app.users: down first, up last
-      await client.query(TOPUP_DOWN_SQL); // M04-B1 adds a ledger column and references the wallet core: the very newest, down first, up last
-      await client.query(WALLET_HOLD_DOWN_SQL); // M04-A2.1 references app.driver_wallets: the very newest, down first, up last
-      await client.query(WALLET_DOWN_SQL); // M04-A1 references app.drivers: the very newest
+      await client.query(WITHDRAWAL_DOWN_SQL);
+      await client.query(ADJUSTMENT_DOWN_SQL);
+      await client.query(M11_DOWN_SQL);
+      await client.query(M10_DOWN_SQL);
+      await client.query(M08_DOWN_SQL);
+      await client.query(M07_DOWN_SQL);
+      await client.query(POSTING_DOWN_SQL);
+      await client.query(FINANCE_DOWN_SQL);
+      await client.query(V11_DOWN_SQL);
+      await client.query(FEE_POLICY_DOWN_SQL);
+      await client.query(ELIGIBILITY_DOWN_SQL);
+      await client.query(TOPUP_DOWN_SQL);
+      await client.query(WALLET_HOLD_DOWN_SQL);
+      await client.query(WALLET_DOWN_SQL);
       await client.query(SHIPPER_DOWN_SQL);
       await client.query(downSql);
       expect(await presentTables()).toEqual([]);
@@ -372,7 +363,6 @@ describe('M01-A2D — Driver onboarding migration', () => {
           'drivers_version_ck',
           'drivers_time_order_ck',
           'drivers_not_active_not_accepting_ck',
-          // M03 (Shipper management): review state, reasons, the Shipper code and who reviewed.
           'drivers_shipper_code_uq',
           'drivers_shipper_code_ck',
           'drivers_reviewed_by_fk',
@@ -453,7 +443,6 @@ describe('M01-A2D — Driver onboarding migration', () => {
       for (const status of ['REJECTED', 'pending', '']) {
         expect([status, (await failureCode(() => insertDriver({ status }))).constraint]).toEqual([status, 'drivers_status_ck']);
       }
-      // Longer than the column (varchar(16)): refused by the type, before any CHECK.
       expect((await failureCode(() => insertDriver({ status: 'PENDING_BALANCE_RESOLUTION' }))).code).toBe('22001');
       expect((await failureCode(() => insertDriver({ version: 0 }))).constraint).toBe('drivers_version_ck');
       expect(
@@ -469,7 +458,6 @@ describe('M01-A2D — Driver onboarding migration', () => {
           'drivers_not_active_not_accepting_ck',
         ]);
       }
-      // And an ACTIVE driver cannot be left accepting when it stops being ACTIVE.
       const id = await insertDriver({ status: 'ACTIVE', accepting: true });
       expect(
         (await failureCode(() => client.query("UPDATE app.drivers SET status = 'SUSPENDED' WHERE driver_id = $1::uuid", [id]))).constraint,
@@ -499,7 +487,6 @@ describe('M01-A2D — Driver onboarding migration', () => {
         `SELECT column_name FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'drivers' ORDER BY column_name`,
       );
       expect(columns.rows.map((r) => r.column_name)).toEqual(
-        // The A2D columns plus the M03 ones (review, suspension, closure, Shipper code). Still no area column.
         [
           'accepting_deliveries', 'created_at', 'driver_id', 'driver_type', 'full_name', 'plate_number', 'status', 'updated_at', 'user_id', 'version',
           'initial_funding_required', 'shipper_code', 'review_state', 'submitted_at', 'reviewed_at', 'reviewed_by', 'rejection_reason', 'suspension_reason', 'suspended_at',

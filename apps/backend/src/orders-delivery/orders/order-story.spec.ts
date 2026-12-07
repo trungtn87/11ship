@@ -128,7 +128,6 @@ describe('plain reasons', () => {
     expect(incidentReasonText('RECIPIENT_UNREACHABLE', null)).toBe('Không liên lạc được người nhận');
     expect(incidentReasonText('RECIPIENT_UNREACHABLE', 'gọi 3 lần không được')).toBe('Không liên lạc được người nhận: gọi 3 lần không được');
     expect(incidentReasonText('GOODS_PROBLEM', '  ')).toBe('Hàng có vấn đề');
-    // A reason that is not a failure code is read as an ended delivery's reason; an internal code with no note says nothing.
     expect(incidentReasonText('CANCELLED_AFTER_PICKUP', 'Khách đổi ý')).toBe('Khách đổi ý');
     expect(incidentReasonText('CANCELLED_AFTER_PICKUP', null)).toBe('');
   });

@@ -6,12 +6,6 @@ import '../account/api_client.dart';
 import '../account/models.dart';
 import '../account/session_controller.dart';
 
-// Ship: the Shipper profile (M03) over GET /v1/driver/me, POST /v1/onboarding/driver (M01, the profile is created once) and the M03
-// commands PUT /v1/driver/me/profile, PUT /v1/driver/me/bank, POST /v1/driver/me/submit, /accepting, /closure-request and
-// /closure-cancel. Reading grants nothing, submitting grants no right to take deliveries: the server keeps the state and decides every
-// condition (the app only shows it). The name is typed by the person (never copied from the customer profile). Nothing about the
-// internal classification exists here: the server never sends it.
-
 @immutable
 class DriverBank {
   const DriverBank({required this.bankCode, required this.bankName, required this.accountNumber, required this.accountHolder, required this.verificationState, this.rejectionReason});
@@ -21,7 +15,6 @@ class DriverBank {
   final String accountNumber;
   final String accountHolder;
 
-  /// UNVERIFIED / VERIFIED / REJECTED, as the server says it.
   final String verificationState;
   final String? rejectionReason;
 
@@ -43,7 +36,6 @@ class DriverBank {
   }
 }
 
-/// What the server says about taking orders: the app shows it, never decides it.
 @immutable
 class DriverReadiness {
   const DriverReadiness({required this.profileApproved, required this.bankVerified, required this.walletReady, required this.blocks, required this.canAccept});
@@ -52,7 +44,6 @@ class DriverReadiness {
   final bool bankVerified;
   final bool walletReady;
 
-  /// Stable codes of what is missing (PROFILE_NOT_APPROVED, BANK_NOT_VERIFIED, WALLET_NOT_AVAILABLE, ...).
   final List<String> blocks;
   final bool canAccept;
 
@@ -72,10 +63,6 @@ class DriverReadiness {
   }
 }
 
-/// How the switch and the position stand together, as the server says it (the app never decides it). `intentOnline` is the Shipper's own switch;
-/// `canReceiveOrders` is true only while that switch is on, every condition holds AND the latest position is still fresh. `pausedReason` is
-/// LOCATION_MISSING / LOCATION_STALE while the switch is on but the position is not (receiving is paused, nothing is cancelled).
-/// `shouldShareLocation` is true while the Shipper wants orders or still has work to finish: the app keeps its location service for exactly that.
 @immutable
 class DriverPresence {
   const DriverPresence({required this.intentOnline, required this.locationReady, required this.canReceiveOrders, required this.hasActiveWork, required this.shouldShareLocation, this.pausedReason});
@@ -111,7 +98,6 @@ class DriverClosure {
   final String? note;
   final bool canCancel;
 
-  /// The status the closure was asked from (ACTIVE or SUSPENDED). From SUSPENDED the account stays locked: closing only returns the balance.
   final String? fromStatus;
 
   bool get fromSuspended => fromStatus == 'SUSPENDED';
@@ -152,10 +138,8 @@ class DriverProfile {
   final String? phone;
   final String? plateNumber;
 
-  /// PENDING / ACTIVE / SUSPENDED / CLOSING / CLOSED, exactly as stored.
   final String status;
 
-  /// DRAFT / SUBMITTED / REJECTED while PENDING; APPROVED afterwards.
   final String reviewState;
   final String? rejectionReason;
   final String? suspensionReason;
@@ -164,13 +148,11 @@ class DriverProfile {
   final bool canEditProfile;
   final bool canSubmit;
 
-  /// A closure can be asked from ACTIVE and from SUSPENDED (the balance comes back without an unlock); the server decides again on the command.
   bool get canRequestClosure => status == 'ACTIVE' || status == 'SUSPENDED';
   final DriverBank? bank;
   final DriverReadiness readiness;
   final DriverClosure? closure;
 
-  /// Null from a server that does not send it yet; then the app falls back to the switch alone.
   final DriverPresence? presence;
 
   bool get rejected => status == 'PENDING' && reviewState == 'REJECTED';
@@ -219,7 +201,6 @@ class DriverProfile {
   }
 }
 
-/// One choice of the bank list (GET /v1/driver/banks).
 @immutable
 class BankOption {
   const BankOption(this.code, this.name);
@@ -242,7 +223,6 @@ class BankOption {
   }
 }
 
-/// The one label of the profile's standing (what the Shipper sees as the status).
 String driverStandingLabel(DriverProfile profile) {
   switch (profile.status) {
     case 'PENDING':
@@ -263,7 +243,6 @@ String driverStandingLabel(DriverProfile profile) {
   }
 }
 
-/// The one wording of whether orders are coming: the switch AND (from the server) a position that is still fresh.
 String driverReceivingLabel(DriverProfile profile) {
   if (!profile.acceptingDeliveries) {
     return 'Chưa nhận đơn';
@@ -300,7 +279,6 @@ String bankStateLabel(String state) {
   }
 }
 
-/// The words for what keeps a Shipper from taking orders (the server sends the code; the sentence is fixed here).
 String driverBlockLabel(String block) {
   switch (block) {
     case 'PROFILE_NOT_APPROVED':
@@ -326,7 +304,6 @@ String driverBlockLabel(String block) {
   }
 }
 
-/// A refusal of an M03 command in words. Falls back to the common wording for anything else.
 String? driverRefusalMessage(AuthFailure failure) {
   switch (failure.code) {
     case 'BANK_OTP_MISMATCH':
@@ -350,7 +327,6 @@ String? driverRefusalMessage(AuthFailure failure) {
   }
 }
 
-/// A bank-account code that was requested: [queued] is true while the SMS still waits in the phone gateway (the code cannot be entered yet).
 class BankOtpChallenge {
   const BankOtpChallenge({required this.verificationId, required this.queued});
 
@@ -435,7 +411,6 @@ class DriverController extends ChangeNotifier {
     }
   }
 
-  /// Forgets the last refusal (a screen shows a fresh form).
   void clearFailure() {
     if (_failure != null) {
       _failure = null;
@@ -443,7 +418,6 @@ class DriverController extends ChangeNotifier {
     }
   }
 
-  /// Reads the profile from the server every time (opening the screen again reads fresh; "Tải lại" calls this too).
   Future<void> load() async {
     if (_busy) {
       return;
@@ -477,7 +451,6 @@ class DriverController extends ChangeNotifier {
     _notify();
   }
 
-  /// The banks a Shipper may choose (GET /v1/driver/banks). Read once per screen; a failure leaves the list empty and says why.
   Future<void> loadBanks() async {
     if (_banksLoading || _banks.isNotEmpty) {
       return;
@@ -504,10 +477,6 @@ class DriverController extends ChangeNotifier {
     _notify();
   }
 
-  // ---- M01: the profile is created once ---------------------------------------------------------------------------------------
-
-  /// POST the profile. Only when the server holds none; a second submit is refused here and by the server. The same key and body
-  /// are reused when the person retries after a lost answer.
   Future<bool> submit() async {
     if (_busy || _profile != null) {
       return false;
@@ -520,9 +489,6 @@ class DriverController extends ChangeNotifier {
     return _send('POST', '/v1/onboarding/driver', body, key, create: true);
   }
 
-  // ---- M03 commands -----------------------------------------------------------------------------------------------------------
-
-  /// PUT the name and plate (allowed while the profile is a draft or was rejected).
   Future<bool> saveProfile({required String fullName, required String plateNumber}) {
     final DriverProfile? current = _profile;
     if (_busy || current == null) {
@@ -535,8 +501,6 @@ class DriverController extends ChangeNotifier {
     });
   }
 
-  /// Step 1 of a bank change: the server sends a code to the signed-in account's own phone for exactly these bank details.
-  /// Null when refused (the reason is in [failure]).
   Future<BankOtpChallenge?> requestBankOtp({required String bankCode, required String accountNumber, required String accountHolder}) async {
     final ApiResponse? response = await _plainCall('POST', '/v1/driver/me/bank/otp', <String, Object?>{
       'bank_code': bankCode,
@@ -554,7 +518,6 @@ class DriverController extends ChangeNotifier {
     return BankOtpChallenge(verificationId: data['verification_id']! as String, queued: data['delivery_status'] == 'PENDING_DELIVERY');
   }
 
-  /// Step 2: the code is checked once. The answer is the one-time proof the bank save spends. Null when refused.
   Future<String?> verifyBankOtp({required String verificationId, required String otp}) async {
     final ApiResponse? response = await _plainCall('POST', '/v1/driver/me/bank/otp/verify', <String, Object?>{'verification_id': verificationId, 'otp': otp});
     if (response == null) {
@@ -568,8 +531,6 @@ class DriverController extends ChangeNotifier {
     return data['verification_token']! as String;
   }
 
-  /// Whether the SMS of a bank code has left the sending phone: `SENT` or `UNCERTAIN` (may have left) allow the code to be entered.
-  /// Null when the state cannot be read now; the screen simply asks again.
   Future<String?> bankOtpDelivery(String verificationId) async {
     try {
       final ApiResponse response = await session.protectedCall('GET', '/v1/auth/phone-verifications/$verificationId');
@@ -580,8 +541,6 @@ class DriverController extends ChangeNotifier {
     }
   }
 
-  /// Step 3: PUT the bank account with the proof of step 2. Any change needs a new code; the server marks the account VERIFIED when the
-  /// holder is the Shipper's name, and otherwise leaves it UNVERIFIED for an Administrator.
   Future<bool> saveBank({required String bankCode, required String accountNumber, required String accountHolder, required String verificationToken}) {
     final DriverProfile? current = _profile;
     if (_busy || current == null) {
@@ -596,7 +555,6 @@ class DriverController extends ChangeNotifier {
     });
   }
 
-  /// A bank-code call that does not change the profile: the busy flag and the failure are shown, nothing else.
   Future<ApiResponse?> _plainCall(String method, String path, Map<String, Object?> payload) async {
     if (_busy) {
       return null;
@@ -632,7 +590,6 @@ class DriverController extends ChangeNotifier {
     _notify();
   }
 
-  /// Sends the profile for review (draft or rejected only; the server refuses a second send).
   Future<bool> submitForReview() {
     final DriverProfile? current = _profile;
     if (_busy || current == null) {
@@ -641,18 +598,13 @@ class DriverController extends ChangeNotifier {
     return _command('POST', '/v1/driver/me/submit', <String, Object?>{'expected_version': current.version});
   }
 
-  /// Set by 11Ship: turning on first shares the position (one switch for both), turning off stops the position when nothing needs it. Every
-  /// screen that has the switch calls [setAccepting], so they all behave alike; only the handler itself calls [sendAccepting].
   Future<bool> Function(bool accepting)? acceptingHandler;
 
-  /// Turns receiving orders on or off. Every condition is decided by the server; turning off is always accepted and never touches
-  /// orders already taken.
   Future<bool> setAccepting(bool accepting) {
     final Future<bool> Function(bool accepting)? handler = acceptingHandler;
     return handler == null ? sendAccepting(accepting) : handler(accepting);
   }
 
-  /// The bare command POST /v1/driver/me/accepting.
   Future<bool> sendAccepting(bool accepting) {
     final DriverProfile? current = _profile;
     if (_busy || current == null) {
@@ -661,7 +613,6 @@ class DriverController extends ChangeNotifier {
     return _command('POST', '/v1/driver/me/accepting', <String, Object?>{'expected_version': current.version, 'accepting': accepting});
   }
 
-  /// Asks to stop working. New orders stop at once; deliveries in progress are finished; the wallet balance is untouched.
   Future<bool> requestClosure(String? note) {
     final DriverProfile? current = _profile;
     if (_busy || current == null) {
@@ -685,7 +636,6 @@ class DriverController extends ChangeNotifier {
     return _send(method, path, body, key);
   }
 
-  /// Sends the unanswered write again with its own key and body (after "outcome unknown").
   Future<bool> retryPending() async {
     final String? body = _pendingBody;
     final String? key = _pendingKey;
@@ -718,12 +668,10 @@ class DriverController extends ChangeNotifier {
       _clearPending();
       if (create) {
         _busy = false;
-        // Read both back from the server: the profile and what `me` now says. The context is NOT changed here.
         await load();
         await session.refreshIdentity();
         return epoch == _epoch;
       }
-      // Every M03 command answers with the profile as the server now holds it.
       final DriverProfile? parsed = DriverProfile.tryParse(response.data);
       if (parsed == null) {
         throw const AuthFailure(AuthFailureKind.badResponse);
@@ -746,7 +694,6 @@ class DriverController extends ChangeNotifier {
       _notify();
       final String? code = failure.code;
       if (failure.kind == AuthFailureKind.stateConflict || failure.kind == AuthFailureKind.versionConflict || code == 'DRIVER_STATE_CONFLICT') {
-        // The profile moved on the server (another device, an administrator): show it, change nothing more.
         await load();
         _failure = failure;
         _notify();

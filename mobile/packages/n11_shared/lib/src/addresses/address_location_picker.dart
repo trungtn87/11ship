@@ -13,14 +13,12 @@ import 'coverage.dart';
 import 'place_index.dart';
 import 'place_search.dart';
 
-/// Address text and its explicitly selected point are returned together, only on Save.
 class AddressLocation {
   const AddressLocation(this.text, {this.latitude, this.longitude, this.note = ''});
   final String text;
   final double? latitude;
   final double? longitude;
 
-  /// "Mô tả bổ sung" (optional): house number, floor, lane, directions. Separate from [text], which the pin or a suggestion sets.
   final String note;
 }
 
@@ -32,7 +30,6 @@ typedef AddressMapBuilder =
       void Function(double latitude, double longitude) onPick,
     );
 
-/// The profile/checkout shows just this row. GPS and the map live in the editor.
 class AddressLocationField extends StatelessWidget {
   const AddressLocationField({
     super.key,
@@ -48,10 +45,8 @@ class AddressLocationField extends StatelessWidget {
   final VoidCallback? onTap;
   final String? error;
 
-  /// Shared order flows show a visible "Chỉnh sửa" action on the address block; the whole block stays tappable too.
   final String? actionLabel;
 
-  /// The confirmed pin as the person reviews it before saving ("Ghim: lat, lng"), or null when the caller shows none.
   final String? pinSummary;
 
   @override
@@ -186,12 +181,10 @@ class AddressLocationPicker extends StatefulWidget {
   final SessionController? session;
   final int maxLength;
 
-  /// Shop drafts may still be saved before a point has been chosen.
   final bool requirePoint;
   final AddressMapBuilder? mapBuilder;
   final PlaceSearchApi? searchApi;
 
-  /// Shared order flows (Đặt món, Gọi ship): a pin outside the Cao Bằng map is refused. The typed text is never refused.
   final bool enforceCoverage;
   final String title;
 
@@ -263,7 +256,6 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
     super.dispose();
   }
 
-  /// The offline index by default (no Internet, no sign-in, nothing sent while typing); tests inject their own.
   PlaceSearchApi get _searchApi => widget.searchApi ?? OfflinePlaceSearchApi.shared;
 
   bool get _offlineSearch => _searchApi is OfflinePlaceSearchApi;
@@ -301,10 +293,8 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
     setState(() => _pinHint = result.approximate ? 'Ghim đặt ở một điểm trên "${result.name}", chưa phải đúng nhà bạn. Hãy chạm bản đồ để chỉnh ghim và thêm số nhà vào ô địa chỉ.' : null);
   }
 
-  // Clearing the pin only changes the coordinates; the typed text stays as the description.
   void _clearPin() => setState(() { _pinHint = null; _lat = null; _lng = null; _approximatePosition = null; _accuracyMeters = null; _currentPosition = false; _pointRevision++; });
 
-  /// Moves the pin. Returns false (and changes nothing) for an invalid point, or one outside the covered area when [enforceCoverage] is set.
   bool _pick(double lat, double lng) {
     if (!mounted ||
         !_sessionValid ||
@@ -399,7 +389,6 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
     ).pop(AddressLocation(_text.text.trim(), latitude: _lat, longitude: _lng, note: _note.text.trim()));
   }
 
-  /// Suggestions are optional help: a short scrollable box (shorter while the keyboard is open) that can be hidden, so the map and Save stay in reach.
   Widget _suggestions(BuildContext context) {
     final bool keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Column(
@@ -441,7 +430,6 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
   Widget? _mapWidget;
   Object? _mapKey;
 
-  /// Rebuilt only when the pin changes, never because the address text changed (#299): the same instance is returned, so Flutter skips the subtree.
   Widget _map(BuildContext context) {
     final LocationFix? hint = _approximatePosition;
     final Object key = (_lat, _lng, _pointRevision, hint);
@@ -513,7 +501,6 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
               onBack: () => Navigator.of(context).maybePop(),
             ),
             Expanded(
-              // Not a lazy ListView: the map must stay mounted while the keyboard resizes the viewport (a disposed platform view re-parses the whole map package, #299).
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(
                   N11Space.pad,
@@ -764,7 +751,6 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                     const SizedBox(height: N11Space.formFieldGap),
                     const N11FieldLabel('Mô tả bổ sung', optional: true),
                     const SizedBox(height: N11Space.labelGap),
-                    // "Mô tả bổ sung": optional, separate from the address text and the pin (house number, floor, lane, directions).
                     TextField(
                       key: const Key('location-extra-note'),
                       controller: _note,
@@ -793,7 +779,6 @@ class _AddressLocationPickerState extends State<AddressLocationPicker> {
                         focusedBorder: focusedBorder,
                       ),
                     ),
-                    // #194: a pinned point is fixed; moving around never changes it, and nothing here shares the person's position.
                     const Padding(
                       padding: EdgeInsets.only(top: N11Space.labelGap),
                       child: Text(

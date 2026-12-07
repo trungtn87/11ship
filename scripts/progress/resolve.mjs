@@ -1,11 +1,3 @@
-// Pure state resolver for the project progress tree.
-//
-// Input : the plan manifest (docs/progress/plan.yml, parsed) and a GitHub snapshot (see github.mjs).
-// Output: per-task states, per-PR classification, current focus, progress and attention items.
-//
-// Nothing here reads the clock, the network or the file system, and nothing reads a PR title or
-// body: state comes only from merged_at / state / draft / head SHA / check runs / labels / the
-// trusted review status of the head / dependencies. The same input always produces the same output.
 
 import { FIXED_ROLES } from './constants.mjs';
 import { reviewBinding } from './review-binding.mjs';
@@ -29,7 +21,7 @@ export const STATE = Object.freeze({
 });
 
 export const PR_STATE = Object.freeze({
-  CANCELLED: 'CANCELLED', // closed without merge, or listed in plan.ignored_prs
+  CANCELLED: 'CANCELLED',
   MERGED: 'MERGED',
   DRAFT: 'DRAFT',
   OPEN: 'OPEN',
@@ -68,9 +60,6 @@ const FAILED_CONCLUSIONS = new Set([
   'stale',
 ]);
 
-// ---------------------------------------------------------------------------------------------
-// Plan validation
-
 export function validatePlan(plan) {
   const errors = [];
   const add = (m) => errors.push(m);
@@ -100,8 +89,6 @@ export function validatePlan(plan) {
     if (!moduleIds.has(t.module)) add(`task ${t.id}: unknown module ${t.module}`);
     if (t.kind !== 'leaf' && t.kind !== 'group') add(`task ${t.id}: kind must be leaf or group`);
     if (!Number.isInteger(t.order)) add(`task ${t.id}: order must be an integer`);
-    // Schema v1 fixes the workflow (Claude implements, ChatGPT designs and reviews). The fields stay
-    // in plan.yml as documentation, but they are not configurable: any other value is an error.
     for (const [field, expected] of Object.entries(FIXED_ROLES)) {
       if (t[field] !== expected) add(`task ${t.id}: ${field} must be ${expected} in schema v1 (got ${t[field] ?? 'nothing'}); roles are not configurable yet`);
     }
@@ -139,7 +126,6 @@ export function validatePlan(plan) {
     }
     if (t.kind === 'group' && !tasks.some((c) => c.parent === t.id)) add(`group ${t.id} has no children`);
   }
-  // cycles over (depends_on + parent) edges
   const visiting = new Set();
   const done = new Set();
   const visit = (id, trail) => {
@@ -160,7 +146,6 @@ export function validatePlan(plan) {
   for (const t of tasks) visit(t.id, []);
   const pins = new Map();
   for (const t of tasks) {
-    // The only permitted repeat of a pin: BOTH fields of one leaf that is explicitly flagged as combined.
     const combined = t.combined_design_implementation === true && t.kind === 'leaf' && Number.isInteger(t.design_pr) && t.design_pr === t.implementation_pr;
     for (const [field, kind] of [['design_pr', 'design'], ['implementation_pr', 'implementation']]) {
       if (t[field] == null) continue;
@@ -177,9 +162,6 @@ export function validatePlan(plan) {
   if (errors.length) throw new Error(`invalid plan:\n- ${errors.join('\n- ')}`);
   return plan;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Small helpers
 
 export function shortId(id) {
   return /^M\d+-/.test(id) ? id.replace(/^M\d+-/, '') : id;
@@ -207,7 +189,6 @@ export function prLifecycle(pr, ignoredNumbers = new Set()) {
   return PR_STATE.OPEN;
 }
 
-/** CI verdict for a list of check runs (latest run per name wins) against the required names. */
 export function ciStatus(checks = [], required = []) {
   if (!checks.length) return CI.NONE;
   const latest = new Map();
@@ -224,7 +205,7 @@ export function ciStatus(checks = [], required = []) {
     }
     if (run.status === 'completed') {
       if (FAILED_CONCLUSIONS.has(run.conclusion)) return CI.FAIL;
-      if (run.conclusion !== 'success') pending = true; // neutral/skipped never counts as PASS
+      if (run.conclusion !== 'success') pending = true;
     } else {
       pending = true;
     }
@@ -232,12 +213,6 @@ export function ciStatus(checks = [], required = []) {
   return pending ? CI.RUNNING : CI.PASS;
 }
 
-/**
- * Main CI verdict, bound to the real head. Checks only count when they belong to the head itself
- * (ci_sha === head_sha) or to the commit under a chain of trusted progress-bot commits that starts
- * AT the head. Anything else (no head, no CI commit, a CI commit that is not the head and not
- * reached through such a chain) is NONE, never the green of an older commit.
- */
 export function mainStatus(main, required) {
   const headSha = main?.head_sha ?? null;
   const ciSha = main?.ci_sha ?? null;
@@ -252,16 +227,12 @@ export function mainStatus(main, required) {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// PR classification
-
 function classifyPrs(plan, tasksById, snapshot) {
   const ignored = new Map((plan.ignored_prs ?? []).map((i) => [i.number, i]));
   const ignoredNumbers = new Set(ignored.keys());
   const pins = new Map();
   for (const t of plan.tasks) {
     if (t.combined_design_implementation === true) {
-      // One real PR, classified once, as both the design reference and the implementation lifecycle.
       pins.set(t.design_pr, { task: t.id, role: 'combined' });
       continue;
     }
@@ -343,9 +314,6 @@ function classifyPrs(plan, tasksById, snapshot) {
   return { results, attention };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Task resolution
-
 export function resolveProgress(plan, snapshot) {
   validatePlan(plan);
   const tasks = [...plan.tasks].sort((a, b) => a.order - b.order);
@@ -372,10 +340,8 @@ export function resolveProgress(plan, snapshot) {
     return out;
   };
 
-  // Design gate: nearest node (self, then ancestors) that has any counted design PR decides.
   const designOf = (t) => {
     for (const node of [t, ...ancestors(t)]) {
-      // An explicitly combined PR is both the design reference and the implementation of its leaf.
       const designPrs = prs.filter((p) => p.counted && p.task === node.id && (p.role === 'design' || p.role === 'combined'));
       if (designPrs.length === 0) continue;
       const merged = designPrs.filter((p) => p.lifecycle === PR_STATE.MERGED).sort((a, b) => b.number - a.number)[0];
@@ -438,7 +404,6 @@ export function resolveProgress(plan, snapshot) {
       return finish(design.state, { pr: design.pr?.number ?? null, ci: design.pr?.ci ?? CI.NONE, head: design.pr?.head_sha ?? null });
     }
 
-    // Leaf task
     const combined = t.combined_design_implementation === true;
     const impl = prs.filter((p) => p.counted && p.task === id && (p.role === 'implementation' || p.role === 'review-fix' || p.role === 'combined'));
     const mergedImpl = impl.filter((p) => p.lifecycle === PR_STATE.MERGED && (p.role === 'implementation' || p.role === 'combined')).sort((a, b) => b.number - a.number)[0];
@@ -459,15 +424,11 @@ export function resolveProgress(plan, snapshot) {
 
     const active = impl.filter((p) => p.lifecycle === PR_STATE.OPEN || p.lifecycle === PR_STATE.DRAFT).sort((a, b) => b.number - a.number);
 
-    // Start gate: a task that has no PR in flight may only start while required checks on main are
-    // green. A task already in flight is not pulled back by a later red main.
     if (active.length === 0 && t.requires_main_ci_green && mainCi !== CI.PASS) {
       return finish(STATE.BLOCKED_BY_CI, { reason: `main CI is ${mainCi}; required checks must be green on main`, head: mainState.head_sha });
     }
 
     if (combined && impl.length === 0) {
-      // No live combined PR (missing from the snapshot, or closed without merge). Its design never merged, so the
-      // task is NOT ready for Claude and not done.
       const closed = prs.find((p) => p.task === id && p.role === 'combined' && p.lifecycle === PR_STATE.CANCELLED);
       return finish(STATE.PLANNED, { pr: closed?.number ?? null, reason: closed ? `combined PR #${closed.number} was closed without merge` : 'combined PR not found' });
     }
@@ -486,8 +447,6 @@ export function resolveProgress(plan, snapshot) {
     const pr = active[0];
     const raw = pr.raw;
     const base = { pr: pr.number, ci: pr.ci, head: pr.head_sha };
-    // A review label counts only when a trusted status for EXACTLY this head SHA backs it (see
-    // review-binding.mjs). Timestamps, label order and workflow order play no part.
     const review = reviewBinding(raw);
     const reviewIs = (label) => review.valid && review.label === label;
     if (review.label && !review.valid) {
@@ -507,7 +466,6 @@ export function resolveProgress(plan, snapshot) {
 
   const resolved = tasks.map((t) => resolveTask(t.id));
 
-  // Current focus: first unfinished leaf that is not blocked, else first unfinished leaf.
   const leaves = resolved.filter((r) => r.kind === 'leaf');
   const unfinished = leaves.filter((r) => r.state !== STATE.DONE);
   const focusTask = unfinished.find((r) => !isBlocked(r.state)) ?? unfinished[0] ?? null;

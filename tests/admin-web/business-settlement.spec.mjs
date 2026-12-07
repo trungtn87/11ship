@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { BusinessApi } from '../../apps/admin-web/src/core/business-api.ts';
 import { BusinessDashboard } from '../../apps/admin-web/src/dom/business-view.ts';

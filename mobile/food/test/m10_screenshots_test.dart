@@ -8,10 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// PNG screenshots of the M10 screens (cart, checkout, customer orders and detail, shop orders and detail) built from the app's own widgets on the sample
-// store. Skipped unless N11_SCREENSHOTS names an output directory:  N11_SCREENSHOTS=/tmp/m10-shots flutter test test/m10_screenshots_test.dart
-// The dishes and names in the shots are fixtures of the sample store; nothing here talks to a server, and these are widget renders, not device acceptance.
-
 OrderRuntime runtimeOf(SampleOrderStore store) => OrderRuntime(
       customer: SampleCustomerOrders(store),
       shop: SampleShopOrders(store),

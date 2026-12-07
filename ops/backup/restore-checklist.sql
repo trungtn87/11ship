@@ -1,5 +1,3 @@
--- M12-F: READ-ONLY checks to run on a restored copy BEFORE it is allowed near production (psql -f, any database). It writes nothing. It answers: where does this backup stop, do the wallets
--- and the ledger agree, and what was still in flight at that moment (those are the things that must be reconciled with the outside world by hand).
 \pset tuples_only on
 \pset format unaligned
 SELECT 'backup_stops_at|latest ledger row ' || COALESCE((SELECT max(created_at)::text FROM app.wallet_ledger_entries), 'none') || '; latest audit row ' || COALESCE((SELECT max(occurred_at)::text FROM app.audit_logs), 'none') || '; latest order ' || COALESCE((SELECT max(created_at)::text FROM app.orders), 'none') || '; latest delivery ' || COALESCE((SELECT max(created_at)::text FROM app.deliveries), 'none');

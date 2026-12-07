@@ -10,11 +10,6 @@ import '../tokens.dart';
 import 'components.dart';
 import 'connection_banner.dart';
 
-// Diagnostics (catalog F05 for 11Food, S06 for 11Ship): which app and build this is, and whether the server answers
-// /v1/health/live and /v1/health/ready. A technical panel kept apart from the product screens; it shows no business data. Every
-// value comes from the AppConfig (build facts passed by CI) or the HealthMonitor (real checks); the fixed wording of failures
-// comes from errors.dart, so no raw exception, address of a database or token can appear here.
-
 const String kRecheckLabel = 'Kiểm tra lại';
 const String kCopyLabel = 'Sao chép thông tin lỗi';
 
@@ -30,7 +25,6 @@ class DiagnosticsView extends StatefulWidget {
 }
 
 class _DiagnosticsViewState extends State<DiagnosticsView> {
-  /// Shown when the clipboard cannot be written, so the text can be selected by hand.
   String? _manualReport;
 
   Future<void> _copy(BuildContext context) async {

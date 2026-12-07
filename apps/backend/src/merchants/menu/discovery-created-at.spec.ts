@@ -1,9 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { codeOf } from '../../platform/shared/source-scan.fixture';
 
-// Issue #411 (Owner 21/11): the shop list carries the public creation date so the client can fill "Quán nổi bật" and "Quán gần bạn" with the
-// newest shops. Source-level proof: additive field only, selected from the Shop table, nothing private added.
-
 describe('Shop list exposes the public creation date (#411)', () => {
   it('selects s.created_at in the shop discovery read and maps it to an ISO string or null', () => {
     const reader = codeOf('merchants/shop/shop-discovery-reader.ts');

@@ -6,10 +6,6 @@ import 'info_hint.dart';
 
 import '../tokens.dart';
 
-// Shared V4 components. Preserve public names, validation and action callbacks.
-// Interactive targets are at least 48dp; text can wrap as system font size grows.
-
-/// A column with the same gap between children (the `c-stack` of the web UI).
 Widget vstack(List<Widget> children, {double gap = N11Space.gap3}) {
   final List<Widget> items = <Widget>[];
   for (int i = 0; i < children.length; i++) {
@@ -20,8 +16,6 @@ Widget vstack(List<Widget> children, {double gap = N11Space.gap3}) {
   }
   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items);
 }
-
-// ---- Chip ------------------------------------------------------------------------------------------------------------
 
 enum ChipKind { neutral, soon, ok, warn, bad, info, yellow, dark }
 
@@ -54,8 +48,6 @@ class N11Chip extends StatelessWidget {
   }
 }
 
-// ---- Banner ----------------------------------------------------------------------------------------------------------
-
 enum BannerKind { info, warn, error, success }
 
 class N11Banner extends StatelessWidget {
@@ -65,13 +57,10 @@ class N11Banner extends StatelessWidget {
   final String title;
   final String? text;
 
-  /// A smaller second line (for example "last check").
   final String? meta;
 
-  /// Replaces the round "!" / "i" / check mark.
   final IconData? icon;
 
-  /// Placed under the text (an action).
   final Widget? trailing;
 
   @override
@@ -147,10 +136,6 @@ class N11Banner extends StatelessWidget {
   }
 }
 
-// ---- Buttons ---------------------------------------------------------------------------------------------------------
-
-/// Primary = yellow, secondary = outlined, ghost = text, dark = charcoal.
-/// [outline]: white with a brand-yellow border and dark text (Owner 14/11, shipper registration). Never white text on yellow.
 enum ButtonKind { primary, secondary, dark, ghost, outline }
 
 class N11Button extends StatefulWidget {
@@ -167,18 +152,14 @@ class N11Button extends StatefulWidget {
 
   final String label;
 
-  /// Null = unavailable (drawn disabled).
   final VoidCallback? onPressed;
   final ButtonKind kind;
   final IconData? icon;
 
-  /// Compact buttons size to their content (still >= 48 px high); normal ones fill the width and are at least 48 px high.
   final bool compact;
 
-  /// Shows a spinner and the loading shade; the button does nothing while loading.
   final bool loading;
 
-  /// Validate visible form fields before this submit action; navigation/cancel actions opt out.
   final bool validate;
 
   @override
@@ -230,7 +211,6 @@ class _N11ButtonState extends State<N11Button> {
       label: widget.label,
       excludeSemantics: true,
       onTap: enabled ? _submit : null,
-      // Keyboard / switch access: the button takes focus (Tab) and Enter / Space activate it, with a visible focus ring.
       child: FocusableActionDetector(
         enabled: enabled,
         onShowFocusHighlight: (bool value) => setState(() => _focused = value),
@@ -289,8 +269,6 @@ class _N11ButtonState extends State<N11Button> {
   }
 }
 
-/// A text link (yellow-strong, no full-sentence underline) of the design:
-/// "Quên mật khẩu?", "Chưa có tài khoản? Đăng ký".
 class N11Link extends StatelessWidget {
   const N11Link(
     this.label, {
@@ -339,7 +317,6 @@ class N11Link extends StatelessWidget {
   }
 }
 
-/// The reason a business action is not available yet (03-ui-catalog C10). Always visible text, not a tooltip.
 class ReasonNote extends StatelessWidget {
   const ReasonNote(this.text, {super.key, this.icon = Icons.lock_outline});
 
@@ -362,7 +339,6 @@ class ReasonNote extends StatelessWidget {
   }
 }
 
-/// A business action that is not connected yet: the button is unavailable AND its reason is written under it.
 class GatedButton extends StatelessWidget {
   const GatedButton({super.key, required this.label, required this.reason, this.kind = ButtonKind.primary, this.icon, this.compact = false});
 
@@ -385,9 +361,6 @@ class GatedButton extends StatelessWidget {
   }
 }
 
-// ---- Headings, steps, state, avatar, checklist, choice ---------------------------------------------------------------
-
-/// Title with a one-line explanation (the `h` block of the design). [centered] for the welcome screen.
 class N11Heading extends StatelessWidget {
   const N11Heading(this.title, {super.key, this.sub, this.centered = false, this.size});
 
@@ -416,7 +389,6 @@ class N11Heading extends StatelessWidget {
   }
 }
 
-/// Standard field label placed 6dp above an input box, with subtle optional suffix.
 class N11FieldLabel extends StatelessWidget {
   const N11FieldLabel(this.label, {super.key, this.optional = false});
 
@@ -440,7 +412,6 @@ class N11FieldLabel extends StatelessWidget {
   }
 }
 
-/// Clean form section title with an optional thin top divider.
 class N11SectionHeader extends StatelessWidget {
   const N11SectionHeader(this.title, {super.key, this.showDivider = false});
 
@@ -464,7 +435,6 @@ class N11SectionHeader extends StatelessWidget {
   }
 }
 
-/// "Bước 2/4 · Số điện thoại" with the segmented bar.
 class N11Steps extends StatelessWidget {
   const N11Steps({super.key, required this.count, required this.current, this.label});
 
@@ -502,7 +472,6 @@ class N11Steps extends StatelessWidget {
 
 enum StateKind { ok, error, warn }
 
-/// A full-screen outcome: round 72 px mark, title and one sentence ("Phiên đăng nhập đã hết hạn", "Đã lưu").
 class N11StateBlock extends StatelessWidget {
   const N11StateBlock({super.key, required this.kind, required this.title, this.text, this.icon});
 
@@ -551,7 +520,6 @@ class N11StateBlock extends StatelessWidget {
   }
 }
 
-/// Account header: yellow initial, name, phone and role chips.
 class N11AvatarCard extends StatelessWidget {
   const N11AvatarCard({super.key, required this.name, required this.phone, this.chips = const <Widget>[], this.nameKey, this.phoneKey});
 
@@ -611,7 +579,6 @@ class N11CheckItem {
   final CheckState state;
 }
 
-/// Checklist card: yellow tick = done, red "!" = missing, empty ring = not yet.
 class N11CheckList extends StatelessWidget {
   const N11CheckList({super.key, required this.items});
 
@@ -676,7 +643,6 @@ class N11CheckList extends StatelessWidget {
   }
 }
 
-/// A selectable card with a radio dot (the "Khách hàng" choice).
 class N11ChoiceCard extends StatelessWidget {
   const N11ChoiceCard({super.key, required this.title, this.text, this.selected = true, this.onTap});
 
@@ -729,8 +695,6 @@ class N11ChoiceCard extends StatelessWidget {
   }
 }
 
-// ---- Card, list, empty state ----------------------------------------------------------------------------------------
-
 class N11Card extends StatelessWidget {
   const N11Card({super.key, required this.child});
 
@@ -751,7 +715,6 @@ class N11Card extends StatelessWidget {
   }
 }
 
-/// A card with a title, an optional status chip, a sentence and key/value rows (the shop summary).
 class N11InfoCard extends StatelessWidget {
   const N11InfoCard({super.key, required this.title, this.chip, this.text, this.rows = const <(String, String)>[], this.titleKey, this.textKey});
 
@@ -818,30 +781,24 @@ class N11ListItem extends StatelessWidget {
   final String title;
   final String? sub;
 
-  /// Null = not available (drawn disabled).
   final VoidCallback? onTap;
 
-  /// Replaces the "Sắp có" chip / chevron.
   final Widget? trailing;
 
-  /// Not built yet: drawn disabled and marked "Sắp có".
   final bool soon;
 
   @override
   Widget build(BuildContext context) {
     final bool enabled = onTap != null && !soon;
-    // A row without an action (a status) is information, not an unavailable feature: only "soon" rows are drawn grey.
     final Color ink = soon ? N11Colors.disabledInk : N11Colors.black;
     final Widget? end =
         trailing ?? (soon ? const N11Chip('Sắp có', kind: ChipKind.soon) : (enabled ? const Icon(Icons.chevron_right, size: 22, color: N11Colors.ink2) : null));
-    // Screen readers hear everything the row shows: title, value/subtitle, and why it is locked ("Sắp có" or the trailing chip).
     final String? trailingText = trailing is N11Chip ? (trailing! as N11Chip).label : (soon ? 'Sắp có' : null);
     final String semanticsLabel = <String>[
       title,
       if (sub != null && sub!.trim().isNotEmpty) sub!.trim(),
       if (trailingText != null && trailingText.isNotEmpty) trailingText,
     ].join(' · ');
-    // Only a row with an action is a button; an information row or a locked row is read but is not announced as a button.
     final bool actionable = onTap != null;
     return Semantics(
       button: actionable,
@@ -898,7 +855,6 @@ class N11List extends StatelessWidget {
 
   final List<Widget> children;
 
-  /// Small grey heading above the card ("Cửa hàng", "Cài đặt").
   final String? title;
 
   @override
@@ -974,12 +930,8 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-// ---- Text field ------------------------------------------------------------------------------------------------------
-
 enum FieldTone { normal, error, ok }
 
-/// Labelled input of the design: white, minimum 48 px, 12 px radius; focus = 2 px yellow + soft ring; error = 2 px red + soft ring. A password
-/// field ([password]) carries its own "Hiện / Ẩn" switch.
 class N11Field extends StatefulWidget {
   const N11Field({
     super.key,
@@ -1011,19 +963,16 @@ class N11Field extends StatefulWidget {
   final VoidCallback? onChanged;
   final bool enabled;
 
-  /// Help or error line under the field, coloured by [tone].
   final String? hint;
   final String? placeholder;
   final FieldTone tone;
 
-  /// Adds " · không bắt buộc" to the label.
   final bool optionalLabel;
   final Widget? suffix;
   final TextInputAction? textInputAction;
   final bool requiredInput;
   final String? Function(String value)? validator;
 
-  /// Giải thích phụ đặt sau icon ⓘ cạnh nhãn (issue #388); null thì không có icon.
   final String? info;
 
   @override
@@ -1168,8 +1117,6 @@ class _N11FieldState extends State<N11Field> {
   }
 }
 
-// ---- App bar and bottom navigation ---------------------------------------------------------------------------------
-
 class N11AppBar extends StatelessWidget {
   const N11AppBar({
     super.key,
@@ -1183,7 +1130,6 @@ class N11AppBar extends StatelessWidget {
 
   final String? title;
 
-  /// Brand logo on the left (home screens); replaces the back button and the title.
   final Widget? logo;
   final VoidCallback? onBack;
   final bool? transparent;
@@ -1300,7 +1246,6 @@ class _NavTab extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52),
           child: Column(
-            // Without min the bar would grow to the whole screen height (Scaffold gives its bottom bar loose, tall constraints).
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -1311,8 +1256,6 @@ class _NavTab extends StatelessWidget {
                 child: Icon(item.icon, size: 22, color: active ? N11Colors.accentOrange : N11Colors.ink2),
               ),
               const SizedBox(height: 2),
-              // The selected label uses the dark orange ink (contrast 5.44:1 on white); the icon stays bright orange.
-              // At large text scales the label wraps to two lines instead of being cut with "…".
               Text(
                 item.label,
                 maxLines: 2,

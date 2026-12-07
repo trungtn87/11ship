@@ -6,10 +6,6 @@ import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M01 (11Food shop onboarding) — the shared client side: the shop wire of the auth adapter and the in-memory shop controller, with
-// a CONTROLLED fetch and a CONTROLLED geolocation. The same wire against the real backend and PostgreSQL, through a real Chrome, is
-// tests/integration/food-shop-onboarding-browser.int.spec.ts (CI).
-
 let out;
 let lib;
 const load = (name) => import(pathToFileURL(join(lib, name)).href);
@@ -61,7 +57,6 @@ const shopRow = (over = {}) => ({
 });
 const reply = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
 
-/** A fetch whose answers come from `handler(call)`; an Error returned is a dropped connection. */
 function stub(handler) {
   const calls = [];
   const fn = async (url, init) => {
@@ -77,7 +72,6 @@ function stub(handler) {
   return { fetch: fn, calls };
 }
 
-/** Signed-in client + controller. `routes` answers the shop/context/me calls; login is built in. */
 async function make(routes, geoResults = []) {
   const { createAuthClient } = await load('auth/client.js');
   const { createShopController } = await load('shop-flow.js');
@@ -111,7 +105,6 @@ const areasBody = { data: [{ service_area_id: AREA_A, name: 'Khu A' }, { service
 const fix = { lat: 10.762622, lng: 106.660172, accuracyMeters: 12.4, measuredAtMs: 1_760_000_000_000 };
 const FIX_OK = { kind: 'ok', fix };
 
-/** A tiny in-memory server for one shop: what the real backend does, as far as the client can tell. */
 function fakeServer(initial = { shop: null, areas: areasBody }) {
   const state = { shop: initial.shop, areas: initial.areas, saves: [], completes: [], contexts: [] };
   const handler = (call) => {
@@ -162,8 +155,6 @@ function fill(shop, form = FORM) {
   shop.setField('phone', form.phone);
   shop.setField('address', form.address);
 }
-
-// ---- the wire --------------------------------------------------------------------------------------------------------
 
 describe('shop wire (auth adapter)', () => {
   it('reads the shop (none, or the row) and the ACTIVE areas, with the bearer and nothing else', async () => {
@@ -289,8 +280,6 @@ describe('shop wire (auth adapter)', () => {
   });
 });
 
-// ---- the controller --------------------------------------------------------------------------------------------------
-
 describe('shop controller', () => {
   it('saves a draft WITHOUT a position, reads it back, then saves with a position + ACTIVE area, then completes and switches context', async () => {
     const server = fakeServer();
@@ -306,12 +295,10 @@ describe('shop controller', () => {
     assert.match(shop.completeBlocker(), /vị trí/);
     assert.equal(geoCalls.length, 0, 'the position was never asked without a press');
 
-    // Read the draft again from the server (a new visit).
     assert.equal((await shop.load({ force: true })).kind, 'ok');
     assert.equal(shop.state().form.name, 'Quán A');
     assert.equal(shop.state().form.phone, '+84912345678');
 
-    // Position: a measurement is a candidate until it is confirmed.
     assert.equal((await shop.locate()).kind, 'ok');
     assert.equal(geoCalls.length, 1);
     assert.equal(shop.state().pickup, undefined);
@@ -345,7 +332,6 @@ describe('shop controller', () => {
     await shop.load();
     fill(shop);
     shop.chooseArea(AREA_B);
-    // F21 -> F22 -> F21: the screens are redrawn, the controller keeps the data.
     shop.keepForFlow();
     assert.equal(shop.flowing(), true);
     shop.discardEdits();
@@ -354,7 +340,6 @@ describe('shop controller', () => {
     assert.equal(shop.flowing(), false);
     assert.equal((await shop.load()).kind, 'ok');
     assert.deepEqual([shop.state().form.name, shop.state().form.phone, shop.state().form.address, shop.state().serviceAreaId], ['Quán A', '0912345678', '1 Đường A', AREA_B]);
-    // A real exit: the unsaved edits go and the next visit reads the server again.
     shop.discardEdits();
     assert.equal(shop.state().form.name, '');
     assert.equal(shop.state().loaded, false);
@@ -408,10 +393,8 @@ describe('shop controller', () => {
     await shop.load({ force: true });
     assert.match(shop.completeBlocker(), /Chưa có khu vực hoạt động/);
     assert.equal(shop.state().areas.length, 0);
-    // The draft can still be saved with an empty list.
     shop.setField('address', '2 Đường B');
     assert.equal((await shop.save()).kind, 'ok');
-    // A complete() that is blocked sends nothing.
     const before = server.state.completes.length;
     assert.equal((await shop.complete()).code, 'SHOP_INCOMPLETE');
     assert.equal(server.state.completes.length, before);

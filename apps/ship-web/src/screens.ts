@@ -15,10 +15,6 @@ import { actionButton, appPage, designOnly, guardForm } from '../../client-share
 import { STATE_COPY } from '../../client-shared/src/states.js';
 import { normalizePersonName, normalizePlate } from '../../client-shared/src/validation.js';
 
-// 11Ship (driver) screens of M01 (catalog S01-S05, S12-S14, S19). Same two modes as 11Food. A driver who is signed in or
-// pending is NEVER eligible for Online: the switch stays unavailable and says why. No orders, income, balance or activity
-// status is invented anywhere; empty means "no data yet", unknown is shown as "—", never as 0.
-
 const v = (id: string, label: string): VariantDef => ({ id, label });
 const DEFAULT: readonly VariantDef[] = [v('default', 'Mặc định')];
 
@@ -40,8 +36,6 @@ function designChip(env: ScreenEnv): HTMLElement | undefined {
   return env.sample === undefined ? undefined : chip(env.sample.label, 'warn');
 }
 
-// ---- S01: home ----------------------------------------------------------------------------------------------------
-
 const home: ScreenDef = {
   id: 'home',
   code: 'S01',
@@ -52,7 +46,6 @@ const home: ScreenDef = {
   variants: [v('default', 'Khách'), v('pending', 'Hồ sơ chờ duyệt (mẫu)'), v('no-profile', 'Chưa gửi hồ sơ (mẫu)')],
   render: (env) => {
     const driver = env.account?.driver;
-    // Online is only ever possible for an approved, eligible driver; that state does not exist in M01. Always unavailable.
     const reason =
       env.account === undefined
         ? 'Đăng nhập và hoàn tất hồ sơ shipper để bật nhận đơn.'
@@ -86,8 +79,6 @@ const home: ScreenDef = {
     });
   },
 };
-
-// ---- S02-S04: shells ----------------------------------------------------------------------------------------------
 
 const orders: ScreenDef = {
   id: 'orders',
@@ -161,8 +152,6 @@ const wallet: ScreenDef = {
   },
 };
 
-// ---- S05 / S14 / S19: account -------------------------------------------------------------------------------------
-
 function openLogout(env: ScreenEnv): void {
   openDialog({
     title: 'Đăng xuất khỏi 11Ship?',
@@ -181,7 +170,6 @@ function openLogout(env: ScreenEnv): void {
             env.go('home', 'guest');
             return;
           }
-          // Live: the local session is dropped first; the notice says whether the server confirmed the revoke.
           void signOutLive(env);
         },
       },
@@ -202,7 +190,6 @@ const account: ScreenDef = {
   render: (env, variant) => {
     const me = env.account;
     let page: HTMLElement;
-    // Live: ask the server about this session when the account opens; a session it calls invalid ends in app.ts (login screen).
     if (env.mode === 'live' && me !== undefined) {
       void env.auth?.me();
     }
@@ -258,8 +245,6 @@ const account: ScreenDef = {
   },
 };
 
-// ---- personal profile (shared with 11Food F17) ----------------------------------------------------------------------
-
 const profile: ScreenDef = {
   id: 'profile',
   code: 'S05',
@@ -272,7 +257,6 @@ const profile: ScreenDef = {
     if (env.mode === 'live' && env.auth !== undefined) {
       return appPage({ title: 'Thông tin cá nhân', onBack: () => env.go('account'), bodyClass: 'c-stack', body: [liveProfileForm(env).form] });
     }
-    // Without a connected server the screen only explains: the name is the server's, nothing is edited or saved here.
     const me = env.account;
     const name = textField({ id: 'full-name', label: 'Họ và tên', icon: 'user', value: me?.fullName ?? '', readOnly: true });
     const phone = textField({ id: 'phone', label: 'Số điện thoại đăng nhập', icon: 'phone', value: me?.phoneMasked ?? '', readOnly: true });
@@ -284,8 +268,6 @@ const profile: ScreenDef = {
     });
   },
 };
-
-// ---- S12: driver onboarding ---------------------------------------------------------------------------------------
 
 const driverOnboarding: ScreenDef = {
   id: 'driver-onboarding',
@@ -317,7 +299,6 @@ const driverOnboarding: ScreenDef = {
     };
     const submit = actionButton(env, 'driver.submit', { label: 'Gửi hồ sơ', type: 'submit', id: 'driver-submit', onBlocked: () => void check() });
     const form = h('form', { class: 'c-stack', novalidate: true }, name.root, plate.root, feedback, submit.node);
-    // C08: a driver profile being typed is asked about before leaving; the form starts empty.
     const guard = guardForm(env, form);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -350,8 +331,6 @@ const driverOnboarding: ScreenDef = {
     });
   },
 };
-
-// ---- S13: driver status -------------------------------------------------------------------------------------------
 
 const driverStatus: ScreenDef = {
   id: 'driver-status',
@@ -386,7 +365,6 @@ const driverStatus: ScreenDef = {
 };
 
 export function shipScreens(): ScreenDef[] {
-  // A new driver goes from the verified registration straight to the driver profile form (S12).
   const routes = { afterLogin: { id: 'home' }, afterRegister: { id: 'driver-onboarding' }, guestHome: { id: 'home' } };
   const diagnostics = diagnosticsScreen({ brand: SHIP_BRAND, code: 'S06', nav: (env) => nav(env, 'account') });
   return [...authScreens(SHIP_BRAND, routes), home, orders, income, wallet, account, profile, diagnostics, driverOnboarding, driverStatus];
@@ -400,8 +378,6 @@ export const SHIP_DEFINITION: AppDefinition = {
   loginPath: '/login',
   flowStart: { 'register-otp': '/register', 'reset-otp': '/reset', 'reset-password': '/reset' },
   testSmsNotice: true,
-  // The register flow of #82 (OTP, or none in DISABLED_TEST), connected on a local https runtime. The approved test texts name 11Ship/11Food.
   register: { consent: REGISTER_CONSENT },
-  // The driver profile (S12/S13) of the existing backend, on a local https runtime.
   driverProfile: true,
 };

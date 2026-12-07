@@ -13,15 +13,8 @@ import java.security.PrivateKey
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 
-/** The refusals of the key layer: a closed list that the Flutter side maps to DEVICE_PROOF_UNSUPPORTED / "no key". */
 class N11KeyException(val code: String) : Exception(code)
 
-/**
- * The device key of ONE app: an ECDSA P-256 key generated INSIDE the Android Keystore (non-exportable, purpose SIGN, digest
- * SHA-256) with the server's random challenge as attestation challenge. Only the public key, the attestation certificate chain and
- * signatures ever leave this class; there is no way to read the private key and no "sign these bytes for another caller" entry.
- * No software fallback: a key that is not inside secure hardware, or whose chain is not an attestation chain, is UNSUPPORTED.
- */
 class N11DeviceKeys {
     private fun store(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
@@ -32,19 +25,16 @@ class N11DeviceKeys {
         if (s.containsAlias(KEY_ALIAS)) s.deleteEntry(KEY_ALIAS)
     }
 
-    /** Base64 (standard) DER SubjectPublicKeyInfo of the current key. */
     fun publicKeySpki(): String {
         val cert = store().getCertificate(KEY_ALIAS) ?: throw N11KeyException("NO_KEY")
         return Base64.encodeToString(cert.publicKey.encoded, Base64.NO_WRAP)
     }
 
-    /** Base64 DER certificates, leaf first. */
     fun chain(): List<String> {
         val certificates = store().getCertificateChain(KEY_ALIAS) ?: throw N11KeyException("NO_KEY")
         return certificates.map { Base64.encodeToString(it.encoded, Base64.NO_WRAP) }
     }
 
-    /** Generates a NEW key for the server nonce (base64url). Any older key of this app is deleted first. */
     fun generate(challengeBase64Url: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) throw N11KeyException("UNSUPPORTED")
         val challenge = Base64.decode(challengeBase64Url, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -55,7 +45,6 @@ class N11DeviceKeys {
         } catch (e: StrongBoxUnavailableException) {
             create(challenge, strongBox = false)
         } catch (e: java.security.ProviderException) {
-            // A device whose Keystore cannot attest at all (or has no StrongBox on a path that reports it as a provider error).
             delete()
             try {
                 create(challenge, strongBox = false)
@@ -94,7 +83,6 @@ class N11DeviceKeys {
         }
     }
 
-    /** ECDSA SHA-256 signature (DER) of [message], base64url without padding. */
     fun sign(message: ByteArray): String {
         val key = store().getKey(KEY_ALIAS, null) as? PrivateKey ?: throw N11KeyException("NO_KEY")
         val signature = Signature.getInstance("SHA256withECDSA")

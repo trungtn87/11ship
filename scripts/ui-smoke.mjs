@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Optional browser smoke of a design preview (needs Playwright + Chromium; NOT a CI dependency).
-//   node scripts/ui-smoke.mjs <preview-url> [--shots <dir>] [--width 390] [--chrome <path>]
-// Opens every screen and every state of the preview and fails on: console/page errors, CSP violations, requests outside the
-// preview origin, horizontal overflow at phone width, a missing "Dữ liệu minh họa" banner.
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';

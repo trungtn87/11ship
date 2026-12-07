@@ -4,10 +4,6 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { BANK_CLAIM_CONFLICT_MESSAGE } from '../wallet/bank-claim';
 
-// SQL of the shop wallet (Owner decision 2026-12-06): the wallet, its ledger, the fee accruals, the monthly settlements, the shop's promotion bucket, the top-up
-// requests and the confirmed topups, and the four fee parameters. Every amount travels as text and is parsed to bigint; nothing here opens a transaction.
-// The callers (ShopWalletService) take the locks: the shop wallet row is the LAST lock of every path (after the order, after the shop), so it cannot deadlock.
-
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 
 export function amountOf(raw: unknown): bigint {
@@ -77,8 +73,6 @@ const toRequest = (row: RawRequest): TopupRequestRow => ({
 
 @Injectable()
 export class ShopWalletRepository {
-  // ---- the wallet ------------------------------------------------------------------------------------------------------------
-  /** Creates the wallet at zero when the shop has none (a repeat or a race inserts nothing). */
   async ensureWallet(context: TransactionContext, shopId: string): Promise<void> {
     await context.query(
       `INSERT INTO app.shop_wallets (wallet_id, shop_id, balance_vnd, arrears_vnd, version, created_at, updated_at)
@@ -99,7 +93,6 @@ export class ShopWalletRepository {
 
   async lastLedger(context: TransactionContext, walletId: string): Promise<{ sequenceNo: bigint; balanceAfterVnd: bigint } | undefined> {
     const result = await context.query<{ sequence_no: string; balance_after_vnd: string }>(
-      // ORDER BY the bigint COLUMN (table-qualified): an output alias of the same name is the text cast, and "9" sorts after "10".
       'SELECT l.sequence_no::text AS sequence_no, l.balance_after_vnd::text AS balance_after_vnd FROM app.shop_wallet_ledger_entries l WHERE l.wallet_id = $1::uuid ORDER BY l.sequence_no DESC LIMIT 1',
       [walletId],
     );
@@ -107,7 +100,6 @@ export class ShopWalletRepository {
     return row === undefined ? undefined : { sequenceNo: amountOf(row.sequence_no), balanceAfterVnd: amountOf(row.balance_after_vnd) };
   }
 
-  /** Moves balance and arrears to their new values at the version read under the lock. */
   async updateWallet(context: TransactionContext, wallet: ShopWalletRow, balanceVnd: bigint, arrearsVnd: bigint): Promise<ShopWalletRow> {
     const result = await context.query(
       `UPDATE app.shop_wallets SET balance_vnd = $3::bigint, arrears_vnd = $4::bigint, version = version + 1, updated_at = ${CLOCK} WHERE wallet_id = $1::uuid AND version = $2::bigint`,
@@ -127,8 +119,6 @@ export class ShopWalletRepository {
     );
   }
 
-  // ---- fees and settlements --------------------------------------------------------------------------------------------------
-  /** One fee per order: false when the order already has its fee (a repeat). */
   async insertAccrual(context: TransactionContext, input: { walletId: string; shopId: string; orderId: string; monthKey: string; amountVnd: bigint }): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.shop_fee_accruals (accrual_id, wallet_id, shop_id, order_id, month_key, amount_vnd, created_at)
@@ -143,7 +133,6 @@ export class ShopWalletRepository {
     return amountOf(result.rows[0]?.total);
   }
 
-  /** The closed months (before `currentMonth`) that have fees and no settlement yet, oldest first. */
   async unsettledMonths(context: TransactionContext, walletId: string, currentMonth: string): Promise<string[]> {
     const result = await context.query<{ month_key: string }>(
       `SELECT DISTINCT a.month_key::text AS month_key FROM app.shop_fee_accruals a
@@ -171,7 +160,6 @@ export class ShopWalletRepository {
     );
   }
 
-  // ---- the shop's promotion bucket -------------------------------------------------------------------------------------------
   async lockBucket(context: TransactionContext, shopId: string, monthKey: string): Promise<PromoBucketRow | undefined> {
     const result = await context.query<{ granted_vnd: string; used_vnd: string; version: string }>(
       'SELECT granted_vnd::text AS granted_vnd, used_vnd::text AS used_vnd, version::text AS version FROM app.shop_promo_buckets WHERE shop_id = $1::uuid AND month_key = $2::date FOR UPDATE',
@@ -199,7 +187,6 @@ export class ShopWalletRepository {
     }
   }
 
-  // ---- top-up requests and topups --------------------------------------------------------------------------------------------
   async transferCodeTaken(context: TransactionContext, code: string): Promise<boolean> {
     const result = await context.query('SELECT 1 FROM app.shop_wallet_topup_requests WHERE transfer_code_key = $1', [code]);
     return result.rows.length > 0;
@@ -224,7 +211,6 @@ export class ShopWalletRepository {
     return result.rows[0] === undefined ? undefined : toRequest(result.rows[0]);
   }
 
-  /** The request that owns this NAP transfer code (no lock): the automatic bank matching finds a request by its code alone. */
   async findRequestByCode(context: TransactionContext, code: string): Promise<TopupRequestRow | undefined> {
     const result = await context.query<RawRequest>(`SELECT ${REQUEST_COLUMNS} FROM app.shop_wallet_topup_requests WHERE transfer_code_key = $1`, [code]);
     return result.rows[0] === undefined ? undefined : toRequest(result.rows[0]);
@@ -245,7 +231,6 @@ export class ShopWalletRepository {
     }
   }
 
-  /** True when this bank transaction was already credited to a shop wallet. */
   async topupExists(context: TransactionContext, bankId: string, systemAccountId: string, canonicalTransactionId: string): Promise<boolean> {
     const result = await context.query('SELECT 1 FROM app.shop_wallet_topups WHERE bank_id = $1 AND system_account_id = $2::uuid AND canonical_transaction_id = $3', [bankId, systemAccountId, canonicalTransactionId]);
     return result.rows.length > 0;
@@ -267,7 +252,6 @@ export class ShopWalletRepository {
       `INSERT INTO app.shop_wallet_topups (topup_id, wallet_id, request_id, bank_id, system_account_id, canonical_transaction_id, actual_amount_vnd, received_at, created_at)
        VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::bigint, $8::timestamptz, ${CLOCK}) ON CONFLICT (bank_id, system_account_id, canonical_transaction_id) DO NOTHING`,
       [input.topupId, input.walletId, input.requestId, input.bankId, input.systemAccountId, input.canonicalTransactionId, input.amountVnd.toString(), input.receivedAtIso],
-      // A transfer that a Shipper record claimed in the meantime raises the claim's unique violation: recovered here as "already recorded" (false), the transaction goes on.
       { recoverUniqueConstraint: 'shop_wallet_topups_identity_uq', recoverUniqueMessage: BANK_CLAIM_CONFLICT_MESSAGE },
     );
     return result.rowCount === 1;

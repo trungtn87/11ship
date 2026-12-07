@@ -27,12 +27,6 @@ import {
   verifyOperation,
 } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1B step-up (contract 7.4, F6). A counter moves ONLY when a TOTP code was really compared and wrong; then
-// the bucket (shared with login, Q5), attempt_count and the DENIED audit are COMMITTED before the error is returned.
-// A locked bucket, an unusable/expired operation or a malformed body counts nothing and opens no secret. INVALIDATED is
-// stored only for REPLACED and ATTEMPTS_EXHAUSTED; every other refusal leaves the stored row unchanged. Expiry is decided
-// with the database clock read after the last lock (the test holds a lock while the deadline passes).
-
 describe('M01-D-ADMIN-1B - step-up counters, commit-then-throw and expiry after locks', () => {
   let app: AdminApp;
   let system: SystemSession;
@@ -98,7 +92,6 @@ describe('M01-D-ADMIN-1B - step-up counters, commit-then-throw and expiry after 
     ]);
     expect(await totpBucketFailures(app.pool)).toBe(5);
 
-    // The bucket is locked: a NEW operation with the RIGHT code is refused before anything is compared or counted.
     const next = await createOperation(app, system, 'CREATE_INVITATION', createPayload());
     const locked = await verifyOperation(app, system, next);
     expect(locked.status).toBe(429);
@@ -106,7 +99,6 @@ describe('M01-D-ADMIN-1B - step-up counters, commit-then-throw and expiry after 
     expect(await totpBucketFailures(app.pool)).toBe(5);
     expect(await deniedAudits(next)).toHaveLength(0);
 
-    // Q5: the same bucket guards the login TOTP step.
     const preauth = await loginStep(app, system.account);
     const login = await app.call('POST', '/totp/verify', { body: { code: '000000' }, cookies: preauthCookies(preauth), csrf: preauth.csrf });
     expect(login.status).toBe(429);
@@ -147,8 +139,6 @@ describe('M01-D-ADMIN-1B - step-up counters, commit-then-throw and expiry after 
     expect(await count(app.pool, "SELECT 1 FROM app.audit_logs WHERE action = 'admin_invitation.operation_verify_denied.v1' AND actor_id = $1", [system.account.userId])).toBe(0);
   });
 
-  // ----- expiry after locks ------------------------------------------------------------------------------------------
-
   async function currentBinding(): Promise<{ session_id: string; factor_id: string; factor_version: string; membership_version: string }> {
     const rows = await app.pool.query<{ session_id: string; factor_id: string; factor_version: string; membership_version: string }>(
       `SELECT session_id, factor_id, factor_version::text, membership_version::text FROM app.admin_sessions
@@ -162,7 +152,6 @@ describe('M01-D-ADMIN-1B - step-up counters, commit-then-throw and expiry after 
     return row;
   }
 
-  /** An operation written directly with only `secondsLeft` of its 120 s left (created_at is immutable, so chosen now). */
   async function nearlyExpiredOperation(status: 'PENDING' | 'VERIFIED', fingerprint: string, secondsLeft: number): Promise<string> {
     const binding = await currentBinding();
     const operationId = randomUUID();

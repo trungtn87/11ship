@@ -2,13 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// M10's read side for the administration overview and reports (M12). Plain counts over the owner's own table; nothing is written. An Order is counted by the moment it was
-// CREATED (a customer sending it) or the moment it ENDED, never mixed with its deliveries: a recall creates a new delivery and never a new Order.
-
 export interface OrderSummary {
   readonly total: number;
   readonly completed: number;
-  /** Cancelled by the customer, cancelled by the shop or rejected by the shop. */
   readonly cancelled: number;
   readonly notCompleted: number;
   readonly open: number;
@@ -38,7 +34,6 @@ export class OrderReportReader {
     return { total: whole(row.total), completed: whole(row.completed), cancelled: whole(row.cancelled), notCompleted: whole(row.not_completed), open: whole(row.open) };
   }
 
-  /** Orders waiting for the shop to confirm RIGHT NOW. */
   async awaitingConfirmation(context: TransactionContext): Promise<number> {
     const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.orders WHERE status = 'PENDING_CONFIRMATION'`);
     return whole(result.rows[0]?.n);

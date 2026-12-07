@@ -17,10 +17,6 @@ import '../widgets/form_feedback.dart';
 import '../widgets/info_hint.dart';
 import 'driver_controller.dart';
 
-// M03 on Android. S12: the Shipper profile (create it once, edit it, send it for review, see why it was refused) and its bank account;
-// S13: the status of the profile; S14: receiving orders and stopping activity. The server decides which state applies and every
-// condition: nothing here grants a delivery right, and nothing here shows the internal classification or any system parameter.
-
 String _failureText(AuthFailure failure) => driverRefusalMessage(failure) ?? failureMessage(failure);
 
 Widget _failureBanner(DriverController c, {String keyName = 'driver-error'}) {
@@ -95,7 +91,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     }
   }
 
-  /// The edit form starts from what the server holds, once per version (typing is never overwritten by a re-draw).
   void _seed(DriverProfile profile) {
     final String marker = '${profile.driverId}:${profile.version}';
     if (_editingFor != marker) {
@@ -218,7 +213,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   }
 }
 
-/// The bank account of the Shipper: bank, number and holder. The holder must be the Shipper's name; a change needs a new check.
 class DriverBankScreen extends StatefulWidget {
   const DriverBankScreen({super.key, required this.controller});
 
@@ -234,7 +228,6 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
   String? _bankCode;
   bool _seeded = false;
   String? _saved;
-  // The code of the bank details on screen: requested for exactly these details, typed once, then spent by the save.
   final TextEditingController _otp = TextEditingController();
   BankOtpChallenge? _challenge;
   bool _codeReady = false;
@@ -275,7 +268,6 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
 
   bool get _complete => _bankCode != null && bankNumberError(_number.text) == null && _holder.text.trim().isNotEmpty;
 
-  /// Any edit of the bank details drops the code: the next one is for the details on screen then.
   void _dropCode() {
     _poll?.cancel();
     _poll = null;
@@ -285,7 +277,6 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
     _otp.clear();
   }
 
-  /// Step 1: asks the server for a code to the account's own phone. The button stays off until the SMS has left the phone.
   Future<void> _requestCode(DriverController c) async {
     if (!_complete) return;
     final BankOtpChallenge? challenge = await c.requestBankOtp(bankCode: _bankCode!, accountNumber: _number.text, accountHolder: _holder.text);
@@ -299,7 +290,6 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
     if (challenge.queued) _watchDelivery(c, challenge.verificationId);
   }
 
-  /// Polls the delivery state every 3 seconds (30 tries at most); the code field opens once the SMS was sent or may have been.
   void _watchDelivery(DriverController c, String verificationId) {
     int tries = 0;
     _poll?.cancel();
@@ -324,7 +314,6 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
     });
   }
 
-  /// Step 2 and 3: checks the typed code once, then saves the account with its proof. The proof is spent by the save, so a code is used once.
   Future<void> _confirm(DriverController c) async {
     final BankOtpChallenge? challenge = _challenge;
     if (challenge == null || !_codeReady || !_complete || _otp.text.length != 6) return;
@@ -336,7 +325,6 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
     if (!mounted) return;
     final bool verified = c.profile?.bank?.verified ?? false;
     setState(() {
-      // A code is one use: after the save, or after a refusal, the next one is requested again.
       _dropCode();
       if (ok) {
         _saved = verified ? 'Đã xác minh tài khoản ngân hàng.' : 'Đã lưu. Chờ Admin xác minh (tên chủ TK khác họ tên hồ sơ).';
@@ -423,7 +411,6 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
   }
 }
 
-/// Receiving orders (on/off, with what is missing) and the request to stop working.
 class DriverActivityScreen extends StatefulWidget {
   const DriverActivityScreen({super.key, required this.controller, this.walletSource});
 
@@ -485,7 +472,6 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
         final bool active = profile.status == 'ACTIVE';
         final bool suspended = profile.status == 'SUSPENDED';
         final wallet = featureStatus(FeatureId.wallet, context);
-        // Turning off is always possible; turning on only when the server says every condition holds.
         final bool canToggle = !busy && (profile.acceptingDeliveries || (active && r.canAccept));
         return N11FormScaffold(
           title: 'Nhận đơn',

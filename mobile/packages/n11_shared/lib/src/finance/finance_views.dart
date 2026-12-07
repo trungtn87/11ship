@@ -5,7 +5,6 @@ import '../account/api_client.dart';
 import '../account/session_controller.dart';
 import '../tokens.dart';
 
-/// Finance requests use the current app session. Nothing here credits a wallet or activates a shop.
 class FinanceRequestsScreen extends StatefulWidget {
   const FinanceRequestsScreen({super.key, required this.session, this.shopPayments = false, this.requestId});
   final SessionController session;

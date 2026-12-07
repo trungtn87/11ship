@@ -1,7 +1,3 @@
-// Model of "Tổng quan điều hành" (M12-A): KPI of the chosen period, the CURRENT state, and the work waiting for an administrator. PLAIN DATA plus the
-// port the page talks to (dom/overview-view.ts draws it, core/overview-api.ts reads it). Every figure is a Metric with its own status: a figure the
-// administrator may not see is FORBIDDEN, one whose module is not built is NOT_READY and one that failed to load is ERROR. None of them is ever
-// shown as 0: the page prints "—" and the reason. Period figures and current-state figures are separate groups and labelled so.
 
 import { Failure } from './accounts.js';
 import { ActionQueueRead, QueueQuery } from './action-queue.js';
@@ -19,12 +15,10 @@ export const OVERVIEW_RANGE_LABEL: Record<OverviewRange, string> = {
 
 export interface OverviewQuery {
   readonly range: OverviewRange;
-  /** `YYYY-MM-DD` days of the Vietnam calendar; only for `custom`. */
   readonly from?: string;
   readonly to?: string;
 }
 
-/** Where a figure leads: the area of the web and the filter its list opens with (the list shows the same number). */
 export interface MetricLink {
   readonly area: 'deliveries' | 'shippers' | 'finance-topups' | 'finance-withdrawals' | 'orders' | 'complaints';
   readonly query: Readonly<Record<string, string>>;
@@ -49,7 +43,6 @@ export interface TodoItem {
 }
 
 export interface Overview {
-  /** ISO instant (database clock) the figures were read at. */
   readonly generatedAt: string;
   readonly period: { readonly range: OverviewRange; readonly from: string; readonly to: string; readonly fromDay: string; readonly toDay: string };
   readonly groups: Readonly<Record<string, MetricGroup>>;
@@ -61,7 +54,6 @@ export type OverviewRead = { readonly kind: 'ready'; readonly overview: Overview
 
 export interface OverviewSource {
   read(query: OverviewQuery): Promise<OverviewRead>;
-  /** "Việc cần xử lý": the files behind the to-do figures (GET /v1/admin/overview/action-queue). Read-only. */
   actionQueue(query: QueueQuery): Promise<ActionQueueRead>;
 }
 
@@ -72,7 +64,6 @@ export const NOT_WIRED_OVERVIEW: OverviewSource = {
   actionQueue: () => Promise.resolve({ kind: 'not-wired', reason: NOT_WIRED_OVERVIEW_REASON }),
 };
 
-/** Why a figure is not there, in the words an administrator reads. Unknown reasons are shown as a neutral sentence, never as the raw code. */
 export const NOT_READY_TEXT: Record<string, string> = {
   M10_ORDER_NOT_CONNECTED: 'Order (M10) chưa được xây dựng',
   M04C_WITHDRAWAL_NOT_CONNECTED: 'Chức năng rút tiền chưa được kết nối',
@@ -84,12 +75,10 @@ export function notReadyText(reason: string): string {
   return NOT_READY_TEXT[reason] ?? 'Chưa sẵn sàng';
 }
 
-/** The pause-free date `YYYY-MM-DD` of an instant on the Vietnam calendar (the browser's own zone is never used for a period). */
 export function vietnamToday(nowMs: number): string {
   return new Date(nowMs + 7 * 3_600_000).toISOString().slice(0, 10);
 }
 
-/** A custom range the server would accept: both days real, from <= to, to not after today, at most 92 days. The server checks again. */
 export function customRangeError(from: string, to: string, nowMs: number): string | undefined {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/;
   const parse = (text: string): number | undefined => {

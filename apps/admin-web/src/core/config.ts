@@ -1,6 +1,3 @@
-// Model of "Cài đặt › Cấu hình tập trung" (M12-D). PLAIN DATA plus the port the page talks to (dom/config-view.ts draws it, core/config-api.ts is the real source).
-// The page holds NO value of its own: every number is read from the module that owns it, and a change goes through that owner's own command (which checks the version,
-// writes its history and its audit row). What the approved rules fix is shown as FIXED and has no edit. The page decides no right: SYSTEM changes, every administrator reads.
 
 import { Failure } from './accounts.js';
 import { CommandResult } from './commands.js';
@@ -24,7 +21,6 @@ export interface ConfigGroup {
   readonly updatedAt: string | null;
   readonly values: readonly ConfigValue[];
   readonly fixedRules: readonly ConfigValue[];
-  /** The kind of edit the owner offers; null = nothing to edit (fixed rules only, or owned by another package). */
   readonly edit: { readonly kind: ConfigKind; readonly note: string | null } | null;
 }
 
@@ -45,18 +41,15 @@ export type HistoryRead = { readonly kind: 'ready'; readonly items: readonly Con
 
 export interface ConfigSave {
   readonly kind: ConfigKind;
-  /** The group version the screen was loaded with (the owner's own concurrency token). */
   readonly version: number;
   readonly values: Readonly<Record<string, number | boolean>>;
   readonly reason: string;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
 export interface ConfigSource {
   read(): Promise<ConfigRead>;
   history(group: ConfigGroupKey | null): Promise<HistoryRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   save(save: ConfigSave): Promise<CommandResult>;
 }
 
@@ -68,7 +61,6 @@ export const NOT_WIRED_CONFIG: ConfigSource = {
   save: () => Promise.resolve({ kind: 'not-wired' }),
 };
 
-/** The fields of each editable kind, with the bounds the owner's parser enforces (the owner checks again; these only keep an impossible value from being sent). */
 export interface FieldSpec {
   readonly key: string;
   readonly label: string;
@@ -104,7 +96,6 @@ export const CONFIG_FIELDS: Record<ConfigKind, readonly FieldSpec[]> = {
   ],
 };
 
-/** Why a value is refused before anything is sent (null = acceptable). A cross-field rule of the owner (purge >= visible) is checked here too. */
 export function validateConfig(kind: ConfigKind, values: Readonly<Record<string, number | boolean>>): string | undefined {
   for (const field of CONFIG_FIELDS[kind]) {
     const value = values[field.key];
@@ -131,12 +122,10 @@ export const CONFIG_REFUSAL: Record<string, string> = {
 
 export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'map_gps', 'storage_backup'];
 
-/** One line of the history in words: who changed which value from what to what. Unknown shapes are shown as "Đã thay đổi cấu hình" rather than guessed. */
 export function describeChange(change: ConfigChange): string {
   const m = change.metadata;
   const yesNo = (value: unknown): string => (value === true ? 'bật' : value === false ? 'tắt' : String(value));
   if ('to_values' in m && typeof m.to_values === 'object' && m.to_values !== null && typeof m.from_values === 'object' && m.from_values !== null) {
-    // Issue #117: the SMS OTP limits (before / after of every value that changed).
     const from = m.from_values as Record<string, unknown>;
     const to = m.to_values as Record<string, unknown>;
     const lines = OTP_POLICY_FIELDS.filter((field) => from[field.key] !== to[field.key]).map((field) => `${field.label}: ${String(from[field.key])} → ${String(to[field.key])} ${field.unit}`);

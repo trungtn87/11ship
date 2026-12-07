@@ -4,9 +4,6 @@ import { TOPUP_REQUEST_STATES, TopupListCursor, TopupRequestState } from '../../
 import { MAX_WALLET_VND } from '../../finance/wallet/wallet-types';
 import { decodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../finance/wallet-topup/topup-request-validation';
 
-// Strict parsers of the administration routes of the top-up requests (M04-B2.2b). The actor comes from the session and the request from the path; a body
-// never names an actor, a Shipper, a wallet, a role, a state or a ledger field. Anything else is ADMIN_INPUT_INVALID, echoing nothing.
-
 function invalid(): never {
   throw new AppError('ADMIN_INPUT_INVALID');
 }
@@ -37,7 +34,6 @@ export interface RejectBody {
   readonly expectedVersion: number;
   readonly reasonCode: RejectReasonCode;
 }
-/** POST reject: exact {expected_version, reason_code} with a reason from the allowlist. */
 export function parseRejectBody(body: unknown): RejectBody {
   const parsed = exact(body, ['expected_version', 'reason_code']);
   const reason = parsed.reason_code;
@@ -52,7 +48,6 @@ export interface ConfirmBody {
   readonly actualAmountVnd: number;
   readonly bankId: string;
   readonly systemAccountId: string;
-  /** Exactly as the bank statement gives it: only the edges are trimmed. Never lower-cased, never stripped of leading zeros. */
   readonly canonicalTransactionId: string;
   readonly receivedAtIso: string;
   readonly receivedAtMs: number;
@@ -60,10 +55,6 @@ export interface ConfirmBody {
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
-/**
- * POST confirm: exact {expected_version, actual_amount_vnd, bank_id, system_owned_account_id, canonical_transaction_id, received_at}. The amount is what the
- * statement shows (a safe integer >= 1 and within the wallet limit), not what was asked; the time carries its zone.
- */
 export function parseConfirmBody(body: unknown): ConfirmBody {
   const parsed = exact(body, ['expected_version', 'actual_amount_vnd', 'bank_id', 'system_owned_account_id', 'canonical_transaction_id', 'received_at']);
   const amount = parsed.actual_amount_vnd;
@@ -93,7 +84,6 @@ export interface AdminTopupListQuery {
   readonly limit: number;
   readonly after: TopupListCursor | undefined;
 }
-/** GET list: only status / limit (1..50, default 20) / cursor, each once, as plain strings. */
 export function parseAdminTopupListQuery(query: unknown): AdminTopupListQuery {
   if (typeof query !== 'object' || query === null || Array.isArray(query)) {
     return invalid();
@@ -130,14 +120,12 @@ export function parseAdminTopupListQuery(query: unknown): AdminTopupListQuery {
   return { state: status as TopupRequestState | undefined, limit, after };
 }
 
-/** The reasons an Administrator may give to close a queue item that is not a Shipper top-up. Fixed codes only; nothing free-text is stored. */
 export const SEPAY_DISMISS_REASONS: readonly string[] = ['NOT_A_TOPUP', 'OTHER_CUSTOMER_PAYMENT', 'DUPLICATE', 'OTHER'];
 
 export interface SepayDismissBody {
   readonly reasonCode: string;
 }
 
-/** POST sepay-inbox/:id/dismiss: exact {reason_code}, one of the fixed reasons. */
 export function parseSepayDismissBody(body: unknown): SepayDismissBody {
   const parsed = exact(body, ['reason_code']);
   const reason = parsed.reason_code;

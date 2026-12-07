@@ -41,17 +41,12 @@ import {
   SAMPLE_ACTIVATION_LINK, SAMPLE_ADMINISTRATORS, SAMPLE_CATEGORIES, SAMPLE_BUSY_DETAIL, SAMPLE_EMPTY_DETAIL, SAMPLE_LOCKED_DETAIL, SAMPLE_SETTINGS, SAMPLE_LOCKED_USERS, SAMPLE_OTPAUTH, SAMPLE_SECRET, SAMPLE_USER_DETAIL, SAMPLE_USERS, SAMPLE_INVITATIONS, sampleInvitationDetail } from './samples.js';
 import { DEMO_NOTICE, DesignContext, DesignScreen, Variant } from './viewer.js';
 
-// The screens of the design preview. Real screens (login, 2FA, invitations, activation, shell, account pages) are drawn
-// by the SAME view classes the real app uses, fed with sample screen models; their controllers are stubs that only show
-// "this is a demo" when an action is tried. Nothing here can reach a server.
-
 const clock: Clock = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => window.setTimeout(callback, ms),
   clearTimeout: (handle) => window.clearTimeout(handle as number),
 };
 
-/** A controller whose every method only says "demo". `screen` and the countdowns are supplied by the caller. */
 function demoController<T extends object>(context: DesignContext, members: Record<string, unknown>): T {
   return new Proxy(
     {},
@@ -71,8 +66,6 @@ function demoController<T extends object>(context: DesignContext, members: Recor
 
 const variants = (...items: readonly (readonly [string, string])[]): readonly Variant[] => items.map(([id, label]) => ({ id, label }));
 const pick = <V extends string>(variant: string, table: Record<V, unknown>, fallback: V): V => ((variant in table ? variant : fallback) as V);
-
-// ---- the signed-in frame -----------------------------------------------------------------------------------------------
 
 function screenIdOf(route: Route): { id: string; variant?: string } {
   switch (route.name) {
@@ -115,7 +108,6 @@ function screenIdOf(route: Route): { id: string; variant?: string } {
       return { id: 'invitation-detail', variant: 'reissue' };
     case 'invitation-revoke':
       return { id: 'invitation-detail', variant: 'revoke' };
-    // The Shipper pages (M03) have no design-catalog sample: the preview shows the overview.
     case 'monitoring-errors':
     case 'finance-shop-banks':
     case 'finance-shop-withdrawals':
@@ -142,7 +134,6 @@ function screenIdOf(route: Route): { id: string; variant?: string } {
     case 'zones':
     case 'zone':
     case 'shipping-policy':
-    // M13 pages show real data only; the preview has no sample for them.
     case 'ops':
     case 'ops-vps':
     case 'ops-incidents':
@@ -180,8 +171,6 @@ function forbiddenPage(context: DesignContext, content: HTMLElement): void {
 function usersAllowed(context: DesignContext): boolean {
   return context.role === 'SYSTEM' || (context.grants as Grants).has('users');
 }
-
-// ---- D00-D02: login, second step, Authenticator -----------------------------------------------------------------------
 
 function authScreen(context: DesignContext, screen: Screen): HTMLElement {
   const host = h('div', { class: 'dv-host' });
@@ -251,8 +240,6 @@ const enroll: DesignScreen = {
   },
 };
 
-// ---- D08 reset, D09 SYSTEM recovery -----------------------------------------------------------------------------------
-
 function resetPage(context: DesignContext, screen: ResetScreen, wired: boolean): HTMLElement {
   const host = h('div', { class: 'dv-host' });
   const demo = (): void => context.toast(DEMO_NOTICE);
@@ -304,8 +291,6 @@ const recovery: DesignScreen = {
     ),
 };
 
-// ---- D03: frame, overview ---------------------------------------------------------------------------------------------
-
 function homeContent(context: DesignContext): HTMLElement {
   return h(
     'section',
@@ -329,8 +314,6 @@ const overview: DesignScreen = {
     return shellPage(context, { name: 'home' }, (content) => content.replaceChildren(homeContent(context)), initial);
   },
 };
-
-// ---- D81: users ---------------------------------------------------------------------------------------------------------
 
 function usersPage(context: DesignContext, route: Route, filter: UserFilter, state: ListState<UserRow>): HTMLElement {
   return shellPage(context, route, (content) => {
@@ -399,8 +382,6 @@ const usersLocked: DesignScreen = {
     return usersPage(context, { name: 'users', status: 'LOCKED' }, filter, state);
   },
 };
-
-// ---- D86-D88: one user --------------------------------------------------------------------------------------------------
 
 function detailPage(context: DesignContext, state: UserDetailState, after?: (user: UserDetail) => void): HTMLElement {
   return shellPage(context, { name: 'user', id: SAMPLE_USERS[1]!.id }, (content) => {
@@ -481,8 +462,6 @@ const userLock = lockScreen('LOCK', 'D87', 'Khóa người dùng — hộp tho�
 const userDelete = lockScreen('DELETE', 'D90', 'Xóa người dùng — hộp thoại', [['form', 'Có dữ liệu liên quan (chuyển sang khóa)'], ['permanent', 'Không có dữ liệu (xóa vĩnh viễn)'], ['reason-error', 'Thiếu lý do'], ['working', 'Đang gửi'], ['failed', 'Lỗi (còn đơn đang xử lý)']]);
 const userUnlock = lockScreen('UNLOCK', 'D88', 'Mở khóa người dùng — hộp thoại', [['form', 'Mặc định'], ['reason-error', 'Thiếu lý do'], ['working', 'Đang gửi'], ['unknown', 'Chưa rõ kết quả']]);
 
-// ---- administrators -----------------------------------------------------------------------------------------------------
-
 const administrators: DesignScreen = {
   id: 'administrators',
   code: 'D89',
@@ -522,11 +501,6 @@ const administrators: DesignScreen = {
       view.render({ name: 'administrators', filter, state: stateFor() });
     }),
 };
-
-
-// ---- M04-A01 ... A07: finance (sample data) -----------------------------------------------------------------------------------
-// The SAME FinanceController and FinanceView the real app uses, fed with a sample source: search, tabs, filters, paging and the form drafts
-// really work in the preview; the buttons that would change money only say "demo". Every screen is under the banner "Dữ liệu minh họa".
 
 const GENERIC_STATES = [['loading', 'Đang tải'], ['empty', 'Trống'], ['offline', 'Mất mạng'], ['live', 'Bản thật (chưa nối)']] as const;
 
@@ -712,8 +686,6 @@ const walletParams: DesignScreen = {
     }),
 };
 
-// ---- D91: system settings ------------------------------------------------------------------------------------------------
-
 const settings: DesignScreen = {
   id: 'settings',
   code: 'D91',
@@ -758,8 +730,6 @@ const settings: DesignScreen = {
       view.render(screen);
     }),
 };
-
-// ---- D92: dish groups ----------------------------------------------------------------------------------------------------
 
 const GROUPS_PAGE = SAMPLE_CATEGORIES.slice(0, 10);
 const readyList = (rows = GROUPS_PAGE, total = 23): CatalogList => ({ kind: 'ready', rows, total, pages: Math.ceil(total / 10), nextSortOrder: 24 });
@@ -867,8 +837,6 @@ const categories: DesignScreen = {
     }),
 };
 
-// ---- D04-D06: invitations (real screens) ---------------------------------------------------------------------------------
-
 function provisioningPage(context: DesignContext, route: Route, screen: ProvisioningScreen): HTMLElement {
   return shellPage(context, route, (content) => {
     if (context.role !== 'SYSTEM') {
@@ -956,8 +924,6 @@ const invitationDetail: DesignScreen = {
   },
 };
 
-// ---- D07: activation (real, public) ----------------------------------------------------------------------------------------
-
 const activation: DesignScreen = {
   id: 'activation',
   code: 'D07',
@@ -985,8 +951,6 @@ const activation: DesignScreen = {
     return host;
   },
 };
-
-// ---- C01-C10: common states ---------------------------------------------------------------------------------------------------
 
 const states: DesignScreen = {
   id: 'states',

@@ -15,7 +15,6 @@ import {
 const PAIR = { termsVersion: 'test-terms-20261011-v1', privacyVersion: 'test-privacy-20261011-v1' };
 const LEGACY = { termsVersion: 'terms-20261014-v1', privacyVersion: 'privacy-20261017-v1' };
 const OFFICIAL = { termsVersion: 'terms-20261114-v3', privacyVersion: 'privacy-20261114-v3' };
-// Mixed pairs: each half is published, but the two halves come from different releases.
 const CROSS_OFFICIAL_TERMS = { termsVersion: OFFICIAL.termsVersion, privacyVersion: LEGACY.privacyVersion };
 const CROSS_LEGACY_TERMS = { termsVersion: LEGACY.termsVersion, privacyVersion: OFFICIAL.privacyVersion };
 const web = { deviceId: 'd-1', platform: 'WEB', app: 'FOOD' } as const;
@@ -111,8 +110,6 @@ describe('assertConsentSupported: only the two published pairs are ever accepted
     expect(() => assertConsentSupported(settingsWith(undefined), OFFICIAL)).toThrow(TechnicalError);
   });
 
-  // Regression: the exact-match branch used to return before the allowlist was checked, so an arbitrary or mixed pair in the
-  // environment was accepted whenever the request repeated the same values, and user_consents stored that pair.
   it('a configured pair that is not published closes the endpoint, even when the request repeats it', () => {
     for (const configured of [PAIR, CROSS_OFFICIAL_TERMS, CROSS_LEGACY_TERMS]) {
       expect(() => assertConsentSupported(settingsWith(configured), configured)).toThrow(TechnicalError);
@@ -179,7 +176,6 @@ describe('clientAuthSettingsFrom (the phone verification mode comes from the val
 describe('WEB switch (CLIENT_AUTH_WEB_ENABLED, Owner exception): WEB on the IOS password contract', () => {
   const remote = { consent: PAIR, phoneVerificationMode: 'REQUIRED', localWeb: false } as const;
 
-  // Regression: outside LOCAL_WEB, WEB was refused with DEVICE_PROOF_REQUIRED and nothing else. That stays true while the switch is off.
   it('still refuses WEB outside LOCAL_WEB while the switch is off or absent', () => {
     for (const settings of [remote, { ...remote, webEnabled: false }] as const) {
       expect(() => assertPlatformAllowed(settings, 'WEB')).toThrow(AppError);

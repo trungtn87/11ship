@@ -32,7 +32,6 @@ def build(source, destination, source_date):
             kind = 'poi'
         if not kind:
             continue
-        # Keep only relevant tags; geometries remain from real OSM data, never synthetic roads.
         item['properties'] = {k: p[k] for k in ('name', 'name:vi', 'highway', 'place', 'landuse', 'natural', 'amenity') if k in p}
         item['properties']['kind'] = kind
         features.append(item)

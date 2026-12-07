@@ -7,12 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
-// Runs the REAL scripts (restore-fetch.sh, lib.sh retention) against tests/deploy/fixtures/fake-rclone.py, a local directory that plays Drive. The bundles are real
-// tar + openssl encryption made here. Needs bash, python3, openssl and tar; CI on Linux is the gate (see backup-drive.test.mjs for the same setup).
-
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-// Forward slashes, and every file the scripts see is named RELATIVE to the test directory (cwd): Git-bash on Windows cannot open "/tmp/..." for openssl and a
-// drive letter is taken for a remote by copyto. On Linux the same paths work unchanged.
 const posix = (p) => p.replace(/\\/g, '/');
 const fetchScript = posix(join(root, 'ops/backup/restore-fetch.sh'));
 const lib = posix(join(root, 'ops/backup/lib.sh'));
@@ -43,7 +38,6 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-/** A real bundle: database.dump + manifest.json inside, encrypted with `passphrase`, and the outer manifest with the SHA-256 of the encrypted file. */
 function bundle(name, passphrase, dumpText) {
   const work = join(dir, 'build', name);
   mkdirSync(work, { recursive: true });
@@ -51,7 +45,6 @@ function bundle(name, passphrase, dumpText) {
   writeFileSync(join(work, 'database.dump'), dump);
   const sha = createHash('sha256').update(dump).digest('hex');
   writeFileSync(join(work, 'manifest.json'), JSON.stringify({ format: 1, components: [{ name: 'database.dump', bytes: dump.length, sha256: sha }] }));
-  // relative names and cwd only: Windows drive letters confuse the tar of Git-bash
   copyFileSync(join(dir, passphrase), join(work, 'pass'));
   const tar = spawnSync('tar', ['-cf', 'bundle.tar', 'database.dump', 'manifest.json'], { cwd: work, encoding: 'utf8' });
   assert.equal(tar.status, 0, tar.stderr);
@@ -62,7 +55,6 @@ function bundle(name, passphrase, dumpText) {
   return { encrypted, outer };
 }
 
-/** Publishes a complete copy (bundle + manifest) into one Drive folder of the fake remote. */
 function publish(remote, name, copy) {
   mkdirSync(folder(remote), { recursive: true });
   writeFileSync(join(folder(remote), `${name}.tar.enc`), copy.encrypted);
@@ -73,7 +65,7 @@ const DAILY = 'ship11-DAILY-20261201T000000Z-aaaaaaaa';
 const HOURLY_NAME = 'ship11-HOURLY-20261201T003000Z-bbbbbbbb';
 
 function fetchLatest(outAbs) {
-  const rel = outAbs.slice(dir.length + 1).replace(/\\/g, '/'); // relative to the test directory
+  const rel = outAbs.slice(dir.length + 1).replace(/\\/g, '/');
   return spawnSync('bash', ['-c', `set -euo pipefail; "${fetchScript}" latest "${rel}"`], { cwd: dir, env, encoding: 'utf8' });
 }
 
@@ -116,7 +108,6 @@ describe('lib.sh retention: the first failed delete stops the run and returns an
   const retention = (extraEnv = {}) =>
     spawnSync('bash', ['-c', `set -euo pipefail; . "${lib}"; bk_remote_retention DAILY 00000009`], { cwd: dir, env: { ...env, ...extraEnv }, encoding: 'utf8' });
   const seed = () => {
-    // 9 complete DAILY copies, 7 are kept: 2 copies (4 files) are candidates for deletion, in name order.
     for (let n = 1; n <= 9; n += 1) {
       const name = `ship11-DAILY-202612${String(n).padStart(2, '0')}T030000Z-0000000${n}`;
       publish(MAIN, name, { encrypted: Buffer.from('x'), outer: '{}' });

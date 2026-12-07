@@ -15,12 +15,10 @@ import { ACCOUNT_DELETE_REQUESTED_ACTION, RESOURCE_USER } from './account-deleti
 import { AuthPrincipal } from '../auth/auth-principal';
 import { ErasureCodeInput, ErasureConfirmInput } from './account-erasure-validation';
 
-/** How long the one-time erasure request stays usable after the OTP was confirmed. Short by design: the job runs within a minute. */
 export const ACCOUNT_ERASURE_REQUEST_TTL_SECONDS = 300;
 
 export type ErasureBlocker =
   | { readonly code: 'ACTIVE_WORK'; readonly items: readonly string[] }
-  /** The shops the account owns still hold money, owe arrears or an unsettled monthly fee, or have a withdrawal not finished. */
   | { readonly code: 'SHOP_WALLET_OPEN' }
   | { readonly code: 'WALLET_HELD' }
   | { readonly code: 'WALLET_AT_OR_ABOVE_MINIMUM' }
@@ -30,7 +28,6 @@ export type ErasurePrecheck =
   | { readonly kind: 'READY'; readonly balanceVnd: bigint; readonly forfeitVnd: bigint; readonly withdrawMinVnd: bigint }
   | { readonly kind: 'BLOCKED'; readonly blockers: readonly ErasureBlocker[] };
 
-/** Validates the owner's OTP and schedules erasure with the agreed wallet amount. */
 @Injectable()
 export class AccountErasureService {
   constructor(
@@ -45,30 +42,25 @@ export class AccountErasureService {
     private readonly outbox: OutboxWriter,
   ) {}
 
-  /** The pre-check, read only. */
   async precheck(principal: AuthPrincipal): Promise<ErasurePrecheck> {
     return this.transactions.withTransaction((context) => this.#precheck(context, principal.userId));
   }
 
-  /** Step 3: the code. Nothing is sent while a blocker stands or while a forfeit is not agreed. */
   async requestCode(principal: AuthPrincipal, input: ErasureCodeInput, clientIp: string): Promise<OtpRequestResult> {
     this.#assertReady(await this.precheck(principal), input);
     return this.verification.requestOtp(principal.phoneNormalized, ACCOUNT_ERASURE_PURPOSE, clientIp);
   }
 
-  /** Step 4: the code is checked; then the account is locked and the one-time request written, in one transaction. */
   async confirm(
     principal: AuthPrincipal,
     input: ErasureConfirmInput,
     requestId: string,
   ): Promise<{ readonly result: 'ERASURE_SCHEDULED' }> {
     this.#assertReady(await this.precheck(principal), input);
-    // The challenge must be this account's own: its phone and its purpose. Any other challenge is the same refusal as a wrong code.
     const bound = await this.transactions.withTransaction((context) => this.repository.verification(context, input.verificationId));
     if (bound === undefined || bound.purpose !== ACCOUNT_ERASURE_PURPOSE || bound.phoneNormalized !== principal.phoneNormalized) {
       throw new AppError('OTP_INVALID');
     }
-    // A wrong or expired code is refused by the verification service itself, and nothing below runs.
     await this.verification.verifyOtp(input.verificationId, input.otp, requestId, ACCOUNT_ERASURE_PURPOSE);
 
     await this.transactions.withTransaction(async (context) => {
@@ -85,7 +77,6 @@ export class AccountErasureService {
 
   #assertReady(decision: ErasurePrecheck, input: ErasureCodeInput): void {
     if (decision.kind !== 'READY') {
-      // A shop owner whose shop wallet is not settled is told so, with its own code (the pre-check names what to do first).
       throw new AppError(decision.blockers.some((blocker) => blocker.code === 'SHOP_WALLET_OPEN') ? 'SHOP_WALLET_NOT_SETTLED' : 'ACCOUNT_ERASURE_BLOCKED');
     }
     if (decision.forfeitVnd !== input.forfeitVnd || (decision.forfeitVnd > 0n && !input.acceptForfeit)) {

@@ -1,10 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 
-// Strict parser of POST /v1/discovery/route-distances (issue #190, section 6). Unknown keys, a missing key, a non-finite number, a point outside the
-// globe, a repeated or malformed shop id and more than MAX_SHOPS ids are the generic 400; nothing is echoed. The customer's position is the only personal
-// value: it is rounded to ~11 m here, used for the route and the cache key, and never stored or logged.
-
 export const ROUTE_DISTANCES_MAX_SHOPS = 20;
 export const ORIGIN_DECIMALS = 4;
 

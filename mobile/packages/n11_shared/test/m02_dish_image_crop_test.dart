@@ -11,7 +11,6 @@ import 'm02_shop_views_test.dart' show harness, tapKey, Harness;
 Uint8List makeTestPng(int width, int height, {img.Color? color}) {
   final img.Image image = img.Image(width: width, height: height);
   img.fill(image, color: color ?? img.ColorRgb8(220, 100, 40));
-  // Draw top border green, bottom border blue
   for (int x = 0; x < width; x++) {
     image.setPixelRgb(x, 0, 0, 255, 0);
     image.setPixelRgb(x, height - 1, 0, 0, 255);
@@ -24,7 +23,6 @@ void main() {
     test('Portrait image (200x400): crops 1:1, clamps bounds, preserves aspect ratio without empty space', () {
       final Uint8List rawPortrait = makeTestPng(200, 400);
 
-      // Center crop at 1.0x
       final PickedImage centered = bakeDishCrop(
         rawBytes: rawPortrait,
         viewportSize: 280,
@@ -39,7 +37,6 @@ void main() {
       expect(decodedCenter!.width, 512);
       expect(decodedCenter.height, 512);
 
-      // Extreme top pan (+300) should clamp to top edge
       final Rect topRect = computeDishCropRect(
         imageWidth: 200,
         imageHeight: 400,
@@ -52,7 +49,6 @@ void main() {
       expect(topRect.width, 200.0);
       expect(topRect.height, 200.0);
 
-      // Extreme bottom pan (-300) should clamp to bottom edge
       final Rect bottomRect = computeDishCropRect(
         imageWidth: 200,
         imageHeight: 400,
@@ -69,7 +65,6 @@ void main() {
     test('Landscape image (400x200): crops 1:1, clamps horizontal bounds without empty space', () {
       final Uint8List rawLandscape = makeTestPng(400, 200);
 
-      // Center crop
       final PickedImage centered = bakeDishCrop(
         rawBytes: rawLandscape,
         viewportSize: 280,
@@ -83,7 +78,6 @@ void main() {
       expect(decoded!.width, 512);
       expect(decoded.height, 512);
 
-      // Extreme left pan (+300)
       final Rect leftRect = computeDishCropRect(
         imageWidth: 400,
         imageHeight: 200,
@@ -96,7 +90,6 @@ void main() {
       expect(leftRect.width, 200.0);
       expect(leftRect.height, 200.0);
 
-      // Extreme right pan (-300)
       final Rect rightRect = computeDishCropRect(
         imageWidth: 400,
         imageHeight: 200,
@@ -113,7 +106,6 @@ void main() {
     test('Square image (300x300) with Zoom: supports 1.0x to 4.0x zoom and sub-region crop', () {
       final Uint8List rawSquare = makeTestPng(300, 300);
 
-      // Zoom 2.0x
       final Rect zoomRect = computeDishCropRect(
         imageWidth: 300,
         imageHeight: 300,
@@ -169,28 +161,23 @@ void main() {
       expect(find.text('Căn chỉnh ảnh món'), findsOneWidget);
       expect(find.byKey(const Key('dish-image-crop-box')), findsOneWidget);
 
-      // Test Zoom In
       expect(find.text('1.0x'), findsOneWidget);
       await tester.tap(find.byKey(const Key('dish-image-zoom-in')));
       await tester.pumpAndSettle();
       expect(find.text('1.3x'), findsOneWidget);
 
-      // Test Zoom Out
       await tester.tap(find.byKey(const Key('dish-image-zoom-out')));
       await tester.pumpAndSettle();
       expect(find.text('1.0x'), findsOneWidget);
 
-      // Drag to pan
       await tester.drag(find.byKey(const Key('dish-image-crop-box')), const Offset(0, -60));
       await tester.pumpAndSettle();
 
-      // Test Reset
       expect(find.byKey(const Key('dish-image-reset')), findsOneWidget);
       await tester.tap(find.byKey(const Key('dish-image-reset')));
       await tester.pumpAndSettle();
       expect(find.text('1.0x'), findsOneWidget);
 
-      // Tap Done -> returns cropped PickedImage
       await tester.tap(find.byKey(const Key('dish-image-crop-done')));
       await tester.pumpAndSettle();
 
@@ -247,7 +234,7 @@ void main() {
       expect(previewFinder, findsOneWidget);
 
       final Size size = tester.getSize(previewFinder);
-      expect(size.width, equals(size.height)); // 1:1 Aspect ratio
+      expect(size.width, equals(size.height));
       expect(kDishImageAspectRatio, 1.0);
     });
 
@@ -257,7 +244,6 @@ void main() {
         ..next = PickedImage(bytes: portrait, contentType: 'image/png');
 
       final Harness h = await harness(tester, menu: FakeMenuApi(), cropper: null);
-      // Replace picker with portrait image picker
       final M02Flows flows = createM02Flows(
         session: h.session,
         location: h.gps,
@@ -272,7 +258,6 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // Open Add dish form
       await tapKey(tester, 'menu-add-empty');
       await tester.pumpAndSettle();
 
@@ -282,28 +267,22 @@ void main() {
       await tester.tap(find.text('Ốc').last);
       await tester.pumpAndSettle();
 
-      // Tap image-pick
       await tapKey(tester, 'image-pick');
       await tester.pumpAndSettle();
 
-      // Crop screen opens
       expect(find.text('Căn chỉnh ảnh món'), findsOneWidget);
       await tapKey(tester, 'dish-image-crop-done');
       await tester.pumpAndSettle();
 
-      // Back on form, image upload succeeded
       expect(find.byKey(const Key('image-replace')), findsOneWidget);
       expect(find.byKey(const Key('image-recrop')), findsOneWidget);
 
-      // Save dish
       await tapKey(tester, 'dish-save');
       await tester.pumpAndSettle();
 
-      // On MenuListScreen
       expect(find.text('Trà tắc khổng lồ'), findsOneWidget);
       expect(find.byType(DishThumb), findsOneWidget);
 
-      // Verify DishThumb is 1:1
       final Size thumbSize = tester.getSize(find.byType(DishThumb).first);
       expect(thumbSize.width, equals(thumbSize.height));
       expect(thumbSize.width, 72.0);
@@ -337,17 +316,14 @@ void main() {
 
       expect(find.byKey(const Key('image-replace')), findsOneWidget);
 
-      // Tap replace
       await tapKey(tester, 'image-replace');
       await tester.pumpAndSettle();
 
       expect(find.text('Căn chỉnh ảnh món'), findsOneWidget);
 
-      // Cancel crop
       await tapKey(tester, 'dish-image-crop-cancel-btn');
       await tester.pumpAndSettle();
 
-      // Old image is preserved!
       expect(find.text('Căn chỉnh ảnh món'), findsNothing);
       expect(flows.menu.form?.imageUrl, api.items.first.imageUrl);
       expect(flows.menu.form?.imageRef, 'old-ref');
@@ -378,7 +354,6 @@ void main() {
       await tapKey(tester, 'menu-add-empty');
       await tester.pumpAndSettle();
 
-      // Pick & crop
       await tapKey(tester, 'image-pick');
       await tester.pumpAndSettle();
       pickCalls = picker.calls;
@@ -387,14 +362,12 @@ void main() {
       await tapKey(tester, 'dish-image-crop-done');
       await tester.pumpAndSettle();
 
-      // Tap recrop
       expect(find.byKey(const Key('image-recrop')), findsOneWidget);
       await tapKey(tester, 'image-recrop');
       await tester.pumpAndSettle();
 
-      // Crop screen reopened WITHOUT picking from device again
       expect(find.text('Căn chỉnh ảnh món'), findsOneWidget);
-      expect(picker.calls, equals(pickCalls)); // Picker was not called again!
+      expect(picker.calls, equals(pickCalls));
 
       await tapKey(tester, 'dish-image-crop-done');
       await tester.pumpAndSettle();

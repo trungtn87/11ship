@@ -19,7 +19,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
-    // The SAME map sources and the SAME checked Cao Bang package as the GPS test app. Only `map` (no gps, routing or history) is compiled here.
     def core = file('../../../gps-test')
     sourceSets.main {
         java.srcDirs += new File(core, 'map/src/main/java')

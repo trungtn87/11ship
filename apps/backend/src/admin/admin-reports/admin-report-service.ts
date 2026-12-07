@@ -16,7 +16,6 @@ import { AdminReportRepository, ExportJobRow } from './admin-report-repository';
 import { renderExport } from './export-file';
 import { mayReadReportData, Report, ReportBuilder, ReportKind, requiredRights } from './report-builder';
 
-/** The screen shows the first 200 rows; the export carries up to 20 000 or fails (it never carries a part and calls it complete). */
 export const SCREEN_ROWS = 200;
 export const EXPORT_MAX_ROWS = 20_000;
 export const EXPORT_KEEP_SECONDS = 24 * 3600;
@@ -58,12 +57,6 @@ const jobView = (job: ExportJobRow): JsonObject => ({
   filter: job.filter,
 });
 
-/**
- * M12-E: the administration reports and their exports. READ (the screen) needs `report.read` (and `wallet.read` for money); EXPORT needs `report.export` as well, checked when the
- * job is created, when it runs (the creator's rights at that moment) and when the file is downloaded - a right taken back in between stops the file. The period of an export is fixed
- * when it is asked for. Only the creator downloads their own file; every create and every download is audited with the filter. Exports are created by POST and processed in the
- * background; the screen never streams "all the history".
- */
 @Injectable()
 export class AdminReportService {
   readonly #log = new Logger(AdminReportService.name);
@@ -142,14 +135,12 @@ export class AdminReportService {
     );
   }
 
-  /** The file of one of the caller's own finished exports. The rights are read NOW: a right taken back since the job ran stops the download. */
   async download(sessionToken: string | undefined, jobId: string, meta: { requestId: string }): Promise<{ readonly fileName: string; readonly contentType: string; readonly content: Buffer }> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
       await setBusinessLockTimeout(context, this.#lockTimeoutMs);
       const rights = await this.rights.read(context, known);
       const job = await this.jobs.find(context, jobId);
-      // Somebody else's job looks exactly like a missing one.
       if (job === undefined || job.requestedBy !== known.userId) {
         throw new AppError('REPORT_EXPORT_NOT_FOUND');
       }
@@ -166,12 +157,6 @@ export class AdminReportService {
     });
   }
 
-  // ---- the background side ----------------------------------------------------------------------------------------------------------
-
-  /**
-   * Processes at most one queued job: claim it, run it under the CREATOR's rights as they are NOW, and store the file together with DONE (or a code with FAILED).
-   * Returns true when a job was handled. Never throws for a job's own failure: that is the job's FAILED state.
-   */
   async processNext(): Promise<boolean> {
     await this.transactions.withTransaction(async (context) => {
       await this.jobs.failInterrupted(context, INTERRUPTED_AFTER_SECONDS);

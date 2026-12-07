@@ -7,10 +7,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * The build WITHOUT a push provider (no Firebase client identifiers were given to tool/prepare-android.sh). It answers `supported: false`, so the app says
- * honestly that push is not available on this build; the inbox and the live sync work. Nothing is faked.
- */
 class N11PushChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, CHANNEL).setMethodCallHandler(this)

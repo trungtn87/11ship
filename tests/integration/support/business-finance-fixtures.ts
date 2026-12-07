@@ -1,5 +1,4 @@
 import { Pool } from 'pg';
-/** Disposable integration database only, called by the existing guarded purgePhone helper. Financial rows are never deleted by product code. */
 export async function purgeBusinessFinanceOfPhone(pool:Pool,phone:string):Promise<void>{
   if((await pool.query("SELECT to_regclass('app.business_finance_requests') AS t")).rows[0]?.t==null)return;
   const c=await pool.connect();
@@ -19,7 +18,6 @@ export async function purgeBusinessFinanceOfPhone(pool:Pool,phone:string):Promis
     await c.query(`DELETE FROM app.business_push_jobs WHERE message_sequence IN(SELECT sequence_no FROM app.business_finance_messages WHERE request_id IN(${rooms})) OR subscription_id IN(SELECT subscription_id FROM app.business_push_subscriptions WHERE user_id IN(${users}))`,[phone]);
     await c.query(`DELETE FROM app.business_push_subscriptions WHERE user_id IN(${users})`,[phone]);
     await c.query(`DELETE FROM app.business_finance_reads WHERE request_id IN(${rooms}) OR user_id IN(${users})`,[phone]);
-    // Capture ids before deleting messages, because the sender can be the only link to this fixture user.
     const ids=(await c.query<{request_id:string}>(rooms,[phone])).rows.map(r=>r.request_id);
     await c.query(`DELETE FROM app.business_bank_receipts WHERE (source_kind='SHOP_PAYMENT' AND source_id=ANY($2::uuid[])) OR (source_kind='WALLET' AND source_id IN(
       SELECT b.bank_record_id FROM app.wallet_bank_transactions b LEFT JOIN app.wallet_topups t ON t.topup_id=b.topup_id

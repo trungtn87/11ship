@@ -3,9 +3,6 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { assertHoldRowSound, assertWalletRowSound, HoldPurpose, HoldStatus, WalletHoldRow, WalletRow } from './wallet-types';
 
-// SQL of app.driver_wallets (M04-A1) and the read side of app.wallet_holds (M04-A2.1). It only reads, and inserts a zero wallet: there is
-// no UPDATE here and no hold INSERT, because no package so far moves money. Every amount arrives as text from PostgreSQL and is parsed to bigint; a malformed value is an internal error.
-
 interface RawWallet {
   wallet_id: string;
   driver_id: string;
@@ -85,19 +82,12 @@ function toWallet(row: RawWallet): WalletRow {
 
 @Injectable()
 export class WalletRepository {
-  /** The wallet of a driver exactly as stored, or undefined. A plain read: no lock, no insert. */
   async findByDriverId(context: TransactionContext, driverId: string): Promise<WalletRow | undefined> {
     const result = await context.query<RawWallet>(`SELECT ${COLUMNS} FROM app.driver_wallets w WHERE w.driver_id = $1::uuid`, [driverId]);
     const row = result.rows[0];
     return row === undefined ? undefined : toWallet(row);
   }
 
-  /**
-   * Inserts the zero wallet of a driver. ON CONFLICT (driver_id) DO NOTHING lets the database decide a race (UNIQUE driver_id): the
-   * caller already holds the driver lock, so a second request waits for it, but this statement stays correct without it. Returns the
-   * new row, or undefined when the wallet already existed. The balance, the held amount and the version are fixed literals: nothing a
-   * caller passes can open a wallet with money in it (a trigger refuses it anyway).
-   */
   async insertZero(context: TransactionContext, walletId: string, driverId: string): Promise<WalletRow | undefined> {
     const result = await context.query<RawWallet>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),
@@ -114,7 +104,6 @@ export class WalletRepository {
     return row === undefined ? undefined : toWallet(row);
   }
 
-  /** The holds of a wallet, oldest first, optionally only one status. A plain read: no lock, no write. */
   async listHolds(context: TransactionContext, walletId: string, status?: HoldStatus): Promise<WalletHoldRow[]> {
     const result = await context.query<RawHold>(
       `SELECT ${HOLD_COLUMNS} FROM app.wallet_holds h
@@ -125,14 +114,12 @@ export class WalletRepository {
     return result.rows.map(toHold);
   }
 
-  /** The commission hold of one assignment (at most one exists: the source is unique), or undefined. A plain read: no lock, no write. */
   async findHoldBySource(context: TransactionContext, assignmentId: string): Promise<WalletHoldRow | undefined> {
     const result = await context.query<RawHold>(`SELECT ${HOLD_COLUMNS} FROM app.wallet_holds h WHERE h.commission_assignment_id = $1::uuid`, [assignmentId]);
     const row = result.rows[0];
     return row === undefined ? undefined : toHold(row);
   }
 
-  /** How many ACTIVE holds a wallet has and their total, computed by the database from the holds themselves. */
   async activeTotals(context: TransactionContext, walletId: string): Promise<{ readonly count: number; readonly totalVnd: bigint }> {
     const result = await context.query<{ n: string; total: string }>(
       `SELECT count(*)::text AS n, COALESCE(SUM(h.amount_vnd), 0)::text AS total FROM app.wallet_holds h WHERE h.wallet_id = $1::uuid AND h.status = 'ACTIVE'`,

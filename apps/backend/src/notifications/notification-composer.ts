@@ -1,8 +1,5 @@
 import { NotificationApp, NotificationKind, PUSH_TTL_MS, TargetType } from './notification-constants';
 
-// Pure: an outbox event becomes zero or more notification drafts. Wording is fixed here and is safe for a lock screen: the delivery CODE is the only
-// identifier shown, never a phone, an address, an amount owner, an OTP or bank data. No I/O and no clock.
-
 export type Audience = 'SHOP' | 'DRIVER' | 'DRIVER_OF_AGREEMENT' | 'CUSTOMER' | 'ACCOUNT';
 
 export interface DraftBase {
@@ -15,7 +12,6 @@ export interface DraftBase {
   readonly targetId: string | null;
   readonly targetVersion: number;
   readonly dedupeKey: string;
-  /** How long the fact stays actionable (from now); null = history only. */
   readonly validForMs: number | null;
   readonly pushTtlMs: number;
 }
@@ -25,21 +21,17 @@ export type Draft = { readonly type: 'NOTIFY'; readonly draft: DraftBase } | { r
 export interface DeliveryChangePayload {
   readonly deliveryId: string;
   readonly code: string;
-  /** Null only for a CUSTOMER courier call (no shop); the event service admits that case for `cancelled_by_system` alone. */
   readonly shopId: string | null;
   readonly change: string;
   readonly state: string;
   readonly version: number;
   readonly assignmentId: string | null;
   readonly driverId: string | null;
-  /** The food Order the delivery carries (M10), if any: its customer is told of the steps that matter to them. */
   readonly orderId?: string | null;
-  /** Who pays the delivery fee and where the request came from: they decide who is asked about a fee proposal. */
   readonly feePayer?: 'CUSTOMER' | 'SHOP' | null;
   readonly source?: 'ORDER' | 'DIRECT' | 'CUSTOMER' | null;
 }
 
-/** The fee of an ORDER paid by the customer is decided by the customer in 11Food; every other fee is decided by the shop. */
 const customerDecidesFee = (p: DeliveryChangePayload): boolean => p.source === 'ORDER' && p.feePayer === 'CUSTOMER' && p.orderId !== undefined && p.orderId !== null;
 
 const delivery = (p: DeliveryChangePayload, audience: Audience, kind: NotificationKind, title: string, body: string, pushTtlMs: number = PUSH_TTL_MS.result): Draft => ({
@@ -50,7 +42,6 @@ const delivery = (p: DeliveryChangePayload, audience: Audience, kind: Notificati
     kind,
     title,
     body,
-    // A delivery that belongs to a food Order has no page of its own in 11Food: the shop's notices open the Order (identified by id, never by a code).
     targetType: audience === 'SHOP' && p.orderId != null ? 'ORDER' : 'DELIVERY',
     targetId: audience === 'SHOP' && p.orderId != null ? p.orderId : p.deliveryId,
     targetVersion: p.version,
@@ -60,23 +51,17 @@ const delivery = (p: DeliveryChangePayload, audience: Audience, kind: Notificati
   },
 });
 
-/**
- * M11: the shop may rate the Shipper once the delivery ended (delivered or failed). ONE reminder per delivery (the dedupe key has no version), in the inbox
- * like the other reminders: it never forces a screen open, and the rating itself stays optional.
- */
 function reviewReminder(p: DeliveryChangePayload): Draft {
   const base = delivery(p, 'SHOP', 'REVIEW_REMINDER', 'Đánh giá shipper', `Đơn ${p.code}: bạn có thể đánh giá shipper đã giao.`);
   return base.type === 'NOTIFY' ? { type: 'NOTIFY', draft: { ...base.draft, dedupeKey: `review-reminder:${p.deliveryId}` } } : base;
 }
 
-/** What a delivery change tells whom. Unknown changes tell nobody (they are internal steps such as a pinned destination). */
 export function composeDeliveryChange(p: DeliveryChangePayload): Draft[] {
   return [...composeForShopAndShipper(p), ...composeForCustomer(p)];
 }
 
 function composeForCustomer(p: DeliveryChangePayload): Draft[] {
   if (p.orderId === undefined || p.orderId === null) {
-    // A CUSTOMER courier call (no Order) tells its requester only when the system cancels it on the timeout (Owner 2026-11-20, #414).
     return p.change === 'cancelled_by_system' && p.source === 'CUSTOMER'
       ? [delivery(p, 'CUSTOMER', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy yêu cầu gọi shipper', `Yêu cầu ${p.code} đã bị hủy vì quá thời gian chờ shipper nhận. Bạn có thể gọi lại.`)]
       : [];
@@ -104,7 +89,6 @@ function composeForCustomer(p: DeliveryChangePayload): Draft[] {
       return [];
     case 'fee_counter_rejected_released':
     case 'fee_answer_expired_released':
-      // The Shipper's turn ended with their fee proposal: the customer hears only what matters to the order (it is searched again, or the search stopped).
       return p.state === 'search_stopped'
         ? [notify('SEARCH_STOPPED', 'Chưa có shipper nhận đơn', `Đơn ${p.code}: tìm shipper đã dừng. Quán đang xử lý.`)]
         : [notify('FEE_UPDATED', 'Đơn đang tìm shipper khác', `Đơn ${p.code}: shipper không còn nhận đơn. Hệ thống đang tìm shipper khác, đơn của bạn không bị hủy.`)];
@@ -141,7 +125,6 @@ function composeForShopAndShipper(p: DeliveryChangePayload): Draft[] {
     case 'failed':
       return [delivery(p, 'SHOP', 'DELIVERY_FAILED', 'Giao hàng không thành công', `Đơn ${code} giao không thành công. Cần bạn xử lý hàng.`), reviewReminder(p)];
     case 'cancelled_by_system': {
-      // The Shipper (if any) is told as before. A DIRECT call's shop placed it, so the shop is told too; an ORDER's shop is told by the Order's own notice.
       const out: Draft[] = [];
       if (p.driverId !== null) {
         out.push(delivery(p, 'DRIVER', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy đơn quá hạn', `Đơn ${code} đã bị hủy trước khi lấy hàng. Khoản giữ hoa hồng đã được giải phóng.`));
@@ -182,7 +165,6 @@ function composeForShopAndShipper(p: DeliveryChangePayload): Draft[] {
         ...(customerDecidesFee(p) ? [delivery(p, 'SHOP', 'FEE_UPDATED', 'Khách đã đồng ý phí giao', `Đơn ${code}: khách đã đồng ý mức phí giao do shipper đề xuất.`)] : []),
       ];
     case 'fee_answer_expired':
-      // The offer is dropped, the earlier fee stays and the search goes on while its own window lasts.
       return [
         delivery(p, 'DRIVER_OF_AGREEMENT', 'FEE_UPDATED', 'Đề xuất phí đã hết hạn', `Đơn ${code}: đề xuất phí của bạn chưa được trả lời nên đã hết hạn, đơn vẫn giữ mức phí cũ.`),
         delivery(p, 'SHOP', 'FEE_UPDATED', 'Đề xuất phí đã hết hạn', `Đơn ${code}: đề xuất phí của shipper chưa được trả lời nên đã hết hạn. Đơn giữ mức phí cũ và vẫn đang tìm shipper.`),
@@ -194,8 +176,6 @@ function composeForShopAndShipper(p: DeliveryChangePayload): Draft[] {
       ];
     case 'fee_counter_rejected_released':
     case 'fee_answer_expired_released': {
-      // The Shipper who held the delivery proposed another fee and it was refused or not answered in time: their turn is over, the fee stays as it was and the delivery is searched
-      // again while its own window lasts (or the search stopped). The Order, if any, is not touched.
       const expired = p.change === 'fee_answer_expired_released';
       const why = expired ? 'chưa được trả lời nên đã hết hạn' : 'không được đồng ý';
       const out: Draft[] = [
@@ -238,7 +218,6 @@ export interface ReminderCopy {
   readonly body: string;
 }
 
-/** One reminder notification for N deliveries due together. `codes` is only used for a single delivery. */
 export function reminderCopy(reminder: 'SEARCH_5' | 'SEARCH_15' | 'PICKUP', count: number, codes: readonly string[]): ReminderCopy {
   if (reminder === 'PICKUP') {
     return count === 1
@@ -253,10 +232,6 @@ export function reminderCopy(reminder: 'SEARCH_5' | 'SEARCH_15' | 'PICKUP', coun
 
 export const NEW_OFFERS_COPY = { kind: 'NEW_OFFERS' as const, title: 'Có đơn giao hàng mới', body: 'Xem danh sách đơn có thể nhận.' };
 
-/**
- * Issue #259: what a Shipper reads for each state of a withdrawal. Only PAID says the money was paid (the Administration confirmed it); every other state
- * says exactly what it is. No amount, bank or account number: the text may be shown on a lock screen.
- */
 export const WITHDRAWAL_COPY = {
   PENDING: { kind: 'WITHDRAWAL_REQUESTED' as const, title: 'Đã nhận yêu cầu rút tiền', body: 'Yêu cầu rút tiền của bạn đang chờ xử lý. Chưa có khoản tiền nào được chuyển. Mở ví để xem chi tiết.' },
   PROCESSING: { kind: 'WITHDRAWAL_PROCESSING' as const, title: 'Yêu cầu rút tiền đang được xử lý', body: 'Quản trị viên đang xử lý yêu cầu rút tiền của bạn. Chưa xác nhận đã chuyển tiền. Mở ví để xem chi tiết.' },
@@ -270,7 +245,6 @@ export const TOPUP_COPY = {
   REJECTED: { kind: 'TOPUP_REJECTED' as const, title: 'Yêu cầu nạp tiền bị từ chối', body: 'Yêu cầu nạp tiền của bạn chưa được chấp nhận. Mở ví để xem chi tiết.' },
 };
 
-/** A transfer reached the bank for this request but could not be settled automatically (amount differs, request already ended, ...). No amount or account. */
 export const TOPUP_HELD_COPY = { kind: 'TOPUP_HELD' as const, title: 'Đã nhận khoản chuyển, đang chờ xử lý', body: 'Ngân hàng đã nhận khoản chuyển cho yêu cầu nạp của bạn nhưng chưa khớp tự động. Quản trị viên sẽ xử lý, bạn không cần chuyển lại. Mở ví để xem chi tiết.' };
 
 export function formatVnd(amountVnd: bigint): string {
@@ -294,8 +268,6 @@ export const PROFILE_COPY: Readonly<Record<string, { kind: NotificationKind; tit
   reopened: { kind: 'PROFILE_REOPENED', title: 'Tài khoản shipper đã được mở lại', body: 'Tài khoản của bạn đã được mở lại.' },
 };
 
-// ---- M10 food orders ----------------------------------------------------------------------------------------------------------
-
 export interface OrderChangePayload {
   readonly orderId: string;
   readonly code: string;
@@ -304,7 +276,6 @@ export interface OrderChangePayload {
   readonly change: string;
   readonly status: string;
   readonly version: number;
-  /** The shop confirmed with a dish money different from the first one (issue #260). Carries no amount. */
   readonly priceChanged?: boolean;
 }
 
@@ -325,10 +296,6 @@ const order = (p: OrderChangePayload, audience: 'SHOP' | 'CUSTOMER', kind: Notif
   },
 });
 
-/**
- * M11: once the Order is completed the customer is invited to rate the shop and the Shipper. The dedupe key is fixed to the Order (not to the change or the
- * version), so the invitation is one per Order. Only the Order code is in the text: no rating, comment or name.
- */
 const orderReviewReminder = (p: OrderChangePayload): Draft => ({
   type: 'NOTIFY',
   draft: {
@@ -346,7 +313,6 @@ const orderReviewReminder = (p: OrderChangePayload): Draft => ({
   },
 });
 
-/** What an Order change tells whom. The Order CODE is the only identifier shown; no dish, phone, address or amount reaches a lock screen. */
 export function composeOrderChange(p: OrderChangePayload): Draft[] {
   const code = p.code;
   switch (p.change) {

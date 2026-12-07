@@ -54,28 +54,17 @@ import { formatDateTime, formatDurationVi, formatNumber, h, primary, secondary, 
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành hệ thống" (M13): Tổng quan, Sự cố (danh sách và chi tiết), SMS Gateway, Nhật ký, Phiên bản & cập nhật, Cấu hình. It draws what the server said
-// and sends one request per click. Rules the pages keep: a missing or stale measurement is "Chưa có dữ liệu" / "Dữ liệu cũ" (never green); a cause appears only
-// when the server's evidence names it; "đã đọc" is not "đã nhận xử lý"; closing never hides a check that still fails; the Discord webhook is typed once into a
-// password field and never shown again; the "deploy server" control exists only as an explanation of what is missing. Every node is created with
-// createElement/textContent, so no server value can become markup.
-
 export interface OpsHost {
   readonly source: OpsSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome reuses the pending one. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly login: () => void;
   readonly home: () => void;
   readonly go: (route: Route) => void;
-  /** What the server last said about this session ('SYSTEM' for the SYSTEM account). */
   readonly level: () => OpsLevel;
-  /** Where dialogs mount (the page body by default). */
   readonly dialogHost?: HTMLElement;
 }
-
-// ---- shared pieces --------------------------------------------------------------------------------------------------------------------
 
 type Tone = 'ok' | 'wait' | 'lock' | 'neutral';
 const badge = (label: string, tone: Tone): HTMLElement => h('span', { class: `badge ${tone === 'ok' ? 'badge-ok' : tone === 'lock' ? 'badge-lock' : tone === 'wait' ? 'badge-wait' : ''}`.trim() }, label);
@@ -202,7 +191,6 @@ abstract class Page {
 
   abstract load(): Promise<void>;
 
-  /** Draws a failed read and ends the session / re-checks the grants when the server says so. Returns true when the read produced data. */
   protected check<T>(read: OpsRead<T>, retry: () => void): read is { kind: 'ready'; data: T } {
     if (read.kind === 'ready') return true;
     if (read.kind === 'not-found') {
@@ -227,7 +215,6 @@ abstract class Page {
   }
 }
 
-/** One write with the key rules of every page: a NEW intent takes a new key, an unknown outcome keeps it so a retry cannot run twice. */
 class Writer {
   #pending: string | undefined;
   constructor(private readonly host: OpsHost) {}
@@ -279,7 +266,6 @@ function maintenanceList(items: readonly OpsMaintenance[], cancel?: (m: OpsMaint
   );
 }
 
-/** The independent probe, with the state said honestly: the same block on the overview and on the configuration page. */
 function probeBlock(p: OpsProbe): HTMLElement {
   const tone: Tone = p.status === 'ACTIVE' ? 'ok' : p.status === 'STALE' ? 'lock' : p.status === 'WAITING_FIRST_REPORT' ? 'wait' : 'neutral';
   const facts: Array<readonly [string, string]> = [['Khóa giám sát đang hoạt động', formatNumber(p.activeKeyCount)]];
@@ -297,8 +283,6 @@ function probeBlock(p: OpsProbe): HTMLElement {
     h('p', { class: 'hint' }, friendlyText(p.webhookNote)),
   );
 }
-
-// ---- Giám sát VPS ----
 
 const pctText = (v: number | null): string => (v === null ? '—' : `${v.toFixed(1)}%`);
 const msText = (v: number | null): string => (v === null ? '—' : `${Math.round(v)} ms`);
@@ -338,7 +322,6 @@ const CHARTS: ReadonlyArray<{ key: string; title: string; unit: string; max?: nu
   { key: 'db_connections', title: 'Kết nối PostgreSQL', unit: '' },
 ];
 
-/** One line chart. Runs of samples are separate paths; a hole (no sample for over twice the expected step) is a hatched band and the line stops there. */
 function lineChart(page: VpsPage, key: string, title: string, unit: string, fixedMax: number | undefined): HTMLElement {
   const points = page.series[key] ?? [];
   const W = 600;
@@ -457,8 +440,6 @@ export class OpsVpsView extends Page {
   }
 }
 
-// ---- Tổng quan ------------------------------------------------------------------------------------------------------------------------
-
 export class SysOpsOverviewView extends Page {
   constructor(root: HTMLElement, host: OpsHost) {
     super(root, host, 'ops-overview', 'Tổng quan vận hành');
@@ -554,8 +535,6 @@ function incidentRow(i: OpsIncident, host: OpsHost): HTMLElement {
   );
 }
 
-// ---- Sự cố: danh sách -----------------------------------------------------------------------------------------------------------------
-
 const STATUS_FILTERS: ReadonlyArray<readonly [string, string]> = [['OPEN', 'Đang mở'], ['ALL', 'Tất cả'], ...INCIDENT_STATUSES.map((s): readonly [string, string] => [s, STATUS_LABEL[s]])];
 
 export class OpsIncidentsView extends Page {
@@ -647,8 +626,6 @@ export class OpsIncidentsView extends Page {
     }));
   }
 }
-
-// ---- Sự cố: chi tiết ------------------------------------------------------------------------------------------------------------------
 
 export class OpsIncidentDetailView extends Page {
   readonly #writer = new Writer(this.host);
@@ -811,8 +788,6 @@ export class OpsIncidentDetailView extends Page {
   }
 }
 
-// ---- SMS Gateway ----------------------------------------------------------------------------------------------------------------------
-
 export class OpsGatewayView extends Page {
   readonly #writer = new Writer(this.host);
   readonly #message = notice('error');
@@ -900,8 +875,6 @@ export class OpsGatewayView extends Page {
   }
 }
 
-// ---- Nhật ký --------------------------------------------------------------------------------------------------------------------------
-
 export class OpsLogsView extends Page {
   #query: LogQuery = DEFAULT_LOG_QUERY;
   readonly #results = h('div', {});
@@ -978,8 +951,6 @@ export class OpsLogsView extends Page {
     );
   }
 }
-
-// ---- Phiên bản & cập nhật -------------------------------------------------------------------------------------------------------------
 
 type ReleaseTab = 'android' | 'server' | 'history';
 const ANDROID = ['FOOD', 'SHIP', 'GATEWAY'];
@@ -1203,8 +1174,6 @@ export class OpsReleasesView extends Page {
   }
 }
 
-// ---- Cấu hình và bảo trì --------------------------------------------------------------------------------------------------------------
-
 const GROUP_LABEL: Record<string, string> = { gateway: 'SMS Gateway', server: 'Máy chủ', alert: 'Cảnh báo và nhắc', app: 'Ứng dụng, thông báo và bản đồ', retention: 'Thời gian lưu' };
 const UNIT: Record<string, string> = { seconds: 'giây', minutes: 'phút', hours: 'giờ', days: 'ngày', percent: '%', count: 'lần' };
 
@@ -1289,7 +1258,6 @@ export class OpsConfigView extends Page {
       });
     });
 
-    // maintenance
     const scopes = MAINTENANCE_SCOPE_OPTIONS.map(([value, label]) => ({ value, label, box: h('input', { type: 'checkbox', id: `mnt-${value}` }) }));
     const reason = input('mnt-reason', 'Lý do bảo trì', 'text', '', { maxlength: '200' });
     const ends = input('mnt-ends', 'Kết thúc lúc', 'datetime-local');
@@ -1338,9 +1306,6 @@ export class OpsConfigView extends Page {
   }
 }
 
-// ---- the dialog on the administrators page --------------------------------------------------------------------------------------------
-
-/** SYSTEM gives or takes back an administrator's access to "Vận hành hệ thống": none, view only, or view and handle incidents. */
 export function openOpsAccessDialog(host: OpsHost, admin: { readonly id: string; readonly fullName: string }): { close(): void } {
   const msg = notice('error');
   const level = select('ops-access-level', 'Quyền vận hành hệ thống', [['NONE', 'Không có quyền'], ['VIEW', 'Chỉ xem'], ['HANDLE', 'Xem và xử lý sự cố']], 'NONE');

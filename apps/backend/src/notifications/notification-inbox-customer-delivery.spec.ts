@@ -6,8 +6,6 @@ import { NotificationInboxService } from './notification-inbox-service';
 import { NotificationRecipients } from './notification-recipients';
 import { NotificationRow } from './notification-repository';
 
-// Regression (11Food bell → "Gọi ship" of a CUSTOMER call): a DELIVERY notice must open for the customer who requested a CUSTOMER-source call
-// (ok/ended), and never for a shop hat or another customer. DIRECT and ORDER sources keep their existing rules.
 const USER_OWNER = '11111111-1111-4111-8111-111111111111';
 const USER_OTHER = '22222222-2222-4222-8222-222222222222';
 const DELIVERY_CUSTOMER = 'aaaaaaaa-0000-4000-8000-000000000001';

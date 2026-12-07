@@ -2,17 +2,6 @@ package vn.eleven.n11
 
 import java.security.MessageDigest
 
-/**
- * The rules of the join endorsement, with no Android type in them so that they can be read (and tested) on their own.
- *
- * Who may ask: exactly the other 11Ship app. The caller is identified by the UID the kernel attached to the Binder transaction,
- * mapped to its package list, and its signing certificate must be the same one this app is signed with. This is decided BEFORE any
- * other work and before any clearCallingIdentity; a package name or an Intent extra the caller sent is never trusted.
- *
- * What it may get: a signature over ONE fixed message shape (the JOIN message of contract11 section 7) that this class builds
- * itself from validated fields and this app's OWN current binding. It is not a "sign these bytes" service, and it never returns a
- * token, a password or a private key.
- */
 object N11PeerPolicy {
     const val FOOD_PACKAGE = "vn.eleven.food"
     const val SHIP_PACKAGE = "vn.eleven.ship"
@@ -35,10 +24,6 @@ object N11PeerPolicy {
         else -> null
     }
 
-    /**
-     * True only when the caller UID maps to EXACTLY ONE package (a shared UID is refused), that package is the other app, and its
-     * signing certificate digest equals ours.
-     */
     fun callerAllowed(ownPackage: String, callerPackages: Array<String>?, callerSigners: Set<String>?, ownSigners: Set<String>): Boolean {
         val peer = peerPackageOf(ownPackage) ?: return false
         if (callerPackages == null || callerPackages.size != 1 || callerPackages[0] != peer) return false
@@ -54,10 +39,6 @@ object N11PeerPolicy {
         val spkiSha256Hex: String,
     )
 
-    /**
-     * The endorsement is for the OTHER app only, in THIS build's environment, for a challenge/nonce/key hash of the right shape,
-     * and only while this app itself has a current binding and a registered key.
-     */
     fun joinAllowed(
         ownPackage: String,
         ownEnvironment: String,
@@ -78,7 +59,6 @@ object N11PeerPolicy {
             ownKeyId != null && UUID_RE.matches(ownKeyId)
     }
 
-    /** The JOIN message, byte for byte the one the server rebuilds (device-messages.ts registerKeyMessage with the JOIN prefix). */
     fun joinMessage(request: JoinRequest, bindingId: String, authorizerKeyId: String): ByteArray {
         val lines = listOf(
             JOIN_PREFIX,

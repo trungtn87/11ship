@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M02-A, proven on the code with comments removed (A09, A16 and the lock order of A10-A12).
-
 function filesOf(directory: string): string[] {
   return readdirSync(sourcePath(directory))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))

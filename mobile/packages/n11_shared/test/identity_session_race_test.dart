@@ -4,9 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// P5-6c (Codex MEDIUM, round 3): every async answer that writes the identity or the profile must drop when a newer write or a session end
-// happened after it started. Each test holds one answer on the wire (Completer), moves the state meanwhile, then releases the old answer.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Map<String, Object?> identityWith(String name, int version) => <String, Object?>{...identityJson(name: name, version: version), 'account_status': 'ACTIVE'};

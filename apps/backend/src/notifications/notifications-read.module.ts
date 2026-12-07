@@ -4,11 +4,6 @@ import { NotificationPushQueue } from './notification-push-queue';
 import { NotificationRepository } from './notification-repository';
 import { FcmPushProvider, PUSH_PROVIDER, UnconfiguredPushProvider } from './push-provider';
 
-/**
- * M08's own SQL and the ONE push provider (the real FCM client when the operator configured it, an explicit "not configured"
- * provider otherwise: every push is then recorded as skipped, never as sent). It imports nothing, so the Administration uses the same instances as the
- * worker without a second worker or a second credential cache.
- */
 @Module({
   providers: [
     NotificationRepository,

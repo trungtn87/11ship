@@ -6,10 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// M08 in the apps: the HTTP source against a scripted server (paths, strict parsing, closed failure mapping), the inbox controller (server as source of
-// truth, no doubled rows, a read mark only after the server confirmed, live sync with a stated offline state, a dropped account), the push link (token
-// bound to the session, deleted on sign-out) and the screens (unread, grouping, empty / loading / error / offline, open with a lost right, settings).
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 final DateTime base = DateTime.utc(2026, 10, 18, 12, 0);
 
@@ -134,7 +130,6 @@ class FakeSource extends NotificationSource {
   Future<void> reportPushPermissionDenied() async => deniedReports++;
 }
 
-/// Counts how many long polls are in flight at once; a second live loop would show as 2.
 class _CountingSource extends FakeSource {
   _CountingSource(super.session);
 
@@ -320,13 +315,12 @@ void main() {
         ..add(NotificationPage(items: <NotificationItem>[item('card', 5, kind: 'NEW_OFFERS')], unreadCount: 1, latestSeq: 5, serverNow: base))
         ..add(NotificationPage(items: <NotificationItem>[item('card', 6, kind: 'NEW_OFFERS')], unreadCount: 1, latestSeq: 6, serverNow: base));
       c.startLive();
-      c.startLive(); // never two loops
+      c.startLive();
       await Future<void>.delayed(const Duration(milliseconds: 60));
       c.stopLive();
       expect(c.items.where((NotificationItem i) => i.id == 'card'), hasLength(1));
       expect(c.items.single.seq, 6);
       expect(c.items.single.read, isFalse);
-      // The card was read; its first refresh is news, the second one (still unread) is not announced again.
       expect(announced.expand((List<NotificationItem> l) => l).map((NotificationItem i) => i.seq), <int>[5]);
       expect(source.calls.where((String s) => s.startsWith('changes:')).first, 'changes:1');
       c.dispose();
@@ -589,7 +583,6 @@ void main() {
 
     test('an idle long poll that the server answers is not a lost connection', () async {
       final t = await signedIn();
-      // The server answers a poll only after its wait; a route that answers at once would spin the loop on microtasks and starve the test's timer.
       t.api.routes['GET /v1/notifications/changes?after=0&wait=20'] = (String m, String p, Map<String, String> h, String b) async {
         await Future<void>.delayed(const Duration(milliseconds: 5));
         return json(200, <String, Object?>{'data': pageJson(<Map<String, Object?>>[], unread: 0, latest: 0)});

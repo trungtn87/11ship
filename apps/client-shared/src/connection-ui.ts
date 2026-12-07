@@ -4,13 +4,6 @@ import { formatDateTime, h, setText } from './dom.js';
 import { HEALTH_COPY, HealthPhase } from './errors.js';
 import { icon, IconName } from './icons.js';
 
-// Connection banner (catalog F06, C03). One element per screen, placed under the app bar by the app. It follows the
-// ConnectionView: nothing is shown while the server is ready, so a stale "connected" mark can never stay on screen; when a
-// check is running, or the server is not usable, it says so in Vietnamese and offers "Thử lại".
-//
-// The DOM is built once and updated in place. That keeps the keyboard focus on "Thử lại" while the state changes from
-// "not ready" to "checking" and back (a rebuilt button would drop the focus).
-
 type Shown = Exclude<HealthPhase, 'ready'>;
 
 const LOOK: Record<Shown, { readonly kind: 'info' | 'warn' | 'error'; readonly icon: IconName }> = {
@@ -29,7 +22,6 @@ export function lastCheckedText(epochMs: number | undefined): string | undefined
 }
 
 export interface ConnectionBannerOptions {
-  /** Called when the banner disappears while the keyboard focus was inside it (so the focus is not lost to the page body). */
   readonly focusFallback?: () => void;
 }
 
@@ -45,7 +37,6 @@ export function createConnectionBanner(view: ConnectionView, options: Connection
   const meta = h('p', { class: 'c-banner__text' });
   const retry = button({ label: RETRY_LABEL, kind: 'secondary', compact: true, id: 'connection-retry', onClick: () => view.recheck() });
   const root = h('div', { class: 'c-banner c-banner--info' }, iconSlot, h('div', { class: 'c-banner__body' }, title, text, meta, retry));
-  // role=status + aria-live=polite on the host: the text changes are announced without taking the focus.
   const element = h('div', { class: 'c-connection', role: 'status', 'aria-live': 'polite', 'data-connection': 'checking' }, root);
 
   let settled: HealthPhase | undefined;
@@ -57,8 +48,6 @@ export function createConnectionBanner(view: ConnectionView, options: Connection
       settled = phase;
     }
     element.setAttribute('data-connection', phase);
-    // A background re-check after a good answer stays invisible (no flicker every poll); the first check and any re-check
-    // after a problem are shown. A ready server shows nothing at all.
     if (phase === 'ready' || (phase === 'checking' && settled === 'ready')) {
       const hadFocus = element.contains(document.activeElement);
       element.hidden = true;
@@ -80,7 +69,6 @@ export function createConnectionBanner(view: ConnectionView, options: Connection
     setText(meta, lastCheckedText(lastCheckedAt));
     const checking = phase === 'checking';
     setButtonLabel(retry, checking ? CHECKING_LABEL : RETRY_LABEL);
-    // aria-disabled (not `disabled`) keeps the button focusable, so the focus survives the state change.
     retry.setAttribute('aria-disabled', String(checking));
     retry.setAttribute('aria-busy', String(checking));
   };

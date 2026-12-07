@@ -1,10 +1,6 @@
 import { DiskPathSpec, HostSnapshot } from './ops-system-probe';
 
-// The VPS monitoring view (#247): the shape of the latest host snapshot kept in the `vps` check, and the 1h / 24h / 7d / 30d history built from the metrics the
-// collector already writes. Pure functions; the database reads are in OpsRepository.
-
 export const CHECK_VPS = 'vps';
-/** No new sample for longer than this = the collector lost its signal (NOT proof that the VPS is down: only the independent probe can say that). */
 export const COLLECTOR_STALE_SECONDS = 180;
 
 export const VPS_RANGE_NAMES = ['1h', '24h', '7d', '30d'] as const;
@@ -12,7 +8,6 @@ export type VpsRange = (typeof VPS_RANGE_NAMES)[number];
 
 export interface VpsRangeSpec {
   readonly windowMs: number;
-  /** The time between two points the chart should expect when nothing is missing. */
   readonly stepSeconds: number;
   readonly source: 'raw' | 'hourly';
 }
@@ -30,7 +25,6 @@ export const vpsMetricKeys = (disks: readonly DiskPathSpec[]): string[] => [...B
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/** The latest snapshot as stored in the check (snake_case, no connection string, no command line of any process). */
 export function snapshotValue(snap: HostSnapshot, extra: { postgres: { latencyMs: number | null; activeConnections: number | null; sizeBytes: number | null }; apiLatencyMs: number | null }): Record<string, unknown> {
   const proc = (p: HostSnapshot['processesByCpu'][number]): Record<string, unknown> => ({ pid: p.pid, name: p.name, cpu_percent: p.cpuPercent, rss_bytes: p.rssBytes, memory_percent: p.memoryPercent });
   return {
@@ -65,10 +59,6 @@ export interface VpsSeries {
   readonly gaps: { from: string; to: string }[];
 }
 
-/**
- * Points per metric from the bucketed rows, plus the holes: any distance between two consecutive points (of any metric) longer than twice the expected step, and
- * the stretch between the last point and now. The chart breaks its line there; nothing is interpolated.
- */
 export function buildSeries(rows: readonly { key: string; bucketMs: number; avg: number; max: number }[], keys: readonly string[], spec: VpsRangeSpec, nowMs: number): VpsSeries {
   const series: Record<string, SeriesPoint[]> = Object.fromEntries(keys.map((k) => [k, []]));
   const times = new Set<number>();

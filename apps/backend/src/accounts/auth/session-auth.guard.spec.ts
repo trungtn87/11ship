@@ -17,7 +17,6 @@ function run(platform: string, app: string, androidEnabled: boolean | undefined)
       proofs.push('verified');
     },
   } as unknown as ClientDeviceProofService;
-  // localWeb: these cases model the local development run, where WEB sessions are served.
   const settings = androidEnabled === undefined ? undefined : ({ androidEnabled, localWeb: true } as ClientAuthSettings);
   const guard = new SessionAuthGuard(sessions, proof, settings);
   const request = { headers: { authorization: `Bearer ${'A'.repeat(43)}` }, method: 'GET', originalUrl: '/x' };
@@ -45,8 +44,6 @@ describe('SessionAuthGuard with the native gate (F1: legacy sessions under anoth
   });
 });
 
-// The WEB policy is checked on EVERY Bearer request (Owner exception): the same token is served while the switch is on and refused
-// once it is off, in another process reading the same database.
 function webRun(settings: ClientAuthSettings | undefined, platform = 'WEB') {
   const sessions = { authenticate: async () => ({ ...BASE, platform, app: 'FOOD' }) } as unknown as SessionService;
   const guard = new SessionAuthGuard(sessions, undefined, settings);
@@ -77,8 +74,6 @@ describe('AuthModule exports for the guard built in other modules (F1 wiring)', 
   it('exports every provider SessionAuthGuard injects, including the native gate settings', () => {
     const dynamic = AuthModule.register({ otpProvider: {} as OtpProvider });
     const exported = dynamic.exports ?? [];
-    // A guard named in @UseGuards() of another module is built THERE: whatever it injects (even Optional) must be exported,
-    // otherwise the injection silently resolves to undefined and the policy is off in that module.
     for (const token of [SessionService, ClientDeviceProofService, CLIENT_AUTH_SETTINGS]) {
       expect(exported).toContain(token);
     }

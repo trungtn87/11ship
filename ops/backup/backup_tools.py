@@ -14,7 +14,6 @@ import re
 import sys
 
 KINDS = ('HOURLY', 'DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL')
-# How many verified copies of each kind are kept. HOURLY 24 = one day of hourly copies (RPO 1 hour); DAILY and WEEKLY are the Owner's 7 + 4; the newest pre-deploy copy is kept apart so a deploy never pushes a daily or weekly out.
 KEEP = {'HOURLY': 24, 'DAILY': 7, 'WEEKLY': 4, 'PRE_MIGRATION': 1, 'PRE_RESTORE': 2, 'MANUAL': 3}
 MAX_DELETE_PER_RUN = 24
 NAME = re.compile(r'^ship11-(HOURLY|DAILY|WEEKLY|PRE_MIGRATION|PRE_RESTORE|MANUAL)-(\d{8}T\d{6}Z)-([0-9a-f]{8})\.(tar\.enc|manifest\.json)$')
@@ -48,14 +47,12 @@ def retention(listing, kind, keep=None, protect=()):
         names = copies[key]
         complete = _complete(names)
         if key[2] in protect or kept < keep[kind]:
-            # An incomplete copy (a bundle without its manifest, or the reverse) does not count as a kept copy: it must not push a good one out.
             if complete:
                 kept += 1
             continue
         if key == newest_complete:
             continue
         delete.extend(sorted(names))
-    # A policy bug must never empty the folder: cap the deletions of one run.
     if len(delete) > MAX_DELETE_PER_RUN:
         raise SystemExit('REFUSED: retention would delete %d files (cap %d)' % (len(delete), MAX_DELETE_PER_RUN))
     return delete
@@ -126,16 +123,13 @@ def newest(sources):
 def main(argv):
     command = argv[1] if len(argv) > 1 else ''
     if command == 'candidates':
-        # candidates: stdin = [{"remote": ..., "listing": [...]}, ...]; prints one "remote<TAB>name" line per complete copy, newest first
         for remote, name in candidates(json.load(sys.stdin)):
             print('%s\t%s' % (remote, name))
     elif command == 'newest':
-        # newest: stdin = [{"remote": ..., "listing": [...]}, ...]; prints "remote<TAB>name" of the newest complete copy (nothing when there is none)
         found = newest(json.load(sys.stdin))
         if found is not None:
             print('%s\t%s' % found)
     elif command == 'retention':
-        # retention <KIND of the verified run> [protected run ids...]
         if len(argv) < 3:
             raise SystemExit('REFUSED: retention needs the kind of the run')
         protect = tuple(argv[3:])
@@ -151,7 +145,6 @@ def main(argv):
             return 1
         print(facts[0], facts[1])
     elif command == 'manifest':
-        # manifest <kind> <trigger> <created_at> <release> <commit> <schema> <pg_dump_version> <server_version> <inventory_json> <name:file:...>...
         kind, trigger, created, release, commit, schema, tool, server, inventory = argv[2:11]
         components = []
         for spec in argv[11:]:

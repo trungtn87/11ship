@@ -6,13 +6,6 @@ import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { PRIVACY, TERMS } from './support/m10-fixtures';
 import { rolledBack } from './support/runtime-role';
 
-// Enqueue matrix of the business Discord notice (migration 1798502400000). Every case is rolled back. The queue is written by a trigger in the same
-// transaction as the financial row, so the behaviour is checked on the database itself.
-//
-// Limit, stated on purpose: this matrix runs as the table owner. The runtime grant matrix (02-runtime-grants.sql) is NOT narrowed here: the queue's
-// foreign keys are checked with the referenced table owner's privileges (see asRuntimeRole), so revoking the owner's rights on the messages table makes
-// the queue insert fail inside its warning handler. The runtime grants are checked by tests/deploy/selfhosted-grants.test.mjs instead.
-
 describe('Business Discord notice — enqueue matrix and queue failure isolation', () => {
   let app: AuthApp;
   let owner: ShopOwner;
@@ -26,7 +19,6 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
     await app.close();
   });
 
-  /** Runs `work` in a transaction that is always rolled back. Nothing is committed. */
   function inTransaction<T>(work: (context: TransactionContext) => Promise<T>): Promise<T> {
     return rolledBack(app, work);
   }
@@ -54,7 +46,6 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
   it('a new top-up request queues exactly one notice (its creation event)', async () => {
     await inTransaction(async (context) => {
       const id = await newRequest(context, 'TOPUP');
-      // Diagnostic state in one comparison: the trigger, the messages the request really wrote, and the queue rows. A mismatch shows all three.
       const trigger = await context.query<{ tgenabled: string; proname: string }>(
         `SELECT t.tgenabled, p.proname FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE t.tgrelid='app.business_finance_messages'::regclass AND t.tgname='business_discord_message_job'`,
       );
@@ -62,7 +53,6 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
         `SELECT sender_role, event_kind FROM app.business_finance_messages WHERE request_id=$1::uuid ORDER BY sequence_no`,
         [id],
       );
-      // Who runs the trigger body (SECURITY DEFINER: its owner), who owns the queue, and whether that owner may INSERT into the queue. Plain queries only.
       const writer = await context.query<{ fn_owner: string; table_owner: string; owner_may_insert: boolean; session_may_insert: boolean }>(
         `SELECT pg_get_userbyid(p.proowner) AS fn_owner, pg_get_userbyid(c.relowner) AS table_owner,
                 has_table_privilege(p.proowner, 'app.business_discord_jobs', 'INSERT') AS owner_may_insert,
@@ -112,7 +102,6 @@ describe('Business Discord notice — enqueue matrix and queue failure isolation
   it('a failure of the notice queue does not stop the financial write it belongs to', async () => {
     await inTransaction(async (context) => {
       const id = await newRequest(context, 'TOPUP');
-      // Make the queue table unavailable inside this rolled-back transaction, as an owner-side fault would.
       await context.query(`ALTER TABLE app.business_discord_jobs RENAME TO business_discord_jobs_unavailable`);
       await expect(message(context, id, 'SHIPPER')).resolves.toBeUndefined();
       const stored = await context.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.business_finance_messages WHERE request_id=$1::uuid AND sender_role='SHIPPER'`, [id]);

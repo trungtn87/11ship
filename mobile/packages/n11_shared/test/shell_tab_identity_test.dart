@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// #430: the Home tab shows a map whose native view is laid out at the height of the tab area. The app bar and the connection banner of OTHER tabs were
-// siblings of the shared body, so opening those tabs shrank the body that Home was laid out in (measured 532 -> 288 -> 532), and the Home map was resized
-// twice per round trip. These tests pin that the body height and the Home State stay the same over tab switches.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 const RawHealthResponse liveOk = RawHealthResponse(status: 200, body: '{"data":{"status":"ok"}}');
@@ -55,7 +51,6 @@ List<TabSpec> _tabs({void Function(double height)? onHomeHeight}) => <TabSpec>[
         label: 'Đơn hàng',
         icon: Icons.receipt_long_outlined,
         title: 'Đơn hàng',
-        // Full-bleed so the probe (a SizedBox.expand) gets a bounded height; the app bar is shown either way.
         fullBleed: true,
         body: (BuildContext context, ShellActions actions) => const _TabProbe(key: ValueKey<String>('orders-probe')),
       ),
@@ -120,7 +115,6 @@ void main() {
     expect(heights.every((double h) => h == start), isTrue, reason: 'the Home body height must not change over 20 switches');
   });
 
-  // From #436 (kept as merged on main): the same tab switches, checked for the builds and the Home State only.
   testWidgets(
       '#430: switching between tabs keeps each tab body (Home included) built once, with the same State object',
       (WidgetTester tester) async {

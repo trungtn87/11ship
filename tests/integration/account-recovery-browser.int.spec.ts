@@ -11,11 +11,6 @@ import { api, grantRole, PASSWORD, randomPhone } from './support/auth-fixtures';
 import { Browser, launchChrome, Page } from './support/cdp';
 import { minimalChildEnv } from './support/test-helpers';
 
-// M01-RESET — the real smoke of the no-OTP test reset of the (dev/design-only) Food and Ship web fronts. The Web Admin uses the SMS
-// reset since 2026-10-14: see admin-reset-sms-browser.int.spec.ts. This was: a REAL headless Chrome, the REAL local https fronts of 11Food, 11Ship and
-// the Web Admin, the REAL backend (ACCOUNT_RECOVERY_MODE=DISABLED_TEST) and the REAL PostgreSQL (TEST database only). Nothing is
-// mocked: the acknowledgement the page shows is the server's, and the new password is proven by signing in with it.
-
 const NEW_PASSWORD = 'Mật khẩu mới 67890 ü';
 const ACK = 'Yêu cầu đã xử lý. Hãy đăng nhập bằng mật khẩu mới nếu tài khoản thuộc phạm vi bản test.';
 const MOBILE = { width: 390, height: 844, mobile: true };

@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No cloud backup and no device-to-device transfer of any app data: the session token store and the device metadata must not
-     leave the phone (they would be useless elsewhere anyway: the key is bound to this phone's Keystore). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root"/>

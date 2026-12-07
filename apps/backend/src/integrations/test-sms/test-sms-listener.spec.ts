@@ -5,9 +5,6 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { TestSmsInbox } from './test-sms-inbox';
 import { RunningTestSmsListener, maskPhone, startTestSmsListener } from './test-sms-listener';
 
-// TS06: missing/wrong token, Origin, extra queries/methods, quota, purge/cap, and no OTP in the list or anywhere else.
-// Real HTTP against the real listener on 127.0.0.1; the clock is injected so the quota is deterministic.
-
 const PHONE = '+84901234567';
 const OTHER = '+84912345678';
 
@@ -150,8 +147,7 @@ describe('TestSmsListener', () => {
       const reply = await request(port, { path: '/messages', headers });
       expect([reply.status, reply.json.error?.code]).toEqual([401, 'UNAUTHORIZED']);
     }
-    // An unknown path or a bad id without a token is still 401, not 404/400: nothing leaks before auth.
-    time.now += 60_000; // refill the small unauthenticated budget
+    time.now += 60_000;
     expect((await request(port, { path: '/nothing' })).status).toBe(401);
     expect((await request(port, { path: '/messages/not-a-uuid' })).status).toBe(401);
     expect((await request(port, { path: '/messages?bad=1' })).status).toBe(401);
@@ -312,7 +308,6 @@ describe('TestSmsListener', () => {
     }
     expect(statuses.slice(0, 10).every((status) => status === 401)).toBe(true);
     expect(statuses.slice(10).every((status) => status === 429)).toBe(true);
-    // The flood did not spend the valid token's own quota.
     expect((await request(port, { path: '/messages', headers: auth })).status).toBe(200);
   });
 

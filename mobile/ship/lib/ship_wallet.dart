@@ -1,21 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// M04: how the Ship app reaches the wallet screens. Real builds read and write the Shipper's wallet on the SERVER through the signed session
-// (HttpWalletSource): the balance, the holds, the history, topup and withdrawal REQUESTS. Nothing is ever shown that the server did not say. The sample source
-// exists only in a preview build: flutter build apk --dart-define=M04_UI_PREVIEW=true. The main tabs are unchanged.
-//
-// #396: the wallet is ONE page, "Ví tiền": balance, top-up, financial requests, stop activity / withdraw, recent transactions. It is reached only from
-// Tài khoản (and the income card / notifications), never from Home.
-
 const bool kM04UiPreview = bool.fromEnvironment('M04_UI_PREVIEW');
 
-/// One wallet source per session, created on first use (the keys of unfinished writes live in it and must outlive a screen).
-/// A new account (a new session epoch) gets a fresh source: nothing of the previous account (its pending keys, its limits) is carried over (#295).
 final Expando<({int epoch, WalletSource source})> _sources =
     Expando<({int epoch, WalletSource source})>('ship-wallet-source');
 
-/// The wallet data source of this build. Without a session (the widget tests of the frame) the not-wired source answers: no number exists.
 WalletSource buildWalletSource(
     {bool preview = kM04UiPreview, SessionController? session}) {
   if (preview) {
@@ -33,14 +23,11 @@ WalletSource buildWalletSource(
   return fresh;
 }
 
-/// The "Ví tiền" page of this session. It closes itself (and everything above it) the moment the session is no longer the signed-in one it was opened
-/// under. [driver] adds the "Dừng hoạt động / Rút tiền" entry; without it that entry is simply not shown.
 Route<void> walletHomeRoute(SessionController session, WalletSource source,
         {DriverController? driver}) =>
     n11Route(guardForWalletSource(source,
         shipWalletPage(source: source, session: session, driver: driver)));
 
-/// The page itself (#396): the wallet screen with the Shipper's money actions placed between its notes and its recent transactions.
 Widget shipWalletPage(
         {required WalletSource source,
         SessionController? session,
@@ -58,8 +45,6 @@ Widget shipWalletPage(
       ),
     );
 
-/// "Yêu cầu & trao đổi tài chính" (the real FinanceRequestsScreen) and "Dừng hoạt động / Rút tiền" (the real DriverActivityScreen, which only
-/// allows the withdrawal of the whole balance while the account is CLOSING). Shown only for a signed-in session; guests never get here.
 class _ShipWalletActions extends StatelessWidget {
   const _ShipWalletActions({this.session, this.driver});
   final SessionController? session;
@@ -99,11 +84,9 @@ class _ShipWalletActions extends StatelessWidget {
   }
 }
 
-/// The "Ví tiền" row (used inside an N11List: Tài khoản, or [WalletEntry]).
 class WalletListItem extends StatelessWidget {
   const WalletListItem({super.key, this.source, this.session, this.driver});
 
-  /// Tests pass their own; the app uses [buildWalletSource] over its session.
   final WalletSource? source;
   final SessionController? session;
   final DriverController? driver;
@@ -127,7 +110,6 @@ class WalletListItem extends StatelessWidget {
   }
 }
 
-/// Prominent entry at the top of Thu nhập: a card holding the wallet row.
 class WalletEntry extends StatelessWidget {
   const WalletEntry({super.key, this.source, this.session, this.driver});
 
@@ -148,8 +130,6 @@ class WalletEntry extends StatelessWidget {
             ]);
 }
 
-/// A route of the driver profile / activity (they hold the wallet source and push the withdrawal screen). The source is created here, once, and its
-/// epoch is the one the guard checks: the route closes the moment the session is no longer that signed-in one (#295).
 Route<void> driverWalletRoute(
     SessionController session, Widget Function(WalletSource wallet) build) {
   final WalletSource wallet = buildWalletSource(session: session);

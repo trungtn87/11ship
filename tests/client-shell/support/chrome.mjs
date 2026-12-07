@@ -4,11 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// Headless Chrome over the DevTools protocol for the client-shell browser tests of M01.07 (no dependency). Same approach as the
-// older client browser tests; kept here so the register tests share one copy. The page is reached over the REAL local https
-// front: Chrome trusts that one certificate by its public-key hash (--ignore-certificate-errors-spki-list), never switches
-// TLS verification off for anything else.
-
 const CHROME_CANDIDATES = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'];
 
 export function findChrome() {
@@ -32,7 +27,6 @@ export function findChrome() {
   return found;
 }
 
-/** Base64 SHA-256 of the certificate's public key (what --ignore-certificate-errors-spki-list takes). */
 export function spkiHash(pem) {
   return createHash('sha256').update(new X509Certificate(pem).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
 }
@@ -101,7 +95,6 @@ export class Page {
       } else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
         this.problems.push(`console.error: ${message.params.args.map((arg) => arg.value ?? arg.description).join(' ')}`);
       } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error' && message.params.entry.source !== 'network') {
-        // Chrome logs every non-2xx / dropped request as a "network" error; the tests provoke those on purpose.
         this.problems.push(`log: ${message.params.entry.text} ${message.params.entry.url ?? ''}`);
       }
     });
@@ -144,7 +137,6 @@ export class Page {
     await sleep(150);
     await this.waitFor(`document.readyState === 'complete' && document.querySelector('#app')?.children.length > 0`, 'app rendered after reload');
   }
-  /** Puts the text into the field the way typing does (focus, select, insert), so the app's input handlers run. */
   async fill(selector, text) {
     await this.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select?.(); return true; })()`);
     await this.send('Input.insertText', { text });
@@ -211,15 +203,11 @@ export async function launchChrome({ spki } = {}) {
       try {
         rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       } catch {
-        // The profile of a killed browser may still be busy for a moment; a leftover temp folder is harmless.
       }
     },
   };
 }
 
-// ---- helpers run inside the page ------------------------------------------------------------------------------------
-
-/** Controls under 44 px (touch target) among the visible ones. A checkbox or radio counts by its label row (the whole row is the target). */
 export const SMALL_TARGETS = `(() => {
   const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !el.closest('[hidden]'); };
   return [...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [role=button], [tabindex]:not([tabindex="-1"])')]

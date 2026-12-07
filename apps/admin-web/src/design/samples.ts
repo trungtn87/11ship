@@ -20,10 +20,6 @@ import {
 import { PhoneVerificationSettings } from '../core/settings.js';
 import { InvitationDetail, InvitationStatus, InvitationSummary, Permission } from '../core/provisioning-api.js';
 
-// SAMPLE data of the design preview. Every person, phone and date here is invented to show how a screen looks; it is shown
-// only under the banner "Dữ liệu minh họa", lives only in this folder (the real build removes it, and a test checks that)
-// and is never mixed with real data. Phones are masked the way the server masks them.
-
 export const SAMPLE_USERS: readonly UserRow[] = [
   { id: '3f1c2a10-0000-4000-8000-000000000001', fullName: 'Nguyễn Văn A', phoneMasked: '090••• ••123', roles: ['CUSTOMER'], status: 'ACTIVE', createdAt: '2026-09-12T02:15:00.000Z' },
   { id: '3f1c2a10-0000-4000-8000-000000000002', fullName: 'Trần Thị B', phoneMasked: '091••• ••456', roles: ['CUSTOMER', 'SHOP_OWNER'], status: 'ACTIVE', createdAt: '2026-09-18T07:40:00.000Z' },
@@ -61,7 +57,6 @@ export const SAMPLE_USER_DETAIL: UserDetail = {
   lifecycle: ACTIVE_LIFECYCLE,
 };
 
-/** An account with no business data: a delete removes it for good. Registered while the registration OTP was off, so the phone is unverified. */
 export const SAMPLE_EMPTY_DETAIL: UserDetail = {
   ...SAMPLE_USER_DETAIL,
   ...SAMPLE_USERS[3]!,
@@ -72,7 +67,6 @@ export const SAMPLE_EMPTY_DETAIL: UserDetail = {
   lifecycle: { ...ACTIVE_LIFECYCLE, relatedData: [], deleteEffect: 'DELETE_PERMANENTLY' },
 };
 
-/** An account with orders still being processed: it cannot be locked, nor deleted into a lock. */
 export const SAMPLE_BUSY_DETAIL: UserDetail = {
   ...SAMPLE_USER_DETAIL,
   lifecycle: { ...ACTIVE_LIFECYCLE, relatedData: ['SHOP', 'ORDERS'], activeWork: ['ORDERS'], lockBlockedReason: 'ACTIVE_WORK', deleteBlockedReason: 'ACTIVE_WORK' },
@@ -109,8 +103,6 @@ export const SAMPLE_ADMINISTRATORS: readonly AdministratorRow[] = [
   { id: 'a1000000-0000-4000-8000-000000000003', fullName: 'Vũ Minh Đức', phoneMasked: '096••• ••303', scopes: ['Khách hàng: Xem'], status: 'PENDING', createdAt: '2026-10-09T08:10:00.000Z' },
 ];
 
-// ---- invitations (D04-D06) ---------------------------------------------------------------------------------------------
-
 const PERMISSIONS: readonly Permission[] = [
   { app: 'CUSTOMER', canView: true, canReviewProfile: false, canLock: true },
   { app: 'SHOP', canView: true, canReviewProfile: true, canLock: false },
@@ -145,14 +137,11 @@ export function sampleInvitationDetail(status: InvitationStatus): InvitationDeta
   return { ...base, permissions: PERMISSIONS };
 }
 
-/** An obviously fake activation link, shown on the "created" screen of the preview only. */
 export const SAMPLE_ACTIVATION_LINK = 'https://admin.example.invalid/activate#t=MAU-LIEN-KET-MINH-HOA-KHONG-DUNG-DUOC-0000000';
 
-/** A made-up otpauth URI (not a real secret) so the QR of the Authenticator screens can be drawn in the preview. */
 export const SAMPLE_OTPAUTH = 'otpauth://totp/11Ship:minh-hoa?secret=MINHHOAXEMTHIETKEKHONGDUNG&issuer=11Ship';
 export const SAMPLE_SECRET = 'MINHHOAXEMTHIETKEKHONGDUNG';
 
-// Dish groups (Danh mục › Nhóm món). Obviously sample names; the real page only ever shows what the server sent.
 function category(index: number, name: string, sortOrder: number, status: 'ACTIVE' | 'INACTIVE', itemCount: number): CategoryRow {
   return { id: `d4000000-0000-4000-8000-0000000000${String(index).padStart(2, '0')}`, name, sortOrder, status, itemCount, version: 1, updatedAt: '2026-10-15T03:00:00.000Z' };
 }
@@ -165,10 +154,6 @@ export const SAMPLE_CATEGORIES: readonly CategoryRow[] = [
   category(5, 'Đồ uống', 5, 'ACTIVE', 9),
   category(6, 'Món theo mùa', 6, 'INACTIVE', 2),
 ];
-
-// ---- M04 finance (sample only) ---------------------------------------------------------------------------------------------
-// Invented shippers, codes, bank references and amounts: the screens of the preview are built from them under the banner "Dữ liệu minh họa".
-// They never reach the real build and are never mixed with data from a server. Amounts follow the reference figures of the approved UI.
 
 const fid = (group: string, index: number): string => `${group}0000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
 
@@ -213,7 +198,6 @@ function topupRow(index: number, status: TopupStatus): TopupRow {
   };
 }
 
-/** 12 waiting (the tab shows "Chờ xác nhận (12)"), then decided ones. */
 export const SAMPLE_TOPUPS: readonly TopupRow[] = [
   ...Array.from({ length: 12 }, (_, index) => topupRow(index + 1, 'PENDING')),
   topupRow(13, 'CONFIRMED'),

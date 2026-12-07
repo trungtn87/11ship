@@ -15,9 +15,6 @@ import {
   REVIEW_PAGE_MAX,
 } from './feedback-constants';
 
-// Strict parsers of the M11 client requests. Every body is an exact object: no key may be added, so no actor, subject, shop, driver, status or version of
-// another record can arrive from a client. Failures never echo the offending key or value. Pure: no I/O.
-
 function reject(): never {
   throw new BadRequestException();
 }
@@ -34,7 +31,6 @@ function optionalText(value: unknown, max: number): string | null {
   return normalized === '' ? null : normalized;
 }
 
-/** A multi-line text: line breaks are kept (one blank line at most), everything else is normalized like a single line. */
 export function longText(value: unknown, min: number, max: number): string {
   if (typeof value !== 'string') {
     return reject();
@@ -65,7 +61,6 @@ export interface ReviewInput {
   readonly comment: string | null;
 }
 
-/** POST .../reviews/...: {stars 1..5, comment?}. */
 export function parseReviewBody(body: unknown): ReviewInput {
   const b = shaped(body, ['stars'], ['comment']);
   if (typeof b.stars !== 'number' || !Number.isInteger(b.stars) || b.stars < 1 || b.stars > 5) {
@@ -79,7 +74,6 @@ export interface ReplyInput {
   readonly expectedVersion: number | null;
 }
 
-/** PUT /v1/shop/me/reviews/:id/reply: {body, expected_version?}. The first reply carries no version; a later one names the version it replaces. */
 export function parseReplyBody(body: unknown): ReplyInput {
   const b = shaped(body, ['body'], ['expected_version']);
   let expectedVersion: number | null = null;
@@ -121,7 +115,6 @@ export interface ReviewListQuery {
   readonly offset: number;
 }
 
-/** GET list of ratings: ?stars=1..5&limit&offset. */
 export function parseReviewListQuery(query: unknown): ReviewListQuery {
   const source = queryObject(query, ['stars', 'limit', 'offset']);
   return {
@@ -150,8 +143,6 @@ export function parseNoQuery(query: unknown): void {
   queryObject(query, []);
 }
 
-// ---- complaints ------------------------------------------------------------------------------------------------------------
-
 export interface AttachmentUpload {
   readonly contentType: 'image/jpeg' | 'image/png' | 'image/webp';
   readonly bytes: Buffer;
@@ -159,7 +150,6 @@ export interface AttachmentUpload {
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-/** POST /complaints/attachments {content_type, data_base64}: a picture of at most 5 MB whose real format matches what was declared. */
 export function parseAttachmentUpload(body: unknown): AttachmentUpload {
   const b = shaped(body, ['content_type', 'data_base64']);
   if (typeof b.content_type !== 'string' || typeof b.data_base64 !== 'string') {
@@ -197,7 +187,6 @@ export interface CreateComplaintInput {
   readonly attachmentIds: readonly string[];
 }
 
-/** POST /complaints: exactly one of order_id / delivery_id / review_id names what the complaint is about. The group OTHER needs a description. */
 export function parseCreateComplaintBody(body: unknown): CreateComplaintInput {
   const b = shaped(body, ['category', 'body'], ['order_id', 'delivery_id', 'review_id', 'attachment_ids']);
   if (typeof b.category !== 'string' || !(COMPLAINT_CATEGORIES as readonly string[]).includes(b.category)) {
@@ -226,7 +215,6 @@ export interface SupplementInput {
   readonly attachmentIds: readonly string[];
 }
 
-/** POST /complaints/:id/supplement: some text, some pictures, or both. */
 export function parseSupplementBody(body: unknown): SupplementInput {
   const b = shaped(body, [], ['body', 'attachment_ids']);
   const input = { body: optionalLongText(b.body, COMPLAINT_TEXT_MAX_CODEPOINTS), attachmentIds: attachmentIds(b.attachment_ids) };

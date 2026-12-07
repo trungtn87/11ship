@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { SKIP_TOKEN, findSkipTokens } from '../../scripts/ci/check-no-skip-ci.mjs';
 
-// Tokens are assembled at runtime so this file never contains a literal marker.
 const bracket = words => '[' + words + ']';
 const BAD = ['skip ci', 'ci skip', 'no ci', 'skip actions', 'actions skip'].flatMap(w => [bracket(w), bracket(w.toUpperCase()), bracket(w.replace(' ', '  ')), bracket(' ' + w + ' ')]);
 
@@ -53,7 +52,6 @@ test('update-progress pushes to main only from a separate job gated on PROGRESS_
   assert.match(commit, /if: \$\{\{ [^\n]*vars\.PROGRESS_PUBLISH == 'true' \}\}/);
   assert.match(commit, /permissions:\n\s+contents: write\n/);
   assert.match(commit, /git push origin/);
-  // The generator job: read-only token, no commit/push, no persisted credentials.
   assert.match(publish, /permissions:\n\s+contents: read\n/);
   assert.ok(!/: write/.test(publish) && !/git (push|commit)/.test(publish));
   assert.match(publish, /persist-credentials: false/);

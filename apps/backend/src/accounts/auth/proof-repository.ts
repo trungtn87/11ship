@@ -12,14 +12,8 @@ export interface ProofForRegister {
   readonly invalidated: boolean;
 }
 
-/** SQL for verification_proofs. Proof rows are never deleted. */
 @Injectable()
 export class ProofRepository {
-  /**
-   * Resolves ONLY the identity of a proof from its token digest. It deliberately applies no state check:
-   * a consumed, expired, invalidated or differently-bound proof must still resolve, so the idempotency
-   * fingerprint is compared before any business rule can answer (task section 9.1).
-   */
   async findIdByDigest(context: TransactionContext, tokenDigest: string): Promise<string | undefined> {
     const result = await context.query<{ proof_id: string }>(
       'SELECT proof_id FROM app.verification_proofs WHERE token_digest = $1',
@@ -28,7 +22,6 @@ export class ProofRepository {
     return result.rows[0]?.proof_id;
   }
 
-  /** Locks the proof row. The caller reads the database clock AFTER this call. */
   async lockForRegister(
     context: TransactionContext,
     proofId: string,
@@ -64,7 +57,6 @@ export class ProofRepository {
     };
   }
 
-  /** Locks the proof row for the replay hook and says whether it has been invalidated. */
   async lockForReplay(
     context: TransactionContext,
     proofId: string,

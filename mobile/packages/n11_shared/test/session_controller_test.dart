@@ -102,7 +102,6 @@ void main() {
       expect(register.headers['x-device-registration'], isNull);
       expect(register.headers['idempotency-key'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
       expect(t.bridge.signedMessages, isEmpty);
-      // The password is in the body only: never in a header, never in storage.
       expect(register.headers.values.join(), isNot(contains('Correct-Horse-9')));
     });
 
@@ -150,7 +149,6 @@ void main() {
       expect(t.session.lastFailure?.kind, AuthFailureKind.unknownOutcome);
       expect(t.session.pending, isNotNull);
       expect(t.session.status, isNot(SessionStatus.signedIn));
-      // Nothing is re-sent on its own.
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(t.api.to('POST', '/v1/client-auth/login'), hasLength(1));
 
@@ -163,7 +161,6 @@ void main() {
       expect(sent[1].headers['x-device-nonce'], isNull);
       expect(t.session.status, SessionStatus.signedIn);
       expect(t.session.pending, isNull);
-      // No hardware enrollment for either attempt.
       expect(t.api.to('POST', '/v1/client-auth/device/registrations'), isEmpty);
     });
 
@@ -274,7 +271,6 @@ void main() {
         return reply.future;
       };
 
-      // The shop opens while the register route is still disposing.
       final Future<ApiResponse> shopLoad = t.session.protectedCall('GET', '/v1/onboarding/shop/profile');
       await requested.future;
       t.session.abandon();

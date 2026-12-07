@@ -5,7 +5,6 @@ import { FEE_ANSWER_MINUTES_MAX, FEE_ANSWER_MINUTES_MIN } from './fee-answer-par
 export interface OrderParametersBody {
   readonly expectedVersion: number;
   readonly feeAnswerMinutes: number;
-  /** Why the setting changes, written to the audit row. */
   readonly reason: string | null;
 }
 
@@ -13,10 +12,6 @@ const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };
 
-/**
- * "Thời gian trả lời đề xuất phí", in whole minutes: a positive integer within the documented range. A decimal, a string, zero, a negative number, a value outside
- * the range, a missing field or an extra key is refused with ADMIN_INPUT_INVALID before anything is read or written.
- */
 export function parseOrderParametersBody(body: unknown): OrderParametersBody {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return invalid();

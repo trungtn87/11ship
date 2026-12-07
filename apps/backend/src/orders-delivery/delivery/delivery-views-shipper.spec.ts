@@ -2,9 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { AssignmentRow, DeliveryRow } from './delivery-repository';
 import { DeliveryViews } from './delivery-views';
 
-// forShipper: the Shipper's own assignment carries the commission locked when they accepted THAT delivery. It is additive: older keys stay.
 function viewsForShipper(): DeliveryViews {
-  // A real instance (the view uses private fields); only the repositories read on this path are stubs.
   const unused = {} as never;
   const deliveries = { findIncident: async () => undefined } as never;
   const agreements = { readByDelivery: async () => undefined } as never;

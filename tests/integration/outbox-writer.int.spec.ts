@@ -6,8 +6,6 @@ import { dbClockMs, newResourceId, outboxEvent, outboxRowsOf, SECRET_MARKER } fr
 import { countItems, createHarness, errorOf, IdempotencyHarness, insertItem, newScopeId } from './support/idempotency-fixtures';
 import { UUID_PATTERN } from './support/test-helpers';
 
-// M00-C1B — C12: OutboxWriter inside the business transaction, on a REAL PostgreSQL. The event commits or
-// rolls back with the mutation and always starts in the one initial delivery state.
 describe('M00-C1B C12 — outbox writer, transaction-only', () => {
   let h: IdempotencyHarness;
   const writer = new OutboxWriter();

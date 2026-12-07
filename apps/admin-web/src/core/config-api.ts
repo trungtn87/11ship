@@ -1,5 +1,3 @@
-// HTTP client of the central configuration (M12-D): GET /v1/admin/config/groups and /history, and the OWNERS' own write routes (never a route of M12's own: a value is
-// written only by the module that owns it). Cookie-only; the CSRF token is passed in from memory. Every answer is parsed strictly.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -97,7 +95,6 @@ export function parseHistory(data: Record<string, unknown>): ConfigChange[] | un
   return out;
 }
 
-/** The owner's route and body for one kind. The path is fixed here, never taken from the server's answer. */
 function ownerRequest(save: ConfigSave): { path: string; body: Record<string, unknown> } {
   const v = save.values;
   switch (save.kind) {

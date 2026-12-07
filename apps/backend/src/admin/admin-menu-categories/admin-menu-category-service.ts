@@ -39,15 +39,6 @@ interface Authorized {
   readonly role: AdminRole;
 }
 
-/**
- * Dish-group management (M02, Administration web). SYSTEM, or an ADMIN whose CURRENT SHOP permission row has VIEW and the catalog right;
- * shop owners never reach it (a different credential, a different route). The backend decides on every read and write, under the actor's
- * locks, after the database clock was read (the screen only hides what it cannot use).
- *
- * A write is one transaction opened by the idempotency executor: record -> actor locks -> permission -> advisory lock for group writes ->
- * the group row FOR UPDATE -> version and name checks -> write -> audit (actor, time, before and after) -> outbox -> the executor's record.
- * A replay re-checks the CURRENT actor and permission and returns the stored answer; it never writes again. No group is ever deleted.
- */
 @Injectable()
 export class AdminMenuCategoryService {
   readonly #lockTimeoutMs: number;
@@ -168,7 +159,6 @@ export class AdminMenuCategoryService {
           ...(current.sortOrder !== body.sortOrder ? ['sort_order'] : []),
         ];
         if (changed.length === 0) {
-          // Nothing to write: the same answer, no new version, no audit row.
           return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: view(current, itemCount) };
         }
         const updated = await this.categories.update(context, current, { name: body.name, status: body.status, sortOrder: body.sortOrder });
@@ -207,7 +197,6 @@ export class AdminMenuCategoryService {
     );
   }
 
-  /** The same name (ignoring case, white space and composition, NOT marks) on another group: an inactive one is named as such. */
   async #assertNameFree(context: TransactionContext, name: string, exceptId: string | null): Promise<void> {
     const same = await this.categories.findSameName(context, name, exceptId);
     if (same !== undefined) {
@@ -215,10 +204,6 @@ export class AdminMenuCategoryService {
     }
   }
 
-  /**
-   * Actor locks in the module order, the CURRENT permission rows (ADMIN), the database clock after the last lock, then the right:
-   * SYSTEM, or an ADMIN with VIEW and the catalog right on SHOP. Nothing from the client decides it.
-   */
   async #authorize(context: TransactionContext, known: SessionLookup): Promise<Authorized> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = locked.checked.membership.adminRole;

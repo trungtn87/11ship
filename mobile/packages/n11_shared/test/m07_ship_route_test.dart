@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// The Shipper's delivery detail draws the STORED road (P6-3/P6-5a) only while this Shipper holds the delivery, and says its distance only together with
-// that road. A DIRECT call, an old record (legacy) and a delivery the Shipper no longer holds draw no line and attach no distance. Nothing is an error.
-
-// Standard polyline encoding at precision 6, only to build the stored geometry for the test.
 String _encode6(List<List<double>> points) {
   final StringBuffer out = StringBuffer();
   int prevLat = 0;
@@ -78,7 +74,6 @@ Future<void> mount(WidgetTester tester, Widget screen) async {
   }
 }
 
-/// Opens the map section (its content is built only when it is open) and returns what the map builder was given.
 Future<({int calls, List<List<double>>? road})> _openMap(WidgetTester tester, DeliveryView view) async {
   int calls = 0;
   List<List<double>>? road;
@@ -147,7 +142,6 @@ void main() {
   });
 
   testWidgets('a Shipper who no longer holds the delivery draws no road, even if a road was stored', (WidgetTester tester) async {
-    // Searching again: the server sends the route summary without geometry, and the screen must not draw or show a distance from it.
     await mount(tester, ShipperDeliveryDetailScreen(source: _Holding(_view(state: DeliveryState.waitingDriver, route: _route(geometry: false))), deliveryId: 'r-1'));
     expect(find.byKey(const Key('m07-ship-map')), findsNothing);
     expect(find.byKey(const Key('m07-ship-route')), findsNothing);

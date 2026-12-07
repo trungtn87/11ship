@@ -24,7 +24,6 @@ describe('SmsQueueSweeper diagnostics (review round 2)', () => {
       await sweeper.runOnce();
     }
     expect(sweeper.consecutiveFailures).toBe(SMS_SWEEP_LOG_EVERY + 1);
-    // Logged: the first failure and the SMS_SWEEP_LOG_EVERY-th, nothing in between.
     expect(lines).toHaveLength(2);
     const parsed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(parsed.map((entry) => [entry.level, entry.event, entry.status])).toEqual([

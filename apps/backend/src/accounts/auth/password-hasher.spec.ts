@@ -1,11 +1,8 @@
-// The real module object (not a namespace copy), so the Argon2 operations can be counted.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import argon2 = require('argon2');
 import { describe, expect, it, jest } from '@jest/globals';
 import { ARGON2_MEMORY_COST_KIB, ARGON2_PARALLELISM, ARGON2_TIME_COST, Argon2idPasswordHasher } from './password-hasher';
 
-// Uses the real argon2 package (ADR-002). A hash costs about 19 MiB and two passes, so a handful per spec file
-// is fine.
 describe('Argon2idPasswordHasher (ADR-002)', () => {
   const hasher = new Argon2idPasswordHasher();
 
@@ -18,12 +15,12 @@ describe('Argon2idPasswordHasher (ADR-002)', () => {
     expect(a).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(a).not.toBe(b);
     expect(a).not.toContain('same password');
-    expect(a.length).toBeLessThanOrEqual(512); // the users_password_hash_ck bound
+    expect(a.length).toBeLessThanOrEqual(512);
   });
 
   it('verifies the exact password and nothing else: no trimming, no case folding, no Unicode normalization', async () => {
-    const decomposed = 'café password'; // e + combining acute
-    const composed = 'café password'; // precomposed é
+    const decomposed = 'café password';
+    const composed = 'café password';
     const hash = await hasher.hash(decomposed);
     expect(await hasher.verify(hash, decomposed)).toBe(true);
     expect(await hasher.verify(hash, composed)).toBe(false);

@@ -1,6 +1,3 @@
-// Outline icons on the brand grid: 24px, stroke 2, round caps and joins (03-ui-catalog, Icon). Generic interface icons
-// only; the brand logo is NOT drawn here (see brand.ts). Icons are decorative (aria-hidden): the control that holds one
-// always has a text label or an aria-label.
 
 type Shape =
   | readonly ['p', string]

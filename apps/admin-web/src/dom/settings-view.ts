@@ -3,21 +3,13 @@ import { h, message, primary, secondary, setMessage } from './dom.js';
 import { formatDateTimeVn } from './accounts-view.js';
 import { notWiredPanel, failurePanel, skeleton } from './states.js';
 
-// DOM of "Cài đặt hệ thống" (Owner decision 2026-10-14). It draws the model of core/settings.ts and nothing else: no value of its own, no
-// request, nothing stored. The two switches only edit a DRAFT; "Lưu" sends it, "Hủy" goes back to what the server last said. Every node is
-// created with createElement/textContent (no innerHTML).
-
 export interface SettingsHooks {
   readonly wired: boolean;
-  /** A switch changed in the draft (no request). */
   change(draft: SettingsDraft): void;
   save(): void;
   cancel(): void;
-  /** After "unknown outcome": read the current values; the unanswered save is NOT sent again by itself. */
   recheck(): void;
-  /** After "unknown outcome": ask again with the SAME key and body. */
   retry(): void;
-  /** After a version conflict: load the settings again. */
   reload(): void;
   login(): void;
   home(): void;

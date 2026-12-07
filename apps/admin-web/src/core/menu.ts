@@ -1,16 +1,6 @@
 import { AdminRole } from './api.js';
 import { Route } from './routes.js';
 
-// The left menu of the administration web, as DATA: what exists, what is already built ("ready") and what is only announced
-// ("Sắp có"), and who may see it. The DOM (dom/sidebar.ts) only draws this list. The menu only HIDES what a role cannot use:
-// every right is checked again by the backend (403 ADMIN_FORBIDDEN is shown as such), so hiding is a convenience, never a lock.
-//
-// Who sees what (design "11Ship · Sidebar Web quản trị"):
-//  * SYSTEM sees every entry. Administrators and invitations are SYSTEM-only.
-//  * ADMIN sees only the entries it was granted (VIEW on a domain). The grants come from GET /v1/admin-auth/permissions
-//    (grantsFromPermissions); until they arrive, or when they cannot be read, an ADMIN sees "Tổng quan" only. The design
-//    preview passes sample grants. The page never computes a right from anything else.
-
 export type IconName =
   | 'home'
   | 'user'
@@ -32,7 +22,6 @@ export type IconName =
   | 'activity'
   | 'star';
 
-/** A domain an ADMIN can be granted. SYSTEM does not need a grant. */
 export type GrantId =
   | 'users'
   | 'shops'
@@ -50,33 +39,22 @@ export type GrantId =
   | 'parameters'
   | 'audit'
   | 'monitoring'
-  // M13: the "Vận hành hệ thống" section. An ADMIN gets it only from the server's answer (GET /admin/ops/me), never from the application grants.
   | 'ops';
 
 export type Grants = ReadonlySet<GrantId>;
 
-/** Nothing granted: what an ADMIN is shown until (and unless) the server's permissions arrive. Fail closed. */
 export const NO_GRANTS: Grants = new Set<GrantId>();
 
-/** One row of GET /v1/admin-auth/permissions. */
 export interface AppPermission {
   readonly app: 'CUSTOMER' | 'SHOP' | 'DRIVER';
   readonly canView: boolean;
   readonly canReviewProfile: boolean;
   readonly canLock: boolean;
-  /** Dish-group management (SHOP only). Absent = false. */
   readonly canManageCatalog?: boolean;
-  /** Shop activity management (SHOP only). Absent = false. */
   readonly canManageShops?: boolean;
-  /** Cancelling a running order (DRIVER only). Absent = false. */
   readonly canCancelOrders?: boolean;
 }
 
-/**
- * Menu grants of an ADMIN from the server's CURRENT can_view rows: CUSTOMER -> users, SHOP -> users + shops,
- * DRIVER -> users + drivers. Review/lock rights open no menu entry (and no mutation is wired yet). The catalog right (SHOP row with
- * VIEW and canManageCatalog) opens "Danh mục · Nhóm món".
- */
 export function grantsFromPermissions(permissions: readonly AppPermission[]): Grants {
   const grants = new Set<GrantId>();
   for (const row of permissions) {
@@ -93,13 +71,10 @@ export function grantsFromPermissions(permissions: readonly AppPermission[]): Gr
       grants.add('drivers');
       if(row.canLock)grants.add('order-timeouts');
     }
-    // M07.07: the delivery pages open for an administrator who may view the shop or the Shipper side; the server decides every read and action again.
     if (row.app === 'SHOP' || row.app === 'DRIVER') {
       grants.add('deliveries');
       grants.add('orders');
-      // M08.06: the notification pages open for the same viewers; the server narrows what is listed to the apps the administrator may view.
       grants.add('notifications');
-      // M11.03: the rating and complaint pages open for the same viewers; the server decides every read and every action again (an action needs the review right).
       grants.add('feedback');
     }
   }
@@ -112,7 +87,6 @@ export interface MenuLeaf {
   readonly id: string;
   readonly label: string;
   readonly icon?: IconName;
-  /** Present exactly when `ready`. A not-ready entry never navigates anywhere (no blank page). */
   readonly route?: Route;
   readonly ready: boolean;
   readonly access: MenuAccess;
@@ -125,10 +99,6 @@ export interface MenuItem extends MenuLeaf {
 
 export interface MenuGroup {
   readonly id: string;
-  /**
-   * Sidebar section heading: ĐIỀU HÀNH / QUẢN LÝ / HỆ THỐNG. Consecutive groups with the same section share one heading.
-   * Grouping is presentation only: ids, routes, access and the server's rights are unchanged.
-   */
   readonly section?: string;
   readonly items: readonly MenuItem[];
 }
@@ -139,7 +109,6 @@ export const MENU: readonly MenuGroup[] = [
     id: 'overview',
     section: 'ĐIỀU HÀNH',
     items: [
-      // The landing page (route home) only says the sign-in worked; the working overview is "Điều hành". M12-A/E: the server gates every figure and export per administrator.
       {
         id: 'overview-group',
         label: 'Tổng quan',
@@ -175,7 +144,6 @@ export const MENU: readonly MenuGroup[] = [
         ready: true,
         access: 'any',
         children: [
-          // M02 shop management; an ADMIN needs VIEW on the SHOP app (the server decides every call again).
           { id: 'shops', label: 'Quán', route: { name: 'shops' }, ready: true, access: 'shops' },
           { id: 'catalog-categories', label: 'Nhóm món', route: { name: 'categories' }, ready: true, access: 'catalog' },
         ],
@@ -208,7 +176,6 @@ export const MENU: readonly MenuGroup[] = [
         children: [
           { id: 'users-list', label: 'Người dùng', route: { name: 'users' }, ready: true, access: 'users' },
           { id: 'users-locked', label: 'Đang khóa', route: { name: 'users', status: 'LOCKED' }, ready: true, access: 'users' },
-          // SYSTEM only: administrators, their rights (M12-C) and invitations.
           { id: 'administrators', label: 'Quản trị viên', route: { name: 'administrators' }, ready: true, access: 'system' },
           { id: 'access', label: 'Phân quyền', route: { name: 'access' }, ready: true, access: 'system' },
           { id: 'invitations', label: 'Lời mời Admin', route: { name: 'invitations' }, ready: true, access: 'system' },
@@ -217,7 +184,6 @@ export const MENU: readonly MenuGroup[] = [
     ],
   },
   {
-    // M04: SYSTEM sees all of it; an ADMIN needs the matching grant; a parent without a visible child is dropped.
     id: 'finance',
     section: 'QUẢN LÝ',
     items: [
@@ -242,7 +208,6 @@ export const MENU: readonly MenuGroup[] = [
     ],
   },
   {
-    // M13: SYSTEM sees all; an ADMIN only with a grant from SYSTEM (read from the server, which decides every call again).
     id: 'sysops',
     section: 'HỆ THỐNG',
     items: [
@@ -269,7 +234,6 @@ export const MENU: readonly MenuGroup[] = [
     section: 'HỆ THỐNG',
     items: [
       {
-        // Every setting in one place. Every administrator reads; only SYSTEM changes; each owner decides again.
         id: 'settings-group',
         label: 'Cài đặt',
         icon: 'gear',
@@ -293,7 +257,6 @@ export const MENU: readonly MenuGroup[] = [
         ready: true,
         access: 'any',
         children: [
-          // M12-F: the audit log (the server needs the audit.read right) and the error log (SYSTEM only).
           { id: 'audit', label: 'Hoạt động quản trị', route: { name: 'audit' }, ready: true, access: 'any' },
           { id: 'monitoring-errors', label: 'Lỗi hệ thống', route: { name: 'monitoring-errors' }, ready: true, access: 'system' },
         ],
@@ -313,7 +276,6 @@ export function canSee(role: AdminRole, grants: Grants, access: MenuAccess): boo
   return access !== 'system' && grants.has(access);
 }
 
-/** The menu one role is shown: entries it cannot use are dropped, and so are children-less parents and empty sections. */
 export function visibleMenu(role: AdminRole, grants: Grants = NO_GRANTS): readonly MenuGroup[] {
   const groups: MenuGroup[] = [];
   for (const group of MENU) {
@@ -338,12 +300,10 @@ export function visibleMenu(role: AdminRole, grants: Grants = NO_GRANTS): readon
   return groups;
 }
 
-/** Where an entry leads: its own route, or the first child's for a parent ("Người dùng" opens "Danh sách"). */
 export function entryRoute(item: MenuItem): Route | undefined {
   return item.route ?? item.children?.find((child) => child.route !== undefined)?.route;
 }
 
-/** Whether `role` may open a page. The backend decides again; this only avoids drawing a page the menu hides. */
 export function canOpenRoute(role: AdminRole, grants: Grants, route: Route): boolean {
   switch (route.name) {
     case 'home':
@@ -423,7 +383,6 @@ export function canOpenRoute(role: AdminRole, grants: Grants, route: Route): boo
   }
 }
 
-/** The id of the menu entry that is "current" for a route (a user's detail keeps "Danh sách" lit). */
 export function activeMenuId(route: Route): string {
   switch (route.name) {
     case 'users':
@@ -528,7 +487,6 @@ export function activeMenuId(route: Route): string {
   }
 }
 
-/** Breadcrumb of the top bar: [section, page] or [page]. */
 export function breadcrumb(route: Route): readonly string[] {
   switch (route.name) {
     case 'users':
@@ -643,19 +601,12 @@ export function breadcrumb(route: Route): readonly string[] {
   }
 }
 
-/** Every leaf of the menu, flattened (tests and the "coming soon" report). */
 export function allLeaves(): readonly MenuLeaf[] {
   return MENU.flatMap((group) => group.items.flatMap((item) => [item, ...(item.children ?? [])]));
 }
 
-/**
- * The sidebar has two separate modes: the desktop rail (a saved choice, 64 px, icons only) and the phone/tablet drawer (always
- * the full menu, with its sub-entries, opened by the top bar). The saved "collapsed" choice only applies to the desktop rail:
- * in drawer mode the menu is never compact, and the choice comes back untouched when the window is wide again.
- */
 export function compactSidebar(collapsedChoice: boolean, drawerMode: boolean): boolean {
   return collapsedChoice && !drawerMode;
 }
 
-/** Width at which the sidebar becomes a drawer. Keep in step with the `max-width` media query of styles.css. */
 export const DRAWER_QUERY = '(max-width: 900px)';

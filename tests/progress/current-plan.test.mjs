@@ -1,6 +1,3 @@
-// The shipped docs/progress/plan.yml against the repository as it really is after the M00/M01 merges
-// (post-merge repair, section 4). Every PR number below is the real one; nothing here marks a task done by
-// hand: DONE still needs a merged PR AND a green required check on that PR's head.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,7 +60,6 @@ describe('resolved state with the merged history and draft PR #19', () => {
 
   test('progress is computed from leaves: M00 5/10, M01 3/4, overall 8/14 (57%, rounded down)', () => {
     const m = Object.fromEntries(r.progress.modules.map((x) => [x.id, x]));
-    // M00 gained the five open M00-D leaves (D1..D5); nothing about them is done, so only the total moved.
     assert.deepEqual([m.M00.done, m.M00.total], [5, 10]);
     assert.deepEqual([m.M01.done, m.M01.total, m.M01.percent], [3, 4, 75]);
     assert.deepEqual([r.progress.overall.done, r.progress.overall.total, r.progress.overall.percent], [8, 14, 57]);
@@ -96,9 +92,6 @@ describe('a merge without a green required check on its head is not DONE', () =>
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Post-merge repair, section 6: the explicitly combined design + implementation PR.
-
 import { validatePlan, PR_STATE } from '../../scripts/progress/resolve.mjs';
 
 const clonePlan = () => structuredClone(livePlan);
@@ -122,7 +115,6 @@ describe('combined PR: manifest validation', () => {
     invalid((p) => { taskOf(p, 'M01-R1').combined_design_implementation = 1; }, /must be true or false/);
     const off = clonePlan();
     taskOf(off, 'M01-R1').combined_design_implementation = false;
-    // false + equal pins is just an unflagged duplicate pin.
     assert.throws(() => validatePlan(off), /pinned twice/);
   });
 
@@ -194,7 +186,6 @@ describe('combined PR: lifecycle of M01-R1 (PR #19)', () => {
     const r = result.tasks.find((t) => t.id === 'M01-R1');
     assert.equal(r.state, STATE.DONE);
     assert.equal(r.pr, 19);
-    // one PR row, one leaf in the totals, no attention
     assert.equal(result.prs.filter((p) => p.number === 19).length, 1);
     assert.deepEqual([result.progress.overall.done, result.progress.overall.total], [9, 14]);
     assert.deepEqual(result.attention, []);
@@ -240,8 +231,8 @@ describe('combined PR: lifecycle of M01-R1 (PR #19)', () => {
     delete t.combined_design_implementation;
     validatePlan(old);
     const wrong = r1([merged(19, 'b')], old);
-    assert.equal(wrong.state, STATE.READY_FOR_CLAUDE); // what the audit reported
-    assert.equal(r1([merged(19, 'b')]).state, STATE.DONE); // the repaired result
+    assert.equal(wrong.state, STATE.READY_FOR_CLAUDE);
+    assert.equal(r1([merged(19, 'b')]).state, STATE.DONE);
   });
 });
 
@@ -260,9 +251,6 @@ describe('combined PR: ordinary tasks are unchanged', () => {
     assert.equal(plan.tasks.some((t) => t.combined_design_implementation), false);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Re-audit of 3c935b3: design lifecycle of the combined PR (P2) and null in the optional flag (P3).
 
 describe('combined PR: design_state follows the real PR lifecycle', () => {
   const head = sha('b');

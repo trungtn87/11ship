@@ -6,9 +6,6 @@ import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M01.06 — the logic of the shared auth components that needs no browser: the countdown (server deadline, resume, no drift)
-// and the OTP extraction. How the components look and behave on a 360px screen is auth-components-browser.test.mjs.
-
 let out;
 let lib;
 const load = (name) => import(pathToFileURL(join(lib, name)).href);
@@ -51,7 +48,7 @@ describe('countdown from a server deadline', () => {
     h.state.now += 1_000;
     h.step();
     assert.deepEqual(ticks, [60, 59]);
-    h.step(); // same second: no repeated tick
+    h.step();
     assert.deepEqual(ticks, [60, 59]);
     h.state.now += 59_000;
     h.step();
@@ -69,7 +66,7 @@ describe('countdown from a server deadline', () => {
     countdownUntil(h.state.now + 120_000, (r) => ticks.push(r), () => undefined, h);
     h.state.now += 1_000;
     h.step();
-    h.state.now += 89_000; // the tab slept: no steps for 89 s
+    h.state.now += 89_000;
     h.step();
     assert.equal(ticks.at(-1), 30, 'recomputed from the clock, not decremented per step');
   });
@@ -83,7 +80,7 @@ describe('countdown from a server deadline', () => {
     h.state.now += 45_000;
     h.comeBack();
     assert.equal(ticks.at(-1), 15);
-    h.state.now += 20_000; // the phone slept past the deadline
+    h.state.now += 20_000;
     h.comeBack();
     assert.equal(ticks.at(-1), 0);
     assert.equal(done, 1);
@@ -112,7 +109,7 @@ describe('countdown from a server deadline', () => {
     h = harness();
     ticks = [];
     countdownUntil(h.state.now + 10_000, (r) => ticks.push(r), () => undefined, h);
-    h.state.now -= 3_600_000; // someone moved the clock back an hour
+    h.state.now -= 3_600_000;
     h.step();
     assert.ok(Math.max(...ticks) <= 10, JSON.stringify(ticks));
   });

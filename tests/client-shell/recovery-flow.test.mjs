@@ -6,10 +6,6 @@ import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M01-RESET — the no-OTP test password reset controller (apps/client-shared/src/recovery-flow.ts) on top of the REAL adapter
-// (createAuthClient) with a controlled fetch: the server's mode decides, the request is exactly {phone, password}, one intent keeps
-// one key and one body across a lost answer, leaving drops it and makes a late answer stale, and nothing signs in.
-
 let out;
 let lib;
 const load = (name) => import(pathToFileURL(join(lib, name)).href);
@@ -130,7 +126,6 @@ describe('recovery flow: one intent, one key', () => {
     assert.equal(sent.length, 2);
     assert.equal(sent[0].headers['idempotency-key'], sent[1].headers['idempotency-key']);
     assert.equal(sent[0].body, sent[1].body);
-    // After a definite answer the intent ended: a new submit gets a new key.
     await controller.reset({ phone: PHONE, password: PASSWORD });
     const all = calls.filter(isReset);
     assert.notEqual(all[2].headers['idempotency-key'], all[1].headers['idempotency-key']);
@@ -160,7 +155,6 @@ describe('recovery flow: one intent, one key', () => {
     controller.cancel();
     release();
     assert.deepEqual(await pending, { kind: 'stale' });
-    // A later reset is a brand new intent with a new key.
     await controller.reset({ phone: PHONE, password: PASSWORD });
     const sent = calls.filter(isReset);
     assert.notEqual(sent[0].headers['idempotency-key'], sent[1].headers['idempotency-key']);

@@ -37,7 +37,6 @@ describe('finance API (B3a) - parsers', () => {
     for (const bad of [topup({ state: 'DONE' }), topup({ amount_requested_vnd: 1.5 }), topup({ amount_requested_vnd: '100000' }), topup({ request_id: 'x' }), topup({ version: 0 }), topup({ created_at: 'never' }), null]) {
       expect(parseTopup(bad)).toBeUndefined();
     }
-    // The transfer content tied to the request is carried only in its exact shape; an older server without it, or an odd value, shows none.
     expect(parseTopup(topup({ transfer_code: 'NAP0A1B2C3D4E' }))).toMatchObject({ transferCode: 'NAP0A1B2C3D4E' });
     expect(parseTopup(topup())?.transferCode).toBeUndefined();
     expect(parseTopup(topup({ transfer_code: '0987654321' }))?.transferCode).toBeUndefined();
@@ -51,7 +50,6 @@ describe('finance API (B3a) - parsers', () => {
     const access = { user_id: ID, permissions: [{ permission_key: 'wallet.read', state: 'NONE', version: 0, granted_at: null, revoked_at: null }] };
     expect(parseAdminAccess(access)?.permissions[0]).toMatchObject({ key: 'wallet.read', state: 'NONE', version: 0 });
     expect(parseAdminAccess({ ...access, permissions: [{ ...access.permissions[0], permission_key: 'wallet.everything' }] })).toBeUndefined();
-    // A real server response includes the shop rights too. They must not make the entire dialog unreadable.
     for (const key of ['shop.payment.read', 'shop.payment.record', 'shop.entitlement.manage']) {
       expect(parseAdminAccess({ ...access, permissions: [...access.permissions, { ...access.permissions[0], permission_key: key }] })?.permissions).toHaveLength(2);
     }

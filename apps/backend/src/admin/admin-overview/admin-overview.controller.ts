@@ -9,11 +9,6 @@ import { AdminOperationsMapService } from './admin-operations-map-service';
 import { AdminOverviewService } from './admin-overview-service';
 import { parseActionQueueQuery, parseOverviewQuery } from './admin-overview-validation';
 
-/**
- * GET /v1/admin/overview (M12-A) and GET /v1/admin/overview/action-queue ("Việc cần xử lý": the files behind the to-do figures). Read-only; the SESSION cookie is
- * the only credential and what each figure or row shows is decided by the actor's CURRENT rights under the module's locks. There is no write route here: the overview
- * and its queue never change anything.
- */
 @Controller('admin/overview')
 export class AdminOverviewController {
   readonly #transport: AdminTransport;
@@ -34,7 +29,6 @@ export class AdminOverviewController {
     return { data: await this.overview.overview(token, parseOverviewQuery(query)) };
   }
 
-  /** Issue #262: the operations map data (zones, shop pins, Online Shipper positions) the rights of the actor allow. */
   @Get('map')
   async map(@Query() query: unknown, @Req() request: AdminRequest) {
     const token = this.#transport.read(request);

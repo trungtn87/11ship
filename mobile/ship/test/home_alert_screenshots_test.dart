@@ -10,10 +10,6 @@ import 'package:ship/ship_alerts.dart';
 import 'package:ship/ship_home.dart';
 import 'package:ship/ship_m07.dart';
 
-// #194 widget renders of the 11Ship home: normal, GPS off, Internet down, both down, server not answering, old position and a resting shipper. They are built
-// from the real ShipHomeLayout, computeShipAlert and buildLocationView with scripted state: renders of the widgets, NOT a device or a server. Skipped unless
-//   N11_SCREENSHOTS=/tmp/ship-home-alerts flutter test test/home_alert_screenshots_test.dart
-
 void main() {
   final String? out = Platform.environment['N11_SCREENSHOTS'];
   final GlobalKey boundary = GlobalKey();

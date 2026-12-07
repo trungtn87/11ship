@@ -24,12 +24,6 @@ type Right = 'view' | 'review';
 const HOLD_PLACE = 'admin.order_chat.hold.v1';
 const HOLD_RELEASE = 'admin.order_chat.release.v1';
 
-/**
- * The order chat for the Administration web (#191). SYSTEM, or an ADMIN whose CURRENT permission rows give VIEW on the SHOP or DRIVER app (the very rule of the
- * order / delivery detail), reads a room and may write in it while its file is open; there is no other staff door to a conversation. Placing or releasing an
- * EVIDENCE HOLD (the retention job and the expiry then leave that room alone) needs SYSTEM or the review right on DRIVER, a reason, and leaves an audit row.
- * A hold never changes the order, the delivery or any money.
- */
 @Injectable()
 export class AdminOrderChatService {
   readonly #lockTimeoutMs: number;
@@ -58,7 +52,6 @@ export class AdminOrderChatService {
     return this.chat.sendForAdmin(await this.#admin(known, 'view'), kind, id, input, key);
   }
 
-  /** "Lưu lịch sử trao đổi" of a file: retention, what keeps it, and what this account may do about it. */
   async holdState(sessionToken: string | undefined, kind: ChatRoomType, id: string): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.chat.holdOverview(await this.#admin(known, 'view'), kind, id);
@@ -106,7 +99,6 @@ export class AdminOrderChatService {
           if (open !== undefined) {
             throw new AppError('ORDER_STATE_CONFLICT');
           }
-          // A hold keeps what is still there; it never brings a conversation back. Once the retention ran out (the job may not have run yet) it is refused.
           if ((await this.chat.retentionState(context, room, await freshClockMs(context))).expired) {
             throw new AppError('ORDER_CHAT_EXPIRED');
           }
@@ -144,7 +136,6 @@ export class AdminOrderChatService {
   }
 
   async #admin(known: SessionLookup, right: Right): Promise<ChatAdmin> {
-    // The role is only needed for the label; the right itself is decided again, inside the room's transaction, under the admin's locks.
     return { userId: known.userId, authorize: (context) => this.#authorize(context, known, right) };
   }
 

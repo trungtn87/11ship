@@ -12,12 +12,6 @@ import { parseShopBankRejectBody, parseShopBankVerifyBody } from './admin-shop-b
 import { AdminWithdrawalService } from './admin-withdrawal-service';
 import { parseAdminWithdrawalListQuery, parseMarkPaidBody, parseReconcileBody, parseReportBody, parseVersionBody } from './admin-withdrawal-validation';
 
-/**
- * /v1/admin/finance: the withdrawals, the wallets, the transactions, the reconciliation and the commission policy (M04-C, Administration web). The SESSION cookie is the
- * only credential (Origin, quota, CSRF as every administration write); the actor comes from the session and the target from the path, never from a body. Each route
- * names the finance right it needs (`wallet.read`, `wallet.withdrawal.process|confirm|reconcile`, SYSTEM for the commission); every one is asked again under the locks in the
- * service, and again on a replay. No-store comes from the module.
- */
 @Controller('admin/finance')
 export class AdminFinanceController {
   readonly #transport: AdminTransport;
@@ -31,8 +25,6 @@ export class AdminFinanceController {
   ) {
     this.#transport = new AdminTransport(limiter, config);
   }
-
-  // ---- reads ---------------------------------------------------------------------------------------------------------------------------------------------
 
   @Get('overview')
   async overview(@Query() query: unknown, @Req() request: AdminRequest) {
@@ -93,8 +85,6 @@ export class AdminFinanceController {
     return { data: outcome.payload };
   }
 
-  // ---- withdrawals ---------------------------------------------------------------------------------------------------------------------------------------
-
   @Get('withdrawal-source-accounts')
   async sourceAccounts(@Query() query: unknown, @Req() request: AdminRequest) {
     const token = this.#transport.read(request);
@@ -154,8 +144,6 @@ export class AdminFinanceController {
     res.status(outcome.status);
     return { data: outcome.payload };
   }
-
-  // ---- shop withdrawals (Owner decision 2026-12-07): the same rules and rights as the Shipper's, paid by hand ---------------------------------------------------
 
   @Get('shop-withdrawals')
   async shopList(@Query() query: unknown, @Req() request: AdminRequest) {

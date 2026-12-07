@@ -5,7 +5,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 
 export type CategoryStatus = 'ACTIVE' | 'INACTIVE';
 
-/** One dish group as the Administration web manages it. */
 export interface ManagedCategory {
   readonly categoryId: string;
   readonly name: string;
@@ -16,12 +15,10 @@ export interface ManagedCategory {
 }
 
 export interface ManagedCategoryListed extends ManagedCategory {
-  /** Dishes of any shop that are not deleted (visible or hidden) and belong to the group. */
   readonly itemCount: number;
 }
 
 export interface CategoryListParams {
-  /** A folded LIKE pattern, or null. */
   readonly pattern: string | null;
   readonly status: CategoryStatus | null;
   readonly limit: number;
@@ -50,15 +47,8 @@ function toCategory(row: RawCategory): ManagedCategory {
   };
 }
 
-/**
- * SQL of the dish-group management (M02, Administration web). Part of the Menu module, which owns app.menu_categories. Every method takes
- * the caller's TransactionContext and never begins, commits or rolls back. A mutation first takes `lockWrites` (one transaction-scoped
- * advisory lock for all group writes: the volume is a handful of rows, and it makes "check the name, then write" race-free), then the
- * row FOR UPDATE.
- */
 @Injectable()
 export class MenuCategoryAdminRepository {
-  /** Serialises every create/update of a group. Released with the transaction. */
   async lockWrites(context: TransactionContext): Promise<void> {
     await context.query('SELECT pg_advisory_xact_lock(1793232000, 1)');
   }
@@ -73,7 +63,6 @@ export class MenuCategoryAdminRepository {
     return toSafeInteger(result.rows[0]?.n);
   }
 
-  /** ACTIVE groups first, then the order, then the name, then the id: one total order, so pages never overlap. */
   async list(context: TransactionContext, params: CategoryListParams): Promise<ManagedCategoryListed[]> {
     const result = await context.query<RawCategory & { item_count: string }>(
       `SELECT c.category_id, c.name, c.status, c.sort_order, c.version, (extract(epoch from c.updated_at) * 1000)::bigint AS updated_ms,
@@ -88,7 +77,6 @@ export class MenuCategoryAdminRepository {
     return result.rows.map((row) => ({ ...toCategory(row), itemCount: toSafeInteger(row.item_count) }));
   }
 
-  /** The order a NEW group takes by default: after the last one. */
   async nextSortOrder(context: TransactionContext): Promise<number> {
     const result = await context.query<{ next: string }>(`SELECT (COALESCE(max(sort_order), -1) + 1)::bigint AS next FROM app.menu_categories`);
     return Math.min(toSafeInteger(result.rows[0]?.next), 100000);
@@ -100,7 +88,6 @@ export class MenuCategoryAdminRepository {
     return row === undefined ? undefined : toCategory(row);
   }
 
-  /** A group (other than `exceptId`) whose name is the same ignoring case, white space and composition. Marks are NOT ignored. */
   async findSameName(context: TransactionContext, name: string, exceptId: string | null): Promise<ManagedCategory | undefined> {
     const result = await context.query<RawCategory>(
       `SELECT ${COLUMNS} FROM app.menu_categories
@@ -134,7 +121,6 @@ export class MenuCategoryAdminRepository {
     return toCategory(row);
   }
 
-  /** The caller holds the row FOR UPDATE and has compared the version: this writes the three fields and bumps the version. */
   async update(context: TransactionContext, current: ManagedCategory, next: { name: string; status: CategoryStatus; sortOrder: number }): Promise<ManagedCategory> {
     const result = await context.query<RawCategory>(
       `UPDATE app.menu_categories

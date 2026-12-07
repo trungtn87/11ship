@@ -14,9 +14,6 @@ import '../widgets/components.dart';
 import '../widgets/form_feedback.dart';
 import 'shop_controller.dart';
 
-// F20-F23 on Android, laid out like docs/ui/m01-food-web.md: start (read the server first), profile form with the pickup position,
-// and "Cửa hàng của tôi". The form values live in [ShopController], so going to another screen and back loses nothing.
-
 String shopStatusLabel(String status) {
   switch (status) {
     case 'INCOMPLETE':
@@ -53,13 +50,11 @@ Widget _shopFailure(ShopController controller) {
   );
 }
 
-/// Opened from Tài khoản -> Quản lý cửa hàng. Reads the server before showing any choice; creates nothing.
 class ShopStartScreen extends StatefulWidget {
   const ShopStartScreen({super.key, required this.controller, this.m02});
 
   final ShopController controller;
 
-  /// The M02 shop-management screens, reached from Cửa hàng của tôi once the shop mode is on.
   final M02Flows? m02;
 
   @override
@@ -70,7 +65,6 @@ class _ShopStartScreenState extends State<ShopStartScreen> {
   @override
   void initState() {
     super.initState();
-    // After this frame: load() notifies at once, which must not mark a listening screen dirty while it is being built.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.controller.load();
       widget.m02?.setup.load();
@@ -90,8 +84,6 @@ class _ShopStartScreenState extends State<ShopStartScreen> {
     }
   }
 
-  /// A step of the checklist that is not done. Until the profile is finished (the shop is INCOMPLETE) the info and the point are entered in the
-  /// profile form (its address field takes the GPS point at the shop); the first dish needs the shop mode, which the finished profile opens.
   void _openStep(String key, List<String> missing) {
     if (key == 'FIRST_ITEM') {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Hoàn tất thông tin và vị trí quán trước, rồi vào chế độ quản lý quán để thêm món.')));
@@ -148,7 +140,6 @@ class _ShopStartScreenState extends State<ShopStartScreen> {
     );
   }
 
-  /// What the server holds, as the design's status card and checklist.
   Widget _summary(ShopProfile profile) {
     final bool incomplete = profile.status == 'INCOMPLETE';
     return vstack(<Widget>[
@@ -167,7 +158,6 @@ class _ShopStartScreenState extends State<ShopStartScreen> {
   }
 }
 
-/// F21 + F22: the profile form and the pickup position.
 class ShopFormScreen extends StatefulWidget {
   const ShopFormScreen({super.key, required this.controller, this.m02});
 
@@ -203,8 +193,6 @@ class _ShopFormScreenState extends State<ShopFormScreen> {
 
   int _seenRevision = 0;
 
-  /// The controller replaced its fields (an accepted server snapshot after a save, a conflict or a reload; or a clear): show them,
-  /// otherwise the next edit or save would push the text of an older snapshot over the newer version.
   void _syncFromController() {
     final ShopController c = widget.controller;
     if (c.formRevision == _seenRevision) {
@@ -223,8 +211,6 @@ class _ShopFormScreenState extends State<ShopFormScreen> {
     widget.controller.dismissFailure(notify: false);
     widget.controller.removeListener(_syncFromController);
     widget.controller.session.removeListener(_leaveWhenSignedOut);
-    // What was typed stays in the controller (not lost when the screen is left); nothing is sent by leaving. After the session ended
-    // (the controller was cleared) nothing is pushed back: the old text must not outlive the session it was typed in.
     if (widget.controller.session.status == SessionStatus.signedIn) {
       _push();
     }
@@ -334,7 +320,6 @@ class _ShopFormScreenState extends State<ShopFormScreen> {
 
 }
 
-/// F23: the shop as the server holds it, and the person's own switch between customer and shop mode.
 class ShopHomeScreen extends StatefulWidget {
   const ShopHomeScreen({super.key, required this.controller, this.m02});
 
@@ -349,7 +334,6 @@ class _ShopHomeScreenState extends State<ShopHomeScreen> {
   @override
   void initState() {
     super.initState();
-    // After this frame: load() notifies at once, which must not mark a listening screen dirty while it is being built.
     WidgetsBinding.instance.addPostFrameCallback((_) => widget.controller.load());
     widget.controller.session.addListener(_leaveWhenSignedOut);
   }

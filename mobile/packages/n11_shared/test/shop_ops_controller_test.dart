@@ -102,7 +102,6 @@ void main() {
     expect(t.ops.writeFailure!.outcomeUnknown, isTrue);
     expect(t.server.effects, hasLength(1), reason: 'the server did commit; the app does not know');
 
-    // No new write and no draft edit while the outcome is unknown.
     t.ops.setDay(2, <HourRange>[day('08:00', '09:00')]);
     expect(t.ops.hoursDraft[2].single, day('17:00', '23:00'));
     t.ops.profile.name = 'Tên khác';
@@ -110,14 +109,12 @@ void main() {
     expect(await t.ops.saveHours(), isFalse);
     expect(t.server.arrived, hasLength(1));
 
-    // The retry is offline again: still the same key and body.
     t.api.failNext = const AuthFailure(AuthFailureKind.unknownOutcome);
     expect(await t.ops.retryPending(), isFalse);
     expect(t.ops.pending!.key, first.key);
     expect(t.ops.pending!.body, first.body);
     expect(t.ops.locked, isTrue);
 
-    // It lands: the server replays the stored result, nothing is written twice, the version moved once.
     expect(await t.ops.retryPending(), isTrue);
     expect(t.server.effects, hasLength(1));
     expect(t.server.version, 3);

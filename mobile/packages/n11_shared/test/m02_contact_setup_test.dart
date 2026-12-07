@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #190: the quick contact on the shop page (B) and the setup checklist x/4 (section 1).
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 ShopMenuView viewWith(ShopContact contact, {String reason = 'ONLINE'}) => ShopMenuView(
@@ -178,7 +176,7 @@ void main() {
       await tester.tap(find.byKey(const Key('setup-step-LOCATION')));
       await tester.tap(find.byKey(const Key('setup-step-SHOP_INFO')));
       await tester.tap(find.byKey(const Key('setup-step-FIRST_ITEM')));
-      expect(tapped, <String>['SHOP_INFO:BUSINESS_HOURS', 'FIRST_ITEM:SELLABLE_ITEM']); // a step that is done does nothing
+      expect(tapped, <String>['SHOP_INFO:BUSINESS_HOURS', 'FIRST_ITEM:SELLABLE_ITEM']);
     });
 
     testWidgets('a lock and an administrator request are shown as such', (WidgetTester tester) async {
@@ -210,15 +208,14 @@ void main() {
     testWidgets('the checklist is read from the SERVER, tapping a missing step opens its screen, and when the server activates the shop the message appears once and the checklist goes', (WidgetTester tester) async {
       final r = await open(tester);
       expect(find.text('Hoàn tất thiết lập cửa hàng'), findsOneWidget);
-      expect(find.text('2/4'), findsOneWidget); // account + point; no schedule, no dish
+      expect(find.text('2/4'), findsOneWidget);
       expect(r.server.setupReads, 1);
       await tester.tap(find.byKey(const Key('setup-step-SHOP_INFO')));
       await tester.pumpAndSettle();
-      expect(find.text('Giờ hoạt động'), findsWidgets); // the schedule screen (only the hours are missing in this step)
+      expect(find.text('Giờ hoạt động'), findsWidgets);
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await tester.pumpAndSettle();
-      expect(r.server.setupReads, greaterThan(1)); // coming back reads the setup again
-      // The owner finishes the last two conditions elsewhere; the server activates; the next read shows the message and no checklist.
+      expect(r.server.setupReads, greaterThan(1));
       r.server.hours = <Map<String, Object?>>[for (int d = 1; d <= 7; d++) <String, Object?>{'weekday': d, 'start_minute': 0, 'end_minute': 1440, 'end_day_offset': 0}];
       r.server.hasSellableDish = true;
       await r.flows.setup.refresh();
@@ -232,7 +229,7 @@ void main() {
       expect(find.byKey(const Key('setup-ready')), findsNothing);
       await r.flows.setup.refresh();
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('setup-ready')), findsNothing); // once
+      expect(find.byKey(const Key('setup-ready')), findsNothing);
     });
 
     testWidgets('reload and offline: the last server answer is kept and marked out of date; a first failure is an error with a retry, not 0/4', (WidgetTester tester) async {

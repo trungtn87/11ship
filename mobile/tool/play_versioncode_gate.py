@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-# Play versionCode gate (STORE-01 PR-B, M13.07). Used by check-aab-release.py and by tests/deploy/play-versioncode-gate.test.mjs.
-#
-# The record mobile/release/play-submitted-versioncode.json holds, per package, the highest versionCode that Google Play has
-# ACCEPTED (Owner confirmed). A bundle may be released only when its versionCode is strictly greater than that value for its own
-# package. A build, a downloaded artifact or a file on a PC is NOT a submission. Only a separate PR, made after Owner confirms
-# that Play received the AAB, may change the record. The record is public and holds no secret.
-#
-# CLI (for the guard tests and for manual checks; never needs a secret):
-#   play_versioncode_gate.py check <food|ship> <versionCode> [--record PATH]
-#   play_versioncode_gate.py validate [--record PATH]
-#   play_versioncode_gate.py not-decreased <base-record.json> <current-record.json>
 import datetime
 import json
 import os
@@ -21,9 +10,8 @@ SCHEMA = '11ship.play-submitted-versioncode.v1'
 PACKAGES = {'food': 'vn.eleven.food', 'ship': 'vn.eleven.ship'}
 TOP_KEYS = {'schema', 'rule', 'apps'}
 APP_KEYS = {'package', 'highest_submitted_version_code', 'highest_submitted_version_name', 'owner_confirmed_on'}
-MAX_VERSION_CODE = 2100000000  # Android's versionCode ceiling
+MAX_VERSION_CODE = 2100000000
 NAME_RE = re.compile(r'\d+\.\d+\.\d+')
-# ASCII-only and anchored before parsing: datetime.fromisoformat accepts forms such as 20261120 on Python 3.11+.
 DATE_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
 
@@ -69,7 +57,6 @@ def validate_record(record):
         if entry['package'] != package:
             raise GateError(f'{app}: package must be {package!r}, the record says {entry["package"]!r}')
         code = entry['highest_submitted_version_code']
-        # bool is a subclass of int in Python: reject it explicitly, along with floats and numeric strings.
         if type(code) is not int or not 0 <= code <= MAX_VERSION_CODE:
             raise GateError(f'{app}: highest_submitted_version_code must be an integer from 0 to {MAX_VERSION_CODE}')
         name = entry['highest_submitted_version_name']

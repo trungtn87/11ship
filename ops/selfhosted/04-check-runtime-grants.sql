@@ -1,6 +1,3 @@
--- Read-only check of the existing ship11_app privileges. No GRANT, schema/data change or secret output.
--- Run as postgres (or an operator) on ship11_staging. Only counts and missing object/privilege names are printed.
--- Expected table privileges match 02-runtime-grants.sql; function privileges match 03-runtime-function-grants.sql.
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 WITH expected(table_name, privileges) AS (
@@ -171,8 +168,6 @@ WITH expected(table_name, privileges) AS (
     ('ops_deploys', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('ops_backup_reports', ARRAY['SELECT', 'INSERT', 'DELETE']::text[])
 ), cat_mode AS (
-  -- #261 rollback switch for complaint_attachments DELETE. Unset or 'granted' = the release that needs DELETE (default).
-  -- 'revoked' = the rolled-back release, after ops/selfhosted/05-rollback-complaint-attachment-delete.sql. Any other value is refused.
   SELECT coalesce(current_setting('ship11.complaint_attachment_delete', true), 'granted') AS mode
 ), table_checks AS (
   SELECT 'app.' || table_name || ':' || privilege AS check_name,
@@ -183,19 +178,16 @@ WITH expected(table_name, privileges) AS (
    CROSS JOIN cat_mode
    WHERE NOT (table_name = 'complaint_attachments' AND privilege = 'DELETE' AND cat_mode.mode = 'revoked')
 ), cat_expected AS (
-  -- The exact expected set for complaint_attachments in the selected mode (the row above is the source of truth).
   SELECT p.privilege
     FROM expected CROSS JOIN LATERAL unnest(privileges) AS p(privilege) CROSS JOIN cat_mode
    WHERE table_name = 'complaint_attachments' AND (p.privilege <> 'DELETE' OR cat_mode.mode = 'granted')
 ), cat_kinds AS (
-  -- Effective privileges (direct, inherited or PUBLIC) of ship11_app on complaint_attachments, for every table privilege kind.
   SELECT k AS kind,
          k IN (SELECT privilege FROM cat_expected) AS expected_kind,
          to_regclass('app.complaint_attachments') IS NOT NULL
            AND has_table_privilege('ship11_app', to_regclass('app.complaint_attachments'), k) AS actual_kind
     FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']::text[]) AS k
 ), cat_check AS (
-  -- NOT A SUPERSET CHECK: a missing expected privilege AND an extra one (e.g. TRUNCATE, which bypasses the row guard) both fail.
   SELECT 'app.complaint_attachments:EXACT_PRIVILEGES' AS check_name,
          CASE WHEN (SELECT mode FROM cat_mode) NOT IN ('granted', 'revoked') THEN 'INVALID_MODE'
               WHEN to_regclass('app.complaint_attachments') IS NULL THEN 'MISSING_TABLE'

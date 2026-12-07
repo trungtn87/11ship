@@ -25,15 +25,11 @@ import '../wallet/wallet_http.dart';
 import 'shop_setup_controller.dart';
 import 'shop_setup_views.dart';
 
-// Q01 (Quản lý cửa hàng) and Q02 (Hồ sơ quán). Reads GET /v1/shop/me; writes PUT /v1/shop/me/profile. See shop_ops_controller.dart for
-// the pending / conflict / read-back rules these screens only display.
-
 String _hhmm(DateTime when) {
   final DateTime local = when.toLocal();
   return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
 }
 
-/// Leaves the whole M02 area when the session ends (the controllers were cleared by then).
 mixin _LeaveWhenSignedOut<T extends StatefulWidget> on State<T> {
   SessionController get _session;
 
@@ -53,10 +49,8 @@ class ShopManageScreen extends StatefulWidget {
 
   final M02Flows flows;
 
-  /// True inside the "Quán" tab: only the content, the shell supplies the title bar and the bottom navigation.
   final bool embedded;
 
-  /// Opens an order's detail from the revenue screen. Null = the revenue rows are not tappable.
   final Future<void> Function(String orderId)? openOrder;
 
   @override
@@ -99,7 +93,6 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
     }
   }
 
-  /// Opens a child screen; coming back reads the status again (a save there changed it).
   Future<void> _open(Widget screen) async {
     await Navigator.of(context).push(n11Route(screen));
     if (mounted) {
@@ -108,8 +101,6 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
     }
   }
 
-  /// A step of the checklist that is not done: the screen where it is done. Shop info with no schedule goes to the schedule; any other missing
-  /// shop info and the location go to the profile editor (its address field takes the GPS point at the shop); the first dish goes to the menu.
   void _openSetupStep(String key, List<String> missing) {
     switch (key) {
       case 'SHOP_INFO':
@@ -209,7 +200,6 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
           meta: at == null ? null : 'Lần cập nhật gần nhất: ${_hhmm(at)}',
           trailing: N11Button(key: const Key('manage-reload'), label: 'Thử lại', compact: true, onPressed: ops.refresh),
         ),
-      // Issue #190: the checklist stays until the server says the shop is set up; it disappears by itself afterwards.
       if (progress != null && !progress.isActivated) ShopSetupChecklist(setup: progress, stale: setup.stale, onRetry: setup.refresh, onStep: _openSetupStep),
       if (progress == null && setup.loadState == SetupLoad.failed)
         N11Banner(key: const Key('setup-failed'), kind: BannerKind.warn, title: 'Chưa đọc được các bước thiết lập', text: 'Kiểm tra kết nối rồi thử lại.', trailing: N11Button(key: const Key('setup-reload'), label: 'Thử lại', compact: true, onPressed: setup.load)),
@@ -246,14 +236,12 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
             soon: !isWired(FeatureId.wallet, context),
             onTap: () => _open(WalletRouteGuard(child: ShopWalletScreen(source: HttpShopWalletSource(ops.session)))),
           ),
-        // #391: the owner's dish value from completed orders. Shown even before the setup is complete: it reads zeros, never a made-up figure.
         N11ListItem(key: const Key('manage-revenue'), icon: Icons.bar_chart_outlined, title: 'Doanh thu quán', sub: 'Giá trị món từ đơn đã hoàn tất, theo ngày', onTap: () => _open(ShopRevenueScreen(source: HttpShopRevenueSource(session: ops.session), openOrder: widget.openOrder))),
       ]),
     ];
   }
 }
 
-/// Q02: the profile, read first; "Sửa hồ sơ" opens the same screen as a form.
 class ShopProfileScreen extends StatefulWidget {
   const ShopProfileScreen({super.key, required this.flows, this.startEditing = false});
 
@@ -334,7 +322,6 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> with _LeaveWhenSi
         _exitAfterSave = true;
       }
     }
-    // The edit view closes once the saved data has been read back (the draft then equals what the server holds).
     if (_exitAfterSave && _editing && !ops.profileDirty && !ops.busy && ops.writeFailure == null && mounted) {
       _exitAfterSave = false;
       setState(() => _editing = false);
@@ -344,7 +331,6 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> with _LeaveWhenSi
       _askConflict();
     }
     if (ops.profileErrors.isNotEmpty && mounted) {
-      // Bring the first error into view (the fields are in the order of the form).
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final BuildContext? target = _errorKey(ops.profileErrors.keys.first).currentContext;
         if (target != null) {
@@ -425,7 +411,6 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> with _LeaveWhenSi
                   ('Địa chỉ', o.addressText),
                 ],
               ),
-              // Owner (Quán -> Hồ sơ quán): the customers' reviews sit with the shop profile, not in the account. Read-only; the edit form does not show it.
               if (widget.flows.feedback != null)
                 N11List(title: 'Khách hàng', children: <Widget>[
                   N11ListItem(
@@ -509,7 +494,6 @@ class _ShopProfileScreenState extends State<ShopProfileScreen> with _LeaveWhenSi
     ];
   }
 
-  /// The pin the owner confirmed (never called a GPS proof of presence): shown with the address so it can be reviewed before saving.
   String _pinSummary(double? lat, double? lng) => lat == null || lng == null ? 'Chưa chọn ghim trên bản đồ.' : 'Ghim đã chọn: ${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
 
   Widget _field(String errorKey, String label, TextEditingController controller, String key, {TextInputType? keyboard, int? maxLength, String? help}) {

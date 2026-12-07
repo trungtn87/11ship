@@ -3,16 +3,6 @@ import { isValidPassword, isValidPhone } from './inputs.js';
 import { ADMIN_COPY } from './messages.js';
 import { AdminRecoveryApi, RecoveryMode } from './recovery-api.js';
 
-// The ADMIN side of the SMS-verified password reset (page /reset, D08) as a DOM-free state machine.
-//
-// * The SERVER decides whether the page works: GET /config. Until a valid answer arrives the page shows 'loading'; a mode that is not
-//   SMS_OTP (or a failed read, with "Thử lại") never lets anything be sent. Nothing is guessed, no bypass exists.
-// * Steps: phone -> SMS code -> new password. The code request answers the same for every number, so the page only says "if the number
-//   belongs to an account you will receive a code". The proof is one-use and kept in memory only.
-// * One reset intent = one Idempotency-Key + body (proof, password). A lost answer keeps both; the same form re-sends the SAME request.
-// * The answer is the same for every phone, so 'done' only says the request was processed. The TOTP factor is untouched.
-// * The code, the password and the proof are never kept beyond the step that needs them and are dropped when the page is left.
-
 export type CodeError = 'invalid' | 'expired' | 'locked' | 'unavailable';
 
 export type RecoveryScreen =
@@ -59,7 +49,6 @@ export class RecoveryController {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Reads the server's mode. Safe to call again ("Thử lại"). */
   async start(): Promise<void> {
     this.#drop();
     this.#mode = undefined;
@@ -73,7 +62,6 @@ export class RecoveryController {
     this.#set(result.data === 'SMS_OTP' ? { name: 'phone', phone: '', pending: false } : { name: 'unavailable' });
   }
 
-  /** Step 1 (and "Gửi lại mã"): ask for a code for this number. */
   async sendCode(phoneInput: string): Promise<void> {
     const phone = phoneInput.trim();
     if (this.#mode !== 'SMS_OTP' || this.#running || (this.#screen.name !== 'phone' && this.#screen.name !== 'otp')) {
@@ -93,7 +81,7 @@ export class RecoveryController {
       this.#running = false;
     }
     if (this.#screen.name !== 'phone' && this.#screen.name !== 'otp') {
-      return; // the page was left
+      return;
     }
     if (result.kind === 'ok') {
       this.#phone = phone;
@@ -106,16 +94,13 @@ export class RecoveryController {
       this.#set({ name: 'rate-limited', retrySec: result.retryAfterSeconds ?? 60 });
       return;
     }
-    // 503 (gateway not ready) and a lost answer are told honestly: nothing was sent that the page knows of.
     this.#set(fromOtp ? { name: 'otp', phoneMasked: mask(phone), pending: false, codeError: 'unavailable' } : { name: 'phone', phone, pending: false, phoneError: SEND_FAILED });
   }
 
-  /** "Gửi lại mã": the same number as the code on screen. */
   async resend(): Promise<void> {
     await this.sendCode(this.#phone);
   }
 
-  /** Step 2: the 6-digit code. A wrong code can be tried again on the same challenge (the server counts and locks). */
   async verify(code: string): Promise<void> {
     const id = this.#verificationId;
     const screen = this.#screen;
@@ -149,7 +134,6 @@ export class RecoveryController {
     this.#set({ name: 'otp', phoneMasked: screen.phoneMasked, pending: false, codeError });
   }
 
-  /** Step 3: the new password (confirmation is checked by the page). Same proof + password = the same key. */
   async setPassword(password: string): Promise<void> {
     const proof = this.#proof;
     if (this.#mode !== 'SMS_OTP' || this.#running || this.#screen.name !== 'password' || proof === undefined) {
@@ -179,7 +163,6 @@ export class RecoveryController {
       return;
     }
     if (result.kind === 'network' || result.status >= 500 || result.code === 'IDEMPOTENCY_BUSY' || result.code === 'TRANSACTION_OUTCOME_UNKNOWN') {
-      // The server may or may not have done it: key + body stay, the same form re-sends the SAME request.
       this.#set({ name: 'password', pending: false, error: 'Chưa biết yêu cầu đã được xử lý hay chưa. Bấm “Đặt lại mật khẩu” để gửi lại đúng yêu cầu trước.' });
       return;
     }
@@ -188,12 +171,10 @@ export class RecoveryController {
       this.#set({ name: 'rate-limited', retrySec: result.retryAfterSeconds ?? 60 });
       return;
     }
-    // A refused / spent / expired proof: it can not be reused, the person asks for a new code.
     this.#drop();
     this.#set({ name: 'phone', phone: this.#phone, pending: false, phoneError: 'Mã xác minh không còn hiệu lực. Vui lòng gửi lại mã mới.' });
   }
 
-  /** The page is left: what was kept (it holds the proof and the new password) is dropped. */
   leave(): void {
     this.#drop();
   }

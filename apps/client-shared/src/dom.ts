@@ -1,5 +1,3 @@
-// DOM helpers shared by the 11Food and 11Ship UI. Nodes are built with createElement/textContent only (no innerHTML), so a
-// value that came from a server or from the person typing can never become markup.
 
 export type Attrs = Record<string, string | boolean | undefined>;
 export type Child = Node | string | false | null | undefined;
@@ -24,7 +22,6 @@ export function clear(node: Element): void {
   node.replaceChildren();
 }
 
-/** Sets text only when it changed (keeps screen-reader live regions quiet) and toggles `hidden` for empty text. */
 export function setText(element: HTMLElement, text: string | undefined): void {
   const value = text ?? '';
   if (element.textContent !== value) {
@@ -33,14 +30,12 @@ export function setText(element: HTMLElement, text: string | undefined): void {
   element.hidden = value === '';
 }
 
-/** mm:ss for a whole number of seconds (>= 0). */
 export function formatCountdown(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-/** dd/mm/yyyy HH:mm in the browser's zone. Unparseable input is shown as is (never throws). */
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {

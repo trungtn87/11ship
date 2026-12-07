@@ -92,7 +92,6 @@ const toRestore = (row: Record<string, string | null>): RestoreRow => ({
   operatorNote: row.operator_note as string | null, version: whole(row.version) as number, createdAtMs: whole(row.created_ms) as number, updatedAtMs: whole(row.updated_ms) as number,
 });
 
-/** SQL of the audit viewer, the backup history and the restore requests (M12-F). The audit log is only READ here (the table grant has no UPDATE or DELETE). */
 @Injectable()
 export class AdminOperationsRepository {
   async audit(context: TransactionContext, filter: AuditFilter, fromMs: number, toMs: number, resourceTypes: readonly string[] | null = null): Promise<{ rows: AuditRow[]; more: boolean }> {
@@ -103,10 +102,8 @@ export class AdminOperationsRepository {
       where.push(sql.replace('?', `$${String(values.length)}`));
     };
     if (filter.action !== undefined) {
-      // A prefix on the dotted name: "admin.report" finds every report action; the pattern characters of LIKE cannot appear (the parser allows [a-z0-9_.] and _ is escaped).
       add(`action LIKE ? ESCAPE '\\'`, `${filter.action.replace(/[\\%_]/g, '\\$&')}%`);
     }
-    // Issue #262: an ADMIN reads only the resource types of the apps granted; SYSTEM (null) reads everything. A row without a resource type is never in scope for an ADMIN.
     if (resourceTypes !== null) add('resource_type = ANY(?::text[])', [...resourceTypes]);
     if (filter.actorId !== undefined) add('actor_id = ?', filter.actorId);
     if (filter.resourceType !== undefined) add('resource_type = ?', filter.resourceType);
@@ -156,7 +153,6 @@ export class AdminOperationsRepository {
     return result.rows[0] === undefined ? undefined : toRestore(result.rows[0]);
   }
 
-  /** The job that is queued or running (at most one: unique index), else the newest finished one. */
   async currentJob(context: TransactionContext): Promise<BackupJobRow | undefined> {
     const result = await context.query<Record<string, string | null>>(`SELECT ${JOB_COLUMNS} FROM app.backup_jobs ORDER BY (state IN ('QUEUED', 'RUNNING')) DESC, created_at DESC LIMIT 1`);
     return result.rows[0] === undefined ? undefined : toJob(result.rows[0]);
@@ -167,7 +163,6 @@ export class AdminOperationsRepository {
     return whole(result.rows[0]?.n ?? '0') as number;
   }
 
-  /** A backup run that is still STARTED (the timer or a deploy is running one) also blocks "Sao lưu ngay". */
   async runningBackupCount(context: TransactionContext): Promise<number> {
     const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.backup_records WHERE state = 'RUNNING' AND started_at > clock_timestamp() - interval '6 hours'`);
     return whole(result.rows[0]?.n ?? '0') as number;
@@ -194,7 +189,6 @@ export class AdminOperationsRepository {
     );
   }
 
-  /** Compare-and-set: only a REQUESTED row at the version the caller saw is cancelled. */
   async cancelRestore(context: TransactionContext, requestId: string, expectedVersion: number): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.restore_requests SET state = 'CANCELLED', version = version + 1, updated_at = date_trunc('milliseconds', clock_timestamp()) WHERE request_id = $1::uuid AND state = 'REQUESTED' AND version = $2::bigint`,

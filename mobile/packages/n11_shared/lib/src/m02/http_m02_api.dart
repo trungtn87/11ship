@@ -8,10 +8,6 @@ import 'menu_models.dart';
 import 'schedule.dart';
 import 'shop_contact.dart';
 
-// The HTTP side of the M02 ports: the owner's menu (signed, device-bound requests of the session), the public shop view and the public
-// discovery routes (plain HTTPS, no session). Every answer is parsed strictly; a body that is not what the contract says is
-// `badResponse`, never a half-filled screen.
-
 AuthFailure get _bad => const AuthFailure(AuthFailureKind.badResponse);
 
 Map<String, Object?> _obj(Object? v) => v is Map<String, Object?> ? v : throw _bad;
@@ -28,7 +24,6 @@ String? _strOrNull(Object? v) => v == null ? null : _str(v);
 
 String imageUrlOf(Uri base, String? imageId) => imageId == null ? '' : base.resolve('/v1/menu-images/$imageId').toString();
 
-/// The owner's menu over the signed session (GET/POST/PUT /v1/shop/me/menu...).
 class HttpMenuApi implements MenuApi {
   HttpMenuApi({required this.session, required this.base});
 
@@ -112,7 +107,6 @@ ShopCardData _shopCard(Map<String, Object?> m, {String idKey = 'shop_id', Uri? b
   return ShopCardData(createdAt: createdRaw is String ? DateTime.tryParse(createdRaw) : null, ratingAverage: (rating?['average'] as num?)?.toDouble(), ratingCount: (rating?['count'] as num?)?.toInt() ?? 0, latitude: (m['pickup_lat'] as num?)?.toDouble(), longitude: (m['pickup_lng'] as num?)?.toDouble(), logoUrl: m['logo_url'] == null || base == null ? null : base.resolve(_str(m['logo_url'])).toString(), shopId: _str(m[idKey]), name: _str(m['name']), address: _str(m['address_text']), reason: _str(availability['reason']));
 }
 
-/// Public requests need no session: a plain GET over the same HTTPS transport (normal TLS verification).
 Future<Object?> _publicGet(ApiTransport transport, String path) async {
   final ApiResponse response = await transport.send('GET', path);
   if (response.status != 200) {
@@ -201,7 +195,6 @@ class HttpDiscoveryApi implements DiscoveryApi {
       final Map<String, Object?> entry = _obj(raw);
       final String id = _str(entry['shop_id']);
       final Object? meters = entry['distance_m'];
-      // Only a clean ROUTE with a whole, non-negative length counts; anything else is "not known", never a guessed number.
       out[id] = entry['status'] == 'ROUTE' && meters is int && meters >= 0 ? meters : null;
     }
     return out;

@@ -37,13 +37,6 @@ import 'order_chat_models.dart';
 import 'order_chat_view.dart';
 import 'order_sections.dart';
 
-// The customer's side of M10 in 11Food: choose dishes (+ / − and a note), the cart, the check and sending, "Đơn hàng" (Đang xử lý / Đơn hẹn / Lịch sử),
-// the detail with the Shipper and the map of the CURRENT delivery, cancelling before the shop confirms, and ordering again.
-// Wording follows the approved functional document: the shop confirms, the customer cancels only before that; the wanted time is a wish, not a promise.
-
-// ---- choosing dishes -------------------------------------------------------------------------------------------------
-
-/// The + / − of a menu row. Adding a dish of another shop asks first.
 class DishStepper extends StatelessWidget {
   const DishStepper({
     super.key,
@@ -56,7 +49,6 @@ class DishStepper extends StatelessWidget {
     this.canOrder,
   });
 
-  /// Whether the person may order now; a guest is told to sign in instead.
   final bool Function()? canOrder;
 
   final CartController cart;
@@ -161,7 +153,6 @@ class DishStepper extends StatelessWidget {
   }
 }
 
-/// Tap a dish: choose the quantity and a note for it ("ít cay"). The same dish with the same note joins one line; another note is another line.
 Future<void> showDishSheet(
   BuildContext context, {
   required CartController cart,
@@ -390,7 +381,6 @@ class _ExpandableDishDescriptionState extends State<ExpandableDishDescription> {
   }
 }
 
-/// The bar at the bottom of a shop page: how many dishes, the dishes' amount, and the way to the cart.
 class CartBar extends StatelessWidget {
   const CartBar(
       {super.key,
@@ -436,8 +426,6 @@ class CartBar extends StatelessWidget {
   }
 }
 
-// ---- the cart --------------------------------------------------------------------------------------------------------
-
 class CartScreen extends StatefulWidget {
   const CartScreen(
       {super.key,
@@ -462,7 +450,6 @@ class _CartScreenState extends State<CartScreen> {
   void initState() {
     super.initState();
     cart.freshness.observe();
-    // Today's prices and availability, from the server.
     unawaited(cart.load());
   }
 
@@ -708,8 +695,6 @@ class _CartScreenState extends State<CartScreen> {
   }
 }
 
-// ---- checkout --------------------------------------------------------------------------------------------------------
-
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({
     super.key,
@@ -723,7 +708,6 @@ class CheckoutScreen extends StatefulWidget {
   final AddressBookController? addresses;
   final SessionController? session;
 
-  /// How this build lets a person pin a point (M14). Null = no map: the Order is sent without a pin and the fee says "Chưa xác định phí".
   final M07PinPickerBuilder? pinPicker;
 
   @override
@@ -746,9 +730,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _previewing = false;
   bool _previewFresh = false;
   int _previewEpoch = 0;
-  // True while the cart is reloaded after a changed-cart refusal: no preview may publish then (it would price the old cart).
   bool _cartReloading = false;
-  // A reload after a changed-cart refusal did not read the new cart: send stays locked and only a retry of that reload may follow.
   bool _cartReloadFailed = false;
   int _cartSeen = -1;
   late final AvailabilityRefresh _freshness = AvailabilityRefresh(
@@ -763,7 +745,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String _key = newIdempotencyKey();
   double? _pinLat;
   double? _pinLng;
-  // Tip is off by default ("Không tip"). _tipVnd stays 0 until a level is picked while _tipOn is true.
   bool _tipOn = false;
   int _tipVnd = 0;
   int? _baseFee;
@@ -834,7 +815,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             longitude: _typedMode ? _pinLng : _address?.lng,
             note: _deliveryNote.text.trim(),
           );
-    // The shared flow (#413): the address block opens the saved list (B); "Địa chỉ khác" opens the map (C) directly.
     final SharedAddressSelection? selected = await pickSharedAddress(
       context,
       initial: initial,
@@ -876,7 +856,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _pinLat = chosen.latitude;
     _pinLng = chosen.longitude;
     _typedMode = true;
-    // The optional description travels with the typed address in the order's existing delivery note (no new API field).
     if (fresh) _deliveryNote.clear();
     if (chosen.note.isNotEmpty) {
       _deliveryNote.text = chosen.note.length > kAddressNoteMaxLength
@@ -887,7 +866,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _touch();
   }
 
-  /// An address edit makes a new order attempt; an unchanged retry retains its key.
   void _touch() {
     if (_locked) return;
     _tipDebounce?.cancel();
@@ -926,7 +904,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _check() async {
-    // A failed cart reload prices nothing: the cart on screen is not confirmed, so no quote of it may open send.
     if (!mounted || _previewing || _locked || _cartReloadFailed) return;
     final CheckoutDraft? draft = _draft();
     if (draft == null ||
@@ -971,34 +948,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
-  /// A changed draft cannot start while the previous preview owns [_previewing].
-  /// Release that request without publishing any of its data, then preview only
-  /// the latest draft (multiple edits while it was pending are coalesced).
   bool _restartStalePreview(int epoch) {
     if (!mounted || (epoch == _previewEpoch && !_cartReloading)) return false;
     setState(() => _previewing = false);
-    // While the cart reloads, the check that follows the reload prices the new cart; no restart here.
     if (!_cartReloading && (_tipDebounce == null || !_tipDebounce!.isActive)) {
       unawaited(_check());
     }
     return true;
   }
 
-  /// Any change of the saved cart (the freshness timer, a read from another screen, the recovery below) makes every preview priced before it stale.
   void _onCartChanged() {
     if (!mounted || cart.generation == _cartSeen) return;
     _cartSeen = cart.generation;
     _previewEpoch++;
-    // The recovery prices the new cart itself once its reload is applied; nothing here may publish or start a preview meanwhile.
     if (_cartReloading) return;
-    // Only a successful reload (the recovery) clears a failed one: a save that merely started also changes the generation, and must not open send.
     setState(() => _previewFresh = false);
     if (!_locked) unawaited(_check());
   }
 
-  /// After a changed-cart refusal: the saved cart is read again and only the NEW cart may be priced and sent. The reload waits for a read that was
-  /// already pending (it may predate the change) and then reads once more. A failed reload keeps send locked and offers a retry; the old cart is
-  /// never quoted again.
   Future<void> _recoverCart() async {
     setState(() {
       _cartReloading = true;
@@ -1008,7 +975,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     try {
       reloaded = await cart.reloadAfterRefusal();
     } finally {
-      // Every preview started before this point (it may still be in flight) is stale now.
       if (mounted) {
         setState(() {
           _cartReloading = false;
@@ -1027,7 +993,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     await _check();
   }
 
-  /// "Chọn từ sổ địa chỉ" is the same shared flow as the address block (B first).
   Future<void> _pickAddress() => _editAddress();
 
   Future<void> _pickTime() async {
@@ -1109,7 +1074,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         return;
       }
       if (failure.kind == M07FailureKind.offline) {
-        // The Order may or may not have been created: retain _sendingDraft, _sendingPreview, _clientRef, and _key.
         setState(() {
           _attempt = _Attempt.unknown;
           _failure = failure;
@@ -1123,7 +1087,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           _attempt = _Attempt.none;
           _failure = failure;
           _changed = quoteChanged;
-          // The quote the server refused is no longer valid: its amounts and its road go now; the re-check below draws the new quote's road.
           if (quoteChanged) _previewFresh = false;
         });
         if (failure.code == 'ORDER_SHOP_NOT_OPEN') {
@@ -1133,7 +1096,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         }
         if (failure.code == 'ORDER_CART_CHANGED' ||
             failure.code == 'ORDER_QUOTE_CHANGED') {
-          // The cart is read again: new prices, dishes that are gone. The person checks and sends again (a new attempt).
           await _recoverCart();
         }
       }
@@ -1171,7 +1133,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
-  /// "Không tip": tip goes back to 0 and the level dropdown is hidden. Re-prices only when an amount was actually removed.
   void _chooseNoTip() {
     if (_locked) return;
     if (_tipVnd == 0) {
@@ -1506,7 +1467,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final CheckoutPreview? p = _preview;
-    // A changed address/tip invalidates every amount from the previous preview immediately.
     final CheckoutPreview? confirmed = _previewFresh && !_previewing ? p : null;
     final bool blocked =
         confirmed != null && (!confirmed.ok || confirmed.blockers.isNotEmpty);
@@ -1522,7 +1482,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final int? estimateFee = confirmed?.feeEstimateVnd;
     final int? expectedTotal = confirmed?.expectedTotalVnd;
     final bool canTip = _baseFee != null;
-    // The road of the CURRENT confirmed quote only (P6-5c): while a quote is being re-priced `confirmed` is null, so an old road is never kept.
     final OrderRoute? road = confirmed?.route;
     final List<List<double>> roadPoints =
         road?.points ?? const <List<double>>[];
@@ -1790,7 +1749,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               height: 140,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(kRadiusControl),
-                // A new quote is a new road: its map is built again, so the camera fits the new route instead of keeping the old one.
                 child: KeyedSubtree(
                   key: ValueKey<Object>(
                     confirmed?.routeSnapshotId ?? road.geometry ?? '',
@@ -1971,8 +1929,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       };
 }
 
-// ---- Customer Orders Tab (PR #231: Đơn món & Giao hàng) ----------------------------------------------------------------
-
 class CustomerOrdersTab extends StatefulWidget {
   const CustomerOrdersTab({
     super.key,
@@ -2005,7 +1961,6 @@ class _CustomerOrdersTabState extends State<CustomerOrdersTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        // Figma F03A: one white container, the selected part is a black pill.
         Container(
           padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
@@ -2094,8 +2049,6 @@ class _CustomerTabSegment extends StatelessWidget {
   }
 }
 
-// ---- the list --------------------------------------------------------------------------------------------------------
-
 class CustomerOrdersView extends StatefulWidget {
   const CustomerOrdersView({super.key, required this.runtime});
 
@@ -2115,8 +2068,6 @@ class _CustomerOrdersViewState extends State<CustomerOrdersView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (source.isSample) const M10SampleBanner(),
-        // Figma F03A: the three filters stay on ONE row; the selected one is a yellow pill with a check mark. No count on the chips: the
-        // number belongs to the section title below, taken from the list really loaded for the selected filter.
         Row(
           children: <Widget>[
             for (final (CustomerScope s, String label, int flex)
@@ -2195,7 +2146,6 @@ class _CustomerOrdersViewState extends State<CustomerOrdersView> {
   }
 }
 
-/// One row of an order list (both sides): code, status, the wanted time of a scheduled order, the dishes' amount.
 class OrderSummaryCard extends StatelessWidget {
   const OrderSummaryCard({
     super.key,
@@ -2271,8 +2221,6 @@ class OrderSummaryCard extends StatelessWidget {
   }
 }
 
-/// One filter of the customer's list: a yellow pill with a check mark when selected, a white bordered pill otherwise. Text may wrap inside the
-/// pill at large font scales; the row never wraps.
 class _CustomerScopeChip extends StatelessWidget {
   const _CustomerScopeChip({
     super.key,
@@ -2336,7 +2284,6 @@ class _CustomerScopeChip extends StatelessWidget {
   }
 }
 
-/// "▌Đang xử lý (2)": the yellow marker and the title of the list, with the real number of orders shown.
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({super.key, required this.label, required this.count});
 
@@ -2373,9 +2320,6 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-/// The customer's order card (Figma F03A "Order Card · Compact Progress"): code and shop, the status pill with a chevron, the 3-step progress when the
-/// order is still open or finished, then "số món · tổng tiền · giờ". The whole card is the tap target. Nothing here is a fixed sample: every value is the
-/// server's.
 class _CustomerOrderCard extends StatelessWidget {
   const _CustomerOrderCard({required this.summary, required this.onTap});
 
@@ -2504,7 +2448,6 @@ class _CustomerOrderCard extends StatelessWidget {
   }
 }
 
-/// The three steps as dots on a line: done = check, current = filled yellow, waiting = yellow ring, stalled = orange ring with "!", pending = grey.
 class _ProgressSteps extends StatelessWidget {
   const _ProgressSteps({required this.progress, required this.orderId});
 
@@ -2667,8 +2610,6 @@ class _InfoCell extends StatelessWidget {
   }
 }
 
-// ---- the detail ------------------------------------------------------------------------------------------------------
-
 class CustomerOrderDetailScreen extends StatefulWidget {
   const CustomerOrderDetailScreen({
     super.key,
@@ -2679,7 +2620,6 @@ class CustomerOrderDetailScreen extends StatefulWidget {
     this.contactLauncher = const MethodChannelContactLauncher(),
   });
 
-  /// Opens the shop's Zalo / Messenger link in its app (the phone dialer is [orderPhoneDialer]); a link that cannot be opened is copied.
   final ContactLauncher contactLauncher;
 
   final OrderRuntime runtime;
@@ -2698,7 +2638,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
     refreshEvery: const Duration(seconds: 10),
   )..addListener(_changed);
 
-  /// "Trao đổi đơn hàng". Held here, above the collapsible card, so closing the card keeps what was typed, the pages read and the key of a send in flight.
   OrderChatController? _chat;
 
   @override
@@ -2733,7 +2672,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
   Future<void> _edit(OrderView o) async {
     await Navigator.of(context)
         .push(n11Route(OrderEditScreen(runtime: widget.runtime, order: o)));
-    // Saved or not, the page shows what the server holds now (a lock by the shop, a new version of the Order).
     await _fetcher.reload();
   }
 
@@ -2759,7 +2697,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
     }, onConflict: _fetcher.reload);
   }
 
-  /// After the Shipper picked up the goods the customer who placed the order is the only one who can cancel it, with a reason.
   Future<void> _cancelAfterPickup(OrderView o) async {
     final String? reason = await showReasonDialog(
       context,
@@ -2783,7 +2720,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
     }, onConflict: _fetcher.reload);
   }
 
-  /// The customer pays the delivery fee, so the customer decides the amount a Shipper proposed: agree, or refuse and keep the earlier fee.
   Future<void> _decideFee(OrderView o, OrderDelivery d, bool accept) async {
     await act('fee-${d.deliveryId}-$accept', (String key) async {
       await widget.runtime.customer.decideFee(
@@ -2895,7 +2831,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
   @override
   Widget build(BuildContext context) {
     final OrderView? o = _fetcher.value;
-    // The customer never sees the order code (Owner decision): the page is "Chi tiết đơn" of this shop.
     return m07Page(
         'Chi tiết đơn',
         widget.runtime.customer.isSample,
@@ -2921,7 +2856,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
 
   Widget? _bottom(OrderView o) {
     if (o.can['cancel'] ?? false) {
-      // Issue #238: while the shop has not confirmed, "Sửa đơn" sits beside "Hủy đơn" (the edit comes first).
       if (o.can['edit'] ?? false) {
         return OrderActionsBar(
           edit: N11Button(
@@ -2968,12 +2902,9 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
     return null;
   }
 
-  /// The page, top to bottom: the status and the total (always drawn, never inside a card that can close), the question the customer must answer about the fee
-  /// (also always drawn), then independent cards that open and close by themselves. Closed cards say one useful line and build nothing heavy.
   Widget _body(OrderView o) {
     final OrderDelivery? d = o.delivery;
     final bool shipperHeld = d != null && d.hasShipper && !o.ended;
-    // The number to call is the shop's own public one when it has one, else the number on the order; nothing once the order ended.
     final String? shopCall =
         o.ended ? null : (o.shop.contact.phone ?? o.shop.phone);
     return vstack(<Widget>[
@@ -3166,7 +3097,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
           id: 'map',
           title: 'Bản đồ giao hàng',
           summary: _mapSummary(o, d),
-          // Closed by default: the heavy map is not even built until the person asks for it.
           builder: (BuildContext context) => OrderMapCard(
             framed: false,
             pickupLat: d?.pickupLat,
@@ -3185,7 +3115,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
     ]);
   }
 
-  /// Zalo and Messenger of the shop, only the links the shop declared and the server and this app both validated; opening one that no app handles copies it.
   Widget _shopChats(ShopContact c) {
     Future<void> open(String url, String what) async {
       var opened = false;
@@ -3330,8 +3259,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
     );
   }
 
-  /// The delivery while NO Shipper holds it (searching, search stopped, failed, or the order ended): its state and what it means. No contact of any Shipper is
-  /// drawn here, so nothing private is shown before a Shipper takes the order or after the assignment ended.
   Widget _deliveryStatus(OrderView o, OrderDelivery d) {
     return N11Card(
       key: const Key('order-delivery'),
@@ -3380,7 +3307,6 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
   }
 }
 
-/// A radio-style choice row (no deprecated Radio widget).
 class _TimeChoice extends StatelessWidget {
   const _TimeChoice({
     super.key,

@@ -1,10 +1,5 @@
 import { createHash, createPublicKey, KeyObject, verify as cryptoVerify } from 'node:crypto';
 
-// Canonical messages and encodings of the native device protocol (contract11 sections 7 and 8). Every message is a list of
-// UTF-8 lines joined by "\n" (no trailing newline). A SHA-256 inside a message is written as 64 lowercase hex digits. Signatures
-// are ECDSA P-256 over SHA-256, DER encoded, transported as base64url without padding. The server never rebuilds a body or a URL:
-// it hashes the exact bytes that arrived.
-
 export const REGISTER_KEY_PREFIX = '11SHIP-REGISTER-KEY-V1';
 export const JOIN_KEY_PREFIX = '11SHIP-JOIN-KEY-V1';
 export const AUTH_PREFIX = '11SHIP-AUTH-V1';
@@ -20,7 +15,6 @@ export function toBase64Url(data: Buffer): string {
   return data.toString('base64url');
 }
 
-/** Strict base64url (no padding, canonical): the decoded bytes re-encode to the same text. */
 export function fromBase64Url(text: unknown, maxBytes: number): Buffer | undefined {
   if (typeof text !== 'string' || text.length === 0 || !BASE64URL.test(text) || text.length > Math.ceil((maxBytes * 4) / 3) + 2) {
     return undefined;
@@ -29,7 +23,6 @@ export function fromBase64Url(text: unknown, maxBytes: number): Buffer | undefin
   return bytes.length > 0 && bytes.length <= maxBytes && bytes.toString('base64url') === text ? bytes : undefined;
 }
 
-/** Strict standard base64 (certificate chain / SPKI fields of the registration body). */
 export function fromBase64(text: unknown, maxBytes: number): Buffer | undefined {
   if (typeof text !== 'string' || text.length === 0 || text.length > Math.ceil((maxBytes * 4) / 3) + 4) {
     return undefined;
@@ -45,7 +38,6 @@ function lines(parts: readonly string[]): Buffer {
 export interface KeyMessageInput {
   readonly environment: string;
   readonly challengeId: string;
-  /** base64url of the 32 challenge bytes. */
   readonly nonce: string;
   readonly app: string;
   readonly spkiSha256Hex: string;
@@ -76,7 +68,6 @@ export interface AuthMessageInput {
   readonly bodySha256Hex: string;
   readonly idempotencyKeySha256Hex: string;
   readonly registrationTokenSha256Hex: string;
-  /** Unix seconds and base64url nonce of this very request: every login / register attempt, first or replay, is fresh. */
   readonly time: string;
   readonly nonce: string;
 }
@@ -131,7 +122,6 @@ export function publicKeyFromSpki(spki: Buffer): KeyObject | undefined {
   }
 }
 
-/** ECDSA SHA-256, DER signature. Never throws: any malformed input is simply "not valid". */
 export function verifySignature(publicKey: KeyObject, message: Buffer, signature: Buffer): boolean {
   try {
     return cryptoVerify('sha256', message, { key: publicKey, dsaEncoding: 'der' }, signature);

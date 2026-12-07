@@ -8,13 +8,6 @@ import '../account/session_controller.dart';
 import 'address_models.dart';
 import '../flows/location.dart';
 
-// M05-B: state of the address book screens over an [AddressApi].
-//
-// Rules: the list is always the server's (every successful write is followed by a fresh read); one write at a time (a second tap
-// while [busy] or while an outcome is unknown does nothing, so no duplicate is ever sent); a write whose outcome is unknown keeps its
-// exact operation and Idempotency-Key and only [retryPending] may decide it; logout, a revoked session or another account clears
-// everything, so private data is never shown to the next person.
-
 enum AddressLoad { idle, loading, ready, failed }
 
 enum AddressOpKind { create, update, delete, setDefault }
@@ -53,17 +46,14 @@ class AddressBookController extends ChangeNotifier {
 
   AddressLoad get loadState => _load;
 
-  /// Default first, then as the server ordered them.
   List<DeliveryAddress> get addresses => _addresses;
   AuthFailure? get loadFailure => _loadFailure;
   bool get busy => _busy;
   AddressPending? get pending => _pending;
   AuthFailure? get writeFailure => _writeFailure;
 
-  /// The address changed on another device: the list was reloaded, the person decides again.
   bool get conflict => _conflict;
 
-  /// The address no longer exists (deleted elsewhere): the list was reloaded.
   bool get gone => _gone;
   String? get notice => _notice;
   int get noticeSeq => _noticeSeq;
@@ -102,7 +92,6 @@ class AddressBookController extends ChangeNotifier {
     }
   }
 
-  /// Forgets everything (logout, revoked session, another account). In-flight answers are discarded.
   void clear() {
     _epoch++;
     _load = AddressLoad.idle;
@@ -143,7 +132,6 @@ class AddressBookController extends ChangeNotifier {
       if (epoch != _epoch) {
         return;
       }
-      // Keep what was shown before only when it was real; the screen says the data may be out of date.
       _loadFailure = failure;
       _load = AddressLoad.failed;
     }
@@ -159,9 +147,6 @@ class AddressBookController extends ChangeNotifier {
     return sorted;
   }
 
-  // ---- writes ----------------------------------------------------------------------------------------------------------
-
-  /// Creates ([editing] null) or updates an address. True when the server stored it and the list was reloaded.
   Future<bool> save(AddressInput input, {DeliveryAddress? editing}) {
     final String key = newIdempotencyKey();
     if (editing == null) {
@@ -184,7 +169,6 @@ class AddressBookController extends ChangeNotifier {
         await api.setDefaultKind(id, kind, enabled, key: k);
       });
 
-  /// Sends the unknown-outcome operation again with the SAME key: the server replays or finishes it, never doubles it.
   Future<bool> retryPending() async {
     final AddressPending? p = _pending;
     if (p == null || _busy) {
@@ -193,7 +177,6 @@ class AddressBookController extends ChangeNotifier {
     return _execute(p);
   }
 
-  /// The person gives up on an unknown outcome: the list is read again so the screen shows the truth.
   Future<void> discardPending() async {
     _pending = null;
     _writeFailure = null;
@@ -269,7 +252,6 @@ class AddressBookController extends ChangeNotifier {
       if (epoch != _epoch) {
         return;
       }
-      // The write succeeded but the fresh read failed: say so, never pretend the old list is current.
       _loadFailure = failure;
       _load = AddressLoad.failed;
     }

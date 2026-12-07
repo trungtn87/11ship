@@ -7,11 +7,6 @@ import { extname, join, normalize, sep } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M01.06, real browser: the shared auth components (otpField, passwordField, countdown) on a 360px phone screen in headless
-// Chromium. A small harness page imports the BUILT components of 11Food and nothing else: no screen, no backend. What is
-// checked: one accessible OTP input shown as six cells, real keyboard / paste / autofill with a leading zero, password kept
-// byte for byte, touch targets, no horizontal scroll at 360px, and the countdown recomputing when the page comes back.
-
 const CHROME_CANDIDATES = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'];
 
 function findChrome() {
@@ -35,7 +30,6 @@ function findChrome() {
   return found;
 }
 
-// ---- minimal Chrome DevTools Protocol client (no dependency) ---------------------------------------------------------
 class Cdp {
   constructor(socket) {
     this.socket = socket;
@@ -141,7 +135,6 @@ class Page {
     await this.send('Page.navigate', { url });
     await this.waitFor(`document.readyState === 'complete' && window.__ready === true`, `harness ready at ${url}`);
   }
-  /** Real key presses: each character is a keyDown with text, the way a physical or on-screen keyboard delivers it. */
   async typeKeys(text) {
     for (const char of text) {
       await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key: char, text: char, unmodifiedText: char });
@@ -184,7 +177,6 @@ async function newPage() {
   return page;
 }
 
-// ---- the harness: the built components, mounted the way a screen mounts them ----------------------------------------------
 const HARNESS_HTML = `<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/components.css"><title>harness</title></head>
@@ -319,7 +311,6 @@ describe('shared auth components on a 360px phone (M01.06)', { timeout: 180_000 
       await page.send('Input.insertText', { text: '11Ship: ma xac minh cua ban la 012345. Khong chia se ma nay.' });
       assert.equal(await page.evaluate(value('otp')), '012345');
       assert.deepEqual(await page.evaluate(cells), ['0', '1', '2', '3', '4', '5']);
-      // Autofill writes the value and fires `input`, the way the OS suggestion does.
       await page.evaluate(`(() => { const i = document.getElementById('otp'); i.value = 'OTP 098765 (het han sau 5 phut)'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       assert.equal(await page.evaluate(value('otp')), '098765');
     });

@@ -19,8 +19,8 @@ for attempt in range(12):
             raise
         time.sleep(10)
 
-start = {'lat': 22.6672017, 'lon': 106.2638557}  # Real OSM road vertex, Đường Pác Bó.
-end = {'lat': 22.6566272, 'lon': 106.2585301}  # Real OSM road vertex, Đường Tân An.
+start = {'lat': 22.6672017, 'lon': 106.2638557}
+end = {'lat': 22.6566272, 'lon': 106.2585301}
 request = urllib.request.Request(origin+'/route', json.dumps({'locations': [start, end]}).encode(), {'Content-Type': 'application/json'})
 with urllib.request.urlopen(request, timeout=60) as response:
     route = json.load(response)
@@ -28,7 +28,6 @@ trip = route['trip']
 assert trip['summary']['length'] > 0
 assert trip['legs'][0]['shape']
 assert trip['units'] == 'kilometers'
-# Outside coverage must fail. No straight-line fallback is accepted.
 bad = urllib.request.Request(origin+'/route', json.dumps({'locations': [start, {'lat': 21.0, 'lon': 105.0}]}).encode(), {'Content-Type': 'application/json'})
 try:
     urllib.request.urlopen(bad, timeout=30)

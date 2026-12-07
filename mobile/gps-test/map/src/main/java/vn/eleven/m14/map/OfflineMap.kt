@@ -5,7 +5,6 @@ import org.json.JSONObject
 import org.maplibre.android.maps.Style
 import java.security.MessageDigest
 
-/** GeoJSON is a native MapLibre source: no tile server, localhost server or cache warming. */
 class OfflineMap(private val context: Context) {
     private companion object {
         val verifiedOnce=OnceLoader<Boolean>()
@@ -28,10 +27,8 @@ class OfflineMap(private val context: Context) {
     }
     fun style(): Style.Builder {
         val style=JSONObject(context.assets.open("caobang/style.json").bufferedReader().use { it.readText() })
-        // Asset URLs remain local in airplane mode. Fonts and all named source data are bundled.
         return Style.Builder().fromJson(style.toString())
     }
-    /** The 8 MB package is parsed once per process; a map view created again (keyboard, navigation) reuses the result instead of re-reading it (#299). */
     fun labels(): List<MapLabel> = labelsOnce.get { parseLabels() }
     private fun parseLabels(): List<MapLabel> {
         val data=JSONObject(context.assets.open("caobang/map.geojson").bufferedReader().use { it.readText() }).getJSONArray("features")

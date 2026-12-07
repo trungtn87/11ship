@@ -25,8 +25,6 @@ import { ReplayAuthorizationHook } from '../../apps/backend/src/platform/idempot
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { randomBytes } from 'node:crypto';
 
-// M00-C1A1 — replay authorization (C18, C19) and tamper/corruption (C20, C08) on a REAL PostgreSQL.
-// The "register" operation below is a FIXTURE of the pattern M01 will implement; no Auth code exists.
 describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
   let h: IdempotencyHarness;
   let proofs: string;
@@ -54,10 +52,6 @@ describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
     return proofId;
   }
 
-  /**
-   * Fixture register operation. The scope is the PROOF identity (resolved before anything is
-   * consumed); only the new-owner callback checks that the proof is unused and not expired.
-   */
   function registerWork(proofId: string, minted: { n: number }) {
     return async (context: TransactionContext) => {
       const proof = await context.query<{ state: string; live: boolean }>(
@@ -81,7 +75,6 @@ describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
     };
   }
 
-  /** Hook of the register replay: session not revoked AND proof not invalidated, both locked FOR SHARE. */
   function registerHook(proofId: string, calls: { n: number }): ReplayAuthorizationHook {
     const sessionHook = grantHook(h, `user-of-${proofId}`);
     return async (context, guard) => {
@@ -184,7 +177,6 @@ describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
         const error = await errorOf(() => executor.execute(registerRequest(proofId, key, hookCalls, variant), registerWork(proofId, minted)));
         expect(appCodeOf(error)).toBe('IDEMPOTENCY_KEY_REUSED');
       }
-      // "only the key": a request that does not carry the password at all
       const keyOnly = await errorOf(() =>
         executor.execute(
           requestOf({
@@ -254,7 +246,7 @@ describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
         }),
         createItemWork(h, scopeId, calls),
       );
-      await entered.promise; // the hook holds FOR SHARE on the grant row
+      await entered.promise;
 
       const revoke = h.pool.query(`UPDATE ${h.grants} SET revoked = true WHERE grant_id = $1`, [scopeId]);
       await waitForBlockedStatement(h.pool, `UPDATE ${h.grants} SET revoked`);
@@ -263,7 +255,7 @@ describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
       const outcome = await replay;
       expect(outcome.replayed).toBe(true);
       expect((outcome.payload as { access_token: string }).access_token).toBe(SECRET_TOKEN);
-      await revoke; // the updater proceeds only after the replay transaction ended
+      await revoke;
 
       const later = await errorOf(() =>
         h.executor().execute(
@@ -278,7 +270,7 @@ describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
     it('session / user / proof binding: another owner, a missing grant and a guard naming no grant are all denied', async () => {
       const { scopeId, key, calls } = await sealed();
       const attempts: ReplayAuthorizationHook[] = [
-        grantHook(h, 'owner-2'), // another user
+        grantHook(h, 'owner-2'),
         async (context, guard) => grantHook(h, 'owner-1')(context, { ...guard, grant_id: 'no-such-grant' }),
         async (context) => grantHook(h, 'owner-1')(context, {}),
       ];
@@ -307,7 +299,6 @@ describe('M00-C1A1 — replay guard, authorization races and tamper', () => {
           replay: {
             kind: 'sensitive',
             authorize: async () => {
-              // Another connection cannot take the row the executor holds FOR UPDATE.
               probe = await errorOf(() =>
                 h.pool.query(
                   `SELECT 1 FROM app.idempotency_records

@@ -1,10 +1,6 @@
 import 'wallet_models.dart';
 import 'wallet_source.dart';
 
-// ILLUSTRATIVE data for the preview build (--dart-define=M04_UI_PREVIEW=true) and for tests. Every name, number and code here is
-// invented from the approved M04 mockup. It is never reachable from a real build (the ship app picks it only behind the preview flag)
-// and every screen fed by it says "Dữ liệu minh họa · không phải số dư thật".
-
 const String kSampleLabel = 'Dữ liệu minh họa · không phải số dư thật';
 
 const BankTransferInfo kSampleTransfer = BankTransferInfo(bankName: 'Vietcombank', accountNumber: '1234 5678 9012', holder: 'CÔNG TY TNHH 11SHIP', content: 'NAP 0987654321');
@@ -81,7 +77,6 @@ class SampleWalletSource extends WalletSource implements WalletWrites {
 
   String _code(String prefix) => '$prefix${_now.year}${_now.month.toString().padLeft(2, '0')}${_now.day.toString().padLeft(2, '0')}${(9000 + _serial++).toString()}';
 
-  /// A topup REQUEST only: the balance is not touched (only an Admin confirmation could add money, and there is none here).
   @override
   Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
     final TopupRequest request = TopupRequest(code: _code('NP'), amount: amount, createdAt: _now, status: TopupStatus.pending, transfer: kSampleTransfer, proofName: proofName);
@@ -89,7 +84,6 @@ class SampleWalletSource extends WalletSource implements WalletWrites {
     return request;
   }
 
-  /// A withdrawal request reserves its amount at once (held grows, available shrinks); only "paid" would ever debit.
   @override
   Future<WithdrawalRequest> createWithdrawal(int amount) async {
     final WithdrawalRequest request = WithdrawalRequest(code: _code('RT'), amount: amount, createdAt: _now, status: WithdrawalStatus.pending, account: kSampleAccount);
@@ -108,7 +102,6 @@ class SampleWalletSource extends WalletSource implements WalletWrites {
     _topups[code] = TopupRequest(code: found.code, amount: found.amount, createdAt: found.createdAt, status: TopupStatus.cancelled, transfer: found.transfer, proofName: found.proofName);
   }
 
-  /// The report only marks the time; the request stays PENDING and the balance does not move.
   @override
   Future<TopupRequest> reportTopup(String code) async {
     final TopupRequest? found = _topups[code];

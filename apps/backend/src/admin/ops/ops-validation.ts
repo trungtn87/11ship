@@ -23,9 +23,6 @@ import {
 } from './ops-constants';
 import { parseIncidentCode } from './ops-incident-repository';
 
-// Strict parsers of every M13 request. A body or query with an unknown key, a wrong type or an out-of-range value is a 400 (the transport answers it with the
-// fixed error envelope); nothing here echoes what the caller sent.
-
 function reject(): never {
   throw new BadRequestException();
 }
@@ -92,14 +89,11 @@ function page(q: Record<string, string>, max: number): { limit: number; offset: 
 function day(value: string | undefined, endOfDay: boolean): number | null {
   if (value === undefined || value === '') return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    // A bare date is a Vietnam calendar day (UTC+7): the bound of "through that day" is the start of the next one.
     const ms = Date.parse(`${value}T00:00:00+07:00`);
     return Number.isFinite(ms) ? ms + (endOfDay ? 86_400_000 : 0) : reject();
   }
   return isoInstant(value);
 }
-
-// ---- reads ---------------------------------------------------------------------------------------------------------------------------
 
 export interface IncidentListQuery {
   readonly severity: IncidentSeverity | null;
@@ -174,8 +168,6 @@ export function parseLogQuery(query: unknown): LogQuery {
   return { group, source, level, code: short(q.code, 48), deliveryCode: short(q.delivery_code, 32), userId, appVersion, fromMs: day(q.from, false), toMs: day(q.to, true), ...page(q, 100) };
 }
 
-// ---- incident actions ----------------------------------------------------------------------------------------------------------------
-
 export function parseExpectedVersion(body: unknown): { expectedVersion: number } {
   const b = shaped(body, ['expected_version']);
   return { expectedVersion: int(b.expected_version, 1, Number.MAX_SAFE_INTEGER) };
@@ -195,7 +187,6 @@ export function parseCloseBody(body: unknown): { expectedVersion: number; confir
   const b = shaped(body, ['expected_version'], ['confirm_still_failing', 'note']);
   const confirm = b.confirm_still_failing === undefined ? false : bool(b.confirm_still_failing);
   const note = optText(b.note, 300);
-  // Closing while the check still fails (or has no data) must say why.
   if (confirm && note === null) reject();
   return { expectedVersion: int(b.expected_version, 1, Number.MAX_SAFE_INTEGER), confirmStillFailing: confirm, note };
 }
@@ -205,14 +196,11 @@ export function parseAssignBody(body: unknown): { expectedVersion: number; assig
   return { expectedVersion: int(b.expected_version, 1, Number.MAX_SAFE_INTEGER), assigneeUserId: b.assignee_user_id === null ? null : uuid(b.assignee_user_id) };
 }
 
-// ---- configuration -------------------------------------------------------------------------------------------------------------------
-
 export interface ConfigBody {
   readonly expectedVersion: number;
   readonly settings: Record<string, number>;
   readonly discordEnabled: boolean;
   readonly discordMinSeverity: 'WARNING' | 'CRITICAL';
-  /** undefined = keep; null = remove; a string = replace (validated as a Discord webhook by the service). */
   readonly webhook: string | null | undefined;
 }
 
@@ -259,8 +247,6 @@ export function parseTopupNoteBody(body: unknown): { date: string | null } {
   return { date: b.date };
 }
 
-// ---- releases ------------------------------------------------------------------------------------------------------------------------
-
 export interface ReleaseBody {
   readonly component: ReleaseComponent;
   readonly versionName: string;
@@ -292,7 +278,6 @@ export function parseReleaseBody(body: unknown): ReleaseBody {
   if (android && versionCode === null) reject();
   const artifactName = optText(b.artifact_name, 96);
   if (artifactName !== null && !ARTIFACT_NAME_PATTERN.test(artifactName)) reject();
-  // An Android release is only useful with its file; the others may be notes-only (a backend deploy has no downloadable artifact).
   if (android && artifactName === null) reject();
   const minBackend = optText(b.min_backend_version, 32);
   if (minBackend !== null && !VERSION_NAME.test(minBackend)) reject();
@@ -319,8 +304,6 @@ export function parseReleaseListQuery(query: unknown): { component: ReleaseCompo
   const component = q.component === undefined || q.component === '' ? null : (RELEASE_COMPONENTS as readonly string[]).includes(q.component) ? (q.component as ReleaseComponent) : reject();
   return { component, ...page(q, 100) };
 }
-
-// ---- ingest and apps -----------------------------------------------------------------------------------------------------------------
 
 export interface ProbeReport {
   readonly episodeId: string;
@@ -356,7 +339,6 @@ export function parseProbeBody(body: unknown): ProbeBody {
 export const BACKUP_RUN_KINDS = ['HOURLY', 'DAILY', 'WEEKLY', 'PRE_MIGRATION', 'PRE_RESTORE', 'MANUAL'] as const;
 export type BackupRunKind = (typeof BACKUP_RUN_KINDS)[number];
 
-/** `run_id` (the backup run's id) and `backup_kind` (DAILY, WEEKLY, ...) are optional: they identify the run for the success notice; older reporters omit them. */
 export function parseBackupBody(body: unknown): {
   kind: 'BACKUP' | 'RESTORE_TEST';
   ok: boolean;
@@ -408,7 +390,6 @@ export interface ClientLogEntry {
   readonly deliveryCode: string | null;
 }
 
-/** An app reports a bounded batch (it queues offline and sends later): at most 50 entries, each small, each a fixed kind. Free text is redacted when stored. */
 export function parseClientLogs(body: unknown): { entries: ClientLogEntry[] } {
   const b = shaped(body, ['entries']);
   if (!Array.isArray(b.entries) || b.entries.length < 1 || b.entries.length > 50) reject();
@@ -421,7 +402,6 @@ export function parseClientLogs(body: unknown): { entries: ClientLogEntry[] } {
       const version = text(e.app_version, 1, 32);
       if (!VERSION_NAME.test(version)) reject();
       const at = isoInstant(e.at);
-      // An entry older than a week or from the future is not evidence of anything current.
       if (at > Date.now() + 5 * 60_000 || at < Date.now() - 7 * 86_400_000) reject();
       const context = e.context === undefined ? {} : typeof e.context === 'object' && e.context !== null && !Array.isArray(e.context) && JSON.stringify(e.context).length <= 1024 ? (e.context as Record<string, unknown>) : reject();
       return { atMs: at, kind: e.kind as ClientLogKind, code, appVersion: version, message: e.message === undefined ? '' : text(e.message, 0, 300), context, deliveryCode: optText(e.delivery_code, 32) };

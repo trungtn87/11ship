@@ -1,7 +1,5 @@
 import { BusinessInterval } from './business-hours';
 
-/** Delay until the next schedule boundary, measured from the PostgreSQL snapshot instant.
- * This only schedules a re-read; it never grants permission to order. */
 export function businessHoursRefreshMs(hours: readonly BusinessInterval[], evaluatedAt: string): number | null {
   const now = Date.parse(evaluatedAt);
   if (!Number.isFinite(now) || hours.length === 0) return null;

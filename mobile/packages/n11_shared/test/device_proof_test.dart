@@ -3,10 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// The messages the app signs must be BYTE-IDENTICAL to what the server rebuilds (apps/backend/src/accounts/client-device/device-messages.ts).
-// The expected strings below were produced by that TypeScript code for the same inputs (see the PR); a change on either side that
-// is not mirrored fails here or in tests/integration/native-device-binding.int.spec.ts.
-
 void main() {
   final String spkiHash = sha256HexOfText('spki');
   final List<int> body = utf8.encode('{"phone":"0901234567","password":"x"}');

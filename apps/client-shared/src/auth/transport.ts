@@ -1,23 +1,11 @@
 import { REAL_TIMERS, Timers } from '../health.js';
 import { parseRetryAfter } from './contract.js';
 
-// One HTTP call of the client authentication. The rules, in one place:
-//  * a time limit on every call (default 15 s), enforced twice: AbortController AND a deadline that wins even if the
-//    injected fetch ignores the signal;
-//  * `cache: 'no-store'`, `credentials: 'omit'` (the bearer travels only in the Authorization header, never in a cookie),
-//    `redirect: 'error'`, `referrerPolicy: 'no-referrer'`;
-//  * the URL is a fixed path: no phone, password, OTP, proof or token is ever put in it or in a query string;
-//  * the body is read with a size limit and parsed as JSON; anything else is "no usable body", never an exception;
-//  * the call NEVER throws and NEVER retries: a lost response is reported as such and the caller decides (a keyed mutation
-//    keeps its key and body; nothing here creates a key or sends a POST twice);
-//  * nothing is logged and no telemetry is sent.
-
 export const AUTH_TIMEOUT_MS = 15_000;
 const MAX_BODY_CHARS = 65_536;
 
 export interface TransportOptions {
   readonly fetch: typeof fetch;
-  /** '' = same origin. No trailing slash. */
   readonly baseUrl?: string;
   readonly timers?: Timers;
   readonly timeoutMs?: number;
@@ -27,16 +15,14 @@ export interface TransportOptions {
 export interface TransportRequest {
   readonly method: 'GET' | 'POST' | 'PUT';
   readonly path: string;
-  /** The exact JSON text to send. The caller serializes once, so a retry of the same intent sends the same bytes. */
   readonly body?: string;
   readonly bearer?: string;
   readonly idempotencyKey?: string;
-  /** Aborting this signal ends the call as `aborted` (logout cancels the authenticated calls that are still running). */
   readonly signal?: AbortSignal;
 }
 
 export type TransportResult =
-  | { readonly kind: 'response'; readonly status: number; /** Parsed JSON, or undefined when there is no usable JSON body. */ readonly body: unknown; readonly retryAfterSeconds?: number }
+  | { readonly kind: 'response'; readonly status: number;  readonly body: unknown; readonly retryAfterSeconds?: number }
   | { readonly kind: 'timeout' }
   | { readonly kind: 'network' }
   | { readonly kind: 'aborted' };

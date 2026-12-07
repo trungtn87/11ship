@@ -13,12 +13,6 @@ import { APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE, OPS_INGEST_LIMIT_PER_MINUTE } fro
 import { OpsIngestService } from './ops-ingest-service';
 import { OtpClientIp } from '../../accounts/auth/otp-client-ip';
 
-/**
- * HTTP-level tests of the per-address backstop on the two routes that have no limit in the backend: GET /v1/app-updates/download/:id and
- * POST /v1/ops/ingest/* (probe, backup, deploy share one quota). The real controller and the real client-address rule run through the app
- * pipeline; the service is a stub that counts calls, so a refused request is proven to stop before any authentication or download.
- */
-
 const DOWNLOAD_ID = '11111111-1111-4111-8111-111111111111';
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 
@@ -30,7 +24,6 @@ interface Harness {
 
 async function start(trustedProxyIps: readonly string[], walletUiEnabled?: boolean): Promise<Harness> {
   const serviceCalls = { authenticate: 0, openArtifact: 0 };
-  // Every allowed request reaches these stubs and fails there (401-class), so "reached the service" is observable and "429" is not.
   const service = {
     updateCheck: async () => ({ update_available: false }),
     authenticate: async () => {
@@ -51,7 +44,6 @@ async function start(trustedProxyIps: readonly string[], walletUiEnabled?: boole
       { provide: APP_LOGGER, useValue: new JsonLogger(() => undefined) },
     ],
   })
-    // The session guard only guards the /ops/client/* routes, which these tests do not call; the four routes under test have no guard.
     .overrideGuard(SessionAuthGuard)
     .useValue({ canActivate: () => false })
     .compile();

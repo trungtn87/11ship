@@ -23,9 +23,6 @@ import 'schedule.dart';
 import 'shop_contact.dart';
 import 'shop_ops_controller.dart';
 
-// Q07 (Xem trước thực đơn), K01 (khách xem quán và thực đơn) and K02 (giờ hoạt động phía khách). Q07 and K01 share one body, so the
-// owner previews exactly what a customer gets. No basket, no order, no payment: M02 only shows.
-
 ({String label, ChipKind kind}) _chipOf(String reason) {
   switch (reason) {
     case 'STALE':
@@ -41,8 +38,6 @@ import 'shop_ops_controller.dart';
   }
 }
 
-/// The shop header, the in-shop dish search and the dish groups. [preview] adds the "Xem trước" tag and the hidden-dishes note.
-/// [focusItemId] is the dish a search result pointed at: the view scrolls to it and marks it (a dish that is no longer there says so).
 class ShopMenuContent extends StatefulWidget {
   const ShopMenuContent({
     super.key,
@@ -60,10 +55,8 @@ class ShopMenuContent extends StatefulWidget {
     this.contactLauncher = const MethodChannelContactLauncher(),
   });
 
-  /// Opens the dialer / Zalo / Messenger for the quick-contact buttons (issue #190). Tests pass a fake.
   final ContactLauncher contactLauncher;
 
-  /// The shop being viewed by a CUSTOMER: when set (and orders exist in this app) each dish gets the + / − and a note sheet. Null in the owner's preview.
   final String? orderShopId;
   final Widget? ratings;
   final M11Source? ratingSource;
@@ -299,7 +292,6 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
   }
 }
 
-/// Q07: from SAVED data only (a draft is never previewed). Hidden and deleted dishes are not in it.
 class PreviewScreen extends StatefulWidget {
   const PreviewScreen({super.key, required this.flows});
 
@@ -349,7 +341,6 @@ class _PreviewScreenState extends State<PreviewScreen> {
           body = const <Widget>[M02Skeleton(rows: 1, height: 110), M02Skeleton(rows: 4, height: 76)];
         } else {
           final ShopMenuView view = previewOf(name: o.name, address: o.addressText, reason: o.availability.reason, serverNow: o.availability.evaluatedAt, hours: o.hours, menu: snapshot, logoBytes: o.logo?.bytes);
-          // Issue #190: customers see the shop only when it is set up (open now, or closed by its schedule); every other reason hides it.
           final bool shown = o.isActive && (o.availability.reason == 'ONLINE' || o.availability.reason == 'OUTSIDE_BUSINESS_HOURS');
           body = <Widget>[
             if (!shown) const N11Banner(key: Key('preview-not-public'), kind: BannerKind.warn, title: 'Quán hiện chưa hiển thị cho khách', text: 'Đây là bản xem trước dành cho chủ quán. Khách chưa tìm thấy quán này.'),
@@ -378,7 +369,6 @@ class _PreviewScreenState extends State<PreviewScreen> {
   }
 }
 
-/// K01: a customer opens a shop by its id (from the entry point that has it). Public fields only.
 class ShopPublicScreen extends StatefulWidget {
   const ShopPublicScreen({super.key, required this.api, required this.shopId, this.focusItemId, this.ratings, this.contactLauncher = const MethodChannelContactLauncher()});
 
@@ -387,10 +377,8 @@ class ShopPublicScreen extends StatefulWidget {
   final PublicShopApi api;
   final String shopId;
 
-  /// A dish a search result pointed at: the screen scrolls to it.
   final String? focusItemId;
 
-  /// M11: where the shop's public ratings come from. Null = no rating entry (preview, tests).
   final M11Source? ratings;
 
   @override
@@ -508,7 +496,6 @@ class _PreviewModeStrip extends StatelessWidget {
   }
 }
 
-/// A real summary inside the shop information card; failure must never look like zero reviews.
 class _ShopRatingSummaryRow extends StatelessWidget {
   const _ShopRatingSummaryRow({required this.summary, required this.failed, required this.onRetry, required this.onTap});
 
@@ -541,7 +528,6 @@ class _ShopRatingSummaryRow extends StatelessWidget {
   }
 }
 
-/// K02: the week as a customer reads it. Read only; today is marked from the SERVER's instant (Vietnam time), never the phone clock.
 class PublicHoursScreen extends StatelessWidget {
   const PublicHoursScreen({super.key, required this.view});
 
@@ -552,7 +538,6 @@ class PublicHoursScreen extends StatelessWidget {
     if (now == null) {
       return null;
     }
-    // Asia/Ho_Chi_Minh is UTC+7 all year: Monday = 0.
     return now.toUtc().add(const Duration(hours: 7)).weekday - 1;
   }
 
@@ -583,10 +568,6 @@ class PublicHoursScreen extends StatelessWidget {
   }
 }
 
-
-/// Issue #190, B: the shop's own phone and the three quick actions, inside the shop information card. A button exists only for a value the app
-/// validated (see shop_contact.dart); one that cannot be opened (no app, no handler) never crashes: the number or link is copied and the person is
-/// told. Dialing only opens the phone app with the number filled in; it never places the call.
 class ShopContactBar extends StatelessWidget {
   const ShopContactBar({super.key, required this.contact, required this.launcher});
 

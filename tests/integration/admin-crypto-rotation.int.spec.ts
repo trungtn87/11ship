@@ -20,12 +20,6 @@ import {
   wrongCode,
 } from './support/admin-fixtures';
 
-// M01-D-LOGIN - rotation of the CRYPTO active key.
-//  * Historical keys kept: an old factor (sealed under k1), an old step and an old session (bound under k1) keep working
-//    after k2 becomes active, new credentials are bound to k2, and the limiter (budgets and locks) does not move at all:
-//    it is keyed by its OWN secret (ADMIN_RATE_LIMIT_HMAC_KEY), not by the CRYPTO keyring.
-//  * A historical key missing: every credential that needs it fails closed with the admin boundary's 503, and nothing
-//    falls back to the new key.
 describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () => {
   let app: AdminApp;
   let system: SystemAccount;
@@ -43,12 +37,10 @@ describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () =>
     system = await createSystem(app);
   });
 
-  // Every case ends on the default configuration again (k1 active, both fixture keys), whatever happened inside it.
   afterEach(async () => {
     await restart({});
   });
 
-  /** Stops the application WITHOUT purging data and starts it again with another keyring; the limiter state is kept. */
   async function restart(options: StartAdminOptions): Promise<void> {
     const previous = app;
     await previous.running.app.close();
@@ -80,7 +72,6 @@ describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () =>
     await rewindAcceptedStep(app, system.userId);
     const step = await loginStep(app, system);
 
-    // Limiter state worth keeping: 3 wrong passwords (phone and address budgets) and 2 wrong codes (TOTP budget).
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const wrong = await app.call('POST', '/login', { body: loginBody(system, { password: 'Wrong-Password-1' }) });
       expect(wrong.status).toBe(401);
@@ -104,14 +95,11 @@ describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () =>
 
     await restart({ activeKeyId: 'k2' });
 
-    // The old session still works and shows the SAME CSRF token (derived from its stored nonce and its own key k1).
     const me = await app.call('GET', '/me', { cookies: sessionCookies(first) });
     expect(me.status).toBe(200);
     expect(String(adminData(me).csrf_token)).toBe(first.csrf);
-    // Nothing of the limiter moved: not at the restart, not by this read.
     expect(await limiterRows()).toEqual(limiterBefore);
 
-    // The old step completes: its CSRF token is checked and its factor is opened with the HISTORICAL key.
     const verified = await app.call('POST', '/totp/verify', {
       body: { code: totpNow(first.secret) },
       cookies: preauthCookies(step),
@@ -127,14 +115,12 @@ describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () =>
       { csrf_key_id: 'k1', password_key_id: 'k1', revoked: true },
       { csrf_key_id: 'k2', password_key_id: 'k2', revoked: false },
     ]);
-    // The factor generation is untouched by the rotation: same key, same id, same version (no re-encryption here).
     const factorAfter = await app.pool.query<{ key_id: string; factor_id: string; version: number }>(
       'SELECT key_id, factor_id, version::int AS version FROM app.admin_totp_factors WHERE user_id = $1::uuid',
       [system.userId],
     );
     expect(factorAfter.rows).toEqual(factorBefore.rows);
 
-    // A login after the rotation is bound to the new key, and the budgets simply continue (not reset).
     await loginStep(app, system);
     const newest = await app.pool.query<{ csrf_key_id: string; password_key_id: string }>(
       `SELECT csrf_key_id, password_key_id FROM app.admin_auth_challenges
@@ -164,7 +150,6 @@ describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () =>
 
     await restart({ activeKeyId: 'k2' });
 
-    // A correct password still gets a step (decision Q1); the lock decides at verify, with the same end time.
     const next = await loginStep(app, system);
     await rewindAcceptedStep(app, system.userId);
     const refused = await app.call('POST', '/totp/verify', {
@@ -183,7 +168,6 @@ describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () =>
     const step = await loginStep(app, system);
     const totpBefore = await limiterRows('TOTP_USER');
 
-    // Only k2 is left: k1, which sealed the factor and bound the old credentials, is gone.
     await restart({ keyring: new Keyring([{ id: 'k2', master: FIXTURE_MASTER_K2 }], 'k2') });
 
     const me = await app.call('GET', '/me', { cookies: sessionCookies(first) });
@@ -204,8 +188,6 @@ describe('M01-D-LOGIN - CRYPTO key rotation and a missing historical key', () =>
     expect(adminErrorCode(oldStep)).toBe('SERVICE_UNAVAILABLE');
     expect(oldStep.setCookie).toEqual([]);
 
-    // A new login is bound to the ACTIVE key k2, so a step is handed out; but its code cannot be checked, because the
-    // factor is sealed under the missing key: refused with 503, and nothing is created, charged or activated.
     const next = await loginStep(app, system);
     const newStep = await app.call('POST', '/totp/verify', {
       body: { code: totpNow(first.secret) },

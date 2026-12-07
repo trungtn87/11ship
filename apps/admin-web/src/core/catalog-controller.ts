@@ -1,12 +1,3 @@
-// Controller of "Nhóm món". It owns the filter, the page, the popup and the one save in flight, and nothing else: no row is kept after the page
-// is left (`dispose`). Rules that matter, each pinned by catalog-controller.spec.ts:
-//  * a save sends ONE request with its own Idempotency-Key; the form is locked while it runs and a second click is ignored;
-//  * a lost answer (timeout, offline, 5xx) is NOT a failure: the same key and body stay for an explicit "Thử lại", and nothing else may
-//    be written meanwhile. The popup cannot be closed and "Kiểm tra lại" only re-reads the list: a list that does not show the change (or cannot
-//    be loaded) proves nothing about the unanswered request, so it stays pending until an answer says ok or a clear refusal;
-//  * a refusal (duplicate name, validation, conflict, no right) keeps everything the admin typed;
-//  * validation only reports: the draft is never rewritten;
-//  * a late answer of a page that was left, or of a filter that was replaced, is dropped.
 
 import {
   CATALOG_MESSAGE,
@@ -26,11 +17,8 @@ import {
 
 export interface CatalogDeps {
   readonly source: CatalogSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
-  /** An answer said 401: the session is gone (the caller goes back to login). */
   readonly onSessionLost: () => void;
-  /** An answer said 403: the caller re-reads the administrator's rights. */
   readonly onForbidden: () => void;
 }
 
@@ -38,7 +26,6 @@ type Listener = (screen: CatalogScreen) => void;
 
 interface Intent {
   readonly command: CatalogCommand;
-  /** What to say after it succeeded. */
   readonly done: string;
 }
 
@@ -87,9 +74,6 @@ export class CatalogController {
     }
   }
 
-  // ---- the list ----------------------------------------------------------------------------------------------------------
-
-  /** Changes the filter (no request); the caller calls `load()` now or after the typing pause. Any filter change goes back to page 1. */
   filter(next: Partial<Pick<CatalogFilter, 'query' | 'status'>>): void {
     this.#filter = { ...this.#filter, ...next, page: 1 };
     this.#emit();
@@ -130,7 +114,6 @@ export class CatalogController {
         case 'ready': {
           const pages = Math.max(1, Math.ceil(read.total / CATALOG_PAGE_SIZE));
           if (read.rows.length === 0 && read.total > 0 && asked.page > pages) {
-            // The last page emptied meanwhile: show the new last one.
             this.#filter = { ...asked, page: pages };
             this.load();
             return;
@@ -145,8 +128,6 @@ export class CatalogController {
       this.#emit();
     });
   }
-
-  // ---- the popups --------------------------------------------------------------------------------------------------------
 
   beginCreate(): void {
     if (this.#dialog !== undefined || this.#list.kind === 'not-wired') {
@@ -178,7 +159,6 @@ export class CatalogController {
     this.#emit();
   }
 
-  /** Typing in the form: the draft changes, nothing is sent, nothing is rewritten. A previous refusal of the name is cleared by typing. */
   edit(draft: CategoryDraft): void {
     const dialog = this.#dialog;
     if (dialog === undefined || dialog.kind !== 'form' || (dialog.phase !== 'form' && dialog.phase !== 'failed')) {
@@ -188,7 +168,6 @@ export class CatalogController {
     this.#emit();
   }
 
-  /** "Hủy" / Esc. Not while a request is running or unanswered: its key and body must be retried, never abandoned. */
   cancel(): void {
     const dialog = this.#dialog;
     if (dialog === undefined || dialog.phase === 'working' || this.#intent !== undefined) {
@@ -198,9 +177,6 @@ export class CatalogController {
     this.#emit();
   }
 
-  // ---- saving ------------------------------------------------------------------------------------------------------------
-
-  /** "Lưu" of the form, "Ngừng dùng" / "Kích hoạt" of the confirmation. A NEW intent with a NEW key. */
   submit(): void {
     const dialog = this.#dialog;
     if (dialog === undefined || (dialog.phase !== 'form' && dialog.phase !== 'failed') || this.#intent !== undefined) {
@@ -238,7 +214,6 @@ export class CatalogController {
     });
   }
 
-  /** After an unknown outcome: the SAME request (key and body), once more. */
   retry(): void {
     const dialog = this.#dialog;
     const intent = this.#intent;
@@ -248,7 +223,6 @@ export class CatalogController {
     void this.#run(intent);
   }
 
-  /** After an unknown outcome: read the list again for the admin to look at. The unanswered request stays pending (same key and body). */
   recheck(): void {
     const dialog = this.#dialog;
     if (dialog === undefined || dialog.phase !== 'unknown' || this.#intent === undefined) {
@@ -257,7 +231,6 @@ export class CatalogController {
     this.load();
   }
 
-  /** After a version conflict: read the list again; the popup closes (what the admin typed is shown again by opening the group). */
   reload(): void {
     if (this.#intent !== undefined) {
       return;
@@ -267,7 +240,6 @@ export class CatalogController {
     this.load();
   }
 
-  /** "Xem nhóm cũ": the inactive twin of the name just refused. The popup closes and the list shows the inactive groups of that name. */
   showTwin(): void {
     const dialog = this.#dialog;
     if (dialog === undefined || dialog.kind !== 'form' || dialog.inactiveTwin !== true) {

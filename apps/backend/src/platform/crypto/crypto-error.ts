@@ -11,10 +11,6 @@ export type CryptoFailureReason =
   | 'authentication_failed'
   | 'rng_failure';
 
-/**
- * Fail-closed cryptographic failure. The message carries only a fixed reason: never a key id, key
- * material, ciphertext, IV, tag or plaintext. Over HTTP it becomes the generic 500 envelope.
- */
 export class CryptoError extends TechnicalError {
   readonly reason: CryptoFailureReason;
 

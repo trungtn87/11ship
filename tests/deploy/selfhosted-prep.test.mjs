@@ -1,6 +1,3 @@
-// Static checks of the database-preparation procedure (review F1): one correct way, guards before the first CREATE, no secret
-// in argv, no leftover of the procedure that could not work. The behaviour itself is proven by the Ubuntu CI job
-// (tests/selfhosted/os-prep.sh) with the real OS users and modes.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -38,8 +35,10 @@ describe('01-roles-database.sql', () => {
     }
   });
 
-  test('the header documents the wrapper as the way to run it', () => {
-    assert.match(sql, /run-roles-database\.sh/);
+  test('the wrapper feeds this SQL to psql without command substitution in password variables', () => {
+    assert.match(wrapper, /sql="\$here\/01-roles-database\.sql"/);
+    assert.match(wrapper, /cat "\$sql"/);
+    assert.match(wrapper, /\| runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d postgres/);
     assert.doesNotMatch(sql, /\\set\s+\w+\s+`cat/);
   });
 });

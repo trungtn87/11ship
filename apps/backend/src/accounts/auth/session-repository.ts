@@ -9,9 +9,7 @@ import { generateToken } from './tokens';
 
 export interface CreatedSession {
   readonly sessionId: string;
-  /** Plaintext access token: returned to the client once, never stored. */
   readonly accessToken: string;
-  /** The absolute expiry the database wrote, as epoch milliseconds (the client API reports it as ISO UTC). */
   readonly expiresAtMs: number;
 }
 
@@ -25,16 +23,10 @@ export interface SessionView {
   readonly phoneNormalized: string;
   readonly platform: string;
   readonly app: string;
-  /** The owner's account origin, read in the same statement; the bearer policy decides on it. */
   readonly accountOrigin: AccountOrigin;
   readonly authMethod?: string;
 }
 
-/**
- * A session row read under a row lock (FOR UPDATE or FOR SHARE). It carries the CURRENT active role, read from the
- * locked row, so neither /client-auth/me nor a Shop command ever acts on the role the guard saw before the transaction
- * began.
- */
 export interface LockedSession {
   readonly sessionId: string;
   readonly userId: string;
@@ -43,10 +35,6 @@ export interface LockedSession {
   readonly expiresAtMs: number;
 }
 
-/**
- * The immutable birth facts of a session plus the role stored on it, for the client API (M01.04). app, platform and the
- * expiry never change after creation, and the caller holds the session lock, so a plain read is coherent.
- */
 export interface ClientSessionView {
   readonly authMethod?: string;
   readonly app: string;
@@ -55,16 +43,10 @@ export interface ClientSessionView {
   readonly expiresAtMs: number;
 }
 
-/** The shared-lock variant returns the same shape; the alias keeps the name the readers already use. */
 export type SharedLockedSession = LockedSession;
 
-/** SQL for sessions. The plaintext token exists only inside create(); the table gets the SHA-256 digest. */
 @Injectable()
 export class SessionRepository {
-  /**
-   * Creates a session with an absolute expiry. It is roleless (active_role NULL) unless the caller names an `activeRole`
-   * on purpose: only the client registration does (M01.03, CUSTOMER), so the default of every legacy caller is unchanged.
-   */
   async create(
     context: TransactionContext,
     input: { userId: string; device: DeviceInfo; ttlSeconds: number; activeRole?: string; authMethod?: 'PASSWORD' },
@@ -99,7 +81,6 @@ export class SessionRepository {
     return { sessionId, accessToken: token, expiresAtMs: toSafeInteger(row.expires_ms) };
   }
 
-  /** Authentication read: the session joined with its user, with revoked/expired decided by the database. */
   async findByDigest(context: TransactionContext, tokenDigest: string): Promise<SessionView | undefined> {
     const result = await context.query<{
       session_id: string;
@@ -145,10 +126,6 @@ export class SessionRepository {
     };
   }
 
-  /**
-   * Locks the session row FOR UPDATE and returns its CURRENT state, including the active role stored on the locked
-   * row. The caller reads the database clock AFTER this call.
-   */
   async lockById(context: TransactionContext, sessionId: string): Promise<LockedSession | undefined> {
     const result = await context.query<{
       session_id: string;
@@ -175,11 +152,6 @@ export class SessionRepository {
     };
   }
 
-  /**
-   * A shared row lock on the session, for a reader that must see one coherent state together with the user row
-   * it already holds FOR SHARE (/client-auth/me). It waits for a writer holding the session FOR UPDATE (context selection,
-   * revocation) and lets other FOR SHARE readers through. The caller reads the database clock AFTER this call.
-   */
   async lockByIdForShare(context: TransactionContext, sessionId: string): Promise<SharedLockedSession | undefined> {
     const result = await context.query<{
       session_id: string;
@@ -206,7 +178,6 @@ export class SessionRepository {
     };
   }
 
-  /** Revokes every OTHER unrevoked SHOP-context session of the user and returns their ids. */
   async revokeOtherShopSessions(
     context: TransactionContext,
     userId: string,
@@ -226,7 +197,6 @@ export class SessionRepository {
     return result.rows.map((row) => row.session_id).sort();
   }
 
-  /** See ClientSessionView. Undefined when the session does not exist. */
   async readClientView(context: TransactionContext, sessionId: string): Promise<ClientSessionView | undefined> {
     const result = await context.query<{
       auth_method: string;
@@ -252,10 +222,6 @@ export class SessionRepository {
     };
   }
 
-  /**
-   * Revokes ONE session by id (client logout, M01.04). The caller holds the user and session locks. True when THIS call
-   * changed it from active to revoked; false when it was already revoked (so a retry changes and audits nothing).
-   */
   async revokeById(context: TransactionContext, sessionId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.sessions
@@ -279,11 +245,6 @@ export class SessionRepository {
     }
   }
 
-  /**
-   * Revokes EVERY unrevoked session of the user (Food, Ship and legacy alike) and returns how many. The rows are locked in
-   * session_id order first, so two revokers never wait on each other in different orders. Rows stay (TTL and history are
-   * kept); only revoked_at changes. The caller holds the user row FOR UPDATE.
-   */
   async revokeOthersForUser(context: TransactionContext, userId: string, sessionId: string): Promise<number> {
     const result = await context.query(
       `WITH locked AS (

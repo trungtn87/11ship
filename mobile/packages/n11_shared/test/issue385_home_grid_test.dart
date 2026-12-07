@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Issue #385: the vertical Home shop grid tile. Two per row; full-width image, rating only when real, status under the image,
-// then name and compact road distance; the address is not on the Home tile.
-
 Future<void> _pumpRow(WidgetTester tester, double width, List<ShopCardData> shops, {bool stale = false}) async {
   tester.view.physicalSize = Size(width * 3, 800 * 3);
   tester.view.devicePixelRatio = 3;
@@ -68,7 +65,6 @@ void main() {
   testWidgets('a real rating shows the score; no rating shows no score', (WidgetTester tester) async {
     await _pumpRow(tester, 390, const <ShopCardData>[rated, unrated]);
     expect(find.text('4.5'), findsOneWidget);
-    // Antigravity #385 fix: an unrated tile shows no rating line (the long "Chưa có đánh giá" was cut); no score is invented.
     expect(find.text('Chưa có đánh giá'), findsNothing);
     expect(find.byKey(const Key('shop-rating-u')), findsNothing);
     expect(find.text('4.0'), findsNothing);

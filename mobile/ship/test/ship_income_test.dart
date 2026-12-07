@@ -3,10 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ship/ship_income_data.dart';
 import 'package:ship/ship_income_view.dart';
 
-// #395 Thu nhập: the period rules (Vietnam day), the strict reader of the server answer, and the screen states. Figures here are FIXTURE values chosen for the
-// test; the screen never ships a number of its own.
-
-final DateTime fixedNow = DateTime.utc(2026, 11, 18, 5); // Vietnam 18/11/2026 12:00
+final DateTime fixedNow = DateTime.utc(2026, 11, 18, 5);
 
 Map<String, Object?> _day(String date, int completed, int fee, int commission, bool provisional) => <String, Object?>{
       'date': date,
@@ -51,7 +48,6 @@ IncomeSummary _fixtureSummary() => IncomeSummary(
 class FakeIncomeSource implements IncomeSource {
   FakeIncomeSource(this.answers);
 
-  /// Answers in order; the last one repeats.
   final List<IncomeLoad> answers;
   final List<IncomePeriod> asked = <IncomePeriod>[];
 

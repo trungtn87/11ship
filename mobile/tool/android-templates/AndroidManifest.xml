@@ -1,12 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- Both apps use HTTPS. Food requests approximate location for one-shot actions. Ship gets its location permissions from M14.
-         The marker is replaced by tool/prepare-android.sh. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     @LOCATION_PERMISSIONS@
-    <!-- M08: only a build that carries the push provider declares the notification permission (tool/prepare-android.sh fills the marker). -->
     @PUSH_PERMISSIONS@
-    <!-- The signature-level permission of the Binder door between the two 11Ship apps (contract11 section 7): only an app signed with
-         the SAME certificate can hold it, so only the other 11Ship app can even bind to N11PeerService. Declared by both apps. -->
     <permission android:name="vn.eleven.n11.permission.PEER_ENDORSEMENT" android:protectionLevel="signature"/>
     <uses-permission android:name="vn.eleven.n11.permission.PEER_ENDORSEMENT"/>
     <application
@@ -18,7 +13,6 @@
         android:dataExtractionRules="@xml/n11_data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="false">
-        <!-- The non-secret environment identifier the device proofs are signed for (the server pins the same value). -->
         <meta-data android:name="vn.eleven.n11.DEVICE_ENVIRONMENT" android:value="@DEVICE_ENVIRONMENT@"/>
         @PUSH_SERVICE@
         <service
@@ -48,7 +42,6 @@
             android:value="2" />
     </application>
     <queries>
-        <!-- Package visibility (Android 11+) for the explicit bind to the other app. -->
         <package android:name="@PEER_PACKAGE@"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>

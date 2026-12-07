@@ -2,10 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// Plain READS of the wallet tables for the Shipper's own history and for the administration's finance screens (M04-C). No statement here writes, locks or creates a
-// wallet. Every figure comes from ONE SQL statement (one snapshot) so a balance and the ledger it is checked against can never be read at two moments. Amounts arrive
-// as text and become bigint; the services turn them into JSON numbers after proving they are safe integers.
-
 export function bigintOf(raw: unknown): bigint {
   if (typeof raw !== 'string' || !/^-?[0-9]{1,19}$/.test(raw)) {
     throw new TechnicalError('internal', 'Database returned an unexpected number');
@@ -21,8 +17,6 @@ function msOf(raw: unknown): number {
   return value;
 }
 
-// ---- The Shipper's history: one feed over the ledger, the holds and the requests ---------------------------------------------------------------------------------
-
 export type FeedType = 'topup' | 'withdraw' | 'commission' | 'hold' | 'release' | 'adjustment';
 export type FeedStatus = 'success' | 'pending' | 'processing' | 'cancelled';
 export type FeedFilter = 'all' | 'topup' | 'withdraw' | 'commission' | 'hold';
@@ -32,13 +26,11 @@ export interface FeedRow {
   readonly rowId: string;
   readonly atMs: number;
   readonly type: FeedType;
-  /** Signed for a ledger movement and for a pending request (topup +, withdraw -, commission -); the (positive) hold amount for hold / release. */
   readonly amountVnd: bigint;
   readonly status: FeedStatus;
   readonly orderRef: string | null;
   readonly requestId: string | null;
   readonly requestKind: 'topup' | 'withdrawal' | null;
-  /** A top-up request row only: the Shipper reported the transfer (still PENDING). False for every other row. */
   readonly reported: boolean;
 }
 
@@ -57,8 +49,6 @@ export interface FeedCursor {
   readonly atMs: number;
   readonly rowId: string;
 }
-
-// ---- Administration --------------------------------------------------------------------------------------------------------------------------------------------
 
 export interface AdminWalletRow {
   readonly walletId: string;
@@ -80,9 +70,7 @@ export interface AdminLedgerRow {
   readonly kind: 'TOPUP' | 'WITHDRAWAL_DEBIT' | 'COMMISSION_DEBIT' | 'ADJUSTMENT_CREDIT' | 'ADJUSTMENT_DEBIT' | 'HOLD_COMMISSION' | 'HOLD_WITHDRAWAL';
   readonly driverId: string;
   readonly amountVnd: bigint;
-  /** Ledger rows: the balance right after; hold rows: null. */
   readonly balanceAfterVnd: bigint | null;
-  /** Hold rows: ACTIVE / CAPTURED / RELEASED; ledger rows: null. */
   readonly holdStatus: string | null;
   readonly orderRef: string | null;
   readonly sourceId: string | null;
@@ -136,7 +124,6 @@ const DRIFT_WALLETS = `
     LEFT JOIN (SELECT wallet_id, SUM(amount_vnd) AS total FROM app.wallet_holds WHERE status = 'ACTIVE' GROUP BY wallet_id) h ON h.wallet_id = w.wallet_id
    WHERE w.balance_vnd::numeric <> COALESCE(l.total, 0) OR w.balance_vnd <> COALESCE(lastl.balance_after_vnd, 0) OR w.held_vnd::numeric <> COALESCE(h.total, 0)`;
 
-// A withdrawal whose state and its hold / debit disagree (the database refuses such a commit; any row here is an alarm).
 const DRIFT_WITHDRAWALS = `
   SELECT d.withdrawal_id FROM app.wallet_withdrawals d
     JOIN app.wallet_holds h ON h.hold_id = d.hold_id
@@ -147,10 +134,6 @@ const DRIFT_WITHDRAWALS = `
 
 @Injectable()
 export class WalletReadRepository {
-  /**
-   * The history of ONE wallet, newest first, as a single feed: ledger movements (success), the commission holds and their release (information, no money moves),
-   * the top-up requests that are not CONFIRMED yet (a CONFIRMED one is its ledger credit) and the withdrawals that are not PAID yet (a PAID one is its ledger debit).
-   */
   async feed(context: TransactionContext, walletId: string, options: { filter: FeedFilter; limit: number; after: FeedCursor | undefined }): Promise<FeedRow[]> {
     const types: readonly string[] =
       options.filter === 'all' ? [] : options.filter === 'hold' ? ['hold', 'release'] : [options.filter];
@@ -209,7 +192,6 @@ export class WalletReadRepository {
     }));
   }
 
-  /** The holds of one wallet (newest first, at most `limit`), with the delivery code of a commission hold. A plain read. */
   async holds(context: TransactionContext, walletId: string, options: { status: 'ACTIVE' | 'CAPTURED' | 'RELEASED' | undefined; limit: number }): Promise<HoldView[]> {
     const result = await context.query<{ hold_id: string; purpose: string; amount_vnd: string; status: string; created_ms: string; resolved_ms: string | null; order_ref: string | null; withdrawal_id: string | null }>(
       `SELECT h.hold_id::text AS hold_id, h.purpose, h.amount_vnd::text AS amount_vnd, h.status, (extract(epoch FROM h.created_at) * 1000)::bigint::text AS created_ms,
@@ -234,9 +216,6 @@ export class WalletReadRepository {
     }));
   }
 
-  // ---- Administration -------------------------------------------------------------------------------------------------------------------------------------
-
-  /** Wallets, most recently changed first. `driverIds` (when given) restricts the page to those Shipper profiles (a search the Driver package resolved). */
   async listWallets(context: TransactionContext, options: { driverIds: readonly string[] | undefined; limit: number; after: WalletCursor | undefined }): Promise<AdminWalletRow[]> {
     const result = await context.query<{ wallet_id: string; driver_id: string; balance_vnd: string; held_vnd: string; version: string; updated_ms: string }>(
       `SELECT w.wallet_id::text AS wallet_id, w.driver_id::text AS driver_id, w.balance_vnd::text AS balance_vnd, w.held_vnd::text AS held_vnd, w.version::text AS version,
@@ -262,7 +241,6 @@ export class WalletReadRepository {
     return row === undefined ? undefined : walletOf(row);
   }
 
-  /** The ledger rows and the holds of every wallet (optionally one Shipper, optionally one kind), newest first, as one feed. */
   async listLedger(
     context: TransactionContext,
     options: { kind: AdminLedgerKind | undefined; driverId: string | undefined; limit: number; after: AdminLedgerCursor | undefined },
@@ -315,7 +293,6 @@ export class WalletReadRepository {
     }));
   }
 
-  /** Every KPI of the overview from ONE statement, so the totals and the drift counts describe the same moment. */
   async overview(context: TransactionContext): Promise<FinanceOverview> {
     const result = await context.query<Record<string, string>>(
       `SELECT
@@ -372,7 +349,6 @@ export class WalletReadRepository {
     };
   }
 
-  /** The wallets whose balance, last ledger row or held amount disagree with the ledger and the ACTIVE holds, from one snapshot. Read only: nothing is repaired. */
   async driftWallets(context: TransactionContext, limit: number): Promise<DriftRow[]> {
     const result = await context.query<{ wallet_id: string; driver_id: string; balance_vnd: string; held_vnd: string; ledger_sum: string; last_after: string; active_holds: string }>(
       `SELECT wallet_id::text AS wallet_id, driver_id::text AS driver_id, balance_vnd::text AS balance_vnd, held_vnd::text AS held_vnd, ledger_sum::text AS ledger_sum,
@@ -404,11 +380,6 @@ export class WalletReadRepository {
     return Number(bigintOf(result.rows[0]?.n));
   }
 
-  /**
-   * The Shipper's monthly promotion for ONE Vietnam month, read only (nothing is created, locked or evaluated here): what is left of the month's bucket (granted - used) and the
-   * refund already granted for the month (shipper_promo_refunds). Both are 0 while the bucket or the refund row does not exist yet (they are written lazily, at the first
-   * commission capture of the month).
-   */
   async promoOfMonth(context: TransactionContext, driverId: string, monthKey: string): Promise<{ readonly remainingVnd: bigint; readonly refundVnd: bigint }> {
     const result = await context.query<{ remaining: string; refund: string }>(
       `SELECT COALESCE((SELECT b.granted_vnd - b.used_vnd FROM app.shipper_promo_buckets b WHERE b.driver_id = $1::uuid AND b.month_key = $2::date), 0)::text AS remaining,
@@ -422,7 +393,6 @@ export class WalletReadRepository {
     return { remainingVnd: bigintOf(row.remaining), refundVnd: bigintOf(row.refund) };
   }
 
-  /** Total of the confirmed top-ups and the available balance of a Shipper, for the first-activation funding check. */
   async fundingOfDriver(context: TransactionContext, driverId: string): Promise<{ readonly confirmedTopupVnd: bigint; readonly availableVnd: bigint }> {
     const result = await context.query<{ topups: string; available: string }>(
       `SELECT COALESCE((SELECT SUM(t.actual_amount_vnd) FROM app.wallet_topups t JOIN app.driver_wallets w ON w.wallet_id = t.wallet_id WHERE w.driver_id = $1::uuid), 0)::text AS topups,

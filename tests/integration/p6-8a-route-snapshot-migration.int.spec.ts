@@ -9,9 +9,6 @@ import {
   runNpmScript,
 } from "./support/test-helpers";
 
-// P6-8a (#294, PR #346 review round 2 and 3): regression coverage for the route-snapshot migrations on a REAL PostgreSQL, including a
-// database that already holds data from the round-1 snapshot migration. Like the other migration suites this RESETS the guarded test
-// database and leaves it fully migrated for the specs that follow.
 describe("P6-8a — route snapshot migrations on a database with older data", () => {
   const migrationsDir = path.join(REPO_ROOT, "database", "migrations");
   const names = readdirSync(migrationsDir)
@@ -58,7 +55,6 @@ describe("P6-8a — route snapshot migrations on a database with older data", ()
     distance: number,
     geometry = "a_b",
   ): Promise<void> {
-    // Round 1 has no content_key: a row written before round 2 is exactly this shape.
     await client.query(
       `INSERT INTO app.route_snapshots (id, route_version, distance_m, duration_s, geometry)
        VALUES ($1::uuid, $2, $3, 600, $4)`,
@@ -121,7 +117,6 @@ describe("P6-8a — route snapshot migrations on a database with older data", ()
   });
 
   it("after the upgrade the content identity holds for new rows and the append-only trigger still refuses UPDATE and DELETE", async () => {
-    // Same content as a legacy row: the repository's INSERT ... ON CONFLICT DO NOTHING reuses it, no second row.
     const again = await client.query(
       `INSERT INTO app.route_snapshots (id, route_version, distance_m, duration_s, geometry)
        VALUES (gen_random_uuid(), 'legacy-a', 1200, 600, 'a_b') ON CONFLICT DO NOTHING`,
@@ -146,9 +141,6 @@ describe("P6-8a — route snapshot migrations on a database with older data", ()
   });
 
   it("runtime grants: the ops/selfhosted 02 + 03 scripts give the runtime role EXECUTE on the purge, no DELETE on route_snapshots, and PUBLIC no EXECUTE", async () => {
-    // The CI database user cannot CREATE ROLE, so the real ship11_app is not created here. The same two scripts are applied with ship11_app
-    // replaced by the predefined role pg_monitor (no application privileges of its own) inside a transaction that is ROLLED BACK: grants are
-    // transactional, so nothing remains. Removing the GRANT EXECUTE line for the purge from 03 makes this fail.
     const stand_in = "pg_monitor";
     const grantScripts = [
       "02-runtime-grants.sql",
@@ -201,7 +193,6 @@ describe("P6-8a — route snapshot migrations on a database with older data", ()
     await insertSnapshot("6f1d7a52-0000-4000-8000-0000000000a2", "dup", 500);
     const failed = migrate();
     expect(failed.status).not.toBe(0);
-    // Fail closed: no history row for round 2, no content_key column, the append-only trigger enabled again, both rows kept.
     expect(await historyNames()).toEqual(BEFORE_ROUND2);
     const column = await client.query(
       "SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'route_snapshots' AND column_name = 'content_key'",
@@ -215,7 +206,6 @@ describe("P6-8a — route snapshot migrations on a database with older data", ()
   }, 180_000);
 
   it("the documented remedy works: after the duplicate is removed by hand, round 2 applies once and a second up is a no-op", async () => {
-    // The migrator owns the table in the test database; the append-only trigger is lifted only for this repair step.
     await client.query(
       "ALTER TABLE app.route_snapshots DISABLE TRIGGER route_snapshots_append_only",
     );

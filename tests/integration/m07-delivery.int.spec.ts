@@ -9,11 +9,6 @@ import { ApiResponse, AuthApp, countRows, dataOf, errorCode, obtainProof, PASSWO
 import { createLegacyDirectDelivery } from './support/legacy-direct-delivery';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// M07 on a REAL Nest pipeline and PostgreSQL: a shop calls a Shipper, the Shipper accepts, picks up and completes or fails; the rules around it
-// (one winner, no money for the loser, cancel before pickup from either side, no cancel after pickup, the fee/pin gate, the 30-minute window that
-// a give-back never restarts, the privacy of the offer). The M14 routing service is a REAL local HTTP server (not an in-process fake).
-// M10 (Order), M08 and M11 are not connected: only direct calls from the shop are exercised.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_SHIP = { device_id: 'web-ship-0007', platform: 'WEB', app: 'SHIP' };
@@ -48,7 +43,6 @@ describe('M07 — delivery flow', () => {
       { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } }, overrides: [{ provide: M14_ROUTING, useValue: { origin, timeoutMs: 3000 } }] },
     );
     shop = await createShopOwner(app);
-    // A fee table must be in force, otherwise the fee is honestly "not determined" and no delivery can be picked up (that case has its own test).
     const existing = await app.pool.query('SELECT 1 FROM app.shipping_fee_policy_versions LIMIT 1');
     if ((existing.rowCount ?? 0) === 0) {
       await app.pool.query(
@@ -65,10 +59,6 @@ describe('M07 — delivery flow', () => {
     await new Promise<void>((resolve) => router.close(() => resolve()));
   });
 
-  /**
-   * Removes exactly the rows this suite created (its shop's deliveries and the wallets of its Shippers), in one transaction with the user triggers of
-   * those tables lifted (the application never deletes them). The phones are purged afterwards by app.close(). Errors are NOT swallowed.
-   */
   async function cleanup(): Promise<void> {
     await dropExtraCommissionPolicies();
     const client = await app.pool.connect();
@@ -93,7 +83,7 @@ describe('M07 — delivery flow', () => {
       if (addedPolicy) {
         await client.query('DELETE FROM app.shipping_fee_policy_versions');
       }
-      await client.query('SET CONSTRAINTS ALL IMMEDIATE'); // the deferred withdrawal foreign keys fire now, before the triggers come back
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} ENABLE TRIGGER USER`);
       }
@@ -106,14 +96,11 @@ describe('M07 — delivery flow', () => {
     }
   }
 
-  // ---- helpers -------------------------------------------------------------------------------------------------------------------
-
   const asShop = (method: 'GET' | 'POST', path: string, body?: unknown, key: string = randomUUID()): Promise<ApiResponse> =>
     app.call(method, path, { bearer: shop.token, ...(method === 'POST' ? { headers: { 'idempotency-key': key } } : {}), ...(body === undefined ? {} : { body }) });
   const asShipper = (s: Shipper, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key: string = randomUUID()): Promise<ApiResponse> =>
     app.call(method, path, { bearer: s.token, ...(method !== 'GET' ? { headers: { 'idempotency-key': key } } : {}), ...(body === undefined ? {} : { body }) });
 
-  /** An ACTIVE, accepting Shipper with a wallet, ledger credit and a fresh position near the shop (committed, then purged with the account). */
   async function newShipper(funds = 50_000, near = true, android = false): Promise<Shipper> {
     const phone = randomPhone();
     app.track(phone.normalized);
@@ -146,7 +133,6 @@ describe('M07 — delivery flow', () => {
     return shipper;
   }
 
-  /** Test-only funding: the money-in path (M04-B2/B3) does not exist yet, so the ledger credit is written with the source gates lifted in ONE transaction. */
   async function fund(driverId: string, amount: number): Promise<string> {
     const client = await app.pool.connect();
     try {
@@ -189,7 +175,6 @@ describe('M07 — delivery flow', () => {
   });
 
   async function newDelivery(over: Json = {}): Promise<Json> {
-    // POST /shop/me/deliveries is closed (OD-5): the DIRECT delivery is built by the fixture, then read through the shop's own route.
     const id = await createLegacyDirectDelivery(app, shop, createBody(over));
     const read = await asShop('GET', `/shop/me/deliveries/${id}`);
     expect([read.status, read.text.slice(0, 200)]).toEqual([200, read.text.slice(0, 200)]);
@@ -206,8 +191,6 @@ describe('M07 — delivery flow', () => {
   const stateOf = async (id: string): Promise<string> => String((await app.pool.query('SELECT state FROM app.deliveries WHERE delivery_id = $1::uuid', [id])).rows[0]?.state);
   const eventsOf = (id: string, type: string): Promise<number> => countRows(app.pool, 'SELECT 1 FROM app.delivery_events WHERE delivery_id = $1::uuid AND event_type = $2', [id, type]);
   const codeOf = (r: ApiResponse): string | undefined => errorCode(r);
-
-  // ---- tests ---------------------------------------------------------------------------------------------------------------------
 
   it('the shop calls a Shipper: the offer hides the phone, the street address and the map point until accepted', async () => {
     const s = await newShipper();
@@ -272,7 +255,6 @@ describe('M07 — delivery flow', () => {
     const delivery = await newDelivery();
     const listed = async (): Promise<boolean> => ((dataOf(await asShipper(s, 'GET', '/driver/deliveries/offers')) as Json).offers as Json[]).some((o) => o.delivery_id === delivery.delivery_id);
     expect(await listed()).toBe(true);
-    // One late report (110 s old) is tolerated; two missed ones (121 s) are not.
     await ageLocation(s, 110);
     expect(await listed()).toBe(true);
     await ageLocation(s, 121);
@@ -282,7 +264,6 @@ describe('M07 — delivery flow', () => {
     expect(codeOf(refused)).toBe('DELIVERY_NOT_ELIGIBLE');
     expect(await wallet(s)).toEqual({ balance: 50_000, held: 0 });
     expect(await stateOf(String(delivery.delivery_id))).toBe('waiting_driver');
-    // The position comes back: the switch was never touched, so receiving resumes by itself.
     expect((await asShipper(s, 'PUT', '/driver/location', { lat: 21.0005, lng: 105.8005, accuracy_m: 20 })).status).toBe(200);
     expect(await presenceOf(s)).toMatchObject({ intent_online: true, location_ready: true, paused_reason: null });
     expect(await listed()).toBe(true);
@@ -336,10 +317,8 @@ describe('M07 — delivery flow', () => {
     expect(late.status).toBe(200);
     expect(dataOf(late)).toMatchObject({ should_share_location: false, intent_online: false });
     expect(await positionAt()).toBe(before);
-    // The delivery the Shipper still holds is readable and its last point is not drawn as live while the Shipper is off.
     const seen = dataOf(await asShipper(s, 'GET', `/driver/deliveries/${view.delivery_id}`)) as Json;
     expect(['accepted', 'location_confirmed']).toContain(String(seen.state));
-    // Quiet for a while (the change is older than the guard window): the position is kept again, as the first fix of a turn-on must be.
     await app.pool.query("UPDATE app.drivers SET created_at = clock_timestamp() - interval '1 hour', updated_at = clock_timestamp() - interval '2 minutes' WHERE driver_id = $1::uuid", [s.driverId]);
     expect((await asShipper(s, 'PUT', '/driver/location', { lat: 21.0009, lng: 105.8009, accuracy_m: 20 })).status).toBe(200);
     expect(await positionAt()).not.toBe(before);
@@ -370,7 +349,6 @@ describe('M07 — delivery flow', () => {
     const picked = await asShipper(s, 'POST', `/driver/deliveries/${view.delivery_id}/pickup`, { expected_version: view.version });
     expect(picked.status).toBe(200);
     expect(await presenceOf(s)).toMatchObject({ has_active_work: true, should_share_location: false });
-    // The held delivery is still readable with its last point NOT drawn as live while the Shipper is off.
     const seen = dataOf(await asShipper(s, 'GET', `/driver/deliveries/${view.delivery_id}`)) as Json;
     expect(['accepted', 'picked_up', 'delivering']).toContain(String(seen.state));
     const completed = await asShipper(s, 'POST', `/driver/deliveries/${view.delivery_id}/complete`, { expected_version: dataOf(picked).version });
@@ -452,7 +430,6 @@ describe('M07 — delivery flow', () => {
     expect(await stateOf(String(view.delivery_id))).toBe('accepted');
     expect(await wallet(s)).toEqual({ balance: 50_000, held: 1000 });
 
-    // CLOSING stops new assignments, never the pickup/completion of an assignment already held.
     const picked = await asShipper(s, 'POST', `/driver/deliveries/${view.delivery_id}/pickup`, { expected_version: view.version });
     expect(picked.status).toBe(200);
     const completed = await asShipper(s, 'POST', `/driver/deliveries/${view.delivery_id}/complete`, { expected_version: dataOf(picked).version });
@@ -471,10 +448,8 @@ describe('M07 — delivery flow', () => {
     expect(mineList.status).toBe(200);
     expect(((dataOf(mineList) as Json).deliveries as Json[]).map((d) => d.delivery_id)).toContain(view.delivery_id);
     expect((await asShipper(s, 'GET', `/driver/deliveries/${view.delivery_id}`)).status).toBe(200);
-    // Another Shipper's delivery stays unreadable.
     expect((await asShipper(s, 'GET', `/driver/deliveries/${other.delivery_id}`)).status).toBe(404);
 
-    // No new work: no offers, no accept, no position report; nothing else changed.
     expect(codeOf(await asShipper(s, 'GET', '/driver/deliveries/offers'))).toBe('ROLE_NOT_AVAILABLE');
     expect(codeOf(await asShipper(s, 'POST', `/driver/deliveries/${other.delivery_id}/accept`, {}))).toBe('ROLE_NOT_AVAILABLE');
     expect(await stateOf(String(view.delivery_id))).toBe('accepted');
@@ -494,7 +469,6 @@ describe('M07 — delivery flow', () => {
     expect(released.status).toBe(200);
     expect(await wallet(s)).toEqual({ balance: 50_000, held: 0 });
     expect(await driverStatus(s)).toEqual({ status: 'SUSPENDED', accepting_deliveries: false });
-    // Nothing new: no offers, and the released delivery cannot be accepted again by the locked Shipper.
     expect(codeOf(await asShipper(s, 'GET', '/driver/deliveries/offers'))).toBe('ROLE_NOT_AVAILABLE');
     expect(codeOf(await asShipper(s, 'POST', `/driver/deliveries/${view.delivery_id}/accept`, {}))).toBe('ROLE_NOT_AVAILABLE');
   });
@@ -558,7 +532,6 @@ describe('M07 — delivery flow', () => {
     expect(await countRows(app.pool, `SELECT 1 FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid AND delta_vnd = -1000`, [s.walletId])).toBe(1);
   });
 
-  /** Test-only: removes the policy versions above 1 (the table is append-only for the application; the owner lifts the guard for this one statement). */
   async function dropExtraCommissionPolicies(): Promise<void> {
     const c = await app.pool.connect();
     try {
@@ -593,11 +566,11 @@ describe('M07 — delivery flow', () => {
   it('a new commission version applies only to later assignments: the old one keeps its amount, the new one uses the new amount, and each completion debits exactly once', async () => {
     const older = await newShipper();
     const newer = await newShipper();
-    const oldView = await acceptNew(older); // accepted under version 1
+    const oldView = await acceptNew(older);
     expect(await wallet(older)).toEqual({ balance: 50_000, held: 1000 });
     try {
       await app.pool.query(`INSERT INTO app.wallet_commission_policies (policy_version, commission_vnd, created_by_user_id, created_at) VALUES (2, 2500, $1::uuid, now())`, [shop.userId]);
-      const newView = await acceptNew(newer); // accepted under version 2
+      const newView = await acceptNew(newer);
       const rows = (await app.pool.query<{ delivery_id: string; commission_vnd: string; commission_policy: string }>(
         `SELECT delivery_id::text, commission_vnd::text, commission_policy FROM app.delivery_assignments WHERE delivery_id = ANY($1::uuid[])`,
         [[String(oldView.delivery_id), String(newView.delivery_id)]],
@@ -605,11 +578,9 @@ describe('M07 — delivery flow', () => {
       const byDelivery = new Map(rows.map((r) => [r.delivery_id, r]));
       expect(byDelivery.get(String(oldView.delivery_id))).toMatchObject({ commission_vnd: '1000', commission_policy: 'COMMISSION_V1' });
       expect(byDelivery.get(String(newView.delivery_id))).toMatchObject({ commission_vnd: '2500', commission_policy: 'COMMISSION_V2' });
-      // The change reached the held amounts too: the older hold is untouched.
       expect(await wallet(older)).toEqual({ balance: 50_000, held: 1000 });
       expect(await wallet(newer)).toEqual({ balance: 50_000, held: 2500 });
 
-      // Completing: the OLD assignment is debited its OLD amount, the NEW one its NEW amount, each exactly once, and the holds are captured.
       await pickupAndComplete(older, oldView);
       await pickupAndComplete(newer, newView);
       expect(await wallet(older)).toEqual({ balance: 49_000, held: 0 });
@@ -617,7 +588,6 @@ describe('M07 — delivery flow', () => {
       expect(await countRows(app.pool, `SELECT 1 FROM app.wallet_ledger_entries WHERE entry_kind = 'COMMISSION_DEBIT' AND wallet_id = $1::uuid`, [older.walletId])).toBe(1);
       expect(await countRows(app.pool, `SELECT 1 FROM app.wallet_ledger_entries WHERE entry_kind = 'COMMISSION_DEBIT' AND wallet_id = $1::uuid AND delta_vnd = -2500`, [newer.walletId])).toBe(1);
       expect(await countRows(app.pool, `SELECT 1 FROM app.wallet_ledger_entries WHERE entry_kind = 'COMMISSION_DEBIT' AND wallet_id = $1::uuid AND delta_vnd = -1000`, [older.walletId])).toBe(1);
-      // A repeated completion does not debit again.
       const again = await asShipper(older, 'POST', `/driver/deliveries/${oldView.delivery_id}/complete`, { expected_version: 1 });
       expect(again.status).toBeGreaterThanOrEqual(400);
       expect(await wallet(older)).toEqual({ balance: 49_000, held: 0 });
@@ -659,10 +629,8 @@ describe('M07 — delivery flow', () => {
     expect(await wallet(s)).toEqual({ balance: 50_000, held: 0 });
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_incidents WHERE delivery_id = $1::uuid AND status = 'OPEN' AND custody = 'SHIPPER'`, [id])).toBe(1);
     expect(await eventsOf(id, 'delivery.cancelled_after_pickup')).toBe(1);
-    // the Shipper cannot complete a cancelled delivery, and nobody can cancel it twice
     expect((await asShipper(s, 'POST', `/driver/deliveries/${id}/complete`, { expected_version: picked.version })).status).toBeGreaterThanOrEqual(400);
     expect((await asShop('POST', `/shop/me/deliveries/${id}/cancel`, { reason: 'Lần hai', expected_version: picked.version + 1 })).status).toBeGreaterThanOrEqual(400);
-    // OD-5: a DIRECT delivery cannot be called again at all (the goods-out guard of an ORDER delivery's recall is covered in m10-orders)
     const blocked = await asShop('POST', `/shop/me/deliveries/${id}/recall`, {});
     expect([blocked.status, codeOf(blocked)]).toEqual([410, 'DELIVERY_DIRECT_CREATE_DISABLED']);
     const resolved = await asShop('POST', `/shop/me/deliveries/${id}/custody`, { resolution: 'GOODS_RETURNED' });
@@ -691,7 +659,6 @@ describe('M07 — delivery flow', () => {
   });
 
   describe('OD-5 — a shop can no longer create a delivery on its own', () => {
-    // Everything this shop's delivery routes could write: its deliveries and what hangs off them (events, audit, outbox) and its idempotency records.
     const writes = async (): Promise<Record<string, number>> => ({
       deliveries: await countRows(app.pool, 'SELECT 1 FROM app.deliveries WHERE shop_id = $1::uuid', [shop.shopId]),
       events: await countRows(app.pool, 'SELECT 1 FROM app.delivery_events e JOIN app.deliveries d USING (delivery_id) WHERE d.shop_id = $1::uuid', [shop.shopId]),
@@ -705,7 +672,6 @@ describe('M07 — delivery flow', () => {
       const key = randomUUID();
       const first = await asShop('POST', '/shop/me/deliveries', createBody({ goods_description: `Gói ${tag}` }), key);
       const again = await asShop('POST', '/shop/me/deliveries', createBody({ goods_description: `Gói ${tag}` }), key);
-      // Refused before the body and the key are looked at: even an invalid body and a missing key give the same answer.
       const garbage = await app.call('POST', '/shop/me/deliveries', { bearer: shop.token, body: { nothing: 'valid' } });
       expect([first.status, codeOf(first)]).toEqual([410, 'DELIVERY_DIRECT_CREATE_DISABLED']);
       expect([again.status, codeOf(again)]).toEqual([410, 'DELIVERY_DIRECT_CREATE_DISABLED']);
@@ -747,9 +713,6 @@ describe('M07 — delivery flow', () => {
     expect(read.status).toBe(404);
   });
 
-  // ---- time: the 30-minute window, the reminders, the give-back ----------------------------------------------------------------------
-
-  /** Moves the whole search window of a delivery into the past by whole minutes (the guard that keeps it immutable is lifted for this statement only). */
   async function age(deliveryId: string, minutes: number): Promise<void> {
     const client = await app.pool.connect();
     try {
@@ -760,7 +723,7 @@ describe('M07 — delivery flow', () => {
                 created_at = created_at - make_interval(mins => $2::int) WHERE delivery_id = $1::uuid`,
         [deliveryId, minutes],
       );
-      await client.query('SET CONSTRAINTS ALL IMMEDIATE'); // ALTER TABLE refuses pending deferred trigger events
+      await client.query('SET CONSTRAINTS ALL IMMEDIATE');
       await client.query('ALTER TABLE app.deliveries ENABLE TRIGGER deliveries_guard');
       await client.query('COMMIT');
     } catch (error) {
@@ -784,7 +747,6 @@ describe('M07 — delivery flow', () => {
     const late = await asShipper(s, 'POST', `/driver/deliveries/${id}/accept`, {});
     expect(codeOf(late)).toBe('DELIVERY_SEARCH_EXPIRED');
     expect(await wallet(s)).toEqual({ balance: 50_000, held: 0 });
-    // OD-5: a DIRECT delivery is not called again (the ORDER chain of calls is covered in m10-orders).
     const recalled = await asShop('POST', `/shop/me/deliveries/${id}/recall`, {});
     expect([recalled.status, codeOf(recalled)]).toEqual([410, 'DELIVERY_DIRECT_CREATE_DISABLED']);
     expect(await stateOf(id)).toBe('search_stopped');
@@ -814,7 +776,6 @@ describe('M07 — delivery flow', () => {
     const s = await newShipper();
     const view = await acceptNew(s);
     const id = String(view.delivery_id);
-    /** Moves the accept and the last reminder 6 minutes into the past, so the next reminder is due (the assignment guard is lifted for this statement only). */
     const makeDue = async (): Promise<void> => {
       const client = await app.pool.connect();
       try {
@@ -839,7 +800,7 @@ describe('M07 — delivery flow', () => {
     for (let round = 1; round <= 5; round += 1) {
       await makeDue();
       await sweeper().sweep();
-      await sweeper().sweep(); // the stored mark: a second pass in the same window sends nothing more
+      await sweeper().sweep();
       expect(await eventsOf(id, 'delivery.pickup_reminder')).toBe(Math.min(round, 3));
     }
   });
@@ -922,7 +883,6 @@ describe('M07 — delivery flow', () => {
     const s = await newShipper();
     const delivery = await newDelivery();
     const id = String(delivery.delivery_id);
-    // Reproduces the old data: a priced call whose fee was never stored (the fee table could not price it at the time).
     for (const table of ['deliveries', 'shipping_fee_agreement_events', 'shipping_fee_agreements']) {
       await app.pool.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
     }

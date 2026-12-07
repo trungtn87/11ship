@@ -7,9 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// PR #400 review: the Home tile is vertical and must show a readable road distance, a readable name (2 lines), no unrated badge,
-// and the GPS pill must be exactly 30 high. The layouts are checked at 390 / 360 / 320 px and text scale 1.3.
-
 Future<void> _pumpTiles(WidgetTester tester, {required double width, double textScale = 1, required List<Widget> tiles}) async {
   tester.view.physicalSize = Size(width * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
@@ -48,7 +45,6 @@ HomeShopTile _tile(ShopCardData shop, {RouteDistance distance = RouteDistance.no
 bool _exceedsLines(WidgetTester tester, Finder f) => tester.renderObject<RenderParagraph>(f).didExceedMaxLines;
 
 void main() {
-  // The real app font, so widths are measured with Plus Jakarta Sans and not the test font (Ahem: every glyph one em wide).
   setUpAll(() async {
     final FontLoader fonts = FontLoader('packages/n11_shared/$kFontFamily');
     for (final String weight in <String>['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
@@ -64,7 +60,6 @@ void main() {
   const ShopCardData unrated = ShopCardData(shopId: 'u', name: 'Quán mới', address: 'x', reason: 'ONLINE');
   const ShopCardData longName = ShopCardData(shopId: 'l', name: 'B03 Quán Cơm Gà Cao Bằng chi nhánh trung tâm thành phố', address: 'x', reason: 'ONLINE');
 
-  // 1. Distance: a short road distance in one readable line; never cut to "Quãng đườn…".
   for (final (double width, double scale) in <(double, double)>[(390, 1), (390, 1.3), (360, 1), (360, 1.3), (320, 1), (320, 1.3)]) {
     testWidgets('road distance shows as a short number at ${width.toInt()}px, text ${scale}x, on one line', (WidgetTester tester) async {
       await _pumpTiles(tester, width: width, textScale: scale, tiles: <Widget>[
@@ -100,19 +95,16 @@ void main() {
     expect(distanceLine(rated, const RouteDistance.route(1300), null), contains('Quãng đường từ quán đến vị trí hiện tại: ≈ 1,3 km'));
   });
 
-  // 2. "Chưa có đánh giá" is not shown as a cut line: an unrated tile shows no rating line at all.
   for (final double width in <double>[390, 360, 320]) {
     testWidgets('an unrated shop shows no cut "Chưa có đánh giá" line at ${width.toInt()}px, text 1.3x', (WidgetTester tester) async {
       await _pumpTiles(tester, width: width, textScale: 1.3, tiles: <Widget>[_tile(unrated), _tile(rated)]);
       expect(find.textContaining('Chưa có đ'), findsNothing);
       expect(find.byKey(const Key('shop-rating-u')), findsNothing);
       expect(find.text('5.0'), findsNothing);
-      // The rated shop keeps its real score on the logo.
       expect(find.text('4.5'), findsOneWidget);
     });
   }
 
-  // 3. Long name: single-line title with ellipsis keeps card compact and avoids overflow.
   for (final (double width, double scale) in <(double, double)>[(390, 1.3), (360, 1.3), (320, 1.3)]) {
     testWidgets('a long shop name uses a single line with ellipsis at ${width.toInt()}px, text ${scale}x', (WidgetTester tester) async {
       await _pumpTiles(tester, width: width, textScale: scale, tiles: <Widget>[_tile(longName), _tile(rated)]);
@@ -126,7 +118,6 @@ void main() {
     });
   }
 
-  // 4. The GPS pill is exactly 30 high (min 78 wide), not the 48 px header height.
   testWidgets('the GPS action pill is 30 px high and at least 78 px wide', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
@@ -144,13 +135,11 @@ void main() {
     await tester.pumpAndSettle();
     final Finder pill = find.byKey(const Key('discovery-locate'));
     expect(pill, findsOneWidget);
-    // The touch area (the keyed InkWell) is at least 44 high; the drawn pill inside it stays exactly 30 high.
     expect(tester.getSize(pill).height, greaterThanOrEqualTo(44));
     expect(tester.getSize(pill).width, greaterThanOrEqualTo(78));
     final Finder drawn = find.descendant(of: pill, matching: find.byType(Container));
     expect(tester.getSize(drawn.first).height, 30);
     expect(tester.getSize(drawn.first).width, greaterThanOrEqualTo(78));
-    // A tap 6 px above the drawn pill (inside the touch area) still presses it.
     final Rect shown = tester.getRect(drawn.first);
     final int before = gps.calls;
     await tester.tapAt(Offset(shown.center.dx, shown.top - 6));

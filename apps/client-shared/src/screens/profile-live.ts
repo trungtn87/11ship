@@ -5,14 +5,6 @@ import { failureBanner } from './feedback.js';
 import { STATE_COPY } from '../states.js';
 import { normalizePersonName } from '../validation.js';
 
-// The own personal profile (F17 / S05 profile row) connected to the server: GET and PUT /v1/customer/me/profile through
-// env.auth. Shared by 11Food and 11Ship so both show the same behaviour:
-//   * the name and the version come from the server's answer; the typed name is sent with expected_version;
-//   * a save whose outcome is unknown keeps its Idempotency-Key and body (the adapter does that): "Thử lại" re-sends the SAME request;
-//   * VERSION_CONFLICT never overwrites: the screen offers the current profile and the person decides again;
-//   * after a save, the name shown everywhere comes from the server's result (the session identity is updated by the adapter);
-//   * leaving with an unsaved name asks first (C08); a session the server calls invalid ends in app.ts (login screen).
-
 export interface LiveProfile {
   readonly form: HTMLFormElement;
 }
@@ -26,7 +18,6 @@ export function liveProfileForm(env: ScreenEnv): LiveProfile {
   const save = button({ label: 'Lưu thay đổi', kind: 'primary', type: 'submit', id: 'profile-save' });
   const form = h('form', { class: 'c-stack', novalidate: true }, name.root, phone.root, feedback, save);
 
-  // What the server last said (null until the first answer). The form is locked until there is a version to name.
   let version: number | undefined;
   let baseline = me?.fullName ?? '';
   let busy = false;
@@ -97,7 +88,6 @@ export function liveProfileForm(env: ScreenEnv): LiveProfile {
       return;
     }
     if (answer.code === 'VERSION_CONFLICT') {
-      // Nothing was overwritten. The person sees the current profile and decides whether to enter the change again.
       feedback.replaceChildren(
         failureBanner('VERSION_CONFLICT', {
           onRetry: () => {
@@ -107,7 +97,6 @@ export function liveProfileForm(env: ScreenEnv): LiveProfile {
       );
       return;
     }
-    // An unknown outcome offers "Thử lại": the same name and version re-send the SAME request (same key and body).
     feedback.replaceChildren(failureBanner(answer.code, { retryAfterSeconds: answer.retryAfterSeconds, ...(answer.unresolved ? { onRetry: () => void run() } : {}) }));
   };
 
@@ -115,7 +104,6 @@ export function liveProfileForm(env: ScreenEnv): LiveProfile {
     event.preventDefault();
     void run();
   });
-  // C08: an unsaved name is asked about before leaving, and put back when the person really leaves.
   env.guard({
     dirty: () => name.input.value !== baseline,
     wipe: () => {

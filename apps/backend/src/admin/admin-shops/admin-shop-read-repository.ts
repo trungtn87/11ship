@@ -11,13 +11,6 @@ import { ShopAvailability, ShopStatus } from '../../merchants/shop/shop-types';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ScheduleFilter } from './admin-shop-validation';
 
-// READ-ONLY projections of the shop-management pages of the administration web (M02 "Quản lý quán"). No INSERT, UPDATE, DELETE or lock clause here:
-// the actor's locks are taken by the service first, and the status change itself lives in the Shop module (ShopRepository). This file reads columns other
-// modules own (shops, shop_members, users, customer_profiles, menu_*, orders, deliveries, audit_logs); like the account read it is named in the Shop
-// boundary spec as the one allowed outside reader. No password, hash, token, OTP, bank or session column is ever selected. Every value reaches the
-// statements as a parameter; no statement text contains anything the client sent.
-
-/** The code a shop is known by (K01, K02, ...): the same expression as app.shop_display_order, so the code on an order and on the shop agree. */
 const SHOP_CODE = `'K' || lpad(pid.shop_number::text, greatest(2, length(pid.shop_number::text)), '0')`;
 
 export interface ShopFilter {
@@ -33,7 +26,6 @@ export interface OwnerFacts {
   readonly userId: string;
   readonly name: string | null;
   readonly phone: string;
-  /** The owner account is locked (availability then reads SHOP_DISABLED whatever the shop status is). */
   readonly locked: boolean;
 }
 
@@ -50,7 +42,6 @@ export interface ShopListRow {
   readonly availability: ShopAvailability;
   readonly itemsVisible: number;
   readonly itemsTotal: number;
-  /** Issue #190: the setup steps and state (derived from the real rows), the pending request and the reason of a lock. */
   readonly setup: SetupEvaluation;
   readonly setupRequest: { readonly note: string; readonly atMs: number } | null;
   readonly lock: { readonly kind: 'ADMIN' | 'OWNER_ACCOUNT'; readonly reason: string | null } | null;
@@ -69,16 +60,13 @@ export interface ShopAdminFacts {
   readonly hasSellableItem: boolean;
   readonly activatedAtMs: number | null;
   readonly setupRequest: { readonly note: string; readonly atMs: number } | null;
-  /** The reason the last administrator lock gave (audit), or null. */
   readonly lockReason: string | null;
 }
 
 export interface OpenWork {
-  /** Orders whose status is not one of the M10 end statuses (pending, preparing, and any status the order module does not end). */
   readonly ordersOpen: number;
   readonly ordersPendingConfirmation: number;
   readonly ordersPreparing: number;
-  /** Deliveries whose state is not one of the M07 terminal states. */
   readonly activeDeliveries: number;
 }
 
@@ -163,10 +151,6 @@ const OWNER_JOIN = `
 
 @Injectable()
 export class AdminShopReadRepository {
-  /**
-   * One page of shops with the facts the list shows, the schedule state evaluated at ONE instant of the database clock by the same rule as the
-   * detail (inHoursSql + evaluateAvailability). `total` counts every row the filter matches, not only the page.
-   */
   async list(context: TransactionContext, filter: ShopFilter, limit: number, offset: number): Promise<{ rows: ShopListRow[]; total: number }> {
     const online = `(s.status = 'ACTIVE' AND a.status = 'ACTIVE' AND COALESCE(ou.status = 'ACTIVE', true) AND h.has_hours AND h.in_hours AND ${hasPickupPointSql('s')} AND ${pinInAreaSql('s', 'a')} AND ${sellableItemExistsSql('s.shop_id')})`;
     const result = await context.query<RawList>(
@@ -234,7 +218,6 @@ export class AdminShopReadRepository {
     );
     let total = result.rows[0] === undefined ? 0 : toSafeInteger(result.rows[0].total);
     if (result.rows.length === 0 && offset > 0) {
-      // A page past the end: the filter may still match rows, so say how many (the screen goes back to the last page).
       total = await this.#count(context, filter);
     }
     return {
@@ -278,7 +261,6 @@ export class AdminShopReadRepository {
     return page.total;
   }
 
-  /** Shop code, owner and counts of one shop, for the detail header and the profile tab. Undefined when the shop does not exist. */
   async facts(context: TransactionContext, shopId: string): Promise<ShopAdminFacts | undefined> {
     const result = await context.query<{
       shop_id: string;
@@ -336,11 +318,6 @@ export class AdminShopReadRepository {
     };
   }
 
-  /**
-   * The work of one shop that is not finished, by the end statuses of M10 and the terminal states of M07 (nothing defined here): a disable is refused
-   * while any of it exists. One statement, so the three numbers are one snapshot; the caller holds the shop row FOR UPDATE, and every writer that can
-   * add work takes that row (the owner's commands FOR UPDATE, a customer's order FOR SHARE), so a count made after the lock cannot be overtaken.
-   */
   async openWork(context: TransactionContext, shopId: string): Promise<OpenWork> {
     const result = await context.query<{ open: string; pending: string; preparing: string; deliveries: string }>(
       `SELECT (SELECT count(*) FROM app.orders o WHERE o.shop_id = $1::uuid AND o.status <> ALL($3::text[])) AS open,
@@ -358,7 +335,6 @@ export class AdminShopReadRepository {
     };
   }
 
-  /** Every dish group with the number of this shop's dishes in it (deleted dishes are not counted): the filter of the menu tab. */
   async menuGroups(context: TransactionContext, shopId: string): Promise<MenuGroupCount[]> {
     const result = await context.query<{ category_id: string; name: string; status: 'ACTIVE' | 'INACTIVE'; n: string }>(
       `SELECT c.category_id, c.name, c.status,
@@ -370,7 +346,6 @@ export class AdminShopReadRepository {
     return result.rows.map((row) => ({ categoryId: row.category_id, name: row.name, status: row.status, itemCount: toSafeInteger(row.n) }));
   }
 
-  /** The dishes an administrator sees: visible and hidden, never deleted. An INACTIVE group keeps its dishes. */
   async menuItems(context: TransactionContext, shopId: string, filter: { name: string | null; categoryId: string | null; status: 'VISIBLE' | 'HIDDEN' | null }, limit: number, offset: number): Promise<{ rows: ManagedItem[]; total: number }> {
     const where = `i.shop_id = $1::uuid AND i.status <> 'DELETED'
           AND ($2::text IS NULL OR app.fold_vi(i.name) LIKE $2::text)
@@ -416,10 +391,6 @@ export class AdminShopReadRepository {
     };
   }
 
-  /**
-   * The audit rows of one shop, newest first: the owner's profile / schedule saves and the administration's disable / enable. The actor's name is the
-   * administrator's profile name (an owner is told only as "Chủ quán"; no phone is read here).
-   */
   async history(context: TransactionContext, shopId: string, limit: number, offset: number): Promise<{ rows: HistoryRow[]; total: number }> {
     const where = `a.resource_type = 'shop' AND a.resource_id = $1 AND a.outcome = 'SUCCESS'`;
     const total = await context.query<{ n: string }>(`SELECT count(*) AS n FROM app.audit_logs a WHERE ${where}`, [shopId]);
@@ -459,7 +430,6 @@ export class AdminShopReadRepository {
     };
   }
 
-  /** The public view of a shop's dishes for "Xem như khách": exactly the dishes a customer sees (VISIBLE only), in the customer order. */
   async previewItems(context: TransactionContext, shopId: string): Promise<{ itemId: string; name: string; priceVnd: number; imageId: string | null; categoryId: string; categoryName: string }[]> {
     const result = await context.query<{ item_id: string; name: string; price_vnd: number; image_id: string | null; category_id: string; category_name: string }>(
       `SELECT i.item_id, i.name, i.price_vnd, i.image_id, i.category_id, c.name AS category_name

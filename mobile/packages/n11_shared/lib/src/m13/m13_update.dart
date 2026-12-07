@@ -5,12 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../account/api_client.dart';
 
-// M13 (Owner decision 31/10/2026, issue #280): the app only COMPARES its build number with the newest one the server announces and tells the person
-// when a newer build exists. It downloads nothing, installs nothing, asks for no install permission and never decides that the person is "in the middle
-// of an order": the notice never blocks an order or a delivery, and it never blocks a hand-installed test build. Until the apps have a Google Play
-// listing there is nothing to open, so the notice has no button.
-
-/// A newer build than the installed one.
 @immutable
 class AppUpdateNotice {
   const AppUpdateNotice({required this.versionName, required this.versionCode});
@@ -18,7 +12,6 @@ class AppUpdateNotice {
   final String versionName;
   final int versionCode;
 
-  /// null = no newer build. Throws [FormatException] on an answer that is not what the server documents.
   static AppUpdateNotice? fromCheck(Object? data) {
     if (data is! Map<String, Object?>) {
       throw const FormatException('update');
@@ -39,7 +32,6 @@ class AppUpdateNotice {
   }
 }
 
-/// What only the phone can do: where the app may keep its own data (Kotlin: N11UpdateChannel).
 abstract class UpdatePlatform {
   Future<String> dataDirectory();
 }
@@ -67,7 +59,6 @@ class MethodChannelUpdatePlatform implements UpdatePlatform {
 
 enum AppUpdatePhase { idle, checking, upToDate, available, failed }
 
-/// One controller per app. [check] runs at start, on return to the foreground and then at most every [minInterval]. It needs no sign-in.
 class AppUpdateController extends ChangeNotifier {
   AppUpdateController({
     required this.component,
@@ -81,7 +72,6 @@ class AppUpdateController extends ChangeNotifier {
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
-  /// FOOD or SHIP.
   final String component;
   final int installedVersionCode;
   final String installedVersionName;
@@ -89,11 +79,8 @@ class AppUpdateController extends ChangeNotifier {
   final UpdatePlatform platform;
   final Duration minInterval;
 
-  /// After a check that could not be answered (offline, server error) the next one may come this soon, not after the full [minInterval]:
-  /// not hearing from the server says nothing about this build.
   final Duration failureRetryInterval;
 
-  /// False for a build without a build number: it is never told to update.
   final bool enabled;
   final DateTime Function() _now;
 
@@ -109,10 +96,8 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdatePhase get phase => _phase;
   AppUpdateNotice? get notice => _notice;
 
-  /// True when the last check could not be answered. It says nothing about the build: never shown as "up to date".
   bool get lastCheckFailed => _lastCheckFailed;
 
-  /// The popup is shown for a newer build the person has not postponed ("Để sau" holds until the app is started again or an even newer build appears).
   bool get showNotice => _notice != null && _dismissedCode != _notice!.versionCode;
 
   void dismiss() {
@@ -152,7 +137,6 @@ class AppUpdateController extends ChangeNotifier {
       }
       _lastCheckFailed = false;
     } on Object {
-      // Keep any known update notice, but require a successful answer to display wallet actions.
       _walletUiEnabled = false;
       _lastCheckFailed = true;
       _phase = _notice != null ? AppUpdatePhase.available : (before == AppUpdatePhase.upToDate ? AppUpdatePhase.upToDate : AppUpdatePhase.failed);

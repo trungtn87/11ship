@@ -1,5 +1,3 @@
-// HTTP client of "Nhật ký" and "Sao lưu và phục hồi" (M12-F): GET /v1/admin/audit, GET /v1/admin/backups, POST /v1/admin/restore-requests (+ /:id/cancel). Cookie-only; the CSRF
-// token is passed in from memory. Every answer is parsed strictly: a shape that is not exactly what the server documents is a failure, never a half-filled page.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';

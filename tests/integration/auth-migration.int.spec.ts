@@ -25,36 +25,24 @@ import { Client } from 'pg';
 import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';
 
-// M01-A1 — the Auth Core migration, with the same rules as the M00 migrations: clean install, a no-op second
-// up, a REAL upgrade from the current main schema, drift that fails loudly and atomically, an explicit down,
-// and a database that enforces the contract's invariants on its own.
-//
-// Like migration.int.spec.ts this suite RESETS the guarded test database (after the target guard passed) and
-// always leaves it fully migrated for the specs that follow.
 describe('M01-A1 — Auth Core migration', () => {
   const migrationsDir = path.join(REPO_ROOT, 'database', 'migrations');
   const files = readdirSync(migrationsDir).filter((file) => file.endsWith('.sql')).sort();
   const names = files.map((file) => file.replace(/\.sql$/, ''));
   const AUTH = names.find((name) => name.endsWith('create-auth-core')) as string;
-  // M01-A2S adds a migration AFTER the Auth one (it references app.users); this suite owns the Auth one only.
   const SHOP = names.find((name) => name.endsWith('create-shop-onboarding')) as string;
-  // M01-A2D adds one more migration after the Shop one (it references app.service_areas and app.users).
   const DRIVER = names.find((name) => name.endsWith('create-driver-onboarding')) as string;
   const M00 = names.slice(0, names.indexOf(AUTH));
   const HOURS = names.find((name) => name.endsWith('create-shop-business-hours')) as string;
-  // M01-D-LOGIN adds two more migrations after the business-hours one: the account origin of app.users, then the admin tables.
   const ORIGIN = names.find((name) => name.endsWith('add-users-account-origin')) as string;
   const ADMIN = names.find((name) => name.endsWith('create-admin-auth')) as string;
   const originSql = readFileSync(path.join(migrationsDir, `${ORIGIN}.sql`), 'utf8');
   const originUpSql = (originSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
   const originDownSql = originSql.split('-- Down Migration')[1] as string;
-  // M01-D-ADMIN-1A adds the invitation tables after the admin ones (they reference app.admin_memberships and app.users).
   const INVITATIONS = names.find((name) => name.endsWith('create-admin-invitations')) as string;
   const invitationsSql = readFileSync(path.join(migrationsDir, `${INVITATIONS}.sql`), 'utf8');
   const invitationsUpSql = (invitationsSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
   const invitationsDownSql = invitationsSql.split('-- Down Migration')[1] as string;
-  // M01-D-ADMIN-1B adds the step-up operations after the invitations (they reference admin_memberships, admin_sessions
-  // and admin_invitations), so they go down first and come back up last.
   const OPERATIONS = names.find((name) => name.endsWith('create-admin-sensitive-operations')) as string;
   const operationsSql = readFileSync(path.join(migrationsDir, `${OPERATIONS}.sql`), 'utf8');
   const operationsUpSql = (operationsSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
@@ -127,7 +115,6 @@ describe('M01-A1 — Auth Core migration', () => {
   it('is a NEW migration after every M00 migration (applied migrations are never edited)', () => {
     expect(AUTH).toBeDefined();
     expect(M00.length).toBeGreaterThanOrEqual(3);
-    // Auth directly follows M00; the Shop, Driver, hours, origin, admin, invitation, operation and 1C migrations follow it.
     expect(names.slice(M00.length)).toEqual([
       AUTH,
       SHOP,
@@ -211,7 +198,6 @@ describe('M01-A1 — Auth Core migration', () => {
 
       expect(migrate().status).not.toBe(0);
       expect(await historyNames()).toEqual(M00);
-      // Only the drifted table exists: every table the failed migration had created was rolled back.
       expect(await presentTables()).toEqual([table]);
       const columns = await client.query(
         `SELECT column_name FROM information_schema.columns WHERE table_schema = 'app' AND table_name = $1`,
@@ -248,12 +234,8 @@ describe('M01-A1 — Auth Core migration', () => {
       'DROP TABLE app.user_roles',
       'DROP TABLE app.users',
     ]);
-    // Auth-owned tables only: nothing of Shop, Driver, Wallet or Order. This is a STRUCTURAL assertion on the
-    // tables the migration creates, not a word scan: literals such as active_role = 'SHOP' in a constraint or
-    // an index are legitimate Auth semantics (the SHOP single-active-session invariant).
     const createdTables = [...statements.matchAll(/\bCREATE\s+TABLE\s+([A-Za-z0-9_."]+)/gi)].map((match) => match[1]);
     expect(createdTables).toEqual(TABLES.map((table) => `app.${table}`));
-    // And every dropped table is one of them (the down migration is the exact inverse set).
     const droppedTables = downStatements.map((statement) => /^DROP TABLE (app\.[a-z_]+)$/.exec(statement)?.[1]);
     expect([...droppedTables].sort()).toEqual(TABLES.map((table) => `app.${table}`).sort());
   });
@@ -263,26 +245,23 @@ describe('M01-A1 — Auth Core migration', () => {
     expect(migrate(PRE_TIMEOUT_MIGRATION_ARGS).status).toBe(0);
     await client.query('BEGIN');
     try {
-      // The Shop and Driver migrations reference app.users, so they go down first and come back up last. The invitation
-      // tables, the admin tables and the account origin are the newest: they go down before everything else.
-      // The M01.02 customer tables reference app.users and are the very newest: they go down first and come back up last.
-      await client.query(WITHDRAWAL_DOWN_SQL); // M04 withdrawals: the very newest, down first, up last
-      await client.query(ADJUSTMENT_DOWN_SQL); // M04 adjustment gate: replaces the ledger gate of M07 and adds its source: the very newest, down first, up last
-      await client.query(M11_DOWN_SQL); // M11: references users, shops, drivers, orders, deliveries and widens an M08 constraint: the very newest, down first, up last
-      await client.query(M10_DOWN_SQL); // M10: references users, shops, dishes, addresses and deliveries: the very newest, down first, up last
-      await client.query(M08_DOWN_SQL); // M08: references users, sessions and deliveries: the very newest, down first, up last
-      await client.query(M07_DOWN_SQL); // M07: references users, shops, drivers, wallets and fee agreements: the very newest, down first, up last
-      await client.query(POSTING_DOWN_SQL); // M04-B2.2b: replaces one function and needs the topup tables: newest, down first, up last
-      await client.query(FINANCE_DOWN_SQL); // M04-B2.2a: newest, down first, up last
-      await client.query(V11_DOWN_SQL); // M06 v1.1: references app.users, the very newest: down first, up last
-      await client.query(FEE_POLICY_DOWN_SQL); // M06-A: references app.users: down first, up last
-      await client.query(ELIGIBILITY_DOWN_SQL); // M06-B/C: references app.users: down first, up last
-      await client.query(TOPUP_DOWN_SQL); // M04-B1 adds a ledger column and references the wallet core: the very newest, down first, up last
-      await client.query(WALLET_HOLD_DOWN_SQL); // M04-A2.1 references app.driver_wallets: the very newest, down first, up last
-      await client.query(WALLET_DOWN_SQL); // M04-A1: references app.drivers, the very newest: down first, up last
-      await client.query(SHIPPER_DOWN_SQL); // M03: references app.drivers and app.users: down first, up last
-      await client.query(CUSTOMER_ADDRESS_DOWN_SQL); // M05: references app.users, the very newest: down first, up last
-      await client.query(ACCOUNT_SCOPE_DOWN_SQL); // changes app.users: down first, up last
+      await client.query(WITHDRAWAL_DOWN_SQL);
+      await client.query(ADJUSTMENT_DOWN_SQL);
+      await client.query(M11_DOWN_SQL);
+      await client.query(M10_DOWN_SQL);
+      await client.query(M08_DOWN_SQL);
+      await client.query(M07_DOWN_SQL);
+      await client.query(POSTING_DOWN_SQL);
+      await client.query(FINANCE_DOWN_SQL);
+      await client.query(V11_DOWN_SQL);
+      await client.query(FEE_POLICY_DOWN_SQL);
+      await client.query(ELIGIBILITY_DOWN_SQL);
+      await client.query(TOPUP_DOWN_SQL);
+      await client.query(WALLET_HOLD_DOWN_SQL);
+      await client.query(WALLET_DOWN_SQL);
+      await client.query(SHIPPER_DOWN_SQL);
+      await client.query(CUSTOMER_ADDRESS_DOWN_SQL);
+      await client.query(ACCOUNT_SCOPE_DOWN_SQL);
       await client.query(SMS_GATEWAY_DOWN_SQL);
       await client.query(CLIENT_DEVICE_DOWN_SQL);
       await client.query(CUSTOMER_DOWN_SQL);
@@ -358,7 +337,7 @@ describe('M01-A1 — Auth Core migration', () => {
       `SELECT count(*)::int AS n FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
          JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'app' AND NOT t.tgisinternal AND t.tgname !~ '^(orders?_|wallet_|shop_wallet|shop_fee_accruals_|shop_promo_buckets_|shipper_promo_|driver_promo_usages_|driver_wallets_|admin_finance_grants_|deliver(y|ies)_|reviews_|review_|complaints_|complaint_|shipping_fee_policy_|shipping_eligibility_|shipping_fee_agreement|ops_events_|route_snapshots_|sepay_transfer_inbox_|business_discord_)' AND c.relname NOT IN ('admin_invitations', 'admin_invitation_permissions', 'admin_sensitive_operations', 'admin_activation_attempts', 'admin_activation_otp_challenges', 'admin_profiles', 'user_consents') AND t.tgname <> 'admin_membership_origin_guard' AND t.tgname NOT IN ('timeout_policy_changes_immutable', 'timeout_snapshot_orders', 'timeout_snapshot_deliveries', 'timeout_snapshot_assignments', 'cancellation_transition_orders', 'cancellation_transition_deliveries', 'cancellation_transition_assignments', 'cancellation_transitions_immutable', 'sessions_auth_method_immutable_trg', 'sessions_release_binding_trg', 'sessions_invalidate_push_tokens_trg', 'client_device_key_links_guard_trg', 'client_session_bindings_guard_trg', 'client_device_bindings_guard_trg', 'client_device_keys_guard_trg', 'shop_display_new_shop', 'shop_order_display_insert', 'shop_delivery_display_insert', 'report_export_jobs_no_delete', 'backup_records_no_delete', 'restore_requests_no_delete', 'backup_jobs_no_delete', 'business_finance_state_event', 'business_finance_message_event', 'business_finance_messages_immutable', 'business_bank_receipts_immutable', 'business_topup_sync', 'business_wallet_receipt', 'shop_entitlement_grants_guard', 'shop_entitlement_grants_immutable', 'shop_entitlement_grants_no_truncate')`,
     );
-    expect(triggers.rows[0]?.n).toBe(1); // only audit_logs_append_only
+    expect(triggers.rows[0]?.n).toBe(1);
   });
 
   describe('the migrated schema matches the contract (drift detection)', () => {
@@ -391,11 +370,9 @@ describe('M01-A1 — Auth Core migration', () => {
           'users_status_ck',
           'users_version_ck',
           'users_time_order_ck',
-          // M01-D-LOGIN: account origin (added by its own migration after this one).
           'users_account_origin_ck',
           'users_anonymized_ck',
           'users_origin_verified_ck',
-          // P5-6a: a pending deletion request exists only on an ACTIVE account.
           'users_delete_request_ck',
         ].sort(),
       );
@@ -477,7 +454,6 @@ describe('M01-A1 — Auth Core migration', () => {
 
     function phone(): string {
       counter += 1;
-      // +84 9 then eight digits: unique per call inside this run.
       return `+849${String((Number(PHONE_SEED) + counter) % 100_000_000).padStart(8, '0')}`;
     }
 
@@ -568,13 +544,12 @@ describe('M01-A1 — Auth Core migration', () => {
       await insertSession(userId, { role: 'SHOP' });
       expect((await failureCode(() => insertSession(userId, { role: 'SHOP' }))).constraint).toBe('sessions_active_shop_per_user_uq');
 
-      await insertSession(userId, { role: 'SHOP', revoked: true }); // revoked: allowed (history)
+      await insertSession(userId, { role: 'SHOP', revoked: true });
       await insertSession(userId, { role: 'DRIVER' });
-      await insertSession(userId, { role: 'DRIVER' }); // many DRIVER sessions are fine
+      await insertSession(userId, { role: 'DRIVER' });
       await insertSession(userId, { role: null });
       await insertSession(userId, { role: null });
 
-      // Another user is independent.
       const other = await insertUser();
       await insertSession(other, { role: 'SHOP' });
     });
@@ -635,9 +610,6 @@ describe('M01-A1 — Auth Core migration', () => {
     });
 
     it('verification_proofs: a token digest is unique across proofs of DIFFERENT verifications', async () => {
-      // Two valid verifications (A and B), one proof each. Reusing proof A's digest on proof B can only trip the
-      // token-digest UNIQUE: B's verification is distinct and exists, so neither the one-proof-per-verification
-      // UNIQUE nor the FK is involved.
       const verificationA = randomUUID();
       const verificationB = randomUUID();
       for (const [id, number] of [
@@ -662,7 +634,6 @@ describe('M01-A1 — Auth Core migration', () => {
         code: '23505',
         constraint: 'verification_proofs_token_digest_uq',
       });
-      // Proof B was not stored; with a different digest it is accepted, so the failure above was the digest alone.
       await insertProofFor(verificationB, '+84900000004', '2'.repeat(64));
       await client.query("DELETE FROM app.verification_proofs WHERE phone_normalized IN ('+84900000003', '+84900000004')");
       await client.query("DELETE FROM app.phone_verifications WHERE phone_normalized IN ('+84900000003', '+84900000004')");
@@ -683,7 +654,6 @@ describe('M01-A1 — Auth Core migration', () => {
         );
       await insertProof('d'.repeat(64));
       expect((await failureCode(() => insertProof('e'.repeat(64)))).constraint).toBe('verification_proofs_verification_uq');
-      // A FRESH digest: reusing 'd'.repeat(64) would trip verification_proofs_token_digest_uq before the FK.
       expect((await failureCode(() => insertProof('f'.repeat(64), randomUUID()))).constraint).toBe('verification_proofs_verification_fk');
       await client.query("DELETE FROM app.verification_proofs WHERE phone_normalized = '+84900000002'");
       await client.query("DELETE FROM app.phone_verifications WHERE phone_normalized = '+84900000002'");

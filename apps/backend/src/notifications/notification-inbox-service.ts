@@ -19,7 +19,6 @@ const CHANGES_LIMIT = 100;
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/** Which list a DELIVERY_LIST notification opens: the kind decides (new offers: the offers; a reminder: the account's own active deliveries). */
 const listOf = (kind: string): 'OFFERS' | 'ACTIVE' => (kind === 'NEW_OFFERS' ? 'OFFERS' : 'ACTIVE');
 
 function view(n: NotificationRow, nowMs: number): JsonObject {
@@ -34,17 +33,10 @@ function view(n: NotificationRow, nowMs: number): JsonObject {
     created_at: iso(n.createdAtMs),
     updated_at: iso(n.updatedAtMs),
     read: n.readAtMs !== null,
-    /** True once the fact is no longer actionable (a new-offer card whose search closed, a reminder past its window). The row stays as history. */
     expired: n.validUntilMs !== null && nowMs >= n.validUntilMs,
   };
 }
 
-/**
- * What the apps read and do with their own notifications (M08.03 / .05 / .01). Every call re-authorizes the session under the user and session locks first
- * (a revoked, replaced or expired session is refused before anything is read), and every row is scoped to (account, app of THAT session): the account that
- * used the phone before, or the other app of the same phone, never sees these rows. Opening a notification re-checks the CURRENT right to its target and
- * says what is true now; the app then loads the object from its own endpoints, which decide again.
- */
 @Injectable()
 export class NotificationInboxService {
   constructor(
@@ -72,7 +64,6 @@ export class NotificationInboxService {
     });
   }
 
-  /** Live sync (long poll): everything newer than `after`, waiting up to `waitSeconds` for the first one. The session is re-checked on every round. */
   async changes(principal: AuthPrincipal, afterSeq: number, waitSeconds: number, abort: AbortSignal): Promise<JsonObject> {
     const deadline = Date.now() + waitSeconds * 1000;
     for (;;) {
@@ -113,10 +104,6 @@ export class NotificationInboxService {
     });
   }
 
-  /**
-   * Opening from the inbox marks it read (a push merely shown on the status bar is NOT a read) and answers what the current rights and state allow:
-   * OK (open it), ENDED (open it as history), NO_ACCESS (the right is gone: nothing about the object is returned) .
-   */
   async open(principal: AuthPrincipal, notificationId: string): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.authority.lock(context, principal, 'share');
@@ -133,7 +120,6 @@ export class NotificationInboxService {
         outcome: outcome.kind,
         target,
         delivery_state: outcome.kind === 'NO_ACCESS' || n.targetType === 'COMPLAINT' ? null : outcome.state,
-        // The state of the opened object when it is not a delivery (a complaint's status), so the app opens the right screen without guessing.
         object_state: outcome.kind === 'NO_ACCESS' || n.targetType !== 'COMPLAINT' ? null : outcome.state,
         expired: n.validUntilMs !== null && nowMs >= n.validUntilMs,
         server_now: new Date(nowMs).toISOString(),
@@ -142,19 +128,14 @@ export class NotificationInboxService {
   }
 
   async #access(context: TransactionContext, actor: ClientActor, n: NotificationRow): Promise<{ kind: 'OK' | 'ENDED' | 'NO_ACCESS'; state: string | null; target?: { type: string; id: string | null } }> {
-    // The account and app were checked by the inbox lookup. Announcements have no external object to authorize.
     if (n.kind === 'ANNOUNCEMENT' && n.targetType === 'NONE') {
       return { kind: 'OK', state: null };
     }
-    // A complaint opens for whoever the server says may read it NOW (the submitter in any role of the app, a related party it was shown to): the role hat
-    // of the session is not what decides it.
     if (n.targetType === 'COMPLAINT') {
       const facts = n.targetId === null ? undefined : await this.recipients.complaintAccessFor(context, n.targetId, actor.userId);
       return facts === undefined || !facts.exists || !facts.access ? { kind: 'NO_ACCESS', state: null } : { kind: facts.ended ? 'ENDED' : 'OK', state: facts.status };
     }
-    // An Order is opened by the customer who placed it (CUSTOMER hat) or by the owner of its shop (SHOP hat); everything else by the hat of its app.
     const wantedRole = actor.app === 'SHIP' ? 'DRIVER' : 'SHOP';
-    // A 11Food customer hat may pass the role gate for a DELIVERY only; the DELIVERY case then admits just its own customer call (source CUSTOMER).
     const roleOk =
       n.targetType === 'PROFILE' ||
       actor.storedActiveRole === wantedRole ||
@@ -165,7 +146,6 @@ export class NotificationInboxService {
     }
     switch (n.targetType) {
       case 'DELIVERY': {
-        // Customer hat (11Food): only the customer's own call (source CUSTOMER, requested by this account) opens. Any other delivery stays closed to a customer.
         if (actor.app === 'FOOD' && actor.storedActiveRole === 'CUSTOMER') {
           const customerFacts = n.targetId === null ? undefined : await this.recipients.deliveryAccessFor(context, n.targetId, actor.userId, actor.app);
           if (customerFacts === undefined || !customerFacts.exists || !customerFacts.access || customerFacts.source !== 'CUSTOMER') {
@@ -173,8 +153,6 @@ export class NotificationInboxService {
           }
           return { kind: customerFacts.ended ? 'ENDED' : 'OK', state: customerFacts.state };
         }
-        // 11Food has ONE page per food Order: a delivery of an Order (a notice sent before this rule, or of an earlier call) opens that Order, found by the delivery's own
-        // link and checked for the shop's right now. No right or no Order: nothing opens (never another order).
         if (actor.app === 'FOOD' && n.targetId !== null) {
           const linked = await this.recipients.orderOfDeliveryForShop(context, n.targetId, actor.userId);
           if (linked.kind === 'order') {
@@ -185,7 +163,6 @@ export class NotificationInboxService {
         if (facts === undefined || !facts.exists || !facts.access) {
           return { kind: 'NO_ACCESS', state: null };
         }
-        // A shop hat never opens a customer's call (it is not a shop delivery, and the shop app has no page for it).
         if (actor.app === 'FOOD' && facts.source === 'CUSTOMER') {
           return { kind: 'NO_ACCESS', state: null };
         }
@@ -204,7 +181,6 @@ export class NotificationInboxService {
         return {kind:room.state==='PENDING'?'OK':'ENDED',state:room.state};
       }
       case 'WALLET_TXN': {
-        // A WALLET_TXN target is a top-up request or (issue #259) a withdrawal; the owner is read from whichever row the identifier names.
         const owner = n.targetId === null ? undefined : ((await this.recipients.topupOwner(context, n.targetId)) ?? (await this.recipients.withdrawalOwner(context, n.targetId)));
         return owner === actor.userId ? { kind: 'ENDED', state: null } : { kind: 'NO_ACCESS', state: null };
       }
@@ -212,8 +188,6 @@ export class NotificationInboxService {
         return { kind: 'OK', state: null };
     }
   }
-
-  // ---- settings ---------------------------------------------------------------------------------------------------------------
 
   async settings(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
@@ -227,7 +201,6 @@ export class NotificationInboxService {
       const actor = await this.authority.lock(context, principal, 'update');
       const config = await this.repo.readConfig(context);
       const next = change(await this.repo.readSettings(context, actor.userId, actor.app, config.defaultSound));
-      // Only the Shipper app has the "Đơn có thể nhận" group; the Food app keeps it on and unchanged.
       await this.repo.writeSettings(context, actor.userId, actor.app, actor.app === 'SHIP' ? next : { ...next, available: true });
       return this.#settingsView(context, actor.userId, actor.app);
     });
@@ -243,14 +216,10 @@ export class NotificationInboxService {
       ...(app === 'SHIP' ? { available: s.available } : {}),
       sound: s.sound,
       vibrate: s.vibrate,
-      // Honest availability: false means no push can leave this server right now (provider not configured, or switched off by the Administration).
       push_available: this.provider.configured && config.pushEnabled,
     };
   }
 
-  // ---- push token -------------------------------------------------------------------------------------------------------------
-
-  /** Binds (or ends) the push token of THIS session. A token that was bound to another session/account is taken over here and ends there. */
   async token(principal: AuthPrincipal, body: TokenBody): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.authority.lock(context, principal, 'update');

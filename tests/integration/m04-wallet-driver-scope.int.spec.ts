@@ -4,11 +4,6 @@ import { AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } fro
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { ActivatedAdmin, activatedAdmin, changeGrant, getAs, Login, permission, postAs, purgeGrants, systemLoginOf } from './support/m12-fixtures';
 
-// OD-27: every wallet.* right of the administration needs the DRIVER app scope (a current can_view row for DRIVER) on top of the grant row. Matrix:
-// {holds the wallet.* rights, holds none} x {DRIVER only, SHOP only, both, SYSTEM} against every admin endpoint that asks a wallet.* right, plus the
-// counters (overview tiles, action queue) and the caller's own rights read. An ADMIN with the rights but without DRIVER is refused with 403
-// ADMIN_FORBIDDEN, or sees FORBIDDEN in a counter; SYSTEM is exempt. No compatibility fallback is tested for because there is none.
-
 const WALLET_RIGHTS = ['wallet.read', 'wallet.topup.record', 'wallet.withdrawal.process', 'wallet.withdrawal.confirm', 'wallet.withdrawal.reconcile'] as const;
 const ghost = (): string => randomUUID();
 
@@ -92,7 +87,6 @@ describe('OD-27 — wallet.* rights need the DRIVER scope', () => {
 
   const person = (key: string): ActivatedAdmin => actors.get(key) as ActivatedAdmin;
   const actor = (key: string): Login => person(key).login;
-  /** The matrix: who passes the wallet guard. */
   const passes = (key: string): boolean => key === 'system' || key === 'driver/rights' || key === 'both/rights';
   const CASES = ['driver/rights', 'shop/rights', 'both/rights', 'driver/none', 'shop/none', 'both/none', 'system'];
   const loginOf = (key: string): Login => (key === 'system' ? systemLoginOf(system) : actor(key));
@@ -103,7 +97,6 @@ describe('OD-27 — wallet.* rights need the DRIVER scope', () => {
       for (const key of CASES) {
         const response = await endpoint.call(loginOf(key));
         if (passes(key)) {
-          // Past the guard: the answer is the endpoint's own (200, 404 for a made-up id, 409 ...), never an authorization refusal.
           expect([endpoint.name, key, response.status, response.status === 401 || response.status === 403 ? response.text.slice(0, 200) : '']).toEqual([endpoint.name, key, response.status, '']);
         } else {
           expect([endpoint.name, key, response.status, adminErrorCode(response)]).toEqual([endpoint.name, key, 403, 'ADMIN_FORBIDDEN']);
@@ -115,7 +108,6 @@ describe('OD-27 — wallet.* rights need the DRIVER scope', () => {
   });
 
   it('SYSTEM-only grant routes are untouched, and a missing scope does not turn an allowed GET into a 404 or 500', async () => {
-    // The grant table is still readable by SYSTEM for the ADMIN that has the rights but not the scope (the stored fact is unchanged).
     const shopWithRights = person('shop/rights');
     const response = await getAs(admin, systemLoginOf(system), `/finance/access/admins/${shopWithRights.userId}`);
     expect(response.status).toBe(200);
@@ -183,7 +175,6 @@ describe('OD-27 — wallet.* rights need the DRIVER scope', () => {
   it('the rule is read on every call: giving the DRIVER scope to a SHOP-only ADMIN opens the wallet, taking it back closes it at once', async () => {
     const who = person('shop/rights');
     expect((await getAs(admin, who.login, '/finance/wallets')).status).toBe(403);
-    // Move the permission rows directly (test database): the guard reads the CURRENT rows, nothing is cached between calls.
     await admin.pool.query(`INSERT INTO app.admin_app_permissions (user_id, app, can_view, can_review_profile, can_lock) VALUES ($1::uuid, 'DRIVER', true, false, false)`, [who.userId]);
     try {
       expect((await getAs(admin, who.login, '/finance/wallets')).status).toBe(200);

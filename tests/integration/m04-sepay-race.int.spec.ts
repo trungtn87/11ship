@@ -24,16 +24,6 @@ import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
 import { realShopTopups } from './support/shop-topups';
 
-// M04 SePay, the race that matters (Lead item 2): ONE bank transfer reaches the system three ways at the same moment, each on its OWN database
-// connection and its own transaction, with SEPAY_AUTO_TOPUP_ENABLED on and both credentials set:
-//   A. the SePay webhook (transaction event, id 1),
-//   B. the reconciliation read (the same transfer from the transactions API, a different id, the job's per-event settlement),
-//   C. the Administrator's manual confirmation (the same bank reference, the same amount, the request locked and checked as the admin path does).
-// Unlike the rolled-back suites, this one COMMITS its fixtures, so the rows are real and other suites could see them. Cleanup is explicit: every
-// committed row of this run is removed at the end, with the guard triggers of exactly those tables lifted in one transaction (as the shared purge does).
-// Invariants checked after each round, whatever the interleaving: exactly one topup and one ledger credit; the balance rises once; one bank record;
-// one inbox row for the transfer, CREDITED or LINKED to the same request; no deadlock; no orphan row.
-
 const SECRET = 'race-not-a-real-secret';
 const API_KEY = 'race-not-a-real-api-key';
 const ENV = { SEPAY_WEBHOOK_SECRET: SECRET, SEPAY_API_KEY: API_KEY, SEPAY_AUTO_TOPUP_ENABLED: 'true' } as NodeJS.ProcessEnv;
@@ -41,10 +31,8 @@ const BANK_ID = 'MB';
 const AMOUNT = 150000;
 const ROUNDS = 3;
 
-/** One unit of work of a connection: a refusal is data (the other sides must still finish), not a thrown error. */
 type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
 
-/** PostgreSQL's deadlock (40P01) as seen by a raw connection, or the transaction layer's own name for it. */
 function isDeadlock(error: unknown): boolean {
   const code = (error as { code?: unknown } | undefined)?.code;
   return code === '40P01' || code === 'DEADLOCK_DETECTED';
@@ -74,7 +62,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
   const settlement = (): SepaySettlementService =>
     new SepaySettlementService(new SepaySettlementRepository(), new TopupAutoLookupRepository(), drivers, posting, requests, new AuditWriter(), new OutboxWriter(), realShopTopups());
 
-  /** Runs one unit of work in its own transaction on its own connection. A refusal is returned, never thrown: the other sides must still finish. */
   async function inOwnTransaction<T>(work: (context: TransactionContext) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
     const connection = await pool.connect();
     try {
@@ -97,11 +84,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     return { rawBody: raw, timestampHeader: timestamp, signatureHeader: `sha256=${createHmac('sha256', SECRET).update(`${timestamp}.`).update(raw).digest('hex')}`, nowSeconds: Number(timestamp), env };
   }
 
-  /**
-   * The Administrator's confirmation of a manual top-up, in the order of AdminTopupService.confirm: the Shipper root, the wallet, the request (its state
-   * read under the lock), the credit, the resolution, then the link of the evidence row. The session, idempotency and audit wrappers are not repeated
-   * here. afterDriverLock runs once the Shipper root is held and before anything else is taken (the reverse-order case needs it).
-   */
   async function adminConfirm(context: TransactionContext, requestId: string, reference: string, receivedAtIso: string, afterDriverLock?: () => Promise<void>): Promise<void> {
     const driver = await drivers.lockById(context, driverId);
     if (driver === undefined) throw new AppError('DRIVER_NOT_FOUND');
@@ -140,7 +122,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
 
   afterAll(async () => {
     try {
-      // Inbox rows are evidence that the application never deletes; this test lifts their guard for its own rows only, then removes them.
       const connection = await pool.connect();
       try {
         await connection.query('BEGIN');
@@ -154,9 +135,7 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
       } finally {
         connection.release();
       }
-      // Topups, bank records, ledger, requests and the wallet of this driver (the shared purge lifts exactly those guards).
       await purgePhone(pool, phone.normalized);
-      // Audit and outbox rows of this run's requests; then the receiving account (its bank records are gone with the topups above).
       const connection2 = await pool.connect();
       try {
         await connection2.query('BEGIN');
@@ -176,7 +155,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
       } finally {
         connection2.release();
       }
-      // Nothing of this run may remain: the request, the bank record, the topup and the inbox rows are checked to be gone.
       const left = await pool.query<{ n: number }>(
         `SELECT (SELECT count(*) FROM app.wallet_topup_requests WHERE request_id = ANY($1::uuid[]))::int
               + (SELECT count(*) FROM app.wallet_bank_transactions WHERE system_owned_account_id = $2::uuid)::int
@@ -211,23 +189,19 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     const config = readSepayConfig(ENV);
     const balanceBefore = Number((await pool.query<{ b: string }>('SELECT balance_vnd::text AS b FROM app.driver_wallets WHERE wallet_id = $1::uuid', [walletId])).rows[0]!.b);
 
-    // The three sides start together; each commits (or refuses) on its own connection.
     const [webhook, reconciliation, admin] = await Promise.all([
       inOwnTransaction((context) => new SepayWebhookService({ withTransaction: (work: (c: TransactionContext) => Promise<unknown>) => work(context) } as never, settlement()).receive(signed(raw))),
       inOwnTransaction((context) => settlement().settle(context, apiRow, config)),
       inOwnTransaction((context) => adminConfirm(context, requestId, reference, `2026-11-22T09:${String(10 + index).padStart(2, '0')}:00+07:00`)),
     ]);
 
-    // Webhook and reconciliation are automatic: they must succeed, never deadlock, never fail on the race itself.
     expect(webhook.ok).toBe(true);
     expect(reconciliation.ok).toBe(true);
-    // The administrator may lose the race; its refusal is one of the documented codes (a deadlock or any other error is a failure).
     if (!admin.ok) {
       expect(admin.error).toBeInstanceOf(AppError);
       expect(['BANK_TRANSACTION_ALREADY_RECORDED', 'TOPUP_REQUEST_STATE_CONFLICT']).toContain((admin.error as AppError).code);
     }
 
-    // Exactly one credit, whoever won.
     const topups = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM app.wallet_topups WHERE request_id = $1::uuid', [requestId])).rows[0]!;
     expect(topups.n).toBe(1);
     const bankRecords = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM app.wallet_bank_transactions WHERE canonical_transaction_id = $1 AND system_owned_account_id = $2::uuid', [reference, accountId])).rows[0]!;
@@ -236,7 +210,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     expect(ledger.n).toBe(1);
     const balanceAfter = Number((await pool.query<{ b: string }>('SELECT balance_vnd::text AS b FROM app.driver_wallets WHERE wallet_id = $1::uuid', [walletId])).rows[0]!.b);
     expect(balanceAfter - balanceBefore).toBe(AMOUNT);
-    // The request is CONFIRMED exactly once and the evidence of the transfer is one row, CREDITED or LINKED, both to this request.
     expect((await pool.query<{ state: string }>('SELECT state FROM app.wallet_topup_requests WHERE request_id = $1::uuid', [requestId])).rows[0]).toEqual({ state: 'CONFIRMED' });
     const evidence = (await pool.query<{ n: number; state: string; topup_request_id: string | null }>(
       'SELECT count(*)::int AS n, min(state) AS state, min(topup_request_id::text) AS topup_request_id FROM app.sepay_transfer_inbox WHERE reference_code = $1 AND account_number = $2',
@@ -245,9 +218,7 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     expect(evidence.n).toBe(1);
     expect(['CREDITED', 'LINKED']).toContain(evidence.state);
     expect(evidence.topup_request_id).toBe(requestId);
-    // Which side won, for the record of this run (diagnostic only).
     console.log(`race round ${index}: evidence=${evidence.state} admin=${admin.ok ? "credited" : (admin.error as AppError).code} webhook=${webhook.ok ? "ok" : "failed"} reconciliation=${reconciliation.ok ? "ok" : "failed"}`);
-    // No orphan: every bank record of this transfer points at a topup of the same request.
     const orphans = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM app.wallet_bank_transactions b WHERE b.canonical_transaction_id = $1 AND NOT EXISTS (SELECT 1 FROM app.wallet_topups t WHERE t.bank_record_id = b.bank_record_id)', [reference])).rows[0]!;
     expect(orphans.n).toBe(0);
   }
@@ -256,7 +227,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     for (let index = 0; index < ROUNDS; index += 1) {
       await oneRound(index);
     }
-    // The wallet balance equals the sum of its ledger (the database invariant), after every round.
     const invariant = (await pool.query<{ ok: boolean }>('SELECT (SELECT balance_vnd FROM app.driver_wallets WHERE wallet_id = $1::uuid) = (SELECT coalesce(sum(delta_vnd), 0) FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid) AS ok', [walletId])).rows[0];
     expect(invariant).toEqual({ ok: true });
   }, 120000);
@@ -280,7 +250,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     const readyConfig = readSepayConfig(ENV);
     const balance = async (): Promise<number> => Number((await pool.query<{ b: string }>('SELECT balance_vnd::text AS b FROM app.driver_wallets WHERE wallet_id = $1::uuid', [walletId])).rows[0]!.b);
 
-    // 1. The transfer arrives while the switch is off: a committed held row (RECEIVED, AUTO_TOPUP_DISABLED), which recovery may claim later.
     const seeded = await inOwnTransaction((context) =>
       new SepayWebhookService({ withTransaction: (work: (c: TransactionContext) => Promise<unknown>) => work(context) } as never, settlement()).receive(signed(raw, offEnv)),
     );
@@ -292,8 +261,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     expect(held).toMatchObject({ state: 'RECEIVED', reason_code: 'AUTO_TOPUP_DISABLED' });
     const balanceBefore = await balance();
 
-    // 2. Recovery (the job's per-row settlement, switch on) is the side that holds the inbox row and then queues for the Shipper root. The hook marks
-    //    the moment it asks for that lock; nothing waits on time.
     let signalQueued!: () => void;
     const queued = new Promise<void>((resolve) => {
       signalQueued = resolve;
@@ -313,8 +280,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
       new OutboxWriter(), realShopTopups(),
     );
 
-    // 3. The Administrator takes the Shipper root first, starts recovery, and then continues in its own order: wallet, request, credit, link. Its link
-    //    of the inbox row waits for recovery, and recovery waits for the root: a cycle that PostgreSQL must detect.
     const started: { recovery?: Promise<Outcome> } = {};
     const admin: Outcome = await (async (): Promise<Outcome> => {
       const connection = await pool.connect();
@@ -339,15 +304,12 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
     expect(started.recovery).toBeDefined();
     const recovery: Outcome = await started.recovery!;
 
-    // Exactly one side is the deadlock victim (PostgreSQL chooses which); the other finishes. A hang would never reach this line.
     const adminLost = !admin.ok;
     expect([admin, recovery].filter((outcome) => !outcome.ok)).toHaveLength(1);
     const victim = (adminLost ? admin : recovery) as { ok: false; error: unknown };
     expect(isDeadlock(victim.error)).toBe(true);
     expect((adminLost ? recovery : admin).ok).toBe(true);
 
-    // 4. The victim retries once, as a user would: the Administrator's retry finds the request already confirmed by recovery and is refused;
-    //    recovery's retry finds the row already linked by the Administrator and changes nothing.
     const retry = await inOwnTransaction(async (context): Promise<unknown> => {
       if (adminLost) {
         await adminConfirm(context, requestId, reference, receivedAtIso);
@@ -362,7 +324,6 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
       expect(retry).toEqual({ ok: true, value: false });
     }
 
-    // 5. Exactly one credit, whichever side won; the evidence is CREDITED (recovery won) or LINKED (the Administrator won); no orphan; no leftover lock.
     const topups = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM app.wallet_topups WHERE request_id = $1::uuid', [requestId])).rows[0]!;
     expect(topups.n).toBe(1);
     const bankRecords = (await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM app.wallet_bank_transactions WHERE canonical_transaction_id = $1 AND system_owned_account_id = $2::uuid', [reference, accountId])).rows[0]!;

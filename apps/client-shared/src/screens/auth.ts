@@ -10,22 +10,14 @@ import { actionButton, appPage, designOnly, guardForm } from './layout.js';
 import { liveRegisterOtp } from './register-live.js';
 import { liveResetScreen } from './reset-live.js';
 
-// Auth screens shared by 11Food and 11Ship (register, login, OTP, forgot and reset password). Display + form validation
-// only. Every business action is gated until its backend exists (features.ts); in the preview it runs as a harmless demo.
-// Rules of the approved design applied here: no Google login, no OTP login, no "remember me" (the session is a fixed
-// 7 days with no refresh), password 8-128 characters with no composition rule, reset (not change) password, OTP never shown.
-
 export interface Target {
   readonly id: string;
   readonly variant?: string;
 }
 
 export interface AuthRoutes {
-  /** Where a successful login goes. */
   readonly afterLogin: Target;
-  /** Where a verified register goes (Food: signed-in home, Ship: driver profile form). */
   readonly afterRegister: Target;
-  /** The guest home. */
   readonly guestHome: Target;
 }
 
@@ -39,7 +31,6 @@ function phoneError(value: string): string | undefined {
   return isValidPhone(value) ? undefined : STATE_COPY.invalidPhone;
 }
 
-/** Brand block at the top of the public auth screens: logo slot and slogan. */
 function brandBlock(brand: AppBrand): HTMLElement {
   return h('div', { class: 'c-hero' }, logo(brand, true), h('p', { class: 'c-slogan' }, brand.slogan));
 }
@@ -49,8 +40,6 @@ function codes(brand: AppBrand): { readonly welcome: string; readonly login: str
     ? { welcome: 'F00', login: 'F10', register: 'F11', registerOtp: 'F12', reset: 'F13', resetOtp: 'F14', resetPassword: 'F15' }
     : { welcome: 'S00', login: 'S10', register: 'S11', registerOtp: 'S18', reset: 'S15', resetOtp: 'S16', resetPassword: 'S17' };
 }
-
-// ---- Welcome ------------------------------------------------------------------------------------------------------
 
 function welcomeScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
   const food = brand.id === 'FOOD';
@@ -93,8 +82,6 @@ function welcomeScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
     },
   };
 }
-
-// ---- Login --------------------------------------------------------------------------------------------------------
 
 export function loginScreen(brand: AppBrand, routes: AuthRoutes, showRecovery = true): ScreenDef {
   return {
@@ -149,8 +136,6 @@ export function loginScreen(brand: AppBrand, routes: AuthRoutes, showRecovery = 
           return;
         }
         if (env.auth !== undefined) {
-          // Connected login (local https runtime): the adapter keeps ONE Idempotency-Key + body for an attempt whose outcome is unknown,
-          // so "Thử lại" (or pressing the button again with the same input) re-sends the SAME request; nothing is re-sent by itself.
           if (signingIn) {
             return;
           }
@@ -165,14 +150,11 @@ export function loginScreen(brand: AppBrand, routes: AuthRoutes, showRecovery = 
             return;
           }
           if (answer.kind === 'ok') {
-            // The password never outlives the submit.
             password.input.value = '';
             guard.release();
             go(env, routes.afterLogin);
             return;
           }
-          // A wrong password is a login failure shown here, never "the session expired". The typed password stays for a retry only
-          // when the outcome is unknown (the same request is re-sent); a definite refusal asks for it again.
           if (!answer.unresolved) {
             password.input.value = '';
           }
@@ -181,7 +163,6 @@ export function loginScreen(brand: AppBrand, routes: AuthRoutes, showRecovery = 
         }
         setBusy(submit.button, true, 'Đăng nhập', 'Đang kiểm tra…');
         const outcome = await env.ports.auth.login({ phone: phone.input.value.trim(), password: password.input.value });
-        // The password never outlives the submit.
         password.input.value = '';
         setBusy(submit.button, false, 'Đăng nhập', 'Đang kiểm tra…');
         if (outcome.kind === 'ok') {
@@ -193,7 +174,6 @@ export function loginScreen(brand: AppBrand, routes: AuthRoutes, showRecovery = 
       };
       let signingIn = false;
       const form = h('form', { class: 'c-stack', novalidate: true }, phone.root, password.root, showRecovery ? forgot : undefined, feedback, submit.node);
-      // C08: typed phone/password are asked about before leaving and wiped on exit.
       const guard = guardForm(env, form);
       form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -238,8 +218,6 @@ export function loginScreen(brand: AppBrand, routes: AuthRoutes, showRecovery = 
   };
 }
 
-// ---- Register -----------------------------------------------------------------------------------------------------
-
 function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
   const food = brand.id === 'FOOD';
   return {
@@ -255,8 +233,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
       const phone = textField({ id: 'phone', label: 'Số điện thoại', icon: 'phone', type: 'tel', inputMode: 'tel', autocomplete: 'username', placeholder: 'Nhập số điện thoại để nhận mã xác thực' });
       const password = passwordField({ id: 'password', label: 'Mật khẩu', autocomplete: 'new-password', placeholder: 'Tạo mật khẩu', hint: '8 đến 128 ký tự.' });
       const confirm = passwordField({ id: 'password-confirm', label: 'Nhập lại mật khẩu', autocomplete: 'new-password', placeholder: 'Nhập lại mật khẩu' });
-      // Both apps show the Owner-approved official texts (consent.ts, generated from the public legal pages) IN FULL above the
-      // checkbox, which starts unchecked. A register without a configured consent offer shows the pending note instead.
       const offer = env.register?.consent;
       const consent = checkbox({ id: 'consent', label: offer?.checkboxLabel ?? 'Tôi đồng ý với Điều khoản dịch vụ và Chính sách bảo mật của 11Ship' });
       const legalCard = (title: string, sections: readonly { readonly title: string; readonly paragraphs: readonly string[] }[]): HTMLElement =>
@@ -276,8 +252,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
               legalCard(offer.privacyTitle, offer.privacySections),
             );
       const feedback = h('div', { class: 'c-stack', 'aria-live': 'polite' });
-      // Connected register (live Food): the server says how a registration is verified (GET /v1/client-auth/config). Until it
-      // answers - and after any failed answer - the submit stays locked: nothing is guessed, no default is assumed.
       const connected = env.mode === 'live' && env.register !== undefined;
       const modeStatus = h('p', { class: 'c-caption', id: 'register-mode-status', 'aria-live': 'polite' });
       const modeNote = h('p', { class: 'c-hint', id: 'register-mode-note' }, 'Bản test: tạm không xác minh số điện thoại');
@@ -306,8 +280,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
         return first === undefined;
       };
       let submitting = false;
-      // Set just before the screen hands over on purpose (to the code step, or signed in): the guard's wipe then must not cancel the
-      // flow that was just started. A real exit (a confirmed "leave", or the screen being replaced) leaves it false and cancels.
       let proceeding = false;
       const run = async (): Promise<void> => {
         if (!validate()) {
@@ -323,15 +295,12 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
         if (env.register !== undefined) {
           const serverMode = env.register.mode();
           if (serverMode === undefined) {
-            // The server's configuration has not been read (or could not be): the form is locked, nothing is sent.
             return;
           }
           if (submitting) {
             return;
           }
           if (serverMode === 'DISABLED_TEST') {
-            // Test build without phone verification: ONE call registers straight from this form (no code, no F12). The same form
-            // submitted again after an unknown answer re-sends the SAME request (same key and body).
             submitting = true;
             feedback.replaceChildren();
             setBusy(submit.button, true, 'Đăng ký', 'Đang xử lý…');
@@ -357,8 +326,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
             feedback.replaceChildren(failureBanner(step.code, { retryAfterSeconds: step.retryAfterSeconds, ...(step.unresolved ? { onRetry: () => void run() } : {}) }));
             return;
           }
-          // Real flow: the controller keeps the form (name, phone, password, consent pair) in memory while the code is asked for
-          // and verified, so the final register sends exactly what was typed here. The fields are wiped when this screen is left.
           submitting = true;
           feedback.replaceChildren();
           setBusy(submit.button, true, 'Tiếp tục', 'Đang xử lý…');
@@ -412,7 +379,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
         feedback,
         submit.node,
       );
-      // Leaving the screen drops what a direct register kept in memory and makes its answer stale (no session from it).
       const guard = guardForm(env, form, {
         onWipe: () => {
           if (!proceeding) {
@@ -424,8 +390,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
         event.preventDefault();
         void run();
       });
-      // Live validation: a field is checked when the person leaves it (only if it has something in it) and re-checked while typing
-      // once it shows an error. Empty required fields are reported when the form is submitted or the blocked button is pressed.
       const live = (field: typeof name, rule: () => string | undefined): void => {
         field.input.addEventListener('blur', () => field.setError(field.input.value === '' ? undefined : rule()));
         field.input.addEventListener('input', () => {
@@ -440,8 +404,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
       live(confirm, () => (confirm.input.value === password.input.value ? undefined : STATE_COPY.passwordMismatch));
       consent.input.addEventListener('change', () => consent.setError(consent.input.checked ? undefined : STATE_COPY.consentRequired));
 
-      // Asks the server how a registration is verified and shapes the screen by the answer. Locked until a valid answer; a failed
-      // answer shows the error with "Thử lại" and keeps the form locked.
       const applyMode = (): void => {
         const registerController = env.register;
         if (!connected || registerController === undefined) {
@@ -514,8 +476,6 @@ function registerScreen(brand: AppBrand, routes: AuthRoutes): ScreenDef {
   };
 }
 
-// ---- OTP (register and reset) -------------------------------------------------------------------------------------
-
 interface OtpConfig {
   readonly id: string;
   readonly code: string;
@@ -541,7 +501,6 @@ function otpScreen(config: OtpConfig): ScreenDef {
     flow: config.flow,
     variants: [v('default', 'Mặc định'), v('wrong', 'Mã sai'), v('expired', 'Mã hết hạn'), v('locked', 'Nhập sai nhiều lần'), v('rate-limited', 'Giới hạn gửi mã'), v('verifying', 'Đang xác minh')],
     render(env, variant) {
-      // Connected register flow (M01.07): its own screen body, driven by the server's answers.
       if (env.mode === 'live' && config.feature === 'auth.registerOtp' && env.register !== undefined) {
         return liveRegisterOtp(env, env.register, { back: config.back, onDone: config.onVerified });
       }
@@ -640,7 +599,6 @@ function otpScreen(config: OtpConfig): ScreenDef {
         feedback.replaceChildren(failureBanner(outcome.code, { retryAfterSeconds: outcome.retryAfterSeconds }));
       };
       const form = h('form', { class: 'c-stack', novalidate: true }, otp.root, status, feedback, verify.node);
-      // C08: leaving the OTP step wipes the code and ends this OTP flow (back to the start of the flow).
       const guard = guardForm(env, form, { flows: [config.flow] });
       form.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -693,8 +651,6 @@ function otpScreen(config: OtpConfig): ScreenDef {
   };
 }
 
-// ---- Forgot password ----------------------------------------------------------------------------------------------
-
 function resetScreen(brand: AppBrand): ScreenDef {
   return {
     id: 'reset',
@@ -705,7 +661,6 @@ function resetScreen(brand: AppBrand): ScreenDef {
     access: 'public',
     variants: [v('default', 'Mặc định'), v('invalid-phone', 'Số điện thoại sai'), v('rate-limited', 'Giới hạn gửi mã'), v('provider-down', 'Chưa gửi được mã')],
     render(env, variant) {
-      // Connected (local https runtime): the no-OTP test reset is ONE form and the code screens are never opened (M01-RESET).
       if (env.mode === 'live' && env.recovery !== undefined) {
         return liveResetScreen(env, env.recovery);
       }
@@ -782,8 +737,6 @@ function resetScreen(brand: AppBrand): ScreenDef {
   };
 }
 
-// ---- New password -------------------------------------------------------------------------------------------------
-
 function resetPasswordScreen(brand: AppBrand): ScreenDef {
   return {
     id: 'reset-password',
@@ -851,7 +804,6 @@ function resetPasswordScreen(brand: AppBrand): ScreenDef {
         feedback,
         submit.node,
       );
-      // C08: the new password and the reset proof (this flow) are wiped when the person leaves.
       const guard = guardForm(env, form, { flows: ['reset-password'] });
       form.addEventListener('submit', (event) => {
         event.preventDefault();

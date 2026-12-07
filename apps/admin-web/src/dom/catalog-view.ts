@@ -16,13 +16,8 @@ import { h, message, primary, secondary, setMessage } from './dom.js';
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Danh mục › Nhóm món". It draws the model of core/catalog.ts and nothing else: no value of its own, no request, nothing stored. The
-// popups edit a DRAFT kept by the controller; the view never rewrites what was typed. Every node is created with createElement/textContent
-// (no innerHTML). While a save runs the popup is locked (fields and buttons disabled, Esc ignored), so it cannot be sent twice.
-
 export interface CatalogHooks {
   readonly wired: boolean;
-  /** Search text or status filter changed (no request yet: the caller waits for the typing pause). */
   filter(next: Partial<Pick<CatalogFilter, 'query' | 'status'>>): void;
   refresh(): void;
   retry(): void;
@@ -30,7 +25,6 @@ export interface CatalogHooks {
   create(): void;
   edit(id: string): void;
   toggle(id: string): void;
-  /** The form changed (no request). */
   draft(draft: CategoryDraft): void;
   submit(): void;
   cancel(): void;
@@ -60,10 +54,6 @@ function statusBadge(status: 'ACTIVE' | 'INACTIVE'): HTMLElement {
   return h('span', { class: `badge ${status === 'ACTIVE' ? 'badge-ok' : 'badge-lock'}` }, icon(status === 'ACTIVE' ? 'check' : 'lock', 14), CATALOG_STATUS_LABEL[status]);
 }
 
-/**
- * The part of a dialog that decides whether it must be drawn again. Neither the typed draft nor the field errors are part of it: typing
- * (which also clears a refusal) must not rebuild the popup, or the caret and the focus would jump. Errors are patched in place.
- */
 function signature(dialog: CatalogDialog | undefined): string {
   if (dialog === undefined) {
     return '';
@@ -94,7 +84,6 @@ export class CatalogView {
   constructor(
     private readonly root: HTMLElement,
     private readonly hooks: CatalogHooks,
-    /** Where popups are mounted. The page body by default; the design preview mounts them inside its desktop frame. */
     private readonly dialogHost?: HTMLElement,
   ) {
     this.#search = h('input', { id: 'catalog-search', type: 'search', class: 'search-input', placeholder: 'Tìm theo tên nhóm', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Tìm theo tên nhóm', maxlength: '80' });
@@ -125,7 +114,6 @@ export class CatalogView {
     );
   }
 
-  /** Closes the popup (the page is left). */
   dispose(): void {
     this.#handle?.close();
     this.#handle = undefined;
@@ -146,8 +134,6 @@ export class CatalogView {
     this.#results.replaceChildren(this.#table(screen));
     this.#dialog(screen.dialog);
   }
-
-  // ---- the list ----------------------------------------------------------------------------------------------------------
 
   #table(screen: CatalogScreen): HTMLElement {
     const caption = 'Danh sách nhóm món';
@@ -203,8 +189,6 @@ export class CatalogView {
     );
   }
 
-  // ---- the popups --------------------------------------------------------------------------------------------------------
-
   #dialog(dialog: CatalogDialog | undefined): void {
     const next = signature(dialog);
     if (next === this.#shown) {
@@ -223,7 +207,6 @@ export class CatalogView {
     this.#handle = dialog.kind === 'form' ? this.#form(dialog) : this.#toggleDialog(dialog);
   }
 
-  /** The popup stays; only what the controller says about the fields (errors, the inactive twin) changes. */
   #patch(dialog: Extract<CatalogDialog, { kind: 'form' }>): void {
     const parts = this.#parts;
     if (parts === undefined) {

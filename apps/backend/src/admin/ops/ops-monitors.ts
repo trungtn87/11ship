@@ -2,14 +2,8 @@ import { CheckReport } from './ops-engine';
 import { CHECK_BACKUP, CHECK_HTTPS, CHECK_M08_STALE_EVENT, CHECK_M08_STALE_HIGH, CHECK_OTP_SEND, CHECK_RESTORE_TEST, GatewayFacet, gatewayCheckKey } from './ops-constants';
 import { OpsSettings } from './ops-settings';
 
-// Pure evaluators: facts in, a verdict out. No clock, no database, no network, so each rule of the approved design can be tested by feeding it numbers.
-// Three rules hold everywhere (design sections 3 and 5): a missing measurement is UNKNOWN ("Chưa có dữ liệu"), never OK; a cause is named only when the
-// evidence proves it; every threshold comes from the settings (SYSTEM edits them), never from a literal here.
-
 const num = (settings: OpsSettings, key: string): number => settings[key] as number;
 const minutes = (ms: number): number => Math.max(0, Math.floor(ms / 60_000));
-
-// ---- SMS gateway ---------------------------------------------------------------------------------------------------------------------
 
 export interface GatewayFacts {
   readonly deviceId: string;
@@ -19,25 +13,21 @@ export interface GatewayFacts {
   readonly paused: boolean | null;
   readonly smsPermission: boolean | null;
   readonly telemetry: { readonly reportedAtMs: number; readonly batteryPercent: number | null; readonly charging: boolean | null; readonly powerChangedAtMs: number | null; readonly simState: string | null } | null;
-  /** Latest final results of this device, newest first. */
   readonly recentResults: readonly { readonly status: string }[];
 }
 
 const GATEWAY_IMPACT = 'Mã OTP đăng ký / quên mật khẩu có thể chậm hoặc không gửi được';
 
 function gatewayStale(f: GatewayFacts, settings: OpsSettings): boolean {
-  // Telemetry older than the "warning" silence is not evidence about the phone now.
   return f.telemetry === null || f.nowMs - f.telemetry.reportedAtMs > num(settings, 'gateway.contact_warn_seconds') * 1000;
 }
 
-/** The checks of one paired phone. Keys are `gateway.<device id>.<facet>`. */
 export function evaluateGateway(f: GatewayFacts, settings: OpsSettings): CheckReport[] {
   const out: CheckReport[] = [];
   const key = (facet: GatewayFacet): string => gatewayCheckKey(f.deviceId, facet);
   const base = { source: 'SMS_GATEWAY' as const, staleAfterSeconds: 300 };
   const name = f.label;
 
-  // Contact: the one fact is "when did the server last hear from it".
   if (f.lastSeenAtMs === null) {
     out.push({ ...base, checkKey: key('contact'), state: 'UNKNOWN', value: { last_contact_at: null }, evidenceCode: 'NEVER_CONTACTED', title: `Gateway ${name} chưa từng liên lạc`, impact: GATEWAY_IMPACT });
   } else {
@@ -49,13 +39,11 @@ export function evaluateGateway(f: GatewayFacts, settings: OpsSettings): CheckRe
       state,
       value: { last_contact_at: new Date(f.lastSeenAtMs).toISOString(), silent_seconds: Math.floor(silent / 1000), last_reported_paused: f.paused, sms_permission: f.smsPermission },
       evidenceCode: state === 'OK' ? 'CONTACT_OK' : 'NO_SIGNAL',
-      // The text says only what is known: no signal. It never says the phone is off, offline or out of battery.
       title: `Gateway ${name}: không nhận được tín hiệu từ Gateway`,
       impact: GATEWAY_IMPACT,
     });
   }
 
-  // Battery: only "low AND not charging" is a problem; low with unknown charging is "not determined".
   const t = f.telemetry;
   if (t === null || t.batteryPercent === null || gatewayStale(f, settings)) {
     out.push({ ...base, checkKey: key('battery'), state: 'UNKNOWN', value: { battery_percent: t?.batteryPercent ?? null }, evidenceCode: 'NO_RECENT_REPORT', title: `Gateway ${name}: pin`, impact: GATEWAY_IMPACT });
@@ -73,7 +61,6 @@ export function evaluateGateway(f: GatewayFacts, settings: OpsSettings): CheckRe
     });
   }
 
-  // Power: unplugged continuously for the configured time.
   if (t === null || t.charging === null || gatewayStale(f, settings)) {
     out.push({ ...base, checkKey: key('power'), state: 'UNKNOWN', value: { charging: t?.charging ?? null }, evidenceCode: 'NO_RECENT_REPORT', title: `Gateway ${name}: nguồn`, impact: GATEWAY_IMPACT });
   } else if (t.charging) {
@@ -93,7 +80,6 @@ export function evaluateGateway(f: GatewayFacts, settings: OpsSettings): CheckRe
     });
   }
 
-  // Consecutive failed sends. Only a FAILED the phone reported counts; UNKNOWN (no acknowledgement) is not known to have failed, and no cause is named.
   const need = num(settings, 'gateway.send_fail_count');
   const results = f.recentResults;
   if (results.length === 0) {
@@ -120,12 +106,10 @@ export function evaluateGateway(f: GatewayFacts, settings: OpsSettings): CheckRe
 export interface OtpQueueFacts {
   readonly nowMs: number;
   readonly activeDevices: number;
-  /** When the oldest still-valid queued OTP was created; null = none waits. */
   readonly oldestValidQueuedAtMs: number | null;
   readonly queued: number;
 }
 
-/** A valid OTP that has been waiting longer than the setting (design section 3). With no gateway paired and nothing waiting there is nothing to judge. */
 export function evaluateOtpQueue(f: OtpQueueFacts, settings: OpsSettings): CheckReport {
   const base = { source: 'SMS_GATEWAY' as const, checkKey: CHECK_OTP_SEND, staleAfterSeconds: 300, title: 'Hàng đợi OTP chậm', impact: 'Người dùng chờ mã OTP lâu hơn bình thường khi đăng ký / quên mật khẩu' };
   if (f.oldestValidQueuedAtMs === null) {
@@ -136,8 +120,6 @@ export function evaluateOtpQueue(f: OtpQueueFacts, settings: OpsSettings): Check
   return { ...base, state: slow ? 'WARNING' : 'OK', value: { queued: f.queued, oldest_wait_seconds: Math.floor(waited / 1000), devices: f.activeDevices }, evidenceCode: slow ? 'OTP_WAITING' : 'QUEUE_OK' };
 }
 
-// ---- machine -------------------------------------------------------------------------------------------------------------------------
-
 export function evaluateDisk(label: string, usedPercent: number | null, settings: OpsSettings): CheckReport {
   const base = { source: 'SERVER' as const, checkKey: `disk.${label}`, staleAfterSeconds: 300, title: `Đĩa ${label} gần đầy`, impact: 'Cơ sở dữ liệu, log hoặc sao lưu có thể ngừng ghi được' };
   if (usedPercent === null) {
@@ -147,10 +129,6 @@ export function evaluateDisk(label: string, usedPercent: number | null, settings
   return { ...base, state, value: { used_percent: Math.round(usedPercent * 10) / 10 }, evidenceCode: state === 'OK' ? 'DISK_OK' : 'DISK_HIGH' };
 }
 
-/**
- * CPU or RAM "at or above the threshold continuously for the sustain time". The samples must really cover that time (a window with too few points is "no
- * data", not "fine"), and one sample below the threshold ends the run.
- */
 export function evaluateSustained(
   kind: 'cpu' | 'memory',
   points: readonly { atMs: number; value: number }[],
@@ -189,18 +167,12 @@ export function evaluateHttps(daysLeft: number | null, settings: OpsSettings): C
   return { ...base, state, value: { days_left: Math.floor(daysLeft) }, evidenceCode: state === 'OK' ? 'CERT_OK' : 'CERT_EXPIRING' };
 }
 
-// ---- backup --------------------------------------------------------------------------------------------------------------------------
-
 export interface BackupFacts {
   readonly nowMs: number;
   readonly latest: { readonly ok: boolean; readonly finishedAtMs: number; readonly detailCode: string | null } | null;
   readonly lastOkAtMs: number | null;
 }
 
-/**
- * What the backup job (ops/backup/backup.sh) can say when it fails. Only these codes become words; any other code is shown as the generic failure. They are causes the job
- * measured itself (a command's exit status), never a guess, and none of them carries a secret or customer data.
- */
 export const BACKUP_FAILURE_TEXT: Readonly<Record<string, string>> = {
   DRIVE_NOT_CONFIGURED: 'Sao lưu chưa được nối với Google Drive',
   DRIVE_AUTH: 'Google Drive từ chối quyền truy cập (cần kết nối lại)',
@@ -217,7 +189,6 @@ export const BACKUP_FAILURE_TEXT: Readonly<Record<string, string>> = {
   FILES_FAILED: 'Sao lưu tệp ảnh thất bại',
 };
 
-/** A successful backup and a successful restore test are two facts. This is the backup: failed, or older than the configured schedule. */
 export function evaluateBackup(f: BackupFacts, settings: OpsSettings): CheckReport {
   const base = { source: 'BACKUP' as const, checkKey: CHECK_BACKUP, staleAfterSeconds: 7 * 86400, title: 'Sao lưu cơ sở dữ liệu có vấn đề', impact: 'Nếu máy chủ hỏng sẽ khó khôi phục dữ liệu gần nhất' };
   if (f.latest === null) {
@@ -234,10 +205,6 @@ export function evaluateBackup(f: BackupFacts, settings: OpsSettings): CheckRepo
   return { ...base, state: 'OK', value: { last_ok_at: new Date(f.lastOkAtMs ?? f.latest.finishedAtMs).toISOString(), age_hours: Math.floor(age / 3_600_000) }, evidenceCode: 'BACKUP_OK' };
 }
 
-/**
- * The restore test, reported by the job that did it. "Never tested" is UNKNOWN (shown as "chưa thử khôi phục"), never green; a failed test is a warning,
- * because a backup nobody could restore is not a backup.
- */
 export function evaluateRestoreTest(f: BackupFacts): CheckReport {
   const base = { source: 'BACKUP' as const, checkKey: CHECK_RESTORE_TEST, staleAfterSeconds: 90 * 86400, title: 'Thử khôi phục sao lưu thất bại', impact: 'Chưa chắc bản sao lưu dùng được khi cần khôi phục' };
   if (f.latest === null) {
@@ -248,17 +215,12 @@ export function evaluateRestoreTest(f: BackupFacts): CheckReport {
     : { ...base, state: 'WARNING', value: { last_result: 'FAILED', detail: f.latest.detailCode }, evidenceCode: 'RESTORE_FAILED' };
 }
 
-// ---- worker / queue ------------------------------------------------------------------------------------------------------------------
-
 export interface QueueFacts {
   readonly pending: number;
-  /** Age of the oldest event that is already due and still unpublished; null = nothing is due. */
   readonly oldestDueAgeMs: number | null;
-  /** The last measurements of `pending`, oldest first. */
   readonly history: readonly number[];
 }
 
-/** Overdue work, or a queue that keeps growing (strictly, over the configured number of samples) and is not tiny. */
 export function evaluateQueue(f: QueueFacts, settings: OpsSettings): CheckReport {
   const base = { source: 'WORKER' as const, checkKey: 'outbox', staleAfterSeconds: 300, title: 'Hàng đợi sự kiện bị tồn', impact: 'Thông báo và các việc nền có thể bị chậm' };
   const samples = num(settings, 'server.queue_growth_samples');
@@ -277,7 +239,6 @@ export function evaluateQueue(f: QueueFacts, settings: OpsSettings): CheckReport
   };
 }
 
-/** P6-9: ordinary stale M08 events in the window (a dropped time-bound draft, or an ordinary durable fact delivered late) are a WARNING. */
 export interface StaleEventFacts {
   readonly dropped: number;
   readonly deliveredLate: number;
@@ -299,7 +260,6 @@ export function evaluateStaleNormal(f: StaleEventFacts): CheckReport {
   };
 }
 
-/** P6-9 (S-3): a finance or account fact delivered more than 24 h late is CRITICAL while it is in the window. */
 export function evaluateStaleHigh(f: { readonly deliveredLateHigh: number; readonly windowMinutes: number }): CheckReport {
   const state = f.deliveredLateHigh > 0 ? 'CRITICAL' : 'OK';
   return {
@@ -314,9 +274,6 @@ export function evaluateStaleHigh(f: { readonly deliveredLateHigh: number; reado
   };
 }
 
-// ---- app / M08 / M14 -----------------------------------------------------------------------------------------------------------------
-
-/** Errors an app (or a service) reported, grouped by version: enough of them from enough different reporters opens an incident. A single crash does not. */
 export function evaluateErrorBurst(
   o: { source: 'APP_FOOD' | 'APP_SHIP' | 'M14' | 'NOTIFICATIONS'; label: string; version: string | null; errors: number; reporters: number },
   settings: OpsSettings,

@@ -19,10 +19,6 @@ import { holdRowLock } from './support/lock-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
-// M04-A1 against a REAL PostgreSQL test database: the wallet core (one wallet per Shipper, created at zero), the ledger table that
-// cannot be written yet, and the database rules that keep the balance and the ledger identical. Nothing is mocked. The SQL error
-// codes asserted are PostgreSQL's own: 23514 check, 23503 foreign key, 23505 unique, 23001 restrict (append-only / never deleted),
-// 23000 integrity (the commit-time wallet invariant).
 describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transactions)', () => {
   const service = new WalletService(new WalletRepository(), new DriverRepository());
   const phonesToPurge: string[] = [];
@@ -55,10 +51,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
     return typeof error === 'object' && error !== null ? ((error as { code?: string }).code) : undefined;
   }
 
-  /**
-   * The wallet invariant is a constraint trigger checked at COMMIT: the server refuses the COMMIT, and the transaction manager reports a
-   * sanitized COMMIT_REJECTED (it never carries the driver message). The rollback itself is proven by the state checks that follow.
-   */
   function expectCommitRejected(error: unknown): void {
     expect(error).toBeInstanceOf(TransactionError);
     expect((error as TransactionError).reason).toBe('COMMIT_REJECTED');
@@ -87,7 +79,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
     const view = await manager().withTransaction((context) => service.readWallet(context, driverId));
     expect(view).toEqual({ provisioned: false, driverId, balanceVnd: 0n, heldVnd: 0n, availableVnd: 0n });
     expect(await walletCount(driverId)).toBe(0);
-    // A driver id that does not exist reads the same way: a read is never an error and never a write.
     const unknown = randomUUID();
     expect((await manager().withTransaction((context) => service.readWallet(context, unknown))).provisioned).toBe(false);
     expect(await walletCount(unknown)).toBe(0);
@@ -114,7 +105,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
     try {
       const first = manager().withTransaction((context) => service.ensureZeroWallet(context, driverId));
       const second = manager().withTransaction((context) => service.ensureZeroWallet(context, driverId));
-      // Both are inside their transactions, blocked behind the driver row: a real overlap, decided by the server.
       await eventually(async () => (await rowLockWaiters(pool)) >= 2, 'two provisioning requests blocked on the driver row lock');
       await held.release();
       released = true;
@@ -203,7 +193,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
       ),
     );
     expect(messageOf(error)).toContain('WALLET_LEDGER_SOURCE_NOT_AVAILABLE');
-    // Not even together with a matching balance in one transaction.
     const paired = await failureOf(() =>
       manager().withTransaction(async (context) => {
         await context.query(
@@ -215,7 +204,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
     );
     expect(messageOf(paired)).toContain('WALLET_LEDGER_SOURCE_NOT_AVAILABLE');
     expect(await ledgerCount()).toBe(before);
-    // And a ledger row of a wallet that does not exist is refused by the foreign key / the gate, never stored.
     const ghost = await failureOf(() =>
       pool.query(
         `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at)
@@ -238,7 +226,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
     expectCommitRejected(error);
     const read = await manager().withTransaction((context) => service.readWallet(context, driverId));
     expect(read).toMatchObject({ provisioned: true, balanceVnd: 0n, heldVnd: 0n, version: 1n });
-    // A held amount with no hold source is the same violation (until M04-A2 gives holds a source).
     const held = await failureOf(() =>
       manager().withTransaction(async (context) => {
         await context.query('UPDATE app.driver_wallets SET held_vnd = 0, updated_at = now(), version = version + 1 WHERE wallet_id = $1::uuid', [wallet.walletId]);
@@ -260,7 +247,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
     );
     expect(messageOf(error)).toContain('boom');
     expect(await walletCount(driverId)).toBe(0);
-    // Same for a violation raised by the database after the insert: the whole transaction goes.
     const violated = await failureOf(() =>
       manager().withTransaction(async (context) => {
         await service.ensureZeroWallet(context, driverId);
@@ -287,7 +273,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
       await insertEntry(1, 'ADJUSTMENT_CREDIT', 100000, 100000);
       await client.query('UPDATE app.driver_wallets SET balance_vnd = 100000, version = version + 1 WHERE wallet_id = $1::uuid', [wallet.walletId]);
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
-      // Each refusal aborts the transaction in PostgreSQL, so every probe runs in its own savepoint.
       const refused = async (label: string, run: () => Promise<unknown>, needle: string): Promise<void> => {
         await client.query(`SAVEPOINT ${label}`);
         const error = await failureOf(run);
@@ -301,12 +286,10 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
       await refused('unknown_kind', () => insertEntry(2, 'FREE_MONEY', 1, 100001), '_ck');
       await refused('update', () => client.query('UPDATE app.wallet_ledger_entries SET delta_vnd = 1'), 'append-only');
       await refused('delete', () => client.query('DELETE FROM app.wallet_ledger_entries'), 'append-only');
-      // The ledger and the balance move together, so the check is deferred for this one pair of statements.
       await client.query('SET CONSTRAINTS ALL DEFERRED');
       await insertEntry(2, 'ADJUSTMENT_DEBIT', -40000, 60000);
       await client.query('UPDATE app.driver_wallets SET balance_vnd = 60000, version = version + 1 WHERE wallet_id = $1::uuid', [wallet.walletId]);
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
-      // The ledger says 60000; a balance of 70000 breaks the invariant right here.
       await refused('balance_ne_ledger', async () => {
         await client.query('UPDATE app.driver_wallets SET balance_vnd = 70000, version = version + 1 WHERE wallet_id = $1::uuid', [wallet.walletId]);
         await client.query('SET CONSTRAINTS ALL IMMEDIATE');
@@ -315,7 +298,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
       await client.query('ROLLBACK').catch(() => undefined);
       client.release();
     }
-    // Nothing of it persisted: the gate is back, no ledger row, the wallet is still at zero.
     expect(await count('SELECT 1 FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid', [wallet.walletId])).toBe(0);
     expect(await manager().withTransaction((context) => service.readWallet(context, driverId))).toMatchObject({ balanceVnd: 0n, version: 1n });
     const gate = await pool.query<{ tgenabled: string }>("SELECT tgenabled FROM pg_trigger WHERE tgname = 'wallet_ledger_a_source_gate'");
@@ -341,7 +323,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
       }
       expect(await walletCount(driverId)).toBe(1);
       expect(await tablesPresent(pool)).toEqual(['driver_wallets', 'wallet_ledger_entries']);
-      // Nothing was dropped: the triggers still guard the tables.
       const triggers = await pool.query(`SELECT 1 FROM pg_trigger WHERE tgname IN ('driver_wallets_guard', 'wallet_ledger_append_only', 'wallet_ledger_a_source_gate') AND NOT tgisinternal`);
       expect(triggers.rowCount).toBe(3);
     });
@@ -358,7 +339,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
         );
         await migrator.query('BEGIN');
         const migrating = migrator.query(WALLET_DOWN_SQL).then(() => undefined, (error: unknown) => error);
-        // The migration is parked on the table lock behind the uncommitted wallet; only then does the writer commit.
         await eventually(
           async () => (await pool.query(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%LOCK TABLE app.driver_wallets, app.wallet_ledger_entries%'`)).rowCount === 1,
           'the down migration waits for the table lock',
@@ -380,17 +360,16 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        // Other tests of this file leave committed wallets until the end; inside this rolled-back transaction the database is made empty.
         await client.query('ALTER TABLE app.driver_wallets DISABLE TRIGGER driver_wallets_no_delete');
         await client.query('DELETE FROM app.driver_wallets');
         await client.query('ALTER TABLE app.driver_wallets ENABLE TRIGGER driver_wallets_no_delete');
-        await client.query(BUSINESS_DOWN_SQL); // Newest dependent schema, with its history refusal intact.
-      await client.query(WITHDRAWAL_DOWN_SQL); // M04-C withdrawals: down before M04 sources
-        await client.query(ADJUSTMENT_DOWN_SQL); // M04 adjustments reference the wallet table and replace the ledger gate: the very newest, down first, up last
-        await client.query(POSTING_DOWN_SQL); // M04-B2.2b: replaces one function and needs the topup tables: newest, down first, up last
-        await client.query(FINANCE_DOWN_SQL); // M04-B2.2a: newest, down first, up last
-        await client.query(TOPUP_DOWN_SQL); // M04-B1 adds a ledger column and references the wallet core: the very newest, down first, up last
-        await client.query(WALLET_HOLD_DOWN_SQL); // M04-A2.1 references the wallet table: the very newest, down first, up last
+        await client.query(BUSINESS_DOWN_SQL);
+      await client.query(WITHDRAWAL_DOWN_SQL);
+        await client.query(ADJUSTMENT_DOWN_SQL);
+        await client.query(POSTING_DOWN_SQL);
+        await client.query(FINANCE_DOWN_SQL);
+        await client.query(TOPUP_DOWN_SQL);
+        await client.query(WALLET_HOLD_DOWN_SQL);
         await client.query(WALLET_DOWN_SQL);
         expect(await tablesPresent(client)).toEqual([]);
         await client.query(WALLET_UP_SQL);
@@ -402,7 +381,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
         await client.query(WITHDRAWAL_UP_SQL);
       await client.query(BUSINESS_UP_SQL);
         expect(await tablesPresent(client)).toEqual(['driver_wallets', 'wallet_ledger_entries']);
-        // The re-created schema works: a zero wallet can be born again.
         const { driverId } = await (async () => {
           const found = await client.query<{ driver_id: string }>('SELECT driver_id FROM app.drivers LIMIT 1');
           return { driverId: found.rows[0]?.driver_id };
@@ -431,7 +409,6 @@ describe('M04-A1 - Shipper wallet core and ledger (schema, participant, transact
     const before = await snapshot();
     await manager().withTransaction((context) => service.ensureZeroWallet(context, driverId));
     expect(await snapshot()).toEqual(before);
-    // Having a wallet, even a zero one, never makes the Shipper ready for orders or the profile closable.
     const port = new NotIntegratedDriverWalletPort();
     expect(await manager().withTransaction(() => port.readinessForOrders())).toEqual({ ready: false, reason: 'WALLET_NOT_AVAILABLE' });
     expect(await manager().withTransaction(() => port.settlementForClosure())).toEqual({ settled: false, reason: 'WALLET_NOT_AVAILABLE' });

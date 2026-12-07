@@ -2,12 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'food_m14.dart';
 
-// 11Food screens of the app (catalog F01-F04). Same layout, wording and rules as apps/food-web/src/screens.ts: nobody is
-// signed in and every business action is unavailable with a visible reason. No screen invents shops, dishes, orders, balances or
-// activity: an empty screen says "no data yet".
-
-/// How an opened notification reaches its object in 11Food: a delivery opens its detail (which loads the CURRENT state and decides the right again), a list
-/// opens the Orders tab, the shop profile opens the shop tab. Nothing here decides a right.
 NotificationRouter foodNotificationRouter(AppFlows flows) =>
     (BuildContext context, NotificationItem? item, OpenOutcome outcome,
         ShellActions actions) async {
@@ -27,8 +21,6 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
 
       switch (target.type) {
         case TargetType.financeRequest:
-          // A notification can be tapped while a shop owner is using the Customer context.
-          // Switch context on that explicit action; never open shop finance under a customer session.
           if (target.id == null) break;
           if (flows.session.identity?.activeRole != 'SHOP_OWNER') {
             if (flows.session.identity?.availableRoles.contains('SHOP_OWNER') !=
@@ -65,8 +57,6 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
           final CustomerDeliverySource? customerSource = flows.customerDeliveries;
           final bool shopHat = flows.session.identity?.activeRole == 'SHOP_OWNER';
           if (shopHat && source != null && target.id != null) {
-            // One page per food order: a delivery that belongs to an order opens that order (the server already answers with the order for such a notice; this
-            // keeps any other way in from showing a second page). The delivery's own link decides, never a code. A direct delivery opens as itself.
             final String? orderId = await _orderOfDelivery(source, target.id!);
             if (orderId != null && flows.orders != null) {
               await openInTab('orders', _orderPage(flows, orderId));
@@ -116,7 +106,6 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
       }
     };
 
-/// The detail of a food order. It loads the CURRENT order and decides the right again: the shop's hat opens the shop's view, the customer's the customer's.
 Widget _orderPage(AppFlows flows, String orderId) {
   final bool shopHat = flows.session.identity?.activeRole == 'SHOP_OWNER';
   return shopHat
@@ -127,8 +116,6 @@ Widget _orderPage(AppFlows flows, String orderId) {
       : CustomerOrderDetailScreen(runtime: flows.orders!, orderId: orderId);
 }
 
-/// The order a delivery belongs to (its own `order_id`), or null for a direct delivery or when it cannot be read: then the delivery page opens and shows the
-/// server's answer (not found / no right) instead of another order.
 Future<String?> _orderOfDelivery(
     ShopDeliverySource source, String deliveryId) async {
   try {
@@ -139,7 +126,6 @@ Future<String?> _orderOfDelivery(
   }
 }
 
-/// M11: rating and complaint entries under a finished delivery. Null while the app has no M11 source.
 M07FeedbackSlot? _feedbackSlot(AppFlows? flows) => flows?.feedback == null
     ? null
     : shopDeliveryFeedbackSlot(source: flows!.feedback!, picker: flows.picker);
@@ -148,7 +134,6 @@ M07FeedbackSlot? _customerFeedbackSlot(AppFlows? flows) => flows?.feedback == nu
     ? null
     : customerDeliveryFeedbackSlot(source: flows!.feedback!, picker: flows.picker);
 
-/// The bell at the top of the Food home and the page it opens (no new bottom tab).
 Widget? _bell(BuildContext context, AppFlows? flows, ShellActions actions) {
   final NotificationController? inbox = flows?.notifications;
   final NotificationSource? source = flows?.notificationSource;
@@ -235,8 +220,6 @@ Widget _guestPrompt(SessionController session, String text,
         reset: flows?.reset,
         shop: flows?.shop);
 
-// ---- F01: home -------------------------------------------------------------------------------------------------------
-
 Widget _home(SessionController session, ShellActions actions, AppFlows? flows) {
   final M02Flows? m02 = flows?.m02;
   if (m02 == null) {
@@ -266,7 +249,6 @@ Widget _home(SessionController session, ShellActions actions, AppFlows? flows) {
           onNotifyWhenShops: _notifyWhenShopsAction(context, session, flows)));
 }
 
-/// "Nhận tin khi có quán": navigation only. Guest -> sign in; signed in -> notification settings. Null when neither is possible.
 VoidCallback? _notifyWhenShopsAction(
     BuildContext context, SessionController session, AppFlows? flows) {
   if (session.status != SessionStatus.signedIn) {
@@ -282,8 +264,6 @@ VoidCallback? _notifyWhenShopsAction(
   return () => Navigator.of(context).push(n11Route(
       NotificationSettingsScreen(source: source, push: push, shipper: false)));
 }
-
-// ---- Gọi ship tab (customer mode) -------------------------------------------------------------------------------------
 
 Widget _callShip(SessionController session, AppFlows? flows) {
   final CustomerDeliverySource? source = flows?.customerDeliveries;
@@ -342,7 +322,6 @@ Widget _shopManageScreen(SessionController session, AppFlows? flows) {
                     child: _shop(
                       session,
                       flows,
-                      // #391: a revenue row opens the existing order detail (the same page the orders tab uses).
                       openOrder: (String orderId) => Navigator.of(context)
                           .push(n11Route(_orderPage(flows!, orderId))),
                     ),
@@ -373,8 +352,6 @@ Widget _shop(SessionController session, AppFlows? flows,
   return ShopTab(session: session, flows: flows!.m02!, openOrder: openOrder);
 }
 
-// ---- F03: orders -----------------------------------------------------------------------------------------------------
-
 Widget _orders(SessionController session, AppFlows? flows) {
   final ShopDeliverySource? deliveries = flows?.shopDeliveries;
   final OrderRuntime? orders = flows?.orders;
@@ -383,7 +360,6 @@ Widget _orders(SessionController session, AppFlows? flows) {
       session.identity?.availableRoles.contains('SHOP_OWNER') == true;
   final bool shopHat = owner && session.identity?.activeRole != 'CUSTOMER';
   if (shopHat && orders != null) {
-    // M10 + M07: "Đơn món" (ordered in the app) and "Giao hàng" (calls for a Shipper: from an order or direct).
     return ShopOrdersTab(
         runtime: orders,
         deliveries: deliveries,
@@ -401,7 +377,6 @@ Widget _orders(SessionController session, AppFlows? flows) {
         feedbackSlot: _feedbackSlot(flows));
   }
   if (signedIn && orders != null && session.identity?.customerAccess == true) {
-    // M10 + PR #231: customer orders ("Đơn món") and direct delivery calls ("Giao hàng").
     return CustomerOrdersTab(
         runtime: orders,
         deliveries: flows?.customerDeliveries,
@@ -428,10 +403,7 @@ Widget _orders(SessionController session, AppFlows? flows) {
   ]);
 }
 
-/// Issue #390: the shop's "Thanh toán và trao đổi" entry in the Account tab. Hidden (not deleted) until Owner wants it back.
 const bool kShopFinanceEntryVisible = false;
-
-// ---- F04: account (guest) --------------------------------------------------------------------------------------------
 
 Widget _account(
     SessionController session, ShellActions actions, AppFlows? flows) {
@@ -470,13 +442,11 @@ Widget _account(
                           shipper: false))),
                 ),
             ],
-            // The guest view shows no tool rows except the help and feedback entries (both open before sign-in).
             guestEntries: <Widget>[
               helpCenterEntry(context, session: session, app: HelpApp.food),
               contactUsEntry(context),
             ],
             entries: <Widget>[
-              // Owner (Issue #390): hidden for now, not removed. The screen, API and data stay; set the flag to true to show the entry again.
               if (kShopFinanceEntryVisible &&
                   session.status == SessionStatus.signedIn &&
                   session.identity?.activeRole == 'SHOP_OWNER')

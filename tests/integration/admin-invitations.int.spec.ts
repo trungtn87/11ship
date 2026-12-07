@@ -14,9 +14,6 @@ import { waitForBlockedBackends } from './support/lock-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
-// M01-D-ADMIN-1A against a REAL PostgreSQL test database: the invitation tables, their triggers and the participant.
-// Nothing here is mocked. The tables refuse DELETE by trigger, so the suite empties them with TRUNCATE (test database
-// only: global-setup has already verified the target) and removes its own users afterwards.
 describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)', () => {
   const repository = new AdminInvitationRepository();
   const participant = new AdminInvitationParticipant(repository);
@@ -30,7 +27,6 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
   const manager = () => managerFor(poolClientSource(pool));
 
   async function truncateInvitations(): Promise<void> {
-    // M01-D-ADMIN-1B's step-up operations and M01-D-ADMIN-1C's attempts/profiles reference admin_invitations, so a TRUNCATE must name those tables too.
     await pool.query('TRUNCATE app.admin_app_permissions, app.admin_profiles, app.admin_activation_otp_challenges, app.admin_activation_attempts, app.admin_sensitive_operations, app.admin_invitation_permissions, app.admin_invitations, app.sms_jobs');
   }
 
@@ -44,7 +40,6 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
       [userId, phone.normalized, admin ? 'ADMIN_PROVISIONED' : 'PHONE_VERIFIED'],
     );
     if (admin) {
-      // Never SYSTEM: another suite owns the single SYSTEM account and purges it.
       await pool.query(
         `INSERT INTO app.admin_memberships (user_id, admin_role, status, version, created_at, updated_at)
          VALUES ($1::uuid, 'ADMIN', 'ACTIVE', 1, now(), now())`,
@@ -72,7 +67,6 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
     };
   }
 
-  /** A raw row. The three timestamp fields are SQL expressions (text inlined into the statement); the rest are parameters. */
   interface RawInvitation {
     invitation_id: string;
     generation_id: string;
@@ -138,7 +132,6 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
     );
   }
 
-  /** Runs work in a transaction that is always rolled back; returns the PostgreSQL SQLSTATE of the failure, or 'OK'. */
   async function stateOf(work: (client: PoolClient) => Promise<unknown>): Promise<string> {
     const client = await pool.connect();
     try {
@@ -153,7 +146,6 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
     }
   }
 
-  /** Runs work and COMMITs on a dedicated connection; returns 'OK' or the SQLSTATE of the failing statement or commit. */
   async function commitState(work: (client: PoolClient) => Promise<unknown>): Promise<string> {
     const client = await pool.connect();
     try {
@@ -567,7 +559,6 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
       const blocked = await failureOf(() => manager().withTransaction((context) => participant.create(context, input({ phoneNormalized: phone }))));
       expect(sqlStateOf(blocked)).toBe('23505');
 
-      // The coordinator sees it under the lock, decides expiry with the DATABASE clock, moves it, then reuses the phone.
       const replacement = input({ phoneNormalized: phone });
       await manager().withTransaction(async (context) => {
         const found = await participant.lockPendingByPhone(context, phone);
@@ -597,7 +588,6 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
       await manager().withTransaction(async (context) => {
         const current = await participant.lockPendingByPhone(context, old.phoneNormalized);
         expect(current).toMatchObject({ invitationId: old.invitationId, version: 1, status: 'PENDING' });
-        // Old first, naming a successor that does not exist yet; only then the successor.
         expect(await participant.transition(context, old.invitationId, 1, { to: 'SUPERSEDED', successorId: successor.invitationId })).toBe(2);
         await participant.create(context, successor);
       });
@@ -676,9 +666,7 @@ describe('M01-D-ADMIN-1A - admin invitations (schema, participant, transactions)
         expect(next).toBe(2);
         expect(await row(value.invitationId)).toMatchObject({ status, version: '2', terminal: true });
 
-        // The participant finds no PENDING row any more.
         expect(await manager().withTransaction((context) => participant.transition(context, value.invitationId, 2, { to: 'REVOKED' }))).toBeUndefined();
-        // And the database refuses every raw attempt to leave the terminal state or to touch its version.
         const raw = (sql: string) => stateOf((client) => client.query(sql, [value.invitationId]));
         expect(await raw("UPDATE app.admin_invitations SET status = 'PENDING', terminal_at = NULL, accepted_user_id = NULL, version = 3 WHERE invitation_id = $1::uuid")).toBe('23001');
         expect(await raw("UPDATE app.admin_invitations SET status = 'EXPIRED', accepted_user_id = NULL, terminal_at = now(), version = 3 WHERE invitation_id = $1::uuid")).toBe('23001');

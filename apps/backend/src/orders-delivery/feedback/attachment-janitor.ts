@@ -15,15 +15,6 @@ const BATCH = 200;
 const MAX_BATCHES_PER_RUN = 25;
 const EVERY_MS = 60 * 60_000;
 
-/**
- * Issue #261: removes complaint pictures that were uploaded and never attached, 24 hours after the upload (Owner 2026-10-31), or after the replay window of the
- * upload when that is longer (#316: a retry inside the replay window is answered with the stored picture, so that picture must still exist). Only rows with
- * `complaint_id IS NULL` can go; the database guard refuses anything linked or younger than 24 hours, and the SQL skips rows another transaction is attaching.
- * Batches, each its own transaction, with one audit row (counts and bytes only) per batch that removed something.
- *
- * Why this janitor and the menu picture janitor (merchants/menu/menu-image-janitor.ts) run as two timers: they delete rows of two different tables (app.complaint_attachments
- * and app.menu_images) and share no state, so neither can remove the other's pictures. They are separate because each one's guard and audit are its own.
- */
 @Injectable()
 export class AttachmentJanitor {
   constructor(
@@ -54,7 +45,6 @@ export class AttachmentJanitor {
   }
 }
 
-/** Runs the janitor on a slow tick in the API process (started only where the M13 worker is, never in tests, which call `runOnce`). */
 @Injectable()
 export class AttachmentJanitorRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

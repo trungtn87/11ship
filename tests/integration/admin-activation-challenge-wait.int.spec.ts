@@ -21,16 +21,6 @@ import { holdRowLock, waitForBlockedBackends, waitUntilDbClockPast } from './sup
 import { api, sessionOf, stepUp, SystemSession, systemSession } from './support/provisioning-fixtures';
 import { randomPhone } from './support/auth-fixtures';
 
-// M01-D-ADMIN-1C - the wait for the challenge lock (L9b) happens BEFORE the clock `T` is read.
-//
-// txn2 of otp/request (the late delivery outcome) locks only the CHALLENGE row, without the attempt lock. A start / restart /
-// phone-conflict closing / 1B hook that needs that challenge must therefore take it before it reads the DB clock; otherwise it
-// waits AFTER reading `T`, and then decides and writes with a clock that is older than the lock it just obtained. Each test
-// holds the live challenge on its own connection (what txn2 holds), sends the request, waits until it is really blocked, lets
-// the DATABASE clock pass an expiry, releases, and checks the answer and that nothing was written with the old clock.
-// Expiries are 3 s, leaving scheduler headroom below the 10 s test lock_timeout.
-// The barrier and DATABASE clock still decide the order; no sleep orders anything.
-
 describe('M01-D-ADMIN-1C - T is read after the challenge lock (start / restart / phone conflict / 1B hook)', () => {
   let ctx: ActivationApp;
   let system: SystemSession;
@@ -56,7 +46,6 @@ describe('M01-D-ADMIN-1C - T is read after the challenge lock (start / restart /
     readonly session: { cookie: string; csrf: string };
   }
 
-  /** An invitation that expires after `seconds` (1B enforces a 1 h minimum, so it is INSERTed like the other short expiries). */
   async function shortInvitation(seconds: number): Promise<{ invitationId: string; token: string; phone: string }> {
     const phone = randomPhone();
     ctx.app.track(phone.normalized);
@@ -128,10 +117,6 @@ describe('M01-D-ADMIN-1C - T is read after the challenge lock (start / restart /
     };
   }
 
-  /**
-   * Holds the live challenge like txn2 does, runs `request`, waits until it is blocked, lets the DB clock pass `expirySql`
-   * (when given), and releases. Returns the response and a DB timestamp taken just BEFORE the release.
-   */
   async function whileChallengeHeld<T>(
     s: Setup,
     request: () => Promise<T>,

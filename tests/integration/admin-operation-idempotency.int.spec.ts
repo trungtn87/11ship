@@ -5,10 +5,6 @@ import { eventually } from './support/async-helpers';
 import { LockHolder, lockPairOf } from './support/idempotency-fixtures';
 import { api, createPayload, operationRow, sessionOf, SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// OD-2 item 1 — POST /v1/admin/operations carries an Idempotency-Key. Same key + same request = the operation created the
-// first time (nothing replaced, nothing inserted); same key + another request = IDEMPOTENCY_KEY_REUSED; a new key is a new
-// user action and replaces the live operation as before; no key = 400. Two concurrent requests with one key create one row.
-
 describe('OD-2.1 — create-operation idempotency', () => {
   let app: AdminApp;
   let system: SystemSession;
@@ -86,8 +82,6 @@ describe('OD-2.1 — create-operation idempotency', () => {
   it('two concurrent requests with one key create one operation and answer alike', async () => {
     const payload = createPayload();
     const key = randomUUID();
-    // Barrier: an outside transaction holds the key's advisory lock until BOTH requests are provably waiting for it, so the two
-    // really overlap (the second one cannot arrive after the first has finished).
     const holder = await LockHolder.begin(app.pool);
     await holder.advisory(lockPairOf('admin_user', system.account.userId, 'admin.operation.create.v1', key));
     const both = Promise.all([create(payload, key), create(payload, key)]);

@@ -12,10 +12,6 @@ import { OpsRepository } from './ops-repository';
 import { OpsSettingsService } from './ops-settings-service';
 import { OpsTelemetryRepository } from './ops-telemetry-repository';
 
-/**
- * M13's own SQL, engine, Discord sender and ingest. It imports only the transaction layer, so the Administration, the worker and the SMS gateway use the SAME
- * instances (one engine, one sender) without a cycle. The Discord client is the real HTTPS one; tests bind a mock to OPS_DISCORD_CLIENT.
- */
 @Module({
   imports: [TransactionModule],
   providers: [

@@ -44,7 +44,6 @@ describe('M12-A overview - parsers', () => {
     expect(parseMetric({ status: 'FORBIDDEN' })).toEqual({ status: 'FORBIDDEN' });
     expect(parseMetric({ status: 'ERROR' })).toEqual({ status: 'ERROR' });
     expect(parseMetric({ status: 'NOT_READY', reason: 'M10_ORDER_NOT_CONNECTED' })).toEqual({ status: 'NOT_READY', reason: 'M10_ORDER_NOT_CONNECTED' });
-    // A number is only believed when it is a safe integer under status OK.
     for (const bad of [{ status: 'OK' }, { status: 'OK', value: '3' }, { status: 'OK', value: 1.5 }, { status: 'OK', value: null }, { status: 'MAYBE' }, { status: 'NOT_READY' }, null, 'x']) {
       expect(parseMetric(bad)).toBeUndefined();
     }
@@ -108,7 +107,6 @@ describe('M12-A overview - links, range and menu', () => {
 
   it('validates a custom range like the server: real days, ordered, not after today, at most 92 days', () => {
     expect(vietnamToday(NOW)).toBe('2026-10-19');
-    // 18:00 UTC on 19 Oct is already 20 Oct in Vietnam.
     expect(vietnamToday(Date.UTC(2026, 9, 19, 18, 0, 0))).toBe('2026-10-20');
     expect(customRangeError('2026-10-01', '2026-10-19', NOW)).toBeUndefined();
     expect(customRangeError('', '2026-10-19', NOW)).toBeDefined();

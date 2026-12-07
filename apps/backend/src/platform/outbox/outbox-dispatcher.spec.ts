@@ -49,7 +49,6 @@ function deferred(): Deferred {
   return { promise, resolve };
 }
 
-/** An in-memory store: it hands out queued events and records every ack/fail it is asked to apply. */
 class FakeStore implements OutboxDispatchStorePort {
   readonly claimLimits: number[] = [];
   readonly acks: OutboxLease[] = [];
@@ -62,7 +61,6 @@ class FakeStore implements OutboxDispatchStorePort {
   ackError: unknown;
   failResult: FailOutcome = 'RETRY_SCHEDULED';
   failError: unknown;
-  /** Called after claim() returned its events (the moment the COMMIT is confirmed). */
   onClaimReturned: (() => void) | undefined;
 
   async claim(limit: number): Promise<ClaimResult> {
@@ -103,7 +101,6 @@ function capture(): { logger: JsonLogger; lines: string[] } {
   };
 }
 
-/** Lets already-settled promises run their continuations. */
 async function flush(): Promise<void> {
   for (let i = 0; i < 5; i += 1) {
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -127,7 +124,7 @@ describe('OutboxDispatcher — claim limit and publishing order', () => {
     expect(first.claimLimit).toBe(2);
     expect(first.claimed).toBe(2);
     expect(first.published).toBe(2);
-    expect(store.queue).toHaveLength(8); // the other eight were never claimed (no prefetch)
+    expect(store.queue).toHaveLength(8);
 
     await dispatcher.dispatchOnce();
     expect(store.claimLimits).toEqual([2, 2]);
@@ -157,7 +154,7 @@ describe('OutboxDispatcher — claim limit and publishing order', () => {
     const cycle = dispatcher.dispatchOnce();
     await flush();
     expect(store.claimLimits).toHaveLength(1);
-    expect(publisher.calls).toHaveLength(0); // claim not confirmed yet
+    expect(publisher.calls).toHaveLength(0);
 
     gate.resolve();
     await cycle;
@@ -184,7 +181,6 @@ describe('OutboxDispatcher — claim limit and publishing order', () => {
     expect(store.acks).toHaveLength(0);
     expect(store.fails).toHaveLength(0);
     expect(lines.join('\n')).not.toContain(SECRET);
-    // The failed claim does not wedge the dispatcher: the next cycle works.
     store.claimError = undefined;
     const recovered = await dispatcher.dispatchOnce();
     expect(recovered.claimFailure).toBeUndefined();
@@ -331,7 +327,6 @@ describe('OutboxDispatcher — timeouts and the slot registry (hung publishers)'
     expect(publisher.calls[0]?.signal.aborted).toBe(true);
     expect(store.acks).toHaveLength(0);
 
-    // The publisher finally succeeds, or fails, long after the timeout: nothing is recorded a second time.
     publisher.calls[0]?.resolve();
     await flush();
     expect(store.acks).toHaveLength(0);
@@ -356,7 +351,6 @@ describe('OutboxDispatcher — timeouts and the slot registry (hung publishers)'
     const first = await dispatcher.dispatchOnce();
     expect(first.claimed).toBe(2);
     expect(first.timedOut).toBe(2);
-    // Both attempts are over (failed with PUBLISH_TIMEOUT) but both underlying promises are still pending.
     expect(dispatcher.unsettledPublishCount).toBe(2);
     expect(dispatcher.freePublishSlots).toBe(0);
 
@@ -364,10 +358,9 @@ describe('OutboxDispatcher — timeouts and the slot registry (hung publishers)'
     expect(second.freeSlots).toBe(0);
     expect(second.claimLimit).toBe(0);
     expect(second.claimed).toBe(0);
-    expect(store.claimLimits).toEqual([2]); // the second cycle did not even ask the store
+    expect(store.claimLimits).toEqual([2]);
     expect(publisher.calls).toHaveLength(2);
 
-    // One hung publisher finally settles: exactly one slot comes back.
     publisher.calls[0]?.reject(new Error('late'));
     await flush();
     expect(dispatcher.unsettledPublishCount).toBe(1);
@@ -445,7 +438,7 @@ describe('OutboxDispatcher — single flight', () => {
     store.claimGate = undefined;
     store.queue = ids(10, 1);
     const next = dispatcher.dispatchOnce();
-    expect(next).not.toBe(a); // a finished cycle does not stick: a new one starts
+    expect(next).not.toBe(a);
     await next;
     expect(store.claimLimits).toHaveLength(2);
   });
@@ -482,7 +475,7 @@ describe('OutboxDispatcher — bounded drain', () => {
     const after = await dispatcher.dispatchOnce();
     expect(after.stopped).toBe(true);
     expect(after.claimed).toBe(0);
-    expect(store.claimLimits).toHaveLength(1); // no new claim after drain
+    expect(store.claimLimits).toHaveLength(1);
   });
 
   it('waits for in-flight publishers that finish before the deadline', async () => {
@@ -517,16 +510,15 @@ describe('OutboxDispatcher — bounded drain', () => {
 
     expect(result.drained).toBe(false);
     expect(result.unsettledPublishers).toBe(2);
-    expect(elapsed).toBeLessThan(1500); // bounded: deadline, not publish timeout
+    expect(elapsed).toBeLessThan(1500);
     expect(publisher.calls.every((call) => call.signal.aborted)).toBe(true);
 
-    const summary = await cycle; // the cycle is released too, without waiting for the publishers
+    const summary = await cycle;
     expect(summary.abandoned).toBe(2);
     expect(summary.published + summary.retryScheduled + summary.deadAfterFailure).toBe(0);
     expect(store.acks).toHaveLength(0);
     expect(store.fails).toHaveLength(0);
 
-    // Calling drain again is still bounded and does not start anything.
     const again = await dispatcher.drain(20);
     expect(again.drained).toBe(false);
     expect(store.fails).toHaveLength(0);
@@ -588,20 +580,17 @@ describe('OutboxDispatcher — construction and structure', () => {
     expect(code).not.toMatch(/setInterval|setImmediate|while\s*\(true\)|for\s*\(\s*;\s*;\s*\)/);
     expect(code).not.toMatch(/Date\.now|new Date|performance\.now|hrtime/);
     expect(code).not.toMatch(/from 'pg'|TransactionManager|transaction-manager|pg-client-source/);
-    // setTimeout is used for the publish timeout and the drain deadline only, and each one is cleared.
     expect((code.match(/setTimeout\(/g) ?? []).length).toBe(2);
     expect((code.match(/clearTimeout\(/g) ?? []).length).toBe(2);
   });
 
   it('never persists or logs anything from a publisher error: the error value is not even named', () => {
     const code = codeOf('platform/outbox/outbox-dispatcher.ts');
-    // The rejection handler of the publisher promise ignores its argument.
     expect(code).toContain("() => 'failed' as const");
     expect(code).not.toMatch(/\.message|\.stack/);
   });
 });
 
-// Keeps the summary type honest: a field added to it must be considered by the tests above.
 const SUMMARY_FIELDS: ReadonlyArray<keyof DispatchSummary> = [
   'stopped',
   'freeSlots',

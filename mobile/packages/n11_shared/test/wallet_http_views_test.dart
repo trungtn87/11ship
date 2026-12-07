@@ -3,9 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// The wallet SCREENS fed by the real HTTP source (M04): no sample banner, the real transfer account with no invented content or QR, and the money-safe retry:
-// a lost answer to "Yêu cầu rút tiền" keeps the intent, so the next tap resends the SAME command and the server answers with the one record.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 const String id = 'a1b2c3d4-0000-4000-8000-000000000001';
 
@@ -58,7 +55,6 @@ void main() {
     final HttpWalletSource source = HttpWalletSource(session: t.session);
     await mount(tester, TopupAmountScreen(source: source));
     expect(find.byKey(const Key('wallet-sample-banner')), findsNothing);
-    // Request first: the account and the transfer content appear on the detail of the created request, not before it exists.
     expect(find.byKey(const Key('topup-transfer-card')), findsNothing);
     expect(find.byKey(const Key('topup-request-first-note')), findsOneWidget);
     expect(find.byKey(const Key('topup-qr-placeholder')), findsNothing);
@@ -102,7 +98,6 @@ void main() {
       await tester.ensureVisible(finder);
       await tester.tap(finder);
       if (opensConfirmation) {
-        // The submit button stays busy behind the dialog until the driver decides.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
       } else {
@@ -237,7 +232,6 @@ void main() {
     await mount(tester, WithdrawScreen(source: source, closing: true));
     expect(find.text('150.000đ'), findsWidgets);
     expect(find.byKey(const Key('withdraw-account-card')), findsOneWidget);
-    // The whole balance, never an amount the person types.
     expect(find.byKey(const Key('withdraw-amount')), findsNothing);
     t.api.failNext = const AuthFailure(AuthFailureKind.unknownOutcome);
     await tester.tap(find.byKey(const Key('withdraw-submit')));
@@ -250,7 +244,6 @@ void main() {
     expect(posts.length, 2);
     expect(posts[0].headers['idempotency-key'], posts[1].headers['idempotency-key']);
     expect(posts[0].body, contains('150000'));
-    // The detail of the ONE request is shown with its short code and masked account.
     expect(find.byKey(const Key('withdraw-code')), findsOneWidget);
     expect(find.text('A1B2C3D4'), findsOneWidget);
   });
