@@ -6,6 +6,7 @@ import {
   parseReasonBody,
   parseShipperListQuery,
   parseVersionBody,
+  parseWalletFeeParametersBody,
   parseWalletParametersBody,
   REASON_MAX_CODEPOINTS,
 } from './admin-shipper-validation';
@@ -82,6 +83,31 @@ describe('Shipper administration parsers (M03)', () => {
       { topup_min_vnd: 100000, withdraw_min_vnd: 10000 },
     ]) {
       expect(code(() => parseWalletParametersBody(bad, max))).toBe('ADMIN_INPUT_INVALID');
+    }
+  });
+});
+
+describe('wallet-fees POST contracts (the six keys of the screen before the shop withdrawal minimum, and the seven keys)', () => {
+  const six = { expected_version: 7, shipper_monthly_promo_vnd: 0, shop_monthly_promo_vnd: 0, shop_fee_per_order_vnd: 10_000, shop_topup_min_vnd: 100_000, shipper_promo_refund_min_orders: 100, shipper_promo_refund_percent: 10 };
+
+  it('accepts the six-key payload and leaves the seventh out of the values (the service keeps its current value)', () => {
+    const parsed = parseWalletFeeParametersBody(six);
+    expect(parsed.expectedVersion).toBe(7);
+    expect(parsed.values.shop_fee_per_order_vnd).toBe(10_000);
+    expect(Object.hasOwn(parsed.values, 'shop_withdrawal_min_vnd')).toBe(false);
+  });
+
+  it('accepts the seven-key payload and carries the new minimum', () => {
+    expect(parseWalletFeeParametersBody({ ...six, shop_withdrawal_min_vnd: 60_000 }).values.shop_withdrawal_min_vnd).toBe(60_000);
+  });
+
+  it('still refuses a missing old key, an extra key, and an invalid seventh (zero, text, above the cap)', () => {
+    const missing: Record<string, number> = { ...six };
+    delete missing.shop_topup_min_vnd;
+    expect(code(() => parseWalletFeeParametersBody(missing))).toBe('ADMIN_INPUT_INVALID');
+    expect(code(() => parseWalletFeeParametersBody({ ...six, other: 1 }))).toBe('ADMIN_INPUT_INVALID');
+    for (const bad of [0, '60000', 1_000_000_001, -1, 1.5]) {
+      expect(code(() => parseWalletFeeParametersBody({ ...six, shop_withdrawal_min_vnd: bad }))).toBe('ADMIN_INPUT_INVALID');
     }
   });
 });

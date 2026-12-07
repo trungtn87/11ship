@@ -18,10 +18,15 @@ NotificationRouter shipNotificationRouter(SessionController session, AppFlows fl
       if (target == null) {
         return;
       }
+      if ((target.type == TargetType.walletTxn || target.type == TargetType.financeRequest) &&
+          !isWired(FeatureId.wallet, context)) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(featureReason(FeatureId.wallet, context))));
+        return;
+      }
       final NavigatorState navigator = Navigator.of(context);
       switch (target.type) {
         case TargetType.financeRequest:
-          if (target.id != null) await navigator.push(n11Route(FinanceRequestsScreen(session: flows.session, shopPayments: false, requestId: target.id)));
+          if (target.id != null) await navigator.push(n11Route(WalletRouteGuard(child: FinanceRequestsScreen(session: flows.session, shopPayments: false, requestId: target.id))));
         case TargetType.delivery:
           final ShipperDeliverySource? source = flows.shipperDeliveries;
           if (source != null && target.id != null) {

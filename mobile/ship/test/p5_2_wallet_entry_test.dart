@@ -38,6 +38,9 @@ Map<String, Object?> walletJson(int balance) => <String, Object?>{
 
 class Rig {
   Rig(this.api, this.session);
+  late final updates = AppUpdateController(component: 'SHIP', installedVersionCode: 9, installedVersionName: '1.1.0',
+      transport: api, platform: const MethodChannelUpdatePlatform());
+  bool walletEnabled = true;
   final FakeApiTransport api;
   final SessionController session;
 
@@ -57,6 +60,8 @@ Rig rig({FakeDeviceBridge? bridge}) {
   api.routes['GET /v1/client-auth/me'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': r.who});
   api.routes['GET /v1/driver/wallet'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': walletJson(150000)});
   api.routes['GET /v1/driver/wallet/transactions'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'items': <Object?>[], 'next_cursor': null}});
+  api.routes['GET /v1/app-updates/check?component=SHIP&version_code=9'] = (_, __, ___, ____) async =>
+      json(200, {'data': {'update_available': false, 'wallet_ui_enabled': r.walletEnabled}});
   return r;
 }
 
@@ -67,9 +72,10 @@ Future<void> boot(WidgetTester tester, Rig r, {bool start = true}) async {
   if (start) {
     await r.session.start();
   }
+  await r.updates.check();
   await tester.pumpWidget(ListenableBuilder(
     listenable: r.session,
-    builder: (BuildContext context, Widget? child) => N11App(navigationIdentity: r.session.identity?.userId, brand: shipBrand, tabs: buildShipTabs(r.session), config: config, transport: healthy(), pollInterval: Duration.zero),
+    builder: (BuildContext context, Widget? child) => N11App(updates: r.updates, navigationIdentity: r.session.identity?.userId, brand: shipBrand, tabs: buildShipTabs(r.session), config: config, transport: healthy(), pollInterval: Duration.zero),
   ));
   await tester.pump();
   await tester.pump();
@@ -148,6 +154,32 @@ void main() {
     expect((e.account, e.income, e.home), (false, false, false));
   });
 
+  testWidgets('wallet off locks account, income shortcut and notification targets', (tester) async {
+    final r = rig()..walletEnabled = false;
+    await boot(tester, r);
+    await loginAndSettle(tester, r);
+    for (final tab in [('income', incomeEntry), ('account', accountEntry)]) {
+      await openTab(tester, tab.$1);
+      final entry = find.byKey(tab.$2);
+      await tester.ensureVisible(entry);
+      expect(find.descendant(of: entry, matching: find.text('Sắp có')), findsOneWidget);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('wallet-card')), findsNothing);
+    }
+    final flows = createFlows(ClientApp.ship, r.session, config, transport: r.api);
+    final router = shipNotificationRouter(r.session, flows, ValueNotifier(false));
+    final actions = ShellActions(goTab: (_) {}, openDiagnostics: () {});
+    for (final target in [TargetType.walletTxn, TargetType.financeRequest]) {
+      await router(tester.element(find.byKey(accountEntry)), null,
+          OpenOutcome(kind: OpenKind.ok, target: NotificationTarget(type: target, id: idA), expired: false), actions);
+      await tester.pump();
+      expect(find.byKey(const Key('wallet-card')), findsNothing);
+      expect(find.byType(FinanceRequestsScreen), findsNothing);
+    }
+    expect(r.api.to('GET', '/v1/driver/wallet'), isEmpty);
+  });
+
   testWidgets('a valid driver sees the wallet in Tài khoản and Thu nhập', (WidgetTester tester) async {
     final Rig r = rig();
     await boot(tester, r);
@@ -181,6 +213,26 @@ void main() {
     expect(find.byKey(const Key('profile-personal-entry')), findsOneWidget);
     expect(find.byKey(const Key('profile-shipper-unavailable')), findsOneWidget);
     expect(find.byKey(const Key('shipper-profile-entry')), findsNothing);
+  });
+
+  testWidgets('turning the flag off while a top-up is open locks the wallet stack', (tester) async {
+    final r = rig();
+    await boot(tester, r);
+    await loginAndSettle(tester, r);
+    await openTab(tester, 'account');
+    await tester.tap(find.byKey(accountEntry));
+    await tester.pumpAndSettle();
+    final topup = find.byKey(const Key('wallet-topup-button'));
+    await tester.ensureVisible(topup);
+    await tester.tap(topup);
+    await tester.pumpAndSettle();
+    expect(find.byType(TopupAmountScreen), findsOneWidget);
+    r.walletEnabled = false;
+    await r.updates.check(force: true);
+    await tester.pumpAndSettle();
+    expect(find.byType(TopupAmountScreen), findsNothing);
+    expect(find.byType(WalletHomeScreen), findsNothing);
+    expect(find.text('Sắp có'), findsOneWidget);
   });
 
   testWidgets('a locked wallet-only driver keeps the wallet entry', (WidgetTester tester) async {

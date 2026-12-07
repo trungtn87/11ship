@@ -113,6 +113,8 @@ export interface TransactionConfig {
 }
 
 export interface AppConfig {
+  /** Public mobile UI switch. Hand-built configurations default to disabled. */
+  walletUiEnabled?: boolean;
   appEnv: AppEnvironment;
   nodeEnv: NodeEnvironment | undefined;
   host: string;
@@ -282,6 +284,11 @@ function isValidHost(raw: string): boolean {
  */
 export function loadConfig(env: EnvSource): ConfigResult {
   const invalid: string[] = [];
+
+  const walletFlag = env.WALLET_UI_ENABLED?.trim();
+  if (walletFlag && walletFlag !== 'true' && walletFlag !== 'false') {
+    invalid.push('WALLET_UI_ENABLED');
+  }
 
   const appEnv = pickEnum(env.APP_ENV, APP_ENVIRONMENTS);
   if (appEnv === undefined) {
@@ -799,6 +806,7 @@ export function loadConfig(env: EnvSource): ConfigResult {
   return {
     ok: true,
     config: {
+      walletUiEnabled: walletFlag === 'true',
       appEnv,
       nodeEnv,
       host,

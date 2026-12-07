@@ -10,6 +10,7 @@ import '../account/models.dart';
 import '../account/otp_input.dart';
 import '../account/session_controller.dart';
 import '../account/session_guard.dart';
+import '../features.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
 import '../widgets/form_feedback.dart';
@@ -483,6 +484,7 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
         final bool busy = c.busy;
         final bool active = profile.status == 'ACTIVE';
         final bool suspended = profile.status == 'SUSPENDED';
+        final wallet = featureStatus(FeatureId.wallet, context);
         // Turning off is always possible; turning on only when the server says every condition holds.
         final bool canToggle = !busy && (profile.acceptingDeliveries || (active && r.canAccept));
         return N11FormScaffold(
@@ -542,7 +544,13 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
                   child: InfoHint(title: 'Hoàn tiền', message: 'Hoàn tất đơn và giao dịch đang chờ. Ngân hàng chính chủ cần được Admin xác minh trước khi yêu cầu hoàn tiền.'),
                 ),
               if (widget.walletSource != null && (profile.bank?.verified ?? false))
-                N11Button(key: const Key('closure-withdraw'), label: 'Rút toàn bộ số dư ví', onPressed: busy ? null : () => Navigator.of(context).push(n11Route(guardForWalletSource(widget.walletSource, WithdrawScreen(source: widget.walletSource!, closing: true))))),
+                N11Button(
+                  key: const Key('closure-withdraw'),
+                  label: wallet.wired ? 'Rút toàn bộ số dư ví' : 'Rút toàn bộ số dư ví · ${wallet.reason}',
+                  onPressed: busy || !wallet.wired ? null : () => Navigator.of(context).push(n11Route(
+                    guardForWalletSource(widget.walletSource, WalletRouteGuard(child: WithdrawScreen(source: widget.walletSource!, closing: true))),
+                  )),
+                ),
               N11Button(key: const Key('closure-refresh'), label: 'Cập nhật trạng thái', kind: ButtonKind.secondary, onPressed: busy ? null : c.load),
               N11Button(key: const Key('driver-closure-undo'), label: 'Hủy yêu cầu ngừng hoạt động', kind: ButtonKind.secondary, loading: busy, onPressed: busy || !(profile.closure?.canCancel ?? false) ? null : c.cancelClosure),
             ] else if (active || suspended) ...<Widget>[

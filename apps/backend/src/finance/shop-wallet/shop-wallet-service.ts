@@ -183,15 +183,71 @@ export class ShopWalletService {
     return { kind: 'credited', topupId };
   }
 
-  // ---- the lazy monthly settlement -------------------------------------------------------------------------------------------
-  /** Creates (if needed) and locks the wallet, then settles every closed month that is still open. Returns the wallet as it stands afterwards. */
-  async #settledWallet(context: TransactionContext, shopId: string, nowMs: number): Promise<ShopWalletRow> {
+  // ---- withdrawal (Owner decision 2026-12-07) ---------------------------------------------------------------------------------
+  /**
+   * The wallet FOR UPDATE with every closed month settled first (created at zero when the shop has none). The shop wallet row is the last lock of the path. Without an
+   * explicit `nowMs` the month is decided from a database clock read AFTER the lock is held: a command that waited for the lock across 00:00 on day 1 (Vietnam time)
+   * must settle the month that has just closed, not the one it started in.
+   */
+  lockSettledWallet(context: TransactionContext, shopId: string, nowMs?: number): Promise<ShopWalletRow> {
+    return this.#settledWallet(context, shopId, nowMs);
+  }
+
+  /**
+   * Like lockSettledWallet, and also returns the database clock it used: read ONCE, after the lock is held, and used for the settlement. The caller uses the same
+   * instant (so the same month) for everything it decides next (the limit of a withdrawal), never a second read.
+   */
+  async lockSettledWalletAt(context: TransactionContext, shopId: string): Promise<{ readonly wallet: ShopWalletRow; readonly nowMs: number }> {
     await this.repository.ensureWallet(context, shopId);
     const locked = await this.repository.lockByShop(context, shopId);
     if (locked === undefined) {
       throw new TechnicalError('internal', 'Shop wallet vanished');
     }
-    return this.#settleClosedMonths(context, locked, nowMs);
+    const nowMs = await freshClockMs(context);
+    return { wallet: await this.#settleClosedMonths(context, locked, nowMs), nowMs };
+  }
+
+  /** Settles every closed month under a wallet the caller already holds FOR UPDATE, then returns the wallet as it stands (a refund must never land before it). */
+  async settleLocked(context: TransactionContext, wallet: ShopWalletRow, nowMs?: number): Promise<ShopWalletRow> {
+    // The clock is read now, with the lock already held (see lockSettledWallet).
+    return this.#settleClosedMonths(context, wallet, nowMs ?? (await freshClockMs(context)));
+  }
+
+  /**
+   * The most the shop may withdraw now: main wallet balance MINUS what it owes this month (arrears + the fees accrued in the current month, after the lazy
+   * settlement of the closed ones). Amounts already requested for withdrawal were debited from the balance when they were requested, so they are already out of it.
+   * The promotion is not part of it (it can be neither withdrawn nor counted). Never negative: a shop that owes more than it holds can withdraw nothing.
+   */
+  async maxWithdrawable(context: TransactionContext, wallet: ShopWalletRow, nowMs?: number): Promise<bigint> {
+    const fees = await this.repository.accruedInMonth(context, wallet.walletId, monthKeyOf(nowMs ?? (await freshClockMs(context))));
+    const owed = wallet.arrearsVnd + fees;
+    return wallet.balanceVnd > owed ? wallet.balanceVnd - owed : 0n;
+  }
+
+  /** WITHDRAW_DEBIT at the creation of a withdrawal (or WITHDRAW_REFUND when it is cancelled / certainly not sent). The caller holds the wallet lock. */
+  async postWithdrawalEntry(context: TransactionContext, wallet: ShopWalletRow, input: { readonly kind: 'WITHDRAW_DEBIT' | 'WITHDRAW_REFUND'; readonly withdrawalId: string; readonly amountVnd: bigint }): Promise<ShopWalletRow> {
+    const delta = input.kind === 'WITHDRAW_DEBIT' ? -input.amountVnd : input.amountVnd;
+    const balanceAfter = wallet.balanceVnd + delta;
+    if (balanceAfter < 0n || balanceAfter > MAX_WALLET_VND) {
+      throw new AppError('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
+    }
+    const last = await this.repository.lastLedger(context, wallet.walletId);
+    if ((last?.balanceAfterVnd ?? 0n) !== wallet.balanceVnd) {
+      throw new TechnicalError('internal', 'Shop wallet balance differs from its ledger');
+    }
+    await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 1n, kind: input.kind, deltaVnd: delta, balanceAfterVnd: balanceAfter, topupId: null, settlementId: null, withdrawalId: input.withdrawalId });
+    return this.repository.updateWallet(context, wallet, balanceAfter, wallet.arrearsVnd);
+  }
+
+  // ---- the lazy monthly settlement -------------------------------------------------------------------------------------------
+  /** Creates (if needed) and locks the wallet, then settles every closed month that is still open. Returns the wallet as it stands afterwards. */
+  async #settledWallet(context: TransactionContext, shopId: string, nowMs: number | undefined): Promise<ShopWalletRow> {
+    await this.repository.ensureWallet(context, shopId);
+    const locked = await this.repository.lockByShop(context, shopId);
+    if (locked === undefined) {
+      throw new TechnicalError('internal', 'Shop wallet vanished');
+    }
+    return this.#settleClosedMonths(context, locked, nowMs ?? (await freshClockMs(context)));
   }
 
   async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number): Promise<ShopWalletRow> {

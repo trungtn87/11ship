@@ -127,6 +127,23 @@ void main() {
   });
 
   group('update notice (#280): compare versions and tell, nothing more', () {
+    test('wallet access needs a current boolean true from the public check', () async {
+      final transport = _FakeTransport((_) => _json({..._latest(), 'wallet_ui_enabled': true}));
+      final controller = _controller(transport, _FakePlatform(dir));
+      expect(controller.walletUiEnabled, isFalse);
+      for (final response in [
+        _json(_latest()), _json({..._latest(), 'wallet_ui_enabled': 'true'}),
+        _json({..._latest(), 'wallet_ui_enabled': false}), _json({}, status: 503),
+      ]) {
+        transport.answer = (_) => _json({..._latest(), 'wallet_ui_enabled': true});
+        await controller.check(force: true);
+        expect(controller.walletUiEnabled, isTrue);
+        transport.answer = (_) => response;
+        await controller.check(force: true);
+        expect(controller.walletUiEnabled, isFalse);
+      }
+    });
+
     test('asks for its own component and build, and notices a newer one', () async {
       final _FakeTransport transport = _FakeTransport((String _) => _json(_check()));
       final AppUpdateController c = _controller(transport, _FakePlatform(dir));
@@ -190,13 +207,14 @@ void main() {
       expect(transport.paths, <String>['/v1/app-updates/check?component=SHIP&version_code=5']);
     });
 
-    test('a build without a build number is never told to update', () async {
-      final _FakeTransport transport = _FakeTransport((String _) => _json(_check()));
+    test('a build without a build number reads the wallet flag without an update notice', () async {
+      final _FakeTransport transport = _FakeTransport((String _) => _json({..._check(), 'wallet_ui_enabled': true}));
       final AppUpdateController c = AppUpdateController(
         component: 'FOOD', installedVersionCode: 0, installedVersionName: '0.0.0', transport: transport, platform: _FakePlatform(dir), enabled: false,
       );
       await c.check();
-      expect(transport.paths, isEmpty);
+      expect(transport.paths, ['/v1/app-updates/check?component=FOOD']);
+      expect(c.walletUiEnabled, isTrue);
       expect(c.notice, isNull);
     });
 

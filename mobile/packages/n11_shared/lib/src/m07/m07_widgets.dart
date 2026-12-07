@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../account/api_client.dart';
+import '../features.dart';
 import '../tokens.dart';
 import '../wallet/wallet_models.dart';
 import '../widgets/components.dart';
@@ -291,7 +292,9 @@ class M07FailureBanner extends StatelessWidget {
     return N11Banner(
       kind: failure.kind == M07FailureKind.notReady ? BannerKind.warn : BannerKind.error,
       title: offline ? 'Mất kết nối' : (failure.kind == M07FailureKind.conflict ? 'Dữ liệu đã thay đổi' : 'Chưa hoàn tất'),
-      text: failure.message,
+      text: failure.code == 'SHOP_WALLET_DEBT_BLOCKED' && isWired(FeatureId.wallet, context)
+          ? '${failure.message} Mở Ví của tôi để xem nợ và nạp thêm tiền.'
+          : failure.message,
       icon: offline ? Icons.cloud_off_outlined : Icons.error_outline,
       trailing: onRetry == null || failure.kind == M07FailureKind.notReady || failure.kind == M07FailureKind.sessionEnded
           ? null

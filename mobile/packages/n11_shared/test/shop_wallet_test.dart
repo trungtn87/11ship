@@ -86,6 +86,10 @@ void main() {
 
   testWidgets('Quán nhận được lý do chặn và đường dẫn bằng lời khi xác nhận đơn', (tester) async {
     await mount(tester, const Scaffold(body: M07FailureBanner(failure: M07Failure(M07FailureKind.refused, code: 'SHOP_WALLET_DEBT_BLOCKED'))));
+    expect(find.textContaining('không đủ để thanh toán nợ phí'), findsOneWidget);
+    expect(find.textContaining('Mở Ví của tôi'), findsNothing);
+    await mount(tester, const FeatureScope(walletUiEnabled: true,
+        child: Scaffold(body: M07FailureBanner(failure: M07Failure(M07FailureKind.refused, code: 'SHOP_WALLET_DEBT_BLOCKED')))));
     expect(find.textContaining('Mở Ví của tôi'), findsOneWidget);
   });
 }

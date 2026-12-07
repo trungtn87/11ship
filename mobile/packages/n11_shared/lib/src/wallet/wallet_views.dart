@@ -132,6 +132,7 @@ class _KV extends StatelessWidget {
 Future<bool> _confirm(BuildContext context, {required String title, required String text, String confirmLabel = 'Hủy yêu cầu'}) async {
   final bool? yes = await showDialog<bool>(
     context: context,
+    useRootNavigator: false,
     builder: (BuildContext dialog) => AlertDialog(
       title: Text(title),
       content: Text(text),

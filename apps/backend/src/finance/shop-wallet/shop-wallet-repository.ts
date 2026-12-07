@@ -118,11 +118,11 @@ export class ShopWalletRepository {
     return { ...wallet, balanceVnd, arrearsVnd, version: wallet.version + 1n };
   }
 
-  async insertLedger(context: TransactionContext, input: { walletId: string; sequenceNo: bigint; kind: 'TOPUP' | 'MONTH_DEBIT'; deltaVnd: bigint; balanceAfterVnd: bigint; topupId: string | null; settlementId: string | null }): Promise<void> {
+  async insertLedger(context: TransactionContext, input: { walletId: string; sequenceNo: bigint; kind: 'TOPUP' | 'MONTH_DEBIT' | 'WITHDRAW_DEBIT' | 'WITHDRAW_REFUND'; deltaVnd: bigint; balanceAfterVnd: bigint; topupId: string | null; settlementId: string | null; withdrawalId?: string | null }): Promise<void> {
     await context.query(
-      `INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id, settlement_id)
-       VALUES ($1::uuid, $2::uuid, $3::bigint, $4, $5::bigint, $6::bigint, ${CLOCK}, $7::uuid, $8::uuid)`,
-      [randomUUID(), input.walletId, input.sequenceNo.toString(), input.kind, input.deltaVnd.toString(), input.balanceAfterVnd.toString(), input.topupId, input.settlementId],
+      `INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id, settlement_id, withdrawal_id)
+       VALUES ($1::uuid, $2::uuid, $3::bigint, $4, $5::bigint, $6::bigint, ${CLOCK}, $7::uuid, $8::uuid, $9::uuid)`,
+      [randomUUID(), input.walletId, input.sequenceNo.toString(), input.kind, input.deltaVnd.toString(), input.balanceAfterVnd.toString(), input.topupId, input.settlementId, input.withdrawalId ?? null],
     );
   }
 

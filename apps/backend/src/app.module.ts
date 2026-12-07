@@ -26,6 +26,7 @@ import { OrderChatModule } from './orders-delivery/order-chat/order-chat.module'
 import { OrdersModule } from './orders-delivery/orders/orders.module';
 import { OnboardingModule } from './accounts/onboarding/onboarding.module';
 import { ShipperSelfModule } from './orders-delivery/shipper-self/shipper-self.module';
+import { ShopWithdrawalModule } from './finance/shop-wallet/shop-withdrawal.module';
 import { WalletTopupModule } from './finance/wallet-topup/wallet-topup.module';
 import { SepayModule } from './integrations/sepay/sepay.module';
 import { DriverWalletModule } from './finance/driver-wallet/driver-wallet.module';
@@ -92,7 +93,7 @@ export class AppModule {
         SepayModule,
         ...(auth === undefined
           ? []
-          : [auth, OnboardingModule.register(auth), ShopSetupModule.register(auth), DiscoveryRouteModule, ShopManagementModule.register(auth), MenuModule.register(auth), CustomerProfileModule.register(auth), CustomersModule.register(auth), ShipperSelfModule.register(auth), WalletTopupModule.register(auth), DriverWalletModule.register(auth), ShopRevenueModule.register(auth), DriverIncomeModule.register(auth), delivery as DynamicModule, OrdersModule.register(auth, delivery as DynamicModule), OrderChatModule.register(auth), FeedbackModule.register(auth), NotificationsModule.register(auth), OpsModule.register(auth), AccountRecoveryModule.register(auth), AccountDeletionModule.register(auth)]),
+          : [auth, OnboardingModule.register(auth), ShopSetupModule.register(auth), DiscoveryRouteModule, ShopManagementModule.register(auth), MenuModule.register(auth), CustomerProfileModule.register(auth), CustomersModule.register(auth), ShipperSelfModule.register(auth), ShopWithdrawalModule.register(auth), WalletTopupModule.register(auth), DriverWalletModule.register(auth), ShopRevenueModule.register(auth), DriverIncomeModule.register(auth), delivery as DynamicModule, OrdersModule.register(auth, delivery as DynamicModule), OrderChatModule.register(auth), FeedbackModule.register(auth), NotificationsModule.register(auth), OpsModule.register(auth), AccountRecoveryModule.register(auth), AccountDeletionModule.register(auth)]),
         // Administration web authentication: only when ADMIN_AUTH_ENABLED=true (config.adminAuth is then present),
         // on top of the one Auth module object above. Disabled (the default): nothing is wired or exposed.
         ...(auth === undefined || options.config.adminAuth === undefined ? [] : [AdminAuthModule.register(auth, activation)]),
