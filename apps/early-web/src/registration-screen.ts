@@ -9,6 +9,9 @@ import { isValidPassword, maskPhone, normalizePersonName } from '../../client-sh
 import type { AuthResult } from '../../client-shared/src/auth/client.js';
 import type { Registration } from './flow.js';
 
+const SUCCESS_TEXT = 'Đăng ký thành công! Tài khoản đã sẵn sàng. Trong lúc chờ app chính thức hãy cùng tham gia nhóm của chúng mình để nhận hỗ trợ và góp ý nhé';
+const FACEBOOK_GROUP_URL = 'https://www.facebook.com/groups/11local';
+
 export function registrationScreen(flow: Registration, next: (id: string) => void, restart: () => void) {
   const root = h('div', { class: 'c-app early-page' });
   const header = h('header', { class: 'early-bar' }, logo(SHIP_BRAND), flow.step === 'phone' ? undefined : h('span', {}, 'Đăng ký sớm'));
@@ -110,9 +113,10 @@ export function registrationScreen(flow: Registration, next: (id: string) => voi
       break;
     case 'driver-done':
     case 'done':
-      intro('Đăng ký thành công', flow.step === 'driver-done'
-        ? 'Ứng dụng 11Ship chưa phát hành. Chúng tôi sẽ thông báo ngày ra mắt. Khi đó, bạn hãy đăng nhập bằng số điện thoại và mật khẩu vừa đăng ký.'
-        : 'Tài khoản chủ quán của bạn đã sẵn sàng. Bạn có thể đăng nhập lại để tiếp tục cập nhật thông tin quán và menu.', 'checkCircle');
+      main.append(h('div', { class: 'early-intro c-stack' }, h('div', { class: 'early-symbol' }, icon('checkCircle', 32)),
+        h('h1', { class: 'early-title', id: 'success-text' }, SUCCESS_TEXT)));
+      main.append(h('a', { class: 'c-btn c-btn--primary', id: 'join-group', href: FACEBOOK_GROUP_URL, target: '_blank', rel: 'noopener noreferrer' },
+        h('span', { class: 'c-btn__label' }, 'Tham gia nhóm Facebook')));
       main.append(button({ label: 'Đăng xuất', kind: 'secondary', onClick: () => next('logout') }));
       break;
   }
