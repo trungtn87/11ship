@@ -1,0 +1,288 @@
+import { describe, expect, it } from '@jest/globals';
+import { ShopFeeFreeWindow } from '../../platform/config/shop-fee-free-window';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { monthKeyOf } from '../wallet/wallet-month';
+import { FeeParameters, WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
+import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repository';
+import { PromoBucketRow, ShopWalletRepository, ShopWalletRow } from './shop-wallet-repository';
+import { ShopWalletService } from './shop-wallet-service';
+
+// The money rules of the shop wallet (Owner decision 2026-12-06) against an in-memory repository that keeps the same invariants as the database
+// (one fee per order, one settlement per month, 0 <= used <= granted, balance never negative). The database itself is proved in the integration test.
+
+const vn = (year: number, month: number, day: number, hour = 12, minute = 0, second = 0, ms = 0): number => Date.UTC(year, month - 1, day, hour - 7, minute, second, ms);
+const context = {} as TransactionContext;
+const SHOP = 'shop-1';
+
+interface Settlement { accrued: bigint; arrearsIn: bigint; fromMain: bigint; fromPromo: bigint; arrearsOut: bigint }
+
+class MemoryShopWallets {
+  params: FeeParameters = { shipperMonthlyPromoVnd: 0n, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n };
+  wallet: ShopWalletRow | undefined;
+  accruals = new Map<string, { month: string; amount: bigint }>();
+  settlements = new Map<string, Settlement>();
+  buckets = new Map<string, { granted: bigint; used: bigint; version: bigint }>();
+  ledger: { kind: string; delta: bigint; after: bigint }[] = [];
+
+  asRepository(): ShopWalletRepository {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the fake repository is an object literal whose methods close over this state
+    const self = this;
+    return {
+      ensureWallet: async () => {
+        self.wallet ??= { walletId: 'wallet-1', shopId: SHOP, balanceVnd: 0n, arrearsVnd: 0n, version: 1n };
+      },
+      lockByShop: async () => self.wallet,
+      lockById: async () => self.wallet,
+      accruedInMonth: async (_c: unknown, _w: string, month: string) => [...self.accruals.values()].filter((a) => a.month === month).reduce((sum, a) => sum + a.amount, 0n),
+      unsettledMonths: async (_c: unknown, _w: string, current: string) =>
+        [...new Set([...self.accruals.values()].map((a) => a.month))].filter((m) => m < current && !self.settlements.has(m)).sort(),
+      hasSettlement: async (_c: unknown, _w: string, month: string) => self.settlements.has(month),
+      lockBucket: async (_c: unknown, _s: string, month: string): Promise<PromoBucketRow | undefined> => {
+        const b = self.buckets.get(month);
+        return b === undefined ? undefined : { grantedVnd: b.granted, usedVnd: b.used, version: b.version };
+      },
+      insertBucket: async (_c: unknown, _s: string, month: string, granted: bigint) => {
+        if (!self.buckets.has(month)) self.buckets.set(month, { granted, used: 0n, version: 1n });
+      },
+      useBucket: async (_c: unknown, _s: string, month: string, _b: PromoBucketRow, taken: bigint) => {
+        const b = self.buckets.get(month)!;
+        if (b.used + taken > b.granted) throw new Error('bucket overdrawn');
+        b.used += taken;
+        b.version += 1n;
+      },
+      insertAccrual: async (_c: unknown, input: { orderId: string; monthKey: string; amountVnd: bigint }) => {
+        if (self.accruals.has(input.orderId)) return false;
+        self.accruals.set(input.orderId, { month: input.monthKey, amount: input.amountVnd });
+        return true;
+      },
+      insertSettlement: async (_c: unknown, i: { monthKey: string; accruedVnd: bigint; arrearsInVnd: bigint; fromMainVnd: bigint; fromPromoVnd: bigint; arrearsOutVnd: bigint }) => {
+        if (self.settlements.has(i.monthKey)) throw new Error('second settlement of a month');
+        if (i.accruedVnd + i.arrearsInVnd !== i.fromMainVnd + i.fromPromoVnd + i.arrearsOutVnd) throw new Error('settlement does not add up');
+        self.settlements.set(i.monthKey, { accrued: i.accruedVnd, arrearsIn: i.arrearsInVnd, fromMain: i.fromMainVnd, fromPromo: i.fromPromoVnd, arrearsOut: i.arrearsOutVnd });
+      },
+      lastLedger: async () => (self.ledger.length === 0 ? undefined : { sequenceNo: BigInt(self.ledger.length), balanceAfterVnd: self.ledger[self.ledger.length - 1]!.after }),
+      insertLedger: async (_c: unknown, i: { kind: string; deltaVnd: bigint; balanceAfterVnd: bigint }) => {
+        self.ledger.push({ kind: i.kind, delta: i.deltaVnd, after: i.balanceAfterVnd });
+      },
+      updateWallet: async (_c: unknown, w: ShopWalletRow, balance: bigint, arrears: bigint) => {
+        if (balance < 0n) throw new Error('negative balance');
+        self.wallet = { ...w, balanceVnd: balance, arrearsVnd: arrears, version: w.version + 1n };
+        return self.wallet;
+      },
+    } as unknown as ShopWalletRepository;
+  }
+
+  fund(amount: bigint): void {
+    this.wallet = { walletId: 'wallet-1', shopId: SHOP, balanceVnd: (this.wallet?.balanceVnd ?? 0n) + amount, arrearsVnd: this.wallet?.arrearsVnd ?? 0n, version: (this.wallet?.version ?? 0n) + 1n };
+    this.ledger.push({ kind: 'TOPUP', delta: amount, after: this.wallet.balanceVnd });
+  }
+}
+
+function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number) {
+  const memory = new MemoryShopWallets();
+  memory.params = { ...memory.params, shopFeePerOrderVnd: 10_000n, ...params };
+  const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({} as never) : ({ shopFeeFree: { untilMs: freeUntilMs } } as never));
+  const parameters = { feeParameters: async () => memory.params } as unknown as WalletFeeParametersRepository;
+  const service = new ShopWalletService(memory.asRepository(), window, parameters, { bankRecordExists: async () => false } as unknown as TopupAutoLookupRepository);
+  const complete = (orderId: string, nowMs: number) => service.accrueForCompletedOrder(context, { shopId: SHOP, orderId, nowMs });
+  const can = (nowMs: number) => service.canAcceptOrders(context, SHOP, nowMs);
+  return { memory, service, complete, can };
+}
+
+const DEC = (d: number, h = 12, m = 0) => vn(2026, 12, d, h, m);
+const JAN = (d: number, h = 12, m = 0) => vn(2027, 1, d, h, m);
+
+describe('Fee accrual: a debit of the month, only for completed orders', () => {
+  it('one completed order owes the fee of the month; nothing is taken from the wallet yet', async () => {
+    const { memory, complete } = setup();
+    memory.fund(50_000n);
+    await expect(complete('o1', DEC(5))).resolves.toBe(10_000n);
+    expect(memory.wallet?.balanceVnd).toBe(50_000n);
+    expect(memory.ledger).toHaveLength(1);
+    expect(memory.accruals.get('o1')).toEqual({ month: '2026-12-01', amount: 10_000n });
+  });
+
+  it('a repeat of the completion cannot charge the order twice', async () => {
+    const { memory, complete } = setup();
+    expect(await complete('o1', DEC(5))).toBe(10_000n);
+    expect(await complete('o1', DEC(5, 13))).toBe(0n);
+    expect(memory.accruals.size).toBe(1);
+  });
+
+  it('a cancelled or failed order never reaches accrual, so no debt exists (nothing is called for it)', async () => {
+    const { memory, can } = setup();
+    memory.fund(1n);
+    await can(DEC(5));
+    expect(memory.accruals.size).toBe(0);
+  });
+
+  it('fee 0 writes nothing and creates no wallet', async () => {
+    const { memory, complete } = setup({ shopFeePerOrderVnd: 0n });
+    await expect(complete('o1', DEC(5))).resolves.toBe(0n);
+    expect(memory.wallet).toBeUndefined();
+    expect(memory.accruals.size).toBe(0);
+  });
+
+  it('inside the SHOP_FEE_FREE_UNTIL window no fee accrues; after it, it does (the end instant itself counts as ended)', async () => {
+    const until = DEC(10);
+    const { memory, complete } = setup({}, until);
+    await expect(complete('in', until - 1)).resolves.toBe(0n);
+    await expect(complete('at', until)).resolves.toBe(10_000n);
+    expect(memory.accruals.has('in')).toBe(false);
+    expect(memory.accruals.has('at')).toBe(true);
+  });
+});
+
+describe('Accepting orders (A3): (main wallet + promotion left) must be MORE than what is owed', () => {
+  it('a shop that has topped up more than it owes accepts; owing exactly what it has does not', async () => {
+    const { memory, complete, can } = setup();
+    memory.fund(30_000n);
+    expect(await can(DEC(5))).toBe(true);
+    await complete('o1', DEC(5));
+    await complete('o2', DEC(6));
+    await complete('o3', DEC(7));
+    expect(memory.wallet?.balanceVnd).toBe(30_000n);
+    expect(await can(DEC(8))).toBe(false);
+    memory.fund(1n);
+    expect(await can(DEC(8))).toBe(true);
+  });
+
+  it('there is no minimum balance: a shop with a positive balance and no debt accepts, one with nothing at all does not', async () => {
+    const { memory, can } = setup();
+    expect(await can(DEC(5))).toBe(false);
+    memory.fund(1n);
+    expect(await can(DEC(5))).toBe(true);
+  });
+
+  it('the unused promotion of the month counts together with the wallet', async () => {
+    const { memory, complete, can } = setup({ shopMonthlyPromoVnd: 26_000n });
+    memory.fund(5_000n);
+    await complete('o1', DEC(5));
+    await complete('o2', DEC(6));
+    await complete('o3', DEC(7));
+    expect(await can(DEC(8))).toBe(true);
+    await complete('o4', DEC(8));
+    await complete('o5', DEC(9));
+    await complete('o6', DEC(10));
+    expect(await can(DEC(11))).toBe(false);
+  });
+
+  it('fee 0 and an open free window always accept, even with no money and a debt', async () => {
+    const zero = setup({ shopFeePerOrderVnd: 0n });
+    expect(await zero.can(DEC(5))).toBe(true);
+    const free = setup({}, DEC(20));
+    expect(await free.can(DEC(5))).toBe(true);
+    expect(await free.can(DEC(20))).toBe(false);
+  });
+
+  it('a shop that owes arrears is blocked until a top-up covers the debt, whatever the month', async () => {
+    const { memory, complete, can } = setup();
+    memory.fund(10_000n);
+    for (const id of ['a', 'b', 'c']) await complete(id, DEC(5));
+    expect(await can(JAN(2))).toBe(false);
+    expect(memory.wallet?.arrearsVnd).toBe(20_000n);
+    memory.fund(30_000n);
+    expect(await can(JAN(3))).toBe(true);
+  });
+});
+
+describe('Monthly settlement at 00:00 on day 1 (Asia/Ho_Chi_Minh), lazily', () => {
+  it('23:59 on the last day does not settle; 00:00 on day 1 settles on the first touch, not before', async () => {
+    const { memory, complete, service } = setup();
+    memory.fund(100_000n);
+    await complete('o1', DEC(30));
+    await complete('o2', DEC(31, 23, 58));
+    await service.overview(context, SHOP, vn(2026, 12, 31, 23, 59, 59, 999));
+    expect(memory.settlements.size).toBe(0);
+    expect(memory.wallet?.balanceVnd).toBe(100_000n);
+    await service.overview(context, SHOP, vn(2027, 1, 1, 0, 0, 0, 0));
+    expect(memory.settlements.get('2026-12-01')).toEqual({ accrued: 20_000n, arrearsIn: 0n, fromMain: 20_000n, fromPromo: 0n, arrearsOut: 0n });
+    expect(memory.wallet?.balanceVnd).toBe(80_000n);
+    expect(memory.ledger.at(-1)).toEqual({ kind: 'MONTH_DEBIT', delta: -20_000n, after: 80_000n });
+  });
+
+  it('is triggered lazily by a transaction as well as by a read, and a second touch settles nothing again', async () => {
+    const { memory, complete } = setup();
+    memory.fund(100_000n);
+    await complete('o1', DEC(15));
+    await complete('o2', JAN(2));
+    expect(memory.settlements.size).toBe(1);
+    await complete('o3', JAN(3));
+    expect(memory.settlements.size).toBe(1);
+    expect(memory.wallet?.balanceVnd).toBe(90_000n);
+    expect(memory.accruals.get('o2')?.month).toBe('2027-01-01');
+  });
+
+  it('pays the main wallet first, then the promotion, and only what is left is arrears', async () => {
+    const { memory, complete, service } = setup({ shopMonthlyPromoVnd: 12_000n });
+    memory.fund(15_000n);
+    for (const id of ['a', 'b', 'c', 'd', 'e']) await complete(id, DEC(5));
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.settlements.get('2026-12-01')).toEqual({ accrued: 50_000n, arrearsIn: 0n, fromMain: 15_000n, fromPromo: 12_000n, arrearsOut: 23_000n });
+    expect(memory.wallet).toMatchObject({ balanceVnd: 0n, arrearsVnd: 23_000n });
+    expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 12_000n, used: 12_000n });
+  });
+
+  it('does not touch the promotion when the main wallet pays everything', async () => {
+    const { memory, complete, service } = setup({ shopMonthlyPromoVnd: 12_000n });
+    memory.fund(50_000n);
+    await complete('a', DEC(5));
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.settlements.get('2026-12-01')?.fromPromo).toBe(0n);
+    expect(memory.buckets.has('2026-12-01')).toBe(false);
+  });
+
+  it('uses the promotion ONCE per month and at most the bucket: it is never topped up in the same month', async () => {
+    const { memory, complete, service } = setup({ shopMonthlyPromoVnd: 12_000n });
+    for (const id of ['a', 'b', 'c']) await complete(id, DEC(5));
+    await service.overview(context, SHOP, JAN(1, 0));
+    await service.overview(context, SHOP, JAN(1, 5));
+    await service.overview(context, SHOP, JAN(20));
+    expect(memory.settlements.get('2026-12-01')).toMatchObject({ fromPromo: 12_000n, arrearsOut: 18_000n });
+    expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 12_000n, used: 12_000n });
+  });
+
+  it('the promotion does not carry over: a new month has its own bucket with the amount configured then', async () => {
+    const { memory, complete, service } = setup({ shopMonthlyPromoVnd: 12_000n });
+    await complete('dec', DEC(5));
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 12_000n, used: 10_000n });
+    memory.params = { ...memory.params, shopMonthlyPromoVnd: 4_000n };
+    const jan = await service.overview(context, SHOP, JAN(2));
+    expect(jan.promoRemainingVnd).toBe(4_000n);
+    expect(memory.buckets.has('2027-01-01')).toBe(false);
+  });
+
+  it('arrears are paid first by the next settlement, from the new top-up, even in a month with no new order', async () => {
+    const { memory, complete, service } = setup();
+    for (const id of ['a', 'b']) await complete(id, DEC(5));
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.wallet?.arrearsVnd).toBe(20_000n);
+    memory.fund(100_000n);
+    await service.overview(context, SHOP, vn(2027, 2, 1, 0, 0));
+    expect(memory.settlements.get('2027-01-01')).toEqual({ accrued: 0n, arrearsIn: 20_000n, fromMain: 20_000n, fromPromo: 0n, arrearsOut: 0n });
+    expect(memory.wallet).toMatchObject({ balanceVnd: 80_000n, arrearsVnd: 0n });
+  });
+
+  it('settles several closed months in order when the shop was away', async () => {
+    const { memory, complete, service } = setup();
+    memory.fund(100_000n);
+    await complete('dec', DEC(5));
+    await complete('jan', JAN(5));
+    await service.overview(context, SHOP, vn(2027, 3, 10));
+    expect([...memory.settlements.keys()]).toEqual(['2026-12-01', '2027-01-01']);
+    expect(memory.wallet?.balanceVnd).toBe(80_000n);
+  });
+
+  it('keeps the ledger consistent: balance_after follows every debit', async () => {
+    const { memory, complete, service } = setup();
+    memory.fund(100_000n);
+    await complete('dec', DEC(5));
+    await service.overview(context, SHOP, JAN(1, 0));
+    expect(memory.ledger.map((l) => [l.kind, l.delta, l.after])).toEqual([
+      ['TOPUP', 100_000n, 100_000n],
+      ['MONTH_DEBIT', -10_000n, 90_000n],
+    ]);
+    expect(monthKeyOf(JAN(1, 0))).toBe('2027-01-01');
+  });
+});

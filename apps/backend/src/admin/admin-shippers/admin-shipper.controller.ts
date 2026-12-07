@@ -10,8 +10,9 @@ import { AppError } from '../../platform/common/app-errors';
 import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { WALLET_PARAMETER_MAX_VND } from '../../orders-delivery/driver/shipper-wallet-parameters';
 import { AdminShipperService, CommandInput, ShipperCommand } from './admin-shipper-service';
-import { parseClassifyBody, parseDriverId, parseNoQuery, parseReasonBody, parseShipperListQuery, parseVersionBody, parseWalletParametersBody } from './admin-shipper-validation';
+import { parseClassifyBody, parseDriverId, parseNoQuery, parseReasonBody, parseShipperListQuery, parseVersionBody, parseWalletFeeParametersBody, parseWalletParametersBody } from './admin-shipper-validation';
 import { ShipperWalletParametersService } from './shipper-wallet-parameters-service';
+import { WalletFeeParametersService } from './wallet-fee-parameters-service';
 
 export interface AdminRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
@@ -200,6 +201,37 @@ export class ShipperWalletParametersController {
   async update(@Body() body: unknown, @Req() request: AdminRequest, @Res({ passthrough: true }) response: StatusResponse, @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf) {
     const token = await this.#transport.write(request);
     const input = parseWalletParametersBody(body, WALLET_PARAMETER_MAX_VND);
+    const outcome = await this.parameters.update(token, csrf, input, key, { requestId: request.requestId ?? randomUUID() });
+    response.status(outcome.status);
+    return { data: outcome.payload };
+  }
+}
+
+/** /v1/admin/system-settings/wallet-fees (SYSTEM changes, any ADMIN reads): the monthly promotion of Shipper and shop, the shop fee per completed order, the shop top-up minimum. */
+@Controller('admin/system-settings/wallet-fees')
+export class WalletFeeParametersController {
+  readonly #transport: AdminTransport;
+
+  constructor(
+    private readonly parameters: WalletFeeParametersService,
+    limiter: AdminLimiter,
+    @Inject(ADMIN_AUTH_CONFIG) config: AdminAuthConfig,
+  ) {
+    this.#transport = new AdminTransport(limiter, config);
+  }
+
+  @Get()
+  async read(@Query() query: unknown, @Req() request: AdminRequest) {
+    const token = this.#transport.read(request);
+    parseNoQuery(query);
+    return { data: await this.parameters.read(token) };
+  }
+
+  @Post()
+  @HttpCode(200)
+  async update(@Body() body: unknown, @Req() request: AdminRequest, @Res({ passthrough: true }) response: StatusResponse, @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf) {
+    const token = await this.#transport.write(request);
+    const input = parseWalletFeeParametersBody(body);
     const outcome = await this.parameters.update(token, csrf, input, key, { requestId: request.requestId ?? randomUUID() });
     response.status(outcome.status);
     return { data: outcome.payload };

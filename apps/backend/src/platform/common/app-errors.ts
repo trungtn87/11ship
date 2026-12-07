@@ -140,6 +140,9 @@ export const APP_ERROR_DEFINITIONS = {
   TOPUP_REQUEST_NOT_FOUND: { status: 404, message: 'The top-up request was not found' },
   TOPUP_REQUEST_STATE_CONFLICT: { status: 409, message: 'The top-up request is not in a state that allows this action' },
   ORDER_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The order settings were changed by another request' },
+  // Shop wallet and monthly fee (2026-12-06): fixed messages, no amounts. A shop that owes more than its wallet and promotion cover cannot take a new order.
+  SHOP_WALLET_DEBT_BLOCKED: { status: 409, message: 'The shop wallet does not cover what the shop owes' },
+  WALLET_FEE_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet fee parameters were changed by another request' },
   WALLET_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet parameters were changed by another request' },
   // Withdrawals (M04-C). Same rule: fixed messages that echo nothing the client sent; a withdrawal of another Shipper reads as not found.
   WITHDRAWAL_AMOUNT_BELOW_MINIMUM: { status: 400, message: 'The withdrawal amount is below the current minimum' },

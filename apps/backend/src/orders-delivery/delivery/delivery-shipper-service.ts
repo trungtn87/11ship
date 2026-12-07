@@ -650,7 +650,7 @@ export class DeliveryShipperService {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
         await this.#endAssignment(context, assignment, 'COMPLETED', 'SHIPPER', null);
-        const captured = await this.commission.captureCommission(context, assignment.assignmentId);
+        const captured = await this.commission.captureCommission(context, assignment.assignmentId, await freshClockMs(context));
         if (captured.kind !== 'done' && captured.kind !== 'free') {
           throw new TechnicalError('internal', 'Commission was not capturable');
         }

@@ -1,4 +1,5 @@
 import { AppError } from '../../platform/common/app-errors';
+import { WALLET_FEE_PARAMETER_KEYS, WALLET_FEE_PARAMETER_MAX_VND, WalletFeeParameterKey } from '../../finance/wallet/wallet-fee-parameters-repository';
 import { parseReason } from '../admin-access/admin-access-validation';
 import { SHIPPER_LIST_STATUSES, ShipperListFilter, ShipperListStatus } from '../../orders-delivery/driver/driver-admin-query-repository';
 import { DRIVER_TYPES, DriverType } from '../../orders-delivery/driver/driver-types';
@@ -169,6 +170,32 @@ export function parseClassifyBody(body: unknown): ClassifyBody {
     invalid();
   }
   return { expectedVersion: expectedVersion(source.expected_version), driverType: source.driver_type as DriverType };
+}
+
+export interface WalletFeeParametersBody {
+  readonly expectedVersion: number;
+  readonly values: Readonly<Record<WalletFeeParameterKey, number>>;
+  readonly reason: string | null;
+}
+
+/** Whole VND, at most one billion; 0 is a valid fee or promotion (the default), the shop top-up minimum is at least 1. Any other value or an extra key is refused. */
+export function parseWalletFeeParametersBody(body: unknown): WalletFeeParametersBody {
+  const source = plainObject(body);
+  onlyKeys(source, ['expected_version', ...WALLET_FEE_PARAMETER_KEYS], ['reason']);
+  const version = source.expected_version;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
+    invalid();
+  }
+  const values = {} as Record<WalletFeeParameterKey, number>;
+  for (const key of WALLET_FEE_PARAMETER_KEYS) {
+    const value = source[key];
+    const min = key === 'shop_topup_min_vnd' ? 1 : 0;
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > WALLET_FEE_PARAMETER_MAX_VND) {
+      invalid();
+    }
+    values[key] = value;
+  }
+  return { expectedVersion: version, values, reason: Object.hasOwn(source, 'reason') ? parseReason(source.reason) : null };
 }
 
 export interface WalletParametersBody {

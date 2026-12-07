@@ -1,0 +1,242 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { ShopFeeFreeWindow } from '../../platform/config/shop-fee-free-window';
+import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { monthKeyOf, previousMonthKey } from '../wallet/wallet-month';
+import { FeeParameters, WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
+import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repository';
+import { ShopWalletRepository, ShopWalletRow, TopupRequestRow } from './shop-wallet-repository';
+
+// The shop wallet and its monthly platform fee (Owner decision 2026-12-06).
+//
+//   * a fee is ACCRUED (a debit in the month, nothing reserved) when an order is COMPLETED; a cancelled or failed order owes nothing;
+//   * a shop may accept an order only when (main wallet + the month's promotion still unused) is MORE than what it owes now (arrears + this month's fees);
+//     a zero fee or an open SHOP_FEE_FREE_UNTIL window means it always may;
+//   * at 00:00 on day 1 (Asia/Ho_Chi_Minh) the month closes, LAZILY: the first transaction or read of the new month settles every closed month in order,
+//     main wallet first, then the month's promotion (once, at most its bucket), and the rest becomes arrears that the next settlement pays first of all.
+//
+// Everything runs inside the caller's transaction (this class opens none). The shop wallet row is the LAST lock a path takes (after the order and the shop), so
+// two orders, a top-up and a read of one shop are serialised by that one row. All amounts are bigint.
+
+const MAX_WALLET_VND = 9_007_199_254_740_991n;
+
+export type TopupCreditOutcome =
+  | { readonly kind: 'credited'; readonly topupId: string }
+  | { readonly kind: 'not_pending' }
+  | { readonly kind: 'amount_mismatch' }
+  | { readonly kind: 'account_not_receiving' }
+  | { readonly kind: 'wallet_limit' }
+  | { readonly kind: 'bank_record_exists' };
+
+export interface ShopWalletOverview {
+  readonly balanceVnd: bigint;
+  readonly arrearsVnd: bigint;
+  readonly currentMonthKey: string;
+  readonly currentMonthFeesVnd: bigint;
+  readonly owedVnd: bigint;
+  readonly promoRemainingVnd: bigint;
+  readonly feePerOrderVnd: bigint;
+  readonly feeFreeNow: boolean;
+  readonly canAcceptOrders: boolean;
+  readonly topupMinVnd: bigint;
+}
+
+@Injectable()
+export class ShopWalletService {
+  constructor(
+    private readonly repository: ShopWalletRepository,
+    private readonly freeWindow: ShopFeeFreeWindow,
+    private readonly parameters: WalletFeeParametersRepository,
+    private readonly shipperRegistry: TopupAutoLookupRepository,
+  ) {}
+
+  /** The A3 gate: may this shop take a new order now? Called by the shop's "confirm" with the Order and the shop already locked. */
+  async canAcceptOrders(context: TransactionContext, shopId: string, nowMs: number): Promise<boolean> {
+    // A zero fee or an open free window always accepts, and then neither creates nor locks a wallet: the gate costs nothing while fees are off.
+    const params = await this.parameters.feeParameters(context);
+    if (this.freeWindow.isFreeAt(nowMs) || params.shopFeePerOrderVnd === 0n) {
+      return true;
+    }
+    return (await this.overview(context, shopId, nowMs)).canAcceptOrders;
+  }
+
+  /** What the shop sees: settles the closed months first (lazily), then reads the open month. */
+  async overview(context: TransactionContext, shopId: string, nowMs: number): Promise<ShopWalletOverview> {
+    const params = await this.parameters.feeParameters(context);
+    const feeFreeNow = this.freeWindow.isFreeAt(nowMs) || params.shopFeePerOrderVnd === 0n;
+    const wallet = await this.#settledWallet(context, shopId, nowMs);
+    const month = monthKeyOf(nowMs);
+    const fees = await this.repository.accruedInMonth(context, wallet.walletId, month);
+    const bucket = await this.repository.lockBucket(context, shopId, month);
+    const promoRemaining = bucket === undefined ? params.shopMonthlyPromoVnd : bucket.grantedVnd - bucket.usedVnd;
+    const owed = wallet.arrearsVnd + fees;
+    return {
+      balanceVnd: wallet.balanceVnd,
+      arrearsVnd: wallet.arrearsVnd,
+      currentMonthKey: month,
+      currentMonthFeesVnd: fees,
+      owedVnd: owed,
+      promoRemainingVnd: promoRemaining,
+      feePerOrderVnd: params.shopFeePerOrderVnd,
+      feeFreeNow,
+      canAcceptOrders: feeFreeNow || wallet.balanceVnd + promoRemaining > owed,
+      topupMinVnd: params.shopTopupMinVnd,
+    };
+  }
+
+  /**
+   * An order of the shop was COMPLETED: its fee becomes debt of this month. Free window or a zero fee: nothing. One fee per order, ever (a repeat of the
+   * completion writes nothing). Returns the fee that was accrued (0n when none).
+   */
+  async accrueForCompletedOrder(context: TransactionContext, input: { readonly shopId: string; readonly orderId: string; readonly nowMs: number }): Promise<bigint> {
+    const params = await this.parameters.feeParameters(context);
+    if (this.freeWindow.isFreeAt(input.nowMs) || params.shopFeePerOrderVnd === 0n) {
+      return 0n;
+    }
+    const wallet = await this.#settledWallet(context, input.shopId, input.nowMs);
+    const inserted = await this.repository.insertAccrual(context, { walletId: wallet.walletId, shopId: input.shopId, orderId: input.orderId, monthKey: monthKeyOf(input.nowMs), amountVnd: params.shopFeePerOrderVnd });
+    return inserted ? params.shopFeePerOrderVnd : 0n;
+  }
+
+  // ---- top-up -----------------------------------------------------------------------------------------------------------------
+  /** A request to top up (it moves no money). The amount is at least the configured minimum (default 100000). */
+  async createTopupRequest(context: TransactionContext, input: { readonly shopId: string; readonly userId: string; readonly amountVnd: bigint; readonly nowMs: number }): Promise<TopupRequestRow> {
+    const params = await this.parameters.feeParameters(context);
+    if (input.amountVnd < params.shopTopupMinVnd) {
+      throw new AppError('TOPUP_AMOUNT_BELOW_MINIMUM');
+    }
+    if (input.amountVnd > MAX_WALLET_VND) {
+      throw new AppError('TOPUP_WALLET_LIMIT_EXCEEDED');
+    }
+    const wallet = await this.#settledWallet(context, input.shopId, input.nowMs);
+    return this.repository.insertRequest(context, { requestId: randomUUID(), wallet, amountVnd: input.amountVnd, userId: input.userId });
+  }
+
+  /**
+   * Money received by the bank for the request that owns the transfer code (the automatic SePay path). Locks the wallet, then the request; refusals are
+   * returned BEFORE any write so the caller can queue the event for an Administrator. After the credit the month is NOT settled here: the next read or
+   * transaction of the shop does it, with the new balance.
+   */
+  async creditTopupFromBank(
+    context: TransactionContext,
+    input: { readonly walletId: string; readonly requestId: string; readonly bankId: string; readonly systemAccountId: string; readonly canonicalTransactionId: string; readonly amountVnd: bigint; readonly receivedAtIso: string },
+  ): Promise<TopupCreditOutcome> {
+    const wallet = await this.repository.lockById(context, input.walletId);
+    if (wallet === undefined) {
+      throw new TechnicalError('internal', 'Shop wallet of a top-up request vanished');
+    }
+    const request = await this.repository.lockRequest(context, input.requestId);
+    if (request === undefined || request.walletId !== wallet.walletId) {
+      throw new TechnicalError('internal', 'Shop top-up request does not belong to its wallet');
+    }
+    if (request.state !== 'PENDING') {
+      return { kind: 'not_pending' };
+    }
+    if (request.amountRequestedVnd !== input.amountVnd) {
+      return { kind: 'amount_mismatch' };
+    }
+    if (!(await this.shipperRegistry.receivingAccountSharedLock(context, input.systemAccountId, input.bankId))) {
+      return { kind: 'account_not_receiving' };
+    }
+    const balanceAfter = wallet.balanceVnd + input.amountVnd;
+    if (balanceAfter > MAX_WALLET_VND) {
+      return { kind: 'wallet_limit' };
+    }
+    if ((await this.repository.topupExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId)) || (await this.shipperRegistry.bankRecordExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId))) {
+      return { kind: 'bank_record_exists' };
+    }
+    const last = await this.repository.lastLedger(context, wallet.walletId);
+    if ((last?.balanceAfterVnd ?? 0n) !== wallet.balanceVnd) {
+      throw new TechnicalError('internal', 'Shop wallet balance differs from its ledger');
+    }
+    const topupId = randomUUID();
+    const inserted = await this.repository.insertTopup(context, {
+      topupId,
+      walletId: wallet.walletId,
+      requestId: request.requestId,
+      bankId: input.bankId,
+      systemAccountId: input.systemAccountId,
+      canonicalTransactionId: input.canonicalTransactionId,
+      amountVnd: input.amountVnd,
+      receivedAtIso: input.receivedAtIso,
+    });
+    if (!inserted) {
+      return { kind: 'bank_record_exists' };
+    }
+    await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 1n, kind: 'TOPUP', deltaVnd: input.amountVnd, balanceAfterVnd: balanceAfter, topupId, settlementId: null });
+    await this.repository.updateWallet(context, wallet, balanceAfter, wallet.arrearsVnd);
+    await this.repository.confirmRequest(context, request);
+    return { kind: 'credited', topupId };
+  }
+
+  // ---- the lazy monthly settlement -------------------------------------------------------------------------------------------
+  /** Creates (if needed) and locks the wallet, then settles every closed month that is still open. Returns the wallet as it stands afterwards. */
+  async #settledWallet(context: TransactionContext, shopId: string, nowMs: number): Promise<ShopWalletRow> {
+    await this.repository.ensureWallet(context, shopId);
+    const locked = await this.repository.lockByShop(context, shopId);
+    if (locked === undefined) {
+      throw new TechnicalError('internal', 'Shop wallet vanished');
+    }
+    return this.#settleClosedMonths(context, locked, nowMs);
+  }
+
+  async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number): Promise<ShopWalletRow> {
+    const current = monthKeyOf(nowMs);
+    const months = await this.repository.unsettledMonths(context, start.walletId, current);
+    if (start.arrearsVnd > 0n) {
+      // Arrears are offered to the main wallet and to the month's promotion at EVERY month end, even a month without a new fee.
+      const previous = previousMonthKey(current);
+      if (!months.includes(previous) && !(await this.repository.hasSettlement(context, start.walletId, previous))) {
+        months.push(previous);
+      }
+    }
+    months.sort();
+    if (months.length === 0) {
+      return start;
+    }
+    const params = await this.parameters.feeParameters(context);
+    let wallet = start;
+    for (const month of months) {
+      wallet = await this.#settleMonth(context, wallet, month, params);
+    }
+    return wallet;
+  }
+
+  /**
+   * Settles one closed month: owed = that month's fees + arrears brought in; the main wallet pays first, the month's promotion pays the rest (once, at most its
+   * bucket), what is still unpaid becomes the new arrears. One settlement row per wallet and month: it is the idempotency key.
+   */
+  async #settleMonth(context: TransactionContext, wallet: ShopWalletRow, month: string, params: FeeParameters): Promise<ShopWalletRow> {
+    const accrued = await this.repository.accruedInMonth(context, wallet.walletId, month);
+    const owed = accrued + wallet.arrearsVnd;
+    if (owed === 0n) {
+      return wallet;
+    }
+    const fromMain = wallet.balanceVnd < owed ? wallet.balanceVnd : owed;
+    const shortfall = owed - fromMain;
+    let fromPromo = 0n;
+    if (shortfall > 0n) {
+      let bucket = await this.repository.lockBucket(context, wallet.shopId, month);
+      if (bucket === undefined && params.shopMonthlyPromoVnd > 0n) {
+        await this.repository.insertBucket(context, wallet.shopId, month, params.shopMonthlyPromoVnd);
+        bucket = await this.repository.lockBucket(context, wallet.shopId, month);
+      }
+      if (bucket !== undefined) {
+        const available = bucket.grantedVnd - bucket.usedVnd;
+        fromPromo = available < shortfall ? available : shortfall;
+        if (fromPromo > 0n) {
+          await this.repository.useBucket(context, wallet.shopId, month, bucket, fromPromo);
+        }
+      }
+    }
+    const arrearsOut = shortfall - fromPromo;
+    const settlementId = randomUUID();
+    await this.repository.insertSettlement(context, { settlementId, walletId: wallet.walletId, shopId: wallet.shopId, monthKey: month, accruedVnd: accrued, arrearsInVnd: wallet.arrearsVnd, fromMainVnd: fromMain, fromPromoVnd: fromPromo, arrearsOutVnd: arrearsOut });
+    if (fromMain > 0n) {
+      const last = await this.repository.lastLedger(context, wallet.walletId);
+      await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 1n, kind: 'MONTH_DEBIT', deltaVnd: -fromMain, balanceAfterVnd: wallet.balanceVnd - fromMain, topupId: null, settlementId });
+    }
+    return this.repository.updateWallet(context, wallet, wallet.balanceVnd - fromMain, arrearsOut);
+  }
+}

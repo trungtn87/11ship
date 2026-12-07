@@ -19,6 +19,10 @@ import { OrderSweeper, OrderSweeperRunner } from './order-sweeper';
 import { RouteSnapshotJanitor, RouteSnapshotJanitorRuntime } from './route-snapshot-janitor';
 import { OrderViews } from './order-views';
 import { OrdersCoreModule } from './orders-core.module';
+import { ShopWalletModule } from '../../finance/shop-wallet/shop-wallet.module';
+import { ShopWalletApiService } from '../../finance/shop-wallet/shop-wallet-api-service';
+import { ShopWalletController } from '../../finance/shop-wallet/shop-wallet.controller';
+import { WalletModule } from '../../finance/wallet/wallet.module';
 
 /**
  * M10, food orders: the customer's routes under /v1/customers/me (cart, checkout, orders) and the shop's under /v1/shop/me/orders, plus the schedule reminder.
@@ -31,9 +35,9 @@ export class OrdersModule {
   static register(auth: DynamicModule, delivery: DynamicModule): DynamicModule {
     return {
       module: OrdersModule,
-      imports: [DriverModule, auth, delivery, DeliveryCoreModule.register(auth), OrdersCoreModule, MenuModule.register(auth), CustomersModule.register(auth), ShopModule, ShopSetupCoreModule, M14RoutingModule, TransactionModule, IdempotencyModule, AddressChangeModule.register(auth)],
-      controllers: [OrderCustomerController, OrderShopController],
-      providers: [OrderTimeoutSweeper, OrderCustomerService, OrderCustomerDeliveryService, OrderShopService, OrderViews, OrderSweeper, OrderSweeperRunner, RouteSnapshotJanitor, RouteSnapshotJanitorRuntime],
+      imports: [DriverModule, ShopWalletModule, WalletModule, auth, delivery, DeliveryCoreModule.register(auth), OrdersCoreModule, MenuModule.register(auth), CustomersModule.register(auth), ShopModule, ShopSetupCoreModule, M14RoutingModule, TransactionModule, IdempotencyModule, AddressChangeModule.register(auth)],
+      controllers: [OrderCustomerController, OrderShopController, ShopWalletController],
+      providers: [ShopWalletApiService, OrderTimeoutSweeper, OrderCustomerService, OrderCustomerDeliveryService, OrderShopService, OrderViews, OrderSweeper, OrderSweeperRunner, RouteSnapshotJanitor, RouteSnapshotJanitorRuntime],
       exports: [OrderSweeper],
     };
   }

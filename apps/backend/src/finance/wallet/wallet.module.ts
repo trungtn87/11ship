@@ -2,6 +2,8 @@ import { Module, OnModuleInit } from '@nestjs/common';
 import { DelegatingDriverWalletPort } from '../../orders-delivery/driver/driver-wallet-port';
 import { DriverModule } from '../../orders-delivery/driver/driver.module';
 import { CommissionHoldService } from './commission-hold-service';
+import { ShipperPromoService } from './shipper-promo-service';
+import { WalletFeeParametersRepository } from './wallet-fee-parameters-repository';
 import { WalletReportReader } from './wallet-report-reader';
 import { WalletAdjustmentRepository } from './wallet-adjustment-repository';
 import { WalletAdjustmentService } from './wallet-adjustment-service';
@@ -30,8 +32,8 @@ import { WalletIncomeRepository } from './wallet-income-repository';
  */
 @Module({
   imports: [DriverModule],
-  providers: [WalletAccountActivityReader, WalletRepository, WalletService, TopupRequestRepository, TopupAutoLookupRepository, SystemBankAccountRepository, TopupSettlementRepository, TopupPostingService, CommissionHoldService, WalletAdjustmentRepository, WalletAdjustmentService, WalletCommissionAdjustmentAdapter, WithdrawalRepository, WithdrawalMoneyService, WalletReadRepository, WalletIncomeRepository, CommissionPolicyRepository, WalletDriverPort, WalletReportReader],
-  exports: [WalletAccountActivityReader, WalletReportReader, WalletService, TopupRequestRepository, TopupAutoLookupRepository, SystemBankAccountRepository, TopupPostingService, CommissionHoldService, WalletAdjustmentService, WalletCommissionAdjustmentAdapter, WithdrawalRepository, WithdrawalMoneyService, WalletReadRepository, WalletIncomeRepository, CommissionPolicyRepository, WalletDriverPort],
+  providers: [WalletAccountActivityReader, WalletRepository, WalletService, TopupRequestRepository, TopupAutoLookupRepository, SystemBankAccountRepository, TopupSettlementRepository, TopupPostingService, WalletFeeParametersRepository, ShipperPromoService, CommissionHoldService, WalletAdjustmentRepository, WalletAdjustmentService, WalletCommissionAdjustmentAdapter, WithdrawalRepository, WithdrawalMoneyService, WalletReadRepository, WalletIncomeRepository, CommissionPolicyRepository, WalletDriverPort, WalletReportReader],
+  exports: [WalletAccountActivityReader, WalletReportReader, WalletService, TopupRequestRepository, TopupAutoLookupRepository, SystemBankAccountRepository, TopupPostingService, WalletFeeParametersRepository, CommissionHoldService, WalletAdjustmentService, WalletCommissionAdjustmentAdapter, WithdrawalRepository, WithdrawalMoneyService, WalletReadRepository, WalletIncomeRepository, CommissionPolicyRepository, WalletDriverPort],
 })
 export class WalletModule implements OnModuleInit {
   constructor(private readonly port: DelegatingDriverWalletPort, private readonly wallet: WalletDriverPort) {}

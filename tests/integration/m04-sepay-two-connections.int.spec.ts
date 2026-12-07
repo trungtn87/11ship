@@ -10,6 +10,7 @@ import { TransactionContext } from '../../apps/backend/src/platform/transaction/
 import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
+import { realShopTopups } from './support/shop-topups';
 
 // M04 SePay, two REAL connections (Codex 2026-11-22, finding 5). The settlement runs on two database connections at once and the second waits on
 // the first one's unique key, exactly as two real deliveries (webhook, reconciliation read) would. The fixture is evidence only: the switch is OFF,
@@ -43,7 +44,7 @@ describe('M04 SePay evidence on two real connections (switch off: evidence only,
         transferType: 'in', description: '', transferAmount: 77000, accumulated: 0, referenceCode: reference,
       });
       const config = readSepayConfig({ SEPAY_WEBHOOK_SECRET: SECRET } as NodeJS.ProcessEnv);
-      const settlement = new SepaySettlementService(new SepaySettlementRepository(), {} as never, {} as never, {} as never, {} as never, new AuditWriter(), new OutboxWriter());
+      const settlement = new SepaySettlementService(new SepaySettlementRepository(), {} as never, {} as never, {} as never, {} as never, new AuditWriter(), new OutboxWriter(), realShopTopups());
 
       await first.query('BEGIN');
       await second.query('BEGIN');
@@ -78,7 +79,7 @@ describe('M04 SePay evidence on two real connections (switch off: evidence only,
       const one = eventFrom({ id: randomInt(4_900_000_001, 4_999_000_000), ...base });
       const other = eventFrom({ id: randomInt(4_999_000_001, 5_100_000_000), ...base });
       const config = readSepayConfig({ SEPAY_WEBHOOK_SECRET: SECRET } as NodeJS.ProcessEnv);
-      const settlement = new SepaySettlementService(new SepaySettlementRepository(), {} as never, {} as never, {} as never, {} as never, new AuditWriter(), new OutboxWriter());
+      const settlement = new SepaySettlementService(new SepaySettlementRepository(), {} as never, {} as never, {} as never, {} as never, new AuditWriter(), new OutboxWriter(), realShopTopups());
 
       await first.query('BEGIN');
       await second.query('BEGIN');

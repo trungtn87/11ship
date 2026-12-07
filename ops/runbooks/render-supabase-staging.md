@@ -139,6 +139,17 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | sepay_transfer_inbox | SELECT, INSERT, UPDATE (M04 SePay step 1: the verified webhook inbox; the runtime records each event and sets its outcome; no DELETE, a trigger refuses it) |
 | sepay_reconciliation_cursor | SELECT, UPDATE (M04 SePay step 2: the one cursor row of the 15-minute reconciliation; the migration seeds it; no INSERT, no DELETE) |
 | wallet_commission_policies | SELECT, INSERT (M04-C: append-only versions of the commission per delivery; an assignment snapshots the amount when accepted) |
+| shop_wallets | SELECT, INSERT, UPDATE (Shop wallet 2026-12-06: created at zero, moved only by the monthly settlement and the top-up; never deleted) |
+| shop_wallet_ledger_entries | SELECT, INSERT (Shop wallet ledger: TOPUP and MONTH_DEBIT, append-only) |
+| shop_wallet_topup_requests | SELECT, INSERT, UPDATE (Shop top-up request, PENDING then CONFIRMED once) |
+| shop_wallet_topups | SELECT, INSERT (Shop money received (append-only)) |
+| shop_fee_accruals | SELECT, INSERT (One platform fee per completed order (append-only)) |
+| shop_wallet_settlements | SELECT, INSERT (One monthly settlement per shop and month (append-only)) |
+| shop_promo_buckets | SELECT, INSERT, UPDATE (Monthly shop promotion, created lazily, only raised by use) |
+| shipper_promo_buckets | SELECT, INSERT, UPDATE (Monthly Shipper promotion, created lazily, only raised by use) |
+| driver_promo_usages | SELECT, INSERT (What the Shipper promotion paid per assignment (append-only)) |
+| wallet_fee_parameters | SELECT, UPDATE (Promotion amounts, shop fee per order and shop top-up minimum; seeded by the migration) |
+| wallet_fee_parameter_changes | SELECT, INSERT (Append-only change log of the fee parameters) |
 | shipping_fee_policy_versions | SELECT, INSERT (M06-A: one immutable row per applied fee table; a trigger refuses UPDATE, DELETE and TRUNCATE) |
 | shipping_fee_policy_drafts | SELECT, UPDATE (M06-A: the one seeded draft row; UPDATE is the version-checked save/clear and `FOR UPDATE`; never deleted) |
 | shipping_eligibility_parameters | SELECT, UPDATE (M06-B/C: the one seeded row of limits; UPDATE is the version-checked change and `FOR UPDATE`; never deleted) |

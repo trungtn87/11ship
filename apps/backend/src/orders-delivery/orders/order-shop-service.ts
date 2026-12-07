@@ -20,6 +20,7 @@ import { goodsDescriptionOf, totalOf } from './order-rules';
 import { CallInput, ConfirmInput, EditInput, PaymentInput, ReasonInput, ShopListQuery, VersionInput } from './order-validation';
 import { OrderViews } from './order-views';
 import { AddressChangeRepository } from '../address-change/address-change-repository';
+import { ShopWalletService } from '../../finance/shop-wallet/shop-wallet-service';
 
 /**
  * The shop's side of M10 (11Food): the list and detail of the Orders, editing before confirmation, confirming or refusing, the paid amount,
@@ -43,6 +44,7 @@ export class OrderShopService {
     private readonly deliveries: DeliveryRepository,
     private readonly deliveryShop: DeliveryShopService,
     private readonly cancelling: DeliveryCancel,
+    private readonly shopWallet: ShopWalletService,
     private readonly addressChanges?: AddressChangeRepository,
   ) {}
 
@@ -129,6 +131,10 @@ export class OrderShopService {
     return this.#command(principal, orderId, ORDER_OPERATIONS.confirm, key, { expected_version: input.expectedVersion, change_reason: input.changeReason }, async (context, caller, order) => {
       this.#expect(order, input.expectedVersion, 'PENDING_CONFIRMATION');
       requireActiveShop(caller.shop);
+      // Accepting an order needs the wallet and the month's promotion to cover more than the shop owes (Owner 2026-12-06); a zero fee or the free window always passes.
+      if (!(await this.shopWallet.canAcceptOrders(context, caller.shop.shopId, await freshClockMs(context)))) {
+        throw new AppError('SHOP_WALLET_DEBT_BLOCKED');
+      }
       const items = await this.orders.listItems(context, orderId);
       if (order.itemsTotalVnd < 1 || !items.some((i) => i.removedAtMs === null)) {
         throw new AppError('ORDER_EMPTY');

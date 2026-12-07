@@ -95,6 +95,20 @@ GRANT SELECT, INSERT, UPDATE ON app.admin_finance_grants TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.wallet_withdrawals TO ship11_app;
 GRANT SELECT, INSERT ON app.wallet_withdrawal_events TO ship11_app;
 GRANT SELECT, INSERT ON app.wallet_commission_policies TO ship11_app;
+-- Shop wallet with a monthly fee and the monthly promotion (Owner 2026-12-06). The shop wallet is created at zero and moved by the settlement and the top-up (INSERT, UPDATE); its
+-- ledger, topups, fee accruals and settlements are append-only (INSERT only: triggers refuse UPDATE and DELETE for every role). Promotion buckets are created lazily and only
+-- ever raised by use (INSERT, UPDATE); the Shipper promotion usage is append-only. The fee parameters are seeded by the migration; SYSTEM updates them and the change log is append-only.
+GRANT SELECT, INSERT, UPDATE ON app.shop_wallets TO ship11_app;
+GRANT SELECT, INSERT ON app.shop_wallet_ledger_entries TO ship11_app;
+GRANT SELECT, INSERT, UPDATE ON app.shop_wallet_topup_requests TO ship11_app;
+GRANT SELECT, INSERT ON app.shop_wallet_topups TO ship11_app;
+GRANT SELECT, INSERT ON app.shop_fee_accruals TO ship11_app;
+GRANT SELECT, INSERT ON app.shop_wallet_settlements TO ship11_app;
+GRANT SELECT, INSERT, UPDATE ON app.shop_promo_buckets TO ship11_app;
+GRANT SELECT, INSERT, UPDATE ON app.shipper_promo_buckets TO ship11_app;
+GRANT SELECT, INSERT ON app.driver_promo_usages TO ship11_app;
+GRANT SELECT, UPDATE ON app.wallet_fee_parameters TO ship11_app;
+GRANT SELECT, INSERT ON app.wallet_fee_parameter_changes TO ship11_app;
 -- M06-A: the shipping-fee table. Versions are immutable (a trigger refuses UPDATE/DELETE/TRUNCATE for every role): the runtime only appends and reads. The draft is
 -- the one seeded row; the runtime reads it and updates it (never deletes: a trigger refuses).
 GRANT SELECT, INSERT ON app.shipping_fee_policy_versions TO ship11_app;

@@ -52,6 +52,12 @@ export class TopupAutoLookupRepository {
     return result.rows[0]?.request_id;
   }
 
+  /** The receiving account FOR SHARE (a switch-off waits for a credit that already passed this check): true when it exists for this bank and can receive. */
+  async receivingAccountSharedLock(context: TransactionContext, systemAccountId: string, bankId: string): Promise<boolean> {
+    const result = await context.query<{ can_receive: boolean }>('SELECT can_receive FROM app.system_owned_bank_accounts WHERE system_account_id = $1::uuid AND bank_id = $2 FOR SHARE', [systemAccountId, bankId]);
+    return result.rows[0]?.can_receive === true;
+  }
+
   /** True when this bank transaction is already recorded on this account, by anyone. A read: the posting path decides under its own lock too. */
   async bankRecordExists(context: TransactionContext, bankId: string, systemAccountId: string, canonicalTransactionId: string): Promise<boolean> {
     const result = await context.query(
