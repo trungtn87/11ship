@@ -15,7 +15,7 @@ const WEBHOOK_URL = /https?:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\/api\/(?:v\d+\
 const ANY_URL_CREDENTIAL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/gi;
 const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
-const SMS_OTP_TEXT = /11Ship:\s*Ma\s.{0,60}?\bla\s+\d{4,8}\b[^"]{0,80}/gi;
+const SMS_OTP_TEXT = /11(?:Food&)?Ship:\s*Ma\s.{0,60}?\bla\s+\d{4,8}\b[^"]{0,80}/gi;
 const OTP_CONTEXT = /\b(?:otp|ma\s+xac\s+thuc|mã\s+xác\s+thực|verification\s+code)\b[^0-9\n]{0,16}\d{4,8}\b/gi;
 const SECRET_PAIR = /\b(password|passwd|pwd|secret|token|otp|authorization|api[_-]?key|webhook|cookie|credential|mật\s*khẩu|mat\s*khau)\s*[=:]\s*\S+/gi;
 // Vietnamese mobile number in any usual spelling: 0912345678, +84 912 345 678, 84.912.345.678.

@@ -23,15 +23,18 @@ export const SMS_DEVICE_LABEL_PATTERN = /^[A-Za-z0-9 ._-]{1,64}$/;
  * request. The Android gateway validates the same shape before it calls SmsManager (defence in depth). ASCII only, so the
  * message stays one GSM-7 segment.
  */
-export function renderOtpSms(purpose: SmsPurpose, otp: string, ttlSeconds: number): string {
+export function renderOtpSms(_purpose: SmsPurpose, otp: string, ttlSeconds: number): string {
   if (!/^[0-9]{6}$/.test(otp)) {
     throw new RangeError('OTP shape');
   }
   const minutes = Math.min(99, Math.max(1, Math.ceil(ttlSeconds / 60)));
-  const what = purpose === 'REGISTER' ? 'xac thuc dang ky' : purpose === 'RESET_PASSWORD' ? 'dat lai mat khau' : 'kich hoat quan tri';
-  return `11Ship: Ma ${what} cua ban la ${otp}. Hieu luc ${minutes} phut. Khong chia se ma nay.`;
+  // One template for every purpose (the gateway has no sender name, hence the brand prefix).
+  return `11Food&Ship: Ma OTP cua ban la ${otp}. Hieu luc ${minutes} phut. Khong chia se ma nay.`;
 }
 
-/** Same pattern the Android gateway enforces. */
+/**
+ * Same pattern the Android gateway enforces. Accepts the new template and, during the transition, the three legacy
+ * "11Ship:" templates so messages already in the queue can still be sent. Drop the legacy branch once the queue has drained.
+ */
 export const SMS_TEXT_PATTERN =
-  /^11Ship: Ma (?:xac thuc dang ky|dat lai mat khau|kich hoat quan tri) cua ban la [0-9]{6}\. Hieu luc [0-9]{1,2} phut\. Khong chia se ma nay\.$/;
+  /^(?:11Food&Ship: Ma OTP|11Ship: Ma (?:xac thuc dang ky|dat lai mat khau|kich hoat quan tri)) cua ban la [0-9]{6}\. Hieu luc [0-9]{1,2} phut\. Khong chia se ma nay\.$/;
