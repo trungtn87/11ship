@@ -350,13 +350,15 @@ describe('Backlog G3: one instant after the wallet lock (overview and top-up req
     expect(memory.log.indexOf('request')).toBeGreaterThan(memory.log.indexOf('clock'));
   });
 
-  it('the acceptance gate with no instant also reads the clock after the lock for its decision (the free window needs one read before, and only for the window)', async () => {
+  it('the acceptance gate with no instant reads the clock ONCE, after the wallet lock, for the free window and the money alike', async () => {
     const { memory, service } = setup();
     memory.fund(1n);
     memory.log.length = 0;
     await expect(service.canAcceptOrders(clockContext(memory, JAN(2)), SHOP)).resolves.toBe(true);
     expect(memory.log.indexOf('wallet')).toBeGreaterThan(-1);
-    expect(memory.log.lastIndexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
+    // Exactly ONE read, after the lock: it serves the free window and the money alike.
+    expect(memory.log.filter((entry) => entry === 'clock')).toHaveLength(1);
+    expect(memory.log.indexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
   });
 });
 

@@ -556,7 +556,7 @@ describe('Shipper bank code proof (DRIVER_BANK)', () => {
 });
 
 describe('Shop bank code (SHOP_BANK): its own role, its own challenge, its own Idempotency-Key', () => {
-  function requestRig() {
+  function requestRig(options: { ready?: boolean; view?: { status: string; expired: boolean } } = {}) {
     const inserted: Array<Record<string, unknown>> = [];
     const invalidated: string[] = [];
     const sentOut: string[] = [];
@@ -569,6 +569,7 @@ describe('Shop bank code (SHOP_BANK): its own role, its own challenge, its own I
       insertPendingDelivery: async (_c: unknown, row: Record<string, unknown>) => void inserted.push(row),
       markPending: async () => true,
       markDeliveryFailed: async () => undefined,
+      deliveryView: async () => (options.view === undefined ? undefined : { purpose: SHOP_BANK_PURPOSE, jobStatus: undefined, ...options.view }),
     } as unknown as VerificationRepository;
     const policies = {
       read: async () => DEFAULT_POLICY,
@@ -579,6 +580,7 @@ describe('Shop bank code (SHOP_BANK): its own role, its own challenge, its own I
     } as unknown as OtpPolicyRepository;
     const service = new VerificationService(manager, verifications, {} as UserRepository, {} as StandaloneAuditRecorder, policies, CONFIG, {
       sendRegisterOtp: async () => void sentOut.push('sms'),
+      assertReady: async () => ({ deliverable: options.ready !== false }),
     } as unknown as OtpProvider);
     return { service, inserted, invalidated, sentOut, manager };
   }
@@ -639,5 +641,54 @@ describe('Shop bank code (SHOP_BANK): its own role, its own challenge, its own I
     expect(runs).toBe(1);
     expect(rig.inserted).toHaveLength(1);
     expect(sent.verification_id).toBe(rig.inserted[0]?.verificationId);
+  });
+
+  const FIRST = { verification_id: '11111111-1111-4111-8111-111111111111', expires_in_seconds: 300, resend_after_seconds: 60 };
+  const bindingOf = (rig: ReturnType<typeof requestRig>) => rig.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP');
+
+  it('a replay while the challenge still waits to be sent says so, exactly like the first answer; a challenge already sent or expired does not', async () => {
+    const waiting = requestRig({ view: { status: 'PENDING_DELIVERY', expired: false } });
+    const replay: OtpRequestOnce = { run: async () => ({ replayed: true, result: FIRST }) };
+    await expect(waiting.service.requestBankOtp(PHONE, IP, bindingOf(waiting), 'SHOP', replay)).resolves.toEqual({ ...FIRST, delivery_status: 'PENDING_DELIVERY' });
+    for (const view of [{ status: 'PENDING', expired: false }, { status: 'PENDING_DELIVERY', expired: true }]) {
+      const rig = requestRig({ view });
+      await expect(rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', replay)).resolves.toEqual(FIRST);
+    }
+    expect(waiting.sentOut).toEqual([]);
+  });
+
+  it('a first use that the gateway queues answers PENDING_DELIVERY and the replay answers the same', async () => {
+    const rig = requestRig({ view: { status: 'PENDING_DELIVERY', expired: false } });
+    let stored: unknown;
+    const once: OtpRequestOnce = {
+      run: async (prepare) => {
+        if (stored !== undefined) {
+          return { replayed: true, result: stored as typeof FIRST };
+        }
+        stored = await rig.manager.withTransaction((context) => prepare(context));
+        return { replayed: false, result: stored as typeof FIRST };
+      },
+    };
+    const provider = { sendRegisterOtp: async () => ({ queued: true }), assertReady: async () => ({ deliverable: true }) };
+    (rig.service as unknown as { provider: unknown }).provider = provider;
+    const first = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
+    const again = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
+    expect(first.delivery_status).toBe('PENDING_DELIVERY');
+    expect(again).toEqual(first);
+  });
+
+  it('readiness is checked only when a NEW challenge is created: gateway off + same key replays the old answer; other payload or no key is refused as such', async () => {
+    const off = requestRig({ ready: false });
+    const binding = bindingOf(off);
+    await expect(off.service.requestBankOtp(PHONE, IP, binding, 'SHOP', { run: async () => ({ replayed: true, result: FIRST }) })).resolves.toEqual(FIRST);
+    for (const code of ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_KEY_REQUIRED'] as const) {
+      const refusing: OtpRequestOnce = { run: async () => { throw new AppError(code); } };
+      expect(((await failureOf(() => off.service.requestBankOtp(PHONE, IP, binding, 'SHOP', refusing))) as AppError).code).toBe(code);
+    }
+    // A new challenge with the gateway off is the 503, and nothing was written.
+    const fresh: OtpRequestOnce = { run: async (prepare) => ({ replayed: false, result: await off.manager.withTransaction((context) => prepare(context)) }) };
+    const refused = await failureOf(() => off.service.requestBankOtp(PHONE, IP, binding, 'SHOP', fresh));
+    expect((refused as { code?: string }).code ?? (refused as Error).message).toMatch(/unavailable|OTP delivery/i);
+    expect(off.inserted).toEqual([]);
   });
 });

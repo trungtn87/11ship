@@ -53,15 +53,15 @@ export class ShopWalletService {
   ) {}
 
   /**
-   * The A3 gate: may this shop take a new order now? Called by the shop's "confirm" with the Order and the shop already locked. Without `nowMs` the month is read
-   * from the database clock AFTER the wallet lock (see overview); a free window or a zero fee decides without touching the wallet.
+   * The A3 gate: may this shop take a new order now? Called by the shop's "confirm" with the Order and the shop already locked. Without `nowMs` the database clock is
+   * read ONCE, after the wallet lock, and that one instant decides the free window and the money (see overview). A zero fee decides without touching the wallet.
    */
   async canAcceptOrders(context: TransactionContext, shopId: string, nowMs?: number): Promise<boolean> {
-    // A zero fee or an open free window always accepts, and then neither creates nor locks a wallet: the gate costs nothing while fees are off.
     const params = await this.parameters.feeParameters(context);
-    if (params.shopFeePerOrderVnd === 0n || this.freeWindow.isFreeAt(nowMs ?? (await freshClockMs(context)))) {
+    if (params.shopFeePerOrderVnd === 0n || (nowMs !== undefined && this.freeWindow.isFreeAt(nowMs))) {
       return true;
     }
+    // overview reads the free window with its own (post-lock) instant, so a free window never costs an extra clock read before the lock.
     return (await this.overview(context, shopId, nowMs)).canAcceptOrders;
   }
 

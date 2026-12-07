@@ -98,10 +98,17 @@ export class VerificationService {
     ) {
       throw new AppError('PHONE_VERIFICATION_NOT_REQUIRED');
     }
-    // A provider with a queue (the SMS gateway) says BEFORE anything is written whether it can take a message at all.
-    const readiness = await this.provider.assertReady?.(phoneNormalized, REGISTER_PURPOSE);
-    if (readiness !== undefined && !readiness.deliverable) {
-      throw new TechnicalError('unavailable', 'OTP delivery is not available for this number');
+    // A provider with a queue (the SMS gateway) says BEFORE anything is written whether it can take a message at all. With an Idempotency-Key (`once`) this runs
+    // INSIDE the idempotent callback, only when a NEW challenge is really created: the key, the fingerprint and a replay are decided first, so a retry of a request whose
+    // challenge exists gets the first answer even when the gateway is off or a cap is reached since, and a missing key or another payload is refused as such.
+    const assertReady = async (): Promise<void> => {
+      const readiness = await this.provider.assertReady?.(phoneNormalized, REGISTER_PURPOSE);
+      if (readiness !== undefined && !readiness.deliverable) {
+        throw new TechnicalError('unavailable', 'OTP delivery is not available for this number');
+      }
+    };
+    if (once === undefined) {
+      await assertReady();
     }
     const verificationId = randomUUID();
     const otp = generateOtp();
@@ -110,6 +117,9 @@ export class VerificationService {
     let policy: OtpPolicy | undefined;
 
     const prepare = async (context: TransactionContext): Promise<OtpRequestResult> => {
+      if (once !== undefined) {
+        await assertReady();
+      }
       await this.verifications.lockLane(context, otpPhoneLockKey(phoneNormalized));
       // The registration code refuses a registered phone; the owner's erasure code (purpose ACCOUNT_DELETE) is sent TO the registered account.
       if (purpose === REGISTER_PURPOSE && (await this.users.isPhoneRegistered(context, 'APP_USER', phoneNormalized))) {
@@ -138,8 +148,10 @@ export class VerificationService {
     } else {
       const done = await once.run(prepare);
       if (done.replayed) {
-        // The same Idempotency-Key: the first answer, and no second challenge, no second SMS.
-        return done.result;
+        // The same Idempotency-Key: the first answer, and no second challenge, no second SMS. The stored answer was written before the provider was called, so it
+        // cannot say that the code is still waiting to be sent: that is read from the challenge, exactly as the first answer said it.
+        const view = await this.transactions.withTransaction((context) => this.verifications.deliveryView(context, done.result.verification_id));
+        return view?.status === 'PENDING_DELIVERY' && !view.expired ? { ...done.result, delivery_status: 'PENDING_DELIVERY' } : done.result;
       }
     }
     const resendSeconds = (policy as OtpPolicy).values.cooldown_seconds;
