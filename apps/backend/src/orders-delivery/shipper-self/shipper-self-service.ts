@@ -201,23 +201,27 @@ export class ShipperSelfService {
         // (missing, wrong, reused, expired, or content changed after the code) stops the save and nothing is written.
         await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest);
         const current = await this.banks.find(context, driver.driverId);
-        if (
-          current !== undefined &&
-          current.bankCode === input.bank.code &&
-          current.accountNumber === input.accountNumber &&
-          current.accountHolder === input.accountHolder
-        ) {
-          return undefined;
-        }
-        await this.banks.upsertUnverified(context, driver.driverId, {
-          bankCode: input.bank.code,
-          bankName: input.bank.name,
-          accountNumber: input.accountNumber,
-          accountHolder: input.accountHolder,
-        });
         // The holder decides only whether the code proves the account: a holder equal to the profile name is VERIFIED now. Any other holder is
         // saved as UNVERIFIED and waits for an Administrator; that is not an error, and it cannot withdraw until verified.
         const autoVerified = holderMatchesName(driver.fullName, input.accountHolder);
+        const sameDetails =
+          current !== undefined &&
+          current.bankCode === input.bank.code &&
+          current.accountNumber === input.accountNumber &&
+          current.accountHolder === input.accountHolder;
+        // Same details already VERIFIED (a replay or a repeat): nothing changes, verified_at stays. Same details not verified and not
+        // matching the name: still waiting for an Administrator. Same details not verified but matching the name: the fresh code verifies them now.
+        if (sameDetails && (current.verificationState === 'VERIFIED' || !autoVerified)) {
+          return undefined;
+        }
+        if (!sameDetails) {
+          await this.banks.upsertUnverified(context, driver.driverId, {
+            bankCode: input.bank.code,
+            bankName: input.bank.name,
+            accountNumber: input.accountNumber,
+            accountHolder: input.accountHolder,
+          });
+        }
         if (autoVerified) {
           await this.banks.markVerified(context, driver.driverId, principal.userId);
         }
