@@ -81,11 +81,10 @@ void main() {
     for (final FeatureId id in <FeatureId>[FeatureId.authLogin, FeatureId.authRegister, FeatureId.authProfile, FeatureId.shopManage, FeatureId.driverProfile, FeatureId.passwordReset]) {
       expect(isWired(id), isTrue, reason: '$id');
     }
-    for (final FeatureId id in <FeatureId>[FeatureId.receiveOrders, FeatureId.wallet]) {
-      expect(isWired(id), isFalse, reason: '$id');
-      expect(featureReason(id), kUnavailableReason);
-      expect(featureReason(id), isNot(contains('backend')));
-    }
+    expect(isWired(FeatureId.receiveOrders), isFalse);
+    expect(featureReason(FeatureId.receiveOrders), kUnavailableReason);
+    expect(isWired(FeatureId.wallet), isFalse);
+    expect(featureReason(FeatureId.wallet), 'Sắp có');
     expect(kUnavailableReason, 'Chưa dùng được lúc này.');
   });
 

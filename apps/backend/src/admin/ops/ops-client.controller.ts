@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Param, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { OtpClientIp, OtpIpRequest } from '../../accounts/auth/otp-client-ip';
 import { AuthenticatedRequest, AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
+import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { AppError } from '../../platform/common/app-errors';
 import { PublicRateLimiter } from '../../orders-delivery/delivery/public-rate-limiter';
 import { OpsIngestService } from './ops-ingest-service';
@@ -29,6 +30,7 @@ export class OpsClientController {
   constructor(
     private readonly ingest: OpsIngestService,
     private readonly clientIp: OtpClientIp,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   // ---- machine credentials ----
@@ -76,7 +78,8 @@ export class OpsClientController {
   @Get('app-updates/check')
   async check(@Query() query: unknown) {
     const q = parseAppUpdateCheck(query);
-    return { data: await this.ingest.updateCheck(q.component, q.versionCode) };
+    const update = await this.ingest.updateCheck(q.component, q.versionCode);
+    return { data: { ...update, wallet_ui_enabled: this.config.walletUiEnabled ?? false } };
   }
 
   /** The deployed APK contract and what can be downloaded, per app. Read-only and public like /check; the deploy preflight reads it before promoting a breaking change. */

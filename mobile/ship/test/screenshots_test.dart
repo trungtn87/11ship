@@ -53,8 +53,8 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<void> pumpApp(WidgetTester tester, SessionController session, AppFlows flows) async {
-    await tester.pumpWidget(RepaintBoundary(key: boundary, child: N11App(brand: shipBrand, tabs: buildShipTabs(session, flows: flows), config: config, transport: healthy(), pollInterval: Duration.zero)));
+  Future<void> pumpApp(WidgetTester tester, SessionController session, AppFlows flows, {bool walletEnabled = false}) async {
+    await tester.pumpWidget(RepaintBoundary(key: boundary, child: FeatureScope(walletUiEnabled: walletEnabled, child: N11App(brand: shipBrand, tabs: buildShipTabs(session, flows: flows), config: config, transport: healthy(), pollInterval: Duration.zero))));
     await tester.pump();
     await tester.runAsync(() => precacheImage(const AssetImage('assets/brand/logo-11ship-ui.png', package: 'n11_shared'), tester.element(find.byType(N11App))));
     await tester.pump();
@@ -105,6 +105,12 @@ void main() {
     await tester.pump();
     await tester.pump();
     await shot(tester, '04-account');
+    await tester.ensureVisible(find.byKey(const Key('account-wallet-entry')));
+    await tester.pumpAndSettle();
+    await shot(tester, 'ship-wallet-off');
+    await pumpApp(tester, session, flows, walletEnabled: true);
+    await tester.pumpAndSettle();
+    await shot(tester, 'ship-wallet-on');
     await tester.ensureVisible(find.byKey(const Key('open-change-password')));
     await tester.tap(find.byKey(const Key('open-change-password')));
     await tester.pumpAndSettle();

@@ -150,7 +150,7 @@ void main() {
 
   testWidgets('issue #259: a withdrawal notification (target WALLET_TXN) opens the Shipper wallet, never the top-up flow, and a lost right shows the message', (WidgetTester tester) async {
     final t = await boot(tester);
-    await tester.pumpWidget(app(t.session, t.flows));
+    await tester.pumpWidget(FeatureScope(walletUiEnabled: true, child: app(t.session, t.flows)));
     await tester.pump();
     t.source.outcome = const OpenOutcome(kind: OpenKind.ok, target: NotificationTarget(type: TargetType.walletTxn, id: '11111111-1111-4111-8111-111111111111'), expired: false);
     t.flows.notifications!.requestOpen('n-withdrawal');

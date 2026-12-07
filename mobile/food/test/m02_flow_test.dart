@@ -38,7 +38,13 @@ void main() {
     await session.start();
     await session.login(phone: '0901234567', password: 'Correct-Horse-9');
     await session.refreshIdentity();
-    await tester.pumpWidget(ListenableBuilder(listenable: session, builder: (BuildContext context, Widget? child) => N11App(navigationIdentity: session.identity?.userId, brand: foodBrand, tabs: buildFoodTabs(session, flows: flows), config: config, transport: healthy(), pollInterval: Duration.zero)));
+    bool walletEnabled = false;
+    api.routes['GET /v1/app-updates/check?component=FOOD&version_code=9'] = (_, __, ___, ____) async =>
+        json(200, {'data': {'update_available': false, 'wallet_ui_enabled': walletEnabled}});
+    final updates = AppUpdateController(component: 'FOOD', installedVersionCode: 9, installedVersionName: '1.1.0',
+        transport: api, platform: const MethodChannelUpdatePlatform());
+    await updates.check();
+    await tester.pumpWidget(ListenableBuilder(listenable: session, builder: (BuildContext context, Widget? child) => N11App(updates: updates, navigationIdentity: session.identity?.userId, brand: foodBrand, tabs: buildFoodTabs(session, flows: flows), config: config, transport: healthy(), pollInterval: Duration.zero)));
     await tester.pump();
     // 4-tab bottom bar: no tab-shop; owner opens Quản lý quán from Tài khoản.
     expect(find.byKey(const Key('tab-shop')), findsNothing);
@@ -60,6 +66,34 @@ void main() {
     expect(find.byKey(const Key('manage-name')), findsOneWidget);
     expect(find.text('Chưa cài giờ hoạt động'), findsWidgets);
     expect(find.byType(Switch), findsNothing);
+
+    final walletEntry = find.byKey(const Key('manage-wallet'));
+    await tester.ensureVisible(walletEntry);
+    expect(find.descendant(of: walletEntry, matching: find.text('Sắp có')), findsOneWidget);
+    await tester.tap(walletEntry);
+    await tester.pumpAndSettle();
+    expect(api.to('GET', '/v1/shop/me/wallet'), isEmpty);
+    final revenueEntry = find.byKey(const Key('manage-revenue'));
+    await tester.ensureVisible(revenueEntry);
+    await tester.tap(revenueEntry);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopRevenueScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('Quay lại').last);
+    await tester.pumpAndSettle();
+    walletEnabled = true;
+    await updates.check(force: true);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(walletEntry);
+    expect(find.descendant(of: walletEntry, matching: find.text('Sắp có')), findsNothing);
+    await tester.tap(walletEntry);
+    await tester.pumpAndSettle();
+    expect(api.to('GET', '/v1/shop/me/wallet'), hasLength(1));
+    walletEnabled = false;
+    await updates.check(force: true);
+    await tester.pumpAndSettle();
+    expect(find.text('Sắp có'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     // Issue #190: the setup checklist sits above the list, so the list is below the first screen: the owner scrolls to it.
     expect(find.text('Hoàn tất thiết lập cửa hàng'), findsOneWidget);
