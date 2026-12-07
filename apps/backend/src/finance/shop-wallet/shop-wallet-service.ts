@@ -189,6 +189,11 @@ export class ShopWalletService {
     return this.#settledWallet(context, shopId, nowMs);
   }
 
+  /** Settles every closed month under a wallet the caller already holds FOR UPDATE, then returns the wallet as it stands (a refund must never land before it). */
+  settleLocked(context: TransactionContext, wallet: ShopWalletRow, nowMs: number): Promise<ShopWalletRow> {
+    return this.#settleClosedMonths(context, wallet, nowMs);
+  }
+
   /**
    * The most the shop may withdraw now: main wallet balance MINUS what it owes this month (arrears + the fees accrued in the current month, after the lazy
    * settlement of the closed ones). Amounts already requested for withdrawal were debited from the balance when they were requested, so they are already out of it.

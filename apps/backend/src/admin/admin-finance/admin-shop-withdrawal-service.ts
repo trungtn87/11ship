@@ -195,7 +195,9 @@ export class AdminShopWithdrawalService {
         if (ctx.current.bankRecordId !== null || (await this.withdrawals.hasPayout(ctx.context, ctx.current.withdrawalId))) {
           throw new AppError('WITHDRAWAL_STATE_CONFLICT');
         }
-        await this.wallets.postWithdrawalEntry(ctx.context, ctx.wallet, { kind: 'WITHDRAW_REFUND', withdrawalId: ctx.current.withdrawalId, amountVnd: ctx.current.amountVnd });
+        // Closed months are settled under the wallet lock before the money comes back.
+        const settled = await this.wallets.settleLocked(ctx.context, ctx.wallet, ctx.nowMs);
+        await this.wallets.postWithdrawalEntry(ctx.context, settled, { kind: 'WITHDRAW_REFUND', withdrawalId: ctx.current.withdrawalId, amountVnd: ctx.current.amountVnd });
         const after = await this.withdrawals.resolveNotSent(ctx.context, ctx.current.withdrawalId, body.expectedVersion, ctx.locked.known.userId);
         return { after: this.#changed(after), event: { kind: 'RECONCILED_NOT_SENT', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { outcome: 'CONFIRMED_NOT_SENT_FINAL', amount_vnd: safeJsonNumber(ctx.current.amountVnd) } };
       }

@@ -19,7 +19,6 @@ import { encodeWithdrawalCursor, safeJsonNumber, WithdrawalListQuery } from '../
 import { maskAccount } from '../driver-wallet/driver-wallet-service';
 import { WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
 import { ShopBankRepository, ShopBankRow } from './shop-bank-repository';
-import { ShopWalletRepository } from './shop-wallet-repository';
 import { ShopWalletService } from './shop-wallet-service';
 import { ShopWithdrawalEventKind, ShopWithdrawalRepository, ShopWithdrawalRow } from './shop-withdrawal-repository';
 import { ShopBankFields, ShopBankUpdateInput } from './shop-withdrawal-validation';
@@ -48,7 +47,6 @@ export class ShopWithdrawalService {
     private readonly executor: IdempotencyExecutor,
     private readonly actors: DeliveryActors,
     private readonly wallets: ShopWalletService,
-    private readonly walletRows: ShopWalletRepository,
     private readonly banks: ShopBankRepository,
     private readonly withdrawals: ShopWithdrawalRepository,
     private readonly parameters: WalletFeeParametersRepository,
@@ -223,10 +221,9 @@ export class ShopWithdrawalService {
       { scopeType: SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATION.cancel, idempotencyKey: key, logicalRequest: { withdrawal_id: withdrawalId, expected_version: expectedVersion }, replay: this.#replay(principal) },
       async (context) => {
         const caller = await this.actors.shopWriter(context, principal);
-        const wallet = await this.walletRows.lockByShop(context, caller.shop.shopId);
-        if (wallet === undefined) {
-          throw new AppError('WITHDRAWAL_NOT_FOUND');
-        }
+        // The closed months are settled under the wallet lock BEFORE the refund is added (never with the money that comes back), so the outcome does not depend on
+        // whether the shop read its wallet first. A shop without a wallet has no withdrawal: the lookup below then reads as not found.
+        const wallet = await this.wallets.lockSettledWallet(context, caller.shop.shopId, await freshClockMs(context));
         const current = await this.withdrawals.lockOwned(context, withdrawalId, caller.shop.shopId);
         if (current === undefined) {
           throw new AppError('WITHDRAWAL_NOT_FOUND');

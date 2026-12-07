@@ -6,6 +6,8 @@ import { CustomerProfileRepository } from '../../apps/backend/src/accounts/auth/
 import { VerificationService } from '../../apps/backend/src/accounts/auth/verification-service';
 import { AdminSystemActor } from '../../apps/backend/src/admin/admin-provisioning/admin-system-actor';
 import { AdminShopWithdrawalService } from '../../apps/backend/src/admin/admin-finance/admin-shop-withdrawal-service';
+import { WalletFeeParametersService } from '../../apps/backend/src/admin/admin-shippers/wallet-fee-parameters-service';
+import { parseWalletFeeParametersBody } from '../../apps/backend/src/admin/admin-shippers/admin-shipper-validation';
 import { FinanceAccessParticipant } from '../../apps/backend/src/finance/finance-access/finance-access-participant';
 import { ShopWalletRepository } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-repository';
 import { ShopWalletService } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-service';
@@ -103,7 +105,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
 
   // The pool exists only after beforeAll: the manager is resolved on every call.
   const lazyManager = { withTransaction: <T>(work: (context: TransactionContext) => Promise<T>) => tx(work) } as unknown as TransactionManager;
-  const service = new ShopWithdrawalService(lazyManager, executor, actors, wallets, walletRows, banks, withdrawals, parameters, verification, new CustomerProfileRepository(), new AuditWriter(), new OutboxWriter());
+  const service = new ShopWithdrawalService(lazyManager, executor, actors, wallets, banks, withdrawals, parameters, verification, new CustomerProfileRepository(), new AuditWriter(), new OutboxWriter());
 
   // The administration: the actor and the finance rights are mutable fakes; everything below them is real.
   let adminUser = '';
@@ -122,6 +124,13 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
   const admin = new AdminShopWithdrawalService(lazyManager, executor, adminActor, adminAccess, shopRepository, withdrawals, banks, walletRows, wallets, new SystemBankAccountRepository(), new AuditWriter(), new OutboxWriter(), {
     idempotency: { businessLockTimeoutMs: 5000 },
   } as unknown as AppConfig);
+  const feeActor = {
+    precheck: async () => ({ userId: adminUser }),
+    lock: async () => ({ known: { userId: adminUser }, checked: { membership: { adminRole: 'SYSTEM' } } }),
+    assertLive: () => undefined,
+    assertSessionLive: () => undefined,
+  } as unknown as AdminSystemActor;
+  const feeService = new WalletFeeParametersService(lazyManager, executor, feeActor, parameters, new AuditWriter(), new OutboxWriter(), { idempotency: { businessLockTimeoutMs: 5000 } } as unknown as AppConfig);
   const ALL = ['wallet.read', 'wallet.withdrawal.process', 'wallet.withdrawal.confirm', 'wallet.withdrawal.reconcile'];
   async function asAdmin(rights: readonly string[] = ALL): Promise<string> {
     adminUser = await makeUser();
@@ -275,7 +284,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'orders', 'system_owned_bank_accounts'];
+      const tables = ['shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
@@ -292,6 +301,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await client.query('DELETE FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.shop_promo_buckets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.orders WHERE shop_id = ANY($1::uuid[])', [shopIds]);
+      await client.query('DELETE FROM app.business_bank_receipts WHERE system_account_id = ANY($1::uuid[])', [systemAccounts]);
       await client.query('DELETE FROM app.system_owned_bank_accounts WHERE system_account_id = ANY($1::uuid[])', [systemAccounts]);
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
       for (const table of tables) {
@@ -304,6 +314,8 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     } finally {
       client.release();
     }
+    await pool.query('UPDATE app.wallet_fee_parameters SET updated_by = NULL WHERE updated_by = ANY($1::uuid[])', [userIds]);
+    await pool.query('DELETE FROM app.wallet_fee_parameter_changes WHERE changed_by = ANY($1::uuid[])', [userIds]);
     await pool.query('DELETE FROM app.customer_profiles WHERE user_id = ANY($1::uuid[])', [userIds]);
     for (const phone of phones) {
       await purgePhone(pool, phone);
@@ -604,6 +616,150 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const shop = await verifiedShop(300_000);
       const w = await create(shop, 100_000);
       expect(await rejected((client) => client.query(`UPDATE app.shop_wallet_withdrawals SET state = 'PAID', version = version + 1 WHERE withdrawal_id = $1::uuid`, [w.withdrawal_id]).then(() => undefined))).toMatch(/SHOP_WITHDRAWAL_TRANSITION_REFUSED|check/);
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------------------------------------------
+  describe('a refund never lands before the closed months are settled', () => {
+    // Wallet 0 after a full withdrawal, last month owes 50.000, the promotion covers it, then 100.000 comes back: the shop must end with the whole 100.000 whether or
+    // not the wallet was read (which settles) before the refund.
+    const cases: Array<['shop' | 'admin', boolean]> = [['shop', false], ['shop', true], ['admin', false], ['admin', true]];
+    it.each(cases)('%s refund, wallet read first: %s', async (path, readFirst) => {
+      await setParams({ shopPromo: 500_000 });
+      try {
+        const shop = await verifiedShop(100_000);
+        const w = await create(shop, 100_000);
+        expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+        const orderId = await makeOrder(shop.shopId, shop.userId);
+        await tx(async (context) => {
+          const wallet = await walletRows.lockByShop(context, shop.shopId);
+          await walletRows.insertAccrual(context, { walletId: wallet!.walletId, shopId: shop.shopId, orderId, monthKey: previousMonthKey(monthKeyOf(Date.now())), amountVnd: 50_000n });
+        });
+        if (readFirst) {
+          await options(shop);
+        }
+        if (path === 'shop') {
+          await service.cancel(shop.principal, w.withdrawal_id, w.version, key(), randomUUID());
+        } else {
+          await asAdmin();
+          await start(w.withdrawal_id, w.version);
+          await admin.reportReconciliation('t', 'c', w.withdrawal_id, { expectedVersion: w.version + 1, reason: 'UNKNOWN_OUTCOME', evidence: undefined }, key(), meta());
+          await admin.reconcile('t', 'c', w.withdrawal_id, { expectedVersion: w.version + 2, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT', evidence: undefined }, key(), meta());
+        }
+        expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
+        const settlement = (await pool.query<{ from_main_vnd: string; from_promo_vnd: string }>('SELECT from_main_vnd::text, from_promo_vnd::text FROM app.shop_wallet_settlements WHERE shop_id = $1::uuid', [shop.shopId])).rows;
+        expect(settlement).toEqual([{ from_main_vnd: '0', from_promo_vnd: '50000' }]);
+      } finally {
+        await setParams({ shopPromo: 0 });
+      }
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------------------------------------------
+  describe('the shared bank receipt registry (business_bank_receipts)', () => {
+    const receiptRow = (client: Pool | PoolClient, txId: string, kind: string) =>
+      client.query(
+        `INSERT INTO app.business_bank_receipts (bank_id, system_account_id, canonical_transaction_id, source_kind, source_id, amount_vnd, received_at)
+         VALUES ('SEPAY', $1::uuid, $2, $3, gen_random_uuid(), 100000, now()) ON CONFLICT DO NOTHING`,
+        [accountId, txId, kind],
+      );
+    async function processing(): Promise<{ id: string; version: number }> {
+      const shop = await verifiedShop(300_000);
+      const w = await create(shop, 100_000);
+      await asAdmin();
+      await start(w.withdrawal_id, w.version);
+      return { id: w.withdrawal_id, version: w.version + 1 };
+    }
+
+    it('a payout enters the registry, and a SHOP_PAYMENT or Shipper record of the same bank transaction is refused after it', async () => {
+      const w = await processing();
+      const txId = `RCP${randomUUID().slice(0, 8)}`;
+      await paid(w.id, w.version, txId, 100_000);
+      const kinds = (await pool.query<{ source_kind: string }>('SELECT source_kind FROM app.business_bank_receipts WHERE canonical_transaction_id = $1', [txId])).rows;
+      expect(kinds).toEqual([{ source_kind: 'SHOP_WALLET_OUT' }]);
+      expect((await receiptRow(pool, txId, 'SHOP_PAYMENT')).rowCount).toBe(0);
+      expect((await receiptRow(pool, txId, 'WALLET')).rowCount).toBe(0);
+    });
+
+    it.each(['SHOP_PAYMENT', 'WALLET'])('a %s receipt that is already there refuses the payout, and the withdrawal stays PROCESSING', async (kind) => {
+      const w = await processing();
+      const txId = `RCP${randomUUID().slice(0, 8)}`;
+      expect((await receiptRow(pool, txId, kind)).rowCount).toBe(1);
+      await expect(paid(w.id, w.version, txId, 100_000)).rejects.toMatchObject({ code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
+      expect(await stateOf(w.id)).toEqual({ state: 'PROCESSING', outcome: null });
+    });
+
+    it('a SHOP_PAYMENT confirmation that is still uncommitted makes a concurrent payout wait and then be refused', async () => {
+      const w = await processing();
+      const txId = `RCP${randomUUID().slice(0, 8)}`;
+      const hold = await pool.connect();
+      try {
+        await hold.query('BEGIN');
+        expect((await receiptRow(hold, txId, 'SHOP_PAYMENT')).rowCount).toBe(1);
+        const racing = paid(w.id, w.version, txId, 100_000).then(() => 'PAID', (error: unknown) => (error as { code?: string }).code);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await hold.query('COMMIT');
+        expect(await racing).toBe('BANK_TRANSACTION_ALREADY_RECORDED');
+      } finally {
+        hold.release();
+      }
+      expect(await stateOf(w.id)).toEqual({ state: 'PROCESSING', outcome: null });
+    });
+
+    it('a payout that is still uncommitted makes a concurrent SHOP_PAYMENT confirmation wait and then be refused', async () => {
+      const w = await processing();
+      const txId = `RCP${randomUUID().slice(0, 8)}`;
+      const hold = await pool.connect();
+      try {
+        await hold.query('BEGIN');
+        const payoutId = randomUUID();
+        await hold.query(
+          `INSERT INTO app.shop_wallet_withdrawal_payouts (payout_id, withdrawal_id, bank_id, system_account_id, canonical_transaction_id, amount_vnd, occurred_at, created_at)
+           VALUES ($4::uuid, $1::uuid, 'SEPAY', $2::uuid, $3, 100000, now(), now())`,
+          [w.id, accountId, txId, payoutId],
+        );
+        // The same two statements the service runs: the payout and the PAID state commit together (the commit-time rule checks them).
+        await hold.query(
+          `UPDATE app.shop_wallet_withdrawals SET state = 'PAID', outcome = 'PAID', bank_record_id = $2::uuid, resolved_by_user_id = $3::uuid, resolved_at = clock_timestamp(), paid_at = now(),
+                  updated_at = clock_timestamp(), version = version + 1 WHERE withdrawal_id = $1::uuid`,
+          [w.id, payoutId, adminUser],
+        );
+        const racing = receiptRow(pool, txId, 'SHOP_PAYMENT').then((result) => result.rowCount);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        await hold.query('COMMIT');
+        expect(await racing).toBe(0);
+      } finally {
+        hold.release();
+      }
+      expect((await pool.query('SELECT 1 FROM app.business_bank_receipts WHERE canonical_transaction_id = $1', [txId])).rowCount).toBe(1);
+    });
+  });
+
+  // -------------------------------------------------------------------------------------------------------------------------------
+  describe('the wallet-fees contracts', () => {
+    const current = async () => Object.fromEntries((await parameters.readAll({ query: (text: string, values?: unknown[]) => pool.query(text, values) } as unknown as TransactionContext)).map((row) => [row.key, row.valueVnd]));
+    const groupVersion = async () => Number((await pool.query<{ v: string }>('SELECT sum(version)::text AS v FROM app.wallet_fee_parameters')).rows[0]!.v);
+    const sixKeys = async (extra: Record<string, number> = {}) => {
+      const now = await current();
+      return { expected_version: await groupVersion(), shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent, ...extra };
+    };
+
+    it('six keys (the screen of #565) save and keep the current withdrawal minimum; seven keys change it', async () => {
+      await asAdmin();
+      await setParams({ withdrawalMin: 70_000, shopFee: 10_000 });
+      try {
+        const six = await sixKeys({ shop_fee_per_order_vnd: 12_000 });
+        const done = await feeService.update('t', 'c', parseWalletFeeParametersBody(six), key(), meta());
+        expect(done.status).toBe(200);
+        expect(await current()).toMatchObject({ shop_fee_per_order_vnd: 12_000, shop_withdrawal_min_vnd: 70_000 });
+        const seven = await sixKeys({ shop_withdrawal_min_vnd: 80_000 });
+        expect((await feeService.update('t', 'c', parseWalletFeeParametersBody(seven), key(), meta())).status).toBe(200);
+        expect(await current()).toMatchObject({ shop_fee_per_order_vnd: 12_000, shop_withdrawal_min_vnd: 80_000 });
+        // A stale version is still a conflict for both shapes.
+        await expect(feeService.update('t', 'c', parseWalletFeeParametersBody({ ...six, expected_version: 1 }), key(), meta())).rejects.toMatchObject({ code: 'WALLET_FEE_PARAMETER_VERSION_CONFLICT' });
+      } finally {
+        await setParams({ withdrawalMin: 50_000, shopFee: 10_000 });
+      }
     });
   });
 });

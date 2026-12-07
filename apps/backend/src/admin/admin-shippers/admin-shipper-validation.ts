@@ -174,9 +174,13 @@ export function parseClassifyBody(body: unknown): ClassifyBody {
 
 export interface WalletFeeParametersBody {
   readonly expectedVersion: number;
-  readonly values: Readonly<Record<WalletFeeParameterKey, number>>;
+  /** Every key the client sent. `shop_withdrawal_min_vnd` (added 2026-12-07) is optional: a client that only knows the first six keeps the current value of the seventh. */
+  readonly values: Readonly<Partial<Record<WalletFeeParameterKey, number>>>;
   readonly reason: string | null;
 }
+
+/** The keys a client written before the shop withdrawal minimum existed still sends. */
+const OPTIONAL_FEE_KEYS: readonly WalletFeeParameterKey[] = ['shop_withdrawal_min_vnd'];
 
 /**
  * Whole numbers: VND up to one billion (0 is a valid fee or promotion, the default); the shop top-up minimum and the refund's order count are at least 1;
@@ -184,13 +188,16 @@ export interface WalletFeeParametersBody {
  */
 export function parseWalletFeeParametersBody(body: unknown): WalletFeeParametersBody {
   const source = plainObject(body);
-  onlyKeys(source, ['expected_version', ...WALLET_FEE_PARAMETER_KEYS], ['reason']);
+  onlyKeys(source, ['expected_version', ...WALLET_FEE_PARAMETER_KEYS.filter((key) => !OPTIONAL_FEE_KEYS.includes(key))], ['reason', ...OPTIONAL_FEE_KEYS]);
   const version = source.expected_version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
     invalid();
   }
-  const values = {} as Record<WalletFeeParameterKey, number>;
+  const values: Partial<Record<WalletFeeParameterKey, number>> = {};
   for (const key of WALLET_FEE_PARAMETER_KEYS) {
+    if (OPTIONAL_FEE_KEYS.includes(key) && !Object.hasOwn(source, key)) {
+      continue;
+    }
     const value = source[key];
     const min = key === 'shop_topup_min_vnd' || key === 'shop_withdrawal_min_vnd' || key === 'shipper_promo_refund_min_orders' ? 1 : 0;
     const max = key === 'shipper_promo_refund_percent' ? 100 : WALLET_FEE_PARAMETER_MAX_VND;

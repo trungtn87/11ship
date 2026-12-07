@@ -118,8 +118,10 @@ CREATE TABLE app.shop_wallet_withdrawals (
     (state = 'PENDING' AND processing_owner_user_id IS NULL AND reconciliation_reason IS NULL AND bank_record_id IS NULL AND resolved_at IS NULL AND paid_at IS NULL)
     OR (state = 'PROCESSING' AND processing_owner_user_id IS NOT NULL AND reconciliation_reason IS NULL AND bank_record_id IS NULL AND resolved_at IS NULL AND paid_at IS NULL)
     OR (state = 'RECONCILIATION' AND processing_owner_user_id IS NOT NULL AND reconciliation_reason IS NOT NULL AND resolved_at IS NULL AND paid_at IS NULL)
-    OR (state = 'PAID' AND processing_owner_user_id IS NOT NULL AND bank_record_id IS NOT NULL AND outcome = 'PAID' AND paid_at IS NOT NULL)
-    OR (state = 'CANCELLED' AND bank_record_id IS NULL AND paid_at IS NULL AND (
+    -- A final state names its outcome, who settled it and when: every term is written so that a NULL can never make the CHECK pass (a NULL comparison alone would).
+    OR (state = 'PAID' AND processing_owner_user_id IS NOT NULL AND bank_record_id IS NOT NULL AND outcome IS NOT NULL AND outcome = 'PAID' AND paid_at IS NOT NULL
+        AND resolved_at IS NOT NULL AND resolved_by_user_id IS NOT NULL)
+    OR (state = 'CANCELLED' AND bank_record_id IS NULL AND paid_at IS NULL AND outcome IS NOT NULL AND resolved_at IS NOT NULL AND resolved_by_user_id IS NOT NULL AND (
           (outcome = 'CANCELLED_BY_SHOP' AND processing_owner_user_id IS NULL AND reconciliation_reason IS NULL)
           OR (outcome = 'CONFIRMED_NOT_SENT_FINAL' AND processing_owner_user_id IS NOT NULL AND reconciliation_reason IS NOT NULL)))
   )
@@ -186,6 +188,13 @@ CREATE TRIGGER shop_wallet_withdrawal_events_append_only BEFORE UPDATE OR DELETE
 -- payout, under its own owner kind 'SHOP_OUT': a transaction already recorded by anyone (a Shipper payout, a shop top-up, another shop payout) refuses this
 -- insert, and a later credit of the same identity is refused by that claim too.
 -- ---------------------------------------------------------------------------------------------------
+-- The registry that EVERY bank transaction passes through is app.business_bank_receipts (primary key (bank, system account, transaction id)): the Shipper's wallet
+-- records (money in and out) enter it by trigger, and an Administrator's SHOP_PAYMENT confirmation inserts into it. A shop payout enters it too (source kind
+-- SHOP_WALLET_OUT, in the same statement as the payout), so the payout and a SHOP_PAYMENT or a Shipper record of the same bank transaction race for the SAME unique
+-- key in the database, whichever order and even concurrently: the second one waits for the first to commit and is then refused.
+ALTER TABLE app.business_bank_receipts DROP CONSTRAINT business_bank_receipts_source_kind_check;
+ALTER TABLE app.business_bank_receipts ADD CONSTRAINT business_bank_receipts_source_kind_check CHECK (source_kind IN ('WALLET', 'SHOP_PAYMENT', 'SHOP_WALLET_OUT'));
+
 ALTER TABLE app.wallet_bank_transaction_claims DROP CONSTRAINT wallet_bank_transaction_claims_owner_ck;
 ALTER TABLE app.wallet_bank_transaction_claims ADD CONSTRAINT wallet_bank_transaction_claims_owner_ck CHECK (owner_kind IN ('DRIVER', 'SHOP', 'SHOP_OUT'));
 
@@ -223,6 +232,17 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER shop_wallet_withdrawal_payouts_gate BEFORE INSERT ON app.shop_wallet_withdrawal_payouts FOR EACH ROW EXECUTE FUNCTION app.shop_wallet_withdrawal_payouts_gate();
+
+CREATE FUNCTION app.shop_wallet_withdrawal_payouts_receipt() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  -- A plain INSERT: a bank transaction already in the registry raises unique_violation on business_bank_receipts_pkey and the whole command rolls back.
+  INSERT INTO app.business_bank_receipts (bank_id, system_account_id, canonical_transaction_id, source_kind, source_id, amount_vnd, received_at)
+    VALUES (NEW.bank_id, NEW.system_account_id, NEW.canonical_transaction_id, 'SHOP_WALLET_OUT', NEW.payout_id, NEW.amount_vnd, NEW.occurred_at);
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER shop_wallet_withdrawal_payouts_receipt AFTER INSERT ON app.shop_wallet_withdrawal_payouts FOR EACH ROW EXECUTE FUNCTION app.shop_wallet_withdrawal_payouts_receipt();
 
 -- ---------------------------------------------------------------------------------------------------
 -- 5. The ledger: WITHDRAW_DEBIT (at creation) and WITHDRAW_REFUND (cancel / certainly not sent)
@@ -296,7 +316,7 @@ CREATE CONSTRAINT TRIGGER shop_wallet_withdrawal_payouts_assert AFTER INSERT ON 
 -- Down Migration
 -- Only for disposable test or experimental databases. Refused (data untouched) when any shop withdrawal, payout or shop bank account row exists.
 LOCK TABLE app.shop_bank_accounts, app.shop_wallet_withdrawals, app.shop_wallet_withdrawal_events, app.shop_wallet_withdrawal_payouts, app.shop_wallet_ledger_entries,
-  app.wallet_fee_parameters, app.wallet_bank_transaction_claims IN ACCESS EXCLUSIVE MODE;
+  app.wallet_fee_parameters, app.wallet_bank_transaction_claims, app.business_bank_receipts IN ACCESS EXCLUSIVE MODE;
 DO $latch$
 DECLARE
   rows_found bigint;
@@ -304,6 +324,7 @@ BEGIN
   SELECT (SELECT count(*) FROM app.shop_bank_accounts) + (SELECT count(*) FROM app.shop_wallet_withdrawals) + (SELECT count(*) FROM app.shop_wallet_withdrawal_events)
        + (SELECT count(*) FROM app.shop_wallet_withdrawal_payouts) + (SELECT count(*) FROM app.shop_wallet_ledger_entries WHERE withdrawal_id IS NOT NULL)
        + (SELECT count(*) FROM app.wallet_bank_transaction_claims WHERE owner_kind = 'SHOP_OUT')
+       + (SELECT count(*) FROM app.business_bank_receipts WHERE source_kind = 'SHOP_WALLET_OUT')
     INTO rows_found;
   IF rows_found > 0 THEN
     RAISE EXCEPTION 'SHOP_WITHDRAWAL_DOWN_REFUSED: % shop withdrawal row(s) exist; money history is never dropped', rows_found USING ERRCODE = 'integrity_constraint_violation';
@@ -329,11 +350,15 @@ ALTER TABLE app.shop_wallet_ledger_entries ADD CONSTRAINT shop_wallet_ledger_ent
 ALTER TABLE app.shop_wallet_ledger_entries ADD CONSTRAINT shop_wallet_ledger_entries_source_ck CHECK (
   (entry_kind = 'TOPUP' AND topup_id IS NOT NULL AND settlement_id IS NULL) OR (entry_kind = 'MONTH_DEBIT' AND settlement_id IS NOT NULL AND topup_id IS NULL)
 );
+DROP TRIGGER shop_wallet_withdrawal_payouts_receipt ON app.shop_wallet_withdrawal_payouts;
+DROP FUNCTION app.shop_wallet_withdrawal_payouts_receipt();
 DROP TRIGGER shop_wallet_withdrawal_payouts_gate ON app.shop_wallet_withdrawal_payouts;
 DROP FUNCTION app.shop_wallet_withdrawal_payouts_gate();
 DROP TABLE app.shop_wallet_withdrawal_payouts;
 ALTER TABLE app.wallet_bank_transaction_claims DROP CONSTRAINT wallet_bank_transaction_claims_owner_ck;
 ALTER TABLE app.wallet_bank_transaction_claims ADD CONSTRAINT wallet_bank_transaction_claims_owner_ck CHECK (owner_kind IN ('DRIVER', 'SHOP'));
+ALTER TABLE app.business_bank_receipts DROP CONSTRAINT business_bank_receipts_source_kind_check;
+ALTER TABLE app.business_bank_receipts ADD CONSTRAINT business_bank_receipts_source_kind_check CHECK (source_kind IN ('WALLET', 'SHOP_PAYMENT'));
 DROP TABLE app.shop_wallet_withdrawal_events;
 DROP TRIGGER shop_wallet_withdrawals_guard ON app.shop_wallet_withdrawals;
 DROP FUNCTION app.shop_wallet_withdrawals_guard();
