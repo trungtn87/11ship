@@ -28,10 +28,11 @@ interface Harness {
   serviceCalls: { authenticate: number; openArtifact: number };
 }
 
-async function start(trustedProxyIps: readonly string[]): Promise<Harness> {
+async function start(trustedProxyIps: readonly string[], walletUiEnabled?: boolean): Promise<Harness> {
   const serviceCalls = { authenticate: 0, openArtifact: 0 };
   // Every allowed request reaches these stubs and fails there (401-class), so "reached the service" is observable and "429" is not.
   const service = {
+    updateCheck: async () => ({ update_available: false }),
     authenticate: async () => {
       serviceCalls.authenticate += 1;
       throw new AppError('SESSION_INVALID');
@@ -45,14 +46,14 @@ async function start(trustedProxyIps: readonly string[]): Promise<Harness> {
     controllers: [OpsClientController],
     providers: [
       { provide: OpsIngestService, useValue: service },
-      { provide: APP_CONFIG, useValue: { adminAuth: { trustedProxyIps } } },
+      { provide: APP_CONFIG, useValue: { adminAuth: { trustedProxyIps }, walletUiEnabled } },
       { provide: OtpClientIp, useClass: OtpClientIp },
       { provide: APP_LOGGER, useValue: new JsonLogger(() => undefined) },
     ],
   })
     // The session guard only guards the /ops/client/* routes, which these tests do not call; the four routes under test have no guard.
     .overrideGuard(SessionAuthGuard)
-    .useValue({ canActivate: () => true })
+    .useValue({ canActivate: () => false })
     .compile();
   const app = module.createNestApplication({ logger: false });
   configureApp(app);
@@ -168,6 +169,19 @@ describe('ops client route backstops (per client address)', () => {
     });
   });
 
+  it('publishes the enabled wallet flag to both apps without a session', async () => {
+    const h = await start(LOOPBACK, true);
+    try {
+      for (const component of ['SHIP', 'FOOD']) {
+        const check = await get(h, `/v1/app-updates/check?component=${component}&version_code=9`);
+        expect(check.status).toBe(200);
+        expect(await check.json()).toEqual({ data: { update_available: false, wallet_ui_enabled: true } });
+      }
+    } finally {
+      await h.app.close();
+    }
+  });
+
   it('unlimited routes are untouched: /v1/app-updates/check is not refused by the download or ingest quota', async () => {
     const h = await start(LOOPBACK);
     try {
@@ -175,7 +189,8 @@ describe('ops client route backstops (per client address)', () => {
         await post(h, INGEST_ROUTES[0], '203.0.113.200');
       }
       const check = await get(h, '/v1/app-updates/check?component=FOOD&version_code=1', '203.0.113.200');
-      expect(check.status).not.toBe(429);
+      expect(check.status).toBe(200);
+      expect(await check.json()).toEqual({ data: { update_available: false, wallet_ui_enabled: false } });
     } finally {
       await h.app.close();
     }

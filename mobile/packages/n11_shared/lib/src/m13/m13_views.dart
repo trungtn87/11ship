@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../features.dart';
 import '../tokens.dart';
 import 'm13_update.dart';
 
@@ -22,7 +23,7 @@ class AppUpdateGate extends StatelessWidget {
           controller: controller,
           child: Stack(
             children: <Widget>[
-              Positioned.fill(child: child),
+              Positioned.fill(child: FeatureScope(walletUiEnabled: controller.walletUiEnabled, child: child)),
               if (controller.showNotice) Positioned.fill(child: AppUpdatePopup(controller: controller)),
             ],
           ),

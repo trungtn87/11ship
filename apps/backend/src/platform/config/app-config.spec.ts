@@ -24,6 +24,18 @@ function invalidOf(env: Record<string, string | undefined>): readonly string[] {
 }
 
 describe('loadConfig', () => {
+  it.each([
+    [undefined, false], ['', false], ['   ', false], ['false', false], ['true', true],
+  ] as const)('parses WALLET_UI_ENABLED=%s', (value, expected) => {
+    const result = loadConfig({ ...validEnv, WALLET_UI_ENABLED: value });
+    if (!result.ok) throw new Error(result.invalid.join(', '));
+    expect(result.config.walletUiEnabled).toBe(expected);
+  });
+
+  it.each(['1', 'TRUE', SECRET])('rejects an invalid wallet flag without exposing its value', (value) => {
+    expect(invalidOf({ ...validEnv, WALLET_UI_ENABLED: value })).toEqual(['WALLET_UI_ENABLED']);
+  });
+
   it('accepts a minimal valid environment and applies the documented defaults', () => {
     const result = loadConfig(validEnv);
     if (!result.ok) {

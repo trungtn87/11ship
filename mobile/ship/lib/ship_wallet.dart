@@ -45,15 +45,17 @@ Widget shipWalletPage(
         {required WalletSource source,
         SessionController? session,
         DriverController? driver}) =>
-    WalletHomeScreen(
-      source: source,
-      title: 'Ví tiền',
-      showWithdrawalShortcut: true,
-      extraSections: <Widget>[
-        Builder(
-            builder: (BuildContext context) =>
-                _ShipWalletActions(session: session, driver: driver)),
-      ],
+    WalletRouteGuard(
+      child: WalletHomeScreen(
+        source: source,
+        title: 'Ví tiền',
+        showWithdrawalShortcut: true,
+        extraSections: <Widget>[
+          Builder(
+              builder: (BuildContext context) =>
+                  _ShipWalletActions(session: session, driver: driver)),
+        ],
+      ),
     );
 
 /// "Yêu cầu & trao đổi tài chính" (the real FinanceRequestsScreen) and "Dừng hoạt động / Rút tiền" (the real DriverActivityScreen, which only
@@ -112,6 +114,7 @@ class WalletListItem extends StatelessWidget {
     return N11ListItem(
       icon: Icons.account_balance_wallet_outlined,
       title: 'Ví tiền',
+      soon: !isWired(FeatureId.wallet, context),
       sub: wallet.isSample
           ? kSampleLabel
           : (wallet is NotWiredWalletSource

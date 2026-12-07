@@ -72,14 +72,14 @@ void main() {
     );
     addTearDown(flows.dispose);
 
-    Future<void> screen(Widget widget, String name, {double width = 390, double height = 800}) async {
+    Future<void> screen(Widget widget, String name, {double width = 390, double height = 800, bool walletEnabled = false}) async {
       tester.view.physicalSize = Size(width * 2, height * 2);
       tester.view.devicePixelRatio = 2;
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         RepaintBoundary(
           key: boundary,
-          child: MaterialApp(debugShowCheckedModeBanner: false, theme: buildN11Theme(), home: widget),
+          child: FeatureScope(walletUiEnabled: walletEnabled, child: MaterialApp(debugShowCheckedModeBanner: false, theme: buildN11Theme(), home: widget)),
         ),
       );
       await tester.pumpAndSettle();
@@ -88,6 +88,10 @@ void main() {
 
     addTearDown(tester.view.reset);
     await screen(ShopManageScreen(flows: flows), 'q01-manage');
+    await tester.ensureVisible(find.byKey(const Key('manage-revenue')));
+    await tester.pumpAndSettle();
+    await shot(tester, 'food-wallet-off');
+    await screen(ShopManageScreen(flows: flows), 'q01-manage-wallet-enabled', walletEnabled: true);
     await tester.ensureVisible(find.byKey(const Key('manage-revenue')));
     await tester.pumpAndSettle();
     await shot(tester, 'shop-management-wallet-entry');

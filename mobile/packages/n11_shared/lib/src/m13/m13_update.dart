@@ -101,6 +101,9 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateNotice? _notice;
   DateTime? _lastCheck;
   bool _lastCheckFailed = false;
+  bool _walletUiEnabled = false;
+
+  bool get walletUiEnabled => _walletUiEnabled;
   int? _dismissedCode;
 
   AppUpdatePhase get phase => _phase;
@@ -120,7 +123,7 @@ class AppUpdateController extends ChangeNotifier {
   }
 
   Future<void> check({bool force = false}) async {
-    if (!enabled || _phase == AppUpdatePhase.checking) {
+    if (_phase == AppUpdatePhase.checking) {
       return;
     }
     final DateTime now = _now();
@@ -132,12 +135,15 @@ class AppUpdateController extends ChangeNotifier {
     _phase = AppUpdatePhase.checking;
     notifyListeners();
     try {
-      final ApiResponse response = await transport.send('GET', '/v1/app-updates/check?component=$component&version_code=$installedVersionCode');
+      final versionQuery = enabled ? '&version_code=$installedVersionCode' : '';
+      final ApiResponse response = await transport.send('GET', '/v1/app-updates/check?component=$component$versionQuery');
       if (response.status != 200) {
         throw const FormatException('status');
       }
-      final AppUpdateNotice? found = AppUpdateNotice.fromCheck(response.data);
-      if (found != null && found.versionCode > installedVersionCode) {
+      final data = response.data;
+      final AppUpdateNotice? found = AppUpdateNotice.fromCheck(data);
+      _walletUiEnabled = data is Map<String, Object?> && data['wallet_ui_enabled'] == true;
+      if (enabled && found != null && found.versionCode > installedVersionCode) {
         _notice = found;
         _phase = AppUpdatePhase.available;
       } else {
@@ -146,7 +152,8 @@ class AppUpdateController extends ChangeNotifier {
       }
       _lastCheckFailed = false;
     } on Object {
-      // A check that could not be answered changes nothing the person sees: what is known stays, and the next check comes soon.
+      // Keep any known update notice, but require a successful answer to display wallet actions.
+      _walletUiEnabled = false;
       _lastCheckFailed = true;
       _phase = _notice != null ? AppUpdatePhase.available : (before == AppUpdatePhase.upToDate ? AppUpdatePhase.upToDate : AppUpdatePhase.failed);
     }
