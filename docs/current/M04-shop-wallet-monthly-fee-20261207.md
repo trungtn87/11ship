@@ -12,7 +12,7 @@ Quyết định Owner 06/12/2026 (nguồn: giao việc của Lead). Baseline: [M
 2. Phí nền tảng mỗi đơn **hoàn tất** được **ghi nợ** trong tháng (`shop_fee_accruals`, đúng một dòng cho mỗi đơn). Không giữ tiền lúc nhận đơn; đơn hủy / bị từ chối / thất bại không phát sinh nợ. **Không có số dư tối thiểu.**
 3. Quán nhận đơn mới (bước `confirm` của đơn) chỉ khi (1) **nợ tồn được ví chính trả đủ** (`ví chính ≥ nợ tồn`; khuyến mãi tháng mới KHÔNG mở khóa quán còn nợ tồn) và (2) `(ví chính − nợ tồn) + khuyến mãi còn lại của tháng > phí đã ghi nợ của tháng này`. Mức khuyến mãi của tháng được chốt vào thùng ngay lần đầu dùng nó để xét nhận đơn và tất toán dùng lại đúng mức đó. Hết cả hai thì từ chối với `SHOP_WALLET_DEBT_BLOCKED` (409). Phí/đơn = 0 hoặc đang trong cửa sổ `SHOP_FEE_FREE_UNTIL` thì **luôn nhận được** (và không tạo/khóa ví).
 4. Tất toán lúc **0h ngày 1 (Asia/Ho_Chi_Minh)**, làm **lazy** (lần chạm đầu của tháng mới: nhận đơn, hoàn tất đơn, đọc ví, tạo yêu cầu nạp; không cron). Mỗi tháng đã đóng, theo thứ tự: nợ = phí tháng + nợ tồn mang sang → trừ ví chính trước → thiếu thì trừ khuyến mãi tháng đó (đúng **một lần**, tối đa mức của thùng) → phần còn lại là **nợ tồn** (cộng vào lần tất toán kế tiếp, quán không nhận đơn đến khi nạp đủ). Nợ tồn được chào lại ví chính và khuyến mãi ở mỗi cuối tháng kể cả tháng không có đơn mới.
-5. Rút tiền ví quán **không làm đợt này** (không có route, không có bảng). Cần đóng tài khoản quán có số dư → báo Lead.
+5. Rút tiền ví quán: xem [mục 7](#7-rút-tiền-ví-quán-owner-07122026) (gói 2, 07/12/2026).
 
 **Khuyến mãi (shipper và quán)**
 
@@ -68,12 +68,12 @@ Khóa ví quán là khóa **cuối cùng** của mọi đường: `confirm` (use
 
 ## 4. API
 
-Quán (`SessionAuthGuard`, danh tính chỉ từ phiên; không route sửa số dư, không rút):
+Quán (`SessionAuthGuard`, danh tính chỉ từ phiên; không route sửa số dư; rút tiền ở mục 7):
 
 - `GET /v1/shop/me/wallet` → `balance_vnd`, `arrears_vnd`, `month`, `month_fees_vnd`, `owed_vnd`, `promo_remaining_vnd`, `fee_per_order_vnd`, `fee_free_now`, `can_accept_orders`, `topup_min_vnd` (đọc cũng tất toán lazy).
 - `GET /v1/shop/me/wallet/topup-receiving-accounts`, `GET|POST /v1/shop/me/wallet/topup-requests` (POST: `{amount_vnd}`, `Idempotency-Key`), `GET /v1/shop/me/wallet/topup-requests/:request_id`.
 
-Admin: `GET|POST /v1/admin/system-settings/wallet-fees` (SYSTEM sửa, ADMIN đọc; version nhóm, change log, audit, outbox, như tham số ví shipper): `shipper_monthly_promo_vnd`, `shop_monthly_promo_vnd`, `shop_fee_per_order_vnd`, `shop_topup_min_vnd`, `shipper_promo_refund_min_orders` (N, mặc định 100, ≥ 1), `shipper_promo_refund_percent` (P, mặc định 10, 0–100).
+Admin: `GET|POST /v1/admin/system-settings/wallet-fees` (SYSTEM sửa, ADMIN đọc; version nhóm, change log, audit, outbox, như tham số ví shipper): `shipper_monthly_promo_vnd`, `shop_monthly_promo_vnd`, `shop_fee_per_order_vnd`, `shop_topup_min_vnd`, `shipper_promo_refund_min_orders` (N, mặc định 100, ≥ 1), `shipper_promo_refund_percent` (P, mặc định 10, 0–100), và từ mục 7 `shop_withdrawal_min_vnd` (mặc định 50.000, ≥ 1). Từ mục 7 POST phải gửi đủ 7 khóa.
 
 Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CONFLICT` (409).
 
@@ -85,7 +85,7 @@ Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CON
 
 ## 6. Giới hạn đã biết / chưa làm
 
-- Không có UI app/Admin; không có rút tiền ví quán; không có Admin xác nhận tay topup quán (chỉ SePay tự động; giao dịch không khớp vào hàng đợi Admin sẵn có, nhưng Admin chưa ghi có cho ví quán).
+- Không có UI app/Admin; rút tiền ví quán xem mục 7; không có Admin xác nhận tay topup quán (chỉ SePay tự động; giao dịch không khớp vào hàng đợi Admin sẵn có, nhưng Admin chưa ghi có cho ví quán).
 - Phí chỉ áp cho **đơn 11Food hoàn tất** (đường `orders`). Gọi ship / giao ship trực tiếp (`source = DIRECT`) chỉ tính **hoa hồng shipper**, **không** phát sinh phí quán và không bị cổng nhận đơn chặn (quyết định Owner).
 - Tất toán tháng đã đóng luôn chạy dưới khóa ví **trước** khi cộng tiền nạp mới (webhook đầu tháng không dùng tiền vừa nạp trả phí tháng trước). Một giao dịch ngân hàng chỉ có một chủ: `app.wallet_bank_transaction_claims` do trigger của `wallet_bank_transactions` (shipper) và `shop_wallet_topups` (quán) chiếm nguyên tử.
 - Backlog (Lead đã phân loại, chưa làm): tháng trống còn nợ chưa đối trừ khuyến mãi từng tháng; mốc thời gian hoàn tất lệch 0h giữa đếm đơn và debit; ràng buộc DB chủ thùng = chủ hold của `driver_promo_usages`.
@@ -93,3 +93,26 @@ Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CON
 - Tháng của khuyến mãi dùng lúc tất toán muộn (quán nghỉ nhiều tháng) cấp theo mức cấu hình tại lúc tất toán.
 - **Web Admin chưa có dòng chỉnh 6 tham số ở mục E** (API `GET|POST /v1/admin/system-settings/wallet-fees` đã có; màn hình dùng API này sẽ là bước sau, cần Lead xác nhận có đưa vào PR này không).
 - Hoàn khuyến mãi (mục D) chỉ được ghi khi shipper có lần chạm tiền trong tháng mới; không có lần chạm thì thùng tháng đó không được dùng nên không có gì để cấp.
+
+## 7. Rút tiền ví quán (Owner 07/12/2026)
+
+Migration `1799280000000_shop-wallet-withdrawal.sql`. Bản chạy thử; vùng tiền, cần Codex review trước merge. Chưa có giao diện app quán; Admin Web chỉ mở rộng tối thiểu.
+
+**Quy tắc.** Ví chính có tiền nạp thì rút được; khuyến mãi (`shop_promo_buckets`) không bao giờ rút. Quán tạo yêu cầu rút, Admin chuyển khoản tay rồi ghi "đã chi"; quán hủy được khi còn PENDING (đã PROCESSING thì không).
+
+1. **Mức tối đa** = `số dư ví chính − (nợ tồn + phí đã ghi nợ của tháng hiện tại)`, sau khi tất toán lazy các tháng đã đóng (luật của mục 1.4); không âm. Phần đang chờ rút đã bị trừ khỏi số dư lúc tạo nên đã nằm ngoài mức này. Khuyến mãi không được tính và không mở rộng mức. Quán không rút sạch để bỏ nợ.
+2. **Tối thiểu mỗi lần** = tham số `shop_withdrawal_min_vnd` (mặc định 50.000đ; shipper không có tham số rút tối thiểu vì rút shipper là toàn bộ số dư khi đóng tài khoản).
+3. **Trừ ngay khi tạo, không dùng held** (lý do): sổ cái quán không có hold, và tất toán tháng chạy lazy trong giao dịch khác, lấy đúng số dư ví lúc đó. Bút toán `WITHDRAW_DEBIT` lúc tạo giữ nguyên các bất biến #560 (`balance ≥ 0`, sổ cái chỉ thêm, `balance = SUM(ledger)`) không cần cột mới, và tất toán không bao giờ chạm tiền đã hứa cho một lệnh chi. Hoàn tiền bằng `WITHDRAW_REFUND` khi quán hủy hoặc Admin giải quyết `CONFIRMED_NOT_SENT_FINAL`. PAID chỉ ghi nhận giao dịch chi (không trừ lần hai).
+4. **Tài khoản ngân hàng quán** (`shop_bank_accounts`, như `driver_bank_accounts`): lưu cần OTP SMS tới số điện thoại của chính tài khoản chủ quán (cơ chế #561, cùng purpose `DRIVER_BANK`, nhưng digest dùng miền riêng `11ship.auth.shop-bank.binding.v1` nên mã của shipper không dùng được cho quán và ngược lại), mã gắn với nội dung (ngân hàng, số, chủ tài khoản): đổi nội dung = mã mới (`BANK_OTP_MISMATCH`). Chủ tài khoản khớp tên hồ sơ của chủ quán (`customer_profiles.full_name`, cùng luật so tên của shipper) thì tự `VERIFIED`; khác, hoặc chủ quán chưa có tên hồ sơ, thì `UNVERIFIED` chờ Admin. `UNVERIFIED`/`REJECTED` không rút được. Không cho lưu khi còn yêu cầu rút chưa xong (`SHOP_WITHDRAWAL_OPEN`).
+5. **Yêu cầu rút** (`shop_wallet_withdrawals`): bản chụp ngân hàng bất biến lúc tạo (DB chặn sửa); trạng thái `PENDING → PROCESSING → PAID | RECONCILIATION`, `PENDING → CANCELLED (CANCELLED_BY_SHOP)`, `RECONCILIATION → PAID | CANCELLED (CONFIRMED_NOT_SENT_FINAL)`. Admin bắt đầu xử lý bị từ chối `BANK_SNAPSHOT_STALE` nếu ngân hàng quán đã đổi sau khi tạo (quán hủy rồi tạo lại).
+6. **Sổ chi, không ghi trùng**: lệnh chi nằm ở `shop_wallet_withdrawal_payouts`; định danh (ngân hàng, tài khoản hệ thống, mã giao dịch) được chiếm trong `wallet_bank_transaction_claims` với chủ `SHOP_OUT`, nên một giao dịch đã ghi cho shipper, quán nạp hay lệnh chi khác đều bị từ chối `BANK_TRANSACTION_ALREADY_RECORDED` và cả lệnh Admin rollback. Không ghi vào `wallet_bank_transactions` của shipper vì bảng đó gắn FK cứng tới `wallet_withdrawals`.
+
+**API quán** (`SessionAuthGuard`, chỉ principal; không nhận shop id, wallet id hay trạng thái từ client; ghi cần `Idempotency-Key`): `GET /v1/shop/me/wallet/bank`, `POST .../bank/otp`, `POST .../bank/otp/verify`, `PUT .../bank`; `GET .../withdrawal-options`, `GET|POST .../withdrawals`, `GET .../withdrawals/:id`, `POST .../withdrawals/:id/cancel` (`{expected_version}`).
+
+**API Admin** (`/v1/admin/finance`, cùng quyền `wallet.read` / `wallet.withdrawal.process|confirm|reconcile` và cùng thân yêu cầu như rút tiền shipper; hiện SYSTEM có đủ quyền): `GET shop-withdrawals`, `GET shop-withdrawals/:id`, `POST shop-withdrawals/:id/start-processing|mark-paid|report-reconciliation|reconcile`; `GET shop-bank-accounts/unverified`, `POST shop-bank-accounts/:shop_id/verify|reject` (cần `wallet.withdrawal.process`, quyết định trên đúng `version_token` đã đọc). Mỗi lệnh ghi có audit và outbox (`shop.wallet.withdrawal.changed.v1`, `shop.bank.changed.v1`).
+
+**Lỗi mới**: `SHOP_BANK_NOT_FOUND` (404), `SHOP_WITHDRAWAL_OPEN` (409); còn lại dùng lại mã rút tiền của shipper.
+
+**Vận hành.** Áp lại `ops/selfhosted/02-runtime-grants.sql` sau migration (4 bảng mới). Down bị từ chối khi đã có dòng bank/rút/chi. Chưa có UI app quán; Admin Web chưa có màn hình duyệt ngân hàng quán.
+
+**Đóng/xóa tài khoản quán**: kiểm tra mã (`account-record-reader.ts`): chỉ ví shipper (`driver_wallets`) và `business_finance_requests` được tính là hoạt động tiền; **ví quán (số dư hoặc yêu cầu rút đang mở) KHÔNG chặn việc xóa/đóng tài khoản**. Chưa làm gì ở đợt này (theo giao việc); báo Lead quyết định.

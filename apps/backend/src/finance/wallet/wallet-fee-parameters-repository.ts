@@ -15,6 +15,8 @@ export interface FeeParameters {
   readonly shopMonthlyPromoVnd: bigint;
   readonly shopFeePerOrderVnd: bigint;
   readonly shopTopupMinVnd: bigint;
+  /** Owner 2026-12-07: the least a shop may withdraw in one request (default 50.000). */
+  readonly shopWithdrawalMinVnd: bigint;
   /** Owner decision section D: the Shipper refund needs at least this many completed deliveries in the month before. */
   readonly shipperPromoRefundMinOrders: bigint;
   /** Owner decision section D: the percentage of the commission paid from the main wallet that is refunded as promotion (0 to 100). */
@@ -30,6 +32,7 @@ export const WALLET_FEE_PARAMETER_KEYS = [
   'shop_topup_min_vnd',
   'shipper_promo_refund_min_orders',
   'shipper_promo_refund_percent',
+  'shop_withdrawal_min_vnd',
 ] as const;
 export type WalletFeeParameterKey = (typeof WALLET_FEE_PARAMETER_KEYS)[number];
 export const WALLET_FEE_PARAMETER_MAX_VND = 1_000_000_000;
@@ -77,6 +80,7 @@ export class WalletFeeParametersRepository {
       shopMonthlyPromoVnd: need('shop_monthly_promo_vnd'),
       shopFeePerOrderVnd: need('shop_fee_per_order_vnd'),
       shopTopupMinVnd: need('shop_topup_min_vnd'),
+      shopWithdrawalMinVnd: need('shop_withdrawal_min_vnd'),
       shipperPromoRefundMinOrders: need('shipper_promo_refund_min_orders'),
       shipperPromoRefundPercent: need('shipper_promo_refund_percent'),
     };

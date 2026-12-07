@@ -192,7 +192,7 @@ export function parseWalletFeeParametersBody(body: unknown): WalletFeeParameters
   const values = {} as Record<WalletFeeParameterKey, number>;
   for (const key of WALLET_FEE_PARAMETER_KEYS) {
     const value = source[key];
-    const min = key === 'shop_topup_min_vnd' || key === 'shipper_promo_refund_min_orders' ? 1 : 0;
+    const min = key === 'shop_topup_min_vnd' || key === 'shop_withdrawal_min_vnd' || key === 'shipper_promo_refund_min_orders' ? 1 : 0;
     const max = key === 'shipper_promo_refund_percent' ? 100 : WALLET_FEE_PARAMETER_MAX_VND;
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
       invalid();

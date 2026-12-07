@@ -197,7 +197,7 @@ describe('M01.02 — customer schema migration', () => {
       '1798848000000_account-anonymize-addresses',
       '1798934400000_standard-fee-after-address-change',
       '1799020800000_notification-broadcasts',
-      '1799107200000_driver-bank-otp', '1799193600000_shop-wallet-monthly-fee']);
+      '1799107200000_driver-bank-otp', '1799193600000_shop-wallet-monthly-fee', '1799280000000_shop-wallet-withdrawal']);
     expect(names.filter((name) => name === NEW_NAME)).toHaveLength(1);
     expect(Number(NEW_NAME.split('_')[0])).toBeGreaterThan(Number((BEFORE[BEFORE.length - 1] as string).split('_')[0]));
     expect(CUSTOMER_MIGRATION_SQL).toContain('-- Up Migration');

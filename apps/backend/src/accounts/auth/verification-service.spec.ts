@@ -498,6 +498,23 @@ describe('Shipper bank code proof (DRIVER_BANK)', () => {
     expect(((await spend(bankRig({ proof: { bindingDigest: null } }), changed)) as AppError).code).toBe('BANK_OTP_MISMATCH');
   });
 
+  it('the shop scope has its own digest: a Shipper code cannot be spent on a shop bank account, and a shop code not on a Shipper one', async () => {
+    const shipper = bankRig({});
+    const driverDigest = shipper.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A');
+    const shopDigest = shipper.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP');
+    expect(shopDigest).not.toBe(driverDigest);
+    expect(shipper.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP')).toBe(shopDigest);
+    expect(shipper.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN B', 'SHOP')).not.toBe(shopDigest);
+    // The proof the Shipper flow issued is bound to the driver digest: the shop save refuses it, nothing is spent.
+    expect(((await spend(shipper, shopDigest)) as AppError).code).toBe('BANK_OTP_MISMATCH');
+    expect(shipper.consumed).toEqual([]);
+    // A proof issued with the shop digest is spent only by exactly that content under the shop scope.
+    const shop = bankRig({ proof: { bindingDigest: shopDigest } });
+    expect(((await spend(shop, driverDigest)) as AppError).code).toBe('BANK_OTP_MISMATCH');
+    expect(await spend(shop, shopDigest)).toBeUndefined();
+    expect(shop.consumed).toEqual([BANK_PROOF_ID]);
+  });
+
   it('a code request for the bank content is bound to it and sent only as DRIVER_BANK', async () => {
     const inserted: Array<Record<string, unknown>> = [];
     const { manager } = fakeTransactions(NOW);

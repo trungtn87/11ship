@@ -87,6 +87,10 @@ import { AdminTopupController } from '../admin-topups/admin-topup.controller';
 import { AdminFinanceController } from '../admin-finance/admin-finance.controller';
 import { AdminFinanceReadService } from '../admin-finance/admin-finance-read-service';
 import { AdminWithdrawalService } from '../admin-finance/admin-withdrawal-service';
+import { AdminShopWithdrawalService } from '../admin-finance/admin-shop-withdrawal-service';
+import { ShopWalletModule } from '../../finance/shop-wallet/shop-wallet.module';
+import { ShopBankRepository } from '../../finance/shop-wallet/shop-bank-repository';
+import { ShopWithdrawalRepository } from '../../finance/shop-wallet/shop-withdrawal-repository';
 import { SepayModule } from '../../integrations/sepay/sepay.module';
 import { AdminTopupService } from '../admin-topups/admin-topup-service';
 import { FinanceAccessController } from '../../finance/finance-access/finance-access.controller';
@@ -174,6 +178,7 @@ export class AdminAuthModule implements NestModule {
         DriverModule,
         // M04-B2.2a: the SYSTEM receiving accounts (SQL stays in the Wallet package).
         WalletModule,
+        ShopWalletModule,
         // M04 SePay: the evidence inbox the Administrator works down (queue, dismissal) and the link of a manual confirmation to it.
         SepayModule,
         // M06-B/C eligibility and batching (its parameter repository backs the Admin routes below).
@@ -262,6 +267,9 @@ export class AdminAuthModule implements NestModule {
         AdminTopupService,
         // M04-C: withdrawals (process, confirm, reconcile), the finance reads and the commission policy.
         AdminWithdrawalService,
+        AdminShopWithdrawalService,
+        ShopBankRepository,
+        ShopWithdrawalRepository,
         AdminFinanceReadService,
         // M06-A flexible shipping-fee table (SYSTEM changes, any ADMIN reads).
         ShippingFeePolicyService,

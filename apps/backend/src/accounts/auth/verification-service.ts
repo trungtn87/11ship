@@ -7,7 +7,7 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
-import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE } from './auth-constants';
+import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_BINDING_DOMAIN } from './auth-constants';
 import { AUTH_CONFIG } from './auth-config.provider';
 import { computeOtpDigest, digestsEqual, generateOtp } from './otp';
 import { otpIpLockKey, otpPhoneLockKey } from './otp-lane-lock';
@@ -291,8 +291,9 @@ export class VerificationService {
   }
 
   /** The digest of the exact bank content a DRIVER_BANK code is bound to (keyed by the server secret; the content itself is never stored here). */
-  bankBindingDigest(bankCode: string, accountNumber: string, accountHolder: string): string {
-    return this.config.otpHmacKey.hmacSha256Hex(JSON.stringify([DRIVER_BANK_BINDING_DOMAIN, bankCode, accountNumber, accountHolder]));
+  bankBindingDigest(bankCode: string, accountNumber: string, accountHolder: string, scope: 'DRIVER' | 'SHOP' = 'DRIVER'): string {
+    const domain = scope === 'SHOP' ? SHOP_BANK_BINDING_DOMAIN : DRIVER_BANK_BINDING_DOMAIN;
+    return this.config.otpHmacKey.hmacSha256Hex(JSON.stringify([domain, bankCode, accountNumber, accountHolder]));
   }
 
   /**

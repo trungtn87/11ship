@@ -84,6 +84,8 @@ export const ACCOUNT_ERASURE_PURPOSE = 'ACCOUNT_DELETE';
 export const DRIVER_BANK_PURPOSE = 'DRIVER_BANK';
 /** Domain of the bank-content digest a DRIVER_BANK challenge and its proof are bound to. */
 export const DRIVER_BANK_BINDING_DOMAIN = '11ship.auth.driver-bank.binding.v1';
+/** Domain of the digest for a SHOP bank change: the same OTP mechanism, but a Shipper proof can never be spent on a shop bank (and the reverse). */
+export const SHOP_BANK_BINDING_DOMAIN = '11ship.auth.shop-bank.binding.v1';
 export const OTP_QUOTA_PURPOSES: readonly string[] = [REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE, ACCOUNT_ERASURE_PURPOSE, DRIVER_BANK_PURPOSE];
 export const OTP_IP_LOCK_DOMAIN = '11ship.auth.otp.ip.v1';
 export const OTP_IP_HMAC_DOMAIN = '11ship.auth.otp.ip-identity.v1';
