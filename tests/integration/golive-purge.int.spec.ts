@@ -263,6 +263,29 @@ describeIfFixture('go-live data purge (issue #439)', () => {
         [walletId, assignmentId],
       );
     });
+    // Shop wallet (#560) and shop withdrawal (#566): a verified bank account (verified by the second Admin, who is deleted), a wallet, one PENDING
+    // withdrawal and its WITHDRAW_DEBIT ledger entry (the ledger row references the withdrawal: the closed set the TRUNCATE has to take together).
+    // Written with the user triggers off like the other money rows: the invariants of a real balance are not what this purge is testing.
+    const shopWalletId = randomUUID();
+    const withdrawalId = randomUUID();
+    await withTriggersOff(['shop_bank_accounts', 'shop_wallets', 'shop_wallet_withdrawals', 'shop_wallet_ledger_entries'], async () => {
+      await client.query(
+        `INSERT INTO app.shop_bank_accounts (shop_id, bank_code, bank_name, account_number, account_holder, verification_state, verified_by, verified_at, created_at, updated_at)
+         VALUES ($1::uuid, 'VCB', 'Vietcombank', '0123456789', 'NGUYEN VAN A', 'VERIFIED', $2::uuid, now(), now(), now())`,
+        [shopId, ids.admin],
+      );
+      await client.query(`INSERT INTO app.shop_wallets (wallet_id, shop_id, balance_vnd, arrears_vnd, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, 0, 0, 1, now(), now())`, [shopWalletId, shopId]);
+      await client.query(
+        `INSERT INTO app.shop_wallet_withdrawals (withdrawal_id, wallet_id, shop_id, amount_vnd, state, version, bank_code, bank_name, account_number, account_holder, bank_snapshot_at, bank_verified_at, created_by_user_id, created_at, updated_at)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, 5000, 'PENDING', 1, 'VCB', 'Vietcombank', '0123456789', 'NGUYEN VAN A', now(), now(), $4::uuid, now(), now())`,
+        [withdrawalId, shopWalletId, shopId, ids.shopOwner],
+      );
+      await client.query(
+        `INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, withdrawal_id)
+         VALUES (gen_random_uuid(), $1::uuid, 1, 'WITHDRAW_DEBIT', -5000, 0, now(), $2::uuid)`,
+        [shopWalletId, withdrawalId],
+      );
+    });
     await client.query(
       `INSERT INTO app.sessions (session_id, user_id, token_digest, device_id, platform, app, expires_at, created_at, updated_at)
        VALUES (gen_random_uuid(), $1::uuid, $2, 'dev-1', 'ANDROID', 'FOOD', now() + interval '1 day', now(), now()), (gen_random_uuid(), $3::uuid, $4, 'dev-2', 'ANDROID', 'SHIP11', now() + interval '1 day', now(), now())`,
@@ -513,6 +536,8 @@ describeIfFixture('go-live data purge (issue #439)', () => {
 
   it('execute keeps ONLY SYSTEM, keeps the configuration, moves attribution to SYSTEM and restores the triggers', async () => {
     const before = { triggers: await triggerStates(), config: await configChecksums(), counts: await allCounts() };
+    // The rows of #566 exist before the purge (so the empty tables after it prove the delete path on real rows).
+    for (const t of ['shop_bank_accounts', 'shop_wallets', 'shop_wallet_withdrawals', 'shop_wallet_ledger_entries']) expect({ t, n: before.counts[t] }).toEqual({ t, n: 1 });
     const result = await lib.purge(client, await approval());
     expect(result.mode).toBe('execute');
 
