@@ -213,6 +213,9 @@ CREATE TABLE app.wallet_bank_transaction_claims (
   CONSTRAINT wallet_bank_transaction_claims_owner_ck CHECK (owner_kind IN ('DRIVER', 'SHOP'))
 );
 CREATE TRIGGER wallet_bank_transaction_claims_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON app.wallet_bank_transaction_claims FOR EACH STATEMENT EXECUTE FUNCTION app.shop_wallet_reject_mutation();
+-- Block concurrent Shipper inserts BEFORE the backfill snapshot and keep the lock until this transaction commits (after the claim trigger below is installed),
+-- so no Shipper record can commit without a claim between the backfill and the trigger.
+LOCK TABLE app.wallet_bank_transactions IN SHARE ROW EXCLUSIVE MODE;
 INSERT INTO app.wallet_bank_transaction_claims (bank_id, system_account_id, canonical_transaction_id, owner_kind)
   SELECT bank_id, system_owned_account_id, canonical_transaction_id, 'DRIVER' FROM app.wallet_bank_transactions;
 

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { ShopFeeFreeWindow } from '../../apps/backend/src/platform/config/shop-fee-free-window';
@@ -363,6 +365,23 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       }
       await tx((context) => shopWallets.overview(context, shopId, JAN(1, 0)));
       expect(await settlementsOf(shopId)).toEqual([{ month_key: '2026-12-01', accrued_vnd: '20000', arrears_in_vnd: '0', from_main_vnd: '0', from_promo_vnd: '12000', arrears_out_vnd: '8000' }]);
+    });
+
+    it('the migration blocks concurrent Shipper inserts before the claim backfill and keeps the lock past the trigger, and every Shipper record has a DRIVER claim', async () => {
+      const sql = readFileSync(join(process.cwd(), 'database/migrations/1799193600000_shop-wallet-monthly-fee.sql'), 'utf8');
+      const lock = sql.indexOf('LOCK TABLE app.wallet_bank_transactions IN SHARE ROW EXCLUSIVE MODE');
+      const backfill = sql.indexOf('SELECT bank_id, system_owned_account_id, canonical_transaction_id, \'DRIVER\' FROM app.wallet_bank_transactions');
+      const trigger = sql.indexOf('CREATE TRIGGER wallet_bank_transactions_b_claim');
+      expect(lock).toBeGreaterThan(-1);
+      expect(lock).toBeLessThan(backfill);
+      expect(backfill).toBeLessThan(trigger);
+      // No UNLOCK exists in PostgreSQL: the lock lasts until the migration transaction ends, i.e. after the trigger is installed.
+      const missing = await pool.query(
+        `SELECT count(*)::int AS n FROM app.wallet_bank_transactions t
+          WHERE NOT EXISTS (SELECT 1 FROM app.wallet_bank_transaction_claims c
+                             WHERE c.bank_id = t.bank_id AND c.system_account_id = t.system_owned_account_id AND c.canonical_transaction_id = t.canonical_transaction_id AND c.owner_kind = 'DRIVER')`,
+      );
+      expect(missing.rows[0].n).toBe(0);
     });
 
     it('one bank transaction has one owner: a shop credit and the Shipper registry claim refuse each other in either order and when racing on two connections', async () => {
