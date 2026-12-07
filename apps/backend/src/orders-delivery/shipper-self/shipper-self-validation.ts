@@ -55,7 +55,7 @@ export interface BankFields {
   readonly accountHolder: string;
 }
 
-function parseBankFields(parsed: { readonly [key: string]: unknown }): BankFields {
+export function parseBankFields(parsed: { readonly [key: string]: unknown }): BankFields {
   const code = parsed.bank_code;
   const bank = typeof code === 'string' ? findBank(code) : undefined;
   const number = parsed.account_number;

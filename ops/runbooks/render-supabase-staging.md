@@ -140,12 +140,16 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | sepay_reconciliation_cursor | SELECT, UPDATE (M04 SePay step 2: the one cursor row of the 15-minute reconciliation; the migration seeds it; no INSERT, no DELETE) |
 | wallet_commission_policies | SELECT, INSERT (M04-C: append-only versions of the commission per delivery; an assignment snapshots the amount when accepted) |
 | shop_wallets | SELECT, INSERT, UPDATE (Shop wallet 2026-12-06: created at zero, moved only by the monthly settlement and the top-up; never deleted) |
-| shop_wallet_ledger_entries | SELECT, INSERT (Shop wallet ledger: TOPUP and MONTH_DEBIT, append-only) |
+| shop_wallet_ledger_entries | SELECT, INSERT (Shop wallet ledger: TOPUP, MONTH_DEBIT, WITHDRAW_DEBIT and WITHDRAW_REFUND, append-only) |
 | shop_wallet_topup_requests | SELECT, INSERT, UPDATE (Shop top-up request, PENDING then CONFIRMED once) |
 | shop_wallet_topups | SELECT, INSERT (Shop money received (append-only)) |
 | shop_fee_accruals | SELECT, INSERT (One platform fee per completed order (append-only)) |
 | shop_wallet_settlements | SELECT, INSERT (One monthly settlement per shop and month (append-only)) |
 | shop_promo_buckets | SELECT, INSERT, UPDATE (Monthly shop promotion, created lazily, only raised by use) |
+| shop_bank_accounts | SELECT, INSERT, UPDATE (Shop payout account 2026-12-07: written only after the owner's SMS code; UNVERIFIED until the holder matches the owner or an Administrator decides; never deleted) |
+| shop_wallet_withdrawals | SELECT, INSERT, UPDATE (Shop withdrawal request with an immutable bank snapshot; PENDING, PROCESSING, RECONCILIATION, then PAID or CANCELLED; never deleted) |
+| shop_wallet_withdrawal_events | SELECT, INSERT (Trail of every transition of a shop withdrawal (append-only)) |
+| shop_wallet_withdrawal_payouts | SELECT, INSERT (The outgoing bank transfer of a shop withdrawal; its identity is claimed once system-wide (append-only)) |
 | shipper_promo_buckets | SELECT, INSERT, UPDATE (Monthly Shipper promotion, created lazily, only raised by use) |
 | driver_promo_usages | SELECT, INSERT (What the Shipper promotion paid per assignment (append-only)) |
 | shipper_promo_refunds | SELECT, INSERT (Monthly Shipper refund of promotion, one row per Shipper and month (append-only)) |

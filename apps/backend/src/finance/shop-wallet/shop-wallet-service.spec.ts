@@ -17,7 +17,7 @@ const SHOP = 'shop-1';
 interface Settlement { accrued: bigint; arrearsIn: bigint; fromMain: bigint; fromPromo: bigint; arrearsOut: bigint }
 
 class MemoryShopWallets {
-  params: FeeParameters = { shipperMonthlyPromoVnd: 0n, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n, shipperPromoRefundMinOrders: 100n, shipperPromoRefundPercent: 10n };
+  params: FeeParameters = { shipperMonthlyPromoVnd: 0n, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n, shopWithdrawalMinVnd: 50_000n, shipperPromoRefundMinOrders: 100n, shipperPromoRefundPercent: 10n };
   wallet: ShopWalletRow | undefined;
   accruals = new Map<string, { month: string; amount: bigint }>();
   settlements = new Map<string, Settlement>();

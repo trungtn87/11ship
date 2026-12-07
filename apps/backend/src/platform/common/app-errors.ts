@@ -142,6 +142,9 @@ export const APP_ERROR_DEFINITIONS = {
   ORDER_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The order settings were changed by another request' },
   // Shop wallet and monthly fee (2026-12-06): fixed messages, no amounts. A shop that owes more than its wallet and promotion cover cannot take a new order.
   SHOP_WALLET_DEBT_BLOCKED: { status: 409, message: 'The shop wallet does not cover what the shop owes' },
+  // Shop wallet withdrawal (2026-12-07): fixed messages, no amounts. The rest of the withdrawal codes above are shared with the Shipper's.
+  SHOP_BANK_NOT_FOUND: { status: 404, message: 'The shop has no bank account' },
+  SHOP_WITHDRAWAL_OPEN: { status: 409, message: 'The shop has a withdrawal that is not finished' },
   WALLET_FEE_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet fee parameters were changed by another request' },
   WALLET_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet parameters were changed by another request' },
   // Withdrawals (M04-C). Same rule: fixed messages that echo nothing the client sent; a withdrawal of another Shipper reads as not found.

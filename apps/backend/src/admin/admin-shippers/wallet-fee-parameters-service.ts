@@ -87,10 +87,11 @@ export class WalletFeeParametersService {
         if (groupVersion(rows) !== body.expectedVersion) {
           throw new AppError('WALLET_FEE_PARAMETER_VERSION_CONFLICT');
         }
-        const wanted: Readonly<Record<WalletParameterKey, number>> = body.values;
+        const wanted: Readonly<Partial<Record<WalletParameterKey, number>>> = body.values;
         const changed: JsonObject[] = [];
         for (const row of rows) {
-          const next = wanted[row.key];
+          // A key the client did not send keeps its current value (the six-key contract of the screen written before the shop withdrawal minimum).
+          const next = wanted[row.key] ?? row.valueVnd;
           if (row.valueVnd === next) {
             continue;
           }
