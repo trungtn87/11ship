@@ -32,9 +32,13 @@ class _Offers extends SampleShipperSource {
   int failTimes;
   int calls = 0;
 
+  /// Set to true to make every later load fail (a list that loaded fine before).
+  bool failing = false;
+
   @override
   Future<List<OfferView>> offers() async {
     calls++;
+    if (failing) throw StateError('network');
     if (failTimes > 0) {
       failTimes--;
       throw StateError('network');
@@ -61,13 +65,21 @@ Future<void> _unmount(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 10));
 }
 
-HomeOffers _receiving(ShipperDeliverySource source, {VoidCallback? onOpen}) => HomeOffers(
-  source: source,
-  receiving: true,
-  notReceivingText: 'x',
-  onOpenOrders: onOpen,
-  refreshEvery: const Duration(hours: 1),
-);
+HomeOffers _receiving(ShipperDeliverySource source,
+        {VoidCallback? onOpen, Duration refreshEvery = const Duration(hours: 1)}) =>
+    HomeOffers(
+      source: source,
+      receiving: true,
+      notReceivingText: 'x',
+      onOpenOrders: onOpen,
+      refreshEvery: refreshEvery,
+    );
+
+Future<void> _settle(WidgetTester tester) async {
+  for (int i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 30));
+  }
+}
 
 void main() {
   _onlineSemanticsTests();
@@ -144,6 +156,49 @@ void main() {
     }
     expect(find.byKey(const Key('home-offer-1')), findsOneWidget);
     expect(source.calls, 2);
+    await _unmount(tester);
+  });
+
+  testWidgets('a refresh that fails after a good load keeps the list, says it is not updated, and retries', (WidgetTester tester) async {
+    final _Offers source = _Offers(<OfferView>[_offer('1', feeVnd: 25000), _offer('2')]);
+    await _mount(tester, _receiving(source, refreshEvery: const Duration(seconds: 1)));
+    expect(find.byKey(const Key('home-offer-1')), findsOneWidget);
+
+    source.failing = true;
+    await tester.pump(const Duration(seconds: 1));
+    await _settle(tester);
+    expect(find.byKey(const Key('home-offers-stale')), findsOneWidget);
+    expect(find.text('Chưa cập nhật được đơn mời. Danh sách bên dưới có thể đã cũ.'), findsOneWidget);
+    expect(find.byKey(const Key('home-offers-retry')), findsOneWidget);
+    expect(find.byKey(const Key('home-offers-error')), findsNothing, reason: 'the loaded list is not replaced by the error block');
+    expect(find.byKey(const Key('home-offer-1')), findsOneWidget);
+    expect(find.byKey(const Key('home-offer-2')), findsOneWidget);
+
+    source.failing = false;
+    await tester.tap(find.byKey(const Key('home-offers-retry')));
+    await _settle(tester);
+    expect(find.byKey(const Key('home-offers-stale')), findsNothing, reason: 'a successful load clears the message');
+    expect(find.byKey(const Key('home-offer-1')), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  testWidgets('a refresh that fails after an empty load keeps the empty line, says it is not updated, and retries', (WidgetTester tester) async {
+    final _Offers source = _Offers(<OfferView>[]);
+    await _mount(tester, _receiving(source, refreshEvery: const Duration(seconds: 1)));
+    expect(find.byKey(const Key('home-offers-empty')), findsOneWidget);
+
+    source.failing = true;
+    await tester.pump(const Duration(seconds: 1));
+    await _settle(tester);
+    expect(find.byKey(const Key('home-offers-stale')), findsOneWidget);
+    expect(find.byKey(const Key('home-offers-empty')), findsOneWidget);
+    expect(find.byKey(const Key('home-offers-retry')), findsOneWidget);
+
+    source.failing = false;
+    await tester.tap(find.byKey(const Key('home-offers-retry')));
+    await _settle(tester);
+    expect(find.byKey(const Key('home-offers-stale')), findsNothing);
+    expect(find.byKey(const Key('home-offers-empty')), findsOneWidget);
     await _unmount(tester);
   });
 }
