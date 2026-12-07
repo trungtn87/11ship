@@ -185,7 +185,7 @@ CREATE TABLE app.shop_wallet_topups (
   CONSTRAINT shop_wallet_topups_pkey PRIMARY KEY (topup_id),
   CONSTRAINT shop_wallet_topups_wallet_fk FOREIGN KEY (wallet_id) REFERENCES app.shop_wallets (wallet_id) ON DELETE RESTRICT,
   CONSTRAINT shop_wallet_topups_request_fk FOREIGN KEY (request_id, wallet_id) REFERENCES app.shop_wallet_topup_requests (request_id, wallet_id) ON DELETE RESTRICT,
-  CONSTRAINT shop_wallet_topups_account_fk FOREIGN KEY (system_account_id, bank_id) REFERENCES app.system_owned_bank_accounts (system_account_id, bank_id) ON DELETE RESTRICT,
+  -- No foreign key to app.system_owned_bank_accounts on purpose: the older top-up migration's down must stay able to drop that table. The credit locks the account FOR SHARE and checks can_receive.
   CONSTRAINT shop_wallet_topups_request_uq UNIQUE (request_id),
   CONSTRAINT shop_wallet_topups_identity_uq UNIQUE (bank_id, system_account_id, canonical_transaction_id),
   CONSTRAINT shop_wallet_topups_ledger_link_uq UNIQUE (topup_id, wallet_id, actual_amount_vnd),
