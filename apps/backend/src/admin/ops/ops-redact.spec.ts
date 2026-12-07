@@ -13,6 +13,7 @@ describe('M13 redaction (design sections 2, 8, 11)', () => {
 
   it('removes an OTP and the whole OTP SMS text', () => {
     expect(redactText('11Ship: Ma xac thuc dang ky cua ban la 123456. Hieu luc 5 phut. Khong chia se ma nay.')).not.toContain('123456');
+    expect(redactText('11Food&Ship: Ma OTP cua ban la 123456. Hieu luc 5 phut. Khong chia se ma nay.')).not.toContain('123456');
     expect(redactText('otp 654321 gửi lỗi')).not.toContain('654321');
     expect(redactText('mã xác thực là 112233')).not.toContain('112233');
   });

@@ -92,3 +92,4 @@ cp tool/UpdateSupport.kt android/app/src/main/kotlin/vn/eleven/gateway/UpdateSup
 cp tool/test/ReportFlusherTest.kt android/app/src/test/kotlin/vn/eleven/gateway/ReportFlusherTest.kt
 cp tool/test/UpdateRulesTest.kt android/app/src/test/kotlin/vn/eleven/gateway/UpdateRulesTest.kt
 cp tool/test/ClaimRequestIdTest.kt android/app/src/test/kotlin/vn/eleven/gateway/ClaimRequestIdTest.kt
+cp tool/test/OtpTextPatternTest.kt android/app/src/test/kotlin/vn/eleven/gateway/OtpTextPatternTest.kt

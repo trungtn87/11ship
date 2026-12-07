@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * Safety rules (issue #102):
  *  - a job is claimed once; whatever happens, one result is reported: SENT (the radio accepted it), FAILED (it was not sent) or
  *    UNKNOWN (no usable report). An UNKNOWN or crashed attempt is NEVER sent again;
- *  - only recipients +84 + nine digits and the two fixed 11Ship OTP texts are accepted, whatever the server says;
+ *  - only recipients +84 + nine digits and the fixed 11Food&Ship OTP text (plus the legacy 11Ship texts during the transition) are accepted, whatever the server says;
  *  - the text (the OTP) lives in a local variable for the duration of the send: it is not logged, not stored, not shown in the
  *    notification or the UI;
  *  - SmsManager.sendTextMessage returning does NOT mean sent: the sent PendingIntent result decides.
@@ -46,8 +46,8 @@ class GatewayService : Service() {
         private const val ACTION_DELIVERED = "vn.eleven.gateway.SMS_DELIVERED"
         private const val CHANNEL = "gateway"
         private const val NOTIFICATION_ID = 1811
-        private val TEXT = Regex(
-            "^11Ship: Ma (xac thuc dang ky|dat lai mat khau|kich hoat quan tri) cua ban la [0-9]{6}\\. " +
+        internal val TEXT = Regex(
+            "^(?:11Food&Ship: Ma OTP|11Ship: Ma (?:xac thuc dang ky|dat lai mat khau|kich hoat quan tri)) cua ban la [0-9]{6}\\. " +
                 "Hieu luc [0-9]{1,2} phut\\. Khong chia se ma nay\\.$"
         )
         private val PHONE = Regex("^\\+84[0-9]{9}$")
