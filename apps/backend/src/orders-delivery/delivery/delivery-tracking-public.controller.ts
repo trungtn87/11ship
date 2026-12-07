@@ -225,6 +225,7 @@ export class DeliveryTrackingPublicController {
         <div class="code" id="val-code">${escapeHtml(data.code ?? '—')}</div>
         <span class="chip chip-${step}" id="val-state">${escapeHtml(stateLabel)}</span>
         <ol class="steps" id="steps" aria-label="Tiến trình giao hàng">${stepsHtml(step)}</ol>
+        <p class="notice warn" id="trk-stale" role="status" hidden></p>
       </section>
       <section class="card">
         <div class="kv"><span class="k">Hàng hóa</span><span class="v" id="val-goods">${escapeHtml(data.goods_description ?? '—')}</span></div>
@@ -282,6 +283,20 @@ function pageScript(token: string, initialLocation: { lat: number; lng: number }
     var map = null;
     var marker = null;
     var pollTimer = null;
+    // Time of the last successful update; the page was rendered with fresh data, so it starts now.
+    var lastOk = new Date();
+
+    function showStale() {
+      var el = document.getElementById('trk-stale');
+      if (!el) return;
+      el.textContent = 'Chưa cập nhật được chuyến · lần cập nhật cuối ' + hhmm(lastOk.toISOString());
+      el.hidden = false;
+    }
+
+    function clearStale() {
+      var el = document.getElementById('trk-stale');
+      if (el) el.hidden = true;
+    }
 
     function progressStep(state) {
       if (state === 'accepted' || state === 'location_confirmed') return 2;
@@ -383,6 +398,8 @@ function pageScript(token: string, initialLocation: { lat: number; lng: number }
       var money = document.getElementById('money');
       if (money) money.innerHTML = moneyHtml(d);
       renderLocation(d.location);
+      lastOk = new Date();
+      clearStale();
     }
 
     ${initialLocation ? `initMap(${initialLocation.lat}, ${initialLocation.lng});` : ''}
@@ -391,7 +408,11 @@ function pageScript(token: string, initialLocation: { lat: number; lng: number }
       try {
         var res = await fetch('/v1/public/tracking/' + encodeURIComponent(token), { cache: 'no-store' });
         if (!res.ok) {
-          if (res.status === 400 || res.status === 404) wipeSensitiveData();
+          if (res.status === 400 || res.status === 404) {
+            wipeSensitiveData();
+            return;
+          }
+          showStale();
           return;
         }
         var json = await res.json();
@@ -401,7 +422,9 @@ function pageScript(token: string, initialLocation: { lat: number; lng: number }
           return;
         }
         applyActive(d);
-      } catch (_) {}
+      } catch (_) {
+        showStale();
+      }
     }, 5000);
   `;
 }

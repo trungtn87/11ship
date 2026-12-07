@@ -120,6 +120,15 @@ describe('tracking page renders at /t/ and /track/ for both token lengths', () =
     expect(html).toContain("'/v1/public/tracking/' + encodeURIComponent(token)");
   });
 
+  it('a failed poll shows "not updated" with the last update time; new data clears it; the expired link still wipes the page', async () => {
+    const html = await controllerReturning(ACTIVE).renderHtml(SHORT_TOKEN, req, res);
+    expect(html).toContain('<p class="notice warn" id="trk-stale" role="status" hidden></p>');
+    expect(html).toContain('Chưa cập nhật được chuyến · lần cập nhật cuối ');
+    expect(html).toContain('showStale();');
+    expect(html).toContain('clearStale();');
+    expect(html).toContain('wipeSensitiveData();');
+  });
+
   it('a revoked or ended link renders only the neutral expired card, no trip details', async () => {
     const html = await controllerReturning({ status: 'EXPIRED', code: 'DL-9999', message: 'x' }).renderHtml(SHORT_TOKEN, req, res);
     expect(html).toContain('Link không còn hiệu lực');

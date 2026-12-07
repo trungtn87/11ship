@@ -135,32 +135,47 @@ class _HomeOffersState extends State<HomeOffers> {
         return _note(
           key: const Key('home-offers-error'),
           text: 'Chưa tải được đơn có thể nhận. Kiểm tra mạng rồi thử lại.',
-          action: TextButton(
-              key: const Key('home-offers-retry'),
-              onPressed: () => unawaited(_load()),
-              child: const Text('Thử lại')),
+          action: _retryButton(),
         );
       }
       return _note(
           key: const Key('home-offers-loading'), text: 'Đang tải đơn…');
     }
-    if (offers.isEmpty) {
-      return _note(
-          key: const Key('home-offers-empty'),
-          text:
-              'Chưa có đơn có thể nhận lúc này. Danh sách tự cập nhật mỗi 15 giây.');
-    }
+    final Widget list = offers.isEmpty
+        ? _note(
+            key: const Key('home-offers-empty'),
+            text:
+                'Chưa có đơn có thể nhận lúc này. Danh sách tự cập nhật mỗi 15 giây.')
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (final OfferView o in offers)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: N11Space.gap2),
+                  child: _OfferTile(offer: o, onTap: widget.onOpenOrders),
+                ),
+            ],
+          );
+    if (!_failed) return list;
+    // A later refresh failed: keep what was loaded, say so, and offer a retry in the same block.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (final OfferView o in offers)
-          Padding(
-            padding: const EdgeInsets.only(bottom: N11Space.gap2),
-            child: _OfferTile(offer: o, onTap: widget.onOpenOrders),
-          ),
+        _note(
+          key: const Key('home-offers-stale'),
+          text: 'Chưa cập nhật được đơn mời. Danh sách bên dưới có thể đã cũ.',
+          action: _retryButton(),
+        ),
+        const SizedBox(height: N11Space.gap2),
+        list,
       ],
     );
   }
+
+  Widget _retryButton() => TextButton(
+      key: const Key('home-offers-retry'),
+      onPressed: () => unawaited(_load()),
+      child: const Text('Thử lại'));
 
   Widget _note({required Key key, required String text, Widget? action}) =>
       Container(
