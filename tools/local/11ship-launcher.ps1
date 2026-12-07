@@ -2032,12 +2032,12 @@ function Open-AppLauncher([string]$AppId) {
 function Invoke-LauncherCommand([string]$Name) {
   # After a hand-over this process holds OLD launcher code: it refuses every command, in the menu as well.
   if ($script:LauncherStale) { Fail $script:StaleMessage 'LAUNCHER_RELOAD_REQUIRED' }
-  switch ($Name) { 'Start' { Start-Launcher } 'Update' { Update-Launcher } 'Test' { Test-Launcher } 'Stop' { Stop-Launcher } 'Status' { Status-Launcher } 'InstallShortcut' { Install-Shortcut } 'App' { Open-AppLauncher $App } default { Menu } }
+  switch ($Name) { 'Start' { Start-Launcher } 'Update' { Update-Launcher } 'Test' { Test-Launcher } 'Stop' { Stop-Launcher } 'Status' { Status-Launcher } 'InstallShortcut' { Install-Shortcut } 'App' { Open-AppLauncher $App } 'Versions' { Run (Join-Path $script:Repo 'tools\local\11Ship-Versions.cmd') @() } default { Menu } }
 }
 function Write-Failure($ErrorRecord) { Write-Host (Protect-Text "$($ErrorRecord.Exception.Message)" (Get-KnownSecrets)) -ForegroundColor Red }
 # F05: the menu stays open until Owner chooses 0, so a result is never lost with the window.
 function Menu {
-  $names = @{ '1'='Start'; '2'='Update'; '3'='Test'; '4'='Stop'; '5'='Status'; '6'='InstallShortcut' }
+  $names = @{ '1'='Start'; '2'='Update'; '3'='Test'; '4'='Stop'; '5'='Status'; '6'='InstallShortcut'; '7'='Versions' }
   while ($true) {
     Write-Host ''
     Write-Host '=============== 11Ship — Công cụ test local ===============' -ForegroundColor Yellow
@@ -2047,6 +2047,7 @@ function Menu {
     Write-Host '  4. Stop    — Dừng backend và database (giữ dữ liệu DEV)'
     Write-Host '  5. Status  — Xem trạng thái hiện tại'
     Write-Host '  6. Tạo shortcut trên Desktop'
+    Write-Host '  7. Quản lý phiên bản'
     Write-Host '  0. Thoát'
     $choice = Read-Host 'Nhập số rồi nhấn Enter'
     if ($choice -eq $null) { return }
@@ -2054,7 +2055,7 @@ function Menu {
     if ($choice -eq '0') { return }
     if (!$names.ContainsKey($choice)) {
       if (Test-InputRedirected) { return }
-      Write-WarnLine 'Lựa chọn không hợp lệ. Hãy nhập một số từ 0 đến 6.'
+      Write-WarnLine 'Lựa chọn không hợp lệ. Hãy nhập một số từ 0 đến 7.'
       continue
     }
     $name = $names[$choice]
