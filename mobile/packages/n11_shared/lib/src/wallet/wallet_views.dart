@@ -574,7 +574,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   Future<void> _continue() async {
     final WalletLoad<BankTransferInfo> state = _info;
     final WalletSource source = widget.source;
-    final WalletWrites? writes = source.writes;
+    final TopupWriter? writes = source.topupWriter;
     if (_closing || _busy || writes == null) {
       return;
     }
@@ -600,7 +600,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
           confirmLabel: 'Tạo yêu cầu mới',
         );
         if (!mounted) return;
-        if (!confirmed || !identical(widget.source, source) || !identical(source.writes, writes)) {
+        if (!confirmed || !identical(widget.source, source) || !identical(source.topupWriter, writes)) {
           setState(() => _busy = false);
           return;
         }
@@ -609,6 +609,11 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
       setState(() => _createError = null);
       final TopupRequest created = await writes.createTopup(amount);
       if (!mounted) {
+        return;
+      }
+      if (source is HttpShopWalletSource) {
+        await Navigator.of(context).push(n11Route(TopupDetailScreen(source: source, code: created.code)));
+        if (mounted) Navigator.of(context).pop();
         return;
       }
       await Navigator.of(context).pushReplacement(n11Route(TopupDetailScreen(source: widget.source, code: created.code)));
@@ -633,7 +638,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
         label: 'Nhập số tiền nạp',
         controller: _amount,
         keyboard: TextInputType.number,
-        placeholder: '100.000',
+        placeholder: 'Nhập số tiền',
         maxLength: 12,
         suffix: const Padding(padding: EdgeInsets.only(right: 14), child: Center(widthFactor: 1, child: Text('đ', style: N11Text.bodyStrong))),
         tone: _error == null ? FieldTone.normal : FieldTone.error,
@@ -643,10 +648,10 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
       if (_closing) const N11Banner(key: Key('topup-closing-banner'), kind: BannerKind.info, title: 'Đang đóng hoạt động', text: 'Đang đóng hoạt động, không thể tạo yêu cầu nạp mới.'),
       // Request first: the request is created here and the transfer content (a code tied to it) is shown on its detail screen, where it can always be reopened.
       if (state is! WalletReady<BankTransferInfo>) walletStateView<BankTransferInfo>(state, retry: _retry) ?? const SizedBox.shrink(),
-      const ReasonNote('Bấm "Tạo yêu cầu nạp" để nhận mã nội dung chuyển khoản. Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.', key: Key('topup-request-first-note')),
+      ReasonNote(source is HttpShopWalletSource ? 'Tạo yêu cầu để nhận mã chuyển khoản. Ví tự cập nhật khi hệ thống ghi nhận tiền nạp.' : 'Bấm "Tạo yêu cầu nạp" để nhận mã nội dung chuyển khoản. Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.', key: const Key('topup-request-first-note')),
       if (_createError != null) N11Banner(key: const Key('topup-create-error'), kind: BannerKind.error, title: 'Chưa tạo được', text: _createError),
-      N11Button(key: const Key('topup-continue'), validate: true, label: 'Tạo yêu cầu nạp', loading: _busy, onPressed: source.canWrite && !_closing && !_busy && state is WalletReady<BankTransferInfo> ? _continue : null),
-      if (!source.canWrite) ReasonNote(source.notWiredReason),
+      N11Button(key: const Key('topup-continue'), validate: true, label: 'Tạo yêu cầu nạp', loading: _busy, onPressed: source.topupWriter != null && !_closing && !_busy && state is WalletReady<BankTransferInfo> ? _continue : null),
+      if (source.topupWriter == null) ReasonNote(source.notWiredReason),
     ]);
   }
 }
@@ -943,6 +948,7 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
   static String _label(TopupRequest r) => r.status == TopupStatus.pending ? (r.reported ? 'Chờ xác nhận' : 'Chờ chuyển tiền') : topupStatusLabel(r.status);
 
   (IconData, _Tone, String) _look(TopupRequest r) => switch (r.status) {
+        TopupStatus.pending when widget.source is HttpShopWalletSource => (Icons.hourglass_top, _Tone.warn, 'Chuyển đúng số tiền và nội dung bên dưới. Ví sẽ tự cập nhật khi hệ thống ghi nhận tiền nạp.'),
         TopupStatus.pending when r.reported => (
             Icons.hourglass_top,
             _Tone.warn,
@@ -994,9 +1000,9 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
             if (_reportError != null) N11Banner(key: const Key('topup-report-error'), kind: BannerKind.error, title: 'Chưa báo được', text: _reportError),
             if (_error != null) N11Banner(kind: BannerKind.error, title: 'Chưa hủy được', text: _error),
             // The two closing actions of a PENDING request: "Hủy yêu cầu", then "Xác nhận đã chuyển tiền" (only until it is reported).
-            if (r.canCancel) N11Button(key: const Key('topup-cancel'), label: 'Hủy yêu cầu', kind: ButtonKind.secondary, loading: _busy, onPressed: source.canWrite && !_reporting ? _cancel : null),
-            if (r.canCancel && !source.canWrite) ReasonNote(source.notWiredReason),
-            if (r.awaitingTransfer)
+            if (source is! HttpShopWalletSource && r.canCancel) N11Button(key: const Key('topup-cancel'), label: 'Hủy yêu cầu', kind: ButtonKind.secondary, loading: _busy, onPressed: source.canWrite && !_reporting ? _cancel : null),
+            if (source is! HttpShopWalletSource && r.canCancel && !source.canWrite) ReasonNote(source.notWiredReason),
+            if (source is! HttpShopWalletSource && r.awaitingTransfer)
               N11Button(key: const Key('topup-reported'), label: 'Xác nhận đã chuyển tiền', loading: _reporting, onPressed: source.canWrite && !_reporting && !_busy ? _report : null),
           ]);
         },

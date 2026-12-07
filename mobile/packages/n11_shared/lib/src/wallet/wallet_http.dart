@@ -160,10 +160,10 @@ WithdrawalStatus _withdrawalStatus(Object? value) => switch (value) {
       _ => throw const FormatException('state'),
     };
 
-TopupRequest _parseTopup(Object? data) {
+TopupRequest _parseTopup(Object? data, {String amountKey = 'amount_requested_vnd'}) {
   final Map<String, Object?> raw = _map(data);
   final String id = _text(raw['request_id']);
-  final int amount = _whole(raw['amount_requested_vnd']);
+  final int amount = _whole(raw[amountKey]);
   final int version = _whole(raw['version']);
   if (amount < 1 || version < 1) {
     throw const FormatException('amount');
@@ -262,41 +262,23 @@ String _filterName(TxnFilter filter) => switch (filter) {
       TxnFilter.hold => 'hold',
     };
 
-/// The wallet of the signed-in Shipper, from the server. Reads never write; writes only create or cancel REQUESTS.
-class HttpWalletSource extends WalletSource implements WalletWrites {
-  HttpWalletSource({required this.session}) : epoch = session.sessionEpoch;
-
-  final SessionController session;
-
-  /// The session epoch this source was created under, fixed at construction. A screen showing this source is valid only while the session is
-  /// still signed in at exactly this epoch (#295): a source of account A is never reused for B.
-  final int epoch;
-
-  int _minTopup = kMinTopup;
-  int _minWithdraw = kMinWithdraw;
+mixin HttpTopupSource on WalletSource implements TopupWriter {
+  SessionController get session;
+  int get epoch;
+  String get _base;
+  TopupRequest _request(Object? data) => _parseTopup(data);
+  String _walletError(Object error) => error is AuthFailure && error.code == 'ROLE_NOT_AVAILABLE'
+      ? withRequestTrace(notWiredReason, error.requestId) : _readText(error);
+  bool get _active => session.status == SessionStatus.signedIn && epoch == session.sessionEpoch;
 
   // The pending intents: the Idempotency-Key of a write whose answer was lost (or not yet seen), keyed by the exact command.
   final Map<String, ({String key, bool replayExpired})> _keys = <String, ({String key, bool replayExpired})>{};
 
-  @override
-  bool get isSample => false;
-
-  @override
-  WalletWrites? get writes => session.status == SessionStatus.signedIn ? this : null;
-
-  @override
-  String get notWiredReason => 'Hãy đăng nhập bằng tài khoản shipper để dùng ví.';
-
-  @override
-  int get minTopup => _minTopup;
-
-  @override
-  int get minWithdraw => _minWithdraw;
-
   // ---- plumbing -------------------------------------------------------------------------------------------------------
 
   Future<Object?> _get(String path) async {
-    final ApiResponse response = await session.protectedCall('GET', '/v1/driver/wallet$path');
+    if (!_active) throw WalletFailure(notWiredReason);
+    final ApiResponse response = await session.protectedCall('GET', '$_base$path');
     if (response.status != 200) {
       throw failureOf(response);
     }
@@ -304,27 +286,28 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
   }
 
   Future<WalletLoad<T>> _read<T>(Future<T> Function() work) async {
-    if (session.status != SessionStatus.signedIn) {
+    if (!_active) {
       return WalletNotWired<T>(notWiredReason);
     }
     try {
       return WalletReady<T>(await work());
     } on Object catch (error) {
-      return WalletFailed<T>(_readText(error));
+      return WalletFailed<T>(_walletError(error));
     }
   }
 
   /// One write. The key of an intent is made once and kept until the server gave a DEFINITE answer, so a retry after a lost answer is the same command.
   Future<T> _write<T>(String intent, String method, String path, Map<String, Object?> body, {required Set<int> ok, required T Function(Object?) parse}) async {
+    if (!_active) throw WalletFailure(notWiredReason);
     final String key = (_keys[intent] ??= (key: newIdempotencyKey(), replayExpired: false)).key;
     final ApiResponse response;
     try {
-      response = await session.protectedCall(method, '/v1/driver/wallet$path', body: jsonEncode(body), idempotencyKey: key);
+      response = await session.protectedCall(method, '$_base$path', body: jsonEncode(body), idempotencyKey: key);
     } on AuthFailure catch (failure) {
       if (failure.outcomeUnknown || failure.kind == AuthFailureKind.tls) {
         throw WalletFailure(withRequestTrace(_unknownText, failure.requestId), outcomeUnknown: true);
       }
-      throw WalletFailure(_readText(failure));
+      throw WalletFailure(_walletError(failure));
     }
     if (!ok.contains(response.status)) {
       final AuthFailure refusal = failureOf(response);
@@ -345,13 +328,94 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
       if (_keys[intent]?.key == key) _keys.remove(intent);
       // M13 #155: safe server-generated correlation ID for SYSTEM error log lookup.
       // Never show an exception message, stack, bank record or untrusted response body.
-      final String safeMessage = refusal.kind == AuthFailureKind.sessionEnded ? _readText(refusal) : _refusalText(refusal.code);
+      final String safeMessage = refusal.kind == AuthFailureKind.sessionEnded || refusal.code == 'ROLE_NOT_AVAILABLE' ? _walletError(refusal) : _refusalText(refusal.code);
       throw WalletFailure(withRequestTrace(safeMessage, refusal.requestId));
     }
     final T parsed = parse(response.data);
     if (_keys[intent]?.key == key) _keys.remove(intent);
     return parsed;
   }
+
+  @override
+  Future<WalletLoad<TopupRequest>> topup(String code) => _read<TopupRequest>(() async => _request(await _get('/topup-requests/${Uri.encodeComponent(code)}')));
+
+  @override
+  Future<WalletLoad<BankTransferInfo>> transferInfo() async {
+    if (!_active) {
+      return WalletNotWired<BankTransferInfo>(notWiredReason);
+    }
+    try {
+      final Map<String, Object?> data = _map(await _get('/topup-receiving-accounts'));
+      final Object? accounts = data['accounts'];
+      if (accounts is! List<Object?>) {
+        throw const FormatException('accounts');
+      }
+      if (accounts.isEmpty) {
+        return const WalletFailed<BankTransferInfo>('Hệ thống chưa có tài khoản nhận tiền nên chưa nạp được. Vui lòng thử lại sau.');
+      }
+      // The first account the system accepts money on; the Admin matches the transfer on the bank statement, so no content to type is invented.
+      final Map<String, Object?> first = _map(accounts.first);
+      final String bankCode = _text(first['bank_id']);
+      return WalletReady<BankTransferInfo>(BankTransferInfo(bankName: _bankName(bankCode), accountNumber: _text(first['account_number']), holder: _text(first['account_holder']), bankCode: bankCode));
+    } on Object catch (error) {
+      return WalletFailed<BankTransferInfo>(_walletError(error));
+    }
+  }
+
+  // ---- writes ---------------------------------------------------------------------------------------------------------
+
+  @override
+  bool topupReplayExpired(int amount) => _keys['topup:$amount']?.replayExpired ?? false;
+
+  @override
+  void clearExpiredTopupReplay(int amount) {
+    if (topupReplayExpired(amount)) _keys.remove('topup:$amount');
+  }
+
+  @override
+  Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
+    // A picture is not supported (no private storage yet) and is never treated as proof of money: it is simply not sent.
+    try {
+      return await _write('topup:$amount', 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _request);
+    } on FormatException {
+      throw const WalletFailure('Máy chủ đã nhận yêu cầu nhưng phản hồi không đúng định dạng. Hãy mở lại ví để xem yêu cầu.', outcomeUnknown: true);
+    }
+  }
+
+}
+
+/// The wallet of the signed-in Shipper, from the server. Reads never write; writes only create or cancel REQUESTS.
+class HttpWalletSource extends WalletSource with HttpTopupSource implements WalletWrites {
+  HttpWalletSource({required this.session}) : epoch = session.sessionEpoch;
+
+  @override
+  String get _base => '/v1/driver/wallet';
+
+  @override
+  final SessionController session;
+
+  /// The session epoch this source was created under, fixed at construction. A screen showing this source is valid only while the session is
+  /// still signed in at exactly this epoch (#295): a source of account A is never reused for B.
+  @override
+  final int epoch;
+
+  int _minTopup = kMinTopup;
+  int _minWithdraw = kMinWithdraw;
+
+  @override
+  bool get isSample => false;
+
+  @override
+  WalletWrites? get writes => session.status == SessionStatus.signedIn ? this : null;
+
+  @override
+  String get notWiredReason => 'Hãy đăng nhập bằng tài khoản shipper để dùng ví.';
+
+  @override
+  int get minTopup => _minTopup;
+
+  @override
+  int get minWithdraw => _minWithdraw;
 
   // ---- reads ----------------------------------------------------------------------------------------------------------
 
@@ -428,9 +492,6 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
   }
 
   @override
-  Future<WalletLoad<TopupRequest>> topup(String code) => _read<TopupRequest>(() async => _parseTopup(await _get('/topup-requests/${Uri.encodeComponent(code)}')));
-
-  @override
   Future<WalletLoad<WithdrawalRequest>> withdrawal(String code) => _read<WithdrawalRequest>(() async => _parseWithdrawal(await _get('/withdrawals/${Uri.encodeComponent(code)}')));
 
   @override
@@ -451,49 +512,6 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
       return WalletReady<ReceivingAccount>(ReceivingAccount(bankName: _bankName(_text(account['bank_code'])), maskedNumber: _maskedNumber(_text(account['account_number_masked'])), holder: _text(account['account_holder'])));
     } on Object catch (error) {
       return WalletFailed<ReceivingAccount>(_readText(error));
-    }
-  }
-
-  @override
-  Future<WalletLoad<BankTransferInfo>> transferInfo() async {
-    if (session.status != SessionStatus.signedIn) {
-      return WalletNotWired<BankTransferInfo>(notWiredReason);
-    }
-    try {
-      final Map<String, Object?> data = _map(await _get('/topup-receiving-accounts'));
-      final Object? accounts = data['accounts'];
-      if (accounts is! List<Object?>) {
-        throw const FormatException('accounts');
-      }
-      if (accounts.isEmpty) {
-        return const WalletFailed<BankTransferInfo>('Hệ thống chưa có tài khoản nhận tiền nên chưa nạp được. Vui lòng thử lại sau.');
-      }
-      // The first account the system accepts money on; the Admin matches the transfer on the bank statement, so no content to type is invented.
-      final Map<String, Object?> first = _map(accounts.first);
-      final String bankCode = _text(first['bank_id']);
-      return WalletReady<BankTransferInfo>(BankTransferInfo(bankName: _bankName(bankCode), accountNumber: _text(first['account_number']), holder: _text(first['account_holder']), bankCode: bankCode));
-    } on Object catch (error) {
-      return WalletFailed<BankTransferInfo>(_readText(error));
-    }
-  }
-
-  // ---- writes ---------------------------------------------------------------------------------------------------------
-
-  @override
-  bool topupReplayExpired(int amount) => _keys['topup:$amount']?.replayExpired ?? false;
-
-  @override
-  void clearExpiredTopupReplay(int amount) {
-    if (topupReplayExpired(amount)) _keys.remove('topup:$amount');
-  }
-
-  @override
-  Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
-    // A picture is not supported (no private storage yet) and is never treated as proof of money: it is simply not sent.
-    try {
-      return await _write('topup:$amount', 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _parseTopup);
-    } on FormatException {
-      throw const WalletFailure('Máy chủ đã nhận yêu cầu nhưng phản hồi không đúng định dạng. Hãy mở lại ví để xem yêu cầu.', outcomeUnknown: true);
     }
   }
 
@@ -539,4 +557,65 @@ class HttpWalletSource extends WalletSource implements WalletWrites {
     final int version = current.version ?? 0;
     await _write<void>('cancel-withdraw:$code:$version', 'POST', '/withdrawals/${Uri.encodeComponent(code)}/cancel', <String, Object?>{'expected_version': version}, ok: const <int>{200}, parse: (_) {});
   }
+}
+
+class ShopWalletOverview extends Wallet {
+  const ShopWalletOverview({required int balance, required this.monthFees, required this.arrears, required this.promo, required this.month, required this.canAccept, required this.minimum})
+      : super(total: balance, held: 0);
+
+  final int monthFees;
+  final int arrears;
+  final int promo;
+  final DateTime month;
+  final bool canAccept;
+  final int minimum;
+
+  factory ShopWalletOverview.fromJson(Object? value) {
+    final raw = _map(value);
+    final key = _text(raw['month']);
+    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])-01$').hasMatch(key) || raw['can_accept_orders'] is! bool) {
+      throw const FormatException('month or order status');
+    }
+    return ShopWalletOverview(balance: _whole(raw['balance_vnd']), monthFees: _whole(raw['month_fees_vnd']), arrears: _whole(raw['arrears_vnd']),
+      promo: _whole(raw['promo_remaining_vnd']), month: DateTime.parse('${key}T00:00:00Z'), canAccept: raw['can_accept_orders'] as bool, minimum: _whole(raw['topup_min_vnd']));
+  }
+}
+
+class HttpShopWalletSource extends NotWiredWalletSource with HttpTopupSource {
+  HttpShopWalletSource._(this.session) : epoch = session.sessionEpoch;
+
+  static final _sources = Expando<HttpShopWalletSource>();
+  factory HttpShopWalletSource(SessionController session) {
+    final existing = _sources[session];
+    if (existing != null && existing.epoch == session.sessionEpoch) return existing;
+    return _sources[session] = HttpShopWalletSource._(session);
+  }
+
+  @override
+  final SessionController session;
+  @override
+  final int epoch;
+  @override
+  String get _base => '/v1/shop/me/wallet';
+  @override
+  String get notWiredReason => 'Đăng nhập bằng tài khoản quán để xem ví.';
+  @override
+  TopupWriter? get topupWriter => _active ? this : null;
+
+  @override
+  TopupRequest _request(Object? data) {
+    final raw = _map(data);
+    _text(raw['transfer_code']);
+    if (raw['state'] != 'PENDING' && raw['state'] != 'CONFIRMED') throw const FormatException('state');
+    return _parseTopup(raw, amountKey: 'amount_vnd');
+  }
+
+  @override
+  Future<WalletLoad<ShopWalletOverview>> wallet() => _read(() async => ShopWalletOverview.fromJson(await _get('')));
+
+  Future<WalletLoad<List<TopupRequest>>> requests() => _read(() async {
+    final rows = _map(await _get('/topup-requests'))['requests'];
+    if (rows is! List<Object?>) throw const FormatException('requests');
+    return rows.map(_request).toList();
+  });
 }

@@ -67,4 +67,4 @@ class _SessionGuardState extends State<SessionGuard> {
 /// Puts [child] under a [SessionGuard] when it shows data of a server wallet [source] (its epoch is the one it was created under); any other source
 /// (sample / not wired) holds no account data and is returned as is.
 Widget guardForWalletSource(WalletSource? source, Widget child) =>
-    source is HttpWalletSource ? SessionGuard(session: source.session, epoch: source.epoch, child: child) : child;
+    source is HttpTopupSource ? SessionGuard(session: source.session, epoch: source.epoch, child: child) : child;

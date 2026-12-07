@@ -99,6 +99,8 @@ String _m07FailureText(M07Failure failure) {
       return 'Đã hết 7 ngày để yêu cầu xem xét lại.';
     case 'RECONSIDERATION_NOT_AVAILABLE':
       return 'Hồ sơ này không còn yêu cầu xem xét lại được.';
+    case 'SHOP_WALLET_DEBT_BLOCKED':
+      return 'Quán chưa thể xác nhận đơn vì ví không đủ để thanh toán nợ phí. Mở Ví của tôi để xem nợ và nạp thêm tiền.';
     case 'SHOP_PROFILE_INCOMPLETE':
       return 'Quán chưa có vị trí lấy hàng. Hãy hoàn tất hồ sơ quán.';
     case 'ORDER_CHAT_CLOSED':

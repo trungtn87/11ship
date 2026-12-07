@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
+import 'package:n11_shared/src/wallet/shop_wallet_screen.dart';
 
 // PNG screenshots of the M02 screens (Q01-Q07, K01-K02) built from the app's own widgets on the fakes. Skipped unless N11_SCREENSHOTS
 // names an output directory:  N11_SCREENSHOTS=/tmp/m02-shots flutter test test/m02_screenshots_test.dart
@@ -87,6 +88,19 @@ void main() {
 
     addTearDown(tester.view.reset);
     await screen(ShopManageScreen(flows: flows), 'q01-manage');
+    await tester.ensureVisible(find.byKey(const Key('manage-revenue')));
+    await tester.pumpAndSettle();
+    await shot(tester, 'shop-management-wallet-entry');
+    const walletPath = '/v1/shop/me/wallet';
+    api.routes['GET $walletPath'] = (m, p, h, b) async => json(200, {'data': {
+      'balance_vnd': 35000, 'month_fees_vnd': 92000, 'arrears_vnd': 12000,
+      'promo_remaining_vnd': 30000, 'month': '2026-12-01', 'can_accept_orders': false, 'topup_min_vnd': 150000,
+    }});
+    api.routes['GET $walletPath/topup-requests'] = (m, p, h, b) async => json(200, {'data': {'requests': [
+      {'request_id': '11111111-1111-4111-8111-000000000001', 'amount_vnd': 180000, 'transfer_code': 'NAP1111111111',
+       'version': 1, 'state': 'PENDING', 'created_at': '2026-12-07T02:30:00Z'},
+    ]}});
+    await screen(ShopWalletScreen(source: HttpShopWalletSource(session)), 'shop-wallet');
     await screen(HoursScreen(flows: flows), 'q03-hours');
     await screen(ShopProfileScreen(flows: flows), 'q02-profile');
     await screen(ShopProfileScreen(flows: flows, startEditing: true), 'q02-profile-edit');

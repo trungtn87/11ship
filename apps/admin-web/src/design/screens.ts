@@ -133,6 +133,7 @@ function screenIdOf(route: Route): { id: string; variant?: string } {
     case 'notifications':
     case 'reviews':
     case 'complaints':
+    case 'wallet-fees':
     case 'wallet-parameters':
     case 'otp-policy':
     case 'zones':

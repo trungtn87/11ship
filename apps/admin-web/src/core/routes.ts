@@ -36,6 +36,7 @@ export type Route =
   // M11.03: ratings and complaints.
   | { readonly name: 'reviews' }
   | { readonly name: 'complaints' }
+  | { readonly name: 'wallet-fees' }
   | { readonly name: 'wallet-parameters' }
   | { readonly name: 'otp-policy' }
   // Issue #253: Hệ thống › Vùng hoạt động (the list and one area).
@@ -152,6 +153,7 @@ export function parseRoute(pathname: string, search = ''): Route {
   if (path === '/system/parameters/otp') {
     return { name: 'otp-policy' };
   }
+  if (path === '/system/parameters/wallet-fees') return { name: 'wallet-fees' };
   if (path === '/system/parameters/shipper-wallet') {
     return { name: 'wallet-parameters' };
   }
@@ -384,6 +386,8 @@ export function formatRoute(route: Route): string {
       return '/system/zones';
     case 'zone':
       return `/system/zones/${route.id}`;
+    case 'wallet-fees':
+      return '/system/parameters/wallet-fees';
     case 'wallet-parameters':
       return '/system/parameters/shipper-wallet';
     case 'shipping-policy':

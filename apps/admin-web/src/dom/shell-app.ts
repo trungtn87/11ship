@@ -37,6 +37,7 @@ import { AccountsHooks, AdministratorsView, openLockDialog, renderUserDetail, Us
 import { DialogHandle } from './dialog.js';
 import { h } from './dom.js';
 import { ProvisioningView } from './provisioning-view.js';
+import { walletFeesPage } from './wallet-fees-page.js';
 import { orderTimeoutsPage } from './order-timeouts-page.js';
 import { otpPolicyPage } from './otp-policy-page.js';
 import { zonesPage } from './zones-page.js';
@@ -500,6 +501,9 @@ export class ShellApp implements ShellHost {
         return;
       case 'shipper':
         this.#shipperDetail(content, route.id);
+        return;
+      case 'wallet-fees':
+        walletFeesPage(content, role === 'SYSTEM', this.sessionCsrf, this.onSessionLost);
         return;
       case 'wallet-parameters':
         this.#walletParameters(content);
