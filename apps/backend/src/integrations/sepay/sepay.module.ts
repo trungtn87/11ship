@@ -4,6 +4,7 @@ import { DriverModule } from '../../orders-delivery/driver/driver.module';
 import { OutboxModule } from '../../platform/outbox/outbox.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { WalletModule } from '../../finance/wallet/wallet.module';
+import { ShopWalletModule } from '../../finance/shop-wallet/shop-wallet.module';
 import { SepayReconciliationCursorRepository } from './sepay-reconciliation-cursor-repository';
 import { SepayReconciliationService } from './sepay-reconciliation.service';
 import { SepayReconciliationSweeper } from './sepay-reconciliation-sweeper';
@@ -19,7 +20,7 @@ import { HttpSepayTransactionsClient, SEPAY_TRANSACTIONS_CLIENT } from './sepay-
  * import the existing participants (driver lock, wallet posting, request repository, audit, outbox) and own none of the money rules.
  */
 @Module({
-  imports: [DriverModule, WalletModule, TransactionModule, AuditModule, OutboxModule],
+  imports: [DriverModule, WalletModule, ShopWalletModule, TransactionModule, AuditModule, OutboxModule],
   controllers: [SepayWebhookController],
   providers: [
     SepaySettlementRepository,

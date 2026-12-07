@@ -3,7 +3,9 @@ import { Injectable } from '@nestjs/common';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { ACTIVE_STATES } from '../delivery/delivery-constants';
 import { OrderDeliveryPort } from '../delivery/delivery-order-port';
+import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { ShopWalletService } from '../../finance/shop-wallet/shop-wallet-service';
 import { ORDER_OPERATIONS } from './order-constants';
 import { OrderRecorder } from './order-recorder';
 import { OrderRepository, OrderRow } from './order-repository';
@@ -20,6 +22,7 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
   constructor(
     private readonly orders: OrderRepository,
     private readonly recorder: OrderRecorder,
+    private readonly shopWallet: ShopWalletService,
   ) {}
 
   findRecallDestination(context: TransactionContext, orderId: string, shopId: string): Promise<OrderRow | undefined> {
@@ -58,6 +61,8 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
     if (after === undefined) {
       throw new TechnicalError('internal', 'Order changed under its lock');
     }
+    // The platform fee of the shop: a debit of this month, once per order (Owner 2026-12-06). The shop wallet row is locked last, after the order.
+    await this.shopWallet.accrueForCompletedOrder(context, { shopId: order.shopId, orderId, nowMs: await freshClockMs(context) });
     await this.recorder.record(context, {
       order: after,
       type: 'completed',

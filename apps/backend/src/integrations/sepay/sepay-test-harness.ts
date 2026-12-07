@@ -144,6 +144,7 @@ export function buildService(store: Store): { service: SepayWebhookService; tran
     } as never,
     { append: async () => { store.auditRows += 1; } } as never,
     { append: async (_c: unknown, event: OutboxEventInput) => { store.outboxRows += 1; store.outboxEvents.push(event); } } as never,
+    { findRequestByCode: async () => undefined, topupExists: async () => false, requestIdOfTopup: async () => undefined } as never,
   );
   const service = new SepayWebhookService(
     {

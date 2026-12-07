@@ -38,7 +38,9 @@ describe('M04-A1 wallet core boundary', () => {
       'UPDATE app.driver_wallets',
       'UPDATE app.driver_wallets',
       'UPDATE app.driver_wallets',
+      'UPDATE app.shipper_promo_buckets',
       'UPDATE app.system_owned_bank_accounts',
+      'UPDATE app.wallet_fee_parameters',
       'UPDATE app.wallet_holds',
       'UPDATE app.wallet_holds',
       'UPDATE app.wallet_topup_requests',
@@ -78,12 +80,16 @@ describe('M04-A1 wallet core boundary', () => {
   it('M04-B2.2b / M07: the only inserts are the wallet, the request, an INACTIVE system account, the bank record, the topup, the ledger rows (TOPUP, COMMISSION_DEBIT, the two adjustment kinds), the adjustment record and the commission hold; no receiving switch to true by literal', () => {
     const code = walletCode();
     expect([...(code.match(/INSERT\s+INTO\s+app\.\w+/gi) ?? [])].sort()).toEqual([
+      'INSERT INTO app.driver_promo_usages',
       'INSERT INTO app.driver_wallets',
+      'INSERT INTO app.shipper_promo_buckets',
+      'INSERT INTO app.shipper_promo_refunds',
       'INSERT INTO app.system_owned_bank_accounts',
       'INSERT INTO app.wallet_adjustments',
       'INSERT INTO app.wallet_bank_transactions',
       'INSERT INTO app.wallet_bank_transactions',
       'INSERT INTO app.wallet_commission_policies',
+      'INSERT INTO app.wallet_fee_parameter_changes',
       'INSERT INTO app.wallet_holds',
       'INSERT INTO app.wallet_holds',
       'INSERT INTO app.wallet_ledger_entries',

@@ -22,6 +22,7 @@ import { SystemBankAccountRepository } from '../../apps/backend/src/finance/wall
 import { createDriverFor, purgePhone, randomPhone, Phone } from './support/auth-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
+import { realShopTopups } from './support/shop-topups';
 
 // M04 SePay, the race that matters (Lead item 2): ONE bank transfer reaches the system three ways at the same moment, each on its OWN database
 // connection and its own transaction, with SEPAY_AUTO_TOPUP_ENABLED on and both credentials set:
@@ -71,7 +72,7 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
   const autoCtx = (): TransactionContext => ({ query: (sql: string, params?: unknown[]) => pool.query(sql, params as unknown[]) }) as unknown as TransactionContext;
 
   const settlement = (): SepaySettlementService =>
-    new SepaySettlementService(new SepaySettlementRepository(), new TopupAutoLookupRepository(), drivers, posting, requests, new AuditWriter(), new OutboxWriter());
+    new SepaySettlementService(new SepaySettlementRepository(), new TopupAutoLookupRepository(), drivers, posting, requests, new AuditWriter(), new OutboxWriter(), realShopTopups());
 
   /** Runs one unit of work in its own transaction on its own connection. A refusal is returned, never thrown: the other sides must still finish. */
   async function inOwnTransaction<T>(work: (context: TransactionContext) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
@@ -309,7 +310,7 @@ describe('M04 SePay: webhook + reconciliation + Administrator on one transfer, t
       posting,
       requests,
       new AuditWriter(),
-      new OutboxWriter(),
+      new OutboxWriter(), realShopTopups(),
     );
 
     // 3. The Administrator takes the Shipper root first, starts recovery, and then continues in its own order: wallet, request, credit, link. Its link

@@ -18,6 +18,7 @@ import { WalletService } from '../../apps/backend/src/finance/wallet/wallet-serv
 import { createDriverFor, purgePhone, randomPhone, Phone } from './support/auth-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
+import { realShopTopups } from './support/shop-topups';
 
 // M04 SePay (Codex 2026-11-22 review, Lead item 1): the Administrator confirmed a bank reference and committed; the SePay webhook for the SAME
 // transfer arrives later. It must be LINKED to the request that already holds the transfer, never NEEDS_ADMIN. Each scenario runs in one
@@ -53,7 +54,7 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
       posting,
       requests,
       new AuditWriter(),
-      new OutboxWriter(),
+      new OutboxWriter(), realShopTopups(),
     );
     return new SepayWebhookService({ withTransaction: (work: (c: TransactionContext) => Promise<unknown>) => work(ctx()) } as never, settlement);
   }
@@ -209,7 +210,7 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
       signalAtDriver();
       return realDrivers.lockById(context, driver);
     };
-    const settlement = new SepaySettlementService(new SepaySettlementRepository(), new TopupAutoLookupRepository(), hookedDrivers, posting, requests, new AuditWriter(), new OutboxWriter());
+    const settlement = new SepaySettlementService(new SepaySettlementRepository(), new TopupAutoLookupRepository(), hookedDrivers, posting, requests, new AuditWriter(), new OutboxWriter(), realShopTopups());
 
     const admin = await pool.connect();
     const webhookConnection = await pool.connect();

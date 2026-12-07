@@ -3,6 +3,7 @@ import { BusinessDiscordConfig, parseBusinessDiscordConfig } from './business-di
 import { AccountDeletionConfig, parseAccountDeletion } from './account-deletion-config';
 import { M14RoutingConfig, parseM14Routing } from './m14-routing-config';
 import { parseShipperFree, ShipperFreeConfig } from './shipper-free-config';
+import { parseShopFeeFree, ShopFeeFreeConfig } from './shop-fee-free-config';
 import { OpsConfig, parseOpsConfig } from './ops-config';
 import { parsePushConfig, PushConfig } from './push-config';
 import { ACCOUNT_RECOVERY_MODE_ENV, AccountRecoveryMode, parseAccountRecoveryMode } from './account-recovery-config';
@@ -187,6 +188,8 @@ export interface AppConfig {
   m14Routing?: M14RoutingConfig;
   /** Shipper commission-free window (SHIPPER_FREE_UNTIL). Absent when unset or empty: no free window. */
   shipperFree?: ShipperFreeConfig;
+  /** Shop platform-fee free window (SHOP_FEE_FREE_UNTIL). Absent when unset or empty: no free window. */
+  shopFeeFree?: ShopFeeFreeConfig;
   /** Public account deletion (P5-6a): quotas, sweep interval and the public origin. Set by loadConfig (defaults applied); absent only in a hand-built config. */
   accountDeletion?: AccountDeletionConfig;
   /** Android push provider (M08, FCM). Present only when PUSH_FCM_PROJECT_ID and PUSH_FCM_SERVICE_ACCOUNT_FILE are both set and valid; absent = push is not configured (the inbox still works). */
@@ -714,6 +717,13 @@ export function loadConfig(env: EnvSource): ConfigResult {
   } else {
     shipperFreeResult.invalid.forEach(flag);
   }
+  const shopFeeFreeResult = parseShopFeeFree(env);
+  let shopFeeFree: ShopFeeFreeConfig | undefined;
+  if (shopFeeFreeResult.ok) {
+    shopFeeFree = shopFeeFreeResult.config;
+  } else {
+    shopFeeFreeResult.invalid.forEach(flag);
+  }
   const m14RoutingResult = parseM14Routing({ env, appEnv: appEnv ?? '' });
   let m14Routing: M14RoutingConfig | undefined;
   if (m14RoutingResult.ok) {
@@ -828,6 +838,7 @@ export function loadConfig(env: EnvSource): ConfigResult {
       ...(smsGateway === undefined ? {} : { smsGateway }),
       ...(m14Routing === undefined ? {} : { m14Routing }),
       ...(shipperFree === undefined ? {} : { shipperFree }),
+      ...(shopFeeFree === undefined ? {} : { shopFeeFree }),
       ...(accountDeletionResult.ok ? { accountDeletion: accountDeletionResult.config } : {}),
       ...(businessPushResult.ok && businessPushResult.config ? { businessPush: businessPushResult.config } : {}),
       ...(businessDiscordResult.ok && businessDiscordResult.config ? { businessDiscord: businessDiscordResult.config } : {}),

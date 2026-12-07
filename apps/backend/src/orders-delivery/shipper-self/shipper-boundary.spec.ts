@@ -70,6 +70,8 @@ describe('Shipper administration boundary (M03)', () => {
       "@Post(':driver_id/closure/reject')",
       "@Post(':driver_id/closure/finalize')",
       '@Post()',
+      // the wallet fee parameters controller (Owner 2026-12-06) in the same file: its own update route
+      '@Post()',
     ]);
   });
 

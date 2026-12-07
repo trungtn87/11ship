@@ -8,6 +8,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TopupRequestRepository } from '../../finance/wallet/topup-request-repository';
 import { TopupPostingService } from '../../finance/wallet/topup-posting-service';
 import { TopupAutoLookupRepository } from '../../finance/wallet/topup-auto-lookup-repository';
+import { ShopTopupGateway } from '../../finance/shop-wallet/shop-topup-gateway';
 import { SEPAY_BANK_ID, SepayConfig } from './sepay-config';
 import { SepayTransferEvent } from './sepay-event';
 import { SepaySettlementRepository, InboxState } from './sepay-settlement-repository';
@@ -48,6 +49,7 @@ export class SepaySettlementService {
     private readonly requests: TopupRequestRepository,
     private readonly audit: AuditWriter,
     private readonly outbox: OutboxWriter,
+    private readonly shopTopups: ShopTopupGateway,
   ) {}
 
   /**
@@ -114,10 +116,18 @@ export class SepaySettlementService {
     if (account === undefined || !account.canReceive) {
       return this.#hold(context, inboxId, 'ACCOUNT_NOT_RECEIVING');
     }
-    if (await this.lookups.bankRecordExists(context, SEPAY_BANK_ID, account.systemAccountId, canonicalTransactionId)) {
+    if (await this.#recorded(context, account.systemAccountId, canonicalTransactionId)) {
       return this.#alreadyRecorded(context, inboxId, account.systemAccountId, canonicalTransactionId);
     }
     const found = await this.lookups.findRequestByCode(context, transferCode);
+    // The same NAP code shape serves Shipper and shop requests. A code held by both (a 40-bit collision) is never guessed: an Administrator decides.
+    const shopRequest = await this.shopTopups.findRequestByCode(context, transferCode);
+    if (found !== undefined && shopRequest !== undefined) {
+      return this.#hold(context, inboxId, 'AMBIGUOUS_CODE');
+    }
+    if (found === undefined && shopRequest !== undefined) {
+      return this.#creditShop(context, inboxId, event, shopRequest.requestId, shopRequest.walletId, account.systemAccountId, canonicalTransactionId);
+    }
     if (found === undefined) {
       return this.#hold(context, inboxId, 'NO_REQUEST_FOR_CODE');
     }
@@ -136,7 +146,7 @@ export class SepaySettlementService {
     if (request.state !== 'PENDING') {
       // The request lock may have waited for an Administrator who confirmed this very transfer and committed meanwhile. The bank-record check
       // above ran before that commit, so it is repeated now that the request is locked: a recorded transfer is LINKED, never queued.
-      if (await this.lookups.bankRecordExists(context, SEPAY_BANK_ID, account.systemAccountId, canonicalTransactionId)) {
+      if (await this.#recorded(context, account.systemAccountId, canonicalTransactionId)) {
         return this.#alreadyRecorded(context, inboxId, account.systemAccountId, canonicalTransactionId);
       }
       return this.#holdForRequest(context, inboxId, found.requestId, 'REQUEST_NOT_PENDING');
@@ -203,11 +213,43 @@ export class SepaySettlementService {
    * the request that holds that bank record (LINKED). If no request can be named (for example a withdrawal record), it is queued for an Administrator.
    */
   async #alreadyRecorded(context: TransactionContext, inboxId: string, systemAccountId: string, canonicalTransactionId: string): Promise<void> {
-    const requestId = await this.lookups.requestIdOfBankRecord(context, SEPAY_BANK_ID, systemAccountId, canonicalTransactionId);
+    const requestId = (await this.lookups.requestIdOfBankRecord(context, SEPAY_BANK_ID, systemAccountId, canonicalTransactionId)) ?? (await this.shopTopups.requestIdOfTopup(context, SEPAY_BANK_ID, systemAccountId, canonicalTransactionId));
     if (requestId === undefined) {
       return this.#hold(context, inboxId, 'BANK_TRANSACTION_ALREADY_RECORDED');
     }
     await this.inbox.finish(context, inboxId, 'LINKED', 'ALREADY_RECORDED', requestId);
+  }
+
+  /** The bank reference is already recorded on either side: the Shipper registry or the shop topups. */
+  async #recorded(context: TransactionContext, systemAccountId: string, canonicalTransactionId: string): Promise<boolean> {
+    return (await this.lookups.bankRecordExists(context, SEPAY_BANK_ID, systemAccountId, canonicalTransactionId)) || (await this.shopTopups.topupExists(context, SEPAY_BANK_ID, systemAccountId, canonicalTransactionId));
+  }
+
+  /**
+   * Credits a transfer whose code belongs to a SHOP top-up request. The same rules as a Shipper credit: the amount must equal the request, the receiving account
+   * must be on, the bank reference must be new on BOTH registries; any refusal is queued for an Administrator with its reason and nothing is credited.
+   */
+  async #creditShop(context: TransactionContext, inboxId: string, event: SepayTransferEvent, requestId: string, walletId: string, systemAccountId: string, canonicalTransactionId: string): Promise<void> {
+    const outcome = await this.shopTopups.creditTopupFromBank(context, { walletId, requestId, bankId: SEPAY_BANK_ID, systemAccountId, canonicalTransactionId, amountVnd: BigInt(event.transferAmountVnd), receivedAtIso: event.transactionAtIso });
+    if (outcome.kind === 'bank_record_exists') {
+      return this.#alreadyRecorded(context, inboxId, systemAccountId, canonicalTransactionId);
+    }
+    if (outcome.kind !== 'credited') {
+      const reasons = { not_pending: 'REQUEST_NOT_PENDING', amount_mismatch: 'AMOUNT_MISMATCH', account_not_receiving: 'ACCOUNT_NOT_RECEIVING', wallet_limit: 'TOPUP_WALLET_LIMIT_EXCEEDED' } as const;
+      return this.#hold(context, inboxId, reasons[outcome.kind]);
+    }
+    await this.audit.append(context, {
+      requestId: randomUUID(),
+      actorType: 'SYSTEM',
+      actorId: ACTOR_ID,
+      action: 'sepay.shop_wallet_topup.credited.v1',
+      resourceType: 'shop_wallet_topup_request',
+      resourceId: requestId,
+      resourceVersion: 2,
+      outcome: 'SUCCESS',
+      metadata: { actual_amount_vnd: event.transferAmountVnd },
+    });
+    await this.inbox.finish(context, inboxId, 'CREDITED', null, requestId);
   }
 
   /** Queues the event for an Administrator with the reason; the inbox row is the evidence. Nothing is credited. */

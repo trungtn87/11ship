@@ -24,6 +24,7 @@ import { WalletService } from '../../apps/backend/src/finance/wallet/wallet-serv
 import { createDriverFor, purgePhone, randomPhone, Phone } from './support/auth-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
+import { realShopTopups } from './support/shop-topups';
 
 // M04 SePay automatic top-up, step 1, on a REAL PostgreSQL schema (all migrations, including 1798156800000_sepay-auto-topup-inbox).
 // EVERY scenario runs in ONE database transaction on one connection that is ROLLED BACK at the end, so no row is committed and nothing
@@ -58,7 +59,7 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       posting,
       requests,
       new AuditWriter(),
-      new OutboxWriter(),
+      new OutboxWriter(), realShopTopups(),
     );
   }
 

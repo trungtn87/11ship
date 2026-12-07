@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { ShipperPromoService } from './shipper-promo-service';
 import { WalletRepository } from './wallet-repository';
 import { WalletHoldRow } from './wallet-types';
 
 // M04-A2.2: the commission of a delivery, in three steps that follow the life of an assignment (ADR-004 4.1).
 //
 //   reserveCommission   accept:      available >= amount   ->  a hold ACTIVE, held += amount          (no ledger row)
-//   captureCommission   completed:   hold ACTIVE           ->  CAPTURED, a COMMISSION_DEBIT, balance -= amount, held -= amount
+//   captureCommission   completed:   hold ACTIVE           ->  CAPTURED, the commission is paid first from the Shipper's monthly promotion (ShipperPromoService), the rest by a
+//                                                              COMMISSION_DEBIT: balance -= (amount - promo), held -= amount (no ledger row when promo covers all)
 //   releaseCommission   cancel/fail: hold ACTIVE           ->  RELEASED, held -= amount              (no ledger row)
 //
 // Each takes the caller's TransactionContext and commits nothing: it runs in the transaction that also moves the assignment, so the hold, the
@@ -34,6 +36,7 @@ export type SettleOutcome =
 
 interface LockedWallet {
   wallet_id: string;
+  driver_id: string;
   balance_vnd: string;
   held_vnd: string;
   version: string;
@@ -50,7 +53,10 @@ function bigintOf(raw: unknown): bigint {
 
 @Injectable()
 export class CommissionHoldService {
-  constructor(private readonly wallets: WalletRepository) {}
+  constructor(
+    private readonly wallets: WalletRepository,
+    private readonly promos: ShipperPromoService,
+  ) {}
 
   /** Sets `amountVnd` aside for `assignmentId`. The assignment row must already exist in this transaction (the database gate checks it). */
   async reserveCommission(context: TransactionContext, input: { readonly driverId: string; readonly assignmentId: string; readonly amountVnd: bigint }): Promise<ReserveOutcome> {
@@ -71,8 +77,8 @@ export class CommissionHoldService {
     return { kind: 'reserved', hold: await this.#hold(context, input.assignmentId) };
   }
 
-  /** The delivery completed: take the commission that was set aside. Once. */
-  async captureCommission(context: TransactionContext, assignmentId: string): Promise<SettleOutcome> {
+  /** The delivery completed: take the commission that was set aside, promotion first (month of `nowMs`, Vietnam time). Once. */
+  async captureCommission(context: TransactionContext, assignmentId: string, nowMs: number): Promise<SettleOutcome> {
     const hold = await this.#lockHold(context, assignmentId);
     if (hold === undefined && (await this.#isCommissionFree(context, assignmentId))) {
       return { kind: 'free' };
@@ -91,13 +97,17 @@ export class CommissionHoldService {
       throw new TechnicalError('internal', 'Commission hold exceeds the wallet');
     }
     await this.#resolve(context, hold, 'CAPTURED');
-    await context.query(
-      `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, commission_assignment_id)
-       SELECT $1::uuid, $2::uuid, COALESCE(MAX(l.sequence_no), 0) + 1, 'COMMISSION_DEBIT', -$3::bigint, $4::bigint, ${CLOCK}, $5::uuid
-         FROM app.wallet_ledger_entries l WHERE l.wallet_id = $2::uuid`,
-      [randomUUID(), hold.walletId, hold.amountVnd.toString(), (balance - hold.amountVnd).toString(), assignmentId],
-    );
-    await this.#moveWallet(context, wallet, -hold.amountVnd, -hold.amountVnd);
+    const promo = await this.promos.useForCommission(context, { driverId: wallet.driver_id, assignmentId, amountVnd: hold.amountVnd, nowMs });
+    const debit = hold.amountVnd - promo;
+    if (debit > 0n) {
+      await context.query(
+        `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, commission_assignment_id)
+         SELECT $1::uuid, $2::uuid, COALESCE(MAX(l.sequence_no), 0) + 1, 'COMMISSION_DEBIT', -$3::bigint, $4::bigint, ${CLOCK}, $5::uuid
+           FROM app.wallet_ledger_entries l WHERE l.wallet_id = $2::uuid`,
+        [randomUUID(), hold.walletId, debit.toString(), (balance - debit).toString(), assignmentId],
+      );
+    }
+    await this.#moveWallet(context, wallet, -debit, -hold.amountVnd);
     return { kind: 'done', hold: await this.#hold(context, assignmentId) };
   }
 
@@ -149,7 +159,7 @@ export class CommissionHoldService {
 
   async #lockByDriver(context: TransactionContext, driverId: string): Promise<LockedWallet | undefined> {
     const result = await context.query<LockedWallet>(
-      `SELECT wallet_id::text AS wallet_id, balance_vnd::text AS balance_vnd, held_vnd::text AS held_vnd, version::text AS version
+      `SELECT wallet_id::text AS wallet_id, driver_id::text AS driver_id, balance_vnd::text AS balance_vnd, held_vnd::text AS held_vnd, version::text AS version
          FROM app.driver_wallets WHERE driver_id = $1::uuid FOR UPDATE`,
       [driverId],
     );
@@ -158,7 +168,7 @@ export class CommissionHoldService {
 
   async #lockWallet(context: TransactionContext, walletId: string): Promise<LockedWallet> {
     const result = await context.query<LockedWallet>(
-      `SELECT wallet_id::text AS wallet_id, balance_vnd::text AS balance_vnd, held_vnd::text AS held_vnd, version::text AS version
+      `SELECT wallet_id::text AS wallet_id, driver_id::text AS driver_id, balance_vnd::text AS balance_vnd, held_vnd::text AS held_vnd, version::text AS version
          FROM app.driver_wallets WHERE wallet_id = $1::uuid FOR UPDATE`,
       [walletId],
     );

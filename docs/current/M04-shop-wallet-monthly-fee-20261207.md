@@ -1,0 +1,95 @@
+# M04 — Ví chủ quán, phí ghi nợ theo tháng, khuyến mãi tháng (backend, 07/12/2026)
+
+Phạm vi: backend + API + tài liệu. **Chưa có giao diện app/Admin** (gói sau). Bản chạy thử, tinh chỉnh sau. Vùng tiền: cần Codex review trước merge.
+
+Quyết định Owner 06/12/2026 (nguồn: giao việc của Lead). Baseline: [M04-R-10, M04-R-17, M04-R-18, M04-R-19](../baseline/requirements.md).
+
+## 1. Quy tắc nghiệp vụ
+
+**Quán**
+
+1. Quán có ví chính riêng, nạp qua SePay như shipper (mã chuyển khoản `NAP` + 10 hex của yêu cầu, cùng quy tắc đối soát), tối thiểu nạp **100.000đ** (tham số `shop_topup_min_vnd`).
+2. Phí nền tảng mỗi đơn **hoàn tất** được **ghi nợ** trong tháng (`shop_fee_accruals`, đúng một dòng cho mỗi đơn). Không giữ tiền lúc nhận đơn; đơn hủy / bị từ chối / thất bại không phát sinh nợ. **Không có số dư tối thiểu.**
+3. Quán nhận đơn mới (bước `confirm` của đơn) chỉ khi (1) **nợ tồn được ví chính trả đủ** (`ví chính ≥ nợ tồn`; khuyến mãi tháng mới KHÔNG mở khóa quán còn nợ tồn) và (2) `(ví chính − nợ tồn) + khuyến mãi còn lại của tháng > phí đã ghi nợ của tháng này`. Mức khuyến mãi của tháng được chốt vào thùng ngay lần đầu dùng nó để xét nhận đơn và tất toán dùng lại đúng mức đó. Hết cả hai thì từ chối với `SHOP_WALLET_DEBT_BLOCKED` (409). Phí/đơn = 0 hoặc đang trong cửa sổ `SHOP_FEE_FREE_UNTIL` thì **luôn nhận được** (và không tạo/khóa ví).
+4. Tất toán lúc **0h ngày 1 (Asia/Ho_Chi_Minh)**, làm **lazy** (lần chạm đầu của tháng mới: nhận đơn, hoàn tất đơn, đọc ví, tạo yêu cầu nạp; không cron). Mỗi tháng đã đóng, theo thứ tự: nợ = phí tháng + nợ tồn mang sang → trừ ví chính trước → thiếu thì trừ khuyến mãi tháng đó (đúng **một lần**, tối đa mức của thùng) → phần còn lại là **nợ tồn** (cộng vào lần tất toán kế tiếp, quán không nhận đơn đến khi nạp đủ). Nợ tồn được chào lại ví chính và khuyến mãi ở mỗi cuối tháng kể cả tháng không có đơn mới.
+5. Rút tiền ví quán **không làm đợt này** (không có route, không có bảng). Cần đóng tài khoản quán có số dư → báo Lead.
+
+**Khuyến mãi (shipper và quán)**
+
+- Mỗi tháng (giờ VN) mỗi ví **một thùng**, cấp lazy đúng mức cấu hình lúc đó (mặc định 0). Chỉ để trừ hoa hồng/phí. Không rút, không nạp, không cộng dồn: hết tháng thì mất, tháng mới cấp lại đúng mức.
+- Mức hằng tháng của shipper và của quán, phí quán mỗi đơn và mức nạp tối thiểu quán cấu hình ở Web Admin (tham số hệ thống), mặc định 0 (nạp tối thiểu 100.000).
+
+**Shipper (giữ như cũ, thêm khuyến mãi)**
+
+- Điều kiện nhận đơn chỉ tính ví chính (`available ≥ hoa hồng`); khuyến mãi **không** tính. Hold lúc nhận đơn như hiện tại.
+- Lúc đơn hoàn tất: hoa hồng trừ **khuyến mãi trước**, phần còn lại từ hold của ví chính, phần hold dư trả về khả dụng. Khuyến mãi phủ hết → không có bút toán `COMMISSION_DEBIT`.
+- Hủy / trả đơn: release hold như cũ, **không** dùng khuyến mãi.
+- `SHIPPER_FREE_UNTIL` (PR #522) giữ nguyên.
+
+**Hoàn khuyến mãi cho shipper (mục D)**
+
+- Đánh giá **một lần mỗi shipper mỗi tháng**, ở lần chạm tiền đầu tiên của tháng đó (lazy, không cron), dựa trên **tháng trước**: nếu shipper hoàn tất ≥ `shipper_promo_refund_min_orders` (mặc định 100) đơn trong tháng trước (mọi loại, kể cả Gọi ship), thì `refund = floor(P% × tổng hoa hồng tháng trước đã trả từ VÍ CHÍNH)` với `P = shipper_promo_refund_percent` (mặc định 10). Phần hoa hồng trả bằng khuyến mãi không được tính.
+- Số tiền được cộng vào **thùng khuyến mãi của tháng mới** (cùng thùng với mức hằng tháng). Dòng `app.shipper_promo_refunds` (một dòng mỗi shipper mỗi tháng, append-only) là khóa idempotent: đánh giá lại không bao giờ cấp hai lần; cấp không đủ điều kiện được ghi là 0.
+- Vì thùng chỉ có tác dụng khi có hoa hồng, việc cấp lúc lần chạm đầu tiên của tháng cho cùng kết quả như cấp lúc 00:00 ngày 1 cho mọi trường hợp dùng được.
+
+**Công tắc**: `SHOP_FEE_FREE_UNTIL` cho quán, cùng định dạng `SHIPPER_FREE_UNTIL` (ISO-8601 có múi giờ; rỗng = tắt; sai = startup dừng, chỉ nêu tên biến). Không có công tắc trong Web Admin.
+
+## 2. Thiết kế dữ liệu và lý do
+
+Migration `1799193600000_shop-wallet-monthly-fee.sql` (lớn hơn mọi migration hiện có; không sửa migration cũ; chỉ THÊM bảng và thay thế đúng hai hàm).
+
+**Quyết định: bảng ví quán RIÊNG, không tổng quát hóa `driver_wallets`.** `driver_wallets` gắn cứng `driver_id` (UNIQUE FK `app.drivers`), và các FK ghép / hàm cổng của top-up, hold, rút tiền, điều chỉnh đều gọi tên bảng đó. Tổng quát hóa sẽ viết lại ràng buộc và trigger trên bảng tiền đang chạy thật. Bảng riêng giữ nguyên dữ liệu ví shipper đang chạy; mọi bất biến vẫn được giữ bằng DB:
+
+| Bất biến | Cách giữ |
+| --- | --- |
+| Một ví một chủ | `shop_wallets.shop_id UNIQUE`; không xóa (trigger) |
+| `0 ≤ balance` (quán không có hold) | CHECK |
+| `balance = SUM(ledger)` | constraint trigger hoãn tới COMMIT (`shop_wallet_assert_invariants`) |
+| Ledger chỉ ghi thêm, đánh số liên tục | trigger append-only + `shop_wallet_ledger_chain` |
+| Mỗi topup đúng một bút toán, request CONFIRMED ⇔ có topup | FK + trigger hoãn |
+| Mỗi `MONTH_DEBIT` bằng phần ví chính của đúng một tất toán | trigger hoãn |
+| Một phí cho một đơn | `shop_fee_accruals.order_id UNIQUE` |
+| Một tất toán cho một ví một tháng (idempotent) | `UNIQUE (wallet_id, month_key)` |
+| Thùng khuyến mãi: `0 ≤ used ≤ granted`, chỉ tăng, không xóa | CHECK + `promo_bucket_guard` |
+| `used` bằng tổng đã dùng | trigger hoãn (Shipper: tổng `driver_promo_usages`; quán: tổng `from_promo_vnd` của tất toán) |
+| Tiền bigint, ≤ 9007199254740991 | kiểu cột + CHECK |
+
+**Hai hàm của ví shipper được thay thế** (cùng tên, cùng chữ ký): `wallet_ledger_source_gate` (nhánh `COMMISSION_DEBIT` chấp nhận `delta = −(hold − khuyến mãi đã dùng của đúng assignment đó)`) và `wallet_commission_capture_assert` (hold CAPTURED có đúng một debit bằng `hold − promo`, hoặc không có debit khi promo phủ hết; hold chưa CAPTURED không được có promo). Các nhánh khác của cổng giữ nguyên văn bản của migration rút tiền. Không có dòng khuyến mãi (mặc định 0) thì hành vi y như trước. Down của migration trả lại đúng hai thân hàm cũ.
+
+Bảng mới: `wallet_fee_parameters` (+ `_changes`), `shop_wallets`, `shop_wallet_ledger_entries` (`TOPUP`, `MONTH_DEBIT`), `shop_wallet_topup_requests`, `shop_wallet_topups` (gộp bản ghi ngân hàng, định danh `(bank, tài khoản nhận, mã giao dịch)` duy nhất), `shop_fee_accruals`, `shop_wallet_settlements`, `shipper_promo_buckets`, `shop_promo_buckets`, `driver_promo_usages`, `shipper_promo_refunds` (mục D; ràng buộc `eligible` và `refund_vnd = floor(hoa hồng × P / 100)` được DB kiểm). Khóa tháng là ngày mùng 1 theo giờ VN (`YYYY-MM-01`).
+
+Một giao dịch ngân hàng không được ghi có cho cả hai bên: trước khi ghi có quán, `ShopWalletService` kiểm cả sổ shipper (`wallet_bank_transactions`) và sổ quán; SePay inbox đã duy nhất theo sự kiện. Mã `NAP…` trùng giữa một yêu cầu shipper và một yêu cầu quán (va chạm 40 bit) → giữ cho Admin (`AMBIGUOUS_CODE`), không tự đoán.
+
+## 3. Thứ tự khóa (không deadlock)
+
+Khóa ví quán là khóa **cuối cùng** của mọi đường: `confirm` (user → session → shop → **order** → ví quán), hoàn tất đơn (driver → delivery → **order** → ví quán), nạp SePay (ví quán → request). Hoàn tất của shipper lấy thêm thùng khuyến mãi shipper sau khóa driver (và trước khóa ví shipper), không khóa ví quán.
+
+Điểm gắn: `OrderShopService.confirm` (cổng nhận đơn); `OrderDeliveryAdapter.deliveryCompleted` (điểm duy nhất chuyển đơn sang COMPLETED, ghi nợ phí); `CommissionHoldService.captureCommission` (khuyến mãi shipper).
+
+## 4. API
+
+Quán (`SessionAuthGuard`, danh tính chỉ từ phiên; không route sửa số dư, không rút):
+
+- `GET /v1/shop/me/wallet` → `balance_vnd`, `arrears_vnd`, `month`, `month_fees_vnd`, `owed_vnd`, `promo_remaining_vnd`, `fee_per_order_vnd`, `fee_free_now`, `can_accept_orders`, `topup_min_vnd` (đọc cũng tất toán lazy).
+- `GET /v1/shop/me/wallet/topup-receiving-accounts`, `GET|POST /v1/shop/me/wallet/topup-requests` (POST: `{amount_vnd}`, `Idempotency-Key`), `GET /v1/shop/me/wallet/topup-requests/:request_id`.
+
+Admin: `GET|POST /v1/admin/system-settings/wallet-fees` (SYSTEM sửa, ADMIN đọc; version nhóm, change log, audit, outbox, như tham số ví shipper): `shipper_monthly_promo_vnd`, `shop_monthly_promo_vnd`, `shop_fee_per_order_vnd`, `shop_topup_min_vnd`, `shipper_promo_refund_min_orders` (N, mặc định 100, ≥ 1), `shipper_promo_refund_percent` (P, mặc định 10, 0–100).
+
+Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CONFLICT` (409).
+
+## 5. Vận hành
+
+- Áp lại `ops/selfhosted/02-runtime-grants.sql` sau migration (ma trận ở `render-supabase-staging.md` và `04-check-runtime-grants.sql` đã thêm 11 bảng).
+- Mặc định mọi mức = 0 và `SHOP_FEE_FREE_UNTIL` không đặt → triển khai không đổi hành vi cho đến khi SYSTEM cấu hình.
+- Rollback: xem `ops/runbooks/vps-safe-update.md` (down bị từ chối khi đã có dòng tiền).
+
+## 6. Giới hạn đã biết / chưa làm
+
+- Không có UI app/Admin; không có rút tiền ví quán; không có Admin xác nhận tay topup quán (chỉ SePay tự động; giao dịch không khớp vào hàng đợi Admin sẵn có, nhưng Admin chưa ghi có cho ví quán).
+- Phí chỉ áp cho **đơn 11Food hoàn tất** (đường `orders`). Gọi ship / giao ship trực tiếp (`source = DIRECT`) chỉ tính **hoa hồng shipper**, **không** phát sinh phí quán và không bị cổng nhận đơn chặn (quyết định Owner).
+- Tất toán tháng đã đóng luôn chạy dưới khóa ví **trước** khi cộng tiền nạp mới (webhook đầu tháng không dùng tiền vừa nạp trả phí tháng trước). Một giao dịch ngân hàng chỉ có một chủ: `app.wallet_bank_transaction_claims` do trigger của `wallet_bank_transactions` (shipper) và `shop_wallet_topups` (quán) chiếm nguyên tử.
+- Backlog (Lead đã phân loại, chưa làm): tháng trống còn nợ chưa đối trừ khuyến mãi từng tháng; mốc thời gian hoàn tất lệch 0h giữa đếm đơn và debit; ràng buộc DB chủ thùng = chủ hold của `driver_promo_usages`.
+- Yêu cầu nạp quán không có hết hạn/hủy (chỉ PENDING → CONFIRMED).
+- Tháng của khuyến mãi dùng lúc tất toán muộn (quán nghỉ nhiều tháng) cấp theo mức cấu hình tại lúc tất toán.
+- **Web Admin chưa có dòng chỉnh 6 tham số ở mục E** (API `GET|POST /v1/admin/system-settings/wallet-fees` đã có; màn hình dùng API này sẽ là bước sau, cần Lead xác nhận có đưa vào PR này không).
+- Hoàn khuyến mãi (mục D) chỉ được ghi khi shipper có lần chạm tiền trong tháng mới; không có lần chạm thì thùng tháng đó không được dùng nên không có gì để cấp.
