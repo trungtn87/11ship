@@ -36,7 +36,7 @@ Quyết định Owner 06/12/2026 (nguồn: giao việc của Lead). Baseline: [M
 
 ## 2. Thiết kế dữ liệu và lý do
 
-Migration `1799107200000_shop-wallet-monthly-fee.sql` (lớn hơn mọi migration hiện có; không sửa migration cũ; chỉ THÊM bảng và thay thế đúng hai hàm).
+Migration `1799193600000_shop-wallet-monthly-fee.sql` (lớn hơn mọi migration hiện có; không sửa migration cũ; chỉ THÊM bảng và thay thế đúng hai hàm).
 
 **Quyết định: bảng ví quán RIÊNG, không tổng quát hóa `driver_wallets`.** `driver_wallets` gắn cứng `driver_id` (UNIQUE FK `app.drivers`), và các FK ghép / hàm cổng của top-up, hold, rút tiền, điều chỉnh đều gọi tên bảng đó. Tổng quát hóa sẽ viết lại ràng buộc và trigger trên bảng tiền đang chạy thật. Bảng riêng giữ nguyên dữ liệu ví shipper đang chạy; mọi bất biến vẫn được giữ bằng DB:
 

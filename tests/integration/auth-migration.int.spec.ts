@@ -162,7 +162,8 @@ describe('M01-A1 — Auth Core migration', () => {
       '1798848000000_account-anonymize-addresses',
       '1798934400000_standard-fee-after-address-change',
       '1799020800000_notification-broadcasts',
-      '1799107200000_shop-wallet-monthly-fee',
+      '1799107200000_driver-bank-otp',
+      '1799193600000_shop-wallet-monthly-fee',
     ]);
     expect(names.filter((name) => name.endsWith('create-auth-core'))).toHaveLength(1);
   });

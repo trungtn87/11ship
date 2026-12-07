@@ -153,7 +153,7 @@
       "sha256": "9543f72f8c567fceeba340ee7538b07ad82de8ddee217c5d28dcff8a423725c8",
       "review": "PR #526; compatibility review 2026-12-03: Up creates only the empty app.notification_broadcasts table, with a foreign key to the sending user and a unique actor/idempotency key. Existing tables, rows, and notification kinds are unchanged, so the previous backend keeps working. The new backend needs the table to resume batches safely; the existing runtime grants file gives ship11_app SELECT, INSERT, and UPDATE. Down drops only the new table and refuses while it contains any broadcast history. Production migration still requires explicit Owner authorization."
     },
-    "1799107200000_shop-wallet-monthly-fee": {
+    "1799193600000_shop-wallet-monthly-fee": {
       "sha256": "43ddb335474572b96d6a3b13b872f7869acbe468a79bbcf07492a2aeb406acb5",
       "review": "PR #560 (Owner 2026-12-06/07, bản chạy thử, cần Codex review trước merge). Up only ADDS tables (shop wallet, top-up, fee accruals, settlements, promotion buckets, Shipper promotion usages and monthly refunds, fee parameters) and replaces two functions of the Shipper wallet (wallet_ledger_source_gate, wallet_commission_capture_assert) with the same names and signatures: with no promotion row the behaviour is unchanged, and every other branch keeps the text of the withdrawals migration. Existing Shipper rows are not rewritten. The previous backend keeps working, and no shop wallet exists until the new backend creates one. Down is refused while any shop wallet, fee, promotion or refund row exists. Runtime grants of ship11_app must be re-applied after Up (ops/selfhosted/02-runtime-grants.sql). Applying it to a remote database still requires explicit Owner authorization."
     }
