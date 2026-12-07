@@ -178,7 +178,10 @@ export interface WalletFeeParametersBody {
   readonly reason: string | null;
 }
 
-/** Whole VND, at most one billion; 0 is a valid fee or promotion (the default), the shop top-up minimum is at least 1. Any other value or an extra key is refused. */
+/**
+ * Whole numbers: VND up to one billion (0 is a valid fee or promotion, the default); the shop top-up minimum and the refund's order count are at least 1;
+ * the refund percentage is 0 to 100. Any other value or an extra key is refused.
+ */
 export function parseWalletFeeParametersBody(body: unknown): WalletFeeParametersBody {
   const source = plainObject(body);
   onlyKeys(source, ['expected_version', ...WALLET_FEE_PARAMETER_KEYS], ['reason']);
@@ -189,8 +192,9 @@ export function parseWalletFeeParametersBody(body: unknown): WalletFeeParameters
   const values = {} as Record<WalletFeeParameterKey, number>;
   for (const key of WALLET_FEE_PARAMETER_KEYS) {
     const value = source[key];
-    const min = key === 'shop_topup_min_vnd' ? 1 : 0;
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > WALLET_FEE_PARAMETER_MAX_VND) {
+    const min = key === 'shop_topup_min_vnd' || key === 'shipper_promo_refund_min_orders' ? 1 : 0;
+    const max = key === 'shipper_promo_refund_percent' ? 100 : WALLET_FEE_PARAMETER_MAX_VND;
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
       invalid();
     }
     values[key] = value;

@@ -40,8 +40,15 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
   const tx = <T>(work: (context: TransactionContext) => Promise<T>): Promise<T> => manager().withTransaction(work);
   const contextOf = (client: PoolClient): TransactionContext => ({ isActive: true, query: (text, values) => client.query(text, values as unknown[] | undefined) });
 
-  async function setParams(values: { shipperPromo?: number; shopPromo?: number; shopFee?: number; topupMin?: number }): Promise<void> {
-    const map: [string, number | undefined][] = [['shipper_monthly_promo_vnd', values.shipperPromo], ['shop_monthly_promo_vnd', values.shopPromo], ['shop_fee_per_order_vnd', values.shopFee], ['shop_topup_min_vnd', values.topupMin]];
+  async function setParams(values: { shipperPromo?: number; shopPromo?: number; shopFee?: number; topupMin?: number; refundMinOrders?: number; refundPercent?: number }): Promise<void> {
+    const map: [string, number | undefined][] = [
+      ['shipper_monthly_promo_vnd', values.shipperPromo],
+      ['shop_monthly_promo_vnd', values.shopPromo],
+      ['shop_fee_per_order_vnd', values.shopFee],
+      ['shop_topup_min_vnd', values.topupMin],
+      ['shipper_promo_refund_min_orders', values.refundMinOrders],
+      ['shipper_promo_refund_percent', values.refundPercent],
+    ];
     for (const [key, value] of map) {
       if (value !== undefined) {
         await pool.query('UPDATE app.wallet_fee_parameters SET int_value = $2::bigint, version = version + 1 WHERE param_key = $1', [key, value]);
@@ -122,7 +129,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
 
   // Every case starts from the same parameters, whatever the previous one did before a failure.
   afterEach(async () => {
-    await setParams({ shipperPromo: 0, shopPromo: 0, shopFee: 10_000, topupMin: 100_000 });
+    await setParams({ shipperPromo: 0, shopPromo: 0, shopFee: 10_000, topupMin: 100_000, refundMinOrders: 100, refundPercent: 10 });
   });
 
   afterAll(async () => {
@@ -130,7 +137,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'system_owned_bank_accounts'];
+      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'shipper_promo_refunds', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
@@ -143,6 +150,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await client.query('DELETE FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.shop_promo_buckets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.driver_promo_usages WHERE driver_id = ANY($1::uuid[])', [driverIds]);
+      await client.query('DELETE FROM app.shipper_promo_refunds WHERE driver_id = ANY($1::uuid[])', [driverIds]);
       await client.query('DELETE FROM app.shipper_promo_buckets WHERE driver_id = ANY($1::uuid[])', [driverIds]);
       const driverWallets = `SELECT wallet_id FROM app.driver_wallets WHERE driver_id = ANY($1::uuid[])`;
       await client.query(`DELETE FROM app.wallet_ledger_entries WHERE wallet_id IN (${driverWallets})`, [driverIds]);
@@ -463,10 +471,12 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     }
 
     /** "Giao thành công": the assignment and the delivery end and the commission is captured, in one transaction at the clock `nowMs`. */
-    async function complete(assignmentId: string, nowMs: number): Promise<void> {
+    async function complete(assignmentId: string, nowMs: number, endedAtMs?: number): Promise<void> {
       await tx(async (context) => {
         await context.query('SET CONSTRAINTS app.deliveries_invariants, app.delivery_assignments_invariants DEFERRED');
-        await context.query(`UPDATE app.delivery_assignments SET status = 'COMPLETED', ended_at = now(), end_actor = 'SHIPPER', version = version + 1, updated_at = now() WHERE assignment_id = $1::uuid`, [assignmentId]);
+        // The refund reads ended_at, so a test can say when the delivery ended (default: the real clock, as before).
+        const endedAt = endedAtMs === undefined ? null : new Date(endedAtMs).toISOString();
+        await context.query(`UPDATE app.delivery_assignments SET status = 'COMPLETED', ended_at = COALESCE($2::timestamptz, now()), end_actor = 'SHIPPER', version = version + 1, updated_at = now() WHERE assignment_id = $1::uuid`, [assignmentId, endedAt]);
         const delivery = `(SELECT delivery_id FROM app.delivery_assignments WHERE assignment_id = $1::uuid)`;
         await context.query(`UPDATE app.deliveries SET state = 'delivering', picked_up_at = now(), fee_vnd = 10000, version = version + 1, updated_at = now() WHERE delivery_id = ${delivery}`, [assignmentId]);
         await context.query(`UPDATE app.deliveries SET state = 'completed', ended_at = now(), fee_vnd = 10000, version = version + 1, updated_at = now() WHERE delivery_id = ${delivery}`, [assignmentId]);
@@ -582,6 +592,91 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
         client.release();
       }
       await setParams({ shipperPromo: 0 });
+    });
+
+    /** Test-only: the commission debit of an assignment is written at the real clock; this moves its created_at into the Vietnam month the case is about. */
+    async function backdateDebit(assignmentId: string, instantMs: number): Promise<void> {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('ALTER TABLE app.wallet_ledger_entries DISABLE TRIGGER USER');
+        await client.query('UPDATE app.wallet_ledger_entries SET created_at = $2::timestamptz WHERE commission_assignment_id = $1::uuid', [assignmentId, new Date(instantMs).toISOString()]);
+        await client.query('ALTER TABLE app.wallet_ledger_entries ENABLE TRIGGER USER');
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
+    const refundsOf = async (driverId: string) =>
+      (await pool.query<{ month_key: string; source_month_key: string; completed_orders: string; commission_from_wallet_vnd: string; eligible: boolean; refund_vnd: string }>(
+        `SELECT month_key::text, source_month_key::text, completed_orders::text, commission_from_wallet_vnd::text, eligible, refund_vnd::text
+           FROM app.shipper_promo_refunds WHERE driver_id = $1::uuid AND month_key = '2027-01-01' ORDER BY month_key`,
+        [driverId],
+      )).rows;
+    const bucketsOf = async (driverId: string) =>
+      (await pool.query<{ month_key: string; granted_vnd: string; used_vnd: string }>(
+        `SELECT month_key::text, granted_vnd::text, used_vnd::text FROM app.shipper_promo_buckets WHERE driver_id = $1::uuid ORDER BY month_key`,
+        [driverId],
+      )).rows;
+
+    it('the month before decides the refund: a percent of the main-wallet commission, granted once into the new month only', async () => {
+      await setParams({ shipperPromo: 0, refundMinOrders: 2, refundPercent: 10 });
+      const shop = await makeShop();
+      const { driverId, walletId } = await fundedShipper(shop.shopId, shop.userId, 100_000);
+      const first = await accepted(shop, driverId, 10_000);
+      const second = await accepted(shop, driverId, 10_000);
+      await complete(first, DEC(5), DEC(5));
+      await complete(second, DEC(6), DEC(6));
+      await backdateDebit(first, DEC(5));
+      await backdateDebit(second, DEC(6));
+      expect(await stateOf(walletId)).toEqual({ balance: '80000', held: '0', debits: ['-10000', '-10000'] });
+
+      // January, first capture: December had 2 deliveries (>= 2) and 20000 paid from the main wallet, so the refund is 10% = 2000 in the January bucket.
+      // This delivery is fully covered by that promotion: no ledger debit, the balance stays.
+      await complete(await accepted(shop, driverId, 1_000), JAN(5), JAN(5));
+      expect(await refundsOf(driverId)).toEqual([
+        { month_key: '2027-01-01', source_month_key: '2026-12-01', completed_orders: '2', commission_from_wallet_vnd: '20000', eligible: true, refund_vnd: '2000' },
+      ]);
+      expect(await bucketsOf(driverId)).toEqual([{ month_key: '2027-01-01', granted_vnd: '2000', used_vnd: '1000' }]);
+
+      // A second capture of January reads the stored refund (no second grant) and the bucket still caps the spending: 1000 left, 4000 from the main wallet.
+      await complete(await accepted(shop, driverId, 5_000), JAN(6), JAN(6));
+      expect(await refundsOf(driverId)).toHaveLength(1);
+      expect(await bucketsOf(driverId)).toEqual([{ month_key: '2027-01-01', granted_vnd: '2000', used_vnd: '2000' }]);
+      expect(await stateOf(walletId)).toEqual({ balance: '76000', held: '0', debits: ['-10000', '-10000', '-4000'] });
+    });
+
+    it('below the minimum number of deliveries the refund is recorded as 0 and no bucket is granted', async () => {
+      await setParams({ shipperPromo: 0, refundMinOrders: 2, refundPercent: 10 });
+      const shop = await makeShop();
+      const { driverId } = await fundedShipper(shop.shopId, shop.userId, 100_000);
+      const only = await accepted(shop, driverId, 10_000);
+      await complete(only, DEC(5), DEC(5));
+      await backdateDebit(only, DEC(5));
+      await complete(await accepted(shop, driverId, 1_000), JAN(5), JAN(5));
+      expect(await refundsOf(driverId)).toEqual([
+        { month_key: '2027-01-01', source_month_key: '2026-12-01', completed_orders: '1', commission_from_wallet_vnd: '10000', eligible: false, refund_vnd: '0' },
+      ]);
+      expect(await bucketsOf(driverId)).toEqual([]);
+    });
+
+    it('a refund that does not follow the rule is refused by the database, and the refund row is append-only', async () => {
+      const shop = await makeShop();
+      const { driverId } = await fundedShipper(shop.shopId, shop.userId, 1_000);
+      const insert = (refund: number) =>
+        pool.query(
+          `INSERT INTO app.shipper_promo_refunds (driver_id, month_key, source_month_key, completed_orders, commission_from_wallet_vnd, min_orders, percent_applied, eligible, refund_vnd, created_at)
+           VALUES ($1::uuid, '2027-01-01', '2026-12-01', 5, 20000, 2, 10, true, $2::bigint, now())`,
+          [driverId, refund],
+        );
+      await expect(insert(1999)).rejects.toThrow();
+      await insert(2000);
+      await expect(pool.query('UPDATE app.shipper_promo_refunds SET refund_vnd = 1 WHERE driver_id = $1::uuid', [driverId])).rejects.toThrow(/append-only/);
+      await expect(pool.query('DELETE FROM app.shipper_promo_refunds WHERE driver_id = $1::uuid', [driverId])).rejects.toThrow(/never deleted|append-only/);
     });
   });
 });

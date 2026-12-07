@@ -107,6 +107,7 @@ GRANT SELECT, INSERT ON app.shop_wallet_settlements TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shop_promo_buckets TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shipper_promo_buckets TO ship11_app;
 GRANT SELECT, INSERT ON app.driver_promo_usages TO ship11_app;
+GRANT SELECT, INSERT ON app.shipper_promo_refunds TO ship11_app;
 GRANT SELECT, UPDATE ON app.wallet_fee_parameters TO ship11_app;
 GRANT SELECT, INSERT ON app.wallet_fee_parameter_changes TO ship11_app;
 -- M06-A: the shipping-fee table. Versions are immutable (a trigger refuses UPDATE/DELETE/TRUNCATE for every role): the runtime only appends and reads. The draft is

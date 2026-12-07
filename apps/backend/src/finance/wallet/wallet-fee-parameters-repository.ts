@@ -9,17 +9,28 @@ function amountOf(raw: unknown): bigint {
   return BigInt(raw);
 }
 
-/** The four amounts as the money paths use them (bigint). */
+/** The six amounts as the money paths use them (bigint). */
 export interface FeeParameters {
   readonly shipperMonthlyPromoVnd: bigint;
   readonly shopMonthlyPromoVnd: bigint;
   readonly shopFeePerOrderVnd: bigint;
   readonly shopTopupMinVnd: bigint;
+  /** Owner decision section D: the Shipper refund needs at least this many completed deliveries in the month before. */
+  readonly shipperPromoRefundMinOrders: bigint;
+  /** Owner decision section D: the percentage of the commission paid from the main wallet that is refunded as promotion (0 to 100). */
+  readonly shipperPromoRefundPercent: bigint;
 }
 
 // SQL of app.wallet_fee_parameters (Web Admin "Tham số hệ thống", Owner decision 2026-12-06) and its append-only change log. Amounts are whole VND.
 
-export const WALLET_FEE_PARAMETER_KEYS = ['shipper_monthly_promo_vnd', 'shop_monthly_promo_vnd', 'shop_fee_per_order_vnd', 'shop_topup_min_vnd'] as const;
+export const WALLET_FEE_PARAMETER_KEYS = [
+  'shipper_monthly_promo_vnd',
+  'shop_monthly_promo_vnd',
+  'shop_fee_per_order_vnd',
+  'shop_topup_min_vnd',
+  'shipper_promo_refund_min_orders',
+  'shipper_promo_refund_percent',
+] as const;
 export type WalletFeeParameterKey = (typeof WALLET_FEE_PARAMETER_KEYS)[number];
 export const WALLET_FEE_PARAMETER_MAX_VND = 1_000_000_000;
 
@@ -61,7 +72,14 @@ export class WalletFeeParametersRepository {
       }
       return value;
     };
-    return { shipperMonthlyPromoVnd: need('shipper_monthly_promo_vnd'), shopMonthlyPromoVnd: need('shop_monthly_promo_vnd'), shopFeePerOrderVnd: need('shop_fee_per_order_vnd'), shopTopupMinVnd: need('shop_topup_min_vnd') };
+    return {
+      shipperMonthlyPromoVnd: need('shipper_monthly_promo_vnd'),
+      shopMonthlyPromoVnd: need('shop_monthly_promo_vnd'),
+      shopFeePerOrderVnd: need('shop_fee_per_order_vnd'),
+      shopTopupMinVnd: need('shop_topup_min_vnd'),
+      shipperPromoRefundMinOrders: need('shipper_promo_refund_min_orders'),
+      shipperPromoRefundPercent: need('shipper_promo_refund_percent'),
+    };
   }
 
   async readAll(context: TransactionContext): Promise<WalletFeeParameter[]> {

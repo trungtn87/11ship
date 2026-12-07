@@ -26,6 +26,12 @@ Quyết định Owner 06/12/2026 (nguồn: giao việc của Lead). Baseline: [M
 - Hủy / trả đơn: release hold như cũ, **không** dùng khuyến mãi.
 - `SHIPPER_FREE_UNTIL` (PR #522) giữ nguyên.
 
+**Hoàn khuyến mãi cho shipper (mục D)**
+
+- Đánh giá **một lần mỗi shipper mỗi tháng**, ở lần chạm tiền đầu tiên của tháng đó (lazy, không cron), dựa trên **tháng trước**: nếu shipper hoàn tất ≥ `shipper_promo_refund_min_orders` (mặc định 100) đơn trong tháng trước (mọi loại, kể cả Gọi ship), thì `refund = floor(P% × tổng hoa hồng tháng trước đã trả từ VÍ CHÍNH)` với `P = shipper_promo_refund_percent` (mặc định 10). Phần hoa hồng trả bằng khuyến mãi không được tính.
+- Số tiền được cộng vào **thùng khuyến mãi của tháng mới** (cùng thùng với mức hằng tháng). Dòng `app.shipper_promo_refunds` (một dòng mỗi shipper mỗi tháng, append-only) là khóa idempotent: đánh giá lại không bao giờ cấp hai lần; cấp không đủ điều kiện được ghi là 0.
+- Vì thùng chỉ có tác dụng khi có hoa hồng, việc cấp lúc lần chạm đầu tiên của tháng cho cùng kết quả như cấp lúc 00:00 ngày 1 cho mọi trường hợp dùng được.
+
 **Công tắc**: `SHOP_FEE_FREE_UNTIL` cho quán, cùng định dạng `SHIPPER_FREE_UNTIL` (ISO-8601 có múi giờ; rỗng = tắt; sai = startup dừng, chỉ nêu tên biến). Không có công tắc trong Web Admin.
 
 ## 2. Thiết kế dữ liệu và lý do
@@ -50,7 +56,7 @@ Migration `1799107200000_shop-wallet-monthly-fee.sql` (lớn hơn mọi migratio
 
 **Hai hàm của ví shipper được thay thế** (cùng tên, cùng chữ ký): `wallet_ledger_source_gate` (nhánh `COMMISSION_DEBIT` chấp nhận `delta = −(hold − khuyến mãi đã dùng của đúng assignment đó)`) và `wallet_commission_capture_assert` (hold CAPTURED có đúng một debit bằng `hold − promo`, hoặc không có debit khi promo phủ hết; hold chưa CAPTURED không được có promo). Các nhánh khác của cổng giữ nguyên văn bản của migration rút tiền. Không có dòng khuyến mãi (mặc định 0) thì hành vi y như trước. Down của migration trả lại đúng hai thân hàm cũ.
 
-Bảng mới: `wallet_fee_parameters` (+ `_changes`), `shop_wallets`, `shop_wallet_ledger_entries` (`TOPUP`, `MONTH_DEBIT`), `shop_wallet_topup_requests`, `shop_wallet_topups` (gộp bản ghi ngân hàng, định danh `(bank, tài khoản nhận, mã giao dịch)` duy nhất), `shop_fee_accruals`, `shop_wallet_settlements`, `shipper_promo_buckets`, `shop_promo_buckets`, `driver_promo_usages`. Khóa tháng là ngày mùng 1 theo giờ VN (`YYYY-MM-01`).
+Bảng mới: `wallet_fee_parameters` (+ `_changes`), `shop_wallets`, `shop_wallet_ledger_entries` (`TOPUP`, `MONTH_DEBIT`), `shop_wallet_topup_requests`, `shop_wallet_topups` (gộp bản ghi ngân hàng, định danh `(bank, tài khoản nhận, mã giao dịch)` duy nhất), `shop_fee_accruals`, `shop_wallet_settlements`, `shipper_promo_buckets`, `shop_promo_buckets`, `driver_promo_usages`, `shipper_promo_refunds` (mục D; ràng buộc `eligible` và `refund_vnd = floor(hoa hồng × P / 100)` được DB kiểm). Khóa tháng là ngày mùng 1 theo giờ VN (`YYYY-MM-01`).
 
 Một giao dịch ngân hàng không được ghi có cho cả hai bên: trước khi ghi có quán, `ShopWalletService` kiểm cả sổ shipper (`wallet_bank_transactions`) và sổ quán; SePay inbox đã duy nhất theo sự kiện. Mã `NAP…` trùng giữa một yêu cầu shipper và một yêu cầu quán (va chạm 40 bit) → giữ cho Admin (`AMBIGUOUS_CODE`), không tự đoán.
 
@@ -67,7 +73,7 @@ Quán (`SessionAuthGuard`, danh tính chỉ từ phiên; không route sửa số
 - `GET /v1/shop/me/wallet` → `balance_vnd`, `arrears_vnd`, `month`, `month_fees_vnd`, `owed_vnd`, `promo_remaining_vnd`, `fee_per_order_vnd`, `fee_free_now`, `can_accept_orders`, `topup_min_vnd` (đọc cũng tất toán lazy).
 - `GET /v1/shop/me/wallet/topup-receiving-accounts`, `GET|POST /v1/shop/me/wallet/topup-requests` (POST: `{amount_vnd}`, `Idempotency-Key`), `GET /v1/shop/me/wallet/topup-requests/:request_id`.
 
-Admin: `GET|POST /v1/admin/system-settings/wallet-fees` (SYSTEM sửa, ADMIN đọc; version nhóm, change log, audit, outbox, như tham số ví shipper): `shipper_monthly_promo_vnd`, `shop_monthly_promo_vnd`, `shop_fee_per_order_vnd`, `shop_topup_min_vnd`.
+Admin: `GET|POST /v1/admin/system-settings/wallet-fees` (SYSTEM sửa, ADMIN đọc; version nhóm, change log, audit, outbox, như tham số ví shipper): `shipper_monthly_promo_vnd`, `shop_monthly_promo_vnd`, `shop_fee_per_order_vnd`, `shop_topup_min_vnd`, `shipper_promo_refund_min_orders` (N, mặc định 100, ≥ 1), `shipper_promo_refund_percent` (P, mặc định 10, 0–100).
 
 Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CONFLICT` (409).
 
@@ -83,3 +89,5 @@ Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CON
 - Phí chỉ áp cho **đơn 11Food hoàn tất** (đường `orders`). Giao ship trực tiếp của quán không qua đơn (`source = DIRECT`) **chưa** tính phí và chưa bị cổng nhận đơn chặn: cần Lead/Owner quyết có tính hay không.
 - Yêu cầu nạp quán không có hết hạn/hủy (chỉ PENDING → CONFIRMED).
 - Tháng của khuyến mãi dùng lúc tất toán muộn (quán nghỉ nhiều tháng) cấp theo mức cấu hình tại lúc tất toán.
+- **Web Admin chưa có dòng chỉnh 6 tham số ở mục E** (API `GET|POST /v1/admin/system-settings/wallet-fees` đã có; màn hình dùng API này sẽ là bước sau, cần Lead xác nhận có đưa vào PR này không).
+- Hoàn khuyến mãi (mục D) chỉ được ghi khi shipper có lần chạm tiền trong tháng mới; không có lần chạm thì thùng tháng đó không được dùng nên không có gì để cấp.

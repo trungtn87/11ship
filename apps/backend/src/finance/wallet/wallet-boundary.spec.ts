@@ -83,6 +83,7 @@ describe('M04-A1 wallet core boundary', () => {
       'INSERT INTO app.driver_promo_usages',
       'INSERT INTO app.driver_wallets',
       'INSERT INTO app.shipper_promo_buckets',
+      'INSERT INTO app.shipper_promo_refunds',
       'INSERT INTO app.system_owned_bank_accounts',
       'INSERT INTO app.wallet_adjustments',
       'INSERT INTO app.wallet_bank_transactions',

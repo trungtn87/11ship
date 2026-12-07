@@ -77,6 +77,7 @@ WITH expected(table_name, privileges) AS (
     ('shop_promo_buckets', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shipper_promo_buckets', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('driver_promo_usages', ARRAY['SELECT', 'INSERT']::text[]),
+    ('shipper_promo_refunds', ARRAY['SELECT', 'INSERT']::text[]),
     ('wallet_fee_parameters', ARRAY['SELECT', 'UPDATE']::text[]),
     ('wallet_fee_parameter_changes', ARRAY['SELECT', 'INSERT']::text[]),
     ('admin_finance_grants', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),

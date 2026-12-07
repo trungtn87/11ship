@@ -188,6 +188,43 @@ export async function startAuthApp(
  * test Shipper lifts that one trigger inside ONE transaction (DDL is transactional: the trigger is back at COMMIT, and a failure restores
  * it). Only when a wallet exists, so the usual purge pays nothing. The ledger of such a Shipper is empty (no ledger row can exist yet).
  */
+/**
+ * Shop wallet (Owner 2026-12-06): a Shipper's promotion usages, buckets and monthly refunds reference the driver (and the assignments), and a refund row is written
+ * for every month in which a Shipper captures a commission. They are removed first, in one transaction, with the guards of exactly those tables lifted.
+ */
+async function purgePromotionsOfPhone(pool: Pool, normalizedPhone: string): Promise<void> {
+  const owned = `SELECT driver_id FROM app.drivers WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)`;
+  const found = await pool.query(
+    `SELECT 1 FROM app.shipper_promo_refunds WHERE driver_id IN (${owned})
+     UNION ALL SELECT 1 FROM app.shipper_promo_buckets WHERE driver_id IN (${owned})
+     UNION ALL SELECT 1 FROM app.driver_promo_usages WHERE driver_id IN (${owned}) LIMIT 1`,
+    [normalizedPhone],
+  );
+  if ((found.rowCount ?? 0) === 0) {
+    return;
+  }
+  const tables = ['driver_promo_usages', 'shipper_promo_refunds', 'shipper_promo_buckets'];
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const table of tables) {
+      await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
+    }
+    await client.query(`DELETE FROM app.driver_promo_usages WHERE driver_id IN (${owned})`, [normalizedPhone]);
+    await client.query(`DELETE FROM app.shipper_promo_refunds WHERE driver_id IN (${owned})`, [normalizedPhone]);
+    await client.query(`DELETE FROM app.shipper_promo_buckets WHERE driver_id IN (${owned})`, [normalizedPhone]);
+    for (const table of tables) {
+      await client.query(`ALTER TABLE app.${table} ENABLE TRIGGER USER`);
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function purgeWalletsOfPhone(pool: Pool, normalizedPhone: string): Promise<void> {
   const owned = `SELECT driver_id FROM app.drivers WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)`;
   const found = await pool.query(`SELECT 1 FROM app.driver_wallets WHERE driver_id IN (${owned}) LIMIT 1`, [normalizedPhone]);
@@ -305,6 +342,7 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
       [normalizedPhone],
     );
   }
+  await purgePromotionsOfPhone(pool, normalizedPhone);
   await purgeWalletsOfPhone(pool, normalizedPhone);
   await pool.query(
     'DELETE FROM app.drivers WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)',

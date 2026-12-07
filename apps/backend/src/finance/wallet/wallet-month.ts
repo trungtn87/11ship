@@ -21,6 +21,13 @@ export function nextMonthKey(key: string): string {
   return month === 12 ? `${pad(year + 1, 4)}-01-01` : `${pad(year, 4)}-${pad(month + 1, 2)}-01`;
 }
 
+/** The instant (epoch ms) of 00:00 Vietnam time on day 1 of the month `key` (`2026-12-01` -> 2026-11-30T17:00:00Z for the start of Dec). */
+export function monthStartMs(key: string): number {
+  const year = Number(key.slice(0, 4));
+  const month = Number(key.slice(5, 7));
+  return Date.UTC(year, month - 1, 1) - VN_OFFSET_MS;
+}
+
 /** The month key before `key` (`2027-01-01` -> `2026-12-01`). */
 export function previousMonthKey(key: string): string {
   const year = Number(key.slice(0, 4));

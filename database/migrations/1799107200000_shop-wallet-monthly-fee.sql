@@ -8,7 +8,7 @@
 -- (0 <= balance, ledger append-only and chained, balance = SUM(ledger), one wallet per owner, never deleted). Nothing of the Shipper wallet is changed
 -- except the two functions listed in section 6, and only so that a commission can be covered by the promotion bucket.
 --
--- 1. app.wallet_fee_parameters      the four amounts Web Admin edits (default 0; the shop top-up minimum defaults to 100000)
+-- 1. app.wallet_fee_parameters      the six amounts Web Admin edits (default 0; the shop top-up minimum 100000; the Shipper refund 100 orders and 10 percent)
 -- 2. app.shop_wallets + ledger      the shop main wallet: TOPUP credit and MONTH_DEBIT (the monthly settlement)
 -- 3. app.shop_wallet_topup_requests / app.shop_wallet_topups   top-up by bank transfer (SePay), same NAP transfer code shape as the Shipper's
 -- 4. app.shop_fee_accruals          one row per COMPLETED order: the fee owed (a debit in the month; nothing is reserved at accept, cancel creates none)
@@ -29,9 +29,11 @@ CREATE TABLE app.wallet_fee_parameters (
   updated_at timestamptz NOT NULL,
 
   CONSTRAINT wallet_fee_parameters_pkey PRIMARY KEY (param_key),
-  CONSTRAINT wallet_fee_parameters_key_ck CHECK (param_key IN ('shipper_monthly_promo_vnd', 'shop_monthly_promo_vnd', 'shop_fee_per_order_vnd', 'shop_topup_min_vnd')),
+  CONSTRAINT wallet_fee_parameters_key_ck CHECK (param_key IN ('shipper_monthly_promo_vnd', 'shop_monthly_promo_vnd', 'shop_fee_per_order_vnd', 'shop_topup_min_vnd', 'shipper_promo_refund_min_orders', 'shipper_promo_refund_percent')),
   CONSTRAINT wallet_fee_parameters_value_ck CHECK (int_value >= 0 AND int_value <= 1000000000),
   CONSTRAINT wallet_fee_parameters_topup_min_ck CHECK (param_key <> 'shop_topup_min_vnd' OR int_value >= 1),
+  CONSTRAINT wallet_fee_parameters_refund_min_orders_ck CHECK (param_key <> 'shipper_promo_refund_min_orders' OR int_value >= 1),
+  CONSTRAINT wallet_fee_parameters_refund_percent_ck CHECK (param_key <> 'shipper_promo_refund_percent' OR int_value <= 100),
   CONSTRAINT wallet_fee_parameters_version_ck CHECK (version >= 1),
   CONSTRAINT wallet_fee_parameters_updated_by_fk FOREIGN KEY (updated_by) REFERENCES app.users (user_id)
 );
@@ -39,7 +41,9 @@ INSERT INTO app.wallet_fee_parameters (param_key, int_value, version, updated_by
   ('shipper_monthly_promo_vnd', 0, 1, NULL, now()),
   ('shop_monthly_promo_vnd', 0, 1, NULL, now()),
   ('shop_fee_per_order_vnd', 0, 1, NULL, now()),
-  ('shop_topup_min_vnd', 100000, 1, NULL, now());
+  ('shop_topup_min_vnd', 100000, 1, NULL, now()),
+  ('shipper_promo_refund_min_orders', 100, 1, NULL, now()),
+  ('shipper_promo_refund_percent', 10, 1, NULL, now());
 
 CREATE TABLE app.wallet_fee_parameter_changes (
   change_id uuid NOT NULL,
@@ -450,6 +454,36 @@ CREATE TABLE app.driver_promo_usages (
 );
 CREATE TRIGGER driver_promo_usages_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON app.driver_promo_usages FOR EACH STATEMENT EXECUTE FUNCTION app.shop_wallet_reject_mutation();
 
+-- The Shipper's monthly refund of promotion (Owner decision 2026-12-06, section D). Evaluated ONCE per Shipper and month, at the first money touch of that month,
+-- from the month before it: when the Shipper completed at least min_orders deliveries then (every kind, Gọi ship included), the refund is percent% of the
+-- commission paid from the MAIN wallet then (a part paid by promotion is not counted). The amount is added to the new month's promotion bucket. Append-only:
+-- this row is the idempotency key of the grant; the rule of the formula is checked here, not only in the application.
+CREATE TABLE app.shipper_promo_refunds (
+  driver_id uuid NOT NULL,
+  month_key date NOT NULL,
+  source_month_key date NOT NULL,
+  completed_orders bigint NOT NULL,
+  commission_from_wallet_vnd bigint NOT NULL,
+  min_orders bigint NOT NULL,
+  percent_applied bigint NOT NULL,
+  eligible boolean NOT NULL,
+  refund_vnd bigint NOT NULL,
+  created_at timestamptz NOT NULL,
+
+  CONSTRAINT shipper_promo_refunds_pkey PRIMARY KEY (driver_id, month_key),
+  CONSTRAINT shipper_promo_refunds_driver_fk FOREIGN KEY (driver_id) REFERENCES app.drivers (driver_id) ON DELETE RESTRICT,
+  CONSTRAINT shipper_promo_refunds_months_ck CHECK (extract(day FROM month_key) = 1 AND extract(day FROM source_month_key) = 1 AND source_month_key < month_key),
+  CONSTRAINT shipper_promo_refunds_amount_ck CHECK (
+    completed_orders >= 0 AND commission_from_wallet_vnd >= 0 AND min_orders >= 1 AND percent_applied BETWEEN 0 AND 100
+    AND commission_from_wallet_vnd <= 9007199254740991 AND refund_vnd >= 0
+  ),
+  CONSTRAINT shipper_promo_refunds_formula_ck CHECK (
+    eligible = (completed_orders >= min_orders)
+    AND refund_vnd = CASE WHEN eligible THEN (commission_from_wallet_vnd * percent_applied) / 100 ELSE 0 END
+  )
+);
+CREATE TRIGGER shipper_promo_refunds_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON app.shipper_promo_refunds FOR EACH STATEMENT EXECUTE FUNCTION app.shop_wallet_reject_mutation();
+
 -- Commit-time: a bucket's used_vnd equals what was spent from it (Shipper: the usages; shop: the settlements' promo part).
 CREATE FUNCTION app.shipper_promo_bucket_assert() RETURNS trigger
   LANGUAGE plpgsql AS $$
@@ -578,7 +612,7 @@ CREATE CONSTRAINT TRIGGER driver_promo_usages_capture AFTER INSERT ON app.driver
 -- Down Migration
 -- Only for disposable test or experimental databases. Refused (data untouched) when any shop wallet, fee, promotion or usage row exists: money history is never dropped.
 LOCK TABLE app.shop_wallets, app.shop_wallet_ledger_entries, app.shop_fee_accruals, app.shop_wallet_settlements, app.shop_wallet_topups, app.shop_wallet_topup_requests,
-  app.shipper_promo_buckets, app.shop_promo_buckets, app.driver_promo_usages IN ACCESS EXCLUSIVE MODE;
+  app.shipper_promo_buckets, app.shop_promo_buckets, app.driver_promo_usages, app.shipper_promo_refunds IN ACCESS EXCLUSIVE MODE;
 DO $latch$
 DECLARE
   rows_found bigint;
@@ -586,6 +620,7 @@ BEGIN
   SELECT (SELECT count(*) FROM app.shop_wallets) + (SELECT count(*) FROM app.shop_wallet_ledger_entries) + (SELECT count(*) FROM app.shop_fee_accruals)
        + (SELECT count(*) FROM app.shop_wallet_settlements) + (SELECT count(*) FROM app.shop_wallet_topups) + (SELECT count(*) FROM app.shop_wallet_topup_requests)
        + (SELECT count(*) FROM app.shipper_promo_buckets) + (SELECT count(*) FROM app.shop_promo_buckets) + (SELECT count(*) FROM app.driver_promo_usages)
+       + (SELECT count(*) FROM app.shipper_promo_refunds)
     INTO rows_found;
   IF rows_found > 0 THEN
     RAISE EXCEPTION 'SHOP_WALLET_DOWN_REFUSED: % shop wallet or promotion row(s) exist; money history is never dropped', rows_found USING ERRCODE = 'integrity_constraint_violation';
@@ -665,6 +700,7 @@ DROP TRIGGER shipper_promo_buckets_check ON app.shipper_promo_buckets;
 DROP TRIGGER driver_promo_usages_bucket_check ON app.driver_promo_usages;
 DROP FUNCTION app.shipper_promo_bucket_assert();
 DROP TABLE app.driver_promo_usages;
+DROP TABLE app.shipper_promo_refunds;
 DROP TABLE app.shop_promo_buckets;
 DROP TABLE app.shipper_promo_buckets;
 DROP FUNCTION app.promo_bucket_guard();
