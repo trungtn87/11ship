@@ -16,7 +16,6 @@ import { DriverBankRepository, DriverBankRow } from '../../orders-delivery/drive
 import { DriverEventRepository } from '../../orders-delivery/driver/driver-event-repository';
 import { DriverPatch, DriverRepository, DriverRow, NOW } from '../../orders-delivery/driver/driver-repository';
 import { DRIVER_WALLET_PORT, DriverWalletPort } from '../../orders-delivery/driver/driver-wallet-port';
-import { holderMatchesName } from '../../orders-delivery/driver/shipper-banks';
 import { ShipperViewBuilder } from '../../orders-delivery/driver/shipper-view';
 import { IdempotencyExecutor, IdempotentOutcome, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
@@ -214,7 +213,9 @@ export class AdminShipperService {
           throw new AppError('DRIVER_STATE_CONFLICT');
         }
         const bank = await this.banks.find(context, driver.driverId);
-        if (driver.fullName.trim() === '' || bank === undefined || !holderMatchesName(driver.fullName, bank.accountHolder)) {
+        // The holder is not compared here: an account whose holder differs is verified (bank_verify) or rejected by the Administrator, and it
+        // cannot withdraw until verified. The approval needs a name and a bank account on file.
+        if (driver.fullName.trim() === '' || bank === undefined) {
           throw new AppError('DRIVER_PROFILE_INCOMPLETE');
         }
         // The first activation needs real money already RECORDED by an administrator (M04 top-up confirmation): at least 100.000 VND confirmed and available. Approving
@@ -269,9 +270,7 @@ export class AdminShipperService {
         if (bank.verificationState === 'VERIFIED') {
           return undefined;
         }
-        if (!holderMatchesName(driver.fullName, bank.accountHolder)) {
-          throw new AppError('BANK_HOLDER_MISMATCH');
-        }
+        // The Administrator verifies by hand, whatever the holder is: the administrator is responsible for this decision (it is audited as before).
         await this.banks.markVerified(context, driver.driverId, auth.actorId);
         return { driver: await this.#write(context, driver, {}), change: 'bank_verified', detail: { bank_code: bank.bankCode } };
       }

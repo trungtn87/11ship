@@ -1,8 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
-import { exactObject } from '../../accounts/auth/auth-validation';
+import { exactObject, isWellFormed } from '../../accounts/auth/auth-validation';
+import { isOtpShape } from '../../accounts/auth/otp';
+import { parseCanonicalToken } from '../../accounts/auth/tokens';
 import { normalizeFullName } from '../../accounts/client-auth/client-auth-validation';
 import { DRIVER_PLATE_NUMBER_MAX_LENGTH } from '../../accounts/onboarding/onboarding-constants';
 import { findBank, ShipperBank } from '../driver/shipper-banks';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Strict parsers of the Shipper's own M03 commands. Every body is an exact object: no key may be added, so no status, type, review
 // state, driver id or user id can arrive from a client. Failures never echo the offending key or value (a plain 400).
@@ -42,8 +46,8 @@ export function parseProfileUpdate(body: unknown): ProfileUpdateInput {
   return { expectedVersion: version(parsed.expected_version), fullName: normalizeFullName(parsed.full_name), plateNumber };
 }
 
-export interface BankUpdateInput {
-  readonly expectedVersion: number;
+/** The bank fields every bank request carries: a listed bank, 6..20 digits (spaces and dashes dropped), and the holder as written. */
+export interface BankFields {
   readonly bank: ShipperBank;
   /** Digits only, 6..20. */
   readonly accountNumber: string;
@@ -51,9 +55,7 @@ export interface BankUpdateInput {
   readonly accountHolder: string;
 }
 
-/** PUT /v1/driver/me/bank: exact {expected_version, bank_code, account_number, account_holder}. */
-export function parseBankUpdate(body: unknown): BankUpdateInput {
-  const parsed = exactObject(body, ['expected_version', 'bank_code', 'account_number', 'account_holder']);
+function parseBankFields(parsed: { readonly [key: string]: unknown }): BankFields {
   const code = parsed.bank_code;
   const bank = typeof code === 'string' ? findBank(code) : undefined;
   const number = parsed.account_number;
@@ -64,7 +66,42 @@ export function parseBankUpdate(body: unknown): BankUpdateInput {
   if (!/^[0-9]{6,20}$/u.test(digits)) {
     return reject();
   }
-  return { expectedVersion: version(parsed.expected_version), bank, accountNumber: digits, accountHolder: normalizeFullName(parsed.account_holder) };
+  return { bank, accountNumber: digits, accountHolder: normalizeFullName(parsed.account_holder) };
+}
+
+/** POST /v1/driver/me/bank/otp: exact {bank_code, account_number, account_holder}. The code goes to the signed-in account's own phone. */
+export function parseBankOtpRequest(body: unknown): BankFields {
+  return parseBankFields(exactObject(body, ['bank_code', 'account_number', 'account_holder']));
+}
+
+export interface BankUpdateInput extends BankFields {
+  readonly expectedVersion: number;
+  /** The proof spent by this save: the token returned by POST /v1/driver/me/bank/otp/verify. */
+  readonly verificationToken: string;
+}
+
+/** PUT /v1/driver/me/bank: exact {expected_version, bank_code, account_number, account_holder, verification_token}. */
+export function parseBankUpdate(body: unknown): BankUpdateInput {
+  const parsed = exactObject(body, ['expected_version', 'bank_code', 'account_number', 'account_holder', 'verification_token']);
+  const token = parseCanonicalToken(parsed.verification_token);
+  if (token === undefined) {
+    return reject();
+  }
+  return { expectedVersion: version(parsed.expected_version), verificationToken: token, ...parseBankFields(parsed) };
+}
+
+export interface BankOtpVerifyInput {
+  readonly verificationId: string;
+  readonly otp: string;
+}
+
+/** POST /v1/driver/me/bank/otp/verify: exact {verification_id, otp}. */
+export function parseBankOtpVerify(body: unknown): BankOtpVerifyInput {
+  const parsed = exactObject(body, ['verification_id', 'otp']);
+  if (typeof parsed.verification_id !== 'string' || !UUID.test(parsed.verification_id) || !isOtpShape(parsed.otp) || !isWellFormed(parsed.otp)) {
+    return reject();
+  }
+  return { verificationId: parsed.verification_id, otp: parsed.otp };
 }
 
 export interface VersionOnlyInput {

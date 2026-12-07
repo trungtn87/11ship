@@ -80,6 +80,10 @@ export const USER_REGISTERED_EVENT_SCHEMA_VERSION = 1;
  * the app (11Food / 11Ship) or the flow (register / forgot password / recovery) never gives a new budget.
  */
 export const ACCOUNT_ERASURE_PURPOSE = 'ACCOUNT_DELETE';
-export const OTP_QUOTA_PURPOSES: readonly string[] = [REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE, ACCOUNT_ERASURE_PURPOSE];
+/** Shipper bank account change (Owner decision 2026-12-07): the code goes to the account's own registered phone. */
+export const DRIVER_BANK_PURPOSE = 'DRIVER_BANK';
+/** Domain of the bank-content digest a DRIVER_BANK challenge and its proof are bound to. */
+export const DRIVER_BANK_BINDING_DOMAIN = '11ship.auth.driver-bank.binding.v1';
+export const OTP_QUOTA_PURPOSES: readonly string[] = [REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE, ACCOUNT_ERASURE_PURPOSE, DRIVER_BANK_PURPOSE];
 export const OTP_IP_LOCK_DOMAIN = '11ship.auth.otp.ip.v1';
 export const OTP_IP_HMAC_DOMAIN = '11ship.auth.otp.ip-identity.v1';

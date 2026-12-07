@@ -1029,6 +1029,9 @@ void main() {
           400,
           scrollable: list,
         );
+        // scrollUntilVisible can stop with only the top edge of the button on screen; bring it fully in view before tapping.
+        await tester.ensureVisible(find.byKey(const Key('search-more')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('search-more')));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(

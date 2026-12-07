@@ -7,20 +7,33 @@ import type { Category, Dish, MenuApi } from './menu-api.js';
 
 export function menuScreen(api: MenuApi, done: () => void): HTMLElement {
   const panel = h('section', { class: 'c-stack' });
+  const status = h('p', { class: 'c-hint', role: 'status' });
   const error = h('p', { class: 'c-error', role: 'alert' });
   const tools = h('div', { class: 'c-stack' });
-  const page = appPage({ title: 'Menu của quán', bodyClass: 'c-stack', body: [error, panel, tools] });
+  const page = appPage({ title: 'Menu của quán', bodyClass: 'c-stack', body: [status, error, panel, tools] });
   let busy = false;
-  const run = async (work: () => Promise<void>) => {
+  /** Only the controls that could send again are disabled while work runs. The page itself is not inert: the status and error lines stay readable. */
+  const run = async (label: string, work: () => Promise<void>) => {
     if (busy) return;
     busy = true;
-    page.inert = true;
+    const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const locked = [...page.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('button, input, select, textarea')]
+      .filter(el => !el.disabled);
+    locked.forEach(el => { el.disabled = true; });
+    status.textContent = label;
     error.textContent = '';
     try { await work(); }
     catch (e) { error.textContent = e instanceof Error ? e.message : 'Vui lòng thử lại.'; }
-    finally { busy = false; page.inert = false; }
+    finally {
+      busy = false;
+      locked.forEach(el => { el.disabled = false; });
+      status.textContent = '';
+      // Focus goes back to the control just used; if it was re-rendered away, to the first action of the page.
+      if (origin && origin !== document.body && origin.isConnected && !origin.hasAttribute('disabled')) origin.focus();
+      else tools.querySelector<HTMLElement>('button')?.focus();
+    }
   };
-  const reload = () => void run(load);
+  const reload = () => void run('', load);
   const retry = () => button({ label: 'Tải lại menu', kind: 'secondary', onClick: reload });
 
   function edit(categories: Category[], item?: Dish) {
@@ -42,7 +55,7 @@ export function menuScreen(api: MenuApi, done: () => void): HTMLElement {
       h('label', { for: 'image', class: 'c-label' }, 'Ảnh món (tùy chọn)'), photo, file, h('p', { class: 'c-hint' }, IMAGE_HINT), submit);
     form.addEventListener('submit', event => {
       event.preventDefault();
-      void run(async () => {
+      void run('Đang lưu món…', async () => {
         const title = name.input.value.trim();
         if (!title || [...title].length > 120) throw new Error('Tên món cần từ 1 đến 120 ký tự.');
         const amount = Number(price.input.value);
@@ -71,7 +84,7 @@ export function menuScreen(api: MenuApi, done: () => void): HTMLElement {
         const visible = item.status === 'VISIBLE';
         const change = (action: 'hide' | 'show' | 'delete') => {
           if (action === 'delete' && !window.confirm('Xóa món “' + item.name + '”?')) return;
-          void run(async () => { await api.change(item, action); await load(); });
+          void run('Đang cập nhật món…', async () => { await api.change(item, action); await load(); });
         };
         return h('article', { class: 'c-card c-stack' },
           h('div', { class: 'dish-row' }, item.image_id

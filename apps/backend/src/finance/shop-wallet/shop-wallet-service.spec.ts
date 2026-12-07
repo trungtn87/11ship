@@ -247,10 +247,12 @@ describe('Monthly settlement at 00:00 on day 1 (Asia/Ho_Chi_Minh), lazily', () =
     await complete('dec', DEC(5));
     await service.overview(context, SHOP, JAN(1, 0));
     expect(memory.buckets.get('2026-12-01')).toMatchObject({ granted: 12_000n, used: 10_000n });
+    // The level of January is fixed into its bucket by the first overview that decides acceptance; a later change does not reach it, February gets the new level.
+    expect(memory.buckets.get('2027-01-01')).toMatchObject({ granted: 12_000n, used: 0n });
     memory.params = { ...memory.params, shopMonthlyPromoVnd: 4_000n };
-    const jan = await service.overview(context, SHOP, JAN(2));
-    expect(jan.promoRemainingVnd).toBe(4_000n);
-    expect(memory.buckets.has('2027-01-01')).toBe(false);
+    expect((await service.overview(context, SHOP, JAN(2))).promoRemainingVnd).toBe(12_000n);
+    expect((await service.overview(context, SHOP, vn(2027, 2, 2, 12, 0))).promoRemainingVnd).toBe(4_000n);
+    expect(memory.buckets.get('2027-02-01')).toMatchObject({ granted: 4_000n });
   });
 
   it('arrears are paid first by the next settlement, from the new top-up, even in a month with no new order', async () => {

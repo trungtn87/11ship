@@ -198,6 +198,57 @@ CREATE TABLE app.shop_wallet_topups (
 );
 CREATE TRIGGER shop_wallet_topups_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON app.shop_wallet_topups FOR EACH STATEMENT EXECUTE FUNCTION app.shop_wallet_reject_mutation();
 
+-- ONE owner per bank transaction, enforced atomically by the database for EVERY credit path: the Shipper registry (app.wallet_bank_transactions: SePay and the
+-- Administrator's confirmation) and the shop topups. Each insert first claims the identity (bank, receiving account, transaction id) in this one table with
+-- INSERT .. ON CONFLICT DO NOTHING; a concurrent claimant waits for the first transaction, then sees the claim and is refused when the owner kind differs. The same
+-- owner repeating its own identity is left to that table's own unique rule (unchanged behaviour). Existing Shipper records are claimed by the backfill below.
+CREATE TABLE app.wallet_bank_transaction_claims (
+  bank_id varchar(16) NOT NULL,
+  system_account_id uuid NOT NULL,
+  canonical_transaction_id varchar(128) NOT NULL,
+  owner_kind varchar(8) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+
+  CONSTRAINT wallet_bank_transaction_claims_pkey PRIMARY KEY (bank_id, system_account_id, canonical_transaction_id),
+  CONSTRAINT wallet_bank_transaction_claims_owner_ck CHECK (owner_kind IN ('DRIVER', 'SHOP'))
+);
+CREATE TRIGGER wallet_bank_transaction_claims_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON app.wallet_bank_transaction_claims FOR EACH STATEMENT EXECUTE FUNCTION app.shop_wallet_reject_mutation();
+INSERT INTO app.wallet_bank_transaction_claims (bank_id, system_account_id, canonical_transaction_id, owner_kind)
+  SELECT bank_id, system_owned_account_id, canonical_transaction_id, 'DRIVER' FROM app.wallet_bank_transactions;
+
+CREATE FUNCTION app.wallet_bank_transaction_claim(p_bank varchar, p_account uuid, p_txid varchar, p_owner varchar) RETURNS void
+  LANGUAGE plpgsql AS $$
+DECLARE
+  existing varchar;
+BEGIN
+  INSERT INTO app.wallet_bank_transaction_claims (bank_id, system_account_id, canonical_transaction_id, owner_kind)
+    VALUES (p_bank, p_account, p_txid, p_owner) ON CONFLICT DO NOTHING;
+  IF NOT FOUND THEN
+    SELECT c.owner_kind INTO existing FROM app.wallet_bank_transaction_claims c
+     WHERE c.bank_id = p_bank AND c.system_account_id = p_account AND c.canonical_transaction_id = p_txid;
+    IF existing IS DISTINCT FROM p_owner THEN
+      RAISE EXCEPTION 'BANK_TRANSACTION_ALREADY_CLAIMED: this bank transaction already belongs to another wallet owner' USING ERRCODE = 'unique_violation';
+    END IF;
+  END IF;
+END;
+$$;
+CREATE FUNCTION app.wallet_bank_transactions_claim() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM app.wallet_bank_transaction_claim(NEW.bank_id, NEW.system_owned_account_id, NEW.canonical_transaction_id, 'DRIVER');
+  RETURN NEW;
+END;
+$$;
+CREATE FUNCTION app.shop_wallet_topups_claim() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM app.wallet_bank_transaction_claim(NEW.bank_id, NEW.system_account_id, NEW.canonical_transaction_id, 'SHOP');
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER wallet_bank_transactions_b_claim BEFORE INSERT ON app.wallet_bank_transactions FOR EACH ROW EXECUTE FUNCTION app.wallet_bank_transactions_claim();
+CREATE TRIGGER shop_wallet_topups_claim BEFORE INSERT ON app.shop_wallet_topups FOR EACH ROW EXECUTE FUNCTION app.shop_wallet_topups_claim();
+
 -- Fees, settlements (the ledger kind MONTH_DEBIT points at a settlement), defined before the ledger that references them.
 CREATE TABLE app.shop_fee_accruals (
   accrual_id uuid NOT NULL,
@@ -627,6 +678,12 @@ BEGIN
   END IF;
 END
 $latch$;
+DROP TRIGGER wallet_bank_transactions_b_claim ON app.wallet_bank_transactions;
+DROP TRIGGER shop_wallet_topups_claim ON app.shop_wallet_topups;
+DROP FUNCTION app.wallet_bank_transactions_claim();
+DROP FUNCTION app.shop_wallet_topups_claim();
+DROP FUNCTION app.wallet_bank_transaction_claim(varchar, uuid, varchar, varchar);
+DROP TABLE app.wallet_bank_transaction_claims;
 DROP TRIGGER driver_promo_usages_capture ON app.driver_promo_usages;
 DROP FUNCTION app.driver_promo_usage_trigger();
 CREATE OR REPLACE FUNCTION app.wallet_commission_capture_assert(target_assignment uuid) RETURNS void

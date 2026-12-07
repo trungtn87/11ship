@@ -278,6 +278,7 @@ class _DishSheetState extends State<_DishSheet> {
                   const Expanded(child: Text('Số lượng', style: N11Text.label)),
                   IconButton(
                     key: const Key('sheet-minus'),
+                    tooltip: 'Giảm số lượng ${widget.name}',
                     onPressed:
                         _qty > 1 ? () => setState(() => _qty -= 1) : null,
                     icon: const Icon(Icons.remove_circle_outline),
@@ -289,6 +290,7 @@ class _DishSheetState extends State<_DishSheet> {
                   ),
                   IconButton(
                     key: const Key('sheet-plus'),
+                    tooltip: 'Tăng số lượng ${widget.name}',
                     onPressed:
                         _qty < 99 ? () => setState(() => _qty += 1) : null,
                     icon: const Icon(

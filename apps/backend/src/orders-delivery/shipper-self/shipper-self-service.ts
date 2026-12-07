@@ -9,12 +9,14 @@ import { DriverEventRepository } from '../driver/driver-event-repository';
 import { DriverPatch, DriverRepository, DriverRow, NOW } from '../driver/driver-repository';
 import { holderMatchesName, SHIPPER_BANKS } from '../driver/shipper-banks';
 import { ShipperWalletParametersReader } from '../driver/shipper-wallet-parameters';
+import { VerificationService } from '../../accounts/auth/verification-service';
+import { digestToken } from '../../accounts/auth/tokens';
 import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { AcceptingInput, BankUpdateInput, ClosureRequestInput, ProfileUpdateInput, VersionOnlyInput } from './shipper-self-validation';
+import { AcceptingInput, BankFields, BankOtpVerifyInput, BankUpdateInput, ClosureRequestInput, ProfileUpdateInput, VersionOnlyInput } from './shipper-self-validation';
 import { ShipperViewBuilder } from '../driver/shipper-view';
 import { ShipperLocationReader, shouldShareLocation } from '../delivery/shipper-location';
 import { LOCATION_LIVE_SECONDS } from '../delivery/delivery-constants';
@@ -65,6 +67,7 @@ export class ShipperSelfService {
     private readonly walletReads: WalletReadRepository,
     private readonly locations: ShipperLocationReader,
     private readonly settlement: ShipperSettlementReader,
+    private readonly verification: VerificationService,
   ) {}
 
   /**
@@ -142,39 +145,96 @@ export class ShipperSelfService {
     });
   }
 
-  saveBank(principal: AuthPrincipal, input: BankUpdateInput, key: string | readonly string[] | undefined, requestId: string) {
-    return this.#command(principal, 'bank', { expected_version: input.expectedVersion, bank_code: input.bank.code, account_number: input.accountNumber, account_holder: input.accountHolder }, key, requestId, input.expectedVersion, async (context, driver) => {
+  /** POST /v1/driver/me/bank/otp: the code goes to the phone of the signed-in account only, bound to the bank content sent here. */
+  async requestBankOtp(principal: AuthPrincipal, input: BankFields, clientIp: string): Promise<JsonObject> {
+    await this.transactions.withTransaction(async (context) => {
+      const actor = await this.authority.lock(context, principal, 'share');
+      const driver = await this.drivers.findByUserId(context, actor.userId);
+      if (driver === undefined) {
+        throw new AppError('DRIVER_NOT_FOUND');
+      }
       if (driver.status === 'CLOSED') {
         throw new AppError('DRIVER_STATE_CONFLICT');
       }
-      if ((await this.walletReads.openWithdrawalCountOfDriver(context, driver.driverId)) > 0) throw new AppError('DRIVER_WALLET_NOT_SETTLED');
-      if (!holderMatchesName(driver.fullName, input.accountHolder)) {
-        throw new AppError('BANK_HOLDER_MISMATCH');
-      }
-      const current = await this.banks.find(context, driver.driverId);
-      if (
-        current !== undefined &&
-        current.bankCode === input.bank.code &&
-        current.accountNumber === input.accountNumber &&
-        current.accountHolder === input.accountHolder
-      ) {
-        return undefined;
-      }
-      await this.banks.upsertUnverified(context, driver.driverId, {
-        bankCode: input.bank.code,
-        bankName: input.bank.name,
-        accountNumber: input.accountNumber,
-        accountHolder: input.accountHolder,
-      });
-      // A new or changed account is not verified, so the Shipper stops taking new orders until it is (orders already taken stay).
-      const stopAccepting = false;
-      const updated = await this.#write(context, driver, stopAccepting ? { acceptingDeliveries: false } : {});
-      return {
-        driver: updated,
-        change: 'bank_changed',
-        detail: { bank_code: input.bank.code, was_verified: current?.verificationState === 'VERIFIED', accepting_stopped: stopAccepting },
-      };
     });
+    const sent = await this.verification.requestBankOtp(
+      principal.phoneNormalized,
+      clientIp,
+      this.verification.bankBindingDigest(input.bank.code, input.accountNumber, input.accountHolder),
+    );
+    return {
+      verification_id: sent.verification_id,
+      expires_in_seconds: sent.expires_in_seconds,
+      resend_after_seconds: sent.resend_after_seconds,
+      ...(sent.delivery_status === undefined ? {} : { delivery_status: sent.delivery_status }),
+    };
+  }
+
+  /** POST /v1/driver/me/bank/otp/verify: checks the code of this phone's bank challenge and returns the one-time proof PUT /me/bank spends. */
+  async verifyBankOtp(principal: AuthPrincipal, input: BankOtpVerifyInput, requestId: string): Promise<JsonObject> {
+    const proof = await this.verification.verifyBankOtp(principal.phoneNormalized, input.verificationId, input.otp, requestId);
+    return { verification_token: proof.verification_token, purpose: proof.purpose, expires_in_seconds: proof.expires_in_seconds };
+  }
+
+  saveBank(principal: AuthPrincipal, input: BankUpdateInput, key: string | readonly string[] | undefined, requestId: string) {
+    const bindingDigest = this.verification.bankBindingDigest(input.bank.code, input.accountNumber, input.accountHolder);
+    return this.#command(
+      principal,
+      'bank',
+      {
+        expected_version: input.expectedVersion,
+        bank_code: input.bank.code,
+        account_number: input.accountNumber,
+        account_holder: input.accountHolder,
+        // The proof is logged only as its digest, never as the token.
+        verification_digest: digestToken(input.verificationToken),
+      },
+      key,
+      requestId,
+      input.expectedVersion,
+      async (context, driver) => {
+        if (driver.status === 'CLOSED') {
+          throw new AppError('DRIVER_STATE_CONFLICT');
+        }
+        if ((await this.walletReads.openWithdrawalCountOfDriver(context, driver.driverId)) > 0) throw new AppError('DRIVER_WALLET_NOT_SETTLED');
+        // The code is spent here, in this transaction: this phone, a fresh and unused proof, and exactly this bank content. Anything else
+        // (missing, wrong, reused, expired, or content changed after the code) stops the save and nothing is written.
+        await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest);
+        const current = await this.banks.find(context, driver.driverId);
+        // The holder decides only whether the code proves the account: a holder equal to the profile name is VERIFIED now. Any other holder is
+        // saved as UNVERIFIED and waits for an Administrator; that is not an error, and it cannot withdraw until verified.
+        const autoVerified = holderMatchesName(driver.fullName, input.accountHolder);
+        const sameDetails =
+          current !== undefined &&
+          current.bankCode === input.bank.code &&
+          current.accountNumber === input.accountNumber &&
+          current.accountHolder === input.accountHolder;
+        // Same details already VERIFIED (a replay or a repeat): nothing changes, verified_at stays. Same details not verified and not
+        // matching the name: still waiting for an Administrator. Same details not verified but matching the name: the fresh code verifies them now.
+        if (sameDetails && (current.verificationState === 'VERIFIED' || !autoVerified)) {
+          return undefined;
+        }
+        if (!sameDetails) {
+          await this.banks.upsertUnverified(context, driver.driverId, {
+            bankCode: input.bank.code,
+            bankName: input.bank.name,
+            accountNumber: input.accountNumber,
+            accountHolder: input.accountHolder,
+          });
+        }
+        if (autoVerified) {
+          await this.banks.markVerified(context, driver.driverId, principal.userId);
+        }
+        // A new or changed account is not verified, so the Shipper stops taking new orders until it is (orders already taken stay).
+        const stopAccepting = false;
+        const updated = await this.#write(context, driver, stopAccepting ? { acceptingDeliveries: false } : {});
+        return {
+          driver: updated,
+          change: 'bank_changed',
+          detail: { bank_code: input.bank.code, was_verified: current?.verificationState === 'VERIFIED', auto_verified: autoVerified, accepting_stopped: stopAccepting },
+        };
+      },
+    );
   }
 
   submit(principal: AuthPrincipal, input: VersionOnlyInput, key: string | readonly string[] | undefined, requestId: string) {
@@ -182,8 +242,9 @@ export class ShipperSelfService {
       if (driver.status !== 'PENDING' || (driver.reviewState !== 'DRAFT' && driver.reviewState !== 'REJECTED')) {
         throw new AppError('DRIVER_STATE_CONFLICT');
       }
+      // A bank account must be on file; whose name it carries is for the Administrator to decide (no name check here).
       const bank = await this.banks.find(context, driver.driverId);
-      if (bank === undefined || !holderMatchesName(driver.fullName, bank.accountHolder)) {
+      if (bank === undefined) {
         throw new AppError('DRIVER_PROFILE_INCOMPLETE');
       }
       const resubmission = driver.reviewState === 'REJECTED';

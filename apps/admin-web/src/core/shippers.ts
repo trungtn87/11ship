@@ -178,8 +178,7 @@ export type ShipperCommandResult =
 export const REFUSAL_MESSAGE: Record<string, string> = {
   DRIVER_NOT_FOUND: 'Không tìm thấy Shipper này.',
   DRIVER_STATE_CONFLICT: 'Trạng thái hồ sơ đã thay đổi nên thao tác này không còn phù hợp. Hãy tải lại.',
-  DRIVER_PROFILE_INCOMPLETE: 'Hồ sơ chưa đủ thông tin (cần họ tên và tài khoản ngân hàng đúng tên Shipper) nên không thể duyệt.',
-  BANK_HOLDER_MISMATCH: 'Tên chủ tài khoản không khớp họ tên Shipper nên không thể xác minh.',
+  DRIVER_PROFILE_INCOMPLETE: 'Hồ sơ chưa đủ thông tin (cần họ tên và tài khoản ngân hàng) nên không thể duyệt.',
   DRIVER_BANK_NOT_VERIFIED: 'Ngân hàng của Shipper chưa được xác minh nên chưa thể mở lại hoạt động.',
   DRIVER_HAS_ACTIVE_WORK: 'Shipper còn đơn đang giao. Hãy chờ đơn hoàn tất trước khi hoàn tất ngừng hoạt động.',
   DRIVER_WALLET_NOT_SETTLED: 'Ví của Shipper chưa được tất toán hoặc chưa sẵn sàng nên chưa thể ngừng hoạt động. Số dư không bị mất.',

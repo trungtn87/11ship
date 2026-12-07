@@ -162,6 +162,7 @@ describe('M01-A1 — Auth Core migration', () => {
       '1798848000000_account-anonymize-addresses',
       '1798934400000_standard-fee-after-address-change',
       '1799020800000_notification-broadcasts',
+      '1799107200000_driver-bank-otp',
       '1799193600000_shop-wallet-monthly-fee',
     ]);
     expect(names.filter((name) => name.endsWith('create-auth-core'))).toHaveLength(1);
@@ -405,6 +406,7 @@ describe('M01-A1 — Auth Core migration', () => {
           'phone_verifications_purpose_ck',
           'phone_verifications_otp_digest_ck',
           'phone_verifications_status_ck',
+          'phone_verifications_binding_ck',
           'phone_verifications_attempt_count_ck',
           'phone_verifications_expiry_ck',
           'phone_verifications_resend_ck',
@@ -424,6 +426,7 @@ describe('M01-A1 — Auth Core migration', () => {
           'verification_proofs_expiry_ck',
           'verification_proofs_consumed_ck',
           'verification_proofs_invalidated_ck',
+          'verification_proofs_binding_ck',
         ].sort(),
       );
       expect(await constraintNames('sessions')).toEqual(

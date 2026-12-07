@@ -21,6 +21,8 @@ export interface VerificationRow {
   readonly status: VerificationStatus;
   readonly attemptCount: number;
   readonly expiresAtMs: number;
+  /** Digest of the exact content a DRIVER_BANK challenge was issued for; null for every other purpose. */
+  readonly bindingDigest: string | null;
 }
 
 export interface NewVerification {
@@ -30,6 +32,7 @@ export interface NewVerification {
   readonly otpDigest: string;
   readonly otpTtlSeconds: number;
   readonly resendSeconds: number;
+  readonly bindingDigest: string | null;
 }
 
 export interface NewProof {
@@ -39,6 +42,18 @@ export interface NewProof {
   readonly purpose: string;
   readonly tokenDigest: string;
   readonly proofTtlSeconds: number;
+  readonly bindingDigest: string | null;
+}
+
+/** A proof as the one spend point reads it: locked, with the database clock read by the caller after the lock. */
+export interface ProofRow {
+  readonly proofId: string;
+  readonly phoneNormalized: string;
+  readonly purpose: string;
+  readonly expiresAtMs: number;
+  readonly consumed: boolean;
+  readonly invalidated: boolean;
+  readonly bindingDigest: string | null;
 }
 
 /** SQL for phone_verifications and the proof insert. Every method takes the caller's TransactionContext. */
@@ -115,14 +130,14 @@ export class VerificationRepository {
     const result = await context.query(
       `INSERT INTO app.phone_verifications (
          verification_id, phone_normalized, purpose, otp_digest, status, attempt_count,
-         expires_at, resend_not_before, created_at
+         expires_at, resend_not_before, created_at, binding_digest
        )
        SELECT $1::uuid, $2, $3, $4, 'PENDING_DELIVERY', 0,
               clock.t + make_interval(secs => $5::double precision),
               clock.t + make_interval(secs => $6::double precision),
-              clock.t
+              clock.t, $7
          FROM (${CLOCK_CTE}) AS clock`,
-      [row.verificationId, row.phoneNormalized, row.purpose, row.otpDigest, row.otpTtlSeconds, row.resendSeconds],
+      [row.verificationId, row.phoneNormalized, row.purpose, row.otpDigest, row.otpTtlSeconds, row.resendSeconds, row.bindingDigest],
     );
     if (result.rowCount !== 1) {
       throw new TechnicalError('internal', 'Verification was not written');
@@ -188,9 +203,10 @@ export class VerificationRepository {
       status: VerificationStatus;
       attempt_count: number;
       expires_ms: string;
+      binding_digest: string | null;
     }>(
       `SELECT verification_id, phone_normalized, purpose, otp_digest, status, attempt_count,
-              ${epochMs('expires_at')} AS expires_ms
+              ${epochMs('expires_at')} AS expires_ms, binding_digest
          FROM app.phone_verifications
         WHERE verification_id = $1::uuid
           FOR UPDATE`,
@@ -208,7 +224,63 @@ export class VerificationRepository {
       status: row.status,
       attemptCount: row.attempt_count,
       expiresAtMs: toSafeInteger(row.expires_ms),
+      bindingDigest: row.binding_digest,
     };
+  }
+
+  /** Phone and purpose of a challenge, read without a lock: the owner check of the Shipper's bank code, before any code is counted. */
+  async challengeOwner(context: TransactionContext, verificationId: string): Promise<{ readonly phoneNormalized: string; readonly purpose: string } | undefined> {
+    const result = await context.query<{ phone_normalized: string; purpose: string }>(
+      'SELECT phone_normalized, purpose FROM app.phone_verifications WHERE verification_id = $1::uuid',
+      [verificationId],
+    );
+    const row = result.rows[0];
+    return row === undefined ? undefined : { phoneNormalized: row.phone_normalized, purpose: row.purpose };
+  }
+
+  /** Locks a proof by the digest of its token. The caller reads the database clock AFTER this call. */
+  async lockProofByDigest(context: TransactionContext, tokenDigest: string): Promise<ProofRow | undefined> {
+    const result = await context.query<{
+      proof_id: string;
+      phone_normalized: string;
+      purpose: string;
+      expires_ms: string;
+      consumed: boolean;
+      invalidated: boolean;
+      binding_digest: string | null;
+    }>(
+      `SELECT proof_id, phone_normalized, purpose, ${epochMs('expires_at')} AS expires_ms,
+              consumed_at IS NOT NULL AS consumed, invalidated_at IS NOT NULL AS invalidated, binding_digest
+         FROM app.verification_proofs
+        WHERE token_digest = $1
+          FOR UPDATE`,
+      [tokenDigest],
+    );
+    const row = result.rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          proofId: row.proof_id,
+          phoneNormalized: row.phone_normalized,
+          purpose: row.purpose,
+          expiresAtMs: toSafeInteger(row.expires_ms),
+          consumed: row.consumed,
+          invalidated: row.invalidated,
+          bindingDigest: row.binding_digest,
+        };
+  }
+
+  /** Spends a proof once. The caller holds its lock and has checked it. */
+  async consumeProof(context: TransactionContext, proofId: string): Promise<void> {
+    const result = await context.query(
+      `UPDATE app.verification_proofs
+          SET consumed_at = date_trunc('milliseconds', clock_timestamp())
+        WHERE proof_id = $1::uuid AND consumed_at IS NULL`,
+      [proofId],
+    );
+    if (result.rowCount !== 1) {
+      throw new TechnicalError('internal', 'Proof was not consumed');
+    }
   }
 
   /** Counts one wrong attempt; reaching the maximum moves the challenge to LOCKED in the same statement. */
@@ -247,12 +319,12 @@ export class VerificationRepository {
   async insertProof(context: TransactionContext, proof: NewProof): Promise<void> {
     const result = await context.query(
       `INSERT INTO app.verification_proofs (
-         proof_id, verification_id, phone_normalized, purpose, token_digest, expires_at, created_at
+         proof_id, verification_id, phone_normalized, purpose, token_digest, expires_at, created_at, binding_digest
        )
        SELECT $1::uuid, $2::uuid, $3, $4, $5,
-              clock.t + make_interval(secs => $6::double precision), clock.t
+              clock.t + make_interval(secs => $6::double precision), clock.t, $7
          FROM (${CLOCK_CTE}) AS clock`,
-      [proof.proofId, proof.verificationId, proof.phoneNormalized, proof.purpose, proof.tokenDigest, proof.proofTtlSeconds],
+      [proof.proofId, proof.verificationId, proof.phoneNormalized, proof.purpose, proof.tokenDigest, proof.proofTtlSeconds, proof.bindingDigest],
     );
     if (result.rowCount !== 1) {
       throw new TechnicalError('internal', 'Proof was not written');

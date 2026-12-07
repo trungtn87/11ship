@@ -10,7 +10,7 @@ Quyết định Owner 06/12/2026 (nguồn: giao việc của Lead). Baseline: [M
 
 1. Quán có ví chính riêng, nạp qua SePay như shipper (mã chuyển khoản `NAP` + 10 hex của yêu cầu, cùng quy tắc đối soát), tối thiểu nạp **100.000đ** (tham số `shop_topup_min_vnd`).
 2. Phí nền tảng mỗi đơn **hoàn tất** được **ghi nợ** trong tháng (`shop_fee_accruals`, đúng một dòng cho mỗi đơn). Không giữ tiền lúc nhận đơn; đơn hủy / bị từ chối / thất bại không phát sinh nợ. **Không có số dư tối thiểu.**
-3. Quán nhận đơn mới (bước `confirm` của đơn) chỉ khi `ví chính + khuyến mãi còn lại của tháng > nợ hiện tại`, nợ hiện tại = nợ tồn + phí đã ghi nợ của tháng này. Hết cả hai thì từ chối với `SHOP_WALLET_DEBT_BLOCKED` (409). Phí/đơn = 0 hoặc đang trong cửa sổ `SHOP_FEE_FREE_UNTIL` thì **luôn nhận được** (và không tạo/khóa ví).
+3. Quán nhận đơn mới (bước `confirm` của đơn) chỉ khi (1) **nợ tồn được ví chính trả đủ** (`ví chính ≥ nợ tồn`; khuyến mãi tháng mới KHÔNG mở khóa quán còn nợ tồn) và (2) `(ví chính − nợ tồn) + khuyến mãi còn lại của tháng > phí đã ghi nợ của tháng này`. Mức khuyến mãi của tháng được chốt vào thùng ngay lần đầu dùng nó để xét nhận đơn và tất toán dùng lại đúng mức đó. Hết cả hai thì từ chối với `SHOP_WALLET_DEBT_BLOCKED` (409). Phí/đơn = 0 hoặc đang trong cửa sổ `SHOP_FEE_FREE_UNTIL` thì **luôn nhận được** (và không tạo/khóa ví).
 4. Tất toán lúc **0h ngày 1 (Asia/Ho_Chi_Minh)**, làm **lazy** (lần chạm đầu của tháng mới: nhận đơn, hoàn tất đơn, đọc ví, tạo yêu cầu nạp; không cron). Mỗi tháng đã đóng, theo thứ tự: nợ = phí tháng + nợ tồn mang sang → trừ ví chính trước → thiếu thì trừ khuyến mãi tháng đó (đúng **một lần**, tối đa mức của thùng) → phần còn lại là **nợ tồn** (cộng vào lần tất toán kế tiếp, quán không nhận đơn đến khi nạp đủ). Nợ tồn được chào lại ví chính và khuyến mãi ở mỗi cuối tháng kể cả tháng không có đơn mới.
 5. Rút tiền ví quán **không làm đợt này** (không có route, không có bảng). Cần đóng tài khoản quán có số dư → báo Lead.
 
@@ -86,7 +86,9 @@ Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CON
 ## 6. Giới hạn đã biết / chưa làm
 
 - Không có UI app/Admin; không có rút tiền ví quán; không có Admin xác nhận tay topup quán (chỉ SePay tự động; giao dịch không khớp vào hàng đợi Admin sẵn có, nhưng Admin chưa ghi có cho ví quán).
-- Phí chỉ áp cho **đơn 11Food hoàn tất** (đường `orders`). Giao ship trực tiếp của quán không qua đơn (`source = DIRECT`) **chưa** tính phí và chưa bị cổng nhận đơn chặn: cần Lead/Owner quyết có tính hay không.
+- Phí chỉ áp cho **đơn 11Food hoàn tất** (đường `orders`). Gọi ship / giao ship trực tiếp (`source = DIRECT`) chỉ tính **hoa hồng shipper**, **không** phát sinh phí quán và không bị cổng nhận đơn chặn (quyết định Owner).
+- Tất toán tháng đã đóng luôn chạy dưới khóa ví **trước** khi cộng tiền nạp mới (webhook đầu tháng không dùng tiền vừa nạp trả phí tháng trước). Một giao dịch ngân hàng chỉ có một chủ: `app.wallet_bank_transaction_claims` do trigger của `wallet_bank_transactions` (shipper) và `shop_wallet_topups` (quán) chiếm nguyên tử.
+- Backlog (Lead đã phân loại, chưa làm): tháng trống còn nợ chưa đối trừ khuyến mãi từng tháng; mốc thời gian hoàn tất lệch 0h giữa đếm đơn và debit; ràng buộc DB chủ thùng = chủ hold của `driver_promo_usages`.
 - Yêu cầu nạp quán không có hết hạn/hủy (chỉ PENDING → CONFIRMED).
 - Tháng của khuyến mãi dùng lúc tất toán muộn (quán nghỉ nhiều tháng) cấp theo mức cấu hình tại lúc tất toán.
 - **Web Admin chưa có dòng chỉnh 6 tham số ở mục E** (API `GET|POST /v1/admin/system-settings/wallet-fees` đã có; màn hình dùng API này sẽ là bước sau, cần Lead xác nhận có đưa vào PR này không).

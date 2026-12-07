@@ -22,6 +22,8 @@ describe('Shipper own endpoints boundary (M03)', () => {
       "@Get('banks')",
       "@Get('wallet-limits')",
       "@Put('me/profile')",
+      "@Post('me/bank/otp')",
+      "@Post('me/bank/otp/verify')",
       "@Put('me/bank')",
       "@Post('me/submit')",
       "@Post('me/accepting')",

@@ -105,7 +105,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
   async function topup(shopId: string, userId: string, amount: number, reference: string, nowMs = DEC(1)): Promise<void> {
     const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: BigInt(amount), nowMs }));
     const outcome = await tx((context) =>
-      shopWallets.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: BigInt(amount), receivedAtIso: new Date().toISOString() }),
+      shopWallets.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: BigInt(amount), receivedAtIso: new Date().toISOString(), nowMs }),
     );
     expect(outcome.kind).toBe('credited');
   }
@@ -244,11 +244,12 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await tx((context) => shopWallets.overview(context, shopId, JAN(1, 0, 5)));
       expect(await settlementsOf(shopId)).toEqual([{ month_key: '2026-12-01', accrued_vnd: '120000', arrears_in_vnd: '0', from_main_vnd: '100000', from_promo_vnd: '12000', arrears_out_vnd: '8000' }]);
       expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '8000' });
-      // January has its own promotion (12000 > the 8000 of arrears), so the shop may accept again; with no promotion left it is blocked until a top-up covers the debt.
+      // January has its own promotion (12000 > the 8000 of arrears), but the arrears are paid by the MAIN wallet: with 0 in the wallet the shop stays blocked.
       expect((await tx((context) => shopWallets.overview(context, shopId, JAN(2)))).promoRemainingVnd).toBe(12_000n);
-      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(true);
-      await setParams({ shopPromo: 0 });
       expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(false);
+      // The level of the month is fixed into the bucket when it was first used to decide: a later change of the configured level does not touch it.
+      await setParams({ shopPromo: 0 });
+      expect((await tx((context) => shopWallets.overview(context, shopId, JAN(3)))).promoRemainingVnd).toBe(12_000n);
       await topup(shopId, userId, 100_000, `FT${randomUUID().slice(0, 8)}`, JAN(3));
       expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(4)))).toBe(true);
       // The arrears are paid FIRST by the next monthly settlement, from the new top-up, even in a month with no new order.
@@ -293,6 +294,138 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await tx((context) => windowed.canAcceptOrders(context, shopId, until - 1))).toBe(true);
       await expect(tx((context) => windowed.accrueForCompletedOrder(context, { shopId, orderId: outside, nowMs: until }))).resolves.toBe(10_000n);
       expect(await tx((context) => windowed.canAcceptOrders(context, shopId, until))).toBe(false);
+    });
+
+    it('after 10 ledger rows the next top-up and the next settlement still chain on the newest row (not "9" after "10")', async () => {
+      await setParams({ topupMin: 1_000 });
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 11; i += 1) {
+        await topup(shopId, userId, 1_000, `LG${randomUUID().slice(0, 8)}`, DEC(1));
+      }
+      const orderId = await makeOrder(shopId, userId);
+      await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(3) }));
+      await tx((context) => shopWallets.overview(context, shopId, JAN(1, 0)));
+      await topup(shopId, userId, 1_000, `LG${randomUUID().slice(0, 8)}`, JAN(2));
+      const ledger = await pool.query<{ sequence_no: string; entry_kind: string }>(
+        `SELECT sequence_no::text, entry_kind FROM app.shop_wallet_ledger_entries l JOIN app.shop_wallets w ON w.wallet_id = l.wallet_id WHERE w.shop_id = $1::uuid ORDER BY l.sequence_no`, [shopId]);
+      expect(ledger.rows.map((r) => r.sequence_no)).toEqual(Array.from({ length: 13 }, (_, i) => String(i + 1)));
+      expect(ledger.rows[11]?.entry_kind).toBe('MONTH_DEBIT');
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: String(11_000 - 10_000 + 1_000), arrears_vnd: '0' });
+    });
+
+    it('the arrears are paid by the main wallet, never unlocked by the new month promotion (wallet 0, arrears 8000, new promotion 12000: blocked)', async () => {
+      await setParams({ shopPromo: 12_000 });
+      const { shopId, userId } = await makeShop();
+      await topup(shopId, userId, 100_000, `AR${randomUUID().slice(0, 8)}`);
+      for (let i = 0; i < 12; i += 1) {
+        const orderId = await makeOrder(shopId, userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(3 + i) }));
+      }
+      const january = await tx((context) => shopWallets.overview(context, shopId, JAN(2)));
+      expect([january.balanceVnd, january.arrearsVnd, january.promoRemainingVnd, january.canAcceptOrders]).toEqual([0n, 8_000n, 12_000n, false]);
+      // Fee 0 and the free window keep their exceptions.
+      await setParams({ shopFee: 0 });
+      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(true);
+    });
+
+    it('the first touch of a month is a webhook or a read: either order gives the same main balance and arrears (the closed month is settled before the new money)', async () => {
+      const run = async (readFirst: boolean) => {
+        const { shopId, userId } = await makeShop();
+        const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
+        for (const day of [3, 4, 5]) {
+          const orderId = await makeOrder(shopId, userId);
+          await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(day) }));
+        }
+        if (readFirst) {
+          await tx((context) => shopWallets.overview(context, shopId, JAN(1, 0, 2)));
+        }
+        const outcome = await tx((context) =>
+          shopWallets.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: `WH${randomUUID().slice(0, 8)}`, amountVnd: 100_000n, receivedAtIso: new Date().toISOString(), nowMs: JAN(1, 0, 5) }),
+        );
+        expect(outcome.kind).toBe('credited');
+        return { wallet: await walletOf(shopId), settlements: (await settlementsOf(shopId)).map((s) => [s.month_key, s.from_main_vnd, s.arrears_out_vnd]) };
+      };
+      const webhookFirst = await run(false);
+      const readFirst = await run(true);
+      // 30000 owed in December with an EMPTY wallet at 00:00: it becomes arrears; the 100000 that arrives afterwards is not used for it.
+      expect(webhookFirst).toEqual({ wallet: { balance_vnd: '100000', arrears_vnd: '30000' }, settlements: [['2026-12-01', '0', '30000']] });
+      expect(readFirst).toEqual(webhookFirst);
+    });
+
+    it('the promotion level of the month is fixed into the bucket when it first decides acceptance; the settlement reuses it after the configuration changes', async () => {
+      await setParams({ shopPromo: 12_000 });
+      const { shopId, userId } = await makeShop();
+      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, DEC(5)))).toBe(true);
+      await setParams({ shopPromo: 0 });
+      for (const day of [6, 7]) {
+        const orderId = await makeOrder(shopId, userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(day) }));
+      }
+      await tx((context) => shopWallets.overview(context, shopId, JAN(1, 0)));
+      expect(await settlementsOf(shopId)).toEqual([{ month_key: '2026-12-01', accrued_vnd: '20000', arrears_in_vnd: '0', from_main_vnd: '0', from_promo_vnd: '12000', arrears_out_vnd: '8000' }]);
+    });
+
+    it('one bank transaction has one owner: a shop credit and the Shipper registry claim refuse each other in either order and when racing on two connections', async () => {
+      const claim = (client: PoolClient, tx: string) => client.query(`SELECT app.wallet_bank_transaction_claim('SEPAY', $1::uuid, $2, 'DRIVER')`, [accountId, tx]);
+      const shopCredit = async (reference: string) => {
+        const { shopId, userId } = await makeShop();
+        const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
+        return { shopId, run: () => tx((context) => shopWallets.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: 100_000n, receivedAtIso: new Date().toISOString(), nowMs: DEC(2) })) };
+      };
+      // Shop first, then the Shipper side.
+      const first = `OW${randomUUID().slice(0, 8)}`;
+      const a = await shopCredit(first);
+      expect((await a.run()).kind).toBe('credited');
+      const client = await pool.connect();
+      try {
+        await expect(claim(client, first)).rejects.toThrow(/BANK_TRANSACTION_ALREADY_CLAIMED/);
+      } finally {
+        client.release();
+      }
+      // Shipper first, then the shop: the shop credit is refused by the database and nothing is credited.
+      const second = `OW${randomUUID().slice(0, 8)}`;
+      const b = await shopCredit(second);
+      const holder = await pool.connect();
+      try {
+        await claim(holder, second);
+        await expect(b.run()).rejects.toThrow(/BANK_TRANSACTION_ALREADY_CLAIMED/);
+      } finally {
+        holder.release();
+      }
+      expect(await walletOf(b.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+      // Racing: the Shipper claim is open in one transaction while the shop credit starts in another; the shop waits, and is refused once the claim commits.
+      const third = `OW${randomUUID().slice(0, 8)}`;
+      const c = await shopCredit(third);
+      const racer = await pool.connect();
+      try {
+        await racer.query('BEGIN');
+        await claim(racer, third);
+        const pending = c.run().then(() => 'credited', (error: Error) => (/BANK_TRANSACTION_ALREADY_CLAIMED/.test(error.message) ? 'refused' : `other: ${error.message}`));
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await racer.query('COMMIT');
+        expect(await pending).toBe('refused');
+      } finally {
+        racer.release();
+      }
+      expect(await walletOf(c.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+      // Racing the other way: the shop credit holds the identity open, the Shipper claim waits and is refused after the shop commits.
+      const fourth = `OW${randomUUID().slice(0, 8)}`;
+      const d = await shopCredit(fourth);
+      const shopTx = await pool.connect();
+      const rival = await pool.connect();
+      try {
+        await shopTx.query('BEGIN');
+        const outcome = await shopWallets.creditTopupFromBank(contextOf(shopTx), { walletId: (await pool.query<{ wallet_id: string }>('SELECT wallet_id::text FROM app.shop_wallets WHERE shop_id = $1::uuid', [d.shopId])).rows[0]!.wallet_id, requestId: (await pool.query<{ request_id: string }>('SELECT request_id::text FROM app.shop_wallet_topup_requests r JOIN app.shop_wallets w ON w.wallet_id = r.wallet_id WHERE w.shop_id = $1::uuid', [d.shopId])).rows[0]!.request_id, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: fourth, amountVnd: 100_000n, receivedAtIso: new Date().toISOString(), nowMs: DEC(2) });
+        expect(outcome.kind).toBe('credited');
+        const waiting = claim(rival, fourth).then(() => 'claimed', (error: Error) => (/BANK_TRANSACTION_ALREADY_CLAIMED/.test(error.message) ? 'refused' : `other: ${error.message}`));
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await shopTx.query('COMMIT');
+        expect(await waiting).toBe('refused');
+      } finally {
+        shopTx.release();
+        rival.release();
+      }
+      expect(await walletOf(d.shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
     });
   });
 

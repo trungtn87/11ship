@@ -8,8 +8,10 @@ import { OtpProvider } from './otp-provider';
 import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { UserRepository } from './user-repository';
-import { VerificationRepository, VerificationRow, VerificationStatus } from './verification-repository';
+import { ProofRow, VerificationRepository, VerificationRow, VerificationStatus } from './verification-repository';
 import { VerificationService } from './verification-service';
+import { DRIVER_BANK_PURPOSE, OTP_QUOTA_PURPOSES } from './auth-constants';
+import { generateToken } from './tokens';
 
 const KEY = new OtpHmacKey(Buffer.alloc(32, 5));
 const CONFIG: AuthConfig = {
@@ -289,6 +291,7 @@ function verifyRig(row: Partial<VerificationRow> | undefined, wrongStatus: Verif
           status: 'PENDING',
           attemptCount: 0,
           expiresAtMs: NOW + 60_000,
+          bindingDigest: null,
           ...row,
         };
   const verifications = {
@@ -391,5 +394,146 @@ describe('VerificationService.verifyOtp (task section 8)', () => {
     const r = verifyRig({ status: 'LOCKED' });
     expect(await verifyCode(r, '123456')).toBe('OTP_LOCKED');
     expect(r.denials[0]).toMatchObject({ reasonCode: 'OTP_ALREADY_LOCKED' });
+  });
+});
+
+// Shipper bank code (Owner decision 2026-12-07): the code is bound to the exact bank content and spent once by the bank save.
+const BANK_PROOF_ID = '423e4567-e89b-42d3-a456-426614174000';
+const BANK_TOKEN = generateToken().token;
+
+interface BankRig {
+  service: VerificationService;
+  consumed: string[];
+  manager: ReturnType<typeof fakeTransactions>['manager'];
+}
+
+function bankRig(options: { proof?: Partial<ProofRow> | 'MISSING'; owner?: { phoneNormalized: string; purpose: string } }): BankRig {
+  const { manager } = fakeTransactions(NOW);
+  const consumed: string[] = [];
+  const service0 = new VerificationService(
+    manager,
+    {} as VerificationRepository,
+    {} as UserRepository,
+    {} as StandaloneAuditRecorder,
+    {} as OtpPolicyRepository,
+    CONFIG,
+    { sendRegisterOtp: async () => undefined } as OtpProvider,
+  );
+  const binding = service0.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A');
+  const proof: ProofRow | undefined =
+    options.proof === 'MISSING'
+      ? undefined
+      : {
+          proofId: BANK_PROOF_ID,
+          phoneNormalized: PHONE,
+          purpose: DRIVER_BANK_PURPOSE,
+          expiresAtMs: NOW + 600_000,
+          consumed: false,
+          invalidated: false,
+          bindingDigest: binding,
+          ...(options.proof ?? {}),
+        };
+  const verifications = {
+    lockProofByDigest: async () => proof,
+    consumeProof: async (_c: unknown, id: string) => void consumed.push(id),
+    challengeOwner: async () => options.owner,
+  } as unknown as VerificationRepository;
+  const service = new VerificationService(
+    manager,
+    verifications,
+    {} as UserRepository,
+    {} as StandaloneAuditRecorder,
+    {} as OtpPolicyRepository,
+    CONFIG,
+    { sendRegisterOtp: async () => undefined } as OtpProvider,
+  );
+  return { service, consumed, manager };
+}
+
+async function spend(rig: BankRig, binding: string, phone = PHONE): Promise<unknown> {
+  return failureOf(() => rig.manager.withTransaction((context) => rig.service.spendBankProof(context, BANK_TOKEN, phone, binding)));
+}
+
+describe('Shipper bank code proof (DRIVER_BANK)', () => {
+  it('DRIVER_BANK counts in the shared OTP quota, and the bank digest follows the exact content', () => {
+    expect(OTP_QUOTA_PURPOSES).toContain(DRIVER_BANK_PURPOSE);
+    const { service } = bankRig({});
+    const base = service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A');
+    expect(base).toMatch(/^[0-9a-f]{64}$/);
+    expect(service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A')).toBe(base);
+    expect(service.bankBindingDigest('VCB', '0123456780', 'NGUYEN VAN A')).not.toBe(base);
+    expect(service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN B')).not.toBe(base);
+    expect(service.bankBindingDigest('ACB', '0123456789', 'NGUYEN VAN A')).not.toBe(base);
+  });
+
+  it('a fresh proof of this phone for this exact content is spent once', async () => {
+    const rig = bankRig({});
+    expect(await spend(rig, rig.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A'))).toBeUndefined();
+    expect(rig.consumed).toEqual([BANK_PROOF_ID]);
+  });
+
+  it('a missing or foreign proof is OTP_INVALID: unknown token, another phone, or another purpose', async () => {
+    const binding = bankRig({}).service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A');
+    expect(((await spend(bankRig({ proof: 'MISSING' }), binding)) as AppError).code).toBe('OTP_INVALID');
+    expect(((await spend(bankRig({}), binding, '+84900000001')) as AppError).code).toBe('OTP_INVALID');
+    expect(((await spend(bankRig({ proof: { purpose: 'REGISTER' } }), binding)) as AppError).code).toBe('OTP_INVALID');
+  });
+
+  it('a spent or invalidated proof is OTP_ALREADY_USED, an expired one is OTP_EXPIRED, and none of them is consumed again', async () => {
+    const binding = bankRig({}).service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A');
+    const spent = bankRig({ proof: { consumed: true } });
+    expect(((await spend(spent, binding)) as AppError).code).toBe('OTP_ALREADY_USED');
+    expect(spent.consumed).toEqual([]);
+    expect(((await spend(bankRig({ proof: { invalidated: true } }), binding)) as AppError).code).toBe('OTP_ALREADY_USED');
+    const expired = bankRig({ proof: { expiresAtMs: NOW } });
+    expect(((await spend(expired, binding)) as AppError).code).toBe('OTP_EXPIRED');
+    expect(expired.consumed).toEqual([]);
+  });
+
+  it('a code issued for other bank content is refused and nothing is spent: changing the account after the code needs a new code', async () => {
+    const rig = bankRig({});
+    const changed = rig.service.bankBindingDigest('VCB', '0123456789', 'TRAN THI KHAC');
+    expect(((await spend(rig, changed)) as AppError).code).toBe('BANK_OTP_MISMATCH');
+    expect(rig.consumed).toEqual([]);
+    expect(((await spend(bankRig({ proof: { bindingDigest: null } }), changed)) as AppError).code).toBe('BANK_OTP_MISMATCH');
+  });
+
+  it('a code request for the bank content is bound to it and sent only as DRIVER_BANK', async () => {
+    const inserted: Array<Record<string, unknown>> = [];
+    const { manager } = fakeTransactions(NOW);
+    const digestSource = bankRig({}).service;
+    const binding = digestSource.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A');
+    const verifications = {
+      lockLane: async () => undefined,
+      cooldownRemainingSeconds: async () => undefined,
+      countPhoneChallenges: async () => 0,
+      invalidateLive: async () => undefined,
+      insertPendingDelivery: async (_c: unknown, row: Record<string, unknown>) => void inserted.push(row),
+      markPending: async () => true,
+      markDeliveryFailed: async () => undefined,
+    } as unknown as VerificationRepository;
+    const policies = {
+      read: async () => DEFAULT_POLICY,
+      lockIp: async () => undefined,
+      countIpSince: async () => 0,
+      insertIpRequest: async () => undefined,
+      pruneIpRequests: async () => undefined,
+    } as unknown as OtpPolicyRepository;
+    const service = new VerificationService(manager, verifications, {} as UserRepository, {} as StandaloneAuditRecorder, policies, CONFIG, {
+      sendRegisterOtp: async () => undefined,
+    } as OtpProvider);
+    const sent = await service.requestBankOtp(PHONE, IP, binding);
+    expect(sent.verification_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({ phoneNormalized: PHONE, purpose: DRIVER_BANK_PURPOSE, bindingDigest: binding });
+  });
+
+  it('the code check refuses a challenge of another phone or another purpose before any code is counted', async () => {
+    const otherPhone = bankRig({ owner: { phoneNormalized: '+84900000001', purpose: DRIVER_BANK_PURPOSE } });
+    expect(((await failureOf(() => otherPhone.service.verifyBankOtp(PHONE, BANK_PROOF_ID, '123456', REQUEST_ID))) as AppError).code).toBe('OTP_INVALID');
+    const otherPurpose = bankRig({ owner: { phoneNormalized: PHONE, purpose: 'REGISTER' } });
+    expect(((await failureOf(() => otherPurpose.service.verifyBankOtp(PHONE, BANK_PROOF_ID, '123456', REQUEST_ID))) as AppError).code).toBe('OTP_INVALID');
+    const unknown = bankRig({ owner: undefined });
+    expect(((await failureOf(() => unknown.service.verifyBankOtp(PHONE, BANK_PROOF_ID, '123456', REQUEST_ID))) as AppError).code).toBe('OTP_INVALID');
   });
 });

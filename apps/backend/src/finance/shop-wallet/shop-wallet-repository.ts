@@ -98,7 +98,8 @@ export class ShopWalletRepository {
 
   async lastLedger(context: TransactionContext, walletId: string): Promise<{ sequenceNo: bigint; balanceAfterVnd: bigint } | undefined> {
     const result = await context.query<{ sequence_no: string; balance_after_vnd: string }>(
-      'SELECT sequence_no::text AS sequence_no, balance_after_vnd::text AS balance_after_vnd FROM app.shop_wallet_ledger_entries WHERE wallet_id = $1::uuid ORDER BY sequence_no DESC LIMIT 1',
+      // ORDER BY the bigint COLUMN (table-qualified): an output alias of the same name is the text cast, and "9" sorts after "10".
+      'SELECT l.sequence_no::text AS sequence_no, l.balance_after_vnd::text AS balance_after_vnd FROM app.shop_wallet_ledger_entries l WHERE l.wallet_id = $1::uuid ORDER BY l.sequence_no DESC LIMIT 1',
       [walletId],
     );
     const row = result.rows[0];

@@ -149,6 +149,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | shipper_promo_buckets | SELECT, INSERT, UPDATE (Monthly Shipper promotion, created lazily, only raised by use) |
 | driver_promo_usages | SELECT, INSERT (What the Shipper promotion paid per assignment (append-only)) |
 | shipper_promo_refunds | SELECT, INSERT (Monthly Shipper refund of promotion, one row per Shipper and month (append-only)) |
+| wallet_bank_transaction_claims | SELECT, INSERT (One owner per bank transaction across Shipper and shop credits; written by triggers (append-only)) |
 | wallet_fee_parameters | SELECT, UPDATE (Promotion amounts, shop fee per order and shop top-up minimum; seeded by the migration) |
 | wallet_fee_parameter_changes | SELECT, INSERT (Append-only change log of the fee parameters) |
 | shipping_fee_policy_versions | SELECT, INSERT (M06-A: one immutable row per applied fee table; a trigger refuses UPDATE, DELETE and TRUNCATE) |

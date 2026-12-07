@@ -32,7 +32,7 @@ export class BusinessDashboard implements ShellHost {
   private updated=h('span',{class:'business-updated'});private badge=h('span',{class:'business-badge'});
   private timer:number|undefined;private generation=0;private mountEpoch=0;private busy=false;private isSystem=false;
   private range='today';private from='';private to='';private detailId:string|undefined;private pollRoom:(()=>Promise<void>)|undefined;
-  private navButtons=new Map<string,HTMLButtonElement>();
+  private navButtons=new Map<string,HTMLButtonElement>();private orderSnapshot='';
   constructor(private readonly auth:AdminAuthController){this.api=new BusinessApi(auth);}
   mount({layout,role}:{layout:ShellLayout;role:AdminRole}):void {
     ++this.mountEpoch;this.busy=false;this.isSystem=false;
@@ -72,7 +72,8 @@ export class BusinessDashboard implements ShellHost {
       else if(tab==='finance'||tab==='chat'){
         const request=new URLSearchParams(location.search).get('request');
         if(request&&/^[0-9a-f-]{36}$/.test(request))await this.room(request,force);else await this.requests(tab==='finance');
-      }else if(tab==='orders')await this.orders();else if(tab==='ops')await this.opsTab(epoch);else await this.notifications();
+      }else if(tab==='orders'){if(this.detailId&&!force)await this.orderDetail(this.detailId,true);else await this.orders();}
+      else if(tab==='ops')await this.opsTab(epoch);else await this.notifications();
       if(this.host&&gen===this.generation)this.updated.textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN');
     }catch(e){if(this.current(epoch))this.showError(e);}finally{if(this.current(epoch))this.busy=false;}
     if(!this.current(epoch))return;
@@ -250,8 +251,13 @@ export class BusinessDashboard implements ShellHost {
   }
   private manualEntitlement():HTMLElement {
     const id=h('input',{'aria-label':'Mã quán',placeholder:'Mã quán (UUID)',required:true});
-    const result=h('div');const form=h('form',{},h('label',{},'Tra cứu quyền của quán (cần quyền quản lý)',id),h('button',{type:'submit',class:'business-button'},'Xem quyền'));
-    const epoch=this.mountEpoch;form.onsubmit=e=>{e.preventDefault();if(!/^[0-9a-f-]{36}$/.test(id.value.trim()))return;void this.api.call<Entitlement>(BASE+'/shops/'+id.value.trim()+'/entitlement').then(data=>{if(this.current(epoch))result.replaceChildren(this.entitlementForm(data,true));}).catch(error=>this.showError(error));};return h('details',{class:'biz-fold'},h('summary',{},'Quyền thực đơn theo quán'),form,result);
+    const fieldError=h('p',{class:'business-error biz-field-error',role:'alert',hidden:true});
+    const result=h('div');const form=h('form',{},h('label',{},'Tra cứu quyền của quán (cần quyền quản lý)',id),fieldError,h('button',{type:'submit',class:'business-button'},'Xem quyền'));
+    const epoch=this.mountEpoch;
+    id.oninput=()=>{fieldError.hidden=true;id.removeAttribute('aria-invalid');};
+    form.onsubmit=e=>{e.preventDefault();const shopId=id.value.trim();
+      if(!/^[0-9a-f-]{36}$/.test(shopId)){fieldError.textContent='Mã quán là UUID 36 ký tự, lấy trong chi tiết quán.';fieldError.hidden=false;id.setAttribute('aria-invalid','true');id.focus();return;}
+      void this.api.call<Entitlement>(BASE+'/shops/'+shopId+'/entitlement').then(data=>{if(this.current(epoch))result.replaceChildren(this.entitlementForm(data,true));}).catch(error=>this.showError(error));};return h('details',{class:'biz-fold'},h('summary',{},'Quyền thực đơn theo quán'),form,result);
   }
   private async policyForm():Promise<HTMLElement> {
     const p=await this.api.call<{visible_limit:number;messages_per_minute:number;version:number}>(BASE+'/policy');
@@ -275,21 +281,40 @@ export class BusinessDashboard implements ShellHost {
   private async opsTab(epoch:number):Promise<void>{this.ops=new BusinessOps({api:this.api,content:this.content,current:()=>this.current(epoch),fail:e=>this.showError(e),isSystem:()=>this.isSystem});await this.ops.load();}
   private async orders(offset=0,append=false):Promise<void>{
     const epoch=this.mountEpoch;
+    this.detailId=undefined;this.pollRoom=undefined;this.orderSnapshot='';
     const d=await this.api.call<{items:{order_id:string;display_code?:string;shop_name:string;items_total_vnd:number;display_status?:string;status:string;created_at?:string}[];total:number}>('/v1/admin/orders?limit=20&offset='+offset);if(!this.current(epoch))return;
     const panel=h('section',{class:'business-panel'},h('div',{class:'biz-card-head'},h('h2',{},'Đơn món'),h('span',{class:'biz-count-badge',title:'Tổng số đơn'},String(d.total))),h('p',{class:'business-muted biz-desc'},'Đơn món tính riêng với các lượt tìm shipper.'));
     for(const o of d.items){const code=o.display_status??o.status;const card=h('button',{type:'button',class:'business-button business-request biz-req'},h('span',{class:'biz-req-top'},h('span',{class:'biz-req-label'},o.shop_name),h('strong',{class:'biz-req-amount'},money(o.items_total_vnd))),h('span',{class:'biz-req-meta'},h('span',{class:'biz-state '+orderTone(o.status,code)},orderStatusText(code)),o.created_at?h('small',{class:'biz-time'},time(o.created_at)):undefined));card.onclick=()=>void this.orderDetail(o.order_id).catch(e=>this.showError(e));panel.append(card);}
     if(offset+20<d.total)panel.append(button('Xem tiếp',()=>void this.orders(offset+20,true).catch(e=>this.showError(e))));if(append)this.content.append(panel);else this.content.replaceChildren(panel);
   }
-  private async orderDetail(id:string):Promise<void>{
+  /** Silent = the 30 s refresh of the order already open: no DOM change when nothing changed; otherwise re-render and keep the draft, scroll and focus. */
+  private async orderDetail(id:string,silent=false):Promise<void>{
     const epoch=this.mountEpoch;
     const d=await this.api.call<{shop:{name:string};recipient:{name:string;address_text:string};money:{items_total_vnd:number;fee:{amount_vnd:number|null}};display_status:string;created_at:string;version:number;can?:string[];items:{name:string;quantity:number;unit_price_vnd:number}[]}>('/v1/admin/orders/'+id);if(!this.current(epoch))return;
+    if(silent&&this.detailId!==id)return;
+    const snapshot=JSON.stringify(d);
+    if(silent&&snapshot===this.orderSnapshot)return;
+    const keep=silent?this.keepDraft():undefined;
+    this.detailId=id;this.orderSnapshot=snapshot;
     const panel=h('section',{class:'business-panel'},button('← Đơn hàng',()=>void this.orders()),h('h2',{},'Chi tiết đơn hàng'));
     panel.append(h('p',{},d.shop.name),h('p',{},d.display_status),h('p',{},d.recipient.name+' · '+d.recipient.address_text),h('p',{},'Tiền hàng: '+money(d.money.items_total_vnd)),h('p',{},'Phí vận chuyển: '+format(d.money.fee.amount_vnd,'vnd')),h('p',{},time(d.created_at)));
     for(const item of d.items)panel.append(h('p',{},`${item.quantity} × ${item.name} · ${money(item.unit_price_vnd)}`));
     const allowed=(d.can??[]).filter((name):name is 'cancel-order'|'close-not-completed'=>name==='cancel-order'||name==='close-not-completed');
     if(allowed.length)panel.append(this.orderActions(id,d.version,allowed));
     else panel.append(h('p',{class:'business-muted'},'Chỉ xem: tài khoản này không có thao tác xử lý đơn ở trạng thái hiện tại.'));
-    panel.append(h('a',{href:'/operations/orders'},'Mở quản lý đơn hàng trong Web Admin'));this.content.replaceChildren(panel);
+    panel.append(h('a',{href:'/operations/orders'},'Mở quản lý đơn hàng trong Web Admin'));this.content.replaceChildren(panel);keep?.();
+  }
+  /** Captures what a silent re-render must not lose: typed reasons, scroll position and the focused control (matched by label/text). */
+  private keepDraft():()=>void{
+    const drafts=Array.from(this.content.querySelectorAll('textarea')).map(t=>t.value);
+    const active=document.activeElement;
+    const key=active instanceof HTMLElement&&this.content.contains(active)?active.tagName+'|'+(active.getAttribute('aria-label')??active.textContent??''):'';
+    const y=window.scrollY;
+    return()=>{
+      Array.from(this.content.querySelectorAll('textarea')).forEach((t,i)=>{if(drafts[i]!==undefined)t.value=drafts[i]!;});
+      if(key){const el=Array.from(this.content.querySelectorAll<HTMLElement>('button,textarea,input,select,a')).find(e=>e.tagName+'|'+(e.getAttribute('aria-label')??e.textContent??'')===key);el?.focus();}
+      window.scrollTo(0,y);
+    };
   }
   /** Issue #236: only the actions the SERVER put in `can` for this actor, state and right. The reason is mandatory and one key belongs to one intent (a retry reuses it). */
   private orderActions(id:string,version:number,names:('cancel-order'|'close-not-completed')[]):HTMLElement{

@@ -197,7 +197,26 @@ describe('M03 — Shipper management', () => {
     account_holder: holder,
     ...overrides,
   });
-  const saveBank = async (s: Shipper, overrides: Record<string, unknown> = {}, holder?: string): Promise<ApiResponse> => put(s, '/driver/me/bank', bankBody(await versionOf(s), overrides, holder));
+  /** The bank code for this content, sent to the Shipper's own phone. The cooldown is 60 seconds per phone, so older codes of the test are aged first. */
+  async function requestBankCode(s: Shipper, body: Record<string, unknown>): Promise<ApiResponse> {
+    await admin.pool.query(
+      `UPDATE app.phone_verifications SET created_at = created_at - interval '5 minutes', resend_not_before = resend_not_before - interval '5 minutes' WHERE phone_normalized = $1`,
+      [s.phone.normalized],
+    );
+    return send(s, '/driver/me/bank/otp', { bank_code: body.bank_code, account_number: body.account_number, account_holder: body.account_holder });
+  }
+  /** Requests, reads the code from the test inbox and checks it: the one-time proof the bank save spends. */
+  async function bankToken(s: Shipper, body: Record<string, unknown>): Promise<string> {
+    const requested = await requestBankCode(s, body);
+    expect(requested.status).toBe(200);
+    const checked = await send(s, '/driver/me/bank/otp/verify', { verification_id: String(dataOf(requested).verification_id), otp: client.provider.lastOtpFor(s.phone.normalized) });
+    expect(checked.status).toBe(200);
+    return String(dataOf(checked).verification_token);
+  }
+  const saveBank = async (s: Shipper, overrides: Record<string, unknown> = {}, holder?: string): Promise<ApiResponse> => {
+    const body = bankBody(await versionOf(s), overrides, holder);
+    return put(s, '/driver/me/bank', { ...body, verification_token: await bankToken(s, body) });
+  };
   const submit = async (s: Shipper): Promise<ApiResponse> => send(s, '/driver/me/submit', { expected_version: await versionOf(s) });
   const setAccepting = async (s: Shipper, accepting: boolean): Promise<ApiResponse> => send(s, '/driver/me/accepting', { expected_version: await versionOf(s), accepting });
 
@@ -248,20 +267,90 @@ describe('M03 — Shipper management', () => {
       expect(JSON.stringify(me)).not.toMatch(/driver_type|PLATFORM|EXTERNAL/);
     });
 
-    it('does not submit a profile without a bank account, and refuses a holder that is not the Shipper', async () => {
+    it('does not submit a profile without a bank account; a holder that is not the Shipper is saved without error and waits for an Administrator', async () => {
       const s = await newShipper();
       expect(errorCode(await submit(s))).toBe('DRIVER_PROFILE_INCOMPLETE');
-      expect(errorCode(await saveBank(s, {}, 'TRAN THI KHAC'))).toBe('BANK_HOLDER_MISMATCH');
-      expect(await bankRow(s.driverId)).toBeUndefined();
-      expect((await row(s.driverId)).review_state).toBe('DRAFT');
+      const other = await saveBank(s, {}, 'TRAN THI KHAC');
+      expect(other.status).toBe(200);
+      expect(dataOf(other).bank).toMatchObject({ bank_code: 'VCB', verification_state: 'UNVERIFIED' });
+      expect((await bankRow(s.driverId))?.verification_state).toBe('UNVERIFIED');
+      expect((await submit(s)).status).toBe(200);
     });
 
-    it('accepts a holder written like the bank prints it (capitals, no marks) and starts UNVERIFIED', async () => {
+    it('accepts a holder written like the bank prints it (capitals, no marks) and is VERIFIED at once by the code', async () => {
       const s = await newShipper();
       const saved = await saveBank(s);
       expect(saved.status).toBe(200);
-      expect(dataOf(saved).bank).toMatchObject({ bank_code: 'VCB', bank_name: 'Vietcombank', verification_state: 'UNVERIFIED' });
+      expect(dataOf(saved).bank).toMatchObject({ bank_code: 'VCB', bank_name: 'Vietcombank', verification_state: 'VERIFIED' });
+      expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
+    });
+
+    it('a holder that is not the Shipper name waits UNVERIFIED, and the Administrator verifies it by hand', async () => {
+      const s = await newShipper();
+      expect((await saveBank(s, {}, 'TRAN THI KHAC')).status).toBe(200);
       expect((await bankRow(s.driverId))?.verification_state).toBe('UNVERIFIED');
+      expect((await command(reviewer, s.driverId, 'bank/verify', { expected_version: await versionOf(s) })).status).toBe(200);
+      expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
+    });
+
+    it('an old UNVERIFIED account with the same details and a matching holder is VERIFIED by a fresh code (version, history, verified_at); a replay keeps the time; a repeat on VERIFIED changes nothing', async () => {
+      const s = await newShipper();
+      await admin.pool.query(
+        `INSERT INTO app.driver_bank_accounts (driver_id, bank_code, bank_name, account_number, account_holder, verification_state, created_at, updated_at)
+         VALUES ($1::uuid, 'VCB', 'Vietcombank', '0123456789', $2, 'UNVERIFIED', clock_timestamp(), clock_timestamp())`,
+        [s.driverId, `NGUYEN VAN SHIPPER ${tag}`],
+      );
+      const before = await versionOf(s);
+      const eventsBefore = await history(s.driverId, 'driver.bank_changed');
+      const body = bankBody(before);
+      const token = await bankToken(s, body);
+      const key = randomUUID();
+      const saved = await put(s, '/driver/me/bank', { ...body, verification_token: token }, key);
+      expect(saved.status).toBe(200);
+      expect(dataOf(saved).bank).toMatchObject({ verification_state: 'VERIFIED' });
+      const verifiedAt = String((await bankRow(s.driverId))?.verified_at);
+      expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
+      expect(verifiedAt).not.toBe('null');
+      expect(await versionOf(s)).toBe(before + 1);
+      expect(await history(s.driverId, 'driver.bank_changed')).toBe(eventsBefore + 1);
+      // The same key and body again: the stored answer comes back, nothing is written a second time.
+      const replay = await put(s, '/driver/me/bank', { ...body, verification_token: token }, key);
+      expect(replay.status).toBe(200);
+      expect(String((await bankRow(s.driverId))?.verified_at)).toBe(verifiedAt);
+      expect(await versionOf(s)).toBe(before + 1);
+      // A new request with the same details on an already VERIFIED account: kept as it is.
+      const again = await put(s, '/driver/me/bank', { ...bankBody(await versionOf(s)), verification_token: await bankToken(s, bankBody(await versionOf(s))) });
+      expect(again.status).toBe(200);
+      expect(String((await bankRow(s.driverId))?.verified_at)).toBe(verifiedAt);
+      expect(await versionOf(s)).toBe(before + 1);
+    });
+
+    it('the same details with a holder that is not the Shipper name stay UNVERIFIED without error', async () => {
+      const s = await newShipper();
+      expect((await saveBank(s, {}, 'TRAN THI KHAC')).status).toBe(200);
+      expect((await saveBank(s, {}, 'TRAN THI KHAC')).status).toBe(200);
+      expect((await bankRow(s.driverId))?.verification_state).toBe('UNVERIFIED');
+    });
+
+    it('the bank code: a wrong code saves nothing; the code is for the content it was sent with; it is spent once', async () => {
+      const s = await newShipper();
+      const body = bankBody(await versionOf(s));
+      const requested = await requestBankCode(s, body);
+      expect(requested.status).toBe(200);
+      const verificationId = String(dataOf(requested).verification_id);
+      const real = client.provider.lastOtpFor(s.phone.normalized);
+      const wrong = await send(s, '/driver/me/bank/otp/verify', { verification_id: verificationId, otp: real === '000000' ? '111111' : '000000' });
+      expect(errorCode(wrong)).toBe('OTP_INVALID');
+      expect(await bankRow(s.driverId)).toBeUndefined();
+      const checked = await send(s, '/driver/me/bank/otp/verify', { verification_id: verificationId, otp: real });
+      expect(checked.status).toBe(200);
+      const token = String(dataOf(checked).verification_token);
+      // The account changed after the code: the proof does not cover it, and nothing is saved.
+      expect(errorCode(await put(s, '/driver/me/bank', { ...body, account_holder: 'TRAN THI KHAC', verification_token: token }))).toBe('BANK_OTP_MISMATCH');
+      expect(await bankRow(s.driverId)).toBeUndefined();
+      // The same content with the proof saves once; the proof cannot be spent again.
+      expect((await put(s, '/driver/me/bank', { ...body, verification_token: token })).status).toBe(200);
+      expect(errorCode(await put(s, '/driver/me/bank', { ...bankBody(await versionOf(s)), verification_token: token }))).toBe('OTP_ALREADY_USED');
     });
 
     it('refuses an unknown bank, a short number and any key the contract does not know (no status, type or review state from a client)', async () => {
@@ -350,7 +439,7 @@ describe('M03 — Shipper management', () => {
     it('shows the profile, the bank account, the readiness and the history of one Shipper', async () => {
       const s = await submitted();
       const detail = adminData(await adminGet(viewer, `/shippers/${s.driverId}`));
-      expect(detail).toMatchObject({ driver_id: s.driverId, driver_type: 'EXTERNAL', review_state: 'SUBMITTED', bank: { bank_code: 'VCB', account_number: '0123456789', verification_state: 'UNVERIFIED' } });
+      expect(detail).toMatchObject({ driver_id: s.driverId, driver_type: 'EXTERNAL', review_state: 'SUBMITTED', bank: { bank_code: 'VCB', account_number: '0123456789', verification_state: 'VERIFIED' } });
       expect((detail.history as Array<Record<string, unknown>>).map((event) => event.event_type)).toContain('driver.submitted');
     });
 
@@ -404,7 +493,8 @@ describe('M03 — Shipper management', () => {
         expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
         await locate(s);
         expect((await setAccepting(s, true)).status).toBe(200);
-        const changed = await saveBank(s, { bank_code: 'TCB', account_number: '1112223334' });
+        // A new account whose holder is not the Shipper's name is saved UNVERIFIED and waits for the Administrator.
+        const changed = await saveBank(s, { bank_code: 'TCB', account_number: '1112223334' }, 'TRAN THI KHAC');
         expect(changed.status).toBe(200);
         expect(dataOf(changed)).toMatchObject({ accepting_deliveries: true, bank: { bank_code: 'TCB', verification_state: 'UNVERIFIED' } });
         expect((await setAccepting(s, true)).status).toBe(200);
@@ -537,7 +627,7 @@ describe('M03 — Shipper management', () => {
     it('does not reopen a Shipper whose bank account is not verified', async () => {
       const s = await approved();
       await command(lockOnly, s.driverId, 'lock', { expected_version: await versionOf(s), reason: 'Kiểm tra' });
-      await saveBank(s, { account_number: '5555666677' });
+      await saveBank(s, { account_number: '5555666677' }, 'TRAN THI KHAC');
       expect((await command(lockOnly, s.driverId, 'unlock', { expected_version: await versionOf(s) })).status).toBe(200);
       expect((await row(s.driverId)).status).toBe('ACTIVE');
     });

@@ -273,7 +273,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Mở "Nhận đơn và ngừng hoạt động", rồi kéo xuống mục "Dừng hoạt động / Rút tiền".',
       'Hoàn tất các đơn đang giao trước khi gửi yêu cầu.',
       'Nhập ghi chú nếu cần, rồi bấm "Gửi yêu cầu ngừng hoạt động". Sau khi gửi, bạn không nhận đơn mới.',
-      'Bấm "Nhập ngân hàng nhận hoàn tiền" và nhập tài khoản ngân hàng chính chủ. Chờ quản trị xác minh.',
+      'Bấm "Nhập ngân hàng nhận hoàn tiền", nhập tài khoản ngân hàng rồi nhập mã xác nhận gửi tới số điện thoại đăng ký. Nếu tên chủ tài khoản khác họ tên hồ sơ, chờ quản trị xác minh.',
       'Khi ngân hàng đã được xác minh, bấm "Rút toàn bộ số dư ví".',
     ],
     note: 'Chỉ rút được toàn bộ số dư, không rút từng phần. Muốn hủy yêu cầu ngừng hoạt động, bấm "Hủy yêu cầu ngừng hoạt động" khi còn cho phép. Nếu tài khoản đã bị khóa vì yêu cầu xóa tài khoản, bạn vẫn gửi yêu cầu rút toàn bộ số dư trong mục Ví.',
