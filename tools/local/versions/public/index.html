@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quản lý phiên bản · 11Ship</title>
+<style>
+  :root { color-scheme:light; --ink:#172e32; --muted:#53686b; --edge:#d3deda; --green:#126052; --pale:#edf5f1 }
+  * { box-sizing:border-box }
+  body { margin:0; background:#f5f7f4; color:var(--ink); font:15px/1.5 "Segoe UI",Arial,sans-serif }
+  main, header>div { max-width:1180px; margin:auto; padding:0 32px }
+  header { background:#163c39; color:white }
+  header>div, .row, .actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+  header>div { height:60px; gap:18px }
+  header b { font-size:23px; letter-spacing:-1px }
+  header span { padding-left:18px; border-left:1px solid #688984; color:#d5e5de }
+  main { padding-top:34px; padding-bottom:36px }
+  .row { justify-content:space-between }
+  h1,h2,h3,p { margin:0 }
+  h1 { font-size:clamp(29px,4vw,42px); line-height:1.2; letter-spacing:-1.3px }
+  h2 { font-size:23px; letter-spacing:-.5px }
+  h3 { font-size:18px }
+  p, small, .label { color:var(--muted) }
+  .path { margin-top:6px; overflow-wrap:anywhere }
+  code,.mono { font:14px/1.5 Consolas,monospace; overflow-wrap:anywhere }
+  button,input,select,textarea { font:inherit }
+  button { border:1px solid #afc4bd; color:var(--green); background:white; border-radius:6px; padding:7px 12px; font-weight:600; cursor:pointer }
+  button:hover { background:var(--pale) }
+  button.primary { background:var(--green); border-color:var(--green); color:white }
+  button:focus-visible, input:focus-visible,select:focus-visible,textarea:focus-visible { outline:3px solid #b87113; outline-offset:2px }
+  button:disabled { opacity:.6; cursor:wait }
+  .summary,article,.bundles { background:white; border:1px solid var(--edge); border-radius:10px }
+  .summary { display:grid; grid-template-columns:1.7fr 1fr 1fr 1.15fr; margin-top:22px; padding:17px 0 }
+  .stat { padding:2px 18px; min-width:0 }
+  .stat+.stat { border-left:1px solid var(--edge) }
+  .label, small { display:block; font-size:13px }
+  .stat strong { display:block; margin-top:4px; overflow-wrap:anywhere }
+  section { margin-top:30px }
+  section>.row { margin-bottom:12px }
+  article { padding:16px 20px; margin-bottom:10px }
+  article .actions { margin-top:13px }
+  article p { margin-top:7px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--ink) }
+  .meta { display:flex; gap:8px 18px; flex-wrap:wrap; align-items:center; color:var(--muted); font-size:13px }
+  .kind { display:inline-block; background:var(--pale); color:var(--green); padding:3px 8px; border-radius:4px; font-size:13px }
+  .bundles { padding:16px 20px }
+  .bundle+.bundle { border-top:1px solid var(--edge); margin-top:10px; padding-top:10px }
+  #notice:not(:empty) { padding:10px 14px; margin-top:16px; background:#e8f2eb; border-left:3px solid var(--green); white-space:pre-wrap; overflow-wrap:anywhere }
+  #notice.error { color:#7a3025; background:#fcf0ea; border-color:#b4543e }
+  dialog { color:var(--ink); width:min(440px,94vw); border:1px solid var(--edge); border-radius:12px; padding:24px }
+  dialog::backdrop { background:#10292470 }
+  label { display:block; margin:12px 0; font-weight:600 }
+  input,select,textarea { width:100%; border:1px solid #9aafa9; border-radius:5px; padding:7px; margin-top:3px }
+  textarea { resize:vertical }
+  @media(max-width:760px) {
+    main,header>div { padding-left:16px; padding-right:16px }
+    .summary { grid-template-columns:1fr 1fr; gap:15px 0 }
+    .stat:nth-child(3) { border:0 }
+  }
+</style>
+<header><div><b>11Ship</b><span>Công cụ local</span></div></header>
+<main>
+  <div class="row"><div><h1>Quản lý phiên bản</h1><p id="repo" class="path mono"></p></div><button id="reload">Làm mới</button></div>
+  <div class="summary">
+    <div class="stat"><span class="label">Nhánh hiện tại</span><strong id="branch" class="mono">…</strong><small id="sha" class="mono"></small></div>
+    <div class="stat"><span class="label">Đồng bộ Git</span><strong id="sync">…</strong><small id="upstream"></small></div>
+    <div class="stat"><span class="label">Thư mục làm việc</span><strong id="dirty">…</strong></div>
+    <div class="stat"><span class="label">Dung lượng trống ổ D</span><strong id="disk">…</strong></div>
+  </div>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <section><div class="row"><h2>Phiên bản</h2><button class="primary" id="newTag">Tạo tag</button></div><div id="tags"></div></section>
+  <section><div class="row"><div><h2>Bản sao lưu</h2><p class="path mono" id="backupDir"></p></div>
+    <div class="actions"><button id="openBackup">Mở thư mục</button><button id="backup">Tạo bundle</button></div></div><div class="bundles" id="bundles"></div></section>
+</main>
+<dialog id="dialog"><form id="form">
+  <h2>Tạo tag local</h2>
+  <label>Loại tag<select name="type"><option value="test">Test</option><option value="release">Release</option></select></label>
+  <label>Tên<input name="name" required placeholder="Ví dụ: 1.1.0+9" autocomplete="off"></label>
+  <label>Nhánh, tag hoặc SHA<input name="ref" required value="HEAD"></label>
+  <label>Ghi chú<textarea name="note" rows="3"></textarea></label>
+  <div class="actions"><button class="primary" type="submit">Tạo tag local</button><button type="button" id="cancel">Hủy</button></div>
+</form></dialog>
+<script>
+  const $ = id => document.getElementById(id);
+  function el(tag, text, className) {
+    const item = document.createElement(tag);
+    if (text != null) item.textContent = text;
+    if (className) item.className = className;
+    return item;
+  }
+  function bytes(value) {
+    let n = value, i = 0;
+    const units = ['B','KiB','MiB','GiB','TiB'];
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+    return n.toLocaleString('vi-VN', { maximumFractionDigits:1 }) + ' ' + units[i];
+  }
+  const date = value => new Date(value).toLocaleString('vi-VN');
+  async function api(route, data) {
+    const response = await fetch('/api/' + route, data ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) } : {});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || 'Yêu cầu thất bại.');
+    return result;
+  }
+  function notice(message, error = false) {
+    $('notice').classList.toggle('error', error);
+    $('notice').textContent = message;
+  }
+  function action(label, route, tag, question) {
+    const button = el('button', label);
+    button.onclick = () => { if (!question || confirm(question)) perform(route, { tag }); };
+    return button;
+  }
+  function renderTag(version) {
+    const { tag, sha, worktree, inMain } = version;
+    const card = el('article'), top = el('div', null, 'row'), actions = el('div', null, 'actions');
+    top.append(el('h3', tag, 'mono'), el('span', worktree ? 'Đã có worktree' : 'Chưa có worktree', 'kind'));
+    const meta = el('div', null, 'meta'), hash = el('code', sha.slice(0, 12));
+    hash.title = sha;
+    meta.append(hash, el('span', date(version.date)), el('span', inMain === null ? 'Thiếu origin/main' : inMain ? 'Thuộc origin/main' : 'Ngoài origin/main'));
+    card.append(top, meta);
+    if (version.note) card.append(el('p', version.note));
+    if (worktree) {
+      card.append(el('small', worktree, 'path mono'));
+      actions.append(action('Chạy thử', 'run', tag), action('Mở thư mục', 'open', tag), action('Gỡ worktree', 'worktree/remove', tag, 'Gỡ thư mục làm việc của ' + tag + '?'));
+    } else actions.append(action('Tạo worktree', 'worktree', tag));
+    if (tag.startsWith('release/')) actions.append(action('Đẩy tag lên origin', 'push-tag', tag, 'Đẩy riêng ' + tag + ' lên origin?'));
+    card.append(actions);
+    return card;
+  }
+  async function refresh() {
+    const [s,v] = await Promise.all([api('status'), api('versions')]);
+    $('repo').textContent = s.repo;
+    $('branch').textContent = s.branch === '(detached)' ? 'HEAD tách rời' : s.branch;
+    $('sha').textContent = s.sha.slice(0, 12); $('sha').title = s.sha;
+    $('sync').textContent = s.ahead == null ? 'Chưa có số liệu' : s.ahead + ' trước · ' + s.behind + ' sau';
+    $('upstream').textContent = s.comparison ? 'So với ' + s.comparison : 'Chưa có nhánh đối chiếu';
+    $('dirty').textContent = s.dirty ? 'Có thay đổi' : 'Sạch';
+    $('disk').textContent = bytes(s.freeBytes);
+    $('backupDir').textContent = v.backupDir;
+    $('tags').replaceChildren(...(v.tags.length ? v.tags.map(renderTag) : [el('p', 'Chưa có tag release/ hoặc test/.')]));
+    $('bundles').replaceChildren(...(v.bundles.length ? v.bundles.map(b => {
+      const row = el('div', null, 'bundle row');
+      row.append(el('code', b.name), el('small', date(b.date) + ' · ' + bytes(b.size)));
+      return row;
+    }) : [el('p', 'Chưa có file bundle.')]));
+  }
+  async function perform(route, data) {
+    document.querySelectorAll('button').forEach(b => b.disabled = true);
+    notice('Đang xử lý…');
+    try {
+      const r = await api(route, data);
+      if (route === 'tag') $('form').reset();
+      notice([r.message, r.size ? bytes(r.size) : '', r.command].filter(Boolean).join(' '));
+      await refresh();
+    } catch (error) { notice(error.message, true); }
+    finally { document.querySelectorAll('button').forEach(b => b.disabled = false); }
+  }
+  $('newTag').onclick = () => $('dialog').showModal();
+  $('cancel').onclick = () => $('dialog').close();
+  $('form').onsubmit = event => { event.preventDefault(); $('dialog').close(); perform('tag', Object.fromEntries(new FormData($('form')))); };
+  $('backup').onclick = () => perform('backup', {});
+  $('openBackup').onclick = () => perform('open', { tag:'backup' });
+  $('reload').onclick = () => refresh().then(() => notice('Đã cập nhật.')).catch(e => notice(e.message, true));
+  refresh().catch(e => notice(e.message, true));
+</script>
+</html>
