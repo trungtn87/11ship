@@ -3,6 +3,7 @@ import { AppError } from '../../platform/common/app-errors';
 import { DriverEligibilityReader } from '../../orders-delivery/driver/driver-eligibility-reader';
 import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { ShopWalletsOpen } from '../../finance/wallet/wallet-account-activity-reader';
 import { AccountRecordReader } from './account-record-reader';
 
 /**
@@ -89,6 +90,16 @@ export class AccountActivityRegistry {
   /** True while the shipper wallet holds a balance or a held amount (money still owed; see AccountRecordReader.walletBalanceOpen). */
   async walletBalanceOpen(context: TransactionContext, userId: string): Promise<boolean> {
     return this.#answer(() => this.records.walletBalanceOpen(context, userId));
+  }
+
+  /** The shops the user owns, then their wallets, FOR UPDATE (after the user and account rows and the Shipper locks): see AccountRecordReader.lockShopSources. */
+  async lockShopSources(context: TransactionContext, userId: string): Promise<void> {
+    await this.#answer(() => this.records.lockShopSources(context, userId));
+  }
+
+  /** What the shops the user owns still hold or owe in their wallets: a closure or a deletion waits until it is settled (Owner 2026-12-07). */
+  async shopWalletsOpen(context: TransactionContext, userId: string): Promise<ShopWalletsOpen> {
+    return this.#answer(() => this.records.shopWalletsOpen(context, userId));
   }
 
   /** Names of the checks that found related data, in registration order. Empty = the account has no related data. */

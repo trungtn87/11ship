@@ -42,6 +42,10 @@ export class AccountDeletionFinalizer {
     if (activeWork.length > 0) {
       return { kind: 'ACTIVE_WORK', relatedData: related, activeWork };
     }
+    // Decided again under the locks (the shop wallets are locked by lockWorkSources): money or debt that appeared after the request keeps the account.
+    if ((await this.activity.shopWalletsOpen(context, account.userId)).open) {
+      return { kind: 'ACTIVE_WORK', relatedData: related, activeWork: ['SHOP_WALLET'] };
+    }
     const driverId = await this.drivers.driverIdOf(context, account.userId);
     const wallet = driverId === undefined ? { balanceVnd: 0n, heldVnd: 0n } : await this.walletActivity.money(context, driverId);
     if (wallet.heldVnd !== 0n || wallet.balanceVnd !== request.forfeitVnd) {

@@ -429,6 +429,7 @@ describe('AllExceptionsFilter', () => {
         'SHOP_STATE_CONFLICT',
         'SHOP_UNAVAILABLE',
         'SHOP_WALLET_DEBT_BLOCKED',
+        'SHOP_WALLET_NOT_SETTLED',
         'SHOP_WITHDRAWAL_OPEN',
         'SYSTEM_SETTING_VERSION_CONFLICT',
         'TOPUP_ACCOUNT_NOT_RECEIVING',

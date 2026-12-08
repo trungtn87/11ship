@@ -82,10 +82,12 @@ export const USER_REGISTERED_EVENT_SCHEMA_VERSION = 1;
 export const ACCOUNT_ERASURE_PURPOSE = 'ACCOUNT_DELETE';
 /** Shipper bank account change (Owner decision 2026-12-07): the code goes to the account's own registered phone. */
 export const DRIVER_BANK_PURPOSE = 'DRIVER_BANK';
+/** Shop bank account change (2026-12-07): its OWN purpose, so a shop challenge or proof can never be used for a Shipper bank (and the reverse), and a new request of one role never invalidates a live challenge of the other. */
+export const SHOP_BANK_PURPOSE = 'SHOP_BANK';
 /** Domain of the bank-content digest a DRIVER_BANK challenge and its proof are bound to. */
 export const DRIVER_BANK_BINDING_DOMAIN = '11ship.auth.driver-bank.binding.v1';
 /** Domain of the digest for a SHOP bank change: the same OTP mechanism, but a Shipper proof can never be spent on a shop bank (and the reverse). */
 export const SHOP_BANK_BINDING_DOMAIN = '11ship.auth.shop-bank.binding.v1';
-export const OTP_QUOTA_PURPOSES: readonly string[] = [REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE, ACCOUNT_ERASURE_PURPOSE, DRIVER_BANK_PURPOSE];
+export const OTP_QUOTA_PURPOSES: readonly string[] = [REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE, ACCOUNT_ERASURE_PURPOSE, DRIVER_BANK_PURPOSE, SHOP_BANK_PURPOSE];
 export const OTP_IP_LOCK_DOMAIN = '11ship.auth.otp.ip.v1';
 export const OTP_IP_HMAC_DOMAIN = '11ship.auth.otp.ip-identity.v1';

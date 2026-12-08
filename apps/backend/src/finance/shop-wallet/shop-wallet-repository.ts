@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { BANK_CLAIM_CONFLICT_MESSAGE } from '../wallet/bank-claim';
 
 // SQL of the shop wallet (Owner decision 2026-12-06): the wallet, its ledger, the fee accruals, the monthly settlements, the shop's promotion bucket, the top-up
 // requests and the confirmed topups, and the four fee parameters. Every amount travels as text and is parsed to bigint; nothing here opens a transaction.
@@ -266,6 +267,8 @@ export class ShopWalletRepository {
       `INSERT INTO app.shop_wallet_topups (topup_id, wallet_id, request_id, bank_id, system_account_id, canonical_transaction_id, actual_amount_vnd, received_at, created_at)
        VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::bigint, $8::timestamptz, ${CLOCK}) ON CONFLICT (bank_id, system_account_id, canonical_transaction_id) DO NOTHING`,
       [input.topupId, input.walletId, input.requestId, input.bankId, input.systemAccountId, input.canonicalTransactionId, input.amountVnd.toString(), input.receivedAtIso],
+      // A transfer that a Shipper record claimed in the meantime raises the claim's unique violation: recovered here as "already recorded" (false), the transaction goes on.
+      { recoverUniqueConstraint: 'shop_wallet_topups_identity_uq', recoverUniqueMessage: BANK_CLAIM_CONFLICT_MESSAGE },
     );
     return result.rowCount === 1;
   }

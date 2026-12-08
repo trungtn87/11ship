@@ -20,6 +20,8 @@ export const ACCOUNT_ERASURE_REQUEST_TTL_SECONDS = 300;
 
 export type ErasureBlocker =
   | { readonly code: 'ACTIVE_WORK'; readonly items: readonly string[] }
+  /** The shops the account owns still hold money, owe arrears or an unsettled monthly fee, or have a withdrawal not finished. */
+  | { readonly code: 'SHOP_WALLET_OPEN' }
   | { readonly code: 'WALLET_HELD' }
   | { readonly code: 'WALLET_AT_OR_ABOVE_MINIMUM' }
   | { readonly code: 'ALREADY_LOCKED' };
@@ -83,7 +85,8 @@ export class AccountErasureService {
 
   #assertReady(decision: ErasurePrecheck, input: ErasureCodeInput): void {
     if (decision.kind !== 'READY') {
-      throw new AppError('ACCOUNT_ERASURE_BLOCKED');
+      // A shop owner whose shop wallet is not settled is told so, with its own code (the pre-check names what to do first).
+      throw new AppError(decision.blockers.some((blocker) => blocker.code === 'SHOP_WALLET_OPEN') ? 'SHOP_WALLET_NOT_SETTLED' : 'ACCOUNT_ERASURE_BLOCKED');
     }
     if (decision.forfeitVnd !== input.forfeitVnd || (decision.forfeitVnd > 0n && !input.acceptForfeit)) {
       throw new AppError('ACCOUNT_ERASURE_CONSENT_REQUIRED');
@@ -102,6 +105,9 @@ export class AccountErasureService {
     const active = await this.activity.activeWork(context, userId);
     if (active.length > 0) {
       blockers.push({ code: 'ACTIVE_WORK', items: [...active] });
+    }
+    if ((await this.activity.shopWalletsOpen(context, userId)).open) {
+      blockers.push({ code: 'SHOP_WALLET_OPEN' });
     }
     const driverId = await this.drivers.driverIdOf(context, userId);
     const money = driverId === undefined ? { balanceVnd: 0n, heldVnd: 0n } : await this.repository.walletMoney(context, driverId);

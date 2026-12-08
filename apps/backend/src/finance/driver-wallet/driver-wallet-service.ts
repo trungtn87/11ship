@@ -3,9 +3,11 @@ import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { DriverBankRepository } from '../../orders-delivery/driver/driver-bank-repository';
 import { ShipperWalletParametersReader } from '../../orders-delivery/driver/shipper-wallet-parameters';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
+import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { CommissionPolicyRepository } from '../wallet/commission-policy-repository';
 import { WalletReadRepository } from '../wallet/wallet-read-repository';
+import { monthKeyOf } from '../wallet/wallet-month';
 import { WalletService } from '../wallet/wallet-service';
 import { encodeFeedCursor, FeedQuery, safeJsonNumber } from './driver-wallet-validation';
 import { DriverWalletAccess } from './driver-wallet-access';
@@ -34,12 +36,16 @@ export class DriverWalletService {
       const limits = await this.limits.limits(context);
       const policy = await this.commission.current(context);
       const open = await this.reads.openWithdrawalCountOfDriver(context, driver.driverId);
+      // Read only: the promotion left this month and the refund granted for this month (0 while they do not exist yet; nothing is created by reading).
+      const promo = await this.reads.promoOfMonth(context, driver.driverId, monthKeyOf(await freshClockMs(context)));
       return {
         wallet: {
           provisioned: wallet.provisioned,
           balance_vnd: safeJsonNumber(wallet.balanceVnd),
           held_vnd: safeJsonNumber(wallet.heldVnd),
           available_vnd: safeJsonNumber(wallet.availableVnd),
+          promo_remaining_vnd: safeJsonNumber(promo.remainingVnd),
+          promo_refund_this_month_vnd: safeJsonNumber(promo.refundVnd),
         },
         limits: { topup_min_vnd: limits.topupMinVnd, withdraw_min_vnd: limits.withdrawMinVnd },
         commission_vnd: safeJsonNumber(policy.amountVnd),

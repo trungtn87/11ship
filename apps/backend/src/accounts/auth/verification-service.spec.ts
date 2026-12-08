@@ -9,8 +9,8 @@ import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { UserRepository } from './user-repository';
 import { ProofRow, VerificationRepository, VerificationRow, VerificationStatus } from './verification-repository';
-import { VerificationService } from './verification-service';
-import { DRIVER_BANK_PURPOSE, OTP_QUOTA_PURPOSES } from './auth-constants';
+import { OtpRequestOnce, VerificationService } from './verification-service';
+import { DRIVER_BANK_PURPOSE, OTP_QUOTA_PURPOSES, SHOP_BANK_PURPOSE } from './auth-constants';
 import { generateToken } from './tokens';
 
 const KEY = new OtpHmacKey(Buffer.alloc(32, 5));
@@ -552,5 +552,158 @@ describe('Shipper bank code proof (DRIVER_BANK)', () => {
     expect(((await failureOf(() => otherPurpose.service.verifyBankOtp(PHONE, BANK_PROOF_ID, '123456', REQUEST_ID))) as AppError).code).toBe('OTP_INVALID');
     const unknown = bankRig({ owner: undefined });
     expect(((await failureOf(() => unknown.service.verifyBankOtp(PHONE, BANK_PROOF_ID, '123456', REQUEST_ID))) as AppError).code).toBe('OTP_INVALID');
+  });
+});
+
+describe('Shop bank code (SHOP_BANK): its own role, its own challenge, its own Idempotency-Key', () => {
+  function requestRig(options: { ready?: boolean; view?: { status: string; expired: boolean } } = {}) {
+    const inserted: Array<Record<string, unknown>> = [];
+    const invalidated: string[] = [];
+    const sentOut: string[] = [];
+    const { manager } = fakeTransactions(NOW);
+    const verifications = {
+      lockLane: async () => undefined,
+      cooldownRemainingSeconds: async () => undefined,
+      countPhoneChallenges: async () => 0,
+      invalidateLive: async (_c: unknown, _phone: string, purpose: string) => void invalidated.push(purpose),
+      insertPendingDelivery: async (_c: unknown, row: Record<string, unknown>) => void inserted.push(row),
+      markPending: async () => true,
+      markDeliveryFailed: async () => undefined,
+      deliveryView: async () => (options.view === undefined ? undefined : { purpose: SHOP_BANK_PURPOSE, jobStatus: undefined, ...options.view }),
+    } as unknown as VerificationRepository;
+    const policies = {
+      read: async () => DEFAULT_POLICY,
+      lockIp: async () => undefined,
+      countIpSince: async () => 0,
+      insertIpRequest: async () => undefined,
+      pruneIpRequests: async () => undefined,
+    } as unknown as OtpPolicyRepository;
+    const service = new VerificationService(manager, verifications, {} as UserRepository, {} as StandaloneAuditRecorder, policies, CONFIG, {
+      sendRegisterOtp: async () => void sentOut.push('sms'),
+      assertReady: async () => ({ deliverable: options.ready !== false }),
+    } as unknown as OtpProvider);
+    return { service, inserted, invalidated, sentOut, manager };
+  }
+
+  it('SHOP_BANK counts in the shared quota; a shop code request is issued and superseded under SHOP_BANK only, so it never touches a live Shipper challenge', async () => {
+    expect(OTP_QUOTA_PURPOSES).toContain(SHOP_BANK_PURPOSE);
+    const rig = requestRig();
+    const binding = rig.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP');
+    await rig.service.requestBankOtp(PHONE, IP, binding, 'SHOP');
+    expect(rig.inserted[0]).toMatchObject({ phoneNormalized: PHONE, purpose: SHOP_BANK_PURPOSE, bindingDigest: binding });
+    expect(rig.invalidated).toEqual([SHOP_BANK_PURPOSE]);
+    // The Shipper's request does the same for ITS purpose.
+    await rig.service.requestBankOtp(PHONE, IP, rig.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A'));
+    expect(rig.invalidated).toEqual([SHOP_BANK_PURPOSE, DRIVER_BANK_PURPOSE]);
+  });
+
+  it('a challenge of the other role is the same refusal as an unknown one, in both directions', async () => {
+    const shipperChallenge = bankRig({ owner: { phoneNormalized: PHONE, purpose: DRIVER_BANK_PURPOSE } });
+    expect(((await failureOf(() => shipperChallenge.service.verifyBankOtp(PHONE, BANK_PROOF_ID, '123456', REQUEST_ID, 'SHOP'))) as AppError).code).toBe('OTP_INVALID');
+    const shopChallenge = bankRig({ owner: { phoneNormalized: PHONE, purpose: SHOP_BANK_PURPOSE } });
+    expect(((await failureOf(() => shopChallenge.service.verifyBankOtp(PHONE, BANK_PROOF_ID, '123456', REQUEST_ID))) as AppError).code).toBe('OTP_INVALID');
+  });
+
+  it('a proof of the other role is refused and left unspent; a proof of the same role is spent', async () => {
+    const shopDigest = bankRig({}).service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP');
+    // A Shipper proof (purpose DRIVER_BANK) presented to the shop save: refused before anything is consumed, whatever its binding.
+    const shipperProof = bankRig({ proof: { bindingDigest: shopDigest } });
+    const refused = await failureOf(() => shipperProof.manager.withTransaction((context) => shipperProof.service.spendBankProof(context, BANK_TOKEN, PHONE, shopDigest, 'SHOP')));
+    expect((refused as AppError).code).toBe('OTP_INVALID');
+    expect(shipperProof.consumed).toEqual([]);
+    // A shop proof is refused by the Shipper save (default scope) and spent by the shop save.
+    const shopProof = bankRig({ proof: { purpose: SHOP_BANK_PURPOSE, bindingDigest: shopDigest } });
+    const crossed = await failureOf(() => shopProof.manager.withTransaction((context) => shopProof.service.spendBankProof(context, BANK_TOKEN, PHONE, shopDigest)));
+    expect((crossed as AppError).code).toBe('OTP_INVALID');
+    expect(shopProof.consumed).toEqual([]);
+    await shopProof.manager.withTransaction((context) => shopProof.service.spendBankProof(context, BANK_TOKEN, PHONE, shopDigest, 'SHOP'));
+    expect(shopProof.consumed).toEqual([BANK_PROOF_ID]);
+  });
+
+  it('the same Idempotency-Key replays the first answer: no second challenge row, no second SMS', async () => {
+    const rig = requestRig();
+    const binding = rig.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP');
+    const first = { verification_id: '11111111-1111-4111-8111-111111111111', expires_in_seconds: 300, resend_after_seconds: 60 };
+    const replay: OtpRequestOnce = { run: async () => ({ replayed: true, result: first }) };
+    await expect(rig.service.requestBankOtp(PHONE, IP, binding, 'SHOP', replay)).resolves.toEqual(first);
+    expect(rig.inserted).toEqual([]);
+    expect(rig.invalidated).toEqual([]);
+    expect(rig.sentOut).toEqual([]);
+    // A first use runs the database part inside the idempotent transaction (once) and then sends.
+    let runs = 0;
+    const fresh: OtpRequestOnce = {
+      run: async (prepare) => {
+        runs += 1;
+        return { replayed: false, result: await rig.manager.withTransaction((context) => prepare(context)) };
+      },
+    };
+    const sent = await rig.service.requestBankOtp(PHONE, IP, binding, 'SHOP', fresh);
+    expect(runs).toBe(1);
+    expect(rig.inserted).toHaveLength(1);
+    expect(sent.verification_id).toBe(rig.inserted[0]?.verificationId);
+  });
+
+  const FIRST = { verification_id: '11111111-1111-4111-8111-111111111111', expires_in_seconds: 300, resend_after_seconds: 60 };
+  const bindingOf = (rig: ReturnType<typeof requestRig>) => rig.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP');
+
+  /** An executor that stores the acknowledgement of the first call, as the idempotency record does, and replays it verbatim. */
+  const storingOnce = (rig: ReturnType<typeof requestRig>): OtpRequestOnce => {
+    let stored: typeof FIRST | undefined;
+    return {
+      run: async (prepare) => {
+        if (stored !== undefined) {
+          return { replayed: true, result: stored };
+        }
+        stored = (await rig.manager.withTransaction((context) => prepare(context))) as typeof FIRST;
+        return { replayed: false, result: stored };
+      },
+    };
+  };
+  const queueingProvider = { sendRegisterOtp: async () => ({ queued: true }), assertReady: async () => ({ deliverable: true }) };
+
+  it('the first acknowledgement carries delivery_status and is what the idempotency record stores', async () => {
+    const rig = requestRig();
+    (rig.service as unknown as { provider: unknown }).provider = queueingProvider;
+    let stored: unknown;
+    const once: OtpRequestOnce = { run: async (prepare) => ({ replayed: false, result: (stored = await rig.manager.withTransaction((context) => prepare(context))) as typeof FIRST }) };
+    const first = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
+    expect(first.delivery_status).toBe('PENDING_DELIVERY');
+    expect(stored).toEqual(first);
+  });
+
+  it('first -> replay while still PENDING_DELIVERY, after the SMS was SENT (PENDING) and after expiry: the SAME whole acknowledgement every time, nothing sent again', async () => {
+    for (const later of [{ status: 'PENDING_DELIVERY', expired: false }, { status: 'PENDING', expired: false }, { status: 'PENDING_DELIVERY', expired: true }, { status: 'PENDING', expired: true }]) {
+      const rig = requestRig({ view: later });
+      (rig.service as unknown as { provider: unknown }).provider = { ...queueingProvider, sendRegisterOtp: async () => { rig.sentOut.push('sms'); return { queued: true }; } };
+      const once = storingOnce(rig);
+      const first = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
+      const again = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
+      expect(first).toHaveProperty('delivery_status', 'PENDING_DELIVERY');
+      expect(again).toEqual(first);
+      expect(rig.sentOut).toHaveLength(1);
+      expect(rig.inserted).toHaveLength(1);
+    }
+  });
+
+  it('a replay returns the stored acknowledgement verbatim: it never reads the challenge again', async () => {
+    const rig = requestRig({ view: { status: 'PENDING', expired: false } });
+    const stored = { ...FIRST, delivery_status: 'PENDING_DELIVERY' as const };
+    await expect(rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', { run: async () => ({ replayed: true, result: stored }) })).resolves.toEqual(stored);
+    expect(rig.sentOut).toEqual([]);
+  });
+
+  it('readiness is checked only when a NEW challenge is created: gateway off + same key replays the old answer; other payload or no key is refused as such', async () => {
+    const off = requestRig({ ready: false });
+    const binding = bindingOf(off);
+    await expect(off.service.requestBankOtp(PHONE, IP, binding, 'SHOP', { run: async () => ({ replayed: true, result: FIRST }) })).resolves.toEqual(FIRST);
+    for (const code of ['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_KEY_REQUIRED'] as const) {
+      const refusing: OtpRequestOnce = { run: async () => { throw new AppError(code); } };
+      expect(((await failureOf(() => off.service.requestBankOtp(PHONE, IP, binding, 'SHOP', refusing))) as AppError).code).toBe(code);
+    }
+    // A new challenge with the gateway off is the 503, and nothing was written.
+    const fresh: OtpRequestOnce = { run: async (prepare) => ({ replayed: false, result: await off.manager.withTransaction((context) => prepare(context)) }) };
+    const refused = await failureOf(() => off.service.requestBankOtp(PHONE, IP, binding, 'SHOP', fresh));
+    expect((refused as { code?: string }).code ?? (refused as Error).message).toMatch(/unavailable|OTP delivery/i);
+    expect(off.inserted).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import { AppError } from '../common/app-errors';
 import { isSqlState, isSystemErrorCode } from '../common/safe-error';
-import { QueryRows, TransactionContext } from './transaction-context';
+import { QueryRows, TransactionContext, UniqueRecovery } from './transaction-context';
 import { classifyParticipantStatement } from './sql-guard';
 import { TransactionError } from './transaction-error';
 
@@ -82,7 +82,7 @@ class TransactionSession {
   participantQuery(
     text: string,
     values?: readonly unknown[],
-    options?: { readonly recoverUniqueConstraint: string },
+    options?: UniqueRecovery,
   ): Promise<QueryRows> {
     if (this.state !== 'ACTIVE') {
       return Promise.reject(new TransactionError('CONTEXT_CLOSED'));
@@ -100,11 +100,11 @@ class TransactionSession {
     }
     return options === undefined
       ? this.execute(text, values)
-      : this.#executeWithUniqueRecovery(text, values, options.recoverUniqueConstraint);
+      : this.#executeWithUniqueRecovery(text, values, options);
   }
 
   /** Recover only the named unique conflict. The savepoint encloses one participant statement. */
-  async #executeWithUniqueRecovery(text: string, values: readonly unknown[] | undefined, constraint: string): Promise<QueryRows> {
+  async #executeWithUniqueRecovery(text: string, values: readonly unknown[] | undefined, recovery: UniqueRecovery): Promise<QueryRows> {
     this.#savepointActive = true;
     const run = (sql: string, params?: readonly unknown[]) => {
       if (this.state !== 'ACTIVE') {
@@ -118,7 +118,10 @@ class TransactionSession {
       try {
         result = await run(text, values);
       } catch (error) {
-        if (serverRejectionOf(error)?.code !== '23505' || (error as { constraint?: string }).constraint !== constraint) {
+        const rejected = error as { constraint?: unknown; message?: unknown };
+        const named = rejected.constraint === recovery.recoverUniqueConstraint;
+        const byMessage = recovery.recoverUniqueMessage !== undefined && typeof rejected.message === 'string' && rejected.message.startsWith(recovery.recoverUniqueMessage);
+        if (serverRejectionOf(error)?.code !== '23505' || !(named || byMessage)) {
           throw error;
         }
         await run('ROLLBACK TO SAVEPOINT participant_unique_recovery');
@@ -197,7 +200,7 @@ class BoundContext implements TransactionContext {
   query<R extends object = Record<string, unknown>>(
     text: string,
     values?: readonly unknown[],
-    options?: { readonly recoverUniqueConstraint: string },
+    options?: UniqueRecovery,
   ): Promise<QueryRows<R>> {
     return this.#session.participantQuery(text, values, options) as Promise<QueryRows<R>>;
   }

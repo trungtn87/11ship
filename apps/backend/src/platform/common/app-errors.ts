@@ -145,6 +145,8 @@ export const APP_ERROR_DEFINITIONS = {
   // Shop wallet withdrawal (2026-12-07): fixed messages, no amounts. The rest of the withdrawal codes above are shared with the Shipper's.
   SHOP_BANK_NOT_FOUND: { status: 404, message: 'The shop has no bank account' },
   SHOP_WITHDRAWAL_OPEN: { status: 409, message: 'The shop has a withdrawal that is not finished' },
+  // Closing or deleting a shop owner's account (2026-12-07): the shop wallet must be settled first (no balance, no arrears, no unsettled monthly fee, no open withdrawal).
+  SHOP_WALLET_NOT_SETTLED: { status: 409, message: 'The shop wallet still holds money or owes fees: settle it before closing the account' },
   WALLET_FEE_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet fee parameters were changed by another request' },
   WALLET_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet parameters were changed by another request' },
   // Withdrawals (M04-C). Same rule: fixed messages that echo nothing the client sent; a withdrawal of another Shipper reads as not found.

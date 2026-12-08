@@ -3,6 +3,16 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 
 const OPEN_WITHDRAWAL_STATES = ['PENDING', 'PROCESSING', 'RECONCILIATION'] as const;
 
+export interface ShopWalletsOpen {
+  readonly balanceVnd: bigint;
+  readonly arrearsVnd: bigint;
+  /** Fee accruals of months that have no settlement yet (the open month included). */
+  readonly unsettledFees: number;
+  readonly openWithdrawals: number;
+  /** Any of the four above: the owner's shop money is not settled. */
+  readonly open: boolean;
+}
+
 /**
  * What the account lifecycle (M01-LOCK-01) asks of the wallet about ONE shipper (driver id), answered from the wallet's own tables: the
  * Wallet package is the only place that issues SQL against them. Plain reads except `lockWallet`, which only takes the row lock that
@@ -63,6 +73,40 @@ export class WalletAccountActivityReader {
       throw new Error('Wallet activity check returned no count');
     }
     return row.n;
+  }
+
+  /**
+   * What an owner's SHOP wallets still hold or owe (Owner 2026-12-07: a shop owner's account cannot be closed or deleted while any of it stands): a balance, arrears, a
+   * monthly fee that has not been settled yet (an accrual of a month without its settlement, the open month included), or a withdrawal not finished. Plain reads.
+   */
+  async shopWalletsOpen(context: TransactionContext, shopIds: readonly string[]): Promise<ShopWalletsOpen> {
+    if (shopIds.length === 0) {
+      return { balanceVnd: 0n, arrearsVnd: 0n, unsettledFees: 0, openWithdrawals: 0, open: false };
+    }
+    const result = await context.query<{ balance: string; arrears: string; unsettled: string; withdrawals: string }>(
+      `SELECT COALESCE((SELECT SUM(w.balance_vnd) FROM app.shop_wallets w WHERE w.shop_id = ANY($1::uuid[])), 0)::text AS balance,
+              COALESCE((SELECT SUM(w.arrears_vnd) FROM app.shop_wallets w WHERE w.shop_id = ANY($1::uuid[])), 0)::text AS arrears,
+              (SELECT count(*) FROM app.shop_fee_accruals a WHERE a.shop_id = ANY($1::uuid[])
+                  AND NOT EXISTS (SELECT 1 FROM app.shop_wallet_settlements s WHERE s.wallet_id = a.wallet_id AND s.month_key = a.month_key))::text AS unsettled,
+              (SELECT count(*) FROM app.shop_wallet_withdrawals x WHERE x.shop_id = ANY($1::uuid[]) AND x.state = ANY($2::text[]))::text AS withdrawals`,
+      [[...shopIds], [...OPEN_WITHDRAWAL_STATES]],
+    );
+    const row = result.rows[0];
+    if (row === undefined || ![row.balance, row.arrears].every((v) => /^[0-9]{1,19}$/.test(v)) || ![row.unsettled, row.withdrawals].every((v) => /^[0-9]{1,9}$/.test(v))) {
+      throw new Error('Shop wallet activity check returned no figures');
+    }
+    const balanceVnd = BigInt(row.balance);
+    const arrearsVnd = BigInt(row.arrears);
+    const unsettledFees = Number(row.unsettled);
+    const openWithdrawals = Number(row.withdrawals);
+    return { balanceVnd, arrearsVnd, unsettledFees, openWithdrawals, open: balanceVnd > 0n || arrearsVnd > 0n || unsettledFees > 0 || openWithdrawals > 0 };
+  }
+
+  /** The shops' wallets FOR UPDATE, in id order (after the shop rows; the shop wallet is the last lock of every shop money path). */
+  async lockShopWallets(context: TransactionContext, shopIds: readonly string[]): Promise<void> {
+    if (shopIds.length > 0) {
+      await context.query('SELECT wallet_id FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[]) ORDER BY shop_id FOR UPDATE', [[...shopIds]]);
+    }
   }
 
   /** The wallet row FOR UPDATE (none = nothing to lock). */

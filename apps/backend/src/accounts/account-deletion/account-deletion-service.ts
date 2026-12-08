@@ -14,6 +14,7 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { DriverBankRepository } from '../../orders-delivery/driver/driver-bank-repository';
 import { DriverRepository } from '../../orders-delivery/driver/driver-repository';
 import { WithdrawalMoneyService } from '../../finance/wallet/withdrawal-money-service';
+import { AccountActivityRegistry } from '../account-lifecycle/account-activity-registry';
 import { AccountDeletionLimiter } from './account-deletion-limiter';
 import { AccountDeletionInput } from './account-deletion-validation';
 
@@ -77,6 +78,7 @@ export class AccountDeletionService {
     private readonly drivers: DriverRepository,
     private readonly driverBanks: DriverBankRepository,
     private readonly money: WithdrawalMoneyService,
+    private readonly activity: AccountActivityRegistry,
   ) {}
 
   async confirm(
@@ -141,6 +143,11 @@ export class AccountDeletionService {
       return this.#answer('LOCKED');
     }
     await this.#assertMoneyHasWayOut(context, account.userId);
+    // A shop owner's wallets must be settled first: no balance, no arrears, no unsettled monthly fee, no withdrawal in progress (read under the shop and wallet locks).
+    await this.activity.lockShopSources(context, account.userId);
+    if ((await this.activity.shopWalletsOpen(context, account.userId)).open) {
+      throw new AppError('SHOP_WALLET_NOT_SETTLED');
+    }
     const state = await this.users.deleteRequestState(context, account.userId);
     if (state === undefined) {
       throw new TechnicalError('internal', 'Locked account could not be read');

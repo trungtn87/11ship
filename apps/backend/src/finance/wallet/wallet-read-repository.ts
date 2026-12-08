@@ -404,6 +404,24 @@ export class WalletReadRepository {
     return Number(bigintOf(result.rows[0]?.n));
   }
 
+  /**
+   * The Shipper's monthly promotion for ONE Vietnam month, read only (nothing is created, locked or evaluated here): what is left of the month's bucket (granted - used) and the
+   * refund already granted for the month (shipper_promo_refunds). Both are 0 while the bucket or the refund row does not exist yet (they are written lazily, at the first
+   * commission capture of the month).
+   */
+  async promoOfMonth(context: TransactionContext, driverId: string, monthKey: string): Promise<{ readonly remainingVnd: bigint; readonly refundVnd: bigint }> {
+    const result = await context.query<{ remaining: string; refund: string }>(
+      `SELECT COALESCE((SELECT b.granted_vnd - b.used_vnd FROM app.shipper_promo_buckets b WHERE b.driver_id = $1::uuid AND b.month_key = $2::date), 0)::text AS remaining,
+              COALESCE((SELECT r.refund_vnd FROM app.shipper_promo_refunds r WHERE r.driver_id = $1::uuid AND r.month_key = $2::date), 0)::text AS refund`,
+      [driverId, monthKey],
+    );
+    const row = result.rows[0];
+    if (row === undefined) {
+      throw new TechnicalError('internal', 'Database returned no promotion');
+    }
+    return { remainingVnd: bigintOf(row.remaining), refundVnd: bigintOf(row.refund) };
+  }
+
   /** Total of the confirmed top-ups and the available balance of a Shipper, for the first-activation funding check. */
   async fundingOfDriver(context: TransactionContext, driverId: string): Promise<{ readonly confirmedTopupVnd: bigint; readonly availableVnd: bigint }> {
     const result = await context.query<{ topups: string; available: string }>(

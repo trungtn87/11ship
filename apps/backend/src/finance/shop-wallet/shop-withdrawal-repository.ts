@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
+import { isBankClaimConflict } from '../wallet/bank-claim';
 import { MAX_WALLET_VND } from '../wallet/wallet-types';
 
 // SQL of app.shop_wallet_withdrawals, its event trail and its outgoing payouts (Owner decision 2026-12-07). Same discipline as the Shipper's WithdrawalRepository:
@@ -312,7 +313,7 @@ export class ShopWithdrawalRepository {
       return result.rowCount === 1;
     } catch (error) {
       // The claim of a transaction that already belongs to someone else raises unique_violation; the caller's whole command rolls back with this refusal.
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+      if (isBankClaimConflict(error) || (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505')) {
         throw new AppError('BANK_TRANSACTION_ALREADY_RECORDED');
       }
       throw error;
