@@ -45,6 +45,7 @@
     "admin-auth:recover-system": "node scripts/admin-auth-recover-system.js",
     "sms-gateway:ctl": "node scripts/sms-gateway-ctl.js",
     "ops:ctl": "node scripts/ops-ctl.js",
+    "ops:golive-purge": "node scripts/golive-purge.js",
     "push:check": "node scripts/push-check.js",
     "deploy:validate": "node scripts/deploy/validate-render-blueprint.mjs",
     "deploy:test": "node --test \"tests/deploy/*.test.mjs\"",
