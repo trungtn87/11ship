@@ -253,4 +253,20 @@ class HttpDiscoveryApi implements DiscoveryApi {
       hasMore: _bool(data['has_more']), nextRefreshMs: data['next_refresh_ms'] as int?,
     );
   }
+
+  @override
+  Future<List<DishHit>> rankings({required String areaId, int limit = 5}) async {
+    final Map<String, Object?> data = _obj(await _publicGet(transport, '/v1/discovery/rankings?${Uri(queryParameters: <String, String>{'area_id': areaId, 'limit': '$limit'}).query}'));
+    return <DishHit>[
+      for (final Object? d in _list(data['dishes']))
+        DishHit(
+          itemId: _str(_obj(d)['item_id']),
+          name: _str(_obj(d)['name']),
+          priceVnd: _int(_obj(d)['price_vnd']),
+          soldToday: _int(_obj(d)['sold_today']),
+          imageUrl: _obj(d)['image_id'] == null ? null : imageUrlOf(base, _str(_obj(d)['image_id'])),
+          shop: _shopCard(_obj(_obj(d)['shop']), base: base),
+        ),
+    ];
+  }
 }

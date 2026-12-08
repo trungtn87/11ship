@@ -8,7 +8,8 @@ import { ServiceAreaRepository } from '../shop/service-area-repository';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { MenuReadinessReader } from './menu-readiness-reader';
 import { MenuRepository } from './menu-repository';
-import { DiscoveryQuery } from './discovery-validation';
+import { DiscoveryQuery, RankingQuery } from './discovery-validation';
+import { rankSoldToday, vietnamDayWindow } from './discovery-rankings';
 
 type Reason = 'ONLINE' | 'OUTSIDE_BUSINESS_HOURS' | 'NO_BUSINESS_HOURS';
 
@@ -80,7 +81,7 @@ export class DiscoveryService {
       // Capture the alarm before reading state: crossing a boundary between two queries
       // must cause an early refresh, never defer stale state until the following boundary.
       const nextRefreshMs = await this.shopReader.nextRefreshMs(context, query.areaId);
-      const eligible = await this.#eligible(context, query);
+      const eligible = await this.#eligible(context, query.areaId, query.openOnly);
       // A group filter keeps the shops with a VISIBLE dish in that group; the shop itself must already be set up (a sellable dish somewhere).
       const withDish = await this.menu.shopIdsWithPublicItem(context, eligible.map((s) => s.shopId), query.categoryId);
       const matching = eligible
@@ -101,7 +102,7 @@ export class DiscoveryService {
   async dishes(query: DiscoveryQuery): Promise<Record<string, unknown>> {
     return this.transactions.withTransaction(async (context) => {
       const nextRefreshMs = await this.shopReader.nextRefreshMs(context, query.areaId);
-      const eligible = (await this.#eligible(context, query)).map((shop) => ({ ...shop, folded: foldVietnamese(shop.name) })).sort(byOpenThenName);
+      const eligible = (await this.#eligible(context, query.areaId, query.openOnly)).map((shop) => ({ ...shop, folded: foldVietnamese(shop.name) })).sort(byOpenThenName);
       const byId = new Map(eligible.map((shop) => [shop.shopId, shop]));
       // The database pages the whole matching set in the order of the shops as shown: one more row than asked tells `has_more`.
       const found = await this.menu.searchPublicItems(
@@ -138,14 +139,50 @@ export class DiscoveryService {
   }
 
   /**
+   * "Top món mua trong ngày" (M02 BXH): the dishes of the area's eligible shops bought most today (Vietnam day, 00:00 to 24:00, COMPLETED
+   * orders only). The order and the cut are the same whatever the shop list order; a dish with no sale today is not shown, so an empty
+   * list is a normal answer. Same dish shape as the dish search, plus `sold_today`.
+   */
+  async rankings(query: RankingQuery): Promise<Record<string, unknown>> {
+    return this.transactions.withTransaction(async (context) => {
+      const nextRefreshMs = await this.shopReader.nextRefreshMs(context, query.areaId);
+      const eligible = (await this.#eligible(context, query.areaId, false)).map((shop) => ({ ...shop, folded: foldVietnamese(shop.name) })).sort(byOpenThenName);
+      const byId = new Map(eligible.map((shop) => [shop.shopId, shop]));
+      const day = vietnamDayWindow(await this.menu.clockNowMs(context));
+      const soldToday = await this.sales.quantitiesCompletedBetween(context, day.fromMs, day.toMs);
+      const candidates = await this.menu.visiblePublicItemsOf(context, [...soldToday.keys()], [...byId.keys()]);
+      const ranked = rankSoldToday(candidates, soldToday, query.limit);
+      const summaries = await this.reviews.shopSummaries(context, [...new Set(ranked.map((item) => item.shopId))]);
+      return {
+        dishes: ranked.flatMap((item) => {
+          const shop = byId.get(item.shopId);
+          return shop === undefined
+            ? []
+            : [
+                {
+                  item_id: item.itemId,
+                  name: item.name,
+                  price_vnd: toSafeInteger(item.priceVnd),
+                  image_id: item.imageId,
+                  sold_today: item.soldToday,
+                  shop: { shop_id: shop.shopId, ...(shop.hasLogo ? { logo_url: '/v1/shops/' + shop.shopId + '/logo?v=' + (shop.logoVersion ?? '1') } : {}), name: shop.name, address_text: shop.addressText, pickup_lat: shop.pickupLat ?? null, pickup_lng: shop.pickupLng ?? null, rating: summaries.get(shop.shopId) ?? { count: 0, average: null }, availability: availabilityOf(shop) },
+                },
+              ];
+        }),
+        next_refresh_ms: nextRefreshMs,
+      };
+    });
+  }
+
+  /**
    * The shops of the area that may be shown (open-only already applied). Issue #190: the shop reader has already dropped what is locked or has no
    * schedule or no pickup point; the Menu fact (a sellable dish: on sale, price > 0, a picture) is joined here, so a shop that is not set up never
    * reaches the shop list, the dish search or the group lists. A closed shop that IS set up stays.
    */
-  async #eligible(context: Parameters<ShopDiscoveryReader['eligibleShopsOfArea']>[0], query: DiscoveryQuery): Promise<DiscoverableShop[]> {
-    const all = await this.shopReader.eligibleShopsOfArea(context, query.areaId);
+  async #eligible(context: Parameters<ShopDiscoveryReader['eligibleShopsOfArea']>[0], areaId: string, openOnly: boolean): Promise<DiscoverableShop[]> {
+    const all = await this.shopReader.eligibleShopsOfArea(context, areaId);
     const sellable = await this.readiness.shopIdsWithSellableItem(context, all.map((shop) => shop.shopId));
     const setUp = all.filter((shop) => sellable.has(shop.shopId));
-    return query.openOnly ? setUp.filter((shop) => shop.hasHours && shop.inHours) : setUp;
+    return openOnly ? setUp.filter((shop) => shop.hasHours && shop.inHours) : setUp;
   }
 }

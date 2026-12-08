@@ -300,6 +300,29 @@ export class MenuRepository {
     return new Set(result.rows.map((row) => row.shop_id));
   }
 
+  /** The PostgreSQL clock, the only time the ranking day is computed from (never the application server clock). */
+  async clockNowMs(context: TransactionContext): Promise<number> {
+    const result = await context.query<{ now_ms: string }>(`SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint::text AS now_ms`);
+    return toSafeInteger(result.rows[0]?.now_ms ?? '0');
+  }
+
+  /**
+   * The VISIBLE dishes among `itemIds` that belong to one of `shopIds`, with their folded name (app.fold_vi, the same fold as the search).
+   * Used by the day ranking: the order and the cut are decided by the caller, which has the sales counts.
+   */
+  async visiblePublicItemsOf(context: TransactionContext, itemIds: readonly string[], shopIds: readonly string[]): Promise<(PublicMenuItem & { shopId: string; folded: string })[]> {
+    if (itemIds.length === 0 || shopIds.length === 0) {
+      return [];
+    }
+    const result = await context.query<{ item_id: string; name: string; price_vnd: number; image_id: string | null; category_id: string; shop_id: string; folded: string }>(
+      `SELECT item_id, name, price_vnd, image_id, category_id, shop_id, app.fold_vi(name) AS folded
+         FROM app.menu_items
+        WHERE item_id = ANY($1::uuid[]) AND shop_id = ANY($2::uuid[]) AND status = 'VISIBLE'`,
+      [[...itemIds], [...shopIds]],
+    );
+    return result.rows.map((row) => ({ itemId: row.item_id, name: row.name, priceVnd: row.price_vnd, imageId: row.image_id, categoryId: row.category_id, shopId: row.shop_id, folded: row.folded }));
+  }
+
   /**
    * One page of the VISIBLE dishes of these shops whose folded name contains the term (`likePattern` is already a LIKE body of the folded
    * term, null = no term), inside the group when one is given. `shopIds` is already in the order the shops are shown (open first, then

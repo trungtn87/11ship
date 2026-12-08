@@ -197,6 +197,15 @@ List<TabSpec> buildFoodTabs(SessionController session, {AppFlows? flows}) {
         body: (BuildContext context, ShellActions actions) =>
             _callShip(session, flows)),
     TabSpec(
+        id: 'ranking',
+        label: 'BXH',
+        icon: Icons.emoji_events_outlined,
+        title: 'Top ngày',
+        showAppBar: false,
+        fullBleed: true,
+        body: (BuildContext context, ShellActions actions) =>
+            _ranking(context, actions, flows)),
+    TabSpec(
         id: 'account',
         label: 'Tài khoản',
         icon: Icons.person_outline,
@@ -371,6 +380,30 @@ Widget _shop(SessionController session, AppFlows? flows,
         text: 'Khu vực quản lý quán chưa sẵn sàng trong bản này.');
   }
   return ShopTab(session: session, flows: flows!.m02!, openOrder: openOrder);
+}
+
+// ---- BXH: "Top ngày" (the dishes of the area bought most today) ----------------------------------------------------------
+
+Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows) {
+  final M02Flows? m02 = flows?.m02;
+  if (m02 == null) {
+    return const EmptyState(
+        icon: Icons.emoji_events_outlined,
+        title: 'Top ngày chưa sẵn sàng',
+        text: 'Bản này chưa nối danh sách quán.');
+  }
+  return DayRankingTab(
+    discovery: m02.discovery,
+    publicApi: m02.publicApi,
+    ratings: flows?.feedback,
+    openPage: (Widget page) async {
+      if (actions.push != null) {
+        await actions.push!.call<dynamic>(n11Route(page));
+      } else if (context.mounted) {
+        await Navigator.of(context).push(n11Route(page));
+      }
+    },
+  );
 }
 
 // ---- F03: orders -----------------------------------------------------------------------------------------------------
