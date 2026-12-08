@@ -646,35 +646,50 @@ describe('Shop bank code (SHOP_BANK): its own role, its own challenge, its own I
   const FIRST = { verification_id: '11111111-1111-4111-8111-111111111111', expires_in_seconds: 300, resend_after_seconds: 60 };
   const bindingOf = (rig: ReturnType<typeof requestRig>) => rig.service.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A', 'SHOP');
 
-  it('a replay while the challenge still waits to be sent says so, exactly like the first answer; a challenge already sent or expired does not', async () => {
-    const waiting = requestRig({ view: { status: 'PENDING_DELIVERY', expired: false } });
-    const replay: OtpRequestOnce = { run: async () => ({ replayed: true, result: FIRST }) };
-    await expect(waiting.service.requestBankOtp(PHONE, IP, bindingOf(waiting), 'SHOP', replay)).resolves.toEqual({ ...FIRST, delivery_status: 'PENDING_DELIVERY' });
-    for (const view of [{ status: 'PENDING', expired: false }, { status: 'PENDING_DELIVERY', expired: true }]) {
-      const rig = requestRig({ view });
-      await expect(rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', replay)).resolves.toEqual(FIRST);
-    }
-    expect(waiting.sentOut).toEqual([]);
-  });
-
-  it('a first use that the gateway queues answers PENDING_DELIVERY and the replay answers the same', async () => {
-    const rig = requestRig({ view: { status: 'PENDING_DELIVERY', expired: false } });
-    let stored: unknown;
-    const once: OtpRequestOnce = {
+  /** An executor that stores the acknowledgement of the first call, as the idempotency record does, and replays it verbatim. */
+  const storingOnce = (rig: ReturnType<typeof requestRig>): OtpRequestOnce => {
+    let stored: typeof FIRST | undefined;
+    return {
       run: async (prepare) => {
         if (stored !== undefined) {
-          return { replayed: true, result: stored as typeof FIRST };
+          return { replayed: true, result: stored };
         }
-        stored = await rig.manager.withTransaction((context) => prepare(context));
-        return { replayed: false, result: stored as typeof FIRST };
+        stored = (await rig.manager.withTransaction((context) => prepare(context))) as typeof FIRST;
+        return { replayed: false, result: stored };
       },
     };
-    const provider = { sendRegisterOtp: async () => ({ queued: true }), assertReady: async () => ({ deliverable: true }) };
-    (rig.service as unknown as { provider: unknown }).provider = provider;
+  };
+  const queueingProvider = { sendRegisterOtp: async () => ({ queued: true }), assertReady: async () => ({ deliverable: true }) };
+
+  it('the first acknowledgement carries delivery_status and is what the idempotency record stores', async () => {
+    const rig = requestRig();
+    (rig.service as unknown as { provider: unknown }).provider = queueingProvider;
+    let stored: unknown;
+    const once: OtpRequestOnce = { run: async (prepare) => ({ replayed: false, result: (stored = await rig.manager.withTransaction((context) => prepare(context))) as typeof FIRST }) };
     const first = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
-    const again = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
     expect(first.delivery_status).toBe('PENDING_DELIVERY');
-    expect(again).toEqual(first);
+    expect(stored).toEqual(first);
+  });
+
+  it('first -> replay while still PENDING_DELIVERY, after the SMS was SENT (PENDING) and after expiry: the SAME whole acknowledgement every time, nothing sent again', async () => {
+    for (const later of [{ status: 'PENDING_DELIVERY', expired: false }, { status: 'PENDING', expired: false }, { status: 'PENDING_DELIVERY', expired: true }, { status: 'PENDING', expired: true }]) {
+      const rig = requestRig({ view: later });
+      (rig.service as unknown as { provider: unknown }).provider = { ...queueingProvider, sendRegisterOtp: async () => { rig.sentOut.push('sms'); return { queued: true }; } };
+      const once = storingOnce(rig);
+      const first = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
+      const again = await rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', once);
+      expect(first).toHaveProperty('delivery_status', 'PENDING_DELIVERY');
+      expect(again).toEqual(first);
+      expect(rig.sentOut).toHaveLength(1);
+      expect(rig.inserted).toHaveLength(1);
+    }
+  });
+
+  it('a replay returns the stored acknowledgement verbatim: it never reads the challenge again', async () => {
+    const rig = requestRig({ view: { status: 'PENDING', expired: false } });
+    const stored = { ...FIRST, delivery_status: 'PENDING_DELIVERY' as const };
+    await expect(rig.service.requestBankOtp(PHONE, IP, bindingOf(rig), 'SHOP', { run: async () => ({ replayed: true, result: stored }) })).resolves.toEqual(stored);
+    expect(rig.sentOut).toEqual([]);
   });
 
   it('readiness is checked only when a NEW challenge is created: gateway off + same key replays the old answer; other payload or no key is refused as such', async () => {

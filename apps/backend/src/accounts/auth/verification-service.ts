@@ -141,17 +141,19 @@ export class VerificationService {
         resendSeconds: reserved.values.cooldown_seconds,
         bindingDigest,
       });
-      return { verification_id: verificationId, expires_in_seconds: this.config.otpTtlSeconds, resend_after_seconds: reserved.values.cooldown_seconds };
+      const ack: OtpRequestResult = { verification_id: verificationId, expires_in_seconds: this.config.otpTtlSeconds, resend_after_seconds: reserved.values.cooldown_seconds };
+      // With an Idempotency-Key the acknowledgement is stored BEFORE the provider is called, so it carries what the first answer will say: a provider with a queue (the SMS
+      // gateway, the one that has a readiness check) only ACCEPTS the message, so the code waits for delivery. A replay returns this stored acknowledgement unchanged.
+      return once !== undefined && this.provider.assertReady !== undefined ? { ...ack, delivery_status: 'PENDING_DELIVERY' } : ack;
     };
     if (once === undefined) {
       await this.transactions.withTransaction(prepare);
     } else {
       const done = await once.run(prepare);
       if (done.replayed) {
-        // The same Idempotency-Key: the first answer, and no second challenge, no second SMS. The stored answer was written before the provider was called, so it
-        // cannot say that the code is still waiting to be sent: that is read from the challenge, exactly as the first answer said it.
-        const view = await this.transactions.withTransaction((context) => this.verifications.deliveryView(context, done.result.verification_id));
-        return view?.status === 'PENDING_DELIVERY' && !view.expired ? { ...done.result, delivery_status: 'PENDING_DELIVERY' } : done.result;
+        // The same Idempotency-Key: the first acknowledgement exactly as stored, whatever became of the delivery since (that is what the delivery check endpoint
+        // answers), and no second challenge, no second SMS.
+        return done.result;
       }
     }
     const resendSeconds = (policy as OtpPolicy).values.cooldown_seconds;
