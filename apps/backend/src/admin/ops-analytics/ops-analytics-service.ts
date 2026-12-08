@@ -25,16 +25,8 @@ const ONLINE_LIST_LIMIT = 5000;
 const STEPS_ORDER = ['AWAITING_SHOP', 'CONFIRMED', 'SEARCHING', 'ASSIGNED', 'PICKED_UP'] as const;
 const STEPS_DIRECT = ['SEARCHING', 'ASSIGNED', 'PICKED_UP'] as const;
 
-/** A rate with its numerator and denominator; no denominator = null ("chưa đủ dữ liệu"), never 0 %. */
 const rate = (numerator: number, denominator: number): JsonObject => ({ numerator, denominator, pct: denominator === 0 ? null : Math.round((numerator / denominator) * 1000) / 10 });
 
-/**
- * Issue #241: "Bảng phân tích vận hành" of the Mini Business. Four questions: how many requests found no Shipper, which shops confirm slowly, which hours are short of
- * Shippers, where Orders are cancelled. Read only; `report.read` opens it and each block needs the APP views of the sides it counts (shop side: SHOP; delivery side: SHOP and
- * DRIVER), otherwise that block is FORBIDDEN (never a total of the whole system). Vietnam days; the running day is not "finished": Orders and requests still in flight are
- * counted apart and never as failures or cancellations. The wait limit of a shop is the one each Order carries (no second SLA); thresholds for "low sample" come from the
- * anomaly settings (one place for the minimum sample).
- */
 @Injectable()
 export class OpsAnalyticsService {
   readonly #lockTimeoutMs: number;
@@ -185,14 +177,12 @@ export class OpsAnalyticsService {
     });
   }
 
-  /** The 15-minute Online count (called by the runtime; idempotent per slot). */
   async recordOnlineSnapshot(nowMs: number): Promise<boolean> {
     const slotMs = Math.floor(nowMs / (15 * 60_000)) * 15 * 60_000;
     return this.transactions.withTransaction(async (context) => {
       const online = await this.drivers.onlineDriverIds(context, ONLINE_LIST_LIMIT);
       const ready = await this.locations.countFreshAmong(context, online);
       const inserted = await this.repo.recordSnapshot(context, slotMs, online.length, ready);
-      // Counts older than 180 days have no use: the table never grows without bound.
       await this.repo.purgeSnapshotsBefore(context, nowMs - 180 * DAY_MS);
       return inserted;
     });

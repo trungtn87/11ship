@@ -6,10 +6,6 @@ import { Client } from 'pg';
 import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { REPO_ROOT } from './support/test-helpers';
 
-// M01-D-ADMIN-1B - app.admin_sensitive_operations. The file obeys the repository rules and creates exactly the object
-// the contract (section 5) defines; the CHECKs and the trigger enforce the stored state machine with the documented
-// SQLSTATEs. Every data case runs inside a transaction that is ALWAYS rolled back, on the guarded test database only.
-
 describe('M01-D-ADMIN-1B - admin_sensitive_operations migration', () => {
   const dir = path.join(REPO_ROOT, 'database', 'migrations');
   const FILE = '1792195200000_create-admin-sensitive-operations.sql';
@@ -53,7 +49,6 @@ describe('M01-D-ADMIN-1B - admin_sensitive_operations migration', () => {
     return result.rows.map((row) => row.item);
   }
 
-  /** Runs `work` in a transaction that is always rolled back; returns the SQLSTATE of the first failure, if any. */
   async function inRollback(work: () => Promise<void>): Promise<string | undefined> {
     await assertTestDatabaseTarget(client);
     await client.query('BEGIN');
@@ -67,7 +62,6 @@ describe('M01-D-ADMIN-1B - admin_sensitive_operations migration', () => {
     }
   }
 
-  /** Inserts the minimal SYSTEM user, membership and session the foreign keys need, inside the current transaction. */
   async function actor(): Promise<{ userId: string; sessionId: string }> {
     const userId = randomUUID();
     const sessionId = randomUUID();
@@ -195,7 +189,6 @@ describe('M01-D-ADMIN-1B - admin_sensitive_operations migration', () => {
     const set = (id: string, assignments: string): string =>
       `UPDATE app.admin_sensitive_operations SET ${assignments} WHERE operation_id = '${id}'::uuid`;
 
-    // allowed
     expect(await run((id) => [set(id, 'attempt_count = 1'), set(id, 'attempt_count = 2')])).toBeUndefined();
     expect(await run((id) => [set(id, "status = 'VERIFIED', verified_at = clock_timestamp()"), set(id, "status = 'CONSUMED', consumed_at = clock_timestamp()")])).toBeUndefined();
     expect(await run((id) => [set(id, "status = 'INVALIDATED', invalidated_at = clock_timestamp(), invalidated_reason = 'REPLACED'")])).toBeUndefined();
@@ -208,7 +201,6 @@ describe('M01-D-ADMIN-1B - admin_sensitive_operations migration', () => {
         set(id, "attempt_count = 5, status = 'INVALIDATED', invalidated_at = clock_timestamp(), invalidated_reason = 'ATTEMPTS_EXHAUSTED'"),
       ]),
     ).toBeUndefined();
-    // refused
     expect(await run((id) => [set(id, 'attempt_count = 2')])).toBe('23001');
     expect(await run((id) => [set(id, "payload_fingerprint = repeat('b', 64)")])).toBe('23001');
     expect(await run((id) => [set(id, "expires_at = expires_at + interval '1 second'")])).toBe('23001');
@@ -216,7 +208,6 @@ describe('M01-D-ADMIN-1B - admin_sensitive_operations migration', () => {
     expect(await run((id) => [set(id, "status = 'INVALIDATED', invalidated_at = clock_timestamp(), invalidated_reason = 'REPLACED'"), set(id, "status = 'PENDING', invalidated_at = NULL, invalidated_reason = NULL")])).toBe('23001');
     expect(await run((id) => [`DELETE FROM app.admin_sensitive_operations WHERE operation_id = '${id}'::uuid`])).toBe('23001');
     expect(await run((id) => [set(id, "status = 'INVALIDATED', invalidated_at = clock_timestamp(), invalidated_reason = 'ATTEMPTS_EXHAUSTED'")])).toBe('23001');
-    // a fifth attempt without INVALIDATED violates the trigger (and the CHECK)
     expect(await run((id) => [set(id, 'attempt_count = 1'), set(id, 'attempt_count = 2'), set(id, 'attempt_count = 3'), set(id, 'attempt_count = 4'), set(id, 'attempt_count = 5')])).toBe('23001');
   });
 

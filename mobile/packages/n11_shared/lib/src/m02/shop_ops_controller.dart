@@ -12,29 +12,14 @@ import '../flows/location.dart';
 import '../flows/shop_controller.dart' show ServiceArea;
 import 'schedule.dart';
 
-// M02-QUAN / M02-GIO: the owner's day-to-day shop screens (Q01-Q04) over the contract that already exists on the server:
-//   GET /v1/shop/me                      profile + weekly schedule + availability, one snapshot, one version
-//   PUT /v1/shop/me/profile              full replacement at expected_version, Idempotency-Key
-//   PUT /v1/shop/me/business-hours       full replacement ([] = closed all week) at expected_version, Idempotency-Key
-//   GET /v1/onboarding/shop/service-areas  the ACTIVE areas the profile may choose
-// There is no switch that opens or closes the shop: the schedule is the only input and the server computes ONLINE / OFFLINE.
-//
-// Pending rule (the prototype v3 bug this class must not have): a write whose outcome is UNKNOWN (no usable answer, a gateway 502/504,
-// TRANSACTION_OUTCOME_UNKNOWN) keeps its exact key AND body. While it is kept, nothing else may be written and the drafts are locked;
-// the only way forward is [retryPending], which sends that very key and body again. It is released only when the outcome is DECIDED:
-// the server answered 2xx, or refused it for good. A failed retry (still offline) keeps it. A session that ended drops everything
-// and a pending write is never replayed under another account.
-
 @immutable
 class ShopAvailabilityView {
   const ShopAvailabilityView({required this.online, required this.reason, required this.evaluatedAt});
 
   final bool online;
 
-  /// ONLINE / OUTSIDE_BUSINESS_HOURS / NO_BUSINESS_HOURS / SHOP_INCOMPLETE / SHOP_DISABLED / SERVICE_AREA_INACTIVE.
   final String reason;
 
-  /// The SERVER's instant (UTC). The app never decides open/closed from the phone clock.
   final DateTime? evaluatedAt;
 }
 
@@ -124,7 +109,6 @@ enum OpsLoad { idle, loading, ready, failed }
 
 enum OpsWriteKind { profile, hours }
 
-/// A write whose outcome is not known: exactly what was sent, kept until the outcome is decided.
 class PendingWrite {
   const PendingWrite({required this.kind, required this.method, required this.path, required this.body, required this.key});
 
@@ -196,7 +180,6 @@ class ShopOpsController extends ChangeNotifier {
   AuthFailure? get loadFailure => _loadFailure;
   DateTime? get lastUpdated => _lastUpdated;
 
-  /// The last refresh failed while older data is shown: the status may be out of date.
   bool get stale => _stale;
   LocationFix? get fix => _fix;
   LocationFailure? get locationFailure => _locationFailure;
@@ -209,23 +192,17 @@ class ShopOpsController extends ChangeNotifier {
   PendingWrite? get pending => _pending;
   AuthFailure? get writeFailure => _writeFailure;
 
-  /// The server says the data moved on (VERSION_CONFLICT): the drafts are kept untouched until the person loads the new version.
   bool get conflict => _conflict;
 
-  /// The write was stored but reading it back failed.
   bool get savedNotReloaded => _savedNotReloaded;
 
-  /// A short message for a toast; changes identity with [noticeSeq].
   String? get notice => _notice;
   int get noticeSeq => _noticeSeq;
 
-  /// Nothing may be edited or written: a write is running or its outcome is still unknown.
   bool get locked => _busy || _pending != null;
 
-  /// No write at all: the shop is not ACTIVE (DISABLED is read-only; INCOMPLETE belongs to the M01 onboarding).
   bool get readOnly => _overview == null || !_overview!.isActive;
 
-  /// Bumps when the drafts are REPLACED by the controller, so screens with text controllers re-read them.
   int get formRevision => _formRevision;
 
   bool get profileDirty {
@@ -251,7 +228,6 @@ class ShopOpsController extends ChangeNotifier {
     }
   }
 
-  /// Drops every personal value, the drafts and any pending write (the session ended or changed).
   void clear() {
     _epoch++;
     stopPolling();
@@ -308,9 +284,6 @@ class ShopOpsController extends ChangeNotifier {
     profile.areaId = o?.serviceAreaId;
   }
 
-  // ---- reading --------------------------------------------------------------------------------------------------
-
-  /// The first load of Q01 (and the "Thử lại" of a failed one). Does not replace drafts that hold edits.
   Future<void> load() async {
     if (_load == OpsLoad.loading) {
       return;
@@ -321,7 +294,6 @@ class ShopOpsController extends ChangeNotifier {
     await _read(initial: true);
   }
 
-  /// Foreground / after save / timer refresh. Never overlaps itself; a failure keeps the old data and marks it out of date.
   Future<void> refresh() async {
     if (_refreshing || _busy || _load == OpsLoad.loading) {
       return;
@@ -428,8 +400,6 @@ class ShopOpsController extends ChangeNotifier {
     }
   }
 
-  // ---- profile draft --------------------------------------------------------------------------------------------
-
   void setLogo(ShopLogoData? value) {
     if (locked || readOnly) return;
     profile.logo = value;
@@ -451,7 +421,6 @@ class ShopOpsController extends ChangeNotifier {
     _notify();
   }
 
-  /// "Bỏ thay đổi": back to what was loaded.
   void revertProfile() {
     if (locked) {
       return;
@@ -473,7 +442,6 @@ class ShopOpsController extends ChangeNotifier {
     profileEdited();
   }
 
-  /// ONE real fix, only on the person's press. Denied / disabled / timeout / unavailable keep the stored position and the draft.
   Future<void> capturePosition() async {
     if (_locating || locked) {
       return;
@@ -523,7 +491,6 @@ class ShopOpsController extends ChangeNotifier {
     return errors;
   }
 
-  /// Validates, then writes. Returns true when the server stored it. Validation errors stay beside their fields; nothing is sent.
   Future<bool> saveProfile() async {
     final ShopOverview? o = _overview;
     if (o == null || locked || readOnly) {
@@ -557,9 +524,6 @@ class ShopOpsController extends ChangeNotifier {
     return _begin(PendingWrite(kind: OpsWriteKind.profile, method: 'PUT', path: '/v1/shop/me/profile', body: body, key: newIdempotencyKey()));
   }
 
-  // ---- hours draft ----------------------------------------------------------------------------------------------
-
-  /// Done in the day editor: only the draft changes.
   void setDay(int day, List<HourRange> ranges) {
     if (locked) {
       return;
@@ -569,7 +533,6 @@ class ShopOpsController extends ChangeNotifier {
     _notify();
   }
 
-  /// "Áp dụng cho cả tuần": replaces the seven days of the draft. Nothing is stored until Lưu lịch.
   void applyAllWeek(List<HourRange> ranges) {
     if (locked) {
       return;
@@ -589,7 +552,6 @@ class ShopOpsController extends ChangeNotifier {
     _notify();
   }
 
-  /// True when saving would write an empty week (the screen asks before it does).
   bool get hoursAllClosed => _hours.every((List<HourRange> d) => d.isEmpty);
 
   Future<bool> saveHours() async {
@@ -601,8 +563,6 @@ class ShopOpsController extends ChangeNotifier {
     return _begin(PendingWrite(kind: OpsWriteKind.hours, method: 'PUT', path: '/v1/shop/me/business-hours', body: body, key: newIdempotencyKey()));
   }
 
-  // ---- the one write path ---------------------------------------------------------------------------------------
-
   Future<bool> _begin(PendingWrite write) {
     _writeFailure = null;
     _conflict = false;
@@ -610,7 +570,6 @@ class ShopOpsController extends ChangeNotifier {
     return _send(write);
   }
 
-  /// "Thử lại" of an unknown outcome: the SAME key and the SAME body, never the current draft.
   Future<bool> retryPending() async {
     final PendingWrite? write = _pending;
     if (write == null || _busy) {
@@ -624,7 +583,6 @@ class ShopOpsController extends ChangeNotifier {
     final int epoch = _epoch;
     final int failureView = _failureView;
     _busy = true;
-    // Kept from the moment it is sent: if no usable answer comes back, it is already there.
     _pending = write;
     _notify();
     try {
@@ -634,7 +592,6 @@ class ShopOpsController extends ChangeNotifier {
       }
       if (response.status != 200 && response.status != 201) {
         final AuthFailure failure = failureOf(response);
-        // The logo/profile recovery policy is scoped to profile writes.
         if (write.kind == OpsWriteKind.profile && response.status >= 500) {
           throw AuthFailure(AuthFailureKind.unknownOutcome, status: response.status, code: failure.code, requestId: failure.requestId);
         }
@@ -662,12 +619,10 @@ class ShopOpsController extends ChangeNotifier {
           ? shopWriteOutcomeUnknown(failure)
           : failure.outcomeUnknown;
       if (!unknown) {
-        // The outcome is decided (a refusal): the key and body are released.
         _pending = null;
         if (failure.kind == AuthFailureKind.versionConflict) {
           _conflict = failureView == _failureView;
         } else if (failure.kind == AuthFailureKind.pickupOutsideArea) {
-          // Beside the picker, drafts untouched: the owner re-pins (or changes nothing and goes back to the stored point).
           _profileErrors = <String, String>{'position': 'Ghim vị trí lấy hàng nằm ngoài khu vực phục vụ đã chọn. Hãy chọn lại ghim trên bản đồ; thông tin bạn đã nhập được giữ nguyên.'};
         } else if (failure.kind == AuthFailureKind.invalidServiceArea) {
           _profileErrors = <String, String>{'area': 'Khu vực phục vụ chưa hợp lệ. Vui lòng tải lại hồ sơ.'};
@@ -681,7 +636,6 @@ class ShopOpsController extends ChangeNotifier {
     }
   }
 
-  /// "Đã lưu, chưa tải lại được dữ liệu" -> "Tải lại".
   Future<void> reloadAfterSave() async {
     final int epoch = _epoch;
     final bool ok = await _read(initial: false, replaceDrafts: true);
@@ -691,7 +645,6 @@ class ShopOpsController extends ChangeNotifier {
     }
   }
 
-  /// Conflict: the person confirmed replacing the drafts with the server's current data.
   Future<bool> loadNewReplacingDrafts() async {
     if (_busy) {
       return false;
@@ -705,13 +658,11 @@ class ShopOpsController extends ChangeNotifier {
     return ok;
   }
 
-  /// Conflict: the person keeps editing the draft (a later save will meet the conflict again until the new data is loaded).
   void keepDraftAfterConflict() {
     _writeFailure = null;
     _notify();
   }
 
-  /// Leaving/reopening clears presentation, never an unresolved write's key or body.
   void dismissWriteFailure({bool notify = true}) {
     _failureView++;
     _writeFailure = null;

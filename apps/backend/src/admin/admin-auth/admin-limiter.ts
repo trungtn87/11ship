@@ -14,7 +14,6 @@ import { ipLimiterIdentity } from './client-ip';
 
 export const ADMIN_LIMITER_KEY = Symbol('ADMIN_LIMITER_KEY');
 
-/** Builds bucket identities and reserves ingress quota. The failure budgets are driven by the login and TOTP services. */
 @Injectable()
 export class AdminLimiter {
   constructor(
@@ -35,12 +34,10 @@ export class AdminLimiter {
     return { bucketKey: this.key.bucketKey(LIMIT_KINDS.totpUser, userId), kind: LIMIT_KINDS.totpUser };
   }
 
-  /** Quota of password-login requests per address: reserved BEFORE any password work, never given back. */
   async reserveLoginRequest(ip: string): Promise<void> {
     await this.#reserve(LIMIT_KINDS.loginRequestIp, ip, LOGIN_REQUEST_LIMIT);
   }
 
-  /** Quota of every TOTP POST per address: reserved before the body, the cookie, the secret or the verifier is touched. */
   async reserveTotpRequest(ip: string): Promise<void> {
     await this.#reserve(LIMIT_KINDS.totpRequestIp, ip, TOTP_REQUEST_LIMIT);
   }
@@ -56,7 +53,6 @@ export class AdminLimiter {
   }
 }
 
-/** The longest remaining lock among the buckets (0 when none is locked). */
 export function longestLock(states: readonly BucketState[]): number {
   return states.reduce((max, state) => Math.max(max, state.lockedRemainingSeconds), 0);
 }

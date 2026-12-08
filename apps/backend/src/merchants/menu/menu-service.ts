@@ -42,19 +42,6 @@ export interface MenuOutcome {
   readonly payload: unknown;
 }
 
-/**
- * Menu coordinator (M02-MON). The dish mutations run in the transaction of the M00 IdempotencyExecutor; the two owner reads and
- * the picture upload open one transaction of their own; the public reads open a read transaction without any session.
- *
- * Lock order of a NEW mutation (after the executor's advisory + record locks), the A2 global order extended by Menu:
- *   user FOR UPDATE -> CURRENT session FOR UPDATE -> OWNER membership -> shop FOR UPDATE -> group FOR SHARE -> picture
- *   FOR SHARE -> dish FOR UPDATE -> writes -> audit -> outbox -> (the executor writes the idempotency record last).
- * The shop row lock serializes every menu write of one shop, so the dish count cap and the version checks cannot race. The shop's
- * own version (profile + schedule) is NOT advanced by a dish: a dish has a version of its own.
- *
- * Who the actor is, which shop is meant and what the role is come only from the authenticated principal and the locked rows,
- * never from a body or a URL (a dish id of another shop is "not found"). A DISABLED shop can still be READ but nothing is written.
- */
 @Injectable()
 export class MenuService {
   constructor(
@@ -72,9 +59,6 @@ export class MenuService {
     private readonly entitlements: ShopEntitlements,
   ) {}
 
-  // ---- reads ----------------------------------------------------------------------------------------------------
-
-  /** GET /v1/shop/me/menu: every group (so an INACTIVE one keeps its name) and every dish that is not deleted. */
   async readOwnMenu(actor: SessionActor): Promise<Record<string, unknown>> {
     return this.transactions.withTransaction(async (context) => {
       await this.sessionAuth.lockAuthorizedShopActorShared(context, actor);
@@ -97,13 +81,6 @@ export class MenuService {
     });
   }
 
-  /**
-   * GET /v1/shops/:shopId, for customers (no session). Issue #190: only a shop that is SET UP (ACTIVE, owner not locked, an ACTIVE service area, a
-   * weekly schedule, a pickup point and a sellable dish) is shown, whatever old status it carries; an unknown id is SHOP_NOT_FOUND and everything else
-   * is the same SHOP_UNAVAILABLE (the reason is never told, so a direct link reveals neither menu nor contact of a shop that is not set up). The shop
-   * being CLOSED now is not a reason to hide it: the schedule only sets the chip and the order path refuses a new order. The quick-contact fields are
-   * the shop's own public contact (phone, Zalo, Messenger), validated server-side; no login phone, GPS owner id or customer data is part of the answer.
-   */
   async readPublicShop(shopId: string): Promise<Record<string, unknown>> {
     if (!isCanonicalUuid(shopId)) {
       throw new AppError('SHOP_NOT_FOUND');
@@ -143,7 +120,6 @@ export class MenuService {
         },
         next_refresh_ms: businessHoursRefreshMs(snapshot.hours, gate.availability.evaluatedAt),
         hours: snapshot.hours.map(toWire),
-        // Groups without a public dish are left out; the order is the group order, then the creation order of the dish.
         categories: categories
           .map((category) => ({
             category_id: category.categoryId,
@@ -175,13 +151,6 @@ export class MenuService {
     return image;
   }
 
-  // ---- picture upload ---------------------------------------------------------------------------------------------
-
-  /**
-   * POST /v1/shop/me/menu/images (OD-2). One Idempotency-Key per picture the owner chose: a retry returns the metadata of the picture
-   * stored the first time and adds nothing, so it does not take another place of the per-shop limit. The logical request is the SHA-256 of
-   * the bytes, their type and size. A picture that is uploaded and never attached to a dish is removed by MenuImageJanitor after 24 hours, or after the replay window of the upload when that is longer.
-   */
   async uploadImage(actor: SessionActor, input: ImageUploadInput, idempotencyKey: string | readonly string[] | undefined): Promise<MenuOutcome> {
     return this.executor.execute(
       {
@@ -212,8 +181,6 @@ export class MenuService {
       },
     );
   }
-
-  // ---- dish mutations ---------------------------------------------------------------------------------------------
 
   async createItem(
     actor: SessionActor,
@@ -280,10 +247,6 @@ export class MenuService {
     );
   }
 
-  /**
-   * A change of one existing dish at an exact version. The dish id and the expected version are part of the logical request, so
-   * the same key with another dish or version is IDEMPOTENCY_KEY_REUSED, and a replay returns the stored answer.
-   */
   async #mutate(
     actor: SessionActor,
     itemId: string,
@@ -307,7 +270,6 @@ export class MenuService {
         await this.sessionAuth.lockAuthorizedShopActor(context, actor);
         const shop = await this.#lockWritableShop(context, actor.userId);
         const current = await this.menu.lockItem(context, shop.shopId, itemId);
-        // A dish of another shop, an unknown one and a deleted one are the same answer.
         if (current === undefined || current.status === 'DELETED') {
           throw new AppError('MENU_ITEM_NOT_FOUND');
         }
@@ -323,10 +285,6 @@ export class MenuService {
     return { status: outcome.status, payload: outcome.payload };
   }
 
-  /**
-   * The group must be ACTIVE for a new dish and when the dish changes group; keeping its current (even INACTIVE) group is allowed,
-   * so a dish whose group was switched off can still be edited without silently losing the link. A picture must be one of this shop.
-   */
   async #checkReferences(
     context: TransactionContext,
     shopId: string,
@@ -379,7 +337,6 @@ export class MenuService {
     });
   }
 
-  /** Same rule as Shop management: a stored result is replayed only for a valid CURRENT session of the same user who still owns the same ACTIVE shop. */
   async #authorizeReplay(context: TransactionContext, guard: JsonObject, actor: SessionActor): Promise<true> {
     const guardedUser = guard.user_id;
     const guardedShop = guard.shop_id;

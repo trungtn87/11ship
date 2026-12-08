@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AuthApp, errorCode, loginUser, registerUser, startAuthApp } from './support/auth-fixtures';
 
-// M01-D-LOGIN - an administration-provisioned account is not an application account: it cannot use application
-// login or an application session, while a phone-verified account keeps working exactly as before.
 describe('M01-D-LOGIN - account origin guard in Auth Core', () => {
   let app: AuthApp;
 

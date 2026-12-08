@@ -22,10 +22,6 @@ import { createActiveShopFor, Phone, randomPhone } from './support/auth-fixtures
 import { insertDeliveryRow } from './support/delivery-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// Issue #253 — Hệ thống › Vùng hoạt động (API) against the real Nest pipeline and PostgreSQL: SYSTEM writes, any live ADMIN reads, the strict inputs, the
-// impact preview and its confirmation, version / idempotency / concurrency, audit + outbox, and that nothing is deleted, moved or rewritten (shops, deliveries,
-// the areas that already exist). Fixtures are fake areas and shops.
-
 const BASE = '/v1/admin';
 const tag = randomBytes(3).toString('hex').toUpperCase();
 
@@ -110,7 +106,6 @@ describe('admin service areas (API)', () => {
     app = await startAdminApp({ activationDisabledTest: true });
     system = await systemSession(app);
     viewer = await login(await activatedAdmin([row('SHOP', true)], `Quản trị xem vùng ${tag}`));
-    // The strongest ADMIN rights of the shop side: they still give nothing here.
     manager = await login(await activatedAdmin([row('SHOP', true, true, true)], `Quản trị quán ${tag}`));
   });
 
@@ -221,7 +216,6 @@ describe('admin service areas (API)', () => {
     const deliveryBefore = (await app.pool.query('SELECT pickup_lat, pickup_lng, state FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0];
     const shopsBefore = (await app.pool.query('SELECT shop_id, pickup_lat, pickup_lng, service_area_id, status, version FROM app.shops WHERE service_area_id = $1::uuid ORDER BY shop_id', [id])).rows;
 
-    // The 4.4 km shop is inside 5 km; shrinking to 2 km takes the far one out and keeps near; 100 m takes both out.
     const detail = adminData(await read(viewer, `/service-areas/${id}`));
     expect(detail).toMatchObject({ shops_total: 2, shops_public: 2, pins_outside: 1, active_deliveries: 1 });
     const shrink = adminData(await read(viewer, `/service-areas/${id}/impact?lat=21&lng=105&radius_m=2000`));
@@ -232,7 +226,6 @@ describe('admin service areas (API)', () => {
     expect(off).toMatchObject({ shops_public: 2, active_deliveries: 1, requires_confirmation: true });
     expect(codeOf(await read(viewer, `/service-areas/${id}/impact?lat=21`))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
 
-    // The confirmation is demanded again under lock by the write itself, from the real figures.
     const unconfirmed = await write(systemLogin(), `/service-areas/${id}`, { expected_version: 2, name: 'Thu hẹp', coverage: { ...circle, radius_m: 100 }, reason: 'Thu hẹp' });
     expect(codeOf(unconfirmed)).toEqual({ status: 409, code: 'SERVICE_AREA_IMPACT_CONFIRM_REQUIRED' });
     expect(codeOf(await write(systemLogin(), `/service-areas/${id}/status`, { expected_version: 2, status: 'INACTIVE', reason: 'Tắt' }))).toEqual({ status: 409, code: 'SERVICE_AREA_IMPACT_CONFIRM_REQUIRED' });
@@ -242,19 +235,16 @@ describe('admin service areas (API)', () => {
     expect(adminData(switched)).toMatchObject({ status: 'INACTIVE', version: 3 });
     expect(await audits(id, 'admin.service_area.status.v1')).toBe(2);
     expect(await events(id, 'service_area.status_changed.v1')).toBe(2);
-    // Already in that state: nothing to do and nothing logged.
     expect((await write(systemLogin(), `/service-areas/${id}/status`, { expected_version: 3, status: 'INACTIVE', reason: 'Lại' })).status).toBe(200);
     expect(await audits(id, 'admin.service_area.status.v1')).toBe(2);
 
     const audit = await app.pool.query<{ metadata: Json }>(`SELECT metadata FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.service_area.status.v1' ORDER BY occurred_at DESC LIMIT 1`, [id]);
     expect(audit.rows[0]?.metadata).toMatchObject({ from_status: 'ACTIVE', to_status: 'INACTIVE', reason: 'Tắt có xác nhận' });
 
-    // Not a single shop, pin, area link or delivery snapshot moved; the area still exists (no route deletes one).
     expect((await app.pool.query('SELECT shop_id, pickup_lat, pickup_lng, service_area_id, status, version FROM app.shops WHERE service_area_id = $1::uuid ORDER BY shop_id', [id])).rows).toEqual(shopsBefore);
     expect((await app.pool.query('SELECT pickup_lat, pickup_lng, state FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0]).toEqual(deliveryBefore);
     expect(far.shopId).not.toBe(near.shopId);
     expect(await areaRow(id)).toMatchObject({ status: 'INACTIVE' });
-    // The deactivated area is no longer a choice for a shop and the public resolver, but its shops keep their link.
     expect((await app.pool.query('SELECT 1 FROM app.shops WHERE service_area_id = $1::uuid', [id])).rowCount).toBe(2);
   });
 

@@ -6,8 +6,6 @@ import { adminData } from './support/admin-fixtures';
 import { encodePolyline6 } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { AdminLogin, Json, M11World, Shipper } from './support/m11-harness';
 
-// P6-3 (#294), regression: the Admin COMPLAINT detail reads a delivery through DeliveryViews.forAdmin. It is not a delivery detail, so it must carry no
-// route, no legacy flag and must not read the route snapshot. The Admin DELIVERY detail keeps the route (positive control).
 describe('P6-3 route view: the Admin complaint detail stays without a route', () => {
   let w: M11World;
   let system: AdminLogin;
@@ -23,7 +21,6 @@ describe('P6-3 route view: the Admin complaint detail stays without a route', ()
     system = w.systemLogin();
     shipper = await w.newShipper();
     deliveryId = await w.failed(shipper);
-    // A snapshot pointer on the delivery, set the way P6-2 does it: inside an approved session with the distance synced to the snapshot.
     await w.app.pool.query(
       `INSERT INTO app.route_snapshots (id, route_version, distance_m, duration_s, geometry) VALUES ($1::uuid, $2, 2500, 420, $3)`,
       [SNAPSHOT_ID, ROUTE_VERSION, SHAPE],
@@ -32,8 +29,6 @@ describe('P6-3 route view: the Admin complaint detail stays without a route', ()
     try {
       await client.query('BEGIN');
       await client.query(`SELECT set_config('app.address_change_in_progress', 'on', true)`);
-      // The delivery of a shop-created call (source DIRECT) never reads a snapshot, so the fixture makes it a customer-created record (source CUSTOMER,
-      // no Order). The user triggers are disabled for this one statement only (test data), so the record is the one the route rule is about.
       await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER USER');
       await client.query(
         `UPDATE app.deliveries SET source = 'CUSTOMER', route_snapshot_id = $2::uuid, route_distance_m = 2500, version = version + 1, updated_at = clock_timestamp() WHERE delivery_id = $1::uuid`,

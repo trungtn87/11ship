@@ -26,14 +26,7 @@ import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 import { realShopTopups } from './support/shop-topups';
 
-// M04 SePay automatic top-up, step 1, on a REAL PostgreSQL schema (all migrations, including 1798156800000_sepay-auto-topup-inbox).
-// EVERY scenario runs in ONE database transaction on one connection that is ROLLED BACK at the end, so no row is committed and nothing
-// needs cleaning up. Deferred constraint triggers (topup / request invariants, foreign keys) are forced to run before the rollback with
-// SET CONSTRAINTS ALL IMMEDIATE, so the database proves its own rules for each scenario. The service under test is the real one with the
-// real repositories; only the transaction source is the single rolled-back transaction.
-
 const SECRET = 'integration-only-sepay-secret';
-// Automatic credit needs BOTH credentials (fail closed): the API key is part of the ON configuration, not optional.
 const API_KEY = 'integration-only-sepay-api-key';
 const ENV = { SEPAY_WEBHOOK_SECRET: SECRET, SEPAY_API_KEY: API_KEY, SEPAY_AUTO_TOPUP_ENABLED: 'true' } as NodeJS.ProcessEnv;
 const BANK_ID = 'MB';
@@ -69,17 +62,14 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
     return new SepayWebhookService(transactions as never, settlementOver());
   }
 
-  /** The inbox row id of a webhook event (the key the recovery claims by). */
   async function inboxIdOf(eventId: number): Promise<string> {
     return (await client.query<{ inbox_id: string }>('SELECT inbox_id::text AS inbox_id FROM app.sepay_transfer_inbox WHERE webhook_event_id = $1::bigint', [eventId])).rows[0]!.inbox_id;
   }
 
-  /** Signs a raw body with the given environment's secret, as SePay would (the same secret the environment holds). */
   function signedWith(raw: Buffer, env: NodeJS.ProcessEnv): ReturnType<typeof signedRequest> {
     return { ...signedRequest(raw), env };
   }
 
-  /** Wallet-scoped topup count (the table is shared by the whole suite, so every count names its own wallet). */
   async function topupCount(): Promise<number> {
     return (await client.query<{ n: number }>('SELECT count(*)::int AS n FROM app.wallet_topups WHERE wallet_id = $1::uuid', [walletId])).rows[0]!.n;
   }
@@ -122,14 +112,12 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
 
   let accountNumber: string;
 
-  /** A PENDING request for this driver, with a fresh id, and the code the Shipper would copy. */
   async function pendingRequest(amountVnd: bigint): Promise<{ requestId: string; code: string }> {
     const requestId = randomUUID();
     await requests.insertPending(ctx(), { requestId, walletId, driverId, amountVnd, createdByUserId: userId });
     return { requestId, code: topupTransferCodeOf(requestId) };
   }
 
-  /** The MB receiving account, switched on the way SYSTEM does it (insert off, then version 2 on). */
   async function receivingAccount(): Promise<string> {
     const accountId = randomUUID();
     accountNumber = String(randomInt(1_000_000_000, 9_999_999_999));
@@ -164,7 +152,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
          VALUES ($1, $2::uuid, $3, 'SHOP_PAYMENT', $4::uuid, 150000, now())`,
         [BANK_ID, accountId, duplicateReference, randomUUID()],
       );
-      // Keep the integration fixture rollback while giving each job transaction a real PostgreSQL boundary.
       const transactions = managerFor({
         acquire: async () => ({
           async query(sql, values) {
@@ -221,7 +208,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
        VALUES ($1::uuid, $2, '$argon2id$v=19$m=1,t=1,p=1$c2FsdA$aGFzaA', now(), 'PHONE_VERIFIED', 'ACTIVE', 1, now(), now())`,
       [userId, phone.normalized],
     );
-    // The scenario is an ACTIVE Shipper; the fixture default is PENDING, which the automatic credit correctly refuses.
     driverId = await createDriverFor(pool, userId, { status: 'ACTIVE' });
   });
 
@@ -233,7 +219,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
     }
   });
 
-  // Each scenario: a fresh transaction, a fresh wallet state, always rolled back.
   async function scenario(run: (c: PoolClient) => Promise<void>): Promise<void> {
     client = await pool.connect();
     try {
@@ -242,7 +227,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       walletId = wallet.walletId;
       service = serviceOver(client);
       await run(client);
-      // Force every deferred invariant (topup/request/ledger triggers and constraints) to be checked now, before the rollback.
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
     } finally {
       await client.query('ROLLBACK');
@@ -292,8 +276,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       expect(await balanceOf()).toBe('150000');
       const firstId = JSON.parse(first.toString('utf8')).id as number;
       const secondId = JSON.parse(second.toString('utf8')).id as number;
-      // One bank transfer = one bank identity (account, reference, amount, time). The first event is the record; the second is a duplicate
-      // of it and writes no inbox row (the unique key sepay_transfer_inbox_bank_uq makes its insert a no-op). Nothing is credited twice.
       expect(await inboxOf(firstId)).toMatchObject({ state: 'CREDITED', reason_code: null });
       expect(await inboxOf(secondId)).toBeUndefined();
       expect((await c.query("SELECT count(*)::int AS n FROM app.sepay_transfer_inbox WHERE reference_code = 'FTSAME0001'")).rows[0]).toEqual({ n: 1 });
@@ -388,7 +370,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
     });
   });
 
-  // M04 step 2b (Owner 2026-11-20): the Shipper's report. It keeps the request PENDING and its version, so the settlement still credits it.
   it('a reported request stays PENDING at the same version; a second report is refused by the database', async () => {
     await scenario(async (c) => {
       await receivingAccount();
@@ -451,8 +432,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
     });
   });
 
-  // ---- Same bank transfer, two sources (Codex 2026-11-22, finding 1): one bank identity = the bank reference ----
-
   it('an Administrator confirmed the bank reference first; the SePay transfer of the same reference is LINKED to that request and is not credited again', async () => {
     await scenario(async (c) => {
       const accountId = await receivingAccount();
@@ -499,7 +478,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       const reference = 'FTTWOREQUESTS';
       const credited = webhook({ code: first.code, content: first.code, transferAmount: 150000, referenceCode: reference });
       await service.receive(signedRequest(credited));
-      // The same bank reference, arriving later with a different SePay id and time: a new evidence row, but the same bank transfer.
       const replay = webhook({ code: second.code, content: second.code, transferAmount: 150000, referenceCode: reference, transactionDate: '2026-11-19 11:09:00' });
       const replayId = JSON.parse(replay.toString('utf8')).id as number;
       await service.receive(signedRequest(replay));
@@ -508,8 +486,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       expect(await topupCount()).toBe(1);
     });
   });
-
-  // ---- The switch and the credentials (Codex 2026-11-22, findings 2 and 3) ----
 
   it('held while the switch was off; once the switch and both credentials are on, the recovery settles it exactly once and a repeat changes nothing', async () => {
     await scenario(async (c) => {
@@ -562,7 +538,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       const eventId = JSON.parse(raw.toString('utf8')).id as number;
       await service.receive(signedWith(raw, { SEPAY_WEBHOOK_SECRET: SECRET } as NodeJS.ProcessEnv));
       expect((await inboxOf(eventId)).state).toBe('RECEIVED');
-      // The Administrator confirms the statement line of the same reference (for this request), exactly as the top-up screen does.
       const confirmed = await pendingRequest(150000n);
       await posting.creditTopup(ctx(), { walletId, driverId, requestId: confirmed.requestId, bankId: BANK_ID, systemAccountId: accountId, canonicalTransactionId: 'FTHELDBYOFF', actualAmountVnd: 150000n, receivedAtIso: '2026-11-19T11:08:33+07:00', settledBy: { kind: 'ADMIN', userId } });
       await requests.resolve(ctx(), confirmed.requestId, 1, 'CONFIRMED', { kind: 'ADMIN', userId });
@@ -575,12 +550,9 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
     });
   });
 
-  // ---- The same settlement under the runtime privileges of ship11_app (Codex 2026-11-22, finding 5, limit documented in the PR) ----
-
   it('the credit runs under the runtime matrix of ops/selfhosted/02-runtime-grants.sql, and that matrix is really in force', async () => {
     await scenario(async (c) => {
       await applyRuntimeGrants(c, RUNTIME_TABLES);
-      // The matrix is in force: a row lock on an append-only table (audit_logs: SELECT, INSERT only) is refused; the owner would take it without the matrix.
       await c.query('SAVEPOINT no_lock');
       await expect(c.query('SELECT 1 FROM app.audit_logs FOR UPDATE')).rejects.toThrow(/permission denied/i);
       await c.query('ROLLBACK TO SAVEPOINT no_lock');
@@ -596,9 +568,6 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
     });
   });
 
-  // ---- Owner 2026-11-27: a request never reported within 24 hours is ended by the system (migration 1798329600000_topup-request-expiry) ----
-
-  /** A PENDING request created `ageMinutes` ago (the clock is the database's), optionally reported by the Shipper. */
   async function agedRequest(ageMinutes: number, reported: boolean): Promise<{ requestId: string; code: string }> {
     const requestId = randomUUID();
     await client.query(
@@ -680,18 +649,11 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
   });
 });
 
-// The runtime matrix (ops/selfhosted/02-runtime-grants.sql) for the tables of the top-up settlement. CI has no ship11_app login, so the owner
-// (ship11_test) takes exactly these privileges for the duration of a rolled-back transaction. Limit: this is a privilege simulation, not SET ROLE.
 const RUNTIME_TABLES = [
   'drivers', 'driver_wallets', 'wallet_ledger_entries', 'system_owned_bank_accounts', 'wallet_topup_requests', 'wallet_bank_transactions',
   'wallet_topups', 'sepay_transfer_inbox', 'sepay_reconciliation_cursor', 'outbox_events', 'audit_logs',
 ];
 
-/**
- * Tables that a foreign key references. PostgreSQL runs the check of a referencing row as the owner of the REFERENCED table, and that check takes a
- * FOR KEY SHARE lock, which needs UPDATE. In production the owner is the migrator, not the runtime role. Here the owner is the same test role, so
- * UPDATE is given back to it on these tables only (a simulation artifact, documented in the PR). Every other table keeps the exact matrix.
- */
 const FK_REFERENCED = ['drivers', 'driver_wallets', 'system_owned_bank_accounts', 'wallet_bank_transactions', 'wallet_topup_requests', 'wallet_topups'];
 
 async function applyRuntimeGrants(client: PoolClient, tables: readonly string[]): Promise<void> {

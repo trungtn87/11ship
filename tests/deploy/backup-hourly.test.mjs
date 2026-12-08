@@ -5,12 +5,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 
-// M12 hourly copies (RPO 1 hour). The hourly run is the SAME job (backup.sh) with kind HOURLY; these tests pin the schedule, the unit, the retention of 24 hourly copies
-// next to the existing daily/weekly chains, and that every place which lists the kinds knows HOURLY. The Python retention is run for real (no Drive is contacted).
-
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
-// Python 3 command: `python3` on Linux (CI); on Windows set BACKUP_PYTHON=python.
 const python = process.env.BACKUP_PYTHON || 'python3';
 
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
@@ -65,11 +61,11 @@ describe('retention of hourly copies on Drive', () => {
   const retain = (listing, kind) => {
     const run = spawnSync(python, ['-I', join(root, 'ops/backup/backup_tools.py'), 'retention', kind], { input: JSON.stringify(listing), encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
-    return run.stdout.split(/\r?\n/).filter(Boolean).sort(); // Windows Python prints CRLF
+    return run.stdout.split(/\r?\n/).filter(Boolean).sort();
   };
   const hourly = (from, to) => {
     const out = [];
-    for (let i = from; i < to; i += 1) out.push(...copy('HOURLY', t0 - i * 3600_000, i + 1)); // i = 0 is the newest
+    for (let i = from; i < to; i += 1) out.push(...copy('HOURLY', t0 - i * 3600_000, i + 1));
     return out;
   };
 
@@ -82,11 +78,11 @@ describe('retention of hourly copies on Drive', () => {
 
   test('an HOURLY run never removes DAILY, WEEKLY, PRE_MIGRATION, PRE_RESTORE or MANUAL copies, even when they are over their own limits', () => {
     const others = [];
-    for (let d = 0; d < 12; d += 1) others.push(...copy('DAILY', Date.UTC(2026, 10, 20) + d * 86400_000, 100 + d)); // 12 daily, keep 7
-    for (let w = 0; w < 6; w += 1) others.push(...copy('WEEKLY', Date.UTC(2026, 9, 4) + w * 7 * 86400_000, 200 + w)); // 6 weekly, keep 4
-    for (let p = 0; p < 3; p += 1) others.push(...copy('PRE_MIGRATION', Date.UTC(2026, 9, 1) + p * 86400_000, 300 + p)); // keep 1
-    for (let r = 0; r < 4; r += 1) others.push(...copy('PRE_RESTORE', Date.UTC(2026, 9, 1) + r * 86400_000, 400 + r)); // keep 2
-    for (let m = 0; m < 5; m += 1) others.push(...copy('MANUAL', Date.UTC(2026, 9, 1) + m * 86400_000, 500 + m)); // keep 3
+    for (let d = 0; d < 12; d += 1) others.push(...copy('DAILY', Date.UTC(2026, 10, 20) + d * 86400_000, 100 + d));
+    for (let w = 0; w < 6; w += 1) others.push(...copy('WEEKLY', Date.UTC(2026, 9, 4) + w * 7 * 86400_000, 200 + w));
+    for (let p = 0; p < 3; p += 1) others.push(...copy('PRE_MIGRATION', Date.UTC(2026, 9, 1) + p * 86400_000, 300 + p));
+    for (let r = 0; r < 4; r += 1) others.push(...copy('PRE_RESTORE', Date.UTC(2026, 9, 1) + r * 86400_000, 400 + r));
+    for (let m = 0; m < 5; m += 1) others.push(...copy('MANUAL', Date.UTC(2026, 9, 1) + m * 86400_000, 500 + m));
     const deleted = retain([...hourly(0, 30), ...others], 'HOURLY');
     assert.deepEqual(deleted, hourly(24, 30).map((e) => e.Name).sort());
     assert.ok(deleted.every((n) => n.includes('-HOURLY-')), 'only HOURLY names may be deleted by an HOURLY run');
@@ -95,7 +91,6 @@ describe('retention of hourly copies on Drive', () => {
   test('an HOURLY run never deletes the only complete copy left (an incomplete one does not count as a copy)', () => {
     const lone = copy('HOURLY', t0, 1);
     assert.deepEqual(retain(lone, 'HOURLY'), [], 'a single complete copy is never deleted');
-    // Newest HOURLY bundle has no manifest yet (incomplete). The older complete copy is the only one that counts: nothing may be deleted.
     const newestIncomplete = { Name: `ship11-HOURLY-${stamp(t0 + 3600_000)}-00000002.tar.enc`, IsDir: false, Size: 1, Hashes: {} };
     assert.deepEqual(retain([newestIncomplete, ...lone], 'HOURLY'), [], 'the only complete copy survives an incomplete newer one');
   });

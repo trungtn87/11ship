@@ -4,9 +4,6 @@ import { MAX_WALLET_VND } from '../../finance/wallet/wallet-types';
 import { ReconciliationReason, RECONCILIATION_REASONS, WITHDRAWAL_STATES, WithdrawalCursor, WithdrawalState } from '../../finance/wallet/withdrawal-repository';
 import { decodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../../finance/wallet-topup/topup-request-validation';
 
-// Strict parsers of the administration routes of the withdrawals (M04-C). The actor comes from the session and the withdrawal from the path; a body never names an
-// actor, a Shipper, a wallet, a role, a state, an amount of the request or a ledger field. Anything else is ADMIN_INPUT_INVALID, echoing nothing.
-
 function invalid(): never {
   throw new AppError('ADMIN_INPUT_INVALID');
 }
@@ -32,7 +29,6 @@ function version(value: unknown): number {
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
-/** The outgoing bank transaction an administrator read off the statement, exactly as the statement gives it (only the edges of the id are trimmed). */
 export interface OutgoingEvidence {
   readonly actualAmountVnd: number;
   readonly bankId: string;
@@ -67,7 +63,6 @@ function evidenceOf(parsed: Record<string, unknown>): OutgoingEvidence {
   return { actualAmountVnd: amount, bankId: bank, systemAccountId: account, canonicalTransactionId: id, paidAtIso: new Date(ms).toISOString(), paidAtMs: ms };
 }
 
-/** An evidence object nested under `evidence`: exact keys. */
 function nestedEvidence(value: unknown): OutgoingEvidence {
   return evidenceOf(objectOf(value, EVIDENCE_KEYS));
 }
@@ -75,7 +70,6 @@ function nestedEvidence(value: unknown): OutgoingEvidence {
 export interface VersionBody {
   readonly expectedVersion: number;
 }
-/** POST start-processing: exact {expected_version}. */
 export function parseVersionBody(body: unknown): VersionBody {
   return { expectedVersion: version(objectOf(body, ['expected_version']).expected_version) };
 }
@@ -84,7 +78,6 @@ export interface MarkPaidBody {
   readonly expectedVersion: number;
   readonly evidence: OutgoingEvidence;
 }
-/** POST mark-paid: exact {expected_version, destination_checked: true, + the five evidence fields}. destination_checked is the administrator's statement that the account the money went to is the snapshot's. */
 export function parseMarkPaidBody(body: unknown): MarkPaidBody {
   const parsed = objectOf(body, ['expected_version', 'destination_checked', ...EVIDENCE_KEYS]);
   if (parsed.destination_checked !== true) {
@@ -98,7 +91,6 @@ export interface ReportBody {
   readonly reason: ReconciliationReason;
   readonly evidence: OutgoingEvidence | undefined;
 }
-/** POST report-reconciliation: exact {expected_version, reason_code} and an optional `evidence` (the outgoing transfer, when there is one to claim). */
 export function parseReportBody(body: unknown): ReportBody {
   const parsed = objectOf(body, ['expected_version', 'reason_code'], ['evidence']);
   const reason = parsed.reason_code;
@@ -118,12 +110,6 @@ export interface ReconcileBody {
   readonly reasonCode: string;
   readonly evidence: OutgoingEvidence | undefined;
 }
-/**
- * POST reconcile: {expected_version, outcome, reason_code} plus
- *   CONFIRMED_PAID            optional `evidence` (needed unless an outgoing record is already attached) and destination_checked: true;
- *   CONFIRMED_NOT_SENT_FINAL  bank_confirmed_not_sent: true (the bank confirms the transfer was never made or was cancelled for good);
- *   UNKNOWN                   nothing more (the case stays in RECONCILIATION).
- */
 export function parseReconcileBody(body: unknown): ReconcileBody {
   const parsed = objectOf(body, ['expected_version', 'outcome', 'reason_code'], ['evidence', 'destination_checked', 'bank_confirmed_not_sent']);
   const outcome = parsed.outcome;
@@ -149,7 +135,6 @@ export interface AdminWithdrawalListQuery {
   readonly limit: number;
   readonly after: WithdrawalCursor | undefined;
 }
-/** GET list: only status / limit (1..50, default 20) / cursor, each once, as plain strings. */
 export function parseAdminWithdrawalListQuery(query: unknown): AdminWithdrawalListQuery {
   if (typeof query !== 'object' || query === null || Array.isArray(query)) {
     return invalid();

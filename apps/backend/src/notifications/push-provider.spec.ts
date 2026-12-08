@@ -7,9 +7,6 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { channelId, FcmPushProvider, PushMessage } from './push-provider';
 
-// The real FCM client against a local HTTP server that speaks the two Google endpoints (OAuth token, messages:send): the request shape, the OAuth JWT, the
-// refresh on 401 and the closed mapping of every answer. It proves the client, not a phone and not Google's acceptance of a real project.
-
 const message: PushMessage = {
   token: 'tok-aaaaaaaaaaaaaaaaaaaa',
   title: 'Có đơn giao hàng mới',
@@ -103,7 +100,7 @@ describe('FcmPushProvider', () => {
     const before = oauth.length;
     plan.push(401);
     expect(await p.send(message, signal())).toEqual({ kind: 'SENT' });
-    expect(oauth.length).toBe(before + 2); // the first token, then one refresh after the 401
+    expect(oauth.length).toBe(before + 2);
     plan.push(401, 401);
     expect(await p.send(message, signal())).toMatchObject({ kind: 'RETRYABLE', code: 'PROVIDER_AUTH' });
   });

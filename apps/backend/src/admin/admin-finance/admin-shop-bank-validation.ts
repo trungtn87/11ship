@@ -1,8 +1,5 @@
 import { AppError } from '../../platform/common/app-errors';
 
-// Strict parsers of the Administration decision on a shop bank account (Owner decision 2026-12-07). The shop comes from the path, the actor from the session. The body
-// carries the exact version of the account that was read (`version_token`, taken from the queue) so that an account edited since is a different account.
-
 function invalid(): never {
   throw new AppError('ADMIN_INPUT_INVALID');
 }
@@ -26,12 +23,10 @@ function token(value: unknown): number {
   return value;
 }
 
-/** POST verify: exact {version_token}. */
 export function parseShopBankVerifyBody(body: unknown): { readonly versionToken: number } {
   return { versionToken: token(exact(body, ['version_token']).version_token) };
 }
 
-/** POST reject: exact {version_token, reason}; the reason is 1..500 characters of plain text. */
 export function parseShopBankRejectBody(body: unknown): { readonly versionToken: number; readonly reason: string } {
   const parsed = exact(body, ['version_token', 'reason']);
   const reason = parsed.reason;

@@ -1,9 +1,5 @@
 'use strict';
 
-// `npm run admin-auth:bootstrap-system` — creates the one SYSTEM administrator from a JSON object on standard input
-// ({"phone": "...", "password": "..."}); never from an argument or an environment variable. Run it only after
-// admin-auth:init-limit-config succeeded. A thin launcher: all rules live in the compiled application. Needs
-// `npm run build` first.
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 

@@ -1,4 +1,3 @@
-/** Public, read-only official Terms of Use; Owner approved on 2026-11-14. */
 export const TERMS_PAGE_PATH = 'dieu-khoan-su-dung';
 export const TERMS_PAGE_VERSION = 'terms-20261114-v3';
 type TermsSection = { readonly id: string; readonly title: string; readonly paragraphs: readonly string[] };

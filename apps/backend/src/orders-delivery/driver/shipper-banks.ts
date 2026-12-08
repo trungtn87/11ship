@@ -1,4 +1,3 @@
-// Banks a Shipper may choose for payouts (M03). A closed list: the code is what is stored and verified, the name is what is shown.
 
 export interface ShipperBank {
   readonly code: string;
@@ -39,10 +38,6 @@ export function findBank(code: string): ShipperBank | undefined {
   return SHIPPER_BANKS.find((bank) => bank.code === code);
 }
 
-/**
- * The comparison form of a person's name: no diacritics (Vietnamese đ included), upper case, anything that is not a letter or a digit
- * collapsed to one space. Banks print holder names without diacritics in capitals, so "Nguyễn Văn A" and "NGUYEN VAN A" are the same.
- */
 export function comparableName(value: string): string {
   return value
     .normalize('NFD')
@@ -54,7 +49,6 @@ export function comparableName(value: string): string {
     .trim();
 }
 
-/** True when the bank account holder is the Shipper (same name once both are reduced to their comparison form). */
 export function holderMatchesName(fullName: string, holder: string): boolean {
   const a = comparableName(fullName);
   return a.length > 0 && a === comparableName(holder);

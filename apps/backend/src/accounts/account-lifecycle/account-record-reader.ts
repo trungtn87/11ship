@@ -5,17 +5,9 @@ import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ShopWalletsOpen, WalletAccountActivityReader } from '../../finance/wallet/wallet-account-activity-reader';
 
-/**
- * Orders and deliveries still being processed (the same list the delivery sweeper treats as "not ended"). Nothing here is a new state or a
- * new rule: they are the existing end states of the owning modules read the other way round.
- */
 const ACTIVE_ORDER_STATUSES = ['PENDING_CONFIRMATION', 'PREPARING'] as const;
 const ACTIVE_DELIVERY_STATES = ['waiting_driver', 'accepted', 'location_confirmed', 'picked_up', 'delivering'] as const;
 
-/**
- * The tables the account purge (app.purge_app_user) removes together with the account, and the tables that an explicit check below
- * (or a module port) already reads. The catalog scan (`linkedRecords`) skips both so that it only reports what NOBODY else covers.
- */
 const PURGED_WITH_ACCOUNT: ReadonlySet<string> = new Set([
   'sessions',
   'user_consents',
@@ -36,26 +28,11 @@ const READ_BY_EXPLICIT_CHECKS: ReadonlySet<string> = new Set([
 ]);
 const SAFE_IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
 
-/** Who the account is, under every role it holds: its shops and its driver profile, resolved through their owners' ports. */
 interface Who {
   readonly shopIds: string[];
   readonly driverId: string | undefined;
 }
 
-/**
- * The read-only SQL behind the account lifecycle checks (M01-LOCK-01). The lifecycle needs ONE consistent answer across modules inside the
- * delete / lock transaction. The Shop, Driver and Wallet packages own their tables: the shop and driver side of the account is resolved
- * through their ports (ShopEligibilityReader, DriverEligibilityReader, WalletAccountActivityReader) and the rest (orders, deliveries,
- * reviews, complaints, chat, shop finance requests) is plain SELECT here. The account is looked at under EVERY role it holds (customer,
- * shop member, driver): a record counts when the user is the customer / requester / reviewer / submitter, or belongs to the shop, or
- * owns the driver profile.
- *
- * Two kinds of answer, never confused (see AccountActivityRegistry):
- *  - `…Exists`: related data. History, receipts and reconciliation records that must never be lost; they turn a delete into a lock.
- *  - `…Active`: work or money still being processed. It blocks a lock (and the delete that would become one).
- *
- * A failed query throws: it is never read as "nothing found".
- */
 @Injectable()
 export class AccountRecordReader {
   #linkedColumns: Promise<readonly { table: string; column: string }[]> | undefined;
@@ -97,7 +74,6 @@ export class AccountRecordReader {
     );
   }
 
-  /** Deliveries not ended that the account requested, that belong to one of its shops, or that its driver profile is assigned to. */
   async deliveriesActive(context: TransactionContext, userId: string): Promise<number> {
     const who = await this.#who(context, userId);
     return this.#count(
@@ -112,7 +88,6 @@ export class AccountRecordReader {
     );
   }
 
-  /** A wallet (and so its ledger, holds, top-ups, withdrawals, adjustments) or a finance request of the shop side. */
   async walletExists(context: TransactionContext, userId: string): Promise<boolean> {
     const who = await this.#who(context, userId);
     if (await this.wallets.hasWallet(context, who.driverId)) {
@@ -121,10 +96,6 @@ export class AccountRecordReader {
     return this.#flag(context, 'SELECT EXISTS (SELECT 1 FROM app.business_finance_requests WHERE owner_user_id = $1::uuid) AS found', [userId]);
   }
 
-  /**
-   * Money still being processed: an ACTIVE hold, a withdrawal that is not paid or cancelled, a top-up request awaiting a decision (the
-   * wallet answers), a complaint adjustment waiting for finance, a shop finance request not yet decided. A balance alone is NOT work.
-   */
   async walletActive(context: TransactionContext, userId: string): Promise<number> {
     const who = await this.#who(context, userId);
     const own = await this.wallets.moneyInProgress(context, who.driverId);
@@ -139,8 +110,6 @@ export class AccountRecordReader {
     return own + others;
   }
 
-  /** A balance or a held amount of the shipper wallet: money still owed, so the account waits before anonymization (OD-31). */
-  /** What the shops the user OWNS still hold or owe in their wallets (balance, arrears, an unsettled monthly fee, a withdrawal not finished). */
   async shopWalletsOpen(context: TransactionContext, userId: string): Promise<ShopWalletsOpen> {
     return this.wallets.shopWalletsOpen(context, await this.shops.ownedShopIds(context, userId));
   }
@@ -168,11 +137,6 @@ export class AccountRecordReader {
     );
   }
 
-  /**
-   * Safety net for records no explicit check knows about (a module added later, a table nobody registered): every single-column foreign
-   * key that points at app.users, minus the tables the purge removes and the ones read above. Any hit means "this account has data".
-   * The column list comes from the catalog (checked identifiers only) and is read once per process; the rows are read on every call.
-   */
   async linkedRecords(context: TransactionContext, userId: string): Promise<boolean> {
     const columns = await this.#linkedColumnList(context);
     if (columns.length === 0) {
@@ -182,25 +146,15 @@ export class AccountRecordReader {
     return this.#flag(context, `SELECT ${probes.join(' OR ')} AS found`, [userId]);
   }
 
-  /**
-   * Serialises this account's work sources against the writers that create new work for it, BEFORE the activity is read (TOCTOU, M01-LOCK-01).
-   * Writers lock their own user row first (so the target user lock the caller already holds covers the account acting as customer or
-   * driver), place orders against a shop locked FOR SHARE, and change a wallet under its row lock: taking the account's shops and
-   * wallet FOR UPDATE here, in a fixed order (shop id, then wallet), makes a concurrent writer wait until this transaction ends and
-   * then see the new account status. Only the lock / delete command calls this; a read never does.
-   */
   async lockWorkSources(context: TransactionContext, userId: string): Promise<void> {
     const who = await this.#who(context, userId);
-    // Id order (memberShopIds sorts), the same one every owner path of the Shop module takes.
     for (const shopId of who.shopIds) {
       await this.shopRows.lockShopForUpdate(context, shopId);
     }
     await this.wallets.lockWallet(context, who.driverId);
-    // The shop wallet is the LAST lock of a shop money path (after the shop): a shop owner's wallets are taken after the shops, in id order.
     await this.wallets.lockShopWallets(context, await this.shops.ownedShopIds(context, userId));
   }
 
-  /** The shops the user owns FOR UPDATE, then their wallets (the shop wallet last): the locks that make a read of `shopWalletsOpen` mean something. */
   async lockShopSources(context: TransactionContext, userId: string): Promise<void> {
     const shopIds = await this.shops.ownedShopIds(context, userId);
     for (const shopId of shopIds) {
@@ -232,14 +186,12 @@ export class AccountRecordReader {
               continue;
             }
             if (!SAFE_IDENTIFIER.test(row.table_name) || !SAFE_IDENTIFIER.test(row.column_name)) {
-              // An identifier we cannot quote safely is a reason to refuse, never to skip the table.
               throw new Error('Unexpected identifier in a foreign key that references users');
             }
             columns.push({ table: row.table_name, column: row.column_name });
           }
           return columns;
         });
-      // A failed load must not be cached: the next call asks the catalog again.
       loading.catch(() => {
         this.#linkedColumns = undefined;
       });

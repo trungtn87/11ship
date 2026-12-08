@@ -12,9 +12,6 @@ import {
 } from './support/audit-outbox-fixtures';
 import { countItems, createHarness, errorOf, IdempotencyHarness, insertItem, newScopeId } from './support/idempotency-fixtures';
 
-// M00-C1B — C11: AuditWriter inside the business transaction, on a REAL PostgreSQL. A SUCCESS row exists
-// exactly when the business mutation committed; any audit failure (validation or database) takes the
-// mutation down with it; and the table cannot be changed afterwards.
 describe('M00-C1B C11 — audit writer, transaction-only', () => {
   let h: IdempotencyHarness;
   const writer = new AuditWriter();
@@ -109,7 +106,7 @@ describe('M00-C1B C11 — audit writer, transaction-only', () => {
     const error = await errorOf(() =>
       h.manager.withTransaction(async (context) => {
         await insertItem(h, context, scopeId);
-        await writer.append(context, auditEntry(requestId, { outcome: 'DENIED' })); // reason code missing
+        await writer.append(context, auditEntry(requestId, { outcome: 'DENIED' }));
       }),
     );
     expect(error instanceof AuditEntryError).toBe(true);
@@ -124,7 +121,6 @@ describe('M00-C1B C11 — audit writer, transaction-only', () => {
     const scopeId = newScopeId();
     const seeded = new AuditWriter({ idGenerator: () => fixedId });
 
-    // The id may already exist if this spec was re-run against the same database: that is the collision.
     const existing = await h.pool.query('SELECT 1 FROM app.audit_logs WHERE audit_id = $1', [fixedId]);
     if (existing.rowCount === 0) {
       await h.manager.withTransaction((context) => seeded.append(context, auditEntry(first)));

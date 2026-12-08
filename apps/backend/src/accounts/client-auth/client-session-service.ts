@@ -33,27 +33,16 @@ import { ClientDeviceProofService, NativeRequestEvidence } from '../client-devic
 import { ClientDeviceRepository } from '../client-device/client-device-repository';
 
 export interface ClientSessionOutcome {
-  /** Native only: the device binding of the session, for the response headers. */
   readonly binding?: BindingInfo;
   readonly status: number;
-  /** The `data` of the success envelope: CURRENT identity + session{expires_at}. Never a token. */
   readonly payload: JsonObject;
 }
 
-/** The CURRENT identity and the session instant read inside the transaction of the first execution or of the replay hook. */
 interface ContextCapture {
   identity: ClientIdentity | undefined;
   expiresAtMs: number | undefined;
 }
 
-/**
- * The Bearer endpoints of the client API: GET me, POST context, POST logout (M01.04).
- *
- * Every authorization that counts runs INSIDE the business transaction, through ClientSessionAuthority: user row, then the
- * CURRENT session row, the fresh database clock after both waits, client-session and platform checks. The guard that ran
- * before the request is only a precheck. Lock order is the coordinator's: idempotency, user root, session, profile reads,
- * then audit and result.
- */
 @Injectable()
 export class ClientSessionService {
   constructor(
@@ -70,16 +59,8 @@ export class ClientSessionService {
     @Optional() @Inject(ACCOUNT_ORIGIN_POLICY) private readonly originPolicy: AccountOriginPolicy = standardAccountOriginPolicy(),
   ) {}
 
-  /**
-   * GET /v1/client-auth/me. One coherent read: user FOR SHARE, session FOR SHARE, then roles, profile and eligibility. It
-   * returns the CURRENT identity and the session's absolute expiry, never the token, and it writes nothing (no audit, no
-   * outbox). The active context is the one stored on the locked session row while it is still selectable, else null: a
-   * stale context is reported as null and never silently replaced (GET has no side effect).
-   */
   async me(principal: AuthPrincipal): Promise<ClientSessionOutcome> {
     const view = await this.transactions.withTransaction(async (context) => {
-      // A LOCKED driver is served here with the limited identity (the wallet is the only thing it keeps); every other locked account
-      // is refused (ACCOUNT_DISABLED) as before.
       const actor = await this.authority.lock(context, principal, 'share', { allowLockedDriver: true });
       const identity = await this.identityReader.read(context, {
         userId: actor.userId,
@@ -99,20 +80,6 @@ export class ClientSessionService {
     };
   }
 
-  /**
-   * POST /v1/client-auth/context. Switches the context of THIS session to one it may select; it never grants anything
-   * (contract11 sections 3 and 4). The decision is made under the user and session locks from the live state:
-   *  - an app never wears a context outside its own (FOOD never DRIVER, SHIP never SHOP_OWNER);
-   *  - the context must be SELECTABLE now (held role plus an ACTIVE owned shop / a not-CLOSED driver profile);
-   *  - anything else is ROLE_NOT_AVAILABLE, one answer for "not held", "not selectable" and "not allowed for this app", so
-   *    the response never discloses ownership.
-   * Choosing SHOP_OWNER revokes the user's other SHOP-context sessions, as the legacy role selection does (storage SHOP);
-   * CUSTOMER and DRIVER sessions and the other app are untouched.
-   *
-   * A replay of a committed switch does NOT apply it again and never moves the session back to an older context: the hook
-   * re-checks the session (401 when revoked or expired) and that the requested context is still selectable (403
-   * ROLE_NOT_AVAILABLE when it no longer is), then the response is the CURRENT identity. A replay writes no audit row.
-   */
   async selectContext(
     principal: AuthPrincipal,
     input: ClientContextInput,
@@ -140,7 +107,6 @@ export class ClientSessionService {
     );
 
     if (capture.identity === undefined || capture.expiresAtMs === undefined) {
-      // Unreachable: both paths fill the capture before the executor returns. Fail closed.
       throw new TechnicalError('internal', 'The context identity was not read');
     }
     return { status: outcome.status, payload: sessionResponseOf(capture.identity, capture.expiresAtMs) };
@@ -200,16 +166,10 @@ export class ClientSessionService {
     return {
       status: 200,
       replayGuard: { user_id: actor.userId, session_id: actor.sessionId, context: requested },
-      // Nothing to cache: the response is always the CURRENT identity, read at replay time.
       payload: { context: requested },
     };
   }
 
-  /**
-   * Replay authorization of a context switch. Same locks, same order and same session decision as the first execution (so
-   * a revoked or expired session is 401 exactly as on any other call), then the requested context must STILL be selectable
-   * for this app. Read-only: the session keeps whatever context it has now.
-   */
   async #authorizeContextReplay(
     context: TransactionContext,
     guard: JsonObject,
@@ -224,7 +184,6 @@ export class ClientSessionService {
       sessionId !== principal.sessionId ||
       !isPublicContext(requested)
     ) {
-      // A guard we did not write, or one that is not this caller's: fail closed, nothing is decrypted.
       throw new TechnicalError('internal', 'Invalid replay guard');
     }
     const actor = await this.authority.lock(context, principal, 'update');
@@ -240,7 +199,6 @@ export class ClientSessionService {
     capture.expiresAtMs = actor.expiresAtMs;
   }
 
-  /** ROLE_NOT_AVAILABLE unless the app may wear the context AND it is selectable now. Returns the selectable set. */
   async #requireSelectable(context: TransactionContext, actor: ClientActor, requested: PublicContext): Promise<string[]> {
     if (!contextAllowedForApp(actor.app, requested)) {
       throw new AppError('ROLE_NOT_AVAILABLE');
@@ -252,16 +210,6 @@ export class ClientSessionService {
     return selectable;
   }
 
-  /**
-   * POST /v1/client-auth/logout (contract10 section 5). Revokes THIS session only: another app's session of the same
-   * user and every Admin session are untouched. No Idempotency-Key: the operation is naturally idempotent.
-   *  - a token that is not a well-formed bearer, or that no session matches: SESSION_INVALID (401);
-   *  - a session already revoked or expired: 204, nothing changes, nothing is audited again;
-   *  - an active session: user row, then session row, the state decided again under both locks, the platform gate on the
-   *    platform recorded on the session, one UPDATE and ONE audit row, same transaction. A retry therefore finds it revoked.
-   * The caller's identity is the token alone: nothing the client sends names a user or a session. An account that was
-   * disabled meanwhile can still log out (it only removes access).
-   */
   async logout(
     authorization: string | string[] | undefined,
     requestId: string,
@@ -273,9 +221,6 @@ export class ClientSessionService {
     }
     const digest = digestToken(token);
 
-    // A native token is useless without the key it was issued to, logout included: the proof is checked before anything is
-    // revoked (outside the transaction below: it opens its own for the nonce). A stale token (binding replaced) may still be
-    // logged out by that same key.
     const known = await this.transactions.withTransaction((context) => this.sessions.findByDigest(context, digest));
     if (known !== undefined && known.authMethod !== 'PASSWORD' && isNativeSession(known.platform, known.app)) {
       if (!this.originPolicy.allows({ accountOrigin: known.accountOrigin, phoneNormalized: known.phoneNormalized })) {
@@ -298,8 +243,6 @@ export class ClientSessionService {
       if (found === undefined) {
         throw new AppError('SESSION_INVALID');
       }
-      // An origin this process does not serve (administration account, legacy STAGING_FIXTURE row) is no session of this
-      // API: the same answer as an unknown token, so nothing is disclosed.
       if (!this.originPolicy.allows({ accountOrigin: found.accountOrigin, phoneNormalized: found.phoneNormalized })) {
         throw new AppError('SESSION_INVALID');
       }
@@ -315,7 +258,6 @@ export class ClientSessionService {
       if (session.revoked) {
         return;
       }
-      // Fresh database time after both lock waits; equality counts as expired.
       if (session.expiresAtMs <= (await freshClockMs(context))) {
         return;
       }

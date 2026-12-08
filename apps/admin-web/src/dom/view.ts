@@ -5,18 +5,11 @@ import { h, eyeIcon, authPage, message, setMessage, field, primary, secondary, r
 import { groupSecret, isCompleteCode, sanitizeCodeInput } from '../core/inputs.js';
 import { buildShell, KeyValueStore, ShellLayout } from './shell-layout.js';
 
-// DOM rendering of the controller's screens. Every node is built with createElement/textContent (no innerHTML), so no
-// server value can become markup. A screen is built once when its name changes and then patched in place, so focus,
-// caret and typed values survive the updates.
-
-
-/** What the shell shows inside its layout. Mounted when the shell appears, unmounted when it goes away. */
 export interface ShellHost {
   mount(parts: { readonly layout: ShellLayout; readonly role: AdminRole }): void;
   unmount(): void;
 }
 
-/** The browser's local storage, or nothing when it is blocked (only the sidebar's collapsed/expanded choice goes there). */
 function pageStorage(): KeyValueStore | undefined {
   try {
     return window.localStorage;
@@ -40,7 +33,6 @@ export class AdminView {
     private readonly root: HTMLElement,
     private readonly controller: AdminAuthController,
     private readonly host?: ShellHost,
-    /** Where "Quên mật khẩu?" leads. The Web Admin uses "/reset"; the Mini Business PWA "/business/reset" (inside its scope, issue #235). */
     private readonly resetHref: string = '/reset',
   ) {}
 
@@ -56,7 +48,6 @@ export class AdminView {
     this.#syncTicker(screen);
   }
 
-  /** The countdown text is refreshed every second while a lock is shown; the controller re-emits when it ends. */
   #syncTicker(screen: Screen): void {
     const locked = 'lock' in screen && screen.lock !== undefined;
     if (locked && this.#ticker === undefined) {
@@ -177,7 +168,6 @@ export class AdminView {
           password.focus();
         }
       });
-      // The password never outlives the submit: the field is emptied as soon as the request has it.
       if (this.controller.screen.name === 'login' && this.controller.screen.pending) {
         password.value = '';
       }
@@ -318,7 +308,6 @@ export class AdminView {
           keyToggle.hidden = !haveSecret;
           keyToggle.textContent = s.showKey ? 'Ẩn khóa thiết lập' : 'Hiện khóa thiết lập';
           keyToggle.setAttribute('aria-expanded', String(s.showKey));
-          // The key is put in the DOM only while it is shown, and removed again when hidden.
           keyBox.textContent = s.showKey && haveSecret ? groupSecret(s.secret ?? '') : '';
           keyBox.hidden = !(s.showKey && haveSecret);
           setMessage(secretError, s.secretError);

@@ -2,9 +2,6 @@ import { createHash } from 'node:crypto';
 import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 
-// Strict parsers of the administrator-management routes (M12-C). The actor comes from the session and the target from the path; a body never names an actor,
-// a role or a membership. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID, echoing nothing.
-
 const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };
@@ -31,7 +28,6 @@ export function parseNoAccessQuery(query: unknown): void {
 
 export const REASON_MAX_CODEPOINTS = 500;
 
-/** A reason is mandatory for every change and is audited: 1-500 characters, one line of text, no control characters. */
 export function parseReason(value: unknown): string {
   if (typeof value !== 'string') {
     return invalid();
@@ -51,11 +47,9 @@ export interface AppPermissionInput {
   readonly canLock: boolean;
   readonly canManageCatalog: boolean;
   readonly canManageShops: boolean;
-  /** Cancelling a running order (admin.order.cancel): DRIVER only, needs VIEW. */
   readonly canCancelOrders: boolean;
 }
 
-/** The rules the table's own checks enforce, said here first so a bad set is a 400 and not a database error. At least one app must be viewable. */
 export function normalizePermissions(value: unknown): AppPermissionInput[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > ADMIN_APPS.length) {
     return invalid();
@@ -85,7 +79,6 @@ export function normalizePermissions(value: unknown): AppPermissionInput[] {
   return out.sort((a, b) => ADMIN_APPS.indexOf(a.app) - ADMIN_APPS.indexOf(b.app));
 }
 
-/** The token a screen gives back to say "I changed the permissions I saw": a digest of the canonical current rows. A change made meanwhile makes it differ. */
 export function permissionsFingerprint(rows: readonly AppPermissionInput[]): string {
   const canonical = [...rows]
     .sort((a, b) => ADMIN_APPS.indexOf(a.app) - ADMIN_APPS.indexOf(b.app))
@@ -113,7 +106,6 @@ export interface StatusBody {
   readonly reason: string;
 }
 
-/** lock / unlock: the membership version the screen saw and a reason. */
 export function parseStatusBody(body: unknown): StatusBody {
   const parsed = exact(body, ['expected_version', 'reason']);
   const version = parsed.expected_version;

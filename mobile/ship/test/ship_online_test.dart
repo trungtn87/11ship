@@ -11,12 +11,8 @@ import 'package:ship/ship_home.dart';
 import 'package:ship/ship_m07.dart';
 import 'package:ship/ship_online.dart';
 
-// The one online switch: turning on shares the position first, turning off stops it when nothing needs it, a failed step is cleaned up so the app
-// and the server agree, the app reopens into what the server says, and the screens read one state.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
-/// Stands in for the running M13 client: only what the static report gate calls.
 class _CaptureOps extends Fake implements OpsClient {
   final List<String> reports = <String>[];
 
@@ -26,8 +22,6 @@ class _CaptureOps extends Fake implements OpsClient {
   }
 }
 
-/// The phone side: the real service collects AND sends, so this fake plays the service. When it runs and has a fix it "sends" through the fake server
-/// (the same route the real service calls) and reports what the server answered, the way the plugin's snapshot does. The Dart app never sends.
 class _Feed extends LocationFeed {
   _Feed(this.api, this.clock);
 
@@ -35,10 +29,8 @@ class _Feed extends LocationFeed {
   final List<DateTime> clock;
   final StreamController<Map<String, dynamic>> controller = StreamController<Map<String, dynamic>>.broadcast();
 
-  /// The fix the phone has (null: none yet).
   Map<String, dynamic>? current;
 
-  /// What the service reports about its own sending.
   Map<String, dynamic> sent = <String, dynamic>{};
   int starts = 0;
   final List<bool> permissionPrompts = <bool>[];
@@ -63,7 +55,6 @@ class _Feed extends LocationFeed {
     if (_hasFix) await _send();
   }
 
-  /// The service sends only a fix it accepts (fresh, GPS on).
   bool get _hasFix => current != null && current!['fresh'] == true && current!['gpsEnabled'] != false;
 
   Future<void> _send() async {
@@ -85,7 +76,6 @@ class _Feed extends LocationFeed {
       ? <String, dynamic>{...?current, ...sent, 'recording': true}
       : <String, dynamic>{'recording': false, 'permissionGranted': true, 'gpsEnabled': true, 'status': 'Đã dừng', if (sent['uploadState'] == 'SESSION_ENDED') ...sent};
 
-  /// A new fix arrives; the service sends it and tells the app.
   Future<void> nextFix() async {
     current = fix(clock.last);
     if (running && _hasFix) {
@@ -259,7 +249,7 @@ void main() {
 
     test('the server refuses (wallet): the sharing it started is stopped and the reason is a plain sentence', () async {
       final t = await _build();
-      t.server.walletReady = false; // changed since the profile was read
+      t.server.walletReady = false;
       expect(await t.driver.setAccepting(true), isFalse);
       expect(t.feed.stops, 1);
       expect(t.reporter.sharing, isFalse);
@@ -348,7 +338,6 @@ void main() {
       expect(t.feed.stops, 1);
       expect(t.driver.profile!.presence!.hasActiveWork, isTrue, reason: 'the duty to the delivery does not change');
       expect(t.online.statusLine, 'Đang có đơn · Đã tắt Online, không chia sẻ vị trí');
-      // Later reports do not bring the service back, and nothing switches the account on by itself.
       t.advance(const Duration(minutes: 1));
       await settle();
       expect(t.reporter.sharing, isFalse);
@@ -369,7 +358,7 @@ void main() {
       expect(await t.driver.setAccepting(true), isTrue);
       expect(await t.driver.setAccepting(false), isTrue);
       t.advance(const Duration(seconds: 20));
-      t.feed.current = fix(t.now); // a new start brings a new position
+      t.feed.current = fix(t.now);
       expect(await t.driver.setAccepting(true), isTrue);
       expect(t.feed.starts, 2);
       expect(t.feed.stops, 1);
@@ -383,12 +372,10 @@ void main() {
       final t = await _build();
       await t.driver.setAccepting(true);
       final int postsBefore = t.accepting.length;
-      // Past this app's own 100 s the SERVER has not said anything yet: the screen still follows the server, and waits for the next report.
       t.advance(const Duration(seconds: 101));
       expect(t.reporter.serverHasPosition, isFalse);
       expect(t.online.receiving, isTrue);
       expect(t.online.statusLine, 'Đang lấy vị trí…');
-      // Once the server's own 120 s have passed it says so, and only then the screen pauses.
       t.server.locationReady = false;
       await t.driver.load();
       expect(t.online.receiving, isFalse);
@@ -561,7 +548,7 @@ void main() {
       t.server.hasActiveWork = true;
       await t.driver.setAccepting(false);
       t.server.hasActiveWork = false;
-      t.feed.running = false; // the service saw should_share_location=false and stopped
+      t.feed.running = false;
       t.advance(const Duration(seconds: 5));
       t.feed.controller.add(t.feed.snapshot());
       await settle();
@@ -625,7 +612,7 @@ void main() {
       final t = await tester.runAsync(_build) as _T;
       await tester.runAsync(() => t.driver.setAccepting(true));
       t.advance(const Duration(seconds: 130));
-      t.server.locationReady = false; // the server's own limit has passed
+      t.server.locationReady = false;
       await tester.runAsync(t.driver.load);
       await tester.pumpWidget(MaterialApp(theme: buildN11Theme(), home: Scaffold(body: ShipHome(session: t.session, driver: t.driver, onNotifications: () {}, onlineOverride: t.online))));
       await tester.pump();
@@ -680,7 +667,6 @@ void main() {
       await tester.pump();
     }
 
-    // The reporter's own timers (100 s ack, position expiry) belong to the test's fake clock: end the sharing so none is left pending.
     Future<void> finish(WidgetTester tester, _T t) async {
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(t.reporter.stop);

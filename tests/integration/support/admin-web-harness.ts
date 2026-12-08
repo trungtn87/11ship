@@ -3,9 +3,6 @@ import { readFileSync } from 'node:fs';
 import { AddressInfo, createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 
-// Test harness of the administration web: the repository's own scripts run as processes, exactly as the local run
-// guide uses them (jest cannot import the .mjs scripts directly).
-
 export function repoRoot(): string {
   let directory = __dirname;
   for (let depth = 0; depth < 8; depth += 1) {
@@ -15,19 +12,16 @@ export function repoRoot(): string {
         return directory;
       }
     } catch {
-      // keep going up
     }
     directory = dirname(directory);
   }
   throw new Error('repository root not found');
 }
 
-/** Runs one of the repository's admin web scripts exactly as a developer does (`node scripts/...`). */
 export function runScript(name: string, args: string[] = []): void {
   execFileSync(process.execPath, [join(repoRoot(), 'scripts', name), ...args], { cwd: repoRoot(), stdio: 'pipe' });
 }
 
-/** Starts the local HTTPS front (scripts/admin-web-dev.mjs) as its own process and waits until it listens. */
 export async function startFront(env: Record<string, string>): Promise<ChildProcess> {
   const child = spawn(process.execPath, [join(repoRoot(), 'scripts', 'admin-web-dev.mjs')], {
     cwd: repoRoot(),

@@ -39,11 +39,6 @@ import {
 } from './support/activation-fixtures';
 import { gatedSource, newGate, directServices, invitationRow, stepUp, SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1C - the concurrent schedules the contract requires, decided by BARRIERS and run in BOTH orders.
-// FIRST request is parked right after PostgreSQL granted the lock it needs to hold; SECOND starts only then and the
-// schedule continues only when SECOND is really blocked on a lock (pg_stat_activity). The test releases FIRST. The
-// Promise.all variants in admin-activation-concurrency.int.spec.ts are supplementary and prove nothing about lock order.
-
 const META = { requestId: randomUUID(), ip: '127.0.0.1' };
 const STEP_INVALID = 'ADMIN_ACTIVATION_STEP_INVALID';
 
@@ -83,8 +78,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     expect(answerOf(result).status).toBe(status);
   }
 
-  // ----- K1, K22: complete ∥ complete ----------------------------------------------------------------------------
-
   it('K1: two completes with the same code - one account, both answers COMPLETED (the loser reads the result under the lock)', async () => {
     const { invite, session, secret } = await fresh('TOTP_ISSUED');
     const code = totpNow(String(secret));
@@ -119,12 +112,10 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     const [wrongResult, rightResult] = wrongFirst ? [first, second] : [second, first];
     expectAnswer(rightResult, 200);
     if (wrongFirst) {
-      // The wrong code was decided first: counted once (commit-then-throw), then the right code completes.
       expect(codeOf(wrongResult)).toBe('ADMIN_TOTP_INVALID');
       expect((await attemptsOf(ctx.pool, invite.invitationId))[0]?.totp_attempt_count).toBe(1);
       expect(await bucketFailures(ctx.pool, 'ACTIVATION_TOTP')).toBe(1);
     } else {
-      // The right code completed first: the wrong one only reads COMPLETED and counts nothing.
       expectAnswer(wrongResult, 200);
       expect((await attemptsOf(ctx.pool, invite.invitationId))[0]?.totp_attempt_count).toBe(0);
       expect(await bucketFailures(ctx.pool, 'ACTIVATION_TOTP')).toBe(0);
@@ -132,8 +123,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     expect(await users(invite.phone.normalized)).toBe(1);
     expect(await statusesOf(invite.invitationId)).toEqual(['COMPLETED:']);
   });
-
-  // ----- K5, K21: start ∥ start --------------------------------------------------------------------------------
 
   it('K5: two starts without a cookie - one live attempt, one SUPERSEDED, both answered 201', async () => {
     const invite = await newInvite(ctx.app, system);
@@ -167,17 +156,13 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     expect((await liveAttempts(ctx.pool, invite.invitationId)).length).toBe(1);
     const statuses = await statusesOf(invite.invitationId);
     if (resumeFirst) {
-      // The resume saw its own live attempt (200), then the fresh start superseded it.
       expect(answerOf(first as Settled<{ status: number }>).status).toBe(200);
       expect(statuses).toEqual(['INVALIDATED:SUPERSEDED', 'STARTED:']);
     } else {
-      // The fresh start won; the old cookie now names a SUPERSEDED attempt, so the second start is a new attempt too.
       expect(answerOf(second as Settled<{ status: number }>).status).toBe(201);
       expect(statuses).toEqual(['INVALIDATED:SUPERSEDED', 'INVALIDATED:SUPERSEDED', 'STARTED:']);
     }
   });
-
-  // ----- K6: otp/request ∥ otp/request ---------------------------------------------------------------------------
 
   it('K6: two OTP requests - one code is sent, the other is OTP_RATE_LIMITED and sends nothing', async () => {
     const invite = await newInvite(ctx.app, system);
@@ -195,8 +180,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     const [attempt] = await liveAttempts(ctx.pool, invite.invitationId);
     expect((await challengesOf(ctx.pool, String(attempt?.attempt_id))).map((row) => row.status)).toEqual(['PENDING']);
   });
-
-  // ----- K7: verify ∥ verify at the fifth wrong code -----------------------------------------------------------
 
   it.each(['wrong first', 'right first'] as const)('K7: fifth wrong code and right code, %s - LOCKED is never overwritten', async (order) => {
     const invite = await newInvite(ctx.app, system);
@@ -231,13 +214,10 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     }
   });
 
-  // ----- K13: resend ∥ verify -----------------------------------------------------------------------------------
-
   async function startedWithOldChallenge(): Promise<{ invite: Invite; session: Act; attemptId: string; challengeId: string }> {
     const invite = await newInvite(ctx.app, system);
     const session = await begin(ctx.app, invite);
     const [attempt] = await liveAttempts(ctx.pool, invite.invitationId);
-    // A code sent two minutes ago whose 60 s cooldown is over: a resend is legal and the code still verifies.
     const challengeId = await insertChallenge(ctx, {
       attemptId: String(attempt?.attempt_id),
       phoneNormalized: invite.phone.normalized,
@@ -283,8 +263,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
         (plain) => svc(plain).verifyOtp(session.cookie, session.csrf, '123456', META),
       );
       run.release();
-      // The resend committed its first transaction and now waits at the provider; the verify then sees the NEW challenge
-      // (PENDING_DELIVERY, inside the grace) and is refused without being counted.
       expect(codeOf(await run.second)).toBe(STEP_INVALID);
       unhold();
       expectAnswer(await run.first, 202);
@@ -297,8 +275,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     expect(challenges[1]?.attempt_count).toBe(0);
     expect(await statusesOf(invite.invitationId)).toEqual(['STARTED:']);
   });
-
-  // ----- K14: enrollment ∥ complete -----------------------------------------------------------------------------
 
   it('K14 (enrollment first): the replay returns the issued secret; the complete that waited uses exactly that secret', async () => {
     const { invite, session, secret } = await fresh('TOTP_ISSUED');
@@ -342,7 +318,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     run.release();
     const issued = answerOf(await run.first);
     const secret = (issued.body as { data: { secret: string } }).data.secret;
-    // Committed TOTP_ISSUED was what the waiting complete found: it opened the secret and compared the wrong code.
     expect(codeOf(await run.second)).toBe('ADMIN_TOTP_INVALID');
     expect((await attemptsOf(ctx.pool, invite.invitationId))[0]?.totp_attempt_count).toBe(1);
     ok(await post(ctx.app, '/complete', session, { code: totpNow(secret) }));
@@ -378,8 +353,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     const b = answerOf(await run.second).body as { data: { secret: string } };
     expect(a.data.secret).toBe(b.data.secret);
   });
-
-  // ----- K3, K4, K20, K23(c): 1B hook and 1C ---------------------------------------------------------------------
 
   type Closer = 'revoke' | 'reissue';
 
@@ -510,7 +483,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
           (plain) => close(plain),
         );
         run.release();
-        // The reissue runs to the end while the first request waits at the provider.
         expect((await run.second).ok).toBe(true);
         unhold();
         expect((await run.first).ok).toBe(true);
@@ -522,8 +494,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
       expect((await challengesOf(ctx.pool, String(attempt?.attempt_id))).map((row) => row.status)).toEqual(['INVALIDATED']);
     });
   });
-
-  // ----- K23: PHONE_CONFLICT -------------------------------------------------------------------------------------
 
   async function takePhone(phone: string): Promise<void> {
     await ctx.pool.query(
@@ -598,8 +568,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
     expect(await statusesOf(invite.invitationId)).toEqual(['INVALIDATED:PHONE_CONFLICT']);
   });
 
-  // ----- K11: an attempt replaced by a new one while both complete -----------------------------------------------
-
   it.each(['start first', 'complete first'] as const)('K11 (a): a new start races the complete of the live attempt, %s', async (order) => {
     const { invite, session, secret } = await fresh('TOTP_ISSUED');
     const startFirst = order === 'start first';
@@ -635,8 +603,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
       const completeOld = (source: TransactionClientSource): Promise<unknown> =>
         svc(source).complete(old.session.cookie, old.session.csrf, totpNow(String(old.secret)), META);
       const oldFirst = order === 'old reaches the locks first';
-      // OLD is parked where it is still a live attempt: right after taking the TOTP bucket lock (first order) or right after
-      // its read-only snapshot, before any lock (second order). Only then is it replaced by a new attempt.
       const oldGate = newGate();
       const oldRun = settle(completeOld(gatedSource(ctx.pool, oldFirst ? /admin_auth_limits[\s\S]*FOR UPDATE/ : /a\.token_digest = \$1/, oldGate)));
       await oldGate.reached.promise;
@@ -648,14 +614,14 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
       let newRun: Promise<Settled<unknown>>;
       if (oldFirst) {
         newRun = settle(completeNew(poolClientSource(ctx.pool)));
-        await waitForBlockedBackends(ctx.pool); // NEW waits behind OLD on the shared TOTP bucket
+        await waitForBlockedBackends(ctx.pool);
         oldGate.release.resolve();
       } else {
         const newGateHold = newGate();
         newRun = settle(completeNew(gatedSource(ctx.pool, INVITATION_X, newGateHold)));
-        await newGateHold.reached.promise; // NEW holds bucket, phone and the invitation X
+        await newGateHold.reached.promise;
         oldGate.release.resolve();
-        await waitForBlockedBackends(ctx.pool); // OLD now waits behind NEW
+        await waitForBlockedBackends(ctx.pool);
         newGateHold.release.resolve();
       }
       const [oldResult, newResult] = [await oldRun, await newRun];
@@ -693,8 +659,6 @@ describe('M01-D-ADMIN-1C - barrier schedules, both orders', () => {
       ctx.pool.query("UPDATE app.admin_activation_attempts SET status = 'COMPLETED', completed_at = now() WHERE attempt_id = $1::uuid", [old?.attempt_id]),
     ).rejects.toMatchObject({ code: '23001' });
   });
-
-  // ----- sanity: the GET state of a parked schedule is never blocked ----------------------------------------------
 
   it('GET state does not wait for a parked writer (pure read)', async () => {
     const { session } = await fresh('TOTP_ISSUED');

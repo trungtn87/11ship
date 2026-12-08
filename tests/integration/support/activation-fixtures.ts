@@ -32,9 +32,6 @@ import {
 import { Phone, randomPhone } from './auth-fixtures';
 import { createInvitation, createPayload, SystemSession } from './provisioning-fixtures';
 
-// Shared fixtures of the M01-D-ADMIN-1C suites. The real Nest pipeline, the real PostgreSQL, the real services; only
-// the SMS side is the explicit FakeActivationOtpProvider (bound by the test, never a fallback). Test database only.
-
 export const ACTIVATION_BASE = '/v1/admin-activation';
 export { ACTIVATION_COOKIE };
 
@@ -55,7 +52,6 @@ export interface DisabledTestActivationApp {
   readonly pool: Pool;
 }
 
-/** The activation wired with the local DISABLED_TEST phone verification: no OTP step, hence no provider is bound. */
 export async function startDisabledTestActivationApp(options: StartAdminOptions = {}): Promise<DisabledTestActivationApp> {
   const app = await startAdminApp({ ...options, activationDisabledTest: true });
   return { app, pool: app.pool };
@@ -71,7 +67,6 @@ export interface Invite {
   readonly phone: Phone;
 }
 
-/** A real invitation made through the 1B routes; the link token is parsed out of the one-time activation link. */
 export async function newInvite(app: AdminApp, session: SystemSession, phone: Phone = randomPhone()): Promise<Invite> {
   app.track(phone.normalized);
   const created = await createInvitation(app, session, createPayload(phone.local));
@@ -82,7 +77,6 @@ export async function newInvite(app: AdminApp, session: SystemSession, phone: Ph
   return { invitationId: created.invitationId, token, phone };
 }
 
-/** The client side of one activation session: the cookie secret and the CSRF token (from start or GET state). */
 export interface Act {
   readonly cookie: string;
   readonly csrf: string;
@@ -160,7 +154,6 @@ export interface Progress {
   readonly secret?: string;
 }
 
-/** Walks the real routes up to (and including) the given stage. */
 export async function advance(deps: ActivationDeps, invite: Invite, stage: Stage, previous?: Act): Promise<Progress> {
   const session = await begin(deps.app, invite, previous);
   if (stage === 'START') {
@@ -176,8 +169,6 @@ export async function advance(deps: ActivationDeps, invite: Invite, stage: Stage
   }
   return { session, secret: await issueSecret(deps, session) };
 }
-
-// ----- direct database access (test database only) ---------------------------------------------------------------
 
 export interface AttemptDb {
   readonly attempt_id: string;
@@ -244,11 +235,6 @@ export async function bucketFailures(pool: Pool, kind: string): Promise<number> 
   return Number(result.rows[0]?.n ?? '0');
 }
 
-/**
- * A live attempt written directly with times in the past/future of the DATABASE clock (created_at / expires_at are
- * immutable, so the only way to build "just before / just after expiry" is an INSERT). Returns the cookie secret; the
- * CSRF token is then read through GET state. Test database only.
- */
 export async function insertAttempt(
   pool: Pool,
   input: {
@@ -256,10 +242,8 @@ export async function insertAttempt(
     status: 'STARTED' | 'OTP_VERIFIED' | 'PASSWORD_SET' | 'TOTP_ISSUED' | 'COMPLETED' | 'INVALIDATED';
     reason?: 'SUPERSEDED' | 'INVITATION_CLOSED' | 'PHONE_CONFLICT' | 'ATTEMPTS_EXHAUSTED';
     createdAgoSeconds: number;
-    /** Negative: already expired. The column is immutable, so it is chosen here, at INSERT. */
     expiresInSeconds: number;
     otpVerifiedAgoSeconds?: number;
-    /** Default REQUIRED (the column default). DISABLED_TEST rows never carry an OTP fact. */
     phoneVerificationMode?: 'REQUIRED' | 'DISABLED_TEST';
   },
 ): Promise<{ attemptId: string; cookie: string; userId: string; factorId: string }> {
@@ -314,10 +298,6 @@ export async function insertAttempt(
   return { attemptId, cookie, userId, factorId };
 }
 
-/**
- * A challenge written directly with times chosen at INSERT (created_at / expires_at / resend_not_before are immutable). The
- * digest is the real one for `otp`, so a verify can match it. Test database only.
- */
 export async function insertChallenge(
   ctx: ActivationApp,
   input: {
@@ -327,7 +307,6 @@ export async function insertChallenge(
     status: 'PENDING_DELIVERY' | 'PENDING' | 'LOCKED' | 'INVALIDATED' | 'DELIVERY_FAILED';
     createdAgoSeconds: number;
     expiresInSeconds: number;
-    /** Seconds after created_at before a resend is allowed (>= 1). */
     cooldownSeconds?: number;
     attemptCount?: number;
   },
@@ -361,8 +340,6 @@ export async function insertChallenge(
   return challengeId;
 }
 
-// ----- deterministic schedules ----------------------------------------------------------------------------------
-
 export type Settled<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown };
 
 export function settle<T>(run: Promise<T>): Promise<Settled<T>> {
@@ -390,16 +367,9 @@ export const CHALLENGE_X = /FROM app\.admin_activation_otp_challenges[\s\S]*FOR 
 export interface Schedule<A, B> {
   readonly first: Promise<Settled<A>>;
   readonly second: Promise<Settled<B>>;
-  /** Lets the paused FIRST request continue. */
   release(): void;
 }
 
-/**
- * A deterministic interleaving. FIRST runs over a source that pauses it right AFTER PostgreSQL answered the statement
- * matching `pattern` (so the lock is held). Only when FIRST is really parked there does SECOND start; the schedule
- * returns once SECOND is blocked on a lock (or, with `expectBlocked: false`, once SECOND has been started). The test
- * decides when FIRST continues. No sleep orders anything.
- */
 export async function schedule<A, B>(
   ctx: ActivationApp,
   pattern: RegExp,
@@ -426,8 +396,6 @@ export async function schedule<A, B>(
     throw error;
   }
 }
-
-// ----- the real service over a chosen transaction source (trace and fault injection) -------------------------------
 
 export function directActivation(ctx: ActivationApp, source: TransactionClientSource): AdminActivationService {
   const nest = ctx.app.running.app;
@@ -466,7 +434,6 @@ export interface ActivationRank {
   readonly name: string;
 }
 
-/** Contract section 9: R0 < S0 < L2 < L3 < L8 < L9a < L9b. Anything else that locks a row is unranked (99) and fails the order check. */
 export function activationRank(statement: string): ActivationRank | undefined {
   if (/pg_advisory_xact_lock/.test(statement)) {
     return { rank: 3, name: 'L3 phone advisory' };
@@ -508,7 +475,6 @@ export function activationOrderOk(statements: readonly string[]): boolean {
   return true;
 }
 
-/** True when `lock_timeout` is set before the first lock statement of the transaction. */
 export function setsLockTimeoutFirst(statements: readonly string[]): boolean {
   const timeout = statements.findIndex((statement) => /set_config\('lock_timeout'/.test(statement));
   const firstLock = statements.findIndex((statement) => activationRank(statement) !== undefined);

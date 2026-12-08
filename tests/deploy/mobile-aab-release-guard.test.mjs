@@ -1,8 +1,3 @@
-// Guard for the release AAB workflow (STORE-01 PR-A, #344). Two kinds of check:
-//  1. the workflow file itself: manual dispatch only, main only, the protected environment, the upload-key secrets only on the
-//     signing step, no Google Play upload, and the bundletool pin;
-//  2. the merged-manifest checker mobile/tool/check-aab-release.py on fixture manifests (the same XML shape bundletool prints).
-// No secret, no network: the workflow is read as text and the checker runs on local fixtures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -15,7 +10,6 @@ const CHECKER = 'mobile/tool/check-aab-release.py';
 const workflow = readFileSync(WORKFLOW, 'utf8');
 const UPLOAD_NAMES = ['ANDROID_UPLOAD_KEYSTORE_BASE64', 'ANDROID_UPLOAD_KEYSTORE_PASSWORD', 'ANDROID_UPLOAD_KEY_ALIAS', 'ANDROID_UPLOAD_KEY_PASSWORD', 'ANDROID_UPLOAD_CERT_SHA256'];
 
-// The top-level `on:` block: its lines up to the next top-level key.
 function onBlock(text) {
   const lines = text.split('\n');
   const start = lines.findIndex(l => /^on:\s*$/.test(l));
@@ -105,8 +99,6 @@ test('the bundletool checksum gate really fails closed: a file that is not the o
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// ---- the merged-manifest checker, on fixtures ----
-
 const ANDROID = 'xmlns:android="http://schemas.android.com/apk/res/android"';
 const NET = 'android.permission.INTERNET';
 const PEER = 'vn.eleven.n11.permission.PEER_ENDORSEMENT';
@@ -133,9 +125,6 @@ ${services}
 `;
 }
 
-// The checker reads the committed Play record and has no override (the script is pinned). So the default fixture versionCode
-// is derived from that record: the committed highest for the app + 1. It is above the record whatever Owner has recorded,
-// and the foregroundServiceType cases below stay about the manifest. An explicit `code` is used exactly as given.
 const RECORD = 'mobile/release/play-submitted-versioncode.json';
 const nextCode = app => JSON.parse(readFileSync(RECORD, 'utf8')).apps[app].highest_submitted_version_code + 1;
 
@@ -265,8 +254,6 @@ test('an unlisted permission is refused (the allowlist is exact)', () => {
   assert.match(r.out, /CAMERA/);
 });
 
-// ---- foregroundServiceType as bundletool may print it: name, '|' list, or the numeric/hex flag value (location = 0x8) ----
-
 const shipWithFgs = fgs => check('ship', { ...SHIP_OK, services: [{ name: 'vn.eleven.m14.flutter.ShipLocationService', fgs }] });
 
 test('ship accepts every printed form of the location flag: name, list, decimal and hex values with bit 0x8 set', () => {
@@ -306,7 +293,6 @@ test('food accepts a non-location service type (dataSync, numeric 1)', () => {
   }
 });
 
-// The form bundletool 1.18.3 really prints (checked on a ship bundle built 16/11/2026): 0x00000008 = location.
 test('ship accepts the 8-digit hex form bundletool prints (0x00000008), and refuses 0x00000001 (dataSync)', () => {
   assert.equal(shipWithFgs('0x00000008').status, 0, 'location flag set');
   assert.equal(shipWithFgs('0x00000009').status, 0, 'dataSync|location');

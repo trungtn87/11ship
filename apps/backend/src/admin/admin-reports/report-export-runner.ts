@@ -6,7 +6,6 @@ import { AdminReportService } from './admin-report-service';
 
 export const EXPORT_POLL_MS = 5_000;
 
-/** Runs the queued exports one at a time on a fixed interval in a real environment. Not started in tests (they call `processNext()` themselves) and never overlapping itself. */
 @Injectable()
 export class ReportExportRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;
@@ -40,7 +39,6 @@ export class ReportExportRunner implements OnApplicationBootstrap, OnApplication
     this.#running = true;
     try {
       while (await this.reports.processNext()) {
-        // keep going while jobs are waiting
       }
     } catch (error) {
       this.logger?.log('error', 'report_export_failed', { error_class: error instanceof Error ? error.name : 'unknown' });

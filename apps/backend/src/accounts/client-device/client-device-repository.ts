@@ -3,9 +3,6 @@ import { toSafeInteger } from '../auth/auth-db';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// SQL of the native device binding (contract11 section 9). One repository, seven tables, no other module writes them. Every
-// instant comes from the database clock; the application clock never decides an expiry here.
-
 export type DeviceApp = 'FOOD' | 'SHIP';
 export type DevicePurpose = 'ENROLL' | 'JOIN' | 'AUTH';
 
@@ -58,7 +55,6 @@ export interface SessionBindingRow {
   readonly app: DeviceApp;
   readonly generation: number;
   readonly current: boolean;
-  /** The binding is still the user's current one and the key link is not detached and the key is not revoked. */
   readonly usable: boolean;
 }
 
@@ -71,9 +67,7 @@ function asApp(value: unknown): DeviceApp {
 
 @Injectable()
 export class ClientDeviceRepository {
-  // ---- challenges -------------------------------------------------------------------------------------------------
 
-  /** Challenges created in the last 60 seconds for the same bucket (the key for AUTH, the app + purpose otherwise). */
   async countRecentChallenges(context: TransactionContext, bucket: { app: DeviceApp; purpose: DevicePurpose; keyId: string | null }): Promise<number> {
     const result = await context.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM app.client_device_challenges
@@ -122,7 +116,6 @@ export class ClientDeviceRepository {
       : { challengeId: row.challenge_id, nonce: row.nonce, app: asApp(row.app), purpose: row.purpose, keyId: row.key_id, expired: row.expired, consumed: row.consumed };
   }
 
-  /** Read without a lock, to precompute the (expensive) chain validation outside the transaction. */
   async readChallenge(context: TransactionContext, challengeId: string): Promise<ChallengeRow | undefined> {
     const result = await context.query<{
       challenge_id: string;
@@ -153,8 +146,6 @@ export class ClientDeviceRepository {
       throw new TechnicalError('internal', 'Challenge was not consumed');
     }
   }
-
-  // ---- keys -------------------------------------------------------------------------------------------------------
 
   async findKeyById(context: TransactionContext, keyId: string): Promise<KeyRow | undefined> {
     return this.#key(context, 'key_id = $1::uuid', [keyId]);
@@ -216,8 +207,6 @@ export class ClientDeviceRepository {
     return result.rowCount === 1;
   }
 
-  // ---- registration grants ----------------------------------------------------------------------------------------
-
   async insertGrant(
     context: TransactionContext,
     input: { grantId: string; tokenDigest: Buffer; keyId: string; joinBindingId: string | null; authorizerKeyId: string | null; ttlSeconds: number },
@@ -274,9 +263,6 @@ export class ClientDeviceRepository {
     }
   }
 
-  // ---- request nonces ---------------------------------------------------------------------------------------------
-
-  /** False when this (key, nonce) was already seen inside its validity window. The row is the replay barrier. */
   async insertRequestNonce(context: TransactionContext, keyId: string, nonceDigest: Buffer): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.client_device_request_nonces (key_id, nonce_digest, expires_at)
@@ -287,13 +273,11 @@ export class ClientDeviceRepository {
     return result.rowCount === 1;
   }
 
-  /** The database clock in unix seconds, for the +-60 s window of a request. */
   async nowSeconds(context: TransactionContext): Promise<number> {
     const result = await context.query<{ s: string }>(`SELECT floor(extract(epoch FROM clock_timestamp()))::bigint::text AS s`);
     return toSafeInteger(result.rows[0]?.s);
   }
 
-  /** The dedicated cleanup credential's work: bounded delete of EXPIRED challenges, grants and nonces only. */
   async purgeExpired(context: TransactionContext, limit: number): Promise<number> {
     const result = await context.query<{ n: string }>(
       `WITH c AS (DELETE FROM app.client_device_challenges WHERE challenge_id IN
@@ -306,9 +290,6 @@ export class ClientDeviceRepository {
     return toSafeInteger(result.rows[0]?.n ?? '0');
   }
 
-  // ---- bindings ---------------------------------------------------------------------------------------------------
-
-  /** The user's current binding, locked. The caller holds the user root lock. */
   async lockCurrentBinding(context: TransactionContext, userId: string): Promise<BindingRow | undefined> {
     const result = await context.query<{ binding_id: string; user_id: string; generation: string }>(
       `SELECT binding_id, user_id, generation::text FROM app.client_device_bindings
@@ -362,7 +343,6 @@ export class ClientDeviceRepository {
     return result.rows.map((row) => ({ bindingId: row.binding_id, keyId: row.key_id, app: asApp(row.app) }));
   }
 
-  /** The undetached link of a key (any user), locked: a key serves one binding at a time. */
   async lockCurrentLinkOfKey(context: TransactionContext, keyId: string): Promise<(LinkRow & { userId: string }) | undefined> {
     const result = await context.query<{ binding_id: string; key_id: string; app: string; user_id: string }>(
       `SELECT binding_id, key_id, app, user_id FROM app.client_device_key_links WHERE key_id = $1::uuid AND detached_at IS NULL FOR UPDATE`,
@@ -404,9 +384,6 @@ export class ClientDeviceRepository {
     );
   }
 
-  // ---- session bindings -------------------------------------------------------------------------------------------
-
-  /** The current session of (binding, app), locked, so a relogin revokes exactly that one. */
   async lockCurrentSessionOf(context: TransactionContext, bindingId: string, app: DeviceApp): Promise<string | undefined> {
     const result = await context.query<{ session_id: string }>(
       `SELECT session_id FROM app.client_session_bindings WHERE binding_id = $1::uuid AND app = $2 AND is_current FOR UPDATE`,
@@ -435,11 +412,6 @@ export class ClientDeviceRepository {
     );
   }
 
-  /**
-   * Binding of a session as the guard and every business transaction see it. `usable` joins the session binding to the user's
-   * CURRENT binding (same generation), the undetached key link and the unrevoked key: replacing a binding or detaching a key can
-   * never leave an old session usable, and an old token never reaches an old key's data.
-   */
   async sessionBinding(context: TransactionContext, sessionId: string): Promise<SessionBindingRow | undefined> {
     const result = await context.query<{
       session_id: string;
@@ -475,11 +447,6 @@ export class ClientDeviceRepository {
         };
   }
 
-  /**
-   * One read for every business transaction (SessionAuthorizationParticipant): is this session a native one, and if so does it
-   * still sit on the user's CURRENT binding with an undetached, unrevoked key? A native session without such a binding is dead,
-   * whatever its own revoked_at says (the guard and the commit-time recheck compare binding id + generation, never device_id).
-   */
   async nativeSessionState(context: TransactionContext, sessionId: string): Promise<'NOT_NATIVE' | 'USABLE' | 'UNBOUND'> {
     const result = await context.query<{ native: boolean; usable: boolean }>(
       `SELECT (s.platform = 'ANDROID' AND s.app IN ('FOOD', 'SHIP') AND s.auth_method <> 'PASSWORD') AS native,

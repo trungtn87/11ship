@@ -20,10 +20,6 @@ import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
 import { realShopTopups } from './support/shop-topups';
 
-// M04 SePay (Codex 2026-11-22 review, Lead item 1): the Administrator confirmed a bank reference and committed; the SePay webhook for the SAME
-// transfer arrives later. It must be LINKED to the request that already holds the transfer, never NEEDS_ADMIN. Each scenario runs in one
-// rolled-back transaction. This file uses only the APIs that exist before this change, so it also runs against the previous head to show RED.
-
 const SECRET = 'linked-evidence-not-a-real-secret';
 const API_KEY = 'linked-evidence-api-key';
 const ENV = { SEPAY_WEBHOOK_SECRET: SECRET, SEPAY_API_KEY: API_KEY, SEPAY_AUTO_TOPUP_ENABLED: 'true' } as NodeJS.ProcessEnv;
@@ -37,7 +33,6 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
   let driverId: string;
   let walletId: string;
   let accountNumber: string;
-  // The committed window case's receiving account, removed in afterAll (its inbox row and bank records are removed with it).
   let committedAccount: { id: string; number: string } | undefined;
   const wallets = new WalletService(new WalletRepository(), new DriverRepository());
   const requests = new TopupRequestRepository();
@@ -87,7 +82,6 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
       await purgePhone(pool, phone.normalized);
       const fixture = committedAccount;
       if (fixture !== undefined) {
-        // Only this run's committed rows: its inbox row (guard lifted for these rows), then its account (purge removed the bank records first).
         const connection = await pool.connect();
         try {
           await connection.query('BEGIN');
@@ -144,7 +138,6 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
       const code = topupTransferCodeOf(requestId);
       const reference = `FTLINKED${randomUUID().slice(0, 8).toUpperCase()}`;
 
-      // The Administrator's confirmation, as the top-up screen commits it: bank record, topup, ledger, balance, request CONFIRMED.
       await posting.creditTopup(ctx(), {
         walletId, driverId, requestId, bankId: BANK_ID, systemAccountId: accountId, canonicalTransactionId: reference,
         actualAmountVnd: 150000n, receivedAtIso: '2026-11-22T09:00:00+07:00', settledBy: { kind: 'ADMIN', userId },
@@ -172,8 +165,6 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
     });
   });
 
-  // The window: the webhook checks the bank record (not yet there), then the Administrator commits, then the webhook takes the Shipper root and the
-  // request. Committed on purpose: the webhook runs on its own connection and must see the Administrator's commit.
   it('the Administrator commits between the webhook bank-record check and its request lock: the webhook is LINKED to that request, not NEEDS_ADMIN', async () => {
     const auto = (): TransactionContext => ({ query: (sql: string, params?: unknown[]) => pool.query(sql, params as unknown[]) }) as unknown as TransactionContext;
     const systemAccountId = randomUUID();
@@ -199,7 +190,6 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
       'utf8',
     );
 
-    // The webhook's driver lock is the point at which the test knows the webhook has already checked the bank record and is waiting on the root.
     let signalAtDriver!: () => void;
     const atDriver = new Promise<void>((resolve) => {
       signalAtDriver = resolve;
@@ -215,7 +205,6 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
     const admin = await pool.connect();
     const webhookConnection = await pool.connect();
     try {
-      // The Administrator's confirmation (the Shipper root, the wallet, the request, the credit, the resolution, the link), not yet committed.
       const adminCtx = ((connection: PoolClient) => ({ query: (sql: string, params?: unknown[]) => connection.query(sql, params as unknown[]) }) as unknown as TransactionContext)(admin);
       await admin.query('BEGIN');
       await realDrivers.lockById(adminCtx, driverId);
@@ -229,15 +218,12 @@ describe('M04 SePay: a transfer already confirmed by an Administrator is LINKED,
       await requests.resolve(adminCtx, requestId, current.version, 'CONFIRMED', { kind: 'ADMIN', userId });
       await evidence.linkManualConfirmation(adminCtx, { accountNumber: number, referenceCode: reference, amountVnd: 150000n, requestId });
 
-      // The webhook on its own connection and transaction: it inserts its row, checks the bank record (the Administrator's is uncommitted, so none),
-      // then asks for the root, which the Administrator holds.
       const webhookCtx = ((connection: PoolClient) => ({ query: (sql: string, params?: unknown[]) => connection.query(sql, params as unknown[]) }) as unknown as TransactionContext)(webhookConnection);
       await webhookConnection.query('BEGIN');
       const webhook = new SepayWebhookService({ withTransaction: (work: (c: TransactionContext) => Promise<unknown>) => work(webhookCtx) } as never, settlement);
       const pending = webhook.receive(signed(raw));
       await Promise.race([atDriver, pending.then(() => { throw new Error('the webhook finished before it asked for the Shipper root'); })]);
 
-      // The Administrator commits here: after the webhook's bank-record check, before the webhook's request lock.
       await admin.query('COMMIT');
       const response = await pending;
       await webhookConnection.query('COMMIT');

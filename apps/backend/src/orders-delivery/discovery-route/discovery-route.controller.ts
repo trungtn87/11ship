@@ -5,21 +5,10 @@ import { PublicRateLimiter } from '../delivery/public-rate-limiter';
 import { DiscoveryRouteService } from './discovery-route-service';
 import { parseRouteDistancesBody } from './discovery-route-validation';
 
-/**
- * Requests per minute per client address on route-distances (P5-7c). Each call starts routing requests on the server, so it is limited per address.
- * Client pattern (mobile RouteDistanceController): answers cached 10 min, one request in flight, at most 20 shops per request, a 1-min wait after a
- * failure. A device therefore sends a few requests per minute at most, in bursts when it moves ~110 m. The limit is set above that so that devices
- * sharing a carrier NAT address are not refused in normal use. A refused call only shows "unavailable" on the card; no distance is invented.
- */
 export const ROUTE_DISTANCES_LIMIT_PER_MINUTE = 120;
 
-/**
- * Public, no session, nothing stored: the road distances of up to 20 shop cards from one position. POST only because the position must not travel in a
- * URL (logs, caches). Never cached.
- */
 @Controller('discovery')
 export class DiscoveryRouteController {
-  /** The same bounded limiter as public tracking (fixed window, hard cap on identities), with this route's limit. */
   private readonly limiter = new PublicRateLimiter(Date.now, ROUTE_DISTANCES_LIMIT_PER_MINUTE);
 
   constructor(

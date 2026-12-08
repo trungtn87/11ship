@@ -7,8 +7,6 @@ import { ApiResponse, AuthApp, dataOf, startAuthApp } from './support/auth-fixtu
 import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// P6-2 (#294): a checkout quote owns an immutable route snapshot; the Order and its delivery point to the snapshot the customer saw.
-// The routing service is a REAL local HTTP server whose answer the test controls (distance, route_version, geometry).
 describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
   let app: AuthApp;
   let router: http.Server;
@@ -16,13 +14,11 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
   let alice: Customer;
   let pho: Dish;
   let addedPolicy = false;
-  // The fake routing answer: one leg, the given metres, version and road.
   let answer = { km: 2.5, version: 'valhalla-3.9.1/motorcycle-shortest/test-a', shape: '' };
   const SHAPE_A = encodePolyline6([{ lat: 21.0, lng: 105.82 }, { lat: 21.01, lng: 105.83 }, { lat: 21.02, lng: 105.84 }]);
   const SHAPE_B = encodePolyline6([{ lat: 21.0, lng: 105.82 }, { lat: 21.0, lng: 105.9 }, { lat: 21.02, lng: 105.84 }]);
   let addressCounter = 0;
   const SHAPE_C = encodePolyline6([{ lat: 21.0, lng: 105.82 }, { lat: 21.05, lng: 105.8 }, { lat: 21.02, lng: 105.84 }]);
-  // The order of the first placed test: its delivery is used by the pair and race tests.
   let firstOrderId = '';
 
   beforeAll(async () => {
@@ -50,7 +46,6 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
   });
 
   afterAll(async () => {
-    // The address-change request this suite writes points at its Order: it is removed first (the table is never deleted by the app).
     await app.pool.query('ALTER TABLE app.address_change_requests DISABLE TRIGGER USER');
     await app.pool.query('DELETE FROM app.address_change_requests WHERE order_id IN (SELECT order_id FROM app.orders WHERE customer_user_id = $1::uuid)', [alice.userId]);
     await app.pool.query('ALTER TABLE app.address_change_requests ENABLE TRIGGER USER');
@@ -58,8 +53,6 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
     await app.close();
     await new Promise<void>((resolve) => router.close(() => resolve()));
   });
-
-  // ---- helpers -------------------------------------------------------------------------------------------------------------------
 
   const ok = (response: ApiResponse, status = 200): Json => {
     expect([response.status, response.text.slice(0, 300)]).toEqual([status, response.text.slice(0, 300)]);
@@ -69,7 +62,6 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
   const asCustomer = (method: 'POST' | 'GET', path: string, body?: unknown): Promise<ApiResponse> =>
     app.call(method, path, { bearer: alice.token, ...(method === 'POST' ? { headers: { 'idempotency-key': randomUUID() } } : {}), ...(body === undefined ? {} : { body }) });
   const line = (quantity: number): Json => ({ item_id: pho.itemId, quantity, unit_price_vnd: pho.price });
-  /** A fresh address per call: each one is a new M14 leg (the route client caches legs by their exact endpoints). */
   const newAddress = (): Json => {
     addressCounter += 1;
     return { address_text: `Địa chỉ thử ${addressCounter}`, lat: 21.0 + addressCounter * 0.0007, lng: 105.82 };
@@ -157,7 +149,6 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
     const orderId = String((dataOf(created) as Json).order_id);
     const row = await orderRow(orderId);
     expect(row.route_snapshot_id).toEqual(expect.any(String));
-    // Identical route: the same row (content identity), not a copy.
     expect(row.route_snapshot_id).toBe(fee.route_snapshot_id);
     expect(await snapshotRow(String(row.route_snapshot_id))).toMatchObject({ distance_m: 2500, geometry: SHAPE_A });
   });
@@ -170,7 +161,6 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
     const created = await placeOn(address, fee, { route_snapshot_id: snapshotId });
     expect(created.status).toBe(201);
     const orderId = String((dataOf(created) as Json).order_id);
-    // The routing profile and map data change; a new quote for another address gets the new version and road.
     answer = { km: 3.1, version: 'valhalla-4.0.0/motorcycle-shortest/test-b', shape: SHAPE_B };
     const later = (await preview(newAddress())).fee as Json;
     expect(later.distance_m).toBe(3100);
@@ -218,19 +208,15 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
     const id = String(fee.route_snapshot_id);
     await expect(app.pool.query('UPDATE app.route_snapshots SET distance_m = 1 WHERE id = $1::uuid', [id])).rejects.toThrow(/append-only/);
     await expect(app.pool.query('DELETE FROM app.route_snapshots WHERE id = $1::uuid', [id])).rejects.toThrow(/append-only/);
-    // TRUNCATE is refused too (by the append-only trigger, or earlier by the foreign key of the Orders that point at the rows).
     await expect(app.pool.query('TRUNCATE app.route_snapshots')).rejects.toThrow();
     expect(await snapshotRow(id)).toMatchObject({ distance_m: 2500 });
   });
-
-  // ---- review round 2 (#346): content identity, retention, the pointer/distance pair, races -----------------------------------
 
   const countSnapshots = async (routeVersion: string): Promise<number> =>
     Number((await app.pool.query('SELECT count(*)::int AS n FROM app.route_snapshots WHERE route_version = $1', [routeVersion])).rows[0]?.n);
   const purge = async (olderThan: string): Promise<number> =>
     Number((await app.pool.query('SELECT app.purge_unreferenced_route_snapshots($1::interval)::int AS n', [olderThan])).rows[0]?.n);
 
-  /** One change in its own transaction; returns 'OK' or the database message. `session` = an approved address-change session. */
   const attempt = async (sql: string, params: unknown[], session: boolean): Promise<string> => {
     const client = await app.pool.connect();
     try {
@@ -298,7 +284,6 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
     expect((await app.pool.query('SELECT route_snapshot_id::text AS p, route_distance_m FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0]).toEqual({ p: snapB, route_distance_m: 4000 });
   });
 
-  /** A snapshot row stored as if it were 8 days old (created_at can be set on INSERT; the table is append-only afterwards). */
   const insertOldSnapshot = async (routeVersion: string, distanceM: number): Promise<string> => {
     const id = randomUUID();
     await app.pool.query(
@@ -413,21 +398,14 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
     const snapY = String(((await preview(newAddress())).fee as Json).route_snapshot_id);
     const sql = (pointer: string, distance: string): string =>
       `UPDATE app.orders SET route_snapshot_id = ${pointer}, fee_estimate_distance_m = ${distance}, version = version + 1, updated_at = clock_timestamp() WHERE order_id = $1::uuid`;
-    // 1. non-NULL to NULL outside a session: refused (the pointer is checked before any early return)
     expect(await attempt(sql('NULL', 'fee_estimate_distance_m'), [orderId], false)).toMatch(/ROUTE_SNAPSHOT_IMMUTABLE/);
-    // 2. non-NULL to NULL inside a session while the distance stays: refused
     expect(await attempt(sql('NULL', 'fee_estimate_distance_m'), [orderId], true)).toMatch(/ROUTE_SNAPSHOT_IMMUTABLE/);
     expect(await orderRow(orderId)).toMatchObject({ route_snapshot_id: String(feeT.route_snapshot_id), fee_estimate_distance_m: 2500 });
-    // 3. non-NULL to NULL inside a session together with the distance (text-only change, unpinned edit): allowed
     expect(await attempt(sql('NULL', 'NULL'), [orderId], true)).toBe('OK');
     expect(await orderRow(orderId)).toMatchObject({ route_snapshot_id: null, fee_estimate_distance_m: null });
-    // 4. NULL to a pointer outside a session: refused
     expect(await attempt(sql(`'${snapY}'::uuid`, '3300'), [orderId], false)).toMatch(/IMMUTABLE/);
-    // 5. NULL to a pointer inside a session with the wrong distance: MISMATCH
     expect(await attempt(sql(`'${snapX}'::uuid`, '3300'), [orderId], true)).toMatch(/ROUTE_SNAPSHOT_MISMATCH/);
-    // 6. NULL to a pointer inside a session with its own distance: allowed
     expect(await attempt(sql(`'${snapX}'::uuid`, '9900'), [orderId], true)).toBe('OK');
-    // 7. non-NULL to another non-NULL with its own distance: allowed
     expect(await attempt(sql(`'${snapY}'::uuid`, '3300'), [orderId], true)).toBe('OK');
     expect(await orderRow(orderId)).toMatchObject({ route_snapshot_id: snapY, fee_estimate_distance_m: 3300 });
   });
@@ -441,20 +419,13 @@ describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
     const sql = (pointer: string, distance: string): string =>
       `UPDATE app.deliveries SET route_snapshot_id = ${pointer}, route_distance_m = ${distance}, version = version + 1, updated_at = clock_timestamp() WHERE delivery_id = $1::uuid`;
     const before = (await app.pool.query('SELECT route_snapshot_id::text AS p, route_distance_m AS d FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0] as Json;
-    // 1. non-NULL to NULL outside a session: refused
     expect(await attempt(sql('NULL', 'route_distance_m'), [deliveryId], false)).toMatch(/ROUTE_SNAPSHOT_IMMUTABLE/);
-    // 2. non-NULL to NULL inside a session while the distance stays: refused
     expect(await attempt(sql('NULL', 'route_distance_m'), [deliveryId], true)).toMatch(/ROUTE_SNAPSHOT_IMMUTABLE/);
     expect((await app.pool.query('SELECT route_snapshot_id::text AS p, route_distance_m AS d FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0]).toEqual(before);
-    // 3. non-NULL to NULL inside a session together with the distance: allowed
     expect(await attempt(sql('NULL', 'NULL'), [deliveryId], true)).toBe('OK');
-    // 4. NULL to a pointer outside a session: refused
     expect(await attempt(sql(`'${snapY}'::uuid`, '3300'), [deliveryId], false)).toMatch(/ROUTE_SNAPSHOT_IMMUTABLE/);
-    // 5. NULL to a pointer inside a session with the wrong distance: MISMATCH
     expect(await attempt(sql(`'${snapX}'::uuid`, '3300'), [deliveryId], true)).toMatch(/ROUTE_SNAPSHOT_MISMATCH/);
-    // 6. NULL to a pointer inside a session with its own distance: allowed
     expect(await attempt(sql(`'${snapX}'::uuid`, '9900'), [deliveryId], true)).toBe('OK');
-    // 7. non-NULL to another non-NULL with its own distance: allowed
     expect(await attempt(sql(`'${snapY}'::uuid`, '3300'), [deliveryId], true)).toBe('OK');
     expect((await app.pool.query('SELECT route_snapshot_id::text AS p, route_distance_m AS d FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0]).toEqual({ p: snapY, d: 3300 });
   });

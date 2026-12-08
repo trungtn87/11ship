@@ -1,11 +1,3 @@
-// Lexical guard for participant statements. It answers two questions without a SQL parser:
-//   1. Is there exactly one top-level statement? (a `;` inside a string, identifier, dollar-quoted
-//      body or comment is not a separator)
-//   2. Does that statement start with transaction control?
-// It understands single-quoted strings (with E'' backslash escapes), double-quoted identifiers,
-// dollar quotes, `--` comments and nested block comments. Anything it cannot close is refused.
-// This is a guard rail against accidents (transaction control is not part of the context API), not
-// a security boundary: the database role's privileges are the boundary.
 
 export type StatementVerdict = 'ok' | 'control' | 'invalid';
 
@@ -25,13 +17,10 @@ const DOLLAR_TAG = /^\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/;
 const WORD = /^[A-Za-z_][A-Za-z0-9_$]*/;
 
 interface Lexed {
-  /** First word of each non-empty top-level statement, lower-cased ('' when it is not a word). */
   readonly heads: string[];
-  /** Second word of the first statement, used for PREPARE TRANSACTION. */
   readonly secondOfFirst: string;
 }
 
-/** Returns undefined when a quote, comment or dollar-quote is not terminated. */
 function lex(text: string): Lexed | undefined {
   const heads: string[] = [];
   let secondOfFirst = '';
@@ -124,7 +113,7 @@ function lex(text: string): Lexed | undefined {
       startedStatement();
       wordsInStatement += 1;
       if (tag === undefined) {
-        i += 1; // a positional parameter such as $1
+        i += 1;
       } else {
         const close = text.indexOf(tag, i + tag.length);
         if (close === -1) {

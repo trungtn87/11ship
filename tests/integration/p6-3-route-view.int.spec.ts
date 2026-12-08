@@ -8,9 +8,6 @@ import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newS
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDelivery } from './support/legacy-direct-delivery';
 
-// P6-3 (#294): the detail views of an Order and of its delivery carry `route` from the immutable snapshot (P6-2). Who sees the road (geometry):
-// the customer of the Order, the shop of the Order, the Shipper while HOLDING the delivery; a Shipper who gave it back, another customer or shop, and
-// every LIST never see it. An Order without a snapshot (before P6-2) gets route null and legacy_reference_only true.
 describe('P6-3 route view: detail, lists, and who may see the road', () => {
   let app: AuthApp;
   let router: http.Server;
@@ -63,8 +60,6 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
     await new Promise<void>((resolve) => router.close(() => resolve()));
   });
 
-  // ---- helpers -------------------------------------------------------------------------------------------------------------------
-
   const ok = (response: ApiResponse, status = 200): Json => {
     expect([response.status, response.text.slice(0, 300)]).toEqual([status, response.text.slice(0, 300)]);
     return dataOf(response) as Json;
@@ -82,10 +77,7 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
   const line = (quantity: number): Json => ({ item_id: pho.itemId, quantity, unit_price_vnd: pho.price });
   const draft = (address: Json): Json => ({ shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 1 }], recipient_name: 'An', recipient_phone: '0912345678', address });
   const orderRow = async (id: string): Promise<Json> => (await app.pool.query('SELECT * FROM app.orders WHERE order_id = $1::uuid', [id])).rows[0] as Json;
-  /** The road must not appear anywhere in a response that is not allowed to carry it. */
   const hasRoad = (value: unknown): boolean => JSON.stringify(value).includes(SHAPE);
-
-  // ---- the Order and its delivery exist (a priced checkout, confirmed by the shop, called to a Shipper) ----------------------
 
   it('setup: a priced Order with a snapshot is confirmed and called; its delivery points to the same snapshot', async () => {
     answer = { km: 2.5, version: 'valhalla-3.9.1/motorcycle-shortest/test-a', shape: SHAPE };
@@ -116,8 +108,6 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
     expect(pointers?.d_snap).toBe(pointers?.o_snap);
   });
 
-  // ---- the customer -------------------------------------------------------------------------------------------------------------
-
   it('the customer of the Order gets route with distance equal to the fee, the time, the version and the road', async () => {
     const view = ok(await asCustomer(alice, 'GET', `/customers/me/orders/${orderId}`));
     expect(view.legacy_reference_only).toBe(false);
@@ -127,7 +117,6 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
   });
 
   it('the customer of the Order gets the same route in the order\'s delivery; the delivery distance equals the route distance', async () => {
-    // The order-derived delivery is read through the Order (GET /customers/me/deliveries/:id only serves calls the customer created themselves).
     const delivery = (ok(await asCustomer(alice, 'GET', `/customers/me/orders/${orderId}`)).delivery) as Json;
     expect(delivery.delivery_id).toBe(deliveryId);
     expect(delivery.legacy_reference_only).toBe(false);
@@ -159,8 +148,6 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
     expect(codeOf(order)).toBeDefined();
   });
 
-  // ---- the shop ---------------------------------------------------------------------------------------------------------------
-
   it('the shop of the Order gets the road in the order detail and the delivery detail', async () => {
     const order = ok(await asShop('GET', `/shop/me/orders/${orderId}`));
     expect(order.route).toEqual({ status: 'ROUTE', distance_m: 2500, duration_s: 420, route_version: answer.version, geometry: SHAPE });
@@ -176,8 +163,6 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
     }
     expect(hasRoad(list)).toBe(false);
   });
-
-  // ---- the Shipper ----------------------------------------------------------------------------------------------------------
 
   it('the Shipper HOLDING the delivery gets the road in the detail; the delivery is accepted first', async () => {
     const accepted = await asShipper(shipper, 'POST', `/driver/deliveries/${deliveryId}/accept`, {});
@@ -204,8 +189,6 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
     expect(hasRoad(after)).toBe(false);
   });
 
-  // ---- a DIRECT call created by the shop (never through a checkout quote): route null, and the flag is FALSE (it is not a legacy customer record)
-
   it('a shop-created DIRECT call gets route null and legacy_reference_only false, in the shop detail; its distance is kept', async () => {
     const directId = await createLegacyDirectDelivery(app, { userId: shop.userId, shopId: shop.shopId }, {
       recipient_name: 'Khách trực tiếp',
@@ -226,8 +209,6 @@ describe('P6-3 route view: detail, lists, and who may see the road', () => {
     expect((view.fee as Json).distance_m).toBe(2500);
     expect(hasRoad(view)).toBe(false);
   });
-
-  // ---- an Order without a snapshot (before P6-2) ------------------------------------------------------------------------------
 
   it('an Order written before P6-2 (no snapshot pointer) gets route null and legacy_reference_only true, and its distance stays', async () => {
     const client = await app.pool.connect();

@@ -10,7 +10,6 @@ function reply(status: number, body: unknown, headers: Record<string, string> = 
   return { status, header: (name) => headers[name.toLowerCase()] ?? null, json: () => Promise.resolve(body) };
 }
 
-/** Answers in order and records the requests. */
 function scripted(...answers: (TransportResponse | 'throw')[]): { transport: Transport; requests: TransportRequest[] } {
   const requests: TransportRequest[] = [];
   const queue = [...answers];

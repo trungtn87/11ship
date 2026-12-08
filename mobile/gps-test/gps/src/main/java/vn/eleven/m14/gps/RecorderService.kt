@@ -8,7 +8,6 @@ import android.content.pm.ServiceInfo
 import android.location.*
 import android.os.*
 
-/** No boot receiver, uploads, or location access until an explicit foreground start. */
 open class RecorderService: Service() {
     companion object {
         @Volatile var runningInProcess = false
@@ -21,17 +20,11 @@ open class RecorderService: Service() {
     }
     protected open val notificationTitle = "11Ship đang cập nhật vị trí"
     protected open val notificationText = "Chu kỳ mục tiêu 60 giây · chỉ giữ vị trí mới nhất"
-    /** The notification's own stop button; null removes it (11Ship stops sharing with its online button, not with the notification). */
     protected open val stopActionLabel: String? = "Dừng ghi"
-    /** Optional test-only sink; production core has no database or history dependency. */
     protected open fun onAcceptedLocation(location: Location) {}
-    /** A service that may be restarted by the system (a null intent) decides here whether anyone still wants it; false = stop at once. */
     protected open fun mayStart(intent: Intent?): Boolean = true
-    /** What the system does after the process dies: the GPS test app never restarts by itself. */
     protected open val restartPolicy: Int get() = START_NOT_STICKY
-    /** Called once when collection ends, for every reason (stop button, permission lost, owner's stop, system). */
     protected open fun onShutdown() {}
-    /** Tells whoever listens (the Flutter plugin) that the state in the preferences changed. */
     protected fun publish() { sendBroadcast(Intent(ACTION).setPackage(packageName)) }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var manager: LocationManager
@@ -75,7 +68,6 @@ open class RecorderService: Service() {
             running=true; runningInProcess=true
             preferences(this).edit().putBoolean("recording",true)
                 .remove("lat").remove("lon").remove("time").remove("elapsed").remove("accuracy").apply()
-            // Keeps the target timer running with the screen locked; GPS uses a bounded initial cold-fix window, then at most 25s/min. GPS and network are both requested.
             wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"11Ship:GPSRecording").also { it.acquire() }
             cycle.run()
         }

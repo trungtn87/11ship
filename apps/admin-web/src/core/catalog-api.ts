@@ -1,13 +1,9 @@
-// HTTP client of "Nhóm món": GET /v1/admin/menu-categories (list), POST (create) and POST /:id (change name, order and status together).
-// Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a body that does not have the
-// documented shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { Failure } from './accounts.js';
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
 import { CATALOG_PAGE_SIZE, CatalogCommand, CatalogQuery, CatalogRead, CatalogSaveResult, CatalogSource, CategoryRow } from './catalog.js';
 
-/** The transport's base: this client's paths start with /admin. */
 export const CATALOG_BASE = '/v1';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,7 +77,6 @@ export class AdminCatalogApi extends ApiClient {
     return this.call({ method: 'GET', path }, parseCategoryPage);
   }
 
-  /** One request; the caller owns the key and never repeats the call by itself. */
   save(csrf: string, command: CatalogCommand): Promise<ApiResult<CategoryRow>> {
     if (command.kind === 'create') {
       return this.call(
@@ -93,7 +88,6 @@ export class AdminCatalogApi extends ApiClient {
           idempotencyKey: command.key,
         },
         parseCategoryRow,
-        // 201 for the first answer; a replay of the same key answers with the stored 201 too, 200 is accepted for safety.
         [201, 200],
       );
     }
@@ -112,7 +106,6 @@ export class AdminCatalogApi extends ApiClient {
 
 type Failed = { readonly kind: 'failed'; readonly failure: Failure; readonly retryAfterSec?: number };
 
-/** The real CatalogSource. It keeps nothing: no rows, no versions, no keys. */
 export function createCatalogSource(api: AdminCatalogApi, session?: CsrfPort): CatalogSource {
   return {
     async list(filter): Promise<CatalogRead> {
@@ -135,13 +128,11 @@ export function createCatalogSource(api: AdminCatalogApi, session?: CsrfPort): C
       if (result.kind === 'ok') {
         return { kind: 'ok' };
       }
-      // No usable answer, or a server fault (503 TRANSACTION_OUTCOME_UNKNOWN included): the save may have been executed.
       if (result.kind === 'network' || result.status >= 500) {
         return { kind: 'unknown' };
       }
       switch (result.code) {
         case 'ADMIN_CSRF_INVALID':
-          // Refused before anything ran; a fresh token is read and the admin retries with the SAME key.
           await session.refresh();
           return { kind: 'unknown' };
         case 'ADMIN_SESSION_INVALID':

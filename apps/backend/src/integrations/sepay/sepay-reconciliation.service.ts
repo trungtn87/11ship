@@ -7,17 +7,10 @@ import { SepaySettlementService } from './sepay-settlement-service';
 import { SEPAY_TRANSACTIONS_CLIENT, SepayTransactionsClient } from './sepay-transactions-client';
 
 export const SEPAY_PAGE_SIZE = 100;
-/** Pause between pages: SePay allows 3 requests per second per IP; one page per 400 ms keeps the job well inside it. */
 export const SEPAY_PAGE_INTERVAL_MS = 400;
-/** Held rows settled per run (each one in its own transaction). */
 export const SEPAY_RECOVERY_BATCH = 200;
-/**
- * The cursor counts as STALLED when it has not moved for this long while SePay answers with empty windows. A quiet company can go a day without
- * a transfer, so the limit is three days: after that an operator must look. It is a warning and a stop, never a silent reset of the cursor.
- */
 export const SEPAY_CURSOR_STALL_MS = 72 * 60 * 60 * 1000;
 
-/** What one run did. The outcome is a fixed code, never an error message or a payload. */
 export type ReconciliationOutcome =
   | 'DISABLED'
   | 'NOT_CONFIGURED'
@@ -32,13 +25,10 @@ export type ReconciliationOutcome =
 
 export interface ReconciliationResult {
   readonly outcome: ReconciliationOutcome;
-  /** Transactions read in this run (new or already recorded). */
   readonly read: number;
-  /** Held rows (evidence kept while the switch or a credential was off) that this run settled. */
   readonly recovered: number;
 }
 
-/** Stops a run with a fixed outcome; carries no text from the provider. */
 class RunStopped extends Error {
   constructor(readonly outcome: 'PAYLOAD_INVALID') {
     super(outcome);
@@ -47,9 +37,7 @@ class RunStopped extends Error {
 
 export interface ReconciliationOptions {
   readonly pageIntervalMs: number;
-  /** Time source in epoch ms; injected so back-off and the stall limit are testable without waiting. */
   readonly nowMs: () => number;
-  /** Pause between pages; injected so tests do not wait. */
   readonly sleep: (ms: number) => Promise<void>;
 }
 
@@ -59,21 +47,6 @@ const DEFAULT_OPTIONS: ReconciliationOptions = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
-/**
- * Reconciliation job (M04 step 2): the safety net for webhooks SePay could not deliver. Rules:
- *  - off unless SEPAY_AUTO_TOPUP_ENABLED is "true"; and when the switch is on but SEPAY_WEBHOOK_SECRET or SEPAY_API_KEY is missing, the job
- *    makes NO call to SePay and credits nothing (fail closed, outcome NOT_CONFIGURED);
- *  - every run first settles HELD rows (evidence stored while the switch or a credential was off), each in its own transaction, through the same
- *    settlement as the webhook; this needs no call to SePay;
- *  - then one run reads every incoming transfer recorded after the stored cursor, page by page, and settles each through the SAME
- *    SepaySettlementService (one credit writer, one decision, idempotent by the inbox's unique keys);
- *  - the cursor is the id of the last transaction of a run that completed; a failed run never moves it and it is never reset silently;
- *  - an empty window from a cursor that has not moved for SEPAY_CURSOR_STALL_MS is OUTCOME CURSOR_STALLED: it is logged for an operator and the run
- *    does not write OK (a quiet period and an invalid cursor look the same to the API, so only the time tells them apart);
- *  - 429: no further calls in this run; the job waits Retry-After (bounded), recorded in the cursor row, and tries again after it;
- *  - 401: the job stops and stays stopped for this process (a rotated key needs a restart, which re-reads the environment); cursor kept;
- *  - any other failure: the run ends, the cursor is kept, and the next tick re-reads the same window (safe: settlement is idempotent).
- */
 @Injectable()
 export class SepayReconciliationService {
   #authHalted = false;
@@ -106,7 +79,6 @@ export class SepayReconciliationService {
     return { ...outcome, recovered };
   }
 
-  /** Settles held rows that may be settled now. Each row is its own transaction; a row that another transaction settled first is skipped. */
   async #recoverHeld(config: SepayConfig): Promise<number> {
     const ids = await this.transactions.withTransaction((context) => this.settlement.recoverableIds(context, SEPAY_RECOVERY_BATCH));
     let settled = 0;
@@ -121,7 +93,6 @@ export class SepayReconciliationService {
 
   async #run(config: SepayConfig, cursorBefore: string | null, advancedAtMs: number, opts: ReconciliationOptions): Promise<Omit<ReconciliationResult, 'recovered'>> {
     const apiKey = config.apiKey as string;
-    // The window is fixed for the whole run: since_id does not move while pages are read.
     const sinceId = cursorBefore ?? undefined;
     let lastSeen: string | null = null;
     let read = 0;
@@ -142,7 +113,6 @@ export class SepayReconciliationService {
           if (event === undefined || event.sepayTransactionUuid === null) {
             throw new RunStopped('PAYLOAD_INVALID');
           }
-          // One database transaction per event, through the shared settlement. A repeat changes nothing.
           await this.transactions.withTransaction((context) => this.settlement.settle(context, event, config));
           lastSeen = event.sepayTransactionUuid;
           read += 1;
@@ -158,12 +128,9 @@ export class SepayReconciliationService {
       return { outcome, read };
     }
     if (lastSeen === null && cursorBefore !== null && opts.nowMs() - advancedAtMs >= SEPAY_CURSOR_STALL_MS) {
-      // An empty window from a cursor that has not moved for the whole limit: either a very quiet period or a cursor SePay does not know.
-      // Both are reported; the cursor is kept and never reset here.
       await this.#record(null, 'CURSOR_STALLED', null);
       return { outcome: 'CURSOR_STALLED', read };
     }
-    // The whole window was read and committed: only now does the cursor move, to the last transaction read (if any was read).
     await this.#record(lastSeen, 'OK', null);
     return { outcome: 'OK', read };
   }

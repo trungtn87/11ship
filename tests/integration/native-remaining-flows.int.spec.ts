@@ -16,11 +16,6 @@ import {
 import { createCategory, jpegBase64, purgeCategories } from './support/menu-fixtures';
 import { FixtureTrust, NativePhone } from './support/native-device-fixtures';
 
-// M01-ANDROID remaining flows (shop profile + context, driver profile, test password reset) over the DEVICE-BOUND native session,
-// on the REAL Nest pipeline and a REAL PostgreSQL (TEST database only). The attestation is a FIXTURE (server logic only, not a phone).
-// The business rules themselves are covered by the shop/driver/reset suites; this file proves that the same routes work with the
-// native proof, refuse a missing/foreign proof, recheck the binding inside the transaction, and that the PUBLIC reset takes no proof.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const NEW_PASSWORD = 'Brand-New-Passw0rd-7';
@@ -43,7 +38,6 @@ describe('native remaining flows (fixture attestation)', () => {
   });
 
   afterAll(async () => {
-    // The dish group this file creates must not outlive it: later suites (admin dish groups) expect a table without it.
     await purgeCategories(app.pool).catch(() => undefined);
     await closed.close();
     await app.close();
@@ -82,7 +76,6 @@ describe('native remaining flows (fixture attestation)', () => {
     expect((await app.call('POST', '/onboarding/shop/complete', { bearer: token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: Number(dataOf(saved).version) } })).status).toBe(200);
     expect((await app.call('POST', '/client-auth/context', { bearer: token, headers: { 'idempotency-key': randomUUID() }, body: { context: 'SHOP_OWNER' } })).status).toBe(200);
     expect((await app.call('GET', '/shop/me', { bearer: token })).status).toBe(200);
-    // The previous hardware session was revoked by password login.
     expect((await me(food.native, 'FOOD', food.token)).status).toBe(401);
   });
 
@@ -153,7 +146,6 @@ describe('native remaining flows (fixture attestation)', () => {
       expect(areas.response.status).toBe(200);
       expect((areas.response.body.data as unknown as Array<{ service_area_id: string }>).some((area) => area.service_area_id === areaId)).toBe(true);
 
-      // The draft has no position: it is stored, and completion is refused by the server.
       const draft = await native.signedCall('FOOD', 'PUT', '/onboarding/shop/profile', { bearer: token, body: shopProfileBody(), idempotencyKey: randomUUID() });
       expect(draft.response.status).toBe(201);
       expect(dataOf(draft.response)).toMatchObject({ status: 'INCOMPLETE' });
@@ -174,7 +166,6 @@ describe('native remaining flows (fixture attestation)', () => {
       expect(done.response.status).toBe(200);
       expect(dataOf(done.response)).toMatchObject({ status: 'ACTIVE', accepting_orders: false });
 
-      // A lost answer: the same key and body replays the first answer with a fresh proof.
       const replay = await native.signedCall('FOOD', 'POST', '/onboarding/shop/complete', { bearer: token, body: { expected_version: Number(dataOf(withPoint.response).version) }, idempotencyKey: key });
       expect(replay.response.status).toBe(200);
       expect(dataOf(replay.response)).toEqual(dataOf(done.response));
@@ -208,7 +199,6 @@ describe('native remaining flows (fixture attestation)', () => {
     it('a shop write by a session whose binding moved on is refused inside the transaction (SESSION_REVOKED), writing nothing', async () => {
       const food = await registerFood();
       const { native, token } = food;
-      // The head of the binding moves on while the session row itself is untouched (a replacement committed in between).
       await app.pool.query('UPDATE app.client_device_key_links SET detached_at = clock_timestamp() WHERE binding_id = $1::uuid', [food.bindingId]);
       await app.pool.query('UPDATE app.client_device_bindings SET deactivated_at = clock_timestamp() WHERE binding_id = $1::uuid', [food.bindingId]);
       const denied = await native.signedCall('FOOD', 'PUT', '/onboarding/shop/profile', { bearer: token, body: shopProfileBody(), idempotencyKey: randomUUID() });
@@ -301,7 +291,6 @@ describe('native remaining flows (fixture attestation)', () => {
       const unknown = await app.call('POST', '/account-recovery/reset-test', { headers: { 'idempotency-key': randomUUID() }, body: { phone: randomPhone().local, password: NEW_PASSWORD } });
       expect(unknown.body).toEqual({ data: { next: 'LOGIN' } });
 
-      // The old native session is dead; a lost-answer replay of the old login can no longer return its token.
       const dead = await me(native, 'FOOD', food.token);
       expect([dead.status, errorCode(dead)]).toEqual([401, 'SESSION_REVOKED']);
 

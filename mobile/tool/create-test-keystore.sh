@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# One-time helper for the Owner: creates the stable TEST signing key and stores it in GitHub Secrets.
-# The key file stays on your computer (never commit it). Keep a backup: losing it means testers must uninstall the app once.
-# Usage: mobile/tool/create-test-keystore.sh [owner/repo]   (needs keytool and an authenticated `gh`)
 set -euo pipefail
 repo="${1:-trungtn87/11ship}"
 alias_name="n11-test"

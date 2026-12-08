@@ -47,8 +47,8 @@ const refusal = (t: Transition): string | undefined => (t.kind === 'refused' ? t
 describe('M06 fee agreement: when the customer must confirm', () => {
   it('only when the customer pays an AGREED amount that is not the base fee (or there is no base fee)', () => {
     expect(needsCustomerConsent(agreed({ payer: 'CUSTOMER' }), 25000)).toBe(true);
-    expect(needsCustomerConsent(agreed({ payer: 'CUSTOMER' }), 15000)).toBe(false); // equal to the base fee: nothing changes for the customer
-    expect(needsCustomerConsent(agreed({ payer: 'CUSTOMER', baseFeeVnd: null }), 15000)).toBe(true); // outside the price table: always
+    expect(needsCustomerConsent(agreed({ payer: 'CUSTOMER' }), 15000)).toBe(false);
+    expect(needsCustomerConsent(agreed({ payer: 'CUSTOMER', baseFeeVnd: null }), 15000)).toBe(true);
     expect(needsCustomerConsent(agreed({ payer: 'SHOP' }), 25000)).toBe(false);
     expect(needsCustomerConsent(agreed({ payer: 'CUSTOMER', feeMode: 'STANDARD' }), 25000)).toBe(false);
   });
@@ -172,11 +172,10 @@ describe('M06 fee agreement: expiry, lock and Admin adjustment', () => {
     const locked = okOf(run(accepted, { type: 'LOCK' }, T0 + 5));
     expect(locked.patch).toEqual({ status: 'LOCKED', lockedAtMs: T0 + 5 });
     const lockedRow = agreed({ status: 'LOCKED', finalFeeVnd: 25000, boundDriverId: D1, lockedAtMs: T0 });
-    // Nobody but an Admin changes a locked fee: every other action is refused.
     for (const action of [{ type: 'DRIVER_ACCEPT', driverId: D1 } as const, { type: 'COUNTER', driverId: D1, amountVnd: 1000 } as const, { type: 'SHOP_ACCEPT_COUNTER' } as const, { type: 'LOCK' } as const]) {
       expect(refusal(run(lockedRow, action))).toBe('INVALID_STATE');
     }
-    expect(refusal(run(accepted, { type: 'ADMIN_ADJUST', amountVnd: 20000, reason: 'x' }))).toBe('INVALID_STATE'); // not locked yet
+    expect(refusal(run(accepted, { type: 'ADMIN_ADJUST', amountVnd: 20000, reason: 'x' }))).toBe('INVALID_STATE');
     const adjusted = okOf(run(lockedRow, { type: 'ADMIN_ADJUST', amountVnd: 20000, reason: '  Khách đổi địa chỉ  ' }));
     expect(adjusted.patch).toEqual({ finalFeeVnd: 20000 });
     expect(adjusted.reason).toBe('Khách đổi địa chỉ');
@@ -189,7 +188,7 @@ describe('M06 fee agreement: expiry, lock and Admin adjustment', () => {
   it('a fee allows assignment when final and either the original fee (anybody) or an amount bound to that Shipper (STANDARD: final base fee, any Shipper)', () => {
     const accepted = agreed({ status: 'ACCEPTED', finalFeeVnd: 25000, boundDriverId: D1 });
     expect(feeAllowsAssignment(accepted, D1)).toBe(true);
-    expect(feeAllowsAssignment(accepted, D2)).toBe(true); // the shop's own proposal that a Shipper agreed to stays open to others
+    expect(feeAllowsAssignment(accepted, D2)).toBe(true);
     const counterAccepted = agreed({ status: 'ACCEPTED', finalFeeVnd: 30000, boundDriverId: D1 });
     expect(feeAllowsAssignment(counterAccepted, D1)).toBe(true);
     expect(feeAllowsAssignment(counterAccepted, D2)).toBe(false);
@@ -309,13 +308,10 @@ describe('M07 2026-10-24: another fee for a fee that is already final (revision)
     const back = okOf(run(revisedAgreed, { type: 'HOLDER_LEFT', driverId: D1 }));
     expect(back.eventType).toBe('FEE_REVERTED');
     expect(back.patch).toMatchObject({ status: 'PROPOSED', boundDriverId: null, finalFeeVnd: null, pendingFeeVnd: null, counterFeeVnd: null });
-    // Both at once: the revised fee goes back and the new proposal goes with it.
     expect(okOf(run(pending({ finalFeeVnd: 18000, boundDriverId: D1 }), { type: 'HOLDER_LEFT', driverId: D1 })).patch).toMatchObject({ boundDriverId: null, finalFeeVnd: 15000, revisionFeeVnd: null, revisionBy: null, answerExpiresAtMs: null });
-    // Only the proposal: withdrawn, the fee untouched. Even when its answer time has passed.
     const withdrawn = okOf(run(pending(), { type: 'HOLDER_LEFT', driverId: D1 }, T0 + 9 * MIN));
     expect(withdrawn.eventType).toBe('COUNTER_WITHDRAWN');
     expect(withdrawn.patch).toEqual({ revisionFeeVnd: null, revisionBy: null, answerExpiresAtMs: null });
-    // Nothing of this Shipper in the agreement: nothing to do (the shop's own fee they agreed to stays takeable by anyone), and nothing of another Shipper's is touched.
     expect(holderLeftEffect(agreedFinal(), D1)).toMatchObject({ withdrawn: false, revert: false });
     expect(holderLeftEffect(revisedStandard, D2)).toMatchObject({ withdrawn: false, revert: false });
     expect(refusal(run(standard(), { type: 'HOLDER_LEFT', driverId: D1 }))).toBe('INVALID_STATE');

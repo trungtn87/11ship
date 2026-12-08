@@ -20,8 +20,6 @@ import {
   wholeOutboxText,
 } from './support/outbox-dispatch-fixtures';
 
-// M00-C1C — C14: publish failure, timeout, exact exponential backoff, DEAD after the last attempt, and no raw
-// error text in the database or the logs. Real PostgreSQL; the backoff and every timestamp come from its clock.
 describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
   let h: DispatchHarness;
 
@@ -66,7 +64,6 @@ describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
     it('is not claimed again until the backoff has passed (by DB time), then is retried with the SAME event id', async () => {
       const [id] = await seedEvents(h, 1);
       const publisher = new FakeOutboxPublisher('reject');
-      // A long backoff keeps the row not-due for the whole test, however slow the machine is.
       const dispatcher = h.dispatcher({ publisher, config: { backoffBaseMs: 200_000, backoffCapMs: 300_000 } });
 
       expect((await dispatcher.dispatchOnce()).retryScheduled).toBe(1);
@@ -74,7 +71,7 @@ describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
       expect(waiting.claimed).toBe(0);
       expect(publisher.calls).toHaveLength(1);
 
-      await makeDue(h, id as string); // the DB clock now says it is due
+      await makeDue(h, id as string);
       const retry = await dispatcher.dispatchOnce();
       expect(retry.claimed).toBe(1);
       expect(publisher.calls).toHaveLength(2);
@@ -98,7 +95,7 @@ describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
       expect(row.attempt_count).toBe(2);
       expect(row.published_at).not.toBeNull();
       expect(row.lock_token).toBeNull();
-      expect(row.last_error_code).toBe('PUBLISH_FAILED'); // history of the last failure, not an error now
+      expect(row.last_error_code).toBe('PUBLISH_FAILED');
     });
   });
 
@@ -159,7 +156,7 @@ describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
   describe('timeout', () => {
     it('a publisher that never answers: PUBLISH_TIMEOUT, retry scheduled, signal aborted; its late result changes nothing', async () => {
       const [id] = await seedEvents(h, 1);
-      const publisher = new FakeOutboxPublisher('manual'); // ignores the AbortSignal
+      const publisher = new FakeOutboxPublisher('manual');
       const dispatcher = h.dispatcher({ publisher, config: { publishTimeoutMs: 150 } });
 
       const before = await dbClockMs(h.pool);
@@ -179,7 +176,6 @@ describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
       expect(availableAt).toBeGreaterThanOrEqual(before + 1000 - 1);
       expect(availableAt).toBeLessThanOrEqual(after + 1000 + 1);
 
-      // The publisher finally succeeds: the database must not move (no second ack/fail).
       call.resolve();
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
       expect(await rowOf(h, id as string)).toEqual(row);
@@ -244,7 +240,6 @@ describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
       expect(dead.published_at).toBeNull();
       expect(await envelopeOf(h, id as string)).toBe(envelope);
 
-      // DEAD is final in C1C: nothing claims or resets it.
       const calls = publisher.calls.length;
       expect((await dispatcher.dispatchOnce()).claimed).toBe(0);
       expect((await dispatcher.dispatchOnce()).claimed).toBe(0);
@@ -272,7 +267,6 @@ describe('M00-C1C C14 — outbox retry, backoff and DEAD', () => {
       expect(dead.lock_token).toBeNull();
       expect(dead.locked_at).toBeNull();
       expect(dead.payload).toEqual({ n: 0, note: 'safe-payload' });
-      // Not due yet: left alone even though it is exhausted (it is judged when it becomes due).
       expect((await rowOf(h, notDue as string)).status).toBe('PENDING');
     });
 

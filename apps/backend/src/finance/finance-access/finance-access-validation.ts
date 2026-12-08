@@ -2,9 +2,6 @@ import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { GrantablePermissionKey, isGrantablePermission } from './finance-access-constants';
 
-// Strict parsers of the finance routes of the administration (M04-B2.2a). The actor comes from the session and the target from the path; a body
-// never names an actor, a role or a state. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID, echoing nothing.
-
 function invalid(): never {
   throw new AppError('ADMIN_INPUT_INVALID');
 }
@@ -33,11 +30,9 @@ export function parseNoFinanceQuery(query: unknown): void {
 
 export interface GrantBody {
   readonly permissionKey: GrantablePermissionKey;
-  /** The version of the right row the screen saw; 0 when the administrator has no row for this right yet. */
   readonly expectedVersion: number;
 }
 
-/** POST grant / revoke: exact {permission_key, expected_version}. Only a right that can be granted today is accepted. */
 export function parseGrantBody(body: unknown): GrantBody {
   const parsed = exact(body, ['permission_key', 'expected_version']);
   const version = parsed.expected_version;
@@ -53,7 +48,6 @@ export interface BankAccountBody {
   readonly accountHolder: string;
 }
 
-/** POST bank-accounts: exact {bank_id, account_number, account_holder}; the shapes the table's own constraints accept. */
 export function parseBankAccountBody(body: unknown): BankAccountBody {
   const parsed = exact(body, ['bank_id', 'account_number', 'account_holder']);
   const bank = parsed.bank_id;
@@ -75,7 +69,6 @@ export interface ReceivingBody {
   readonly canReceive: boolean;
 }
 
-/** POST bank-accounts/:id/receiving: exact {expected_version, can_receive}; the version the screen saw and the wanted state. */
 export function parseReceivingBody(body: unknown): ReceivingBody {
   const parsed = exact(body, ['expected_version', 'can_receive']);
   const version = parsed.expected_version;

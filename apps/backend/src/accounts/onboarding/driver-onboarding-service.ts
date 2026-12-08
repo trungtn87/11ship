@@ -21,23 +21,6 @@ import {
 } from './onboarding-constants';
 import { OnboardingOutcome } from './shop-onboarding-service';
 
-/**
- * Driver onboarding coordinator (M01-A2D). One transaction per command, opened by the M00 IdempotencyExecutor.
- *
- * Lock order inside the callback (the A2 global order, after the executor's own advisory + record locks):
- *   user row FOR UPDATE -> CURRENT session row FOR UPDATE -> existing Driver row -> Driver insert -> DRIVER role
- *   grant -> audit -> outbox -> idempotency record (the executor writes it last). Driver onboarding takes no
- *   operating area (Owner revision, task section 22), so no M02 row is read or locked.
- * The authenticated user AND session come from the guard's principal and are authorized again inside this
- * transaction under their locks (SessionAuthorizationParticipant); the HTTP guard is only a precheck. Nothing
- * about identity, session, role, type, status or accepting_deliveries is read from the request body, and the
- * Driver row is always inserted as
- * EXTERNAL / ACTIVE / accepting_deliveries=false / version 1 by M03's own statement.
- *
- * Self-onboarding creates the ACTIVE profile, zero wallet and grants the DRIVER role, in one
- * transaction with the audit row and the outbox event, so the role can never exist without the profile
- * that earned it (and the role-select eligibility rule would refuse a role without a profile anyway).
- */
 @Injectable()
 export class DriverOnboardingService {
   constructor(
@@ -63,7 +46,6 @@ export class DriverOnboardingService {
         scopeId: userId,
         operationId: DRIVER_CREATE_OPERATION_ID,
         idempotencyKey,
-        // The NORMALIZED request: "absent" and null are the same plate.
         logicalRequest: { full_name: input.fullName, plate_number: input.plateNumber },
         replay: { kind: 'sensitive', authorize: (context, guard) => this.#authorizeReplay(context, guard, actor) },
       },
@@ -75,11 +57,8 @@ export class DriverOnboardingService {
   async #create(context: TransactionContext, actor: SessionActor, input: DriverOnboardingInput, requestId: string) {
     const userId = actor.userId;
     await this.sessionAuth.lockAuthorizedActor(context, actor);
-    // P5-6a: a new role is not started while the owner's account deletion is pending.
     await this.sessionAuth.assertNewWorkAllowed(context, userId);
 
-    // One Driver per user, proven under the user lock: a user who already has a profile (in any status,
-    // CLOSED included) gets the same answer whatever Idempotency-Key the request carries.
     if ((await this.drivers.lockByUserId(context, userId)) !== undefined) {
       throw new AppError('DRIVER_PROFILE_EXISTS');
     }
@@ -92,13 +71,11 @@ export class DriverOnboardingService {
       plateNumber: input.plateNumber,
     });
     if (!inserted) {
-      // Unreachable under the user lock; the database's UNIQUE(user_id) is the last word.
       throw new AppError('DRIVER_PROFILE_EXISTS');
     }
     await this.roleGrants.grant(context, userId, 'DRIVER');
     await this.wallets.ensureZeroWallet(context, driverId);
 
-    // Nothing the client typed goes into the audit row or the event: no name, no plate number.
     await this.audit.append(context, {
       requestId,
       actorType: 'USER',
@@ -132,12 +109,6 @@ export class DriverOnboardingService {
     };
   }
 
-  /**
-   * A stored result is replayed only while the CURRENT session is still valid for this user and the account is
-   * ACTIVE: the same authorization as a new execution (user then session, locked, fresh database clock) runs
-   * before anything is decrypted. The replay guard names the user only, so a valid replacement session of the same
-   * user may replay and a revoked or expired one may not.
-   */
   async #authorizeReplay(context: TransactionContext, guard: JsonObject, actor: SessionActor): Promise<true> {
     const guarded = guard.user_id;
     if (!isCanonicalUuid(guarded) || guarded !== actor.userId) {

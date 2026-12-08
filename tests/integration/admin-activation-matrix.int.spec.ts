@@ -32,11 +32,6 @@ import {
 import { waitUntilDbClockPast } from './support/lock-fixtures';
 import { directServices, stepUp, SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1C - contract 11.2 as an executable table: 8 routes x 6 states (INVALIDATED in its 4 reasons), every state
-// built through the REAL routes (supersede by a second start, five wrong TOTP codes, a real 1B revoke, a taken phone).
-// Cells that PROCESS (a write path) are covered by the flow/schedule specs; here every other cell must answer exactly as
-// the contract says AND leave attempts, challenges, invitation, users, audit and the business buckets untouched.
-
 const STEP = 'ADMIN_ACTIVATION_STEP_INVALID';
 const SESSION = 'ADMIN_ACTIVATION_SESSION_INVALID';
 const LINK = 'ADMIN_ACTIVATION_LINK_INVALID';
@@ -61,7 +56,6 @@ const LABELS: readonly Label[] = [
 
 const refused = (code: string = STEP, status = 409): Expectation => ({ status, code });
 
-/** Contract 11.2, column by column. */
 function expected(label: Label, route: Route): Expectation {
   const invalidated = label === 'SUPERSEDED' || label === 'INVITATION_CLOSED' || label === 'PHONE_CONFLICT' || label === 'ATTEMPTS_EXHAUSTED';
   switch (route) {
@@ -142,7 +136,6 @@ describe('M01-D-ADMIN-1C - contract 11.2 matrix (8 routes x 6 states, INVALIDATE
     );
   }
 
-  /** The state, built through real operations. `secret` is the TOTP secret while it is still known. */
   async function build(label: Label): Promise<{ invite: Invite; session: Act }> {
     const invite = await newInvite(ctx.app, system);
     const through = async (stage: Stage): Promise<Act> => (await advance(deps(), invite, stage)).session;
@@ -162,7 +155,7 @@ describe('M01-D-ADMIN-1C - contract 11.2 matrix (8 routes x 6 states, INVALIDATE
       }
       case 'SUPERSEDED': {
         const old = await begin(ctx.app, invite);
-        await begin(ctx.app, invite); // no cookie: a new attempt, the old one is superseded
+        await begin(ctx.app, invite);
         return { invite, session: old };
       }
       case 'INVITATION_CLOSED': {
@@ -186,7 +179,6 @@ describe('M01-D-ADMIN-1C - contract 11.2 matrix (8 routes x 6 states, INVALIDATE
             expect(response.status).toBe(400);
             expect(adminErrorCode(response)).toBe('ADMIN_TOTP_INVALID');
           } else {
-            // The fifth wrong code invalidates the attempt AND fills the 5/15 min TOTP bucket: contract section 8, 429.
             expect(response.status).toBe(429);
             expect(adminErrorCode(response)).toBe('ADMIN_AUTH_RATE_LIMITED');
             expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
@@ -200,7 +192,6 @@ describe('M01-D-ADMIN-1C - contract 11.2 matrix (8 routes x 6 states, INVALIDATE
   const users = async (phone: string): Promise<number> =>
     Number((await ctx.pool.query<{ n: string }>('SELECT count(*)::text AS n FROM app.users WHERE phone_normalized = $1', [phone])).rows[0]?.n);
 
-  /** Everything a "—" cell must leave alone. The ingress bucket is the one allowed change. */
   async function footprint(invite: Invite): Promise<unknown> {
     const attempts = await attemptsOf(ctx.pool, invite.invitationId);
     const challenges: unknown[] = [];
@@ -258,8 +249,6 @@ describe('M01-D-ADMIN-1C - contract 11.2 matrix (8 routes x 6 states, INVALIDATE
         expect({ label, route, state: adminData(response).state }).toEqual({ label, route, state: want.state });
       }
       expect({ label, route, footprint: await footprint(invite) }).toEqual({ label, route, footprint: before });
-      // DEVIATION 9 (documented): the uniform 404 of start counts ONE link failure (contract 10.1 step 6 and 8), although the
-      // 11.2 legend writes "-" for these cells. Nothing else may change.
       const countsLink = route === 'start (valid cookie)' && want.code === LINK;
       expect({ label, route, link: await bucketFailures(ctx.pool, 'ACTIVATION_LINK_IP') }).toEqual({ label, route, link: linkBefore + (countsLink ? 1 : 0) });
     }
@@ -270,7 +259,6 @@ describe('M01-D-ADMIN-1C - contract 11.2 matrix (8 routes x 6 states, INVALIDATE
     const progress = await advance(deps(), invite, 'TOTP_ISSUED');
     const again = ok(await post(ctx.app, '/totp/enrollment', progress.session));
     expect(adminData(again).secret).toBe(progress.secret);
-    // One wrong code creates the TOTP bucket row; the right code completes; then the bucket is locked by hand.
     await ctx.app.clearLimits();
     expect((await post(ctx.app, '/complete', progress.session, { code: totpNow(String(progress.secret), 9) })).status).toBe(400);
     ok(await post(ctx.app, '/complete', progress.session, { code: totpNow(String(progress.secret)) }));
@@ -407,7 +395,6 @@ describe('M01-D-ADMIN-1C - the session cookie expires (row 0), in every state, d
       await ctx.app.clearLimits();
       const response = await run();
       if (name === 'start') {
-        // The cookie is ignored by start: the token decides. An ACCEPTED invitation is 404; a PENDING one would start anew.
         expect({ label, name, status: response.status }).toEqual({ label, name, status: invitationBefore === 'PENDING' ? 201 : 404 });
         continue;
       }
@@ -421,14 +408,12 @@ describe('M01-D-ADMIN-1C - the session cookie expires (row 0), in every state, d
 
   it('COMPLETED: after the attempt expiry every route is 401, start is 404 (ACCEPTED) and nothing is written', async () => {
     const invite = await newInvite(ctx.app, system);
-    // The attempt lifetime is 30 minutes and expires_at is immutable, so the COMPLETED attempt of this test is born from an
-    // INSERT at PASSWORD_SET with a 20 s lifetime; enrollment and complete are then the REAL routes.
     const row = await insertAttempt(ctx.pool, { invitationId: invite.invitationId, status: 'PASSWORD_SET', createdAgoSeconds: 5, expiresInSeconds: 20 });
     const state = adminData(ok(await getState(ctx.app, { cookie: row.cookie, csrf: '' })));
     const session: Act = { cookie: row.cookie, csrf: String(state.csrf_token) };
     const issued = ok(await post(ctx.app, '/totp/enrollment', session));
     ok(await post(ctx.app, '/complete', session, { code: totpNow(String(adminData(issued).secret)) }));
-    expect(adminData(ok(await getState(ctx.app, session))).state).toBe('COMPLETED'); // before the expiry the answer is still 200 (TX-P)
+    expect(adminData(ok(await getState(ctx.app, session))).state).toBe('COMPLETED');
     expect(await invitationStatus(ctx.pool, invite.invitationId)).toBe('ACCEPTED');
     await eventually(
       async () =>
@@ -457,7 +442,6 @@ describe('M01-D-ADMIN-1C - the session cookie expires (row 0), in every state, d
       expiresInSeconds: 8,
     });
     made.push({ invite: gone, cookie: invalidated.cookie, attemptId: invalidated.attemptId, label: 'INVALIDATED' });
-    // Before the expiry the same cookies are accepted (GET state) - the 401 below is the expiry, nothing else.
     for (const entry of made) {
       const early = await getState(ctx.app, { cookie: entry.cookie, csrf: '' });
       expect({ label: entry.label, status: early.status }).toEqual({ label: entry.label, status: 200 });
@@ -470,7 +454,7 @@ describe('M01-D-ADMIN-1C - the session cookie expires (row 0), in every state, d
       const attemptsBefore = (await attemptsOf(ctx.pool, entry.invite.invitationId)).map((row) => [row.attempt_id, row.status, row.xmin]);
       for (const [name, run] of routes(entry.invite, session)) {
         if (name === 'start') {
-          continue; // start ignores the cookie and would create a new attempt for a PENDING invitation (tested elsewhere)
+          continue;
         }
         await ctx.app.clearLimits();
         const response = await run();

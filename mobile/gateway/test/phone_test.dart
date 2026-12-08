@@ -16,8 +16,6 @@ void main() {
     expect(normalizeVietnamPhone('09123456789'), null);
   });
   test('hardware feature flag cannot suppress manual test send', () {
-    // Permission is the only static send gate; a negative Android feature flag
-    // still allows an explicitly confirmed SMS send test.
     expect(mayAttemptSms(permissionGranted: true, busy: false), isTrue);
     expect(mayAttemptSms(permissionGranted: false, busy: false), isFalse);
     expect(mayAttemptSms(permissionGranted: true, busy: true), isFalse);
@@ -36,11 +34,9 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, null);
     });
-    // The page is longer than the default test screen: give it a tall one so the whole list is built.
     await tester.binding.setSurfaceSize(const Size(800, 4000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const GatewayApp());
-    // The state poll timer never settles; pump a few frames instead of pumpAndSettle.
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('không khai báo tính năng SMS'), findsOneWidget);
@@ -48,7 +44,6 @@ void main() {
       find.widgetWithText(FilledButton, 'Gửi một SMS thử'),
     );
     expect(button.onPressed, isNotNull);
-    // Unmount so the periodic state poll is cancelled before the test ends.
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

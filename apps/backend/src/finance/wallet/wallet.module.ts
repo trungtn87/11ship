@@ -23,13 +23,6 @@ import { WithdrawalMoneyService } from './withdrawal-money-service';
 import { WithdrawalRepository } from './withdrawal-repository';
 import { WalletIncomeRepository } from './wallet-income-repository';
 
-/**
- * M04 Shipper wallet core (M04-A1): the zero wallet and its read model. It exposes NO controller, NO route and NO money command; it is
- * a set of participants other packages bind to later (M04-A2 holds, M04-B top-ups, M04-C withdrawals, M07 commission, the M03 closure
- * and readiness ports). It depends on M03 only through the Driver module's exported repository (the driver lock), and M03 does not
- * depend on it: DRIVER_WALLET_PORT stays bound to NotIntegratedDriverWalletPort until the guards a "ready" or "settled" answer needs
- * exist, so having a wallet (even with 0 VND) never makes a Shipper ready for orders.
- */
 @Module({
   imports: [DriverModule],
   providers: [WalletAccountActivityReader, WalletRepository, WalletService, TopupRequestRepository, TopupAutoLookupRepository, SystemBankAccountRepository, TopupSettlementRepository, TopupPostingService, WalletFeeParametersRepository, ShipperPromoService, CommissionHoldService, WalletAdjustmentRepository, WalletAdjustmentService, WalletCommissionAdjustmentAdapter, WithdrawalRepository, WithdrawalMoneyService, WalletReadRepository, WalletIncomeRepository, CommissionPolicyRepository, WalletDriverPort, WalletReportReader],

@@ -32,7 +32,6 @@ import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 
 type Right = 'view' | 'review' | 'lock';
 
-/** What each action needs: reading the contact and settling the goods are a review; taking a Shipper off a delivery or changing the fee are a lock. */
 const RIGHT: Readonly<Record<AdminDeliveryAction, Right>> = {
   'record-custody': 'review',
   'refer-m11': 'review',
@@ -45,14 +44,11 @@ interface Authorized {
   readonly actorId: string;
   readonly review: boolean;
   readonly lock: boolean;
-  /** The finance READ right (wallet.read): the commission hold / ledger facts of a delivery are money data, shown only with it. */
   readonly walletRead: boolean;
 }
 
-/** `admin.delivery.action.v1.record_custody`: dotted lower-case segments (the audit and the idempotency scope accept no hyphen). */
 const operationOf = (name: AdminDeliveryAction): string => `${OPERATIONS.adminAction}.${name.replace(/-/g, '_')}`;
 
-/** What needs a person, from the stored state only (M12-B): a stopped search nobody called again, goods still unsettled, an active delivery without a fee. */
 export function signalsOf(state: string, feeVnd: number | null, custodyOpen: boolean, recalled: boolean): string[] {
   const signals: string[] = [];
   if (state === 'search_stopped' && !recalled) {
@@ -69,16 +65,6 @@ export function signalsOf(state: string, feeVnd: number | null, custodyOpen: boo
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/**
- * Delivery management for the administration web (M07.07): the list with counters, the detail and the few exception actions. SYSTEM, or an ADMIN whose
- * CURRENT permission rows give VIEW on the SHOP or DRIVER app (read), the review right on DRIVER (the recipient's contact, settling the goods, passing
- * a case to M11) or the lock right on DRIVER (taking a Shipper off a delivery before pickup, correcting the fee or address after pickup). The backend
- * decides on every read and write under the actor's locks after the database clock was read.
- *
- * There is NO route that sets a status: every action has its own condition on the stored state, a mandatory reason and an audit row; a locked account
- * or a broken device is handled by "release-assignment" (the commission is given back and the search goes on inside its ORIGINAL window), and a
- * Shipper's account being locked never marks a delivery as delivered. Lock order is the same as everywhere: the Shipper row first, then the delivery.
- */
 @Injectable()
 export class AdminDeliveryService {
   readonly #lockTimeoutMs: number;
@@ -192,7 +178,6 @@ export class AdminDeliveryService {
       },
       async (context) => {
         const auth = await this.#authorize(context, known, RIGHT[name]);
-        // The Shipper holding the delivery (peeked) is locked BEFORE the delivery, as on every other path.
         const peek = await this.deliveries.findById(context, deliveryId);
         if (peek === undefined) {
           throw new AppError('DELIVERY_NOT_FOUND');
@@ -222,7 +207,6 @@ export class AdminDeliveryService {
     switch (name) {
       case 'record-custody': {
         const incident = await this.deliveries.lockIncident(context, delivery.deliveryId);
-        // The goods of a failed delivery, or of one the creator cancelled after pickup, are settled the same way.
         if ((delivery.state !== 'failed' && delivery.state !== 'cancelled_by_merchant') || incident === undefined || incident.status !== 'OPEN' || input.resolution === null) {
           throw new AppError('ADMIN_ACTION_NOT_ALLOWED');
         }
@@ -243,17 +227,14 @@ export class AdminDeliveryService {
           throw new AppError('VERSION_CONFLICT');
         }
         const after = await this.#touch(context, delivery);
-        // M11 (complaints) is not connected: only the mark and the audit exist. No ticket is invented.
         await this.recorder.record(context, { delivery: after, type: 'referred_to_m11', actorType: 'ADMIN', actorId: auth.actorId, assignmentId: incident.assignmentId, driverId: incident.driverId, note: input.reason, operation, requestId });
         return after;
       }
       case 'release-assignment': {
         const assignment = await this.deliveries.lockActiveAssignment(context, delivery.deliveryId);
         if (assignment === undefined || (delivery.state !== 'accepted' && delivery.state !== 'location_confirmed')) {
-          // After pickup the goods are with the Shipper: nothing here marks the delivery as delivered or lost.
           throw new AppError('ADMIN_ACTION_NOT_ALLOWED');
         }
-        // The same end of a Shipper's turn as their own "Hủy nhận đơn": the commission is released once and a fee only this Shipper had agreed goes back to the original.
         const { delivery: after, next } = await this.handback.endTurn(context, delivery, assignment, {
           status: 'RELEASED_BY_ADMIN',
           actor: 'ADMIN',
@@ -292,7 +273,6 @@ export class AdminDeliveryService {
         if (Object.keys(patch).length === 0) {
           throw new AppError('ADMIN_ACTION_NOT_ALLOWED');
         }
-        // The only door through the database's fee lock: a transaction-local flag, set here, with the reason and the before / after in the audit row.
         await context.query(`SELECT set_config('app.m07_admin_adjust', 'on', true)`);
         const after = await this.#update(context, delivery, patch);
         const changed = [patch.feeVnd === undefined ? null : `phí ${String(before.fee_vnd)} → ${String(next.fee_vnd)}`, patch.dropoffAddressText === undefined ? null : 'địa chỉ giao'].filter((part) => part !== null).join(', ');
@@ -302,7 +282,6 @@ export class AdminDeliveryService {
     }
   }
 
-  /** Bumps the version of the delivery row (so a reader refreshes) without changing anything else. */
   #touch(context: TransactionContext, delivery: DeliveryRow): Promise<DeliveryRow> {
     return this.#update(context, delivery, {});
   }
@@ -351,10 +330,6 @@ export class AdminDeliveryService {
     };
   }
 
-  /**
-   * Actor locks in the module order, the CURRENT permission rows (ADMIN), the database clock after the last lock, then the right:
-   * SYSTEM, or an ADMIN with VIEW on the SHOP or DRIVER app, and for an action the review or lock right on DRIVER. Nothing from the client decides it.
-   */
   async #authorize(context: TransactionContext, known: SessionLookup, right: Right): Promise<Authorized> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = locked.checked.membership.adminRole;

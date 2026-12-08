@@ -9,10 +9,6 @@ import 'm10_models.dart';
 import 'm10_source.dart';
 import 'order_chat_models.dart';
 
-// The HTTP side of the M10 sources: signed requests of the session (Bearer + device proof). Every answer is parsed strictly; a body that is not what
-// the contract says is a server failure, never a half-filled screen. A lost answer is `offline`: the write may or may not have happened, and the screen
-// retries with the SAME Idempotency-Key (an Order is also found again by its client reference).
-
 M07Failure _failureOf(Object error) {
   if (error is M07Failure) {
     return error;
@@ -52,8 +48,6 @@ Future<Object?> _call(SessionController session, String method, String path, {Ob
     return response.data;
   } on Object catch (error) {
     final M07Failure failure = _failureOf(error);
-    // A write the server answered with an error (or with something the app cannot read) is reported; a lost connection, a refusal such as "already taken" and
-    // an ended session are expected outcomes and are not.
     final bool serverFault = failure.kind == M07FailureKind.server || (error is AuthFailure && !error.outcomeUnknown && (error.status ?? 0) >= 500);
     if (method != 'GET' && serverFault) {
       OpsClient.reportActionFailure(method, path, reason: error is AuthFailure ? 'HTTP ${error.status ?? 0}' : (failure.code ?? 'SERVER'));
@@ -128,7 +122,6 @@ class HttpCustomerOrderSource extends CustomerOrderSource {
 
   @override
   Future<OrderView> editOrder(String id, CheckoutDraft draft, {required CheckoutPreview preview, required int expectedVersion, required String key}) async {
-    // The shop and the wanted time are the Order's own: the edit body carries neither.
     final Map<String, Object?> body = <String, Object?>{..._draftBody(draft, withPrice: true)}
       ..remove('shop_id')
       ..remove('scheduled_for');
@@ -307,8 +300,6 @@ class HttpShopOrderSource extends ShopOrderSource {
   }
 }
 
-/// The chat of an order or of a direct delivery over the signed session. The Idempotency-Key is the message: a lost answer is retried with the same key and
-/// the server returns the message it already stored.
 class HttpOrderChatApi extends OrderChatApi {
   const HttpOrderChatApi({required this.session});
 

@@ -7,9 +7,6 @@ import 'package:n11_shared/testing.dart';
 
 import 'm07_views_test.dart' show mount, tap, unmount;
 
-// The HTTP side of the M07 sources against a scripted server: the contract body and path of every command, the Idempotency-Key, the strict parse
-// of an answer, and the closed mapping from a refusal / lost answer to an M07Failure.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Map<String, Object?> deliveryJson({String id = 'd1', String state = 'waiting_driver', int version = 1}) => <String, Object?>{
@@ -214,10 +211,8 @@ void main() {
     await source.complete('d1', expectedVersion: 4, key: k);
     Map<String, Object?> bodyOf(String tail) => jsonDecode(t.api.to('POST', '/v1/driver/deliveries/d1/$tail').single.body) as Map<String, Object?>;
     expect(bodyOf('release'), <String, Object?>{'reason': 'xe hỏng', 'expected_version': 2});
-    // Only the agreed amount is sent: the Shipper never pins a point any more.
     expect(bodyOf('destination'), <String, Object?>{'fee_vnd': 20000, 'expected_version': 2});
     expect(bodyOf('pickup'), <String, Object?>{'expected_version': 3});
-    // There is no way to report a failed delivery from the app.
     expect(t.api.to('POST', '/v1/driver/deliveries/d1/fail'), isEmpty);
   });
 

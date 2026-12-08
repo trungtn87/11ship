@@ -28,7 +28,6 @@ describe('activation body parsers (every failure is the same ADMIN_INPUT_INVALID
     for (const bad of [{}, { token: TOKEN, extra: 1 }, { token: 'short' }, { token: `${TOKEN}=` }, { token: 5 }, null, [], 'x', { tokens: TOKEN }]) {
       expect(code(() => parseStartBody(bad))).toBe('ADMIN_INPUT_INVALID');
     }
-    // a 43-char value whose trailing bits are not zero is not a canonical 32-byte token
     expect(code(() => parseStartBody({ token: `${'A'.repeat(42)}B` }))).toBe('ADMIN_INPUT_INVALID');
   });
 

@@ -11,10 +11,6 @@ import 'address_controller.dart';
 import 'address_models.dart';
 import 'address_location_picker.dart';
 
-// M05-B screens (approved UI 11Ship-M05-UI-Approved-v1.0): Sổ địa chỉ, form thêm / sửa, and the reusable delivery-address picker
-// that checkout (M10) will embed. Words are fixed here; nothing the server wrote is shown except the person's own address data.
-
-/// The words of a refusal on the address screens.
 String addressFailureText(AuthFailure failure) {
   switch (failure.code) {
     case 'CUSTOMER_ADDRESS_NOT_FOUND':
@@ -38,9 +34,6 @@ String addressFailureText(AuthFailure failure) {
   }
 }
 
-// ---- Sổ địa chỉ ------------------------------------------------------------------------------------------------------
-
-/// The entry of the account tab (signed-in only).
 Widget addressBookEntry(BuildContext context, AddressBookController controller) => N11ListItem(
       key: const Key('account-address-book'),
       icon: Icons.location_on_outlined,
@@ -180,7 +173,6 @@ class _PendingBanner extends StatelessWidget {
   }
 }
 
-/// One address of the book. Reused by the picker (selectable) and the list (actions).
 class AddressCard extends StatelessWidget {
   const AddressCard({super.key, required this.address, this.locked = false, this.onEdit, this.onDelete, this.onPickupDefault, this.onDeliveryDefault});
 
@@ -226,8 +218,6 @@ class AddressCard extends StatelessWidget {
   }
 }
 
-// ---- Thêm / sửa địa chỉ -----------------------------------------------------------------------------------------------
-
 final RegExp _vnPhone = RegExp(r'^(?:\+84|84|0)[0-9]{9}$');
 
 class AddressFormScreen extends StatefulWidget {
@@ -235,10 +225,8 @@ class AddressFormScreen extends StatefulWidget {
 
   final AddressBookController controller;
 
-  /// null = a new address.
   final DeliveryAddress? editing;
 
-  /// The label preselected for a new address ("Thêm địa chỉ Nhà" in the shared picker).
   final AddressLabel? initialLabel;
 
   @override
@@ -269,8 +257,6 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
     final DeliveryAddress? a = e;
     _displayName = TextEditingController(text: a?.displayName ?? '');
     _name = TextEditingController(text: a?.recipientName ?? '');
-    // A new address starts from the phone of the signed-in M01 account (the person may change it to order for somebody else); an
-    // existing address shows its own phone. The account phone itself is never touched.
     final String? account = c.session?.identity?.phoneNormalized;
     _phone = TextEditingController(text: a?.phoneText ?? (account == null ? '' : formatVnPhone(account)));
     _address = TextEditingController(text: a?.addressText ?? '');
@@ -418,10 +404,6 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
   }
 }
 
-// ---- Chọn địa chỉ giao hàng (reused by checkout, M10) ----------------------------------------------------------------
-
-/// Radio list of the book, default first, with "+ Thêm địa chỉ mới" and "Xác nhận địa chỉ". It only picks: placing an order is not
-/// part of M05. [onConfirm] receives the chosen address.
 class DeliveryAddressPicker extends StatefulWidget {
   const DeliveryAddressPicker({super.key, required this.controller, required this.onConfirm, this.initialId, this.defaultKind = AddressDefaultKind.delivery});
 
@@ -446,7 +428,6 @@ class _DeliveryAddressPickerState extends State<DeliveryAddressPicker> {
     WidgetsBinding.instance.addPostFrameCallback((_) => c.load());
   }
 
-  /// The selection if it still exists, otherwise the default, otherwise the first.
   DeliveryAddress? get _current {
     if (c.addresses.isEmpty) {
       return null;

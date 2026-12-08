@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of the account read (M01-ADMIN account read), proven on the code with comments removed.
-
 const FILES = readdirSync(sourcePath('admin/admin-accounts'))
   .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
   .map((name) => `admin/admin-accounts/${name}`);

@@ -9,11 +9,6 @@ export interface GatewayRequest {
   gatewayDeviceId?: string;
 }
 
-/**
- * Authenticates a paired SMS gateway device (issue #102). The only credential is the 256-bit device token issued once by the
- * operator pairing tool; user sessions and admin credentials are different things and are never accepted here. A missing,
- * malformed, unknown or revoked token is the same 401.
- */
 @Injectable()
 export class SmsGatewayAuthGuard implements CanActivate {
   constructor(

@@ -1,7 +1,3 @@
-// Renders the resolved progress model as docs/PROGRESS.md.
-//
-// Deterministic: no clock, no randomness, stable ordering. Only plan.yml text and enum values
-// reach Mermaid; PR titles (untrusted) appear only in the ledger table and are neutralised first.
 
 import { OWNER, PR_STATE, STATE, CI, shortId, shortSha } from './resolve.mjs';
 
@@ -207,10 +203,6 @@ function nextActionVi(task) {
   }
 }
 
-/**
- * Neutralise untrusted text (PR titles, label names) for a markdown table cell: no raw HTML, no
- * links, no pipes, no backticks, no newlines. Readable characters such as ( ) : # are kept.
- */
 export function safeText(value, max = 70) {
   const text = String(value ?? '')
     .replace(/[\r\n\t]+/g, ' ')
@@ -281,7 +273,6 @@ function renderMermaid(model, planModules) {
     lines.push('  end');
   }
   lines.push('');
-  // Edges: explicit dependencies; a child with no own dependency hangs under its parent.
   const planTasks = model._planTasks;
   for (const pt of planTasks) {
     const own = pt.depends_on ?? [];
@@ -313,11 +304,6 @@ function dependencyCell(task) {
   return task.own_deps.map((d) => `${shortId(d.id)} ${statePlain(d.state)}`).join(', ');
 }
 
-/**
- * Names main without ever presenting a CI-bearing older commit as the head. When the head is a
- * progress-bot commit its SHA is deliberately not printed: it changes with every dashboard commit,
- * so printing it would make every regeneration produce another commit.
- */
 function mainRef(main) {
   if (main.head_is_progress_commit) return `mã main \`${shortSha(main.ci_sha)}\``;
   return main.head_sha ? `main HEAD \`${shortSha(main.head_sha)}\`` : '';
@@ -356,7 +342,6 @@ export function renderProgress(model) {
   out.push(`> Dữ liệu theo ${mainBanner(model.main)} · CI main: ${CI_CELL[model.main.ci]}`);
   out.push('');
 
-  // CURRENT FOCUS
   out.push('## 🎯 VIỆC ĐANG LÀM');
   out.push('');
   if (!focus) {
@@ -379,7 +364,6 @@ export function renderProgress(model) {
   }
   out.push('');
 
-  // Progress
   out.push('## Tiến độ');
   out.push('');
   out.push('Tính theo trọng số task trong kế hoạch (mỗi task lá = 1 nếu không ghi khác). Commit, số dòng code và PR đã hủy không được tính. Phần trăm được làm tròn xuống.');
@@ -395,7 +379,6 @@ export function renderProgress(model) {
   }
   out.push('');
 
-  // Tree
   out.push('## Cây tiến độ');
   out.push('');
   out.push('Mũi tên liền là dependency, mũi tên nét đứt là task cha → task con đầu tiên. Viền vàng đậm là việc đang làm.');
@@ -405,7 +388,6 @@ export function renderProgress(model) {
   out.push('```');
   out.push('');
 
-  // Details table
   out.push('## Chi tiết công việc');
   out.push('');
   out.push('| Task | Trạng thái | Người phụ trách | PR | CI | Head | Dependency | Việc tiếp theo |');
@@ -420,7 +402,6 @@ export function renderProgress(model) {
   }
   out.push('');
 
-  // PR ledger
   out.push('## Danh sách Pull Request');
   out.push('');
   out.push('Cách hệ thống xử lý từng PR. PR chỉ được tính qua metadata rõ ràng (label hoặc số PR được ghim trong kế hoạch), không bao giờ suy ra từ tiêu đề, nội dung hay tác giả.');
@@ -436,7 +417,6 @@ export function renderProgress(model) {
   }
   out.push('');
 
-  // Attention
   out.push('## ⚠️ Cần chú ý');
   out.push('');
   if (model.attention.length === 0) {
@@ -446,7 +426,6 @@ export function renderProgress(model) {
   }
   out.push('');
 
-  // Legend
   out.push('## Quy trình');
   out.push('');
   out.push('`KẾ HOẠCH → CHATGPT THIẾT KẾ → THIẾT KẾ ĐÃ KHÓA → SẴN SÀNG GIAO CLAUDE → CLAUDE CODE → CI → CHỜ CHATGPT KIỂM TRA → CHATGPT KIỂM TRA → SẴN SÀNG MERGE → ĐÃ MERGE / ĐÃ KHÓA → task tiếp theo`');
@@ -456,7 +435,6 @@ export function renderProgress(model) {
   return `${out.join('\n')}`;
 }
 
-/** Attach the plan fields the renderer needs (kept off the resolver's pure result). */
 export function withPlan(model, plan) {
   return {
     ...model,

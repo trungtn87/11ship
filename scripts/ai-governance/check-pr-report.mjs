@@ -1,11 +1,8 @@
 #!/usr/bin/env node
-// Validate PR's durable agent intake/final evidence. Never run PR-authored code in a privileged workflow.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Grandfather pre-existing PRs to avoid blocking unrelated in-flight work. They must adopt
-// the protocol when an agent resumes, but enforcement begins for newly created PRs.
 export const EFFECTIVE_FOR_PRS_CREATED_AT_OR_AFTER = '2026-10-27T16:30:00Z';
 export const REQUIRED = [
   'Executor', 'Rules-read', 'Scope', 'Baseline-SHA', 'Sync-preflight',
@@ -48,7 +45,6 @@ export function validate(body, { draft = false, createdAt = '1970-01-01T00:00:00
   }
   const blockers = values.get('Open-blockers') || '';
   if (/^(?:BLOCKED|UNRESOLVED)(?:\b|:)/i.test(blockers)) errors.push('Material blocker remains unresolved');
-  // A draft may be incomplete while coding; do not block development.
   return { passed: draft || errors.length === 0, enforced, warnings: draft && errors.length ? ['Draft: evidence incomplete; required before Ready for Review'] : [], errors: draft ? [] : errors };
 }
 

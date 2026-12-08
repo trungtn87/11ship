@@ -1,14 +1,10 @@
 import { AppError } from '../../platform/common/app-errors';
 import { parseReason } from '../admin-access/admin-access-validation';
 
-// Strict parser of POST /v1/admin/system-settings/phone-verification. Exactly the two switches plus the version the screen was
-// loaded with. Anything else (an extra key, a string "true", a missing switch) is ADMIN_INPUT_INVALID.
-
 export interface PhoneVerificationBody {
   readonly expectedVersion: number;
   readonly otpRegistrationEnabled: boolean;
   readonly otpPasswordResetEnabled: boolean;
-  /** M12-D: why the setting changes, written to the audit row. Optional so the older screen keeps working. */
   readonly reason: string | null;
 }
 

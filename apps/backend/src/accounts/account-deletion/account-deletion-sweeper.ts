@@ -14,30 +14,12 @@ import { AccountErasureRepository } from './account-erasure-repository';
 const BATCH = 50;
 
 export interface AccountDeletionSweepResult {
-  /** Deleted or locked by this sweep. */
   readonly finalized: number;
-  /** Still have work in progress: left pending. */
   readonly waiting: number;
-  /** Not ours any more (finalized by another instance, locked or changed meanwhile) or busy under another transaction. */
   readonly skipped: number;
-  /** Could not be decided (an activity check could not answer ...): left pending, tried again at the next sweep. */
   readonly failed: number;
 }
 
-/**
- * Finishes the deletions the owners asked for while they still had work in progress (P5-6a, OD-26). It is the one place that moves
- * DELETE_REQUEST_PENDING to its end; the confirmation tries the same decision once, immediately (the fast path).
- *
- * Why a sweeper and not a hook on every way an order, delivery or payment can end: those ends come from many modules and many paths (customer
- * and shop cancellations, timeouts, the Shipper's last step, administrator actions, finance decisions); one missed path would leave an
- * account pending forever. The sweeper asks the same shared finalizer the question "is anything still in progress?" under the account's locks,
- * so it cannot miss an end and cannot act early.
- *
- * Safe to run on several instances at once and more than once: the candidate list is only a list; every account is then taken in its OWN
- * transaction with FOR UPDATE SKIP LOCKED (an account another instance or a request is working on is skipped), its state is read again under
- * the lock, and the audit entry and the outbox event are written only when the account actually reaches its end, in that same transaction,
- * so a repeated or concurrent sweep finalizes an account exactly once.
- */
 @Injectable()
 export class AccountDeletionSweeper {
   constructor(
@@ -74,10 +56,6 @@ export class AccountDeletionSweeper {
     return { finalized, waiting, skipped, failed };
   }
 
-  /**
-   * One erasure: only an account with a valid one-time request (Owner order 2026-11-23) and a lock for it. The decision is the shared finalizer's
-   * (work in progress -> WAITING, the request then expires); the database checks the request again inside anonymize_app_user.
-   */
   async #one(context: TransactionContext, userId: string): Promise<'FINALIZED' | 'WAITING' | 'SKIPPED'> {
     const user = await this.users.lockByIdSkipLocked(context, userId);
     if (user === undefined) {
@@ -97,7 +75,6 @@ export class AccountDeletionSweeper {
   }
 }
 
-/** Runs the sweep on a fixed interval in a real environment, like every other job (setInterval, never overlapping itself, unref'd). Not started in tests, which call `sweep()` themselves. */
 @Injectable()
 export class AccountDeletionSweeperRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

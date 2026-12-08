@@ -5,7 +5,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { CLOCK_CTE, toSafeInteger } from './shop-db';
 import { OWNER_MEMBER_ROLE, ShopStatus } from './shop-types';
 
-/** The profile fields a save writes, already validated and normalized by the caller. */
 export interface ShopProfileFields {
   readonly logo?: ShopLogo | null;
   readonly name: string;
@@ -23,7 +22,6 @@ export interface ShopRow extends ShopProfileFields {
   readonly status: ShopStatus;
   readonly acceptingOrders: boolean;
   readonly version: number;
-  /** ISO 8601 UTC (ms): when the system first activated the shop; null until then (issue #190). */
   readonly activatedAt?: string | null;
 }
 
@@ -72,17 +70,12 @@ export interface ShopMapPin {
   serviceAreaId: string | null;
 }
 
-/**
- * SQL for app.shops and app.shop_members. M02 owns both tables; no other module issues SQL against them.
- * Every method takes the caller's TransactionContext: none of them begins, commits or rolls back anything.
- */
 @Injectable()
 export class ShopRepository {
   async dashboardCounts(context: TransactionContext): Promise<{total:number;active:number}> {
     const r=(await context.query<{total:string;active:string}>("SELECT count(*)::text AS total,count(*) FILTER(WHERE status='ACTIVE')::text AS active FROM app.shops")).rows[0]!;
     return {total:toSafeInteger(r.total),active:toSafeInteger(r.active)};
   }
-  /** Issue #262 (IV): the pins of the active shops for the operations map, and how many active shops have no usable pin. One more row than `limit` may come back so the caller can say it was cut. */
   async mapPins(context: TransactionContext, limit: number): Promise<{ pins: ShopMapPin[]; withoutPin: number }> {
     const rows = await context.query<{ shop_id: string; name: string; pickup_lat: number | string; pickup_lng: number | string; service_area_id: string | null }>(
       `SELECT shop_id::text AS shop_id, name, pickup_lat, pickup_lng, service_area_id::text AS service_area_id
@@ -105,7 +98,6 @@ export class ShopRepository {
     return new Map(rows.map(r=>[r.shop_id,r.name]));
   }
 
-  /** The name and contact phone of shops (read only), for the Administration lists of shop money requests; the caller masks them. */
   async identitiesOf(context: TransactionContext, ids: readonly string[]): Promise<ReadonlyMap<string, { name: string; phone: string }>> {
     const result = await context.query<{ shop_id: string; name: string; phone: string }>(
       'SELECT shop_id::text AS shop_id, name, contact_phone_normalized AS phone FROM app.shops WHERE shop_id = ANY($1::uuid[])',
@@ -130,23 +122,15 @@ export class ShopRepository {
     return result.rows[0]?.logo;
   }
 
-  /** The account that owns the shop (read only, no lock): who a notification about the shop goes to. */
   async ownerUserIdOfShop(context: TransactionContext, shopId: string): Promise<string | undefined> {
     const result = await context.query<{ user_id: string }>(`SELECT user_id FROM app.shop_members WHERE shop_id = $1::uuid AND member_role = $2`, [shopId, OWNER_MEMBER_ROLE]);
     return result.rows[0]?.user_id;
   }
 
-  /** True when this account owns the shop (read only, no lock). */
   async isOwnerOfShop(context: TransactionContext, shopId: string, userId: string): Promise<boolean> {
     return (await this.ownerUserIdOfShop(context, shopId)) === userId;
   }
 
-  /**
-   * Locks the user's OWNER membership and then the shop it points at, in that order (the A2 global lock
-   * order), and returns the shop as it is AFTER the locks. Two statements on purpose: a join with
-   * FOR UPDATE does not promise which row is locked first. Returns undefined when the user owns no shop; in
-   * that case nothing was locked, and the caller's user-row lock is what serializes concurrent creators.
-   */
   async lockOwnedShop(context: TransactionContext, userId: string): Promise<ShopRow | undefined> {
     const membership = await context.query<{ shop_id: string }>(
       `SELECT shop_id
@@ -169,13 +153,11 @@ export class ShopRepository {
     );
     const row = shop.rows[0];
     if (row === undefined) {
-      // The foreign key makes this impossible; refuse to continue on a broken invariant.
       throw new TechnicalError('internal', 'Shop of an owner membership was not found');
     }
     return toShop(row);
   }
 
-  /** The shop by id, locked FOR SHARE (M10: an Order is placed against a shop that cannot be disabled or moved until the Order has committed). */
   async lockShopShared(context: TransactionContext, shopId: string): Promise<ShopRow | undefined> {
     const result = await context.query<RawShop>(
       `SELECT shop_id, name, contact_phone_normalized, zalo, facebook, address_text, pickup_lat, pickup_lng,
@@ -187,10 +169,6 @@ export class ShopRepository {
     return row === undefined ? undefined : toShop(row);
   }
 
-  /**
-   * The shop by id, whatever its status, locked FOR UPDATE (administration: disable / enable). The owner's membership is NOT locked: an
-   * administrator never changes the membership, and every owner path locks membership then shop, so this order cannot close a cycle.
-   */
   async lockShopForUpdate(context: TransactionContext, shopId: string): Promise<ShopRow | undefined> {
     const result = await context.query<RawShop>(
       `SELECT shop_id, name, contact_phone_normalized, zalo, facebook, address_text, pickup_lat, pickup_lng,
@@ -202,11 +180,6 @@ export class ShopRepository {
     return row === undefined ? undefined : toShop(row);
   }
 
-  /**
-   * ACTIVE <-> DISABLED at exactly `expectedVersion` and returns the new version. Nothing else of the shop changes (profile, schedule, dishes,
-   * owner membership and the legacy accepting_orders column stay as they are). An update that touches no row is a broken invariant: the caller
-   * holds the row FOR UPDATE and has just compared status and version.
-   */
   async changeStatus(context: TransactionContext, shopId: string, from: 'ACTIVE' | 'DISABLED', to: 'ACTIVE' | 'DISABLED', expectedVersion: number): Promise<number> {
     const result = await context.query<{ version: string }>(
       `UPDATE app.shops
@@ -224,11 +197,6 @@ export class ShopRepository {
     return toSafeInteger(row.version);
   }
 
-  /**
-   * Reads the shop the user owns, whatever its status, or undefined when the user owns none. ONE statement on
-   * purpose: the OWNER membership and the shop are joined in a single snapshot, so the caller can never see a
-   * membership from one moment and a shop from another. It locks nothing and writes nothing.
-   */
   async findOwnedShop(context: TransactionContext, userId: string): Promise<ShopRow | undefined> {
     const result = await context.query<RawShop>(
       `SELECT s.shop_id, s.name, s.contact_phone_normalized, s.zalo, s.facebook, s.address_text, s.pickup_lat,
@@ -243,7 +211,6 @@ export class ShopRepository {
     return row === undefined ? undefined : toShop(row);
   }
 
-  /** Inserts an INCOMPLETE draft at version 1 that is not accepting orders. */
   async insertDraft(context: TransactionContext, shopId: string, profile: ShopProfileFields): Promise<void> {
     const result = await context.query(
       `INSERT INTO app.shops (
@@ -270,11 +237,6 @@ export class ShopRepository {
     }
   }
 
-  /**
-   * Inserts the OWNER membership. Returns false when a unique rule already holds (the shop has an owner, or the
-   * user already owns a shop): ON CONFLICT DO NOTHING lets the database decide and never raises a raw unique
-   * violation, so the caller maps `false` to SHOP_ONBOARDING_EXISTS.
-   */
   async insertOwnerMembership(context: TransactionContext, shopId: string, userId: string): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.shop_members (shop_id, user_id, member_role, created_at)
@@ -286,11 +248,6 @@ export class ShopRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * Replaces the profile of an INCOMPLETE shop at exactly `expectedVersion` and returns the new version. The
-   * WHERE clause repeats the status and version the caller verified under lock: it is a second guard, and an
-   * update that touches no row is a broken invariant, not a business answer.
-   */
   async updateDraft(
     context: TransactionContext,
     shopId: string,
@@ -331,13 +288,6 @@ export class ShopRepository {
     return toSafeInteger(row.version);
   }
 
-  /**
-   * Replaces the profile of an ACTIVE shop at exactly `expectedVersion` (M02-A) and returns the new version. Like
-   * updateDraft, the WHERE clause repeats the status and version the caller verified under the shop lock: it is a
-   * second guard, and an update that touches no row is a broken invariant, not a business answer. The status, the
-   * legacy accepting_orders column and the ownership are never written here; the database still refuses an ACTIVE
-   * shop without a pickup point and a service area.
-   */
   async updateActiveProfile(
     context: TransactionContext,
     shopId: string,
@@ -378,11 +328,6 @@ export class ShopRepository {
     return toSafeInteger(row.version);
   }
 
-  /**
-   * Advances the shared version of an ACTIVE shop by exactly one (a business-hours replacement changes no profile
-   * column, but profile and hours share ONE version) and returns it. The WHERE clause repeats the status and version
-   * the caller verified under lock; an update that touches no row is a broken invariant.
-   */
   async advanceVersion(context: TransactionContext, shopId: string, expectedVersion: number): Promise<number> {
     const result = await context.query<{ version: string }>(
       `UPDATE app.shops
@@ -399,12 +344,6 @@ export class ShopRepository {
     return toSafeInteger(row.version);
   }
 
-  /**
-   * Records, exactly once, that the system activated the shop (issue #190). The caller holds the shop row FOR UPDATE. Returns true only for the call that
-   * wrote the timestamp (activated_at was NULL, the shop is ACTIVE), so a repeated or concurrent attempt finds nothing to do and writes no second audit
-   * row. A pending administrator request is answered by the activation and cleared with it. The profile version is NOT advanced: no field the owner edits
-   * changed, so an open edit form is not turned into a version conflict.
-   */
   async markActivated(context: TransactionContext, shopId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.shops
@@ -418,10 +357,6 @@ export class ShopRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * Sets (or replaces) the administrator's request to complete the setup. The caller holds the shop row FOR UPDATE. Returns false when the shop already
-   * carries exactly this request, so a repeated command changes and logs nothing. The shop version is not advanced (same reason as markActivated).
-   */
   async setSetupRequest(context: TransactionContext, shopId: string, note: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.shops
@@ -434,7 +369,6 @@ export class ShopRepository {
     return result.rowCount === 1;
   }
 
-  /** Clears the pending request. Returns false when there was none. */
   async clearSetupRequest(context: TransactionContext, shopId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.shops
@@ -445,10 +379,6 @@ export class ShopRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * INCOMPLETE -> ACTIVE at exactly `expectedVersion`, still not accepting orders, and returns the new
-   * version. The database also refuses an ACTIVE shop without a pickup point and a service area.
-   */
   async activate(context: TransactionContext, shopId: string, expectedVersion: number): Promise<number> {
     const result = await context.query<{ version: string }>(
       `UPDATE app.shops

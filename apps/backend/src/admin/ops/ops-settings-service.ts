@@ -11,17 +11,14 @@ import { OpsSettings, resolveSettings } from './ops-settings';
 
 const WEBHOOK_LABEL = 'discord-webhook';
 
-/** The effective M13 configuration of one moment: thresholds, retention and the Discord switch. The webhook itself is NOT in here (see OpsSettingsService.webhookUrl). */
 export interface OpsEffective {
   readonly row: OpsConfigRow;
   readonly settings: OpsSettings;
   readonly discordEnabled: boolean;
   readonly discordMinSeverity: 'WARNING' | 'CRITICAL';
-  /** A webhook is stored (its value is never exposed). */
   readonly webhookConfigured: boolean;
 }
 
-/** `https://discord.com/api/webhooks/<id>/<token>` and nothing else (no other host, no query, no credentials, no redirect target). */
 export function isValidDiscordWebhook(raw: unknown): raw is string {
   if (typeof raw !== 'string' || raw.length < 40 || raw.length > 220) {
     return false;
@@ -43,10 +40,6 @@ export function isValidDiscordWebhook(raw: unknown): raw is string {
   }
 }
 
-/**
- * Reads the M13 settings and handles the one secret M13 keeps: the Discord webhook. It is sealed (AES-256-GCM, its own keyring purpose) and only the sender ever
- * opens it, in memory, for one request; the Administration sees "configured / not configured" and when it changed, never the value.
- */
 @Injectable()
 export class OpsSettingsService {
   readonly #keyring: Keyring | undefined;
@@ -75,7 +68,6 @@ export class OpsSettingsService {
     };
   }
 
-  /** Seals a webhook for storage. Throws OPS_WEBHOOK_INVALID for anything but a Discord webhook URL, OPS_SECRET_UNAVAILABLE when the server has no keyring. */
   seal(url: string): SealedWebhook {
     if (!isValidDiscordWebhook(url)) {
       throw new AppError('OPS_WEBHOOK_INVALID');
@@ -95,7 +87,6 @@ export class OpsSettingsService {
     }
   }
 
-  /** The webhook URL in clear, for one send; undefined when none is stored or it cannot be opened (key removed): the caller then reports "not configured". */
   webhookUrl(row: OpsConfigRow): string | undefined {
     if (row.webhook === null || this.#keyring === undefined) {
       return undefined;

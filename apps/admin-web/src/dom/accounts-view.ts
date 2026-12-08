@@ -29,13 +29,7 @@ import { h, message, primary, secondary, setMessage } from './dom.js';
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton, statePanel } from './states.js';
 
-// DOM of the account pages: users (D81), one user (D86) with the lock/unlock dialogs (D87/D88), and the administrators
-// list. They draw the models of core/accounts.ts and nothing else: no data of their own, no request, nothing stored.
-// Controls that would change something are enabled only when the caller says the page is wired; until then they are
-// disabled and the page says why. Every node is created with createElement/textContent (no innerHTML).
-
 export interface AccountsHooks {
-  /** false = nothing is wired yet: filters and actions are disabled (the not-wired panel gives the reason). */
   readonly wired: boolean;
   filter(filter: UserFilter): void;
   refresh(): void;
@@ -44,13 +38,11 @@ export interface AccountsHooks {
   home(): void;
   open(id: string): void;
   loadMore(): void;
-  /** Roles the viewing admin may filter by (the server's available_role_filters). Absent = all three (design preview). */
   readonly roles?: readonly UserRole[];
 }
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 
-/** dd/mm/yyyy in the operating area's time zone (Cao Bằng, UTC+7). Unparseable input is shown as is. */
 export function formatDateVn(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -63,7 +55,6 @@ export function formatDateVn(iso: string): string {
   }
 }
 
-/** dd/mm/yyyy HH:mm in the operating area's time zone. */
 export function formatDateTimeVn(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -76,7 +67,6 @@ export function formatDateTimeVn(iso: string): string {
   }
 }
 
-/** The role chips of a user, colored per role as in the M01 Design (customer neutral, shop owner yellow, driver charcoal). */
 function roleChips(roles: readonly UserRole[]): HTMLElement {
   return h('span', { class: 'chips' }, ...roles.map((role) => h('span', { class: `chip chip-${role.toLowerCase().replace('_', '-')}` }, USER_ROLE_LABEL[role])));
 }
@@ -95,7 +85,6 @@ interface Column {
   readonly end?: boolean;
 }
 
-/** A table whose header is always drawn; the body is rows, or one panel (loading, empty, failed...) spanning all columns. */
 function tableCard(caption: string, columns: readonly Column[], body: { readonly rows: readonly HTMLElement[] } | { readonly panel: HTMLElement }): HTMLElement {
   const head = h('tr', {}, ...columns.map((column) => h('th', { scope: 'col', class: column.end ? 'cell-end' : '' }, column.label)));
   const rows = 'rows' in body ? body.rows : [h('tr', { class: 'row-panel' }, h('td', { colspan: String(columns.length) }, body.panel))];
@@ -105,8 +94,6 @@ function tableCard(caption: string, columns: readonly Column[], body: { readonly
 function cell(label: string, ...children: (Node | string | undefined)[]): HTMLElement {
   return h('td', { 'data-label': label }, ...children);
 }
-
-// ---- D81: users -----------------------------------------------------------------------------------------------------
 
 export class UsersView {
   readonly #hooks: AccountsHooks;
@@ -222,8 +209,6 @@ export class UsersView {
   }
 }
 
-// ---- D86: one user --------------------------------------------------------------------------------------------------
-
 export interface UserDetailHooks {
   readonly wired: boolean;
   back(): void;
@@ -252,7 +237,6 @@ function profileBlocks(user: UserDetail): HTMLElement[] {
   return blocks;
 }
 
-/** Which terms/privacy pair the account accepted, when, and whether it is the one in force now (nothing when the server did not send it). */
 function consentRows(user: UserDetail): readonly (readonly [string, string])[] {
   const consent = user.consent;
   if (consent === undefined) {
@@ -273,7 +257,6 @@ function relatedDataText(user: UserDetail): string {
   return user.lifecycle.relatedData.length === 0 ? 'Không có dữ liệu liên quan' : user.lifecycle.relatedData.map(dataLabel).join(', ');
 }
 
-/** Why a lock or a delete cannot be done now, in words, and what a delete would do. Drawn only from what the server said. */
 function lifecycleNotes(user: UserDetail): HTMLElement[] {
   const notes: HTMLElement[] = [];
   const { lifecycle } = user;
@@ -390,17 +373,11 @@ export function renderUserDetail(screen: UserDetailScreen, hooks: UserDetailHook
   return h('section', { class: 'content content-wide', 'aria-labelledby': 'user-title' }, back, pageHead(title, subtitle, 'user-title'), body);
 }
 
-// ---- D87 / D88: lock and unlock dialogs ----------------------------------------------------------------------------------
-
 export interface LockHooks {
-  /** The reason typed, already validated, and (lock only) the category chosen. */
   submit(reason: string, category?: LockCategory): void;
   cancel(): void;
-  /** After "unknown outcome": read the user's current state, never send the command again by itself. */
   recheck(): void;
-  /** After "unknown outcome": the admin chose to ask again. The caller sends the SAME intent (same key, body and version). */
   retry(): void;
-  /** After a version conflict: load the user again. */
   reload(): void;
 }
 
@@ -425,7 +402,6 @@ const LOCK_COPY = {
   },
 } as const;
 
-/** The warning of a delete depends on what the server said a delete would do to THIS account. */
 function warningOf(user: UserDetail, action: LifecycleAction): string {
   if (action === 'DELETE' && user.lifecycle.deleteEffect === 'LOCK') {
     return `Tài khoản có dữ liệu liên quan (${user.lifecycle.relatedData.map(dataLabel).join(', ')}) nên không bị xóa: tài khoản được khóa theo yêu cầu xóa, giữ nguyên mọi dữ liệu. Chủ tài khoản có thể khôi phục bằng cách đăng ký lại số điện thoại này, xác minh OTP và đặt mật khẩu mới. Người dùng bị đăng xuất ngay.`;
@@ -509,21 +485,14 @@ export function openLockDialog(user: UserDetail, dialog: LockDialog, hooks: Lock
   });
 }
 
-// ---- Administrators --------------------------------------------------------------------------------------------------
-
 export interface AdministratorsHooks extends Pick<AccountsHooks, 'retry' | 'login' | 'home'> {
   invite(): void;
-  /** false = no data source yet: search and filter are disabled (the not-wired panel says why). */
   readonly wired: boolean;
   filter(filter: AdministratorFilter): void;
   refresh(): void;
-  /** false = the live list only has activated accounts, so there is no "Chờ kích hoạt" filter (pending ones are in Lời mời). Absent = true. */
   readonly pending?: boolean;
-  /** Next page of the live list; absent = the list has no paging (design preview). */
   loadMore?(): void;
-  /** SYSTEM only (M04-B3a): opens the finance rights of one administrator. Absent = no such column. */
   financeAccess?(row: { readonly id: string; readonly fullName: string }): void;
-  /** M13: SYSTEM sets the administrator's access to "Vận hành hệ thống". */
   opsAccess?(row: { readonly id: string; readonly fullName: string }): void;
 }
 

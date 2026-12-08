@@ -9,10 +9,6 @@ import '../m10/order_chat_models.dart' show OrderChatApi;
 import 'm07_models.dart';
 import 'm07_source.dart';
 
-// The HTTP side of the M07 sources: signed requests of the session (Bearer + device proof). Every answer is parsed strictly; a body that is
-// not what the contract says is a server failure, never a half-filled screen. A lost answer is `offline`: the write may or may not have
-// happened, and the screen retries with the SAME Idempotency-Key.
-
 M07Failure _failureOf(Object error) {
   if (error is M07Failure) {
     return error;
@@ -64,8 +60,6 @@ Future<Object?> _call(SessionController session, String method, String path, {Ob
     final M07Failure failure = uncertainResponse
         ? M07Failure(M07FailureKind.offline, code: error.code, requestId: error.requestId)
         : _failureOf(error);
-    // A write the server answered with an error (or with something the app cannot read) is reported; a lost connection, a refusal such as "already taken" and
-    // an ended session are expected outcomes and are not.
     final bool serverFault = failure.kind == M07FailureKind.server || (error is AuthFailure && !error.outcomeUnknown && (error.status ?? 0) >= 500);
     if (method != 'GET' && serverFault) {
       OpsClient.reportActionFailure(method, path, reason: error is AuthFailure ? 'HTTP ${error.status ?? 0}' : (failure.code ?? 'SERVER'));

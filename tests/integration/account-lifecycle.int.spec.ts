@@ -24,11 +24,6 @@ import {
 import { api, ApiResponse, dataOf, errorCode, grantRole, PASSWORD, Phone, randomPhone } from './support/auth-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M01 final package (Owner decisions 2026-10-14) on the REAL Nest pipeline and a REAL PostgreSQL (TEST database only): the SYSTEM
-// settings (the two OTP switches), the separation of the administration scope and the application scope, the delete / lock / recover
-// lifecycle of an application account, and the limited access of a locked driver. The "phone" of the SMS gateway is played by calls
-// to /v1/sms-gateway, exactly as in sms-gateway.int.spec.ts; the OTP is read from the claim response.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
@@ -69,7 +64,6 @@ describe('account lifecycle, scopes and system settings', () => {
 
   const sys = (): Login => ({ cookie: system.login.cookie, csrf: system.login.csrf });
   const base = (): string => app.running.baseUrl;
-  // The owner's erasure, as the app starts it (Owner order 2026-11-23): a one-time request, then the sweeper. The administration command only locks.
   const requestErasure = async (userId: string): Promise<{ failed: number }> => {
     await app.pool.query(
       "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '1 second', now() + interval '5 minutes')",
@@ -78,7 +72,6 @@ describe('account lifecycle, scopes and system settings', () => {
     return app.running.app.get(AccountDeletionSweeper).sweep();
   };
 
-  // ---- admin API -----------------------------------------------------------------------------------------------------------
   const getSettings = (who: { cookie: string }): Promise<AdminResponse> => app.call('GET', SETTINGS, { basePath: ADMIN_BASE, cookies: sessionCookies(who) });
   const postSettings = async (
     who: Login,
@@ -113,7 +106,6 @@ describe('account lifecycle, scopes and system settings', () => {
     await app.pool.query('DELETE FROM app.system_settings');
   }
 
-  // ---- application API ------------------------------------------------------------------------------------------------------
   const registerBody = (phone: Phone, device: Record<string, unknown> = FOOD, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
     phone: phone.local,
     password: PASSWORD,
@@ -131,11 +123,9 @@ describe('account lifecycle, scopes and system settings', () => {
   const clientConfig = async (): Promise<unknown> => dataOf(await api(base(), 'GET', '/client-auth/config')).registration_verification;
   const resetConfig = async (): Promise<unknown> => dataOf(await api(base(), 'GET', '/account-recovery/config')).mode;
 
-  // ---- the SMS gateway phone -------------------------------------------------------------------------------------------------
   const gw = (path: string, body: unknown = {}): Promise<ApiResponse> => api(base(), 'POST', `/sms-gateway${path}`, { bearer: deviceToken, body });
   const claim = async (): Promise<{ job_id: string; attempt_id: string; to: string; text: string } | null> =>
     dataOf(await gw('/jobs/claim', { sms_permission: true, paused: false })).job as { job_id: string; attempt_id: string; to: string; text: string } | null;
-  /** The next queued SMS as the phone would send it; null when nothing was queued. */
   async function nextSms(): Promise<{ to: string; otp: string } | null> {
     const job = await claim();
     if (job === null) {
@@ -148,7 +138,6 @@ describe('account lifecycle, scopes and system settings', () => {
     await app.pool.query('DELETE FROM app.sms_jobs');
   };
 
-  // ---- seeds -----------------------------------------------------------------------------------------------------------------
   interface Seeded {
     readonly id: string;
     readonly phone: Phone;
@@ -219,9 +208,6 @@ describe('account lifecycle, scopes and system settings', () => {
     await drainQueue();
   });
 
-  // =============================================================================================================================
-  // 2. System settings: only SYSTEM, two independent switches, immediate, logged
-  // =============================================================================================================================
   describe('system settings (SYSTEM only)', () => {
     it('case 1 — SYSTEM flips each OTP switch on its own; the effect is immediate; every change is logged (old, new, actor, time)', async () => {
       const auditBefore = await auditCount('admin.system_setting.update.v1');
@@ -229,7 +215,6 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(await clientConfig()).toBe('REQUIRED');
       expect(await resetConfig()).toBe('SMS_OTP');
 
-      // Registration OTP off, reset OTP untouched.
       const first = await postSettings(sys(), settingsBody(0, false, true));
       expect(first.status).toBe(200);
       expect(first.headers['cache-control']).toBe('no-store');
@@ -237,19 +222,16 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(await clientConfig()).toBe('NOT_REQUIRED');
       expect(await resetConfig()).toBe('SMS_OTP');
 
-      // Reset OTP off as well.
       const second = await postSettings(sys(), settingsBody(1, false, false));
       expect(adminData(second)).toMatchObject({ version: 2, changed: [{ setting_key: 'otp_password_reset_enabled', old_value: true, new_value: false }] });
       expect(await clientConfig()).toBe('NOT_REQUIRED');
       expect(await resetConfig()).toBe('UNAVAILABLE');
 
-      // Registration back on while the reset stays off: the two are independent.
       const third = await postSettings(sys(), settingsBody(2, true, false));
       expect(adminData(third)).toMatchObject({ version: 3, otp_registration_enabled: true, otp_password_reset_enabled: false });
       expect(await clientConfig()).toBe('REQUIRED');
       expect(await resetConfig()).toBe('UNAVAILABLE');
 
-      // Nothing to change: no new version, no log row.
       const same = await postSettings(sys(), settingsBody(3, true, false));
       expect(adminData(same)).toMatchObject({ version: 3, changed: [] });
 
@@ -301,7 +283,6 @@ describe('account lifecycle, scopes and system settings', () => {
         expect(codeOf(await postSettings(sys(), odd))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
       }
       expect(await count(app.pool, 'SELECT 1 FROM app.system_setting_changes')).toBe(0);
-      // A bearer token of an application user is nothing to the administration routes.
       const user = await seedUser();
       const token = tokenOf(await loginClient(user.phone));
       const withBearer = await app.call('GET', SETTINGS, { basePath: ADMIN_BASE, headers: { authorization: `Bearer ${token}` } });
@@ -309,9 +290,6 @@ describe('account lifecycle, scopes and system settings', () => {
     });
   });
 
-  // =============================================================================================================================
-  // 3 / 4. The switches and the application: registration and password reset
-  // =============================================================================================================================
   describe('registration and password reset follow the switches', () => {
     it('case 3 — registration OTP off: no code is issued; the account is created with an UNVERIFIED phone; ON again refuses the proof-less body', async () => {
       await postSettings(sys(), settingsBody(0, false, true));
@@ -323,7 +301,6 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(await nextSms()).toBeNull();
       expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [phone.normalized])).toBe(0);
 
-      // A token the server did not ask for is a plain 400: the body shape follows the server mode.
       const withToken = await registerClient(registerBody(phone, FOOD, { verification_token: 'A'.repeat(43) }));
       expect(withToken.status).toBe(400);
       const key = randomUUID();
@@ -335,30 +312,25 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(row).toMatchObject({ status: 'ACTIVE', account_origin: 'PHONE_UNVERIFIED', account_scope: 'APP_USER', verified: false });
       expect(await count(app.pool, 'SELECT 1 FROM app.user_roles WHERE user_id = $1::uuid', [String(data.user_id)])).toBe(1);
       expect(await auditCount('client.auth.register.unverified.v1', String(data.user_id))).toBe(1);
-      // The lost-response retry is the same answer, not a second account.
       const replay = await registerClient(registerBody(phone), key);
       expect(replay.status).toBe(201);
       expect(dataOf(replay).user_id).toBe(data.user_id);
       expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE account_scope = $1 AND phone_normalized = $2', ['APP_USER', phone.normalized])).toBe(1);
       expect((await loginClient(phone)).status).toBe(200);
-      // Registering the same number again is the ordinary conflict, not a second account.
       expect(errorCode(await registerClient(registerBody(phone)))).toBe('PHONE_ALREADY_REGISTERED');
 
-      // SYSTEM turns the OTP back on: the proof-less body is refused and creates nothing.
       await postSettings(sys(), settingsBody(1, true, true));
       const other = randomPhone();
       app.track(other.normalized);
       const refused = await registerClient(registerBody(other));
       expect(refused.status).toBe(400);
       expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE phone_normalized = $1', [other.normalized])).toBe(0);
-      // And the OTP request works again.
       const again = await api(base(), 'POST', '/auth/phone-verifications', { body: { phone: other.local, purpose: 'REGISTER' } });
       expect(again.status).toBe(201);
     });
 
     it('case 4 — reset OTP off: the self-service reset is closed at every step, sends nothing and never becomes a reset without a proof', async () => {
       const user = await seedUser();
-      // A code asked while the switch was still on...
       const asked = await api(base(), 'POST', '/account-recovery/otp', { body: { phone: user.phone.local } });
       expect(asked.status).toBe(200);
       const verificationId = String(dataOf(asked).verification_id);
@@ -367,7 +339,6 @@ describe('account lifecycle, scopes and system settings', () => {
       const proofResponse = await api(base(), 'POST', `/account-recovery/otp/${verificationId}/verify`, { body: { otp: sms?.otp } });
       const proof = String(dataOf(proofResponse).verification_token);
 
-      // ...SYSTEM now turns the switch off.
       await postSettings(sys(), settingsBody(0, true, false));
       expect(await resetConfig()).toBe('UNAVAILABLE');
       const request = await api(base(), 'POST', '/account-recovery/otp', { body: { phone: user.phone.local } });
@@ -377,15 +348,12 @@ describe('account lifecycle, scopes and system settings', () => {
       expect([verify.status, errorCode(verify)]).toEqual([403, 'PASSWORD_RESET_DISABLED']);
       const reset = await api(base(), 'POST', '/account-recovery/reset', { headers: { 'idempotency-key': randomUUID() }, body: { verification_token: proof, password: NEW_PASSWORD } });
       expect([reset.status, errorCode(reset)]).toEqual([403, 'PASSWORD_RESET_DISABLED']);
-      // The old password still works, the new one does not, and the proof is not spent.
       expect((await loginClient(user.phone)).status).toBe(200);
       expect((await loginClient(user.phone, NEW_PASSWORD)).status).toBe(401);
       expect(await count(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE phone_normalized = $1 AND consumed_at IS NOT NULL', [user.phone.normalized])).toBe(0);
-      // The test-only no-OTP route does not exist outside development.
       const noOtp = await api(base(), 'POST', '/account-recovery/reset-test', { headers: { 'idempotency-key': randomUUID() }, body: { phone: user.phone.local, password: NEW_PASSWORD } });
       expect(noOtp.status).toBe(503);
 
-      // ON again: the very same proof now resets (it was never consumed).
       await postSettings(sys(), settingsBody(1, true, true));
       const done = await api(base(), 'POST', '/account-recovery/reset', { headers: { 'idempotency-key': randomUUID() }, body: { verification_token: proof, password: NEW_PASSWORD } });
       expect(done.status).toBe(200);
@@ -407,7 +375,6 @@ describe('account lifecycle, scopes and system settings', () => {
       const first = (registered.consent as { history: { accepted_at: string }[] }).history[0];
       expect(Number.isNaN(Date.parse(String(first?.accepted_at)))).toBe(false);
 
-      // A pair accepted before the texts changed: kept, listed, and not equal to the one in force.
       await app.pool.query(
         "INSERT INTO app.user_consents (id, user_id, terms_version, privacy_version, accepted_at, client_app) VALUES ($1::uuid, $2::uuid, 'terms-old-v0', 'privacy-old-v0', clock_timestamp() - interval '30 days', 'SHIP')",
         [randomUUID(), user.id],
@@ -426,7 +393,6 @@ describe('account lifecycle, scopes and system settings', () => {
       const unverified = { account_origin: 'PHONE_UNVERIFIED', verified: false };
       expect(dataOf(await loginClient(phone)).phone_verification_status).toBe('UNVERIFIED');
 
-      // SYSTEM restores the production default (both OTP switches on): the stored truth does not change.
       await postSettings(sys(), settingsBody(1, true, true));
       expect(await clientConfig()).toBe('REQUIRED');
       const afterToggle = await loginClient(phone);
@@ -435,7 +401,6 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(dataOf(await me(tokenOf(afterToggle))).phone_verification_status).toBe('UNVERIFIED');
       expect(await userRow(userId)).toMatchObject(unverified);
 
-      // A real OTP reset (the SMS gateway is the only channel) changes the password, still not the verification state.
       const asked = await api(base(), 'POST', '/account-recovery/otp', { body: { phone: phone.local } });
       expect(asked.status).toBe(200);
       const sms = await nextSms();
@@ -446,7 +411,6 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(dataOf(afterReset).phone_verification_status).toBe('UNVERIFIED');
       expect(await userRow(userId)).toMatchObject(unverified);
 
-      // The registration door is closed again for everybody: no body without a proof creates an account (no bypass for ordinary users).
       const bypass = randomPhone();
       app.track(bypass.normalized);
       expect((await registerClient(registerBody(bypass))).status).toBe(400);
@@ -454,9 +418,6 @@ describe('account lifecycle, scopes and system settings', () => {
     });
   });
 
-  // =============================================================================================================================
-  // 5 / 6. Two scopes: the administration web and the applications
-  // =============================================================================================================================
   describe('administration scope and application scope are independent', () => {
     it('case 5 — a SYSTEM phone registers in 11Food as a plain application user; each side logs in only with its own password', async () => {
       await postSettings(sys(), settingsBody(0, false, true));
@@ -470,11 +431,9 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(await userRow(appUserId)).toMatchObject({ account_scope: 'APP_USER', account_origin: 'PHONE_UNVERIFIED' });
       expect(await userRow(adminId)).toMatchObject({ account_scope: 'ADMIN_WEB', account_origin: 'ADMIN_PROVISIONED' });
       expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE phone_normalized = $1', [shared.normalized])).toBe(2);
-      // The application user owns nothing administrative.
       expect(await count(app.pool, 'SELECT 1 FROM app.admin_memberships WHERE user_id = $1::uuid', [appUserId])).toBe(0);
       expect(await count(app.pool, "SELECT 1 FROM app.user_roles WHERE user_id = $1::uuid AND role <> 'CUSTOMER'", [appUserId])).toBe(0);
 
-      // Application side: its own password works, the administration password does not (and nothing says why).
       const appLogin = await loginClient(shared, APP_SIDE);
       expect(appLogin.status).toBe(200);
       const mine = await me(tokenOf(appLogin));
@@ -482,14 +441,12 @@ describe('account lifecycle, scopes and system settings', () => {
       const adminPasswordOnApp = await loginClient(shared, system.account.password);
       expect([adminPasswordOnApp.status, errorCode(adminPasswordOnApp)]).toEqual([401, 'INVALID_CREDENTIALS']);
 
-      // Administration side: its own password reaches the TOTP step; the application password does not.
       await app.clearLimits();
       const adminLogin = await app.call('POST', '/login', { body: loginBody(system.account) });
       expect(adminLogin.status).toBe(200);
       await app.clearLimits();
       const appPasswordOnAdmin = await app.call('POST', '/login', { body: loginBody({ ...system.account, password: APP_SIDE }) });
       expect(appPasswordOnAdmin.status).toBe(401);
-      // The shared phone is also an application phone for the OTP-registration lookup: registering it again is the plain conflict.
       expect(errorCode(await registerClient(registerBody(shared)))).toBe('PHONE_ALREADY_REGISTERED');
     });
 
@@ -500,9 +457,7 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(attempt.status).toBe(401);
       expect(attempt.setCookie).toEqual([]);
       expect(await count(app.pool, 'SELECT 1 FROM app.admin_sessions WHERE user_id = $1::uuid', [user.id])).toBe(0);
-      // The same phone and password do work in the applications.
       expect((await loginClient(user.phone)).status).toBe(200);
-      // A forged administration cookie of an application session is nothing.
       const token = tokenOf(await loginClient(user.phone));
       expect(codeOf(await getSettings({ cookie: token }))).toMatchObject({ status: 401 });
       expect((await app.call('GET', '/users', { basePath: ADMIN_BASE, cookies: sessionCookies({ cookie: token }) })).status).toBe(401);
@@ -511,7 +466,6 @@ describe('account lifecycle, scopes and system settings', () => {
     it('password reset is scoped by the route: the application never touches an administration account and the other way round; proofs are not interchangeable', async () => {
       const shared = system.account.phone;
       await app.pool.query("SELECT app.purge_app_user(user_id) FROM app.users WHERE phone_normalized = $1 AND account_scope = 'APP_USER'", [shared.normalized]);
-      // The application account that shares the SYSTEM phone.
       const appUser = await seedUser({ phone: shared });
       const adminHashBefore = (await app.pool.query<{ password_hash: string }>('SELECT password_hash FROM app.users WHERE user_id = $1::uuid', [system.account.userId])).rows[0]?.password_hash;
 
@@ -520,25 +474,21 @@ describe('account lifecycle, scopes and system settings', () => {
       const sms = await nextSms();
       expect(sms?.to).toBe(shared.normalized);
       const proof = String(dataOf(await api(base(), 'POST', `/account-recovery/otp/${id}/verify`, { body: { otp: sms?.otp } })).verification_token);
-      // The application proof is refused by the administration reset (another purpose) and nothing is consumed.
       const crossed = await api(base(), 'POST', '/admin-recovery/reset', { headers: { 'idempotency-key': randomUUID() }, body: { verification_token: proof, password: NEW_PASSWORD } });
       expect([crossed.status, errorCode(crossed)]).toEqual([400, 'VERIFICATION_PURPOSE_MISMATCH']);
       const reset = await api(base(), 'POST', '/account-recovery/reset', { headers: { 'idempotency-key': randomUUID() }, body: { verification_token: proof, password: NEW_PASSWORD } });
       expect(reset.status).toBe(200);
-      // Only the application account changed.
       expect((await loginClient(shared, NEW_PASSWORD)).status).toBe(200);
       expect((await app.pool.query<{ password_hash: string }>('SELECT password_hash FROM app.users WHERE user_id = $1::uuid', [system.account.userId])).rows[0]?.password_hash).toBe(adminHashBefore);
       expect(await count(app.pool, 'SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = $2', [appUser.id, 'account.password.reset_otp.v1'])).toBe(1);
 
-      // Issue #117: the cooldown is ONE per phone for every flow, so the application reset above still holds it for this shared number: let it elapse.
       await app.pool.query(
         `UPDATE app.phone_verifications SET created_at = created_at - interval '2 minutes', expires_at = expires_at - interval '2 minutes', resend_not_before = resend_not_before - interval '2 minutes' WHERE phone_normalized = $1`,
         [shared.normalized],
       );
-      // The administration reset: an ADMIN member only (never SYSTEM); it queues an SMS only for that scope.
       const sysAsk = await api(base(), 'POST', '/admin-recovery/otp', { body: { phone: shared.local } });
       expect(sysAsk.status).toBe(200);
-      expect(await nextSms()).toBeNull(); // SYSTEM is never reset by SMS, and the application account of the same phone is not its business
+      expect(await nextSms()).toBeNull();
       const admin = await createAdminMember(app);
       const adminAsk = await api(base(), 'POST', '/admin-recovery/otp', { body: { phone: admin.phone.local } });
       const adminId = String(dataOf(adminAsk).verification_id);
@@ -551,24 +501,17 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(ok.status).toBe(200);
       await app.clearLimits();
       expect((await app.call('POST', '/login', { body: loginBody(admin, { password: NEW_PASSWORD }) })).status).toBe(200);
-      // An application phone asked on the administration route: a generic answer and no SMS.
       const plain = await seedUser();
       expect((await api(base(), 'POST', '/admin-recovery/otp', { body: { phone: plain.phone.local } })).status).toBe(200);
       expect(await nextSms()).toBeNull();
-      // The administration reset is not closed by the application switch.
       await postSettings(sys(), settingsBody(0, true, false));
       expect((await api(base(), 'GET', '/admin-recovery/config')).body.data?.mode).toBe('SMS_OTP');
     });
   });
 
-  // =============================================================================================================================
-  // 7 / 8 / 9. Delete, lock and unlock
-  // =============================================================================================================================
   describe('delete, lock and unlock of an application account', () => {
     it('case 7 — an account without related data is anonymized (a tombstone with the same id); its personal rows go, audit stays, the phone can register again as a NEW account', async () => {
       await postSettings(sys(), settingsBody(0, false, true));
-      // This first registration makes a second, unrelated account. Its phone is tracked so app.close() purges it: an unverified account left behind would
-      // outlive this suite and make the migration Down guards ("phone-unverified accounts exist") fail in whatever suite runs next.
       const bystander = randomPhone();
       app.track(bystander.normalized);
       const created = await registerClient(registerBody(bystander));
@@ -592,12 +535,9 @@ describe('account lifecycle, scopes and system settings', () => {
       const deleted = await command('delete', userId, lockBody(Number(shown.version)), sys(), key);
       expect(deleted.status).toBe(200);
       expect(adminData(deleted)).toMatchObject({ user_id: userId, result: 'LOCKED', related_data: [] });
-      // The administration command only locks (DELETE_REQUEST): the personal data stays until the owner's erasure runs.
       expect(await userRow(userId)).toMatchObject({ status: 'DISABLED', lock_reason: 'DELETE_REQUEST' });
       expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE user_id = $1::uuid AND anonymized_at IS NOT NULL', [userId])).toBe(0);
       expect((await requestErasure(userId)).failed).toBe(0);
-      // The erasure ANONYMIZES the account in place: a DISABLED / DELETE_REQUEST tombstone with the same id (money and history keep their link);
-      // the personal data goes and the real number is released.
       expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE user_id = $1::uuid AND anonymized_at IS NOT NULL AND phone_normalized LIKE $2', [userId, '+999%'])).toBe(1);
       expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone.normalized])).toBe(0);
       for (const table of ['sessions', 'customer_profiles', 'client_device_bindings']) {
@@ -608,16 +548,12 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(await auditCount('admin.user.delete.v1', userId)).toBe(1);
       expect(await count(app.pool, "SELECT 1 FROM app.outbox_events WHERE resource_id = $1 AND event_type = 'user.account.deleted.v1'", [userId])).toBe(1);
       expect((await app.pool.query<{ metadata: Record<string, unknown> }>("SELECT metadata FROM app.audit_logs WHERE action = 'admin.user.delete.v1' AND resource_id = $1", [userId])).rows[0]?.metadata).toMatchObject({ result: 'LOCKED', target_user_id: userId });
-      // The replay of the same command is the original answer (the account is gone, the audit is not repeated).
       const replay = await command('delete', userId, lockBody(Number(shown.version)), sys(), key);
       expect(replay.status).toBe(200);
       expect(adminData(replay)).toEqual(adminData(deleted));
       expect(await auditCount('admin.user.delete.v1', userId)).toBe(1);
-      // A new command for the same id is an unknown account.
-      // The tombstone moved on (version +1): the old version is refused, so the same deletion is never applied twice.
       expect(codeOf(await command('delete', userId, lockBody(Number(shown.version))))).toEqual({ status: 409, code: 'USER_ACCOUNT_VERSION_CONFLICT' });
 
-      // The phone registers again and gets a NEW account (new id, nothing of the old one).
       const again = await registerClient(registerBody(phone));
       expect(again.status).toBe(201);
       expect(dataOf(again).user_id).not.toBe(userId);
@@ -660,7 +596,6 @@ describe('account lifecycle, scopes and system settings', () => {
       expect((await requestErasure(owner.id)).failed).toBe(0);
       expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE user_id = $1::uuid AND anonymized_at IS NOT NULL', [owner.id])).toBe(1);
       expect(await userRow(owner.id)).toMatchObject({ status: 'DISABLED', lock_reason: 'DELETE_REQUEST' });
-      // Roles and shop membership retain their links to the tombstone.
       expect((await app.pool.query('SELECT role FROM app.user_roles WHERE user_id = $1::uuid ORDER BY role', [owner.id])).rows).toEqual(rolesBefore);
       expect((await app.pool.query('SELECT name, status FROM app.shops WHERE shop_id = $1::uuid', [shopId])).rows).toEqual([{ name: 'Cửa hàng đã ẩn danh', status: shopBefore.status }]);
       expect(await count(app.pool, 'SELECT 1 FROM app.shop_members WHERE user_id = $1::uuid', [owner.id])).toBe(1);
@@ -669,7 +604,6 @@ describe('account lifecycle, scopes and system settings', () => {
       expect((await me(food)).status).toBe(401);
       expect((await me(ship)).status).toBe(401);
       expect((await loginClient(owner.phone)).status).toBe(401);
-      // An anonymized account is never unlocked: the administration detail offers no UNLOCK and the command is refused, nothing changes.
       const after = adminData(await detail(owner.id));
       expect(after.allowed_actions).not.toContain('UNLOCK');
       expect(codeOf(await command('unlock', owner.id, lockBody(Number(after.version))))).toEqual({ status: 409, code: 'USER_ACCOUNT_ANONYMIZED' });
@@ -690,13 +624,11 @@ describe('account lifecycle, scopes and system settings', () => {
         expect(codeOf(await command('delete', user.id, lockBody(version)))).toEqual({ status: 409, code: 'USER_ACCOUNT_HAS_ACTIVE_WORK' });
         expect(await userRow(user.id)).toMatchObject({ status: 'ACTIVE', version: String(version) });
         expect(await auditCount('admin.user.lock.v1', user.id)).toBe(0);
-        // The orders finish (or are cancelled): the lock is allowed and records its category.
         processing = 0;
         const locked = await command('lock', user.id, lockBody(version, { lock_reason: 'SECURITY' }));
         expect(locked.status).toBe(200);
         expect(adminData(locked)).toMatchObject({ account_status: 'DISABLED', lock_reason: 'SECURITY' });
         expect(await userRow(user.id)).toMatchObject({ status: 'DISABLED', lock_reason: 'SECURITY' });
-        // Unlock is never blocked by work, whatever the lock reason was.
         processing = 5;
         expect((await command('unlock', user.id, lockBody(version + 1))).status).toBe(200);
         expect(await userRow(user.id)).toMatchObject({ status: 'ACTIVE', lock_reason: null });
@@ -717,9 +649,6 @@ describe('account lifecycle, scopes and system settings', () => {
     });
   });
 
-  // =============================================================================================================================
-  // 10. A locked driver keeps the wallet and nothing else
-  // =============================================================================================================================
   describe('a locked driver', () => {
     it('case 10b (OD-31) — the deletion_locked flag is present only for a DELETE_REQUEST lock: a SECURITY lock, a VIOLATION lock and an ACTIVE driver do not carry it', async () => {
       const flagOf = async (user: Seeded): Promise<unknown> => {
@@ -744,14 +673,12 @@ describe('account lifecycle, scopes and system settings', () => {
       const driver = await seedUser({ roles: ['CUSTOMER', 'DRIVER'] });
       expect((await command('lock', driver.id, lockBody(1))).status).toBe(200);
 
-      // Food refuses; Ship serves the limited access.
       expect(errorCode(await loginClient(driver.phone, PASSWORD, FOOD))).toBe('ACCOUNT_DISABLED');
       const login = await loginClient(driver.phone, PASSWORD, SHIP);
       expect(login.status).toBe(200);
       const identity = dataOf(login);
       expect(identity).toMatchObject({ user_id: driver.id, account_status: 'LOCKED', limited_access: 'WALLET_ONLY', available_roles: [], active_role: null, onboarding_required: false, role_selection_required: false });
       expect(identity.capabilities).toEqual({ customer_access: false, shop_profile_read: false, shop_manage: false, driver_profile_read: false });
-      // OD-31: a VIOLATION lock carries no deletion_locked flag, and the lock reason is never exposed.
       expect(identity).not.toHaveProperty('deletion_locked');
       expect(identity).not.toHaveProperty('lock_reason');
       const token = tokenOf(login);
@@ -761,7 +688,6 @@ describe('account lifecycle, scopes and system settings', () => {
       expect(dataOf(mine)).not.toHaveProperty('deletion_locked');
       expect(dataOf(mine)).not.toHaveProperty('lock_reason');
 
-      // Every other route and every business command stays closed (ACCOUNT_DISABLED): nothing new is accepted.
       for (const [method, path, body] of [
         ['POST', '/client-auth/context', { context: 'DRIVER' }],
         ['GET', '/driver/me', undefined],
@@ -772,7 +698,6 @@ describe('account lifecycle, scopes and system settings', () => {
         expect([path, response.status, errorCode(response)]).toEqual([path, 403, 'ACCOUNT_DISABLED']);
       }
 
-      // The participant every business command uses refuses; only the wallet variant serves a locked DRIVER.
       const participant = app.running.app.get(SessionAuthorizationParticipant, { strict: false });
       const transactions = app.running.app.get(TransactionManager, { strict: false });
       const session = (await app.pool.query<{ session_id: string }>('SELECT session_id FROM app.sessions WHERE user_id = $1::uuid AND revoked_at IS NULL', [driver.id])).rows[0]?.session_id as string;
@@ -780,11 +705,9 @@ describe('account lifecycle, scopes and system settings', () => {
       await expect(transactions.withTransaction((context) => participant.lockAuthorizedActor(context, actor))).rejects.toMatchObject({ code: 'ACCOUNT_DISABLED' });
       await expect(transactions.withTransaction((context) => participant.lockAuthorizedShopActor(context, actor))).rejects.toMatchObject({ code: 'ACCOUNT_DISABLED' });
       await expect(transactions.withTransaction((context) => participant.lockAuthorizedDriverWalletActor(context, actor))).resolves.toEqual({ limited: true });
-      // A session of the CUSTOMER context (no DRIVER context) gets nothing, even with the DRIVER role held.
       await app.pool.query("UPDATE app.sessions SET active_role = NULL WHERE session_id = $1::uuid", [session]);
       await expect(transactions.withTransaction((context) => participant.lockAuthorizedDriverWalletActor(context, actor))).rejects.toMatchObject({ code: 'ACCOUNT_DISABLED' });
 
-      // A locked account that is not a driver has no access at all; unlocking restores the ordinary sign-in.
       const customer = await seedUser({ roles: ['CUSTOMER'] });
       expect((await command('lock', customer.id, lockBody(1))).status).toBe(200);
       expect(errorCode(await loginClient(customer.phone, PASSWORD, SHIP))).toBe('ACCOUNT_DISABLED');
@@ -795,11 +718,7 @@ describe('account lifecycle, scopes and system settings', () => {
     });
   });
 
-  // =============================================================================================================================
-  // 11 / 12 / 13. Recovery of a locked account
-  // =============================================================================================================================
   describe('recovery of a locked account', () => {
-    // Owner decision 2026-11-22: the deletion anonymizes the account; a deleted account is a tombstone that is never recovered.
     async function lockedByDeleteRequest(): Promise<Seeded & { shopId: string }> {
       const owner = await seedUser({ roles: ['CUSTOMER', 'SHOP'] });
       const shopId = (await app.pool.query<{ shop_id: string }>('SELECT shop_id FROM app.shop_members WHERE user_id = $1::uuid', [owner.id])).rows[0]?.shop_id as string;
@@ -818,14 +737,11 @@ describe('account lifecycle, scopes and system settings', () => {
       const roles = (await app.pool.query('SELECT role FROM app.user_roles WHERE user_id = $1::uuid ORDER BY role', [owner.id])).rows;
       const audit = await count(app.pool, 'SELECT 1 FROM app.audit_logs WHERE resource_id = $1', [owner.id]);
 
-      // The number is no longer the tombstone's: no recovery SMS is sent for it.
       await recoverOtp(owner.phone);
       expect(await nextSms()).toBeNull();
-      // A recovery proof (forged straight into the database) unlocks nothing.
       const refused = await recover(await forgeRecoveryProof(owner.phone));
       expect(refused.status).toBe(400);
       expect(await userRow(owner.id)).toMatchObject({ status: 'DISABLED', lock_reason: 'DELETE_REQUEST' });
-      // The real number is free: the same phone registers a NEW account (new id); the tombstone keeps its id, roles and audit.
       const current = adminData(await getSettings(sys()));
       await postSettings(sys(), settingsBody(Number(current.version), false, true));
       const registered = await registerClient(registerBody(owner.phone));
@@ -859,23 +775,19 @@ describe('account lifecycle, scopes and system settings', () => {
         const user = await seedUser({ roles: ['CUSTOMER'], status: 'DISABLED', lockReason: reason });
         const registerOtp = await api(base(), 'POST', '/auth/phone-verifications', { body: { phone: user.phone.local, purpose: 'REGISTER' } });
         expect([registerOtp.status, errorCode(registerOtp)]).toEqual([409, 'PHONE_ALREADY_REGISTERED']);
-        // With the OTP switch off a bodyless registration reaches the phone check: still the plain conflict, never "recover".
         const current = adminData(await getSettings(sys()));
         await postSettings(sys(), settingsBody(Number(current.version), false, true));
         const direct = await registerClient(registerBody(user.phone));
         expect(errorCode(direct)).toBe('PHONE_ALREADY_REGISTERED');
         await postSettings(sys(), settingsBody(Number(current.version) + 1, true, true));
-        // The generic answer, but no SMS is queued for such an account.
         expect((await recoverOtp(user.phone)).status).toBe(200);
         expect(await nextSms()).toBeNull();
-        // A proof of the recovery purpose for this phone (forged straight into the database) still unlocks nothing.
         const proof = await forgeRecoveryProof(user.phone);
         const refused = await recover(proof);
         expect([refused.status, errorCode(refused)]).toEqual([400, 'VERIFICATION_PROOF_INVALID']);
         expect(await userRow(user.id)).toMatchObject({ status: 'DISABLED', lock_reason: reason });
         expect(errorCode(await loginClient(user.phone, NEW_PASSWORD))).toBe('INVALID_CREDENTIALS');
       }
-      // An older lock with no recorded reason is read as "not self-recoverable" as well.
       const legacy = await seedUser({ roles: ['CUSTOMER'], status: 'DISABLED' });
       await app.pool.query("UPDATE app.users SET lock_reason = NULL, locked_at = NULL WHERE user_id = $1::uuid", [legacy.id]);
       const now = adminData(await getSettings(sys()));

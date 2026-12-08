@@ -5,10 +5,6 @@ import { OutboxWriter } from '../../platform/outbox/outbox-writer';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { COMPLAINT_RESOURCE, FEEDBACK_EVENT_SCHEMA, OUTBOX_COMPLAINT_CHANGED, OUTBOX_REVIEW_CHANGED, REVIEW_RESOURCE } from './feedback-constants';
 
-// The two records every M11 change leaves, written in the SAME transaction as the change: the audit row (who did it, why, before and after) and the
-// outbox event that M08 (notifications) and later M13 (monitoring) consume after the commit. They carry identifiers, the kind, the state and the
-// version only: never a comment, a complaint text, a picture, a phone or an address.
-
 export interface AuditPart {
   readonly requestId: string;
   readonly actorType: 'USER' | 'ADMIN' | 'SYSTEM';
@@ -42,12 +38,10 @@ export class FeedbackRecorder {
       resourceType: REVIEW_RESOURCE,
       resourceId: review.reviewId,
       resourceVersion: review.version,
-      // `action` tells a new rating (the create operations) from a moderation or a reply; `stars` is the only rating content the notifications carry.
       payload: { review_id: review.reviewId, kind: review.kind, shop_id: review.shopId, driver_id: review.driverId, visibility: review.visibility, version: review.version, action: a.action, stars: review.stars },
     });
   }
 
-  /** Issue #261: the janitor removed never-attached pictures. Counts only: never a picture, an owner or a file name. */
   async orphanPicturesPurged(context: TransactionContext, requestId: string, removed: { count: number; bytes: number }, retentionSeconds: number): Promise<void> {
     await this.audit.append(context, {
       requestId,
@@ -62,7 +56,6 @@ export class FeedbackRecorder {
     });
   }
 
-  /** `change` is a short dotted suffix: submitted, appended, supplement, received, info_requested, concluded, closed, reopen_requested, reopened ... */
   async complaint(
     context: TransactionContext,
     a: AuditPart,

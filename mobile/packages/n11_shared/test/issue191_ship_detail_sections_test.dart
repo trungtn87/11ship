@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Issue #191 (18/11 update): the shipper's order detail is three cards in this order — "Người gửi & nhận" (one name, one number and one Gọi per
-// party), "Thông tin đơn" (goods, money, map, stored road) and "Trao đổi đơn hàng" — with "Xử lý sự cố" last and closed by default. The incident help
-// carries no second "Gọi Khách": the recipient's Gọi sits in the first card.
-
 DeliveryView _view({DeliveryState state = DeliveryState.delivering}) => DeliveryView(
       deliveryId: 'r-191',
       code: 'G-TP6ZDS',

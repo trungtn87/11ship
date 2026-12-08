@@ -16,10 +16,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * HTTP adapter of Shop onboarding. It parses strictly, calls one service and wraps the result in { data }.
- * The user comes only from the authenticated session; no business rule lives here.
- */
 @Controller('onboarding/shop')
 @UseGuards(SessionAuthGuard)
 export class ShopOnboardingController {
@@ -29,10 +25,6 @@ export class ShopOnboardingController {
     private readonly serviceAreas: ShopServiceAreaQueryService,
   ) {}
 
-  /**
-   * Resume: the caller's own Shop profile with its current version, or null when there is none yet. Read-only,
-   * so there is no Idempotency-Key, no audit row and no outbox event.
-   */
   @Get('profile')
   async readProfile(@Req() request: AuthenticatedRequest) {
     const principal = this.#principal(request);
@@ -54,7 +46,6 @@ export class ShopOnboardingController {
       idempotencyKey,
       requestIdOf(request),
     );
-    // 201 when the draft was created, 200 when it was updated; a replay keeps the stored status.
     response.status(outcome.status);
     return { data: outcome.payload };
   }
@@ -72,11 +63,6 @@ export class ShopOnboardingController {
     return { data: outcome.payload };
   }
 
-  /**
-   * The ACTIVE service areas a draft can name, so a client picks a real identifier. Read-only (no Idempotency-Key, no audit,
-   * no outbox), no query and no body. The transport headers (Cache-Control: no-store ...) come from
-   * clientAuthTransportMiddleware, installed in front of the body parser by configureApp.
-   */
   @Get('service-areas')
   async readServiceAreas(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectQueryAndBody(request, query);

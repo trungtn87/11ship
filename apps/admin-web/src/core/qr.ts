@@ -1,14 +1,10 @@
 import { qrcodegen } from '../vendor/qrcodegen.js';
 
-/** A QR symbol as rows of booleans (true = dark module), quiet zone not included. */
 export interface QrMatrix {
   readonly size: number;
   readonly dark: readonly (readonly boolean[])[];
 }
 
-/**
- * Encodes the otpauth URI locally (error correction M, the smallest version that fits). The URI is never sent anywhere.
- */
 export function encodeQr(text: string): QrMatrix {
   const qr = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.MEDIUM);
   const dark: boolean[][] = [];
@@ -22,10 +18,6 @@ export function encodeQr(text: string): QrMatrix {
   return { size: qr.size, dark };
 }
 
-/**
- * One SVG path ("d" attribute) covering every dark module, offset by the quiet zone. Horizontal runs are merged so
- * the path stays short. Coordinates are in modules; the caller sets viewBox to size + 2 * quiet.
- */
 export function qrPath(matrix: QrMatrix, quiet: number): string {
   const parts: string[] = [];
   for (let y = 0; y < matrix.size; y += 1) {

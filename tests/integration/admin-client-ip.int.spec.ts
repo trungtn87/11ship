@@ -2,16 +2,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from '@jest/glo
 import { TOTP_REQUEST_LIMIT } from '../../apps/backend/src/admin/admin-auth/admin-auth-constants';
 import { AdminApp, adminErrorCode, count, createSystem, loginBody, startAdminApp, SystemAccount } from './support/admin-fixtures';
 
-// M01-D-LOGIN - the client address behind the rate limits, through the REAL pipeline.
-//
-// The test socket is always 127.0.0.1. With exactly that address configured as the trusted proxy, one X-Forwarded-For
-// entry is believed; several entries, anything that is not exactly one IP literal, or a missing header are refused with
-// 400 BEFORE any limiter, password or token work. With any other allowlist (or none) the header is ignored completely
-// and the socket address is the identity: trust is exactly the configured literals, never widened.
-//
-// The TOTP request quota (30 per minute per address, reserved before the cookie is looked at) is the probe: a request
-// without a cookie costs no password work, so the number of 401s before the first 429 shows which identity was used.
-
 describe('M01-D-LOGIN - trusted proxy and X-Forwarded-For (socket in the allowlist)', () => {
   let app: AdminApp;
   let system: SystemAccount;
@@ -47,7 +37,6 @@ describe('M01-D-LOGIN - trusted proxy and X-Forwarded-For (socket in the allowli
     expect(retry).toBeGreaterThanOrEqual(1);
     expect(retry).toBeLessThanOrEqual(60);
 
-    // Another forwarded address has its own quota; the socket address is not what is limited.
     expect((await probe('203.0.113.22')).status).toBe(401);
   });
 
@@ -55,9 +44,7 @@ describe('M01-D-LOGIN - trusted proxy and X-Forwarded-For (socket in the allowli
     for (let index = 0; index < TOTP_REQUEST_LIMIT; index += 1) {
       expect((await probe('2001:db8:1:2::1')).status).toBe(401);
     }
-    // Same /64, another host part, upper case and expanded: the same bucket.
     expect((await probe('2001:DB8:1:2:0:0:0:ffff')).status).toBe(429);
-    // A different /64 is a different bucket.
     expect((await probe('2001:db8:1:3::1')).status).toBe(401);
   });
 
@@ -75,7 +62,6 @@ describe('M01-D-LOGIN - trusted proxy and X-Forwarded-For (socket in the allowli
     const login = await app.call('POST', '/login', { body: loginBody(system), headers: { 'x-forwarded-for': value } });
     expect(login.status).toBe(400);
     expect(login.setCookie).toEqual([]);
-    // Neither request touched the limiter: no quota slot, no failure, no bucket at all.
     expect(await count(app.pool, 'SELECT 1 FROM app.admin_auth_limits')).toBe(0);
   });
 
@@ -98,7 +84,6 @@ describe('M01-D-LOGIN - trusted proxy and X-Forwarded-For (socket in the allowli
   });
 });
 
-// The same probe against an allowlist that does NOT contain the socket address: a near miss, and no allowlist at all.
 describe.each([
   ['a near-miss allowlist (127.0.0.2)', ['127.0.0.2']],
   ['no allowlist', [] as string[]],
@@ -127,7 +112,6 @@ describe.each([
     const limited = await probe('198.51.100.200');
     expect(limited.status).toBe(429);
     expect(adminErrorCode(limited)).toBe('ADMIN_AUTH_RATE_LIMITED');
-    // One bucket: the socket's. Thirty-one claimed addresses did not create thirty-one buckets.
     expect(await count(app.pool, `SELECT 1 FROM app.admin_auth_limits WHERE kind = 'TOTP_REQUEST_IP'`)).toBe(1);
   });
 

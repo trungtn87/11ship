@@ -4,12 +4,9 @@ import { DetectedBy, DiscordSeverity, IncidentSeverity, IncidentStatus, Notifica
 import { redactDetail, redactText } from './ops-redact';
 import { CLOCK, fromMs, jsonOf, ms, num, numOrNull } from './ops-sql';
 
-// SQL of incidents, the Discord message rows and the maintenance windows (M13). Same rules as the other repositories: the caller's transaction, no policy.
-
 export interface IncidentRow {
   readonly incidentId: string;
   readonly codeSeq: number;
-  /** SC-013 style code shown to people. */
   readonly code: string;
   readonly fingerprint: string;
   readonly source: OpsSource;
@@ -44,7 +41,6 @@ export interface IncidentRow {
 
 export const incidentCode = (seq: number): string => `SC-${String(seq).padStart(3, '0')}`;
 
-/** "SC-013" or "13" -> 13; anything else undefined. */
 export function parseIncidentCode(value: string): number | undefined {
   const m = /^(?:SC-)?([0-9]{1,9})$/i.exec(value.trim());
   return m === null ? undefined : Number(m[1]);
@@ -139,7 +135,6 @@ export interface NewIncident {
   readonly title: string;
   readonly impact: string;
   readonly detectedBy: DetectedBy;
-  /** When the failure started (the probe knows it; internal detection = now). */
   readonly firstSeenAtMs?: number;
   readonly lastSeenAtMs?: number;
   readonly occurrences?: number;
@@ -147,11 +142,9 @@ export interface NewIncident {
   readonly reopensIncidentId?: string | null;
   readonly inMaintenance: boolean;
   readonly externalNotified?: boolean;
-  /** A recovered-on-arrival incident (the probe synced a finished outage). */
   readonly recoveredAtMs?: number | null;
 }
 
-/** The fields a service may change. 'NOW' = the database clock. */
 export interface IncidentPatch {
   readonly severity?: IncidentSeverity;
   readonly status?: IncidentStatus;
@@ -251,7 +244,6 @@ export interface NewNotification {
   readonly severity: DiscordSeverity;
   readonly content: Record<string, unknown>;
   readonly dedupeKey: string;
-  /** Written already SKIPPED with this reason (nothing will be sent). */
   readonly skipReason?: string;
 }
 
@@ -296,7 +288,6 @@ const maintenanceOf = (r: MaintenanceDbRow): MaintenanceRow => ({
 
 @Injectable()
 export class OpsIncidentRepository {
-  // ---- incidents ----
 
   async insertIncident(context: TransactionContext, n: NewIncident): Promise<IncidentRow> {
     const result = await context.query<IncidentDbRow>(
@@ -334,7 +325,6 @@ export class OpsIncidentRepository {
     return result.rows[0] === undefined ? undefined : incidentOf(result.rows[0]);
   }
 
-  /** The most recent CLOSED incident of the fingerprint (to link a new one to a manual close that did not hold). */
   async lastClosedByFingerprint(context: TransactionContext, fingerprint: string): Promise<IncidentRow | undefined> {
     const result = await context.query<IncidentDbRow>(`SELECT ${COLUMNS} FROM app.ops_incidents WHERE fingerprint = $1 AND status = 'CLOSED' ORDER BY closed_at DESC LIMIT 1`, [fingerprint]);
     return result.rows[0] === undefined ? undefined : incidentOf(result.rows[0]);
@@ -350,13 +340,11 @@ export class OpsIncidentRepository {
     return result.rows[0] === undefined ? undefined : incidentOf(result.rows[0]);
   }
 
-  /** Every live (not CLOSED) incident, locked: the sweep that sends reminders, lifts maintenance flags and auto-closes. */
   async listLive(context: TransactionContext, lock = false): Promise<IncidentRow[]> {
     const result = await context.query<IncidentDbRow>(`SELECT ${COLUMNS} FROM app.ops_incidents WHERE status <> 'CLOSED' ORDER BY first_seen_at LIMIT 500${lock ? ' FOR UPDATE' : ''}`);
     return result.rows.map(incidentOf);
   }
 
-  /** Applies a patch (and +1 version) to one incident; `expectedVersion` makes it a conditional change. Returns the new row, or undefined when the version moved. */
   async update(context: TransactionContext, incidentId: string, patch: IncidentPatch, expectedVersion?: number): Promise<IncidentRow | undefined> {
     const sets: string[] = [`version = version + 1`, `updated_at = ${CLOCK}`];
     const args: unknown[] = [incidentId];
@@ -390,7 +378,6 @@ export class OpsIncidentRepository {
     return result.rows[0] === undefined ? undefined : incidentOf(result.rows[0]);
   }
 
-  /** First time an administrator opens the incident (read ≠ acknowledged). Idempotent: only the first view is recorded. */
   async markViewed(context: TransactionContext, incidentId: string, userId: string): Promise<boolean> {
     const result = await context.query(`UPDATE app.ops_incidents SET first_viewed_at = ${CLOCK}, first_viewed_by = $2::uuid WHERE incident_id = $1::uuid AND first_viewed_at IS NULL`, [incidentId, userId]);
     return result.rowCount === 1;
@@ -430,9 +417,6 @@ export class OpsIncidentRepository {
     return { open: num(r?.open ?? '0'), critical: num(r?.critical ?? '0'), unacknowledged: num(r?.unack ?? '0') };
   }
 
-  // ---- Discord messages ----
-
-  /** Inserts a message once per dedupe key. Returns the row when it was created, undefined when the same fact already has one. */
   async enqueue(context: TransactionContext, n: NewNotification): Promise<NotificationRow | undefined> {
     const result = await context.query<NotificationDbRow>(
       `INSERT INTO app.ops_notifications (notification_id, incident_id, kind, severity, content, dedupe_key, status, skip_reason, attempts, next_attempt_at, created_at)
@@ -443,7 +427,6 @@ export class OpsIncidentRepository {
     return result.rows[0] === undefined ? undefined : notificationOf(result.rows[0]);
   }
 
-  /** Takes up to `limit` due messages (SKIP LOCKED) and leases them, so two workers never send the same message. */
   async claimDue(context: TransactionContext, limit: number, leaseSeconds: number): Promise<NotificationRow[]> {
     const result = await context.query<NotificationDbRow>(
       `UPDATE app.ops_notifications SET lease_until = ${CLOCK} + make_interval(secs => $2::int)
@@ -464,7 +447,6 @@ export class OpsIncidentRepository {
     );
   }
 
-  /** A failed attempt: retry later (PENDING with a new time) or give up (FAILED). `delaySeconds` 0 with giveUp = the message ends here. */
   async markAttemptFailed(context: TransactionContext, id: string, o: { errorCode: string; httpStatus: number | null; giveUp: boolean; delaySeconds: number; countAttempt: boolean }): Promise<void> {
     await context.query(
       `UPDATE app.ops_notifications
@@ -479,7 +461,6 @@ export class OpsIncidentRepository {
     await context.query(`UPDATE app.ops_notifications SET status = 'SKIPPED', skip_reason = $2, lease_until = NULL WHERE notification_id = $1::uuid AND status = 'PENDING'`, [id, reason.slice(0, 24)]);
   }
 
-  /** A newer message of the same incident replaces the older pending reminders: after an outage the channel gets the latest state, not a backlog. */
   async supersedePending(context: TransactionContext, incidentId: string, kinds: readonly NotificationKind[], exceptId: string): Promise<number> {
     const result = await context.query(
       `UPDATE app.ops_notifications SET status = 'SKIPPED', skip_reason = 'SUPERSEDED', lease_until = NULL
@@ -489,7 +470,6 @@ export class OpsIncidentRepository {
     return result.rowCount ?? 0;
   }
 
-  /** Pending message that were created while the channel was not configured: they stay visible as SKIPPED, never as delivered. */
   async skipAllPending(context: TransactionContext, reason: string): Promise<number> {
     const result = await context.query(`UPDATE app.ops_notifications SET status = 'SKIPPED', skip_reason = $1, lease_until = NULL WHERE status = 'PENDING'`, [reason.slice(0, 24)]);
     return result.rowCount ?? 0;
@@ -516,8 +496,6 @@ export class OpsIncidentRepository {
     return { pending: num(r?.pending ?? '0'), failed: num(r?.failed ?? '0'), lastSentAtMs: numOrNull(r?.sent_ms ?? null), lastFailedAtMs: numOrNull(r?.failed_ms ?? null) };
   }
 
-  // ---- maintenance ----
-
   async insertMaintenance(context: TransactionContext, m: { maintenanceId: string; scopes: readonly string[]; reason: string; startsAtMs: number; endsAtMs: number; createdBy: string }): Promise<MaintenanceRow> {
     const result = await context.query<MaintenanceDbRow>(
       `INSERT INTO app.ops_maintenance (maintenance_id, scopes, reason, starts_at, ends_at, created_by, created_at)
@@ -535,7 +513,6 @@ export class OpsIncidentRepository {
     return result.rows[0] === undefined ? undefined : maintenanceOf(result.rows[0]);
   }
 
-  /** Windows that are running now (started, not ended, not cancelled). The database clock decides, so "expired" never depends on a timer having run. */
   async activeMaintenance(context: TransactionContext): Promise<MaintenanceRow[]> {
     const result = await context.query<MaintenanceDbRow>(
       `SELECT ${MAINTENANCE_COLUMNS} FROM app.ops_maintenance WHERE cancelled_at IS NULL AND starts_at <= ${CLOCK} AND ends_at > ${CLOCK} ORDER BY ends_at`,

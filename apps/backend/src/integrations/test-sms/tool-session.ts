@@ -4,12 +4,7 @@ import { ResolvedRepo, StateError, StateFailure, VerifiedState, readVerifiedStat
 import { TestSmsPurpose } from './test-sms-types';
 import { MessageDetail, MessageSummary, ToolClient, ToolClientError, createToolClient } from './tool-client';
 
-// The interactive flow of the operator tool (M01.22). Read-only: it lists messages and shows a code on purpose. It never
-// resends, verifies, registers or logs in. Text is Vietnamese. Nothing here writes a code, a token or a port to a file,
-// the environment or the command line; the code appears only on the screen, after the operator asked for that message.
-
 export interface ToolIo {
-  /** Returns the typed line, or undefined when input is closed. */
   ask(prompt: string): Promise<string | undefined>;
   print(line: string): void;
 }
@@ -20,7 +15,6 @@ export interface ToolSessionOptions {
   readonly repoRoot: string;
   readonly createClient?: (state: VerifiedState) => ToolClient;
   readonly sleep?: (ms: number) => Promise<void>;
-  /** Number of reconnect attempts after the backend disappeared or restarted (default 3, 1 s apart). */
   readonly reconnectAttempts?: number;
 }
 
@@ -71,7 +65,6 @@ function listLine(index: number, message: MessageSummary): string {
   return `${index}. ${timeOf(message.receivedAt)}  ${PURPOSE_LABEL[message.purpose].padEnd(16)} ${message.phoneMasked}`;
 }
 
-/** Runs the session and resolves with a process exit code: 0 normal exit, 1 backend/state not usable. */
 export async function runToolSession(options: ToolSessionOptions): Promise<number> {
   const { io, platform } = options;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -89,7 +82,6 @@ export async function runToolSession(options: ToolSessionOptions): Promise<numbe
 
   let connection: { state: VerifiedState; client: ToolClient } | undefined;
 
-  /** Verifies ownership of the published state and builds a client. Returns the failure text when it is not usable. */
   async function connect(): Promise<string | undefined> {
     try {
       const state = await readVerifiedState(platform, repo);
@@ -104,7 +96,6 @@ export async function runToolSession(options: ToolSessionOptions): Promise<numbe
     }
   }
 
-  /** Runs one request; if the backend vanished or restarted, re-verifies and retries a bounded number of times. */
   async function withClient<T>(action: (client: ToolClient) => Promise<T>): Promise<{ value: T } | { failure: string }> {
     for (let attempt = 0; attempt <= attempts; attempt += 1) {
       if (connection === undefined) {
@@ -130,7 +121,6 @@ export async function runToolSession(options: ToolSessionOptions): Promise<numbe
           return { failure: TOOL_TEXT.gone };
         }
         if (error.kind === 'UNAUTHORIZED' || error.kind === 'UNREACHABLE' || error.kind === 'TIMEOUT') {
-          // Probably a restart: drop the old connection and verify the (new) state again before using any token.
           const previous = connection?.state.instanceId;
           connection = undefined;
           if (attempt >= attempts) {
@@ -190,7 +180,6 @@ export async function runToolSession(options: ToolSessionOptions): Promise<numbe
     io.print(`MÃ OTP   : ${detail.otp}`);
   }
 
-  // The first connection decides whether there is anything to do at all.
   const first = await connect();
   if (first !== undefined) {
     io.print(first);

@@ -2,12 +2,6 @@ import { AdminRole } from '../core/api.js';
 import { Grants, GrantId } from '../core/menu.js';
 import { h } from '../dom/dom.js';
 
-// The design preview of the administration web: lets the Owner open every designed screen and its states without a
-// backend, a session or an error being caused for real. It is a SEPARATE page (design.html), only built for preview builds
-// (scripts/admin-web-build.mjs removes this whole folder from the real build), and it can do nothing the real app has to
-// protect: it creates no session, grants no right, calls no endpoint and stores nothing (no localStorage, no cookie, no
-// secret in the URL). Every screen it shows is labelled "Dữ liệu minh họa".
-
 export type Persona = 'system' | 'admin-granted' | 'admin-empty';
 
 export const PERSONAS: readonly { readonly id: Persona; readonly label: string }[] = [
@@ -16,7 +10,6 @@ export const PERSONAS: readonly { readonly id: Persona; readonly label: string }
   { id: 'admin-empty', label: 'ADMIN chưa cấp quyền' },
 ];
 
-/** Sample grants of the preview persona "ADMIN (có quyền mẫu)". Not what the real backend sends (it sends none yet). */
 const SAMPLE_GRANTS: readonly GrantId[] = ['users', 'shops', 'drivers', 'orders', 'catalog', 'driver-wallets', 'topups', 'withdrawals'];
 
 export function roleOf(persona: Persona): AdminRole {
@@ -36,21 +29,17 @@ export interface DesignContext {
   readonly persona: Persona;
   readonly role: AdminRole;
   readonly grants: Grants;
-  /** The element the screen is mounted in; dialogs of the preview are mounted inside it. */
   readonly frame: HTMLElement;
   toast(text: string): void;
   go(id: string, variant?: string): void;
-  /** Runs after the screen is in the page (to open a dialog, move focus...). */
   onMounted(callback: () => void): void;
 }
 
 export interface DesignScreen {
   readonly id: string;
-  /** Code of the design catalog (D81, C03...), for the PR evidence and Owner findings. "—" = none assigned yet. */
   readonly code: string;
   readonly title: string;
   readonly group: string;
-  /** What the Owner should know about this screen (what is real, what waits for the backend). */
   readonly note?: string;
   readonly variants: readonly Variant[];
   render(context: DesignContext, variant: string): HTMLElement;

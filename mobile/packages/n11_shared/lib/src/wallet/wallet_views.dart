@@ -16,16 +16,8 @@ import '../finance/finance_views.dart';
 import 'wallet_sample.dart';
 import 'wallet_source.dart';
 
-// M04 UI phase: the seven Shipper-app wallet screens approved on 15/10/2026 (docs/ui/m04/README.md section 3).
-//   M04-S01 WalletHomeScreen · M04-S02 TopupAmountScreen (creates the request and opens S04 at once; the S03 confirmation screen was removed 20/11/2026) · M04-S04 TopupDetailScreen
-//   M04-S05 WithdrawScreen · M04-S06 WithdrawDetailScreen · M04-S07 TxnHistoryScreen
-// Every screen reads a [WalletSource]. With the not-wired source (real builds) nothing but the reason is shown and every write control is
-// disabled. With the sample source (preview) each screen carries "Dữ liệu minh họa · không phải số dư thật". No screen adds money: a topup
-// is only a REQUEST that an Admin confirms later.
-
 const String kNoDataText = 'Chưa có dữ liệu để hiển thị.';
 
-/// "Dữ liệu minh họa" banner shown on every screen fed by sample data.
 class WalletSampleBanner extends StatelessWidget {
   const WalletSampleBanner({super.key});
 
@@ -39,7 +31,6 @@ class WalletSampleBanner extends StatelessWidget {
       );
 }
 
-/// The widget of a read that is not ready (loading / not wired / failed / empty), or null when it is ready.
 Widget? walletStateView<T>(WalletLoad<T> state, {VoidCallback? retry, String keyPrefix = 'wallet', IconData emptyIcon = Icons.receipt_long_outlined, String emptyTitle = 'Chưa có dữ liệu', String emptyText = kNoDataText}) {
   if (state is WalletLoading<T>) {
     return Padding(key: Key('$keyPrefix-loading'), padding: const EdgeInsets.all(N11Space.gap8), child: const Center(child: CircularProgressIndicator()));
@@ -62,7 +53,6 @@ Widget? walletStateView<T>(WalletLoad<T> state, {VoidCallback? retry, String key
   return null;
 }
 
-/// Loads one read and draws loading / not wired / failed / empty itself; [builder] draws only a ready value. "Thử lại" reloads.
 class WalletLoader<T> extends StatefulWidget {
   const WalletLoader({super.key, required this.load, required this.builder, this.emptyIcon = Icons.receipt_long_outlined, this.emptyTitle = 'Chưa có dữ liệu', this.emptyText = kNoDataText});
 
@@ -145,8 +135,6 @@ Future<bool> _confirm(BuildContext context, {required String title, required Str
   return yes == true;
 }
 
-// ---- transactions: tile, sheet ---------------------------------------------------------------------------------------
-
 IconData _txnIcon(TxnType type) => switch (type) {
       TxnType.topup => Icons.arrow_downward,
       TxnType.withdraw => Icons.arrow_upward,
@@ -180,7 +168,6 @@ ChipKind _txnChip(TxnStatus status) => switch (status) {
       TxnStatus.cancelled => ChipKind.neutral,
     };
 
-/// One row of the transaction list. Holds and their release show a neutral amount (no sign, no green): they are information, not ledger movements.
 class WalletTxnTile extends StatelessWidget {
   const WalletTxnTile({super.key, required this.txn, required this.onTap});
 
@@ -314,21 +301,16 @@ Widget _txnList(BuildContext context, WalletSource source, List<WalletTxn> rows,
   );
 }
 
-// ---- M04-S01: Ví của tôi ---------------------------------------------------------------------------------------------
-
 class WalletHomeScreen extends StatefulWidget {
   const WalletHomeScreen({super.key, required this.source, this.minTopup, this.minWithdraw, this.title = 'Ví của tôi', this.extraSections = const <Widget>[], this.showWithdrawalShortcut = false});
 
   final WalletSource source;
 
-  /// Display minimums when a caller fixes them; null = what the source says (a real source reads the minimums the server asks for today).
   final int? minTopup;
   final int? minWithdraw;
 
-  /// The page title (#396 the shipper app shows "Ví tiền").
   final String title;
 
-  /// Extra sections placed after the top-up button and notes, before the recent transactions (#396: financial requests, stop / withdraw).
   final List<Widget> extraSections;
   final bool showWithdrawalShortcut;
 
@@ -339,7 +321,6 @@ class WalletHomeScreen extends StatefulWidget {
 class _WalletHomeScreenState extends State<WalletHomeScreen> {
   int _rev = 0;
 
-  /// What the server said about the profile with the balance: new top-ups are not taken once the closure is asked (the server refuses them anyway).
   final ValueNotifier<bool> _topupBlocked = ValueNotifier<bool>(false);
 
   @override
@@ -499,8 +480,6 @@ class _Mini extends StatelessWidget {
   }
 }
 
-// ---- M04-S02: Nạp tiền (nhập số tiền) -------------------------------------------------------------------------------
-
 class TopupAmountScreen extends StatefulWidget {
   const TopupAmountScreen({super.key, required this.source, this.minTopup});
 
@@ -538,7 +517,6 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
     } catch (_) {
       result = WalletFailed<BankTransferInfo>('Không đọc được thông tin chuyển khoản. Vui lòng thử lại.');
     }
-    // A stale screen or route cannot get past the server, but it should not invite a request the server will refuse.
     bool closing = false;
     try {
       final WalletLoad<Wallet> wallet = await widget.source.wallet();
@@ -570,8 +548,6 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
     return null;
   }
 
-  /// One tap creates the request (the server issues its NAP code) and opens its detail at once. A second tap while that is in flight is ignored,
-  /// so a double tap cannot create two requests.
   Future<void> _continue() async {
     final WalletLoad<BankTransferInfo> state = _info;
     final WalletSource source = widget.source;
@@ -647,7 +623,6 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
         onChanged: () => setState(() => _error = null),
       ),
       if (_closing) const N11Banner(key: Key('topup-closing-banner'), kind: BannerKind.info, title: 'Đang đóng hoạt động', text: 'Đang đóng hoạt động, không thể tạo yêu cầu nạp mới.'),
-      // Request first: the request is created here and the transfer content (a code tied to it) is shown on its detail screen, where it can always be reopened.
       if (state is! WalletReady<BankTransferInfo>) walletStateView<BankTransferInfo>(state, retry: _retry) ?? const SizedBox.shrink(),
       ReasonNote(source is HttpShopWalletSource ? 'Tạo yêu cầu để nhận mã chuyển khoản. Ví tự cập nhật khi hệ thống ghi nhận tiền nạp.' : 'Bấm "Tạo yêu cầu nạp" để nhận mã nội dung chuyển khoản. Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.', key: const Key('topup-request-first-note')),
       if (_createError != null) N11Banner(key: const Key('topup-create-error'), kind: BannerKind.error, title: 'Chưa tạo được', text: _createError),
@@ -657,7 +632,6 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   }
 }
 
-/// The typed-by-hand transfer details. Every field has its own copy button; the transfer content is copied character for character.
 class _TransferCard extends StatelessWidget {
   const _TransferCard({required this.info, required this.amount});
 
@@ -687,11 +661,9 @@ class _CopyRow extends StatelessWidget {
 
   final String label;
 
-  /// The exact text copied to the clipboard (no spaces or formatting added).
   final String value;
   final Key copyKey;
 
-  /// What is drawn when it differs from [value], for example a grouped amount; the copy always uses [value].
   final String? display;
 
   @override
@@ -726,7 +698,6 @@ class _CopyRow extends StatelessWidget {
   }
 }
 
-/// No QR image is drawn here: a QR must come from the bank connection, so until then only this labelled placeholder exists.
 class _QrPlaceholder extends StatelessWidget {
   const _QrPlaceholder();
 
@@ -748,8 +719,6 @@ class _QrPlaceholder extends StatelessWidget {
     );
   }
 }
-
-// ---- status card (S04 / S06) -----------------------------------------------------------------------------------------
 
 enum _Tone { warn, ok, bad, neutral }
 
@@ -786,8 +755,6 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-// ---- M04-S04: Chi tiết yêu cầu nạp ------------------------------------------------------------------------------------
-
 class TopupDetailScreen extends StatefulWidget {
   const TopupDetailScreen({super.key, required this.source, required this.code});
 
@@ -809,8 +776,6 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
   bool? _lastReported;
   bool _polling = false;
 
-  /// The answer the silent poll already read when it saw the decision: the rebuilt loader shows THIS instead of asking again, so a network blip right
-  /// after the poll cannot turn a known "confirmed" into an error screen (Codex #455).
   WalletLoad<TopupRequest>? _polled;
 
   void _ensurePolling() {
@@ -867,7 +832,6 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
     final WalletSource source = widget.source;
     try {
       final WalletLoad<TopupRequest> result = await source.topup(code);
-      // An answer for another request or source (the widget was reused) is dropped; so is one that arrives while a write is in flight.
       if (!mounted || _reporting || _busy || code != widget.code || !identical(source, widget.source) || result is! WalletReady<TopupRequest>) {
         return;
       }
@@ -884,13 +848,11 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
         _stopPolling();
       }
     } catch (_) {
-      // Ignore transient network errors during silent polling.
     } finally {
       _polling = false;
     }
   }
 
-  /// "Xác nhận đã chuyển tiền": one request in flight at a time (a second tap is ignored). A lost answer keeps its key, so a retry is the same report.
   Future<void> _report() async {
     final WalletWrites? writes = widget.source.writes;
     if (writes == null || _reporting) {
@@ -945,7 +907,6 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
     }
   }
 
-  /// Waiting for the transfer: "Chờ chuyển tiền". Reported (still PENDING): "Chờ xác nhận". The settlement or an Administrator decides it.
   static String _label(TopupRequest r) => r.status == TopupStatus.pending ? (r.reported ? 'Chờ xác nhận' : 'Chờ chuyển tiền') : topupStatusLabel(r.status);
 
   (IconData, _Tone, String) _look(TopupRequest r) => switch (r.status) {
@@ -980,7 +941,6 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
               child: Column(
                 children: <Widget>[
                   _KV('Mã yêu cầu', r.shownCode, valueKey: const Key('topup-code')),
-                  // The requested amount and the amount really credited are shown apart only when they differ (the Administrator may credit less or more).
                   if (r.creditedAmount != null && r.creditedAmount != r.amount) ...<Widget>[
                     _KV('Số yêu cầu', formatWalletVnd(r.amount), valueKey: const Key('topup-requested-amount')),
                     _KV('Số đã cộng', formatWalletVnd(r.creditedAmount!), valueKey: const Key('topup-credited-amount')),
@@ -992,15 +952,12 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
               ),
             ),
             if (r.status == TopupStatus.confirmed) _NewBalance(source: source, request: r),
-            // Once the transfer is reported the QR and the account details are not needed any more (and invite a second transfer): only the way to reach the Administration is kept.
             if (r.status == TopupStatus.pending && !r.reported) _PendingTransfer(source: source, request: r),
             if (r.reported) Text('Nếu sau 15 phút chưa thấy tiền, bấm "Trao đổi với quản trị" và gửi mã yêu cầu ${r.shownCode}.', key: const Key('topup-reported-help'), style: const TextStyle(fontSize: 14, height: 1.4)),
-            // "Trao đổi với quản trị" is not offered while the transfer is only waited for; it appears once the transfer is reported (and for decided requests, as before).
             if (source is HttpWalletSource && (r.status != TopupStatus.pending || r.reported))
               N11Button(key: const Key('topup-exchange'), label: 'Trao đổi với quản trị', kind: ButtonKind.secondary, onPressed: () => Navigator.of(context).push(n11Route(FinanceRequestsScreen(session: source.session, requestId: r.code)))),
             if (_reportError != null) N11Banner(key: const Key('topup-report-error'), kind: BannerKind.error, title: 'Chưa báo được', text: _reportError),
             if (_error != null) N11Banner(kind: BannerKind.error, title: 'Chưa hủy được', text: _error),
-            // The two closing actions of a PENDING request: "Hủy yêu cầu", then "Xác nhận đã chuyển tiền" (only until it is reported).
             if (source is! HttpShopWalletSource && r.canCancel) N11Button(key: const Key('topup-cancel'), label: 'Hủy yêu cầu', kind: ButtonKind.secondary, loading: _busy, onPressed: source.canWrite && !_reporting ? _cancel : null),
             if (source is! HttpShopWalletSource && r.canCancel && !source.canWrite) ReasonNote(source.notWiredReason),
             if (source is! HttpShopWalletSource && r.awaitingTransfer)
@@ -1012,8 +969,6 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
   }
 }
 
-/// Where and how to pay a PENDING request: the receiving account and the transfer content tied to this request. The code is the server's, the same on every read,
-/// so the screen restores it after a lost connection or a reopen. Money is credited only when an Admin matches the bank transaction.
 class _PendingTransfer extends StatelessWidget {
   const _PendingTransfer({required this.source, required this.request});
 
@@ -1048,7 +1003,6 @@ class _PendingTransfer extends StatelessWidget {
   }
 }
 
-/// The VietQR of a pending top-up, drawn from the payload built on the real account, amount and NAP code.
 class _VietQrImage extends StatelessWidget {
   const _VietQrImage({required this.payload});
 
@@ -1071,7 +1025,6 @@ class _VietQrImage extends StatelessWidget {
   }
 }
 
-/// The balance after a confirmed top-up, read from the wallet so the screen shows the figure the server now holds.
 class _NewBalance extends StatelessWidget {
   const _NewBalance({required this.source, required this.request});
 
@@ -1088,17 +1041,13 @@ class _NewBalance extends StatelessWidget {
   }
 }
 
-// ---- M04-S05: Rút tiền -----------------------------------------------------------------------------------------------
-
 class WithdrawScreen extends StatefulWidget {
   const WithdrawScreen({super.key, required this.source, this.minWithdraw, this.closing = false});
 
   final WalletSource source;
 
-  /// Kept for callers that still pass it; the closing withdrawal is always the whole balance, so no minimum applies (Owner lock 2026-10-28).
   final int? minWithdraw;
 
-  /// True only from the closing flow. Anywhere else (a stale route, a direct open) the screen shows why nothing can be requested and offers no form.
   final bool closing;
 
   @override
@@ -1146,13 +1095,11 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
     _fetch();
   }
 
-  /// The whole balance: a closing withdrawal is never partial. (Held money makes the server refuse it until it is settled.)
   int? get _total {
     final WalletLoad<Wallet> w = _wallet;
     return w is WalletReady<Wallet> ? w.value.total : null;
   }
 
-  /// Server eligibility wins. Older servers and previews keep the CLOSING route behavior.
   bool get _allowed {
     final WalletLoad<Wallet> w = _wallet;
     final Wallet? wallet = w is WalletReady<Wallet> ? w.value : null;
@@ -1255,8 +1202,6 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
   }
 }
 
-// ---- M04-S06: Chi tiết yêu cầu rút ------------------------------------------------------------------------------------
-
 enum _StepState { done, current, todo }
 
 class WithdrawDetailScreen extends StatefulWidget {
@@ -1308,7 +1253,6 @@ class _WithdrawDetailScreenState extends State<WithdrawDetailScreen> {
         WithdrawalStatus.cancelled => (Icons.block, _Tone.neutral, 'Yêu cầu đã được hủy. Số tiền đang giữ đã được giải phóng.'),
       };
 
-  /// Progress Chờ xử lý -> Đang xử lý -> Hoàn thành. "Cần đối soát" and "Đã hủy" are shown as their own step, never hidden.
   List<(String, _StepState, String)> _steps(WithdrawalStatus s) {
     const String none = 'Chưa có thông tin';
     switch (s) {
@@ -1418,8 +1362,6 @@ class _StepRow extends StatelessWidget {
   }
 }
 
-// ---- M04-S07: Lịch sử giao dịch --------------------------------------------------------------------------------------
-
 class TxnHistoryScreen extends StatefulWidget {
   const TxnHistoryScreen({super.key, required this.source, this.initial = TxnFilter.all, this.minTopup, this.minWithdraw});
 
@@ -1468,7 +1410,6 @@ class _TxnHistoryScreenState extends State<TxnHistoryScreen> {
   }
 }
 
-/// The loaded rows of one filter, and "Tải thêm" while the server has older ones: the whole history is reachable, page by page.
 class _HistoryRows extends StatefulWidget {
   const _HistoryRows({required this.source, required this.filter, required this.first, required this.afterOpen});
 

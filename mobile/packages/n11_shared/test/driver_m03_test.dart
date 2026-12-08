@@ -52,13 +52,11 @@ void main() {
       final t = await start(profile: baseProfile());
       await t.driver.loadBanks();
       expect(t.driver.banks.map((BankOption o) => o.code), <String>['VCB', 'TCB']);
-      // A wrong code is refused and nothing is saved.
       final BankOtpChallenge? challenge = await t.driver.requestBankOtp(bankCode: 'VCB', accountNumber: '0123 4567-89', accountHolder: ' Nguyễn Văn Tài ');
       expect(challenge?.verificationId, 'bank-otp-1');
       expect(await t.driver.verifyBankOtp(verificationId: 'bank-otp-1', otp: '000000'), isNull);
       expect(t.driver.failure?.code, 'OTP_INVALID');
       expect(t.server.commands, isEmpty);
-      // The right code gives the proof; the save sends it with the exact body.
       final String? token = await t.driver.verifyBankOtp(verificationId: 'bank-otp-1', otp: '123456');
       expect(token, 'BANK-PROOF-TOKEN');
       expect(await t.driver.saveBank(bankCode: 'VCB', accountNumber: '0123 4567-89', accountHolder: ' Nguyễn Văn Tài ', verificationToken: token!), isTrue);
@@ -74,7 +72,6 @@ void main() {
       expect(await t.driver.submitForReview(), isTrue);
       expect(t.driver.profile!.submitted, isTrue);
       expect(t.driver.profile!.canSubmit, isFalse);
-      // A second send is refused by the server and the profile is read again.
       expect(await t.driver.submitForReview(), isFalse);
       expect(t.driver.failure!.code, 'DRIVER_STATE_CONFLICT');
       expect(driverRefusalMessage(t.driver.failure!), isNotNull);

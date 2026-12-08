@@ -17,12 +17,6 @@ export 'dish_image_crop.dart'
         bakeDishCrop,
         computeDishCropRect;
 
-// Widgets shared by the M02 screens (Q01-Q07, K01-K02): the screen frame with a footer that stays above the keyboard, the one dialog
-// and the one toast, loading / failed / unavailable blocks, the dish row and the schedule row. Words are fixed here; nothing the server
-// wrote is shown.
-
-/// Screen frame: app bar with back, scrolling body, and an optional footer of one or two buttons that sits above the keyboard.
-/// [onWillLeave] is asked before leaving (back button or system back): false keeps the screen (an unsaved draft asks first).
 class M02Scaffold extends StatelessWidget {
   const M02Scaffold({super.key, required this.title, required this.content, this.footer = const <Widget>[], this.floatingFooter, this.topStrip, this.onWillLeave, this.action, this.scrollController});
 
@@ -120,7 +114,6 @@ class DialogAction {
   final Key? key;
 }
 
-/// The one dialog of M02 (confirm, discard, conflict, ...). Returns the chosen [DialogAction.value]; null if dismissed outside.
 Future<String?> showDecision(BuildContext context, {required String title, required String text, required List<DialogAction> actions, bool dismissible = false}) {
   return showDialog<String>(
     context: context,
@@ -150,7 +143,6 @@ Future<String?> showDecision(BuildContext context, {required String title, requi
   );
 }
 
-/// "Bỏ thay đổi chưa lưu?" -> true when the person chose to leave.
 Future<bool> confirmDiscard(BuildContext context) async {
   final String? choice = await showDecision(
     context,
@@ -164,11 +156,9 @@ Future<bool> confirmDiscard(BuildContext context) async {
 void m02Toast(BuildContext context, String text) {
   final ScaffoldMessengerState? messenger = ScaffoldMessenger.maybeOf(context);
   messenger?.hideCurrentSnackBar();
-  // Floats above the footer buttons (about 72 px high), so a toast never covers Lưu / Xong.
   messenger?.showSnackBar(SnackBar(content: Text(text), margin: const EdgeInsets.fromLTRB(N11Space.pad, 0, N11Space.pad, 88), duration: const Duration(seconds: 3)));
 }
 
-/// A skeleton block while the first load runs: the screen is never an empty form that could be saved over the server's data.
 class M02Skeleton extends StatelessWidget {
   const M02Skeleton({super.key, this.rows = 4, this.height = 60});
 
@@ -193,7 +183,6 @@ class M02Skeleton extends StatelessWidget {
   }
 }
 
-/// "Không tải được dữ liệu" with Thử lại: never "not found". Nothing was changed.
 class M02LoadFailed extends StatelessWidget {
   const M02LoadFailed({super.key, required this.onRetry, this.text});
 
@@ -218,7 +207,6 @@ class M02LoadFailed extends StatelessWidget {
   }
 }
 
-/// This part of the server is not connected in this build (menu / pictures / public shop): said plainly, no retry, no fake data.
 class M02NotConnected extends StatelessWidget {
   const M02NotConnected({super.key, required this.what});
 
@@ -241,7 +229,6 @@ class M02NotConnected extends StatelessWidget {
   }
 }
 
-/// The words of a refusal on the shop/menu screens (fixed Vietnamese; the server's text is never shown).
 String m02FailureText(AuthFailure failure) {
   switch (failure.code) {
     case 'SHOP_DISABLED':
@@ -289,7 +276,6 @@ String m02FailureText(AuthFailure failure) {
   }
 }
 
-/// The banner of a write that has no usable answer yet: it locks everything until the same request is sent again.
 class UnknownOutcomeBanner extends StatelessWidget {
   const UnknownOutcomeBanner({super.key, required this.onRetry, required this.busy, this.detail});
 
@@ -309,7 +295,6 @@ class UnknownOutcomeBanner extends StatelessWidget {
   }
 }
 
-/// Dish picture (or a placeholder of the same size, so rows do not jump).
 class DishThumb extends StatelessWidget {
   const DishThumb({super.key, required this.url, this.size = 56, this.bytes, this.placeholderIcon = Icons.restaurant});
 
@@ -338,7 +323,6 @@ class DishThumb extends StatelessWidget {
   }
 }
 
-/// One row of a dish list (owner list, preview and customer view share it; [dim] is a hidden dish).
 class DishRow extends StatelessWidget {
   const DishRow({
     super.key,
@@ -361,7 +345,6 @@ class DishRow extends StatelessWidget {
   final Widget? chip;
   final bool dim;
 
-  /// The dish a search result pointed at: marked so the person sees where they landed.
   final bool highlight;
   final bool showChevron;
   final IconData placeholderIcon;
@@ -380,8 +363,6 @@ class DishRow extends StatelessWidget {
           opacity: dim ? 0.62 : 1,
           child: Padding(
             padding: const EdgeInsets.all(N11Space.gap3),
-            // The name and the trailing control (the + of a menu row) always share the first line, whatever the text scale or width:
-            // the name wraps (max 2 lines) and gives way, the control keeps its fixed size. Price and "Đã bán" sit under the name.
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -414,7 +395,6 @@ class DishRow extends StatelessWidget {
   );
 }
 
-/// One day of the week: its name and its lines (or "Đóng cửa"). [onTap] null = read-only (K02, read-only shop).
 class ScheduleRow extends StatelessWidget {
   const ScheduleRow({super.key, required this.day, required this.lines, this.sub, this.onTap, this.chip, this.mutedWhenEmpty = true, this.emptyText = 'Đóng cửa'});
 
@@ -468,10 +448,8 @@ class ScheduleRow extends StatelessWidget {
   }
 }
 
-/// Day lines of a draft day.
 List<String> linesOf(List<HourRange> ranges) => dayLines(ranges);
 
-/// Chip + sentence of the shop's server-computed availability, as the owner reads it.
 ({String label, String text, ChipKind kind}) availabilityCopy(String reason) {
   switch (reason) {
     case 'ONLINE':
@@ -495,9 +473,6 @@ List<String> linesOf(List<HourRange> ranges) => dayLines(ranges);
   }
 }
 
-/// The same frame for public logos and saved owner previews. Defaults keep the
-/// square logo layout unchanged; Home cards override aspect ratio, radius, and
-/// soft placeholder tint.
 class ShopLogoImage extends StatelessWidget {
   const ShopLogoImage({
     super.key,

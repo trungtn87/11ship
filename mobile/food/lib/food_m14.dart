@@ -2,20 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:n11_m14_map/n11_m14_map.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// 11Food side of M14: the offline Cao Bằng map to pin a drop-off point and to see the pickup, the drop-off and the Shipper's LATEST position. It uses the
-// map-only package: no GPS recorder, no foreground service, no routing. The "Gọi ship" picker may take ONE foreground fix when the customer presses
-// "Vị trí hiện tại" (#387); it only moves the preview pin, and nothing is saved until "Xác nhận vị trí". The build sets M14_OFFLINE_MAP only when the
-// Cao Bằng package is inside the APK, so a screen never opens a map that cannot load; without the flag these builders are null and the screens say the
-// points in words (nothing is faked).
-
 Map<String, dynamic> _pin(double lat, double lng, String label, int color) => <String, dynamic>{'lat': lat, 'lon': lng, 'label': label, 'color': color};
 
-/// Pickup, drop-off and the latest Shipper position (only what the screen was given, so an ended order draws no live position).
 M07MapBuilder? foodMapBuilder() => kM14MapEnabled
     ? (BuildContext context, List<M07MapPin> pins, [List<List<double>> route = const <List<double>>[]]) => M14OfflineMap(pins: <Map<String, dynamic>>[for (final M07MapPin p in pins) _pin(p.lat, p.lng, p.label, p.color)], route: route)
     : null;
 
-/// Embedded picker (checkout address screen): a tap inside the covered area picks the point; a tap outside is ignored. "Gọi ship" uses [foodPinPickScreen].
 M07PinPickerBuilder? foodPinPicker() => kM14MapEnabled
     ? (BuildContext context, {required void Function(double lat, double lng) onPick, double? lat, double? lng, String? label}) => M14OfflineMap(
           focusPin: true,
@@ -28,14 +20,11 @@ M07PinPickerBuilder? foodPinPicker() => kM14MapEnabled
         )
     : null;
 
-/// Full-screen picker for "Gọi ship" pickup / drop-off (#321, #387): AppBar with Back, a tap only moves the pin, and only "Xác nhận vị trí" calls [onPick].
-/// The caller's [onPick] closes the screen (same contract as before); Back and a tap outside the covered area never change the caller's value.
 M07PinPickerBuilder? foodPinPickScreen() => kM14MapEnabled
     ? (BuildContext context, {required void Function(double lat, double lng) onPick, double? lat, double? lng, String? label}) =>
           FoodPinPickScreen(title: label ?? 'Ghim vị trí', initialLat: lat, initialLng: lng, onPick: onPick)
     : null;
 
-/// Builds the map for [FoodPinPickScreen]; injectable so widget tests can drive taps without the native view.
 typedef FoodPinMapBuilder = Widget Function(
   BuildContext context,
   List<Map<String, dynamic>> pins,
@@ -43,8 +32,6 @@ typedef FoodPinMapBuilder = Widget Function(
   void Function(String error) onError,
 );
 
-/// Cao Bằng coverage, `[minLon, minLat, maxLon, maxLat]` — the same bounds as `caobang/manifest.json` in the map package. A GPS fix outside it cannot be
-/// shown on this map, so it is refused instead of being pinned where the map cannot draw it.
 const List<double> _caoBangBounds = <double>[106.0, 22.43, 106.52, 22.91];
 
 bool _validPoint(double? lat, double? lng) =>
@@ -67,7 +54,6 @@ class FoodPinPickScreen extends StatefulWidget {
   final double? initialLng;
   final void Function(double lat, double lng) onPick;
   final FoodPinMapBuilder? mapBuilder;
-  /// One-shot fix for "Vị trí hiện tại"; null = the app's real [MethodChannelLocationProvider]. Tests inject a fake.
   final LocationProvider? location;
   @override
   State<FoodPinPickScreen> createState() => _FoodPinPickScreenState();
@@ -81,9 +67,7 @@ class _FoodPinPickScreenState extends State<FoodPinPickScreen> {
   LocationFix? _approximatePosition;
   bool _locating = false;
   bool _done = false;
-  // Bumped by every point the person picks on the map; a fix that arrives after such a tap is dropped, so it never replaces the newer choice.
   int _pointRevision = 0;
-  // One map instance: rebuilt only when the pin changes, so the native view is updated, never recreated (#299).
   Widget? _map;
   Object? _mapKey;
 
@@ -115,8 +99,6 @@ class _FoodPinPickScreenState extends State<FoodPinPickScreen> {
     });
   }
 
-  /// One foreground fix on the person's press. It only moves the preview pin (the map follows it); nothing is saved until "Xác nhận vị trí".
-  /// A refused or failed fix shows its reason and changes nothing; the map stays usable for a manual tap. No position is estimated from the map centre.
   Future<void> _locateCurrent() async {
     if (_locating || _done) return;
     setState(() {

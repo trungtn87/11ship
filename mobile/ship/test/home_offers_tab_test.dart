@@ -5,9 +5,6 @@ import 'package:n11_shared/testing.dart';
 import 'package:ship/ship_home.dart';
 import 'package:ship/ship_tabs.dart';
 
-// Home's offers ("Xem tất cả" / a tapped offer) open the Orders tab on "Có thể nhận", not on "Đang thực hiện". The Orders tab may be built only at
-// that moment, so the request must reach the hub either way. The hub's own contract is in n11_shared/test/m07_ship_offers_request_test.dart.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 HealthTransport healthy() => (Uri uri, Duration t) async => RawHealthResponse(status: 200, body: uri.path == kLivePath ? '{"data":{"status":"ok"}}' : '{"data":{"status":"ready"}}');
@@ -50,7 +47,6 @@ void main() {
 
     final SessionController session = createSessionController(ClientApp.ship, config, transport: api, bridge: FakeDeviceBridge());
     final AppFlows built = createFlows(ClientApp.ship, session, config, transport: api);
-    // Same flows, with the Shipper's deliveries served by the sample source so the lists have known content.
     final AppFlows flows = AppFlows(
       session: built.session,
       reset: built.reset,
@@ -69,7 +65,6 @@ void main() {
     await _settle(tester);
     expect(session.identity?.driverOnboarding, 'ACTIVE');
 
-    // Home's "Xem tất cả" and a tapped offer both call ShipHome.onOpenOrders.
     tester.widget<ShipHome>(find.byType(ShipHome)).onOpenOrders!();
     await _settle(tester);
 

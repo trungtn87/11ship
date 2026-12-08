@@ -13,6 +13,8 @@ Luồng: **Lead lập kế hoạch → Claude Code triển khai + tự kiểm �
 
 ## Quy tắc cứng
 
+Không viết comment trong code (//, /* */, #, JSDoc, KDoc, dartdoc, HTML/XML comment, comment SQL mới). Chỉ giữ comment có chức năng bắt buộc: eslint-disable/enable, @ts-expect-error/@ts-ignore, /// <reference>, prettier-ignore, istanbul/c8 ignore, shebang, ignore/ignore_for_file của Dart, //noinspection, license bắt buộc, chỉ thị SQL của công cụ migration. Cần giải thích thì đặt tên rõ hoặc ghi vào docs/.
+
 - Không merge/deploy/publish APK/đóng issue khi chưa có lệnh Owner cho hành động đó; không suy quyền deploy hay migration từ quyền merge. Không đụng production/giao dịch thật ngoài runbook được ủy quyền.
 - Một người triển khai mỗi task/branch/PR; chuyển giao phải checkpoint, xác minh SHA và người cũ dừng. Không tự nghiệm thu.
 - Không nới test/guard để PASS; chưa chạy ghi `NOT TESTED`/`BLOCKED`. Dùng lại bằng chứng hợp lệ, chỉ kiểm thêm khi có thay đổi/lỗi/rủi ro cụ thể; docs thuần không chạy test sản phẩm.

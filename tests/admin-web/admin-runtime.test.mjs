@@ -13,11 +13,6 @@ import { probeRuntime } from '../../scripts/client-web-check.mjs';
 import { readBuildIdentity } from '../../scripts/client-web-dev.mjs';
 import { artifactFingerprint } from '../../scripts/lib/artifact-fingerprint.mjs';
 
-// M00.08: what the launcher needs from the existing Admin front - a build manifest, an identity route, guards for the
-// certificate / build / port, and a probe that reaches the administration login through the front. Real TLS, real HTTP
-// listeners, the real entry script as a child process. The backend is a stand-in only because a stand-in can answer wrongly on
-// demand; the real login flow behind the real front is tests/integration/admin-web-*.int.spec.ts (CI) and the browser run.
-
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 let work;
 let tls;
@@ -36,7 +31,6 @@ const close = (server) => new Promise((resolve) => {
   server.close(() => resolve());
 });
 
-/** Stand-in backend: answers like the real one for /v1/admin-auth/state, by mode. Records everything that reaches it. */
 async function startBackend(mode = 'login') {
   const seen = [];
   const server = http.createServer((request, response) => {
@@ -141,7 +135,6 @@ describe('Admin front as the launcher starts it', () => {
       assert.equal(forwarded['x-csrf-token'], 'tok');
       assert.equal(forwarded['x-forwarded-for'], undefined, 'a forwarding header from the browser never reaches the backend');
 
-      // Nothing else of the backend is reachable through the front.
       const before = backend.seen.length;
       assert.equal((await call(listening.port, '/build-manifest.json')).status, 404, 'the manifest is for the launcher, not the browser');
       for (const path of ['/v1/health/live', '/v1/health/ready', '/v1/other', '/v1']) {
@@ -176,7 +169,6 @@ describe('Admin front as the launcher starts it', () => {
       }
       assert.equal(backend.seen[1].headers['idempotency-key'], '00000000-0000-4000-8000-000000000001');
 
-      // Everything else under the prefix, another method, a query, another site and a missing Origin are refused before the backend.
       backend.seen.length = 0;
       assert.equal((await call(listening.port, '/v1/admin-recovery/other')).status, 404);
       assert.equal((await call(listening.port, '/v1/admin-recovery/config', { method: 'POST', body: '{}', headers: { origin } })).status, 405);
@@ -208,7 +200,6 @@ describe('Admin front as the launcher starts it', () => {
         await backend.stop();
       }
     }
-    // The backend is not there at all: the front answers 503, which is "not ready", not a wrong answer.
     const lonely = runEntry({});
     try {
       const { port } = await lonely.ready;

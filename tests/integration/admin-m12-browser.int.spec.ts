@@ -13,9 +13,6 @@ import { AdminReportService } from '../../apps/backend/src/admin/admin-reports/a
 import { ActivatedAdmin, activatedAdmin, permission, purgeDeliveriesOfShops, purgeBackups, purgeExportJobs, purgeGrants, seedDelivery } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M12 on the Administration web in a REAL Chrome against the real front, backend and PostgreSQL (desktop size 1440x900 and a narrow check at 390 wide).
-// Screenshots of the real pages go to .test-results/admin-m12-shots.
-
 const tag = randomBytes(2).toString('hex').toUpperCase();
 
 describe('M12 administration web (real browser)', () => {
@@ -27,7 +24,7 @@ describe('M12 administration web (real browser)', () => {
   let tlsDir = '';
   let shopId = '';
   let viewer: ActivatedAdmin;
-  let driverViewer: ActivatedAdmin; // DRIVER app only (the M12-A "only DRIVER view" case)
+  let driverViewer: ActivatedAdmin;
   const shots: Array<{ name: string; data: Buffer }> = [];
 
   const shot = async (page: Page, name: string): Promise<void> => {
@@ -61,7 +58,6 @@ describe('M12 administration web (real browser)', () => {
     front = await startFront({ ADMIN_WEB_PORT: String(port), ADMIN_WEB_HOST: 'localhost', ADMIN_WEB_BACKEND: app.running.baseUrl, ADMIN_WEB_TLS_CERT: certPath, ADMIN_WEB_TLS_KEY: join(tlsDir, 'key.pem') });
     browser = await launchChrome(spkiHash);
     system = await systemSession(app);
-    // Administrators exist before any browser login: a SYSTEM login in the page ends the earlier SYSTEM session.
     viewer = await activatedAdmin(app, system, [permission('DRIVER'), permission('SHOP')], `Xem điều hành ${tag}`);
     driverViewer = await activatedAdmin(app, system, [permission('DRIVER')], `Xem điều hành shipper ${tag}`);
     shopId = await createActiveShopFor(app.pool, system.account.userId);
@@ -108,16 +104,13 @@ describe('M12 administration web (real browser)', () => {
     for (const expected of ['Phát sinh trong kỳ', 'Trạng thái hiện tại', 'Việc cần xử lý', 'Order phát sinh', 'Delivery tạo mới', 'Quán đang nhận đơn', 'Tổng số dư ví', 'giờ Việt Nam', 'Hồ sơ quán không có bước duyệt']) {
       expect(text).toContain(expected);
     }
-    // The stamp names the Vietnam clock and a time.
     expect(await page.text('#overview-stamp')).toMatch(/^Cập nhật lúc \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2} \(giờ Việt Nam\)$/);
     await shot(page, 'm12a-overview-desktop');
 
-    // A figure that does not exist (the shop review step) is a dash with its reason, never 0.
     const shopReview = await page.evaluate<string>(`[...document.querySelectorAll('.ov-todo-row')].find((r) => r.textContent.includes('Hồ sơ quán')).textContent`);
     expect(shopReview).toContain('Hồ sơ quán không có bước duyệt');
     expect(shopReview).not.toMatch(/\b0\b/);
 
-    // The "stopped" work item opens the delivery list already filtered, and the list's own total is the tile's number.
     const stoppedCount = await page.evaluate<number>(`Number([...document.querySelectorAll('.ov-todo-row')].find((r) => r.textContent.includes('ngừng tìm')).querySelector('.ov-todo-count').textContent.replace(/\\D/g, ''))`);
     expect(stoppedCount).toBeGreaterThanOrEqual(1);
     await page.evaluate(`[...document.querySelectorAll('.ov-todo-row')].find((r) => r.textContent.includes('ngừng tìm')).querySelector('button').click()`);
@@ -126,7 +119,6 @@ describe('M12 administration web (real browser)', () => {
     expect(await page.evaluate<string>(`document.querySelector('.linked-filter').textContent`)).toContain('Đã ngừng tìm, chưa gọi lại');
     await shot(page, 'm12a-overview-link-to-list');
 
-    // Range switch: "Hôm qua" and a custom range reload; an invalid custom range is refused before any request.
     await page.goto(`${origin}/overview`);
     await page.waitFor(`document.querySelectorAll('.ov-card').length >= 10`);
     expect(await page.evaluate<boolean>(`(() => { [...document.querySelectorAll('.ov-range')].find((b) => b.textContent === 'Hôm qua').click(); return true; })()`)).toBe(true);
@@ -155,7 +147,6 @@ describe('M12 administration web (real browser)', () => {
     expect(find('Delivery tạo mới')).not.toContain('không có quyền');
     expect(find('Shipper bật nhận đơn')).not.toContain('không có quyền');
     await shot(page, 'm12a-overview-admin-limited');
-    // Narrow screen: no horizontal scroll, cards stack.
     await page.viewport(390, 844, true);
     await page.waitFor(`document.documentElement.clientWidth <= 400`);
     expect(await page.evaluate<boolean>(`document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`)).toBe(true);
@@ -176,14 +167,12 @@ describe('M12 administration web (real browser)', () => {
     await shot(page, 'm12c-access-matrix-desktop');
     expect(await page.evaluate<boolean>(`(() => { const row = [...document.querySelectorAll('.table tbody tr')].find((r) => r.textContent.includes(${JSON.stringify(`Xem điều hành ${tag}`)})); row.querySelector('button').click(); return true; })()`)).toBe(true);
     await page.waitFor(`document.querySelector('#access-editor') && !document.querySelector('#access-editor').hidden && document.querySelector('#access-save')`);
-    expect(await page.evaluate<boolean>(`document.querySelector('#access-save').disabled`)).toBe(true); // nothing changed yet
-    // Switch on "Xem báo cáo" and the DRIVER "Khóa" switch.
+    expect(await page.evaluate<boolean>(`document.querySelector('#access-save').disabled`)).toBe(true);
     await page.evaluate(`(() => { const click = (label) => { const l = [...document.querySelectorAll('#access-editor label.check')].find((x) => x.textContent.includes(label)); l.querySelector('input').click(); }; click('Xem báo cáo'); click('Khóa: khóa shipper'); return true; })()`);
     await page.waitFor(`!document.querySelector('#access-save').disabled`);
     await shot(page, 'm12c-access-editor-desktop');
     await press(page, 'Xem lại và lưu');
     await page.waitFor(`document.querySelector('.dialog')`);
-    // A reason is required: confirming without it sends nothing.
     await press(page, 'Xác nhận lưu', "document.querySelector('.dialog')");
     await page.waitFor(`document.querySelector('.dialog .message-error') && !document.querySelector('.dialog .message-error').hidden`);
     expect(await app.pool.query(`SELECT 1 FROM app.admin_finance_grants WHERE user_id = $1::uuid`, [viewer.userId]).then((r) => r.rowCount)).toBe(0);
@@ -208,8 +197,6 @@ describe('M12 administration web (real browser)', () => {
     await adminPage.close();
   }, 120_000);
 
-  // The configuration hub replaces its cards with a skeleton on every (re)load, e.g. right after a save, so a card button can briefly not exist.
-  // Wait until the card AND its button exist, then click; a missing one fails with a clear timeout instead of "undefined.querySelectorAll".
   const pressInCard = async (page: Page, cardTitle: string, label: string): Promise<void> => {
     const find = `(() => { const card = [...document.querySelectorAll('.cfg-card')].find((c) => c.textContent.includes(${JSON.stringify(cardTitle)})); return card ? [...card.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === ${JSON.stringify(label)} && !b.disabled) : undefined; })()`;
     await page.waitFor(`${find} !== undefined`);
@@ -231,18 +218,17 @@ describe('M12 administration web (real browser)', () => {
     const before = (await app.pool.query(`SELECT int_value::text AS v FROM app.shipper_wallet_parameters WHERE param_key = 'topup_min_vnd'`)).rows[0].v as string;
     await pressInCard(page, 'Shipper, ví và hoa hồng', 'Sửa');
     await page.waitFor(`document.querySelector('.dialog #cfg-f-topup_min_vnd')`);
-    expect(await page.evaluate<boolean>(`document.querySelector('.dialog .btn-primary').disabled`)).toBe(true); // nothing changed yet
+    expect(await page.evaluate<boolean>(`document.querySelector('.dialog .btn-primary').disabled`)).toBe(true);
     await page.fill('#cfg-f-topup_min_vnd', String(Number(before) + 5000));
     await page.waitFor(`document.querySelector('.dialog .plain-list').textContent.includes('→')`);
     await shot(page, 'm12d-config-edit-compare');
     await press(page, 'Xác nhận lưu', "document.querySelector('.dialog')");
-    await page.waitFor(`document.querySelector('.dialog .message-error') && !document.querySelector('.dialog .message-error').hidden`); // no reason: nothing sent
+    await page.waitFor(`document.querySelector('.dialog .message-error') && !document.querySelector('.dialog .message-error').hidden`);
     expect((await app.pool.query(`SELECT int_value::text AS v FROM app.shipper_wallet_parameters WHERE param_key = 'topup_min_vnd'`)).rows[0].v).toBe(before);
     await page.fill('.dialog textarea', `Điều chỉnh mức nạp tối thiểu ${tag}`);
     await press(page, 'Xác nhận lưu', "document.querySelector('.dialog')");
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã lưu cấu hình')`);
     expect((await app.pool.query(`SELECT int_value::text AS v FROM app.shipper_wallet_parameters WHERE param_key = 'topup_min_vnd'`)).rows[0].v).toBe(String(Number(before) + 5000));
-    // History with the reason, then revert as a new version.
     await pressInCard(page, 'Shipper, ví và hoa hồng', 'Lịch sử thay đổi');
     await page.waitFor(`document.body.innerText.includes('Lý do: Điều chỉnh mức nạp tối thiểu')`);
     await shot(page, 'm12d-config-history');
@@ -279,13 +265,11 @@ describe('M12 administration web (real browser)', () => {
     }
     await shot(page, 'm12e-reports-deliveries-desktop');
 
-    // A delivery count opens the delivery list with the same period and basis.
     await page.evaluate(`[...document.querySelectorAll('.ov-link')].find((b) => b.textContent.startsWith('Ngừng tìm shipper')).click()`);
     await page.waitFor(`location.pathname === '/operations/deliveries' && location.search.includes('state=search_stopped') && document.querySelector('#delivery-count')`);
     await page.goto(`${origin}/reports`);
     await page.waitFor(`document.querySelectorAll('.ov-card').length >= 10`);
 
-    // The money report states the ledger moment and the reconciliation difference.
     await press(page, 'Tiền và đối soát', "document.querySelector('[aria-label=\"Loại báo cáo\"]')");
     await page.waitFor(`document.body.innerText.includes('Đối soát: chênh lệch') && document.body.innerText.includes('Theo ngày ghi sổ cái')`);
     expect(await page.evaluate<string>(`document.body.innerText`)).toContain('Nạp ví đã duyệt');
@@ -293,7 +277,6 @@ describe('M12 administration web (real browser)', () => {
     await press(page, 'Shipper', "document.querySelector('[aria-label=\"Loại báo cáo\"]')");
     await page.waitFor(`document.body.innerText.includes('Số shipper nhận đơn trong kỳ')`);
 
-    // An invalid custom range is refused before any request.
     await page.evaluate(`[...document.querySelectorAll('.ov-range')].find((b) => b.textContent === 'Tùy chọn').click()`);
     await page.evaluate(`(() => { document.querySelector('#report-from').value = '2020-01-01'; document.querySelector('#report-to').value = '2020-12-31'; return true; })()`);
     await page.evaluate(`[...document.querySelectorAll('.ov-custom button')].find((b) => b.textContent === 'Áp dụng').click()`);
@@ -302,7 +285,6 @@ describe('M12 administration web (real browser)', () => {
     await press(page, 'Quán', "document.querySelector('[aria-label=\"Loại báo cáo\"]')");
     await page.waitFor(`document.body.innerText.includes('Số quán có delivery trong kỳ')`);
 
-    // Export: accepted at once, finished by the background run, downloaded from the list.
     const jobs = async (): Promise<number> => (await app.pool.query(`SELECT count(*)::int AS n FROM app.report_export_jobs WHERE requested_by = $1::uuid`, [system.account.userId])).rows[0].n as number;
     const jobsBefore = await jobs();
     await page.evaluate(`document.querySelector('#report-export-csv').click()`);
@@ -311,7 +293,6 @@ describe('M12 administration web (real browser)', () => {
     await page.waitFor(`document.body.innerText.includes('Đang chờ') || document.body.innerText.includes('Đang tạo')`);
     const service = app.running.app.get(AdminReportService, { strict: false });
     while (await service.processNext()) {
-      // drain
     }
     await page.waitFor(`[...document.querySelectorAll('.rp-job button')].some((b) => b.textContent === 'Tải về')`, 20_000);
     await shot(page, 'm12e-reports-export-done');
@@ -320,14 +301,12 @@ describe('M12 administration web (real browser)', () => {
     const audited = await app.pool.query(`SELECT action FROM app.audit_logs WHERE resource_type = 'report_export' AND actor_id = $1 ORDER BY action`, [system.account.userId]);
     expect(audited.rows.map((r) => r.action)).toEqual(['admin.report.export.create.v1', 'admin.report.export.download.v1']);
 
-    // Narrow screen: no horizontal scroll.
     await page.viewport(390, 844, true);
     await page.waitFor(`document.documentElement.clientWidth <= 400`);
     expect(await page.evaluate<boolean>(`document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`)).toBe(true);
     await shot(page, 'm12e-reports-phone');
     await page.close();
 
-    // The ADMIN of test M12-C holds report.read but not report.export: the report opens, the export is refused by the server, the money report is refused.
     const adminPage: Page = await (browser as Browser).newPage();
     await adminPage.viewport(1440, 900, false);
     await adminPage.send('Network.clearBrowserCookies');
@@ -350,7 +329,6 @@ describe('M12 administration web (real browser)', () => {
     await page.send('Network.clearBrowserCookies');
     await signIn(page, { phone: system.account.phone, password: system.account.password, userId: system.account.userId, secret: system.login.secret });
 
-    // Audit: the log has rows from this very run (logins, config and grant changes), no edit or delete control, details are text.
     await page.goto(`${origin}/system/audit`);
     await page.waitFor(`document.querySelector('#audit-title') && document.querySelectorAll('#audit-table tbody tr').length >= 3`);
     expect(await page.evaluate<boolean>(`[...document.querySelectorAll('button')].every((b) => !/xóa|sửa|delete|edit/i.test(b.textContent ?? ''))`)).toBe(true);
@@ -364,13 +342,11 @@ describe('M12 administration web (real browser)', () => {
     await page.waitFor(`document.querySelector('#audit-empty')`);
     await shot(page, 'm12f-audit-empty');
 
-    // Backups with nothing recorded: the page says there is none, never "OK".
     await page.goto(`${origin}/system/backups`);
     await page.waitFor(`document.querySelector('#backup-health') && document.querySelector('#backup-empty')`);
     expect(await page.text('#backup-health')).toContain('Chưa có bản sao lưu');
     await shot(page, 'm12f-backups-none');
 
-    // A verified backup on the VPS only: warned, not healthy; the restore button exists only for it.
     const good = randomUUID();
     await app.pool.query(`INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, offsite, verified_at, verify_note, stage, trigger_kind, release_version) VALUES ($1::uuid, 'DAILY', 'SUCCEEDED', now() - interval '1 hour', now() - interval '59 minutes', 5242880, repeat('c', 64), '1795996800000_create-m12-backup-restore', true, false, now() - interval '58 minutes', 'đã khôi phục thử và kiểm tra', 'LOCAL', 'TIMER', '1.2.3')`, [good]);
     await app.pool.query(`INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, error_code, stage, failed_stage, trigger_kind) VALUES (gen_random_uuid(), 'DAILY', 'FAILED', now() - interval '25 hours', now() - interval '24 hours', 'VERIFY_LEDGER_DIFFERENCE', 'STARTED', 'STARTED', 'TIMER')`);
@@ -380,18 +356,16 @@ describe('M12 administration web (real browser)', () => {
     const buttons = await page.evaluate<number>(`[...document.querySelectorAll('#backup-table button')].filter((b) => b.textContent === 'Yêu cầu khôi phục').length`);
     expect(buttons).toBe(1);
     const tableText = await page.evaluate<string>(`document.querySelector('#backup-table').innerText`);
-    expect(tableText).toContain('ví và sổ cái không khớp'); // the code is told in words
-    expect(tableText).toContain('Thành công, chỉ trên VPS'); // made on the VPS, NOT "verified outside the VPS"
+    expect(tableText).toContain('ví và sổ cái không khớp');
+    expect(tableText).toContain('Thành công, chỉ trên VPS');
     expect(tableText).not.toContain('Thành công ngoài VPS');
     const facts = await page.text('#backup-facts');
     expect(facts).toContain('03:00 (Asia/Ho_Chi_Minh)');
-    expect(await page.text('#backup-latest-offsite')).toBe('Chưa có'); // nothing verified outside the VPS yet
+    expect(await page.text('#backup-latest-offsite')).toBe('Chưa có');
     expect(await page.text('#backup-latest-local')).toContain('giờ Việt Nam');
     await shot(page, 'm12f-backups-desktop');
 
-    // "Sao lưu ngay": one click queues ONE job, the button locks, the page shows it waiting; a second click cannot add another.
     await page.evaluate(`(() => { const b = document.querySelector('#backup-run'); b.click(); b.click(); return true; })()`);
-    // The notice is shown in the same tick that load() swaps the body for a skeleton, so for a moment there is no #backup-run: wait for the re-rendered, locked button (null-safe).
     await page.waitFor(`document.body.innerText.includes('Đã xếp lịch sao lưu ngay') && document.querySelector('#backup-run')?.disabled === true`);
     expect((await app.pool.query(`SELECT count(*)::int AS n, min(state) AS state FROM app.backup_jobs`)).rows[0]).toEqual({ n: 1, state: 'QUEUED' });
     expect(await page.text('#backup-job-text')).toContain('đang chờ dịch vụ sao lưu nhận việc');
@@ -402,7 +376,6 @@ describe('M12 administration web (real browser)', () => {
     await page.goto(`${origin}/system/backups`);
     await page.waitFor(`document.querySelector('#backup-run') && !document.querySelector('#backup-run').disabled`);
 
-    // The request: no reason, then no confirmation, then sent. Nothing is restored: only a row in restore_requests and an audit entry.
     await press(page, 'Yêu cầu khôi phục', "document.querySelector('#backup-table')");
     await page.waitFor(`document.querySelector('.dialog #restore-reason')`);
     await shot(page, 'm12f-restore-dialog');
@@ -416,14 +389,13 @@ describe('M12 administration web (real browser)', () => {
     await press(page, 'Gửi yêu cầu', "document.querySelector('.dialog')");
     await page.waitFor(`!document.querySelector('.dialog') && document.querySelector('#restore-list') && document.body.innerText.includes('Chưa có dữ liệu nào thay đổi')`);
     expect((await app.pool.query(`SELECT state, backup_id::text AS backup_id FROM app.restore_requests`)).rows).toEqual([{ state: 'REQUESTED', backup_id: good }]);
-    expect(await page.evaluate<boolean>(`[...document.querySelectorAll('#backup-table button')].every((b) => b.disabled)`)).toBe(true); // one open request at a time
+    expect(await page.evaluate<boolean>(`[...document.querySelectorAll('#backup-table button')].every((b) => b.disabled)`)).toBe(true);
     expect((await app.pool.query(`SELECT 1 FROM app.audit_logs WHERE action = 'admin.restore.request.v1' AND metadata ->> 'backup_id' = $1`, [good])).rowCount).toBe(1);
     await shot(page, 'm12f-restore-requested');
     await press(page, 'Hủy yêu cầu');
     await page.waitFor(`document.body.innerText.includes('Đã hủy yêu cầu khôi phục')`);
     expect((await app.pool.query(`SELECT state FROM app.restore_requests`)).rows).toEqual([{ state: 'CANCELLED' }]);
 
-    // Narrow screen.
     await page.viewport(390, 844, true);
     await page.waitFor(`document.documentElement.clientWidth <= 400`);
     const wide = await page.evaluate<string[]>(`[...document.querySelectorAll('main *, .content *')].filter((e) => !e.closest('.table-card') && e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).slice(0, 6).map((e) => e.tagName + '.' + e.className + '#' + e.id)`);
@@ -432,7 +404,6 @@ describe('M12 administration web (real browser)', () => {
     await shot(page, 'm12f-backups-phone');
     await page.close();
 
-    // An ADMIN without the audit right and without SYSTEM: the audit says no, the backups say no, and the menu does not offer the backups.
     const adminPage: Page = await (browser as Browser).newPage();
     await adminPage.viewport(1440, 900, false);
     await adminPage.send('Network.clearBrowserCookies');

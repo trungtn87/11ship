@@ -1,9 +1,3 @@
--- 11Ship — số liệu báo cáo cuối ngày (ops/report/report.mjs). CHỈ SELECT, chạy trong BEGIN READ ONLY, statement_timeout 5 giây.
--- Biến psql (truyền bởi report.mjs, không ghép chuỗi SQL bằng tay):
---   report_day         ngày báo cáo theo lịch Việt Nam, dạng YYYY-MM-DD (ngày hôm nay)
---   gateway_window_s   số giây tối đa từ lần poll cuối để một SMS Gateway được tính là online (khớp SMS_GATEWAY_ONLINE_WINDOW_SECONDS, mặc định 90)
--- Ngày = ngày theo giờ Việt Nam (Asia/Ho_Chi_Minh) của cột thời gian. Đầu ra: đúng một dòng JSON.
--- Không trả về tên, số điện thoại, địa chỉ, id người dùng hay nội dung chat: chỉ đếm và cộng.
 
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5s';
@@ -11,9 +5,9 @@ SET LOCAL statement_timeout = '5s';
 WITH params AS (
   SELECT
     (:'report_day')::date                                                       AS today,
-    ((:'report_day')::date - 7)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'      AS lo,       -- đầu 8 ngày (gồm hôm nay)
-    ((:'report_day')::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'      AS hi,       -- cuối hôm nay (không gồm)
-    (:'report_day')::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'            AS t_lo,     -- đầu hôm nay
+    ((:'report_day')::date - 7)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'      AS lo,
+    ((:'report_day')::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'      AS hi,
+    (:'report_day')::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'            AS t_lo,
     ((:'report_day')::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'      AS t_hi
 ),
 days AS (
@@ -21,7 +15,6 @@ days AS (
     FROM params p, generate_series(p.today - 7, p.today, interval '1 day') AS gs
 ),
 
--- Đơn tạo trong ngày, theo trạng thái hiện tại. Doanh thu = tổng tiền món của đơn đã hoàn tất (không tính phí ship).
 order_day AS (
   SELECT (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS d,
          count(*)                                                                         AS orders,
@@ -38,7 +31,6 @@ order_day AS (
    GROUP BY 1
 ),
 
--- Hoa hồng = các bút toán trừ hoa hồng của tài xế trong ngày (ví sổ cái).
 commission_day AS (
   SELECT (e.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS d,
          COALESCE(sum(-e.delta_vnd), 0)                        AS commission_vnd
@@ -49,7 +41,6 @@ commission_day AS (
    GROUP BY 1
 ),
 
--- Nạp tiền: số lượt và tổng tiền thực nhận (đã ghi có vào ví).
 topup_day AS (
   SELECT (t.received_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS d,
          count(*)                                              AS topup_count,
@@ -60,7 +51,6 @@ topup_day AS (
    GROUP BY 1
 ),
 
--- Nạp tiền lỗi: giao dịch SePay cần admin xử lý (không tự ghi có được).
 topup_error_day AS (
   SELECT (s.received_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS d,
          count(*)                                              AS topup_error
@@ -71,7 +61,6 @@ topup_error_day AS (
    GROUP BY 1
 ),
 
--- OTP: mọi tin SMS xác minh/kích hoạt được tạo trong ngày; lỗi = FAILED, UNKNOWN hoặc EXPIRED.
 otp_day AS (
   SELECT (j.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS d,
          count(*)                                              AS otp_total,
@@ -82,7 +71,6 @@ otp_day AS (
    GROUP BY 1
 ),
 
--- Tài khoản mới (chỉ đếm).
 user_day AS (
   SELECT (u.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS d,
          count(*)                                              AS new_users

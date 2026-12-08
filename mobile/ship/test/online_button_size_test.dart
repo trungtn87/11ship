@@ -1,5 +1,3 @@
-// #392 (20/11 Owner update): the round Online button is about 56 dp, its tap area is at least 48 dp, and the card keeps every state
-// (Online / Offline / paused / loading / disabled / refused) and every warning readable at 1.5x font on a narrow screen.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';

@@ -18,7 +18,6 @@ import 'widgets/components.dart';
 import 'widgets/connection_banner.dart';
 import 'widgets/diagnostics_view.dart';
 
-/// What the shell needs to keep the notifications alive (M08): the inbox state, how an opened notification reaches its object in THIS app, and the push link.
 class NotificationShell {
   const NotificationShell({
     required this.controller,
@@ -31,7 +30,6 @@ class NotificationShell {
   final PushSync? push;
 }
 
-/// What a tab body can ask the shell to do.
 class ShellActions {
   const ShellActions({
     required this.goTab,
@@ -40,23 +38,17 @@ class ShellActions {
     this.popToRoot,
   });
 
-  /// Switches to the tab with this id.
   final void Function(String id) goTab;
 
-  /// Opens "Chẩn đoán kết nối" inside the current tab (the bottom navigation stays).
   final VoidCallback openDiagnostics;
 
-  /// Opens an ordinary child page inside the selected tab, keeping the shell
-  /// and its bottom navigation visible.
   final Future<T?> Function<T>(Route<T> route)? push;
 
-  /// Returns the selected tab to its root page.
   final VoidCallback? popToRoot;
 }
 
 typedef TabBody = Widget Function(BuildContext context, ShellActions actions);
 
-/// One bottom-navigation tab: its label and icon, the title of its screen and its body.
 class TabSpec {
   const TabSpec({
     required this.id,
@@ -76,22 +68,17 @@ class TabSpec {
   final IconData icon;
   final String title;
 
-  /// Home screens show the brand logo in the app bar instead of a centred title.
   final bool showLogo;
 
-  /// Map-based screens own their layout and scrolling, without shell padding.
   final bool fullBleed;
   final bool showAppBar;
 
-  /// The tab draws the connection state itself (merged with its own alerts) and reads the monitor from [HealthScope]: the shell then shows no second banner.
   final bool ownsConnectionBanner;
 
-  /// Called when the tab is tapped in the bottom bar; returning true means it handled the tap (e.g. opened the login screen) and the tab is not opened.
   final bool Function(BuildContext context)? onSelectIntercept;
   final TabBody body;
 }
 
-/// The whole app: theme, shell and the real server connection check.
 class N11App extends StatelessWidget {
   const N11App({
     super.key,
@@ -112,20 +99,15 @@ class N11App extends StatelessWidget {
   final List<TabSpec> tabs;
   final AppConfig config;
 
-  /// The M13 update check of this app. Null = the shell shows no update banner (tests, a build without a server address).
   final AppUpdateController? updates;
 
-  /// Live notifications, the push tap and the foreground resync (M08). Null = the shell does none of it (a build without notifications).
   final NotificationShell? notifications;
   final bool keepBottomNavOnChildRoutes;
 
-  /// The signed-in session whose identity is read again (throttled) when the app returns to the foreground or the Account tab opens (P5-6c). Null = no refresh.
   final SessionController? session;
 
-  /// Replaced only by tests; the real app uses [httpHealthTransport].
   final HealthTransport? transport;
 
-  /// Re-check every this long while the app is in the foreground. Zero = only on demand (tests).
   final Duration pollInterval;
 
   @override
@@ -222,19 +204,15 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     }
     shell.controller.addListener(_routePendingOpen);
     shell.controller.onLiveItems = _announce;
-    // Cold start must not consume a pending push from initState: routing needs
-    // ScaffoldMessenger and the nested navigators to be mounted first.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
       _routePendingOpen();
-      // Read the server again, then keep listening while the app is open.
       unawaited(shell.controller.resync());
     });
   }
 
-  /// A short in-app notice for something that arrived while the app is open. A refreshed card or a retried event never repeats it (the controller filters).
   void _announce(List<NotificationItem> items) {
     if (!mounted || items.isEmpty) {
       return;
@@ -251,7 +229,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     );
   }
 
-  /// A tap on a push waits in the controller until the person is signed in and the shell is on screen; the server then re-checks the right and the state.
   void _routePendingOpen() {
     final NotificationShell? shell = widget.notifications;
     if (shell == null ||
@@ -308,7 +285,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
       _resetTabNavigators();
     }
     if (widget.navigationIdentity != oldWidget.navigationIdentity) {
-      // Another account signed in on this phone: its inbox is read from the server and its live sync starts; nothing of the previous one is kept.
       unawaited(widget.notifications?.controller.resync());
     }
   }
@@ -333,7 +309,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     final bool returned = visible && !_foreground;
     _foreground = visible;
     if (returned) {
-      // Back in the foreground: do not trust an answer that is minutes old.
       unawaited(_monitor.check());
       unawaited(widget.notifications?.controller.resync());
       unawaited(widget.notifications?.push?.resync());
@@ -343,7 +318,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     }
   }
 
-  /// Opening the Account tab shows what the server says about the account (locked / unlocked): read it again, throttled by the session (P5-6c).
   void _refreshIdentityForTab(int index) {
     if (index >= 0 && index < widget.tabs.length && widget.tabs[index].id == 'account') {
       unawaited(widget.session?.refreshIdentityIfStale());
@@ -397,7 +371,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
 
   void _closeDiagnostics() => setState(() => _diagnostics = false);
 
-  /// Back: leave diagnostics, then return to the first tab, then leave the app.
   bool get _canLeave =>
       _index == 0 &&
       !_diagnostics &&
@@ -421,9 +394,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
       body: N11PageBackdrop(
         child: SafeArea(
           bottom: false,
-          // The tab area has the same size whichever tab is open. Each tab's own app bar and connection banner sit inside that tab's part of the
-          // area (see _tabArea), not beside it: a bar above a shared body shrank the area every other tab was laid out in, so the Home map was
-          // resized each time another tab was opened and again when Home came back (#430).
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
@@ -557,8 +527,6 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
     );
   }
 
-  /// One tab's part of the tab area: its own app bar and connection banner (only while it is the open tab and no diagnostics is shown), then its
-  /// body filling the rest. Bars and body are one column, so a tab with bars and a tab without them lay the same area out at the same size.
   Widget _tabArea(int i, bool diagnostics, Widget body) {
     final TabSpec tab = widget.tabs[i];
     final bool childRoute =

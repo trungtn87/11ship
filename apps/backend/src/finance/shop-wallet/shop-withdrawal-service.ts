@@ -29,16 +29,8 @@ const EVENT_CHANGED = 'shop.wallet.withdrawal.changed.v1';
 const EVENT_BANK_CHANGED = 'shop.bank.changed.v1';
 const OPERATION = { create: 'shop.wallet.withdrawal.create.v1', cancel: 'shop.wallet.withdrawal.cancel.v1', bank: 'shop.bank.save.v1', bankOtp: 'shop.bank.otp.request.v1' } as const;
 
-/** What a person can quote to the support desk: the first eight hex digits of the id, upper-case (same rule as the Shipper's). */
 export const shopRequestCodeOf = (id: string): string => id.replace(/-/g, '').slice(0, 8).toUpperCase();
 
-/**
- * The shop's own bank account and withdrawal requests (Owner decision 2026-12-07). A request asks for money to be paid out by hand. The money moves at creation: the
- * amount is DEBITED from the main wallet (ledger WITHDRAW_DEBIT) so the monthly settlement can never reach it, and is refunded (WITHDRAW_REFUND) when the shop cancels a
- * PENDING request or an Administrator settles it as certainly not sent. Promotion money is not part of the wallet balance and cannot be withdrawn. The caller is the
- * principal only (no shop id, wallet id or state from a client). Lock order of every write: idempotency record -> user -> session -> shop -> shop wallet (last) -> the
- * withdrawal -> audit -> outbox -> the executor's record.
- */
 @Injectable()
 export class ShopWithdrawalService {
   constructor(
@@ -55,7 +47,6 @@ export class ShopWithdrawalService {
     private readonly outbox: OutboxWriter,
   ) {}
 
-  // ---- bank account -----------------------------------------------------------------------------------------------------------
   async readBank(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopReader(context, principal);
@@ -64,10 +55,6 @@ export class ShopWithdrawalService {
     });
   }
 
-  /**
-   * Step 1: the code goes to the phone of the signed-in account ONLY, bound to the bank content sent here. It takes an Idempotency-Key: the same key (and the same
-   * content) answers with the first challenge and neither issues a second code nor sends a second SMS; the same key with other content is refused by the executor.
-   */
   async requestBankOtp(principal: AuthPrincipal, input: ShopBankFields, key: string | readonly string[] | undefined, clientIp: string): Promise<JsonObject> {
     await this.transactions.withTransaction((context) => this.actors.shopReader(context, principal));
     const binding = this.verification.bankBindingDigest(input.bank.code, input.accountNumber, input.accountHolder, 'SHOP');
@@ -92,18 +79,12 @@ export class ShopWithdrawalService {
     };
   }
 
-  /** Step 2: checks the code of this phone's bank challenge and returns the one-time proof the save spends. */
   async verifyBankOtp(principal: AuthPrincipal, input: BankOtpVerifyInput, requestId: string): Promise<JsonObject> {
     await this.transactions.withTransaction((context) => this.actors.shopReader(context, principal));
     const proof = await this.verification.verifyBankOtp(principal.phoneNormalized, input.verificationId, input.otp, requestId, 'SHOP');
     return { verification_token: proof.verification_token, purpose: proof.purpose, expires_in_seconds: proof.expires_in_seconds };
   }
 
-  /**
-   * Step 3: saves the account with the proof of step 2 for EXACTLY this content (spent inside this transaction). A holder equal to the owner's profile name is VERIFIED
-   * now; any other holder (or an owner without a profile name) is saved UNVERIFIED and waits for an Administrator. It cannot withdraw until verified. Refused while a
-   * withdrawal is not finished (its destination is a snapshot, and the open request must be settled or cancelled first).
-   */
   async saveBank(principal: AuthPrincipal, input: ShopBankUpdateInput, key: string | readonly string[] | undefined, requestId: string): Promise<JsonObject> {
     const bindingDigest = this.verification.bankBindingDigest(input.bank.code, input.accountNumber, input.accountHolder, 'SHOP');
     const outcome = await this.executor.execute(
@@ -149,7 +130,6 @@ export class ShopWithdrawalService {
             resourceId: shop.shopId,
             resourceVersion: 1,
             outcome: 'SUCCESS',
-            // No bank, number or holder: only whether the account is verified now.
             metadata: { change: 'bank_changed', state: bank.verificationState },
           });
           await this.outbox.append(context, { eventType: EVENT_BANK_CHANGED, eventSchemaVersion: 1, resourceType: BANK_RESOURCE, resourceId: shop.shopId, resourceVersion: 1, payload: { shop_id: shop.shopId, state: bank.verificationState } });
@@ -160,13 +140,10 @@ export class ShopWithdrawalService {
     return outcome.payload as JsonObject;
   }
 
-  // ---- withdrawals ------------------------------------------------------------------------------------------------------------
-  /** What the shop may withdraw now (after the lazy settlement of closed months), the minimum, and the destination. */
   async options(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopWriter(context, principal);
       const params = await this.parameters.feeParameters(context);
-      // ONE clock read, after the wallet lock: the same instant (month) settles the closed months and decides the limit.
       const { wallet, nowMs } = await this.wallets.lockSettledWalletAt(context, shop.shopId);
       const max = await this.wallets.maxWithdrawable(context, wallet, nowMs);
       const bank = await this.banks.find(context, shop.shopId);
@@ -212,8 +189,6 @@ export class ShopWithdrawalService {
         if (amount < params.shopWithdrawalMinVnd) {
           throw new AppError('WITHDRAWAL_AMOUNT_BELOW_MINIMUM');
         }
-        // The shop wallet is the LAST lock. Everything below is decided under it: two requests at once cannot both pass the limit. The month (settlement and the
-        // current month's fees) comes from ONE clock read after that lock.
         const { wallet, nowMs } = await this.wallets.lockSettledWalletAt(context, caller.shop.shopId);
         if (amount > (await this.wallets.maxWithdrawable(context, wallet, nowMs))) {
           throw new AppError('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
@@ -230,14 +205,11 @@ export class ShopWithdrawalService {
     return outcome.payload as JsonObject;
   }
 
-  /** Cancelling is possible only while PENDING: once an Administrator has taken the transfer (PROCESSING) it can no longer be taken back by the shop. */
   async cancel(principal: AuthPrincipal, withdrawalId: string, expectedVersion: number, key: string | readonly string[] | undefined, requestId: string): Promise<JsonObject> {
     const outcome = await this.executor.execute(
       { scopeType: SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATION.cancel, idempotencyKey: key, logicalRequest: { withdrawal_id: withdrawalId, expected_version: expectedVersion }, replay: this.#replay(principal) },
       async (context) => {
         const caller = await this.actors.shopWriter(context, principal);
-        // The wallet is locked first and NOTHING is settled yet: the ceiling for the refund is checked before the settlement writes. A shop without a wallet has no
-        // withdrawal: the lookup below then reads as not found.
         const locked = await this.wallets.lockWalletOnly(context, caller.shop.shopId);
         const current = await this.withdrawals.lockOwned(context, withdrawalId, caller.shop.shopId);
         if (current === undefined) {
@@ -250,8 +222,6 @@ export class ShopWithdrawalService {
           throw new AppError('VERSION_CONFLICT');
         }
         this.wallets.assertCreditFits(locked, current.amountVnd);
-        // The closed months are settled under the wallet lock BEFORE the refund is added (never with the money that comes back), so the outcome does not depend on
-        // whether the shop read its wallet first.
         const wallet = await this.wallets.settleLocked(context, locked);
         const cancelled = await this.withdrawals.cancelByShop(context, withdrawalId, expectedVersion, caller.actor.userId);
         if (cancelled === undefined) {
@@ -289,7 +259,6 @@ export class ShopWithdrawalService {
       resourceId: row.withdrawalId,
       resourceVersion: row.version,
       outcome: 'SUCCESS',
-      // The amount is money data the audit allowlist carries; no bank, account number or holder name ever.
       metadata: { change, state: row.state, amount_vnd: safeJsonNumber(row.amountVnd) },
     });
     await this.outbox.append(context, { eventType: EVENT_CHANGED, eventSchemaVersion: 1, resourceType: RESOURCE, resourceId: row.withdrawalId, resourceVersion: row.version, payload: { withdrawal_id: row.withdrawalId, state: row.state, version: row.version } });
@@ -307,7 +276,6 @@ function bankView(row: ShopBankRow): JsonObject {
   };
 }
 
-/** The shop's view of its own request: the destination MASKED to its last four digits. */
 function view(row: ShopWithdrawalRow): JsonObject {
   return {
     withdrawal_id: row.withdrawalId,

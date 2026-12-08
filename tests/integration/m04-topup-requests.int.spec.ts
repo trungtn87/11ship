@@ -5,10 +5,6 @@ import { eventually } from './support/async-helpers';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, obtainProof, PASSWORD, Phone, randomPhone, startAuthApp } from './support/auth-fixtures';
 import { holdRowLock } from './support/lock-fixtures';
 
-// M04-B2.1 on a REAL Nest pipeline and PostgreSQL: the Shipper creates, reads and cancels top-up REQUESTS under /v1/driver/wallet. A request
-// asks for money and never moves any: every test that writes also proves the wallet balance, the ledger, the topups and the bank
-// registry are untouched. The receiving account is a TEST fixture row (the product has none until a SYSTEM-only package configures one).
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_SHIP = { device_id: 'web-ship-0001', platform: 'WEB', app: 'SHIP' };
@@ -44,7 +40,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
   afterAll(async () => {
     try {
       await setMin(originalMin);
-      // The fixture account: removed under the lifted "never deleted" guard, only here (nothing references it).
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -59,11 +54,10 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
         client.release();
       }
     } finally {
-      await app.close(); // purges the tracked accounts, their wallets and requests, then ends the pool
+      await app.close();
     }
   });
 
-  // ------------------------------------------------------------------------------------------------ helpers
   async function newShipper(options: { driver?: boolean } = {}): Promise<Shipper> {
     const phone = randomPhone();
     const proof = await obtainProof(app, phone);
@@ -80,7 +74,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
       const created = await app.call('POST', '/onboarding/driver', { bearer: token, headers: { 'idempotency-key': randomUUID() }, body: { full_name: name, plate_number: '59X1-123.45' } });
       expect(created.status).toBe(201);
       driverId = String(dataOf(created).driver_id);
-      // A session wears the hat it was created with: a new login after onboarding wears DRIVER.
       token = await loginAs(phone, WEB_SHIP);
     }
     return { phone, userId, token, driverId };
@@ -112,7 +105,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
   const outboxOf = async (id: string): Promise<Record<string, unknown>[]> =>
     (await pool.query('SELECT payload FROM app.outbox_events WHERE resource_id = $1 ORDER BY occurred_at, event_id', [id])).rows.map((row: { payload: Record<string, unknown> }) => row.payload);
 
-  /** Nothing that holds or moves money was touched for this Shipper: zero balance, zero held, no topup, no bank record, no ledger row. */
   async function expectNoMoney(driverId: string): Promise<void> {
     const wallet = await walletOf(driverId);
     if (wallet !== undefined) {
@@ -126,7 +118,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
   const lockWaiters = async (): Promise<number> =>
     Number((await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows[0]?.n);
 
-  // ------------------------------------------------------------------------------------------------ tests
   it('Android password session creates one pending topup on retry and never credits money', async () => {
     const s = await newShipper();
     const token = await loginAs(s.phone, { ...WEB_SHIP, platform: 'ANDROID' });
@@ -147,12 +138,9 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     expect(response.status).toBe(201);
     const data = dataOf(response);
     expect(data).toMatchObject({ amount_requested_vnd: 150_000, state: 'PENDING', version: 1, resolved_at: null });
-    // amount_credited_vnd: the key is always present; PENDING has nothing credited yet, so its value is null (never omitted).
     expect(data.amount_credited_vnd).toBeNull();
-    // reported_at: the Shipper's "I have transferred" mark (M04 step 2b); null until the Shipper reports.
     expect(Object.keys(data).sort()).toEqual(['amount_credited_vnd', 'amount_requested_vnd', 'created_at', 'reported_at', 'request_id', 'resolved_at', 'state', 'transfer_code', 'version']);
     const id = String(data.request_id);
-    // The transfer content tied to THIS request: derived from its id, stable on every read, no phone or name in it.
     expect(data.transfer_code).toBe(`NAP${id.replace(/-/g, '').slice(0, 10).toUpperCase()}`);
     expect(String(data.transfer_code)).toMatch(/^NAP[0-9A-F]{10}$/);
     expect(dataOf(await get(s.token, `/topup-requests/${id}`)).transfer_code).toBe(data.transfer_code);
@@ -161,9 +149,7 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     expect(row).toMatchObject({ state: 'PENDING', version: '1', amount_requested_vnd: '150000', created_by_user_id: s.userId, resolved_at: null, resolved_by_user_id: null });
     expect(await walletOf(s.driverId)).toMatchObject({ balance_vnd: '0', held_vnd: '0' });
     expect(await auditCount(id, 'wallet.topup_request.create.v1')).toBe(1);
-    // The event carries the identifier, the state and the version only: nothing about the amount, the owner, a bank or a phone.
     expect(await outboxOf(id)).toEqual([{ request_id: id, state: 'PENDING', version: 1 }]);
-    // Replay: same key and body -> the same answer, nothing new. Same key, different amount -> refused.
     const replay = await create(s.token, { amount_vnd: 150_000 }, key);
     expect(replay.status).toBe(201);
     expect(dataOf(replay).request_id).toBe(id);
@@ -186,7 +172,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     expect(mine).toHaveLength(1);
     expect(Object.keys(mine[0] as object).sort()).toEqual(['account_holder', 'account_number', 'bank_id']);
     expect(await walletOf(s.driverId)).toMatchObject({ balance_vnd: '0', held_vnd: '0', version: '1' });
-    // Query parameters other than the documented ones, and a body on a GET, are refused.
     expect((await get(s.token, '/topup-requests?driver_id=x')).status).toBe(400);
     expect((await get(s.token, '/topup-receiving-accounts?x=1')).status).toBe(400);
   });
@@ -197,7 +182,7 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     const below = await create(s.token, { amount_vnd: 99_999 });
     expect([below.status, errorCode(below)]).toEqual([400, 'TOPUP_AMOUNT_BELOW_MINIMUM']);
     expect(await requestRows(s.driverId)).toBe(0);
-    expect(await walletOf(s.driverId)).toMatchObject({ balance_vnd: '0', held_vnd: '0', version: '1' }); // the zero wallet was rolled back with the refusal
+    expect(await walletOf(s.driverId)).toMatchObject({ balance_vnd: '0', held_vnd: '0', version: '1' });
     await setMin(50_000);
     const accepted = await create(s.token, { amount_vnd: 60_000 });
     expect(accepted.status).toBe(201);
@@ -288,7 +273,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     expect(errorCode(await create(s.token, { amount_vnd: 100_000 }))).toBe('TOPUP_NOT_ALLOWED_WHEN_CLOSING');
     expect(errorCode(await create(s.token, { amount_vnd: 250_000 }, randomUUID()))).toBe('TOPUP_NOT_ALLOWED_WHEN_CLOSING');
     expect(await requestRows(s.driverId)).toBe(1);
-    // The answer of a request committed before CLOSING is still the same answer, and it can still be cancelled (the held-back money question is the Admin's).
     const replay = await create(s.token, { amount_vnd: 100_000 }, key);
     expect(replay.status).toBe(201);
     expect(dataOf(replay).request_id).toBe(earlierId);
@@ -297,7 +281,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     expect(await requestRows(s.driverId)).toBe(1);
     await expectNoMoney(s.driverId);
 
-    // A create that arrives while the move to CLOSING is not yet committed waits for the driver row and then sees CLOSING: no request commits after it.
     const racer = await newShipper();
     const holder = await pool.connect();
     try {
@@ -335,7 +318,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
   it('8. cancel: PENDING -> CANCELLED with both resolution fields, version +1, the row kept; a replay does nothing more; a second cancel, a wrong version and a REJECTED request are refused', async () => {
     const s = await newShipper();
     const id = String(dataOf(await create(s.token, { amount_vnd: 100_000 })).request_id);
-    // A wrong version is refused and leaves the request PENDING.
     const wrong = await cancel(s.token, id, { expected_version: 7 });
     expect([wrong.status, errorCode(wrong)]).toEqual([409, 'VERSION_CONFLICT']);
     expect((await cancel(s.token, id, { expected_version: 1, state: 'CONFIRMED' })).status).toBe(400);
@@ -349,7 +331,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     const row = (await pool.query('SELECT state, version::text, resolved_by_user_id::text, resolved_at IS NOT NULL AS has_time FROM app.wallet_topup_requests WHERE request_id = $1::uuid', [id])).rows[0];
     expect(row).toMatchObject({ state: 'CANCELLED', version: '2', resolved_by_user_id: s.userId, has_time: true });
     expect(await requestRows(s.driverId)).toBe(1);
-    // Same key replays; a new key on the closed request is a state conflict, never a second cancel.
     const replay = await cancel(s.token, id, { expected_version: 1 }, key);
     expect(replay.status).toBe(200);
     expect(dataOf(replay).version).toBe(2);
@@ -357,12 +338,10 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     expect([again.status, errorCode(again)]).toEqual([409, 'TOPUP_REQUEST_STATE_CONFLICT']);
     expect(await auditCount(id, 'wallet.topup_request.cancel.v1')).toBe(1);
     expect(await outboxOf(id)).toEqual([{ request_id: id, state: 'PENDING', version: 1 }, { request_id: id, state: 'CANCELLED', version: 2 }]);
-    // A request an administrator rejected (B2.2 will do it; here directly in the database) cannot be cancelled either.
     const rejectedId = String(dataOf(await create(s.token, { amount_vnd: 100_000 })).request_id);
     await pool.query(`UPDATE app.wallet_topup_requests SET state = 'REJECTED', resolved_by_user_id = created_by_user_id, resolved_at = now(), updated_at = now(), version = version + 1 WHERE request_id = $1::uuid`, [rejectedId]);
     const afterReject = await cancel(s.token, rejectedId, { expected_version: 2 });
     expect([afterReject.status, errorCode(afterReject)]).toEqual([409, 'TOPUP_REQUEST_STATE_CONFLICT']);
-    // The list shows both, newest first, and the status filter and the page limit work.
     const all = dataOf(await get(s.token, '/topup-requests')) as { items: Array<{ request_id: string; state: string }>; next_cursor: string | null };
     expect(all.items.map((item) => item.state)).toEqual(['REJECTED', 'CANCELLED']);
     const firstPage = dataOf(await get(s.token, '/topup-requests?limit=1')) as { items: Array<{ request_id: string }>; next_cursor: string | null };
@@ -391,7 +370,7 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
       const results = await Promise.all([first, second]);
       expect(results.map((result) => result.status).sort()).toEqual(expect.arrayContaining([201]));
       for (const result of results) {
-        expect([201, 409]).toContain(result.status); // a replay answers 201; an overlapping twin may be told to retry (IDEMPOTENCY_BUSY)
+        expect([201, 409]).toContain(result.status);
       }
       expect(await requestRows(s.driverId)).toBe(1);
     } finally {
@@ -425,7 +404,6 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
     const s = await newShipper();
     const id = String(dataOf(await create(s.token, { amount_vnd: 100_000 })).request_id);
     const wallet = (await walletOf(s.driverId)) as Record<string, string>;
-    // The A1 ledger gate is untouched: a credit is refused.
     await expect(
       pool.query(
         `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id)
@@ -433,10 +411,8 @@ describe('M04-B2.1 — Shipper top-up requests', () => {
         [randomUUID(), wallet.wallet_id, randomUUID()],
       ),
     ).rejects.toThrow('WALLET_LEDGER_SOURCE_NOT_AVAILABLE');
-    // A request cannot be CONFIRMED without a topup (committed state is checked at COMMIT).
     await expect(pool.query(`UPDATE app.wallet_topup_requests SET state = 'CONFIRMED', resolved_by_user_id = created_by_user_id, resolved_at = now(), updated_at = now(), version = version + 1 WHERE request_id = $1::uuid`, [id])).rejects.toThrow();
     expect(dataOf(await get(s.token, `/topup-requests/${id}`))).toMatchObject({ state: 'PENDING', version: 1 });
-    // There is no confirm / reject / admin route on this surface.
     for (const [method, path] of [['POST', `${BASE}/topup-requests/${id}/confirm`], ['POST', `${BASE}/topup-requests/${id}/reject`], ['PUT', `${BASE}/topup-requests/${id}`], ['DELETE', `${BASE}/topup-requests/${id}`], ['PATCH', `${BASE}/topup-requests/${id}`]] as const) {
       const response = await app.call(method, path, { bearer: s.token, headers: { 'idempotency-key': randomUUID() }, body: { expected_version: 1 } });
       expect([method, path, response.status]).toEqual([method, path, 404]);

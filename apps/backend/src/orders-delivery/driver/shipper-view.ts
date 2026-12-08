@@ -8,7 +8,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/** Why a Shipper cannot take orders right now. Stable codes the app turns into text; the order is the order of the checklist. */
 export type ReadinessBlock =
   | 'PROFILE_NOT_APPROVED'
   | 'ACCOUNT_SUSPENDED'
@@ -28,10 +27,6 @@ export interface Readiness {
   readonly canAccept: boolean;
 }
 
-/**
- * The owner's view of a Shipper (GET /v1/driver/me and the answer of every own command). The internal classification (driver_type) is
- * NEVER part of it. The readiness is computed on the server from the stored state and the wallet port; the app only shows it.
- */
 @Injectable()
 export class ShipperViewBuilder {
   constructor(
@@ -40,7 +35,6 @@ export class ShipperViewBuilder {
     @Inject(DRIVER_WALLET_PORT) private readonly wallet: DriverWalletPort,
   ) {}
 
-  /** Readiness as the server decides it (also used by the accepting command, under the same locks). */
   async readiness(context: TransactionContext, driver: DriverRow, bank: DriverBankRow | undefined): Promise<Readiness> {
     const blocks: ReadinessBlock[] = [];
     const profileApproved = driver.status === 'ACTIVE' || driver.status === 'SUSPENDED' || driver.status === 'CLOSING';

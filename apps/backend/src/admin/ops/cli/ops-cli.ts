@@ -18,11 +18,6 @@ const USAGE = 'usage: ops:ctl ingest-key create --label <name> --scope PROBE|BAC
 const LABEL = /^[A-Za-z0-9 ._-]{1,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/**
- * Operator tool of M13: the machine credentials of the independent probe, the backup job and the deploy pipeline. It is the ONLY way to create one (there is no
- * HTTP route for it). The credential (256 random bits) is printed exactly once and only its SHA-256 is stored, so a lost one is replaced by creating another and
- * revoking the old. One scope per credential: a probe key cannot report a backup or a deploy. Exit code: 0 done, 1 refused or failed, 2 usage.
- */
 export async function runOpsCli(io: OpsCliIo): Promise<number> {
   const program = 'ops:ctl';
   const fail = (message: string, code = 1): number => {

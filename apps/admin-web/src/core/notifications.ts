@@ -1,9 +1,5 @@
 import { Failure } from './accounts.js';
 
-// Types and wording of "Vận hành › Thông báo" (M08.06): the work queue, the search, the detail of one notification with its push attempts, and the settings.
-// Pure data: no DOM and no network. The page draws what the server said; "Đã gửi" only means the push service accepted the message, and a failure is shown only
-// with the evidence the row holds (nothing is guessed from the absence of a push).
-
 export const NOTIFICATION_PAGE_SIZE = 20;
 
 export type NotificationApp = 'FOOD' | 'SHIP';
@@ -118,10 +114,6 @@ export type SendStatus = (typeof SEND_STATUSES)[number];
 export type SendStatusFilter = 'ALL' | SendStatus;
 export const SEND_STATUS_LABEL: Record<SendStatusFilter, string> = { ALL: 'Tất cả trạng thái', PENDING: 'Chờ thử lại', SENDING: 'Đang gửi', SENT: 'Đã gửi', FAILED: 'Gửi lỗi', EXPIRED: 'Hết hiệu lực', SKIPPED: 'Không gửi' };
 
-/**
- * Plain Vietnamese for the reason a push was not delivered, keyed by the server's skip reason or provider error code. Only codes the backend
- * actually writes appear here; anything else falls back to the raw code (see `pushReasonText`).
- */
 const PUSH_REASON_TEXT: Readonly<Record<string, string>> = {
   NO_TOKEN: 'Tài khoản chưa đăng ký thiết bị nhận push. Người dùng cần đăng nhập lại trên app và cho phép thông báo.',
   SETTING_OFF: 'Người dùng đã tắt loại thông báo này trong cài đặt.',
@@ -139,7 +131,6 @@ const PUSH_REASON_TEXT: Readonly<Record<string, string>> = {
   SESSION_INVALID: 'Phiên làm việc với dịch vụ đẩy không hợp lệ. Cần người kỹ thuật kiểm tra cấu hình.',
 };
 
-/** What the Administration should do about a push that did not go out, in Vietnamese. `undefined` when the row carries no reason code. */
 export function pushReasonText(code: string | null | undefined): string | undefined {
   if (code === null || code === undefined || code.trim() === '') {
     return undefined;
@@ -147,7 +138,6 @@ export function pushReasonText(code: string | null | undefined): string | undefi
   return PUSH_REASON_TEXT[code] ?? `Lý do kỹ thuật: ${code}.`;
 }
 
-/** Relative time in Vietnamese ("5 phút trước"); the exact time is shown next to it, never replaced by it. */
 export function relativeAgo(iso: string, now: number): string {
   const delta = Math.max(0, now - Date.parse(iso));
   const minutes = Math.floor(delta / 60_000);
@@ -257,7 +247,6 @@ export interface ConfigSave {
   readonly purgeDays: number;
   readonly retryMaxAttempts: number;
   readonly retryBaseSeconds: number;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
@@ -268,7 +257,6 @@ export type ConfigSaveResult =
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
   | { readonly kind: 'invalid' }
-  /** The answer was lost: the change MAY have been saved. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -305,7 +293,6 @@ export interface NotificationSource {
   list(query: NotificationQuery): Promise<NotificationListRead>;
   detail(id: string): Promise<NotificationDetailRead>;
   config(): Promise<ConfigRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   saveConfig(request: ConfigSave): Promise<ConfigSaveResult>;
   previewBroadcast(input: BroadcastInput): Promise<BroadcastResult<BroadcastPreview>>;
   sendBroadcast(input: BroadcastInput, key: string): Promise<BroadcastResult<BroadcastReceipt>>;
@@ -322,7 +309,6 @@ export const NOT_WIRED_NOTIFICATIONS: NotificationSource = {
   sendBroadcast: () => Promise.resolve({ kind: 'not-wired' }),
 };
 
-/** The channel of a push row, in the words of the design table. */
 export const CHANNEL_TEXT = 'Push · App';
 
 export const RETENTION_TEXT = (visibleDays: number, purgeDays: number): string => `Hiển thị ${String(visibleDays)} ngày · Xóa sau tổng cộng ${String(purgeDays)} ngày.`;

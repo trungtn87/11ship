@@ -7,9 +7,6 @@ import 'm02_format.dart';
 import 'm02_widgets.dart';
 import 'shop_revenue_data.dart';
 
-// Doanh thu quán (issue #391): the owner's dish value from completed orders, over a Vietnam period. Layout from the approved mockup (reference only). Every
-// number is the server's; "Giá trị món" is not money received, so the screen never calls it "thực nhận".
-
 const String kRevenueWhatIsCounted = 'Giá trị món là tổng tiền món của các đơn đã hoàn tất của quán trong kỳ, theo giá đã chốt của đơn. '
     'Con số này chưa phải tiền đã thu: chưa gồm phí giao, tip, COD và chưa trừ hoàn tiền. '
     'Đơn hủy, bị từ chối hoặc chưa hoàn tất không được tính. Bình quân/đơn = giá trị món ÷ số đơn hoàn tất. Kỳ tính theo giờ Việt Nam.';
@@ -19,10 +16,8 @@ class ShopRevenueScreen extends StatefulWidget {
 
   final RevenueSource source;
 
-  /// Opens the existing order detail for a row ("chạm xem đơn"). Null = rows are not tappable.
   final Future<void> Function(String orderId)? openOrder;
 
-  /// Test hook for the clock; the app uses the device clock (in UTC).
   final DateTime Function()? now;
 
   @override
@@ -64,7 +59,6 @@ class _ShopRevenueScreenState extends State<ShopRevenueScreen> {
     }
     final RevenueLoad<RevenueSummary> summary = await _safely(() => widget.source.summary(period), const RevenueFailed<RevenueSummary>('Chưa tải được doanh thu. Kiểm tra mạng rồi thử lại.'));
     final RevenueLoad<RevenueOrdersPage> page = await _safely(() => widget.source.orders(period), const RevenueFailed<RevenueOrdersPage>('Chưa tải được đơn. Kiểm tra mạng rồi thử lại.'));
-    // A slower answer of an older filter never overwrites the newer one.
     if (!mounted || mine != _request) {
       return;
     }
@@ -330,7 +324,6 @@ class _ShopRevenueScreenState extends State<ShopRevenueScreen> {
 
 const String kRevenueUnknownText = 'Chưa xác định';
 
-/// Daily columns. A day with no value still has its column (height 0) and its line says 0 đ.
 class _RevenueBars extends StatelessWidget {
   const _RevenueBars({required this.days, required this.selected, required this.onSelect});
 

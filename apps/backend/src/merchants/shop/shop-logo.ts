@@ -6,7 +6,6 @@ export interface ShopLogo {
   readonly data_base64: string;
 }
 
-/** Omitted preserves the current logo, null removes it. SVG and arbitrary URLs are never accepted. */
 export function parseShopLogo(value: unknown): ShopLogo | null | undefined {
   if (value === undefined || value === null) return value;
   if (typeof value !== 'object' || Array.isArray(value)) throw new AppError('INVALID_SHOP_LOGO');
@@ -24,7 +23,6 @@ export function parseShopLogo(value: unknown): ShopLogo | null | undefined {
   return { content_type: type, data_base64: data };
 }
 
-/** Bounded, content-sensitive idempotency input; the original bytes are still saved. */
 export function shopLogoFingerprint(logo: ShopLogo | null): { content_type: string; sha256: string } | null {
   return logo === null ? null : { content_type: logo.content_type, sha256: createHash('sha256').update(Buffer.from(logo.data_base64, 'base64')).digest('hex') };
 }

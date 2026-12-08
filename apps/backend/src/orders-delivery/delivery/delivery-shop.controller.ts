@@ -13,11 +13,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * The shop's delivery requests (M07), behind the client session guard. Identity is the principal only: the only identifier in a path is the delivery
- * (or the order), resolved against the caller's OWN shop, so another shop's delivery reads as not found. Every write takes an Idempotency-Key.
- * There is no route to create a delivery for a shop, a state or a Shipper: the pickup is the shop's own position and the Shipper takes it themself.
- */
 @UseGuards(SessionAuthGuard)
 @Controller('shop/me')
 export class DeliveryShopController {
@@ -33,12 +28,9 @@ export class DeliveryShopController {
   @Post('deliveries')
   @HttpCode(201)
   create(): never {
-    // Closed (OD-5): a shop no longer opens a delivery on its own; a delivery is born from an order. Refused before the body, the Idempotency-Key
-    // and the transaction are looked at, so nothing is written (no delivery row, no audit, no outbox) and nothing is recorded for replay.
     throw new AppError('DELIVERY_DIRECT_CREATE_DISABLED');
   }
 
-  /** The three bands of the fee table, so the shop can choose one for an address without a map point. */
   @Get('delivery-fee-bands')
   async feeBands(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectBodyAndQuery(request, query);
@@ -96,7 +88,6 @@ export class DeliveryShopController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

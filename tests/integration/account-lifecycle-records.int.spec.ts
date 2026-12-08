@@ -8,16 +8,12 @@ import { grantRole, PASSWORD, Phone, randomPhone } from './support/auth-fixtures
 import { insertCommissionSource } from './support/delivery-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M01-LOCK-01 (Nhóm 13) on the REAL Nest pipeline and a REAL PostgreSQL (TEST database only). Every fixture is a plain INSERT of a made-up row
-// (the repository's usual pattern for rows owned by other modules: user triggers off for the insert only); no production data, no SMS, no courier.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const ADMIN_BASE = '/v1/admin';
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('account lock / delete against the real records of every module', () => {
   let app: AdminApp;
-  // The owner's erasure, as the app starts it (Owner order 2026-11-23): a one-time request, then the sweeper. The administration command only locks.
   const requestErasure = async (userId: string): Promise<{ failed: number }> => {
     await app.pool.query(
       "INSERT INTO app.account_deletion_requests (request_id, user_id, verification_id, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, now() - interval '1 second', now() + interval '5 minutes')",
@@ -96,8 +92,6 @@ describe('account lock / delete against the real records of every module', () =>
       client.release();
     }
   }
-  // An ended order is CANCELLED_BY_SHOP (a COMPLETED one needs a completed delivery). Its amounts (50.000) equal its one dish line, so the
-  // order invariants hold when the anonymization writes the row.
   const insertOrder = async (customerId: string, shopId: string, status: string): Promise<string> => {
     const orderId = randomUUID();
     const finalStatus = status === 'COMPLETED' ? 'CANCELLED_BY_SHOP' : status;
@@ -137,7 +131,6 @@ describe('account lock / delete against the real records of every module', () =>
 
   afterAll(async () => {
     try {
-      // The fixtures above are made-up rows of other modules: remove them (children first) before the harness removes the accounts.
       const client = await app.pool.connect();
       try {
         await client.query('BEGIN');
@@ -152,7 +145,6 @@ describe('account lock / delete against the real records of every module', () =>
         await client.query(`DELETE FROM app.driver_wallets WHERE driver_id IN ${drivers}`, [seededIds]);
         await client.query(`DELETE FROM app.delivery_assignments WHERE driver_id IN ${drivers}`, [seededIds]);
         await client.query(`DELETE FROM app.deliveries WHERE requested_by = ANY($1::uuid[]) OR shop_id IN ${shops}`, [seededIds]);
-        // The dish lines of these fixture orders reference the fixture dishes, so they go first (the order-line trigger is off for this cleanup).
         await client.query(
           `DELETE FROM app.order_items WHERE order_id IN (SELECT order_id FROM app.orders WHERE customer_user_id = ANY($1::uuid[]) OR shop_id IN ${shops})`,
           [seededIds],
@@ -192,8 +184,6 @@ describe('account lock / delete against the real records of every module', () =>
       [orderId],
     );
     await app.pool.query('ALTER TABLE app.orders ENABLE TRIGGER USER');
-    // Retry: a new intent after the order ended is allowed. The administration delete only locks; the owner's erasure then ANONYMIZES the account
-    // (a DISABLED tombstone with the same id); the order and its money keep their rows.
     const deleted = await command('delete', customer.id, version);
     expect(deleted.status).toBe(200);
     expect(adminData(deleted)).toMatchObject({ result: 'LOCKED' });
@@ -282,7 +272,6 @@ describe('account lock / delete against the real records of every module', () =>
     expect(outcome(await command('lock', pending.id, Number(blocked.version)))).toEqual({ status: 409, code: 'USER_ACCOUNT_HAS_ACTIVE_WORK' });
     const free = await detail(balanceOnly.id);
     expect(free.lifecycle).toMatchObject({ related_data: expect.arrayContaining(['WALLET']), active_work: [] });
-    // Owner decision OD-31: the lock goes through; money still owed to the shipper keeps the erasure waiting until it is paid out.
     expect(outcome(await command('delete', balanceOnly.id, Number(free.version))).status).toBe(200);
     expect(await userRow(balanceOnly.id)).toMatchObject({ status: 'DISABLED' });
     expect((await requestErasure(balanceOnly.id)).failed).toBe(0);
@@ -351,7 +340,7 @@ describe('account lock / delete against the real records of every module', () =>
         return response;
       });
       await sleep(700);
-      expect(settled).toBe(false); // queued behind the order transaction: it cannot decide from a stale view
+      expect(settled).toBe(false);
       await writer.query('COMMIT');
       expect(outcome(await racing)).toEqual({ status: 409, code: 'USER_ACCOUNT_HAS_ACTIVE_WORK' });
     } finally {

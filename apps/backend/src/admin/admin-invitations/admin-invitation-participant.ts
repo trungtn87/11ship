@@ -11,7 +11,6 @@ import {
 } from './admin-invitation-repository';
 
 export const INVITATION_APPS: readonly InvitationApp[] = ['CUSTOMER', 'SHOP', 'DRIVER'];
-/** Contract v1: the invitation lifetime is configurable between 1 and 168 hours, snapshotted at creation. */
 export const MIN_INVITATION_TTL_SECONDS = 3600;
 export const MAX_INVITATION_TTL_SECONDS = 168 * 3600;
 
@@ -27,11 +26,9 @@ export type InvitationTransition =
 const TERMINAL_STATUSES: readonly string[] = ['ACCEPTED', 'REVOKED', 'SUPERSEDED', 'EXPIRED', 'PHONE_CONFLICT'];
 
 function invalid(reason: string): never {
-  // A programming error of the coordinator (the public input is validated before it gets here), never client input.
   throw new TechnicalError('internal', `Invalid invitation write: ${reason}`);
 }
 
-/** The shape the database CHECKs also enforce; checked first so a bad call fails before any statement is sent. */
 function assertPermissions(permissions: readonly InvitationPermission[]): void {
   const seen = new Set<InvitationApp>();
   for (const permission of permissions) {
@@ -63,23 +60,10 @@ function assertPermissions(permissions: readonly InvitationPermission[]): void {
   }
 }
 
-/**
- * The narrow M01-D-ADMIN-1A participant: writes an invitation together with its permission snapshot, and moves a
- * PENDING invitation to a terminal state. It is a PARTICIPANT: it receives the coordinator's TransactionContext and
- * nothing else, so it cannot open, commit or roll back a transaction, and a half-written invitation can only roll back
- * with the coordinator's transaction. It authorizes nobody: the coordinator has already checked the SYSTEM principal and
- * passes created_by from it (never from the request), holds the phone advisory lock and its other locks, and owns
- * idempotency, audit and the limiter (step 1B).
- *
- * Reissue order (coordinator): lock the phone, lockPendingByPhone, transition(old -> SUPERSEDED, successorId = the new
- * invitation id) FIRST, then create(new). successor_id is a deferred foreign key, so the old row may name a successor
- * that is inserted later in the same transaction; a successor PENDING is never inserted before the old row is terminal.
- */
 @Injectable()
 export class AdminInvitationParticipant {
   constructor(private readonly invitations: AdminInvitationRepository) {}
 
-  /** Inserts the invitation, its whole permission snapshot, then seals it. All or nothing with the caller's transaction. */
   async create(context: TransactionContext, input: CreateInvitationInput): Promise<void> {
     assertPermissions(input.permissions);
     if (
@@ -97,7 +81,6 @@ export class AdminInvitationParticipant {
     await this.invitations.seal(context, row.invitationId);
   }
 
-  /** Locks and reads an invitation (FOR UPDATE) so the coordinator knows its current version. */
   lock(context: TransactionContext, invitationId: string): Promise<InvitationRow | undefined> {
     return this.invitations.lock(context, invitationId);
   }
@@ -106,10 +89,6 @@ export class AdminInvitationParticipant {
     return this.invitations.lockPendingByPhone(context, phoneNormalized);
   }
 
-  /**
-   * PENDING -> terminal, once. Returns the new version, or undefined when the invitation is no longer that PENDING
-   * version. Whether it has expired is decided by the coordinator with a fresh database clock after its locks.
-   */
   async transition(
     context: TransactionContext,
     invitationId: string,

@@ -19,10 +19,6 @@ import { TransactionManager } from '../../apps/backend/src/platform/transaction/
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { ApiResponse, AuthApp, createActiveShopFor, createServiceArea, dataOf, errorCode, grantStrayRole, obtainProof, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
 
-// M08 on a REAL Nest pipeline and PostgreSQL: the outbox events of M07 become inbox rows and pushes. The push provider is the REAL FCM client talking
-// to a local HTTP server that stands in for Google (the OAuth token endpoint and messages:send), so the HTTP shape, the retry and the error handling are
-// exercised; nothing here proves delivery to a physical phone.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_SHIP = { device_id: 'web-ship-0008', platform: 'WEB', app: 'SHIP' };
@@ -51,7 +47,6 @@ describe('M08 — notifications, reminders and sync', () => {
   const drivers: string[] = [];
   const users: string[] = [];
   let addedPolicy = false;
-  /** What the fake provider answers next (status), and what it received. */
   const fcmPlan = new Map<string, number[]>();
   const plan = (token: string, ...statuses: number[]): void => void fcmPlan.set(token, statuses);
   const fcmSeen: Json[] = [];
@@ -143,7 +138,6 @@ describe('M08 — notifications, reminders and sync', () => {
       await client.query('DELETE FROM app.notifications WHERE recipient_user_id = ANY($1::uuid[])', [users]);
       await client.query('DELETE FROM app.notification_settings WHERE user_id = ANY($1::uuid[])', [users]);
       await client.query('DELETE FROM app.notification_push_tokens WHERE user_id = ANY($1::uuid[])', [users]);
-      // Rows the withdrawal and topup tests committed: they reference the wallets deleted below.
       await client.query(`DELETE FROM app.wallet_withdrawal_events WHERE withdrawal_id IN (SELECT withdrawal_id FROM app.wallet_withdrawals WHERE driver_id = ANY($1::uuid[]))`, [drivers]);
       await client.query('DELETE FROM app.wallet_withdrawals WHERE driver_id = ANY($1::uuid[])', [drivers]);
       await client.query('DELETE FROM app.wallet_topup_requests WHERE driver_id = ANY($1::uuid[])', [drivers]);
@@ -173,9 +167,6 @@ describe('M08 — notifications, reminders and sync', () => {
     }
   }
 
-  // ---- helpers -------------------------------------------------------------------------------------------------------------------
-
-  /** A shop owner whose session is a CLIENT session of the Food app (the notification routes only serve client sessions). */
   async function newShop(): Promise<ShopOwner> {
     const phone = randomPhone();
     app.track(phone.normalized);
@@ -196,7 +187,6 @@ describe('M08 — notifications, reminders and sync', () => {
     return { userId, token, shopId };
   }
 
-  /** Sends everything that is due, so a scenario starts with no pending push of an earlier one. */
   async function flush(): Promise<void> {
     for (let i = 0; i < 20; i += 1) {
       if ((await pushes().runOnce()).claimed === 0) {
@@ -278,11 +268,9 @@ describe('M08 — notifications, reminders and sync', () => {
   });
 
   async function newDelivery(): Promise<Json> {
-    // POST /shop/me/deliveries is closed (OD-5): the DIRECT delivery is built by the fixture.
     return createLegacyDirectDeliveryView(app, shop, createBody());
   }
 
-  /** Drain due events, including the backlog left by earlier suites; never silently stop before this scenario's event is consumed. */
   async function settle(): Promise<void> {
     for (let i = 0; i < 2000; i += 1) {
       const summary = await runtime().dispatcher.dispatchOnce();
@@ -302,8 +290,6 @@ describe('M08 — notifications, reminders and sync', () => {
   const registerToken = (who: Shipper | 'shop', token: string): Promise<ApiResponse> => (who === 'shop' ? asShop('PUT', '/notifications/push-token', { provider: 'FCM', token }) : asShipper(who, 'PUT', '/notifications/push-token', { provider: 'FCM', token }));
   const tokenOf = (n: string): string => `tok_${tag}_${n}_${'x'.repeat(40)}`;
 
-  // ---- new-offer notification --------------------------------------------------------------------------------------------------
-
   it('a new delivery gives an eligible Shipper ONE collapsed card and no generic push content leaks the customer, the address or the kind of delivery', async () => {
     const near = await newShipper(true);
     const far = await newShipper(false);
@@ -318,7 +304,6 @@ describe('M08 — notifications, reminders and sync', () => {
     const text = JSON.stringify(cards[0]);
     expect(text).not.toMatch(/0912345678|Phố Huế|PLATFORM|EXTERNAL|Khách nhận/);
     expect((await inbox(far)).items).toHaveLength(0);
-    // The shop is not told about its own call.
     expect((await inbox('shop')).items.filter((i: Json) => i.kind === 'NEW_OFFERS')).toHaveLength(0);
     expect(delivery.state).toBe('waiting_driver');
 
@@ -331,7 +316,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(sent.body.message.data).toMatchObject({ kind: 'NEW_OFFERS', target_type: 'DELIVERY_LIST' });
     const pushRows = await rows(`SELECT status, attempt_count FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [near.userId]);
     expect(pushRows).toEqual([{ status: 'SENT', attempt_count: 1 }]);
-    // A far Shipper has a card-less inbox AND no push row at all.
     expect(await rows(`SELECT 1 FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [far.userId])).toHaveLength(0);
   });
 
@@ -397,7 +381,6 @@ describe('M08 — notifications, reminders and sync', () => {
     await settle();
     expect(String((await rows(`SELECT search_expires_at FROM app.deliveries WHERE delivery_id = $1::uuid`, [id]))[0]?.search_expires_at)).toBe(deadlineBefore);
     expect(((await inbox('shop')).items as Json[]).some((i) => i.kind === 'DELIVERY_RELEASED')).toBe(true);
-    // b has two rounds on this delivery (create + release): ONE card, refreshed; a (the one who released) was in round one only.
     expect(await rows(`SELECT count(*)::int AS n FROM app.notification_offer_rounds WHERE delivery_id = $1::uuid AND user_id = $2::uuid`, [id, b.userId])).toEqual([{ n: 2 }]);
     expect(await rows(`SELECT count(*)::int AS n FROM app.notification_offer_rounds WHERE delivery_id = $1::uuid AND user_id = $2::uuid`, [id, a.userId])).toEqual([{ n: 1 }]);
     expect(((await inbox(b)).items as Json[]).filter((i) => i.kind === 'NEW_OFFERS')).toHaveLength(1);
@@ -416,8 +399,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(await rows(`SELECT status, skip_reason FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [b.userId])).toEqual([{ status: 'SKIPPED', skip_reason: 'NO_LONGER_AVAILABLE' }]);
   });
 
-  // ---- devices and sessions ---------------------------------------------------------------------------------------------------
-
   it('a logout, or another account taking the same phone token, ends the link: nothing is sent to the old account', async () => {
     const s = await newShipper(true);
     expect((await registerToken(s, tokenOf('out'))).status).toBe(200);
@@ -431,7 +412,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(await rows(`SELECT status, skip_reason FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [s.userId])).toEqual([{ status: 'SKIPPED', skip_reason: 'TOKEN_ENDED' }]);
     expect(delivery.delivery_id).toBeDefined();
 
-    // The same physical token registered by the next account on this phone: the old binding ends, the new one is live.
     const next = await newShipper(true);
     const t = tokenOf('shared');
     const first = await newShipper(true);
@@ -452,11 +432,8 @@ describe('M08 — notifications, reminders and sync', () => {
     expect((await asShipper(other, 'POST', `/notifications/${card.notification_id}/open`, {})).status).toBe(404);
     expect((await asShipper(other, 'POST', '/notifications/read', { ids: [card.notification_id] })).status).toBe(200);
     expect(((await inbox(s)).items as Json[])[0]).toMatchObject({ read: false });
-    // The shop's session (Food app) cannot see the Shipper's row either.
     expect((await asShop('POST', `/notifications/${card.notification_id}/open`, {})).status).toBe(404);
   });
-
-  // ---- retry, TTL and provider honesty ------------------------------------------------------------------------------------------
 
   it('a provider outage retries with backoff and then succeeds; a dead token is dropped; a push past its own deadline is never sent', async () => {
     const s = await newShipper(true);
@@ -469,7 +446,6 @@ describe('M08 — notifications, reminders and sync', () => {
     let push = (await rows(`SELECT status, attempt_count, last_error_code, last_error_evidence FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [s.userId]))[0] as Json;
     expect(push).toMatchObject({ status: 'PENDING', attempt_count: 1, last_error_code: 'HTTP_503' });
     expect(String(push.last_error_evidence)).not.toContain('tok_');
-    // Not due yet: nothing more is sent to this token.
     await flush();
     expect(sentWith(tokenOf('retry'))).toHaveLength(1);
     await app.pool.query(`UPDATE app.notification_pushes SET next_attempt_at = now() WHERE recipient_user_id = $1::uuid`, [s.userId]);
@@ -477,7 +453,6 @@ describe('M08 — notifications, reminders and sync', () => {
     push = (await rows(`SELECT status, attempt_count FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [s.userId]))[0] as Json;
     expect(push).toMatchObject({ status: 'SENT', attempt_count: 2 });
 
-    // Dead token: the provider says UNREGISTERED -> the token ends and the push is skipped, not retried.
     const t = await newShipper(true);
     expect((await registerToken(t, tokenOf('dead'))).status).toBe(200);
     await flush();
@@ -488,7 +463,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(await rows(`SELECT status, skip_reason FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [t.userId])).toEqual([{ status: 'SKIPPED', skip_reason: 'TOKEN_REJECTED' }]);
     expect(await rows(`SELECT invalid_reason FROM app.notification_push_tokens WHERE user_id = $1::uuid`, [t.userId])).toEqual([{ invalid_reason: 'PROVIDER_REJECTED' }]);
 
-    // TTL: the push's deadline passed (history remains): closed as EXPIRED, never sent late.
     const u = await newShipper(true);
     expect((await registerToken(u, tokenOf('ttl'))).status).toBe(200);
     await newDelivery();
@@ -513,14 +487,11 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(((await inbox(s)).items as Json[]).filter((i) => i.kind === 'NEW_OFFERS')).toHaveLength(1);
     expect((await asShipper(s, 'PUT', '/notifications/settings', { available: true })).status).toBe(200);
     expect((await asShipper(s, 'PUT', '/notifications/settings', { timer: 5 })).status).toBe(400);
-    // Sound off, group on: the push is sent on the silent channel.
     await newDelivery();
     await settle();
     await flush();
     expect(sentWith(tokenOf('set')).at(-1)?.body.message.android.notification.channel_id).toBe('n11_qv');
   });
-
-  // ---- the shop's results and reminders ----------------------------------------------------------------------------------------
 
   it('the shop hears about pickup, success and failure; opening from the inbox marks read and re-checks the right; a stranger gets nothing', async () => {
     const s = await newShipper(true);
@@ -567,7 +538,7 @@ describe('M08 — notifications, reminders and sync', () => {
       client.release();
     }
     await sweeper().sweep();
-    await sweeper().sweep(); // the stored mark: a second pass sends nothing more
+    await sweeper().sweep();
     await settle();
     await backdateReminders();
     const first = await reminders().runOnce();
@@ -575,10 +546,8 @@ describe('M08 — notifications, reminders and sync', () => {
     const grouped = ((await inbox(s)).items as Json[]).filter((i) => i.kind === 'PICKUP_REMINDER');
     expect(grouped).toHaveLength(1);
     expect(grouped[0]).toMatchObject({ title: 'Bạn còn 2 đơn chưa lấy hàng', target: { type: 'DELIVERY_LIST', list: 'ACTIVE' } });
-    // Nothing is replayed by a second run (the rows are resolved, in the table, not in memory).
     expect(await reminders().runOnce()).toMatchObject({ sent: 0, stale: 0, invalid: 0 });
 
-    // Another round of reminders; then the Shipper picks up ONE delivery: only the other one is reminded.
     const view = dataOf(await asShipper(s, 'GET', `/driver/deliveries/${ids[0]}`)) as Json;
     expect((await asShipper(s, 'POST', `/driver/deliveries/${ids[0]}/pickup`, { expected_version: view.version })).status).toBe(200);
     const guardClient = await app.pool.connect();
@@ -640,7 +609,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(await reminders().runOnce()).toMatchObject({ sent: 0 });
     expect(((await inbox(s)).items as Json[]).filter((i) => i.kind === 'PICKUP_REMINDER')).toHaveLength(sentBefore);
     expect((await rows(`SELECT 1 FROM app.notification_reminders WHERE recipient_user_id = $1::uuid AND kind = 'PICKUP' AND status = 'PENDING'`, [s.userId])).length).toBe(0);
-    // Nothing starts again later: the sweeper has no assignment left to remind about.
     await sweeper().sweep();
     await settle();
     await backdateReminders();
@@ -671,7 +639,6 @@ describe('M08 — notifications, reminders and sync', () => {
     const mine = ((await inbox('shop')).items as Json[]).filter((i) => i.kind === 'SEARCH_REMINDER');
     expect(mine.at(0)).toMatchObject({ title: 'Đơn vẫn đang tìm shipper', target: { type: 'DELIVERY', id } });
 
-    // The delivery is cancelled by the shop; a reminder that was already pending turns into nothing.
     await app.pool.query(
       `INSERT INTO app.notification_reminders (reminder_id, event_id, kind, recipient_user_id, app, delivery_id, due_at, valid_until, status)
        VALUES ($1::uuid, $2::uuid, 'SEARCH_15', $3::uuid, 'FOOD', $4::uuid, now() - interval '10 seconds', now() + interval '5 minutes', 'PENDING')`,
@@ -681,7 +648,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect([cancel.status, cancel.text.slice(0, 200)]).toEqual([200, cancel.text.slice(0, 200)]);
     expect(await reminders().runOnce()).toMatchObject({ sent: 0, invalid: 1 });
 
-    // A reminder that waited beyond its window (a long outage) is dropped as stale.
     const other = await newDelivery();
     await app.pool.query(
       `INSERT INTO app.notification_reminders (reminder_id, event_id, kind, recipient_user_id, app, delivery_id, due_at, valid_until, status)
@@ -690,8 +656,6 @@ describe('M08 — notifications, reminders and sync', () => {
     );
     expect(await reminders().runOnce()).toMatchObject({ sent: 0, stale: 1 });
   });
-
-  // ---- retention ----------------------------------------------------------------------------------------------------------------
 
   it('retention: archived after the visible window (hidden), deleted after the total window; the business rows stay', async () => {
     const s = await newShipper(true);
@@ -735,20 +699,16 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(mine[0]).toMatchObject({ title: 'Hồ sơ shipper đã được duyệt', target: { type: 'PROFILE' } });
     const opened = dataOf(await asShipper(s, 'POST', `/notifications/${mine[0]?.notification_id}/open`, {})) as Json;
     expect(opened).toMatchObject({ outcome: 'OK', target: { type: 'PROFILE' } });
-    // An internal change (a bank check) tells nobody.
     await events.consume({ ...approved, eventId: randomUUID(), payload: { ...approved.payload, change: 'bank_verified', version: 10 } });
     expect((await inbox(s)).items.filter((i: Json) => i.kind.startsWith('PROFILE_'))).toHaveLength(1);
 
     const orderEvent = { ...approved, eventId: randomUUID(), eventType: 'order.created.v1', resourceType: 'order', payload: { order_id: randomUUID() } };
     await events.consume(orderEvent);
     expect(await rows(`SELECT outcome FROM app.notification_consumed_events WHERE event_id = $1::uuid`, [orderEvent.eventId])).toEqual([{ outcome: 'NOT_INTEGRATED' }]);
-    // A foreign event type is not ours: nothing is recorded, nothing is made.
     const foreign = { ...approved, eventId: randomUUID(), eventType: 'menu.item.changed.v1' };
     await events.consume(foreign);
     expect(await rows(`SELECT 1 FROM app.notification_consumed_events WHERE event_id = $1::uuid`, [foreign.eventId])).toHaveLength(0);
   });
-
-  // ---- M08-R-09 (P6-9): an event older than 24 h is classified by its DRAFT, never silently dropped by its type ----------------------------------------
 
   const metricCount = async (key: string): Promise<number> => Number((await rows(`SELECT count(*)::int AS n FROM app.ops_metrics WHERE metric_key = $1`, [key]))[0]?.n);
   const staleAudits = async (eventId: string): Promise<Json[]> => rows(`SELECT action, outcome, metadata FROM app.audit_logs WHERE action = 'notification.stale_event.v1' AND resource_id = $1`, [eventId]);
@@ -758,12 +718,6 @@ describe('M08 — notifications, reminders and sync', () => {
   const cardTimes = async (eventId: string): Promise<Json[]> => rows(`SELECT created_at, updated_at FROM app.notifications WHERE source_event_id = $1::uuid`, [eventId]);
   const ageHours = (iso: unknown): number => (Date.now() - Date.parse(String(iso))) / 3_600_000;
 
-  /**
-   * Seeds rows the consumer reads back from the owners' tables, with the user guard triggers lifted for the seeding only.
-   * ONE transaction: BEGIN, DISABLE TRIGGER USER, the SQL seed, SET CONSTRAINTS ALL IMMEDIATE (the deferred foreign-key checks of the seed fire now, so no
-   * trigger event is still pending when the triggers are enabled again), ENABLE TRIGGER USER, COMMIT. Any error rolls everything back; ALTER TABLE is
-   * transactional, so the triggers are back on too. The triggers are never committed in the off state.
-   */
   async function seed(tables: string[], body: (c: import('pg').PoolClient) => Promise<void>): Promise<void> {
     const client = await app.pool.connect();
     try {
@@ -781,7 +735,6 @@ describe('M08 — notifications, reminders and sync', () => {
     }
   }
 
-  /** Triggers of the given tables that are switched off (pg_trigger.tgenabled = 'D'). Must be empty before and after every seed, failing or not. */
   async function disabledTriggersOf(tables: string[]): Promise<Json[]> {
     return rows(
       `SELECT c.relname AS table_name, t.tgname AS trigger_name, t.tgenabled
@@ -809,7 +762,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(audits).toHaveLength(1);
     expect(audits[0]).toMatchObject({ outcome: 'SUCCESS', metadata: { event_type: 'driver.state_changed.v1', draft_kind: 'PROFILE_APPROVED', draft_class: 'DURABLE', result: 'DELIVERED_LATE', high_priority: true } });
     expect(audits[0]?.metadata.age_ms).toBeGreaterThan(24 * 3_600_000);
-    // The high class is counted only on its own metric; the ordinary late counter does not move.
     expect(await metricCount('m08_stale_event.delivered_late')).toBe(before.late);
     expect(await metricCount('m08_stale_event.delivered_late_high')).toBe(before.high + 1);
     expect(await metricCount('m08_stale_event.dropped')).toBe(before.dropped);
@@ -852,7 +804,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect((await staleAudits(stopped.eventId))[0]).toMatchObject({ metadata: { draft_class: 'TIME_BOUND', result: 'DROPPED' } });
     expect(await metricCount('m08_stale_event.dropped')).toBe(droppedBefore + 2);
 
-    // Completed is already known (version 9). The late "picked up" (version 5) is still told, because it is durable; the audit records the evidence only.
     const behind = ev('picked_up', 5, 25);
     await events.consume(behind);
     expect(await outcomeOf(behind.eventId)).toBe('DELIVERED_LATE');
@@ -949,9 +900,7 @@ describe('M08 — notifications, reminders and sync', () => {
     const old = chat(25);
     await events.consume(old);
     expect(await outcomeOf(old.eventId)).toBe('DELIVERED_LATE');
-    // The card keeps the young event as its source; the late event's own push is found by its push key.
     expect(await rows(`SELECT status, skip_reason FROM app.notification_pushes WHERE push_key = $1`, [`chat:${old.eventId}`])).toEqual([{ status: 'SKIPPED', skip_reason: 'STALE_EVENT' }]);
-    // The same card (one per room and recipient): its last update is still the young one's time.
     const [again] = (await rows(`SELECT notification_id, created_at, updated_at FROM app.notifications WHERE recipient_user_id = $1::uuid AND dedupe_key = $2`, [shop.userId, `chat:DIRECT:${id}`])) as { created_at: Date; updated_at: Date }[];
     expect(again).toBeDefined();
     expect(Math.abs(new Date(again?.updated_at ?? 0).getTime() - new Date(youngCard?.updated_at ?? 0).getTime())).toBeLessThan(1_000);
@@ -974,7 +923,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(await staleAudits(young.eventId)).toHaveLength(0);
     expect(await metricCount('m08_stale_event.delivered_late')).toBe(before);
   });
-  // ---- P6-9 (review): one atomic upsert for a collapsed card; the newer fact wins and an older one never moves the card backwards ----------------------
 
   const repo = (): NotificationRepository => app.running.app.get(NotificationRepository);
   const txs = (): TransactionManager => app.running.app.get(TransactionManager);
@@ -1013,7 +961,6 @@ describe('M08 — notifications, reminders and sync', () => {
       expect(cards[0]).toMatchObject({ title: 'Tin mới', source_event_id: newEvent });
       expect(ageHours(cards[0]?.updated_at)).toBeGreaterThan(0.9);
       expect(ageHours(cards[0]?.updated_at)).toBeLessThan(1.1);
-      // created_at is the time of the fact that created the card: whichever of the two reached the table first. Both are real facts.
       const created = ageHours(cards[0]?.created_at);
       expect(created > 24.9 && created < 25.1 || created > 0.9 && created < 1.1).toBe(true);
     }
@@ -1032,7 +979,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(after.read_at).toEqual(before.read_at);
     expect(after.updated_at).toEqual(before.updated_at);
     expect(after.created_at).toEqual(before.created_at);
-    // The live cursor is renewed on every refresh, as it always was.
     expect(BigInt(String(after.seq)) > BigInt(String(before.seq))).toBe(true);
   });
 
@@ -1051,7 +997,6 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(ageHours(after.created_at)).toBeGreaterThan(24.9);
     expect(BigInt(String(after.seq)) > BigInt(String(before.seq))).toBe(true);
   });
-  // ---- P6-9 (review): the seed switches the guard triggers off inside its own transaction and never commits them off -----------------------------------
 
   const topupInsert = (c: import('pg').PoolClient | import('pg').Pool, requestId: string, walletId: string, driverId: string, userId: string) =>
     c.query(

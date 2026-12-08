@@ -8,13 +8,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { SHOP_ACTIVATED_EVENT_TYPE, SHOP_SETUP_AUDIT_ACTIONS, SHOP_SETUP_REQUEST_CLEARED_EVENT_TYPE, SHOP_SETUP_EVENT_SCHEMA_VERSION, SHOP_SETUP_RESOURCE_TYPE } from './shop-setup-constants';
 import { ShopSetupGate } from './shop-setup-gate';
 
-/**
- * Automatic activation (issue #190): no "submit for review", no administrator approval. After every change that can complete the setup (profile,
- * schedule, a dish, an administrator re-enabling the shop) the coordinator calls `reconcile` INSIDE its own transaction, while it holds the shop row
- * FOR UPDATE. If the shop is ACTIVE, not locked and every condition holds for the first time, the activation is recorded once (activated_at, one audit
- * row by the SYSTEM actor, one outbox event). A repeated, replayed or concurrent call finds activated_at set and does nothing: no second transition,
- * no second audit row. It never touches the profile version or any order.
- */
 @Injectable()
 export class ShopActivation {
   constructor(
@@ -25,16 +18,12 @@ export class ShopActivation {
     private readonly outbox: OutboxWriter,
   ) {}
 
-  /** True only for the call that activated the shop. The caller must hold the shop row FOR UPDATE. */
   async reconcile(context: TransactionContext, shopId: string, requestId: string = randomUUID(), trigger = 'owner_change'): Promise<boolean> {
     const snapshot = await this.reader.snapshotOfShop(context, shopId);
     if (snapshot === undefined || snapshot.status !== 'ACTIVE' || snapshot.ownerLocked) {
       return false;
     }
     if (snapshot.activatedAt !== null) {
-      // Issue #252: a shop that WAS activated, lost a condition and got an administrator's request. When the owner restores all four conditions the request is
-      // withdrawn here (request-info only exists for an incomplete setup, so it can only ask for what was missing). activated_at is never reset and
-      // shop.activated is never emitted a second time. clearSetupRequest reports a change once, so a replay or a concurrent call logs nothing.
       if (snapshot.setupRequest !== null && (await this.gate.evaluate(context, snapshot)).setup.complete && (await this.shops.clearSetupRequest(context, shopId))) {
         await this.audit.append(context, {
           requestId,

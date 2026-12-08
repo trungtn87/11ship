@@ -369,7 +369,7 @@ describe('replay authorization hook', () => {
 
   it('does not check the version or the service area', async () => {
     const r = rig({ shop: shopRow({ version: 99 }) });
-    await codeOf(() => update(r)); // VERSION_CONFLICT on the new execution
+    await codeOf(() => update(r));
     await expect(r.replayHook()).resolves.toBe(true);
   });
 });

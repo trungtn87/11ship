@@ -1,11 +1,3 @@
-// M00-VPS-01 package A: the JavaScript operator commands (db:migrate:remote) and the TypeScript
-// administration CLI guard (admin-auth:init-limit-config / bootstrap-system) must accept and refuse exactly the same
-// remote targets. The two implementations are separate code (JS scripts cannot import the TS source), so this test runs
-// ONE case matrix through all three and fails if any verdict differs. No database, no network: a gate that passes is
-// recognised by the command reaching the first thing that would connect or read standard input.
-//
-// It needs the compiled application (`npm run build`), because the TypeScript guard and the TLS rules are tested as
-// compiled. CI builds before running `npm run deploy:test`.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +14,6 @@ const tlsFile = root('apps/backend/dist/platform/database/tls-config.js');
 assert.ok(existsSync(guardFile) && existsSync(tlsFile) && existsSync(cliFile), 'the compiled application is missing: run "npm run build" first');
 const tsGuard = require(guardFile);
 const tsTls = require(tlsFile);
-// The CLI module pulls in Nest decorators; load reflect-metadata from the backend's own resolution scope.
 createRequire(cliFile)('reflect-metadata');
 const tsCli = require(cliFile);
 const jsTarget = require('../../scripts/db-remote-target.js');
@@ -43,7 +34,6 @@ const GOOD = {
   DB_SSL_CA: CA,
 };
 
-// The three verdicts. "accepted" = every gate passed.
 function tsAccepts(env) {
   return tsGuard.resolveCliTarget(env).ok === true;
 }
@@ -75,8 +65,6 @@ async function migrateAccepts(env) {
   return reached;
 }
 
-// One mutation per case, plus a few pairs. `expected` is what the contract says, written by hand, so the matrix cannot
-// pass by being consistently wrong in all three implementations.
 const CASES = [
   ['good', {}, true],
   ['selector unset (Supabase path) with self-hosted URLs', { DB_REMOTE_TARGET: undefined }, false],
@@ -139,7 +127,6 @@ describe('one case matrix through db:migrate:remote and the TypeScript admin CLI
       }
       const verdicts = { typescript: tsAccepts(env), migrate: await migrateAccepts(env) };
       assert.deepEqual(verdicts, { typescript: expected, migrate: expected }, name);
-      // The pure gate of migrate never accepts what the full command refuses for a TARGET reason.
       if (expected) {
         assert.equal(migrate.checkRemoteTargets(env).problem, undefined);
       }
@@ -160,7 +147,6 @@ describe('one case matrix through db:migrate:remote and the TypeScript admin CLI
       assert.equal(tsAccepts(env), true, String(selector));
       assert.equal(await migrateAccepts(env), true, String(selector));
     }
-    // And SELF_HOSTED with the Supabase URLs is refused by both.
     const mixed = { ...supabase, DB_REMOTE_TARGET: 'SELF_HOSTED' };
     assert.equal(tsAccepts(mixed), false);
     assert.equal(await migrateAccepts(mixed), false);

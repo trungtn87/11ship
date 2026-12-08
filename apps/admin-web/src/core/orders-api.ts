@@ -1,6 +1,3 @@
-// HTTP client of Order management (M10.05): GET /v1/admin/orders (list), GET /v1/admin/orders/:id (detail) and one POST per Admin action. Cookie-only
-// (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a body that does not have the documented
-// shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -199,7 +196,6 @@ function query(params: Readonly<Record<string, string | undefined>>): string {
   return parts.length === 0 ? '' : `?${parts.join('&')}`;
 }
 
-/** A date typed on the page is a day of Vietnam time; the server reads an ISO instant with an offset. */
 const dayStart = (date: string): string | undefined => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00+07:00` : undefined);
 const dayAfter = (date: string): string | undefined => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -228,7 +224,6 @@ export class AdminOrderApi extends ApiClient {
     return this.call({ method: 'GET', path: `/admin/orders/${encodeURIComponent(id)}` }, parseDetail);
   }
 
-  /** One request; the caller owns the key and never repeats the call by itself. */
   action(csrf: string, request: OrderActionRequest): Promise<ApiResult<OrderDetail>> {
     return this.call({ method: 'POST', path: `/admin/orders/${encodeURIComponent(request.id)}/actions/${request.name}`, body: { expected_version: request.version, reason: request.reason }, csrf, idempotencyKey: request.key }, parseDetail);
   }
@@ -263,7 +258,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort): Promise<
   }
 }
 
-/** The real OrderSource. It keeps nothing: no rows, no versions, no keys. */
 export function createOrderSource(api: AdminOrderApi, session?: CsrfPort): OrderSource {
   return {
     async list(filter): Promise<OrderListRead> {

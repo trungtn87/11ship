@@ -12,9 +12,6 @@ import { adminData, adminErrorCode, AdminApp, startAdminApp } from './support/ad
 import { SystemSession, systemSession } from './support/provisioning-fixtures';
 import { containsCode, InboxHarness, readOtp, ScriptedActivationInbox, startInboxHarness } from './support/test-sms-fixtures';
 
-// M01.22 (TS02, TS03, TS04, TS06-privacy) — ADMIN_ACTIVATION through the REAL Nest pipeline and REAL PostgreSQL with
-// ADMIN_ACTIVATION_OTP_MODE=TEST_INBOX: the code goes to the inbox only, never to the HTTP answer (unlike
-// TEST_DISPLAY), and the activation OTP rules are untouched.
 describe('M01.22 — ADMIN_ACTIVATION OTP through the test inbox', () => {
   let app: AdminApp;
   let harness: InboxHarness;
@@ -26,7 +23,6 @@ describe('M01.22 — ADMIN_ACTIVATION OTP through the test inbox', () => {
     provider = new ScriptedActivationInbox(harness.inbox);
     app = await startAdminApp({
       activationProvider: provider,
-      // A short hard timeout so the "provider never answers" case is quick and deterministic.
       activationConfig: { otpMode: 'TEST_INBOX', providerTimeoutMs: 600 },
     });
     system = await systemSession(app);
@@ -47,7 +43,6 @@ describe('M01.22 — ADMIN_ACTIVATION OTP through the test inbox', () => {
     const session = await begin(app, invite);
     const requested = ok(await post(app, '/otp/request', session), 202);
 
-    // TEST_INBOX never uses the HTTP answer to hand out the code (that is TEST_DISPLAY).
     expect(Object.keys(adminData(requested)).sort()).toEqual(['delivery', 'resend_at']);
     expect(requested.text).not.toContain('displayed_code');
 
@@ -62,7 +57,6 @@ describe('M01.22 — ADMIN_ACTIVATION OTP through the test inbox', () => {
     const good = ok(await post(app, '/otp/verify', session, { code: otp }));
     expect(containsCode(good.text, otp)).toBe(false);
 
-    // The OTP step is over: using the same code again is a state error, not a second success.
     const again = await post(app, '/otp/verify', session, { code: otp });
     expect([again.status, adminErrorCode(again)]).toEqual([409, 'ADMIN_ACTIVATION_STEP_INVALID']);
   });
@@ -83,7 +77,6 @@ describe('M01.22 — ADMIN_ACTIVATION OTP through the test inbox', () => {
       expect(adminErrorCode(await post(app, '/otp/verify', session, { code: wrong }))).toBe('OTP_INVALID');
     }
     expect(adminErrorCode(await post(app, '/otp/verify', session, { code: wrong }))).toBe('OTP_RATE_LIMITED');
-    // Even the right code is refused once the challenge is locked; reading the inbox again changes nothing.
     expect(adminErrorCode(await post(app, '/otp/verify', session, { code: await readOtp(harness, 'ADMIN_ACTIVATION', invite.phone.normalized) }))).toBe(
       'OTP_RATE_LIMITED',
     );

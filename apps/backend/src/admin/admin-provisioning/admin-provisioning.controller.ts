@@ -34,13 +34,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * HTTP adapter of M01-D-ADMIN-1B under /v1/admin (SYSTEM only; the web is for ADMIN/SYSTEM, Customer/Shop/Driver use
- * their apps and their tokens are no administration cookie). Order of every POST (Owner decision Q6):
- *   transport (exact Origin, JSON) -> ingress quota -> strict parser -> unlocked cookie/CSRF precheck -> coordinator.
- * Every GET: Origin optional (checked only when present), no CSRF, no new quota; the session and the SYSTEM role are
- * still checked under shared locks by the service. Nothing here logs a body, a header, a cookie or a link.
- */
 @Controller('admin')
 export class AdminProvisioningController {
   readonly #origins: ReadonlySet<string>;
@@ -162,7 +155,6 @@ export class AdminProvisioningController {
     return { data: outcome.payload };
   }
 
-  /** Transport, then the ingress quota (its own short transaction, committed, never given back). */
   async #postIngress(request: AdminRequest): Promise<void> {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) {
@@ -176,7 +168,6 @@ export class AdminProvisioningController {
     );
   }
 
-  /** A same-origin GET may carry no Origin header; one that is present must be an allowed origin (F5). */
   #assertGetOrigin(request: AdminRequest): void {
     const origin = request.headers.origin;
     if (origin !== undefined && (typeof origin !== 'string' || !this.#origins.has(origin))) {

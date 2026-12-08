@@ -9,12 +9,6 @@ import { parseComplaintAction, parseComplaintActionBody, parseComplaintQuery, pa
 
 type Headers_ = { setHeader(name: string, value: string): unknown };
 
-/**
- * /v1/admin/reviews and /v1/admin/complaints (M11.03, Administration web): GET list with counters, GET detail and one POST per action. The SESSION cookie is the
- * only credential; the actor comes from the session and the target from the path, never from a body. Same order as every administration write: transport,
- * quota, strict parser, cookie/CSRF precheck, then the service authorizes again under locks. There is NO route that edits a rating's stars or text, that sets
- * a status, or that deletes anything: an action has its own conditions and a mandatory reason. No-store comes from the module.
- */
 @Controller('admin')
 export class AdminFeedbackController {
   readonly #transport: AdminTransport;
@@ -26,8 +20,6 @@ export class AdminFeedbackController {
   ) {
     this.#transport = new AdminTransport(limiter, config);
   }
-
-  // ---- reviews -----------------------------------------------------------------------------------------------------------------
 
   @Get('reviews')
   async reviews(@Query() query: unknown, @Req() request: AdminRequest) {
@@ -61,8 +53,6 @@ export class AdminFeedbackController {
     response.status(outcome.status);
     return { data: outcome.payload };
   }
-
-  // ---- complaints --------------------------------------------------------------------------------------------------------------
 
   @Get('complaints')
   async complaints(@Query() query: unknown, @Req() request: AdminRequest) {

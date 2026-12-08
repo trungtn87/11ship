@@ -47,14 +47,9 @@ import {
 import { Deferred, deferred } from './async-helpers';
 import { randomPhone } from './auth-fixtures';
 
-// Shared fixtures of the M01-D-ADMIN-1B suites: SYSTEM sessions, step-up operations, raw invitations for the cases a
-// public path cannot produce quickly (an invitation already past expires_at), and services built directly over a
-// gated transaction source for the barrier schedules. Test database only.
-
 export const PROVISIONING_BASE = '/v1/admin';
 
 export function api(app: AdminApp, method: 'GET' | 'POST', path: string, options: AdminCallOptions = {}): Promise<AdminResponse> {
-  // OD-2: create-operation needs an Idempotency-Key; a call that sets no headers at all gets a fresh one (pass headers: {} to send none).
   const withKey = method === 'POST' && path === '/operations' && options.headers === undefined ? { ...options, headers: { 'idempotency-key': randomUUID() } } : options;
   return app.call(method, path, { ...withKey, basePath: PROVISIONING_BASE });
 }
@@ -64,14 +59,12 @@ export interface SystemSession {
   readonly login: SessionLogin;
 }
 
-/** A fresh SYSTEM account (the only one) with an enrolled factor and a live session. */
 export async function systemSession(app: AdminApp, ip?: string): Promise<SystemSession> {
   const account = await createSystem(app);
   const login = await enrollAndLogin(app, account, ip);
   return { account, login };
 }
 
-/** A second full login of the same SYSTEM: #34 revokes the previous session, the factor stays the same. */
 export async function relogin(app: AdminApp, session: SystemSession): Promise<SystemSession> {
   const preauth = await loginStep(app, session.account);
   await rewindAcceptedStep(app, session.account.userId);
@@ -129,7 +122,6 @@ export async function createOperation(
   return String(adminData(response).operation_id);
 }
 
-/** Verifies with the CURRENT step's code; the accepted step is rewound first so the code counts as a first use. */
 export async function verifyOperation(app: AdminApp, session: SystemSession, operationId: string): Promise<AdminResponse> {
   await rewindAcceptedStep(app, session.account.userId);
   return api(app, 'POST', `/operations/${operationId}/verify`, {
@@ -138,7 +130,6 @@ export async function verifyOperation(app: AdminApp, session: SystemSession, ope
   });
 }
 
-/** create-operation + verify: a VERIFIED operation id for exactly this action and payload. */
 export async function stepUp(
   app: AdminApp,
   session: SystemSession,
@@ -185,11 +176,6 @@ export async function createInvitation(
   };
 }
 
-/**
- * A sealed PENDING invitation written directly (test database only), for states a public path cannot produce at once:
- * already past expires_at, or a PENDING that appears while a request holds a verified operation. expires_at is never
- * updatable (identity), so the dates are chosen at INSERT.
- */
 export async function insertRawInvitation(
   pool: Pool,
   input: { createdBy: string; phoneNormalized: string; expired: boolean },
@@ -252,8 +238,6 @@ export async function totpBucketFailures(pool: Pool): Promise<number> {
   return Number(result.rows[0]?.n ?? '0');
 }
 
-// ----- services built directly, for barrier schedules and fault injection -----------------------------------------
-
 export interface Gate {
   readonly reached: Deferred;
   readonly release: Deferred;
@@ -263,10 +247,6 @@ export function newGate(): Gate {
   return { reached: deferred(), release: deferred() };
 }
 
-/**
- * The real pool, except that the FIRST statement matching `pattern` is paused after PostgreSQL has answered it (so the
- * lock it took is held) until the test releases the gate. Every statement text is also appended to `trace`, if given.
- */
 export function gatedSource(pool: Pool, pattern: RegExp | null, gate: Gate | null, trace?: string[][]): TransactionClientSource {
   const inner = poolClientSource(pool);
   let fired = false;
@@ -298,20 +278,13 @@ export interface DirectServices {
   readonly invitations: AdminInvitationService;
 }
 
-/**
- * The 1B services over a chosen transaction source, wired exactly like AdminAuthModule does (same classes, same
- * configuration as the running test app). `executorSource` (default: the same source) lets a test inject a fault only
- * into the idempotent mutation (for example a lost COMMIT acknowledgement); `audit` lets it inject an audit failure.
- */
 export function directServices(
   app: AdminApp,
   source: TransactionClientSource,
   options: {
     executorSource?: TransactionClientSource;
     audit?: AuditWriterOptions;
-    /** Replaces the CRYPTO keyring of the administration crypto and of the executor. */
     keyring?: Keyring;
-    /** Replaces only the executor's keyring (idempotency records). */
     executorKeyring?: Keyring;
   } = {},
 ): DirectServices {
@@ -368,7 +341,6 @@ export function directServices(
   return { operations, invitations };
 }
 
-/** Lock statements as the trace sees them, ranked by the contract's table (section 8.1). Writes are not ranked. */
 export function lockRank(statement: string, seenAdvisory: boolean): { rank: number; name: string } | undefined {
   if (/pg_advisory_xact_lock/.test(statement)) {
     return seenAdvisory ? { rank: 3, name: 'L3 phone advisory' } : { rank: 1, name: 'L1 idempotency advisory' };
@@ -410,7 +382,6 @@ export function lockRank(statement: string, seenAdvisory: boolean): { rank: numb
   return { rank: 99, name: `unranked lock: ${statement.slice(0, 80)}` };
 }
 
-/** The ranked lock sequence of one traced transaction. */
 export function lockSequence(statements: readonly string[]): string[] {
   let seenAdvisory = false;
   const names: string[] = [];

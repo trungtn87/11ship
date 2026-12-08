@@ -7,10 +7,6 @@ import { Client } from 'pg';
 import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';
 
-// M02-A acceptance A15 — the business-hours migration on a REAL PostgreSQL: clean install, a no-op second up, a
-// real upgrade from the previous history, drift that fails loudly and atomically, an explicit down/up, and CHECK,
-// primary key and foreign key constraints that hold on their own. Like the other migration suites it RESETS the
-// guarded test database and leaves it fully migrated for the specs that follow.
 describe('M02-A — Shop business-hours migration', () => {
   const migrationsDir = path.join(REPO_ROOT, 'database', 'migrations');
   const files = readdirSync(migrationsDir).filter((file) => file.endsWith('.sql')).sort();
@@ -68,7 +64,6 @@ describe('M02-A — Shop business-hours migration', () => {
 
   it('is a NEW last migration after M00, Auth, Shop and Driver onboarding (applied migrations are never edited)', () => {
     expect(HOURS).toBeDefined();
-    // M01-D-LOGIN adds the account-origin and the admin migrations after it (applied migrations are never edited).
     expect(names.slice(names.indexOf(HOURS))).toEqual([
       HOURS,
       '1791936000000_add-users-account-origin',
@@ -203,7 +198,6 @@ describe('M02-A — Shop business-hours migration', () => {
           WHERE n.nspname = 'app' AND c.relname LIKE 'shop_business_hours%'`,
       );
       expect(leftovers.rowCount).toBe(0);
-      // The legacy column of app.shops is not touched by the down migration.
       const column = await client.query(
         `SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'shops' AND column_name = 'accepting_orders'`,
       );

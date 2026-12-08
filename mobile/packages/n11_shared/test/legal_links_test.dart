@@ -6,9 +6,6 @@ import 'package:n11_shared/testing.dart';
 import 'package:n11_shared/src/account/legal_links.dart';
 import 'package:n11_shared/src/account/registration_consent.dart';
 
-// App Review (issue #440 section 1 and 6): the privacy and terms pages must be reachable from inside the app, at the public address of the
-// configured server. The links open the system browser through the iOS `browse` method; where that is not available the link is copied.
-
 const AppConfig _config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 final Uri _origin = Uri.parse('https://api.example.test');
 const MethodChannel _launch = MethodChannel('test.n11.launch');
@@ -64,12 +61,10 @@ void main() {
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
 
-    // No handler on the channel: the same MissingPluginException that Android (no `browse` method) produces.
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: LegalPageLinks(origin: _origin, launcher: const LegalPageLauncher(channel: _launch))),
     ));
     await tester.tap(find.byKey(const Key('legal-link-terms')));
-    // The channel answer and the clipboard call are real asynchronous hops: let the event loop run before checking them.
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pumpAndSettle();
 

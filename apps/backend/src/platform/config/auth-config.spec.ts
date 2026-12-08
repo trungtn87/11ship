@@ -40,12 +40,12 @@ describe('parseOtpHmacSecret', () => {
       randomBytes(33).toString('base64'),
       randomBytes(16).toString('base64'),
       randomBytes(64).toString('base64'),
-      SECRET.slice(0, -1), // padding removed
-      `${SECRET} `, // trailing space
+      SECRET.slice(0, -1),
+      `${SECRET} `,
       ` ${SECRET}`,
       SECRET.replace(/[A-Za-z0-9+/]/, '!'),
-      SECRET_BYTES.toString('base64url'), // url alphabet / no padding
-      `${SECRET.slice(0, 42)}B=`, // non-zero trailing bits (not canonical)
+      SECRET_BYTES.toString('base64url'),
+      `${SECRET.slice(0, 42)}B=`,
       'not base64 at all',
     ];
     for (const value of bad) {

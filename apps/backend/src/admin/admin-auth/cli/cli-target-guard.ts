@@ -1,33 +1,12 @@
 import { DatabaseTls, resolveDatabaseTls } from '../../../platform/database/tls-config';
 
-// Target guard of the administration operator commands (M01-D-LOGIN). The commands write an account, a membership and
-// the limiter configuration, so they refuse any target they cannot positively identify. Every problem names a variable
-// and a rule, never a value.
-//
-//   development  DATABASE_URL on a loopback host; after connecting, the database AND role must be ship11_dev.
-//   test         DATABASE_URL; after connecting, the database AND role must be ship11_test (the integration-test guard).
-//   staging      MIGRATION_DATABASE_URL (the operator credential, NOT the runtime role) on the Supabase SESSION pooler
-//                (port 5432, user <role>.<20-char project ref>), strict TLS from DB_SSL_CA / DB_SSL_CA_FILE, the same
-//                host/port/database/project as the runtime DATABASE_URL with a different role, and the operator typing
-//                the target in MIGRATION_CONFIRM_TARGET (host:port/database/project ref).
-//                DB_REMOTE_TARGET=SELF_HOSTED (M00-VPS-01) selects the one self-hosted staging PostgreSQL instead:
-//                localhost:5432/ship11_staging, operator role ship11_migrator, runtime role ship11_app, the same strict TLS,
-//                MIGRATION_CONFIRM_TARGET=localhost:5432/ship11_staging, and after connecting the SERVER must report that
-//                database, that role, port 5432, TLS in use and no elevated role attribute. Not set means SUPABASE; any
-//                other value is refused. Twin of scripts/db-remote-target.js (tests/deploy/db-remote-target-parity.test.mjs
-//                runs both on one case matrix).
-//   production   ONLY with DB_REMOTE_TARGET=SELF_HOSTED (Owner decision 2026-10-14; same instance and database name as staging).
-//                Every other production path is refused.
-
 export type CliEnvSource = Readonly<Record<string, string | undefined>>;
 
 export interface CliTarget {
   readonly appEnv: 'development' | 'test' | 'staging' | 'production';
   readonly connectionString: string;
   readonly tls: DatabaseTls | undefined;
-  /** What current_database() / current_user must report once connected (development, test and self-hosted staging). */
   readonly expected: { readonly database: string; readonly user: string } | undefined;
-  /** True for DB_REMOTE_TARGET=SELF_HOSTED: the connected identity is checked with the stricter server-side query. */
   readonly selfHosted: boolean;
 }
 
@@ -35,7 +14,6 @@ export type CliTargetResult = { readonly ok: true; readonly target: CliTarget } 
 
 export const SELECTOR_VARIABLE = 'DB_REMOTE_TARGET';
 
-/** The one self-hosted staging target. Mirrors SELF_HOSTED in scripts/db-remote-target.js (parity test). */
 export const SELF_HOSTED_TARGET = {
   appEnvs: ['staging', 'production'],
   host: 'localhost',
@@ -116,9 +94,6 @@ export function resolveCliTarget(env: CliEnvSource): CliTargetResult {
     return { ok: false, problem: 'APP_ENV=production is refused unless DB_REMOTE_TARGET=SELF_HOSTED' };
   }
 
-  // The selector is validated BEFORE any environment-specific path: a value that is not exactly SUPABASE or SELF_HOSTED
-  // (empty, other case, a typo) is refused in every environment, and SELF_HOSTED is refused outside staging, so the
-  // local development/test path can never swallow a selector that the remote operator tools would refuse.
   const selector = env[SELECTOR_VARIABLE];
   if (selector !== undefined && selector !== 'SUPABASE' && selector !== 'SELF_HOSTED') {
     return { ok: false, problem: `${SELECTOR_VARIABLE} must be SUPABASE or SELF_HOSTED (or not set, which means SUPABASE)` };
@@ -148,7 +123,6 @@ export function resolveCliTarget(env: CliEnvSource): CliTargetResult {
     };
   }
 
-  // staging: the operator picks the target (the selector was validated above). Not set means SUPABASE.
   if (selector === 'SELF_HOSTED') {
     return resolveSelfHostedTarget(env, appEnv);
   }
@@ -196,7 +170,6 @@ interface SelfHostedUrl {
   readonly username: string;
 }
 
-/** One URL of the self-hosted path: usable postgres URL, no query/fragment, host localhost, port 5432, database ship11_staging. */
 function selfHostedUrl(raw: string | undefined, variable: string): { parsed: SelfHostedUrl } | { problem: string } {
   const invalid = { problem: `missing or invalid environment variable: ${variable}` };
   if (raw === undefined) {
@@ -271,10 +244,6 @@ function resolveSelfHostedTarget(env: CliEnvSource, appEnv: 'staging' | 'product
   };
 }
 
-/**
- * SELF_HOSTED only: a fixed problem sentence (never a value) when the server's own report of the open connection is not
- * the operator target, or undefined when it is. Twin of selfHostedIdentityProblem in scripts/db-remote-target.js.
- */
 export function selfHostedIdentityProblem(row: SelfHostedIdentityRow | null | undefined): string | undefined {
   if (row === undefined || row === null) {
     return 'refused: the server did not report the connected identity.';
@@ -297,7 +266,6 @@ export function selfHostedIdentityProblem(row: SelfHostedIdentityRow | null | un
   return undefined;
 }
 
-/** After connecting (development and test): the server's own answer must match, whatever the URL said. */
 export function connectedIdentityMatches(
   target: CliTarget,
   reported: { database: unknown; user: unknown },
@@ -308,10 +276,6 @@ export function connectedIdentityMatches(
   return reported.database === target.expected.database && reported.user === target.expected.user;
 }
 
-/**
- * Extra guard of the local SYSTEM recovery command only (M01-RESET): development or test, AND a loopback database host
- * in both. Checked before any connection or any read of a secret; the old commands keep their own scope.
- */
 export function resolveLocalRecoveryTarget(env: CliEnvSource): CliTargetResult {
   if (env.APP_ENV !== 'development' && env.APP_ENV !== 'test') {
     return { ok: false, problem: 'refused: local SYSTEM recovery runs only with APP_ENV=development or test' };

@@ -1,8 +1,4 @@
-// Issue #49: the account_origin migrations of the two EARLIER histories (PR #27 and PR #42), kept as test fixtures ONLY.
-// They are not part of database/migrations and are never applied by the runner: they exist so the history matrix can
-// recreate a database that was migrated with them and prove how the current history behaves on it.
 
-/** PR #27 (M00-D2) 1791849600000_add-users-account-origin: the column with PHONE_VERIFIED/STAGING_FIXTURE only. */
 export const D2_ORIGIN_NAME = '1791849600000_add-users-account-origin';
 export const D2_ORIGIN_UP_SQL = `-- M00-D2: account origin for staging fixture accounts (docs/tasks/M00-D2-staging-fixtures.md section 2).
 -- A NEW migration after every applied one; applied migrations are never edited.
@@ -30,7 +26,6 @@ ALTER TABLE app.users ADD CONSTRAINT users_origin_verified_ck CHECK (
 
 `;
 
-/** PR #42 (integrated) 1791936000000_add-users-account-origin: replaces the D2 constraints with all three origins. */
 export const S42_ORIGIN_NAME = '1791936000000_add-users-account-origin';
 export const S42_ORIGIN_UP_SQL = `-- Integrated M00-D2 + M01 Admin on a clean staging database.
 -- M00-D2 (1791849600000) already added account_origin as PHONE_VERIFIED/STAGING_FIXTURE.

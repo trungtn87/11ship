@@ -8,10 +8,8 @@ export interface AdjustmentRow {
   readonly amountVnd: bigint;
 }
 
-/** The SQL of the adjustment posting (M04): the adjustment record and its one ledger row. The wallet lock and the balance belong to TopupSettlementRepository. */
 @Injectable()
 export class WalletAdjustmentRepository {
-  /** The adjustment already posted for this source, or undefined. A plain read under the wallet lock the caller holds. */
   async findBySource(context: TransactionContext, sourceType: 'COMPLAINT' | 'ACCOUNT_DELETE', sourceId: string): Promise<AdjustmentRow | undefined> {
     const result = await context.query<{ adjustment_id: string; wallet_id: string; direction: AdjustmentRow['direction']; amount_vnd: string }>(
       `SELECT adjustment_id::text AS adjustment_id, wallet_id::text AS wallet_id, direction, amount_vnd::text AS amount_vnd

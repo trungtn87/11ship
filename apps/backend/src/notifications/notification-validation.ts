@@ -4,8 +4,6 @@ import { INBOX_PAGE_DEFAULT, INBOX_PAGE_MAX, SYNC_WAIT_MAX_SECONDS } from './not
 import { shaped } from '../orders-delivery/delivery/delivery-validation';
 import { SettingsRow } from './notification-repository';
 
-// Strict parsers of the M08 requests (no key may be added; failures are a plain 400 that echoes nothing). Pure: no I/O.
-
 function reject(): never {
   throw new BadRequestException();
 }
@@ -85,7 +83,6 @@ export function parseTokenBody(body: unknown): TokenBody {
     return o.permission === 'DENIED' && o.token === undefined ? { kind: 'DENIED' } : reject();
   }
   const token = o.token;
-  // FCM registration tokens are url-safe text of a few hundred characters: refuse anything else rather than store it.
   return typeof token === 'string' && /^[A-Za-z0-9_:.\-]{20,4000}$/.test(token) ? { kind: 'REGISTER', token } : reject();
 }
 

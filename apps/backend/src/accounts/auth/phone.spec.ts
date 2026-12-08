@@ -17,8 +17,8 @@ describe('normalizeVietnamPhone (task section 4)', () => {
   });
 
   it('requires exactly nine ASCII subscriber digits', () => {
-    expect(normalizeVietnamPhone('098765432')).toBeUndefined(); // 8
-    expect(normalizeVietnamPhone('09876543210')).toBeUndefined(); // 10
+    expect(normalizeVietnamPhone('098765432')).toBeUndefined();
+    expect(normalizeVietnamPhone('09876543210')).toBeUndefined();
     expect(normalizeVietnamPhone('+8498765432')).toBeUndefined();
     expect(normalizeVietnamPhone('+849876543210')).toBeUndefined();
     expect(normalizeVietnamPhone('84')).toBeUndefined();
@@ -38,8 +38,8 @@ describe('normalizeVietnamPhone (task section 4)', () => {
       '++84987654321',
       '+0987654321',
       '098765432a',
-      '０９８７６５４３２１', // full-width digits
-      '٠٩٨٧٦٥٤٣٢١', // Arabic-Indic digits
+      '０９８７６５４３２１',
+      '٠٩٨٧٦٥٤٣٢١',
       '098765432١',
       '​0987654321',
       '0987654321​',
@@ -107,7 +107,6 @@ describe('Vietnamese mobile allocation rule for OTP (issue #117)', () => {
   it('refuses prefixes that are not allocated, although the old broad 03/05/07/08/09 pattern would accept them', () => {
     for (const prefix of ['030', '031', '050', '051', '053', '054', '057', '071', '072', '073', '074', '080']) {
       expect(normalizeVietnamMobile(`${prefix}${NINE.slice(0, 7)}`)).toBeUndefined();
-      // The looser format rule (used by login) still accepts the shape: only the OTP request is stricter.
       expect(normalizeVietnamPhone(`${prefix}${NINE.slice(0, 7)}`)).toBeDefined();
     }
   });
@@ -119,8 +118,8 @@ describe('Vietnamese mobile allocation rule for OTP (issue #117)', () => {
   });
 
   it('refuses a missing or an extra digit and the old 11-digit mobile numbers', () => {
-    expect(normalizeVietnamMobile('091234567')).toBeUndefined(); // 9 digits
-    expect(normalizeVietnamMobile('09123456789')).toBeUndefined(); // 11 digits
+    expect(normalizeVietnamMobile('091234567')).toBeUndefined();
+    expect(normalizeVietnamMobile('09123456789')).toBeUndefined();
     expect(normalizeVietnamMobile('84912345')).toBeUndefined();
     expect(normalizeVietnamMobile('+849123456789')).toBeUndefined();
     for (const old of ['01201234567', '01631234567', '01861234567', '01991234567', '0169 1234567']) {
@@ -133,8 +132,8 @@ describe('Vietnamese mobile allocation rule for OTP (issue #117)', () => {
 
   it('supports allocations longer than 3 digits: only the allocated block of a range is accepted', () => {
     const table = ['0299', '0777'];
-    expect(isAllocatedMobile('+84299123456', table)).toBe(true); // 0299123456
-    expect(isAllocatedMobile('+84298123456', table)).toBe(false); // 0298… is not in the block
+    expect(isAllocatedMobile('+84299123456', table)).toBe(true);
+    expect(isAllocatedMobile('+84298123456', table)).toBe(false);
     expect(isAllocatedMobile('+84777123456', table)).toBe(true);
     expect(isAllocatedMobile('+84778123456', table)).toBe(false);
   });

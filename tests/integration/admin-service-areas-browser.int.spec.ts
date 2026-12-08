@@ -12,10 +12,6 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { createActiveShopFor, Phone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// Issue #253 — Hệ thống › Vùng hoạt động in a REAL Chrome against the real front, backend and PostgreSQL: the menu entry is live (no "Sắp có"), the list and the
-// detail open by direct URL and survive a reload, SYSTEM creates / edits / switches an area through the impact preview and its confirmation, an ADMIN only
-// reads, and nothing scrolls sideways at 390 px. Screenshots go to .test-results/admin-zone-shots.
-
 const tag = `VH${randomBytes(3).toString('hex').toUpperCase()}`;
 
 interface Person {
@@ -123,7 +119,6 @@ describe('admin service areas (real browser)', () => {
     await page.waitFor(`document.querySelector('[data-testid="zone-create"]')`);
     expect(await page.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('Vùng hoạt động');
 
-    // Create: no geometry is invented; the area starts switched off.
     const code = `ZW-${tag}`;
     await page.fill('#zone-code', code);
     await page.fill('#zone-name', `Vùng Chrome ${tag}`);
@@ -138,7 +133,6 @@ describe('admin service areas (real browser)', () => {
     expect(await areaRow(id)).toMatchObject({ status: 'INACTIVE', version: '1', coverage_radius_m: 5000 });
     await shot(page, 'zone-detail-1280');
 
-    // A public shop sits 4.4 km from the centre; a reload of the detail keeps the page.
     const ownerId = randomUUID();
     const phone = randomPhone();
     app.track(phone.normalized);
@@ -152,7 +146,6 @@ describe('admin service areas (real browser)', () => {
     await page.goto(`${origin}/system/zones/${id}`);
     await page.waitFor(`document.querySelector('[data-testid="zone-edit"]')`);
 
-    // Shrinking the circle drops the public shop out of it: the preview says so and the save needs the confirmation.
     await page.fill('#zone-edit-radius', '1000');
     await page.fill('#zone-edit-reason', 'Thu hẹp vòng phủ');
     expect(await press(page, 'Xem tác động')).toBe(true);
@@ -167,10 +160,8 @@ describe('admin service areas (real browser)', () => {
     await page.waitFor(`document.querySelector('#zones-status').textContent === 'Đã lưu.'`);
     expect(await areaRow(id)).toMatchObject({ coverage_radius_m: 1000, version: '2' });
     expect(await count(app.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.service_area.update.v1'`, [id])).toBe(1);
-    // The shop itself was not touched.
     expect((await app.pool.query('SELECT pickup_lat, service_area_id FROM app.shops WHERE shop_id = $1::uuid', [shopId])).rows[0]).toEqual({ pickup_lat: 21.04, service_area_id: id });
 
-    // Switch on (no public shop is lost by turning on), then the list shows both facts and "Đang bật".
     await page.fill('#zone-status-reason', 'Bật vùng');
     expect(await press(page, 'Bật vùng')).toBe(true);
     await page.waitFor(`document.querySelector('dl.kvs').textContent.includes('Đang bật')`);

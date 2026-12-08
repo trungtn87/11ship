@@ -9,21 +9,15 @@ function amountOf(raw: unknown): bigint {
   return BigInt(raw);
 }
 
-/** The six amounts as the money paths use them (bigint). */
 export interface FeeParameters {
   readonly shipperMonthlyPromoVnd: bigint;
   readonly shopMonthlyPromoVnd: bigint;
   readonly shopFeePerOrderVnd: bigint;
   readonly shopTopupMinVnd: bigint;
-  /** Owner 2026-12-07: the least a shop may withdraw in one request (default 50.000). */
   readonly shopWithdrawalMinVnd: bigint;
-  /** Owner decision section D: the Shipper refund needs at least this many completed deliveries in the month before. */
   readonly shipperPromoRefundMinOrders: bigint;
-  /** Owner decision section D: the percentage of the commission paid from the main wallet that is refunded as promotion (0 to 100). */
   readonly shipperPromoRefundPercent: bigint;
 }
-
-// SQL of app.wallet_fee_parameters (Web Admin "Tham số hệ thống", Owner decision 2026-12-06) and its append-only change log. Amounts are whole VND.
 
 export const WALLET_FEE_PARAMETER_KEYS = [
   'shipper_monthly_promo_vnd',
@@ -64,7 +58,6 @@ const toParameter = (row: Raw): WalletFeeParameter => ({ key: row.param_key, val
 
 @Injectable()
 export class WalletFeeParametersRepository {
-  /** The current amounts, read from the database on every call (no cache): a change applies to the next order or the next month grant. */
   async feeParameters(context: TransactionContext): Promise<FeeParameters> {
     const result = await context.query<{ param_key: string; int_value: string }>('SELECT param_key, int_value::text AS int_value FROM app.wallet_fee_parameters');
     const byKey = new Map(result.rows.map((row) => [row.param_key, amountOf(row.int_value)]));

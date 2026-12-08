@@ -22,20 +22,14 @@ import { icon } from './icons.js';
 import { notificationBroadcastForm } from './notification-broadcast-view.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Thông báo": work queue, search, configuration and announcement broadcasts.
-// SYSTEM can edit settings and open the broadcast form. The backend checks permission again on every request.
-
 export interface NotificationHost {
   readonly source: NotificationSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** "Xem đơn giao": the delivery pages decide the right to read again. */
   readonly openDeliveries: () => void;
-  /** The files behind "Việc cần xử lý" (#216): read-only; a row opens the screen that owns the file. */
   readonly actionQueue: ActionQueueHost;
   readonly canEdit: boolean;
 }
@@ -64,7 +58,6 @@ function closeButton(onClose: () => void): HTMLElement {
   return close;
 }
 
-/** Copies an id for support. A refused clipboard is said on the button, never thrown up to the page. */
 async function copyText(text: string, button: HTMLButtonElement): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -74,7 +67,6 @@ async function copyText(text: string, button: HTMLButtonElement): Promise<void> 
   }
 }
 
-/** Status as the design table words it. A push that is still waiting after a failed attempt is "Chờ thử lại". */
 export function statusBadge(status: SendStatus | null, expired: boolean, attempts: number): HTMLElement {
   if (status === null) {
     return badge('Chưa gửi', 'neutral');
@@ -100,7 +92,6 @@ export class NotificationsView {
   readonly #body: HTMLElement;
   readonly #tabs: HTMLElement;
   readonly #drawer: HTMLElement;
-  // search tab
   #search: HTMLInputElement | undefined;
   #kind: HTMLSelectElement | undefined;
   #status: HTMLSelectElement | undefined;
@@ -190,7 +181,6 @@ export class NotificationsView {
     }
   }
 
-  /** The shared answer to a failed read: session lost / forbidden are told to the shell, everything else is a panel with its own retry. */
   #failed(read: { readonly kind: 'failed'; readonly failure: Parameters<typeof failurePanel>[0]; readonly retryAfterSec?: number }, retry: () => void): HTMLElement {
     if (read.failure === 'session-expired') {
       this.host.onSessionLost();
@@ -200,11 +190,8 @@ export class NotificationsView {
     return failurePanel(read.failure, { retry, login: this.host.login, home: this.host.home }, read.retryAfterSec);
   }
 
-  // ---- Việc cần xử lý ------------------------------------------------------------------------------------------------------
-
   async #loadQueue(): Promise<void> {
     const token = ++this.#latest;
-    // The files that wait (#216) and the notification delivery problems are two reads: one failing never hides the other.
     this.#queuePanel?.dispose();
     const panel = new ActionQueuePanel(this.host.actionQueue);
     this.#queuePanel = panel;
@@ -281,8 +268,6 @@ export class NotificationsView {
       h('table', { class: 'table' }, h('caption', { class: 'sub-caption' }, caption), h('thead', {}, h('tr', {}, ...columns.map((label) => h('th', { scope: 'col', class: label === 'Thao tác' ? 'cell-end' : '' }, label)))), h('tbody', {}, ...rows)),
     );
   }
-
-  // ---- Tra cứu --------------------------------------------------------------------------------------------------------------
 
   async #loadSearch(): Promise<void> {
     if (this.#search === undefined) {
@@ -376,7 +361,6 @@ export class NotificationsView {
     results.replaceChildren(h('div', {}, this.#list(read.rows), this.#pager(read.total, pages)));
   }
 
-  /** One compact row per notification: the whole row opens the drawer (a real button, so it works with the keyboard). */
   #list(rows: readonly NotificationRow[]): HTMLElement {
     return h('ul', { class: 'notif-list', 'aria-label': 'Danh sách thông báo' }, ...rows.map((row) => h('li', { class: 'notif-item' }, this.#row(row))));
   }
@@ -426,7 +410,6 @@ export class NotificationsView {
     );
   }
 
-  /** "Quy tắc đang áp dụng" and "Lưu trữ": read-only, from the server's settings. */
   async #drawRules(): Promise<void> {
     const slot = this.#body.querySelector('#notification-rules');
     if (slot === null) {
@@ -457,8 +440,6 @@ export class NotificationsView {
       h('section', { class: 'detail-block', 'aria-label': 'Lưu trữ' }, h('h3', { class: 'subtitle' }, 'Lưu trữ'), h('p', {}, RETENTION_TEXT(config.visibleDays, config.purgeDays))),
     ];
   }
-
-  // ---- chi tiết -------------------------------------------------------------------------------------------------------------
 
   #closeDrawer(): void {
     this.#openId = undefined;
@@ -506,7 +487,6 @@ export class NotificationsView {
     );
     const blocks: HTMLElement[] = [head];
 
-    // Timeline: created -> in the app's inbox -> push. Each step says what it proves and nothing more.
     const step = (state: 'done' | 'wait' | 'bad' | 'skip' | 'todo', label: string, at: string | null, text: string): HTMLElement =>
       h('li', { class: `notif-step notif-step-${state}` }, h('span', { class: 'notif-step-dot', 'aria-hidden': 'true' }), h('div', { class: 'notif-step-body' }, h('strong', {}, label), h('span', { class: 'muted' }, at === null ? '' : formatDateTime(at)), h('span', {}, text)));
     const appStep =
@@ -530,7 +510,6 @@ export class NotificationsView {
     blocks.push(h('ol', { class: 'notif-steps', 'aria-label': 'Tiến trình thông báo' }, step('done', 'Tạo thông báo', d.createdAt, 'Hệ thống ghi nhận sự kiện.'), appStep, pushStep));
     blocks.push(h('p', { class: 'muted notif-explain' }, 'Đã gửi nghĩa là dịch vụ đẩy đã nhận, không có nghĩa thiết bị đã hiển thị hoặc người dùng đã đọc.'));
 
-    // Why it did not go out: a highlighted box that says what to do, only when the row proves a failure or a skip.
     if (push !== undefined && (pushStatus === 'FAILED' || pushStatus === 'SKIPPED' || pushStatus === 'EXPIRED')) {
       const reason = pushReasonText(push.skipReason ?? push.errorCode) ?? (pushStatus === 'EXPIRED' ? 'Hết hiệu lực trước khi gửi được, nên không gửi nữa.' : 'Chưa có mã lý do trong bản ghi.');
       const evidence = push.reasonText ?? push.evidence;
@@ -545,7 +524,6 @@ export class NotificationsView {
       );
     }
 
-    // Secondary facts in a compact grid. The recipient id can be copied (support needs it); nothing here is editable.
     const copy = h('button', { type: 'button', class: 'btn btn-secondary btn-inline' }, 'Sao chép');
     copy.addEventListener('click', () => void copyText(d.recipientUserId, copy));
     const fact = (label: string, value: string | HTMLElement): HTMLElement => h('div', { class: 'notif-fact' }, h('dt', {}, label), h('dd', {}, value));
@@ -575,8 +553,6 @@ export class NotificationsView {
     }
     return blocks;
   }
-
-  // ---- Cấu hình -------------------------------------------------------------------------------------------------------------
 
   async #loadConfig(): Promise<void> {
     const token = ++this.#latest;
@@ -664,7 +640,6 @@ export class NotificationsView {
   async #save(request: Omit<Parameters<NotificationSource['saveConfig']>[0], 'key'>, button: HTMLButtonElement, error: HTMLElement): Promise<void> {
     this.#saving = true;
     button.disabled = true;
-    // One key per intent: after an unknown outcome the very same request (same key) is sent again.
     const key = this.#pendingKey ?? this.host.newKey();
     this.#pendingKey = key;
     const result: ConfigSaveResult = await this.host.source.saveConfig({ ...request, key });

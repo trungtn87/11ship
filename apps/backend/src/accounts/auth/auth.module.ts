@@ -53,32 +53,11 @@ import { VerificationRepository } from './verification-repository';
 import { VerificationService } from './verification-service';
 
 export interface AuthModuleOptions {
-  /** Explicit OTP provider binding. There is deliberately no default and no fake fallback. */
   readonly otpProvider: OtpProvider | SmsGatewayBinding;
-  /**
-   * Test harness only (M00-D2): an account origin policy to use instead of the one derived from the validated
-   * configuration. main.ts never sets it.
-   */
   readonly accountOriginPolicy?: AccountOriginPolicy;
-  /**
-   * Test harness only (M01-ANDROID): the pinned device trust (attestation roots, signers, revocation snapshot, clock) to use
-   * instead of the one built from the validated configuration. It is how the integration suite injects FIXTURE roots; nothing in
-   * a request, an environment variable or a build flavour can reach it. main.ts never sets it.
-   */
   readonly deviceTrust?: ClientDeviceTrust;
 }
 
-/**
- * Auth Core (M01-A1). It reuses the M00 modules (transaction, idempotency, audit, outbox) and adds only
- * Auth's own repositories and services. Import it through register(): the OTP provider must be bound
- * explicitly by whoever builds the application.
- *
- * M01-A2S/A2D: it imports ShopModule and DriverModule ONLY for their read-only eligibility ports (Auth never issues
- * SQL against M02 or M03 tables), and it exports what an onboarding coordinator needs: the session guard (with
- * the SessionService the guard is built from), the narrow role-grant participant and the session-authorization
- * participant that re-checks the caller INSIDE the business transaction. Nothing else leaves Auth. ShopModule
- * and DriverModule import nothing, so Auth -> Shop and Auth -> Driver are one-way and need no forwardRef.
- */
 @Module({})
 export class AuthModule {
   static register(options: AuthModuleOptions): DynamicModule {
@@ -92,7 +71,6 @@ export class AuthModule {
         ShopModule,
         DriverModule,
         WalletModule,
-        // Issue #102: the SMS gateway (queue + gateway API) exists only when bindOtpProvider selected it.
         ...(isSmsGatewayBinding(options.otpProvider) ? [SmsGatewayModule] : []),
       ],
       controllers: [AuthController, ClientAuthController, ClientDeviceController],
@@ -101,7 +79,6 @@ export class AuthModule {
         isSmsGatewayBinding(options.otpProvider)
           ? { provide: OTP_PROVIDER, useExisting: SmsGatewayOtpProvider }
           : { provide: OTP_PROVIDER, useValue: options.otpProvider },
-        // The account origin policy comes from the validated configuration (APP_ENV, the no-proof test mode).
         options.accountOriginPolicy === undefined
           ? {
               provide: ACCOUNT_ORIGIN_POLICY,
@@ -114,8 +91,6 @@ export class AuthModule {
             }
           : { provide: ACCOUNT_ORIGIN_POLICY, useValue: options.accountOriginPolicy },
         { provide: PASSWORD_HASHER, useFactory: () => new Argon2idPasswordHasher() },
-        // The pinned device trust: from the validated configuration (CLIENT_AUTH_ANDROID_ENABLED + the four CLIENT_DEVICE_* inputs), or
-        // the test injection. Undefined = native gate off: every ANDROID request is a fail-closed 503.
         options.deviceTrust === undefined
           ? {
               provide: CLIENT_DEVICE_TRUST,
@@ -141,20 +116,16 @@ export class AuthModule {
         ClientSessionService,
         ClientPasswordService,
         VerificationRepository,
-        // Issue #117: SYSTEM-configured OTP limits + per-IP counter, and the client-address identity they use.
         OtpPolicyRepository,
         OtpClientIp,
         ProofRepository,
         UserRepository,
         CustomerProfileRepository,
         SessionRepository,
-        // SYSTEM settings (OTP switches): read by registration, OTP request and password reset on every request.
         SystemSettingsRepository,
         SystemSettingsReader,
-        // The business-data and active-work checks the account lifecycle (delete / lock) asks; later modules register theirs.
         AccountRecordReader,
         AccountActivityRegistry,
-        // P5-6a: the delete-or-lock decision shared by the administration delete, the owner's confirmation and the pending-request sweeper.
         AccountDeletionFinalizer,
         VerificationService,
         SessionService,
@@ -166,15 +137,9 @@ export class AuthModule {
         AdminPasswordVerifier,
         AdminUserAccountParticipant,
       ],
-      // A guard named in @UseGuards() of another module is built in THAT module, from its imports, so the
-      // SessionService it depends on has to be exported together with the guard.
-      // M01.05: the own-profile coordinator (customer-profile/) re-authorizes through the client session authority and reads
-      // the CUSTOMER role and the customer profile through their Auth-owned repositories; nothing else is added.
       exports: [
         SessionAuthGuard,
         SessionService,
-        // The guard of another module is built there: it needs the native proof service too, AND the native gate settings it
-        // decides with (an Optional injection that is not exported resolves to undefined there and silently turns the policy off).
         ClientDeviceProofService,
         CLIENT_AUTH_SETTINGS,
         ClientDeviceRepository,
@@ -183,16 +148,13 @@ export class AuthModule {
         SessionAuthorizationParticipant,
         AdminIdentityParticipant,
         AdminPasswordVerifier,
-        // M01-ADMIN lock / unlock (D15): the ordinary-account participant and the policy it decides with (also used by the detail hint).
         AdminUserAccountParticipant,
         ACCOUNT_ORIGIN_POLICY,
         ClientSessionAuthority,
         CustomerProfileRepository,
         UserRepository,
-        // M01-RESET: the no-OTP test password reset revokes sessions with the same repository and hashes with the same hasher.
         SessionRepository,
         PASSWORD_HASHER,
-        // Issue #102: the SMS OTP reset reuses the OTP request/verify engine and the proof store.
         VerificationService,
         OtpClientIp,
         OtpPolicyRepository,

@@ -1,6 +1,3 @@
-// HTTP client of the operating finance routes of the administration (M04-C): /v1/admin/finance/{overview,wallets,transactions,reconciliation,commission-policy,
-// withdrawals,withdrawal-source-accounts}. Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a
-// body that does not have the documented shape is "no usable answer", never half-shown data. Nothing is stored here: no row, no version, no key, no account number.
 
 import { CsrfPort } from './accounts-api.js';
 import { ApiClient, ApiResult, Transport, record, str } from './api.js';
@@ -561,7 +558,6 @@ export class AdminFinanceOpsApi extends ApiClient {
   }
 }
 
-/** The real FinanceOpsSource. It keeps nothing: no rows, no versions, no keys, no account numbers. */
 export function createFinanceOpsSource(api: AdminFinanceOpsApi, session: CsrfPort): FinanceOpsSource {
   const send = async (call: (csrf: string) => Promise<ApiResult<unknown>>): Promise<FinanceOutcome> => {
     const csrf = session.csrf();

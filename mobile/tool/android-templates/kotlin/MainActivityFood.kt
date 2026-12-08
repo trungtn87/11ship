@@ -10,7 +10,6 @@ import vn.eleven.n11.N11UpdateChannel
 import vn.eleven.n11.N11LaunchChannel
 import vn.eleven.n11.N11LocationChannel
 
-// 11Food only: the device bridge plus the one-shot foreground location channel for the shop position.
 class MainActivity : FlutterActivity() {
     private var location: N11LocationChannel? = null
     private var push: N11PushChannel? = null

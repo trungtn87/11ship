@@ -29,10 +29,6 @@ import {
 } from './support/activation-fixtures';
 import { api, sessionOf, stepUp, SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1C: races decided by real PostgreSQL locks (concurrent requests through the real HTTP pipeline), the
-// clock-dependent branches (built by INSERT because created_at / expires_at are immutable) and the repeat-complete
-// no-write rule. Outcomes of a race are asserted as invariants over every legal interleaving, never as one lucky order.
-
 describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () => {
   let ctx: ActivationApp;
   let system: SystemSession;
@@ -56,8 +52,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     const result = await ctx.app.pool.query<{ n: string }>('SELECT count(*)::text AS n FROM app.users WHERE phone_normalized = $1', [phone]);
     return Number(result.rows[0]?.n);
   }
-
-  // ----- K1, K22: complete races ---------------------------------------------------------------------------------
 
   it('K1: two completes of one attempt with the same code create exactly one account; both answers are COMPLETED', async () => {
     const { app } = ctx;
@@ -95,7 +89,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     const { session, secret } = await advance(deps(), invite, 'TOTP_ISSUED');
     const wrongCode = totpNow(String(secret), 9);
     const results = await Promise.all(Array.from({ length: 7 }, () => post(app, '/complete', session, { code: wrongCode })));
-    // Four wrong codes are answered 400; the fifth commits the invalidation and the bucket lock (429), later ones 429 or 409.
     const counted = results.filter((r) => r.status === 400 && adminErrorCode(r) === 'ADMIN_TOTP_INVALID');
     expect(counted).toHaveLength(4);
     expect(results.filter((r) => ![400, 409, 429].includes(r.status))).toEqual([]);
@@ -105,8 +98,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     expect(await bucketFailures(app.pool, 'ACTIVATION_TOTP')).toBe(5);
     expect(await userCount(invite.phone.normalized)).toBe(0);
   });
-
-  // ----- K5, K6, K7, K13, K21 ------------------------------------------------------------------------------------
 
   it('K5: two starts without a cookie leave exactly one live attempt and one SUPERSEDED', async () => {
     const { app } = ctx;
@@ -175,15 +166,13 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     const otp = await sendOtp(deps(), invite, session);
     const sent = provider.sentCount();
     const results = await Promise.all([post(app, '/otp/verify', session, { code: otp }), post(app, '/otp/request', session)]);
-    expect(provider.sentCount()).toBe(sent); // the resend is inside the 60 s cooldown: no second code
+    expect(provider.sentCount()).toBe(sent);
     const [attempt] = await attemptsOf(pool, invite.invitationId);
     expect(['OTP_VERIFIED', 'STARTED']).toContain(attempt?.status);
     const challenges = await challengesOf(pool, String(attempt?.attempt_id));
     expect(challenges.filter((row) => row.status === 'VERIFIED').length).toBe(attempt?.status === 'OTP_VERIFIED' ? 1 : 0);
     expect(results.find((r) => r.status === 429 || r.status === 409 || r.status === 200 || r.status === 202)).toBeDefined();
   });
-
-  // ----- K24, K25, K29: clocks of the database ---------------------------------------------------------------
 
   it('K24: past the 600 s password deadline the password is refused with restart_required, restart gives a new attempt and the old OTP is useless', async () => {
     const { app, pool } = ctx;
@@ -201,7 +190,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     const refused = await post(app, '/password', session, { password: 'Correct-Horse-Battery-9' });
     expect(refused.status).toBe(409);
     expect(refused.body.error?.details).toMatchObject({ state: 'OTP_VERIFIED', restart_required: true });
-    // start with the token and the stale cookie does not resume it either: a new attempt.
     const restarted = ok(await post(app, '/restart', session), 201);
     const fresh = { cookie: cookieFrom(restarted, ACTIVATION_COOKIE) as string, csrf: String(adminData(restarted).csrf_token) };
     const all = await attemptsOf(pool, invite.invitationId);
@@ -253,10 +241,8 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
       expect(adminErrorCode(response)).toBe('ADMIN_ACTIVATION_SESSION_INVALID');
     }
     expect(await auditCount(pool)).toBe(before);
-    // start ignores the dead cookie and goes by the token.
     const started = await act(app, 'POST', '/start', { body: { token: invite.token }, cookies: { [ACTIVATION_COOKIE]: expired.cookie } });
     expect(started.status).toBe(201);
-    // Just before expiry the same kind of cookie still works.
     const other = await newInvite(app, system);
     const alive = await insertAttempt(pool, { invitationId: other.invitationId, status: 'STARTED', createdAgoSeconds: 60, expiresInSeconds: 120 });
     expect(adminData(ok(await getState(app, { cookie: alive.cookie, csrf: '' }))).state).toBe('STARTED');
@@ -285,8 +271,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     });
     expect((await getState(app, { cookie: gone.cookie, csrf: '' })).status).toBe(401);
   });
-
-  // ----- K26: replay writes nothing but the ingress quota -----------------------------------------------------
 
   it('K26: a repeated complete on a COMPLETED attempt is 200 and writes nothing but the ingress quota (+1 per request)', async () => {
     const { app, pool } = ctx;
@@ -317,14 +301,11 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     }
     expect(await snapshot()).toEqual(before);
     expect(await requests()).toBe(quotaBefore + 3);
-    // start with the token and the COMPLETED cookie is the same answer, also without a write.
     const started = await act(app, 'POST', '/start', { body: { token: invite.token }, cookies: cookiesOf(session) });
     expect(started.status).toBe(200);
     expect(adminData(started)).toEqual({ state: 'COMPLETED', next: 'LOGIN' });
     expect(await snapshot()).toEqual(before);
   });
-
-  // ----- K3, K4, K20: the 1B hook ----------------------------------------------------------------------------
 
   it('K4: a 1B reissue invalidates the live attempt and its challenge; the old session is refused, the new link starts fresh', async () => {
     const { app, pool } = ctx;
@@ -342,7 +323,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     const attempts = await attemptsOf(pool, invite.invitationId);
     expect(attempts.map((row) => [row.status, row.invalidated_reason])).toEqual([['INVALIDATED', 'INVITATION_CLOSED']]);
     expect((await challengesOf(pool, String(attempts[0]?.attempt_id))).map((row) => row.status)).toEqual(['INVALIDATED']);
-    // The old session answers the closed-link state (no CSRF token, not restartable); the old token is a 404.
     const state = adminData(ok(await getState(app, session)));
     expect(state).toMatchObject({ state: 'INVALIDATED', reason: 'LINK_UNAVAILABLE', can_restart: false });
     const oldLink = await act(app, 'POST', '/start', { body: { token: invite.token } });
@@ -370,8 +350,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     expect(restart.status).toBe(409);
   });
 
-  // ----- PHONE_CONFLICT (K23 functional part) -----------------------------------------------------------------
-
   it('K23: a phone that already belongs to an account closes the invitation (PHONE_CONFLICT) at start, restart-free, with 409', async () => {
     const { app, pool } = ctx;
     const invite = await newInvite(app, system);
@@ -386,7 +364,6 @@ describe('M01-D-ADMIN-1C - races, expiry by the database clock and replay', () =
     expect(adminErrorCode(result)).toBe('ADMIN_PHONE_CONFLICT');
     expect(await invitationStatus(pool, invite.invitationId)).toBe('PHONE_CONFLICT');
     expect((await attemptsOf(pool, invite.invitationId)).map((row) => [row.status, row.invalidated_reason])).toEqual([['INVALIDATED', 'PHONE_CONFLICT']]);
-    // The state read reports the closure without a CSRF token; no OTP was ever sent.
     expect(adminData(ok(await getState(app, session)))).toMatchObject({ state: 'INVALIDATED', reason: 'PHONE_CONFLICT', can_restart: false });
     expect(ctx.provider.sendStarted()).toBe(0);
   });

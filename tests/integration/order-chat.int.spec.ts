@@ -14,10 +14,6 @@ import { ageDelivery, cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, 
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// Issue #191, "Trao đổi đơn hàng", on a REAL Nest pipeline and PostgreSQL: who may read and write (customer, shop, Shipper by assignment, strangers), the feed
-// of typed messages and business milestones, paging, the idempotent send, the rate limit, the room that closes with the order (also against a send in flight),
-// a failed delivery that does not close an order, a direct delivery without an order, the Shipper who lost the assignment, and the M08 notification.
-
 describe('#191 — order chat', () => {
   let app: AuthApp;
   let router: http.Server;
@@ -31,7 +27,6 @@ describe('#191 — order chat', () => {
     },
   };
   let otherShop: ShopOwner;
-  // A new customer for every test: the sending rate is counted per sender over a minute, and the tests must not eat each other's allowance.
   let alice: Customer;
   let bob: Customer;
   const customers: Customer[] = [];
@@ -76,8 +71,6 @@ describe('#191 — order chat', () => {
     await new Promise<void>((resolve) => router.close(() => resolve()));
   });
 
-  // ---- helpers -------------------------------------------------------------------------------------------------------------------
-
   type Verb = 'GET' | 'POST';
   const call = (token: string, method: Verb, path: string, body?: unknown, key: string = randomUUID()): Promise<ApiResponse> =>
     app.call(method, path, { bearer: token, ...(method !== 'GET' ? { headers: { 'idempotency-key': key } } : {}), ...(body === undefined ? {} : { body }) });
@@ -89,7 +82,6 @@ describe('#191 — order chat', () => {
   const drain = async (): Promise<void> => {
     const runtime = app.running.app.get(NotificationRuntime);
     for (let pass = 0; pass < 200 && (await runtime.dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
   };
 
@@ -117,8 +109,6 @@ describe('#191 — order chat', () => {
   const systemIn = (feed: Json): string[] => (feed.items as Json[]).filter((i) => i.type === 'system').map((i) => String(i.text));
   const stored = (oid: string): Promise<number> => countRows(app.pool, 'SELECT 1 FROM app.order_chat_messages WHERE order_id = $1::uuid', [oid]);
 
-  // ---- the room ------------------------------------------------------------------------------------------------------------------
-
   it('the customer and the shop write to each other in one feed with the milestones; everything is stored and read back, with the sender and the time from the server', async () => {
     const order = await placeOrder(alice);
     const oid = String(order.order_id);
@@ -132,11 +122,9 @@ describe('#191 — order chat', () => {
     expect(systemIn(asShopView)).toEqual(['Đã đặt đơn', 'Quán đã xác nhận']);
     const mine = (asShopView.items as Json[]).filter((i) => i.type === 'message').map((i) => (i.sender as Json).mine);
     expect(mine).toEqual([false, true]);
-    // The same feed for the customer, with the sides swapped; one feed only: the milestones are not repeated for each reader.
     const asCustomerView = ok(await asCustomerChat(alice, oid, 'GET'));
     expect((asCustomerView.items as Json[]).map((i) => i.id)).toEqual((asShopView.items as Json[]).map((i) => i.id));
     expect(systemIn(asCustomerView)).toEqual(['Đã đặt đơn', 'Quán đã xác nhận']);
-    // The order detail no longer carries the old second story for the chat to repeat: the milestones come from the same events (once each).
     expect(await stored(oid)).toBe(2);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.order_events WHERE order_id = $1::uuid', [oid])).toBeGreaterThanOrEqual(2);
   });
@@ -165,8 +153,6 @@ describe('#191 — order chat', () => {
     expect(refused(await asShopChat(oid, 'GET', undefined, undefined, shop, '?before=!!')).status).toBe(400);
   });
 
-  // ---- rights --------------------------------------------------------------------------------------------------------------------
-
   it('knowing an order id is not a right: another customer, another shop and a Shipper who never held the delivery read and write nothing, and see no difference from a missing order', async () => {
     const order = await confirmed(alice);
     const oid = String(order.order_id);
@@ -176,14 +162,12 @@ describe('#191 — order chat', () => {
     }
     expect(refused(await asCustomerChat(alice, randomUUID(), 'GET'))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
     expect(refused(await asCustomerChat(alice, 'not-a-uuid', 'GET')).status).toBe(400);
-    // A Shipper has no door by order id, and by delivery id only through an assignment.
     const did = await called(order);
     expect(refused(await asShipperChat(stranger, did, 'GET'))).toEqual({ status: 404, code: 'DELIVERY_NOT_FOUND' });
     expect(refused(await asShipperChat(stranger, did, 'POST', { body: 'cho tôi nhận' }))).toEqual({ status: 404, code: 'DELIVERY_NOT_FOUND' });
     expect(refused(await call(stranger.token, 'GET', `/driver/deliveries/${oid}/chat`)).status).toBe(404);
     expect(refused(await call(alice.token, 'GET', `/driver/deliveries/${did}/chat`)).status).toBeGreaterThanOrEqual(400);
     expect(await stored(oid)).toBe(0);
-    // The body is exactly { body }: nothing else (a sender, a role, a time, a state) is accepted from a client.
     expect(refused(await asCustomerChat(alice, oid, 'POST', { body: 'x', sender_role: 'SHOP' })).status).toBe(400);
     expect(refused(await asCustomerChat(alice, oid, 'POST', { body: '   ' })).status).toBe(400);
     expect(refused(await asCustomerChat(alice, oid, 'POST', { body: 'a'.repeat(501) })).status).toBe(400);
@@ -206,18 +190,14 @@ describe('#191 — order chat', () => {
     expect(systemIn(seenByFirst)).toContain('Shipper đã nhận đơn');
     ok(await asShipperChat(first, did, 'POST', { body: 'Em tới sau 5 phút ạ' }), 201);
     expect(messagesIn(ok(await asCustomerChat(alice, oid, 'GET')))).toEqual(['Gọi tôi khi tới nhé', 'Em tới sau 5 phút ạ']);
-    // The first Shipper gives the delivery back: from this moment they can neither read nor write, though they still know the id.
     ok(await call(first.token, 'POST', `/driver/deliveries/${did}/release`, { reason: 'Xe hỏng', expected_version: accepted.version }));
     expect(refused(await asShipperChat(first, did, 'GET'))).toEqual({ status: 404, code: 'DELIVERY_NOT_FOUND' });
     expect(refused(await asShipperChat(first, did, 'POST', { body: 'vẫn nhắn được?' })).status).toBe(404);
-    // The second Shipper accepts the same delivery and reads the earlier talk; the first still cannot.
     await accept(second, did);
     expect(messagesIn(ok(await asShipperChat(second, did, 'GET')))).toEqual(['Gọi tôi khi tới nhé', 'Em tới sau 5 phút ạ']);
     expect(refused(await asShipperChat(first, did, 'GET')).status).toBe(404);
     expect(await countRows(app.pool, `SELECT 1 FROM app.order_chat_messages WHERE order_id = $1::uuid AND sender_role = 'SHIPPER'`, [oid])).toBe(1);
   });
-
-  // ---- send: retry, limit ------------------------------------------------------------------------------------------------------
 
   it('the Idempotency-Key is the message: a retry or a lost answer stores nothing twice, the same key with other text is refused, and a retry still answers after the order closed', async () => {
     const order = await placeOrder(alice);
@@ -234,7 +214,6 @@ describe('#191 — order chat', () => {
     expect(refused(await asCustomerChat(alice, oid, 'POST', { body: 'Tin khác' }, key))).toEqual({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
     expect(refused(await call(alice.token, 'POST', `/customers/me/orders/${oid}/chat`, { body: 'x' }, undefined)).status).toBe(201);
     expect(await stored(oid)).toBe(3);
-    // The key is the sender's: another account reusing it writes its own message into its own room, never into this one.
     ok(await asCustomerChat(alice, oid, 'POST', { body: 'Hủy đơn' }, randomUUID()), 201);
     ok(await call(alice.token, 'POST', `/customers/me/orders/${oid}/cancel`, { expected_version: 1 }));
     const late = ok(await asCustomerChat(alice, oid, 'POST', { body: 'Một tin' }, key), 201);
@@ -252,12 +231,9 @@ describe('#191 — order chat', () => {
     }
     expect(refused(await asCustomerChat(limited, oid, 'POST', { body: 'tin 13' }))).toEqual({ status: 429, code: 'ORDER_CHAT_RATE_LIMITED' });
     expect(await stored(oid)).toBe(12);
-    // The shop is not slowed down by the customer's count.
     ok(await asShopChat(oid, 'POST', { body: 'Quán đây' }), 201);
     await cleanupOrders(app, { shopIds: [], customerIds: [limited.userId], drivers: [], userIds: [limited.userId] });
   });
-
-  // ---- closing -------------------------------------------------------------------------------------------------------------------
 
   it('the room closes with the order: no new message by any door, the history is still read, and the closing milestone is the last line', async () => {
     const s = await shipper();
@@ -276,7 +252,6 @@ describe('#191 — order chat', () => {
     expect(messagesIn(asCustomer)).toEqual(['Hủy giúp em nhé']);
     expect(systemIn(asCustomer).slice(-1)).toEqual(['Quán đã hủy đơn — Hết nguyên liệu']);
     expect(ok(await asShopChat(oid, 'GET')).room).toMatchObject({ open: false, can_send: false });
-    // The Shipper whose assignment the cancellation ended lost the room, closed or not.
     expect(refused(await asShipperChat(s, did, 'POST', { body: 'còn đó không' })).status).toBe(404);
     expect(await stored(oid)).toBe(1);
   });
@@ -319,14 +294,11 @@ describe('#191 — order chat', () => {
     expect(messagesIn(feed)).toEqual(['Khi nào có shipper vậy?', 'Quán sẽ gọi lại shipper', 'Vâng, tôi đang đợi']);
   });
 
-  // ---- a direct delivery -------------------------------------------------------------------------------------------------------
-
   it('a direct call has a room of its own (the delivery is the file, no order is made): the shop and the Shipper write, the customer has no door, and it closes with the delivery', async () => {
     const s = await shipper();
     const made = await createLegacyDirectDeliveryView(app, shop, { recipient_name: 'Khách nhận', recipient_phone: '0912345678', dropoff_address_text: '12 Phố Huế, Hai Bà Trưng, Hà Nội', dropoff_lat: 21.0, dropoff_lng: 105.82, goods_description: 'Hộp quà', goods_value_vnd: 200_000, paid_vnd: 0, fee_payer: 'CUSTOMER' });
     const did = String(made.delivery_id);
     const ordersBefore = await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE shop_id = $1::uuid', [shop.shopId]);
-    // Before anybody holds it the Shipper has no door; the shop has one.
     expect(refused(await asShipperChat(s, did, 'POST', { body: 'x' })).status).toBe(404);
     ok(await call(shop.token, 'POST', `/shop/me/deliveries/${did}/chat`, { body: 'Giao giúp quán nhé' }), 201);
     const accepted = await accept(s, did);
@@ -335,21 +307,16 @@ describe('#191 — order chat', () => {
     expect(asShop.room).toMatchObject({ type: 'DIRECT', id: did, open: true, can_send: true });
     expect(messagesIn(asShop)).toEqual(['Giao giúp quán nhé', 'Em nhận rồi ạ']);
     expect(systemIn(asShop)).toContain('Shipper đã nhận đơn');
-    // A direct delivery is not reachable as an order, by anybody, and another shop does not see it.
     expect(refused(await call(otherShop.token, 'GET', `/shop/me/deliveries/${did}/chat`)).status).toBe(404);
     expect(refused(await asShopChat(did, 'GET')).status).toBe(404);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE shop_id = $1::uuid', [shop.shopId])).toBe(ordersBefore);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.order_chat_messages WHERE delivery_id = $1::uuid AND order_id IS NULL', [did])).toBe(2);
-    // The shop cancels the call: the room closes for both, the history stays readable for the shop.
     ok(await call(shop.token, 'POST', `/shop/me/deliveries/${did}/cancel`, { expected_version: accepted.version, reason: 'Khách đổi ý' }));
     expect(refused(await call(shop.token, 'POST', `/shop/me/deliveries/${did}/chat`, { body: 'xin lỗi' }))).toEqual({ status: 409, code: 'ORDER_CHAT_CLOSED' });
     const closed = ok(await call(shop.token, 'GET', `/shop/me/deliveries/${did}/chat`));
     expect(closed.room).toMatchObject({ open: false, can_send: false });
     expect(messagesIn(closed)).toHaveLength(2);
   });
-
-
-  // ---- retention -----------------------------------------------------------------------------------------------------------------
 
   const backdateEnd = async (orderId: string, hours: number): Promise<void> => {
     const client = await app.pool.connect();
@@ -368,7 +335,6 @@ describe('#191 — order chat', () => {
   };
   const retention = (): OrderChatRetention => app.running.app.get(OrderChatRetention);
   const setRetentionDays = async (days: number | null): Promise<void> => {
-    // The row SYSTEM edits (absent until the first change): only this one key is touched, and `null` restores the default.
     await app.pool.query(
       `INSERT INTO app.ops_config (config_id, version, settings, discord_enabled, discord_min_severity, updated_at)
        VALUES (1, 1, CASE WHEN $1::int IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('chat.retention_days', $1::int) END, false, 'WARNING', now())
@@ -381,21 +347,18 @@ describe('#191 — order chat', () => {
     const order = await confirmed(alice);
     const oid = String(order.order_id);
     ok(await asCustomerChat(alice, oid, 'POST', { body: 'Tin đầu tiên' }), 201);
-    // A very old message of a still-open order is kept: the clock starts when the file closes.
     await app.pool.query(`UPDATE app.order_chat_messages SET created_at = created_at - interval '30 days' WHERE order_id = $1::uuid`, [oid]).catch(() => undefined);
     await retention().runOnce();
     expect(await stored(oid)).toBe(1);
     const version = Number(((await app.pool.query('SELECT version FROM app.orders WHERE order_id = $1::uuid', [oid])).rows[0] as Json).version);
     ok(await call(shop.token, 'POST', `/shop/me/orders/${oid}/cancel`, { expected_version: version, reason: 'Hết hàng' }));
     const events = await countRows(app.pool, 'SELECT 1 FROM app.order_events WHERE order_id = $1::uuid', [oid]);
-    // 6 days 23 hours after the close: still readable, with the expiry the app shows.
     await backdateEnd(oid, 6 * 24 + 23);
     const early = ok(await asCustomerChat(alice, oid, 'GET'));
     expect(messagesIn(early)).toEqual(['Tin đầu tiên']);
     expect(early.room).toMatchObject({ open: false, retention_days: 7, expired: false });
     expect(await retention().runOnce()).toBe(0);
     expect(await stored(oid)).toBe(1);
-    // 7 days and an hour: nothing of the conversation is returned, to any reader, and the job deletes the messages.
     await backdateEnd(oid, 2);
     const late = ok(await asCustomerChat(alice, oid, 'GET'));
     expect(late).toMatchObject({ items: [], has_more: false, room: { expired: true, retention_days: 7 } });
@@ -403,7 +366,6 @@ describe('#191 — order chat', () => {
     expect(await stored(oid)).toBe(1);
     expect(await retention().runOnce()).toBeGreaterThanOrEqual(1);
     expect(await stored(oid)).toBe(0);
-    // Business history and audit stay.
     expect(await countRows(app.pool, 'SELECT 1 FROM app.order_events WHERE order_id = $1::uuid', [oid])).toBe(events);
   });
 
@@ -419,7 +381,6 @@ describe('#191 — order chat', () => {
       expect(ok(await asCustomerChat(alice, oid, 'GET')).room).toMatchObject({ expired: false, retention_days: 30 });
       expect(await retention().runOnce()).toBe(0);
       await setRetentionDays(7);
-      // An open complaint about the order holds the deletion and the reading, whatever the days.
       const complaintId = randomUUID();
       await app.pool.query(
         `INSERT INTO app.complaints (complaint_id, code, submitter_user_id, submitter_role, category, order_id, shop_id, related_code, shop_name, scope_key, status, body, created_at, updated_at)
@@ -452,8 +413,6 @@ describe('#191 — order chat', () => {
     }
   });
 
-  // ---- M08 -----------------------------------------------------------------------------------------------------------------------
-
   it('sends the customer chat push after the shop received ORDER_PLACED for the same order', async () => {
     const token = randomUUID();
     ok(await app.call('PUT', '/notifications/push-token', { bearer: shop.token, body: { provider: 'FCM', token } }));
@@ -461,12 +420,12 @@ describe('#191 — order chat', () => {
     const id = String(order.order_id);
     const pushes = app.running.app.get(PushDispatcher);
     await drain();
-    while ((await pushes.runOnce()).claimed > 0) { /* drain queued pushes */ }
+    while ((await pushes.runOnce()).claimed > 0) {  }
     expect(sent).toContainEqual(expect.objectContaining({ token, kind: 'ORDER_PLACED', targetId: id }));
 
     ok(await asCustomerChat(alice, id, 'POST', { body: 'Gọi khi tới nhé' }), 201);
     await drain();
-    while ((await pushes.runOnce()).claimed > 0) { /* drain queued pushes */ }
+    while ((await pushes.runOnce()).claimed > 0) {  }
     expect(sent).toContainEqual(expect.objectContaining({ token, kind: 'ORDER_CHAT_MESSAGE', targetId: id }));
   });
 
@@ -491,7 +450,6 @@ describe('#191 — order chat', () => {
     expect(await kinds(alice.userId, oid)).toHaveLength(0);
     const text = [...toShop, ...toShipper].map((n) => `${String(n.title)} ${String(n.body)}`).join(' ');
     expect(text).not.toMatch(/123456|Phố Huế|OTP/u);
-    // The first Shipper gives the delivery back and the second takes it: only the holder is told of the next message.
     ok(await call(first.token, 'POST', `/driver/deliveries/${did}/release`, { reason: 'Xe hỏng', expected_version: accepted.version }));
     await accept(second, did);
     ok(await asShopChat(oid, 'POST', { body: 'Có shipper mới rồi' }), 201);
@@ -500,12 +458,10 @@ describe('#191 — order chat', () => {
     expect(((await app.pool.query(`SELECT item_count FROM app.notifications WHERE recipient_user_id = $1::uuid AND kind = 'ORDER_CHAT_MESSAGE' AND target_id = $2::uuid`, [first.userId, did])).rows[0] as Json).item_count).toBe(1);
     expect(await kinds(second.userId, did)).toHaveLength(1);
     expect(await kinds(alice.userId, oid)).toHaveLength(1);
-    // Opening the card goes to the chat of the order, and the server checks the right again at that moment.
     const inbox = ok(await call(alice.token, 'GET', '/notifications?limit=50')) as Json;
     const card = (inbox.items as Json[]).find((n) => n.kind === 'ORDER_CHAT_MESSAGE') as Json;
     expect(card).toBeDefined();
     expect(ok(await call(alice.token, 'POST', `/notifications/${String(card.notification_id)}/open`, {}))).toMatchObject({ outcome: 'OK', target: { type: 'ORDER', id: oid } });
-    // A message of the shop does not notify the shop; the order detail's own notices are unchanged by chat.
     expect(await kinds(shop.userId, oid)).toHaveLength(1);
   });
 });

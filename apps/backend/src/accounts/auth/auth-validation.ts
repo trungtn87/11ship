@@ -5,21 +5,10 @@ import { ClientPlatform, isClientPlatform } from '../client-auth/client-auth-con
 import { isOtpShape } from './otp';
 import { requireNormalizedPhone, requireVietnamMobile } from './phone';
 
-// Strict request-body parsers for Auth Core (task sections 4, 14 and 16). They are pure: no I/O, no Nest
-// pipeline magic. A body is accepted only when it is a plain JSON object whose keys are EXACTLY the allowed
-// ones, so a security-sensitive extra field (role, roles, driver_type, is_admin, permissions, ...) is refused
-// instead of being ignored. Nothing is repaired: no trimming (except the outer whitespace of a phone number,
-// which the phone contract defines), no case folding, no Unicode normalization.
-//
-// Failures never echo the offending value or key: a malformed shape is a plain 400 BAD_REQUEST, a bad phone
-// is INVALID_PHONE.
-
 const DEVICE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEVICE_TOKEN = /^[A-Z0-9_]{1,32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-// A lone surrogate cannot be encoded as UTF-8 (it would silently become U+FFFD and let two different
-// passwords hash alike), so it is refused rather than altered. (String.prototype.isWellFormed needs ES2024.)
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 export function isWellFormed(value: string): boolean {
@@ -47,7 +36,6 @@ export interface DeviceInfo {
   readonly app: string;
 }
 
-/** The device object exactly as the legacy routes parse it; the client API (M01.03) narrows platform and app on top. */
 export function parseDevice(value: unknown): DeviceInfo {
   const device = exactObject(value, ['device_id', 'platform', 'app']);
   const { device_id: deviceId, platform, app } = device;
@@ -61,21 +49,12 @@ export function parseDevice(value: unknown): DeviceInfo {
   return { deviceId, platform, app };
 }
 
-/**
- * The legacy /auth routes must never become a way around the native device binding (contract11 section 6).
- *
- * The decision is made by the SERVER, never by the label the client sends: while the native gate is on (nativeGateEnabled, decided from the
- * validated startup configuration) the legacy routes issue no session at all, whatever platform or app the body claims, because every
- * customer session must then come from /v1/client-auth with a device proof. The static label check below stays as a second
- * guard for the gate-off case only; it is not what protects a gate-on process.
- */
 export function assertLegacyDeviceAllowed(device: DeviceInfo, nativeGateEnabled = false): void {
   if (nativeGateEnabled || ((device.platform === 'ANDROID' || device.platform === 'IOS') && (device.app === 'FOOD' || device.app === 'SHIP'))) {
     throw new AppError('DEVICE_PROOF_REQUIRED');
   }
 }
 
-/** The password exactly as sent. Length is counted in code points; a lone surrogate (not valid UTF-8) is refused. */
 export function parsePassword(value: unknown): string {
   if (typeof value !== 'string' || !isWellFormed(value)) {
     return reject();
@@ -90,7 +69,6 @@ export function parsePassword(value: unknown): string {
 export interface OtpRequestInput {
   readonly phoneNormalized: string;
   readonly purpose: string;
-  /** Optional, declared by the client: WEB always proves its phone, so its code is issued even while the registration OTP switch is off. */
   readonly platform?: ClientPlatform;
 }
 
@@ -122,7 +100,6 @@ export function parseOtpVerifyBody(body: unknown): OtpVerifyInput {
   return { otp: parsed.otp };
 }
 
-/** A verification id from the URL. Anything that is not a canonical UUID cannot name a verification. */
 export function parseVerificationId(value: unknown): string {
   if (typeof value !== 'string' || !UUID.test(value)) {
     throw new AppError('OTP_INVALID');
@@ -139,8 +116,6 @@ export interface LoginInput {
 
 export function parseLoginBody(body: unknown): LoginInput {
   const parsed = exactObject(body, ['phone', 'password', 'device']);
-  // Login does not apply the registration length policy: a wrong-length password is simply a wrong password,
-  // and the response must not reveal the policy. Only the type and the encoding are checked.
   if (typeof parsed.password !== 'string' || !isWellFormed(parsed.password) || parsed.password.length > 1024) {
     return reject();
   }

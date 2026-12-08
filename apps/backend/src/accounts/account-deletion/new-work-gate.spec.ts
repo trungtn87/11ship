@@ -1,10 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { codeOf } from '../../platform/shared/source-scan.fixture';
 
-// P5-6a (OD-26): while an owner's account deletion is pending, every entry point that STARTS or TAKES new work must refuse (ACCOUNT_DELETE_PENDING),
-// and the ordinary lock methods must NOT (the running work is finished normally). The gate is opt-in per entry point, so this list is the contract:
-// a route that creates new work and is added later has to be added here too (and to the integration suite tests/integration/account-deletion.int.spec.ts).
-
 const read = codeOf;
 
 const ENTRY_POINTS: ReadonlyArray<readonly [file: string, calls: number, what: string]> = [

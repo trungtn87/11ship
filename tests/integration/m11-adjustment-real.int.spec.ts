@@ -4,10 +4,6 @@ import { adminData, adminErrorCode, AdminResponse } from './support/admin-fixtur
 import { dataOf } from './support/auth-fixtures';
 import { AdminLogin, Json, M11World, Shipper } from './support/m11-harness';
 
-// The money side of a commission adjustment on the REAL wallet package (M04): the Administration decides, the wallet package posts. The ledger gets exactly
-// one row per decision, a repeat never moves the money twice, a charge never touches the money held for a delivery or makes the wallet negative, and M11
-// itself writes nothing to the wallet.
-
 describe('M11 + M04 — commission adjustment posted by the wallet package', () => {
   let w: M11World;
   let system: AdminLogin;
@@ -54,7 +50,6 @@ describe('M11 + M04 — commission adjustment posted by the wallet package', () 
     expect(await w.ledgerCount(shipper)).toBe(ledger + 1);
     const rows = await q(`SELECT l.entry_kind, l.delta_vnd::int AS delta FROM app.wallet_ledger_entries l JOIN app.wallet_adjustments a ON a.adjustment_id = l.adjustment_id WHERE a.wallet_id = $1::uuid ORDER BY l.sequence_no DESC LIMIT 1`, [shipper.walletId]);
     expect(rows[0]).toEqual({ entry_kind: 'ADJUSTMENT_CREDIT', delta: 1000 });
-    // The same request again (same key) replays; a different key on the same file is refused by the file's own state: the money moves once either way.
     await adjust(file, {}, key);
     expect(await w.ledgerCount(shipper)).toBe(ledger + 1);
     expect(await w.wallet(shipper)).toEqual({ balance: before.balance + 1000, held: before.held });
@@ -81,8 +76,6 @@ describe('M11 + M04 — commission adjustment posted by the wallet package', () 
     expect(((data(charged).adjustments as Json[])[0] as Json)).toMatchObject({ direction: 'CHARGE_TO_SHIPPER', status: 'EXECUTED' });
     expect(await w.wallet(shipper)).toEqual({ balance: walletBefore.balance - 700, held: walletBefore.held });
   });
-
-  // ---- PENDING_FINANCE: the same adjustment is retried (G11 / #219) --------------------------------------------------------------
 
   async function pendingCharge(funds: number): Promise<{ shipper: Shipper; id: string; adjustmentId: string; amount: number }> {
     const poor = await w.newShipper(funds);
@@ -111,7 +104,6 @@ describe('M11 + M04 — commission adjustment posted by the wallet package', () 
     const before = await w.wallet(f.shipper);
     const ledger = await w.ledgerCount(f.shipper);
 
-    // Still not enough: the attempt is recorded, nothing moves, the wallet is not negative.
     const again = data(await retry(f.id));
     expect((again.adjustments as Json[])).toHaveLength(1);
     expect(((again.adjustments as Json[])[0] as Json)).toMatchObject({ adjustment_id: f.adjustmentId, status: 'PENDING_FINANCE', pending_reason: 'INSUFFICIENT_BALANCE' });
@@ -119,7 +111,6 @@ describe('M11 + M04 — commission adjustment posted by the wallet package', () 
     expect(await w.ledgerCount(f.shipper)).toBe(ledger);
     expect(await pendingOf(f.shipper)).toBe(1);
 
-    // The file is concluded meanwhile: the money obligation stays reachable.
     const detail = data(await w.adminGet(system, `/complaints/${f.id}`));
     const concluded = data(await w.adminPost(system, `/complaints/${f.id}/actions/conclude`, { expected_version: Number((detail.complaint as Json).version), conclusion: 'Đã xem xét' }));
     expect((concluded.complaint as Json).status).toBe('RESOLVED');
@@ -137,7 +128,6 @@ describe('M11 + M04 — commission adjustment posted by the wallet package', () 
     expect(await q('SELECT 1 FROM app.wallet_adjustments WHERE source_type = $2 AND source_id = $1::uuid', [f.adjustmentId, 'COMPLAINT'])).toHaveLength(1);
     expect(await pendingOf(f.shipper)).toBe(0);
 
-    // A third press finds nothing waiting: refused, and the money does not move twice.
     expect(adminErrorCode(await retry(f.id))).toBe('COMPLAINT_STATE_CONFLICT');
     expect(await w.wallet(f.shipper)).toEqual({ balance: funded.balance - f.amount, held: funded.held });
     expect(await w.ledgerCount(f.shipper)).toBe(ledger + 1 + 1);
@@ -187,11 +177,8 @@ describe('M11 + M04 — commission adjustment posted by the wallet package', () 
       }
     };
     const last = (await q('SELECT sequence_no::int AS n, balance_after_vnd::int AS balance FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid ORDER BY sequence_no DESC LIMIT 1', [shipper.walletId]))[0] as Json;
-    // No adjustment record at all.
     expect(await attempt(`INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, adjustment_id) VALUES (gen_random_uuid(), $1::uuid, $2, 'ADJUSTMENT_CREDIT', 5, $3, now(), gen_random_uuid())`, [shipper.walletId, Number(last.n) + 1, Number(last.balance) + 5])).toMatch(/WALLET_LEDGER_SOURCE_NOT_AVAILABLE|foreign key/);
-    // An adjustment record without its ledger row does not survive COMMIT.
     expect(await attempt(`INSERT INTO app.wallet_adjustments (adjustment_id, wallet_id, source_type, source_id, direction, amount_vnd, posted_by, created_at) VALUES (gen_random_uuid(), $1::uuid, 'COMPLAINT', gen_random_uuid(), 'REFUND_TO_SHIPPER', 5, $2::uuid, now())`, [shipper.walletId, system.userId])).toMatch(/WALLET_INVARIANT_VIOLATION/);
-    // The record is append-only.
     expect(await attempt(`UPDATE app.wallet_adjustments SET amount_vnd = amount_vnd + 1`, [])).toMatch(/append-only/);
   });
 });

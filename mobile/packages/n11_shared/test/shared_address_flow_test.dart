@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// #413: the one address flow for Đặt món and Gọi ship. Block (A) -> saved list (B) -> map (C), with the rules of the approved design.
-
 DeliveryAddress _saved(String id,
         {String? note,
         String? name,
@@ -62,7 +60,6 @@ class _Search implements PlaceSearchApi {
   Future<List<PlaceSearchResult>> search(String query) async => rows;
 }
 
-/// The map of C in tests: shows the pin as text and lets the test move it.
 Widget _map(BuildContext context, double? lat, double? lng,
         void Function(double, double) onPick) =>
     Column(children: <Widget>[
@@ -275,7 +272,6 @@ void main() {
     await h.mount(tester);
     await tester.tap(find.byKey(const Key('pick-open-map')));
     await tester.pumpAndSettle();
-    // The address text is still required to save; the pin is what the fix sets.
     await tester.enterText(
         find.byKey(const Key('location-address-text')), 'Tổ 16');
     await tester.tap(find.byKey(const Key('location-current')));

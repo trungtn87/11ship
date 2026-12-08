@@ -5,7 +5,6 @@ import { SAMPLE } from '../../../client-shared/src/design/samples.js';
 import { AccountView, ScreenDef } from '../../../client-shared/src/screen.js';
 import { FOOD_DEFINITION } from '../screens.js';
 
-// Design preview of 11Food. Sample data only, shown with the "Dữ liệu minh họa" label. No session, no backend.
 const SIGNED_SCREENS = new Set(['profile', 'shop-start', 'shop-onboarding', 'shop-location', 'shop-home']);
 
 function sampleAccount(screen: ScreenDef, variant: string): AccountView | undefined {

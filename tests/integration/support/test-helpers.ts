@@ -16,7 +16,6 @@ import {
 } from '../../../apps/backend/src/platform/config/app-config';
 import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
 
-// Compiled location is <root>/.test-dist/tests/integration/support, so the repo root is 4 levels up.
 export const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 export const COMPILED_MAIN = path.join(REPO_ROOT, '.test-dist', 'apps', 'backend', 'src', 'main.js');
 export const GUARD_CLI = path.join(__dirname, 'guard-cli.js');
@@ -35,7 +34,6 @@ export function configWithDatabaseUrl(base: AppConfig, url: string): AppConfig {
   return { ...base, database: { ...base.database, url } };
 }
 
-/** Same server, user and password; only the database name differs. */
 export function withDatabaseName(url: string, databaseName: string): string {
   const parsed = new URL(url);
   parsed.pathname = `/${databaseName}`;
@@ -49,22 +47,12 @@ export interface RunningApp {
 }
 
 export interface StartAppOptions {
-  /** Binds Auth Core (with an explicit OTP provider), exactly as main.ts does. Omitted: no Auth routes. */
   readonly auth?: AuthModuleOptions;
-  /** M01-D-ADMIN-1C: the explicitly bound activation OTP provider (only used when config.adminActivation is set). */
   readonly activationOtpProvider?: ActivationOtpProvider | ActivationSmsGatewayBinding;
-  /** Runs after configureApp and BEFORE the application initializes (listen), exactly where main.ts installs the Admin hosting. */
   readonly beforeListen?: (app: INestApplication) => void;
-  /** Replaces providers of the compiled module with fixed values (for example the M04 wallet port, which does not exist yet). */
   readonly overrides?: ReadonlyArray<{ readonly provide: unknown; readonly useValue: unknown }>;
 }
 
-/**
- * Issue #117: the OTP limits live in PostgreSQL (app.otp_policy) and every request counts against the client address, so the many OTP
- * requests that ordinary suites make from 127.0.0.1 would trip the production defaults (3/h per phone, 10/h per address). Each app
- * start therefore resets the policy to a roomy baseline (cooldown and wrong-attempt limit stay at their defaults) and empties the
- * address counter; the suites that test the limits set their own values through setOtpPolicy. Test database only.
- */
 export const TEST_OTP_POLICY = { cooldown_seconds: 60, max_wrong_attempts: 3, phone_per_hour: 20, phone_per_day: 100, ip_per_hour: 1000, global_per_day: 10_000 } as const;
 
 export async function setOtpPolicy(url: string, values: Partial<Record<keyof typeof TEST_OTP_POLICY, number>> = {}): Promise<void> {
@@ -87,7 +75,6 @@ export async function setOtpPolicy(url: string, values: Partial<Record<keyof typ
   }
 }
 
-/** Boots the real AppModule through the same HTTP pipeline as main.ts, on a random free port. */
 export async function startApp(config: AppConfig, options: StartAppOptions = {}): Promise<RunningApp> {
   const logs: string[] = [];
   const logger = new JsonLogger((line) => {
@@ -121,7 +108,6 @@ export async function startApp(config: AppConfig, options: StartAppOptions = {})
   return { app, baseUrl: `http://127.0.0.1:${address.port}`, logs };
 }
 
-/** Child processes get a minimal environment so nothing from the parent leaks into F05/F06 cases. */
 export function minimalChildEnv(extra: Record<string, string | undefined>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const key of ['PATH', 'Path', 'SYSTEMROOT', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE']) {

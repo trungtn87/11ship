@@ -18,11 +18,6 @@ import { FeeAnswerExpiry } from './fee-answer-expiry';
 import { AddressChangeReadModule } from '../address-change/address-change-read.module';
 import { ShipperLocationModule } from './shipper-location.module';
 
-/**
- * What the delivery routes of the apps AND of the administration web share: who is calling (re-checked under the locks), the views each reader gets and
- * the three records every change leaves. It sits above Auth (the very same object AppModule passes to its imports) and the owners it reads through
- * their participants (Driver, Shop, Wallet, the M06 agreements, the Shipper's latest position). Nothing imports it back, so the graph is acyclic.
- */
 @Module({})
 export class DeliveryCoreModule {
   static register(auth: DynamicModule): DynamicModule {

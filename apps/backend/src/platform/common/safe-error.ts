@@ -1,10 +1,5 @@
-// Helpers that extract only values that are safe to log or return.
-// Raw error messages, stacks and driver details can contain hosts, users, SQL or secrets, so callers
-// must never log them. Codes and class names come from FIXED allow-lists, not from a pattern: a
-// string that merely "looks like" a code is not proven safe, so unknown values become UNKNOWN.
 import { isAppErrorCode } from './app-errors';
 
-// Network/system codes raised by Node while talking to PostgreSQL.
 const SYSTEM_CODES: ReadonlySet<string> = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
@@ -16,9 +11,6 @@ const SYSTEM_CODES: ReadonlySet<string> = new Set([
   'EHOSTUNREACH',
   'ENETUNREACH',
   'EADDRINUSE',
-  // TLS certificate verification failures (M00-D1). Fixed OpenSSL/Node identifiers that name the failure class
-  // only; they carry no host, certificate subject or file path, and they tell an operator that the CA or the
-  // host name is wrong without leaking either.
   'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
   'UNABLE_TO_GET_ISSUER_CERT',
   'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
@@ -31,8 +23,6 @@ const SYSTEM_CODES: ReadonlySet<string> = new Set([
   'ERR_TLS_CERT_ALTNAME_INVALID',
 ]);
 
-// SQLSTATE class codes defined by PostgreSQL (Appendix A). A code is accepted only when it is five
-// characters long and its two-character class is one of these.
 const SQLSTATE_CLASSES: ReadonlySet<string> = new Set([
   '00', '01', '02', '03', '08', '09', '0A', '0B', '0F', '0L', '0P', '0Z', '20', '21', '22', '23',
   '24', '25', '26', '27', '28', '2B', '2D', '2F', '34', '38', '39', '3B', '3D', '3F', '40', '42',

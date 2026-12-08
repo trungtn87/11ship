@@ -1,4 +1,3 @@
-// RFC 4648 Base32, upper case, no padding: the alphabet authenticator apps expect in an otpauth secret.
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 export function base32Encode(bytes: Buffer): string {
@@ -20,7 +19,6 @@ export function base32Encode(bytes: Buffer): string {
   return output;
 }
 
-/** Strict decode of canonical unpadded Base32; undefined for any other text (including non-zero trailing bits). */
 export function base32Decode(text: string): Buffer | undefined {
   if (typeof text !== 'string' || !/^[A-Z2-7]+$/.test(text)) {
     return undefined;

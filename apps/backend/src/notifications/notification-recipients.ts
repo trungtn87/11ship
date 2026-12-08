@@ -13,11 +13,6 @@ import { TransactionContext } from '../platform/transaction/transaction-context'
 import { TopupRequestRepository } from '../finance/wallet/topup-request-repository';
 import { WithdrawalRepository } from '../finance/wallet/withdrawal-repository';
 
-// Read-only lookups that turn an identifier from an event into the ACCOUNT that receives the notification, THROUGH the repositories of the modules that own
-// the tables (Shop, Driver, Wallet, Delivery, M06): M08 issues no SQL against them. The recipient is always an account that owns the business object (the
-// shop's owner, the Shipper who holds or held the delivery, the Shipper whose top-up it is). A phone number typed into an order is never resolved to an
-// account: a recipient who only exists as typed text receives nothing in the app.
-
 export interface OfferDeliveryFacts {
   readonly state: string;
   readonly version: number;
@@ -71,20 +66,14 @@ export class NotificationRecipients {
     return this.shops.ownerUserIdOfShop(context, shopId);
   }
 
-  /** The account that placed a call (re-read from the delivery row). Used for a CUSTOMER courier call, which has no shop. */
   async deliveryRequester(context: TransactionContext, deliveryId: string): Promise<string | undefined> {
     return (await this.deliveries.findById(context, deliveryId))?.requestedBy;
   }
 
-  /** The account that placed the Order (re-read: the event only carries the id). Never a phone typed into the Order. */
   async orderCustomer(context: TransactionContext, orderId: string): Promise<string | undefined> {
     return (await this.orders.findById(context, orderId))?.customerUserId;
   }
 
-  /**
-   * Does this account have a right to open this Order now? The customer who placed it, or the owner of its shop. `ended` tells the app to show it as history.
-   * Nothing about the Order is returned when the right is gone.
-   */
   async orderAccessFor(context: TransactionContext, orderId: string, userId: string, role: 'CUSTOMER' | 'SHOP'): Promise<{ access: boolean; ended: boolean; status: string | null }> {
     const order = await this.orders.findById(context, orderId);
     if (order === undefined) {
@@ -94,10 +83,6 @@ export class NotificationRecipients {
     return { access, ended: order.endedAtMs !== null, status: access ? order.status : null };
   }
 
-  /**
-   * The Order a delivery belongs to, for a FOOD session that opens an old notification of that delivery: the Order id is read from the delivery row (never guessed
-   * from a code), and the right to the Order is the shop owner's, checked here again. `none`: the delivery is a direct call (it opens as itself).
-   */
   async orderOfDeliveryForShop(context: TransactionContext, deliveryId: string, userId: string): Promise<{ kind: 'none' } | { kind: 'order'; orderId: string; access: boolean; ended: boolean; status: string | null }> {
     const d = await this.deliveries.findById(context, deliveryId);
     if (d === undefined || d.source !== 'ORDER' || d.orderId === null) {
@@ -107,10 +92,6 @@ export class NotificationRecipients {
     return { kind: 'order', orderId: d.orderId, ...facts };
   }
 
-  /**
-   * Who is told that a message was written in an order chat room: the accounts that may write in the room NOW (read back from the owners' tables, never from
-   * the event), never the sender. An empty list when the room closed or does not exist any more.
-   */
   async chatRecipients(context: TransactionContext, roomType: 'ORDER' | 'DIRECT', roomId: string, senderUserId: string): Promise<ChatRecipient[]> {
     const room = roomType === 'ORDER' ? await this.chatParticipants.orderRoom(context, roomId) : await this.chatParticipants.directRoom(context, roomId);
     return room === undefined || !room.open ? [] : this.chatParticipants.recipients(context, room, senderUserId);
@@ -120,10 +101,6 @@ export class NotificationRecipients {
     return (await this.drivers.findById(context, driverId))?.userId;
   }
 
-  /**
-   * The Shipper a fee agreement is bound to (the one who countered), or, when a refusal released the binding, the Shipper whose counter-offer was just answered
-   * (they are told the answer, the delivery stays open to everybody). Undefined when there is none.
-   */
   async agreementDriverUser(context: TransactionContext, deliveryId: string): Promise<string | undefined> {
     const agreement = await this.agreements.readByDelivery(context, deliveryId);
     if (agreement === undefined) {
@@ -133,7 +110,6 @@ export class NotificationRecipients {
     return driverId === undefined ? undefined : this.driverUser(context, driverId);
   }
 
-  /** The Shipper's user that owns a withdrawal, read from the database row (never from an event payload). */
   async withdrawalOwner(context: TransactionContext, withdrawalId: string): Promise<string | undefined> {
     const request = await this.withdrawals.findById(context, withdrawalId);
     return request === undefined ? undefined : this.driverUser(context, request.driverId);
@@ -158,10 +134,6 @@ export class NotificationRecipients {
     return d === undefined ? undefined : { state: d.state, version: d.version, pickupLat: d.pickupLat, pickupLng: d.pickupLng, remainingMs: d.searchExpiresAtMs - (await freshClockMs(context)) };
   }
 
-  /**
-   * Shippers worth asking M06 about: ACTIVE, switched on, with a live 11Ship session and a latest position inside a box around the pickup point. A cheap
-   * prefilter only; the eligibility decision (radius, freshness, wallet, load, batching rules) is M06's and is asked afterwards.
-   */
   async candidateShippers(context: TransactionContext, pickupLat: number | null, pickupLng: number | null, radiusM: number, limit: number): Promise<{ driverId: string; userId: string }[]> {
     const near = pickupLat !== null && pickupLng !== null
       ? await this.locations.driversNear(context, pickupLat, pickupLng, radiusM, limit)
@@ -183,11 +155,6 @@ export class NotificationRecipients {
     return (result.rowCount ?? 0) > 0;
   }
 
-  /**
-   * What a reminder must be true of, read under the database clock at the moment of sending: the delivery's state and code, whether its search window is still
-   * open, whether the shop still has an owner and, for a pickup reminder, whether THAT assignment is still ACTIVE, not picked up and still held by an account
-   * that may work (ACTIVE or CLOSING Shipper).
-   */
   async reminderFacts(context: TransactionContext, deliveryId: string, assignmentId: string | null): Promise<ReminderFacts> {
     const d = await this.deliveries.findById(context, deliveryId);
     if (d === undefined) {
@@ -207,7 +174,6 @@ export class NotificationRecipients {
     };
   }
 
-  /** The delivery as the receiving app must treat it right now: does it exist, may THIS account see it, and has it ended. */
   async deliveryAccessFor(
     context: TransactionContext,
     deliveryId: string,
@@ -232,10 +198,6 @@ export class NotificationRecipients {
     return { exists: true, access, source: d.source, state: d.state, ended: ['completed', 'failed', 'cancelled_by_merchant','cancelled_by_system', 'search_stopped'].includes(d.state) };
   }
 
-  /**
-   * The complaint as the receiving account must treat it right now: does it exist, may THIS account read it (its submitter, or a related party to which something
-   * was shown), and is it closed. Read through M11's own repository: M08 issues no SQL against M11's tables.
-   */
   async complaintAccessFor(context: TransactionContext, complaintId: string, userId: string): Promise<{ exists: boolean; access: boolean; status: string | null; ended: boolean }> {
     const c = await this.complaints.findById(context, complaintId);
     if (c === undefined) {

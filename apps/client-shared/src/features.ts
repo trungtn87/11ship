@@ -1,9 +1,3 @@
-// Which business actions of the phone apps are connected to a real backend. This is the single place the UI reads to
-// decide "button enabled" vs "button disabled with its reason" (03-ui-catalog C10). Nothing here is fake: an action that is
-// not wired is NOT simulated, it is disabled and says why.
-//
-// To connect an action later: implement its port (ports.ts), flip `wired` to true here, and add the test. The screens do
-// not change. `package` names the work package of the design set that delivers the missing piece.
 
 export type FeatureId =
   | 'auth.register'
@@ -23,9 +17,7 @@ export type FeatureId =
 
 export interface FeatureStatus {
   readonly wired: boolean;
-  /** Visible reason shown next to the disabled control. Vietnamese, says what is missing, never "error". */
   readonly reason: string;
-  /** Design-set work package that delivers the missing backend/contract piece (for the docs and the PR evidence). */
   readonly package: string;
 }
 

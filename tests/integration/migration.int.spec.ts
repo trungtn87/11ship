@@ -5,12 +5,6 @@ import { Client } from 'pg';
 import { assertTestDatabaseTarget, assertTestTarget } from './support/assert-test-target';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';
 
-// F03 (B1) and C23 (M00-C1A1): clean install, second `up` as a no-op, a REAL upgrade from the previous
-// slice, drift that is not hidden, and the guard that keeps all of this on the test database only.
-//
-// The guarded database is the one place these migrations may run, so the tests RESET it (drop schema
-// "app" and the default history table) after the target guard has verified database and user. The
-// suite always leaves the database fully migrated, because later specs use app.idempotency_records.
 describe('F03 / C23 — migrations on the guarded test database', () => {
   const migrationsDir = path.join(REPO_ROOT, 'database', 'migrations');
   const files = readdirSync(migrationsDir)
@@ -25,12 +19,11 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
   let client: Client;
 
   function migrate(extra: string[] = []): ReturnType<typeof runNpmScript> {
-    // Exactly what a developer has in local mode: APP_ENV and DATABASE_URL, no admin credential.
     return runNpmScript('db:migrate', extra, minimalChildEnv({ APP_ENV: 'test', DATABASE_URL: databaseUrl }));
   }
 
   async function reset(): Promise<void> {
-    await assertTestDatabaseTarget(client); // never DDL before the guard has passed
+    await assertTestDatabaseTarget(client);
     await client.query('DROP SCHEMA IF EXISTS app CASCADE');
     await client.query('DROP TABLE IF EXISTS public.pgmigrations');
   }
@@ -53,7 +46,6 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
 
   afterAll(async () => {
     try {
-      // Leave the database migrated to the latest slice for every other spec.
       const result = migrate();
       if (result.status !== 0) {
         throw new Error('could not restore the migrated test database');
@@ -112,7 +104,7 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
       `SELECT column_name FROM information_schema.columns
         WHERE table_schema = 'app' AND table_name = 'idempotency_records'`,
     );
-    expect(columns.rows).toEqual([{ column_name: 'drifted' }]); // the drifted table was left alone
+    expect(columns.rows).toEqual([{ column_name: 'drifted' }]);
 
     await client.query('DROP TABLE app.idempotency_records');
     expect(migrate().status).toBe(0);
@@ -127,7 +119,6 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
     expect(statements).not.toMatch(/IF\s+NOT\s+EXISTS/i);
     expect(statements).not.toMatch(/IF\s+EXISTS/i);
     expect(idempotencySql).toMatch(/--\s*Down Migration[\s\S]*DROP TABLE app\.idempotency_records;/);
-    // nothing outside the idempotency scope is created
     expect(statements).not.toMatch(/audit_logs|outbox_events|\busers\b|\bsessions\b/i);
   });
 
@@ -272,10 +263,6 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------------------------------
-  // M00-C1B (C23 extension): audit_logs / outbox_events. Same rules as C1A1: clean install, no-op second
-  // up, a REAL upgrade, drift that fails atomically, an explicit down in dependency order.
-  // ---------------------------------------------------------------------------------------------------
   describe('C23 (C1B) — audit_logs and outbox_events migration', () => {
     const C1B = expectedNames.find((name) => name.endsWith('create-audit-outbox')) as string;
     const c1bSql = readFileSync(path.join(migrationsDir, `${C1B}.sql`), 'utf8');
@@ -360,7 +347,6 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
         expect(await historyNames()).toEqual([B1, C1A1]);
         expect(await c1bObjects()).toEqual({ ...expected, triggers: 0 });
 
-        // remove only the drift: the migration then applies cleanly
         if (expected.audit) {
           await client.query('DROP TABLE app.audit_logs');
         }
@@ -396,7 +382,6 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
         'DROP TABLE app.outbox_events',
         'DROP TABLE app.audit_logs',
       ]);
-      // statements only: the comment above them says "No CASCADE" on purpose
       expect(downStatements.join(';')).not.toMatch(/CASCADE/i);
     });
 
@@ -486,7 +471,6 @@ describe('F03 / C23 — migrations on the guarded test database', () => {
       expect(trigger.rows).toHaveLength(1);
       expect(trigger.rows[0]?.tgname).toBe('audit_logs_append_only');
       expect(trigger.rows[0]?.relname).toBe('audit_logs');
-      // tgtype bits: 1 ROW, 2 BEFORE, 4 INSERT, 8 DELETE, 16 UPDATE, 32 TRUNCATE -> statement + before + D/U/T
       expect(trigger.rows[0]?.tgtype).toBe(2 | 8 | 16 | 32);
     });
 

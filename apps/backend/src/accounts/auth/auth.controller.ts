@@ -7,15 +7,9 @@ import { VerificationService } from './verification-service';
 import { randomUUID } from 'node:crypto';
 
 function requestIdOf(request: { requestId?: string }): string {
-  // The request-context middleware always sets it; a fresh UUID only covers a pipeline that skipped it.
   return request.requestId ?? randomUUID();
 }
 
-/**
- * HTTP adapter of the phone-verification part of Auth Core. It parses (strictly), calls one service and wraps the result in
- * the { data } envelope. No business rule lives here, and nothing here logs a body or a header. Account routes (register,
- * login, me, role) live under /v1/client-auth; the legacy /v1/auth/{register,login,role/select,me} were removed (OD-1).
- */
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -33,7 +27,6 @@ export class AuthController {
     };
   }
 
-  /** Delivery state of a REGISTER code the caller requested (issue #102): the SMS is queued, then sent by the paired phone. */
   @Get('phone-verifications/:verificationId')
   async deliveryStatus(@Param('verificationId') verificationId: string) {
     return { data: await this.verification.getDelivery(parseVerificationId(verificationId)) };

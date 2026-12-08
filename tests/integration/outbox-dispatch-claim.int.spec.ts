@@ -20,8 +20,6 @@ import {
 } from './support/outbox-dispatch-fixtures';
 import { loadIntegrationConfig, startApp, UUID_PATTERN } from './support/test-helpers';
 
-// M00-C1C — C13: outbox claim, lease and fencing on a REAL PostgreSQL. Every ordering of two competing
-// dispatchers is decided by a barrier held inside a real, uncommitted claim transaction, never by timing.
 describe('M00-C1C C13 — outbox concurrency and lease', () => {
   let h: DispatchHarness;
 
@@ -133,7 +131,6 @@ describe('M00-C1C C13 — outbox concurrency and lease', () => {
     it('judges staleness by PostgreSQL time against the configured lease: a lease just inside it is kept, one just past it is taken', async () => {
       const [fresh, stale] = await seedEvents(h, 2);
       await h.store().claim(2);
-      // leaseMs is 30000: put one lease 25 s old and the other 35 s old, all by DB clock arithmetic.
       for (const [id, ageMs] of [
         [fresh, 25_000],
         [stale, 35_000],
@@ -190,7 +187,6 @@ describe('M00-C1C C13 — outbox concurrency and lease', () => {
       expect(afterStale.last_error_code).toBeNull();
       expect(afterStale.published_at).toBeNull();
 
-      // The current holder still can.
       const before = await dbClockMs(h.pool);
       expect(await store.ack(leaseOf(b))).toBe(true);
       const after = await dbClockMs(h.pool);
@@ -214,7 +210,6 @@ describe('M00-C1C C13 — outbox concurrency and lease', () => {
       expect(await store.fail(leaseOf(event), 'PUBLISH_FAILED')).toBe('NOOP');
       expect(await rowOf(h, id as string)).toEqual(published);
 
-      // DEAD: one attempt allowed, claimed and failed.
       const [deadId] = await seedEvents(h, 1, 'dead');
       const oneShot = h.store({ maxAttempts: 1 });
       const claimed = only((await oneShot.claim(1)).events);
@@ -268,13 +263,12 @@ describe('M00-C1C C13 — outbox concurrency and lease', () => {
 
       const gate = gatedRunner.arm();
       const claimA = storeA.claim(3);
-      await gate.reached; // A has marked three rows and holds their row locks; nothing is committed
+      await gate.reached;
 
-      // If B waited for A's locks this await could never finish: it finishes because B skips locked rows.
       const resultB = await storeB.claim(3);
       expect(resultB.events).toHaveLength(3);
       const midway = await statusCounts(h);
-      expect(midway).toEqual({ PROCESSING: 3, PENDING: 3 }); // only B's rows are committed so far
+      expect(midway).toEqual({ PROCESSING: 3, PENDING: 3 });
 
       gate.release();
       const resultA = await claimA;
@@ -325,7 +319,6 @@ describe('M00-C1C C13 — outbox concurrency and lease', () => {
       const dispatcherB = h.dispatcher({ publisher: publisherB });
 
       const cycleA = dispatcherA.dispatchOnce();
-      // A has committed its claim of all four and is waiting on its publisher (external state, polled).
       await waitForCalls(publisherA, 4);
 
       const summaryB = await dispatcherB.dispatchOnce();
@@ -354,7 +347,7 @@ describe('M00-C1C C13 — outbox concurrency and lease', () => {
       expect(secondCycle).toBe(firstCycle);
       expect(thirdCycle).toBe(firstCycle);
       await gate.reached;
-      expect(counting.transactions).toBe(1); // exactly one claim transaction is open
+      expect(counting.transactions).toBe(1);
       gate.release();
 
       const summary = await firstCycle;
@@ -391,7 +384,7 @@ describe('M00-C1C C13 — outbox concurrency and lease', () => {
       expect(published.status).toBe('PUBLISHED');
       expect(published.attempt_count).toBe(2);
 
-      manualA.calls[0]?.resolve(); // A's publisher succeeds late; its token is long gone
+      manualA.calls[0]?.resolve();
       const summaryA = await cycleA;
       expect(summaryA.published).toBe(0);
       expect(summaryA.staleNoop).toBe(1);

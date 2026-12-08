@@ -50,7 +50,6 @@ describe('M12-C access - parsers and source', () => {
     ]);
     expect(calls.requests[0]?.body).toEqual({ expected_version: 3, reason: 'r' });
     expect(calls.requests[1]?.body).toEqual({ permission_key: 'report.read', expected_version: 0 });
-    // No session token in memory: nothing is sent at all.
     const none = createAccessSource(new AdminAccessApi(scripted().transport), session(null).port);
     expect(await none.command({ name: 'lock', userId: ID, version: 1, reason: 'r', key: 'k' })).toEqual({ kind: 'session-expired' });
     expect(await NOT_WIRED_ACCESS.command({ name: 'lock', userId: ID, version: 1, reason: 'r', key: 'k' })).toEqual({ kind: 'not-wired' });

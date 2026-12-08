@@ -47,7 +47,6 @@ const PURPOSE_LABEL: Readonly<Record<string, string>> = { REGISTER: 'Đăng ký'
 const JOB_STATUS_LABEL: Readonly<Record<string, string>> = { QUEUED: 'Đang chờ', CLAIMED: 'Đang xử lý', SENT: 'Đã gửi (máy báo radio nhận)', FAILED: 'Lỗi', UNKNOWN: 'Chưa rõ kết quả', EXPIRED: 'Hết hạn, không gửi' };
 const SIM_LABEL: Readonly<Record<string, string>> = { READY: 'Sẵn sàng', ABSENT: 'Không có SIM', LOCKED: 'SIM bị khóa', UNKNOWN: 'Chưa xác định' };
 
-/** The reasons the "deploy server" button is not usable (design section 12: the button exists only when the pipeline and its authorization are ready). */
 const DEPLOY_CONTROL_MISSING: readonly string[] = [
   'Quy trình triển khai hiện tại là thủ tục trên VPS (runbook), chưa có pipeline có thể kích hoạt an toàn từ Admin Web.',
   'Chưa có cơ chế cấp quyền riêng và xác nhận bước hai cho việc triển khai server.',
@@ -56,12 +55,6 @@ const DEPLOY_CONTROL_MISSING: readonly string[] = [
 
 const hashRef = (userId: string, app: string): string => createHash('sha256').update(`${userId}:${app}`).digest('hex').slice(0, 32);
 
-/**
- * Administration of M13 (design sections 2, 9, 10, 12, 13). SYSTEM sees and changes everything; an ADMIN sees only what SYSTEM granted it (VIEW or HANDLE: acknowledge,
- * note, snooze, close) and never changes a threshold, a channel, a maintenance window, a release or anyone's access. Every call authorizes AGAIN under the actor locks;
- * the scope is read FOR SHARE inside the same transaction, so a revocation and a request being authorized cannot interleave. Writes go through the idempotency
- * executor, are audited (no secret value, only that something changed) and copied into the ADMIN group of the log, which the runtime role may read back.
- */
 @Injectable()
 export class OpsAdminService {
   readonly #lockTimeoutMs: number;
@@ -94,8 +87,6 @@ export class OpsAdminService {
     this.#environment = appConfig.appEnv;
   }
 
-  // ---- access ----
-
   async #access(context: TransactionContext, known: SessionLookup, need: OpsLevel): Promise<Access> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const nowMs = await freshClockMs(context);
@@ -125,7 +116,6 @@ export class OpsAdminService {
     });
   }
 
-  /** One audited, idempotent write. `need` is the minimum level; the audit entry and the ADMIN log copy are written in the same transaction as the change. */
   async #mutate(
     token: string | undefined,
     csrf: unknown,
@@ -178,7 +168,6 @@ export class OpsAdminService {
     );
   }
 
-  /** The caller's own level for the menu: NONE (instead of a refusal) for an ADMIN without a grant, so the section can simply be hidden. Reads nothing else. */
   async me(token: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(token, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -192,8 +181,6 @@ export class OpsAdminService {
       return { level: scope?.level ?? 'NONE' };
     });
   }
-
-  // ---- overview ----
 
   async overview(token: string | undefined): Promise<JsonObject> {
     return this.#read(token, 'VIEW', async (context, access) => {
@@ -247,10 +234,6 @@ export class OpsAdminService {
     });
   }
 
-  /**
-   * What the independent probe is, said truthfully (#264): never "configured" without an active PROBE key, never "active" without a recent report. The probe's own
-   * Discord webhook lives on the probe machine only, so this server can neither show nor verify it.
-   */
   async #externalProbe(context: TransactionContext, byKey: ReadonlyMap<string, CheckRow>, nowMs: number, ds: ((key: string) => DisplayState) | null): Promise<JsonObject> {
     const keys = (await this.releases.listIngestKeys(context)).filter((k) => k.scope === 'PROBE' && k.status === 'ACTIVE');
     const row = byKey.get(CHECK_EXTERNAL_PROBE);
@@ -304,7 +287,6 @@ export class OpsAdminService {
     };
   }
 
-  /** GET /vps: the latest host snapshot, Backend and PostgreSQL apart, and the history of the requested range with its holes marked. Read only. */
   async vps(token: string | undefined, range: VpsRange): Promise<JsonObject> {
     return this.#read(token, 'VIEW', async (context, access) => {
       const now = access.nowMs;
@@ -338,8 +320,6 @@ export class OpsAdminService {
     });
   }
 
-  // ---- incidents ----
-
   async incidentList(token: string | undefined, q: IncidentListQuery): Promise<JsonObject> {
     return this.#read(token, 'VIEW', async (context, access) => {
       const page = await this.incidents.search(context, q, { limit: q.limit, offset: q.offset });
@@ -356,7 +336,6 @@ export class OpsAdminService {
   }
 
   async incidentDetail(token: string | undefined, ref: { uuid?: string; codeSeq?: number }): Promise<JsonObject> {
-    // Opening an incident is recorded once ("read" is not "acknowledged") in its own short transaction after the read succeeds.
     const result = await this.#read(token, 'VIEW', async (context, access) => {
       const incident = ref.uuid !== undefined ? await this.incidents.findById(context, ref.uuid) : await this.incidents.findByCodeSeq(context, ref.codeSeq as number);
       if (incident === undefined) {
@@ -389,7 +368,6 @@ export class OpsAdminService {
             close: canHandle && live,
             assign: access.level === 'SYSTEM' && live,
           },
-          // Opening is not handling: the page says so, and the check state above is shown whatever the incident status is.
           read_note: 'Đã đọc không đồng nghĩa đã xử lý. Hãy nhận xử lý và cập nhật trạng thái sau khi kiểm tra thực tế.',
           viewer: { level: access.level },
         },
@@ -469,7 +447,6 @@ export class OpsAdminService {
       message: 'Giao người phụ trách sự cố',
       run: async (c, a) => {
         if (b.assigneeUserId !== null) {
-          // Only an active administrator who may HANDLE (or a SYSTEM) can be responsible.
           const m = await this.memberships.find(c, b.assigneeUserId);
           const scope = await this.repo.scopeOf(c, b.assigneeUserId);
           if (m === undefined || m.status !== 'ACTIVE' || (m.adminRole !== 'SYSTEM' && scope?.level !== 'HANDLE')) {
@@ -480,8 +457,6 @@ export class OpsAdminService {
       },
     });
   }
-
-  // ---- gateway ----
 
   async gateway(token: string | undefined): Promise<JsonObject> {
     return this.#read(token, 'VIEW', async (context, access) => {
@@ -507,7 +482,6 @@ export class OpsAdminService {
           app_version: d.appVersion,
           sms_permission: d.smsPermission,
           paused: d.paused,
-          // Every value below is what the phone itself reported; null is shown as "Chưa xác định", never filled in.
           battery_percent: t?.batteryPercent ?? null,
           charging: t?.charging ?? null,
           sim_state: t?.simState ?? null,
@@ -551,18 +525,13 @@ export class OpsAdminService {
     });
   }
 
-  // ---- logs ----
-
   async logs(token: string | undefined, q: LogQuery): Promise<JsonObject> {
-    // The administration group names who changed what: SYSTEM only. The other groups are operational evidence for anyone with access.
     return this.#read(token, q.group === 'ADMIN' ? 'SYSTEM' : 'VIEW', async (context, access) => {
       const page = await this.repo.searchEvents(context, { group: q.group, source: q.source, level: q.level, code: q.code, deliveryCode: q.deliveryCode, userId: q.userId, appVersion: q.appVersion, incidentId: null, fromMs: q.fromMs, toMs: q.toMs }, { limit: q.limit, offset: q.offset });
       const labels = await this.repo.userLabels(context, page.rows.flatMap((e) => (e.actorUserId === null ? [] : [e.actorUserId])));
       return { updated_at: iso(access.nowMs), items: page.rows.map((e) => eventView(e, e.actorUserId === null ? null : (labels.get(e.actorUserId) ?? null))), total: page.total, limit: q.limit, offset: q.offset };
     });
   }
-
-  // ---- configuration ----
 
   #configView(eff: Awaited<ReturnType<OpsSettingsService['load']>>, access: Access): JsonObject {
     const settings = eff.settings;
@@ -571,7 +540,6 @@ export class OpsAdminService {
       updated_at: iso(eff.row.updatedAtMs),
       editable: access.level === 'SYSTEM',
       settings: SETTING_DEFS.map((d) => ({ key: d.key, group: d.group, label: d.label, unit: d.unit, value: settings[d.key] as number, default: d.default, min: d.min, max: d.max, impl_default: d.impl })),
-      // The webhook is never returned, to anybody: only whether one is stored and when it last changed.
       discord: access.level === 'SYSTEM' ? { enabled: eff.discordEnabled, min_severity: eff.discordMinSeverity, webhook_configured: eff.webhookConfigured, webhook_masked: eff.webhookConfigured ? '••••••••••••••••' : null, webhook_updated_at: iso(eff.row.webhookUpdatedAtMs) } : null,
     };
   }
@@ -604,7 +572,6 @@ export class OpsAdminService {
       {
         operation: 'admin.ops.config.update.v1',
         need: 'SYSTEM',
-        // The webhook is part of the fingerprint only as "present"; its value is HMAC-fingerprinted by the executor and never stored or logged.
         logical: { expected_version: body.expectedVersion, settings: body.settings, discord_enabled: body.discordEnabled, min: body.discordMinSeverity, webhook: body.webhook === undefined ? 'keep' : body.webhook === null ? 'clear' : body.webhook },
         resourceType: 'ops_config',
         resourceId: 'config',
@@ -620,7 +587,6 @@ export class OpsAdminService {
           throw new AppError('OPS_SETTINGS_INVALID');
         }
         const merged = resolveSettings({ ...current.row.overrides, ...body.settings });
-        // A Discord channel cannot be switched on without a webhook (being sent to nowhere would look like being sent).
         const webhookAfter = body.webhook === undefined ? current.webhookConfigured : body.webhook !== null;
         if (body.discordEnabled && !webhookAfter) {
           throw new AppError('OPS_DISCORD_NOT_CONFIGURED');
@@ -643,14 +609,12 @@ export class OpsAdminService {
         return {
           payload: this.#configView(fresh, access),
           version: fresh.row.version,
-          // Names and numbers of the thresholds, and only the FACT that the webhook changed: never its value, before or after.
           audit: { changed, discord_enabled: body.discordEnabled, discord_min_severity: body.discordMinSeverity, webhook_changed: body.webhook !== undefined, webhook_action: body.webhook === undefined ? 'keep' : body.webhook === null ? 'clear' : 'replace' },
         };
       },
     );
   }
 
-  /** SYSTEM presses "Gửi thử": a TEST message is queued and one dispatch pass runs now, so the answer is the real outcome (including "not configured"). */
   async discordTest(token: string | undefined, csrf: unknown, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     const outcome = await this.#mutate(token, csrf, key, meta, { operation: 'admin.ops.discord_test.send.v1', need: 'SYSTEM', logical: { test: true }, resourceType: 'ops_config', resourceId: 'discord', message: 'Gửi thử tin Discord' }, async (context, access) => {
       const id = randomUUID();
@@ -664,8 +628,6 @@ export class OpsAdminService {
     const row = id === null ? undefined : await this.transactions.withTransaction((context) => this.incidents.findNotification(context, id));
     return { ...outcome, payload: { result: row === undefined ? null : notificationView(row) } };
   }
-
-  // ---- maintenance ----
 
   createMaintenance(token: string | undefined, csrf: unknown, key: string | readonly string[] | undefined, meta: { requestId: string }, b: MaintenanceBody): Promise<IdempotentOutcome> {
     return this.#mutate(token, csrf, key, meta, { operation: 'admin.ops.maintenance.create.v1', need: 'SYSTEM', logical: { scopes: [...b.scopes], reason: redactNote(b.reason, 200), starts_at: b.startsAtMs, ends_at: b.endsAtMs }, resourceType: 'ops_maintenance', resourceId: 'new', message: 'Tạo cửa sổ bảo trì' }, async (context, access) => {
@@ -689,12 +651,9 @@ export class OpsAdminService {
     });
   }
 
-  // ---- who may use M13 ----
-
   setAccess(token: string | undefined, csrf: unknown, key: string | readonly string[] | undefined, meta: { requestId: string }, b: { userId: string; level: 'NONE' | 'VIEW' | 'HANDLE'; expectedVersion: number }): Promise<IdempotentOutcome> {
     return this.#mutate(token, csrf, key, meta, { operation: 'admin.ops.access.set.v1', need: 'SYSTEM', logical: { user_id: b.userId, level: b.level, expected_version: b.expectedVersion }, resourceType: 'ops_admin_scope', resourceId: b.userId, message: 'Đổi quyền truy cập vận hành hệ thống' }, async (context, access) => {
       const m = await this.memberships.find(context, b.userId);
-      // Rights are given to an active ADMIN only (SYSTEM has them implicitly and never has a row).
       if (m === undefined || m.adminRole !== 'ADMIN' || (b.level !== 'NONE' && m.status !== 'ACTIVE')) {
         throw new AppError('OPS_TARGET_NOT_FOUND');
       }
@@ -708,8 +667,6 @@ export class OpsAdminService {
       return { payload: { user_id: b.userId, level: b.level, version: b.expectedVersion + 1 }, version: b.expectedVersion + 1, audit: { user_id: b.userId, from: current?.level ?? 'NONE', to: b.level } };
     });
   }
-
-  // ---- releases ----
 
   async releasesView(token: string | undefined, q: { component: string | null; limit: number; offset: number }): Promise<JsonObject> {
     return this.#read(token, 'VIEW', async (context, access) => {
@@ -727,7 +684,6 @@ export class OpsAdminService {
         components.push({
           component,
           label: COMPONENT_LABEL[component],
-          // "Running" is only what devices or services REPORTED; a published release nobody reported is "available", not "installed".
           running: running === undefined ? null : { version_name: running.versionName, version_code: running.versionCode, reporters: running.reporters, last_reported_at: iso(running.lastReportedAtMs) },
           reported_versions: reported.map((r) => ({ version_name: r.versionName, version_code: r.versionCode, reporters: r.reporters })),
           published: latest === undefined ? null : releaseView(latest, {}),
@@ -752,8 +708,6 @@ export class OpsAdminService {
     });
   }
 
-  /** SHA-256 and size of a release file, computed by the server from its own artifact directory (never a path from the request; symlinks refused). */
-  /** The APK contract of one app next to its published build (null for components without one): what the Administration shows as "tương thích APK–backend". */
   #compatView(component: string, latest: ReleaseRow | undefined): JsonObject | null {
     if (component !== 'FOOD' && component !== 'SHIP') {
       return null;
@@ -791,7 +745,6 @@ export class OpsAdminService {
   }
 
   async createRelease(token: string | undefined, csrf: unknown, key: string | readonly string[] | undefined, meta: { requestId: string }, b: ReleaseBody): Promise<IdempotentOutcome> {
-    // Authorization comes first (a caller without the right learns nothing about the artifact directory); the file is then measured BEFORE the write transaction (it can be large).
     await this.#read(token, 'SYSTEM', async () => undefined);
     const artifact = b.artifactName === null ? null : await this.#measureArtifact(b.artifactName);
     return this.#mutate(
@@ -813,7 +766,6 @@ export class OpsAdminService {
   async #releaseStatus(token: string | undefined, csrf: unknown, key: string | readonly string[] | undefined, meta: { requestId: string }, id: string, expectedVersion: number, to: 'PUBLISHED' | 'WITHDRAWN'): Promise<IdempotentOutcome> {
     await this.#read(token, 'SYSTEM', async () => undefined);
     const pre = to === 'PUBLISHED' ? await this.transactions.withTransaction((context) => this.releases.findRelease(context, id)) : undefined;
-    // Publishing re-measures the file: a file that changed or vanished since registration is refused, so devices are never offered an artifact the server cannot vouch for.
     const remeasured = pre?.artifactName == null ? null : await this.#measureArtifact(pre.artifactName);
     return this.#mutate(token, csrf, key, meta, { operation: `admin.ops.release.${to === 'PUBLISHED' ? 'publish' : 'withdraw'}.v1`, need: 'SYSTEM', logical: { release_id: id, expected_version: expectedVersion }, resourceType: 'ops_release', resourceId: id, message: to === 'PUBLISHED' ? 'Phát hành bản cập nhật' : 'Thu hồi bản cập nhật' }, async (context) => {
       const current = await this.releases.findRelease(context, id, true);
@@ -830,7 +782,6 @@ export class OpsAdminService {
         throw new AppError('OPS_ARTIFACT_INVALID');
       }
       if (to === 'WITHDRAWN' && (current.component === 'FOOD' || current.component === 'SHIP') && this.#compat.components[current.component].minClientVersionCode > 1) {
-        // Phones below the contract minimum are told to update; taking away the only build that satisfies it would strand them with nothing to download.
         const rest = await context.query<{ ok: boolean }>(
           `SELECT EXISTS (SELECT 1 FROM app.ops_releases WHERE component = $1 AND status = 'PUBLISHED' AND release_id <> $2::uuid AND version_code >= $3) AS ok`,
           [current.component, id, this.#compat.components[current.component].minClientVersionCode],

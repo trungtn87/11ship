@@ -15,9 +15,6 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// DISABLED_TEST registration (docs/tasks/M01-food-register-disabled-test-handoff-20261012.md) on the REAL Nest pipeline and a
-// REAL PostgreSQL (TEST database only). No OTP, no proof: the account is TEST_UNVERIFIED with phone_verified_at NULL.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const CONSENT = { terms_version: TERMS, privacy_version: PRIVACY };

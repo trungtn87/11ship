@@ -10,16 +10,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/glob
 import { Client } from 'pg';
 import { REPO_ROOT } from './support/test-helpers';
 
-// Go-live data purge (issue #439), scripts/golive-purge.js and scripts/lib/golive-purge.js, on a DISPOSABLE database.
-//
-// It needs the fixture that only CI creates (.github/workflows/ci.yml, "Create restricted test role..."): an empty database ship11_purge_test whose
-// OWNER is the non-superuser role ship11_purge_owner (the role that owns the tables, like ship11_migrator on the VPS). Without
-// TEST_PURGE_DATABASE_URL the block is skipped like the other CI-only fixtures; CI asserts that it is NOT skipped.
-//
-// The seed has every kind of account (SYSTEM, a second Admin with invitation/profile/permissions/finance grant, shop owner, shipper, customer) and
-// business data across the foreign keys (shops, drivers, wallets, holds, deliveries, assignments, notifications, sessions, OTP, idempotency,
-// audit, outbox), configuration whose created_by / updated_by points at the second Admin, and a kept maintenance window.
-
 const PURGE_URL = process.env.TEST_PURGE_DATABASE_URL ?? '';
 const ALLOWED_DATABASE = 'ship11_purge_test';
 const OWNER_ROLE = 'ship11_purge_owner';
@@ -102,7 +92,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
       .map((r) => r.s)
       .join('|');
   }
-  /** Row checksums of the kept configuration, WITHOUT the attribution columns (those move on purpose). */
   async function configChecksums(): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
     for (const t of policy.KEEP) {
@@ -169,13 +158,12 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     await insertFactor(ids.system, 'ACTIVE', null);
     const pendingChallenge = await insertChallenge(ids.admin);
     await insertFactor(ids.admin, 'PENDING', pendingChallenge);
-    await insertChallenge(ids.system); // history of SYSTEM: wiped (its factor is ACTIVE, nothing references it)
+    await insertChallenge(ids.system);
     await insertAdminSession(ids.system);
     await insertAdminSession(ids.admin);
     for (const [userId, role] of [[ids.shopOwner, 'SHOP'], [ids.shipper, 'DRIVER'], [ids.customer, 'CUSTOMER']] as const) {
       await client.query(`INSERT INTO app.user_roles (user_id, role, created_at) VALUES ($1::uuid, $2, now())`, [userId, role]);
     }
-        // Second Admin: invitation (by SYSTEM) -> profile and permissions; plus finance grant and ops scope of both.
     await withTriggersOff(['admin_invitations', 'admin_invitation_permissions'], async () => {
       const invitationId = randomUUID();
       await client.query(
@@ -196,7 +184,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     });
     await client.query(`INSERT INTO app.ops_admin_scopes (user_id, level, version, updated_by, updated_at) VALUES ($1::uuid, 'VIEW', 1, $2::uuid, now()), ($3::uuid, 'VIEW', 1, $2::uuid, now())`, [ids.admin, ids.admin, ids.system]);
 
-    // Configuration written by the second Admin (every created_by / updated_by that has a foreign key to users, and the soft one).
     const attribution = await q(
       `SELECT c.conrelid::regclass::text AS tbl, a.attname AS col FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
         WHERE c.contype = 'f' AND c.confrelid = 'app.users'::regclass AND c.connamespace = 'app'::regnamespace AND array_length(c.conkey, 1) = 1`,
@@ -224,7 +211,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     );
     await client.query(`INSERT INTO app.ops_version_reports (component, reporter_ref, version_name, version_code, reported_at) VALUES ('FOOD', 'phone-1', '1.0.0', 1, now()), ('BACKEND', 'vps', '1.0.0', NULL, now())`);
 
-    // Business data across the foreign keys.
     const areaId = randomUUID();
     await client.query(`INSERT INTO app.service_areas (service_area_id, code, name, status, created_at, updated_at) VALUES ($1::uuid, 'GL-1', 'Go-live area', 'ACTIVE', now(), now())`, [areaId]);
     const shopId = randomUUID();
@@ -263,9 +249,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
         [walletId, assignmentId],
       );
     });
-    // Shop wallet (#560) and shop withdrawal (#566): a verified bank account (verified by the second Admin, who is deleted), a wallet, one PENDING
-    // withdrawal and its WITHDRAW_DEBIT ledger entry (the ledger row references the withdrawal: the closed set the TRUNCATE has to take together).
-    // Written with the user triggers off like the other money rows: the invariants of a real balance are not what this purge is testing.
     const shopWalletId = randomUUID();
     const withdrawalId = randomUUID();
     await withTriggersOff(['shop_bank_accounts', 'shop_wallets', 'shop_wallet_withdrawals', 'shop_wallet_ledger_entries'], async () => {
@@ -313,7 +296,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
       `INSERT INTO app.outbox_events (event_id, event_type, event_schema_version, resource_type, resource_id, resource_version, occurred_at, payload, status, attempt_count, available_at)
        VALUES (gen_random_uuid(), 'order.created', 1, 'order', 'o-1', 1, timestamptz '2030-01-01 00:00:00+00', '{}'::jsonb, 'PENDING', 0, timestamptz '2030-01-01 00:00:00+00')`,
     );
-    // A verified backup of the last minutes (the gate of the execute mode).
     await client.query(
       `INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, offsite, verified_at, stage, trigger_kind)
        VALUES (gen_random_uuid(), 'MANUAL', 'SUCCEEDED', now() - interval '5 minutes', now() - interval '4 minutes', 1000, repeat('a', 64), (SELECT name FROM app.pgmigrations ORDER BY id DESC LIMIT 1), true, false, now() - interval '3 minutes', 'LOCAL', 'MANUAL')`,
@@ -328,14 +310,12 @@ describeIfFixture('go-live data purge (issue #439)', () => {
       throw new Error('Refusing to run: the server does not report the disposable purge fixture.');
     }
     await client.query('CREATE SCHEMA IF NOT EXISTS app');
-    // The runner `npm run db:migrate` uses, as a child process (jest cannot load the ESM package in-process).
     await execFileAsync(process.execPath, [path.join(REPO_ROOT, 'node_modules', 'node-pg-migrate', 'bin', 'node-pg-migrate.js'), 'up', '--migrations-dir', 'database/migrations', '--migrations-schema', 'app'], {
       cwd: REPO_ROOT,
       env: { PATH: process.env.PATH, APP_ENV: 'test', DATABASE_URL: PURGE_URL },
       maxBuffer: 16 * 1024 * 1024,
     });
     await seed();
-    // Original states other than ENABLED, and a trigger that does not fire on any operation of the purge: all must come back exactly as they were.
     await client.query('ALTER TABLE app.audit_logs DISABLE TRIGGER audit_logs_append_only');
     await client.query('ALTER TABLE app.wallet_ledger_entries ENABLE REPLICA TRIGGER wallet_ledger_append_only');
     await client.query('ALTER TABLE app.wallet_holds ENABLE ALWAYS TRIGGER wallet_holds_no_delete');
@@ -350,7 +330,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     const tables = (await q(`SELECT tablename FROM pg_tables WHERE schemaname = 'app'`)).map((r) => String(r.tablename));
     const classified = [...policy.KEEP, ...Object.keys(policy.PARTIAL), ...policy.WIPE];
     expect(tables.filter((t) => !classified.includes(t))).toEqual([]);
-    expect(new Set(classified).size).toBe(classified.length); // in exactly one list
+    expect(new Set(classified).size).toBe(classified.length);
     expect(classified.filter((t) => !tables.includes(t))).toEqual([]);
   });
 
@@ -373,7 +353,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(Number(result.summary.attributionRowsToMove)).toBeGreaterThan(0);
     expect(result.plan.system.userId).toBe(ids.system);
     expect({ counts: await allCounts(), triggers: await triggerStates(), config: await configChecksums() }).toEqual(before);
-    // It runs read only: a write inside it would have failed; prove the mode with a probe of the same call shape.
     await client.query('BEGIN READ ONLY');
     await expect(client.query('CREATE TABLE app.zz_ro_probe (id int)')).rejects.toBeDefined();
     await client.query('ROLLBACK');
@@ -384,7 +363,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     const ok = await approval();
     await expect(lib.purge(client, { ...ok, confirmed: false })).rejects.toThrow(/typed confirmation/);
     await expect(lib.purge(client, { ...ok, backup: { ok: false } })).rejects.toThrow(/no backup/);
-    await expect(lib.purge(client, { ...ok, backup: { ok: true } })).rejects.toThrow(/no backup/); // evidence without a backup id
+    await expect(lib.purge(client, { ...ok, backup: { ok: true } })).rejects.toThrow(/no backup/);
     await expect(lib.purge(client, { ...ok, systemUserId: undefined })).rejects.toThrow(/confirmed SYSTEM/);
     expect(await allCounts()).toEqual(before);
   });
@@ -467,7 +446,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(policy.KEEP).toContain('pgmigrations');
     const history = Number((await q('SELECT count(*)::int AS n FROM app.pgmigrations'))[0]?.n);
     expect(history).toBeGreaterThan(0);
-    // The dry run ends with ROLLBACK, so the statements below (inside this transaction) are undone by the call itself.
     await client.query('BEGIN');
     await client.query('DELETE FROM app.pgmigrations');
     await expect(lib.purge(client, { execute: false })).rejects.toThrow(/migration history .* is empty/);
@@ -476,7 +454,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
 
     const before = await allCounts();
     await client.query('BEGIN');
-    await client.query('DROP TABLE app.account_delete_limits'); // a classified table that this database does not have
+    await client.query('DROP TABLE app.account_delete_limits');
     await expect(lib.purge(client, await approval())).rejects.toThrow(/classified tables are missing/);
     await client.query('ROLLBACK');
     expect(await allCounts()).toEqual(before);
@@ -492,7 +470,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
       await expect(lib.purge(client, {})).rejects.toThrow(/not approved/);
       await expect(lib.purge(client, await approval())).rejects.toThrow(new RegExp(`${target}.zz_unapproved`));
       expect(await allCounts()).toEqual(before);
-      expect(await triggerStates()).toContain(`${target}.zz_unapproved=O`); // never switched off
+      expect(await triggerStates()).toContain(`${target}.zz_unapproved=O`);
     } finally {
       await client.query(`DROP TRIGGER zz_unapproved ON app."${target}"`);
     }
@@ -504,7 +482,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(before.triggers).toContain('wallet_ledger_entries.wallet_ledger_append_only=R');
     expect(before.triggers).toContain('wallet_holds.wallet_holds_no_delete=A');
     expect(before.triggers).toContain('orders.zz_insert_only=O');
-    // The kept configuration refuses SYSTEM as an author: the attribution UPDATE fails after the triggers were already switched off.
     await client.query(`ALTER TABLE app.system_settings ADD CONSTRAINT zz_no_system_author CHECK (updated_by <> '${ids.system}'::uuid)`);
     try {
       await expect(lib.purge(client, await approval())).rejects.toBeDefined();
@@ -525,7 +502,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     for (const mutation of mutations) {
       const before = { counts: await allCounts(), triggers: await triggerStates(), config: await configChecksums(), users: await q('SELECT user_id, password_hash FROM app.users ORDER BY 1') };
       const ok = await approval();
-      // The statement runs inside the purge transaction, right before its TRUNCATE.
       const tampering = {
         query: (text: string, params?: unknown[]) => (text.startsWith('TRUNCATE') ? client.query(mutation).then(() => client.query(text, params)) : client.query(text, params)),
       } as unknown as EngineClient;
@@ -536,7 +512,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
 
   it('execute keeps ONLY SYSTEM, keeps the configuration, moves attribution to SYSTEM and restores the triggers', async () => {
     const before = { triggers: await triggerStates(), config: await configChecksums(), counts: await allCounts() };
-    // The rows of #566 exist before the purge (so the empty tables after it prove the delete path on real rows).
     for (const t of ['shop_bank_accounts', 'shop_wallets', 'shop_wallet_withdrawals', 'shop_wallet_ledger_entries']) expect({ t, n: before.counts[t] }).toEqual({ t, n: 1 });
     const result = await lib.purge(client, await approval());
     expect(result.mode).toBe('execute');
@@ -548,22 +523,18 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(Number((await q(`SELECT count(*)::int AS n FROM app.admin_totp_factors WHERE user_id = $1 AND state = 'ACTIVE'`, [ids.system]))[0]?.n)).toBe(1);
     expect(Number((await q('SELECT count(*)::int AS n FROM app.admin_auth_challenges'))[0]?.n)).toBe(0);
 
-    // Every wiped table is empty; every KEEP table kept its rows (the migration history included).
     const after = await allCounts();
     for (const t of policy.WIPE) expect({ t, n: after[t] }).toEqual({ t, n: 0 });
     for (const t of policy.KEEP) expect({ t, n: after[t] }).toEqual({ t, n: before.counts[t] });
     expect(after.pgmigrations).toBeGreaterThan(0);
-    // The kept configuration is byte-for-byte the same apart from the attribution columns; the trigger states are the original ones.
     expect(await configChecksums()).toEqual(before.config);
     expect(await triggerStates()).toBe(before.triggers);
-    // Authors are SYSTEM now (not NULL): the kept commission policy v2, the setting and the kept maintenance window.
     expect((await q('SELECT created_by_user_id FROM app.wallet_commission_policies WHERE policy_version = 2'))[0]?.created_by_user_id).toBe(ids.system);
     expect((await q(`SELECT updated_by FROM app.system_settings WHERE setting_key = 'otp_registration_enabled'`))[0]?.updated_by).toBe(ids.system);
-    expect((await q('SELECT created_by FROM app.ops_maintenance'))).toEqual([{ created_by: ids.system }]); // the window in force stays, the old one is gone
+    expect((await q('SELECT created_by FROM app.ops_maintenance'))).toEqual([{ created_by: ids.system }]);
     expect((await q(`SELECT component FROM app.ops_version_reports`)).map((r) => r.component)).toEqual(['BACKEND']);
     expect((await q('SELECT policy_version FROM app.wallet_commission_policies ORDER BY 1')).map((r) => r.policy_version)).toEqual([1, 2]);
 
-    // The structure of the SYSTEM account is intact; a real sign-in is NOT claimed (it needs the password and a TOTP code).
     const report = await lib.finalReport(client);
     expect(report.systemLogin.structureOk).toBe(true);
     expect(report.systemLogin.signInTested).toBe(false);
@@ -593,7 +564,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     } as unknown as EngineClient;
     const rejected = await lib.purge(rejecting, await approval()).then(() => undefined, (error: Error & { outcome: string }) => error);
     expect(rejected?.outcome).toBe('ROLLED_BACK');
-    expect(await usersLeft()).toBe(2); // the server rejected the COMMIT: the customer is still there
+    expect(await usersLeft()).toBe(2);
 
     const lost = {
       query: (text: string, params?: unknown[]) => (text === 'COMMIT' ? client.query('COMMIT').then(() => Promise.reject(new Error('Connection terminated unexpectedly'))) : client.query(text, params)),
@@ -602,7 +573,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(unknown?.outcome).toBe('UNKNOWN');
     expect(unknown?.message).toContain('OUTCOME UNKNOWN');
     expect(unknown?.message).not.toMatch(/nothing was changed/i);
-    expect(await usersLeft()).toBe(1); // ...and the data really was committed
+    expect(await usersLeft()).toBe(1);
   });
 
   it('FATAL / PANIC at COMMIT (57P01) is never reported as a rollback: engine and command line say UNKNOWN (exit 3) while the data IS committed; a failing ROLLBACK is not swallowed', async () => {
@@ -616,7 +587,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     const outcomeOf = (error: unknown): string | undefined => (error as { outcome?: string } | undefined)?.outcome;
     const failure = async (target: EngineClient): Promise<Error | undefined> => lib.purge(target, await approval()).then(() => undefined, (error: Error) => error);
 
-    // Engine: the COMMIT really happens, then the server reports FATAL.
     await addCustomer('+84900000197');
     expect(await usersLeft()).toBe(2);
     const committedThenFatal = {
@@ -628,7 +598,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(error?.message).not.toMatch(/nothing was changed/i);
     expect(await usersLeft()).toBe(1);
 
-    // A rejection (ERROR) whose ROLLBACK then fails: the rollback is not claimed.
     await addCustomer('+84900000196');
     const rollbackFails = {
       query: (text: string, params?: unknown[]) =>
@@ -641,10 +610,9 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     const notClaimed = await failure(rollbackFails);
     expect(outcomeOf(notClaimed)).toBe('UNKNOWN');
     expect(notClaimed?.message).not.toMatch(/nothing was changed/i);
-    await client.query('ROLLBACK').catch(() => undefined); // the stand-in never sent ROLLBACK: end the open transaction
+    await client.query('ROLLBACK').catch(() => undefined);
     expect(await usersLeft()).toBe(2);
 
-    // Command line with the real engine: the same FATAL after a real COMMIT gives exit 3 and no "nothing was changed".
     const cli = requireJs(path.join(REPO_ROOT, 'scripts', 'golive-purge.js')) as { main(options: Record<string, unknown>): Promise<number> };
     const identitySql = (requireJs(path.join(REPO_ROOT, 'scripts', 'db-remote-target.js')) as { SELF_HOSTED_IDENTITY_SQL: string }).SELF_HOSTED_IDENTITY_SQL;
     const env = {
@@ -679,7 +647,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(code).toBe(3);
     expect(lines.join(String.fromCharCode(10))).toContain('OUTCOME UNKNOWN');
     expect(lines.join(String.fromCharCode(10))).not.toMatch(/nothing was changed/i);
-    expect(await usersLeft()).toBe(1); // committed
+    expect(await usersLeft()).toBe(1);
   });
 
   it('the command line: dry run, a wrong confirmation changes nothing, the right one prints the SYSTEM login check', async () => {
@@ -695,7 +663,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
       DATABASE_URL: 'postgres://ship11_app:y@localhost:5432/ship11_staging',
       MIGRATION_CONFIRM_TARGET: 'localhost:5432/ship11_staging',
     };
-    // The disposable database stands in for the VPS one: only the identity probe is answered as the VPS would; every other statement is the real one.
     const makeDeps = (): Record<string, unknown> => ({
       resolveDatabaseTls: () => ({ ok: true, tls: { ca: 'x' } }),
       safeErrorCode: () => 'X',
@@ -716,7 +683,6 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     const run = async (argv: string[], typed = ''): Promise<{ code: number; text: string }> => {
       const lines: string[] = [];
       const code = await cli.main({ argv, env, deps: makeDeps(), out: (l: string) => lines.push(l), err: (l: string) => lines.push(l), ask: (prompt: string) => {
-          // The real readline over a stream, as the terminal would deliver it (a newline-terminated line).
           const stdin = new PassThrough();
           stdin.end(typed + String.fromCharCode(10));
           return cli.readLine(prompt, stdin, new PassThrough());
@@ -740,7 +706,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(right.code).toBe(0);
     expect(right.text).toContain('EXECUTED: committed.');
     expect(right.text).toContain('SYSTEM account structure intact: YES');
-    expect(right.text).not.toContain('x@'); // no connection string or password in the output
+    expect(right.text).not.toContain('x@');
   });
 
   it('refuses a database without a usable SYSTEM account', async () => {

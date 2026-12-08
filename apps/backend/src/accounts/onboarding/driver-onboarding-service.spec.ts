@@ -56,9 +56,7 @@ interface Rig {
   audits: Array<Record<string, unknown>>;
   outbox: Array<Record<string, unknown>>;
   inserted: NewDriverFields[];
-  /** Every actor the coordinator asked the session-authorization participant to lock and check. */
   authorized: SessionActor[];
-  /** Set an error to make the NEXT authorization (a command or a replay hook) refuse. */
   gate: { error: AppError | undefined };
 }
 
@@ -94,7 +92,6 @@ function rig(
         throw gate.error;
       }
     },
-    // P5-6a: the pending-deletion gate (its own tests: tests/integration/account-deletion.int.spec.ts); it adds no step to the lock order asserted here.
     assertNewWorkAllowed: async () => undefined,
   } as unknown as SessionAuthorizationParticipant;
   const roleGrants = {
@@ -333,7 +330,6 @@ describe('DriverOnboardingService boundaries', () => {
   it('only the Driver repository writes the Driver; the service names no SQL and passes no type, status or flag', () => {
     const code = sourceOf('accounts/onboarding/driver-onboarding-service.ts');
     expect(code).not.toMatch(/\.query\(|INSERT|UPDATE|SELECT/);
-    // The shape of the new driver is M03's statement; the coordinator never passes a type, status or flag.
     expect(code).not.toMatch(/driverType|acceptingDeliveries/);
     expect(code.split('this.executor.execute(').length - 1).toBe(1);
   });

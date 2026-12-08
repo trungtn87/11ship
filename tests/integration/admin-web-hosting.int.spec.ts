@@ -8,10 +8,6 @@ import { installAdminWebHosting, publicAdminAsset } from '../../apps/backend/src
 import { runScript } from './support/admin-web-harness';
 import { loadIntegrationConfig, REPO_ROOT, RunningApp, startApp } from './support/test-helpers';
 
-// Issue #49 — the Admin web hosted by the real Nest application on ONE origin (built assets of apps/admin-web, the
-// real AppModule, the real HTTP pipeline, installed where main.ts installs it: after configureApp, before init).
-// No database write happens here; the app boots against the guarded test database like every integration spec.
-
 const DIST = join(REPO_ROOT, 'apps', 'admin-web', 'dist');
 const SECURITY_HEADERS = ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'x-frame-options', 'cache-control'] as const;
 const UUID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -33,7 +29,6 @@ describe('issue #49 — Admin web hosted on the API origin', () => {
   let running: RunningApp;
   let port: number;
 
-  /** Raw request: the path is sent exactly as given (no URL normalization), so traversal attempts are real. */
   function send(method: string, path: string, options: { body?: string; headers?: Record<string, string> } = {}): Promise<Reply> {
     return new Promise((resolve, reject) => {
       const request = http.request({ host: '127.0.0.1', port, method, path, headers: options.headers, agent: false }, (response) => {
@@ -87,8 +82,6 @@ describe('issue #49 — Admin web hosted on the API origin', () => {
         expect(reply.body.equals(readFileSync(file))).toBe(true);
       }
     }
-    // Everything the browser needs is served; what is left is build residue that must not be public. The build manifest (M00.08:
-    // commit and fingerprint for the local launcher) is part of that residue: it is never served by the hosted backend.
     expect(unserved.filter((url) => !/(?:\.(?:map|d\.ts|ts|tsbuildinfo)|\/README\.md)$|^\/build-manifest\.json$/.test(url))).toEqual([]);
     expect(unserved).toContain('/build-manifest.json');
     for (const url of ['/styles.css', '/js/dom/main.js']) {
@@ -121,7 +114,6 @@ describe('issue #49 — Admin web hosted on the API origin', () => {
       expect(reply.headers.allow).toBe('GET, HEAD');
       expect(reply.headers['content-security-policy']).toBeDefined();
     }
-    // A malformed JSON body to a static path never reaches the parser: the answer is the hosting's, with its headers.
     const malformed = await send('POST', '/styles.css', { body: '{"broken":', headers: { 'content-type': 'application/json' } });
     expect(malformed.status).toBe(405);
     expect(malformed.headers['content-security-policy']).toBeDefined();
@@ -153,7 +145,6 @@ describe('issue #49 — Admin web hosted on the API origin', () => {
   it('the built frontend calls the API only on its own origin (relative /v1 paths, same-origin credentials, no absolute URL)', () => {
     const scripts = walk(join(DIST, 'js')).filter((file) => file.endsWith('.js'));
     expect(scripts.length).toBeGreaterThan(0);
-    // Comments (for example a library's license URL) are not calls: only code is scanned for absolute URLs.
     const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     const all = scripts.map((file) => code(readFileSync(file, 'utf8'))).join('\n');
     expect(all).toContain('/v1/');
@@ -164,8 +155,6 @@ describe('issue #49 — Admin web hosted on the API origin', () => {
     expect(html).not.toMatch(/(?:src|href)=["']https?:/i);
   });
 
-  // The server list and the frontend router must not drift: every route the frontend can format is served, and a path
-  // the frontend would only map to its "home" fallback (an unknown path) is NOT turned into the application.
   it('is pinned to the frontend router (routes.ts): every formatted route resolves, every fallback does not', () => {
     const routes: Route[] = [
       { name: 'activate' },

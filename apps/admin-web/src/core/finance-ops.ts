@@ -1,7 +1,3 @@
-// Model of the REAL operating pages of the finance area of the administration web (M04-C): the overview, the Shipper wallets, the withdrawals (claim, record the
-// manual transfer, reconcile), the transactions, the reconciliation and the commission policy. Plain data and pure functions; the DOM (dom/finance-ops-view.ts)
-// only draws it and `FinanceOpsSource` is where it comes from. Nothing here invents a balance, a row, a total or a status: a page shows what the server answered and
-// says so when it did not. Money is whole VND. Every list is paged by the SERVER (cursor, one status per call): no total and no client-side search over the whole system.
 
 import { Failure } from './accounts.js';
 import { FinanceOutcome, FinanceRead, parseActualVnd, receivedAtFrom, TRANSACTION_ID_MAX } from './finance-admin.js';
@@ -9,8 +5,6 @@ import { FinanceOutcome, FinanceRead, parseActualVnd, receivedAtFrom, TRANSACTIO
 export type { FinanceOutcome, FinanceRead } from './finance-admin.js';
 
 export const OPS_PAGE_SIZE = 20;
-
-// ---- shipper identity (masked by the server) ---------------------------------------------------------------------------------
 
 export interface ShipperIdentity {
   readonly code: string | null;
@@ -20,8 +14,6 @@ export interface ShipperIdentity {
 }
 
 export const identityLabel = (shipper: ShipperIdentity): string => (shipper.code === null ? '—' : `${shipper.code} · ${shipper.nameMasked ?? '—'}`);
-
-// ---- overview -----------------------------------------------------------------------------------------------------------------
 
 export interface CountAmount {
   readonly count: number;
@@ -42,8 +34,6 @@ export interface OpsOverview {
   readonly driftWithdrawals: number;
   readonly commissionVnd: number;
 }
-
-// ---- wallets ------------------------------------------------------------------------------------------------------------------
 
 export interface WalletItem {
   readonly walletId: string;
@@ -83,7 +73,6 @@ export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
 };
 export const HOLD_STATUS_LABEL: Record<HoldStatus, string> = { ACTIVE: 'Đang giữ', CAPTURED: 'Đã thu', RELEASED: 'Đã giải phóng' };
 
-/** A hold row is information about the held part: it never changes the balance and is not a ledger movement. */
 export const isHoldKind = (kind: LedgerKind): boolean => kind === 'HOLD_COMMISSION' || kind === 'HOLD_WITHDRAWAL';
 
 export interface LedgerItem {
@@ -104,7 +93,6 @@ export interface LedgerPage {
 }
 export interface LedgerFilterOps {
   readonly kind: LedgerKind | 'ALL';
-  /** A Shipper's driver id (the wallet page links here). */
   readonly driverId: string | null;
 }
 export const EMPTY_LEDGER_FILTER_OPS: LedgerFilterOps = { kind: 'ALL', driverId: null };
@@ -116,8 +104,6 @@ export interface WalletDetail {
   readonly recent: readonly LedgerItem[];
 }
 
-// ---- withdrawals --------------------------------------------------------------------------------------------------------------
-
 export type WithdrawalState = 'PENDING' | 'PROCESSING' | 'RECONCILIATION' | 'PAID' | 'CANCELLED';
 export const WITHDRAWAL_STATES: readonly WithdrawalState[] = ['PENDING', 'PROCESSING', 'RECONCILIATION', 'PAID', 'CANCELLED'];
 export const WITHDRAWAL_STATE_LABEL: Record<WithdrawalState, string> = {
@@ -127,7 +113,6 @@ export const WITHDRAWAL_STATE_LABEL: Record<WithdrawalState, string> = {
   PAID: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
 };
-/** The server takes ONE status per call, so the tabs are exactly its states (plus "all"). */
 export type WithdrawalFilterOps = WithdrawalState | 'ALL';
 export const WITHDRAWAL_FILTERS: readonly WithdrawalFilterOps[] = ['PENDING', 'PROCESSING', 'RECONCILIATION', 'PAID', 'CANCELLED', 'ALL'];
 export const WITHDRAWAL_FILTER_LABEL: Record<WithdrawalFilterOps, string> = { ...WITHDRAWAL_STATE_LABEL, ALL: 'Tất cả' };
@@ -150,7 +135,6 @@ export interface WithdrawalPage {
   readonly nextCursor: string | null;
 }
 
-/** The destination as the server allows THIS administrator to see it now: whole only to the one who claimed the transfer (or a reconciler of a RECONCILIATION case). */
 export type Destination =
   | { readonly full: true; readonly bankCode: string; readonly bankName: string; readonly accountNumber: string; readonly accountHolder: string }
   | { readonly full: false; readonly bankCode: string; readonly bankName: string; readonly accountNumberMasked: string; readonly accountHolderMasked: string };
@@ -189,7 +173,6 @@ export interface WithdrawalEvent {
 
 export interface WithdrawalDetailOps extends WithdrawalItem {
   readonly destination: Destination;
-  /** PENDING only: is the Shipper's bank account still exactly the verified one the request was made with? */
   readonly snapshotCurrent: boolean | null;
   readonly processing: { readonly startedAt: string; readonly isOwner: boolean } | null;
   readonly reconciliation: { readonly reasonCode: ReconciliationReason; readonly reportedAt: string } | null;
@@ -205,8 +188,6 @@ export interface SourceAccount {
   readonly bankId: string;
   readonly numberMasked: string;
 }
-
-// ---- reconciliation and commission --------------------------------------------------------------------------------------------
 
 export interface DriftItem {
   readonly walletId: string;
@@ -242,15 +223,11 @@ export interface CommissionPolicyView {
   readonly history: readonly CommissionVersion[];
 }
 
-// ---- commands -----------------------------------------------------------------------------------------------------------------
-
-/** The outgoing transfer an administrator read off the bank statement. The transaction id is kept EXACTLY as typed (only the edges are trimmed by the server). */
 export interface OutgoingEvidenceInput {
   readonly actualVnd: number;
   readonly bankId: string;
   readonly accountId: string;
   readonly transactionId: string;
-  /** ISO instant with its zone. */
   readonly paidAt: string;
 }
 
@@ -264,7 +241,6 @@ export interface MarkPaidCommand {
   readonly withdrawalId: string;
   readonly version: number;
   readonly evidence: OutgoingEvidenceInput;
-  /** Only the administrator's own tick: `true` exactly when they confirmed the destination. Never defaulted. */
   readonly destinationChecked: boolean;
 }
 export interface ReportCommand {
@@ -281,7 +257,6 @@ export interface ReconcileCommand {
   readonly outcome: ReconcileOutcome;
   readonly reasonCode: ReconcileReasonCode;
   readonly evidence?: OutgoingEvidenceInput;
-  /** Sent for CONFIRMED_PAID only, and only when the administrator ticked it. Never defaulted. */
   readonly destinationChecked?: boolean;
 }
 export interface CommissionCommand {
@@ -329,7 +304,6 @@ export interface FinanceOpsSource {
   changeCommission(command: CommissionCommand): Promise<FinanceOutcome>;
 }
 
-/** Nothing connected: every read says so, every command is refused before it leaves the page. No sample data exists in this build. */
 export const NOT_WIRED_FINANCE_OPS: FinanceOpsSource = {
   shopBanks: async () => ({ kind: 'not-wired' }),
   decideBank: async () => ({ kind: 'not-wired' }),
@@ -350,27 +324,21 @@ export const NOT_WIRED_FINANCE_OPS: FinanceOpsSource = {
   changeCommission: async () => ({ kind: 'not-wired' }),
 };
 
-// ---- the transfer evidence form ------------------------------------------------------------------------------------------------
-
 export interface EvidenceDraft {
   readonly actual: string;
   readonly transactionId: string;
   readonly paidAt: string;
   readonly accountId: string;
-  /** The administrator states that the money went to exactly the destination of the request. */
   readonly destinationChecked: boolean;
 }
 export const EMPTY_EVIDENCE_DRAFT: EvidenceDraft = { actual: '', transactionId: '', paidAt: '', accountId: '', destinationChecked: false };
 
 export interface EvidenceChecked {
   readonly errors: { actual?: string; transactionId?: string; paidAt?: string; accountId?: string; destinationChecked?: string };
-  /** Present only when every field is valid: exactly what would be sent. */
   readonly ready?: OutgoingEvidenceInput & { readonly accountLabel: string };
-  /** The amount typed is NOT the amount of the request: the transfer cannot be recorded as PAID (the server refuses it); it is reported instead. */
   readonly mismatch: boolean;
 }
 
-/** Checks the form. The transaction code is kept EXACTLY as typed (case and leading zeros). `needsDestination`: PAID needs the statement that the destination was checked. */
 export function checkEvidence(draft: EvidenceDraft, requestedVnd: number, accounts: readonly SourceAccount[], nowMs: number, needsDestination: boolean): EvidenceChecked {
   const errors: { actual?: string; transactionId?: string; paidAt?: string; accountId?: string; destinationChecked?: string } = {};
   const actualVnd = parseActualVnd(draft.actual);
@@ -401,9 +369,6 @@ export function checkEvidence(draft: EvidenceDraft, requestedVnd: number, accoun
   return { errors, mismatch, ready: { actualVnd, bankId: account.bankId, accountId: account.accountId, transactionId, paidAt, accountLabel: `${account.bankId} · ${account.numberMasked}` } };
 }
 
-// ---- words ---------------------------------------------------------------------------------------------------------------------
-
-/** What each backend code of the withdrawal flow is shown as. A code not listed gets the generic sentence of finance-admin.ts: the page never echoes a server string. */
 export const OPS_MESSAGE: Readonly<Record<string, string>> = {
   WITHDRAWAL_NOT_FOUND: 'Không tìm thấy yêu cầu rút tiền.',
   WITHDRAWAL_STATE_CONFLICT: 'Yêu cầu rút tiền đã đổi trạng thái ở nơi khác. Đã tải lại trạng thái mới nhất; không có tiền nào bị thay đổi bởi thao tác này.',
@@ -416,5 +381,4 @@ export const OPS_MESSAGE: Readonly<Record<string, string>> = {
   DRIVER_NOT_FOUND: 'Không tìm thấy hồ sơ Shipper.',
 };
 
-/** Failure of a read panel (re-exported so the view needs one import). */
 export type OpsFailure = Failure;

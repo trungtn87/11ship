@@ -5,8 +5,6 @@ import { Transport, TransportResponse } from './api';
 import { AdminNotificationApi, createNotificationSource, parsePage } from './notifications-api';
 import { NOTIFICATION_KIND_LABEL, NOTIFICATION_KINDS, NotificationKindName, NotificationQuery, pushReasonText, relativeAgo, SEND_STATUS_LABEL } from './notifications';
 
-// The backend catalogue (apps/backend/.../notification-constants.ts, KINDS) is the source of truth. If a kind is added there and not here,
-// the page refuses every row that carries it, so this test fails on the forgotten kind instead of at the Owner's first real notification.
 const BACKEND_KINDS_FILE = join(process.cwd(), 'apps', 'backend', 'src', 'notifications', 'notification-constants.ts');
 
 function backendKinds(): string[] {

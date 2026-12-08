@@ -28,7 +28,6 @@ function instant(value: string | undefined): number | null {
   if (!Number.isFinite(ms)) {
     return reject();
   }
-  // Date.parse normalizes impossible days; compare on the input's own clock.
   const parsedDay = new Date(ms + (hasTime ? 0 : 7 * 3_600_000)).toISOString().slice(0, 10);
   return parsedDay === value.slice(0, 10) ? ms : reject();
 }
@@ -56,12 +55,10 @@ export function parseAdminSearchQuery(query: unknown): AdminSearchQuery {
   const toMs = instant(q.to);
   return {
     fromMs: instant(q.from),
-    // A bare date as the end bound means "through that day".
     toMs: toMs !== null && q.to !== undefined && !q.to.includes('T') ? toMs + 86_400_000 : toMs,
     kind,
     sendStatus,
     app,
-    // An account id, or else (part of) a delivery code. A phone number is never searched here.
     userId: isCanonicalUuid(search) ? search : null,
     code: search === '' || isCanonicalUuid(search) ? null : search,
     limit,
@@ -77,7 +74,6 @@ export interface ConfigBody {
   readonly purgeDays: number;
   readonly retryMaxAttempts: number;
   readonly retryBaseSeconds: number;
-  /** M12-D: why the setting changes, written to the audit row. Optional so the older screen keeps working. */
   readonly reason: string | null;
 }
 

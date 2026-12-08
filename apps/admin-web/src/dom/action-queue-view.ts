@@ -19,10 +19,6 @@ import { formatDateTime, h } from './dom.js';
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Việc cần xử lý" (#216): the files that still wait, drawn from what the server sent. It sends no write: a row only OPENS the screen that owns the file
-// (its endpoint checks the right and the version again). A source that is FORBIDDEN or failed is named with its reason and never drawn as an empty list or 0.
-// Every node is created with createElement/textContent.
-
 export interface ActionQueueHost {
   readonly read: (query: QueueQuery) => Promise<ActionQueueRead>;
   readonly onSessionLost: () => void;
@@ -72,7 +68,6 @@ export class ActionQueuePanel {
     this.#latest += 1;
   }
 
-  /** The current filter as the query the server takes. A file's start day filters on the Vietnam calendar day the server compares. */
   query(): QueueQuery {
     const kind = this.#kind.value;
     return {
@@ -107,7 +102,6 @@ export class ActionQueuePanel {
 
   #draw(queue: ActionQueue): HTMLElement[] {
     const blocks: HTMLElement[] = [];
-    // One line per source: a number only when the server read it; "—" and the reason when it could not (never 0).
     const summary = queue.sources.map((source) => {
       const label = QUEUE_KIND_LABEL[source.kind];
       if (source.status === 'OK') {
@@ -154,7 +148,6 @@ export class ActionQueuePanel {
       h('td', { 'data-label': 'Trạng thái' }, QUEUE_STATUS_LABEL[item.status] ?? item.status),
       h('td', { 'data-label': 'Lý do chờ' }, item.reason),
       h('td', { 'data-label': 'Chờ từ' }, formatDateTime(item.waitingSince)),
-      // "Quá hạn" is printed only when the server named a rule the system already has; an absent mark means nothing about being on time.
       h('td', { 'data-label': 'Đã chờ' }, age, item.overdue === true ? h('span', { class: 'badge badge-lock' }, 'Quá hạn') : undefined),
       h('td', { 'data-label': 'Bên cần xử lý' }, item.waitingOn === null ? '—' : (WAITING_ON_LABEL[item.waitingOn] ?? item.waitingOn)),
       h('td', { 'data-label': 'Thao tác', class: 'cell-end' }, h('span', { class: 'table-actions' }, open)),

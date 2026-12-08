@@ -1,8 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { encodeQr, qrPath } from './qr';
 
-// The decode check of the rendered QR (an otpauth URI read back from a screenshot) is in the browser integration test
-// and the evidence; here the structure of the symbol is checked.
 describe('admin web QR', () => {
   const uri = 'otpauth://totp/11Ship%20Admin:%2B84912345678?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=11Ship%20Admin&algorithm=SHA1&digits=6&period=30';
 

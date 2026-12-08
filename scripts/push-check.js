@@ -1,9 +1,5 @@
 'use strict';
 
-// `npm run push:check [-- --token <fcm-registration-token>]` — operator check of the M08 push configuration on the server (Firebase Cloud Messaging).
-// Reads PUSH_FCM_PROJECT_ID / PUSH_FCM_SERVICE_ACCOUNT_FILE from the environment, validates them, then asks Google to validate (validate_only, nothing is
-// delivered) a message with that credential. With --token it also sends ONE real test notification to that device. Prints fixed codes only: never the key
-// file, an access token, a registration token or a provider response. Needs `npm run build` first. Exit code 0 = ready, 1 = not ready.
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 

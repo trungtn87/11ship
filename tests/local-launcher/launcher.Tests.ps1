@@ -1,16 +1,7 @@
-# Behaviour tests for tools/local/11ship-launcher.ps1 (task M00-L).
-#
-# These tests RUN the launcher functions. Git is real (throw-away repositories in a temp folder whose path
-# contains a space). Docker, npm and the backend process start are replaced by recording fakes, so nothing here
-# can reach the Owner's DEV database, the real repository state in .11ship-local, or any remote system.
-# The file is ASCII on purpose: Windows PowerShell 5.1 reads a BOM-less script as ANSI.
-# Runs on Windows PowerShell 5.1 (the Owner's shell and the Windows CI job) and on PowerShell 7 (Ubuntu CI).
 $ErrorActionPreference = 'Stop'
 $scriptPath = (Resolve-Path (Join-Path $PSScriptRoot '..\..\tools\local\11ship-launcher.ps1')).Path
 $realRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $onWindows = ($env:OS -eq 'Windows_NT')
-# Every launcher Git call goes through this wrapper: it records the call and can make chosen reads fail (exit 128) so the
-# suite can prove the launcher treats a failed read differently from an empty one. Real Git does the rest.
 $script:RealGit = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $script:GitFaults = @{}
 $script:GitCalls = New-Object 'Collections.Generic.List[string]'
@@ -24,7 +15,6 @@ $savedEnv = @{}
 foreach ($name in @('OS','APP_ENV','NODE_ENV','DATABASE_URL','GITHUB_TOKEN','GH_TOKEN','SHIP11_NO_PAUSE','TEST_WRONG_USER_DATABASE_URL','TEST_REMOTE_PATH_DATABASE_URL','TEST_REMOTE_PATH_RUNTIME_URL','PGPASSWORD','SHIP11_LOCK_TIMEOUT_SECONDS','SHIP11_NO_BROWSER','SHIP11_HARNESS_DELAY_MS','SHIP11_HARNESS_NPM_FAIL','GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE')) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 $env:OS = 'Windows_NT'
 . $scriptPath
-# M00.03: the production operating-system seams, kept for the Windows-only section before the fakes below replace them.
 $script:RealGetProcessDetails = ${function:Get-ProcessDetails}
 $script:RealGetPortListeners = ${function:Get-PortListeners}
 $script:RealStopOwnedProcess = ${function:Stop-OwnedProcess}
@@ -53,9 +43,6 @@ function Expect-Fail([string]$Code,[string]$Name,[scriptblock]$Body) {
   if (!$ok) { Say "     actual: $message" }
 }
 
-# ---------------------------------------------------------------------------------------------
-# Recording fakes
-# ---------------------------------------------------------------------------------------------
 $script:HostLog = New-Object 'Collections.Generic.List[string]'
 $script:AllSql = New-Object 'Collections.Generic.List[string]'
 $script:AllDocker = New-Object 'Collections.Generic.List[string]'
@@ -65,13 +52,11 @@ function Read-Host { param($Prompt)
   if ($script:Answers.Count) { return $script:Answers.Dequeue() }
   return $null
 }
-# M00.02: every fake that stands for a shared step records whether the shared lock was held at that moment.
 function Test-LockHeld {
   $probe = Open-ExclusiveFile $script:LockFile
   if ($probe) { $probe.Dispose(); return $false }
   return $true
 }
-# F3: the identity read can be made to fail AFTER the lock was taken (the real cause: the launcher file is held by another process).
 $script:IdentityFault = $false
 function Get-LauncherIdentity {
   if ($script:IdentityFault) { throw 'simulated: the launcher file cannot be read right now' }
@@ -82,7 +67,6 @@ function Test-GateHeld {
   if ($probe) { $probe.Dispose(); return $false }
   return $true
 }
-# A stand-in for the process the old launcher starts after an Update. Real processes are covered by the harness section.
 function New-FakeChild([int]$ExitCode=0,[bool]$Exited=$true) {
   $child = [pscustomobject]@{ Id = 424242; HasExited = $Exited; ExitCode = $ExitCode; Killed = $false }
   $child | Add-Member -MemberType ScriptMethod -Name Kill -Value { $this.Killed = $true; $this.HasExited = $true }
@@ -163,8 +147,6 @@ function npm.cmd {
   }
 }
 function node.exe { $global:LASTEXITCODE = 0; if (($args -join ' ') -eq '--version') { return 'v24.21.0' } }
-# ---- M00.03: the operating-system seams (processes, listening ports, HTTP) are an in-memory fake table ----
-# Nothing here can reach a real process or port. The launcher's own identity logic runs on top of these answers.
 function Add-FakeProcess([int]$ProcessId,[string]$StartUtc,[string]$Executable='',$Arguments=$null,[bool]$Inspectable=$true,[string]$Name='node') {
   if (!$Executable) { $Executable = $script:FakeNodeExe }
   if ($null -eq $Arguments) { $Arguments = @($Executable, '--env-file-if-exists=.env', $script:BackendScript) }
@@ -181,7 +163,6 @@ function Get-ProcessDetails([int]$ProcessId) {
   if ($script:ProcessReadFails) { throw 'simulated: the process list cannot be read' }
   $found = $null
   if ($script:FakeProcs.ContainsKey($ProcessId)) { $found = $script:FakeProcs[$ProcessId] }
-  # One-shot: runs right AFTER this answer was computed, i.e. between a check and whatever the launcher does next.
   if ($script:DetailsHook) { $hook = $script:DetailsHook; $script:DetailsHook = $null; & $hook $ProcessId }
   return $found
 }
@@ -190,8 +171,6 @@ function Get-PortListeners([int]$Port) {
   $rows = @($script:FakeListeners | Where-Object { $_.Port -eq $Port } | ForEach-Object { [pscustomobject]@{ Address = $_.Address; ProcessId = $_.ProcessId } })
   return [pscustomobject]@{ Readable = $true; Items = $rows; Detail = '' }
 }
-# Same contract as the production seam: ends the process only when the process behind the PID still has the expected start time.
-# An empty expected start time means 'whatever occupies the PID' (the old, unsafe call) and is killed.
 function Stop-OwnedProcess([int]$ProcessId,[string]$ExpectedStartUtc='') {
   Add-LockObservation "backend stop $ProcessId"
   if ($script:StopThrows) { $script:StopCalls.Add($ProcessId); throw 'simulated: access denied' }
@@ -200,7 +179,6 @@ function Stop-OwnedProcess([int]$ProcessId,[string]$ExpectedStartUtc='') {
   $script:StopCalls.Add($ProcessId)
   if ($script:StopIgnored) { return 'STOPPED' }
   if ($script:StopMode -eq 'uninspectable') {
-    # The process is gone for real but the launcher can no longer read it: exists-but-unreadable.
     $entry = $script:FakeProcs[$ProcessId]
     $script:FakeProcs[$ProcessId] = [pscustomobject]@{ ProcessId = $ProcessId; Name = $entry.Name; Inspectable = $false; StartUtc = ''; Executable = ''; CommandLine = ''; Arguments = @() }
     return 'STOPPED'
@@ -209,7 +187,6 @@ function Stop-OwnedProcess([int]$ProcessId,[string]$ExpectedStartUtc='') {
   if ($script:StopMode -eq 'unreadable') { $script:ProcessReadFails = $true }
   return 'STOPPED'
 }
-# The object Start-Process returns: it keeps pointing at ITS process even after the PID was reused (like an OS handle).
 function New-FakeBackendChild([int]$ChildId,[string]$OwnStartUtc) {
   $child = [pscustomobject]@{ Id = $ChildId; OwnStartUtc = $OwnStartUtc; StartTime = [DateTime]::Parse($OwnStartUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind) }
   $child | Add-Member -MemberType ScriptProperty -Name HasExited -Value {
@@ -240,7 +217,6 @@ function Start-BackendProcess([string]$Stdout,[string]$Stderr) {
   $newId = $script:FakePidCounter
   $startUtc = [DateTime]::UtcNow.AddMilliseconds($newId).ToString('o')
   if ($script:StartReplacedBy) {
-    # The child already exited and Windows gave its PID to someone else before the launcher looked: the occupant has another start time.
     $otherStart = [DateTime]::UtcNow.AddHours(-3).ToString('o')
     if ($script:StartReplacedBy -eq 'lookalike') { Add-FakeProcess $newId $otherStart } else { Add-FakeProcess $newId $otherStart '' @($script:FakeNodeExe, 'unrelated-service.js') }
     Add-FakeListener '127.0.0.1' $newId
@@ -248,7 +224,6 @@ function Start-BackendProcess([string]$Stdout,[string]$Stderr) {
   elseif (!$script:StartVanishes) {
     $arguments = @($script:FakeNodeExe) + @(Get-BackendStartArguments)
     if ($script:StartScript) { $arguments = @($script:FakeNodeExe, '--env-file-if-exists=.env', $script:StartScript) }
-    # The command line is what Windows reports: quoted when it has a space, split back into arguments by the launcher.
     $commandLine = '"' + $script:FakeNodeExe + '" ' + ((@($arguments)[1..(@($arguments).Count - 1)]) -join ' ')
     Add-FakeProcess $newId $startUtc $script:FakeNodeExe @(Split-CommandLine $commandLine)
     if ($script:StartListens) { Add-FakeListener '127.0.0.1' $newId }
@@ -259,14 +234,12 @@ function Start-NpmStep([string[]]$NpmArgs,[string]$Stdout,[string]$Stderr) {
   $name = $NpmArgs[$NpmArgs.Count - 1]
   Add-LockObservation "npm step $name"
   $script:Steps.Add([pscustomobject]@{ Name = $name; AppEnv = $env:APP_ENV; NodeEnv = $env:NODE_ENV; DatabaseUrl = $env:DATABASE_URL; CiOnly = (Get-CiOnlySnapshot) })
-  # A noisy step that prints every secret it can see, the way a failing tool might.
   $noise = @("step $name", "connecting to $env:DATABASE_URL", "raw password $script:TestPassword", "encoded $(ConvertTo-UriComponent $script:TestPassword)") + $script:EnvSecrets
   [IO.File]::WriteAllLines($Stdout, [string[]]$noise)
   [IO.File]::WriteAllLines($Stderr, [string[]]@("stderr of $name postgres://ship11_dev:$($script:DevPassword)@127.0.0.1:5432/ship11_dev"))
   if ($script:StepExit.ContainsKey($name)) { return $script:StepExit[$name] }
   return 0
 }
-# ---- M00.05: the checker (scripts/client-web-check.mjs), the app process and the browser. The OS seams are the table above. ----
 function New-CheckResult([bool]$Ok,[string]$Code,[string]$Message='simulated') { return [pscustomobject]@{ Ok = $Ok; Code = $Code; Message = $Message } }
 function Invoke-ClientCheck([string[]]$Arguments) {
   $script:ClientChecks.Add(($Arguments -join ' '))
@@ -281,7 +254,6 @@ function Invoke-ClientCheck([string[]]$Arguments) {
   $script:ProbeCount++
   $script:Events.Add('probe')
   if ($script:ProbeMode -ne 'ok') { return (New-CheckResult $false $script:ProbeMode) }
-  # An honest probe: something must hold the port.
   $port = [int]$Arguments[([array]::IndexOf($Arguments, '--port') + 1)]
   if (@($script:FakeListeners | Where-Object { $_.Port -eq $port }).Count -eq 0) { return (New-CheckResult $false 'PROBE_UNREACHABLE') }
   return (New-CheckResult $true 'OK')
@@ -307,7 +279,6 @@ function Start-AppProcess($Target,[string]$Stdout,[string]$Stderr) {
   $newId = $script:FakePidCounter
   $startUtc = [DateTime]::UtcNow.AddMilliseconds($newId).ToString('o')
   if (!$script:AppStartVanishes) {
-    # The command line is what Windows reports: the executable, then the script as the only argument (quoted when it has a space).
     $commandLine = '"' + $script:FakeNodeExe + '" ' + (ConvertTo-QuotedArgument $Target.Script)
     Add-FakeProcess $newId $startUtc $script:FakeNodeExe @(Split-CommandLine $commandLine)
     if ($script:AppStartListens) { Add-FakeListener '127.0.0.1' $newId ([int]$Target.Port) }
@@ -315,11 +286,9 @@ function Start-AppProcess($Target,[string]$Stdout,[string]$Stderr) {
   return (New-FakeBackendChild $newId $startUtc)
 }
 $ciOnlyNames = @('TEST_WRONG_USER_DATABASE_URL','TEST_REMOTE_PATH_DATABASE_URL','TEST_REMOTE_PATH_RUNTIME_URL','PGPASSWORD')
-# What a child process would inherit: "NAME=value" for every CI-only variable that is set, '' when none is.
 function Get-CiOnlySnapshot { return (@($ciOnlyNames | ForEach-Object { $v = [Environment]::GetEnvironmentVariable($_, 'Process'); if ($v) { "$_=$v" } }) -join ';') }
 function Reset-Fakes {
   $script:NpmCiSawCiOnly = $null
-  # M00.02: a test never inherits a held lock, a hand-over state or a recorded observation from the previous one.
   if ($script:LockHandle) { try { $script:LockHandle.Dispose() } catch { } }
   $script:LockHandle = $null; $script:LockDepth = 0; $script:LockStep = ''
   $script:TakeoverPending = $false; $script:IsRelaunched = $false; $script:LauncherStale = $false; $script:RelaunchExitCode = 0
@@ -342,21 +311,18 @@ function Reset-Fakes {
   $script:DockerDown = $false; $script:InspectFails = $false; $script:DbDown = $false
   $script:DbHasTable = $false; $script:DbApplied = @(); $script:MigrateApplies = $true; $script:MigrateEnv = ''
   $script:NpmCiFails = $false; $script:BackendStarts = 0
-  # M00.03: a fresh, empty fake operating system for every test; fast timers so a refused/timed-out wait costs ~1 second.
   $script:FakeProcs = @{}; $script:FakeListeners = @(); $script:FakePidCounter = 40000; $script:StopCalls = New-Object 'Collections.Generic.List[int]'
   $script:ProcessReadFails = $false; $script:ListenersUnreadable = $false; $script:StopThrows = $false; $script:StopIgnored = $false
   $script:StartThrows = $false; $script:StartVanishes = $false; $script:StartListens = $true; $script:StartScript = ''; $script:StartHook = $null
   $script:StartReplacedBy = ''; $script:DetailsHook = $null; $script:StopMode = ''
   $script:BuildFails = $false; $script:BuildNoOutput = $false; $script:BuildHook = $null; $script:BuildContent = 'console.log("build one");'
   $script:HealthMode = 'ok'; $script:MigrateAliveProcesses = -1
-  # M00.05
   $script:AppReadySeconds = 1; $script:AppPollMilliseconds = 10
   $script:ClientChecks = New-Object 'Collections.Generic.List[string]'; $script:Events = New-Object 'Collections.Generic.List[string]'
   $script:AppBuilds = New-Object 'Collections.Generic.List[string]'; $script:AppStarts = New-Object 'Collections.Generic.List[string]'; $script:Browser = New-Object 'Collections.Generic.List[string]'
   $script:CertMode = 'ok'; $script:CertSawComposeUp = -1; $script:CertSawLock = $null; $script:ProbeMode = 'ok'; $script:ProbeCount = 0
   $script:AppBuildFails = $false; $script:AppBuildNoOutput = $false; $script:AppManifestMode = ''; $script:AppManifestSha = ''; $script:AppBuildContent = 'app build one'
   $script:AppStartListens = $true; $script:AppStartVanishes = $false; $script:AppStartThrows = $false
-  # M00.08
   $script:SystemCount = '1'
   $env:SHIP11_NO_BROWSER = $null
   $script:BackendPollMilliseconds = 10; $script:BackendReadySeconds = 1; $script:ProcessStopSeconds = 1
@@ -369,9 +335,6 @@ function Reset-Fakes {
 }
 function NpmCount([string]$Line) { return @($script:NpmCalls | Where-Object { $_ -eq $Line }).Count }
 
-# ---------------------------------------------------------------------------------------------
-# Sandboxes
-# ---------------------------------------------------------------------------------------------
 $script:TestPassword = 't@st/p#ss:w%rd?&=+ x!$'
 $script:DevPassword = 'devS3cret-Value-0001'
 $otpSecret = 'b3RwLXNlY3JldC1vdHAtc2VjcmV0LW90cC1zZWNyZXQ='
@@ -397,7 +360,6 @@ function Write-EnvFile([string]$AppEnv='development',[string]$DatabaseUrl='') {
 }
 function Use-Repo([string]$Repo) {
   Initialize-LauncherPaths $Repo
-  # The code this process 'loaded' is the code of this checkout (the sandbox copy of the launcher), as in a real launch.
   $script:LoadedLauncherHash = File-HashOrEmpty $script:LauncherPath
   Reset-Fakes
   Ensure-Dirs
@@ -408,7 +370,6 @@ function Invoke-Git([string]$Dir,[string[]]$Arguments) {
   if ($null -eq $out) { throw "git failed in ${Dir}: $($Arguments -join ' ')" }
   return $out
 }
-# origin.git (bare) <- seed (plays "upstream developer") and "owner repo" (the working copy the launcher manages).
 function New-GitSandbox {
   $script:SandboxIndex++
   $root = Join-Path $tempRoot "case $script:SandboxIndex"
@@ -420,7 +381,6 @@ function New-GitSandbox {
   Write-Text (Join-Path $script:Seed 'package-lock.json') '{"lockfileVersion":3,"revision":1}'
   Write-Text (Join-Path $script:Seed 'database/migrations/1000_first.sql') 'SELECT 1;'
   Write-Text (Join-Path $script:Seed 'database/migrations/2000_second.sql') 'SELECT 2;'
-  # M00.02: the checkout carries its own copy of the launcher (the file the hand-over compares) and the test harness.
   New-Item -ItemType Directory -Force -Path (Join-Path $script:Seed 'tools/local') | Out-Null
   Copy-Item -LiteralPath $scriptPath -Destination (Join-Path $script:Seed 'tools/local/11ship-launcher.ps1')
   Copy-Item -LiteralPath $harnessScript -Destination (Join-Path $script:Seed 'tools/local/relaunch-harness.ps1')
@@ -438,7 +398,6 @@ function Push-Upstream([string]$RelativePath,[string]$Text) {
   Invoke-Git $script:Seed @('commit','-m',"upstream $RelativePath") | Out-Null
   Invoke-Git $script:Seed @('push','origin','main') | Out-Null
 }
-# M00.02: upstream changes the launcher file itself (a comment plus a marker the harness prints).
 function Push-UpstreamLauncher([string]$Marker) {
   $path = Join-Path $script:Seed 'tools/local/11ship-launcher.ps1'
   [IO.File]::AppendAllText($path, "`n# upstream launcher change $Marker`n`$script:TestMarker = '$Marker'`n")
@@ -446,7 +405,6 @@ function Push-UpstreamLauncher([string]$Marker) {
   Invoke-Git $script:Seed @('commit','-m',"upstream launcher $Marker") | Out-Null
   Invoke-Git $script:Seed @('push','origin','main') | Out-Null
 }
-# Upstream adds a file that .gitignore hides in the owner's copy (git add -f), the way a tracked .env would.
 function Push-UpstreamIgnored([string]$RelativePath,[string]$Text) {
   Write-Text (Join-Path $script:Seed $RelativePath) $Text
   Invoke-Git $script:Seed @('add','-f',$RelativePath) | Out-Null
@@ -455,14 +413,11 @@ function Push-UpstreamIgnored([string]$RelativePath,[string]$Text) {
 }
 function Head { return Invoke-Git $script:Repo @('rev-parse','HEAD') }
 function Write-UatPin([string]$Text) { Write-Text $script:UatPinFile $Text }
-# Real child processes (lock holders, probes, launchers): arguments are quoted by hand because Windows PowerShell 5.1
-# joins Start-Process arguments without quoting them.
 function Quote-Arg([string]$Value) {
   if ($Value -match '[\s"]') { return '"' + $Value.Replace('"', '\"') + '"' }
   return $Value
 }
 function Start-Helper([string]$HelperScript,[string[]]$HelperArgs,[string]$StdinFile='') {
-  # -NonInteractive makes Read-Host fail even with redirected input, so a helper that reads answers (the menu) runs without it.
   $parts = @('-NoProfile')
   if (!$StdinFile) { $parts += '-NonInteractive' }
   $parts += @('-ExecutionPolicy','Bypass','-File',(Quote-Arg $HelperScript)) + @($HelperArgs | ForEach-Object { Quote-Arg $_ })
@@ -471,7 +426,7 @@ function Start-Helper([string]$HelperScript,[string[]]$HelperArgs,[string]$Stdin
   if ($StdinFile) { $params['RedirectStandardInput'] = $StdinFile }
   if ($onWindows) { $params['WindowStyle'] = 'Hidden' }
   $process = Start-Process @params
-  $null = $process.Handle   # without a cached handle ExitCode stays empty for a process started with -PassThru
+  $null = $process.Handle
   $process | Add-Member -NotePropertyName OutFile -NotePropertyValue "$stem.out"
   $process | Add-Member -NotePropertyName ErrFile -NotePropertyValue "$stem.err"
   return $process
@@ -496,11 +451,10 @@ function Read-Events([string]$Path) {
   if (!(Test-Path -LiteralPath $Path)) { return @() }
   return @(Get-Content -LiteralPath $Path | Where-Object { $_ } | ForEach-Object { $f = $_.Split(' '); [pscustomobject]@{ Ticks = [int64]$f[0]; Id = $f[1]; What = $f[2] } } | Sort-Object Ticks)
 }
-# Runs the sandbox's own copy of the harness as a real launcher process from ANOTHER working folder; returns code + text.
 function Invoke-Harness([string[]]$Arguments) {
   $harness = Join-Path (Join-Path (Join-Path $script:Repo 'tools') 'local') 'relaunch-harness.ps1'
   $previous = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1 turns native stderr into an error under 'Stop'
+  $ErrorActionPreference = 'Continue'
   Push-Location -LiteralPath $callerFolder
   try {
     $text = (& $psExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $harness @Arguments 2>&1 | Out-String)
@@ -508,7 +462,6 @@ function Invoke-Harness([string[]]$Arguments) {
   } finally { Pop-Location; $ErrorActionPreference = $previous }
 }
 function Read-HarnessCalls {
-  # Each child owns its log; combine them chronologically without concurrent writers.
   $paths = @(Get-ChildItem -LiteralPath $script:StateDir -Filter 'harness-calls-*.log' -File -ErrorAction SilentlyContinue)
   if ($paths.Count -eq 0) { return @() }
   return @($paths | ForEach-Object { Get-Content -LiteralPath $_.FullName } | Where-Object { $_ } | ForEach-Object {
@@ -527,14 +480,11 @@ function Start-IdleNode {
   if ($onWindows) { return Start-Process -FilePath $nodeApp.Source -ArgumentList @('-e','setTimeout(function(){},120000)') -PassThru -WindowStyle Hidden }
   return Start-Process -FilePath $nodeApp.Source -ArgumentList @('-e','setTimeout(function(){},120000)') -PassThru
 }
-# A checkout that is ready for Start: dependencies recorded, DEV database fully migrated.
 function New-StartSandbox { New-GitSandbox; Record-Install; $script:DbHasTable = $true; $script:DbApplied = @(Get-MigrationFiles) }
 function Stop-Quietly($Process) { try { if ($Process -and !$Process.HasExited) { $Process.Kill(); $Process.WaitForExit(5000) | Out-Null } } catch { } }
 
 try {
-  # =============================================================================================
   Section 'Update guards (real git): dirty tracked, untracked collision, detached, no upstream, non-fast-forward'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   $before = Head
   Write-Text (Join-Path $script:Repo 'package-lock.json') '{"owner":"local edit"}'
@@ -586,9 +536,7 @@ try {
   Check ((Invoke-Git $script:Repo @('rev-list','--count','--merges','HEAD')) -eq '0') 'history contains no merge commit'
   Check ((Get-Content -Raw -LiteralPath (Join-Path $script:Repo 'local.txt')) -eq 'local commit') 'local commit content is intact'
 
-  # =============================================================================================
   Section 'F01 dependencies: lockfile unchanged / changed / first run / failure'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   Push-Upstream 'docs/note.md' 'no lock change'
   Update-Launcher | Out-Null
@@ -602,7 +550,6 @@ try {
   $newRecorded = Get-Content -Raw -LiteralPath $script:InstallState
   Check ($newRecorded -ne $oldRecorded -and $newRecorded -eq (File-HashOrEmpty (Join-Path $script:Repo 'package-lock.json'))) 'recorded lock hash now matches the new lockfile'
 
-  # F01 regression: node_modules exists, lockfile unchanged, nothing to pull, but no installed-lock.sha256 yet.
   New-GitSandbox
   New-Item -ItemType Directory -Force -Path (Join-Path $script:Repo 'node_modules') | Out-Null
   Check (!(Test-Path -LiteralPath $script:InstallState)) 'first run precondition: no recorded lock state'
@@ -640,14 +587,11 @@ try {
   Check (@($script:HostLog | Where-Object { $_.Contains('1 migration') }).Count -eq 1) 'Update announces a new upstream migration'
   Check ((NpmCount 'run db:migrate') -eq 0 -and $script:SqlCalls.Count -eq 0) 'Update never migrates or touches the database'
 
-  # =============================================================================================
   Section 'F02 migrations: real DEV database state decides, never a local cache file'
-  # =============================================================================================
   New-GitSandbox; Record-Install
-  # A stale cache from the previous launcher version claiming "everything applied".
   Write-Text (Join-Path $script:StateDir 'migrations.sha256') ('a' * 64)
   $cacheHash = File-HashOrEmpty (Join-Path $script:StateDir 'migrations.sha256')
-  $script:DbHasTable = $false   # brand-new DEV database: no pgmigrations table at all
+  $script:DbHasTable = $false
   $plan = Get-MigrationPlan
   Check ($plan.Pending.Count -eq 2 -and $plan.Applied.Count -eq 0) 'new database + stale cache: both migrations are detected as pending'
   $script:Answers.Enqueue('n')
@@ -694,9 +638,7 @@ try {
   Check ($sqlSeen.Count -gt 0 -and @($sqlSeen | Where-Object { $_ -notmatch '^SELECT ' -or $_ -match '(?i)\b(DROP|DELETE|TRUNCATE|UPDATE|INSERT|ALTER|CREATE)\b' }).Count -eq 0) 'launcher only sends read-only SELECT statements to the DEV database'
   Check (@($script:AllDocker | Where-Object { $_.StartsWith('exec') -and !$_.StartsWith('exec ship11-db-dev psql ') }).Count -eq 0) 'migration state is read from the DEV container only'
 
-  # =============================================================================================
   Section 'M00.03 Start: a recorded backend is reused only when it is proven ours, current and healthy'
-  # =============================================================================================
   New-StartSandbox
   $startedBefore = $script:BackendStarts
   Start-Launcher | Out-Null
@@ -713,14 +655,12 @@ try {
   $firstPid = [int]$record.pid
   $buildsBefore = NpmCount 'run build'
 
-  # Repeated Start: same source, same artifact, healthy process -> reuse; no second backend, no kill.
   Start-Launcher | Out-Null
   $again = (Read-TargetRegistry (Get-BackendTarget)).Record
   Check ($script:BackendStarts -eq 1 -and $script:StopCalls.Count -eq 0) 'repeated Start with the same artifact reuses the running backend (no second start, nothing stopped)'
   Check ((NpmCount 'run build') -eq $buildsBefore + 1) 'repeated Start still rebuilds, so a changed artifact can never be missed'
   Check ([int]$again.pid -eq $firstPid -and $again.started_utc -ceq $record.started_utc) 'the registry still names the same process'
 
-  # Changed artifact (same source): the launcher-owned process is replaced, nothing else is touched.
   $bystander = 7001
   Add-FakeProcess $bystander ([DateTime]::UtcNow.ToString('o')) '' @($script:FakeNodeExe, 'other-project.js')
   $script:BuildContent = 'console.log("build two");'
@@ -732,7 +672,6 @@ try {
   Check ([int]$replaced.pid -ne $firstPid -and $replaced.build_fingerprint -ceq $newManifest.build_fingerprint -and !$script:FakeProcs.ContainsKey($firstPid)) 'the registry now names the new process and the new fingerprint; the old process is gone'
   Check (@($script:LockObs | Where-Object { $_.What -like 'backend stop*' -and !$_.Held }).Count -eq 0) 'the stop happened under the shared lock'
 
-  # Same fingerprint but a different source SHA (a new commit with identical build output) is still "an older version".
   $script:BuildContent = 'console.log("build two");'
   Push-Upstream 'docs/note.md' 'new commit'
   Update-Launcher | Out-Null
@@ -747,7 +686,6 @@ try {
   Update-Launcher | Out-Null
   Check (@($script:HostLog | Where-Object { $_.Contains('BACKEND_RUNNING_OLD_VERSION') }).Count -eq 0) 'no old-version warning when the running backend was built from HEAD'
 
-  # Health mismatch on an otherwise proven process: restart, then still fail when the new one is unhealthy as well.
   $script:HealthMode = 'wrongbody'
   $stopsBefore = $script:StopCalls.Count
   Expect-Fail 'BACKEND_NOT_READY' 'HTTP 200 with the wrong body is not ready (restart attempted, then refused)' { Start-Launcher }
@@ -758,9 +696,7 @@ try {
     Expect-Fail 'BACKEND_NOT_READY' "health mode '$mode' never counts as ready" { Start-Launcher }
   }
 
-  # =============================================================================================
   Section 'M00.03 identity: PID reuse, a process that is not ours, metadata that is missing/old/corrupt'
-  # =============================================================================================
   function Write-RegistryFor([int]$ProcessId,[string]$StartUtc,[hashtable]$Override=@{}) {
     $fields = [ordered]@{
       schema = 1; app_id = 'BACKEND'; pid = $ProcessId; started_utc = $StartUtc; repo = $script:Repo; executable = $script:FakeNodeExe
@@ -802,7 +738,6 @@ try {
   }
   foreach ($label in @($badRegistries.Keys)) {
     New-StartSandbox
-    # A live node process that happens to be on the port and has the PID the (bad) registry names.
     Add-FakeProcess 7100 $liveStart
     Add-FakeListener '127.0.0.1' 7100
     & $badRegistries[$label]
@@ -815,7 +750,6 @@ try {
     if (Test-Path -LiteralPath $script:StateFile -PathType Container) { Remove-Item -LiteralPath $script:StateFile -Recurse -Force }
   }
 
-  # PID reused: the recorded PID is alive but started at another time -> the recorded process is gone (STALE), the new owner of the PID is not touched.
   New-StartSandbox
   Add-FakeProcess 7200 ([DateTime]::UtcNow.ToString('o'))
   Write-RegistryFor 7200 '2001-01-01T00:00:00.0000000Z'
@@ -824,7 +758,6 @@ try {
   Check ($script:BackendStarts -eq 1 -and $script:StopCalls.Count -eq 0 -and $script:FakeProcs.ContainsKey(7200)) 'stale record: Start launches its own backend and never kills the process that now has that PID'
   Check ((Read-TargetRegistry (Get-BackendTarget)).Record.pid -ne 7200) 'the registry no longer names the reused PID'
 
-  # PID alive, same start time, but it is not node / not our script.
   $now = [DateTime]::UtcNow.ToString('o')
   $impostors = [ordered]@{
     'a non-node process with the recorded start time' = { Add-FakeProcess 7300 $now (Join-Path $tempRoot 'powershell.exe') @((Join-Path $tempRoot 'powershell.exe'), '-NoProfile') $true 'powershell' }
@@ -841,7 +774,6 @@ try {
     Assert-StopRefused $label
     Check ($script:FakeProcs.ContainsKey(7300)) "$label`: not killed"
   }
-  # Review F1: a process that EXISTS but cannot be inspected is an unknown identity - neither ours nor proven gone.
   foreach ($withListener in @($false, $true)) {
     $where = if ($withListener) { 'holding the port' } else { 'with the port free' }
     New-StartSandbox
@@ -854,7 +786,6 @@ try {
     Check ((Test-Path -LiteralPath $script:StateFile -PathType Leaf) -and $script:FakeProcs.ContainsKey(7400)) "F1: the registry is retained and the process untouched ($where)"
     Check ((Get-BackendIdentityLines (Head)) -join ' ' -match 'PROCESS_IDENTITY_UNVERIFIED') "F1: Status reports it ($where)"
   }
-  # The recorded process has ended: Start replaces the record; Stop only cleans it up.
   New-StartSandbox
   Write-RegistryFor 7500 $now
   $script:DockerCalls.Clear()
@@ -864,16 +795,13 @@ try {
   Write-RegistryFor 7500 $now
   Start-Launcher | Out-Null
   Check ($script:BackendStarts -eq 1 -and $script:StopCalls.Count -eq 0 -and (Read-TargetRegistry (Get-BackendTarget)).Record.pid -ne 7500) 'Start with a record of an ended process starts one backend and records it'
-  # The operating system cannot answer about processes: not "gone", not "ours".
   New-StartSandbox
   Write-RegistryFor 7600 $now
   $script:ProcessReadFails = $true
   Assert-StartRefused 'process list unreadable' 'PROCESS_IDENTITY_UNVERIFIED'
   Assert-StopRefused 'process list unreadable'
 
-  # =============================================================================================
   Section 'M00.03 port: a foreign process on the port is refused, also when it answers HTTP 200'
-  # =============================================================================================
   foreach ($address in @('127.0.0.1','0.0.0.0','::','::1')) {
     New-StartSandbox
     Add-FakeProcess 7700 $now '' @($script:FakeNodeExe, 'some-other-server.js')
@@ -890,7 +818,6 @@ try {
   Add-FakeListener '192.168.1.20' 7710
   Start-Launcher | Out-Null
   Check ($script:BackendStarts -eq 1) 'a listener bound to a LAN address only does not block 127.0.0.1:3000'
-  # Our own process plus a foreign listener on the same port.
   New-StartSandbox
   Start-Launcher | Out-Null
   $ours = [int](Read-TargetRegistry (Get-BackendTarget)).Record.pid
@@ -899,7 +826,6 @@ try {
   $buildsBefore = NpmCount 'run build'
   Expect-Fail 'PORT_IN_USE' 'our process plus a foreign listener on the same port is refused' { Start-Launcher }
   Check ($script:StopCalls.Count -eq 0 -and $script:FakeProcs.ContainsKey($ours) -and $script:FakeProcs.ContainsKey(7720) -and (NpmCount 'run build') -eq $buildsBefore) 'neither our backend nor the intruder was stopped, and nothing was rebuilt'
-  # The port owner cannot be read: never "free".
   New-StartSandbox
   $script:ListenersUnreadable = $true
   Expect-Fail 'PORT_OWNER_UNREADABLE' 'unreadable port owner is a refusal, not a free port' { Start-Launcher }
@@ -907,7 +833,6 @@ try {
   $script:HostLog.Clear()
   $statusText = @(Get-BackendIdentityLines (Head)) -join "`n"
   Check ($statusText.Contains('PORT_OWNER_UNREADABLE')) 'Status reports the unreadable port owner'
-  # Wait-Backend itself: the right process is alive but another process holds the port and answers perfectly.
   New-StartSandbox
   Add-FakeProcess 7800 $now
   Add-FakeProcess 7810 $now '' @($script:FakeNodeExe, 'intruder.js')
@@ -920,9 +845,7 @@ try {
   Check $true 'Wait-Backend: the right process holds the port and both health bodies match -> ready'
   Expect-Fail 'BACKEND_NOT_READY' 'Wait-Backend: the process has another start time (PID reused) -> not ready' { Wait-Backend (Get-BackendTarget) 7800 '2001-01-01T00:00:00.0000000Z' }
 
-  # =============================================================================================
   Section 'M00.03 Stop: only the recorded, proven process, only that PID'
-  # =============================================================================================
   New-StartSandbox
   Start-Launcher | Out-Null
   $ours = [int](Read-TargetRegistry (Get-BackendTarget)).Record.pid
@@ -942,7 +865,6 @@ try {
   Stop-Launcher | Out-Null
   Check (@($script:DockerCalls | Where-Object { $_.EndsWith(' stop db-dev db-test') }).Count -eq 1) 'Stop without -KeepDatabases still stops the databases (volume kept)'
 
-  # The stop is re-proven right before the kill: the PID may have been reused since the first look.
   New-StartSandbox
   Start-Launcher | Out-Null
   $target = Get-BackendTarget
@@ -961,7 +883,6 @@ try {
   $script:StopCalls.Clear()
   Expect-Fail 'PROCESS_IDENTITY_UNVERIFIED' 'same PID and start time but no longer our node -> refused at the last moment' { Use-LaunchLock 'test' { Stop-TargetProcess (Get-BackendTarget) $ownership } }
   Check ($script:StopCalls.Count -eq 0 -and (Test-Path -LiteralPath $script:StateFile)) 'nothing killed and the record is kept for the Owner to look at'
-  # Stop that fails or does not take effect keeps the record and never escalates.
   New-StartSandbox
   Start-Launcher | Out-Null
   $script:StopThrows = $true
@@ -971,9 +892,7 @@ try {
   Expect-Fail 'PROCESS_STOP_FAILED' 'a process that keeps running after the stop is reported' { Stop-Launcher }
   Check ((Test-Path -LiteralPath $script:StateFile) -and $script:StopCalls.Count -eq 1) 'process still running: record kept, no escalation to another PID'
 
-  # =============================================================================================
   Section 'M00.03 migration: the launcher-owned old backend is stopped only after the Owner confirmed'
-  # =============================================================================================
   New-StartSandbox
   Start-Launcher | Out-Null
   $ours = [int](Read-TargetRegistry (Get-BackendTarget)).Record.pid
@@ -989,9 +908,7 @@ try {
   Check ($script:MigrateAliveProcesses -eq 0) 'the old backend was already stopped when db:migrate ran (it never serves a schema it was not built for)'
   Check ((Read-TargetRegistry (Get-BackendTarget)).Record.source_sha -ceq (Head) -and $script:FakeProcs.Count -eq 1) 'a new backend built from the new commit is recorded and is the only one'
 
-  # =============================================================================================
   Section 'M00.03 build, start and state errors'
-  # =============================================================================================
   New-StartSandbox
   Start-Launcher | Out-Null
   $before = Read-TargetRegistry (Get-BackendTarget)
@@ -1008,13 +925,11 @@ try {
   Expect-Fail 'APP_BUILD_FAILED' 'build that reports success but produces no entry script' { Start-Launcher }
   Check (!(Test-Path -LiteralPath $script:BackendManifestFile)) 'no manifest without a build output'
   $script:BuildNoOutput = $false
-  # A manifest that cannot be written.
   $script:BuildHook = { New-Item -ItemType Directory -Force -Path $script:BackendManifestFile | Out-Null }
   Expect-Fail 'STATE_WRITE_FAILED' 'manifest that cannot be written' { Start-Launcher }
   Check (@(Get-ChildItem -LiteralPath $script:BackendDist -Filter '*.tmp' -ErrorAction SilentlyContinue).Count -eq 0) 'no temporary file is left behind'
   Remove-Item -LiteralPath $script:BackendManifestFile -Recurse -Force -ErrorAction SilentlyContinue
   $script:BuildHook = $null
-  # The process cannot be started / does not look like what we asked for / vanishes.
   New-StartSandbox
   $script:StartThrows = $true
   Expect-Fail 'BACKEND_START_FAILED' 'node cannot be started' { Start-Launcher }
@@ -1035,16 +950,13 @@ try {
   $script:StartListens = $true; $script:StopCalls.Clear()
   Start-Launcher | Out-Null
   Check ($script:StopCalls.Count -eq 1 -and $script:StopCalls[0] -eq $stuckPid -and (Get-TargetPortState (Get-BackendTarget) ([int](Read-TargetRegistry (Get-BackendTarget)).Record.pid)).State -eq 'OURS') 'the next Start replaces that stuck process and the new one holds the port'
-  # The registry cannot be written after the process was started: the process must not be left running unrecorded.
   New-StartSandbox
   $script:StartHook = { New-Item -ItemType Directory -Force -Path $script:StateFile | Out-Null }
   Expect-Fail 'STATE_WRITE_FAILED' 'registry that cannot be written' { Start-Launcher }
   Check ($script:StopCalls.Count -eq 1 -and $script:FakeProcs.Count -eq 0) 'the process started a moment ago is stopped, not left running unrecorded'
   Check (@(Get-ChildItem -LiteralPath $script:StateDir -Filter '*.tmp' -ErrorAction SilentlyContinue).Count -eq 0) 'no temporary state file is left behind'
 
-  # =============================================================================================
   Section 'M00.03 review F1: exit is confirmed only by absence or a positively different start time'
-  # =============================================================================================
   New-StartSandbox
   $goneRecord = [pscustomobject]@{ pid = 7600; started_utc = $now }
   Check ((Wait-ProcessGone $goneRecord 1)) 'F1: a process that is absent has ended'
@@ -1058,7 +970,6 @@ try {
   $script:ProcessReadFails = $false
 
   foreach ($mode in @('unreadable','uninspectable')) {
-    # Stop: the OS accepted the stop but the launcher cannot confirm the exit.
     New-StartSandbox
     Start-Launcher | Out-Null
     $script:StopMode = $mode; $script:StopCalls.Clear(); $script:DockerCalls.Clear()
@@ -1066,7 +977,6 @@ try {
     Check ((Test-Path -LiteralPath $script:StateFile -PathType Leaf) -and @($script:DockerCalls | Where-Object { $_ -match 'compose.* stop ' }).Count -eq 0) "F1: registry kept and databases not stopped ($mode)"
     Check (@($script:HostLog | Where-Object { $_ -match 'd.ng .ng backend' }).Count -eq 0) "F1: no stop success is announced ($mode)"
 
-    # Migration: the old backend must be confirmed gone before db:migrate.
     New-StartSandbox
     Start-Launcher | Out-Null
     Push-Upstream 'database/migrations/3000_third.sql' 'SELECT 3;'
@@ -1076,7 +986,6 @@ try {
     Expect-Fail 'PROCESS_STOP_FAILED' "F1: unconfirmed stop blocks the migration ($mode)" { Start-Launcher }
     Check ((NpmCount 'run db:migrate') -eq 0 -and $script:BackendStarts -eq $startsBefore -and (Test-Path -LiteralPath $script:StateFile -PathType Leaf)) "F1: no migration, no new backend, registry kept ($mode)"
 
-    # Restart (artifact changed): the old backend must be confirmed gone before a new one starts.
     New-StartSandbox
     Start-Launcher | Out-Null
     $script:BuildContent = 'console.log("changed");'; $script:StopMode = $mode; $startsBefore = $script:BackendStarts
@@ -1084,9 +993,7 @@ try {
     Check ($script:BackendStarts -eq $startsBefore -and (Test-Path -LiteralPath $script:StateFile -PathType Leaf)) "F1: no second backend and registry kept ($mode)"
   }
 
-  # =============================================================================================
   Section 'M00.03 review F2: termination targets the process instance that was verified, never a recycled PID'
-  # =============================================================================================
   foreach ($kind in @('lookalike','other')) {
     New-StartSandbox
     $script:StartReplacedBy = $kind
@@ -1095,18 +1002,15 @@ try {
     Check ($script:StopCalls.Count -eq 0 -and $occupant -and $script:FakeProcs.Count -eq 1) "F2: the replacement ($kind) survives and nothing was stopped"
     Check (!(Test-Path -LiteralPath $script:StateFile -PathType Leaf)) "F2: no registry claims the replacement ($kind)"
   }
-  # Registry write fails after the identity check, and the child's PID is replaced in between.
   New-StartSandbox
   $script:StartHook = { New-Item -ItemType Directory -Force -Path $script:StateFile | Out-Null }
   $script:DetailsHook = { param($id) Add-FakeProcess $id ([DateTime]::UtcNow.AddHours(-2).ToString('o')) }
   Expect-Fail 'STATE_WRITE_FAILED' 'F2: registry-write cleanup after the child''s PID was replaced' { Start-Launcher }
   Check ($script:StopCalls.Count -eq 0 -and $script:FakeProcs.ContainsKey($script:FakePidCounter) -and !(Test-Path -LiteralPath $script:StateFile -PathType Leaf)) 'F2: the replacement survives the cleanup and no registry names it'
-  # The real child is still cleaned up (regression for the existing behaviour).
   New-StartSandbox
   $script:StartHook = { New-Item -ItemType Directory -Force -Path $script:StateFile | Out-Null }
   Expect-Fail 'STATE_WRITE_FAILED' 'F2: registry-write cleanup of the real child' { Start-Launcher }
   Check ($script:StopCalls.Count -eq 1 -and $script:FakeProcs.Count -eq 0) 'F2: the actual child is stopped'
-  # Normal Stop: the PID changes hands between the last ownership proof and the termination.
   New-StartSandbox
   Start-Launcher | Out-Null
   $target = Get-BackendTarget
@@ -1118,9 +1022,7 @@ try {
   Check ($script:StopCalls.Count -eq 0 -and $script:FakeProcs.ContainsKey($ownedPid)) 'F2: PID replaced after the last proof: the termination targets the verified instance, so the replacement survives'
   Check (!(Test-Path -LiteralPath $script:StateFile -PathType Leaf)) 'F2: the registry of the ended process is dropped and does not claim the replacement'
 
-  # =============================================================================================
   Section 'M00.03 shared lock: every artifact/process-changing step refuses to run without it'
-  # =============================================================================================
   New-StartSandbox
   $target = Get-BackendTarget
   $fake = [pscustomobject]@{ Status = 'OWNED'; Registry = [pscustomobject]@{ pid = 1 }; Text = '' }
@@ -1134,9 +1036,7 @@ try {
   Check ($script:NpmCalls.Count -eq 0 -and $script:BackendStarts -eq 0 -and $script:StopCalls.Count -eq 0 -and !(Test-Path -LiteralPath $script:BackendManifestFile) -and !(Test-Path -LiteralPath $script:StateFile)) 'none of them changed anything'
   Check (!(Test-LockHeld)) 'no lock is left behind'
 
-  # =============================================================================================
   Section 'M00.03 Status: source, artifact, process and port are reported separately and Status changes nothing'
-  # =============================================================================================
   New-StartSandbox
   $lines = @(Get-BackendIdentityLines (Head))
   Check ($lines.Count -eq 4 -and $lines[0].StartsWith('Backend - ') -and (($lines -join "`n").Contains('MISSING'))) 'before any build: source, artifact (MISSING), process and port lines'
@@ -1153,7 +1053,6 @@ try {
   $script:HostLog.Clear(); Status-Launcher | Out-Null
   $text = $script:HostLog -join "`n"
   Check ($text -match 'artifact: OK' -and $text.Contains('Start')) 'after Update Status still shows the OLD process/artifact commit next to the new HEAD'
-  # Tampered, deleted and corrupt artifacts.
   $manifestFile = $script:BackendManifestFile
   Check ((Get-ArtifactState (Get-BackendTarget)).State -eq 'OK') 'artifact state OK before tampering'
   [IO.File]::AppendAllText($script:BackendScript, '// tampered')
@@ -1175,16 +1074,13 @@ try {
   Check ((Read-BuildManifest (Get-BackendTarget)).State -eq 'UNREADABLE') 'a manifest that cannot be read is UNREADABLE, not MISSING'
   Remove-Item -LiteralPath $manifestFile -Recurse -Force
 
-  # Update while the registry is unprovable: it warns and still touches nothing.
   New-StartSandbox
   Write-Text $script:StateFile ('{"pid":7100,"startedUtc":"' + $liveStart + '"}')
   Push-Upstream 'docs/note.md' 'newer'
   Update-Launcher | Out-Null
   Check (@($script:HostLog | Where-Object { $_.Contains('PROCESS_IDENTITY_UNVERIFIED') }).Count -eq 1 -and $script:StopCalls.Count -eq 0 -and (Test-Path -LiteralPath $script:StateFile)) 'Update warns about an unprovable backend record, stops nothing and keeps the record'
 
-  # =============================================================================================
   Section 'M00.03 two real launchers at the same time (file-backed fake process table)'
-  # =============================================================================================
   function Get-IdentityHarness { return (Join-Path (Join-Path (Join-Path $script:Repo 'tools') 'local') 'identity-harness.ps1') }
   function Get-FakeOsLines([string]$Name) {
     $path = Join-Path $script:StateDir ('fakeos.' + $Name)
@@ -1208,7 +1104,6 @@ try {
   Check ($raceRecord.State -eq 'OK' -and (@(Get-FakeOsLines 'procs')[0].Split('|')[0] -eq "$($raceRecord.Record.pid)")) 'the single registry names the single process'
   Check (!(Test-LockHeld) -and !(Test-GateHeld)) 'no lock or gate is left behind'
 
-  # Start and Stop together: whichever goes second sees the result of the first; the end state is consistent.
   New-StartSandbox
   $env:SHIP11_HARNESS_START_DELAY_MS = '1000'
   $racers = @()
@@ -1224,9 +1119,7 @@ try {
   Check (($registryNow.State -eq 'OK' -and $procCount -eq 1) -or ($registryNow.State -eq 'NONE' -and $procCount -eq 0)) "the end state is consistent: registry $($registryNow.State), $procCount process(es), never a process without a record or the reverse"
   Check (@($calls | Where-Object { $_.Text.StartsWith('backend start') }).Count -le 2) 'no more than two backends were ever started (each Stop can cost one restart, never a pile of them)'
 
-  # =============================================================================================
   Section 'M00.03 real Windows seams: process details, listening port, ownership and stop on REAL node processes'
-  # =============================================================================================
   if (!$onWindows -or !$nodeApp) { $script:Skipped.Add('M00.03 real process/port seams - needs Windows and node (the launcher-windows job runs them)') }
   else {
     New-GitSandbox
@@ -1239,7 +1132,7 @@ try {
     $finder.Start(); $seamPort = $finder.LocalEndpoint.Port; $finder.Stop()
     $seamNode = $null; $intruder = $null
     $savedPort = $script:BackendPort; $savedScript = $script:BackendScript
-    $script:ProcessStopSeconds = 15   # a real process on a busy runner needs more than the 1 second the fast fakes use
+    $script:ProcessStopSeconds = 15
     try {
       Set-Item -Path function:Get-ProcessDetails -Value $script:RealGetProcessDetails
       Set-Item -Path function:Get-PortListeners -Value $script:RealGetPortListeners
@@ -1274,7 +1167,6 @@ try {
       Write-RegistryFor $seamNode.Id $details.StartUtc @{ executable = $details.Executable; script = (Join-Path $seamFolder 'other.js'); port = $seamPort }
       Check ((Get-TargetOwnership $seamTarget).Status -eq 'UNVERIFIED') 'real: a record for another script is UNVERIFIED'
 
-      # A second, unrelated node process answering on another port is never touched by a stop of the recorded one.
       $env:SEAM_PORT = "$($seamPort + 1)"
       $intruder = Start-Process -FilePath $nodeApp.Source -ArgumentList @('-e','setTimeout(function(){},120000)') -PassThru -WindowStyle Hidden
       $env:SEAM_PORT = $null
@@ -1283,7 +1175,6 @@ try {
       $seamNode.WaitForExit(15000) | Out-Null
       Check ($seamNode.HasExited -and !$intruder.HasExited) 'real: Stop ended exactly the recorded node process and no other node process'
       Check (!(Test-Path -LiteralPath $script:StateFile)) 'real: the record was removed after the stop'
-      # F2 on the real OS: a stop names the verified start time; another start time (a recycled PID) is never terminated.
       Check ((Stop-OwnedProcess $intruder.Id '2001-01-01T00:00:00.0000000Z') -ceq 'REPLACED' -and !$intruder.HasExited) 'real F2: a PID whose start time differs from the verified one is not terminated (REPLACED)'
       Check ((Stop-OwnedProcess $seamNode.Id $details.StartUtc) -ceq 'STOPPED') 'real F2: a process that already exited (handle still open) is reported as stopped, nothing else is touched'
       Check ((Stop-OwnedProcess 2147480000 $details.StartUtc) -ceq 'NOT_FOUND') 'real F2: a PID that does not exist is NOT_FOUND'
@@ -1301,18 +1192,14 @@ try {
     }
   }
 
-  # =============================================================================================
   Section 'Stop keeps the DEV volume'
-  # =============================================================================================
   New-GitSandbox
   Stop-Launcher | Out-Null
   $composeCalls = @($script:DockerCalls | Where-Object { $_.StartsWith('compose') -and !$_.EndsWith('version') })
   Check ($composeCalls.Count -eq 1 -and $composeCalls[0].EndsWith(' stop db-dev db-test')) 'Stop issues exactly one compose command: stop db-dev db-test'
   Check (@($script:DockerCalls | Where-Object { $_ -match '(?i)(\bdown\b|\s-v\b|--volumes|\bvolume\b|\brm\b|\bprune\b)' }).Count -eq 0) 'Stop never issues down / -v / volume / rm / prune'
 
-  # =============================================================================================
   Section 'Docker unavailable'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   $script:DockerDown = $true
   Expect-Fail 'DOCKER_UNAVAILABLE' 'Start reports Docker unavailable' { Start-Launcher }
@@ -1326,9 +1213,7 @@ try {
   Check ($statusError -eq '') 'Status still works when Docker is unavailable'
   Check (@($script:HostLog | Where-Object { $_.StartsWith('Database:') }).Count -eq 1) 'Status says the database state cannot be read'
 
-  # =============================================================================================
   Section 'Local .env guard (DEV target)'
-  # =============================================================================================
   New-GitSandbox
   Write-EnvFile 'development' "postgres://ship11_dev:$($script:DevPassword)@127.0.0.1:5433/ship11_test"
   Expect-Fail 'DEV_TARGET_GUARD' '.env pointing at another database is refused' { Assert-LocalEnv }
@@ -1344,9 +1229,7 @@ try {
   Expect-Fail 'ENV_FILE_MISSING' 'missing .env is reported' { Assert-LocalEnv }
   Check ((ConvertFrom-DotEnvValue ' "quo ted#x" ') -eq 'quo ted#x' -and (ConvertFrom-DotEnvValue "'s#q'") -eq 's#q' -and (ConvertFrom-DotEnvValue 'plain # comment') -eq 'plain') '.env values: quotes are removed and inline comments ignored'
 
-  # =============================================================================================
   Section 'F03 TEST database URL: URL-reserved characters in the password'
-  # =============================================================================================
   $helper = Join-Path $PSScriptRoot 'support/parse-database-url.cjs'
   $pgAvailable = $false
   if ($nodeApp) {
@@ -1384,9 +1267,7 @@ try {
     @('postgres://ship11_test:x@127.0.0.1:5433/ship11_test', 'y', 'password that does not decode to the real one')
   )) { Expect-Fail 'TEST_TARGET_GUARD' "Assert-TestDatabaseUrl rejects $($bad[2])" { Assert-TestDatabaseUrl $bad[0] $bad[1] } }
 
-  # =============================================================================================
   Section 'DEV/TEST isolation and secret redaction in the Test command'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   $env:APP_ENV = 'development'; $env:NODE_ENV = 'development'; $env:DATABASE_URL = "postgres://ship11_dev:$($script:DevPassword)@127.0.0.1:5432/ship11_dev"
   $env:GITHUB_TOKEN = $null; $env:GH_TOKEN = $null
@@ -1431,10 +1312,7 @@ try {
   try { throw "boom $($script:DevPassword) postgres://ship11_dev:$($script:DevPassword)@127.0.0.1:5432/ship11_dev" } catch { Write-Failure $_ }
   Check ($script:HostLog.Count -eq 1 -and !$script:HostLog[0].Contains($script:DevPassword) -and $script:HostLog[0].Contains('***')) 'an unexpected error message is redacted before it is printed'
 
-  # =============================================================================================
   Section 'G01 CI-only variables from the terminal never reach the Test steps'
-  # =============================================================================================
-  # Fake values only: a second "fixture" pointing at DEV, a remote host and an admin password.
   $ciOnlyValues = @{
     TEST_WRONG_USER_DATABASE_URL = 'postgres://ship11_dev:g01-wrong-user-pw@127.0.0.1:5432/ship11_dev'
     TEST_REMOTE_PATH_DATABASE_URL = 'postgres://migrator:g01-remote-path-pw@db.example.invalid:5432/postgres'
@@ -1450,7 +1328,7 @@ try {
   }
   $env:GITHUB_TOKEN = $null; $env:GH_TOKEN = $null
 
-  New-GitSandbox   # no recorded install: npm ci runs too and must not see the variables either
+  New-GitSandbox
   New-Item -ItemType Directory -Force -Path (Join-Path $script:Repo 'node_modules') | Out-Null
   Set-CiOnly
   Check ((Get-CiOnlySnapshot).Split(';').Count -eq 4) 'G01 precondition: all four CI-only variables are set in the calling terminal'
@@ -1476,7 +1354,6 @@ try {
   $message = Get-FailMessage { Test-Launcher }
   Check ($message -ne '' -and $script:NpmCiSawCiOnly -eq '' -and (Test-CiOnlyRestored)) 'G01: variables are hidden from a failing npm ci and restored afterwards'
 
-  # Only one variable set: the others must stay unset afterwards (restore, not overwrite).
   Reset-Fakes; Record-Install
   foreach ($name in $ciOnlyNames) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
   $env:PGPASSWORD = 'g01-admin-password'
@@ -1484,9 +1361,7 @@ try {
   Check (@($script:Steps | Where-Object { $_.CiOnly -ne '' }).Count -eq 0 -and (Get-CiOnlySnapshot) -eq 'PGPASSWORD=g01-admin-password') 'G01: an unset variable stays unset and a set one comes back unchanged'
   foreach ($name in $ciOnlyNames) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
 
-  # =============================================================================================
   Section 'F04 Status: PASS only for the commit that is checked out'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   $head = Head
   Write-Text $script:LastTest (@{ timestamp = '2026-10-10T01:02:03.0000000Z'; commit = $head; result = 'PASS'; steps = @() } | ConvertTo-Json)
@@ -1518,9 +1393,7 @@ try {
   Remove-Item -LiteralPath $script:LastTest -Force
   Check ((Get-LastTestStatus $script:LastTest $newHead).Label -notin @('PASS','FAIL','STALE')) 'missing summary is reported as not tested'
 
-  # =============================================================================================
   Section 'F05 double-click decision and menu loop'
-  # =============================================================================================
   $doubleClick = 'C:\WINDOWS\system32\cmd.exe /c ""D:\11 Ship\tools\local\11Ship-Start.cmd" "'
   Check ((Get-PauseDecision $false $false $false 2 'cmd.exe' $doubleClick) -eq $true) 'double-click (cmd /c wrapper alone in its console) waits for the Owner'
   Check ((Get-PauseDecision $false $false $false 2 'cmd.exe' '"C:\WINDOWS\system32\cmd.exe" ') -eq $false) 'interactive cmd terminal does not wait'
@@ -1552,15 +1425,12 @@ try {
   Check ($script:Prompts.Count -eq 1) 'menu exits on an empty line when input is redirected'
   Set-Item -Path function:Invoke-LauncherCommand -Value $realInvoke
 
-  # =============================================================================================
   Section 'M00.01 app entry: Admin, Food and Ship refuse safely until their prerequisites exist'
-  # =============================================================================================
   New-GitSandbox
   $appHead = Head
   $dockerBefore = $script:AllDocker.Count
   $sqlBefore = $script:AllSql.Count
   $script:ProcessStarts = New-Object 'Collections.Generic.List[string]'
-  # Nothing may be started or opened (no backend, no frontend, no browser): record any attempt instead of doing it.
   function Start-Process { $script:ProcessStarts.Add(($args -join ' ')) | Out-Null }
   $adminRuntime = Join-Path $script:Repo 'scripts/admin-web-dev.mjs'
   try {
@@ -1588,13 +1458,11 @@ try {
     $script:App = 'Food'
     $message = Get-FailMessage { Invoke-LauncherCommand 'App' }
     Check ($message.Contains(': APP_NOT_READY)') -and $message.Contains('11Food') -and !$message.Contains('11Ship (') -and !$message.Contains('Web Admin')) 'the App command dispatches the selected app (Food) and only that one'
-    # The dot-sourced -App parameter keeps its ValidateSet, so it is removed (not set to $null) to mean 'no app given'.
     Remove-Variable -Name App -Scope Script -ErrorAction SilentlyContinue
     Expect-Fail 'APP_NOT_SPECIFIED' 'App command without an app name' { Invoke-LauncherCommand 'App' }
     Expect-Fail 'APP_NOT_SPECIFIED' 'empty app name' { Open-AppLauncher '' }
     Expect-Fail 'APP_UNKNOWN' 'unknown app name (there is no separate shop app)' { Open-AppLauncher 'Shop' }
 
-    # Fail closed: the orchestrator being ready is not enough, the surface itself must have its files.
     Write-Text $adminRuntime '// stand-in for the real Admin local server'
     $savedReady = @($script:OrchestratorCapabilities.Values | ForEach-Object { $_.Ready })
     try {
@@ -1618,25 +1486,20 @@ try {
   $validApps = @($appParameter.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } | ForEach-Object { $_.ValidValues })
   Check (($validApps -join ',') -ceq 'Admin,Food,Ship') 'the -App parameter accepts exactly the catalog apps'
 
-  # =============================================================================================
   Section 'M00.05 launch of 11Food / 11Ship: certificate, backend, build, HTTPS front, proof, browser'
-  # the same value is pinned by the Node build suite: both sides must compute one fingerprint
   $fpDir = Join-Path $tempRoot 'fp-pin'
   New-Item -ItemType Directory -Force -Path (Join-Path $fpDir 'sub') | Out-Null
   [IO.File]::WriteAllBytes((Join-Path $fpDir 'a.txt'), [byte[]][char[]]'a')
   [IO.File]::WriteAllBytes((Join-Path $fpDir 'sub\b.txt'), [byte[]][char[]]'b')
   Check ((Get-ArtifactFingerprint $fpDir) -ceq '67307b9269c97d70e6591b918f30a9b5dc19eb5d1866b508e289c14cc2c097aa') 'artifact fingerprint equals the value pinned by the Node build'
-  # =============================================================================================
   function New-AppSandbox {
     New-StartSandbox
     foreach ($name in @('food-web-dev.mjs','ship-web-dev.mjs','client-web-check.mjs','client-web-build.mjs')) { Write-Text (Join-Path (Join-Path $script:Repo 'scripts') $name) "// stand-in for $name" }
   }
   function Get-AppRecord([string]$AppName) { return (Read-TargetRegistry (Get-AppTarget $AppName)).Record }
   function Get-ComposeUps { return @($script:DockerCalls | Where-Object { $_ -match ' up ' -or $_.EndsWith(' up') }).Count }
-  # The browser is Start-Process; a recording stand-in, so nothing is ever opened.
   function Start-Process { $script:Browser.Add(($args -join ' ')) | Out-Null; $script:Events.Add('browser') | Out-Null }
   try {
-    # ---- first launch: everything in order, under the lock, proven before the browser opens
     New-AppSandbox
     $head = Head
     Open-AppLauncher 'Food'
@@ -1661,7 +1524,6 @@ try {
     Check (!(@($script:HostLog) -join "`n").Contains($script:DevPassword)) 'Food: nothing printed contains a secret'
     Check (!(Test-LockHeld)) 'Food: the lock is released afterwards'
 
-    # ---- repeated launch: same artifact, healthy front -> reused, nothing stopped, nothing started twice
     $firstPid = [int]$record.pid
     Open-AppLauncher 'Food'
     $again = Get-AppRecord 'Food'
@@ -1669,7 +1531,6 @@ try {
     Check ($script:AppBuilds.Count -eq 2 -and [int]$again.pid -eq $firstPid) 'repeat: the app is rebuilt every time (a changed artifact can never be missed) and the same process stays'
     Check ($script:Browser.Count -eq 2) 'repeat: the browser is opened again'
 
-    # ---- changed artifact: only the launcher-owned front is replaced; a bystander and the backend are untouched
     $bystander = 7101
     Add-FakeProcess $bystander ([DateTime]::UtcNow.ToString('o')) '' @($script:FakeNodeExe, 'other-project.js')
     $script:AppBuildContent = 'app build two'
@@ -1678,14 +1539,12 @@ try {
     Check ($script:AppStarts.Count -eq 2 -and [int]$replaced.pid -ne $firstPid -and $replaced.build_fingerprint -cne $record.build_fingerprint) 'changed artifact: the front is restarted from the new artifact'
     Check ($script:StopCalls.Count -eq 1 -and $script:StopCalls[0] -eq $firstPid -and $script:FakeProcs.ContainsKey($bystander) -and $script:BackendStarts -eq 1) 'changed artifact: only the old Food front was stopped; the bystander and the backend were not touched'
 
-    # ---- a front that stopped answering correctly is replaced even though the artifact is the same
     $script:ProbeMode = 'HEALTH_FAILED'
     $before = $script:AppStarts.Count
     Expect-Fail 'APP_HEALTH_FAILED' 'a front whose proof fails is restarted and, still failing, reported' { Open-AppLauncher 'Food' }
     Check ($script:AppStarts.Count -eq $before + 1) 'a front that fails its proof is restarted once (not left running unproven)'
     $script:ProbeMode = 'ok'
 
-    # ---- Ship: its own port, script and record; Food is not touched
     $foodPid = [int](Get-AppRecord 'Food').pid
     $stopsBefore = $script:StopCalls.Count
     Open-AppLauncher 'Ship'
@@ -1694,18 +1553,15 @@ try {
     Check ($script:Browser[$script:Browser.Count - 1] -ceq 'https://localhost:8445' -and $script:StopCalls.Count -eq $stopsBefore -and $script:FakeProcs.ContainsKey($foodPid)) 'Ship: opens https://localhost:8445 and leaves Food alone'
     Check ((NpmCount 'run build:ship-web') -eq 1) 'Ship: only the Ship build ran for Ship'
 
-    # ---- Status shows both fronts without writing anything
     $script:HostLog.Clear()
     Status-Launcher
     $status = @($script:HostLog) -join "`n"
     Check ($status -match '11Food - https://localhost:8444: ' -and $status -match '11Ship - https://localhost:8445: ' -and $status.Contains("PID $foodPid")) 'Status reports both fronts with their PID'
 
-    # ---- Stop: the fronts first, only what is proven ours
     Stop-Launcher
     Check (!$script:FakeProcs.ContainsKey($foodPid) -and !$script:FakeProcs.ContainsKey([int]$shipRecord.pid) -and $script:FakeProcs.ContainsKey($bystander)) 'Stop ends both fronts and leaves the bystander'
     Check (!(Test-Path -LiteralPath (Get-AppTarget 'Food').RegistryFile) -and !(Test-Path -LiteralPath (Get-AppTarget 'Ship').RegistryFile) -and !(Test-Path -LiteralPath $script:StateFile)) 'Stop removes the records of both fronts and of the backend'
 
-    # ---- certificate problems stop everything BEFORE the lock, a database, a build or a browser
     foreach ($case in @(@('TLS_CERT_MISSING','APP_CERT_MISSING'),@('TLS_KEY_MISSING','APP_CERT_MISSING'),@('TLS_CERT_EXPIRED','APP_CERT_EXPIRED'),@('TLS_CERT_SAN_MISMATCH','APP_CERT_SAN_MISMATCH'),@('TLS_KEY_MISMATCH','APP_CERT_INVALID'),@('TLS_CERT_NOT_YET_VALID','APP_CERT_INVALID'),@('CHECK_UNAVAILABLE','APP_CERT_INVALID'))) {
       New-AppSandbox
       $script:CertMode = $case[0]
@@ -1716,7 +1572,6 @@ try {
       Check (!$message.Contains('--insecure') -and $message.Contains('Launcher')) "certificate $($case[0]): the message does not suggest switching verification off"
     }
 
-    # ---- a foreign process on the port is never touched, even if it answers like our front
     New-AppSandbox
     Add-FakeProcess 7900 ([DateTime]::UtcNow.ToString('o')) '' @($script:FakeNodeExe, 'someone-elses-server.js')
     Add-FakeListener '127.0.0.1' 7900 8444
@@ -1736,7 +1591,6 @@ try {
     Expect-Fail 'PORT_OWNER_UNREADABLE' 'an unreadable port is never treated as free' { Open-AppLauncher 'Food' }
     Check ($script:AppStarts.Count -eq 0 -and $script:Browser.Count -eq 0) 'unreadable port: nothing started or opened'
 
-    # ---- records that cannot be proven fail closed, before anything else
     foreach ($bad in @('{"pid":123,"startedUtc":"2026-01-01T00:00:00Z"}', 'not json at all', '[]', '{"schema":1,"app_id":"food-web"}')) {
       New-AppSandbox
       Write-Text (Get-AppTarget 'Food').RegistryFile $bad
@@ -1748,7 +1602,6 @@ try {
       Check ($stopMessage.Contains(': PROCESS_IDENTITY_UNVERIFIED)') -and $script:StopCalls.Count -eq 0) "unprovable record ${bad}: Stop stops nothing"
     }
 
-    # ---- a record of an ended process is replaced
     New-AppSandbox
     Open-AppLauncher 'Food'
     $endedPid = [int](Get-AppRecord 'Food').pid
@@ -1756,7 +1609,6 @@ try {
     Open-AppLauncher 'Food'
     Check ($script:AppStarts.Count -eq 2 -and [int](Get-AppRecord 'Food').pid -ne $endedPid -and $script:StopCalls.Count -eq 0) 'stale record: a new front is started and nothing was stopped'
 
-    # ---- the proof fails after the process started: reported with its own code, browser never opened
     foreach ($case in @(@('TLS_PIN_MISMATCH','APP_TLS_MISMATCH',$false),@('PROBE_IDENTITY_MISMATCH','APP_IDENTITY_MISMATCH',$false),@('HEALTH_NOT_READY','BACKEND_NOT_READY',$true),@('HEALTH_FAILED','APP_HEALTH_FAILED',$true),@('PROBE_UNREACHABLE','APP_START_FAILED',$true),@('PROBE_TIMEOUT','APP_START_FAILED',$true),@('CHECK_UNAVAILABLE','APP_START_FAILED',$true))) {
       New-AppSandbox
       $script:ProbeMode = $case[0]
@@ -1765,7 +1617,6 @@ try {
       if ($case[2]) { Check ($script:ProbeCount -gt 1) "proof $($case[0]): retried until the limit" } else { Check ($script:ProbeCount -eq 1) "proof $($case[0]): a certificate/app mismatch on a port we hold is final at once" }
     }
 
-    # ---- the process does not come up
     foreach ($case in @(@('AppStartThrows'),@('AppStartVanishes'),@('AppStartListens'))) {
       New-AppSandbox
       if ($case[0] -eq 'AppStartListens') { $script:AppStartListens = $false } else { Set-Variable -Scope Script -Name $case[0] -Value $true }
@@ -1773,7 +1624,6 @@ try {
       Check ($script:Browser.Count -eq 0 -and $script:ProbeCount -eq 0) "front that does not come up ($($case[0])): no proof asked, no browser"
     }
 
-    # ---- build problems: the running front is not touched, and no unproven artifact is run
     function Reset-BuildFaults { $script:AppBuildFails = $false; $script:AppBuildNoOutput = $false; $script:AppManifestMode = ''; $script:AppManifestSha = '' }
     New-AppSandbox
     Open-AppLauncher 'Food'
@@ -1787,22 +1637,18 @@ try {
       Reset-BuildFaults
     }
 
-    # ---- no browser when asked not to (for unattended runs), the front is still proven
     New-AppSandbox
     $env:SHIP11_NO_BROWSER = '1'
     Open-AppLauncher 'Ship'
     Check ($script:Browser.Count -eq 0 -and $script:ProbeCount -ge 1 -and (Get-AppRecord 'Ship')) 'SHIP11_NO_BROWSER=1: proven and recorded, but no browser'
     $env:SHIP11_NO_BROWSER = $null
 
-    # ---- a launcher or checker file that is not there is reported as a missing runtime, before anything runs
     New-AppSandbox
     Remove-Item -LiteralPath (Join-Path (Join-Path $script:Repo 'scripts') 'client-web-check.mjs') -Force
     $message = Get-FailMessage { Open-AppLauncher 'Food' }
     Check ($message.Contains(': APP_NOT_READY)') -and $message.Contains('APP_RUNTIME_MISSING') -and $script:ClientChecks.Count -eq 0 -and !(Test-Path -LiteralPath $script:LockFile)) 'a missing checker script is APP_RUNTIME_MISSING and nothing runs'
 
-    # =========================================================================================
     Section 'M00.08 Web Admin launch: .env gate, limiter configuration, SYSTEM only when missing, proof, no secret in output'
-    # =========================================================================================
     $adminKey = [Convert]::ToBase64String([byte[]](1..32))
     $adminPhone = '0900000001'
     $adminPassword = 'Sys-T3st-P@ss-9921'
@@ -1827,7 +1673,6 @@ try {
       $script:AdminBootstrapMode = 'ok'
     }
     function Get-AdminRecord { return (Read-TargetRegistry (Get-AppTarget 'Admin')).Record }
-    # The operator commands are a seam here; the real one is exercised below with a stand-in node.exe.
     $realInvokeAdminCli = ${function:Invoke-AdminCli}
     $realRequestPassword = ${function:Read-SystemPassword}
     $realRequestPhone = ${function:Read-SystemPhone}
@@ -1846,7 +1691,6 @@ try {
     function Read-SystemPassword([string]$Prompt) { $script:Prompts.Add($Prompt); return (ConvertTo-SecureString "$($script:Answers.Dequeue())" -AsPlainText -Force) }
     function Test-AdminNothingStarted { return ((Get-ComposeUps) -eq 0 -and $script:BackendStarts -eq 0 -and $script:AppBuilds.Count -eq 0 -and $script:AppStarts.Count -eq 0 -and $script:Browser.Count -eq 0 -and $script:AdminCli.Count -eq 0) }
     try {
-      # ---- .env gate: refused before the lock, any database, build, process or browser; .env is never written
       foreach ($case in @(
         @('administration login not enabled', @{ ADMIN_AUTH_ENABLED = 'false' }, 'ADMIN_AUTH_ENABLED'),
         @('no administration settings at all', @{ ADMIN_AUTH_ENABLED = $null; ADMIN_AUTH_ALLOWED_ORIGINS = $null; ADMIN_AUTH_TRUSTED_PROXY_IPS = $null; ADMIN_RATE_LIMIT_HMAC_KEY = $null; ADMIN_RATE_LIMIT_KEY_ID = $null }, 'ADMIN_RATE_LIMIT_KEY_ID'),
@@ -1866,7 +1710,6 @@ try {
         Check ((File-HashOrEmpty $script:EnvFile) -ceq $envBefore) "Admin .env gate: $($case[0]): .env is not touched"
       }
 
-      # ---- first launch with a SYSTEM account already in the DEV database: nothing is created, order and proof as for the phone apps
       New-AdminSandbox
       $head = Head
       $script:SystemCount = '1'
@@ -1888,12 +1731,10 @@ try {
       Check ($script:Browser.Count -eq 1 -and $script:Browser[0] -ceq 'https://localhost:8443' -and $script:Events.IndexOf('browser') -gt $script:Events.IndexOf('probe')) 'Admin: the browser opens https://localhost:8443 once, after the proof'
       Check (!(@($script:HostLog) -join "`n").Contains($adminKey) -and !(@($script:HostLog) -join "`n").Contains($script:DevPassword) -and !(Test-LockHeld)) 'Admin: nothing printed contains a secret; the lock is released'
 
-      # ---- repeat: idempotent configuration, the account is not touched, the running front is reused
       $firstPid = [int]$record.pid
       Open-AppLauncher 'Admin'
       Check ($script:AdminCli.Count -eq 2 -and @($script:AdminCli | Where-Object { $_.Kind -eq 'bootstrap' }).Count -eq 0 -and $script:AppStarts.Count -eq 1 -and [int](Get-AdminRecord).pid -eq $firstPid -and $script:StopCalls.Count -eq 0) 'Admin repeat: configuration re-checked (unchanged), no account command, front and backend reused'
 
-      # ---- the SYSTEM account is missing: asked in the console, sent on standard input only, nothing kept
       New-AdminSandbox
       $script:SystemCount = '0'
       $script:InputRedirected = $false
@@ -1931,20 +1772,17 @@ try {
       $message = Get-FailMessage { Open-AppLauncher 'Admin' }
       Check ($message.Contains(': ADMIN_SYSTEM_BOOTSTRAP_FAILED)') -and $message.Contains('PASSWORD_POLICY') -and !$message.Contains($adminPassword) -and $script:BackendStarts -eq 0 -and $script:Browser.Count -eq 0) 'SYSTEM refused by the command: reported with its fixed code, no password echoed, backend and browser not reached'
 
-      # ---- limiter configuration refused: the backend is not started with a login that cannot work
       New-AdminSandbox
       $script:AdminCliMode = 'refused'
       $message = Get-FailMessage { Open-AppLauncher 'Admin' }
       Check ($message.Contains(': ADMIN_LIMIT_CONFIG_FAILED)') -and $message.Contains('ADMIN_RATE_LIMIT_HMAC_KEY') -and $script:BackendStarts -eq 0 -and $script:AppStarts.Count -eq 0 -and $script:Browser.Count -eq 0 -and @($script:SqlCalls | Where-Object { $_.Contains('admin_memberships') }).Count -eq 0) 'limiter configuration refused: ADMIN_LIMIT_CONFIG_FAILED, no account query, no backend, no front, no browser'
 
-      # ---- the backend that is running has no administration login (started before .env had the settings)
       New-AdminSandbox
       $script:ProbeMode = 'ADMIN_AUTH_UNAVAILABLE'
       $message = Get-FailMessage { Open-AppLauncher 'Admin' }
       Check ($message.Contains(': ADMIN_AUTH_UNAVAILABLE)') -and $message.Contains('11Ship-Stop.cmd') -and $script:ProbeCount -eq 1 -and $script:Browser.Count -eq 0) 'backend without administration login: ADMIN_AUTH_UNAVAILABLE at once, tells to Stop and start again, browser never opened'
       $script:ProbeMode = 'ok'
 
-      # ---- Status and Stop include the Admin front, and only what is proven ours
       New-AdminSandbox
       Open-AppLauncher 'Admin'
       $adminPid = [int](Get-AdminRecord).pid
@@ -1954,7 +1792,6 @@ try {
       Stop-Launcher
       Check (!$script:FakeProcs.ContainsKey($adminPid) -and !(Test-Path -LiteralPath (Get-AppTarget 'Admin').RegistryFile)) 'Stop ends the Admin front and removes its record'
 
-      # ---- a build problem of the Admin app leaves the running front alone
       New-AdminSandbox
       Open-AppLauncher 'Admin'
       $runningPid = [int](Get-AdminRecord).pid
@@ -1963,9 +1800,7 @@ try {
       Check ($script:FakeProcs.ContainsKey($runningPid) -and $script:StopCalls.Count -eq 0) 'Admin: a failing build leaves the running front untouched'
       $script:AppBuildFails = $false
 
-      # =======================================================================================
       Section 'M00.09 three apps on one backend, Status with versions, Stop keeps DEV data, Desktop shortcuts'
-      # =======================================================================================
       New-AdminSandbox
       $head = Head
       $bystander = 7301
@@ -1975,7 +1810,6 @@ try {
       Check ($script:BackendStarts -eq 1 -and $script:AppStarts.Count -eq 3 -and (($script:AppStarts | Sort-Object) -join ',') -ceq 'admin-web,food-web,ship-web') 'Admin, Food and Ship opened one after the other share ONE backend (one start) and run three fronts'
       Check ((($script:Browser | Sort-Object) -join ',') -ceq 'https://localhost:8443,https://localhost:8444,https://localhost:8445') 'each app opened its own address once'
       Check ($script:StopCalls.Count -eq 0 -and $script:FakeProcs.ContainsKey($backendPid)) 'opening the next app stops nothing: the backend and the earlier fronts keep running'
-      # A browser window is not a launcher process: it can close at any time without any effect on what the launcher runs.
       Check (@($script:FakeProcs.Keys | Where-Object { $_ -ne $bystander }).Count -eq 4 -and (Get-TargetOwnership (Get-BackendTarget)).Status -eq 'OWNED') 'with every browser closed (nothing of the launcher depends on it) backend and three fronts are still proven ours'
 
       $script:HostLog.Clear()
@@ -1995,7 +1829,6 @@ try {
       Check (@($stopCalls | Where-Object { $_ -match ' stop db-dev db-test$' }).Count -eq 1 -and @($stopCalls | Where-Object { $_ -match ' down|volume| rm | -v' }).Count -eq 0) 'Stop only STOPS the databases (no down, no volume removal): DEV data stays'
       Check (!(Test-Path -LiteralPath (Get-AppTarget 'Admin').RegistryFile) -and !(Test-Path -LiteralPath (Get-AppTarget 'Food').RegistryFile) -and !(Test-Path -LiteralPath (Get-AppTarget 'Ship').RegistryFile) -and !(Test-Path -LiteralPath $script:StateFile)) 'Stop leaves no record of a process that is gone'
 
-      # ---- Desktop shortcuts: one per app plus the menu, all pointing at THIS checkout
       New-AdminSandbox
       $local = Join-Path (Join-Path $script:Repo 'tools') 'local'
       foreach ($wrapper in @('11Ship.cmd','11Ship-Admin.cmd','11Ship-Food.cmd','11Ship-Ship.cmd')) { Write-Text (Join-Path $local $wrapper) '@echo off' }
@@ -2035,7 +1868,6 @@ try {
         Set-Item -Path function:Save-DesktopShortcut -Value $realSave
       }
 
-      # ---- the real operator-command runner: .env is loaded by node, credentials only on standard input, output redacted
       Set-Item -Path function:Invoke-AdminCli -Value $realInvokeAdminCli
       New-AdminSandbox
       $script:NodeCalls = New-Object 'Collections.Generic.List[object]'
@@ -2067,11 +1899,7 @@ try {
     Remove-Item -Path function:Start-Process -ErrorAction SilentlyContinue
   }
 
-  # =============================================================================================
   Section 'M00.01 launcher process: app argument, caller folder, exit code, folder with spaces and Vietnamese letters'
-  # =============================================================================================
-  # The real script runs in a child process of the SAME PowerShell edition, copied into a folder whose name has spaces and
-  # Vietnamese letters (built from code points: this file stays ASCII), and is started from a DIFFERENT working directory.
   $psExe = (Get-Process -Id $PID).Path
   $accentName = 'Th' + [char]0x01B0 + ' m' + [char]0x1EE5 + 'c 11 Ship'
   $childRepo = Join-Path $tempRoot $accentName
@@ -2081,11 +1909,10 @@ try {
   $childScript = Join-Path $childLocal '11ship-launcher.ps1'
   $callerCwd = Join-Path $tempRoot 'caller cwd'
   New-Item -ItemType Directory -Force -Path $callerCwd | Out-Null
-  # Present and secret-bearing on purpose: a refusal must neither depend on it nor print it.
   Write-Text (Join-Path $childRepo '.env') "APP_ENV=development`nDEV_DB_PASSWORD=$($script:DevPassword)"
   function Invoke-Child([string[]]$Arguments) {
     $previous = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'   # Windows PowerShell 5.1 turns native stderr into an error under 'Stop'
+    $ErrorActionPreference = 'Continue'
     Push-Location -LiteralPath $callerCwd
     try {
       $text = (& $psExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $childScript @Arguments 2>&1 | Out-String)
@@ -2113,9 +1940,7 @@ try {
   $r = Invoke-Child @('-Command','App','-App','Food','-NoPause')
   Check ($r.Code -eq 1 -and $r.Text.Contains(': APP_NOT_READY)')) 'extra launcher arguments (-NoPause) are accepted next to -App'
 
-  # =============================================================================================
   Section 'M00.02 shared lock: wait limit, release, nesting, display-only metadata'
-  # =============================================================================================
   New-GitSandbox
   $env:SHIP11_LOCK_TIMEOUT_SECONDS = $null
   Check ((Get-LockWaitSeconds) -eq 120) 'the default wait for the lock is 120 seconds'
@@ -2157,7 +1982,6 @@ try {
   $info = $script:MetaInfo
   Check ($info.pid -eq $PID -and $info.step -ceq 'meta' -and $info.sinceUtc -and $info.repo -ceq $script:Repo) 'display metadata names this process, the step, the start time and the repo'
 
-  # --- another REAL process holds the lock -------------------------------------------------------
   New-GitSandbox; Record-Install
   Push-Upstream 'docs/note.md' 'pending upstream change'
   $headBefore = Head
@@ -2207,7 +2031,6 @@ try {
     $watch.Stop()
     Check ($watch.Elapsed.TotalSeconds -lt 20 -and $message.Contains(': APP_NOT_READY)') -and @($script:HostLog | Where-Object { $_.Contains('LAUNCH_LOCK_WAIT') }).Count -eq 0) 'Status and the App refusal take no lock: they answer at once while another process holds it'
 
-    # A crash: the holder dies without cleaning up. Its display file stays behind, the OS frees the lock.
     Write-Text $script:LockInfoFile '{"pid":999999,"step":"ghost","sinceUtc":"2001-01-01T00:00:00.0000000Z"}'
     Stop-Quietly $holderA
     Check ($holderA.HasExited) 'the holder process was killed'
@@ -2225,7 +2048,6 @@ try {
     $env:SHIP11_LOCK_TIMEOUT_SECONDS = $null
   }
 
-  # --- three real processes compete at once ------------------------------------------------------
   New-GitSandbox
   $events = Join-Path $tempRoot 'concurrent-events.txt'
   $procs = @((Start-LockHolder 'P1' 'start' 1200 '' $events), (Start-LockHolder 'P2' 'update' 1200 '' $events), (Start-LockHolder 'P3' 'test' 1200 '' $events))
@@ -2244,9 +2066,7 @@ try {
   Check (!$overlap -and $ordered.Count -eq 3) 'no two processes were ever inside the lock at the same time'
   Check (!(Test-LockHeld)) 'the lock is free after all of them'
 
-  # =============================================================================================
   Section 'M00.02 lock integration: update, dependencies, migration, build, process and test steps all run under the lock'
-  # =============================================================================================
   function Assert-AllHeld([string]$Name,[string[]]$Expected) {
     $held = @($script:LockObs | Where-Object { $_.Held })
     Check ($script:LockObs.Count -gt 0 -and $held.Count -eq $script:LockObs.Count) "$Name`: every step ran with the lock held ($($script:LockObs.Count) observed)"
@@ -2284,9 +2104,7 @@ try {
   Stop-Launcher | Out-Null
   Assert-AllHeld 'Stop' @('docker compose --env-file ' + $script:EnvFile + ' -f ' + $script:Compose + ' stop db-dev db-test')
 
-  # =============================================================================================
   Section 'M00.02 safe Git update: main mode'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   Invoke-Git $script:Repo @('checkout','-b','feature/x','--track','origin/main') | Out-Null
   Push-Upstream 'docs/note.md' 'x'
@@ -2341,9 +2159,7 @@ try {
   Check ($after -ne $before -and $after -eq (Invoke-Git $script:Seed @('rev-parse','HEAD'))) 'main + origin/main + clean: a normal fast-forward still works'
   Check ((Invoke-Git $script:Repo @('rev-list','--count','--merges','HEAD')) -eq '0') 'the fast-forward made no merge commit'
 
-  # =============================================================================================
   Section 'M00.02 safe Git update: UAT pin (verify only, never pull)'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   $pinned = Head
   Write-UatPin ('{ "sha": "' + $pinned + '" }')
@@ -2402,9 +2218,7 @@ try {
   $modeLines = @($script:HostLog | Where-Object { $_ -match '^Ch.{1,3} .{1,3} c.{1,3}p nh.{1,3}t: ' })
   Check ($modeLines.Count -eq 1 -and $modeLines[0].Contains('main')) 'Status shows the update mode line with main'
 
-  # =============================================================================================
   Section 'M00.02 relaunch after Update changed the launcher (in-process, fake child)'
-  # =============================================================================================
   function Arg-After([string[]]$List,[string]$Name) {
     $i = [Array]::IndexOf($List, $Name)
     if ($i -lt 0 -or ($i + 1) -ge $List.Count) { return $null }
@@ -2524,9 +2338,7 @@ try {
   Check (!$script:TakeoverPending -and !(Test-LockHeld)) 'the re-run launcher took the lock directly and released it at the end'
   Check ((Get-DependencyState) -eq 'ok') 'the re-run launcher left dependencies recorded as ok'
 
-  # =============================================================================================
   Section 'M00.02 two real launcher processes: Update replaces the launcher and hands the lock over'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   Push-UpstreamLauncher 'v2'
   $newHead = Invoke-Git $script:Seed @('rev-parse','HEAD')
@@ -2567,7 +2379,6 @@ try {
   $calls = @(Read-HarnessCalls)
   Check ($r.Code -eq 0 -and @($calls | Where-Object { $_.Text.StartsWith('start ') }).Count -eq 1 -and @($calls | Where-Object { $_.Text -match '^npm ' }).Count -eq 0) 'process level: an update that leaves the launcher alone runs one process and no install'
 
-  # No gap: while the new process is still starting up, a third launcher must not get the lock.
   New-GitSandbox; Record-Install
   Push-UpstreamLauncher 'v2'
   $env:SHIP11_HARNESS_DELAY_MS = '12000'
@@ -2601,9 +2412,7 @@ try {
     Stop-Quietly $oldProcess; if ($competitor) { Stop-Quietly $competitor }
   }
 
-  # =============================================================================================
   Section 'M00.02 F2: a failed Git read stops the update; an empty answer still works'
-  # =============================================================================================
   $faultStatus = '^status --porcelain --untracked-files=no$'
   $faultAdded = '^-c core\.quotepath=false diff --no-renames --name-only --diff-filter=A [0-9a-f]{40} [0-9a-f]{40}$'
   $faultMigrations = '^-c core\.quotepath=false diff --no-renames --name-only --diff-filter=A [0-9a-f]{40} [0-9a-f]{40} -- database/migrations$'
@@ -2614,7 +2423,6 @@ try {
     Check (!(Test-LockHeld) -and !(Test-GateHeld)) "$Name`: no lock or gate is left"
   }
 
-  # git status fails (exit 128): that is NOT "clean".
   New-GitSandbox; Record-Install
   Push-UpstreamLauncher 'v2'
   $before = Head
@@ -2627,7 +2435,6 @@ try {
   $message = Get-FailMessage { Update-Launcher }
   Check ($message -eq '' -and (Head) -ne $before) 'status read fails: the same Update works once Git answers again'
 
-  # git diff (files the update would add) fails while upstream adds an ignored .env that already exists.
   New-GitSandbox; Record-Install
   $envBefore = File-HashOrEmpty $script:EnvFile
   $envLength = ([IO.FileInfo]$script:EnvFile).Length
@@ -2641,7 +2448,6 @@ try {
   Expect-Fail 'UNTRACKED_COLLISION' 'with Git answering again the same upstream change is still refused as a collision' { Update-Launcher }
   Check ((File-HashOrEmpty $script:EnvFile) -eq $envBefore -and (Head) -eq $before) 'the ignored .env is still protected after the fault is gone'
 
-  # Diff fails on an update that adds an ordinary file: also stops before merge.
   New-GitSandbox; Record-Install
   Push-Upstream 'docs/note.md' 'new file'
   $before = Head
@@ -2649,7 +2455,6 @@ try {
   Expect-Fail 'GIT_DIFF_UNREADABLE' 'a failing diff stops an ordinary update too' { Update-Launcher }
   Assert-NothingHappened 'diff read fails (plain file)' $before
 
-  # merge-base: exit 1 = not an ancestor (diverged); anything else = could not tell.
   New-GitSandbox; Record-Install
   Push-Upstream 'docs/note.md' 'x'
   $before = Head
@@ -2657,7 +2462,6 @@ try {
   Expect-Fail 'GIT_STATE_UNREADABLE' 'a failing ancestry check is reported as unreadable, not as diverged history' { Update-Launcher }
   Assert-NothingHappened 'ancestry check fails' $before
 
-  # Valid empty answers must keep working: nothing added, nothing dirty.
   New-GitSandbox; Record-Install
   Push-Upstream 'database/migrations/1000_first.sql' 'SELECT 1; -- edited upstream'
   $before = Head
@@ -2666,7 +2470,6 @@ try {
   Check ($script:AddedMigrations -is [int] -and $script:AddedMigrations -eq 0) 'valid empty: zero new migrations is reported as 0'
   Check (@($script:HostLog | Where-Object { $_.Contains('UNREADABLE') }).Count -eq 0) 'valid empty: nothing is reported as unreadable'
 
-  # Migration count: a failed read must not be reported as "0 new migrations".
   New-GitSandbox; Record-Install
   Push-Upstream 'database/migrations/3000_third.sql' 'SELECT 3;'
   $script:GitFaults['migrations'] = $faultMigrations
@@ -2681,14 +2484,11 @@ try {
   Check ($null -eq (Invoke-InRepo { Get-AddedMigrationCount (Invoke-Git $script:Seed @('rev-parse','HEAD~1')) (Invoke-Git $script:Seed @('rev-parse','HEAD')) })) 'migration count unreadable: Get-AddedMigrationCount returns null'
   $script:GitFaults.Clear()
 
-  # =============================================================================================
   Section 'M00.02 F1: a launcher that loaded old code refuses to act once the code on disk changed (in-process)'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   Push-Upstream 'docs/note.md' 'pending'
   $before = Head
   $originRef = Invoke-Git $script:Repo @('rev-parse','origin/main')
-  # Another launcher replaced this file after this process loaded it.
   [IO.File]::AppendAllText($script:LauncherPath, "`n# replaced by another launcher after this process loaded its code`n")
   Check ($script:LoadedLauncherHash -and (File-HashOrEmpty $script:LauncherPath) -ne $script:LoadedLauncherHash) 'precondition: the launcher on disk differs from the code this process loaded'
   foreach ($commandName in @('Start','Update','Test','Stop')) {
@@ -2708,7 +2508,6 @@ try {
   Status-Launcher | Out-Null
   Check ($script:HostLog.Count -gt 0) 'Status (read only, no lock) still answers with old code'
 
-  # The menu was opened before the update: every action it offers is refused, none of them runs old code.
   Reset-Fakes
   foreach ($answer in @('1','2','3','4','0')) { $script:Answers.Enqueue($answer) }
   Menu | Out-Null
@@ -2716,15 +2515,12 @@ try {
   Check ($script:DockerCalls.Count -eq 0 -and $script:NpmCalls.Count -eq 0 -and $script:SqlCalls.Count -eq 0 -and $script:BackendStarts -eq 0 -and $script:GitCalls.Count -eq 0 -and $script:Answers.Count -eq 0) 'old menu: no Docker, npm, SQL, backend or Git, and the menu still ended on 0'
   Check (!(Test-LockHeld)) 'old menu: no lock left'
 
-  # Identity that did not change: everything still runs (control).
   New-GitSandbox; Record-Install
   Push-Upstream 'docs/note.md' 'pending'
   $message = Get-FailMessage { Update-Launcher }
   Check ($message -eq '' -and (Head) -eq (Invoke-Git $script:Seed @('rev-parse','HEAD'))) 'control: with unchanged launcher code Update still works'
 
-  # =============================================================================================
   Section 'M00.02 F1: barrier with real processes - B loaded v1, A updates to v2 while B waits, B must not act with v1'
-  # =============================================================================================
   New-GitSandbox; Record-Install
   Push-UpstreamLauncher 'v2'
   $newHead = Invoke-Git $script:Seed @('rev-parse','HEAD')
@@ -2736,7 +2532,6 @@ try {
   $procB = @{}
   $procA = $null
   try {
-    # B processes: they load the launcher that is on disk now (v1), then wait before asking for the lock.
     $env:SHIP11_HARNESS_WAIT_FILE = $barrier
     $procB['start'] = Start-Helper $harnessInSandbox @('-Command','Start','-NoPause')
     $procB['update'] = Start-Helper $harnessInSandbox @('-Command','Update','-Yes','-ForceDependencies','-NoPause')
@@ -2751,7 +2546,6 @@ try {
     Check ($loaded -eq 3) 'barrier: three launcher processes loaded v1 and are waiting before they ask for the lock'
     Check (@(Read-HarnessCalls | Where-Object { $_.Text -match 'marker=v2' }).Count -eq 0) 'barrier: none of them has v2 code'
 
-    # A updates the checkout to v2 (its new launcher holds the lock while the work runs).
     $env:SHIP11_HARNESS_DELAY_MS = '5000'
     $procA = Start-Helper $harnessInSandbox @('-Command','Update','-Yes','-ForceDependencies','-NoPause')
     $env:SHIP11_HARNESS_DELAY_MS = $null
@@ -2762,7 +2556,6 @@ try {
       if (!$v2Started) { Start-Sleep -Milliseconds 100 }
     }
     Check $v2Started 'barrier: A put v2 on disk and started the v2 launcher'
-    # Release the old processes now: they ask for the lock while v2 is working, and get it when v2 is done.
     [IO.File]::WriteAllText($barrier, 'go')
     foreach ($proc in @($procA) + @($procB.Values)) { if (!$proc.WaitForExit(300000)) { Stop-Quietly $proc } }
 
@@ -2789,11 +2582,8 @@ try {
     foreach ($proc in @($procA) + @($procB.Values)) { if ($proc) { Stop-Quietly $proc } }
   }
 
-  # =============================================================================================
   Section 'M00.02 F3: a failed identity read after the lock was taken gives the lock back at once'
-  # =============================================================================================
   function Assert-IdentityFaultClean([string]$Name,[string]$HeadBefore,[string]$OriginBefore) {
-    # Checked first and right away: a leaked handle would still hold the lock here (nothing forces a garbage collection).
     $held = Test-LockHeld
     $gitCallsMade = $script:GitCalls.Count
     Check (!$held) "$Name`: the lock is free immediately (no handle left for the garbage collector)"
@@ -2801,7 +2591,6 @@ try {
     Check ($script:DockerCalls.Count -eq 0 -and @($script:NpmCalls).Count -eq 0 -and $script:SqlCalls.Count -eq 0 -and $script:BackendStarts -eq 0 -and $gitCallsMade -eq 0 -and !(Test-Path -LiteralPath $script:StateFile)) "$Name`: no Git, npm, Docker, migration or backend step ran"
     Check ((Head) -eq $HeadBefore -and (Invoke-Git $script:Repo @('rev-parse','origin/main')) -eq $OriginBefore) "$Name`: HEAD and origin/main did not move"
   }
-  # A short wait keeps a launcher that leaks its handle from stalling the whole run for 120 seconds per step.
   $env:SHIP11_LOCK_TIMEOUT_SECONDS = '3'
   New-GitSandbox; Record-Install
   Push-Upstream 'docs/note.md' 'pending'
@@ -2820,7 +2609,6 @@ try {
     Assert-IdentityFaultClean $stepName $before $originRef
   }
 
-  # The first process (here: the menu) stays alive; a second REAL process must get the lock at once.
   Reset-Fakes
   $script:IdentityFault = $true
   foreach ($answer in @('1','2','0')) { $script:Answers.Enqueue($answer) }
@@ -2835,14 +2623,12 @@ try {
     Check ($finished -and $second.ExitCode -eq 0) 'a second real process got the lock immediately while the first process is still alive (no LAUNCH_LOCK_TIMEOUT)'
   } finally { $env:SHIP11_LOCK_TIMEOUT_SECONDS = '3' }
 
-  # Readable again: the same launcher runs normally.
   $script:IdentityFault = $false
   Reset-Fakes
   $message = Get-FailMessage { Update-Launcher }
   Check ($message -eq '' -and (Head) -eq (Invoke-Git $script:Seed @('rev-parse','HEAD'))) 'once the launcher file is readable again the same process runs Update normally'
   Check (!(Test-LockHeld)) 'and gives the lock back afterwards'
 
-  # The real cause: another process holds the launcher file open exclusively.
   New-GitSandbox; Record-Install
   $before = Head
   $originRef = Invoke-Git $script:Repo @('rev-parse','origin/main')
@@ -2866,12 +2652,9 @@ try {
   }
   $env:SHIP11_LOCK_TIMEOUT_SECONDS = $null
 
-  # =============================================================================================
   Section 'Wrappers and real Windows double-click behaviour'
-  # =============================================================================================
   $source = Get-Content -Raw -Encoding UTF8 -LiteralPath $scriptPath
   foreach ($forbidden in @('reset --hard','down -v','db:migrate:remote','git stash','push --force','audit fix')) { Check (!$source.Contains($forbidden)) "source excludes forbidden operation: $forbidden" }
-  # M01.22: the test SMS inbox reader is a separate tool (not a launcher wrapper); tests/test-sms-tool covers it.
   $wrappers = @(Get-ChildItem -LiteralPath (Split-Path $scriptPath) -Filter '*.cmd' | Where-Object { $_.Name -ne '11ship-test-sms.cmd' })
   Check ($wrappers.Count -eq 10) 'menu, five command wrappers, three app wrappers and the versions wrapper exist'
   $expectedWrappers = @('11Ship.cmd','11Ship-Start.cmd','11Ship-Update.cmd','11Ship-Test.cmd','11Ship-Stop.cmd','11Ship-Status.cmd','11Ship-Admin.cmd','11Ship-Food.cmd','11Ship-Ship.cmd','11Ship-Versions.cmd')
@@ -2889,7 +2672,6 @@ try {
 
   if (!$onWindows) { $script:Skipped.Add('real Windows wrapper runs (cmd.exe double-click simulation) - not Windows') }
   else {
-    # A copy of tools\local in a folder with a space: the wrappers then manage that empty sandbox, not this repo.
     $copyRepo = Join-Path $tempRoot 'copy repo'
     $copyLocal = Join-Path (Join-Path $copyRepo 'tools') 'local'
     New-Item -ItemType Directory -Force -Path $copyLocal | Out-Null
@@ -2900,9 +2682,8 @@ try {
     $captured = Join-Path $tempRoot 'status-output.txt'
     $env:SHIP11_NO_PAUSE = $null
 
-    # Terminal / automation style: redirected streams. Must finish by itself.
     $p = Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c ""{0}""' -f $wrapper) -RedirectStandardInput $emptyInput -RedirectStandardOutput $captured -PassThru -WindowStyle Hidden
-    $null = $p.Handle   # without a cached handle, ExitCode stays empty for a process started with -PassThru
+    $null = $p.Handle
     $finished = $p.WaitForExit(180000)
     if (!$finished) { & taskkill.exe /PID $p.Id /T /F | Out-Null }
     Check $finished 'F05: wrapper with redirected streams finishes without waiting for a key'
@@ -2912,7 +2693,6 @@ try {
     Check ($record -and $record.command -eq 'Status' -and $record.exitCode -eq 0 -and $record.waitedForOwner -eq $false) 'F05: run record says Status succeeded without a pause'
     Remove-Item -LiteralPath $runRecord -Force -ErrorAction SilentlyContinue
 
-    # Double-click: Explorer runs  cmd.exe /c ""<wrapper>""  in a NEW console. Same call here.
     $p = Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c ""{0}""' -f $wrapper) -PassThru -WindowStyle Hidden
     try {
       $deadline = [DateTime]::UtcNow.AddSeconds(180)
@@ -2925,7 +2705,6 @@ try {
       Check (!$p.HasExited) 'F05: the window is still open 5 seconds after a SUCCESSFUL double-clicked Status'
     } finally { if (!$p.HasExited) { & taskkill.exe /PID $p.Id /T /F | Out-Null } }
 
-    # M00.01: the three app wrappers themselves, in a folder with a space and Vietnamese letters, started from ANOTHER folder.
     $appRepo = Join-Path $tempRoot ('Th' + [char]0x01B0 + ' m' + [char]0x1EE5 + 'c wrappers')
     $appLocal = Join-Path (Join-Path $appRepo 'tools') 'local'
     New-Item -ItemType Directory -Force -Path $appLocal | Out-Null

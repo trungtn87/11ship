@@ -8,7 +8,6 @@ import '../m02/menu_models.dart';
 
 const int shopLogoMaxBytes = 1048576;
 
-/// Optional capability: logo selection does not change the dish picker.
 abstract class ShopLogoPickerPort {
   Future<PickedImage?> pickLogo();
 }
@@ -18,7 +17,6 @@ class ShopLogoException implements Exception {
   final String message;
 }
 
-/// A replay refusal is not proof that the original write did not commit.
 bool shopWriteOutcomeUnknown(AuthFailure failure) =>
     failure.outcomeUnknown ||
     failure.kind == AuthFailureKind.badResponse ||
@@ -39,8 +37,6 @@ String? shopLogoFailureText(AuthFailure failure) {
   return null;
 }
 
-/// 384px PNG normally fits already (even uncompressed RGBA is under 600 KiB).
-/// Retain a bounded JPEG fallback and always measure bytes before Base64.
 Future<ShopLogoData> encodeShopLogo(Uint8List png) async {
   if (png.isNotEmpty && png.length <= shopLogoMaxBytes) {
     return ShopLogoData(contentType: 'image/png', encoded: base64Encode(png));

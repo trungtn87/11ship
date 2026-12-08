@@ -124,7 +124,6 @@ describe('builds', () => {
   it('live build contains no design preview', () => {
     const live = mkdtempSync(join(tmpdir(), 'client-live-'));
     try {
-      // ui-foundation is design-only, so it must refuse a live build.
       assert.throws(() => buildClientWeb('ui-foundation', { outDir: live, quiet: true }), /design-only/);
     } finally {
       rmSync(live, { recursive: true, force: true });

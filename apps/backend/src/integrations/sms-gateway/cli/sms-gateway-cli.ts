@@ -18,12 +18,6 @@ export interface SmsGatewayCliIo {
 const USAGE =
   'usage: sms-gateway:ctl pair --label <name> | list | revoke --device-id <uuid> | enable | disable';
 
-/**
- * Operator tool for the SMS gateway (issue #102): pairing, listing, revoking and the backend kill switch. It is the ONLY way to
- * create a gateway credential; there is no HTTP route for it. The credential (256 random bits) is printed exactly once on
- * standard output and only its SHA-256 is stored, so a lost credential is replaced by pairing again and revoking the old device.
- * Exit code: 0 done, 1 refused or failed, 2 usage.
- */
 export async function runSmsGatewayCli(io: SmsGatewayCliIo): Promise<number> {
   const program = 'sms-gateway:ctl';
   const fail = (message: string, code = 1): number => {

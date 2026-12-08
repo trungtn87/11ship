@@ -23,13 +23,6 @@ const HISTORY_LIMIT = 30;
 const iso = (ms: number): string => new Date(ms).toISOString();
 const groupVersion = (rows: readonly WalletParameter[]): number => rows.reduce((sum, row) => sum + row.version, 0);
 
-/**
- * Cài đặt → Tham số hệ thống → Phí và khuyến mãi ví (Owner decision 2026-12-06): the monthly promotion of the Shipper and of the shop, the platform fee per
- * completed order of a shop (all default 0) and the minimum shop top-up. SYSTEM changes them, any ADMIN reads them (the rule of every system parameter). The values
- * are read from the database on every use: a change applies to the next order or the next month grant and never rewrites what already happened. One transaction:
- * actor locks -> all rows FOR UPDATE -> version check -> writes -> change log -> audit -> outbox. The screen carries one version for the group (the sum of the row
- * versions), so a second session that saved in between is a conflict, never a silent overwrite.
- */
 @Injectable()
 export class WalletFeeParametersService {
   readonly #lockTimeoutMs: number;
@@ -90,7 +83,6 @@ export class WalletFeeParametersService {
         const wanted: Readonly<Partial<Record<WalletParameterKey, number>>> = body.values;
         const changed: JsonObject[] = [];
         for (const row of rows) {
-          // A key the client did not send keeps its current value (the six-key contract of the screen written before the shop withdrawal minimum).
           const next = wanted[row.key] ?? row.valueVnd;
           if (row.valueVnd === next) {
             continue;
@@ -131,7 +123,6 @@ export class WalletFeeParametersService {
     );
   }
 
-  /** The administration actor under the module's locks, the database clock read after them, then the parameter access rule. */
   async #lockActor(context: TransactionContext, known: SessionLookup, access: ParameterAccess): Promise<LockedActor> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const nowMs = await freshClockMs(context);

@@ -6,10 +6,6 @@ import 'package:food/food_tabs.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// One page per food order: a notification of a delivery that belongs to an order opens that ORDER (older notices and earlier calls included, found by the
-// delivery's own order link); a direct delivery's notice opens the direct delivery; when the link cannot be read the delivery page shows the server's answer
-// and never another order. The server decides the target and the right (see the backend tests); the phone never guesses from a code.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Map<String, Object?> _delivery(String id, {required String source, String? orderId}) => <String, Object?>{
@@ -30,7 +26,6 @@ Map<String, Object?> _delivery(String id, {required String source, String? order
 class _Linked extends SampleShopSource {
   _Linked(this.links);
 
-  /// delivery id -> its wire body; an id that is not here is "not found".
   final Map<String, Map<String, Object?>> links;
 
   @override

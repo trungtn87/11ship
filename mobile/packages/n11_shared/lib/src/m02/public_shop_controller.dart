@@ -4,9 +4,6 @@ import '../account/models.dart';
 import 'menu_models.dart';
 import 'availability_refresh.dart';
 
-// K01 / K02: what a customer sees of one shop. The shop id comes from the entry point that opens the screen; there is no search here.
-// Network trouble is not the same as "shop not available": data that was loaded stays on screen, marked as not up to date.
-
 enum PublicLoad { idle, loading, ready, notFound, unavailable, failed, notConnected }
 
 class PublicShopController extends ChangeNotifier {
@@ -28,7 +25,6 @@ class PublicShopController extends ChangeNotifier {
   PublicLoad get state => _state;
   ShopMenuView? get view => _view;
 
-  /// The last refresh failed but older data is still shown.
   bool get stale => _stale;
 
   Future<void> load() async {

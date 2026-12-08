@@ -1,13 +1,3 @@
-// Configuration of the Android push provider (M08, Firebase Cloud Messaging HTTP v1). Pure validation: nothing here reads the environment by itself,
-// reads the credential file, or reports a value; only the NAMES of invalid variables are reported. The credential (a service-account JSON) is never in
-// source, in a log or in an APK: the server reads it from a file the operator mounts.
-//
-//   PUSH_FCM_PROJECT_ID              Firebase project id (lower-case letters, digits, hyphens)
-//   PUSH_FCM_SERVICE_ACCOUNT_FILE    absolute path of the service-account JSON (needs the firebase.messaging role)
-//   PUSH_FCM_API_ORIGIN              optional; default https://fcm.googleapis.com. http:// only for a loopback host in development / test (a local stand-in server)
-//
-// Both of the first two unset (default): push is NOT configured. The inbox and the live sync still work; every push is recorded as skipped with the reason
-// PROVIDER_NOT_CONFIGURED, never as sent. Exactly one of the two set is a configuration error.
 
 export const PUSH_FCM_PROJECT_ID_ENV = 'PUSH_FCM_PROJECT_ID';
 export const PUSH_FCM_SERVICE_ACCOUNT_FILE_ENV = 'PUSH_FCM_SERVICE_ACCOUNT_FILE';
@@ -16,7 +6,6 @@ export const PUSH_FCM_API_ORIGIN_ENV = 'PUSH_FCM_API_ORIGIN';
 export interface PushConfig {
   readonly projectId: string;
   readonly serviceAccountFile: string;
-  /** `scheme://host[:port]`, no trailing slash. */
   readonly apiOrigin: string;
 }
 

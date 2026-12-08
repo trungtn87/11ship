@@ -26,7 +26,6 @@ export interface StatusResponse {
 
 export type Csrf = string | string[] | undefined;
 
-/** Which commands need a reason and which one carries the classification; everything else names only the version. */
 const PARSERS: Readonly<Record<ShipperCommand, (body: unknown) => CommandInput>> = {
   approve: parseVersionBody,
   reject: parseReasonBody,
@@ -39,7 +38,6 @@ const PARSERS: Readonly<Record<ShipperCommand, (body: unknown) => CommandInput>>
   closure_finalize: parseVersionBody,
 };
 
-/** Shared transport of the administration routes: exact Origin, quota, JSON, then the cookie/CSRF precheck inside the service. */
 export class AdminTransport {
   readonly #origins: ReadonlySet<string>;
   readonly #trustedProxies: ReadonlySet<string>;
@@ -52,7 +50,6 @@ export class AdminTransport {
     this.#trustedProxies = new Set(config.trustedProxyIps);
   }
 
-  /** A GET: an Origin that is present must be an allowed one; returns the SESSION cookie token. */
   read(request: AdminRequest): string | undefined {
     const origin = request.headers.origin;
     if (origin !== undefined && (typeof origin !== 'string' || !this.#origins.has(origin))) {
@@ -61,7 +58,6 @@ export class AdminTransport {
     return readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
   }
 
-  /** Origin and JSON checks for a read-only POST. */
   readJsonPost(request: AdminRequest): string | undefined {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) {
@@ -73,7 +69,6 @@ export class AdminTransport {
     return readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
   }
 
-  /** A write also reserves ingress quota in its own short transaction. */
   async write(request: AdminRequest): Promise<string | undefined> {
     const token = this.readJsonPost(request);
     await this.limiter.reserveTotpRequest(resolveClientIp(request.socket.remoteAddress, request.headers['x-forwarded-for'], this.#trustedProxies));
@@ -81,12 +76,6 @@ export class AdminTransport {
   }
 }
 
-/**
- * /v1/admin/shippers (M03, Administration web): GET list, GET detail and one POST per command. The SESSION cookie is the only
- * credential; the actor comes from the session and the target from the path, never from a body. Same order as every administration
- * write: transport, quota, strict parser, cookie/CSRF precheck, then the service authorizes again under locks. There is no delete
- * and no "add Shipper": Shippers register through M01. No-store comes from the module.
- */
 @Controller('admin/shippers')
 export class AdminShipperController {
   readonly #transport: AdminTransport;
@@ -176,7 +165,6 @@ export class AdminShipperController {
   }
 }
 
-/** /v1/admin/system-settings/shipper-wallet (SYSTEM changes, any ADMIN reads): the minimum top-up and withdrawal per request. */
 @Controller('admin/system-settings/shipper-wallet')
 export class ShipperWalletParametersController {
   readonly #transport: AdminTransport;
@@ -207,7 +195,6 @@ export class ShipperWalletParametersController {
   }
 }
 
-/** /v1/admin/system-settings/wallet-fees (SYSTEM changes, any ADMIN reads): the monthly promotion of Shipper and shop, the shop fee per completed order, the shop top-up minimum. */
 @Controller('admin/system-settings/wallet-fees')
 export class WalletFeeParametersController {
   readonly #transport: AdminTransport;

@@ -17,7 +17,6 @@ import {
   totpNow,
 } from './support/admin-fixtures';
 
-// M01-D-LOGIN - persistent rate limits (PostgreSQL buckets), locks and the Retry-After header.
 describe('M01-D-LOGIN - limits and locks', () => {
   let app: AdminApp;
   let system: SystemAccount;
@@ -67,7 +66,6 @@ describe('M01-D-LOGIN - limits and locks', () => {
         ready.resolve(pid.rows[0]?.pid as number);
         return repository.reserveRequest(context, { bucketKey: key, kind: 'LOGIN_REQUEST_IP', limit: 2, windowSeconds: 60 });
       });
-      // Observe the real conflicting insert waiting after it has evaluated its own clock.
       void pending.catch((error: unknown) => ready.reject(error));
       const pid = await ready.promise;
       await eventually(async () => {
@@ -75,9 +73,7 @@ describe('M01-D-LOGIN - limits and locks', () => {
           "SELECT wait_event_type = 'Lock' AS waiting FROM pg_stat_activity WHERE pid = $1", [pid]);
         return row.rows[0]?.waiting === true;
       }, 'request reservation waits for the first bucket insert');
-      // Advance the DB clock beyond its millisecond precision, after the lock wait was observed.
       await first.query('SELECT pg_sleep(0.01)');
-      // The winner publishes a window newer than the waiter's already captured statement clock.
       await first.query(`WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t)
         UPDATE app.admin_auth_limits SET window_started_at = t, updated_at = t FROM clock WHERE bucket_key = $1`, [key]);
       await first.query('COMMIT');
@@ -113,7 +109,6 @@ describe('M01-D-LOGIN - limits and locks', () => {
       const wrong = await app.call('POST', '/login', { body: loginBody(system, { password: 'Wrong-Password-1' }) });
       expect(wrong.status).toBe(401);
       if (index === 4) {
-        // Keep the per-address request quota out of the way: it is a different mechanism with its own test.
         await app.pool.query(`DELETE FROM app.admin_auth_limits WHERE kind IN ('LOGIN_REQUEST_IP')`);
       }
     }
@@ -122,7 +117,6 @@ describe('M01-D-LOGIN - limits and locks', () => {
     const before = await app.pool.query<{ locked_until: Date | null }>(
       `SELECT max(locked_until) AS locked_until FROM app.admin_auth_limits WHERE kind = 'LOGIN_PHONE'`,
     );
-    // Even the CORRECT password is refused while locked, and the lock is not extended.
     const correct = await app.call('POST', '/login', { body: loginBody(system) });
     expect(correct.status).toBe(429);
     expect(Number(correct.headers['retry-after'])).toBeGreaterThanOrEqual(1);

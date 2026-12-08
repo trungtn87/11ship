@@ -137,13 +137,11 @@ describe('activation state view (contract 6.3, 6.1.1)', () => {
     expect(open).toMatchObject({ state: 'STARTED', phone_verification_mode: 'DISABLED_TEST', restart_required: false, csrf_token: 'csrf' });
     expect(open).not.toHaveProperty('otp');
     expect(open.password_deadline).toBe(new Date(created + PASSWORD_DEADLINE_MS).toISOString());
-    // The deadline is never later than the end of the attempt.
     const capped = stateBody(
       { attempt: attempt({ phoneVerificationMode: 'DISABLED_TEST', createdAtMs: created, expiresAtMs: created + 1000 }), newestChallenge: undefined, invitation, nowMs: created },
       undefined,
     );
     expect(capped.password_deadline).toBe(new Date(created + 1000).toISOString());
-    // Strictly after the deadline the page is told to restart; AT the deadline it is not.
     const atDeadline = stateBody(
       { attempt: attempt({ phoneVerificationMode: 'DISABLED_TEST', createdAtMs: NOW - PASSWORD_DEADLINE_MS, expiresAtMs: NOW + 600_000 }), newestChallenge: undefined, invitation, nowMs: NOW },
       undefined,

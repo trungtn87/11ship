@@ -5,8 +5,6 @@ import { AnalyticsQuery, AnalyticsRange } from './ops-analytics-service';
 import { AnomalyAction, ANOMALY_ACTIONS } from './ops-anomaly-service';
 import { CASE_STATUSES, CaseStatus, RULE_KINDS, RuleKind } from './ops-anomaly-repository';
 
-// Strict parsers: an unknown key, a wrong type or an out-of-range number is ADMIN_INPUT_INVALID (a query or a body is never "best effort").
-
 const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };

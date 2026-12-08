@@ -3,14 +3,9 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { toSafeInteger } from '../driver/driver-db';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// "Thời gian trả lời đề xuất phí" (Cài đặt › Đơn hàng): how many minutes the payer has to answer a fee a Shipper proposed. SYSTEM changes it, an ADMIN reads it.
-// The value lives in app.order_parameters and is read from the database on every use (no cache, no default in code): a change applies to the counter-offers made
-// AFTER it and never moves the deadline of one already waiting, because each offer stores its own deadline when it is made.
-
 export const FEE_ANSWER_MINUTES_KEY = 'fee_answer_minutes';
 export const ORDER_PARAMETER_KEYS = [FEE_ANSWER_MINUTES_KEY] as const;
 export type OrderParameterKey = (typeof ORDER_PARAMETER_KEYS)[number];
-/** A whole, positive number of minutes. The upper bound only guards against a typo (one day, like the order timeouts). */
 export const FEE_ANSWER_MINUTES_MIN = 1;
 export const FEE_ANSWER_MINUTES_MAX = 1440;
 
@@ -49,7 +44,6 @@ const toParameter = (row: RawParameter): OrderParameter => ({
   updatedBy: row.updated_by,
 });
 
-/** SQL for app.order_parameters and its change log. */
 @Injectable()
 export class OrderParametersRepository {
   async readAll(context: TransactionContext): Promise<OrderParameter[]> {
@@ -82,7 +76,6 @@ export class OrderParametersRepository {
     );
   }
 
-  /** Newest first. */
   async recentChanges(context: TransactionContext, limit: number): Promise<OrderParameterChange[]> {
     const result = await context.query<{ change_id: string; param_key: OrderParameterKey; old_value: string; new_value: string; changed_by: string; changed_ms: string }>(
       `SELECT change_id::text AS change_id, param_key, old_value::text AS old_value, new_value::text AS new_value, changed_by::text AS changed_by,
@@ -101,7 +94,6 @@ export class OrderParametersRepository {
   }
 }
 
-/** The in-process API of the agreement: the minutes configured NOW, read inside the transaction that makes the counter-offer. A missing row is a broken installation. */
 @Injectable()
 export class FeeAnswerParameterReader {
   constructor(private readonly parameters: OrderParametersRepository) {}

@@ -12,7 +12,6 @@ import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { FINANCE_PERMISSION_READ, PERMISSION_REPORT_READ } from '../../finance/finance-access/finance-access-constants';
 import { BusinessTradeReader } from '../../orders-delivery/orders/business-trade-reader';
 
-/** Compare elapsed time with the same elapsed time in the preceding period; future hours never enter either side. */
 export function comparisonPeriods(p:Period,now:number):{current:Period;previous:Period} {
   const current={...p,toMs:Math.min(p.toMs,now)};
   let start=p.fromMs-(p.toMs-p.fromMs);let end=p.fromMs;

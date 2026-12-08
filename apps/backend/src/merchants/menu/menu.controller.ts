@@ -20,10 +20,6 @@ function requestIdOf(request: { requestId?: string }): string {
 
 type Key = string | string[] | undefined;
 
-/**
- * HTTP adapter of the owner's menu (M02-MON): parses strictly, calls one service, wraps the result in { data }. The user and the
- * session come only from the authenticated principal. No route here takes a shop id: the shop is the caller's own.
- */
 @Controller('shop/me/menu')
 @UseGuards(SessionAuthGuard)
 export class MenuOwnerController {
@@ -99,10 +95,6 @@ export class MenuOwnerController {
   }
 }
 
-/**
- * What a customer (no session) may read: the public view of one shop with its menu, and a dish picture by its unguessable id. Read
- * only, nothing personal in either answer. This is not a search: a shop id has to be known (a link, a later discovery module).
- */
 @Controller()
 export class MenuPublicController {
   constructor(private readonly menu: MenuService) {}
@@ -117,7 +109,6 @@ export class MenuPublicController {
   async image(@Param('imageId') imageId: string, @Res({ passthrough: true }) response: { setHeader(name: string, value: string): unknown }) {
     const image = await this.menu.readImage(imageId);
     response.setHeader('Content-Type', image.contentType);
-    // The id names immutable bytes, so the answer never changes.
     response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
@@ -127,10 +118,6 @@ export class MenuPublicController {
 
 type NoStore = { setHeader(name: string, value: string): unknown };
 
-/**
- * Public discovery of M02: service areas and groups to choose from, the shops of an area and the dishes (with search and filters).
- * No session, read only, never cached (what is open now changes by the minute).
- */
 @Controller()
 export class DiscoveryController {
   constructor(private readonly discovery: DiscoveryService) {}

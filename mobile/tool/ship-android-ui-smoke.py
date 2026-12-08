@@ -15,7 +15,6 @@ import xml.etree.ElementTree as ET
 
 
 def _apk(pattern):
-    # The workflow names the APK 11Ship-v<versionName>.apk; exactly one file must match (a stale copy is refused).
     found = sorted(glob.glob(pattern))
     if len(found) != 1:
         raise SystemExit(f"expected one APK matching {pattern}, found {found}")
@@ -32,8 +31,6 @@ def adb(*args, binary=False):
 
 
 def nodes():
-    # Right after a cold start uiautomator can answer "null root node" (no window yet): that is "not ready", not a result, so the caller's wait loop
-    # asks again. A real failure (the app never shows its UI) still ends in the wait's AssertionError, with the logcat printed below.
     try:
         adb('shell', 'uiautomator', 'dump', '/sdcard/ship-ui.xml')
         raw = adb('exec-out', 'cat', '/sdcard/ship-ui.xml')
@@ -60,9 +57,6 @@ def wait(label, scroll=False):
         position = find(label)
         if position is not None:
             return position
-        # Start in the Flutter activity/header area, not on the native map: a
-        # swipe that begins on MapLibre pans it instead of scrolling home.
-        # The expected label must still become visible; never waive the check.
         if scroll and attempt in (2, 5, 8):
             adb('shell', 'input', 'swipe', '195', '300', '195', '120', '350')
         time.sleep(1)
@@ -82,23 +76,18 @@ def capture(name):
 
 try:
     adb('install', '-r', _apk('11Ship-v*.apk'))
-    # Cold launch without network or location access: map must render from APK assets.
     adb('shell', 'svc', 'wifi', 'disable')
     adb('shell', 'svc', 'data', 'disable')
     adb('shell', 'settings', 'put', 'secure', 'location_mode', '0')
-    # Set density first so Launcher never sees 360px at the Pixel's old high DPI.
     adb('shell', 'wm', 'density', '160')
-    # Owner V5 evidence viewport.
     adb('shell', 'wm', 'size', '390x844')
     time.sleep(1)
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
     wait('Bản đồ offline Cao Bằng đã hiển thị')
-    # Guest without a position: "Bật định vị ngay" is shown on the first screen (above the bottom navigation, about y 730) and the map above is unchanged.
     _, locate_y = wait('Bật định vị ngay')
     assert locate_y < 730, f'the locate button must be on the first screen, got y={locate_y}'
     capture('01-home-offline-no-gps')
-    # #392 Home: header on one row, the round Online control with its status label, the receiving-area card with its short radius chip.
     wait('Nhận đơn giao hàng', scroll=True)
     wait('Chưa có trạng thái hoạt động', scroll=True)
     wait('Chờ vị trí để hiện bán kính', scroll=True)
@@ -108,10 +97,8 @@ try:
     online = [n for n in hierarchy if 'Bật online' in (n.get('text', '') + n.get('content-desc', '')) and n.get('clickable') == 'true']
     assert any('Bật online' in text for text in labels), 'the disabled online control must actually be visible'
     assert not online, 'unknown activity must not expose an online action'
-    # One online control only: no separate sharing control, and no standing status line while there is nothing to say.
     assert not any('chia sẻ vị trí' in text for text in labels), 'no separate location-sharing control or standing status'
     assert not any('trong M01' in text for text in labels)
-    # #392: no wallet or top-up action on Home, and no offers for a guest (nothing is ready to receive without a sign-in).
     assert not any('Nạp tiền' in text or 'Ví tiền' in text for text in labels), 'Home must not show the wallet or top-up actions'
     assert not any('Đơn có thể nhận' in text for text in labels), 'a guest must not see receivable orders'
     capture('01b-home-activity')
@@ -119,9 +106,7 @@ try:
     for tab, title, name in [
         ('Thông báo', 'Đăng nhập để xem thông báo của bạn.', '02-notifications'),
         ('Đơn hàng', 'Chưa có đơn hàng', '03-orders'),
-        # S03 guest: the process & benefits card (Owner 14/11), no income figures.
         ('Thu nhập', 'Quy trình & quyền lợi tài xế 11Ship', '04-income'),
-        # S05 guest: the outlined "Đăng ký làm shipper" action (registration of an account; approval is separate).
         ('Tài khoản', 'Đăng ký làm shipper', '05-account'),
     ]:
         tap(tab)
@@ -151,7 +136,6 @@ finally:
     capture('last-screen')
     log = adb('logcat', '-d', '-t', '1500')
     (OUTPUT / 'logcat.txt').write_text(log)
-    # The lines that explain a launch that never showed its UI, printed so the CI log carries them (the full logcat is in the artifact).
     key = re.compile(r'FATAL|AndroidRuntime|ClassNotFound|NoClassDefFound|UnsatisfiedLink|Error registering plugin|Process: vn\.eleven|ANR in|has died|Force finishing|vn\.eleven\.(ship|m14)', re.I)
     lines = [line for line in log.splitlines() if key.search(line)]
     print('--- logcat (filtered, last 80) ---')

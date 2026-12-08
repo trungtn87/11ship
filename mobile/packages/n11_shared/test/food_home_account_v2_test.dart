@@ -135,21 +135,17 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
-        // Shop 1 shows top 3 dishes by soldCount (40, 25, 18), not the 4th (soldCount 2).
         expect(find.byKey(const Key('shop-dishes-s1')), findsOneWidget);
         expect(find.byKey(const Key('shop-dish-d-top1')), findsOneWidget);
         expect(find.byKey(const Key('shop-dish-d-top2')), findsOneWidget);
         expect(find.byKey(const Key('shop-dish-d-top3')), findsOneWidget);
         expect(find.byKey(const Key('shop-dish-d-low')), findsNothing);
 
-        // Single rating (in the info row under the name, not on the image); never repeated in text.
         expect(find.byKey(const Key('shop-rating-s1')), findsOneWidget);
         expect(find.text('5.0'), findsOneWidget);
 
-        // Shop 2 has no dishes: strip is cleanly hidden.
         expect(find.byKey(const Key('shop-dishes-s2')), findsNothing);
 
-        // Selecting Đồ uống filters dish chips to Đồ uống only.
         await tester.tap(find.byKey(const Key('home-cat-c-drink')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('shop-dish-d-top3')), findsOneWidget);
@@ -254,7 +250,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
-        // No shop yet: shows register subtitle, no duplicate shop-entry, and grouped settings.
         expect(find.byKey(const Key('shop-entry')), findsNothing);
         expect(find.byKey(const Key('account-shop-manage-card')), findsOneWidget);
         expect(find.text('Đăng ký tạo quán mới trên 11Food'), findsOneWidget);
@@ -268,7 +263,6 @@ void main() {
         expect(registerTapped, isTrue);
         expect(manageTapped, isFalse);
 
-        // Incomplete shop profile -> updates subtitle.
         shopServer.profile = <String, Object?>{
           'shop_id': 's-1',
           'name': 'Quán Mới',
@@ -290,11 +284,9 @@ void main() {
           findsOneWidget,
         );
 
-        // Approved SHOP_OWNER -> shows Chủ quán badge and management subtitle.
         shopServer.owner = true;
         await session.refreshIdentity();
         await tester.pumpAndSettle();
-        // The badge chip and the role switch segment both read "Chủ quán" now.
         expect(find.text('Chủ quán'), findsNWidgets(2));
         expect(find.byKey(const Key('account-role-switch')), findsOneWidget);
         expect(find.text('Thông tin quán, thực đơn và đơn hàng'), findsOneWidget);

@@ -14,11 +14,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * Local state of the gateway. The device credential is sealed with an AES-256-GCM key that lives in the Android Keystore (the key
- * material never leaves the secure hardware/OS store); only the sealed bytes are in SharedPreferences. Nothing here ever holds an
- * OTP or a full phone number: a job's text exists only in a local variable while it is being sent.
- */
 object GatewayStore {
     private const val PREFS = "gateway_state"
     private const val KEY_ALIAS = "vn.eleven.gateway.credential.v1"
@@ -77,8 +72,6 @@ object GatewayStore {
                 .remove(K_CLAIM_REQ_ID)
                 .commit()
         } catch (e: Exception) {
-            // AndroidKeyStore is an Android OS hardware service unavailable in desktop JVM unit tests.
-            // When running against testPrefs, commit the preference mutations and clear the claim request id.
             if (testPrefs != null) {
                 prefs(ctx).edit()
                     .putString(K_CRED_IV, "test_iv")
@@ -108,7 +101,6 @@ object GatewayStore {
             )
             String(cipher.doFinal(Base64.decode(sealed, Base64.NO_WRAP)), Charsets.UTF_8)
         } catch (e: Exception) {
-            // A lost/invalidated key cannot be repaired: the operator pairs again.
             null
         }
     }
@@ -128,7 +120,6 @@ object GatewayStore {
         try {
             KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS)
         } catch (e: Exception) {
-            // The sealed bytes are already gone; nothing can open a stale key.
         }
     }
 
@@ -182,7 +173,6 @@ object GatewayStore {
         )
     }
 
-    /** Results the server does not hold yet: a stored report, or an attempt that started and was never reported (it will be reported UNKNOWN). */
     fun unreportedCount(ctx: Context): Int {
         val p = prefs(ctx)
         return if (p.contains(K_PEND_JOB) || p.contains(K_ATT_JOB)) 1 else 0
@@ -190,12 +180,9 @@ object GatewayStore {
 
     fun lastError(ctx: Context): String? = prefs(ctx).getString(K_LAST_ERROR, null)
 
-    /** The version name the server last offered (shown as "Có bản mới"), or null. Informational: nothing is downloaded from here. */
     fun setUpdateHint(ctx: Context, versionName: String?) {
         prefs(ctx).edit().putString(K_UPDATE_HINT, versionName).apply()
     }
-
-    // --- crash safety: what was being sent / what could not be reported yet (identifiers only, never the text) ---------------
 
     fun markAttempt(ctx: Context? = null, jobId: String, attemptId: String): Boolean {
         return prefs(ctx).edit().putString(K_ATT_JOB, jobId).putString(K_ATT_ID, attemptId).commit()
@@ -250,7 +237,6 @@ object GatewayStore {
     fun claimRequestId(ctx: Context? = null): String? = prefs(ctx).getString(K_CLAIM_REQ_ID, null)
 }
 
-/** The durable pending slot of the gateway, backed by [GatewayStore]. */
 class ContextPendingStore(private val ctx: Context) : PendingStore {
     override fun pending(): PendingReport? = GatewayStore.pending(ctx)
     override fun save(report: PendingReport) = GatewayStore.savePending(ctx, report)

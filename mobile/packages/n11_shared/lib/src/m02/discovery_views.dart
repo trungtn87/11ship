@@ -24,9 +24,6 @@ import 'menu_models.dart';
 import 'preview_views.dart';
 import 'route_distance.dart';
 
-// M02-KP01/KP02/KP03: Owner layout 22/10/2026 (M02-home-shop-detail-UI-OWNER-20261022.md).
-// Area, group chips, heading beside search/filters, then the shop list. Ratings and pickup coordinates come from the server; the distance is the ROAD distance from the foreground position (issue #190). Tapping a shop opens its menu (K01); tapping a dish opens its shop and lands on the dish.
-
 Future<void> _openShop(
   BuildContext context,
   PublicShopApi publicApi,
@@ -55,17 +52,12 @@ Future<void> _openShop(
     case 'OUTSIDE_BUSINESS_HOURS':
       return (label: 'Đã đóng cửa', kind: ChipKind.neutral);
     default:
-      // Issue #190: a shop that is not set up is never listed (the server and the controller drop it); this is only the fallback of a chip.
       return (label: 'Chưa hiển thị', kind: ChipKind.neutral);
   }
 }
 
-/// Label of the shop-card distance (Home, Search, shop page). P6-4 / #294: the road runs shop -> the customer's CURRENT position; it is not the
-/// delivery-fee distance, so the text never calls it that.
 const String kShopRouteLabel = 'Quãng đường từ quán đến vị trí hiện tại';
 
-/// The one line a card (Home and Search alike) shows for the distance. Issue #190: a number appears ONLY as a road distance; a missing position or
-/// an unknown road says so. A straight-line estimate is never shown as a substitute.
 String distanceLine(
   ShopCardData shop,
   RouteDistance distance,
@@ -96,7 +88,6 @@ class ShopCard extends StatelessWidget {
     this.stale = false,
   });
 
-  /// Kept for the shared card API; route distance never falls back to this location locally.
   final LocationFix? customerLocation;
   final RouteDistance distance;
   final bool locating;
@@ -324,7 +315,6 @@ class _FakeField extends StatelessWidget {
   }
 }
 
-/// KP01: the Home tab of 11Food. It owns its scrolling (pull to refresh, "Xem thêm").
 class DiscoveryHome extends StatefulWidget {
   const DiscoveryHome({
     super.key,
@@ -343,16 +333,12 @@ class DiscoveryHome extends StatefulWidget {
   final PublicShopApi publicApi;
   final bool autoLocate;
 
-  /// M05: optional signed-in delivery address book for the "Giao đến:" header.
   final AddressBookController? addresses;
 
-  /// Navigation only (no API): the "Nhận tin khi có quán" button of the empty area. Null = no button.
   final VoidCallback? onNotifyWhenShops;
 
-  /// M11: the public ratings of a shop, opened from its page. Null = no rating entry.
   final M11Source? ratings;
 
-  /// M08: the notification bell (with its unread count). Null = the placeholder that says notifications are not built in this build.
   final Widget? bell;
 
   @override
@@ -457,10 +443,8 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
         if (widget.addresses != null) widget.addresses!,
       ]),
       builder: (BuildContext context, Widget? child) {
-        // Road distances: asked after the frame, only for cards not known yet (a pure lookup otherwise), so a rebuild never becomes a request.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) unawaited(c.distances.want(c.shops, _position.fix));
-          // Issue #411: the featured rule needs the rating of more than the first page (see kRankingPoolCap).
           if (mounted && kHomeFeaturedShopsEnabled) unawaited(c.fillRankingPool());
         });
         final List<Widget> body = <Widget>[
@@ -542,7 +526,6 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
     );
   }
 
-  /// Compact top header: single-line `Giao đến: <address>` selector (and optional bell on the right).
   Widget _header() {
     final DeliveryAddress? saved = widget.addresses?.defaultAddress;
     final String? savedText = saved == null
@@ -668,7 +651,6 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
 
   List<Widget> _ready() {
     final List<Widget> out = <Widget>[];
-    // Pill search field + standalone brand-yellow square filter button (no heavy yellow outer wrapper).
     out.add(
       _padded(
         Row(
@@ -709,7 +691,6 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
         bottom: 10,
       ),
     );
-    // Horizontal category strip sitting directly on the warm cream background (no box-in-box wrapper).
     if (c.categories.isNotEmpty) {
       out.add(
         Padding(
@@ -827,8 +808,6 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
           ),
         );
       }
-      // Optional recovery ONLY on real GPS/resolve failure. Never require a manual area
-      // during ordinary startup, and never misrepresent a manually browsed area as GPS.
       if (!widget.autoLocate || _position.failure != null || c.areaResolutionFailed) {
         out.add(
           _padded(
@@ -1185,8 +1164,6 @@ class _DiscoveryHomeState extends State<DiscoveryHome>
   );
 }
 
-/// Short distance for the Home tile only: a road distance as "1,3 km" (never a number without a route), otherwise one short word.
-/// The full road wording stays in the tile's semantics label, and [distanceLine] is unchanged for Search and the shop detail.
 String homeDistanceText(RouteDistance distance, {bool locating = false}) {
   if (locating) return 'Đang tìm…';
   switch (distance.kind) {
@@ -1200,7 +1177,6 @@ String homeDistanceText(RouteDistance distance, {bool locating = false}) {
   }
 }
 
-/// Full-width balanced shop card for Home: 70% visual weight on the shop info row, 30% on a compact horizontal dish-chip strip.
 class HomeShopFullCard extends StatelessWidget {
   const HomeShopFullCard({
     super.key,
@@ -1246,7 +1222,6 @@ class HomeShopFullCard extends StatelessWidget {
         !shop.open && (shop.logoUrl == null || shop.logoUrl!.isEmpty);
     final List<DishHit> shownDishes = dishes.take(3).toList();
 
-    // Only the "open shop" header is one merged node; each dish chip below is its own button (name, price, opens that dish).
     return Opacity(
         opacity: shop.open ? 1.0 : 0.74,
         child: Container(
@@ -1442,9 +1417,6 @@ class HomeShopFullCard extends StatelessWidget {
                                           ),
                                         ],
                                       );
-                                      // Natural widths, measured with the same text scale, decide the layout:
-                                      // one line (stars | line | status) when it fits, otherwise the status
-                                      // drops to its own line under the stars so nothing is cut.
                                       double measure(String s, TextStyle st) {
                                         final TextPainter tp = TextPainter(
                                           text: TextSpan(
@@ -1633,9 +1605,6 @@ class _DishPreviewChip extends StatelessWidget {
 
 enum HomeShopCardStyle { featured, nearby }
 
-/// Compact Home shop card: 16:10 image with overlay badges (no mid-card status
-/// pill), closed dark overlay, and a strict 2-line body (name + real metadata).
-/// Search keeps [ShopCard].
 class HomeShopTile extends StatelessWidget {
   const HomeShopTile({
     super.key,
@@ -1649,7 +1618,6 @@ class HomeShopTile extends StatelessWidget {
     this.style = HomeShopCardStyle.nearby,
   });
 
-  /// Issue #411: prefix of the inner keys (rating, distance) so the featured row and the nearby row never share a key.
   final String keyScope;
   final HomeShopCardStyle style;
   final LocationFix? customerLocation;
@@ -1664,7 +1632,6 @@ class HomeShopTile extends StatelessWidget {
     final ({String label, ChipKind kind}) chip = stale
         ? (label: 'Chưa cập nhật', kind: ChipKind.warn)
         : _stateChip(shop.reason);
-    // Only a real rating is shown: no count of zero and no invented score.
     final bool rated = shop.ratingCount > 0 && shop.ratingAverage != null;
     final String score = rated ? shop.ratingAverage!.toStringAsFixed(1) : '';
     final String shortDistance = homeDistanceText(distance, locating: locating);
@@ -1948,24 +1915,15 @@ class HomeShopTile extends StatelessWidget {
   }
 }
 
-/// Issue #411: a Home carousel shows at most this many shop cards.
 const int kHomeCarouselCardLimit = 5;
 
-/// Issue #411 (Owner 21/11): "Quán nổi bật" is shown above "Quán gần bạn".
 const bool kHomeFeaturedShopsEnabled = true;
 
-/// Issue #411 (Owner 21/11): a featured shop has an average of at least 4.0 stars AND at least 5 visible customer reviews.
 const double kFeaturedMinAverage = 4.0;
 const int kFeaturedMinReviews = 5;
 
-/// True when the shop meets the featured rule (real review data only).
 bool isFeaturedRated(ShopCardData s) => s.ratingAverage != null && s.ratingCount >= kFeaturedMinReviews && s.ratingAverage! >= kFeaturedMinAverage;
 
-/// Issue #411 (Owner 21/11): the featured order of the loaded shops, the same for "Quán nổi bật" and for "Quán gần bạn" without GPS.
-/// Open shops come before closed shops; within each group:
-/// 1) shops that meet the rule: higher average first, then more reviews, then name;
-/// 2) the rest, newest creation date first (a shop with no date last, in server order). Each shop appears once.
-/// Never invents a rating or a date: an unrated shop shows as unrated.
 List<ShopCardData> featuredOrder(List<ShopCardData> shops) {
   final Set<String> seen = <String>{};
   final List<(int, ShopCardData)> unique = <(int, ShopCardData)>[
@@ -1999,8 +1957,6 @@ List<ShopCardData> featuredOrder(List<ShopCardData> shops) {
   ];
 }
 
-/// Issue #411 "Quán gần bạn": open shops first, then known ROAD distance nearest first; unknown distances keep server order.
-/// No straight-line distance is used.
 List<ShopCardData> nearbyByRoadDistance(
   List<ShopCardData> shops,
   RouteDistance Function(ShopCardData shop) distanceOf,
@@ -2019,8 +1975,6 @@ List<ShopCardData> nearbyByRoadDistance(
   return <ShopCardData>[for (final int i in order) shops[i]];
 }
 
-/// Issue #411: one Home section of "Quán nổi bật" / "Quán gần bạn" — section header (`title` + `Xem tất cả >`) and ONE horizontal row
-/// of at most [kHomeCarouselCardLimit] shop cards peeking past the right edge.
 class HomeShopSection extends StatelessWidget {
   const HomeShopSection({
     super.key,
@@ -2041,7 +1995,6 @@ class HomeShopSection extends StatelessWidget {
     this.note,
   });
 
-  /// Keys only: `<sectionId>-section`, `<sectionId>-carousel`, `<sectionId>-see-all`, `<sectionId>-note`.
   final String sectionId;
   final String title;
   final Key? titleKey;
@@ -2057,13 +2010,11 @@ class HomeShopSection extends StatelessWidget {
   final bool locating;
   final bool stale;
 
-  /// A short honest line above the row (for example "turn on location"), or null.
   final String? note;
 
   @override
   Widget build(BuildContext context) {
     final List<ShopCardData> shown = shops.take(kHomeCarouselCardLimit).toList();
-    // The featured row repeats shops of the nearby row: its keys carry their own prefix so a finder never matches two.
     final String keyScope = sectionId == 'home-featured' ? 'featured-' : '';
     return Column(
       key: Key('$sectionId-section'),
@@ -2171,8 +2122,6 @@ class HomeShopSection extends StatelessWidget {
   }
 }
 
-/// Issue #411 "Xem tất cả" of "Quán gần bạn": every loaded shop of the same list as Home, two per row, scrolling DOWN (no 5-card limit).
-/// The next page loads near the end of the list or with "Xem thêm". "Quay lại" returns to Home, which keeps its scroll position.
 class NearbyShopsAllScreen extends StatefulWidget {
   const NearbyShopsAllScreen({
     super.key,
@@ -2186,7 +2135,6 @@ class NearbyShopsAllScreen extends StatefulWidget {
   final DiscoveryPosition position;
   final void Function(ShopCardData shop) onOpenShop;
 
-  /// Issue #411 (Owner 21/11): "Quán nổi bật" — the featured order, no distance. False = "Quán gần bạn" (featured order only without GPS).
   final bool featured;
 
   @override
@@ -2236,7 +2184,6 @@ class _NearbyShopsAllScreenState extends State<NearbyShopsAllScreen> {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) unawaited(c.distances.want(c.shops, widget.position.fix));
               });
-              // Issue #411: featured order (no distance) for "Quán nổi bật" and without GPS; road distance order with GPS.
               final bool byFeatured = widget.featured || widget.position.fix == null;
               final List<ShopCardData> shops = byFeatured
                   ? featuredOrder(c.shops)
@@ -2316,7 +2263,6 @@ class _NearbyShopsAllScreenState extends State<NearbyShopsAllScreen> {
   }
 }
 
-/// KP03: group and open-only filters; the area follows foreground GPS and is not editable.
 class FilterSheet extends StatefulWidget {
   const FilterSheet({super.key, required this.controller});
 
@@ -2454,7 +2400,6 @@ class _FilterSheetState extends State<FilterSheet> {
             border: Border.all(color: on ? N11Colors.yellow : N11Colors.line),
             borderRadius: BorderRadius.circular(kRadiusPill),
           ),
-          // widthFactor 1: the chip is as wide as its text (a Wrap inside a stretched column must not stretch it into a full-width bar).
           child: Center(
             widthFactor: 1,
             child: Text(
@@ -2472,8 +2417,6 @@ class _FilterSheetState extends State<FilterSheet> {
   }
 }
 
-/// KP02: search over shop names and dish names in the chosen area, in two tabs. Hủy leaves; the typed term stays while the person moves
-/// between the tabs; results of an older term never show under a newer one.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
@@ -2525,7 +2468,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _areaChanged() => _search.setArea(widget.discovery?.areaId);
 
-  /// Home's controller when Search was opened from it (one cache: the same shop shows the same road distance in both), otherwise its own.
   late final RouteDistanceController _distances =
       widget.discovery?.distances ?? RouteDistanceController(api: widget.api);
 
@@ -2923,7 +2865,6 @@ class _PositionButton extends StatelessWidget {
               : position.failure == LocationFailure.disabled
               ? 'Bật vị trí'
               : 'Thử lại');
-    // Figma F01 inline action: white pill, border #E7B628, radius 15, at least 78x30, Bold 12 #A65300.
     return Padding(
       padding: inlineWithArea ? EdgeInsets.zero : const EdgeInsets.only(left: N11Space.gap2),
       child: Material(
@@ -2932,7 +2873,6 @@ class _PositionButton extends StatelessWidget {
           key: const Key('discovery-locate'),
           borderRadius: const BorderRadius.all(Radius.circular(22)),
           onTap: busy ? null : retry ?? position.locate,
-          // Touch area at least 44 high; the visible pill below stays exactly 30 high and at least 78 wide.
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Center(

@@ -27,7 +27,6 @@ describe('Business Dashboard — real money requests, chat, rights and reports',
     try{
       await purgeDeliveriesOfShops(app.pool,[shop.shopId,other.shopId]);await app.close();await admin.close();
     }finally{
-      // The shared fixture pool is closed above. The suite's receiving account is removed by the following guarded test-only connection.
       const c=new Client({connectionString:process.env.DATABASE_URL});await c.connect();
       try{await c.query('BEGIN');await c.query('ALTER TABLE app.system_owned_bank_accounts DISABLE TRIGGER USER');await c.query('DELETE FROM app.system_owned_bank_accounts WHERE system_account_id=$1',[accountId]);await c.query('ALTER TABLE app.system_owned_bank_accounts ENABLE TRIGGER USER');await c.query('COMMIT');}finally{await c.end();}
     }
@@ -113,7 +112,6 @@ describe('Business Dashboard — real money requests, chat, rights and reports',
     expect((await admin.pool.query(`SELECT count(*)::int n FROM app.business_finance_messages WHERE request_id=$1 AND body LIKE 'Người nộp báo%'`,[id])).rows[0].n).toBe(1);
     const grantUrl='/business/shops/'+shop.shopId+'/entitlement';
     const grantBody={action:'GRANT',reason:'Cấp quyền độc lập với giao dịch',expected_version:'0'};
-    // A manual entitlement does not accept a payment link and works even before money is confirmed.
     expect((await postAs(admin,systemLoginOf(system),grantUrl,{...grantBody,payment_request_id:id})).status).toBe(400);
     const grantKey=randomUUID();
     const grant=await postAs(admin,systemLoginOf(system),grantUrl,grantBody,grantKey);expect(grant.status).toBe(200);
@@ -131,7 +129,6 @@ describe('Business Dashboard — real money requests, chat, rights and reports',
     expect((await postAs(admin,systemLoginOf(system),grantUrl,{action:'REVOKE',reason:'Thu hồi có lý do',expected_version:version})).status).toBe(200);
     const after=adminData(await getAs(admin,systemLoginOf(system),grantUrl));expect(after.expanded).toBe(false);
     expect((after.history as unknown[]).length).toBe(2);
-    // A stale version must conflict, but a manual grant after revocation is valid without linking a payment.
     expect((await postAs(admin,systemLoginOf(system),grantUrl,{...grantBody,expected_version:version})).status).toBe(409);
     const regrant=await postAs(admin,systemLoginOf(system),grantUrl,{...grantBody,expected_version:after.version});
     expect(regrant.status).toBe(200);

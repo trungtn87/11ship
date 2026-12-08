@@ -26,18 +26,9 @@ import {
 import { LockHolder } from './support/idempotency-fixtures';
 import { managerFor } from './support/transaction-fixtures';
 
-// Post-merge repair, section 1 — the caller is authorized AGAIN inside the onboarding transaction.
-//
-// SessionAuthGuard reads the session with a plain SELECT, which never waits for a row lock. So a test that holds
-// a row lock on app.sessions (or app.users) lets the guard pass, stalls ONLY the business transaction, and changes
-// the state while it waits. The barrier is observed on the BUSINESS transaction's own waiting statement
-// (rowLockWaitersRunning names the statement text), never on the guard, and nothing here sleeps.
-
 const GPS = { pickup_lat: 21.03, pickup_lng: 105.85 } as const;
-// Statement texts of the two authorization locks (UserRepository.lockById / SessionRepository.lockById).
 const USER_LOCK = '%FROM app.users WHERE user_id = $1::uuid FOR UPDATE%';
 const SESSION_LOCK = '%FROM app.sessions WHERE session_id = $1::uuid FOR UPDATE%';
-// The shared variants the GET shop profile read takes (UserRepository.lockByIdForShare / SessionRepository.lockByIdForShare).
 const USER_SHARE = '%FROM app.users WHERE user_id = $1::uuid FOR SHARE%';
 const SESSION_SHARE = '%FROM app.sessions WHERE session_id = $1::uuid FOR SHARE%';
 
@@ -46,7 +37,6 @@ type Change = 'revoke' | 'expire';
 interface Prepared {
   send(token: string, key: string): Promise<ApiResponse>;
   readonly successStatus: number;
-  /** A key of the stored payload: it must never appear in a refused replay. */
   readonly payloadKey: string;
 }
 
@@ -59,7 +49,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
   let app: AuthApp;
 
   beforeAll(async () => {
-    // The tests hold locks on purpose: roomier lock budgets than the production defaults.
     app = await startAuthApp({}, { relaxTimeouts: true });
   });
 
@@ -130,7 +119,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
     },
   ];
 
-  /** Everything a refused command must leave untouched, as one comparable value. */
   async function snapshot(userId: string): Promise<Record<string, unknown>> {
     const rows = async (sql: string): Promise<unknown[]> => (await app.pool.query(sql, [userId])).rows;
     return {
@@ -170,7 +158,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
         [sessionId],
       );
     } else {
-      // The same CHECK-safe move as expireSession: the expiry has already elapsed once this commits.
       await holder.query(
         `UPDATE app.sessions
             SET created_at = created_at - interval '2 days',
@@ -186,10 +173,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
   const waiterOn = (pattern: string, atLeast = 1) => async (): Promise<boolean> =>
     (await rowLockWaitersRunning(app.pool, pattern)) >= atLeast;
 
-  /**
-   * Sends the command while a held, uncommitted change sits on the session row, proves from pg_locks that the
-   * BUSINESS transaction is waiting on that row, then commits the change and returns the response.
-   */
   async function sendDuringSessionChange(
     send: () => Promise<ApiResponse>,
     sessionId: string,
@@ -228,7 +211,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
           );
 
           expect([response.status, errorCode(response)]).toEqual([401, EXPECTED[change]]);
-          // No business row, role, success audit, outbox event or idempotency record appeared.
           expect(await snapshot(user.userId)).toEqual(before);
         });
       }
@@ -274,9 +256,7 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
           expect([denied.status, errorCode(denied)]).toEqual([401, EXPECTED[change]]);
           expect(denied.body.data).toBeUndefined();
           expect(denied.text).not.toContain(prepared.payloadKey);
-          // The successful record is preserved and nothing new was written ...
           expect(await snapshot(user.userId)).toEqual(stored);
-          // ... so a session that is still valid gets the very same stored result afterwards.
           const replayed = await prepared.send(user.accessToken, key);
           expect(replayed.status).toBe(first.status);
           expect(dataOf(replayed)).toEqual(dataOf(first));
@@ -334,7 +314,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
             await holder.rollback();
           }
         }
-        // The owner's other, still valid session reads the same draft.
         expect((await read(user.accessToken)).status).toBe(200);
       });
     }
@@ -363,21 +342,19 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
 
   it('an actual SHOP replacement revokes the old SHOP session, and a Driver command pending from it is refused', async () => {
     const user = await registerUser(app);
-    await grantRole(app.pool, user.userId, 'SHOP'); // an ACTIVE owned shop and the SHOP role
+    await grantRole(app.pool, user.userId, 'SHOP');
     const oldToken = user.accessToken;
     const oldSessionId = await sessionIdOfToken(app.pool, oldToken);
     expect((await select(oldToken, 'SHOP')).status).toBe(200);
     const replacement = await secondSession(user);
     const before = await snapshot(user.userId);
 
-    // Stall both commands at the user lock. The replacement queues FIRST, so it is granted the lock first.
     const holder = await LockHolder.begin(app.pool);
     let released = false;
     try {
       await holder.query('SELECT 1 FROM app.users WHERE user_id = $1::uuid FOR UPDATE', [user.userId]);
       const selecting = select(replacement.token, 'SHOP');
       await eventually(waiterOn(USER_LOCK, 1), 'the SHOP replacement waits for the user row lock');
-      // The old session is still valid, so the guard lets this Driver command in; it queues behind the replacement.
       const driver = post('/onboarding/driver', oldToken, driverBody(), randomUUID());
       await eventually(waiterOn(USER_LOCK, 2), 'the pending Driver command waits for the user row lock too');
       await holder.commit();
@@ -398,7 +375,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
       [oldSessionId],
     );
     expect(revoked.rows[0]?.revoked).toBe(true);
-    // No Driver, no DRIVER role, no Driver event: the refused command changed nothing.
     expect(await snapshot(user.userId)).toEqual(before);
   });
 
@@ -419,7 +395,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
 
       await expect(run({ userId: alice.userId, sessionId: aliceSession })).resolves.toBeUndefined();
       expect(await codeOf({ userId: alice.userId, sessionId: randomUUID() })).toBe('SESSION_INVALID');
-      // Bob's real session presented for Alice: the same answer as a session that does not exist.
       expect(await codeOf({ userId: alice.userId, sessionId: bobSession })).toBe('SESSION_INVALID');
       expect(await codeOf({ userId: randomUUID(), sessionId: aliceSession })).toBe('SESSION_INVALID');
     });
@@ -441,7 +416,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
       );
       expect(await codeOf({ userId: expiredUser.userId, sessionId: expiredSession })).toBe('SESSION_EXPIRED');
 
-      // Disabled AND expired: the session error wins. Disabled alone: ACCOUNT_DISABLED.
       await app.pool.query("UPDATE app.users SET status = 'DISABLED', updated_at = clock_timestamp() WHERE user_id = $1::uuid", [expiredUser.userId]);
       expect(await codeOf({ userId: expiredUser.userId, sessionId: expiredSession })).toBe('SESSION_EXPIRED');
 
@@ -464,7 +438,6 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
       post('/onboarding/driver', user.accessToken, driverBody(), randomUUID()),
     ]);
 
-    // A deadlock would surface as a 503 (DEADLOCK_DETECTED); every ordering of these commands is a success.
     for (const result of results) {
       expect(result.text).not.toContain('DEADLOCK');
       expect([200, 201]).toContain(result.status);
@@ -473,10 +446,9 @@ describe('M00/M01 repair §1 — session authorization inside onboarding transac
       "SELECT revoked_at IS NOT NULL AS revoked FROM app.sessions WHERE user_id = $1::uuid AND active_role = 'SHOP'",
       [user.userId],
     );
-    expect(shopSessions.rows.filter((row) => !row.revoked)).toHaveLength(1); // A1 SHOP device-switch rule
+    expect(shopSessions.rows.filter((row) => !row.revoked)).toHaveLength(1);
     const drivers = await app.pool.query('SELECT 1 FROM app.drivers WHERE user_id = $1::uuid', [user.userId]);
     const driverRole = await app.pool.query("SELECT 1 FROM app.user_roles WHERE user_id = $1::uuid AND role = 'DRIVER'", [user.userId]);
-    // A2 coexistence: the same user holds SHOP and DRIVER together, and the role never exists without its profile.
     expect([drivers.rowCount, driverRole.rowCount]).toEqual([1, 1]);
   });
 });

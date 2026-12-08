@@ -11,8 +11,6 @@ struct MapLabel {
 
 enum OfflineMapError: Error { case missing, corrupt(String) }
 
-/// The bundled Cao Bang package (folder `caobang` in the app bundle: manifest.json, style.json, map.geojson, fonts). GeoJSON is a native MapLibre
-/// source: no tile server, no network. The package is checked against its manifest once per process and the 8 MB file is parsed once (#299).
 final class OfflineMap {
     static let shared = OfflineMap()
     private let lock = NSLock()
@@ -49,7 +47,6 @@ final class OfflineMap {
         verified = true
     }
 
-    /// The style with its asset URLs turned into file URLs of the bundled package, written once to the caches folder.
     func styleURL() throws -> URL {
         lock.lock(); defer { lock.unlock() }
         if let cachedStyle = cachedStyle { return cachedStyle }

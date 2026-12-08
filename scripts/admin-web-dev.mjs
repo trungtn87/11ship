@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-// Local HTTPS front for the administration web (M01-D-LOGIN-UI). LOCAL DEVELOPMENT AND TESTS ONLY - never deployed.
-//
-// One HTTPS origin (default https://localhost:8443) serves the built page from apps/admin-web/dist and forwards ONLY
-// /v1/admin-auth/*, /v1/admin/* and /v1/admin-activation/* (plus, M01-RESET, exactly two public account-recovery routes) to the backend over loopback HTTP. Same origin is what the backend's cookies need: __Host-11admin
-// and __Host-11admin-pre are Secure + HttpOnly + SameSite=Strict + Path=/, and every POST must carry an Origin that is
-// exactly one of ADMIN_AUTH_ALLOWED_ORIGINS. Nothing here weakens that:
-//   * cookies, Origin, x-csrf-token and Set-Cookie pass through unchanged (the browser sets Origin, not this script);
-//   * client-sent X-Forwarded-For / Forwarded headers are DROPPED and none is added, so the backend needs no trusted
-//     proxy (ADMIN_AUTH_TRUSTED_PROXY_IPS stays []) and sees every local request as 127.0.0.1;
-//   * any other path of the backend is not reachable through this front.
-//
-// M00.08: the build carries a build-manifest.json (scripts/admin-web-build.mjs). Started the way the launcher starts it
-// (`node scripts/admin-web-dev.mjs`), the front refuses a certificate that is unusable (exit 3), a build without a valid
-// manifest or whose files no longer match it (exit 4) and a port someone else holds (exit 5), and it answers
-// GET /__11ship/runtime with the identity of the build it serves (app, commit, fingerprint) so the launcher can prove it.
-//
-// Usage: npm run admin-web:cert (once), npm run build:admin-web, then npm run admin-web:dev. Normally `11Ship-Admin.cmd` does all of
-// it (ops/runbooks/local-https-runtime.md). See docs/tasks/M01-D-LOGIN-UI-local-run.md.
 import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -38,7 +20,6 @@ const CONTENT_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** Static responses: nothing from another origin, no framing, no inline script. */
 const SECURITY_HEADERS = {
   'content-security-policy':
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; " +
@@ -50,19 +31,13 @@ const SECURITY_HEADERS = {
   'cache-control': 'no-store',
 };
 
-// Client-side routes of the page (see apps/admin-web/src/core/routes.ts): the page is served, and it decides what to show.
 const APP_ROUTES = /^\/(?:activate|reset|invitations(?:\/.*)?|accounts(?:\/.*)?|catalog\/categories|system\/settings|system\/config|system\/zones(?:\/[0-9a-fA-F-]{36})?|system\/audit|system\/backups|overview|reports|system\/parameters\/(?:shipper-wallet|wallet-fees)|system\/shipping-fee-policy|system-ops(?:\/(?:incidents(?:\/(?:SC-\d{1,9}|[0-9a-fA-F-]{36}))?|gateway|logs|releases|config|vps))?|operations\/(?:shippers(?:\/.*)?|orders|shops(?:\/[0-9a-fA-F-]{36})?|deliveries|notifications)|system\/parameters\/wallet|finance(?:\/(?:wallets|transactions|reconciliation|bank-accounts|shop-bank-accounts|(?:topups|withdrawals|shop-withdrawals)(?:\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?))?)$/;
 
-// Login (#34), invitation management (1B) and activation (1C). Nothing else of the backend is reachable through this front.
 const API_PREFIXES = ['/v1/admin-auth/', '/v1/admin-activation/', '/v1/admin/'];
 
-// M01-RESET (no-OTP test build): the public password reset of the forgotten-password page. Exactly these two routes, no prefix, no query.
-// They are PUBLIC: unlike the routes above they never carry the cookie, the x-csrf-token or an Authorization header of another session
-// to the backend (see PUBLIC_FORWARDED_HEADERS); only the Idempotency-Key and the JSON body travel.
 const RECOVERY_ROUTES = new Map([
   ['/v1/admin-recovery/config', 'GET'],
   ['/v1/admin-recovery/reset-test', 'POST'],
-  // SMS_OTP flow (issue #102): request a code, then the one-use proof, then the reset itself.
   ['/v1/admin-recovery/otp', 'POST'],
   ['/v1/admin-recovery/reset', 'POST'],
 ]);
@@ -71,8 +46,6 @@ const recoveryMethod = (pathname) => (RECOVERY_VERIFY.test(pathname) ? 'POST' : 
 const PUBLIC_FORWARDED_HEADERS = new Set(['accept', 'content-type', 'content-length', 'idempotency-key']);
 const MAX_RECOVERY_REQUEST_BYTES = 8192;
 
-// Request headers never forwarded: hop-by-hop ones, and every client-supplied forwarding header (the backend must not
-// be able to believe an address the browser made up).
 const DROPPED_REQUEST_HEADERS = new Set([
   'connection',
   'keep-alive',
@@ -92,11 +65,6 @@ const DROPPED_RESPONSE_HEADERS = new Set(['connection', 'keep-alive', 'transfer-
 
 export const UPSTREAM_TIMEOUT_MS = 15_000;
 
-/**
- * @param {{ distDir: string, backendUrl: string, key: string | Buffer, cert: string | Buffer, upstreamTimeoutMs?: number, identity?: object }} options
- *   `identity` (optional): what GET /__11ship/runtime reports (infrastructure metadata only). Without it the route does not exist.
- * @returns {import('node:https').Server}
- */
 export function createAdminWebServer({ distDir, backendUrl, key, cert, upstreamTimeoutMs = UPSTREAM_TIMEOUT_MS, identity }) {
   const backend = new URL(backendUrl);
   if (backend.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(backend.hostname)) {
@@ -146,13 +114,6 @@ export function createAdminWebServer({ distDir, backendUrl, key, cert, upstreamT
   });
 }
 
-/**
- * Forwards one API request. A single upstream deadline (default 15 s, ADMIN_WEB_UPSTREAM_TIMEOUT_MS) covers the whole
- * exchange: connecting, the backend's answer and its body. When it passes, the upstream connection is destroyed and the
- * browser gets 504 (or a cut connection if the answer had already started). If the browser goes away first, the upstream
- * request is destroyed too. The timer is cleared in every case. This is a communication timeout of the local front only;
- * it does not change any session or challenge lifetime, and a timed-out request may still have been executed upstream.
- */
 function forward(request, response, backend, timeoutMs, onlyHeaders) {
   const headers = {};
   for (const [name, value] of Object.entries(request.headers)) {
@@ -172,7 +133,6 @@ function forward(request, response, backend, timeoutMs, onlyHeaders) {
   };
   const answerError = (status, code) => {
     if (!response.headersSent) {
-      // Same envelope shape as the backend's answers; the page shows "Chưa thể kết nối".
       response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
       response.end(JSON.stringify({ error: { code, message: 'Service unavailable', request_id: '', details: {} } }));
     } else {
@@ -212,7 +172,6 @@ function forward(request, response, backend, timeoutMs, onlyHeaders) {
     finish();
     answerError(503, 'SERVICE_UNAVAILABLE');
   });
-  // The browser closed the connection before the answer was complete: stop waiting for the backend.
   response.on('close', () => {
     if (!response.writableFinished) {
       upstream.destroy();
@@ -237,7 +196,6 @@ function serveStatic(pathname, request, response, distRoot) {
   if (relative === '/' || relative === '') {
     relative = '/index.html';
   }
-  // The build manifest is for the launcher and /__11ship/runtime, not for the browser (the hosted backend does not serve it either).
   if (relative === '/build-manifest.json') {
     response.writeHead(404, { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8' });
     response.end('Not found');
@@ -252,8 +210,6 @@ function serveStatic(pathname, request, response, distRoot) {
     file = undefined;
   }
   if ((file === undefined || !statSync(file).isFile()) && APP_ROUTES.test(relative)) {
-    // Application routes (/activate, /invitations/...) are client-side: the page itself is served, the server never
-    // decides what it may show. Anything else that does not exist stays 404.
     try {
       file = realpathSync(join(distRoot, 'index.html'));
     } catch {
@@ -319,7 +275,6 @@ if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.
     const origin = `https://${host}${actual === 443 ? '' : `:${String(actual)}`}`;
     console.log(`admin web: ${origin}  ->  backend ${backendUrl} (${API_PREFIXES.join(' ')})`);
     console.log(`backend must have ADMIN_AUTH_ALLOWED_ORIGINS=["${origin}"] and ADMIN_AUTH_TRUSTED_PROXY_IPS=[]`);
-    // One machine-readable line, like the phone apps: the tests read the port and identity from it.
     console.log(JSON.stringify({ event: 'listening', app: 'admin-web', origin, port: actual, ...server.identity }));
   });
   const shutdown = () => server.close(() => process.exit(0));

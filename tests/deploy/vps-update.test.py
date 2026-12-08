@@ -42,7 +42,6 @@ class DeployTests(unittest.TestCase):
         self.patch = patch.object(d, 'BASE', self.root)
         self.patch.start()
         self.addCleanup(self.patch.stop)
-        # Routing not configured by default, so the M14 gateway gate does not run in the older tests (the host may have no /etc/11ship).
         (self.root / 'staging.env').write_text('APP_ENV=test\n')
         self.env_patch = patch.object(d, 'ENV', str(self.root / 'staging.env'))
         self.env_patch.start()
@@ -81,7 +80,6 @@ class DeployTests(unittest.TestCase):
         return name, manifest, policy
 
     def root_owned_stat(self):
-        # Fixture filesystem may belong to an unprivileged CI user. Production still requires uid=0.
         import os
         real = Path.lstat
         def root_stat(path, *args, **kwargs):
@@ -225,8 +223,6 @@ class DeployTests(unittest.TestCase):
     def test_committed_reviewed_hashes_match_the_real_sql(self):
         repo = Path(__file__).resolve().parents[2]
         approvals = d.reviewed_migrations(repo)
-        # Legacy migrations already had per-release operator approval. Every migration
-        # added after the last legacy release must bring its review in the same PR.
         baseline = '1795651200000_password-client-sessions'
         new_sql = {p.stem for p in (repo / 'database/migrations').glob('*.sql') if p.stem > baseline}
         self.assertEqual(new_sql - approvals.keys(), set(), 'Add a compatibility review and exact hash for every new migration before deploy')
@@ -401,7 +397,6 @@ class DeployTests(unittest.TestCase):
         start = '{ path=/opt/11ship/tools/refresh-android.sh ; argv[]=/opt/11ship/tools/refresh-android.sh ; }'
         with patch.object(d, 'prop', side_effect=properties.get), patch.object(d, 'run', return_value=start), \
              patch.object(d, 'REFRESH_WRAPPER', wrapper):
-            # lstat owner is mocked so this test also runs as a non-root developer.
             with patch.object(Path, 'lstat', return_value=SimpleNamespace(st_uid=0, st_mode=0o100755)):
                 d.verify_service()
                 wrapper.write_text(d.REFRESH_WRAPPER_CONTENT + 'echo changed\n')

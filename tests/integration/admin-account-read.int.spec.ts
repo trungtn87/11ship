@@ -28,12 +28,6 @@ import { grantRole, grantStrayRole, Phone, randomPhone } from './support/auth-fi
 import { Browser, launchChrome, Page } from './support/cdp';
 import { createInvitation, createPayload, permissions, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M01 account read (2026-10-13): GET /v1/admin-auth/permissions, /v1/admin/users, /v1/admin/users/:id and
-// /v1/admin/administrators against the real Nest pipeline and PostgreSQL, then ONE real-Chrome smoke through the local HTTPS
-// front. ADMIN accounts are made by the real invitation -> activation -> TOTP flow (local DISABLED_TEST phone mode); USER
-// accounts are inserted the way the onboarding suites do. Nothing here changes an account: reads write no audit, outbox or
-// idempotency row.
-
 const ADMIN_BASE = '/v1/admin';
 const tag = randomBytes(3).toString('hex').toUpperCase();
 
@@ -63,16 +57,14 @@ describe('admin account read (API + one real browser smoke)', () => {
   let tlsDir = '';
   let hash = '';
 
-  // USER fixtures (names carry `tag` so a shared database cannot confuse the expectations).
-  let customer: Seeded; // CUSTOMER
-  let owner: Seeded; // SHOP
-  let driver: Seeded; // DRIVER
-  let multi: Seeded; // CUSTOMER + DRIVER
-  let locked: Seeded; // CUSTOMER, DISABLED
-  let legacy: Seeded; // no role at all
-  // ADMIN fixtures.
-  let adminCustomer: ActivatedAdmin; // CUSTOMER view
-  let adminShopDriver: ActivatedAdmin; // SHOP + DRIVER view
+  let customer: Seeded;
+  let owner: Seeded;
+  let driver: Seeded;
+  let multi: Seeded;
+  let locked: Seeded;
+  let legacy: Seeded;
+  let adminCustomer: ActivatedAdmin;
+  let adminShopDriver: ActivatedAdmin;
   let pendingName = '';
   let customerAdmin: AdminLogin;
   let shopDriverAdmin: AdminLogin;
@@ -135,7 +127,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     return { phone, userId: (row.rows[0] as { user_id: string }).user_id, secret, fullName };
   }
 
-  /** Password, then the TOTP (a later 30-second step is simulated like every login suite does). A new login revokes the previous session. */
   async function login(who: ActivatedAdmin): Promise<AdminLogin> {
     const preauth = await loginStep(app, { phone: who.phone, password: ADMIN_PASSWORD, userId: who.userId });
     await rewindAcceptedStep(app, who.userId);
@@ -181,7 +172,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     legacy = await seedUser({ roles: [], ageSeconds: 600 });
     adminCustomer = await activatedAdmin(['CUSTOMER'], `Quản trị Khách ${tag}`);
     adminShopDriver = await activatedAdmin(['SHOP', 'DRIVER'], `Quản trị Quán Shipper ${tag}`);
-    // An invitation that is still waiting: it must never show in the administrators list.
     pendingName = `Quản trị Chờ ${tag}`;
     const pendingPhone = randomPhone();
     app.track(pendingPhone.normalized);
@@ -233,7 +223,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     expect(byId.get(customer.id)).toMatchObject({ display_name: NAMES.customer, roles_visible: ['CUSTOMER'], account_status: 'ACTIVE' });
     expect(byId.get(owner.id)).toMatchObject({ display_name: NAMES.owner, roles_visible: ['SHOP_OWNER'] });
     expect(byId.get(driver.id)).toMatchObject({ display_name: NAMES.driver, roles_visible: ['DRIVER'] });
-    // CUSTOMER wins the display name for SYSTEM; both roles are shown.
     expect(byId.get(multi.id)).toMatchObject({ display_name: NAMES.multiCustomer, roles_visible: ['CUSTOMER', 'DRIVER'] });
     expect(byId.get(locked.id)).toMatchObject({ account_status: 'DISABLED' });
     expect(adminData(response).available_role_filters).toEqual(['CUSTOMER', 'SHOP_OWNER', 'DRIVER']);
@@ -249,7 +238,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     expect(text).not.toContain(adminCustomer.fullName);
     expect(await sideEffects()).toEqual(before);
 
-    // SYSTEM also sees a legacy account without any role (found by its phone).
     const old = await get(`/users?q=${legacy.phone.local}`, systemLogin());
     expect(itemsOf(old)).toHaveLength(1);
     expect(itemsOf(old)[0]).toMatchObject({ user_id: legacy.id, display_name: null, roles_visible: [] });
@@ -265,7 +253,7 @@ describe('admin account read (API + one real browser smoke)', () => {
     expect(detail.text).not.toContain(multi.phone.normalized);
 
     const unknown = await get(`/users/${randomUUID()}`, systemLogin());
-    const hidden = await get(`/users/${adminCustomer.userId}`, systemLogin()); // an ADMIN account is never a USER
+    const hidden = await get(`/users/${adminCustomer.userId}`, systemLogin());
     for (const missing of [unknown, hidden]) {
       expect({ status: missing.status, code: adminErrorCode(missing) }).toEqual({ status: 404, code: 'USER_NOT_AVAILABLE' });
     }
@@ -279,11 +267,9 @@ describe('admin account read (API + one real browser smoke)', () => {
     expect(idsOf(list)).toEqual([locked.id, multi.id, customer.id]);
     expect(adminData(list).available_role_filters).toEqual(['CUSTOMER']);
     const byId = new Map(itemsOf(list).map((item) => [String(item.user_id), item]));
-    // The driver name and role of the multi-role account are not this admin's to see.
     expect(byId.get(multi.id)).toMatchObject({ display_name: NAMES.multiCustomer, roles_visible: ['CUSTOMER'] });
     expect(list.text).not.toContain(NAMES.multiDriver);
 
-    // Search is limited to the scope in SQL: the driver-side name does not find the account.
     expect(itemsOf(await get(`/users?q=${encodeURIComponent('lan anh')}`, customerAdmin))).toEqual([]);
     expect(itemsOf(await get(`/users?q=${legacy.phone.local}`, customerAdmin))).toEqual([]);
 
@@ -329,7 +315,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     expect(list.text).not.toContain(adminCustomer.phone.normalized);
     expect(items.map((item) => item.user_id)).not.toContain(system.account.userId);
 
-    // An identity that was disabled shows as DISABLED (effective status).
     await app.pool.query("UPDATE app.users SET status = 'DISABLED', updated_at = clock_timestamp() WHERE user_id = $1::uuid", [adminCustomer.userId]);
     try {
       const after = await get(`/administrators?q=${tag}&status=DISABLED`, systemLogin());
@@ -367,7 +352,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     const forged = `${firstCursor.slice(0, -2)}${firstCursor.endsWith('AA') ? 'BB' : 'AA'}`;
     expect(await bad(get(`/users?q=${tag}&limit=2&cursor=${encodeURIComponent(forged)}`, systemLogin()))).toEqual(refused);
     expect(await bad(get(`/users?q=${tag}&limit=2&cursor=garbage`, systemLogin()))).toEqual(refused);
-    // Another filter, a different limit is allowed, another endpoint, another actor: not the cursor that was issued.
     expect(await bad(get(`/users?q=${tag}&role=DRIVER&limit=2&cursor=${encodeURIComponent(firstCursor)}`, systemLogin()))).toEqual(refused);
     expect(await bad(get(`/administrators?q=${tag}&cursor=${encodeURIComponent(firstCursor)}`, systemLogin()))).toEqual(refused);
     expect(await bad(get(`/users?q=${tag}&limit=2&cursor=${encodeURIComponent(firstCursor)}`, customerAdmin))).toEqual(refused);
@@ -409,7 +393,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     await page.send('Network.clearBrowserCookies');
     const rows = `document.querySelectorAll('.table tbody tr:not(.row-panel)').length`;
 
-    // SYSTEM signs in.
     await page.goto(`${origin}/`);
     await page.waitFor(`document.querySelector('#login-title')`);
     await page.fill('#phone', system.account.phone.local);
@@ -422,7 +405,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     await page.waitFor(`document.querySelector('#shell-title')`);
     expect(await page.evaluate<boolean>(`Boolean(document.querySelector('a[href="/accounts/administrators"]')) && Boolean(document.querySelector('a[href="/invitations"]'))`)).toBe(true);
 
-    // Users: real rows, server-side search, masked phones only.
     await page.goto(`${origin}/accounts/users`);
     await page.waitFor(`document.querySelector('#users-search')`);
     await page.fill('#users-search', tag);
@@ -436,7 +418,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(NAMES.driver)})`);
     expect(await page.evaluate<boolean>(`[...document.querySelectorAll('button')].filter((button) => /Khóa|Mở khóa/.test(button.textContent ?? '')).every((button) => button.disabled)`)).toBe(true);
 
-    // Administrators: activated accounts only; no "waiting" filter.
     await page.goto(`${origin}/accounts/administrators`);
     await page.waitFor(`document.querySelector('#admins-search')`);
     await page.fill('#admins-search', tag);
@@ -444,7 +425,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     expect(await page.evaluate<string[]>(`[...document.querySelectorAll('#admins-status option')].map((option) => option.value)`)).toEqual(['ALL', 'ACTIVE', 'LOCKED']);
     expect(await page.evaluate<boolean>('document.body.innerText.includes(' + JSON.stringify(pendingName) + ')')).toBe(false);
 
-    // The session ends on the server: the next read sends the page to login and nothing that was read stays on screen.
     await app.pool.query('UPDATE app.admin_sessions SET revoked_at = clock_timestamp() WHERE user_id = $1::uuid AND revoked_at IS NULL', [system.account.userId]);
     await page.click('.toolbar .btn-secondary');
     await page.waitFor(`document.querySelector('#login-title')`);
@@ -452,7 +432,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     expect(afterLoss).not.toContain(adminCustomer.fullName);
     expect(afterLoss).not.toContain(tag);
 
-    // An ADMIN with CUSTOMER view: the menu is the granted part, and direct calls outside the scope are refused.
     await page.fill('#phone', adminCustomer.phone.local);
     await page.fill('#password', ADMIN_PASSWORD);
     await page.pressEnter();
@@ -460,7 +439,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     await rewindAcceptedStep(app, adminCustomer.userId);
     await page.fill('#verify-code', totpNow(adminCustomer.secret));
     await page.pressEnter();
-    // The address is still the administrators page: an ADMIN lands on it with "no permission", never on a blank area.
     await page.waitFor(`document.querySelector('a[href="/accounts/users"]')`);
     await page.waitFor(`document.body.innerText.includes('Không có quyền')`);
     expect(await page.evaluate<boolean>(`!document.querySelector('a[href="/accounts/administrators"]') && !document.querySelector('a[href="/invitations"]')`)).toBe(true);
@@ -476,7 +454,6 @@ describe('admin account read (API + one real browser smoke)', () => {
     await page.fill('#users-search', tag);
     await page.waitFor(`${rows} === 3 && document.body.innerText.includes(${JSON.stringify(NAMES.multiCustomer)})`);
     expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify(NAMES.driver)}) || document.body.innerText.includes(${JSON.stringify(NAMES.multiDriver)})`)).toBe(false);
-    // Its own screen for a forbidden area: the page for administrators says there is no permission.
     await page.goto(`${origin}/accounts/administrators`);
     await page.waitFor(`document.body.innerText.includes('Không có quyền')`);
     expect(page.consoleErrors).toEqual([]);

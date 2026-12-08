@@ -16,16 +16,11 @@ import { probeRuntime } from '../../scripts/client-web-check.mjs';
 import { artifactFingerprint } from '../../scripts/lib/artifact-fingerprint.mjs';
 import { inspectTlsFiles } from '../../scripts/lib/local-tls.mjs';
 
-// M00.05: the local HTTPS runtime of 11Food (8444) and 11Ship (8445). Everything here is real: real TLS with a real
-// certificate (made by openssl), real HTTP listeners, real child processes for the entry scripts. The BACKEND is a small
-// controlled HTTP server, because only a stand-in can answer wrongly, slowly or not at all on demand; the real backend with
-// PostgreSQL is exercised by tests/integration/client-runtime.int.spec.ts (CI).
-
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const decoder = (buffer) => buffer.toString('utf8');
 let work;
-let tls; // { cert, key, pem }
-let builds; // { 'food-web': dist, 'ship-web': dist }
+let tls;
+let builds;
 
 before(() => {
   work = mkdtempSync(join(tmpdir(), 'client-runtime-'));
@@ -39,16 +34,12 @@ before(() => {
 });
 after(() => rmSync(work, { recursive: true, force: true }));
 
-// ---------------------------------------------------------------------------------------------------------------------
-// helpers
-// ---------------------------------------------------------------------------------------------------------------------
 const listen = (server, port = 0) => new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server.address().port)));
 const close = (server) => new Promise((resolve) => {
   server.closeAllConnections?.();
   server.close(() => resolve());
 });
 
-/** A stand-in backend. `mode` decides how /v1/health/* answer. Every request that reaches it is recorded. */
 async function startBackend(mode = 'ok') {
   const seen = [];
   const sockets = new Set();
@@ -83,7 +74,7 @@ async function startBackend(mode = 'ok') {
         return json(200, JSON.stringify({ data: { status: 'ok', pad: 'x'.repeat(20_000) } }));
       case 'hang':
         sockets.add(request.socket);
-        return undefined; // never answers
+        return undefined;
       default:
         throw new Error(`unknown backend mode ${mode}`);
     }
@@ -92,14 +83,12 @@ async function startBackend(mode = 'ok') {
   return { port, seen, url: `http://127.0.0.1:${String(port)}`, stop: () => close(server) };
 }
 
-/** The front, in this process, on a free port. */
 async function startFront(app, backendUrl, options = {}) {
   const server = createClientWebServer({ app, distDir: options.distDir ?? builds[app], backendUrl, key: readFileSync(tls.key), cert: tls.pem, upstreamTimeoutMs: options.upstreamTimeoutMs });
   const port = await listen(server);
   return { port, server, identity: server.identity, stop: () => close(server) };
 }
 
-/** HTTPS request that VERIFIES the chain against the test certificate (no verification switched off). */
 function call(port, path, { method = 'GET', headers = {}, body, hostHeader, ca = tls.pem } = {}) {
   return new Promise((resolve, reject) => {
     const request = https.request(
@@ -126,7 +115,6 @@ function freePort() {
   });
 }
 
-/** The real entry script as a child process (what the launcher runs). */
 function runEntry(script, env, { wait = 'listening' } = {}) {
   const child = spawn(process.execPath, [join(root, 'scripts', script)], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '';
@@ -158,7 +146,6 @@ const frontEnv = (app, extra = {}) => ({
   ...extra,
 });
 
-/** Certificates for the failure cases. */
 function openssl(args, cwd) {
   execFileSync('openssl', args, { cwd, stdio: 'pipe' });
 }
@@ -170,7 +157,6 @@ function selfSigned(dir, { san = 'DNS:localhost,IP:127.0.0.1', start, end } = {}
     openssl(['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', key, '-out', cert, '-days', '30', '-subj', '/CN=localhost', '-addext', `subjectAltName=${san}`, '-addext', 'extendedKeyUsage=serverAuth'], dir);
     return { cert, key };
   }
-  // A certificate with chosen validity dates: `openssl ca -selfsign` accepts -startdate/-enddate.
   writeFileSync(join(dir, 'index.txt'), '');
   writeFileSync(join(dir, 'serial'), '01\n');
   writeFileSync(
@@ -182,7 +168,6 @@ function selfSigned(dir, { san = 'DNS:localhost,IP:127.0.0.1', start, end } = {}
   return { cert, key };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('artifact: one fingerprint for the build and for the launcher', () => {
   it('matches the algorithm the launcher uses (pinned value; the PowerShell suite pins the same one)', () => {
     const dir = join(work, 'fp');
@@ -194,7 +179,6 @@ describe('artifact: one fingerprint for the build and for the launcher', () => {
     const expected = createHash('sha256').update([line('a.txt', 'a'), line('sub/b.txt', 'b')].join('\n'), 'utf8').digest('hex');
     assert.equal(artifactFingerprint(dir), expected);
     assert.equal(expected, '67307b9269c97d70e6591b918f30a9b5dc19eb5d1866b508e289c14cc2c097aa');
-    // Names, content, added files all change it; the manifest does not.
     writeFileSync(join(dir, 'build-manifest.json'), '{"ignored":false}');
     assert.equal(artifactFingerprint(dir), expected);
     writeFileSync(join(dir, 'sub', 'b.txt'), 'c');
@@ -217,7 +201,6 @@ describe('artifact: one fingerprint for the build and for the launcher', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('/__11ship/runtime: which build is running', () => {
   for (const [app, runtimeId] of [['food-web', 'FOOD_WEB'], ['ship-web', 'SHIP_WEB']]) {
     it(`${app}: read-only identity of the served build, nothing else`, async () => {
@@ -275,7 +258,6 @@ describe('/__11ship/runtime: which build is running', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('the build that is served is the build that is described', () => {
   const copyBuild = (app, name) => {
     const target = join(work, name);
@@ -292,7 +274,7 @@ describe('the build that is served is the build that is described', () => {
     writeFileSync(join(damaged, 'build-manifest.json'), '{not json');
     expectCode(damaged, 'food-web', 'ARTIFACT_INVALID');
 
-    expectCode(builds['food-web'], 'ship-web', 'ARTIFACT_INVALID'); // Food's build asked to run as Ship
+    expectCode(builds['food-web'], 'ship-web', 'ARTIFACT_INVALID');
 
     const rewrite = (name, patch) => {
       const dir = copyBuild('food-web', name);
@@ -317,7 +299,6 @@ describe('the build that is served is the build that is described', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('static build', () => {
   it('serves the page, the app routes and the build files; refuses everything outside the build', async () => {
     const backend = await startBackend();
@@ -377,7 +358,6 @@ describe('static build', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('health proxy: exactly two GET routes, nothing else', () => {
   it('forwards live and ready with the agreed bodies, and sends the backend nothing the browser supplied', async () => {
     const backend = await startBackend();
@@ -430,7 +410,6 @@ describe('health proxy: exactly two GET routes, nothing else', () => {
         const answer = await call(front.port, path).catch((error) => ({ status: `error ${error.code}`, body: '' }));
         assert.ok([404, 200].includes(answer.status), `${path} -> ${String(answer.status)}`);
         if (answer.status === 200) {
-          // Only the page itself (a client route of the app) may answer with 200; never backend JSON.
           assert.match(answer.body, /<title>11Food<\/title>/, path);
         }
       }
@@ -510,9 +489,7 @@ describe('health proxy: exactly two GET routes, nothing else', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('the app\'s own connection logic (M00.04) over the real HTTPS front', () => {
-  /** fetch() over https that verifies the test certificate. */
   const secureFetch = (port) => (input, init) =>
     new Promise((resolve, reject) => {
       const request = https.request(
@@ -567,7 +544,6 @@ describe('the app\'s own connection logic (M00.04) over the real HTTPS front', (
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('certificate: missing, expired, wrong names, wrong key', () => {
   it('inspectTlsFiles names each problem with a closed code and never prints key or certificate content', () => {
     const good = inspectTlsFiles({ cert: tls.cert, key: tls.key });
@@ -581,7 +557,6 @@ describe('certificate: missing, expired, wrong names, wrong key', () => {
     writeFileSync(junk, 'this is not a certificate');
     assert.equal(code({ cert: junk, key: tls.key }), 'TLS_CERT_UNREADABLE');
     assert.equal(code({ cert: tls.cert, key: junk }), 'TLS_KEY_UNREADABLE');
-    // Dates: the same valid certificate, judged at other moments.
     assert.equal(code({ cert: tls.cert, key: tls.key, now: new Date(Date.now() + 40 * 86_400_000) }), 'TLS_CERT_EXPIRED');
     assert.equal(code({ cert: tls.cert, key: tls.key, now: new Date(Date.now() - 2 * 86_400_000) }), 'TLS_CERT_NOT_YET_VALID');
     const other = createLocalCertificate(join(work, 'other-tls'), 30);
@@ -623,7 +598,6 @@ describe('certificate: missing, expired, wrong names, wrong key', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('ports and the real entry scripts', () => {
   it('a port held by someone else is reported (exit 5, PORT_IN_USE) and the other process is left alone', async () => {
     const foreign = http.createServer((request, response) => response.end('{"data":{"status":"ok"}}'));
@@ -650,7 +624,6 @@ describe('ports and the real entry scripts', () => {
     assert.equal(listening.app, 'ship-web');
     assert.equal(listening.app_id, 'SHIP_WEB');
     assert.match(listening.origin, /^https:\/\/localhost:\d+$/);
-    // Not reachable on a non-loopback interface: the only listener is 127.0.0.1.
     const addresses = (await import('node:os')).networkInterfaces();
     const external = Object.values(addresses).flat().find((entry) => entry && !entry.internal && entry.family === 'IPv4');
     if (external !== undefined) {
@@ -671,7 +644,6 @@ describe('ports and the real entry scripts', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('readiness probe (what the launcher asks before it opens the browser)', () => {
   const identityOf = (app) => JSON.parse(readFileSync(join(builds[app], 'build-manifest.json'), 'utf8'));
 
@@ -705,8 +677,6 @@ describe('readiness probe (what the launcher asks before it opens the browser)',
       await food.stop();
     }
 
-    // A foreign HTTPS service on the port with ANOTHER certificate that answers 200 with a plausible body: never accepted, and it
-    // never even receives the request (the certificate is checked before anything is written).
     const stranger = selfSigned(join(work, 'stranger'));
     let strangerRequests = 0;
     const foreign = https.createServer({ key: readFileSync(stranger.key), cert: readFileSync(stranger.cert) }, (request, response) => {
@@ -719,7 +689,6 @@ describe('readiness probe (what the launcher asks before it opens the browser)',
       const outcome = await probeRuntime({ app: 'food-web', port: foreignPort, certPath: tls.cert });
       assert.equal(outcome.code, 'TLS_PIN_MISMATCH');
       assert.equal(strangerRequests, 0, 'no HTTP request was sent to the server with the wrong certificate');
-      // With the stranger's OWN certificate pinned the TLS check passes - and the answer is still not an identity.
       const manifest = identityOf('food-web');
       const accepted = await probeRuntime({ app: 'food-web', port: foreignPort, certPath: stranger.cert, expectSha: manifest.source_sha, expectFingerprint: manifest.build_fingerprint });
       assert.equal(accepted.ok, false);
@@ -728,7 +697,6 @@ describe('readiness probe (what the launcher asks before it opens the browser)',
       await close(foreign);
     }
 
-    // A plain HTTP service, a closed port.
     const plain = http.createServer((request, response) => response.end('hi'));
     const plainPort = await listen(plain);
     try {
@@ -764,7 +732,6 @@ describe('readiness probe (what the launcher asks before it opens the browser)',
       await front.stop();
       await silent.stop();
     }
-    // --no-health: identity only, even when the backend is down.
     const dead = await startBackend();
     const deadUrl = dead.url;
     await dead.stop();
@@ -797,7 +764,6 @@ describe('readiness probe (what the launcher asks before it opens the browser)',
   });
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
 describe('repository hygiene: certificates, keys and launcher state stay out of git', () => {
   const ignored = (path) => {
     try {
@@ -812,8 +778,6 @@ describe('repository hygiene: certificates, keys and launcher state stay out of 
       assert.ok(ignored(path), `${path} must be git-ignored`);
     }
   });
-  // The one tracked certificate: the PUBLIC test CA the PostgreSQL TLS tests trust (M00-VPS-01). Allowed by exact path only,
-  // and only while its content is a single CERTIFICATE block (no private key of any kind).
   const PUBLIC_TEST_CA = 'tests/fixtures/selfhosted-test-ca.pem';
   it('no certificate or key is tracked, except the public test CA fixture', () => {
     const tracked = execFileSync('git', ['ls-files'], { cwd: root }).toString().split('\n');

@@ -36,21 +36,12 @@ const OPERATION: Readonly<Record<Command, string>> = {
   closure_cancel: 'driver.closure.cancel.v1',
 };
 
-/** What a command did, for the history, the audit row and the outbox event. */
 interface Applied {
   readonly driver: DriverRow;
-  /** Short name of the change, e.g. `submitted`. Also the suffix of the history event type. */
   readonly change: string;
   readonly detail?: Readonly<Record<string, string | number | boolean | null>>;
 }
 
-/**
- * The Shipper's own M03 commands (profile, bank account, submit for review, accepting switch, closure request). The caller is the
- * authenticated principal only. Each command is ONE transaction opened by the idempotency executor: record -> user row -> CURRENT
- * session row -> driver row FOR UPDATE -> (bank row) -> writes -> history -> audit -> outbox -> the executor's record. The state
- * is decided from the locked rows (never from the client or the UI); a wrong expected_version is VERSION_CONFLICT; a state that does
- * not allow the action is DRIVER_STATE_CONFLICT, so a double submit or two racing commands cannot both succeed.
- */
 @Injectable()
 export class ShipperSelfService {
   constructor(
@@ -70,13 +61,6 @@ export class ShipperSelfService {
     private readonly verification: VerificationService,
   ) {}
 
-  /**
-   * The owner's view plus how the switch and the position stand together. `accepting_deliveries` stays the Shipper's INTENT (only the Shipper, a
-   * suspension or a closure change it). `presence` says what is true now: the intent is only effective while the latest position is fresh and valid (the
-   * threshold M06 uses at offers and at accepting, LOCATION_LIVE_SECONDS: two missed 60-second reports), and the position must be shared while the Shipper
-   * wants orders or still has work to finish. Nothing is stored for it, so a stale position pauses taking orders and a fresh one resumes it, but never
-   * turns a switch that is off back on.
-   */
   async #view(context: TransactionContext, driver: DriverRow): Promise<JsonObject> {
     const view = await this.views.build(context, driver);
     const location = await this.locations.current(context, driver.driverId);
@@ -99,7 +83,6 @@ export class ShipperSelfService {
     };
   }
 
-  /** GET /v1/driver/me. Reading grants nothing; a user without a Shipper profile reads null. */
   async read(principal: AuthPrincipal): Promise<JsonObject | null> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.authority.lock(context, principal, 'share');
@@ -112,7 +95,6 @@ export class ShipperSelfService {
     return { banks: SHIPPER_BANKS.map((bank) => ({ code: bank.code, name: bank.name })) };
   }
 
-  /** The minimum top-up / withdrawal per request, to show as a hint where M04 asks the Shipper for an amount. Not a setting page. */
   async walletLimits(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       await this.authority.lock(context, principal, 'share');
@@ -129,8 +111,6 @@ export class ShipperSelfService {
       const nameChanged = input.fullName !== driver.fullName;
       const plateChanged = input.plateNumber !== driver.plateNumber;
       if (nameChanged && !(driver.status === 'ACTIVE' || (driver.status === 'PENDING' && (driver.reviewState === 'DRAFT' || driver.reviewState === 'REJECTED')))) {
-        // An ACTIVE Shipper can correct a mistyped name (the verified bank account is reset below; a withdrawal already made keeps its own snapshot).
-        // The name is not edited while suspended, under review, closing or closed.
         throw new AppError('DRIVER_PROFILE_LOCKED');
       }
       if (!nameChanged && !plateChanged) {
@@ -138,14 +118,12 @@ export class ShipperSelfService {
       }
       const updated = await this.#write(context, driver, { ...(nameChanged ? { fullName: input.fullName } : {}), ...(plateChanged ? { plateNumber: input.plateNumber } : {}) });
       if (nameChanged && (await this.banks.find(context, driver.driverId)) !== undefined) {
-        // The name the account was checked against is gone: the account must be checked again.
         await this.banks.resetToUnverified(context, driver.driverId);
       }
       return { driver: updated, change: 'profile_updated', detail: { name_changed: nameChanged, plate_changed: plateChanged } };
     });
   }
 
-  /** POST /v1/driver/me/bank/otp: the code goes to the phone of the signed-in account only, bound to the bank content sent here. */
   async requestBankOtp(principal: AuthPrincipal, input: BankFields, clientIp: string): Promise<JsonObject> {
     await this.transactions.withTransaction(async (context) => {
       const actor = await this.authority.lock(context, principal, 'share');
@@ -170,7 +148,6 @@ export class ShipperSelfService {
     };
   }
 
-  /** POST /v1/driver/me/bank/otp/verify: checks the code of this phone's bank challenge and returns the one-time proof PUT /me/bank spends. */
   async verifyBankOtp(principal: AuthPrincipal, input: BankOtpVerifyInput, requestId: string): Promise<JsonObject> {
     const proof = await this.verification.verifyBankOtp(principal.phoneNormalized, input.verificationId, input.otp, requestId);
     return { verification_token: proof.verification_token, purpose: proof.purpose, expires_in_seconds: proof.expires_in_seconds };
@@ -186,7 +163,6 @@ export class ShipperSelfService {
         bank_code: input.bank.code,
         account_number: input.accountNumber,
         account_holder: input.accountHolder,
-        // The proof is logged only as its digest, never as the token.
         verification_digest: digestToken(input.verificationToken),
       },
       key,
@@ -197,20 +173,14 @@ export class ShipperSelfService {
           throw new AppError('DRIVER_STATE_CONFLICT');
         }
         if ((await this.walletReads.openWithdrawalCountOfDriver(context, driver.driverId)) > 0) throw new AppError('DRIVER_WALLET_NOT_SETTLED');
-        // The code is spent here, in this transaction: this phone, a fresh and unused proof, and exactly this bank content. Anything else
-        // (missing, wrong, reused, expired, or content changed after the code) stops the save and nothing is written.
         await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest);
         const current = await this.banks.find(context, driver.driverId);
-        // The holder decides only whether the code proves the account: a holder equal to the profile name is VERIFIED now. Any other holder is
-        // saved as UNVERIFIED and waits for an Administrator; that is not an error, and it cannot withdraw until verified.
         const autoVerified = holderMatchesName(driver.fullName, input.accountHolder);
         const sameDetails =
           current !== undefined &&
           current.bankCode === input.bank.code &&
           current.accountNumber === input.accountNumber &&
           current.accountHolder === input.accountHolder;
-        // Same details already VERIFIED (a replay or a repeat): nothing changes, verified_at stays. Same details not verified and not
-        // matching the name: still waiting for an Administrator. Same details not verified but matching the name: the fresh code verifies them now.
         if (sameDetails && (current.verificationState === 'VERIFIED' || !autoVerified)) {
           return undefined;
         }
@@ -225,7 +195,6 @@ export class ShipperSelfService {
         if (autoVerified) {
           await this.banks.markVerified(context, driver.driverId, principal.userId);
         }
-        // A new or changed account is not verified, so the Shipper stops taking new orders until it is (orders already taken stay).
         const stopAccepting = false;
         const updated = await this.#write(context, driver, stopAccepting ? { acceptingDeliveries: false } : {});
         return {
@@ -242,7 +211,6 @@ export class ShipperSelfService {
       if (driver.status !== 'PENDING' || (driver.reviewState !== 'DRAFT' && driver.reviewState !== 'REJECTED')) {
         throw new AppError('DRIVER_STATE_CONFLICT');
       }
-      // A bank account must be on file; whose name it carries is for the Administrator to decide (no name check here).
       const bank = await this.banks.find(context, driver.driverId);
       if (bank === undefined) {
         throw new AppError('DRIVER_PROFILE_INCOMPLETE');
@@ -259,7 +227,6 @@ export class ShipperSelfService {
         return undefined;
       }
       if (input.accepting) {
-        // Every condition is decided here, under the locks, whatever the app showed.
         if (driver.status !== 'ACTIVE') {
           throw new AppError('DRIVER_NOT_ACTIVE');
         }
@@ -267,15 +234,11 @@ export class ShipperSelfService {
         if (!(await this.views.readiness(context, driver, bank)).walletReady) {
           throw new AppError('DRIVER_WALLET_NOT_READY');
         }
-        // Switching on shares the position first: the app sends a fresh one and only then asks. A switch that could take orders without a current
-        // position would be exactly the state this command exists to prevent.
         const location = await this.locations.current(context, driver.driverId);
         if (location === undefined || !location.fresh || !location.valid) {
           throw new AppError('DRIVER_LOCATION_NOT_READY');
         }
       }
-      // Switching off stops NEW orders at once and needs nothing else: it never refuses because of work in progress, and orders already taken are not
-      // cancelled or moved (closing the ACCOUNT is the separate closure request).
       const updated = await this.#write(context, driver, { acceptingDeliveries: input.accepting });
       return { driver: updated, change: input.accepting ? 'accepting_on' : 'accepting_off' };
     });
@@ -283,12 +246,9 @@ export class ShipperSelfService {
 
   requestClosure(principal: AuthPrincipal, input: ClosureRequestInput, key: string | readonly string[] | undefined, requestId: string) {
     return this.#command(principal, 'closure_request', { expected_version: input.expectedVersion, note: input.note }, key, requestId, input.expectedVersion, async (context, driver) => {
-      // A SUSPENDED Shipper may close and take the balance back WITHOUT being unlocked (Owner lock 2026-10-28). The suspension reason and time stay as they
-      // are (drivers_suspension_reason_ck allows them while status_before_closing = 'SUSPENDED') and the status returns with them on cancel or rejection.
       if (driver.status !== 'ACTIVE' && driver.status !== 'SUSPENDED') {
         throw new AppError('DRIVER_STATE_CONFLICT');
       }
-      // New orders stop at once; orders in progress are finished (nothing is cancelled); the wallet is untouched.
       const updated = await this.#write(context, driver, {
         status: 'CLOSING',
         acceptingDeliveries: false,
@@ -306,7 +266,6 @@ export class ShipperSelfService {
         throw new AppError('DRIVER_STATE_CONFLICT');
       }
       if ((await this.walletReads.openWithdrawalCountOfDriver(context, driver.driverId)) > 0) throw new AppError('DRIVER_WALLET_NOT_SETTLED');
-      // Back to the status it came from with the switch off (a SUSPENDED Shipper is still SUSPENDED, same reason and time): receiving is turned on on purpose.
       const updated = await this.#write(context, driver, { status: driver.statusBeforeClosing, statusBeforeClosing: null, closureRequestedAt: null, closureNote: null });
       return { driver: updated, change: 'closure_cancelled' };
     });
@@ -320,7 +279,6 @@ export class ShipperSelfService {
     return updated;
   }
 
-  /** The common shell of a command: executor, locks, version check, the change, then history + audit + outbox + the view. */
   async #command(
     principal: AuthPrincipal,
     command: Command,
@@ -359,7 +317,6 @@ export class ShipperSelfService {
         }
         const applied = await apply(context, driver);
         if (applied === undefined) {
-          // Nothing to change (the same data, the switch already in that position): the same answer, no new version, no history.
           return { status: 200, replayGuard: { user_id: actor.userId }, payload: await this.#view(context, driver) };
         }
         const after = applied.driver;

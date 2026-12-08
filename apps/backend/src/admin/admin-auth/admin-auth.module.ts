@@ -147,17 +147,6 @@ import { AdminSessionRepository } from './admin-session-repository';
 import { AdminSessionService } from './admin-session-service';
 import { AdminTotpService } from './admin-totp-service';
 
-/**
- * Administration web authentication (M01-D-LOGIN). Wired by AppModule only when ADMIN_AUTH_ENABLED=true. It sits ABOVE
- * Auth: it receives the already built Auth dynamic module (the very same object AppModule imports, so Nest sees one
- * AuthModule) and uses only the two narrow ports Auth exports for it - AdminIdentityParticipant and
- * AdminPasswordVerifier. Nothing imports it, so the graph is acyclic and needs no forwardRef. The keyring is required
- * (startup stops naming only the two variables), and the limiter configuration row is verified before listening.
- */
-/**
- * Present only when ADMIN_ACTIVATION_ENABLED=true (M01-D-ADMIN-1C). The OTP provider is bound explicitly and exists exactly
- * when the phone verification is REQUIRED; with the local DISABLED_TEST mode there is no OTP step and no provider.
- */
 export interface AdminActivationWiring {
   readonly otpProvider?: ActivationOtpProvider | ActivationSmsGatewayBinding;
 }
@@ -174,35 +163,21 @@ export class AdminAuthModule implements NestModule {
         AuditModule,
         OutboxModule,
         IdempotencyModule,
-        // M03 Shipper tables and ports (repositories, the wallet port, the owner's view).
         DriverModule,
-        // M04-B2.2a: the SYSTEM receiving accounts (SQL stays in the Wallet package).
         WalletModule,
         ShopWalletModule,
-        // M04 SePay: the evidence inbox the Administrator works down (queue, dismissal) and the link of a manual confirmation to it.
         SepayModule,
-        // M06-B/C eligibility and batching (its parameter repository backs the Admin routes below).
         ShippingEligibilityModule,
-        // M07.07 deliveries for the Admin routes below (views, the three records, the M06 agreements and the commission hold through their owners).
         DeliveryCoreModule.register(auth),
-        // M10.05 order management for the Admin routes below (the Order tables' SQL and the three records through their owner, the shop read port).
         OrdersCoreModule,
-        // #191: the order chat service (the Administration reads / writes a conversation and holds its evidence through it).
         OrderChatServiceModule.register(auth),
         ShopModule,
-        // Issue #190: the setup gate and the automatic activation (the administration list, preview and re-enable use the very same rules).
         ShopSetupCoreModule,
-        // Notification administration shares the queue; the worker itself lives in NotificationsModule.
         NotificationsReadModule,
-        // M13 operations: its SQL, engine and Discord sender (the worker lives in OpsModule, never twice).
         OpsCoreModule,
-        // M11.03 reviews and complaints for the Admin routes below (the SQL of the M11 tables lives in one place).
         FeedbackReadModule,
-        // The activation OTP goes through the SAME SMS gateway queue as the account OTPs (one module instance, no second gateway).
         ...(activation !== undefined && isActivationSmsGatewayBinding(activation.otpProvider) ? [SmsGatewayModule] : []),
       ],
-      // M01-D-ADMIN-1B: the SYSTEM invitation routes under /v1/admin ride on the same, conditionally wired module.
-      // M01-D-ADMIN-1C: the activation routes under /v1/admin-activation exist only when explicitly enabled.
       controllers: [BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminShopController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminFeedbackController, AdminOrderController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController, ...(activation === undefined ? [] : [AdminActivationController])],
       providers: [ShopEntitlements,BusinessFinanceService, BusinessFinanceRepository, BusinessReportService, BusinessPushService, BusinessDiscordNotifier,
         adminAuthConfigProvider,
@@ -237,63 +212,45 @@ export class AdminAuthModule implements NestModule {
         AdminSystemActor,
         AdminOperationService,
         AdminInvitationService,
-        // Read-only account projections (M01-ADMIN account read).
         AdminAccountReadRepository,
         AdminAccountReadService,
-        // M01-ADMIN lock / unlock of ordinary USER accounts (D15).
         AdminAccountLockService,
-        // SYSTEM-only system settings (OTP switches).
         SystemSettingsService, OtpPolicyService, OtpPolicyRepository, TimeoutPolicyService,
-        // M02 dish-group management (SYSTEM, or an ADMIN with the catalog right). The SQL stays in the Menu module's repository.
         MenuCategoryAdminRepository,
         AdminMenuCategoryService,
-        // M02 shop management (Quản lý quán): the read projections, the service and (through ShopModule) the status change of the Shop module.
         AdminShopReadRepository,
         AdminShopService,
-        // Issue #253: Hệ thống -> Vùng hoạt động (SYSTEM writes, any ADMIN reads).
         AdminServiceAreaRepository,
         AdminServiceAreaService,
-        // M03 Shipper management (SYSTEM, or an ADMIN with the DRIVER permissions) and the SYSTEM-only Shipper wallet parameters.
         AdminShipperService,
         ShipperWalletParametersService,
         WalletFeeParametersService,
         WalletFeeParametersRepository,
-        // M04 finance access (SYSTEM gives each right to an ADMIN, default deny) and the SYSTEM-only receiving accounts (always created not receiving).
         FinanceAccessRepository,
         FinanceAccessParticipant,
         FinanceAccessService,
         SystemBankAccountService,
-        // M04-B2.2b Admin reconciliation of the Shipper top-up requests (the ledger posting itself stays in WalletModule).
         AdminTopupService,
-        // M04-C: withdrawals (process, confirm, reconcile), the finance reads and the commission policy.
         AdminWithdrawalService,
         AdminShopWithdrawalService,
         ShopBankRepository,
         ShopWithdrawalRepository,
         AdminFinanceReadService,
-        // M06-A flexible shipping-fee table (SYSTEM changes, any ADMIN reads).
         ShippingFeePolicyService,
         ShippingEligibilityPolicyService,
         OrderParametersService,
-        // M07.07 delivery management (SYSTEM, or an ADMIN with the SHOP / DRIVER permissions).
         AdminDeliveryService,
         AdminFeedbackService,
-        // The money part of a commission adjustment goes to the wallet package (M04), never to the ledger directly.
         { provide: COMMISSION_ADJUSTMENT_PORT, useExisting: WalletCommissionAdjustmentAdapter },
-        // M10.05 order management (SYSTEM, or an ADMIN with the SHOP / DRIVER permissions).
         OrderViews,
         AdminOrderService,
         AdminOrderChatService,
         AdminNotificationService,
         NotificationBroadcastRepository,
         NotificationBroadcastService,
-        // M12: what an administrator may see right now, and the overview that only reads (M12-A).
         AdminRightsReader,
-        // M12-C: SYSTEM manages the ADMIN accounts (permissions, lock, sessions).
         AdminAccessRepository,
-        // M12-D: the configuration of the owners in one read (no second source of values).
         AdminConfigRepository,
-        // M12-E: reports and their export jobs (the runner is not started in tests).
         ReportBuilder,
         AdminReportRepository,
         AdminReportService,
@@ -312,9 +269,7 @@ export class AdminAuthModule implements NestModule {
         OpsAnomalyService,
         OpsAnalyticsRuntime,
         AdminOperationsMapService,
-        // M13 operations administration (SYSTEM everything; an ADMIN only the scope SYSTEM granted).
         OpsAdminService,
-        // The 1B section 8.8 hook is always present (1B calls it); it is a no-op when no activation attempt exists.
         AdminActivationRepository,
         AdminActivationInvalidator,
         ...(activation === undefined
@@ -337,7 +292,5 @@ export class AdminAuthModule implements NestModule {
 
   configure(consumer: MiddlewareConsumer): void {
     consumer.apply(noStoreMiddleware).forRoutes(BusinessAdminController, BusinessClientController, AdminAuthController, AdminProvisioningController, AdminAccountReadController, AdminPermissionsController, AdminErrorLogsController, AdminAccountLockController, SystemSettingsController, OtpPolicyController, AdminMenuCategoryController, AdminServiceAreaController, AdminShipperController, ShipperWalletParametersController, WalletFeeParametersController, ShippingFeePolicyController, ShippingEligibilityPolicyController, OrderParametersController, FinanceAccessController, AdminTopupController, AdminFinanceController, AdminDeliveryController, AdminNotificationController, AdminOverviewController, OpsAnalyticsController, AdminAccessController, AdminConfigController, AdminReportController, AdminOperationsController, OpsAdminController);
-    // The activation transport headers are an application-level middleware in configureApp (app.setup.ts): it must precede
-    // the body parser, which module middleware does not.
   }
 }

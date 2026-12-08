@@ -1,5 +1,3 @@
-// Go-live data purge (issue #439): the command line gates that run BEFORE any connection. No database, no network.
-// The behaviour against a real PostgreSQL (dry run, execute, rollback, idempotent re-run) is tests/integration/golive-purge.int.spec.ts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +22,6 @@ const run = async (argv, env, deps) => {
   const code = await main({ argv, env, deps, out: (l) => lines.push(l), err: (l) => lines.push(l), ask: async () => '' });
   return { code, text: lines.join('\n') };
 };
-// A fake that must never be reached: it throws if the command tries to connect.
 const noConnectDeps = {
   resolveDatabaseTls: () => ({ ok: true, tls: { ca: 'x' } }),
   safeErrorCode: () => 'X',
@@ -38,7 +35,7 @@ describe('golive-purge command gates', () => {
     assert.equal(parseArgs([]).execute, false);
     assert.equal(parseArgs(['--execute']).execute, true);
     assert.match(parseArgs(['--force']).problem, /unknown argument/);
-    assert.match(parseArgs(['--confirm', 'x']).problem, /unknown argument/); // the confirmation is typed, never an argument
+    assert.match(parseArgs(['--confirm', 'x']).problem, /unknown argument/);
   });
 
   test('refuses an unknown argument', async () => {
@@ -106,7 +103,6 @@ describe('golive-purge confirmation prompt (real readline over a stream)', () =>
   });
 });
 
-// A scripted engine: the command line logic after the transaction, without any database.
 const fakeClient = () => ({ connect: async () => undefined, on() {}, end: async () => undefined, query: async () => ({ rows: [{}] }) });
 const SYSTEM_ID = '11111111-2222-3333-4444-555555555555';
 const identityDeps = {

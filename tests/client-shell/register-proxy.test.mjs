@@ -9,10 +9,6 @@ import { createLocalCertificate } from '../../scripts/admin-web-cert.mjs';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 import { createClientWebServer, FOOD_AUTH_ROUTES, MAX_AUTH_REQUEST_BYTES } from '../../scripts/client-web-dev.mjs';
 
-// M01.07: the three register routes the local 11Food front forwards (and ONLY those). Real TLS, real HTTP listeners; the backend
-// is a small controlled server because only a stand-in can answer slowly, wrongly or with a cookie on demand. The real backend
-// behind the same routes is exercised by tests/integration/food-register-browser.int.spec.ts (CI, PostgreSQL).
-
 let work;
 let tls;
 const builds = {};
@@ -35,7 +31,6 @@ const close = (server) => new Promise((resolve) => {
 const UUID = '33333333-3333-4333-8333-333333333333';
 const KEY = '44444444-4444-4444-8444-444444444444';
 
-/** A stand-in backend: records every request (headers + raw body) and answers by `behaviour`. */
 async function startBackend() {
   const seen = [];
   const behaviour = { mode: 'ok' };
@@ -99,7 +94,6 @@ async function startFront(app, backendUrl, options = {}) {
   return { port, stop: () => close(server) };
 }
 
-/** One request to the front over TLS (the pinned certificate is the only one trusted). */
 function call(port, path, { method = 'POST', headers = {}, body, origin = `https://localhost:${String(port)}`, contentType = 'application/json' } = {}) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body);
@@ -137,7 +131,6 @@ const ROUTES = [
   { name: 'request a code', path: '/v1/auth/phone-verifications', body: OTP_BODY, keyed: false },
   { name: 'verify a code', path: `/v1/auth/phone-verifications/${UUID}/verify`, body: JSON.stringify({ otp: '123456' }), keyed: false },
   { name: 'register', path: '/v1/client-auth/register', body: REGISTER_BODY, keyed: true },
-  // M01-RESET: public, keyed, never carries the browser's cookie or Bearer.
   { name: 'no-OTP test password reset', path: '/v1/account-recovery/reset-test', body: JSON.stringify({ phone: '0987654321', password: 'Mật khẩu mới có dấu cách ' }), keyed: true },
 ];
 
@@ -154,7 +147,6 @@ const ACCOUNT_ROUTES = [
   { name: 'profile read', method: 'GET', path: '/v1/customer/me/profile', keyed: false, bearer: true },
   { name: 'profile save', method: 'PUT', path: '/v1/customer/me/profile', body: PROFILE_BODY, keyed: true, bearer: true },
   { name: 'context', method: 'POST', path: '/v1/client-auth/context', body: CONTEXT_BODY, keyed: true, bearer: true },
-  // The shop onboarding of 11Food (and only 11Food: see the 11Ship test below).
   { name: 'shop profile read', method: 'GET', path: '/v1/onboarding/shop/profile', keyed: false, bearer: true },
   { name: 'shop profile save', method: 'PUT', path: '/v1/onboarding/shop/profile', body: SHOP_BODY, keyed: true, bearer: true },
   { name: 'shop complete', method: 'POST', path: '/v1/onboarding/shop/complete', body: COMPLETE_BODY, keyed: true, bearer: true },
@@ -209,7 +201,6 @@ describe('11Food front: exactly the register routes (+ the read-only mode route)
         assert.equal(seen.headers[name], undefined, `${name} is not forwarded`);
       }
       assert.match(seen.headers.host, /^127\.0\.0\.1:\d+$/);
-      // What the browser gets back: no-store, no cookie, none of the backend's own headers.
       assert.equal(answer.headers['cache-control'], 'no-store');
       assert.equal(answer.headers['set-cookie'], undefined);
       assert.equal(answer.headers['x-powered-by'], undefined);
@@ -516,7 +507,6 @@ describe('11Ship front: the same account routes as 11Food and nothing else', () 
         }
       }
       assert.equal(backend.seen.length, 0, 'the shop onboarding is 11Food only: 11Ship never reaches it');
-      // The context switch is a client-auth route, shared by both apps.
       const context = await call(front.port, '/v1/client-auth/context', { body: CONTEXT_BODY, headers: { 'idempotency-key': KEY, authorization: `Bearer ${TOKEN}` } });
       assert.equal(context.status, 201);
       assert.equal(backend.seen.length, 1);

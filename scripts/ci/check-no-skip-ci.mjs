@@ -1,11 +1,8 @@
 #!/usr/bin/env node
-// Fail a pull request whose title, body or any commit message carries a CI-skip marker. On squash or
-// merge such a marker would reach main and stop CI from running on it. Read-only; the PR text is data.
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// [skip ci] [ci skip] [no ci] [skip actions] [actions skip] (square brackets), and skip-checks: true.
 export const SKIP_TOKEN = /\[\s*(?:skip\s+ci|ci\s+skip|no\s+ci|skip\s+actions|actions\s+skip)\s*\]|skip-checks\s*:\s*true/i;
 
 export function findSkipTokens({ title = '', body = '', commits = [] } = {}) {

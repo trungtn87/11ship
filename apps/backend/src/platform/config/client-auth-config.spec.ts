@@ -2,7 +2,6 @@ import { describe, expect, it } from '@jest/globals';
 import { loadConfig } from './app-config';
 import { isDisabledTestAllowed, isLocalWebMode, parseClientAuth, parseClientPhoneVerificationMode } from './client-auth-config';
 
-// M01.03: the consent pair is configuration, fail-closed, local/test only, and only variable NAMES are ever reported.
 const TERMS = 'test-terms-20261011-v1';
 const PRIVACY = 'test-privacy-20261011-v1';
 

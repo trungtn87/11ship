@@ -4,9 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// P5-6c: the app reads `me` again (throttled, epoch-safe) when the server may have changed the account, so an Admin unlock reaches the
-// phone without a new login.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Map<String, Object?> locked({bool deletion = false}) => <String, Object?>{
@@ -33,7 +30,6 @@ class Harness {
   late final SessionController session;
   DateTime clock = DateTime.utc(2026, 11, 9, 8);
 
-  /// What the server says about the account from now on.
   void serverSays(Map<String, Object?> identity) {
     api.routes['GET /v1/client-auth/me'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': identity});
   }
@@ -151,14 +147,14 @@ void main() {
       call++;
       if (call == 1) {
         await release.future;
-        return json(200, <String, Object?>{'data': locked(deletion: true)}); // the stale answer
+        return json(200, <String, Object?>{'data': locked(deletion: true)});
       }
-      return json(200, <String, Object?>{'data': active()}); // the newer one
+      return json(200, <String, Object?>{'data': active()});
     };
     h.later(const Duration(minutes: 5));
     final Future<void> stale = h.session.refreshIdentityIfStale();
     await Future<void>.delayed(Duration.zero);
-    await h.session.refreshIdentity(); // an explicit read lands first
+    await h.session.refreshIdentity();
     expect(h.session.identity?.lockedWalletOnly, isFalse);
     release.complete();
     await stale;

@@ -12,9 +12,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { TimeoutSnapshot, timeoutDue } from './timeout-policy';
 
-/** Hints only: each item is rechecked in its own transaction under driver -> delivery -> order locks.
- * Durable stage snapshots survive restart. SKIP LOCKED permits multiple runners; state + markers prevent repeat effects.
- */
 @Injectable()
 export class OrderTimeoutSweeper {
   constructor(
@@ -112,8 +109,6 @@ export class OrderTimeoutSweeper {
     if (!delivery || delivery.pickedUpAtMs !== null || !['waiting_driver', 'search_stopped', 'accepted', 'location_confirmed'].includes(delivery.state)) return;
     const assignment = await this.deliveries.lockActiveAssignment(c, id);
     if (assignment?.assignmentId !== peeked?.assignmentId) return;
-    // A delivery of an ORDER also needs its Order PREPARING and to be the newest request of that Order. A call without an Order (DIRECT/CUSTOMER)
-    // is decided by its own snapshot only, with the same marks and cancel time as an ORDER's delivery (Owner 2026-11-20).
     const order = delivery.orderId ? await this.orders.lockById(c, delivery.orderId) : undefined;
     if (delivery.orderId) {
       if (!order || order.status !== 'PREPARING') return;
@@ -145,7 +140,6 @@ export class OrderTimeoutSweeper {
     if (timeoutDue(snapshot, now)) {
       const reason = assignment ? 'QUÁ HẠN SHIPPER LẤY HÀNG' : 'QUÁ HẠN CHỜ SHIPPER NHẬN';
       await this.markTimeout(c, requestId);
-      // The same ending as a shop's or an admin's cancel (assignment, commission hold released, audit, outbox, transition). Goods are never picked up here.
       await this.cancelling.cancel(c, { type: 'SYSTEM', userId: null }, delivery, reason, requestId, delivery.orderId !== null);
       if (order) {
         const after = await this.orders.update(c, order.orderId, order.version, { status: 'CANCELLED_BY_SYSTEM', endedNow: 'SYSTEM', endReason: reason });

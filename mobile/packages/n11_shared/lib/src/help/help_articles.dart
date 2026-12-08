@@ -1,14 +1,7 @@
-/// Help-center articles for 11Food and 11Ship (Trợ giúp).
-///
-/// Each step was checked against the screen it names (account_views.dart, m10 order screens, m07 delivery screens, wallet_views.dart,
-/// driver_views.dart, shop screens). An article that could not be confirmed from the code is not here. Keep the wording plain: no
-/// technical terms, no internal fees or commissions (OD-17: the commission stays hidden from shippers).
 library;
 
-/// Which app shows the article.
 enum HelpApp { food, ship }
 
-/// Who is reading. Food: guest (not signed in), customer, shopOwner (active role SHOP_OWNER). Ship: shipper.
 enum HelpRole { guest, customer, shopOwner, shipper }
 
 class HelpArticle {
@@ -23,20 +16,15 @@ class HelpArticle {
     this.note,
   });
 
-  /// Stable slug, used for keys and tests.
   final String id;
   final String title;
 
-  /// Section heading on the list screen, e.g. "Tài khoản".
   final String group;
 
-  /// Extra words a person may type to find the article (with or without Vietnamese accents).
   final List<String> keywords;
 
-  /// One action per step, in order. Shown numbered.
   final List<String> steps;
 
-  /// Optional closing remark shown after the steps.
   final String? note;
 
   final Set<HelpApp> apps;
@@ -53,7 +41,6 @@ const Set<HelpApp> _foodOnly = <HelpApp>{HelpApp.food};
 const Set<HelpApp> _shipOnly = <HelpApp>{HelpApp.ship};
 
 const List<HelpArticle> kHelpArticles = <HelpArticle>[
-  // ---- Tài khoản ----
   HelpArticle(
     id: 'register',
     title: 'Tạo tài khoản',
@@ -101,7 +88,6 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     note: 'Đã đăng nhập và muốn đổi mật khẩu: vào tab Tài khoản, chọn "Đổi mật khẩu", rồi nhập mật khẩu hiện tại và mật khẩu mới.',
   ),
 
-  // ---- Đặt món (11Food) ----
   HelpArticle(
     id: 'order-food',
     title: 'Đặt món',
@@ -164,7 +150,6 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     note: 'Tab Gọi ship chỉ dùng được khi bạn đã đăng nhập.',
   ),
 
-  // ---- Quán (11Food) ----
   HelpArticle(
     id: 'open-shop-menu',
     title: 'Mở quán và thực đơn',
@@ -198,7 +183,6 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     note: 'Gọi shipper nghĩa là món đã chuẩn bị xong, sẵn sàng để shipper đến lấy.',
   ),
 
-  // ---- Nhận đơn và giao hàng (11Ship) ----
   HelpArticle(
     id: 'shipper-go-online',
     title: 'Bật nhận đơn',
@@ -246,7 +230,6 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     note: 'Đơn bạn đã nhận vẫn giữ nguyên dù bạn bật hay tắt nhận đơn.',
   ),
 
-  // ---- Ví (11Ship) ----
   HelpArticle(
     id: 'shipper-top-up',
     title: 'Nạp tiền vào ví',

@@ -18,7 +18,6 @@ import {
 import { loadIntegrationConfig } from './support/test-helpers';
 import { completeSetup, createShopOwner, insertHours, ShopOwner } from './support/shop-management-fixtures';
 
-// M02-MON / M02-XEM — the menu and the public shop view through the REAL Nest pipeline on a REAL PostgreSQL.
 describe('M02 — menu and public shop view', () => {
   let app: AuthApp;
   let active: string;
@@ -33,7 +32,6 @@ describe('M02 — menu and public shop view', () => {
   });
 
   afterAll(async () => {
-    // app.close() purges the owners (and so their dishes and pictures); the groups are removed afterwards on a fresh connection.
     await app.close();
     const pool = new Pool({ connectionString: process.env.DATABASE_URL });
     try {
@@ -99,7 +97,6 @@ describe('M02 — menu and public shop view', () => {
       expect(replay.status).toBe(201);
       expect(itemOf(replay).item_id).toBe(created.item_id);
       expect(itemsOf(await getMenu(app, o.token))).toHaveLength(1);
-      // The same key with another body is refused before any effect.
       const reused = await createItem(app, o.token, dish(active, { price_vnd: 130000 }), key);
       expect([reused.status, errorCode(reused)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
       expect(itemsOf(await getMenu(app, o.token))).toHaveLength(1);
@@ -181,7 +178,6 @@ describe('M02 — menu and public shop view', () => {
       const toInactive = await updateItem(app, o.token, id, { ...dish(inactive), expected_version: 2 });
       expect([toInactive.status, errorCode(toInactive)]).toEqual([400, 'MENU_CATEGORY_NOT_AVAILABLE']);
 
-      // A dish that already sits in a group that was switched off keeps the link and stays editable.
       await app.pool.query(`UPDATE app.menu_categories SET status = 'INACTIVE', updated_at = clock_timestamp() WHERE category_id = $1::uuid`, [second]);
       try {
         const keep = await updateItem(app, o.token, id, { ...dish(second, { price_vnd: 65000 }), expected_version: 2 });
@@ -205,7 +201,6 @@ describe('M02 — menu and public shop view', () => {
       const gone = await itemAction(app, o.token, id, 'delete', 3);
       expect(gone.status).toBe(200);
       expect(itemsOf(await getMenu(app, o.token))).toHaveLength(0);
-      // The row stays (soft delete), and nothing can revive or edit it.
       const row = await app.pool.query(`SELECT status, deleted_at FROM app.menu_items WHERE item_id = $1::uuid`, [id]);
       expect(row.rows[0]).toMatchObject({ status: 'DELETED' });
       expect(row.rows[0].deleted_at).not.toBeNull();
@@ -325,7 +320,6 @@ describe('M02 — menu and public shop view', () => {
       expect((await janitor.runOnce()).count).toBeGreaterThanOrEqual(1);
       expect([await alive(stale), await alive(fresh), await alive(used)]).toEqual([false, true, true]);
       expect((await janitor.runOnce()).count).toBe(0);
-      // The place is free again: the shop's count fell by the removed picture.
       expect(await count(o.shopId)).toBe(2);
     });
   });
@@ -375,7 +369,6 @@ describe('M02 — menu and public shop view', () => {
       expect(Buffer.from(await response.arrayBuffer()).subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
       const created = await createItem(app, o.token, dish(active, { image_id: imageId }));
       expect(itemOf(created).image_id).toBe(imageId);
-      // A picture can be dropped from a dish by saving it without one; the stored picture is untouched.
       const dropped = await updateItem(app, o.token, String(itemOf(created).item_id), { ...dish(active), expected_version: 1 });
       expect(itemOf(dropped).image_id).toBeNull();
       expect((await fetch(`${app.running.baseUrl}/v1/menu-images/${imageId}`)).status).toBe(200);
@@ -427,7 +420,6 @@ describe('M02 — menu and public shop view', () => {
   });
 
   describe('the public view of a shop (customers, no session)', () => {
-    /** A shop that is SET UP (issue #190): open all week, one VISIBLE dish with a price (photo optional). */
     async function setUpOwner(dishName = 'Món nền', group = active): Promise<ShopOwner> {
       const o = await owner();
       await completeSetup(app, o, { categoryId: group, dishName });
@@ -444,7 +436,6 @@ describe('M02 — menu and public shop view', () => {
       expect(Object.keys(data).sort()).toEqual(['address_text', 'availability', 'categories', 'contact', 'hours', 'name', 'next_refresh_ms', 'shop_id', 'timezone'].sort());
       expect(data).toMatchObject({ shop_id: o.shopId, name: 'Fixture shop', address_text: 'Fixture address', timezone: 'Asia/Ho_Chi_Minh' });
       expect((data.availability as Record<string, unknown>).reason).toBe('ONLINE');
-      // The shop's OWN contact from its profile: the contact phone (not the login phone), a Zalo link and a Messenger link, nothing else.
       expect(data.contact).toEqual({ phone: '+84900000001', zalo_url: 'https://zalo.me/0912345678', messenger_url: 'https://m.me/quan.oc.11', facebook_url: 'https://www.facebook.com/quan.oc.11' });
       const categories = data.categories as { name: string; items: { name: string; price_vnd: number }[] }[];
       expect(categories.map((c) => c.name)).toEqual(['Ốc', 'Hải sản']);
@@ -540,7 +531,6 @@ describe('M02 — menu and public shop view', () => {
       expect((open.availability as Record<string, unknown>).reason).toBe('ONLINE');
       expect(open.hours as unknown[]).toHaveLength(7);
       await app.pool.query('DELETE FROM app.shop_business_hours WHERE shop_id = $1::uuid', [o.shopId]);
-      // one minute that is certainly not now: every day 04:00-04:01 Vietnam time, unless that is now (then 16:00-16:01)
       const now = new Date();
       const vnMinute = (now.getUTCHours() * 60 + now.getUTCMinutes() + 7 * 60) % 1440;
       const start = vnMinute >= 230 && vnMinute <= 250 ? 960 : 240;

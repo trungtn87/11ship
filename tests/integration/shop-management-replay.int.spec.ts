@@ -24,9 +24,6 @@ import {
   shopState,
 } from './support/shop-management-fixtures';
 
-// M02-A acceptance A14 — a stored result is replayed only while the CURRENT session is valid in the SHOP context and
-// the user still OWNS the same ACTIVE shop. The check runs BEFORE the stored payload is decrypted: the tests corrupt
-// the stored ciphertext, so a denial that decrypted first would surface as a 500 instead of the typed refusal.
 describe('M02-A — replay authorization', () => {
   let app: AuthApp;
   const SESSION_LOCK = '%FROM app.sessions WHERE session_id = $1::uuid FOR UPDATE%';
@@ -117,12 +114,12 @@ describe('M02-A — replay authorization', () => {
 
       it('a revoked session is refused BEFORE decrypt and the record is kept for a valid session', async () => {
         const { owner, key, first } = await stored();
-        const token = await replacementSession(owner); // revokes the first SHOP session
+        const token = await replacementSession(owner);
         await flipCiphertext(key);
         const denied = await operation.send(owner, owner.token, key);
         expect([denied.status, errorCode(denied)]).toEqual([401, 'SESSION_REVOKED']);
         expect(denied.text).not.toContain(operation.payloadKey);
-        await flipCiphertext(key); // restore
+        await flipCiphertext(key);
         const replay = await operation.send(owner, token, key);
         expect([replay.status, dataOf(replay)]).toEqual([200, dataOf(first)]);
       });
@@ -144,14 +141,11 @@ describe('M02-A — replay authorization', () => {
                           expires_at = clock_timestamp() - interval '1 second' WHERE session_id = $1::uuid`,
               [sessionId],
             );
-            // The session is still valid for the HTTP guard (a plain SELECT never waits), so the request enters the
-            // transaction and waits for the session row lock: the authorization is what decides, not the guard.
             const pending = operation.send(owner, owner.token, key);
             await eventually(async () => (await rowLockWaitersRunning(app.pool, SESSION_LOCK)) >= 1, 'the replay waits for the session row');
             await holder.commit();
             released = true;
             const denied = await pending;
-            // 401 with the typed code, not a 500 from decrypting the corrupted ciphertext.
             expect([denied.status, errorCode(denied)]).toEqual([401, change === 'revoke' ? 'SESSION_REVOKED' : 'SESSION_EXPIRED']);
             expect(denied.body.data).toBeUndefined();
             expect(denied.text).not.toContain(operation.payloadKey);
@@ -160,9 +154,8 @@ describe('M02-A — replay authorization', () => {
               await holder.rollback();
             }
           }
-          // No new mutation, audit, event or idempotency record; the stored record is intact.
           expect(await shopState(app.pool, owner)).toEqual(before);
-          await flipCiphertext(key); // restore
+          await flipCiphertext(key);
           const token = await replacementSession(owner);
           const replay = await operation.send(owner, token, key);
           expect([replay.status, dataOf(replay)]).toEqual([200, dataOf(first)]);
@@ -206,7 +199,6 @@ describe('M02-A — replay authorization', () => {
         const { key } = await stored();
         const other = await createShopOwner(app);
         const response = await operation.send(other, other.token, key);
-        // The other user's scope has no such record: it is a NEW execution, never the stored payload of the first.
         expect(response.status).toBe(200);
         expect(await shopState(app.pool, other)).toMatchObject({ records: 1 });
       });

@@ -11,13 +11,6 @@ import { freePort, repoRoot, runScript, startFront as startAdminFront } from './
 import { api, dataOf } from './support/auth-fixtures';
 import { Browser, launchChrome } from './support/cdp';
 
-// Mini Business PWA /business/ -> "Quên mật khẩu?" (issue #235) in a REAL headless Chrome, a phone-sized window, against the REAL backend
-// (ACCOUNT_RECOVERY_MODE=SMS_OTP) and PostgreSQL (TEST database only). The reset page lives UNDER /business/ (inside the PWA scope) and
-// returns to /business/. The reused Web Admin flow below it is described here as it was:
-// Web Admin /reset in a REAL headless Chrome against the REAL backend (ACCOUNT_RECOVERY_MODE=SMS_OTP) and PostgreSQL (TEST database
-// only): phone -> the SMS code -> new password. The "phone" is played by calls to /v1/sms-gateway with the pairing credential; the code
-// is read from the claimed job exactly where a real phone gets it. The old password dies, the new one works, TOTP is still required.
-
 const NEW_PASSWORD = 'Mật khẩu mới 67890 ü';
 const OPEN: SmsGatewayConfig = { recipientMode: 'OPEN', allowlist: new Set(), limitPhonePerHour: 3, limitPhonePerDay: 5, limitGlobalPerDay: 1000, onlineWindowSeconds: 90, leaseSeconds: 60, pollSeconds: 5 };
 
@@ -101,7 +94,6 @@ describe('Mini Business PWA forgot-password in a real browser', () => {
       expect(claimed).not.toBeNull();
       const code = /([0-9]{6})/.exec(claimed.text)?.[1] as string;
       expect((await gw(`/jobs/${claimed.job_id}/ack`, { attempt_id: claimed.attempt_id, result: 'SENT' })).status).toBe(200);
-      // A wrong code keeps the page where it is (still under /business/) and says so.
       await page.fill('#reset-code', code === '000000' ? '111111' : '000000');
       await page.evaluate(`document.querySelector('form').requestSubmit()`);
       await page.waitFor(`document.body.innerText.includes('không đúng') || document.body.innerText.includes('sai')`);
@@ -113,7 +105,6 @@ describe('Mini Business PWA forgot-password in a real browser', () => {
       await page.fill('#reset-password-confirm', NEW_PASSWORD);
       await page.evaluate(`document.querySelector('form').requestSubmit()`);
       await page.waitFor(`document.body.innerText.includes('mật khẩu đã được đặt lại')`);
-      // Back to Mini Business, not to the Web Admin login, and the login form is shown (no bounce between /business/ and /reset).
       await page.evaluate(`[...document.querySelectorAll('a,button')].find((el) => /đăng nhập/i.test(el.textContent ?? '')).click()`);
       await page.waitFor(`location.pathname === '/business/' && document.querySelector('a[href="/business/reset"]') !== null`);
       expect(await pathOf(page)).toBe('/business/');

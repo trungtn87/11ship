@@ -1,6 +1,3 @@
-// HTTP client of M11.03 (Administration web): GET /v1/admin/reviews, /v1/admin/complaints (+ detail, handlers, evidence pictures) and one POST per action.
-// Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a body that does not have the
-// documented shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -55,8 +52,6 @@ const uuid = (value: unknown): string | undefined => {
   const text = str(value);
   return text !== undefined && UUID_RE.test(text) ? text : undefined;
 };
-
-// ---- reviews ---------------------------------------------------------------------------------------------------------------------
 
 export function parseReviewRow(value: unknown): ReviewRow | undefined {
   const raw = record(value);
@@ -151,8 +146,6 @@ export function parseReviewDetail(data: Record<string, unknown>): ReviewDetail |
     can,
   };
 }
-
-// ---- complaints ------------------------------------------------------------------------------------------------------------------
 
 export function parseComplaintRow(value: unknown): ComplaintRow | undefined {
   const raw = record(value);
@@ -354,8 +347,6 @@ export function parseComplaintDetail(data: Record<string, unknown>): ComplaintDe
   };
 }
 
-// ---- client ----------------------------------------------------------------------------------------------------------------------
-
 function query(params: Readonly<Record<string, string | undefined>>): string {
   const parts = Object.entries(params)
     .filter(([, value]) => value !== undefined && value !== '')
@@ -466,7 +457,6 @@ export class AdminFeedbackApi extends ApiClient {
     return this.call({ method: 'GET', path: `/admin/complaints/${encodeURIComponent(id)}` }, parseComplaintDetail);
   }
 
-  /** One request; the caller owns the key and never repeats the call by itself. */
   complaintAction(csrf: string, request: ComplaintActionRequest): Promise<ApiResult<ComplaintDetail>> {
     const body: Record<string, unknown> = { expected_version: request.version };
     switch (request.name) {
@@ -502,7 +492,6 @@ export class AdminFeedbackApi extends ApiClient {
         body.history_reviewed = request.historyReviewed === true;
         break;
       case 'retry-commission':
-        // Only the note: the money (direction, amount, Shipper) is the one recorded on the adjustment, never sent again.
         body.reason = request.body;
         break;
       case 'receive':
@@ -541,7 +530,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort): Promise<
   }
 }
 
-/** The real FeedbackSource. It keeps nothing: no rows, no versions, no keys. */
 export function createFeedbackSource(api: AdminFeedbackApi, session?: CsrfPort): FeedbackSource {
   const act = async <T>(send: (csrf: string) => Promise<ApiResult<T>>): Promise<ActionResult> => {
     if (session === undefined) {

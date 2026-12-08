@@ -27,15 +27,6 @@ import { PhoneVerificationBody } from './system-settings-validation';
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/**
- * The "Xác thực số điện thoại" group of the system settings. SYSTEM only: the backend checks the membership under the actor's
- * locks on every read and every write (an ADMIN session gets ADMIN_FORBIDDEN, never a value). One transaction opened by the
- * idempotency executor: record -> actor locks -> settings rows FOR UPDATE -> version check -> writes -> change log (old value, new
- * value, actor, time) -> audit -> COMMIT. The effect is immediate: the application reads these rows on every request.
- *
- * The screen carries ONE version for the group (the sum of the row versions: it grows with every change of either switch), so a
- * second SYSTEM session that saved in between is a conflict, never a silent overwrite.
- */
 @Injectable()
 export class SystemSettingsService {
   readonly #lockTimeoutMs: number;
@@ -135,7 +126,6 @@ export class SystemSettingsService {
     );
   }
 
-  /** The SYSTEM actor under the module's locks, the database clock read after them, then the SYSTEM-only rule. */
   async #lockSystem(context: TransactionContext, known: SessionLookup): Promise<LockedActor> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const nowMs = await freshClockMs(context);

@@ -57,12 +57,6 @@ import { h, setMessage, svg } from './dom.js';
 import { icon, UiIconName } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Tài chính" (M04-A01 ... M04-A07). It draws the screen model of core/finance-controller.ts and nothing else: no value of its own, no
-// request, nothing stored. Every node is created with createElement/textContent (no innerHTML). A button that would change money is drawn
-// DISABLED, with its reason in words, until `hooks.wired` is true (a later backend package); the design preview passes `wired: true` and only
-// shows that it is a demonstration. The view never computes a balance: it prints the figures it was given (available = total - held is
-// computed once, in core/finance.ts).
-
 export interface FinanceHooks {
   readonly wired: boolean;
   retry(): void;
@@ -84,8 +78,6 @@ export interface FinanceHooks {
   exportLedger(): void;
 }
 
-// ---- small pieces -------------------------------------------------------------------------------------------------------------
-
 interface Column {
   readonly label: string;
   readonly end?: boolean;
@@ -96,7 +88,6 @@ function cellClass(column: Column): string {
   return [column.end ? 'cell-end' : '', column.num ? 'cell-num' : ''].join(' ').trim();
 }
 
-/** A table whose header is always drawn; the body is rows, or one panel (loading, empty, failed...) spanning all columns. */
 function tableCard(caption: string, columns: readonly Column[], body: { readonly rows: readonly HTMLElement[] } | { readonly panel: HTMLElement }): HTMLElement {
   const head = h('tr', {}, ...columns.map((column) => h('th', { scope: 'col', class: cellClass(column) }, column.label)));
   const rows = 'rows' in body ? body.rows : [h('tr', { class: 'row-panel' }, h('td', { colspan: String(columns.length) }, body.panel))];
@@ -220,7 +211,6 @@ function rowLink(route: Route, label: string, hooks: FinanceHooks): HTMLElement 
   return link;
 }
 
-/** The panel of a non-ready state of one list/detail; undefined when `state` is ready. */
 function statePanelOf(state: FinanceLoad<unknown>, hooks: FinanceHooks, emptyText: { readonly none: string; readonly filtered: string }): HTMLElement | undefined {
   switch (state.kind) {
     case 'not-wired':
@@ -236,7 +226,6 @@ function statePanelOf(state: FinanceLoad<unknown>, hooks: FinanceHooks, emptyTex
   }
 }
 
-/** Why a money button is disabled: written next to it, not hidden in a tooltip. */
 const disabledNote = (): HTMLElement => h('p', { class: 'hint hint-block', role: 'note' }, FINANCE_ACTION_DISABLED);
 
 function errorLine(id: string, text: string | undefined): HTMLElement {
@@ -245,7 +234,6 @@ function errorLine(id: string, text: string | undefined): HTMLElement {
   return line;
 }
 
-/** A labelled text input (or textarea) whose value comes from the draft; errors are patched in by the caller. */
 function textField(options: { readonly id: string; readonly label: string; readonly value: string; readonly enabled: boolean; readonly error?: string | undefined; readonly numeric?: boolean; readonly multiline?: boolean; readonly maxLength?: number; readonly hint?: string; readonly onInput: (value: string) => void }): HTMLElement {
   const errorId = `${options.id}-error`;
   const common = { id: options.id, 'aria-describedby': errorId, ...(options.error === undefined ? {} : { 'aria-invalid': 'true' }), ...(options.maxLength === undefined ? {} : { maxlength: String(options.maxLength) }) };
@@ -272,8 +260,6 @@ function amountCell(value: number): HTMLElement {
   return h('span', { class: value > 0 ? 'amount-in' : value < 0 ? 'amount-out' : '' }, formatVndSigned(value));
 }
 
-// ---- the view -----------------------------------------------------------------------------------------------------------------
-
 export class FinanceView {
   constructor(
     private readonly root: HTMLElement,
@@ -281,7 +267,6 @@ export class FinanceView {
   ) {}
 
   render(screen: FinanceScreen): void {
-    // Typing in a field re-renders the page: keep the caret where it was.
     const active = document.activeElement;
     const focusId = active instanceof HTMLElement && this.root.contains(active) ? active.id : '';
     const selection = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? ([active.selectionStart, active.selectionEnd] as const) : undefined;
@@ -294,7 +279,6 @@ export class FinanceView {
           try {
             next.setSelectionRange(selection[0], selection[1]);
           } catch {
-            // date and search inputs without a selection range: the focus is enough
           }
         }
       }
@@ -325,8 +309,6 @@ export class FinanceView {
   #section(titleId: string, ...children: (HTMLElement | undefined)[]): HTMLElement {
     return h('section', { class: 'content content-wide', 'aria-labelledby': titleId }, ...children);
   }
-
-  // ---- M04-A01 overview ---------------------------------------------------------------------------------------------------
 
   #overview(state: FinanceLoad<FinanceOverview>): HTMLElement {
     const head = pageHead('Tổng quan tài chính', 'Số dư ví Shipper, yêu cầu nạp/rút đang chờ và biến động giao dịch.', 'finance-title', refreshButton(this.hooks, this.hooks.wired && state.kind !== 'loading'));
@@ -372,8 +354,6 @@ export class FinanceView {
     );
   }
 
-  // ---- M04-A02 wallets ----------------------------------------------------------------------------------------------------
-
   #wallets(screen: Extract<FinanceScreen, { name: 'wallets' }>): HTMLElement {
     const usable = this.hooks.wired && screen.state.kind !== 'not-wired';
     const head = pageHead('Danh sách ví Shipper', 'Mỗi Shipper một ví. Khả dụng = tổng số dư − tiền tạm giữ.', 'wallets-title', exportButton(this.hooks, 'wallets-export'));
@@ -414,8 +394,6 @@ export class FinanceView {
     );
   }
 
-  // ---- M04-A03 top-up requests --------------------------------------------------------------------------------------------
-
   #topups(screen: Extract<FinanceScreen, { name: 'topups' }>): HTMLElement {
     const usable = this.hooks.wired && screen.state.kind !== 'not-wired';
     const head = pageHead('Yêu cầu nạp tiền', 'Kiểm tra chuyển khoản và ghi nhận số tiền ngân hàng thực nhận.', 'topups-title');
@@ -449,8 +427,6 @@ export class FinanceView {
     );
     return this.#section('topups-title', head, tabBar, toolbar, tableCard(caption, columns, { rows }), pager(view, (page) => this.hooks.page(page)));
   }
-
-  // ---- M04-A04 top-up detail ----------------------------------------------------------------------------------------------
 
   #topup(screen: Extract<FinanceScreen, { name: 'topup' }>): HTMLElement {
     const head = pageHead('Chi tiết yêu cầu nạp tiền', 'Đối chiếu chứng từ với sao kê ngân hàng trước khi xác nhận.', 'topup-title');
@@ -534,8 +510,6 @@ export class FinanceView {
       h('div', { class: 'detail-actions' }, reject, confirm),
     );
   }
-
-  // ---- M04-A05 withdrawals ------------------------------------------------------------------------------------------------
 
   #withdrawals(screen: Extract<FinanceScreen, { name: 'withdrawals' }>): HTMLElement {
     const usable = this.hooks.wired && screen.state.kind !== 'not-wired';
@@ -624,8 +598,6 @@ export class FinanceView {
     return this.#section('withdrawal-title', back, head, h('div', { class: 'split' }, h('div', { class: 'detail' }, info, bank), h('div', { class: 'detail' }, steps)));
   }
 
-  // ---- M04-A06 ledger and reconciliation ----------------------------------------------------------------------------------
-
   #ledger(screen: Extract<FinanceScreen, { name: 'ledger' }>): HTMLElement {
     const reconcile = screen.mode === 'reconciliation';
     const usable = this.hooks.wired && screen.state.kind !== 'not-wired';
@@ -685,8 +657,6 @@ export class FinanceView {
     return this.#section('ledger-title', head, summary, toolbar, tableCard(caption, columns, { rows }), pager(view, (page) => this.hooks.page(page)));
   }
 
-  // ---- M04-A07 wallet parameters ------------------------------------------------------------------------------------------
-
   #params(screen: Extract<FinanceScreen, { name: 'params' }>): HTMLElement {
     const head = pageHead('Tham số hệ thống · Ví Shipper', 'Cài đặt › Tham số hệ thống › Ví Shipper. Chỉ có trên Admin Web; áp dụng cho giao dịch mới.', 'params-title');
     const state = screen.state;
@@ -725,8 +695,6 @@ export class FinanceView {
     );
   }
 }
-
-// ---- pieces with their own layout ---------------------------------------------------------------------------------------------
 
 function exportButton(hooks: FinanceHooks, id: string): HTMLElement {
   const button = h('button', { type: 'button', class: 'btn btn-secondary btn-inline', id, 'aria-describedby': `${id}-why` }, icon('doc', 18), 'Xuất Excel');
@@ -783,7 +751,6 @@ function stepsList(request: WithdrawalDetail): HTMLElement {
     } else if (request.status === 'COMPLETED') {
       state = 'done';
     } else if (request.status === 'NEEDS_RECONCILE') {
-      // The reconcile branch hangs off "Đang xử lý": the transfer outcome is unknown, so "Hoàn thành" has not happened.
       state = index <= 1 ? 'done' : 'todo';
     } else {
       state = index < position ? 'done' : index === position ? 'current' : 'todo';
@@ -806,11 +773,8 @@ function historyRow(change: WalletParamChange): HTMLElement {
   );
 }
 
-// ---- chart --------------------------------------------------------------------------------------------------------------------
-
 const compact = (value: number): string => (value >= 1_000_000 ? `${String(Math.round(value / 100_000) / 10)}tr` : value >= 1_000 ? `${String(Math.round(value / 100) / 10)}k` : String(value));
 
-/** Grouped bars (nạp / rút / hoa hồng) per day. Drawn with SVG attributes and classes only (the CSP forbids inline styles). */
 function chart(days: readonly ChartDay[]): HTMLElement {
   if (days.length === 0) {
     return emptyPanel('Chưa có biến động', 'Chưa có giao dịch trong khoảng thời gian này.');

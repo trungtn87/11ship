@@ -1,7 +1,3 @@
-// Model of "Vận hành › Đơn hàng" (M10.05): the list of food Orders with filters, the detail drawer (the dishes with the shop's edits, the amounts, the
-// calls for a Shipper, the timeline with who changed what and why) and the two exception actions. PLAIN DATA plus the port the page talks to:
-// dom/orders-view.ts draws it, core/orders-api.ts is the real source. The page shows only what the server said; it never decides a right or a state
-// change, and there is NO free "set status" field: each action has its own server-side condition and a mandatory reason.
 
 import { Failure } from './accounts.js';
 import { FEE_UNKNOWN_TEXT, formatVnd } from './deliveries.js';
@@ -64,7 +60,6 @@ export interface OrderLineRecord {
   readonly quantity: number;
   readonly unitPriceVnd: number;
   readonly removed: boolean;
-  /** What the customer ordered, when the shop changed the line. */
   readonly original: { readonly quantity: number; readonly unitPriceVnd: number } | null;
 }
 
@@ -87,7 +82,6 @@ export interface OrderEventRecord {
 
 export interface OrderFeeRecord {
   readonly payer: 'CUSTOMER' | 'SHOP';
-  /** null = fee not determined: shown "Chưa xác định phí", never 0. */
   readonly amountVnd: number | null;
   readonly estimateVnd: number | null;
 }
@@ -120,7 +114,6 @@ export interface OrderDetail {
   readonly createdAt: string;
   readonly calls: readonly OrderCall[];
   readonly timeline: readonly OrderEventRecord[];
-  /** Actions the server allows THIS Admin on THIS order now. */
   readonly can: ReadonlySet<OrderActionName>;
 }
 
@@ -142,9 +135,7 @@ export interface OrderActionRequest {
   readonly id: string;
   readonly name: OrderActionName;
   readonly version: number;
-  /** Required by every action: why, for the audit. */
   readonly reason: string;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
@@ -155,7 +146,6 @@ export type OrderActionResult =
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
   | { readonly kind: 'refused'; readonly code: string }
-  /** The answer was lost: the action MAY have run. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -175,7 +165,6 @@ export const NOT_WIRED_ORDERS_REASON = 'Quản lý đơn hàng chưa được n�
 export interface OrderSource {
   list(query: OrderQuery): Promise<OrderListRead>;
   detail(id: string): Promise<OrderDetailRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   action(request: OrderActionRequest): Promise<OrderActionResult>;
 }
 

@@ -3,8 +3,6 @@ import { appendFileSync, chmodSync, existsSync, readFileSync, statSync, writeFil
 export type LogLevel = 'info' | 'warn' | 'error';
 export type LogWriter = (line: string) => void;
 
-// Only these metadata keys can ever reach a log line. Anything else is dropped at runtime,
-// so request bodies, query strings, DSNs, SQL and raw error messages cannot be logged by accident.
 export const LOG_META_WHITELIST = [
   'request_id',
   'method',
@@ -103,10 +101,6 @@ function parseSafeEvent(value: unknown): SafeErrorEvent | undefined {
   };
 }
 
-/** M13: strictly sanitized error-only, bounded memory and optional persistent JSONL.
- * File path is SERVER configured, never user-provided. No request URL/body/SQL/stack/token is saved.
- * A write/storage failure never interrupts money or other business operations.
- */
 export class JsonLogger {
   readonly #recent: SafeErrorEvent[] = [];
   readonly #maxEntries: number;
@@ -120,7 +114,6 @@ export class JsonLogger {
     this.#maxBytes = bounded(options.maxBytes, MAX_ERROR_FILE_BYTES, 1024, 4 * 1024 * 1024);
     this.#retentionMs = bounded(options.retentionDays, 7, 1, 30) * 86400 * 1000;
     if (errorFilePath) {
-      // Read the previous format's rotated file as well. Ignore individual damaged lines.
       for (const file of [errorFilePath + '.1', errorFilePath]) {
         try {
           if (!existsSync(file) || statSync(file).size > this.#maxBytes + 2048) continue;
@@ -129,9 +122,9 @@ export class JsonLogger {
             try {
               const event = parseSafeEvent(JSON.parse(line) as unknown);
               if (event !== undefined) this.#remember(event);
-            } catch { /* keep the valid lines after a damaged record */ }
+            } catch {  }
           }
-        } catch { /* storage may be unavailable; the API continues with RAM */ }
+        } catch {  }
       }
       this.#compact();
     }
@@ -145,7 +138,6 @@ export class JsonLogger {
       expired = true;
     }
     if (Date.parse(event.time) < cutoff) return expired;
-    // Recovery may see the same entry in both old and current files.
     if (this.#recent.some((r) => r.request_id === event.request_id)) return expired;
     const previous = this.#recent.at(-1);
     this.#recent.push(event);
@@ -164,7 +156,6 @@ export class JsonLogger {
       while (bytes > this.#maxBytes && lines.length) bytes -= Buffer.byteLength(lines.shift()!);
       writeFileSync(this.errorFilePath, lines.join(''), { mode: 0o600 });
       chmodSync(this.errorFilePath, 0o600);
-      // Truncate legacy rotation so records past retention do not remain there.
       if (existsSync(this.errorFilePath + '.1')) {
         writeFileSync(this.errorFilePath + '.1', '', { mode: 0o600 });
         chmodSync(this.errorFilePath + '.1', 0o600);
@@ -174,7 +165,6 @@ export class JsonLogger {
     } catch { this.#fileAvailable = false; }
   }
 
-  /** Group only after filtering so counts and occurrences describe the selected interval. */
   errorEvents(query: ErrorLogQuery): { items: ErrorLogGroup[]; total: number; storage: string } {
     const rows = this.#recent.filter((r) => {
       const ms = Date.parse(r.time);

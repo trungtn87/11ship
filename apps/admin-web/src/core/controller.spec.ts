@@ -19,9 +19,6 @@ import {
   settle,
 } from './test-support';
 
-// Unit tests of the flow logic against a SCRIPTED server. They are not integration tests: the real backend and a real
-// browser are exercised by tests/integration/admin-web-browser.int.spec.ts.
-
 function setup(server: FakeServer) {
   const clock = new FakeClock();
   const controller = new AdminAuthController(server.api(), clock, () => 'web-device-1');
@@ -30,7 +27,6 @@ function setup(server: FakeServer) {
   return { controller, clock, screens };
 }
 
-/** Everything the screens ever exposed, as text: used to prove a secret or CSRF token is not kept around. */
 function exposed(controller: AdminAuthController): string {
   return JSON.stringify(controller.screen);
 }
@@ -211,7 +207,6 @@ describe('admin web flow - Authenticator steps', () => {
     const me = deferred<Scripted>();
     const server = new FakeServer();
     const { controller, screens } = await toEnroll(server);
-    // The verify answer claims SYSTEM; /me says ADMIN. The shell must show what /me says.
     server.on('POST', '/totp/enrollment/verify', meOk('SYSTEM', 'csrf-session-1')).on('GET', '/me', me.promise);
     const sent = controller.submitCode('123456');
     await settle();
@@ -220,7 +215,6 @@ describe('admin web flow - Authenticator steps', () => {
     await sent;
     expect(controller.screen).toEqual({ name: 'shell', role: 'ADMIN', pending: false });
     expect(exposed(controller)).not.toContain(SECRET);
-    // The session CSRF used afterwards is the one from /me.
     server.on('POST', '/logout', noContent);
     await controller.logout();
     expect(server.requests.at(-1)).toEqual({ method: 'POST', path: '/logout', body: {}, csrf: 'csrf-session-2' });
@@ -242,7 +236,6 @@ describe('admin web flow - Authenticator steps', () => {
     await controller.submitCode('123456');
     expect(server.count('POST', '/totp/verify')).toBe(1);
     expect(controller.screen).toMatchObject({ name: 'verify', notice: COPY.stepChanged, pending: false });
-    // The next (user-initiated) submit uses the CSRF token of the step the server reported.
     server.on('POST', '/totp/verify', fail(400, 'ADMIN_TOTP_INVALID'));
     await controller.submitCode('123456');
     expect(server.requests.at(-1)?.csrf).toBe('csrf-pre-2');
@@ -308,11 +301,9 @@ describe('admin web flow - Authenticator steps', () => {
     const before = screens.length;
     await controller.submitCode('123456');
     await settle();
-    // Right after the state answer, the screen of the new step holds nothing of the old one.
     const firstNew = screens.slice(before).find((screen) => screen.name === 'enroll' && !screen.pending);
     expect(firstNew).toMatchObject({ name: 'enroll', notice: COPY.stepChanged, codeReset: 1 });
     expect(JSON.stringify(firstNew)).not.toContain(SECRET);
-    // The new secret came from the protected endpoint, called with the NEW challenge's CSRF token.
     expect(server.requests.at(-1)).toEqual({ method: 'POST', path: '/totp/enrollment', body: {}, csrf: 'csrf-pre-tab-b' });
     expect(controller.screen).toMatchObject({ name: 'enroll', secret: newSecret, loadingSecret: false });
     expect(JSON.stringify(controller.screen)).not.toContain(SECRET);
@@ -328,7 +319,6 @@ describe('admin web flow - Authenticator steps', () => {
     expect(JSON.stringify(controller.screen)).not.toContain(SECRET);
     expect(server.count('POST', '/totp/enrollment')).toBe(1);
     expect(server.count('POST', '/totp/enrollment/verify')).toBe(1);
-    // The next user-initiated submit goes to the verify route with the state's CSRF token.
     server.on('POST', '/totp/verify', fail(400, 'ADMIN_TOTP_INVALID'));
     await controller.submitCode('123456');
     expect(server.requests.at(-1)).toEqual({ method: 'POST', path: '/totp/verify', body: { code: '123456' }, csrf: 'csrf-pre-1' });

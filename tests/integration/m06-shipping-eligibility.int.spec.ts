@@ -31,10 +31,6 @@ import { countRows, createDriverFor, Phone, randomPhone } from './support/auth-f
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { managerFor } from './support/transaction-fixtures';
 
-// M06-B/C on a REAL PostgreSQL: the Admin parameters (who may change them, bounds, version, history), and the eligibility/batching service
-// (count and wallet limits, the PLATFORM exceptions, fail-closed ports, route snapshot, and two simultaneous acceptances that must not exceed the
-// count or the balance). M07/M14 do not exist yet, so their ports are explicit test doubles; M04's wallet is the real read model in one test.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 interface AdminLogin {
   readonly cookie: string;
@@ -43,7 +39,6 @@ interface AdminLogin {
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const NOW = Date.UTC(2026, 9, 17, 18, 20, 0);
 const P = (x: number): LatLng => ({ lat: 22 + x / 1000, lng: 106 });
-/** About 11 km north of the origin: outside the 3 km search radius. */
 const FAR: LatLng = { lat: 22.1, lng: 106 };
 const NO_SERVICE_TIME = 'UPDATE app.shipping_eligibility_parameters SET version = version + 1, pickup_service_seconds = 0, handoff_service_seconds = 0';
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -162,7 +157,6 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
       expect(await countRows(admin.pool, 'SELECT 1 FROM app.shipping_eligibility_parameter_changes')).toBe(1);
       await expect(admin.pool.query('DELETE FROM app.shipping_eligibility_parameter_changes')).rejects.toMatchObject({ code: '23001' });
       await expect(admin.pool.query('DELETE FROM app.shipping_eligibility_parameters')).rejects.toMatchObject({ code: '23001' });
-      // The next check reads the new value from the database (no cache).
       const read = await admin.pool.query<{ n: number }>('SELECT external_max_deliveries AS n FROM app.shipping_eligibility_parameters');
       expect(read.rows[0]?.n).toBe(5);
       await resetParameters();
@@ -253,7 +247,6 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['ACTIVE_LIMIT_REACHED']);
       world.count = 2;
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.eligible).toBe(true);
-      // The Admin raises the cap: the very next check sees it.
       world.count = 3;
       await admin.pool.query('UPDATE app.shipping_eligibility_parameters SET version = version + 1, external_max_deliveries = 4');
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.eligible).toBe(true);
@@ -262,7 +255,7 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
       const platform = await newDriver('PLATFORM');
       world.count = 40;
       world.shop = P(0);
-      world.driverPoint = FAR; // outside the radius, which PLATFORM ignores
+      world.driverPoint = FAR;
       expect((await service().preview({ driverId: platform, deliveryId: 'N' }, NOW)).decision.eligible).toBe(true);
       world.available = 1000n;
       expect((await service().preview({ driverId: platform, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['BALANCE_TOO_LOW']);
@@ -270,15 +263,15 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
       world.fresh = false;
       expect((await service().preview({ driverId: platform, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['LOCATION_STALE']);
       world.fresh = true;
-      world.shop = null; // PLATFORM is exempt from the radius only: the shop position is still required
+      world.shop = null;
       expect((await service().preview({ driverId: platform, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['SHOP_LOCATION_MISSING']);
     });
 
     it('refuses an EXTERNAL Shipper beyond the fixed 3 km (2,9 km passes, 4 km does not), a delivery that has a Shipper or whose search is over, and a Shipper that is not ready', async () => {
       reset();
-      world.driverPoint = P(26); // about 2,9 km from the shop
+      world.driverPoint = P(26);
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.eligible).toBe(true);
-      world.driverPoint = P(36); // about 4 km: inside the old 5 km radius, outside the 3 km one
+      world.driverPoint = P(36);
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['OUT_OF_SEARCH_RADIUS']);
       world.driverPoint = FAR;
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['OUT_OF_SEARCH_RADIUS']);
@@ -318,18 +311,16 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
       world.driverPoint = P(0);
       world.dropoff = P(-1.5);
       world.shop = P(-1.5);
-      world.orders = [A(NOW + 600_000)]; // A: 10 min away, original ETA 18:30
+      world.orders = [A(NOW + 600_000)];
       world.count = 1;
       await admin.pool.query(NO_SERVICE_TIME);
       const ok1 = await service().preview({ driverId, deliveryId: 'N' }, NOW);
-      expect(ok1.decision).toMatchObject({ eligible: true, batch: { applicable: true, delaysSeconds: { A: 180 } } }); // +3 min, inside 5
+      expect(ok1.decision).toMatchObject({ eligible: true, batch: { applicable: true, delaysSeconds: { A: 180 } } });
       expect(ok1.route?.routeVersion).toBe('test-1');
       expect(world.routeCalls).toBe(1);
-      // M14 down: refused, never a guess.
       world.routeUp = false;
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['ROUTE_DATA_UNAVAILABLE']);
       world.routeUp = true;
-      // The Admin tightens the limit to 2 minutes: the same acceptance is now refused.
       await admin.pool.query('UPDATE app.shipping_eligibility_parameters SET version = version + 1, batch_max_delay_seconds = 120, pickup_service_seconds = 0, handoff_service_seconds = 0');
       expect((await service().preview({ driverId, deliveryId: 'N' }, NOW)).decision.reasons).toEqual(['BATCH_DELAY_EXCEEDED']);
       await resetParameters();
@@ -359,13 +350,13 @@ describe('M06-B/C — eligibility parameters and decisions', () => {
 
     it('two simultaneous acceptances by one EXTERNAL Shipper cannot exceed the count: the Shipper lock serializes them', async () => {
       reset();
-      world.count = 2; // one place left of 3
+      world.count = 2;
       const svc = service();
       const accept = (): Promise<boolean> =>
         manager().withTransaction(async (context) => {
           const decision = await svc.confirm(context, { driverId, deliveryId: 'N' }, undefined, NOW);
           if (decision.eligible) {
-            await sleep(150); // M07 inserts the assignment and the hold here, in this very transaction
+            await sleep(150);
             world.count += 1;
           }
           return decision.eligible;

@@ -11,11 +11,6 @@ import { DriverWalletController } from './driver-wallet.controller';
 import { DriverWalletService } from './driver-wallet-service';
 import { DriverWithdrawalService } from './driver-withdrawal-service';
 
-/**
- * The Shipper's own wallet endpoints under /v1/driver/wallet (M04-C): summary, holds, history, the bank account a withdrawal pays to, and the withdrawal requests.
- * It sits ABOVE Auth (session guard, ClientSessionAuthority), Driver (M03 repositories, the wallet parameters) and the Wallet core (SQL and the money participants):
- * nothing imports it. `auth` must be the very same object AppModule passes to its imports.
- */
 @Module({})
 export class DriverWalletModule {
   static register(auth: DynamicModule): DynamicModule {

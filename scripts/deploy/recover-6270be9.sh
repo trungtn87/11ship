@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Run on the existing 11Ship VPS as root. Exact reviewed migrations only.
-# Source 6270be903e7c94b5155b3db9a353a7761b864722; no env/keys/DB reset.
 set -euo pipefail
 test "$(id -u)" = 0 || { echo 'Run with sudo bash deploy-6270be9.sh'; exit 1; }
 python3 -B <<'PY'

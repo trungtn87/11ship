@@ -8,10 +8,6 @@ import { api, ApiResponse, dataOf } from './support/auth-fixtures';
 import { startAdminApp, AdminApp } from './support/admin-fixtures';
 import { SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// Owner decision 2026-10-14: the admin invitation activation OTP is delivered by the SAME SMS gateway queue as the account OTPs
-// (purpose ADMIN_ACTIVATION). The "phone" is played by calls to /v1/sms-gateway with the credential the pairing tool printed.
-// Test database only.
-
 const OPEN: SmsGatewayConfig = {
   recipientMode: 'OPEN',
   allowlist: new Set(),
@@ -82,7 +78,6 @@ describe('admin activation OTP through the SMS gateway (ADMIN_ACTIVATION)', () =
     expect(row).toMatchObject({ status: 'QUEUED', purpose: 'ADMIN_ACTIVATION', has_payload: true, verification_id: null });
     expect(row?.activation_challenge_id).toBe((await challengesOf(app.pool, attemptId))[0]?.challenge_id);
 
-    // Nothing reached the phone yet: a code (even a guess) is not verifiable, and waiting past the grace does not promote it.
     await new Promise((resolve) => setTimeout(resolve, 1300));
     const early = await post(app, '/otp/verify', session, { code: '000000' });
     expect(early.status).toBeGreaterThanOrEqual(400);
@@ -122,7 +117,6 @@ describe('admin activation OTP through the SMS gateway (ADMIN_ACTIVATION)', () =
     const attemptId = await attemptOf(invite);
     const job = await claim();
     await app.pool.query(`UPDATE app.sms_jobs SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE job_id = $1::uuid`, [job?.job_id]);
-    // The integrated sweeper must dispatch ADMIN_ACTIVATION owners without gateway polling.
     await app.running.app.get(SmsQueueService).sweep();
     expect((await jobs())[0]).toMatchObject({ status: 'UNKNOWN', has_payload: false });
     expect((await challengesOf(app.pool, attemptId))[0]?.status).toBe('PENDING');
@@ -157,7 +151,6 @@ describe('admin activation OTP through the SMS gateway (ADMIN_ACTIVATION)', () =
     const session = await begin(app, invite);
     ok(await post(app, '/otp/request', session), 202);
     const attemptId = await attemptOf(invite);
-    // The resend cool-down is a business rule: move the first challenge's window back instead of waiting.
     await app.pool.query(`ALTER TABLE app.admin_activation_otp_challenges DISABLE TRIGGER admin_activation_otp_challenge_transition_guard`);
     try {
       await app.pool.query(`UPDATE app.admin_activation_otp_challenges SET resend_not_before = created_at + interval '1 millisecond' WHERE attempt_id = $1::uuid`, [attemptId]);
@@ -182,7 +175,6 @@ describe('admin activation OTP through the SMS gateway (ADMIN_ACTIVATION)', () =
     expect(await jobs()).toHaveLength(0);
   });
 
-  // Last on purpose: a second application bootstraps its own SYSTEM account, which ends the session of the first.
   it('refuses a number outside the recipient allowlist (default policy) without queueing', async () => {
     const restricted = await startAdminApp({ smsGateway: { ...OPEN, recipientMode: 'ALLOWLIST', allowlist: new Set(['+84900000000']) }, activationSms: true });
     try {

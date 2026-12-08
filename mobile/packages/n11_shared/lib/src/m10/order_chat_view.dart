@@ -8,12 +8,6 @@ import '../tokens.dart';
 import '../widgets/components.dart';
 import 'order_chat_models.dart';
 
-// "Trao đổi đơn hàng" (issue #191): the chat of one order (or of one direct delivery) with the business milestones in the SAME time line. It replaces the old
-// "Diễn biến". The phone decides nothing about rights: whether this person can write is the server's `can_send`, read again on every refresh; a send the
-// server refuses is never shown as sent, and the typed text stays for a retry. A lost answer is retried with the SAME key, so it never writes twice.
-
-/// The state of one chat, kept by the screen ABOVE the collapsible card so closing the card never loses the typed text, the pages read or the key of a
-/// send in flight. It polls (gently) only while the chat is on screen; the first read happens when the screen opens, so the closed card can say something useful.
 class OrderChatController extends ChangeNotifier {
   OrderChatController({required this.api, required this.room, this.refreshEvery = const Duration(seconds: 8), this.pageSize = 30}) {
     unawaited(reload());
@@ -40,11 +34,9 @@ class OrderChatController extends ChangeNotifier {
   int _attached = 0;
   bool _disposed = false;
 
-  /// The room is read-only for everybody ("Đơn đã kết thúc"). Unknown (not read yet) counts as open: the composer waits for [canSend].
   bool get ended => state != null && !state!.open;
   bool get canSend => state?.canSend ?? false;
 
-  /// One useful line for the closed card: the newest message, else the newest milestone, else that there is nothing yet.
   String get summary {
     if (loading && items.isEmpty) {
       return 'Đang tải…';
@@ -62,7 +54,6 @@ class OrderChatController extends ChangeNotifier {
 
   int? _seenVersion;
 
-  /// The screen above read its record again: when the order (or delivery) moved on, its milestones did too, so read the feed now instead of waiting for the poll.
   void noteVersion(int version) {
     final int? before = _seenVersion;
     _seenVersion = version;
@@ -71,7 +62,6 @@ class OrderChatController extends ChangeNotifier {
     }
   }
 
-  /// The chat is on screen: poll while at least one view is attached, and read at once so what the person sees is current.
   void attach() {
     _attached += 1;
     if (_attached == 1) {
@@ -173,7 +163,6 @@ class OrderChatController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// True when the server stored the message. The same text sent again after a lost answer uses the same key; any other text is a new message.
   Future<bool> send(String raw) async {
     final String body = raw.trim();
     if (sending || body.isEmpty || _disposed) {
@@ -204,7 +193,6 @@ class OrderChatController extends ChangeNotifier {
       }
       sendFailure = error;
       if (error.kind != M07FailureKind.offline) {
-        // The server answered "no": that key is spent. (A lost answer keeps the key, so the retry cannot write a second message.)
         _pendingBody = null;
         _pendingKey = null;
       }
@@ -233,7 +221,6 @@ class OrderChatController extends ChangeNotifier {
   }
 }
 
-/// "dd/MM HH:mm" when the day is not today, "HH:mm" otherwise.
 String chatTime(DateTime t, {DateTime? now}) {
   final DateTime l = t.toLocal();
   final DateTime n = (now ?? DateTime.now()).toLocal();
@@ -241,7 +228,6 @@ String chatTime(DateTime t, {DateTime? now}) {
   return today ? m07Hm(l) : '${l.day.toString().padLeft(2, '0')}/${l.month.toString().padLeft(2, '0')} ${m07Hm(l)}';
 }
 
-/// The body of the "Trao đổi đơn hàng" card: the feed (messages as bubbles, milestones as centred neutral lines), older pages on request and the composer.
 class OrderChatPanel extends StatefulWidget {
   const OrderChatPanel({super.key, required this.controller});
 
@@ -343,8 +329,6 @@ class _OrderChatPanelState extends State<OrderChatPanel> {
   }
 }
 
-/// One line of the feed. A message is a bubble (mine on the right, the others on the left with their name and role); a milestone is a short neutral line in
-/// the middle. Text is drawn as plain text: nothing a person types is interpreted.
 class ChatLine extends StatelessWidget {
   const ChatLine({super.key, required this.item});
 

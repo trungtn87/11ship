@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// Generates docs/PROGRESS.md from docs/progress/plan.yml and the real state on GitHub.
-//
-//   node scripts/generate-progress.mjs                      read GitHub, write docs/PROGRESS.md
-//   node scripts/generate-progress.mjs --check              exit 1 if docs/PROGRESS.md is out of date
-//   node scripts/generate-progress.mjs --stdout             print instead of writing
-//   node scripts/generate-progress.mjs --snapshot f.json    use a saved snapshot, no network
-//   node scripts/generate-progress.mjs --save-snapshot f.json   also save what was read from GitHub
-//   node scripts/generate-progress.mjs --print-labels       print `gh label create` commands, then exit
-//
-// Environment: GITHUB_TOKEN or GH_TOKEN (read access to pull requests, checks, issues and contents),
-// GITHUB_REPOSITORY (overrides repo in plan.yml), GITHUB_API_URL.
-// Exit codes: 0 ok, 1 stale (--check) or error.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -78,8 +66,6 @@ async function main() {
   if (args.snapshot) {
     snapshot = JSON.parse(readFileSync(resolve(root, args.snapshot), 'utf8'));
   } else {
-    // PRs named in the plan (pinned or ignored) always get their check runs, so the dashboard can
-    // show e.g. that an ignored PR has green CI and is still not counted.
     const pinned = [
       ...plan.tasks.flatMap((t) => [t.design_pr, t.implementation_pr]),
       ...(plan.ignored_prs ?? []).map((i) => i.number),
@@ -128,7 +114,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   main().then(
     (code) => process.exit(code),
     (error) => {
-      // Messages are built from status codes and short API messages only; never from the token.
       console.error(`progress generator failed: ${error.message}`);
       process.exit(1);
     },

@@ -1,9 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 
-/**
- * A public-route refusal (tracking page, route distances) over the per-address limit. It is an HttpException with the same
- * 429 status and message as before, plus the typed Retry-After value computed by the limiter (a finite integer >= 1).
- */
 export class PublicRateLimitedError extends HttpException {
   readonly retryAfterSeconds: number;
 

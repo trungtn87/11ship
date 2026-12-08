@@ -1,13 +1,5 @@
 import { CATEGORY_OF_KIND, NotificationKind } from './notification-constants';
 
-/**
- * M08-R-09 (Owner 2026-11-06, P6-9): an event older than MAX_EVENT_AGE_MS is never dropped silently by its type. The decision is made per DRAFT:
- *  - TIME_BOUND: its moment has passed (an offer, a reminder, a search or pickup notice, an order that waits for the shop). Dropped, recorded STALE_EVENT.
- *  - DURABLE: money, account, the end state of an order or delivery, a complaint, a chat card. Delivered late: the inbox row keeps the time of the event.
- *    Its push obeys the push TTL (a late one is recorded as skipped STALE_EVENT, never sent late).
- *
- * The table is exhaustive on purpose: adding a notification kind without deciding its class does not compile.
- */
 export type DraftClass = 'TIME_BOUND' | 'DURABLE';
 
 export const DRAFT_CLASS: Record<NotificationKind, DraftClass> = {
@@ -61,16 +53,10 @@ export const DRAFT_CLASS: Record<NotificationKind, DraftClass> = {
   ANNOUNCEMENT: 'DURABLE',
 };
 
-/** A draft is time-bound when its class says so, or when it carries its own validity window (a collapsed offer card). */
 export const isTimeBound = (kind: NotificationKind, validForMs: number | null): boolean => validForMs !== null || DRAFT_CLASS[kind] === 'TIME_BOUND';
 
-/** Finance and account facts (S-3): a late delivery of these is a HIGH alert for Operations. */
 export const isHighPriorityKind = (kind: NotificationKind): boolean => CATEGORY_OF_KIND[kind] === 'WALLET_PROFILE';
 
-/**
- * Metric keys written by the consumer and read by the Operations collector. The three are disjoint: a late finance/account fact counts only as
- * `delivered_late_high`; any other late fact counts as `delivered_late`; a dropped time-bound draft counts as `dropped`.
- */
 export const STALE_METRIC = {
   dropped: 'm08_stale_event.dropped',
   deliveredLate: 'm08_stale_event.delivered_late',

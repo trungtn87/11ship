@@ -4,9 +4,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// The app's parsers against the JSON the REAL backend produced (captured from the integration run on PostgreSQL: tests/integration/m07-delivery.int.spec.ts).
-// A field the server renames or drops fails here, not on a phone.
-
 Map<String, Object?> _data(String name) {
   final Object? decoded = jsonDecode(File('test/fixtures/m07/$name.json').readAsStringSync());
   return ((decoded! as Map<String, Object?>)['data']! as Map<String, Object?>);

@@ -8,18 +8,8 @@ import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ChatRoomType } from './order-chat-constants';
 
-// WHO belongs to a room, decided from the owners' tables at the moment of asking (never from a client, an old notification or a role name):
-//  - the customer who placed the order;
-//  - the owner of the shop the order (or the direct delivery) belongs to;
-//  - the Shipper who HOLDS the delivery now (an ACTIVE assignment). A Shipper who has not accepted, gave the delivery back, was released by the Admin or lost
-//    it because the call was cancelled is not a participant. A Shipper whose assignment ended by finishing (completed / failed) may still READ once the room is
-//    closed, never write.
-// A room is OPEN while its subject is: the order has not reached a terminal status (a failed delivery does not end an order), or the direct delivery has not
-// reached a terminal state. The same predicate is used to read, to send and to decide who a push goes to.
-
 export interface ChatRoom {
   readonly type: ChatRoomType;
-  /** The order id (ORDER) or the delivery id (DIRECT). */
   readonly id: string;
   readonly shopId: string | null;
   readonly customerUserId: string | null;
@@ -64,7 +54,6 @@ export class OrderChatParticipants {
     private readonly drivers: DriverRepository,
   ) {}
 
-  /** The room of an order or of a direct delivery by id, for the server's own use (M08); a client never gets a room this way. */
   async orderRoom(context: TransactionContext, orderId: string): Promise<ChatRoom | undefined> {
     const order = await this.orders.findById(context, orderId);
     return order === undefined ? undefined : orderRoom(order);
@@ -75,25 +64,21 @@ export class OrderChatParticipants {
     return delivery === undefined || (delivery.source !== 'DIRECT' && delivery.source !== 'CUSTOMER') ? undefined : directRoom(delivery);
   }
 
-  /** The customer's own order. Another account's order reads as missing. */
   async customerSeat(context: TransactionContext, userId: string, orderId: string): Promise<ChatSeat | undefined> {
     const order = await this.orders.findOfCustomer(context, orderId, userId);
     return order === undefined ? undefined : { room: orderRoom(order), mayRead: true, maySend: orderIsOpen(order.status) };
   }
 
-  /** The customer's own direct delivery (source CUSTOMER). Another account's delivery reads as missing. */
   async customerDirectSeat(context: TransactionContext, userId: string, deliveryId: string): Promise<ChatSeat | undefined> {
     const delivery = await this.deliveries.findOfCustomer(context, deliveryId, userId);
     return delivery === undefined || delivery.source !== 'CUSTOMER' ? undefined : { room: directRoom(delivery), mayRead: true, maySend: deliveryIsOpen(delivery.state) };
   }
 
-  /** The order of the caller's own shop. */
   async shopOrderSeat(context: TransactionContext, shopId: string, orderId: string): Promise<ChatSeat | undefined> {
     const order = await this.orders.findOfShop(context, orderId, shopId);
     return order === undefined ? undefined : { room: orderRoom(order), mayRead: true, maySend: orderIsOpen(order.status) };
   }
 
-  /** A direct delivery of the caller's own shop (an ORDER delivery is a room of its order, never of the delivery). */
   async shopDirectSeat(context: TransactionContext, shopId: string, deliveryId: string): Promise<ChatSeat | undefined> {
     const delivery = await this.deliveries.findById(context, deliveryId);
     if (delivery === undefined || delivery.source !== 'DIRECT' || delivery.shopId !== shopId) {
@@ -102,7 +87,6 @@ export class OrderChatParticipants {
     return { room: directRoom(delivery), mayRead: true, maySend: deliveryIsOpen(delivery.state) };
   }
 
-  /** The room of a delivery for a Shipper: through the delivery the Shipper is (or was) assigned to, nothing else. */
   async shipperSeat(context: TransactionContext, driverId: string, deliveryId: string): Promise<ChatSeat | undefined> {
     const delivery = await this.deliveries.findById(context, deliveryId);
     if (delivery === undefined) {
@@ -127,7 +111,6 @@ export class OrderChatParticipants {
     return { room, mayRead: holds || (finished && !room.open), maySend: holds && room.open };
   }
 
-  /** The accounts to tell about a new message, never the sender: who may write in the room now. */
   async recipients(context: TransactionContext, room: ChatRoom, excludeUserId: string): Promise<ChatRecipient[]> {
     const out: ChatRecipient[] = [];
     if (room.customerUserId !== null) {

@@ -1,8 +1,5 @@
 import { DISCORD_WEBHOOK_HOSTS } from '../../admin/ops/ops-constants';
 
-// Optional one-way Discord notice of the business finance conversation. Unset or empty = off (no error). Set = must be a Discord webhook URL,
-// same rule as the M13 webhook (ops-settings-service isValidDiscordWebhook; kept here as a copy so config does not import the ops service graph).
-// The value is never logged, returned in a response or reported by name beyond the invalid-flag list.
 export const BUSINESS_DISCORD_WEBHOOK_ENV = 'BUSINESS_DISCORD_WEBHOOK_URL';
 
 export interface BusinessDiscordConfig {

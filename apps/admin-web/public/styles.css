@@ -1,6 +1,3 @@
-/* 11 administration web - Brand Board v1.1 and the approved M01 Design (AdminView): UI yellow #E2B81F (hover #D8AD18,
-   pressed #B88F0A), charcoal #2A2A2E, background #F2F1EE, Plus Jakarta Sans, controls 14px / cards 16px, 44px touch
-   targets. Functional colors (error / success) are used only for states, never as brand colors. */
 
 @font-face {
   font-family: 'Plus Jakarta Sans';
@@ -32,7 +29,7 @@
   --ok-ink: #1f5c38;
   --ok-bg: #e4f3ea;
   --ok-line: #a9d4b8;
-  --warning: var(--charcoal); /* warnings use the soft yellow with charcoal ink */
+  --warning: var(--charcoal);
   --warning-bg: var(--yellow-soft);
   --warning-line: var(--yellow);
   --info: var(--charcoal);
@@ -82,7 +79,6 @@ input {
   flex-direction: column;
 }
 
-/* Header: small on desktop, as the design asks. */
 .topbar {
   display: flex;
   align-items: center;
@@ -150,7 +146,6 @@ input {
   padding: 40px 32px 56px;
 }
 
-/* Signed-out pages (login, 2FA, activation, reset): dark ADMIN panel on the left, the card on the light side. */
 .page-auth {
   flex-direction: row;
 }
@@ -167,7 +162,6 @@ input {
   color: var(--white);
 }
 
-/* The logo's ink is dark: on the dark panel it sits on a white tile (the logo itself is never recolored). */
 .auth-tile {
   display: inline-flex;
   align-items: center;
@@ -227,7 +221,6 @@ input {
   padding: 28px;
 }
 
-/* Narrow screens: the panel becomes a band above the card (logo, ADMIN, title); the long text is dropped. */
 @media (max-width: 900px) {
   .page-auth {
     flex-direction: column;
@@ -336,7 +329,7 @@ input {
   width: 100%;
   min-height: var(--control-height);
   padding: 0 14px;
-  font-size: 16px; /* 16px keeps iOS from zooming on focus */
+  font-size: 16px;
   font-weight: 600;
   background: var(--white);
   border: 1px solid var(--line);
@@ -353,7 +346,6 @@ input {
   border-color: var(--line-strong);
 }
 
-/* Focus: yellow 2px border with a soft-yellow ring; error: red border with a soft-red ring (M01 Design inputs). */
 .input-wrap input:focus-visible {
   outline: none;
   border-color: var(--yellow);
@@ -510,7 +502,6 @@ input {
   font-size: 13px;
 }
 
-/* Banners (M01 Design): error = soft red, success = soft green, warning = soft yellow, notice = white with a border. */
 .form > .message,
 .card > .message,
 .shell-main > .message {
@@ -634,7 +625,6 @@ input {
   text-align: center;
 }
 
-/* Mobile: one column that fits the viewport, no horizontal scroll. */
 @media (max-width: 520px) {
   .topbar {
     padding: 8px 16px;
@@ -670,8 +660,6 @@ input {
 .lead-last + .message {
   margin-top: 16px;
 }
-
-/* ---- M01-D-ADMIN-WEB: signed-in shell (dark-grey sidebar), invitation screens, activation page. Same tokens. ---- */
 
 button,
 input,
@@ -1019,7 +1007,6 @@ select {
   margin: 0;
 }
 
-/* Narrow screens: rows stack, nothing scrolls sideways. (The sidebar becomes a drawer: see the shell block below.) */
 @media (max-width: 800px) {
   .shell-main {
     padding: 16px 16px 40px;
@@ -1041,8 +1028,6 @@ select {
     flex: 1 1 100%;
   }
 }
-
-/* ---- Shell (D03): sidebar 240 px / rail 64 px / drawer, top bar with breadcrumb. Same tokens. ---- */
 
 :root {
   --sidebar-width: 232px;
@@ -1101,7 +1086,6 @@ select {
   padding: 16px 8px 8px 16px;
 }
 
-/* The logo's ink is dark: on the dark sidebar it sits on the white tile of .brand-tile. */
 .sidebar .brand {
   gap: 12px;
 }
@@ -1367,7 +1351,6 @@ select {
   color: var(--muted);
 }
 
-/* Collapsed rail: icons only, tooltips and aria-labels carry the names. */
 .shell-collapsed .side-head {
   flex-direction: column;
   justify-content: center;
@@ -1420,7 +1403,6 @@ select {
   width: 232px;
 }
 
-/* Top bar and content. */
 .shell-body {
   min-width: 0;
   display: flex;
@@ -1519,7 +1501,6 @@ select {
   background: rgb(26 26 30 / 0.5);
 }
 
-/* Narrow screens: the sidebar is a drawer opened by the top bar's menu button; the collapsed rail is desktop-only (the script never sets .shell-collapsed in drawer mode). */
 @media (max-width: 900px) {
   .shell {
     --sidebar-width: 280px;
@@ -1542,7 +1523,6 @@ select {
     transition: transform 180ms ease;
   }
 
-  /* Crossing the breakpoint switches the mode at once (no sliding, no delayed visibility). */
   .shell-instant .sidebar {
     transition: none;
   }
@@ -1580,8 +1560,6 @@ select {
   }
 }
 
-/* ---- Account pages (D81 users, D86 detail, administrators), states, dialogs ---- */
-
 .content-wide {
   max-width: none;
 }
@@ -1607,7 +1585,6 @@ select {
   text-decoration: none;
 }
 
-/* Filter bars stay on one row (Owner 2026-11-20); they wrap only when the screen is too narrow for it. */
 .toolbar-filters {
   align-items: center;
   flex-wrap: nowrap;
@@ -1664,8 +1641,6 @@ select {
   cursor: not-allowed;
 }
 
-/* Dense "spreadsheet" tables (Owner 2026-11-20): small text, short rows, a sticky header, thin grid lines.
-   The card scrolls on both axes so the sticky header can stick; wide tables scroll sideways on narrow screens. */
 .table-card {
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -1735,7 +1710,6 @@ select {
   text-overflow: clip;
 }
 
-/* Row actions inside dense tables keep a short row; the phone layout below restores the full touch target. */
 .table td .table-link {
   min-height: 28px;
   padding: 0 6px;
@@ -1778,7 +1752,6 @@ select {
   color: var(--white);
 }
 
-/* Status chips (M01 Design): pill, no border; green = active, red = locked, soft yellow = waiting / soon. */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -1821,7 +1794,6 @@ select {
   text-underline-offset: 4px;
 }
 
-/* Page states (C01-C10). */
 .state {
   display: flex;
   flex-direction: column;
@@ -1913,7 +1885,6 @@ select {
   }
 }
 
-/* User detail. */
 .back {
   display: inline-flex;
   align-items: center;
@@ -1979,7 +1950,6 @@ select {
   color: var(--muted);
 }
 
-/* Dialog (lock / unlock). */
 .dialog-overlay {
   position: fixed;
   inset: 0;
@@ -2121,7 +2091,6 @@ select {
   margin: 8px 0 0;
 }
 
-/* Narrow screens (Owner 2026-11-20): the table keeps its columns and scrolls sideways inside its card, the header stays readable. */
 @media (max-width: 720px) {
   .table {
     min-width: 640px;
@@ -2151,7 +2120,6 @@ select {
   }
 }
 
-/* Cài đặt hệ thống (Owner decision 2026-10-14): one row per switch, label and help on the left, state and the switch on the right. */
 .setting-row {
   display: flex;
   align-items: flex-start;
@@ -2192,7 +2160,6 @@ select {
   }
 }
 
-/* Danh mục › Nhóm món (M02): row actions that are buttons, numeric columns, the pager under the table. */
 .table-action {
   background: none;
   border: 0;
@@ -2257,7 +2224,6 @@ select {
   }
 }
 
-/* ---- M04 finance (UI phase): tabs, KPI cards, filters, chart, status steps. Colors only from the tokens above. ---- */
 .cell-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -2283,7 +2249,6 @@ select {
   font-weight: 700;
 }
 
-/* A hold / release row moves only the held part: neutral, never green like a deposit. */
 .amount-hold {
   color: var(--muted);
   font-weight: 600;
@@ -2594,7 +2559,6 @@ select {
   margin-top: 16px;
 }
 
-/* ---- M06-A: Phí & điều kiện giao (shipping-fee table) ---- */
 .eyebrow {
   margin: 0 0 4px;
   font-size: 12px;
@@ -2820,7 +2784,6 @@ select {
   font-size: 14px;
 }
 
-/* M07.07: delivery counters and the detail drawer ("Vận hành › Giao hàng"). */
 .counters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -2881,7 +2844,6 @@ select {
   display: none;
 }
 
-/* M08.06 Notifications redesign: compact list, detail drawer on the right, the three-step timeline, the reason box and a facts grid. Colors are the page's own tokens. */
 .drawer.drawer-side {
   box-sizing: border-box;
   position: fixed;
@@ -3120,7 +3082,6 @@ select {
   }
 }
 
-/* M08.06 Notifications: sub-table caption, the settings form row and its label. */
 .sub-caption {
   caption-side: top;
   padding: 12px 16px 4px;
@@ -3138,8 +3099,6 @@ select {
   font-weight: 600;
 }
 
-/* M13 "Vận hành hệ thống": status tiles, the incident timeline and a few shared list shapes. Colors keep the project's palette; "no data" and "stale" are
-   neutral grey, never green. */
 .ops-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -3266,7 +3225,6 @@ select {
   box-shadow: inset 3px 0 0 var(--charcoal);
 }
 
-/* M11.03: ratings and complaints. */
 .stars {
   color: var(--brand-yellow, #d8ad18);
   letter-spacing: 1px;
@@ -3298,7 +3256,6 @@ select {
   padding-left: 18px;
 }
 
-/* M13: keep the everyday log compact; long technical fields wrap on phones. */
 .error-log-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -3330,7 +3287,6 @@ select {
   .error-log-table td[data-label="Nội dung"] { flex-direction: column; text-align: left; gap: 8px; }
 }
 
-/* M12-A Overview ("Tổng quan › Điều hành"): range switch, figure cards (period and current state), the work list. */
 .ov-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -3351,7 +3307,6 @@ select {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
 }
-/* Quiet secondary button (Đơn hàng "Làm mới"): still calls the same fetch; white/light-grey outline, no yellow. */
 .btn-quiet {
   background: var(--white);
   color: var(--charcoal);
@@ -3492,7 +3447,6 @@ select {
   }
 }
 
-/* M12-B Operations: list sub-line, linked-filter notice, plain list in the detail drawer. */
 .cell-sub {
   display: block;
   font-size: 12px;
@@ -3519,7 +3473,6 @@ select {
   margin: 12px 0;
 }
 
-/* M12-C Access matrix: one row per function group, one switch per right. */
 .access-list {
   display: flex;
   flex-direction: column;
@@ -3572,7 +3525,6 @@ select {
   }
 }
 
-/* M12-D Configuration hub: one card per group, fixed rules apart. */
 .cfg-card {
   margin-bottom: 16px;
   padding: 16px 20px;
@@ -3613,7 +3565,6 @@ select {
   margin-top: 12px;
 }
 
-/* M12-E: reports and the list of exported files. */
 .rp-body {
   display: grid;
   gap: 16px;
@@ -3642,7 +3593,6 @@ select {
   margin-left: auto;
 }
 
-/* M12-F: audit log and backup history. */
 .au-body,
 .bk-body {
   display: grid;
@@ -3734,7 +3684,6 @@ select {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* M02 shop management (Vận hành › Quán): logo, dish pictures, the weekly schedule and the customer preview. */
 .shop-logo {
   display: block;
   width: 72px;
@@ -3801,7 +3750,6 @@ select {
   margin-top: 16px;
 }
 
-/* "Trao đổi đơn hàng" in the order / delivery drawers (issue #191) */
 .chat-title {
   margin: 0;
 }
@@ -3958,7 +3906,6 @@ select {
   }
 }
 
-/* M13 Giám sát VPS (#247): line charts. A hole in the samples is a hatched band and the line stops there (nothing is drawn across missing data). */
 .ops-chart-box {
   margin: 0;
   border: 1px solid var(--line);
@@ -3990,7 +3937,6 @@ select {
   opacity: 0.25;
 }
 
-/* ---- Desktop polish shared helpers (ui/admin-web-sc001-desktop) ---- */
 .content-head-meta {
   display: inline-flex;
   align-items: center;
@@ -4011,7 +3957,6 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-/* Multi-column config form grid & bounded numeric inputs */
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 340px));
@@ -4027,7 +3972,6 @@ select {
   width: 100%;
 }
 
-/* Horizontal, right-aligned action bars (never 100% full width) */
 .form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -4064,7 +4008,6 @@ select {
   min-width: 0;
 }
 
-/* Flexible 1-row wrapping filter bar */
 .filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -4123,7 +4066,6 @@ select {
   color: var(--white);
 }
 
-/* Table numeric/money alignment, min-widths, and signed colors */
 .cell-num,
 .cell-money {
   text-align: right;
@@ -4193,12 +4135,10 @@ select {
   background: #f5f5f3;
 }
 
-/* Active tab highlight */
 .tab-active {
   box-shadow: inset 0 -2px 0 var(--charcoal);
 }
 
-/* SC-001 Incident Detail Page */
 .sc-page {
   display: flex;
   flex-direction: column;

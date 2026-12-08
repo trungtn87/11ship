@@ -11,10 +11,6 @@ import { ShopWithdrawalController } from './shop-withdrawal.controller';
 import { ShopWithdrawalRepository } from './shop-withdrawal-repository';
 import { ShopWithdrawalService } from './shop-withdrawal-service';
 
-/**
- * The shop's bank account and withdrawals (Owner decision 2026-12-07) under /v1/shop/me/wallet. It sits ABOVE Auth (the very same object AppModule passes to its
- * imports), the shop wallet and the Delivery actors. The repositories are exported for the Administration side, which pays and settles the requests.
- */
 @Module({})
 export class ShopWithdrawalModule {
   static register(auth: DynamicModule): DynamicModule {

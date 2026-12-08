@@ -38,7 +38,6 @@ describe('loadTestInboxConfig (explicit TEST_INBOX, development/test, loopback o
       ok: true,
       config: { register: false, activation: true },
     });
-    // Disabled activation: nothing would feed the inbox, so nothing opens.
     expect(load({ ADMIN_ACTIVATION_OTP_MODE: 'TEST_INBOX' }, 'development', { activationEnabled: false })).toEqual({ ok: true, config: undefined });
   });
 
@@ -56,7 +55,6 @@ describe('loadTestInboxConfig (explicit TEST_INBOX, development/test, loopback o
         ok: false,
         invalid: ['ADMIN_ACTIVATION_OTP_MODE'],
       });
-      // Even when the activation is disabled: a TEST_INBOX selection is never silently ignored outside local.
       expect(load({ ADMIN_ACTIVATION_OTP_MODE: 'TEST_INBOX' }, appEnv, { activationEnabled: false })).toEqual({
         ok: false,
         invalid: ['ADMIN_ACTIVATION_OTP_MODE'],

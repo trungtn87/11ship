@@ -10,7 +10,6 @@ import { MAX_WALLET_VND } from './wallet-types';
 export interface PostAdjustmentInput {
   readonly driverId: string;
   readonly sourceType: 'COMPLAINT' | 'ACCOUNT_DELETE';
-  /** What decided it (the M11 adjustment). The pair (sourceType, sourceId) is unique: a repeat posts nothing. */
   readonly sourceId: string;
   readonly direction: 'REFUND_TO_SHIPPER' | 'CHARGE_TO_SHIPPER';
   readonly amountVnd: bigint;
@@ -21,16 +20,6 @@ export type PostedAdjustment =
   | { readonly kind: 'POSTED'; readonly adjustmentId: string; readonly replay: boolean }
   | { readonly kind: 'INSUFFICIENT_BALANCE' };
 
-/**
- * The M04 participant that posts a refund or an extra charge of a commission decided elsewhere (M11). The caller holds its own locks (the Shipper root
- * before this); this locks the wallet FOR UPDATE, then writes in order: the adjustment record, the ledger row (signed amount, sequence and balance_after
- * from the locked wallet) and the wallet balance. It takes the caller's TransactionContext, opens no transaction, commits nothing, calls no network.
- *
- *   - It never writes the ledger for anything but its own record, and the database proves it again at COMMIT: one ledger row per adjustment.
- *   - A repeat of the same source returns the first result and writes nothing, so a retried or doubled click cannot move the money twice.
- *   - A charge takes only AVAILABLE money (balance - held): when it is not there the answer is INSUFFICIENT_BALANCE and nothing is written; the wallet
- *     never goes negative and the money held for a delivery is never touched. The amount is never taken "partly".
- */
 @Injectable()
 export class WalletAdjustmentService {
   constructor(
@@ -48,7 +37,6 @@ export class WalletAdjustmentService {
       if (input.direction === 'CHARGE_TO_SHIPPER') {
         return { kind: 'INSUFFICIENT_BALANCE' };
       }
-      // A refund to a Shipper who never had a wallet opens the zero wallet first (the same row M03 / M04-A1 would have made).
       wallet = await this.wallets.insertZero(context, randomUUID(), input.driverId);
       wallet ??= await this.wallets.findByDriverId(context, input.driverId);
       if (wallet === undefined) {
@@ -76,7 +64,6 @@ export class WalletAdjustmentService {
     }
     const last = await this.settlement.lastLedger(context, locked.walletId);
     if ((last?.balanceAfterVnd ?? 0n) !== locked.balanceVnd) {
-      // The ledger and the balance disagree before this adjustment: never post on top of a drift.
       throw new TechnicalError('internal', 'Wallet balance differs from its ledger');
     }
     const adjustmentId = randomUUID();

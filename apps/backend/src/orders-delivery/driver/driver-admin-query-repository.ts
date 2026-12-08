@@ -3,16 +3,10 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { DRIVER_COLUMNS, DriverRow, RawDriver, toDriver } from './driver-repository';
 import { BankVerificationState } from './driver-types';
 
-/** The list filter of the administration web. DRAFT / SUBMITTED / REJECTED are the review steps of a PENDING driver. */
 export const SHIPPER_LIST_STATUSES = ['DRAFT', 'SUBMITTED', 'REJECTED', 'ACTIVE', 'SUSPENDED', 'CLOSING', 'CLOSED'] as const;
 export type ShipperListStatus = (typeof SHIPPER_LIST_STATUSES)[number];
 
 export interface ShipperListFilter {
-  /**
-   * Search text, already reduced to LIKE patterns by the parser: `name` is the folded text (marks removed, compared with app.fold_vi),
-   * `code` the text as typed (matched case-insensitively against the Shipper code) and `phone` the digits when the text looks like a
-   * phone number. A row matches when ANY of them matches. All null = no search.
-   */
   readonly pattern: { readonly name: string; readonly code: string; readonly phone: string | null } | null;
   readonly status: ShipperListStatus | null;
 }
@@ -50,10 +44,6 @@ function where(filter: ShipperListFilter): { clause: string; params: unknown[] }
   return { clause: parts.length === 0 ? '' : `WHERE ${parts.join(' AND ')}`, params };
 }
 
-/**
- * Read model of the administration web over app.drivers (M03 owns the table, so the join to app.users for the phone number and to
- * the bank account lives here). Plain reads, no locks.
- */
 @Injectable()
 export class DriverAdminQueryRepository {
   async count(context: TransactionContext, filter: ShipperListFilter): Promise<number> {
@@ -65,7 +55,6 @@ export class DriverAdminQueryRepository {
     return Number((result.rows[0] as { n: string }).n);
   }
 
-  /** Review queue first (SUBMITTED), then the newest change. */
   async list(context: TransactionContext, filter: ShipperListFilter, page: { limit: number; offset: number }): Promise<ShipperListRow[]> {
     const { clause, params } = where(filter);
     params.push(page.limit, page.offset);
@@ -82,10 +71,6 @@ export class DriverAdminQueryRepository {
     return result.rows.map(rowOf);
   }
 
-  /**
-   * The identity the finance screens show next to a wallet (M04-C): the Shipper code, the name, the status and the phone number, for these driver ids only.
-   * The administration masks the name and the phone before it leaves the server; the full values never reach a finance screen.
-   */
   async identities(context: TransactionContext, driverIds: readonly string[]): Promise<Map<string, { readonly shipperCode: string; readonly fullName: string; readonly status: string; readonly phone: string }>> {
     const result = await context.query<{ driver_id: string; shipper_code: string; full_name: string; status: string; phone: string }>(
       `SELECT d.driver_id::text AS driver_id, d.shipper_code, d.full_name, d.status, u.phone_normalized AS phone
@@ -95,13 +80,11 @@ export class DriverAdminQueryRepository {
     return new Map(result.rows.map((row) => [row.driver_id, { shipperCode: row.shipper_code, fullName: row.full_name, status: row.status, phone: row.phone }]));
   }
 
-  /** Issue #241: the ids of the Shippers who are ACTIVE and switched Online (the 15-minute count; ids stay in memory, only the counts are stored). */
   async onlineDriverIds(context: TransactionContext, limit: number): Promise<string[]> {
     const result = await context.query<{ driver_id: string }>("SELECT d.driver_id::text AS driver_id FROM app.drivers d WHERE d.status = 'ACTIVE' AND d.accepting_deliveries ORDER BY d.driver_id LIMIT $1::int", [limit]);
     return result.rows.map((row) => row.driver_id);
   }
 
-  /** The driver ids matching a search pattern (Shipper code, folded name or phone), at most `limit`. */
   async searchIds(context: TransactionContext, pattern: NonNullable<ShipperListFilter['pattern']>, limit: number): Promise<string[]> {
     const { clause, params } = where({ pattern, status: null });
     params.push(limit);
@@ -117,7 +100,6 @@ export class DriverAdminQueryRepository {
     return result.rows[0]?.phone_normalized;
   }
 
-  /** Issue #262: the Shippers who are ACTIVE and switched Online, for the operations map (id, code, name only; the position comes from M14). */
   async onlineForMap(context: TransactionContext, limit: number): Promise<{ driverId: string; shipperCode: string | null; fullName: string }[]> {
     const result = await context.query<{ driver_id: string; shipper_code: string | null; full_name: string }>(
       `SELECT d.driver_id::text AS driver_id, d.shipper_code, d.full_name FROM app.drivers d WHERE d.status = 'ACTIVE' AND d.accepting_deliveries ORDER BY d.driver_id LIMIT $1::int`,

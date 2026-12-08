@@ -16,14 +16,12 @@ private func color(_ value: Any?, fallback: UIColor? = nil) -> UIColor? {
     return UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: CGFloat((v >> 24) & 0xFF) / 255)
 }
 
-/// Each shape carries its own look, like the Android PolylineOptions/PolygonOptions (kept beside the map, keyed by the shape).
 struct ShapeLook {
     var stroke = UIColor.blue
     var fill = UIColor.clear
     var width: CGFloat = 4
 }
 
-/// Native overlay: pins and place names are drawn with the bundled font, independent of any glyph loading (as MapPinsView.kt).
 final class MapPinsView: UIView {
     weak var map: MLNMapView?
     var labels: [MapLabel] = [] { didSet { setNeedsDisplay() } }
@@ -90,8 +88,6 @@ final class MapPinsView: UIView {
     }
 }
 
-/// The iOS counterpart of M14MapView (M14MapFactory.kt): same per-view channel "vn.eleven/m14/map/<id>" and the same messages
-/// (update/state from Dart; ready/error/point to Dart).
 final class M14MapView: NSObject, FlutterPlatformView, MLNMapViewDelegate, UIGestureRecognizerDelegate {
     private static let loader = DispatchQueue(label: "m14-map-load", qos: .userInitiated)
 
@@ -202,8 +198,6 @@ final class M14MapView: NSObject, FlutterPlatformView, MLNMapViewDelegate, UIGes
         channel.invokeMethod("error", arguments: message)
     }
 
-    // MARK: map delegate
-
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         if disposed { return }
         ready = true
@@ -242,8 +236,6 @@ final class M14MapView: NSObject, FlutterPlatformView, MLNMapViewDelegate, UIGes
 
     func mapView(_ mapView: MLNMapView, alphaForShapeAnnotation annotation: MLNShape) -> CGFloat { 1 }
 
-    // MARK: taps (select_points)
-
     @objc private func tapped(_ gesture: UIGestureRecognizer) {
         if gesture is UILongPressGestureRecognizer && gesture.state != .began { return }
         if gesture is UITapGestureRecognizer && gesture.state != .ended { return }
@@ -254,8 +246,6 @@ final class M14MapView: NSObject, FlutterPlatformView, MLNMapViewDelegate, UIGes
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-
-    // MARK: drawing
 
     private struct RadiusCircle {
         let lat: Double
@@ -363,7 +353,6 @@ final class M14MapView: NSObject, FlutterPlatformView, MLNMapViewDelegate, UIGes
         mapView.setVisibleCoordinateBounds(bounds, edgePadding: UIEdgeInsets(top: 64, left: 64, bottom: 64, right: 64), animated: false)
     }
 
-    /// Fit the whole circle plus 24 points on every side, independent of screen density and aspect ratio.
     private func fitRadius(_ center: CLLocationCoordinate2D, _ radiusM: Double) {
         let b = RadiusGeometry.bounds(lat: center.latitude, lon: center.longitude, radiusM: radiusM)
         let bounds = MLNCoordinateBounds(sw: CLLocationCoordinate2D(latitude: b.0, longitude: b.1), ne: CLLocationCoordinate2D(latitude: b.2, longitude: b.3))

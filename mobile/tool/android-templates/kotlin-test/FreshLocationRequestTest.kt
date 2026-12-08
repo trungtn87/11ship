@@ -10,7 +10,6 @@ import org.junit.Test
 import org.mockito.Mockito.*
 import vn.eleven.m14.gps.FreshLocationRequest
 
-/** Regression: the phone's GPS is silent while network positioning is available. */
 class FreshLocationRequestTest {
     private val manager = mock(LocationManager::class.java)
     private val handler = mock(Handler::class.java)
@@ -88,8 +87,8 @@ class FreshLocationRequestTest {
         start()
         val gps = listeners.getValue("gps")
         gps.onLocationChanged(point(ageSeconds = 26))
-        gps.onLocationChanged(point(ageSeconds = 1)) // exactly at request start
-        gps.onLocationChanged(point(2000f)) // unusable accuracy
+        gps.onLocationChanged(point(ageSeconds = 1))
+        gps.onLocationChanged(point(2000f))
         gps.onLocationChanged(point(mockFix = true))
         gps.onLocationChanged(point(ageSeconds = -1))
         gps.onLocationChanged(point(Float.NaN))

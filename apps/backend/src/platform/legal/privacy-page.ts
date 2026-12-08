@@ -1,4 +1,3 @@
-/** Public, read-only official Privacy Policy; Owner approved on 2026-11-14. */
 export const PRIVACY_PAGE_PATH = 'chinh-sach-quyen-rieng-tu';
 export const PRIVACY_PAGE_VERSION = 'privacy-20261114-v3';
 export const PRIVACY_PAGE_HTML = `<!doctype html>

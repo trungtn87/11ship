@@ -11,15 +11,9 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { Phone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M02 dish groups in a REAL Chrome against the real front, backend and PostgreSQL: the screen a SYSTEM or catalog-ADMIN uses (list, search,
-// filter, paging, add, edit, switch off with its confirmation, switch on, duplicate refusal, a conflict with the SQL-made group), the menu entry an
-// ADMIN without the right never sees, and a phone-sized layout. Screenshots of the real pages go to .test-results/admin-group-shots.
-
 const tag = randomBytes(2).toString('hex').toUpperCase();
 const NAMES = ['Ốc', 'Hải sản', 'Món nướng', 'Ăn vặt', 'Đồ uống', 'Món theo mùa'] as const;
 const FILLER = 'Nhóm thử';
-// Every group this suite makes carries the run tag, so it can never collide with (or alter) a group another suite left in the shared
-// database: the page is scoped to the tag with its search box, and cleanup removes only groups that carry the tag.
 const mine = (base: string): string => `${base} ${tag}`;
 
 interface Shot {
@@ -83,7 +77,6 @@ describe('admin dish groups (real browser)', () => {
     return found === undefined ? undefined : { status: found.status, sort_order: found.sort_order, version: Number(found.version) };
   }
 
-  /** The groups this suite makes (and the ones it renames), removed when no dish uses them. */
   const cleanup = async (): Promise<void> => {
     await app.pool.query(
       `DELETE FROM app.menu_categories c WHERE c.name LIKE $1 AND NOT EXISTS (SELECT 1 FROM app.menu_items i WHERE i.category_id = c.category_id)`,
@@ -110,10 +103,8 @@ describe('admin dish groups (real browser)', () => {
     });
     browser = await launchChrome(spkiHash);
     system = await systemSession(app);
-    // The administrators exist before any browser login: a SYSTEM login in the page ends the earlier SYSTEM session.
     withRight = await activatedAdmin([{ app: 'SHOP', can_view: true, can_review_profile: false, can_lock: false, can_manage_catalog: true }], `Quản trị Nhóm món ${tag}`);
     without = await activatedAdmin([{ app: 'SHOP', can_view: true, can_review_profile: false, can_lock: false }], `Quản trị Quán ${tag}`);
-    // Groups the way the operator made them before this screen existed: by SQL, with their own order and status.
     await cleanup();
     for (const [index, name] of NAMES.entries()) {
       await app.pool.query(
@@ -146,12 +137,9 @@ describe('admin dish groups (real browser)', () => {
     await page.send('Network.clearBrowserCookies');
     await signIn(page, { phone: system.account.phone, password: system.account.password, userId: system.account.userId, secret: system.login.secret });
 
-    // The menu entry and the page.
-    // The "Nhóm món" link sits under the ĐIỀU HÀNH sidebar section, inside the "Quán & thực đơn" group (menu regrouping 2026-11-27).
     expect(await page.evaluate<boolean>(`[...document.querySelectorAll('.side-group')].some((group) => group.querySelector('.side-heading')?.textContent?.trim() === 'ĐIỀU HÀNH' && !!group.querySelector('a[href="/catalog/categories"]'))`)).toBe(true);
     await page.goto(`${origin}/catalog/categories`);
     await page.waitFor(`document.querySelector('#catalog-title') && document.querySelector('#catalog-search') && document.querySelectorAll('.table tbody tr').length >= 6`);
-    // Other suites may have left unrelated groups: this suite looks only at the groups that carry its tag.
     await page.fill('#catalog-search', tag);
     await waitRows(page, `rows.length === 6`);
     const first = await rowsText(page);
@@ -165,7 +153,6 @@ describe('admin dish groups (real browser)', () => {
     ]);
     await shot(page, 'groups-list-desktop');
 
-    // Search ignores case and marks; the filter narrows by status; clearing both restores the list.
     await page.fill('#catalog-search', `AN VAT ${tag}`);
     await waitRows(page, `rows.length === 1 && rows[0].includes('Ăn vặt')`);
     await page.fill('#catalog-search', 'khong-co-nhom-nay');
@@ -177,7 +164,6 @@ describe('admin dish groups (real browser)', () => {
     await page.evaluate(`(() => { const s = document.querySelector('#catalog-status'); s.value = 'ALL'; s.dispatchEvent(new Event('change')); return true; })()`);
     await waitRows(page, `rows.length === 6`);
 
-    // Add: the popup opens with the next order, validation reports only, the form locks while saving.
     expect(await press(page, '+ Thêm nhóm')).toBe(true);
     await page.waitFor(`document.querySelector('#category-name') && /^[0-9]+$/.test(document.querySelector('#category-order').value)`);
     expect(await press(page, 'Lưu', 'document.querySelector(".dialog")')).toBe(true);
@@ -198,7 +184,6 @@ describe('admin dish groups (real browser)', () => {
     expect(await groupRow(mine('Món chay'))).toEqual({ status: 'ACTIVE', sort_order: 7, version: 1 });
     expect(await count(app.pool, "SELECT 1 FROM app.audit_logs a JOIN app.menu_categories c ON c.category_id::text = a.resource_id WHERE a.action = 'admin.menu_category.create.v1' AND c.name = '" + mine('Món chay') + "'")).toBe(1);
 
-    // Duplicate: same name ignoring case and spaces is refused and the popup keeps what was typed; the inactive twin is named.
     expect(await press(page, '+ Thêm nhóm')).toBe(true);
     await page.waitFor(`document.querySelector('#category-name')`);
     await page.fill('#category-name', `hải  SẢN  ${tag}`);
@@ -211,10 +196,8 @@ describe('admin dish groups (real browser)', () => {
     await page.waitFor(`document.querySelector('#category-twin') && document.querySelector('#category-name-error').textContent.includes('ngừng dùng')`);
     expect(await press(page, 'Hủy', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog')`);
-    // Marks distinguish: "Hai san" is a new group.
     expect(await groupRow(mine('Hai san'))).toBeUndefined();
 
-    // Edit: rename and reorder.
     await page.evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Sửa nhóm ${mine('Hải sản')}'); b.click(); return true; })()`);
     await page.waitFor(`document.querySelector('#category-name') && document.querySelector('#category-name').value === '${mine('Hải sản')}'`);
     await page.fill('#category-name', mine('Hải Sản Đặc Biệt'));
@@ -224,7 +207,6 @@ describe('admin dish groups (real browser)', () => {
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã lưu nhóm «Hải Sản Đặc Biệt ${tag}».')`);
     expect(await groupRow(mine('Hải Sản Đặc Biệt'))).toEqual({ status: 'ACTIVE', sort_order: 2, version: 2 });
 
-    // Switch off: the exact confirmation, nothing sent until confirmed, then the badge changes and the group moves after the active ones.
     await page.evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Ngừng dùng nhóm ${mine('Đồ uống')}'); b.click(); return true; })()`);
     await page.waitFor(`document.querySelector('#category-toggle-text')`);
     expect(await page.evaluate<string>(`document.querySelector('#category-toggle-text').textContent`)).toBe(
@@ -241,14 +223,12 @@ describe('admin dish groups (real browser)', () => {
     await waitRows(page, `rows.findIndex((r) => r.startsWith('Đồ uống')) > rows.findIndex((r) => r.startsWith('Món chay'))`);
     await shot(page, 'groups-list-after-desktop');
 
-    // Switch on again.
     await page.evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Kích hoạt nhóm ${mine('Đồ uống')}'); b.click(); return true; })()`);
     await page.waitFor(`document.querySelector('#category-toggle-text')`);
     expect(await press(page, 'Kích hoạt', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã kích hoạt lại nhóm «Đồ uống ${tag}».')`);
     expect(await groupRow(mine('Đồ uống'))).toMatchObject({ status: 'ACTIVE', version: 3 });
 
-    // A stale popup: somebody else changed the group meanwhile -> conflict, the typed text stays, nothing is written.
     await page.evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Sửa nhóm ${mine('Ăn vặt')}'); b.click(); return true; })()`);
     await page.waitFor(`document.querySelector('#category-name')`);
     await app.pool.query(`UPDATE app.menu_categories SET version = version + 1, updated_at = clock_timestamp() WHERE name = '${mine('Ăn vặt')}'`);
@@ -259,10 +239,8 @@ describe('admin dish groups (real browser)', () => {
     expect(await groupRow(mine('Ăn vặt'))).toMatchObject({ version: 2 });
     expect(await press(page, 'Tải lại danh sách', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog')`);
-    // "Tải lại danh sách" closes the popup at once and reads the list again; the refresh button stays disabled until that read ends.
     await page.waitFor(`[...document.querySelectorAll('button')].some((x) => (x.textContent ?? '').trim() === 'Làm mới' && !x.disabled)`);
 
-    // Paging: 12 more groups make 3 pages of 10.
     for (let index = 1; index <= 12; index += 1) {
       await app.pool.query(
         `INSERT INTO app.menu_categories (category_id, name, status, sort_order, created_at, updated_at) VALUES ($1::uuid, $2, 'ACTIVE', $3, clock_timestamp(), clock_timestamp())`,
@@ -277,7 +255,6 @@ describe('admin dish groups (real browser)', () => {
     expect(await page.evaluate<boolean>(`[...document.querySelectorAll('.pager button')].find((b) => b.textContent === 'Sau').disabled`)).toBe(true);
     await shot(page, 'groups-page2-desktop');
 
-    // A phone-sized screen: no sideways scroll, every control named, the popup fits.
     await page.viewport(390, 844, true);
     await page.goto(`${origin}/catalog/categories`);
     await page.waitFor(`document.querySelectorAll('.table tbody tr').length >= 6`);
@@ -310,7 +287,6 @@ describe('admin dish groups (real browser)', () => {
     const audit = await app.pool.query<{ actor_type: string; actor_id: string }>(`SELECT actor_type, actor_id FROM app.audit_logs WHERE action = 'admin.menu_category.create.v1' AND metadata->>'to_name' = $1`, [`Nhóm ${tag} của ADMIN`]);
     expect(audit.rows).toEqual([{ actor_type: 'ADMIN', actor_id: withRight.userId }]);
 
-    // Another ADMIN, same shop VIEW but no catalog right: no menu entry, the address shows "Không có quyền", the API says 403.
     await page.evaluate('fetch("/v1/admin-auth/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(() => true)').catch(() => undefined);
     await app.pool.query('UPDATE app.admin_sessions SET revoked_at = clock_timestamp() WHERE user_id = $1::uuid AND revoked_at IS NULL', [withRight.userId]);
     await page.send('Network.clearBrowserCookies');

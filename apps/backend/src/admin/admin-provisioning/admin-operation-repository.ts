@@ -21,10 +21,6 @@ export interface OperationRow {
   readonly fingerprintKeyId: string;
   readonly status: OperationStatus;
   readonly attemptCount: number;
-  /**
-   * Epoch milliseconds from the database. A row read UNDER A LOCK carries no "expired" flag on purpose: expiry is
-   * decided by comparing this value with a database clock read AFTER the last lock (contract section 8.5).
-   */
   readonly expiresAtMs: number;
   readonly verifiedAtMs: number | null;
   readonly consumedAtMs: number | null;
@@ -94,16 +90,8 @@ function toOperation(row: RawOperation): OperationRow {
   };
 }
 
-/**
- * SQL for app.admin_sensitive_operations (M01-D-ADMIN-1B). Every method receives the coordinator's TransactionContext.
- * Lock rank L9 of the contract: these rows are only ever locked AFTER the actor rows (L4-L7) and the target invitation
- * (L8), so the foreign keys of an INSERT only meet rows the same transaction already holds. Every state change is a
- * compare-and-set whose timestamps come from ONE database clock read inside the statement; a change that would happen
- * at or after expires_at matches no row instead of tripping a CHECK.
- */
 @Injectable()
 export class AdminOperationRepository {
-  /** Plain read without a lock: only to learn the IMMUTABLE target of an operation before the locks are taken. */
   async peekTarget(context: TransactionContext, operationId: string): Promise<{ targetId: string | null } | undefined> {
     const result = await context.query<{ target_id: string | null }>(
       'SELECT target_id FROM app.admin_sensitive_operations WHERE operation_id = $1::uuid',
@@ -133,7 +121,6 @@ export class AdminOperationRepository {
     return row === undefined ? undefined : toOperation(row);
   }
 
-  /** The live (PENDING|VERIFIED) operations of an actor, locked. At most one exists; the caller holds the user lock. */
   async lockLive(context: TransactionContext, actorUserId: string): Promise<OperationRow[]> {
     const result = await context.query<RawOperation>(
       `SELECT ${COLUMNS} FROM app.admin_sensitive_operations
@@ -144,7 +131,6 @@ export class AdminOperationRepository {
     return result.rows.map(toOperation);
   }
 
-  /** PENDING|VERIFIED -> INVALIDATED(REPLACED). Returns true when this call changed the row. */
   async replace(context: TransactionContext, operationId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_sensitive_operations o
@@ -156,7 +142,6 @@ export class AdminOperationRepository {
     return result.rowCount === 1;
   }
 
-  /** A new PENDING operation: created_at is the database clock, expires_at exactly 120 seconds later. */
   async insert(context: TransactionContext, row: NewOperation): Promise<{ expiresAtMs: number }> {
     const result = await context.query<{ expires_ms: string }>(
       `INSERT INTO app.admin_sensitive_operations (
@@ -191,10 +176,6 @@ export class AdminOperationRepository {
     return { expiresAtMs: toSafeInteger(inserted.expires_ms) };
   }
 
-  /**
-   * One wrong TOTP code, compared and refused: attempt_count + 1, and the fifth one INVALIDATES the row in the SAME
-   * statement (the trigger accepts nothing else). Returns the new count and whether it was the last one.
-   */
   async recordWrongAttempt(
     context: TransactionContext,
     operationId: string,
@@ -217,7 +198,6 @@ export class AdminOperationRepository {
     return { attemptCount: row.attempt_count, exhausted: row.status === 'INVALIDATED' };
   }
 
-  /** PENDING -> VERIFIED, only strictly before expires_at by the statement's own clock. */
   async markVerified(context: TransactionContext, operationId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_sensitive_operations o
@@ -229,7 +209,6 @@ export class AdminOperationRepository {
     return result.rowCount === 1;
   }
 
-  /** VERIFIED -> CONSUMED in the transaction of the mutation, only strictly before expires_at. */
   async consume(context: TransactionContext, operationId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_sensitive_operations o

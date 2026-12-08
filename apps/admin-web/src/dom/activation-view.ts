@@ -3,10 +3,6 @@ import { groupSecret, isCompleteCode, sanitizeCodeInput } from '../core/inputs.j
 import { ADMIN_COPY, COPY, formatCountdown } from '../core/messages.js';
 import { authPage, codeInput, eyeIcon, field, h, message, primary, renderQr, secondary, setMessage, stepLabel } from './dom.js';
 
-// DOM of the public ADMIN activation page (/activate). A screen is built once when its name changes and then patched in
-// place, so focus and typed values survive updates. Passwords, codes, the secret and the QR are never written to storage;
-// password fields are emptied the moment the request has them; the key is in the DOM only while shown.
-
 interface Mounted {
   readonly name: ActivationScreen['name'];
   update(screen: ActivationScreen): void;
@@ -104,7 +100,6 @@ export class ActivationPage {
     };
   }
 
-  /** Invalid link and expired session: a plain explanation, no action that could be mistaken for progress. */
   #mountTerminal(name: 'link-invalid' | 'session-expired', text: string, help: string): Mounted {
     const title = h('h1', { class: 'title', tabindex: '-1' }, TITLE);
     this.#page(h('section', { class: 'card' }, title, h('p', { class: 'message message-error', role: 'alert' }, text), h('p', { class: 'lead lead-last' }, help)));
@@ -154,7 +149,6 @@ export class ActivationPage {
         text.textContent = copy[0] ?? '';
         help.textContent = copy[1] ?? '';
         const unknown = s.stateUnknown === true;
-        // After a restart whose outcome is unknown only a READ is offered, never the restart POST again.
         restart.hidden = !s.canRestart || unknown;
         restart.disabled = s.pending;
         restart.textContent = s.pending ? 'Đang xử lý…' : ADMIN_COPY.restart;
@@ -171,7 +165,6 @@ export class ActivationPage {
     const title = h('h1', { class: 'title', tabindex: '-1', id: 'act-otp-title' }, TITLE);
     const notice = message('notice', 'act-otp-notice');
     const sendError = message('error', 'act-send-error');
-    // Only a development/test server (TEST_DISPLAY provider) ever answers with a code to show; production never does.
     const test = h('p', { class: 'test-display', hidden: true });
     const send = primary('Gửi mã xác minh', 'button');
     send.id = 'act-send';
@@ -226,7 +219,6 @@ export class ActivationPage {
         const waiting = s.otp?.status === 'SUBMITTED' && s.otp.delivery === 'WAITING';
         const awaiting = (s.otp?.status === 'SUBMITTED' && !waiting) || s.otp?.status === 'FAILED';
         setMessage(notice, waiting ? ADMIN_COPY.otpWaitingDelivery : s.notice);
-        // The gateway reports the SMS asynchronously: poll the state while it is on its way, stop as soon as it leaves the screen.
         if (waiting && pollTimer === undefined) {
           pollTimer = window.setInterval(() => {
             if (this.controller.screen.name !== 'otp') {
@@ -302,7 +294,6 @@ export class ActivationPage {
           confirm.focus();
         }
       });
-      // The password never outlives the submit: both fields are emptied as soon as the request has them.
       const s = this.controller.screen;
       if (s.name === 'password' && s.pending) {
         password.value = '';
@@ -414,7 +405,6 @@ export class ActivationPage {
         keyToggle.hidden = !haveSecret;
         keyToggle.textContent = s.showKey ? 'Ẩn khóa thiết lập' : 'Hiện khóa thiết lập';
         keyToggle.setAttribute('aria-expanded', String(s.showKey));
-        // The key is in the DOM only while shown.
         keyBox.textContent = s.showKey && haveSecret ? groupSecret(s.secret ?? '') : '';
         keyBox.hidden = !(s.showKey && haveSecret);
         setMessage(loadError, s.loadError === undefined ? undefined : COPY.unavailable);

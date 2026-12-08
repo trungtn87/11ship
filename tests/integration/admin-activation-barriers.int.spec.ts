@@ -20,10 +20,6 @@ import { holdRowLock, waitForBlockedBackends, waitUntilDbClockPast } from './sup
 import { randomPhone } from './support/auth-fixtures';
 import { SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1C: deterministic barriers on the real PostgreSQL. The test holds a lock on its own connection, sends the
-// request, waits until the request is really blocked, lets the DATABASE clock pass an expiry (or ends the competing
-// transaction), then releases. No sleep orders anything.
-
 describe('M01-D-ADMIN-1C - barriers: users unique, expiry after the locks', () => {
   let ctx: ActivationApp;
   let system: SystemSession;
@@ -161,8 +157,6 @@ describe('M01-D-ADMIN-1C - barriers: users unique, expiry after the locks', () =
     expect(await attemptsOf(pool, invitationId)).toEqual([]);
   });
 
-  // ----- complete: expiry re-checked AFTER the wait on users.phone_normalized -----------------------------------------------
-
   async function auditTotal(): Promise<number> {
     return Number((await ctx.pool.query<{ n: string }>('SELECT count(*)::text AS n FROM app.audit_logs')).rows[0]?.n);
   }
@@ -171,7 +165,6 @@ describe('M01-D-ADMIN-1C - barriers: users unique, expiry after the locks', () =
 
   async function nothingMade(phone: string, invitationId: string, ending: Ending): Promise<void> {
     const { pool } = ctx;
-    // Only the competing registration may own a user (when it committed); nothing of the activation survived either.
     expect((await pool.query('SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone])).rowCount).toBe(ending === 'commit' ? 1 : 0);
     expect((await pool.query('SELECT 1 FROM app.admin_memberships m JOIN app.users u ON u.user_id = m.user_id WHERE u.phone_normalized = $1', [phone])).rowCount).toBe(0);
     expect((await pool.query('SELECT 1 FROM app.admin_profiles WHERE invitation_id = $1::uuid', [invitationId])).rowCount).toBe(0);
@@ -190,7 +183,7 @@ describe('M01-D-ADMIN-1C - barriers: users unique, expiry after the locks', () =
     const competing = await holdUserInsert(invite.phone.normalized);
     const audits = await auditTotal();
     const pending = post(app, '/complete', session, { code: totpNow(secret) });
-    await waitForBlockedBackends(pool); // complete is parked ON the unique index, after it already read T
+    await waitForBlockedBackends(pool);
     await waitUntilDbClockPast(pool, 'SELECT expires_at FROM app.admin_activation_attempts WHERE attempt_id = $1::uuid', [row.attemptId]);
     await competing[ending]();
     const response = await pending;

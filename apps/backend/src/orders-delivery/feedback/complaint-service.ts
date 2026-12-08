@@ -34,15 +34,6 @@ interface Subject {
   readonly scopeKey: string;
 }
 
-/**
- * Complaints, the apps' side (M11.02): open one, follow it, add to it, look at pictures, ask for another review after it closed. The caller is the
- * authenticated principal and the role of the ROUTE FAMILY (customer, shop, Shipper), re-checked under the locks; what a complaint is about is resolved
- * against what the caller really is (their account's order, their shop's delivery, a delivery they carried, a rating of them), so a stranger's order or
- * delivery reads as "not found". Each write is ONE transaction opened by the idempotency executor: user, session, shop or driver row -> the complaint row
- * (or the open file of the same issue) -> the pictures -> the thread line -> audit -> outbox. The unique index on the open issue is the last line of
- * defence: a duplicate adds to the old file and a double tap changes nothing the second time. Nothing here changes a delivery, a custody, a rating or a
- * wallet: a complaint only records what the person says and what the Administration answers.
- */
 @Injectable()
 export class ComplaintService {
   constructor(
@@ -57,13 +48,6 @@ export class ComplaintService {
     @Inject(FEEDBACK_ORDER_PORT) private readonly orders: FeedbackOrderPort,
   ) {}
 
-  // ---- pictures ------------------------------------------------------------------------------------------------------------------
-
-  /**
-   * Uploads one picture, unattached and owned by the caller (OD-2). One Idempotency-Key per picture the person chose: a retry returns the
-   * metadata of the picture stored the first time and adds nothing, so it takes no further place in the per-account limit of unattached
-   * pictures. The logical request is the SHA-256 of the bytes, their type and size (never the bytes themselves).
-   */
   async upload(principal: AuthPrincipal, role: PartyRole, upload: AttachmentUpload, key: Key, requestId: string): Promise<IdempotentOutcome> {
     void requestId;
     const logical: JsonObject = {
@@ -81,10 +65,6 @@ export class ComplaintService {
     });
   }
 
-  /**
-   * Opens a picture. The right comes from the complaint the picture belongs to and the line it was attached to, decided now under the caller's own locks:
-   * the submitter reads what they or the Administration wrote for them, a related party only what was shown to it; an unattached picture is only its uploader's.
-   */
   async readAttachment(principal: AuthPrincipal, role: PartyRole, attachmentId: string): Promise<{ contentType: string; data: Buffer }> {
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.resolve(context, principal, role, 'share');
@@ -108,9 +88,6 @@ export class ComplaintService {
     });
   }
 
-  // ---- create --------------------------------------------------------------------------------------------------------------------
-
-  /** Opens a complaint, or adds to the open one about the same thing. */
   async create(principal: AuthPrincipal, role: PartyRole, input: CreateComplaintInput, key: Key, requestId: string): Promise<IdempotentOutcome> {
     return this.#write(principal, role, OPERATIONS.complaintCreate, { category: input.category, body: input.body, order_id: input.orderId, delivery_id: input.deliveryId, review_id: input.reviewId, attachment_ids: [...input.attachmentIds].sort() }, key, async (context, caller) => {
       if (!categoryAllowedFor(role, input.category)) {
@@ -150,7 +127,6 @@ export class ComplaintService {
           await this.recorder.complaint(context, { requestId, actorType: 'USER', actorId: caller.userId, action: OPERATIONS.complaintCreate }, complaint, 'submitted');
           return this.#created(context, caller, complaint, false);
         }
-        // Another request opened the same issue between our look and our write: it is the one to add to.
         complaint = await this.complaints.lockOpenIssue(context, caller.userId, role, input.category, subject.scopeKey);
         appended = true;
         if (complaint === undefined) {
@@ -163,9 +139,6 @@ export class ComplaintService {
     });
   }
 
-  // ---- reads ---------------------------------------------------------------------------------------------------------------------
-
-  /** "Phản ánh của tôi": the files I opened and, for a shop or a Shipper, the files where something was shown to me as a related party. */
   async list(principal: AuthPrincipal, role: PartyRole, query: ComplaintListQuery): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.resolve(context, principal, role, 'share');
@@ -195,9 +168,6 @@ export class ComplaintService {
     });
   }
 
-  // ---- supplement ----------------------------------------------------------------------------------------------------------------
-
-  /** The submitter adds text and pictures; a related party answers a request addressed to it. A closed file takes neither (it is looked at again through the reconsideration). */
   async supplement(principal: AuthPrincipal, role: PartyRole, complaintId: string, input: SupplementInput, key: Key, requestId: string): Promise<IdempotentOutcome> {
     return this.#write(principal, role, OPERATIONS.complaintSupplement, { complaint_id: complaintId, body: input.body, attachment_ids: [...input.attachmentIds].sort() }, key, async (context, caller) => {
       const complaint = await this.complaints.lockById(context, complaintId);
@@ -221,9 +191,6 @@ export class ComplaintService {
     });
   }
 
-  // ---- reconsideration -----------------------------------------------------------------------------------------------------------
-
-  /** Only the submitter, only for a closed file, only inside 7 days of the closing (server clock), once per closing. The Administration decides. */
   async requestReconsideration(principal: AuthPrincipal, role: PartyRole, complaintId: string, input: ReconsiderInput, key: Key, requestId: string): Promise<IdempotentOutcome> {
     return this.#write(principal, role, OPERATIONS.complaintReconsider, { complaint_id: complaintId, reason: input.reason }, key, async (context, caller) => {
       const complaint = await this.complaints.lockById(context, complaintId);
@@ -249,8 +216,6 @@ export class ComplaintService {
       return { status: 200, payload: await this.#detail(context, caller, complaintId, bumped) };
     });
   }
-
-  // ---- internals -----------------------------------------------------------------------------------------------------------------
 
   async #write(
     principal: AuthPrincipal,
@@ -310,7 +275,6 @@ export class ComplaintService {
     });
   }
 
-  /** The submitter, or a related party to which something was shown. Anyone else is not a reader of the file. */
   #viewerOf(caller: Caller, c: ComplaintRow, messages: readonly MessageRow[]): Viewer | undefined {
     if (c.submitterUserId === caller.userId && c.submitterRole === caller.role) {
       return { kind: 'SUBMITTER' };
@@ -323,7 +287,6 @@ export class ComplaintService {
     return linked && partyHasDisclosure(messages, party.role) ? { kind: 'PARTY', role: party.role } : undefined;
   }
 
-  /** A line from the submitter or a party: it may move the file back to "being handled" when it answers what was asked. */
   async #addByParty(context: TransactionContext, complaint: ComplaintRow, mine: 'SUBMITTER' | AudienceRole, kind: 'APPENDED' | 'SUPPLEMENT' | 'PARTY_RESPONSE', body: string | null, attachments: readonly AttachmentMeta[], userId: string): Promise<ComplaintRow> {
     const messageId = randomUUID();
     const fromParty = kind === 'PARTY_RESPONSE';
@@ -346,7 +309,6 @@ export class ComplaintService {
     return updated;
   }
 
-  /** The caller's own, still unattached pictures: all of them or none (somebody else's, attached already or missing reads as one answer). */
   async #lockPictures(context: TransactionContext, userId: string, ids: readonly string[]): Promise<AttachmentMeta[]> {
     if (ids.length > ATTACHMENT_MAX_COUNT) {
       throw new AppError('COMPLAINT_ATTACHMENT_LIMIT');
@@ -358,7 +320,6 @@ export class ComplaintService {
     return found;
   }
 
-  /** What the complaint is about, resolved against what the caller really is. Anything else reads as "not found". */
   async #subjectOf(context: TransactionContext, caller: Caller, input: CreateComplaintInput): Promise<Subject> {
     const notFound = (): never => {
       throw new AppError('COMPLAINT_TARGET_NOT_FOUND');
@@ -404,7 +365,6 @@ export class ComplaintService {
       }
       return this.#subjectOfDelivery(context, delivery, null);
     }
-    // A Shipper: a delivery they carried (any of their assignments on it), or a rating about them.
     if (input.reviewId !== null) {
       const review = await this.reviews.findById(context, input.reviewId);
       if (review === undefined || review.driverId !== caller.driver.driverId || review.visibility !== 'VISIBLE' || review.deliveryId === null) {
@@ -439,7 +399,6 @@ export class ComplaintService {
     };
   }
 
-  /** The Shipper of a delivery: the one that carried it to its end, else the one holding it, else the last who took it. */
   async #driverOf(context: TransactionContext, delivery: DeliveryRow): Promise<{ driverId: string; name: string; code: string } | undefined> {
     const assignments: AssignmentRow[] = await this.deliveries.listAssignments(context, delivery.deliveryId);
     const chosen = executingAssignment(assignments) ?? assignments.find((a) => a.status === 'ACTIVE') ?? assignments.at(-1);

@@ -12,13 +12,6 @@ import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
 import { realShopTopups } from './support/shop-topups';
 
-// M04 SePay, two REAL connections (Codex 2026-11-22, finding 5). The settlement runs on two database connections at once and the second waits on
-// the first one's unique key, exactly as two real deliveries (webhook, reconciliation read) would. The fixture is evidence only: the switch is OFF,
-// so nothing is credited, no money row is written, and no other suite can see a count change. Every transaction ends with COMMIT or ROLLBACK
-// of its own; the inbox rows that the first connection commits stay (the inbox never deletes rows, by design) and carry random ids.
-// NOT covered here (and why): the race of a credit on two connections (webhook + reconciliation + Administrator). A committed credit would leave
-// ledger and topup rows that other suites count globally, so that race is not proven by this file; it stays open and is reported in the PR.
-
 const SECRET = 'two-connections-not-a-real-secret';
 
 function eventFrom(raw: Record<string, unknown>): SepayTransferEvent {
@@ -48,9 +41,7 @@ describe('M04 SePay evidence on two real connections (switch off: evidence only,
 
       await first.query('BEGIN');
       await second.query('BEGIN');
-      // Connection 1 records the event and keeps its transaction open: its row is not visible to others yet.
       expect(await settlement.settle(contextOf(first), event, config)).toBe(true);
-      // Connection 2 delivers the same event while connection 1 is still open: its insert waits on the unique key.
       const waiting = settlement.settle(contextOf(second), event, config);
       await new Promise((resolve) => setTimeout(resolve, 200));
       await first.query('COMMIT');

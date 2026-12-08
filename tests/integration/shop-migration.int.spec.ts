@@ -20,12 +20,6 @@ import { Client } from 'pg';
 import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';
 
-// M01-A2S — the Shop onboarding migration (service_areas, shops, shop_members), with the same rules as the M00
-// and Auth migrations: clean install, a no-op second up, a REAL upgrade from the Auth-only schema, drift that
-// fails loudly and atomically, an explicit down, and a database that enforces the invariants on its own.
-//
-// Like the other migration suites this one RESETS the guarded test database (after the target guard passed)
-// and always leaves it fully migrated for the specs that follow.
 describe('M01-A2S — Shop onboarding migration', () => {
   const migrationsDir = path.join(REPO_ROOT, 'database', 'migrations');
   const files = readdirSync(migrationsDir).filter((file) => file.endsWith('.sql')).sort();
@@ -35,7 +29,6 @@ describe('M01-A2S — Shop onboarding migration', () => {
   const shopSql = readFileSync(path.join(migrationsDir, `${SHOP}.sql`), 'utf8');
   const upSql = (shopSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
   const downSql = shopSql.split('-- Down Migration')[1] as string;
-  // M01-A2D adds a migration AFTER this one (drivers reference app.service_areas): it goes down first, up last.
   const DRIVER = names.find((name) => name.endsWith('create-driver-onboarding')) as string;
   const HOURS = names.find((name) => name.endsWith('create-shop-business-hours')) as string;
   const hoursSql = readFileSync(path.join(migrationsDir, `${HOURS}.sql`), 'utf8');
@@ -179,7 +172,6 @@ describe('M01-A2S — Shop onboarding migration', () => {
     ]);
     const created = [...strip(upSql).matchAll(/\bCREATE\s+TABLE\s+([A-Za-z0-9_."]+)/gi)].map((match) => match[1]);
     expect(created).toEqual(['app.service_areas', 'app.shops', 'app.shop_members']);
-    // Scope: no Driver, Wallet, Order, Delivery, business-hours or menu table, no seed INSERT, no trigger.
     expect(statements).not.toMatch(/\b(driver|wallet|bank|order|delivery|business_hours|menu)\w*/i);
     expect(statements).not.toMatch(/\bINSERT\b/i);
     expect(statements).not.toMatch(/\bCREATE\s+(TRIGGER|FUNCTION)\b/i);
@@ -190,21 +182,21 @@ describe('M01-A2S — Shop onboarding migration', () => {
     expect(migrate(PRE_TIMEOUT_MIGRATION_ARGS).status).toBe(0);
     await client.query('BEGIN');
     try {
-      await client.query(WITHDRAWAL_DOWN_SQL); // M04 withdrawals: the very newest, down first, up last
-      await client.query(ADJUSTMENT_DOWN_SQL); // M04 adjustment gate: replaces the ledger gate of M07 and adds its source: the very newest, down first, up last
-      await client.query(M11_DOWN_SQL); // M11: references users, shops, drivers, orders, deliveries and widens an M08 constraint: the very newest, down first, up last
-      await client.query(M10_DOWN_SQL); // M10: references users, shops, dishes, addresses and deliveries: the very newest, down first, up last
-      await client.query(M08_DOWN_SQL); // M08: references users, sessions and deliveries: the very newest, down first, up last
-      await client.query(M07_DOWN_SQL); // M07: references users, shops, drivers, wallets and fee agreements: the very newest, down first, up last
-      await client.query(POSTING_DOWN_SQL); // M04-B2.2b: replaces one function and needs the topup tables: newest, down first, up last
-      await client.query(FINANCE_DOWN_SQL); // M04-B2.2a: newest, down first, up last
-      await client.query(V11_DOWN_SQL); // M06 v1.1: references app.users, the very newest: down first, up last
-      await client.query(FEE_POLICY_DOWN_SQL); // M06-A: references app.users: down first, up last
-      await client.query(ELIGIBILITY_DOWN_SQL); // M06-B/C: references app.users: down first, up last
-      await client.query(TOPUP_DOWN_SQL); // M04-B1 adds a ledger column and references the wallet core: the very newest, down first, up last
-      await client.query(WALLET_HOLD_DOWN_SQL); // M04-A2.1 references app.driver_wallets: the very newest, down first, up last
-      await client.query(WALLET_DOWN_SQL); // M04-A1 references app.drivers: the very newest, down first, up last
-      await client.query(SHIPPER_DOWN_SQL); // M03 references app.drivers: down first, up last
+      await client.query(WITHDRAWAL_DOWN_SQL);
+      await client.query(ADJUSTMENT_DOWN_SQL);
+      await client.query(M11_DOWN_SQL);
+      await client.query(M10_DOWN_SQL);
+      await client.query(M08_DOWN_SQL);
+      await client.query(M07_DOWN_SQL);
+      await client.query(POSTING_DOWN_SQL);
+      await client.query(FINANCE_DOWN_SQL);
+      await client.query(V11_DOWN_SQL);
+      await client.query(FEE_POLICY_DOWN_SQL);
+      await client.query(ELIGIBILITY_DOWN_SQL);
+      await client.query(TOPUP_DOWN_SQL);
+      await client.query(WALLET_HOLD_DOWN_SQL);
+      await client.query(WALLET_DOWN_SQL);
+      await client.query(SHIPPER_DOWN_SQL);
       await client.query(menuDownSql);
       await client.query(hoursDownSql);
       await client.query(driverDownSql);
@@ -487,7 +479,7 @@ describe('M01-A2S — Shop onboarding migration', () => {
       expect((await failureCode(() => insertShop({ status: 'INCOMPLETE', accepting: true }))).constraint).toBe(
         'shops_incomplete_not_accepting_ck',
       );
-      await insertShop({ status: 'ACTIVE', lat: 1, lng: 1, area, accepting: true }); // the later hours slice may flip it
+      await insertShop({ status: 'ACTIVE', lat: 1, lng: 1, area, accepting: true });
     });
 
     it('a shop points only at an existing service area', async () => {
@@ -502,11 +494,8 @@ describe('M01-A2S — Shop onboarding migration', () => {
       expect((await failureCode(() => insertMember(shop, owner, 'STAFF'))).constraint).toBe('shop_members_role_ck');
       await insertMember(shop, owner);
       expect(await failureCode(() => insertMember(shop, owner))).toEqual({ code: '23505', constraint: 'shop_members_pkey' });
-      // A second OWNER of the same shop.
       expect((await failureCode(() => insertMember(shop, other))).constraint).toBe('shop_members_one_owner_per_shop_uq');
-      // The same user owning a second shop.
       expect((await failureCode(() => insertMember(second, owner))).constraint).toBe('shop_members_one_owner_shop_per_user_uq');
-      // Unknown shop / user: use a user that owns nothing and a shop without an owner, so only the FK can fail.
       expect((await failureCode(() => insertMember(randomUUID(), other))).constraint).toBe('shop_members_shop_fk');
       expect((await failureCode(() => insertMember(second, randomUUID()))).constraint).toBe('shop_members_user_fk');
       await insertMember(second, other);

@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# M12-F: bring ONE backup back from Google Drive for a restore or a drill: download -> check -> decrypt -> unpack. Nothing here restores a database and nothing touches the live system.
-#   restore-fetch.sh <backup name without extension | latest> <empty output directory>
-# Settings: BACKUP_RCLONE_CONFIG, BACKUP_REMOTE (main folder), BACKUP_REMOTE_HOURLY (hourly folder, default gdrive:11Ship-Backup-Hourly), BACKUP_PASSPHRASE_FILE
-# (the passphrase from the Owner's off-VPS copy when the VPS is gone). Exit: 0 done, 1 failed, 64/65/66 bad input.
-#
-# "latest": every COMPLETE copy of both folders is a candidate, newest first. Each candidate is downloaded into a private work directory and checked in this order: size and
-# MD5 against what Drive reports -> SHA-256 of the bundle against the manifest next to it -> decryption -> SHA-256 of every component against the manifest inside. A
-# candidate that fails any check is skipped and the next older one is tried. Results are published into the output directory ONLY after the chosen candidate passed every
-# check. When no candidate is good, the script fails and publishes nothing.
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -19,20 +10,18 @@ hourly_remote="${BACKUP_REMOTE_HOURLY:-gdrive:11Ship-Backup-Hourly}"
 [[ -r "$BACKUP_PASSPHRASE_FILE" ]] || { echo "REFUSED: passphrase file not readable" >&2; exit 66; }
 if [[ -e "$out" && -n "$(ls -A "$out" 2>/dev/null)" ]]; then echo "REFUSED: $out is not empty" >&2; exit 65; fi
 mkdir -p "$out"; chmod 700 "$out"
-# The work directory lives inside the output directory (same filesystem, so publishing is a move) and is removed on every exit.
 work="$(mktemp -d "$out/.work.XXXXXX")"; trap 'rm -rf -- "$work"' EXIT
 
 listing_main="$(bk_rclone lsjson --hash --files-only "$BACKUP_REMOTE")" || { echo "Drive listing of the main folder failed" >&2; exit 1; }
 if listing_hourly="$(bk_rclone lsjson --hash --files-only "$hourly_remote" 2>"$work/err")"; then
   :
 elif grep -qi 'directory not found\|not found' "$work/err"; then
-  listing_hourly='[]'   # no hourly folder yet: not an error, the daily copies are used
+  listing_hourly='[]'
 else
   echo "Drive listing of the hourly folder failed: $(bk_classify <"$work/err")" >&2; exit 1
 fi
 printf '%s' "$listing_main" >"$work/main.json"; printf '%s' "$listing_hourly" >"$work/hourly.json"
 
-# Candidates "remote<TAB>name", best first.
 python3 -c 'import json,sys; a=sys.argv; print(json.dumps([{"remote": a[1], "listing": json.load(open(a[2]))}, {"remote": a[3], "listing": json.load(open(a[4]))}]))' \
   "$BACKUP_REMOTE" "$work/main.json" "$hourly_remote" "$work/hourly.json" | python3 "$BK_TOOLS" candidates | tr -d '\r' >"$work/candidates.tsv"
 if [[ "$want" != "latest" ]]; then
@@ -43,7 +32,6 @@ if [[ "$want" != "latest" ]]; then
 fi
 [[ -s "$work/candidates.tsv" ]] || { echo "no complete backup found in the Drive folders" >&2; exit 1; }
 
-# Checks one candidate into its own directory. Sets REASON on failure. Never touches $out.
 REASON=""
 check_candidate() {
   local remote="$1" name="$2" dir="$3" list facts
@@ -95,7 +83,6 @@ done <"$work/candidates.tsv"
 
 [[ -n "$chosen" ]] || { echo "NO GOOD BACKUP: all $tried complete candidate(s) failed a check; nothing was published" >&2; exit 1; }
 
-# Publish ONLY the chosen candidate, after all its checks passed.
 mv "$chosen/$chosen_name.tar.enc" "$chosen/$chosen_name.manifest.json" "$out/"
 mv "$chosen/contents" "$out/contents"
 echo "FETCHED $chosen_name -> $out/contents (database.dump, manifest.json$( [[ -f "$out/contents/files.tar" ]] && echo ', files.tar'))"

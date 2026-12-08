@@ -13,11 +13,6 @@ import {
   shopState,
 } from './support/shop-management-fixtures';
 
-// M02-A acceptance A13 — fault matrix. A failure at ANY persistence step of a mutation (delete, insert, version,
-// audit, outbox, idempotency record) rolls the whole transaction back: the previous schedule and profile are intact,
-// nothing is audited, published or recorded, the response reveals nothing, and the Idempotency-Key is not consumed
-// (the same key and request succeeds once the fault is removed). Faults are PostgreSQL triggers that raise a
-// non-application server error for the rows of ONE test owner only.
 describe('M02-A — Shop management fault matrix', () => {
   let app: AuthApp;
 
@@ -105,11 +100,10 @@ describe('M02-A — Shop management fault matrix', () => {
     for (const fault of PROFILE_FAULTS) {
       it(`${fault.name}: everything rolls back, the old profile survives, the key is not consumed`, async () => {
         const owner = await createShopOwner(app);
-        // Every updatable profile field differs from the fixture, the service area included (another ACTIVE area).
         const otherArea = await createServiceArea(app.pool);
         expect(otherArea).not.toBe(owner.areaId);
         const body = profileBody(owner, {
-          expected_version: 3, // after the schedule below
+          expected_version: 3,
           name: 'Quán Đổi Mới',
           contact_phone: '0933333333',
           zalo: 'zalo.changed',
@@ -139,7 +133,6 @@ describe('M02-A — Shop management fault matrix', () => {
           const failed = await putProfile(app, owner.token, body, key);
           expect([failed.status, errorCode(failed)]).toEqual([500, 'INTERNAL_ERROR']);
           expect(failed.text).not.toMatch(/injected|XX001|trigger/i);
-          // The WHOLE profile, version, schedule and every side effect are rolled back.
           expect(await shopState(app.pool, owner)).toEqual(before);
         } finally {
           await removeFault(app.pool, fault.name, fault.table);

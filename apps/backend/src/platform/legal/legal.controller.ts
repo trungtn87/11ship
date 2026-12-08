@@ -6,7 +6,6 @@ interface PageResponse {
   setHeader(name: string, value: string): unknown;
 }
 
-/** Public, static, read-only terms draft; no auth, cookies, request body or DB dependency. */
 @Controller(TERMS_PAGE_PATH)
 export class TermsPageController {
   @Get()
@@ -21,7 +20,6 @@ export class TermsPageController {
   }
 }
 
-/** Public, read-only privacy draft. Never treated as new user consent until approved and activated. */
 @Controller(PRIVACY_PAGE_PATH)
 export class PrivacyPageController {
   @Get()

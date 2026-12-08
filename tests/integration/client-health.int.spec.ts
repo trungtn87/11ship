@@ -3,11 +3,6 @@ import { diagnosticsReport } from '../../apps/client-shared/src/connection';
 import { HealthMonitor, HealthSnapshot } from '../../apps/client-shared/src/health';
 import { configWithDatabaseUrl, loadIntegrationConfig, RunningApp, startApp } from './support/test-helpers';
 
-// M00.04 — the connection state of the phone apps (apps/client-shared/src/health.ts) against the REAL backend: the real Nest
-// application on a real HTTP listener, with the real PostgreSQL of the integration job. Nothing here is faked: these are the
-// answers /v1/health/live and /v1/health/ready really give, read by the same code the apps run. (Controlled failures such as
-// timeouts, wrong bodies and dropped connections are provoked in tests/client-shell/health.test.mjs and in the browser test.)
-
 function monitorFor(baseUrl: string): HealthMonitor {
   return new HealthMonitor({ fetch, baseUrl });
 }
@@ -52,7 +47,6 @@ describe('M00.04 — client health against the real backend, PostgreSQL unreacha
   let running: RunningApp;
 
   beforeAll(async () => {
-    // Port 1 is closed, so the connection is refused; the HTTP server still starts (liveness never touches the database).
     running = await startApp(configWithDatabaseUrl(loadIntegrationConfig(), `postgres://ship11_test:${SECRET}@127.0.0.1:1/ship11_test`));
   });
 
@@ -70,7 +64,7 @@ describe('M00.04 — client health against the real backend, PostgreSQL unreacha
     for (const text of [JSON.stringify(snapshot), report(snapshot, running.baseUrl)]) {
       expect(text).not.toContain(SECRET);
       expect(text).not.toContain('postgres://');
-      expect(text).not.toContain('ship11_test'); // the database user/name of the configured URL
+      expect(text).not.toContain('ship11_test');
     }
   });
 });

@@ -29,16 +29,8 @@ import { startReset } from './reset-start.js';
 import { ShellApp } from './shell-app.js';
 import { AdminView } from './view.js';
 
-// Entry point of the administration web. Nothing here stores a credential: the session and the step are HttpOnly
-// cookies set by the backend, and the CSRF token stays in the controller's memory.
-
 const DEVICE_KEY = '11admin.device_id';
 
-/**
- * The login body needs a device id (backend parser: [A-Za-z0-9._:-]{1,128}). It is a random label that proves nothing
- * and carries no right; it is kept in localStorage only so the same browser sends the same label. If storage is not
- * available a per-page value is used.
- */
 function deviceId(): string {
   try {
     const stored = window.localStorage.getItem(DEVICE_KEY);
@@ -46,7 +38,6 @@ function deviceId(): string {
       return stored;
     }
   } catch {
-    // storage blocked: fall through
   }
   const bytes = new Uint8Array(16);
   window.crypto.getRandomValues(bytes);
@@ -54,7 +45,6 @@ function deviceId(): string {
   try {
     window.localStorage.setItem(DEVICE_KEY, value);
   } catch {
-    // not kept; fine
   }
   return value;
 }
@@ -68,8 +58,6 @@ const clock: Clock = {
 const root = document.getElementById('app');
 
 function startActivation(host: HTMLElement): void {
-  // The invitation token is in the URL fragment. It is read once and removed from the address bar BEFORE any request, so
-  // it is not left in the history entry, a copied address or a screenshot of the bar. It is never stored.
   const hash = window.location.hash;
   const token = tokenFromFragment(hash);
   window.history.replaceState(null, '', '/activate');

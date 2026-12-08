@@ -7,16 +7,6 @@ import '../flows/driver_controller.dart' show BankOption;
 import 'wallet_models.dart';
 import 'wallet_source.dart';
 
-// M04 (11Ship): the REAL wallet source, over the signed session (Bearer + device proof) of the Shipper. Every answer is parsed strictly: a body that is
-// not what the contract says is a failed read, never a half-filled screen, and no number is ever invented (a balance the server did not give is not shown).
-//
-// Money safety of the phone side:
-//  * a topup REQUEST never adds money ("Tôi đã chuyển tiền" only asks the Admin to check the bank statement); a withdrawal request only sets money aside;
-//  * every write carries an Idempotency-Key made ONCE per intent (same kind, same body): a lost answer leaves the key in place, so the person's next tap resends the
-//    SAME command and the server answers with the same record instead of creating a second one. A definite answer (done or refused) forgets the key;
-//  * a cancel reads the record's version first and sends that version, so a request that moved on is refused (conflict), never cancelled by guess;
-//  * the screens disable the button while a write runs, so one tap is one request.
-
 const Map<String, String> _bankNames = <String, String>{
   'VCB': 'Vietcombank',
   'TCB': 'Techcombank',
@@ -42,7 +32,6 @@ const Map<String, String> _bankNames = <String, String>{
 
 String _bankName(String code) => _bankNames[code.toUpperCase()] ?? code;
 
-/// "****1234" (the server's masking) as the app draws it: "•••• 1234".
 String _maskedNumber(String masked) => masked.startsWith('****') ? '•••• ${masked.substring(4)}' : masked;
 
 const String _unknownText = 'Chưa nhận được phản hồi rõ ràng từ máy chủ. Yêu cầu có thể đã được ghi nhận: bấm lại để gửi lại ĐÚNG yêu cầu đó, hệ thống không tạo thêm yêu cầu mới.';
@@ -86,7 +75,6 @@ String _refusalText(String? code) {
   }
 }
 
-/// What a failed READ says. No server text is ever copied into it.
 String _readText(Object error) => withRequestTrace(_readMessage(error), error is AuthFailure ? error.requestId : null);
 
 String _readMessage(Object error) {
@@ -272,10 +260,7 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
       ? withRequestTrace(notWiredReason, error.requestId) : _readText(error);
   bool get _active => session.status == SessionStatus.signedIn && epoch == session.sessionEpoch;
 
-  // The pending intents: the Idempotency-Key of a write whose answer was lost (or not yet seen), keyed by the exact command.
   final Map<String, ({String key, bool replayExpired})> _keys = <String, ({String key, bool replayExpired})>{};
-
-  // ---- plumbing -------------------------------------------------------------------------------------------------------
 
   Future<Object?> _get(String path) async {
     if (!_active) throw WalletFailure(notWiredReason);
@@ -297,7 +282,6 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
     }
   }
 
-  /// One write. The key of an intent is made once and kept until the server gave a DEFINITE answer, so a retry after a lost answer is the same command.
   Future<T> _write<T>(String intent, String method, String path, Map<String, Object?> body, {required Set<int> ok, required T Function(Object?) parse}) async {
     if (!_active) throw WalletFailure(notWiredReason);
     final String key = (_keys[intent] ??= (key: newIdempotencyKey(), replayExpired: false)).key;
@@ -323,14 +307,11 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
           outcomeUnknown: true,
         );
       }
-      // Only a coded, definite client refusal can retire a key without a parsed success.
       if (refusal.outcomeUnknown || refusal.code == null || response.status < 400 || response.status >= 500 || refusal.code == 'IDEMPOTENCY_BUSY') {
         throw WalletFailure(withRequestTrace(_unknownText, refusal.requestId), outcomeUnknown: true);
       }
       if (_keys[intent]?.key == key) _keys.remove(intent);
       if (path.startsWith('/bank')) throw refusal;
-      // M13 #155: safe server-generated correlation ID for SYSTEM error log lookup.
-      // Never show an exception message, stack, bank record or untrusted response body.
       final String safeMessage = refusal.kind == AuthFailureKind.sessionEnded || refusal.code == 'ROLE_NOT_AVAILABLE' ? _walletError(refusal) : _refusalText(refusal.code);
       throw WalletFailure(withRequestTrace(safeMessage, refusal.requestId));
     }
@@ -361,7 +342,6 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
       if (accounts.isEmpty) {
         return const WalletFailed<BankTransferInfo>('Hệ thống chưa có tài khoản nhận tiền nên chưa nạp được. Vui lòng thử lại sau.');
       }
-      // The first account the system accepts money on; the Admin matches the transfer on the bank statement, so no content to type is invented.
       final Map<String, Object?> first = _map(accounts.first);
       final String bankCode = _text(first['bank_id']);
       return WalletReady<BankTransferInfo>(BankTransferInfo(bankName: _bankName(bankCode), accountNumber: _text(first['account_number']), holder: _text(first['account_holder']), bankCode: bankCode));
@@ -369,8 +349,6 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
       return WalletFailed<BankTransferInfo>(_walletError(error));
     }
   }
-
-  // ---- writes ---------------------------------------------------------------------------------------------------------
 
   @override
   bool topupReplayExpired(int amount) => _keys['topup:$amount']?.replayExpired ?? false;
@@ -382,7 +360,6 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
 
   @override
   Future<TopupRequest> createTopup(int amount, {String? proofName}) async {
-    // A picture is not supported (no private storage yet) and is never treated as proof of money: it is simply not sent.
     try {
       return await _write('topup:$amount', 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _request);
     } on FormatException {
@@ -392,7 +369,6 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
 
 }
 
-/// The wallet of the signed-in Shipper, from the server. Reads never write; writes only create or cancel REQUESTS.
 class HttpWalletSource extends WalletSource with HttpTopupSource implements WalletWrites {
   HttpWalletSource({required this.session}) : epoch = session.sessionEpoch;
 
@@ -402,8 +378,6 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
   @override
   final SessionController session;
 
-  /// The session epoch this source was created under, fixed at construction. A screen showing this source is valid only while the session is
-  /// still signed in at exactly this epoch (#295): a source of account A is never reused for B.
   @override
   final int epoch;
 
@@ -424,8 +398,6 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
 
   @override
   int get minWithdraw => _minWithdraw;
-
-  // ---- reads ----------------------------------------------------------------------------------------------------------
 
   @override
   Future<WalletLoad<Wallet>> wallet() => _read<Wallet>(() async {
@@ -456,7 +428,6 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
         );
       });
 
-  /// The next older page of the cursor each filter is at: the server pages (50 a page), so the whole history is reachable without a cap.
   final Map<TxnFilter, String?> _txnCursor = <TxnFilter, String?>{};
 
   Future<List<WalletTxn>> _history(TxnFilter filter, {required int limit, String? cursor, bool remember = false}) async {
@@ -546,7 +517,6 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
 
   @override
   Future<TopupRequest> reportTopup(String code) async {
-    // The same intent (the same key) while the answer is unknown; the server answers the current state again when it was reported already.
     try {
       return await _write('report-topup:$code', 'POST', '/topup-requests/${Uri.encodeComponent(code)}/report', <String, Object?>{}, ok: const <int>{200}, parse: _parseTopup);
     } on FormatException {

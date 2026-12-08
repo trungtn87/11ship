@@ -12,11 +12,6 @@ import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from '.
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
-// #395 Shipper income: the read-only SQL against the REAL schema (migrations applied by CI). Each scenario runs inside one transaction that is ROLLED BACK,
-// so only the wallet (created as a normal wallet would be) is committed. The commission gate triggers are disabled inside that transaction only, the same
-// way the wallet fixtures do it: the rows are shaped like real ones (completed assignments, COMMISSION_DEBIT rows with a chained sequence and balance).
-// The commit-time invariants are deferred and never run here, because nothing is committed.
-
 const repository = new WalletIncomeRepository();
 const contextOf = (client: PoolClient): TransactionContext => ({ isActive: true, query: (text, values) => client.query(text, values as unknown[] | undefined) });
 
@@ -40,7 +35,6 @@ describe('#395 Shipper income - SQL on the real schema', () => {
     }
   });
 
-  /** A Shipper with a committed wallet (created at zero), its own shop and nothing else. */
   async function makeShipper(): Promise<{ userId: string; driverId: string; shopId: string; walletId: string }> {
     const phone = randomPhone();
     phonesToPurge.push(phone.normalized);
@@ -56,7 +50,6 @@ describe('#395 Shipper income - SQL on the real schema', () => {
     return { userId, driverId, shopId, walletId: wallet.walletId };
   }
 
-  /** Runs [run] in a transaction that is always rolled back, with the commission/ledger source gates off for this transaction only. */
   async function inRolledBack(run: (client: PoolClient) => Promise<void>): Promise<void> {
     const client = await pool.connect();
     try {
@@ -70,7 +63,6 @@ describe('#395 Shipper income - SQL on the real schema', () => {
     }
   }
 
-  /** Last ledger sequence and balance of the wallet (0 / 0 for an empty one), to chain the next row. */
   async function chainOf(client: PoolClient, walletId: string): Promise<{ seq: number; balance: number }> {
     const result = await client.query<{ sequence_no: string; balance_after_vnd: string }>(
       'SELECT sequence_no, balance_after_vnd FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid ORDER BY sequence_no DESC LIMIT 1',
@@ -89,10 +81,6 @@ describe('#395 Shipper income - SQL on the real schema', () => {
     );
   }
 
-  /**
-   * One delivery and its assignment. COMPLETED: the goods were picked up and delivered at endedAt, with the final fee. CANCELLED_BY_SHIPPER: the Shipper gave
-   * the delivery back at endedAt; it is not completed and must never count. Returns the assignment id.
-   */
   async function assignment(
     client: PoolClient,
     shipper: { userId: string; driverId: string; shopId: string },
@@ -144,17 +132,13 @@ describe('#395 Shipper income - SQL on the real schema', () => {
     const shipper = await makeShipper();
     await inRolledBack(async (client) => {
       await fund(client, shipper.walletId, 1_000_000);
-      // Vietnam is UTC+7: 16:59:59Z is 23:59:59 of 17/11; 17:00:00Z is 00:00 of 18/11.
       const a = await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-17T16:59:59Z', feeVnd: 10000, snapshotVnd: 1000 });
       await debit(client, shipper.walletId, a, 1000);
       const b = await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-17T17:00:00Z', feeVnd: 20000, snapshotVnd: 2000 });
       await debit(client, shipper.walletId, b, 2000);
-      // Completed but no commission debit yet: the figure is provisional.
       await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-18T03:00:00Z', feeVnd: 5000, snapshotVnd: 1000 });
-      // Debit differs from the snapshot: provisional too.
       const d = await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-18T05:00:00Z', feeVnd: 7000, snapshotVnd: 1000 });
       await debit(client, shipper.walletId, d, 1500);
-      // Never counts: given back by the Shipper, and completed only after the period.
       await assignment(client, shipper, { status: 'CANCELLED_BY_SHIPPER', endedAt: '2026-11-18T05:00:00Z', snapshotVnd: 1000 });
       const late = await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-18T17:00:00Z', feeVnd: 50000, snapshotVnd: 1000 });
       await debit(client, shipper.walletId, late, 1000);
@@ -169,7 +153,6 @@ describe('#395 Shipper income - SQL on the real schema', () => {
       expect(out.days.map((day) => day.day)).toEqual(['2026-11-17', '2026-11-18']);
       expect(out.days[0]).toMatchObject({ completedCount: 1n, feeVnd: 10000n, commissionVnd: -1000n });
       expect(out.days[1]).toMatchObject({ completedCount: 3n, feeVnd: 32000n, commissionVnd: -3500n });
-      // One statement: the days add up to the totals exactly.
       expect(sumOf(out.days, 'completedCount')).toBe(out.totals.completedCount);
       expect(sumOf(out.days, 'feeVnd')).toBe(out.totals.feeVnd);
       expect(sumOf(out.days, 'commissionVnd')).toBe(out.totals.commissionVnd);
@@ -198,7 +181,6 @@ describe('#395 Shipper income - SQL on the real schema', () => {
   it('a completed delivery with commission 0 (commission-free window) counts with its fee, is not provisional and debits nothing, in the total and on its day', async () => {
     const shipper = await makeShipper();
     await inRolledBack(async (client) => {
-      // 18/11 13:00 Vietnam time; no COMMISSION_DEBIT row exists for a zero-commission assignment by design.
       await assignment(client, shipper, { status: 'COMPLETED', endedAt: '2026-11-18T06:00:00Z', feeVnd: 8000, snapshotVnd: 0 });
       const out = await repository.summary(contextOf(client), shipper.driverId, period('2026-11-17', '2026-11-18'));
       expect(out.totals).toMatchObject({ completedCount: 1n, feeVnd: 8000n, commissionVnd: 0n, provisionalCount: 0n, mismatchCount: 0n });

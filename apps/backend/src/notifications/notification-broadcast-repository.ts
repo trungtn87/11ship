@@ -12,7 +12,6 @@ const ROLES: Record<BroadcastAudience, readonly string[]> = {
   CUSTOMER: [CUSTOMER_ROLE],
 };
 
-// Keep preview and send on the same account and role predicate. Early registrations are not app accounts.
 const ELIGIBLE = `
   u.account_scope = 'APP_USER' AND u.status = 'ACTIVE' AND u.locked_at IS NULL
   AND u.delete_requested_at IS NULL AND u.anonymized_at IS NULL
@@ -53,8 +52,6 @@ export class NotificationBroadcastRepository {
   }
 
   async recipients(context: TransactionContext, audience: BroadcastAudience, progress: BroadcastProgress, limit: number) {
-    // In current M08, customers and shop owners receive notifications in FOOD. Only ALL can match both apps.
-    // For those accounts, use their last FOOD/SHIP login at the start of the broadcast, even if that session has since ended.
     const result = await context.query<{ user_id: string; app: NotificationApp }>(`
       SELECT u.user_id, CASE
         WHEN $5 = 'SHIPPER' THEN 'SHIP'

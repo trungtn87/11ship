@@ -10,7 +10,6 @@ describe('resolveClientIp', () => {
     expect(resolveClientIp('203.0.113.9', '198.51.100.1', TRUSTED)).toBe('203.0.113.9');
     expect(resolveClientIp('203.0.113.9', undefined, NONE)).toBe('203.0.113.9');
     expect(resolveClientIp('::ffff:203.0.113.9', 'garbage', NONE)).toBe('203.0.113.9');
-    // Even a malformed or repeated header is irrelevant for an untrusted remote.
     expect(resolveClientIp('203.0.113.9', ['a', 'b'], TRUSTED)).toBe('203.0.113.9');
   });
 

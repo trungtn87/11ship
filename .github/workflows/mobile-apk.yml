@@ -1,17 +1,5 @@
 name: Mobile APK
 
-# Builds the two Android APKs (11Food-v<versionName>.apk, 11Ship-v<versionName>.apk; applicationId vn.eleven.food / vn.eleven.ship). Run it by hand
-# from the Actions tab ("Run workflow") or it runs on pull requests that touch mobile/ or the brand assets.
-#
-# Signing (Owner decision 2026-10-12, mobile/README.md "update in place"): the persistent test key comes from the GitHub Secrets
-# ANDROID_TEST_KEYSTORE_BASE64, ANDROID_TEST_KEYSTORE_PASSWORD, ANDROID_TEST_KEY_ALIAS and ANDROID_TEST_KEY_PASSWORD (create them
-# once with mobile/tool/create-test-keystore.sh). All four are required, there is NO fallback: when any is missing the job fails at
-# its first step (before checkout), naming the missing secret(s); nothing is built, signed or uploaded. No throw-away key is ever generated.
-#
-# Release identity: ONE source, mobile/<app>/pubspec.yaml "version: X.Y.Z+N" (read by mobile/tool/app-version.sh): versionName = X.Y.Z, versionCode = N.
-# A new distributed build needs a new N (increasing, never reset); rebuilding the same N is the same build. CI refuses an APK whose versionName or
-# versionCode differs from the pubspec. No run_number is used any more.
-
 on:
   workflow_dispatch:
     inputs:
@@ -34,11 +22,6 @@ permissions:
 concurrency:
   group: mobile-apk-${{ github.ref }}
   cancel-in-progress: true
-
-# API_BASE_URL and DEVICE_ENVIRONMENT come from config/endpoints.json (the ONE place the server address is written; the step
-# "Central endpoints" below exports them). A one-off build against another server passes api_base_url (workflow_dispatch).
-# DEVICE_ENVIRONMENT is the non-secret identifier signed into every device proof; the server pins the same value
-# (CLIENT_DEVICE_ENVIRONMENT). It is NOT changed with the environment name: a change would invalidate existing device bindings.
 
 defaults:
   run:
@@ -66,8 +49,6 @@ jobs:
       ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
       ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
       ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
-      # Public certificate fingerprint of the TEST key (SHA-256 of the DER certificate; not a secret). Repository variable set by the Owner.
-      # When set, CI refuses a test APK signed with a different certificate. Separate from the Production pin used only by the AAB release.
       ANDROID_TEST_SIGNER_PIN: ${{ vars.ANDROID_TEST_SIGNER_SHA256 }}
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -88,7 +69,6 @@ jobs:
       - name: Check out the exact source commit
         uses: actions/checkout@v4
         with:
-          # A pull request would otherwise build the merge commit, not the commit the report names.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Source matches SOURCE_SHA
@@ -167,7 +147,6 @@ jobs:
           N11_SCREENSHOTS: ${{ runner.temp }}/ship-m01-ui
         run: flutter test test/screenshots_test.dart --reporter expanded
 
-      # #194: home alert and location label in every state (GPS off, Internet down, server down, old position, resting). Widget renders of scripted state, not a device.
       - name: Render 11Ship home GPS/network alerts for review
         if: matrix.app == 'ship'
         working-directory: mobile/ship
@@ -211,9 +190,6 @@ jobs:
           flutter analyze
           flutter test
 
-      # M08 push: the Firebase Android client identifiers of THIS app (repository variables FCM_PROJECT_ID, FCM_SENDER_ID, FCM_SHIP_APP_ID / FCM_FOOD_APP_ID and
-      # secrets FCM_SHIP_API_KEY / FCM_FOOD_API_KEY). All four present = the APK carries FCM; none = a build without push (the app says so); a partial or invalid
-      # set stops the build. The server's credential (service account) is never here.
       - name: Prepare Android project
         env:
           FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
@@ -232,7 +208,6 @@ jobs:
           ./gradlew --no-daemon :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle-test.log" || {
             echo "::error title=native unit tests failed::$(grep -E 'FAILED|error:|e: ' "$RUNNER_TEMP/gradle-test.log" | head -12 | tr '\n' '|' | head -c 2500)"; exit 1; }
 
-      # 11Ship's location service sends the position itself (it keeps going with the screen locked or the app swiped away): the JVM rules of the uploader run here.
       - name: Location uploader unit tests (11Ship)
         if: matrix.app == 'ship'
         run: |
@@ -240,8 +215,6 @@ jobs:
           ./gradlew --no-daemon :gps:testDebugUnitTest :map:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/uploader-test.log" || {
             echo "::error title=uploader unit tests failed::$(grep -E 'FAILED|error:|e: ' "$RUNNER_TEMP/uploader-test.log" | head -12 | tr '\n' '|' | head -c 2500)"; exit 1; }
 
-      # The map flag is set only when the Cao Bang package is really in the tree and every file it lists matches its recorded SHA-256, so an APK never
-      # turns the map on without the asset. Both apps enable the offline map when the package is complete; GPS is independent.
       - name: M14 map flag
         id: m14
         run: |
@@ -297,8 +270,6 @@ jobs:
             --dart-define=BUILD_FLUTTER="$fv" 2>&1 | tee "$RUNNER_TEMP/b.log" || {
               echo "::error title=build failed::$(tail -n 25 "$RUNNER_TEMP/b.log" | cut -c1-220 | tr '\n' '|' | head -c 2500)"; exit 1; }
 
-      # Exact permission allowlist of the compiled (still unsigned) APK: needs no secret, so it runs for every build.
-      # The manifest names the service, so this holds even when R8 renames the classes behind it.
       - name: 11Ship declares the location service; 11Food does not
         run: |
           bt="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
@@ -315,8 +286,6 @@ jobs:
           "$bt/aapt2" dump badging mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/unsigned-badging.txt"
           mobile/tool/check-apk-permissions.sh ${{ matrix.app }} "$RUNNER_TEMP/unsigned-badging.txt"
 
-      # 11Food carries the map only: no recorder, no foreground-service permission (the allowlist above already refuses it), no routing client. The size
-      # the map adds is the Cao Bang package plus the MapLibre native libraries; both are measured on the built APK and printed in the job summary.
       - name: 11Food is map-only and the map size is measured
         if: matrix.app == 'food'
         run: |
@@ -420,8 +389,6 @@ jobs:
             echo "- apk sha256: \`$(sha256sum "$out" | cut -d' ' -f1)\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Inspect the merged manifest of the same source commit. This CI bundle is never uploaded; signing with the Play upload key
-      # belongs to the release workflow in its protected environment.
       - name: Android App Bundle (AAB) for Play
         run: |
           set -euo pipefail
@@ -468,7 +435,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Upload renders after the permission checks and packages, so storage failures cannot skip build verification.
       - name: Upload V4 foundation widget renders (fixture data, not device acceptance)
         if: always() && matrix.app == 'food'
         uses: actions/upload-artifact@v4
@@ -525,9 +491,6 @@ jobs:
           path: ${{ runner.temp }}/food-issue190-ui/*.png
           if-no-files-found: ignore
 
-  # M08: the push build path (FCM client library, N11PushChannel, N11FirebaseService, notification icon) is only compiled when the build is given real Firebase
-  # identifiers, which a CI without them never does. This job compiles it with DUMMY, non-secret identifiers so that a broken push build is found here and not
-  # when the Owner finally supplies the real values. It proves the build, the manifest and the permission allowlist; it uploads nothing and proves no delivery.
   push-compile:
     name: ${{ matrix.label }} push build compiles
     runs-on: ubuntu-24.04
@@ -581,7 +544,6 @@ jobs:
           grep -q "com.google.firebase.MESSAGING_EVENT" "$RUNNER_TEMP/manifest.txt"
           grep -q "vn.eleven.n11.N11Application" "$RUNNER_TEMP/manifest.txt"
 
-  # The two public fingerprints as the file the server pins (CLIENT_DEVICE_ALLOWED_SIGNERS_FILE). It holds no secret.
   signers:
     name: Public signer allowlist
     needs: apk

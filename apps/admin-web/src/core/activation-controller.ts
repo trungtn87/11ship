@@ -10,20 +10,6 @@ import { Clock } from './controller.js';
 import { isCompleteCode, isValidPassword } from './inputs.js';
 import { ADMIN_COPY } from './messages.js';
 
-// The ADMIN activation flow (public, no admin session) as a DOM-free state machine.
-//
-// Rules:
-//  * The SERVER decides the step. Every screen comes from a server answer (start / state / the step's own answer / the
-//    `details` of a STEP_INVALID); reload = GET /state, which is a pure read.
-//  * The invitation token is held in this object's memory only while the first `start` may still need to be repeated by
-//    the user (a lost answer); it is dropped as soon as an answer arrives. The page removes it from the address bar
-//    before this class is even called. It is never written to storage, a URL or a log.
-//  * Nothing is sent twice by itself. A lost answer to "send the SMS", "verify the SMS code", "set the password" or
-//    "confirm the Authenticator code" is followed by a READ of GET /state only; the user decides about any repeat.
-//  * The password, the SMS code, the TOTP code, the otpauth URI and the secret are never kept after the step that needs
-//    them. `displayedCode` (TEST_DISPLAY only) is shown on the OTP screen and dropped with it.
-//  * Finishing does NOT log in: the last screen sends the user to the login page.
-
 export type OtpCodeError = 'invalid' | 'expired' | 'locked' | 'unavailable';
 export type TotpCodeError = 'invalid' | 'unavailable';
 
@@ -39,14 +25,12 @@ export type ActivationScreen =
       readonly canRestart: boolean;
       readonly pending: boolean;
       readonly error?: string;
-      /** A restart whose outcome could not be read (its answer was lost and GET /state failed too): only a READ may follow. */
       readonly stateUnknown?: boolean;
     }
   | {
       readonly name: 'otp';
       readonly otp?: OtpInfo;
       readonly resendAtMs?: number;
-      /** Present only with the TEST_DISPLAY provider. */
       readonly displayedCode?: string;
       readonly pending: boolean;
       readonly sendError?: string;
@@ -61,7 +45,6 @@ export type ActivationScreen =
       readonly restartRequired: boolean;
       readonly passwordDeadlineMs?: number;
       readonly notice?: string;
-      /** Same as on `invalidated`: the restart outcome is unknown; the only action is to read the state again. */
       readonly stateUnknown?: boolean;
     }
   | {
@@ -91,7 +74,6 @@ export class ActivationController {
   #generation = 0;
   #csrf: string | undefined;
   #expiresAtMs: number | undefined;
-  /** Kept only until the first `start` has been answered, so "Thử lại" can send it again after a lost answer. */
   #token: string | undefined;
   #expiryTimer: unknown;
   #stepTimer: unknown;
@@ -110,7 +92,6 @@ export class ActivationController {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Seconds until the next allowed SMS / TOTP try, 0 when none. */
   waitSeconds(): number {
     const screen = this.#screen;
     const until =
@@ -118,10 +99,6 @@ export class ActivationController {
     return until === undefined ? 0 : Math.max(0, Math.ceil((until - this.clock.now()) / 1000));
   }
 
-  /**
-   * Page open. With a token (the fragment was present): POST /start. Without one (reload, fragment already removed):
-   * GET /state. The token argument is the only place the token enters this object.
-   */
   async begin(token: string | undefined): Promise<void> {
     const generation = this.#advance();
     this.#set({ name: 'starting' });
@@ -133,14 +110,12 @@ export class ActivationController {
     await this.#start(generation);
   }
 
-  /** A fragment was present but is not a well-formed token: the same answer the server gives, without sending anything. */
   rejectLink(): void {
     this.#advance();
     this.#forget();
     this.#set({ name: 'link-invalid' });
   }
 
-  /** "Thử lại" on the unavailable screen: repeats the read, or the first start if its answer was lost. */
   async retry(): Promise<void> {
     const screen = this.#screen;
     if (screen.name !== 'unavailable' || screen.pending) {
@@ -154,8 +129,6 @@ export class ActivationController {
       await this.#readState(generation);
     }
   }
-
-  // ---- step A: SMS ----
 
   async requestOtp(): Promise<void> {
     const screen = this.#screen;
@@ -184,7 +157,6 @@ export class ActivationController {
       }
       return;
     }
-    // The SMS may or may not have gone out. Only a READ follows; the user decides about any new request.
     await this.#followUp(generation, result, 'send');
   }
 
@@ -210,9 +182,6 @@ export class ActivationController {
     return 'sent';
   }
 
-  // ---- step B: password ----
-
-  /** Validates, sends once. The password is not kept anywhere by this class. */
   async submitPassword(password: string, confirmation: string): Promise<'sent' | 'invalid' | 'mismatch' | 'ignored'> {
     const screen = this.#screen;
     if (screen.name !== 'password' || screen.pending || screen.restartRequired || this.#csrf === undefined) {
@@ -240,9 +209,6 @@ export class ActivationController {
     return 'sent';
   }
 
-  // ---- step C: Authenticator ----
-
-  /** Loads (or re-loads: it is replayable and returns the same secret) the key and the QR source. */
   async loadEnrollment(): Promise<void> {
     const screen = this.#screen;
     if (screen.name !== 'enroll' || screen.loading || this.#csrf === undefined) {
@@ -298,8 +264,6 @@ export class ActivationController {
     return 'sent';
   }
 
-  // ---- restart ----
-
   async restart(): Promise<void> {
     const screen = this.#screen;
     const csrf = this.#csrf;
@@ -320,7 +284,6 @@ export class ActivationController {
       return;
     }
     if (result.kind === 'error' && result.status < 500) {
-      // A refusal: the server did not restart anything. Common codes resync; otherwise say the step changed.
       if (await this.#handleCommonError(generation, result)) {
         return;
       }
@@ -330,11 +293,9 @@ export class ActivationController {
       }
       return;
     }
-    // Network error or 5xx: the restart may have been committed. NEVER send the POST again; read where the attempt is.
     await this.#readAfterRestart(generation);
   }
 
-  /** "Kiểm tra lại trạng thái": repeats the READ (GET /state) after a restart whose outcome is unknown. Never a POST. */
   async retryRead(): Promise<void> {
     const screen = this.#screen;
     if ((screen.name !== 'invalidated' && screen.name !== 'password') || screen.stateUnknown !== true || screen.pending) {
@@ -345,11 +306,6 @@ export class ActivationController {
     await this.#readAfterRestart(generation);
   }
 
-  /**
-   * GET /state after a restart with no usable answer. The server's answer decides the screen: a new attempt (the restart
-   * was committed) or the old one (it was not), each with its own CSRF token. If the read fails too, the screen says the
-   * outcome is unknown and offers only to read again.
-   */
   async #readAfterRestart(generation: number): Promise<void> {
     const result = await this.api.state();
     if (!this.#current(generation)) {
@@ -374,8 +330,6 @@ export class ActivationController {
       this.#set({ ...current, pending: false, stateUnknown: true, error: ADMIN_COPY.restartUnknown });
     }
   }
-
-  // ---- internals ----
 
   async #start(generation: number): Promise<void> {
     const token = this.#token;
@@ -410,8 +364,6 @@ export class ActivationController {
         this.#set({ name: 'link-invalid' });
         return;
       }
-      // Anything else is NOT a verdict on the link (404 route not wired, CSRF/origin, wrong config, 5xx): the person is told
-      // the service is unavailable, never that the invitation expired. The token stays so "Thử lại" can repeat the start.
       this.#token = token;
     }
     this.#set({ name: 'unavailable', pending: false });
@@ -428,7 +380,6 @@ export class ActivationController {
     }
     if (result.kind === 'error') {
       if (result.status === 401 || result.code === 'ADMIN_ACTIVATION_SESSION_INVALID') {
-        // No attempt for this browser: with no token to start one, the person must open the link again.
         this.#forget();
         this.#set({ name: 'session-expired' });
         return;
@@ -442,10 +393,6 @@ export class ActivationController {
     this.#set({ name: 'unavailable', pending: false });
   }
 
-  /**
-   * An error that is not a success of a step. First the codes every step shares (401, CSRF, STEP_INVALID, phone
-   * conflict); then the step's own codes. A lost or unreadable answer is followed by a READ only.
-   */
   async #followUp(generation: number, result: Exclude<Action<unknown>, { kind: 'ok' }>, step: 'send' | 'verify' | 'password' | 'complete'): Promise<void> {
     if (result.kind === 'error' && result.status < 500 && (await this.#handleCommonError(generation, result))) {
       return;
@@ -456,14 +403,12 @@ export class ActivationController {
     const code = result.kind === 'error' ? result.code : undefined;
     const screen = this.#screen;
     if (result.kind === 'error' && result.status < 500) {
-      // The step's own refusal: show it, then read the state for what changed (attempts left, resend time).
       if (screen.name === 'otp') {
         if (code === 'OTP_INVALID') {
           this.#set({ ...screen, pending: false, codeError: 'invalid', codeReset: screen.codeReset + 1 });
         } else if (code === 'OTP_EXPIRED') {
           this.#set({ ...screen, pending: false, codeError: 'expired', codeReset: screen.codeReset + 1 });
         } else if (code === 'OTP_RATE_LIMITED') {
-          // 429 without Retry-After: the time comes from GET /state (otp.resend_at / status).
           this.#set({ ...screen, pending: false, ...(step === 'send' ? { sendError: ADMIN_COPY.rateLimited } : { codeError: 'locked' as const }) });
         } else {
           this.#set({ ...screen, pending: false, ...(step === 'send' ? { sendError: 'unavailable' } : { codeError: 'unavailable' as const }) });
@@ -490,11 +435,9 @@ export class ActivationController {
     } else if (screen.name === 'enroll') {
       this.#set({ ...screen, pending: false, codeError: 'unavailable' });
     }
-    // Lost answer or refusal: ask the server where the attempt is (a pure read; nothing is sent again).
     await this.#refreshFromState(generation);
   }
 
-  /** Common failures: 401 (session), CSRF (resync), STEP_INVALID (the attempt is elsewhere), phone conflict. */
   async #handleCommonError(generation: number, result: Extract<Action<unknown>, { kind: 'error' }>): Promise<boolean> {
     switch (result.code) {
       case 'ADMIN_ACTIVATION_SESSION_INVALID':
@@ -514,7 +457,6 @@ export class ActivationController {
         if (view !== undefined && view.state !== 'STARTED' && view.state !== 'OTP_VERIFIED' && view.state !== 'PASSWORD_SET' && view.state !== 'TOTP_ISSUED') {
           this.#enter(view, undefined);
         } else {
-          // The details say where the attempt is but carry no token: read GET /state for the CSRF token.
           await this.#readState(generation);
         }
         return true;
@@ -527,7 +469,6 @@ export class ActivationController {
     }
   }
 
-  /** While the SMS gateway has not reported the code as sent: re-reads the state (a pure read, nothing is sent again). */
   async pollDelivery(): Promise<void> {
     const screen = this.#screen;
     if (screen.name !== 'otp' || screen.pending || screen.otp?.delivery !== 'WAITING') {
@@ -536,7 +477,6 @@ export class ActivationController {
     await this.#refreshFromState(this.#generation);
   }
 
-  /** After a step: GET /state and follow it, unless the step's own answer already moved the flow on. */
   async #refreshFromState(generation: number): Promise<void> {
     const result = await this.api.state();
     if (!this.#current(generation)) {
@@ -552,10 +492,6 @@ export class ActivationController {
     }
   }
 
-  /**
-   * Keeps the screen when the server still says the same step (only refreshing attempts left / resend time and the
-   * CSRF token), otherwise follows the server to the step it names.
-   */
   #merge(view: ActivationView): void {
     const screen = this.#screen;
     if (view.state === 'STARTED' && view.phoneVerificationMode === 'REQUIRED' && screen.name === 'otp') {
@@ -578,7 +514,6 @@ export class ActivationController {
     }
     if ((view.state === 'OTP_VERIFIED' || (view.state === 'STARTED' && view.phoneVerificationMode === 'DISABLED_TEST')) && screen.name === 'password') {
       this.#remember(view);
-      // The read can say the password window has closed (restart_required) since the screen was built: follow it.
       const deadline = view.passwordDeadline === undefined ? undefined : Date.parse(view.passwordDeadline);
       this.#set({
         name: 'password',
@@ -605,7 +540,6 @@ export class ActivationController {
     }
   }
 
-  /** Shows the step the server named. The one place that creates step screens. */
   #enter(view: ActivationView, notice: string | undefined): void {
     const previous = this.#screen;
     this.#advance();
@@ -613,7 +547,6 @@ export class ActivationController {
     switch (view.state) {
       case 'STARTED': {
         if (view.phoneVerificationMode === 'DISABLED_TEST') {
-          // No OTP screen: the server says there is no phone step in this environment, so the password is the first step.
           this.#remember(view);
           const startedDeadline = view.passwordDeadline === undefined ? undefined : Date.parse(view.passwordDeadline);
           this.#set({
@@ -639,7 +572,6 @@ export class ActivationController {
           ...(notice === undefined ? {} : { notice }),
         });
         this.#armStepTimer();
-        // 201 of start/restart carries only {state, csrf_token, expires_at}: the SMS status comes from a read.
         if (view.otp === undefined) {
           void this.#refreshFromState(this.#generation);
         }
@@ -704,7 +636,6 @@ export class ActivationController {
       if (current !== screen) {
         return;
       }
-      // The wait is over; nothing is sent. A rate-limited start asks the person to open the link again.
       if (current.name === 'otp') {
         const { resendAtMs: _done, ...rest } = current;
         void _done;
@@ -741,7 +672,6 @@ export class ActivationController {
           this.#armExpiryTimer();
           return;
         }
-        // The attempt may have run out: ask (a read). 401 -> "phiên đã hết hạn".
         void this.#refreshFromState(this.#generation);
       }
     }, delay);

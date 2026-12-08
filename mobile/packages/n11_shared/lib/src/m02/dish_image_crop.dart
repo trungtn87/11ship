@@ -8,17 +8,12 @@ import '../tokens.dart';
 import '../widgets/components.dart';
 import 'menu_models.dart';
 
-/// Standard aspect ratio for menu dish images (1:1 square, matching DishThumb).
 const double kDishImageAspectRatio = 1.0;
 
-/// Max byte limit for cropped menu images (1 MB / 1048576 bytes).
 const int kDishImageMaxBytes = 1048576;
 
-/// Port / callback for cropping dish images before uploading.
 typedef DishImageCropperPort = Future<PickedImage?> Function(PickedImage raw);
 
-/// Computes the exact crop rectangle on original image coordinates [imageWidth] x [imageHeight]
-/// given [viewportSize], [zoom], and [panOffset].
 Rect computeDishCropRect({
   required int imageWidth,
   required int imageHeight,
@@ -50,7 +45,6 @@ Rect computeDishCropRect({
   return Rect.fromLTWH(cropLeft, cropTop, cropSize, cropSize);
 }
 
-/// Bakes a 1:1 square cropped image from [rawBytes] based on the crop viewport parameters.
 PickedImage bakeDishCrop({
   required Uint8List rawBytes,
   required double viewportSize,
@@ -86,13 +80,11 @@ PickedImage bakeDishCrop({
     interpolation: img.Interpolation.linear,
   );
 
-  // Encode as PNG first
   final Uint8List pngBytes = Uint8List.fromList(img.encodePng(resized));
   if (pngBytes.length <= kDishImageMaxBytes) {
     return PickedImage(bytes: pngBytes, contentType: 'image/png');
   }
 
-  // Fallback to JPEG if PNG exceeds size limit
   for (final int quality in <int>[90, 80, 70, 50, 35]) {
     final Uint8List jpgBytes = Uint8List.fromList(img.encodeJpg(resized, quality: quality));
     if (jpgBytes.length <= kDishImageMaxBytes) {
@@ -103,7 +95,6 @@ PickedImage bakeDishCrop({
   throw const FormatException('Cropped image exceeds size limit');
 }
 
-/// Modal / screen for cropping and aligning a menu dish picture to 1:1 aspect ratio.
 class DishImageCropScreen extends StatefulWidget {
   const DishImageCropScreen({
     super.key,
@@ -342,7 +333,6 @@ class _DishImageCropScreenState extends State<DishImageCropScreen> {
                                     gaplessPlayback: true,
                                   ),
                                 ),
-                                // 3x3 Rule of thirds grid
                                 IgnorePointer(
                                   child: CustomPaint(
                                     size: Size(viewportSize, viewportSize),
@@ -359,7 +349,6 @@ class _DishImageCropScreenState extends State<DishImageCropScreen> {
                 ),
               ),
               const SizedBox(height: N11Space.gap2),
-              // Zoom slider and +/- buttons
               if (_decoded != null) ...<Widget>[
                 Row(
                   children: <Widget>[
@@ -415,7 +404,6 @@ class _DishImageCropScreenState extends State<DishImageCropScreen> {
                 ),
               ],
               const SizedBox(height: N11Space.gap3),
-              // Footer action buttons
               Row(
                 children: <Widget>[
                   Expanded(
@@ -455,11 +443,9 @@ class _CropGridPainter extends CustomPainter {
     final double w = size.width;
     final double h = size.height;
 
-    // 2 vertical lines
     canvas.drawLine(Offset(w / 3, 0), Offset(w / 3, h), paint);
     canvas.drawLine(Offset(w * 2 / 3, 0), Offset(w * 2 / 3, h), paint);
 
-    // 2 horizontal lines
     canvas.drawLine(Offset(0, h / 3), Offset(w, h / 3), paint);
     canvas.drawLine(Offset(0, h * 2 / 3), Offset(w, h * 2 / 3), paint);
   }

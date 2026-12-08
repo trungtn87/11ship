@@ -1,41 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-// Design System V5 — production UI (2026-10-28).
-// Retain existing public token names for both apps and all in-flight PRs.
-// Brand art stays in BrandLogo assets; no backend or business logic is changed.
-
 abstract final class N11Colors {
-  // Brand
-  /// V4 yellow; yellowHover is the pressed state, yellowStrong is readable link ink.
   static const Color yellow = Color(0xFFFFC400);
   static const Color yellowHover = Color(0xFFE9B000);
   static const Color yellowStrong = Color(0xFF805600);
   static const Color yellowSoft = Color(0xFFFFF5C2);
   static const Color yellowFaint = Color(0xFFFFF9E0);
-  // V5 visual accents. These are semantic tokens, never delivery fee/status data.
   static const Color accentOrange = Color(0xFFED6A00);
   static const Color homeBannerStart = Color(0xFFFFF3B0);
   static const Color homeBannerEnd = Color(0xFFFFD84D);
-  // Owner 14/11: #FFC400 stays the brand yellow with #191919 text on it (never white on yellow). #FF9900 is only the end of the warm gradient.
   static const Color brandWarm = Color(0xFFFF9900);
   static const LinearGradient brandWarmGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: <Color>[yellow, brandWarm],
   );
-  /// Owner 14/11 (S01): light yellow at the top fading to white in the content below. Covers a header band only, never the whole screen.
   static const LinearGradient headerFadeGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: <Color>[yellowSoft, white],
   );
-  // Figma 11Food F01 (node 2:75, GPS pending), used by the Home only.
   static const Color homeCategorySelected = Color(0xFFFFF2DC);
   static const Color homeInk = Color(0xFF242424);
   static const Color homeLocateBorder = Color(0xFFE7B628);
   static const Color homeLocateInk = Color(0xFFA65300);
-  /// Selected bottom-tab label: same #A65300 as [homeLocateInk] (5.44:1 on white); the icon keeps [accentOrange].
   static const Color navActiveInk = homeLocateInk;
   static const Color black = Color(0xFF1C1917);
   static const Color white = Color(0xFFFFFFFF);
@@ -44,7 +33,6 @@ abstract final class N11Colors {
   static const Color formDivider = Color(0xFFE6E3DC);
   static const Color fieldBorder = Color(0xFFC7C2B8);
 
-  // Neutrals (warm stone palette, WCAG AA contrast)
   static const Color ink2 = Color(0xFF57534E);
   static const Color ink3 = Color(0xFF57534E);
   static const Color placeholder = Color(0xFF78716C);
@@ -58,7 +46,6 @@ abstract final class N11Colors {
   static const Color chipSoon = Color(0xFFF2F4F7);
   static const Color chipWarnInk = Color(0xFFB54708);
 
-  // Status (always paired with text and an icon, never colour alone)
   static const Color success = Color(0xFF18794E);
   static const Color successSoft = Color(0xFFE7F5EC);
   static const Color error = Color(0xFFB42318);
@@ -69,7 +56,6 @@ abstract final class N11Colors {
   static const Color warning = Color(0xFFB54708);
   static const Color warningSoft = Color(0xFFFFF0D7);
 
-  // Compatibility names for existing banners.
   static const Color errorInk = Color(0xFFB42318);
   static const Color errorBorder = Color(0xFFE9B5AF);
   static const Color successInk = Color(0xFF18794E);
@@ -93,17 +79,12 @@ const double kControlHeight = 48;
 const double kTapMin = 48;
 const double kFieldBorderWidth = 1.2;
 const double kFieldFocusBorderWidth = 1.8;
-// Existing application-wide geometry stays stable. V5 home geometry is scoped
-// below so applying the new discovery/home treatment cannot silently reshape
-// every form, dialog and operational screen in both apps.
 const double kRadiusControl = 12;
 const double kRadiusCard = 16;
 const double kRadiusPill = 999;
 
 const String kFontFamily = 'PlusJakartaSans';
 
-/// Shared, centrally editable V5 presentation values for *live* Flutter apps.
-/// These do not enable mock data or replace screen-specific layout widgets.
 abstract final class N11V5 {
   static const double logoHeight = 54;
   static const double inputRadius = 16;
@@ -120,7 +101,6 @@ abstract final class N11V5 {
   static const double shipMapMaxHeight = 440;
   static const double homeTitleSize = 22;
 
-  /// Light V5 wash for the 11Ship Home header band (#392): yellow at the top fading to the page background. Same stops as the 11Food home.
   static const LinearGradient shipHomeGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
@@ -128,8 +108,6 @@ abstract final class N11V5 {
     colors: <Color>[Color(0xFFFFEEA6), Color(0xFFFFF7D8), Color(0xFFFAFAF6), Color(0xFFF7F8FA)],
   );
 
-  /// 180deg page background for 11Food: soft pale yellow fading quickly to
-  /// ultra-pale yellow (#FFFDF7) across the bottom 1/3 (66%–100%).
   static const LinearGradient homeGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
@@ -280,8 +258,6 @@ abstract final class N11Text {
   );
 }
 
-/// Optional page-level background gradient inherited through [ThemeData.extensions].
-/// 11Food applies [N11V5.homeGradient] across tabs and pushed screens while 11Ship leaves it null.
 class N11PageBackground extends ThemeExtension<N11PageBackground> {
   const N11PageBackground({this.gradient});
 
@@ -303,8 +279,6 @@ class N11PageBackground extends ThemeExtension<N11PageBackground> {
   }
 }
 
-/// Paints [N11PageBackground] behind [child] when configured in the active theme,
-/// otherwise falling back to [fallbackColor].
 class N11PageBackdrop extends StatelessWidget {
   const N11PageBackdrop({
     super.key,

@@ -21,7 +21,6 @@ export interface VerificationRow {
   readonly status: VerificationStatus;
   readonly attemptCount: number;
   readonly expiresAtMs: number;
-  /** Digest of the exact content a DRIVER_BANK challenge was issued for; null for every other purpose. */
   readonly bindingDigest: string | null;
 }
 
@@ -45,7 +44,6 @@ export interface NewProof {
   readonly bindingDigest: string | null;
 }
 
-/** A proof as the one spend point reads it: locked, with the database clock read by the caller after the lock. */
 export interface ProofRow {
   readonly proofId: string;
   readonly phoneNormalized: string;
@@ -56,20 +54,12 @@ export interface ProofRow {
   readonly bindingDigest: string | null;
 }
 
-/** SQL for phone_verifications and the proof insert. Every method takes the caller's TransactionContext. */
 @Injectable()
 export class VerificationRepository {
-  /** Serializes one (phone, purpose) lane until the transaction ends. */
   async lockLane(context: TransactionContext, key: LockKey): Promise<void> {
     await context.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [key[0], key[1]]);
   }
 
-  /**
-   * Seconds left of the shared resend cooldown of a PHONE (every OTP purpose, so another flow or app gives no new budget), or undefined
-   * when none is running. The window is the CURRENT policy value counted from each challenge's creation, so a change by SYSTEM applies
-   * at once. A DELIVERY_FAILED challenge never holds it (a failed delivery cannot block the retry); a challenge that was locked by wrong
-   * codes still does. Time is the database clock, read now.
-   */
   async cooldownRemainingSeconds(context: TransactionContext, phoneNormalized: string, cooldownSeconds: number): Promise<number | undefined> {
     const result = await context.query<{ seconds: string | null }>(
       `SELECT ceil(extract(epoch FROM (max(created_at) + make_interval(secs => $2::double precision) - clock_timestamp())))::text AS seconds
@@ -84,7 +74,6 @@ export class VerificationRepository {
     return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : undefined;
   }
 
-  /** OTP challenges of a phone (every purpose, every outcome) created inside the rolling window. Same count for unknown phones. */
   async countPhoneChallenges(context: TransactionContext, phoneNormalized: string, windowSeconds: number): Promise<number> {
     const result = await context.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM app.phone_verifications
@@ -95,7 +84,6 @@ export class VerificationRepository {
     return toSafeInteger(result.rows[0]?.n ?? '0');
   }
 
-  /** Seconds until enough challenges leave the window for one more to fit (>= 1). */
   async phoneRetryAfter(context: TransactionContext, phoneNormalized: string, windowSeconds: number, count: number, limit: number): Promise<number> {
     const result = await context.query<{ seconds: string | null }>(
       `SELECT ceil(extract(epoch FROM (created_at + make_interval(secs => $2::double precision) - clock_timestamp())))::text AS seconds
@@ -109,7 +97,6 @@ export class VerificationRepository {
     return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : 1;
   }
 
-  /** A new request supersedes any challenge of the lane that could still be verified. */
   async invalidateLive(
     context: TransactionContext,
     phoneNormalized: string,
@@ -144,7 +131,6 @@ export class VerificationRepository {
     }
   }
 
-  /** PENDING_DELIVERY -> PENDING. False when the challenge is no longer waiting for delivery. */
   async markPending(context: TransactionContext, verificationId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.phone_verifications SET status = 'PENDING'
@@ -162,10 +148,6 @@ export class VerificationRepository {
     );
   }
 
-  /**
-   * The delivery gateway closed the challenge as undeliverable (FAILED / EXPIRED job). Also reaches a PENDING challenge that
-   * nobody has tried yet (an UNKNOWN job later reported FAILED); a challenge with a wrong attempt is left alone.
-   */
   async failDelivery(context: TransactionContext, verificationId: string): Promise<void> {
     await context.query(
       `UPDATE app.phone_verifications SET status = 'DELIVERY_FAILED'
@@ -174,7 +156,6 @@ export class VerificationRepository {
     );
   }
 
-  /** What a client may learn about the delivery of a challenge it created (no account information). */
   async deliveryView(
     context: TransactionContext,
     verificationId: string,
@@ -190,7 +171,6 @@ export class VerificationRepository {
     return row === undefined ? undefined : { purpose: row.purpose, status: row.status, jobStatus: row.job_status ?? undefined, expired: row.expired };
   }
 
-  /** Locks the row. The caller reads the database clock AFTER this call. */
   async lockForVerify(
     context: TransactionContext,
     verificationId: string,
@@ -228,7 +208,6 @@ export class VerificationRepository {
     };
   }
 
-  /** Phone and purpose of a challenge, read without a lock: the owner check of the Shipper's bank code, before any code is counted. */
   async challengeOwner(context: TransactionContext, verificationId: string): Promise<{ readonly phoneNormalized: string; readonly purpose: string } | undefined> {
     const result = await context.query<{ phone_normalized: string; purpose: string }>(
       'SELECT phone_normalized, purpose FROM app.phone_verifications WHERE verification_id = $1::uuid',
@@ -238,7 +217,6 @@ export class VerificationRepository {
     return row === undefined ? undefined : { phoneNormalized: row.phone_normalized, purpose: row.purpose };
   }
 
-  /** Locks a proof by the digest of its token. The caller reads the database clock AFTER this call. */
   async lockProofByDigest(context: TransactionContext, tokenDigest: string): Promise<ProofRow | undefined> {
     const result = await context.query<{
       proof_id: string;
@@ -270,7 +248,6 @@ export class VerificationRepository {
         };
   }
 
-  /** Spends a proof once. The caller holds its lock and has checked it. */
   async consumeProof(context: TransactionContext, proofId: string): Promise<void> {
     const result = await context.query(
       `UPDATE app.verification_proofs
@@ -283,7 +260,6 @@ export class VerificationRepository {
     }
   }
 
-  /** Counts one wrong attempt; reaching the maximum moves the challenge to LOCKED in the same statement. */
   async recordWrongAttempt(
     context: TransactionContext,
     verificationId: string,

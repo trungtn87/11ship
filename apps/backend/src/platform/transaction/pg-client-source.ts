@@ -2,7 +2,6 @@ import { Pool } from 'pg';
 import { QueryRows } from './transaction-context';
 import { TransactionClient, TransactionClientSource } from './transaction-manager';
 
-/** Adapts a pg Pool to the narrow interface the TransactionManager needs. */
 export function poolClientSource(pool: Pool): TransactionClientSource {
   return {
     async acquire(): Promise<TransactionClient> {

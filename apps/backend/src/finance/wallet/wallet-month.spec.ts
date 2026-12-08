@@ -1,7 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { monthKeyOf, monthStartMs, nextMonthKey, previousMonthKey } from './wallet-month';
 
-// Owner 2026-12-06: the month rolls over at 00:00 on day 1 in Asia/Ho_Chi_Minh (UTC+7). 23:59 on the last day is the old month, 00:00 on day 1 the new one.
 const vn = (year: number, month: number, day: number, hour: number, minute = 0, second = 0, ms = 0): number => Date.UTC(year, month - 1, day, hour - 7, minute, second, ms);
 
 describe('Vietnam calendar month', () => {

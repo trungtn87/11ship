@@ -5,26 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:n11_m14/n11_m14.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// 11Ship side of M07 that needs the phone: the M14 map for the delivery screens, the pin picker for the drop-off, and the sharing of the
-// Shipper's LATEST position. There is no separate switch: the one online button starts sharing (ship_online.dart decides when to start and stop),
-// a notification shows while it runs, and only the latest fresh position is sent (the server keeps one row per Shipper, no trail).
-//
-// The Android foreground service (ShipLocationService) is the ONLY sender: it collects and sends with the screen locked, in the background and after
-// the app is swiped away. This class never sends a position; it starts/stops the service and reads what the service reports (the snapshot): the last
-// time the server accepted a report and what the server said about it.
-
 const bool kM14Map = bool.fromEnvironment('M14_OFFLINE_MAP');
 
 Map<String, dynamic> _pin(double lat, double lng, String label, int color) => <String, dynamic>{'lat': lat, 'lon': lng, 'label': label, 'color': color};
 
-/// The M14 offline map (Cao Bằng) when this build enables it; otherwise null and the screens say there is no map.
 M07MapBuilder? shipMapBuilder() => kM14Map ? shipM14MapBuilder : null;
 
-/// The M14 map of the delivery screens: the pins, and the stored road (`route`, drawn as saved and fitted together with the pins). Empty [route] = no line.
 Widget shipM14MapBuilder(BuildContext context, List<M07MapPin> pins, [List<List<double>> route = const <List<double>>[]]) =>
     M14OfflineMap(pins: <Map<String, dynamic>>[for (final M07MapPin p in pins) _pin(p.lat, p.lng, p.label, p.color)], route: route);
 
-/// Lets the Shipper pin the drop-off on the M14 map; a tap outside the covered area is ignored.
 M07PinPickerBuilder? shipPinPicker() => kM14Map
     ? (BuildContext context, {required void Function(double lat, double lng) onPick, double? lat, double? lng, String? label}) => M14OfflineMap(
           pins: <Map<String, dynamic>>[if (lat != null && lng != null) _pin(lat, lng, 'Điểm giao', 0xFFC0392B)],
@@ -36,16 +25,13 @@ M07PinPickerBuilder? shipPinPicker() => kM14Map
         )
     : null;
 
-/// What the reporter needs from the GPS core (M14 in the app, a fake in tests).
 abstract class LocationFeed {
   const LocationFeed();
   Stream<Map<String, dynamic>> get positions;
-  /// [apiBaseUrl] is where the service sends the position (the service is the only sender).
   Future<void> start({String? apiBaseUrl, bool requestPermissions = true});
   Future<Map<String, dynamic>?> status() async => null;
   Future<void> stop();
 
-  /// Opens the phone's own screen for [kind] ('app', 'location' or 'notifications'). The app never turns GPS on or grants a permission itself.
   Future<void> openSettings(String kind) async {}
 }
 
@@ -71,10 +57,8 @@ class M14LocationFeed extends LocationFeed {
   Future<void> openSettings(String kind) => _client.openSettings(kind);
 }
 
-/// Why the position is not being shared, in the words the screen needs to pick its short instruction and button.
 enum LocationProblem { none, permission, gpsOff, notification, noFix, upload }
 
-/// What the server answered to a position report: whether the app must keep sharing (the switch is on or work is in progress).
 class LocationAck {
   const LocationAck({required this.shouldShare, required this.intentOnline});
 
@@ -82,7 +66,6 @@ class LocationAck {
   final bool? intentOnline;
 }
 
-/// One shared observer/uploader for the existing M14 recorder; observing never starts GPS.
 class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
   ShipLocationReporter({
     required this.session,
@@ -93,8 +76,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     session.addListener(_sessionChanged);
   }
 
-  /// A report this recent counts as "the server has my position" on THIS screen (for the status line and to refresh the profile in time). It is not the
-  /// eligibility: the server alone decides that, with its own threshold of 120 s (two missed 60-second reports), and the app shows the server's verdict.
   static const Duration freshAck = Duration(seconds: 100);
   static const Duration startGrace = Duration(seconds: 3);
 
@@ -128,10 +109,8 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
   bool _uploadFailed = false;
   bool? _internet;
 
-  /// Told after every accepted report, so the app can stop by itself when the server says nothing needs the position any more.
   void Function(LocationAck ack)? onAck;
 
-  /// Told when the server refuses the report (a closed session, a suspended account): the caller re-reads the profile.
   VoidCallback? onRefused;
 
   bool get sharing => _sharing;
@@ -142,36 +121,29 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
   Map<String, dynamic>? get position => _position;
   LocationProblem get problem => _problem;
 
-  /// What the phone's operating system says about the Internet (a validated network): true / false, or null when the snapshot does not say (an older core, a
-  /// test feed). It is NOT whether our server answers: that is the health monitor's business, and the two are never merged into one claim.
   bool? get internetAvailable => _internet;
 
-  /// The service's last upload failed (the phone could not reach the server with its report).
   bool get uploadFailed => _uploadFailed;
 
-  /// The clock this reporter judges freshness by (a test clock in tests), so a screen compares times with the same one.
   DateTime get now => _clock();
 
-  /// The server's ACK of the last accepted report (the service's own `uploadedAt`), distinct from [position]'s measurement time.
   DateTime? get serverAckAt => _lastUpload;
 
-  /// When the phone measured the position now held in [position] (the snapshot's `time`), or null.
   DateTime? get fixMeasuredAt {
     final Object? t = _position?['time'];
     return t is int ? DateTime.fromMillisecondsSinceEpoch(t, isUtc: true) : null;
   }
 
-  /// The estimated accuracy of the held position, in metres, only when the snapshot carried a valid one.
   double? get fixAccuracyMetres {
     final Object? a = _position?['accuracy'];
     return a is num && a.isFinite && a > 0 ? a.toDouble() : null;
   }
 
-  /// True while the server holds a position this app sent a moment ago.
   bool get serverHasPosition => _sharing && _lastUpload != null && _clock().difference(_lastUpload!) < freshAck;
 
   Future<void> openSettings(String kind) async {
-    try { await _feed.openSettings(kind); } on Object { /* The phone has no such screen; the instruction stays. */ }
+    // ignore: empty_catches
+    try { await _feed.openSettings(kind); } on Object {  }
   }
 
   void observe() {
@@ -200,7 +172,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Called when the app comes back to the front: re-reads the core (it may have been stopped or restricted meanwhile).
   VoidCallback? onResumed;
 
   @override
@@ -215,7 +186,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
 
   void _clearPosition() { _expiry?.cancel(); _expiry = null; _position = null; }
 
-  /// Starts the core. The Android permission and notification checks happen here; a refusal leaves sharing off and [problem] set.
   Future<void> start({bool requestPermissions = true}) {
     if (_sharing) return Future<void>.value();
     return _startFuture ??= _start(requestPermissions).whenComplete(() => _startFuture = null);
@@ -238,8 +208,8 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await _feed.start(apiBaseUrl: session.apiBaseUrl, requestPermissions: requestPermissions);
       if (epoch != _epoch) {
-        // Consent/permission may finish after stop or logout. Stop that late native start too.
-        try { await _feed.stop(); } on Object { /* Already stopped. */ }
+        // ignore: empty_catches
+        try { await _feed.stop(); } on Object {  }
         _starting = false;
         return;
       }
@@ -265,8 +235,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Starts sharing if needed and waits until a fresh, valid position of this start has been accepted by the server. True means the server now holds
-  /// it; false leaves [problem] set (the caller stops the core again if nothing else needs it). Repeated calls share one attempt.
   Future<bool> acquire() => _acquiring ??= _acquire().whenComplete(() => _acquiring = null);
 
   Future<bool> _acquire() async {
@@ -309,10 +277,10 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     _error = null;
     _problem = LocationProblem.none;
     notifyListeners();
-    try { await _feed.stop(); } on Object { /* Core may already be stopped. */ }
+    // ignore: empty_catches
+    try { await _feed.stop(); } on Object {  }
   }
 
-  /// Snapshot timestamps are measurement times from M14, never reception times.
   Future<void> onSnapshot(Map<String, dynamic> snapshot) async {
     final Object? net = snapshot['networkAvailable'];
     final bool? internet = net is bool ? net : null;
@@ -322,7 +290,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     }
     _applyReport(snapshot);
     if (snapshot['recording'] == false) {
-      // The service starts a moment after the call returns: a "not recording" read in that moment is not a stop.
       if (_sharing && _startedAt != null && _clock().difference(_startedAt!) < startGrace && snapshot['permissionGranted'] != false && snapshot['uploadState'] != 'SESSION_ENDED') return;
       final bool wasSharing = _sharing;
       _sharing = false;
@@ -357,7 +324,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
       _permissionDenied = snapshot['permissionGranted'] == false;
       _gpsOff = snapshot['gpsEnabled'] == false || (snapshot['gpsEnabled'] != true && snapshot['fixState'] == 'DISABLED');
       if (_gpsOff || _permissionDenied) _settle(false);
-      // While sharing, the phone's own GPS/permission state IS the problem to show (#194); it clears by itself as soon as the phone says it is fine again.
       if (_permissionDenied) {
         _problem = LocationProblem.permission;
       } else if (_gpsOff) {
@@ -387,11 +353,9 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// What the service says about its sending. Only a running service counts (the stored values of an earlier run are ignored).
   void _applyReport(Map<String, dynamic> snapshot) {
     final Object? state = snapshot['uploadState'];
     if (state == 'SESSION_ENDED') {
-      // The server no longer knows this session: the profile read that follows ends it cleanly. Once per start.
       if (!_endedFired) { _endedFired = true; _settle(false); onRefused?.call(); }
       return;
     }
@@ -435,7 +399,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
   }
 }
 
-/// One reporter per session, created on first use.
 final Expando<ShipLocationReporter> _reporters = Expando<ShipLocationReporter>('ship-location-reporter');
 
 ShipLocationReporter reporterFor(SessionController session) => _reporters[session] ??= ShipLocationReporter(session: session);

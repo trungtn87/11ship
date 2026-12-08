@@ -10,17 +10,11 @@ import '../widgets/components.dart';
 import 'm07_models.dart';
 import 'm07_source.dart';
 
-// Shared pieces of the M07 screens: the loader with its loading / empty / error / offline states, the action helper (one operation key per
-// intent, a busy lock, conflict -> reload), the search timer, the position card (never drawn as live when it is old), and the
-// reason dialog ("Quay lại" never "Hủy" to close a pop-up).
-
-/// Under a finished delivery: the host app puts the rating and complaint entries here (M11). Null = nothing is shown.
 typedef M07FeedbackSlot = Widget Function(BuildContext context, DeliveryView delivery);
 
 const String kM07SampleLabel = 'Dữ liệu minh họa';
 const String kFeeUnknown = 'Chưa xác định phí';
 
-/// "Dữ liệu minh họa" banner of every screen fed by sample data.
 class M07SampleBanner extends StatelessWidget {
   const M07SampleBanner({super.key});
 
@@ -64,7 +58,6 @@ String m07Ago(int seconds) {
   return '${seconds ~/ 3600} giờ trước';
 }
 
-/// A new UUID per intent; the same one is reused while the intent is being retried.
 String m07NewKey() => newIdempotencyKey();
 
 ({String label, ChipKind kind}) m07StateChip(DeliveryState state) => switch (state) {
@@ -77,7 +70,6 @@ String m07NewKey() => newIdempotencyKey();
       DeliveryState.searchStopped => (label: state.label, kind: ChipKind.warn),
     };
 
-/// A shop delivery that needs a person: the search stopped, a counter-offer waits, or the goods are not settled.
 bool m07NeedsAttention(DeliveryView d) =>
     d.state == DeliveryState.searchStopped ||
     (d.fee.agreement?.state == 'COUNTERED' && d.state.isActive) ||
@@ -85,10 +77,6 @@ bool m07NeedsAttention(DeliveryView d) =>
     (d.fee.status == 'AWAITING_CUSTOMER' && d.state.isActive) ||
     (d.incident?.isOpen ?? false);
 
-// ---- loader ----------------------------------------------------------------------------------------------------------
-
-/// One read with its states. While [refreshEvery] is set the value is refreshed quietly: a failed refresh keeps the old value and says it
-/// is old ("Mất kết nối"), it never blanks the screen.
 class M07Fetcher<T> extends ChangeNotifier {
   M07Fetcher(this._load, {Duration? refreshEvery}) {
     unawaited(reload());
@@ -141,7 +129,6 @@ class M07Fetcher<T> extends ChangeNotifier {
   }
 }
 
-/// The states around a value: loading, failed (nothing to show), or the value with a "stale" banner when a refresh failed.
 Widget m07Fetched<T>(BuildContext context, M07Fetcher<T> f, String keyPrefix, Widget Function(T value) onValue) {
   final T? value = f.value;
   final M07Failure? failure = f.failure;
@@ -176,7 +163,6 @@ Widget m07Fetched<T>(BuildContext context, M07Fetcher<T> f, String keyPrefix, Wi
   );
 }
 
-/// Loads one read and draws loading / empty / failed / offline itself; [builder] draws the value.
 class M07Loader<T> extends StatefulWidget {
   const M07Loader({super.key, required this.load, required this.builder, required this.keyPrefix, this.refreshEvery, this.isEmpty, this.emptyIcon = Icons.inbox_outlined, this.emptyTitle = 'Chưa có dữ liệu', this.emptyText = ''});
 
@@ -221,7 +207,6 @@ class _M07LoaderState<T> extends State<M07Loader<T>> {
   }
 }
 
-/// What a detail page draws once its value is known: the scrolling body and an optional action bar pinned at the bottom.
 class M07PageParts {
   const M07PageParts(this.body, {this.bottom});
 
@@ -229,8 +214,6 @@ class M07PageParts {
   final Widget? bottom;
 }
 
-/// A full page whose content comes from one refreshing read. While the value is not known the page shows loading / failure; the pinned
-/// bottom bar exists only for a loaded value.
 class M07DetailPage<T> extends StatefulWidget {
   const M07DetailPage({super.key, required this.title, required this.sample, required this.keyPrefix, required this.load, required this.builder, this.refreshEvery = const Duration(seconds: 10)});
 
@@ -303,10 +286,6 @@ class M07FailureBanner extends StatelessWidget {
   }
 }
 
-// ---- actions ---------------------------------------------------------------------------------------------------------
-
-/// Busy lock + one operation key per intent for a screen that sends commands. A retry of the same intent reuses its key (so a lost answer
-/// is replayed, never doubled); the key is dropped when the server answered.
 mixin M07Actions<T extends StatefulWidget> on State<T> {
   bool busy = false;
   M07Failure? actionFailure;
@@ -316,8 +295,6 @@ mixin M07Actions<T extends StatefulWidget> on State<T> {
 
   void forgetKey(String intent) => _keys.remove(intent);
 
-  /// Runs [body]; true when it succeeded. A failure is kept in [actionFailure] (draw it with [actionBanner]) and the key is kept for a retry
-  /// when the outcome is unknown. On a conflict [onConflict] reloads the screen.
   Future<bool> act(String intent, Future<void> Function(String key) body, {Future<void> Function()? onConflict}) async {
     if (busy) {
       return false;
@@ -361,9 +338,6 @@ mixin M07Actions<T extends StatefulWidget> on State<T> {
   Widget actionBanner() => actionFailure == null ? const SizedBox.shrink() : M07FailureBanner(key: const Key('m07-action-failed'), failure: actionFailure!);
 }
 
-// ---- dialogs ---------------------------------------------------------------------------------------------------------
-
-/// A pop-up with a reason field. Closing it never reads "Hủy": it is "Quay lại" (back) and the confirming button names the action.
 Future<String?> showReasonDialog(
   BuildContext context, {
   required String title,
@@ -430,7 +404,6 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   }
 }
 
-/// A short yes/no pop-up (no reason field).
 Future<bool> showConfirmDialog(BuildContext context, {required String title, required Widget content, required String confirmLabel}) async {
   final bool? yes = await showDialog<bool>(
     context: context,
@@ -446,8 +419,6 @@ Future<bool> showConfirmDialog(BuildContext context, {required String title, req
   );
   return yes ?? false;
 }
-
-// ---- cards -----------------------------------------------------------------------------------------------------------
 
 class KeyValueRows extends StatelessWidget {
   const KeyValueRows(this.rows, {super.key, this.valueKeys = const <String, Key>{}, this.responsive = false});
@@ -466,7 +437,6 @@ class KeyValueRows extends StatelessWidget {
         Expanded(flex: 6, child: amount),
       ],
     );
-    // Existing callers retain their layout, including intrinsic-sized dialogs.
     if (!responsive) return row;
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -497,7 +467,6 @@ class KeyValueRows extends StatelessWidget {
   );
 }
 
-/// Server-clock countdown of the search with the 5 / 15 / 30 minute marks.
 class SearchTimerCard extends StatefulWidget {
   const SearchTimerCard({super.key, required this.search});
 
@@ -538,7 +507,6 @@ class _SearchTimerCardState extends State<SearchTimerCard> {
 
   @override
   Widget build(BuildContext context) {
-    // Server time at the moment of the answer plus the time since it arrived: the phone clock is only a stopwatch.
     final DateTime now = widget.search.serverNow.add(DateTime.now().difference(_shownAt));
     final Duration remaining = widget.search.expiresAt.difference(now);
     final int elapsed = now.difference(widget.search.startedAt).inMinutes;
@@ -574,11 +542,8 @@ class M07MapPin {
   final int color;
 }
 
-/// How an app draws a map (11Ship supplies the M14 map; an app without one gets the coordinate fallback). [route] is the stored road as
-/// `[latitude, longitude]` points (empty = draw no line); an app that cannot draw a road may ignore it.
 typedef M07MapBuilder = Widget Function(BuildContext context, List<M07MapPin> pins, [List<List<double>> route]);
 
-/// How an app lets a person pin a point: calls [onPick] with the chosen position. Null builder = no map in this app.
 typedef M07PinPickerBuilder = Widget Function(BuildContext context, {required void Function(double lat, double lng) onPick, double? lat, double? lng, String? label});
 
 ({String label, ChipKind kind}) _freshnessChip(Freshness f) => switch (f) {
@@ -587,7 +552,6 @@ typedef M07PinPickerBuilder = Widget Function(BuildContext context, {required vo
       Freshness.lost => (label: 'Mất kết nối vị trí', kind: ChipKind.bad),
     };
 
-/// The latest known position with the time it was recorded. Old or lost positions are labelled, never presented as live.
 class LocationCard extends StatelessWidget {
   const LocationCard({super.key, required this.location, this.mapBuilder, this.pins = const <M07MapPin>[], this.who = 'Shipper', this.route = const <List<double>>[]});
 
@@ -596,7 +560,6 @@ class LocationCard extends StatelessWidget {
   final List<M07MapPin> pins;
   final String who;
 
-  /// The stored road to draw under the position (`[lat, lng]` points); empty = no line.
   final List<List<double>> route;
 
   @override
@@ -663,7 +626,6 @@ class MoneySummary extends StatelessWidget {
 
 Widget m07Page(String title, bool sample, List<Widget> children, {Widget? bottom}) => _M07Scaffold(title: title, sample: sample, bottom: bottom, children: children);
 
-/// Scaffold with the primary action pinned at the bottom (the keyboard never covers it).
 class _M07Scaffold extends StatelessWidget {
   const _M07Scaffold({required this.title, required this.sample, required this.children, this.bottom});
 
@@ -703,7 +665,6 @@ class _M07Scaffold extends StatelessWidget {
   }
 }
 
-/// Destructive action: outlined by default; the soft variant is used in order action bars.
 class DangerButton extends StatelessWidget {
   const DangerButton({super.key, required this.label, required this.onPressed, this.outlined = true});
 

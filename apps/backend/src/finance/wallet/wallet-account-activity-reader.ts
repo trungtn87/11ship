@@ -6,22 +6,13 @@ const OPEN_WITHDRAWAL_STATES = ['PENDING', 'PROCESSING', 'RECONCILIATION'] as co
 export interface ShopWalletsOpen {
   readonly balanceVnd: bigint;
   readonly arrearsVnd: bigint;
-  /** Fee accruals of months that have no settlement yet (the open month included). */
   readonly unsettledFees: number;
   readonly openWithdrawals: number;
-  /** Any of the four above: the owner's shop money is not settled. */
   readonly open: boolean;
 }
 
-/**
- * What the account lifecycle (M01-LOCK-01) asks of the wallet about ONE shipper (driver id), answered from the wallet's own tables: the
- * Wallet package is the only place that issues SQL against them. Plain reads except `lockWallet`, which only takes the row lock that
- * the wallet writers take too, so a concurrent writer waits until the lock / delete transaction ends. No state, balance rule or amount is
- * decided here: a balance alone is NOT money in progress.
- */
 @Injectable()
 export class WalletAccountActivityReader {
-  /** The driver has a wallet (and so a ledger, holds, top-ups, withdrawals, adjustments that must be kept). */
   async hasWallet(context: TransactionContext, driverId: string | undefined): Promise<boolean> {
     if (driverId === undefined) {
       return false;
@@ -30,10 +21,6 @@ export class WalletAccountActivityReader {
     return result.rows.length > 0;
   }
 
-  /**
-   * A balance or a held amount still in the wallet (Owner decision 2026-11-22, OD-31): that money is owed to the shipper, so the account is
-   * not anonymized until it is withdrawn. Unlike `moneyInProgress`, this one is about the amount itself, not the requests.
-   */
   async hasOpenBalance(context: TransactionContext, driverId: string | undefined): Promise<boolean> {
     if (driverId === undefined) {
       return false;
@@ -45,7 +32,6 @@ export class WalletAccountActivityReader {
     return result.rows[0]?.open === true;
   }
 
-  /** The balance and the held amount of the driver's wallet (zero when there is no wallet). Read only. */
   async money(context: TransactionContext, driverId: string): Promise<{ readonly balanceVnd: bigint; readonly heldVnd: bigint }> {
     const result = await context.query<{ balance_vnd: string; held_vnd: string }>(
       'SELECT balance_vnd::text AS balance_vnd, held_vnd::text AS held_vnd FROM app.driver_wallets WHERE driver_id = $1::uuid',
@@ -55,7 +41,6 @@ export class WalletAccountActivityReader {
     return row === undefined ? { balanceVnd: 0n, heldVnd: 0n } : { balanceVnd: BigInt(row.balance_vnd), heldVnd: BigInt(row.held_vnd) };
   }
 
-  /** ACTIVE holds + withdrawals not paid or cancelled + top-up requests awaiting a decision. */
   async moneyInProgress(context: TransactionContext, driverId: string | undefined): Promise<number> {
     if (driverId === undefined) {
       return 0;
@@ -75,10 +60,6 @@ export class WalletAccountActivityReader {
     return row.n;
   }
 
-  /**
-   * What an owner's SHOP wallets still hold or owe (Owner 2026-12-07: a shop owner's account cannot be closed or deleted while any of it stands): a balance, arrears, a
-   * monthly fee that has not been settled yet (an accrual of a month without its settlement, the open month included), or a withdrawal not finished. Plain reads.
-   */
   async shopWalletsOpen(context: TransactionContext, shopIds: readonly string[]): Promise<ShopWalletsOpen> {
     if (shopIds.length === 0) {
       return { balanceVnd: 0n, arrearsVnd: 0n, unsettledFees: 0, openWithdrawals: 0, open: false };
@@ -102,14 +83,12 @@ export class WalletAccountActivityReader {
     return { balanceVnd, arrearsVnd, unsettledFees, openWithdrawals, open: balanceVnd > 0n || arrearsVnd > 0n || unsettledFees > 0 || openWithdrawals > 0 };
   }
 
-  /** The shops' wallets FOR UPDATE, in id order (after the shop rows; the shop wallet is the last lock of every shop money path). */
   async lockShopWallets(context: TransactionContext, shopIds: readonly string[]): Promise<void> {
     if (shopIds.length > 0) {
       await context.query('SELECT wallet_id FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[]) ORDER BY shop_id FOR UPDATE', [[...shopIds]]);
     }
   }
 
-  /** The wallet row FOR UPDATE (none = nothing to lock). */
   async lockWallet(context: TransactionContext, driverId: string | undefined): Promise<void> {
     if (driverId !== undefined) {
       await context.query('SELECT wallet_id FROM app.driver_wallets WHERE driver_id = $1::uuid FOR UPDATE', [driverId]);

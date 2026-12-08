@@ -6,18 +6,11 @@ import { AppError } from '../../platform/common/app-errors';
 import { CustomerProfileService } from './customer-profile-service';
 import { parseCustomerProfileUpdateBody, rejectBodyAndQuery, rejectQuery } from './customer-profile-validation';
 
-/**
- * HTTP adapter of the own customer profile (M01.05): GET and PUT /v1/customer/me/profile. It parses strictly, calls one
- * service and wraps the result in { data }. The caller is the authenticated principal only: no path parameter, no query and
- * no body field names a user. Transport headers (Cache-Control: no-store ...) come from clientAuthTransportMiddleware,
- * installed in front of the body parser by configureApp. No business rule lives here and nothing here logs a body.
- */
 @Controller('customer/me/profile')
 @UseGuards(SessionAuthGuard)
 export class CustomerProfileController {
   constructor(private readonly profiles: CustomerProfileService) {}
 
-  /** The caller's own profile, or { data: null } for a customer that has no profile row. No body, no query. */
   @Get()
   async read(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectBodyAndQuery(request, query);
@@ -39,7 +32,6 @@ export class CustomerProfileController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

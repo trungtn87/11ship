@@ -32,7 +32,6 @@ FakeDiscoveryApi seeded() => FakeDiscoveryApi(
         FakeDishEntry('d4', 'Mực nướng', 150000, 'c2'),
       ],
     ),
-    // Issue #190: what an OLDER server (or a stale list) may still send. It is not set up, so the app never draws it, whatever the server said.
     FakeShopEntry(
       's5',
       'Quán Máy Chủ Cũ',
@@ -219,7 +218,6 @@ void main() {
       expect(c.hasMore, isFalse);
     });
 
-    // Issue #281: the orange "Chưa cập nhật" must follow a refresh that really failed, not the app going to the background or a reload that has only started.
     test('going to the background, coming back and a pending refresh never flag the list as not up to date (issue #281)', () async {
       final FakeDiscoveryApi api = seeded();
       final DiscoveryController c = DiscoveryController(api: api);
@@ -310,7 +308,6 @@ void main() {
         accuracyMeters: 10,
         takenAt: DateTime.now(),
       );
-      // The straight line is about 1.0 km; the road the server found is 3.4 km. The card shows the road, labelled as such, and never the Haversine number.
       expect(shop.straightLineKm(fix), closeTo(1.026, 0.02));
       await tester.pumpWidget(
         MaterialApp(
@@ -339,7 +336,6 @@ void main() {
         ),
       );
       expect(find.text('Quãng đường từ quán đến vị trí hiện tại: đang tính…'), findsOneWidget);
-      // Road unknown: it says so and does not expose a straight-line substitute.
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -835,7 +831,6 @@ void main() {
         );
         addTearDown(empty.dispose);
         await home(tester, empty);
-        // F01 no shops (no filter): a calm card, not the filter-empty copy; the CTA is absent without a callback.
         expect(find.byKey(const Key('home-no-shops')), findsOneWidget);
         expect(find.text('Chưa có quán đang phục vụ'), findsOneWidget);
         expect(find.text('Chưa có quán phù hợp'), findsNothing);
@@ -1029,7 +1024,6 @@ void main() {
           400,
           scrollable: list,
         );
-        // scrollUntilVisible can stop with only the top edge of the button on screen; bring it fully in view before tapping.
         await tester.ensureVisible(find.byKey(const Key('search-more')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('search-more')));
@@ -1080,7 +1074,6 @@ void main() {
         );
         await tester.tap(find.byTooltip('Quay lại').last);
         await tester.pumpAndSettle();
-        // The dish was hidden meanwhile: the shop no longer lists it.
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
           MaterialApp(

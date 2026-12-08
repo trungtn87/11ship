@@ -6,12 +6,6 @@ import '../account/api_client.dart';
 import '../account/models.dart';
 import '../account/session_controller.dart';
 
-// Issue #190: "Hoàn tất thiết lập cửa hàng" - the checklist x/4 the SERVER computes from the real data (account, shop info + schedule, a pickup point
-// from GPS, a first sellable dish). GET /v1/onboarding/shop/setup. The app decides nothing: it draws steps and states, opens the right screen for a
-// missing one, and says "ready" only when the server says the shop is public. There is no "submit" and no waiting for an administrator.
-// The same rules as the other owner reads: the LATEST answer wins, a failed refresh keeps the last answer marked out of date, a session that ended
-// drops everything, and nothing is invented.
-
 enum SetupLoad { idle, loading, ready, failed }
 
 @immutable
@@ -42,25 +36,20 @@ class ShopSetup {
 
   final String shopId;
 
-  /// INCOMPLETE (profile not finished) / ACTIVE / DISABLED, as the shop row says.
   final String status;
 
-  /// INCOMPLETE (not set up) / ACTIVATED / LOCKED / NEEDS_REVIEW.
   final String state;
   final int completedSteps;
   final int totalSteps;
   final List<SetupStepView> steps;
   final List<String> missing;
 
-  /// Customers can see the shop now.
   final bool isPublic;
   final bool activated;
   final DateTime? activatedAt;
 
-  /// The administrator's request to complete the setup, if one is pending.
   final String? requestNote;
 
-  /// ADMIN / OWNER_ACCOUNT when the shop is locked.
   final String? lock;
 
   bool get isActivated => state == 'ACTIVATED' && isPublic;
@@ -75,7 +64,6 @@ class ShopSetup {
   static const List<String> keys = <String>['ACCOUNT', 'SHOP_INFO', 'LOCATION', 'FIRST_ITEM'];
   static const List<String> states = <String>['INCOMPLETE', 'ACTIVATED', 'LOCKED', 'NEEDS_REVIEW'];
 
-  /// Strict: anything that is not exactly the documented shape is null (the caller then shows "could not read", never a half-filled checklist).
   static ShopSetup? tryParse(Object? data) {
     if (data is! Map<String, Object?>) return null;
     final Object? id = data['shop_id'];
@@ -149,14 +137,11 @@ class ShopSetupController extends ChangeNotifier {
 
   SetupLoad get loadState => _load;
 
-  /// The last answer of the server; null = the person has no shop or nothing was read yet.
   ShopSetup? get setup => _setup;
   AuthFailure? get failure => _failure;
 
-  /// The last answer is kept but a newer read failed.
   bool get stale => _stale;
 
-  /// The shop became public while this controller was watching (or moments before it started): show the "ready" message once.
   bool get justActivated => _justActivated;
 
   void acknowledgeActivation() {
@@ -173,7 +158,6 @@ class ShopSetupController extends ChangeNotifier {
     await _read(initial: true);
   }
 
-  /// After a screen that may have changed the setup, on resume and on the timer. Never overlaps itself.
   Future<void> refresh() async {
     if (_refreshing || _load == SetupLoad.loading) return;
     await _read(initial: false);

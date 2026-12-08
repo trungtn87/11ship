@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Matches the existing API contract; do not silently rewrite a phone number.
 String? phoneError(String value) {
   if (value.trim().isEmpty) return 'Nhập số điện thoại.';
   if (!RegExp(r'^(?:\+84|84|0)[0-9]{9}$').hasMatch(value.trim())) {
@@ -31,7 +30,6 @@ String? passwordError(String value) {
       : null;
 }
 
-/// Stable anchors reveal the first invalid field after the error lines are laid out.
 class FormFeedback {
   final Map<String, GlobalKey> _keys = <String, GlobalKey>{};
   bool attempted = false;
@@ -67,7 +65,6 @@ class FormFeedback {
   }
 }
 
-/// The action caller owns busy/session/business guards. This only checks visible input fields.
 bool validateInputForm(BuildContext context) {
   final Set<FormFieldState<Object?>> invalid =
       Form.maybeOf(context)?.validateGranularly() ??

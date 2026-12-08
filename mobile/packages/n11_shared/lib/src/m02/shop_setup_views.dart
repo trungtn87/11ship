@@ -4,9 +4,6 @@ import '../tokens.dart';
 import '../widgets/components.dart';
 import 'shop_setup_controller.dart';
 
-// Issue #190: the checklist card "Hoàn tất thiết lập cửa hàng" (x/4) and the two sentences around it. Everything on it is the server's answer; a
-// tap on a step that is not done opens the screen where it is done (the caller decides which). Vietnamese only, plain, no approval wording.
-
 const String kSetupReadyTitle = 'Cửa hàng của bạn đã sẵn sàng!';
 const String kSetupReadyText = 'Khách hàng có thể tìm thấy quán và đặt món khi quán mở cửa.';
 
@@ -50,7 +47,6 @@ String setupMissingText(List<String> codes) => <String>[for (final String c in c
   }
 }
 
-/// The one-time "ready" message, shown when the server has just activated the shop.
 class ShopSetupReadyBanner extends StatelessWidget {
   const ShopSetupReadyBanner({super.key, required this.onClose});
 
@@ -73,7 +69,6 @@ class ShopSetupChecklist extends StatelessWidget {
 
   final ShopSetup setup;
 
-  /// A step that is not done was tapped: its key and the codes the server says are missing in it.
   final void Function(String key, List<String> missing) onStep;
   final bool stale;
   final VoidCallback? onRetry;

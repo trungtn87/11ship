@@ -14,12 +14,6 @@ import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { hideDish } from './support/m10-menu';
 
-// M10 on a REAL Nest pipeline and PostgreSQL: the cart, the check and the sending of an Order (prices, hours, the retry that must not make two), the shop
-// editing / confirming / refusing, the customer cancelling only before confirmation, "ready" and "call a Shipper" as independent steps, the scheduled
-// Order (also past midnight), the link to the delivery of M07 (calling again, cancelling the dish order before pickup, complete once, fail and the goods),
-// the snapshots, the permissions and the notifications. The M14 routing service is a REAL local HTTP server. Cases from the Owner's acceptance list are
-// named in the test titles.
-
 describe('M10 — food orders', () => {
   let app: AuthApp;
   let router: http.Server;
@@ -35,7 +29,6 @@ describe('M10 — food orders', () => {
   let policyVersion = 1;
   const drivers: string[] = [];
   let addedPolicy = false;
-  // Accounts and shops made inside single tests: they are cleaned up with the rest.
   const extraShops: string[] = [];
   const extraUsers: string[] = [];
   const extraCustomers: string[] = [];
@@ -74,16 +67,12 @@ describe('M10 — food orders', () => {
   });
 
   afterAll(async () => {
-    // Whatever the outbox still holds is consumed first, so nothing lands in the inbox of an account after its rows are gone.
     for (let pass = 0; pass < 200 && (await runtime().dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
     await cleanupOrders(app, { shopIds: [shop.shopId, otherShop.shopId, ...extraShops], customerIds: [alice.userId, bob.userId, ...extraCustomers], drivers, userIds: [alice.userId, bob.userId, shop.userId, otherShop.userId, ...extraUsers], policyAdded: addedPolicy });
     await app.close();
     await new Promise<void>((resolve) => router.close(() => resolve()));
   });
-
-  // ---- helpers -------------------------------------------------------------------------------------------------------------------
 
   type Verb = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   const call = (token: string, method: Verb, path: string, body?: unknown, key: string = randomUUID()): Promise<ApiResponse> =>
@@ -136,8 +125,6 @@ describe('M10 — food orders', () => {
   const orderSweeper = (): OrderSweeper => app.running.app.get(OrderSweeper);
   const shipper = (funds = 50_000): Promise<Shipper> => newShipper(app, drivers, funds);
 
-  // ---- cart ----------------------------------------------------------------------------------------------------------------------
-
   it('the cart belongs to one shop: the same dish with the same note merges, another note is its own line, and the cart survives (read back from the server)', async () => {
     const put = ok(await asCustomer(alice, 'PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 1, note: 'ít cay' }, { item_id: pho.itemId, quantity: 2, note: ' Ít  cay ' }, { item_id: pho.itemId, quantity: 1 }, { item_id: tea.itemId, quantity: 3 }], note: 'Gọi trước khi giao' }));
     const cart = put.cart as Json;
@@ -146,11 +133,9 @@ describe('M10 — food orders', () => {
     const again = ok(await asCustomer(alice, 'GET', '/customers/me/cart')).cart as Json;
     expect(again.lines).toHaveLength(3);
     expect(again.note).toBe('Gọi trước khi giao');
-    // A dish that is not of this shop is refused, nothing is stored.
     const foreign = await newDish(app, otherShop.token, 'Món quán khác', 30_000);
     expect(refused(await asCustomer(alice, 'PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: [{ item_id: foreign.itemId, quantity: 1 }] }))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
     expect(((ok(await asCustomer(alice, 'GET', '/customers/me/cart')).cart as Json).lines as Json[])).toHaveLength(3);
-    // Replacing with a cart of the other shop is a whole new cart (the app asks first); one cart per customer.
     ok(await asCustomer(alice, 'PUT', '/customers/me/cart', { shop_id: otherShop.shopId, lines: [{ item_id: foreign.itemId, quantity: 2 }] }));
     expect(await countRows(app.pool, 'SELECT 1 FROM app.customer_carts WHERE user_id = $1::uuid', [alice.userId])).toBe(1);
     ok(await asCustomer(alice, 'DELETE', '/customers/me/cart'));
@@ -171,24 +156,20 @@ describe('M10 — food orders', () => {
     ok(await asCustomer(bob, 'DELETE', '/customers/me/cart'));
   });
 
-  // ---- the check and the sending -------------------------------------------------------------------------------------------------
-
   it('the check before sending shows the dishes at today\'s price and an estimated fee from M06; the fee is separate and unknown is never 0', async () => {
     const body = { shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 2 }], recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS };
     const preview = ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', body));
     expect(preview).toMatchObject({ ok: true, blockers: [], items_total_vnd: 90_000, fee: { status: 'PRICED', fee_vnd: 10_000, distance_m: 2500, reason: null }, expected_total_vnd: 100_000 });
     expect(preview.fee).toMatchObject({ snapshot: '21,105.8>21,105.82', policy_version: policyVersion });
-    // No pin: no route and no fee. The entry tier must not masquerade as a quote.
     const unpinned = ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', { ...body, address: { address_text: '5 Phố Cổ' } }));
     expect(unpinned).toMatchObject({ ok: true, fee: { status: 'UNAVAILABLE', fee_vnd: null, distance_m: null, reason: 'DROPOFF_PIN_MISSING' }, expected_total_vnd: null });
-    // A dish nobody sells is a blocker, not a silent drop.
     const bad = ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', { ...body, lines: [{ item_id: randomUUID(), quantity: 1 }] }));
     expect(bad.ok).toBe(false);
     expect(bad.lines[0]).toMatchObject({ issue: 'ITEM_UNAVAILABLE' });
   });
 
   it('#205: voluntary tip becomes one server-validated agreed delivery fee and retries never add it twice', async () => {
-    const lines = [line(pho, 10), line(tea, 1)]; // 455,000đ
+    const lines = [line(pho, 10), line(tea, 1)];
     const previewBody = { shop_id: shop.shopId, lines: lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, ...(l.note === undefined ? {} : { note: l.note }) })), recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS, tip_vnd: 20_000 };
     const preview = ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', previewBody));
     expect(preview).toMatchObject({ items_total_vnd: 455_000, tip_vnd: 20_000, fee: { fee_vnd: 10_000 }, expected_total_vnd: 485_000 });
@@ -240,8 +221,6 @@ describe('M10 — food orders', () => {
     const created = ok(await asCustomer(alice, 'POST', '/customers/me/orders', accepted), 201);
     expect(created.money.fee).toMatchObject({ fee_vnd: null, distance_m: null, reason: 'DROPOFF_PIN_MISSING' });
     expect((await shopView(String(created.order_id))).money.fee).toMatchObject({ fee_vnd: null, distance_m: null, reason: 'DROPOFF_PIN_MISSING' });
-    // A legacy retry of an Order that already committed remains idempotent; only
-    // a NEW Order from a client that cannot confirm quotes is refused.
     const legacyRetry = await asCustomer(alice, 'POST', '/customers/me/orders', { ...accepted, expected_quote: undefined });
     expect([200, 201]).toContain(legacyRetry.status);
     expect((dataOf(legacyRetry) as Json).order_id).toBe(created.order_id);
@@ -318,7 +297,6 @@ describe('M10 — food orders', () => {
     expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE customer_user_id = $1::uuid', [alice.userId])).toBe(before);
     const fresh = await place(alice, [line(dish, 1, undefined, 22_000)]);
     expect(fresh.money.items_total_vnd).toBe(22_000);
-    // A wrong total with the right prices is refused as well.
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', checkout([line(dish, 1, undefined, 22_000)], { items_total_vnd: 21_000 })))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
   });
 
@@ -375,23 +353,18 @@ describe('M10 — food orders', () => {
     const dish = await newDish(app, lost.token, 'Món còn ảnh', 10_000);
     const first = ok(await asCustomer(alice, 'POST', '/customers/me/orders', { ...checkout([line(dish, 1)]), shop_id: lost.shopId }), 201);
     const before = await orderRow(String(first.order_id));
-    // Removing the optional picture keeps cart, preview and checkout eligible.
     await app.pool.query('UPDATE app.menu_items SET image_id = NULL, version = version + 1 WHERE item_id = $1::uuid', [dish.itemId]);
     ok(await asCustomer(alice, 'PUT', '/customers/me/cart', { shop_id: lost.shopId, lines: [{ item_id: dish.itemId, quantity: 1 }] }));
     expect(ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', { shop_id: lost.shopId, lines: [{ item_id: dish.itemId, quantity: 1 }], recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS }))).toMatchObject({ ok: true });
     ok(await asCustomer(alice, 'POST', '/customers/me/orders', { ...checkout([line(dish, 1)]), shop_id: lost.shopId }), 201);
-    // Hiding the last VISIBLE dish still removes readiness, irrespective of its picture.
     await app.pool.query("UPDATE app.menu_items SET status = 'HIDDEN', version = version + 1 WHERE item_id = $1::uuid", [dish.itemId]);
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', { ...checkout([line(dish, 1)]), shop_id: lost.shopId }))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
     expect(ok(await asCustomer(alice, 'POST', '/customers/me/orders/preview', { shop_id: lost.shopId, lines: [{ item_id: dish.itemId, quantity: 1 }], recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS }))).toMatchObject({ ok: false, blockers: expect.arrayContaining(['SHOP_NOT_OPEN']) });
     expect(refused(await asCustomer(alice, 'PUT', '/customers/me/cart', { shop_id: lost.shopId, lines: [{ item_id: dish.itemId, quantity: 1 }] }))).toEqual({ status: 409, code: 'ORDER_SHOP_NOT_OPEN' });
-    // The Order placed earlier is exactly as it was and the shop still sees and handles it.
     expect(await orderRow(String(first.order_id))).toEqual(before);
     expect(ok(await asShop('GET', `/shop/me/orders/${String(first.order_id)}`, undefined, undefined, lost))).toMatchObject({ status: 'PENDING_CONFIRMATION' });
-    // Showing the dish restores orders without adding a picture.
     await app.pool.query("UPDATE app.menu_items SET status = 'VISIBLE', version = version + 1 WHERE item_id = $1::uuid", [dish.itemId]);
     ok(await asCustomer(alice, 'POST', '/customers/me/orders', { ...checkout([line(dish, 1)]), shop_id: lost.shopId }), 201);
-    // A (0, 0) pickup placeholder is not a GPS point either.
     await app.pool.query('UPDATE app.shops SET pickup_lat = 0, pickup_lng = 0 WHERE shop_id = $1::uuid', [lost.shopId]);
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', { ...checkout([line(dish, 1)]), shop_id: lost.shopId }))).toEqual({ status: 409, code: 'ORDER_SHOP_NOT_OPEN' });
     await cleanupOrders(app, { shopIds: [lost.shopId], customerIds: [], drivers: [], userIds: [] });
@@ -410,10 +383,8 @@ describe('M10 — food orders', () => {
     const ids = new Set(results.filter((r) => r.status === 200 || r.status === 201).map((r) => String((dataOf(r) as Json).order_id)));
     expect(ids.size).toBe(1);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE client_ref = $1::uuid', [racing.client_ref])).toBe(1);
-    // The reference of a send that never arrived finds nothing; of one that did, finds the Order.
     expect(ok(await asCustomer(alice, 'GET', `/customers/me/orders/lookup?client_ref=${String(body.client_ref)}`)).order_id).toBe(first.order_id);
     expect(refused(await asCustomer(alice, 'GET', `/customers/me/orders/lookup?client_ref=${randomUUID()}`))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
-    // The same key with a different request is refused, not answered with the old Order.
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', checkout([line(bun, 3)]), key))).toEqual({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
   });
 
@@ -424,21 +395,15 @@ describe('M10 — food orders', () => {
     expect(refused(await asCustomer(bob, 'POST', `/customers/me/orders/${id}/cancel`, { expected_version: 1 }))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
     expect(refused(await asShop('GET', `/shop/me/orders/${id}`, undefined, undefined, otherShop))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
     expect(refused(await asShop('POST', `/shop/me/orders/${id}/confirm`, { expected_version: 1 }, undefined, otherShop))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
-    // A customer is not a shop and a shop owner is not a customer of the shop routes.
     expect(refused(await asCustomer(alice, 'GET', '/shop/me/orders')).status).toBeGreaterThanOrEqual(403);
-    // OD-1 (N): every client-auth account holds CUSTOMER, so a shop owner reads the customer route too, but only its OWN (empty) list.
     const ownerAsCustomer = await call(shop.token, 'GET', '/customers/me/orders');
     expect([ownerAsCustomer.status, (ok(ownerAsCustomer).orders as Json[]).length]).toEqual([200, 0]);
     expect((await app.call('GET', '/customers/me/orders', {})).status).toBe(401);
-    // The lists carry only the caller's own Orders.
     const mine = ok(await asCustomer(bob, 'GET', '/customers/me/orders?scope=processing')).orders as Json[];
     expect(mine.map((o) => o.order_id)).not.toContain(id);
-    // Nothing from the client names an actor or a status.
     expect((await asCustomer(alice, 'POST', '/customers/me/orders', { ...checkout([line(bun, 1)]), customer_user_id: bob.userId })).status).toBe(400);
     expect((await asShop('POST', `/shop/me/orders/${id}/confirm`, { expected_version: 1, status: 'COMPLETED' })).status).toBe(400);
   });
-
-  // ---- the shop: edit, confirm, refuse; the customer cancels --------------------------------------------------------------------
 
   it('the shop edits quantity, price and removes a dish before confirming; confirming an edited Order needs a reason; the customer sees the original and the confirmed version', async () => {
     const order = await place(alice, [line(pho, 2), line(tea, 2), line(bun, 1)]);
@@ -457,7 +422,6 @@ describe('M10 — food orders', () => {
     expect(seen.change_reason).toBe('Hết bún chả, khách đồng ý bớt 1 phở');
     const edit = seen.timeline.find((e: Json) => e.type === 'order.edited');
     expect(edit.details.changes).toHaveLength(3);
-    // From the moment of confirmation the dishes and the amount are locked — at the API and in the database.
     expect(refused(await asShop('POST', `/shop/me/orders/${id}/edit`, { expected_version: 3, changes: [{ line_id: phoLine, quantity: 5 }] }))).toEqual({ status: 409, code: 'ORDER_STATE_CONFLICT' });
     await expect(app.pool.query('UPDATE app.order_items SET quantity = 9 WHERE line_id = $1::uuid', [phoLine])).rejects.toThrow(/ORDER_ITEMS_LOCKED/u);
     await expect(app.pool.query('UPDATE app.orders SET items_total_vnd = 1, version = version + 1 WHERE order_id = $1::uuid', [id])).rejects.toThrow(/ORDER_ITEMS_LOCKED/u);
@@ -470,7 +434,6 @@ describe('M10 — food orders', () => {
     expect(edited.money.items_total_vnd).toBe(0);
     expect(refused(await asShop('POST', `/shop/me/orders/${String(empty.order_id)}/confirm`, { expected_version: 2, change_reason: 'x' }))).toEqual({ status: 409, code: 'ORDER_EMPTY' });
     await expect(app.pool.query(`UPDATE app.orders SET status = 'PREPARING', confirmed_at = now(), edited_at = now(), change_reason = 'x', version = version + 1 WHERE order_id = $1::uuid`, [empty.order_id])).rejects.toThrow(/ORDER_EMPTY_CONFIRMATION/u);
-    // Refusing needs a reason.
     expect((await asShop('POST', `/shop/me/orders/${String(empty.order_id)}/reject`, { expected_version: 2 })).status).toBe(400);
     const rejected = ok(await asShop('POST', `/shop/me/orders/${String(empty.order_id)}/reject`, { expected_version: 2, reason: 'Hết món' }));
     expect(rejected).toMatchObject({ status: 'REJECTED_BY_SHOP', display_status: 'REJECTED', end_reason: 'Hết món' });
@@ -478,8 +441,6 @@ describe('M10 — food orders', () => {
     expect(seen).toMatchObject({ display_status: 'REJECTED', end_reason: 'Hết món', end_actor: 'SHOP' });
     expect(seen.can.cancel).toBe(false);
   });
-
-  // ---- issue #238: the customer edits the Order while it waits for the shop -----------------------------------------------------------
 
   const editBody = (order: Json, lines: Json[], over: Json = {}): Json => ({
     expected_version: order.version,
@@ -507,15 +468,12 @@ describe('M10 — food orders', () => {
     expect(edited.items.map((i: Json) => [i.name, i.quantity])).toEqual([['Phở bò', 1], ['Bún chả', 1]]);
     expect(edited.recipient).toMatchObject({ name: 'Người nhận mới', phone: '+84987654321' });
     expect(edited.note).toBe('Ít hành');
-    // The same key is the same edit: nothing happens twice.
     expect(ok(await edit(alice, order, lines, { note: 'Ít hành', delivery_note: 'Gọi trước khi đến' }, key)).version).toBe(2);
     const row = await orderRow(id);
     expect(row.customer_edit_count).toBe(1);
-    // The wait clock, the identity and the payment side are untouched.
     for (const column of ['created_at', 'code', 'client_ref', 'shop_id', 'scheduled_for', 'timeout_snapshot', 'timeout_next_reminder_at', 'paid_vnd']) {
       expect([column, row[column]]).toEqual([column, before[column]]);
     }
-    // The first version is not lost: the dishes of both versions are in the table, the replaced ones are history, and the event keeps before / after.
     expect(await countRows(app.pool, 'SELECT 1 FROM app.order_items WHERE order_id = $1::uuid', [id])).toBe(4);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.order_items WHERE order_id = $1::uuid AND superseded_at IS NOT NULL', [id])).toBe(2);
     const seen = await customerView(alice, id);
@@ -523,7 +481,6 @@ describe('M10 — food orders', () => {
     expect(event.details.before).toMatchObject({ items_total_vnd: 95_000 });
     expect(event.details).toMatchObject({ items_total_vnd: 85_000, edit_no: 1 });
     expect(seen.timeline.find((e: Json) => e.type === 'order.placed').details.items_total_vnd).toBe(95_000);
-    // Not the customer's Order: not found, nothing written.
     expect(refused(await edit(bob, edited, lines))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
     expect(await countRows(app.pool, "SELECT 1 FROM app.order_events WHERE order_id = $1::uuid AND type = 'order.customer_edited'", [id])).toBe(1);
   });
@@ -558,7 +515,6 @@ describe('M10 — food orders', () => {
     expect(afterShopEdit).toMatchObject({ edited: true, version: 2 });
     const edited = ok(await edit(alice, afterShopEdit, [line(pho, 1)]));
     expect(edited).toMatchObject({ edited: false, customer_edited: true, version: 3, change_reason: null });
-    // The shop's screen still showed version 2: it must load the new one first.
     expect(refused(await asShop('POST', `/shop/me/orders/${second.order_id}/confirm`, { expected_version: 2 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
     const seenByShop = await shopView(String(second.order_id));
     expect(seenByShop).toMatchObject({ customer_edited: true, customer_edit_count: 1 });
@@ -597,7 +553,6 @@ describe('M10 — food orders', () => {
     const id = String(order.order_id);
     ok(await edit(alice, order, [line(pho, 2)]));
     for (let pass = 0; pass < 50 && (await runtime().dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
     const rows = await app.pool.query("SELECT title, target_type, target_id::text AS target_id FROM app.notifications WHERE recipient_user_id = $1::uuid AND kind = 'ORDER_EDITED_BY_CUSTOMER' AND target_id = $2::uuid", [shop.userId, id]);
     expect(rows.rows).toEqual([{ title: 'Khách cập nhật đơn hàng', target_type: 'ORDER', target_id: id }]);
@@ -610,7 +565,6 @@ describe('M10 — food orders', () => {
     expect(refused(await asShop('POST', `/shop/me/orders/${String(order.order_id)}/confirm`, { expected_version: 1 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
     const running = await confirmed(alice);
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${String(running.order_id)}/cancel`, { expected_version: running.version }))).toEqual({ status: 409, code: 'ORDER_STATE_CONFLICT' });
-    // The same cancel sent twice is the same answer.
     const key = randomUUID();
     const again = await place(alice);
     const a = await asCustomer(alice, 'POST', `/customers/me/orders/${String(again.order_id)}/cancel`, { expected_version: 1 }, key);
@@ -638,8 +592,6 @@ describe('M10 — food orders', () => {
     }
   });
 
-  // ---- preparing and calling a Shipper ---------------------------------------------------------------------------------------
-
   it('there is no "Đã chuẩn bị xong" step: "Gọi shipper" itself means the dishes are ready, right after the shop confirms; a Shipper is not called before confirmation', async () => {
     const pending = await place(alice);
     expect(refused(await callShipper(pending))).toEqual({ status: 409, code: 'ORDER_STATE_CONFLICT' });
@@ -648,7 +600,6 @@ describe('M10 — food orders', () => {
     expect(a.can).not.toHaveProperty('ready');
     expect(a).not.toHaveProperty('ready_at');
     expect(a.can).toMatchObject({ call_shipper: true });
-    // The APK built before this change still posts to /ready: the call is answered (shop rights and state checked), nothing is recorded and nothing is blocked by it.
     const oldCall = ok(await asShop('POST', `/shop/me/orders/${String(a.order_id)}/ready`, { expected_version: a.version }));
     expect(oldCall).toMatchObject({ order_id: a.order_id, status: 'PREPARING', version: a.version });
     expect(oldCall.can).not.toHaveProperty('ready');
@@ -681,11 +632,9 @@ describe('M10 — food orders', () => {
     expect(called.money.fee).toMatchObject({ payer: 'SHOP', amount_vnd: 10_000, status: 'FINAL' });
     expect(called.money.expected_total_vnd).toBe(95_000);
     expect(refused(await asShop('POST', `/shop/me/orders/${String(order.order_id)}/payment`, { expected_version: called.version, paid_vnd: 60_000 }))).toEqual({ status: 409, code: 'ORDER_PAYMENT_LOCKED' });
-    // Fee and dishes are shown apart to the customer; the total is given only when the fee is known.
     const seen = await customerView(alice, String(order.order_id));
     expect(seen.money).toMatchObject({ items_total_vnd: 95_000, fee: { payer: 'SHOP', amount_vnd: 10_000, status: 'FINAL' } });
     expect(seen.delivery).toMatchObject({ state: 'waiting_driver', shipper: null, location: null });
-    // At most one active delivery per Order — at the API and in the database.
     expect(refused(await callShipper(called))).toEqual({ status: 409, code: 'ORDER_STATE_CONFLICT' });
     await expect(
       app.pool.query(
@@ -704,7 +653,6 @@ describe('M10 — food orders', () => {
     const replay = ok(await callShipper(order, {}, key), 201);
     expect(replay.delivery.delivery_id).toBe(first.delivery.delivery_id);
     expect(await deliveryOf(String(order.order_id))).toHaveLength(1);
-    // The shop ends only the delivery (M07 "hủy yêu cầu giao"): the Order stays, a new call is possible.
     const dv = first.delivery as Json;
     ok(await asShop('POST', `/shop/me/deliveries/${String(dv.delivery_id)}/cancel`, { reason: 'Chờ lâu', expected_version: dv.version }));
     const after = await shopView(String(order.order_id));
@@ -715,7 +663,6 @@ describe('M10 — food orders', () => {
     expect(rows.map((r) => r.state)).toEqual(['cancelled_by_merchant', 'waiting_driver']);
     expect(rows[1]?.previous_delivery_id).toBe(rows[0]?.delivery_id);
     expect(again.deliveries).toHaveLength(2);
-    // M07's own recall of an Order delivery still works and respects the Order.
     const stale = rows[0] as Json;
     expect(refused(await asShop('POST', `/shop/me/deliveries/${String(stale.delivery_id)}/recall`, {})).status).toBe(409);
   });
@@ -767,8 +714,6 @@ describe('M10 — food orders', () => {
     }
   });
 
-  // ---- cancelling the dish order -------------------------------------------------------------------------------------------------
-
   it('"hủy đơn món" before pickup ends the Order AND the delivery and gives the commission back; the Shipper loses nothing', async () => {
     const s = await shipper();
     const order = await confirmed(alice);
@@ -783,7 +728,6 @@ describe('M10 — food orders', () => {
     expect((await deliveryOf(String(order.order_id))).map((r) => r.state)).toEqual(['cancelled_by_merchant']);
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 });
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_assignments WHERE delivery_id = $1::uuid AND status = 'CANCELLED_BY_SHOP'`, [did])).toBe(1);
-    // The Shipper's screen no longer shows the delivery as theirs to run, and their location is no longer readable by anyone.
     const mine = await asShipper(s, 'GET', `/driver/deliveries/${did}`);
     expect(mine.status).toBe(200);
     expect((dataOf(mine) as Json).state).toBe('cancelled_by_merchant');
@@ -816,8 +760,6 @@ describe('M10 — food orders', () => {
       }
     }
   });
-
-  // ---- completing and failing ----------------------------------------------------------------------------------------------------
 
   async function toDelivering(s: Shipper, order: Json): Promise<{ did: string; version: number }> {
     const called = ok(await callShipper(order), 201);
@@ -878,10 +820,8 @@ describe('M10 — food orders', () => {
     expect(await walletOf(app, s)).toEqual({ balance: 49_000, held: 0 });
     expect(await countRows(app.pool, `SELECT 1 FROM app.wallet_ledger_entries l JOIN app.delivery_assignments a ON a.assignment_id = l.commission_assignment_id WHERE a.delivery_id = $1::uuid`, [did])).toBe(1);
     expect(await customerView(alice, oid)).toMatchObject({ status: 'COMPLETED', display_status: 'COMPLETED', delivery: { state: 'completed', shipper: null, location: null } });
-    // A completed Order cannot be cancelled by anyone, nor called again.
     expect(refused(await asShop('POST', `/shop/me/orders/${oid}/cancel`, { expected_version: Number(row.version), reason: 'x' })).status).toBe(409);
     expect(refused(await callShipper({ order_id: oid, version: Number(row.version) })).status).toBe(409);
-    // The database itself refuses to complete an Order twice or to end it with a delivery still running.
     await expect(app.pool.query(`UPDATE app.orders SET status = 'COMPLETED', version = version + 1 WHERE order_id = $1::uuid`, [oid])).rejects.toThrow(/ORDER_TERMINAL/u);
   });
 
@@ -917,13 +857,10 @@ describe('M10 — food orders', () => {
     expect(seen.can).toMatchObject({ cancel: false, cancel_after_pickup: true });
     expect((await shopView(oid)).can).toMatchObject({ cancel: false });
     expect(((await shopView(oid)).delivery as Json).can).toMatchObject({ cancel: false, cancel_after_pickup: false });
-    // The Shipper: no failure report (even straight to the API), no give-back.
     expect(refused(await asShipper(s, 'POST', `/driver/deliveries/${did}/fail`, { expected_version: version, reason_code: 'OTHER', goods_condition: 'WITH_SHIPPER', note: 'x' }))).toEqual({ status: 403, code: 'SHIPPER_FAIL_NOT_ALLOWED' });
     expect(refused(await asShipper(s, 'POST', `/driver/deliveries/${did}/release`, { reason: 'x', expected_version: version }))).toEqual({ status: 409, code: 'AFTER_PICKUP_NO_CANCEL' });
-    // The shop: neither the Order nor the request of a customer's order.
     expect(refused(await asShop('POST', `/shop/me/orders/${oid}/cancel`, { expected_version: seen.version, reason: 'x' }))).toEqual({ status: 409, code: 'AFTER_PICKUP_NO_CANCEL' });
     expect(refused(await asShop('POST', `/shop/me/deliveries/${did}/cancel`, { expected_version: version, reason: 'x' }))).toEqual({ status: 409, code: 'AFTER_PICKUP_NO_CANCEL' });
-    // Another customer and a missing reason.
     expect(refused(await asCustomer(bob, 'POST', `/customers/me/orders/${oid}/cancel-after-pickup`, { expected_version: seen.version, reason: 'x' })).status).toBe(404);
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/cancel-after-pickup`, { expected_version: seen.version })).status).toBe(400);
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/cancel-after-pickup`, { expected_version: seen.version + 5, reason: 'x' }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
@@ -947,19 +884,15 @@ describe('M10 — food orders', () => {
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_assignments WHERE delivery_id = $1::uuid AND status = 'CANCELLED_BY_CUSTOMER' AND end_actor = 'CUSTOMER'`, [did])).toBe(1);
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_incidents WHERE delivery_id = $1::uuid AND status = 'OPEN' AND custody = 'SHIPPER'`, [did])).toBe(1);
     expect(await countRows(app.pool, `SELECT 1 FROM app.order_events WHERE order_id = $1::uuid AND type = 'order.completed'`, [oid])).toBe(0);
-    // Repeating it, or the Shipper completing, changes nothing.
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/cancel-after-pickup`, { expected_version: Number(cancelled.version), reason: 'Lần hai' })).status).toBe(409);
     expect((await asShipper(s, 'POST', `/driver/deliveries/${did}/complete`, { expected_version: 1 })).status).toBeGreaterThanOrEqual(400);
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 });
-    // Audit and notices: who, why, and both sides hear of it.
     expect(await countRows(app.pool, `SELECT 1 FROM app.audit_logs WHERE resource_id = $1::text AND action = 'delivery.cancel_after_pickup.v1' AND metadata->>'actor_type' = 'CUSTOMER' AND metadata->>'reason' = 'Tôi đổi ý, không cần nữa'`, [did])).toBe(1);
     for (let pass = 0; pass < 200 && (await runtime().dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
     const kindsOf = async (userId: string): Promise<string[]> => (await app.pool.query(`SELECT kind FROM app.notifications WHERE recipient_user_id = $1::uuid ORDER BY created_at`, [userId])).rows.map((r) => String(r.kind));
     expect(await kindsOf(shop.userId)).toContain('ORDER_CANCELLED_BY_CUSTOMER');
     expect(await kindsOf(s.userId)).toContain('DELIVERY_CANCELLED');
-    // The shop settles the goods; the order stays ended.
     ok(await asShop('POST', `/shop/me/deliveries/${did}/custody`, { resolution: 'HANDLED_NO_RETURN', note: 'Shipper đã trả lại hàng cho quán' }));
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_incidents WHERE delivery_id = $1::uuid AND status = 'CLOSED'`, [did])).toBe(1);
     expect((await orderRow(oid)).status).toBe('CANCELLED_BY_CUSTOMER');
@@ -989,45 +922,37 @@ describe('M10 — food orders', () => {
     const did = String((called.delivery as Json).delivery_id);
     expect(called.delivery).toMatchObject({ fee: { payer: 'CUSTOMER', decider: 'CUSTOMER' } });
     ok(await counter(s, did, 16_000));
-    // The shop is told it waits for the payer and cannot answer in their place; the customer sees the question.
     expect(((await shopView(oid)).delivery as Json).can).toMatchObject({ decide_fee: false, wait_customer_fee: true });
     expect(refused(await asShop('POST', `/shop/me/deliveries/${did}/fee/counter-accept`, { expected_version: Number(((await shopView(oid)).delivery as Json).version) }))).toEqual({ status: 409, code: 'DELIVERY_STATE_CONFLICT' });
     const asked = await deliveryOfOrder(alice, oid);
     expect(asked.fee_decision).toMatchObject({ state: 'COUNTERED', current_vnd: 14_000, offered_vnd: 16_000, can_decline: true });
     expect(refused(await asCustomer(bob, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'REJECT', expected_version: asked.version })).status).toBe(404);
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'REJECT', expected_version: Number(asked.version) + 3 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
-    // Refused: the Order and the request stay, the fee stays, the search goes on.
     const rejected = ok(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'REJECT', expected_version: asked.version }));
     expect(rejected).toMatchObject({ status: 'PREPARING', display_status: 'SEARCHING_SHIPPER' });
     expect(rejected.delivery).toMatchObject({ state: 'waiting_driver', fee_decision: null });
     expect((await deliveryOf(oid)).map((d) => d.state)).toEqual(['waiting_driver']);
     expect(await countRows(app.pool, `SELECT 1 FROM app.shipping_fee_agreement_events e JOIN app.shipping_fee_agreements a USING (agreement_id) WHERE a.delivery_id = $1::uuid AND e.event_type = 'COUNTER_REJECTED' AND e.actor_type = 'CUSTOMER'`, [did])).toBe(1);
     for (let pass = 0; pass < 200 && (await runtime().dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained: the refused Shipper hears the answer even though nothing binds them any more
     }
     expect((await app.pool.query(`SELECT kind FROM app.notifications WHERE recipient_user_id = $1::uuid AND target_id = $2::uuid`, [s.userId, did])).rows.map((r) => r.kind)).toContain('FEE_UPDATED');
-    // The same Shipper cannot push the refused amount again; another Shipper must have the shop's earlier fee settled before taking the delivery.
     expect((await counter(s, did, 16_000)).status).toBeGreaterThanOrEqual(400);
     expect((await asShipper(s2, 'POST', `/driver/deliveries/${did}/accept`, {})).status).toBe(409);
     ok(await asShipper(s2, 'POST', `/driver/deliveries/${did}/fee/agree`, {}));
     const still = await deliveryOfOrder(alice, oid);
     expect(still.fee_decision).toMatchObject({ state: 'AWAITING_CUSTOMER', current_vnd: 14_000, offered_vnd: 14_000, can_decline: false });
-    // Refusing the shop's own proposal is not offered; accepting lets s2 take it, and the other Shipper cannot.
     expect(refused(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'REJECT', expected_version: still.version })).status).toBe(409);
     ok(await asCustomer(alice, 'POST', `/customers/me/orders/${oid}/delivery/fee`, { decision: 'ACCEPT', expected_version: still.version }));
     const taken = ok(await asShipper(s2, 'POST', `/driver/deliveries/${did}/accept`, {}));
     expect(taken.fee).toMatchObject({ amount_vnd: 14_000, status: 'FINAL' });
     expect(taken.can).toMatchObject({ confirm_fee: false, pickup: true, fail: false });
-    expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 }); // the Shipper whose counter-offer was refused holds nothing
+    expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 });
     expect(await walletOf(app, s2)).toEqual({ balance: 50_000, held: 1000 });
-    // One step: pickup, then the fee is locked and the delivery completes the Order once.
     const picked = ok(await asShipper(s2, 'POST', `/driver/deliveries/${did}/pickup`, { expected_version: taken.version }));
     ok(await asShipper(s2, 'POST', `/driver/deliveries/${did}/complete`, { expected_version: picked.version }));
     expect((await orderRow(oid)).status).toBe('COMPLETED');
     expect(await walletOf(app, s2)).toEqual({ balance: 49_000, held: 0 });
-    // Notices: the customer hears the question, the shop the progress, the Shippers the result.
     for (let pass = 0; pass < 200 && (await runtime().dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
     const kindsOf = async (userId: string): Promise<string[]> => (await app.pool.query(`SELECT kind FROM app.notifications WHERE recipient_user_id = $1::uuid AND target_id IN ($2::uuid, $3::uuid)`, [userId, oid, did])).rows.map((r) => String(r.kind));
     expect(await kindsOf(alice.userId)).toContain('FEE_COUNTERED');
@@ -1058,7 +983,6 @@ describe('M10 — food orders', () => {
 
   it('an ORDER whose fee cannot be priced is told so instead of creating a call no Shipper could take; the shop then proposes a fee, and an address-only order works with the checkout distance', async () => {
     const order = await confirmed(alice);
-    // Reproduces "no route and no estimate": the order carries no distance and no route snapshot (the pair invariant: a pointer needs its distance), and the fee table cannot price an unknown distance.
     await app.pool.query('ALTER TABLE app.orders DISABLE TRIGGER USER');
     await app.pool.query('UPDATE app.orders SET fee_estimate_distance_m = NULL, route_snapshot_id = NULL, address_lat = NULL, address_lng = NULL WHERE order_id = $1::uuid', [order.order_id]);
     await app.pool.query('ALTER TABLE app.orders ENABLE TRIGGER USER');
@@ -1081,16 +1005,12 @@ describe('M10 — food orders', () => {
     const live = (await customerView(alice, oid)).delivery as Json;
     expect(live.shipper).toMatchObject({ name: expect.any(String), plate_number: '59X1-123.45' });
     expect(live.location).toMatchObject({ lat: 21.001, lng: 105.801, freshness: 'LIVE', recorded_at: expect.any(String), age_seconds: expect.any(Number) });
-    // Another customer never sees it; the shipper hands the delivery back: tracking stops at once and the next Shipper is not the old one.
     expect(refused(await asCustomer(bob, 'GET', `/customers/me/orders/${oid}`)).status).toBe(404);
     ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/release`, { reason: 'Hỏng xe', expected_version: Number((await shopView(oid)).delivery.version) }));
     const released = (await customerView(alice, oid)).delivery as Json;
     expect(released).toMatchObject({ state: 'waiting_driver', shipper: null, location: null });
-    // A Shipper who is not holding the delivery cannot read the customer's order at all (they have no route to an Order).
     expect(refused(await asShipper(s, 'GET', `/customers/me/orders/${oid}`)).status).toBeGreaterThanOrEqual(403);
   });
-
-  // ---- scheduled orders ------------------------------------------------------------------------------------------------------------
 
   it('Case "hẹn qua đêm / 24 giờ": a wanted time inside a shift past midnight is accepted, outside it is refused, a 24-hour shop takes any time, and the time bounds apply', async () => {
     const night = await createShopOwner(app);
@@ -1099,7 +1019,6 @@ describe('M10 — food orders', () => {
     const dish = await newDish(app, night.token, 'Cháo đêm', 25_000);
     const day = vietnamInstant(2, 23);
     const weekday = vietnamWeekday(day);
-    // Opens 22:00 and closes 04:00 the NEXT day.
     await setHours(app, night.shopId, [[weekday, 22 * 60, 4 * 60, 1]]);
     const body = (at: Date): Json => ({ ...checkout([{ item_id: dish.itemId, quantity: 1, unit_price_vnd: 25_000 }], { scheduled_for: at.toISOString() }), shop_id: night.shopId });
     const inside = ok(await asCustomer(alice, 'POST', '/customers/me/orders', body(vietnamInstant(3, 1, 30))), 201);
@@ -1107,20 +1026,16 @@ describe('M10 — food orders', () => {
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', body(vietnamInstant(3, 12)))).code).toBe('ORDER_SCHEDULE_INVALID');
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', body(vietnamInstant(3, 4, 0)))).code).toBe('ORDER_SCHEDULE_INVALID');
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', body(vietnamInstant(2, 23, 0)))).code).not.toBe('ORDER_SCHEDULE_INVALID');
-    // Too soon and too far.
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', body(new Date(Date.now() + 5 * 60_000)))).code).toBe('ORDER_SCHEDULE_INVALID');
     expect(refused(await asCustomer(alice, 'POST', '/customers/me/orders', body(new Date(Date.now() + 9 * 24 * 3_600_000)))).code).toBe('ORDER_SCHEDULE_INVALID');
-    // A 24-hour shop takes any time of the day.
     await openAllWeek(app, night.shopId);
     ok(await asCustomer(alice, 'POST', '/customers/me/orders', body(vietnamInstant(2, 3, 15))), 201);
-    // A scheduled Order shows up under "Đơn hẹn" for both sides, carries the label, and the shop confirms first.
     const customerScheduled = ok(await asCustomer(alice, 'GET', '/customers/me/orders?scope=scheduled')).orders as Json[];
     expect(customerScheduled.map((o) => o.order_id)).toContain(inside.order_id);
     const shopScheduled = ok(await asShop('GET', '/shop/me/orders?filter=scheduled', undefined, undefined, night)).orders as Json[];
     expect(shopScheduled.length).toBe(3);
     expect(((ok(await asCustomer(alice, 'GET', '/customers/me/orders?scope=processing')).orders) as Json[]).map((o) => o.order_id)).not.toContain(inside.order_id);
     expect(refused(await asShop('POST', `/shop/me/orders/${String(inside.order_id)}/call-shipper`, { expected_version: 1 }, undefined, night)).code).toBe('ORDER_STATE_CONFLICT');
-    // The shop changes its hours after accepting: the Order is kept, the shop is warned, nothing is cancelled.
     const accepted = ok(await asShop('POST', `/shop/me/orders/${String(inside.order_id)}/confirm`, { expected_version: 1 }, undefined, night));
     await setHours(app, night.shopId, [[((weekday + 3) % 7) + 1, 600, 700, 0]]);
     const warned = await shopView(String(accepted.order_id), night);
@@ -1132,9 +1047,7 @@ describe('M10 — food orders', () => {
     const order = await place(alice, [line(bun, 1)], { scheduled_for: vietnamInstant(1, 12).toISOString() });
     const oid = String(order.order_id);
     const accepted = await confirm(order);
-    // Not yet due: nothing is sent.
     expect(await orderSweeper().sweep()).toMatchObject({ reminded: 0 });
-    // The wanted time comes within the reminder lead (the immutability guard is lifted for this statement only).
     const client = await app.pool.connect();
     try {
       await client.query('BEGIN');
@@ -1151,7 +1064,6 @@ describe('M10 — food orders', () => {
     expect(await countRows(app.pool, `SELECT 1 FROM app.order_events WHERE order_id = $1::uuid AND type = 'order.schedule_reminder'`, [oid])).toBe(1);
     expect(await deliveryOf(oid)).toHaveLength(0);
     expect((await orderRow(oid)).status).toBe('PREPARING');
-    // The reminder reaches the shop's inbox through M08 (once).
     for (let pass = 0; pass < 200; pass += 1) {
       if ((await runtime().dispatcher.dispatchOnce()).claimed === 0) break;
     }
@@ -1159,8 +1071,6 @@ describe('M10 — food orders', () => {
     expect(inbox.rows.filter((r) => r.target_id === oid)).toHaveLength(1);
     expect(accepted.status).toBe('PREPARING');
   });
-
-  // ---- history, reorder, notifications -------------------------------------------------------------------------------------------
 
   it('history and filters: "Đang xử lý / Đơn hẹn / Lịch sử" for the customer; pending, preparing, delivering, attention and history for the shop, with search by code or name', async () => {
     const carol = await newCustomer(app, 'Lê Thị Carol');
@@ -1201,9 +1111,7 @@ describe('M10 — food orders', () => {
     expect(cart.lines[0]).toMatchObject({ item_id: dish.itemId, quantity: 2, note: 'ít đá', price_vnd: 21_000 });
     expect(cart.items_total_vnd).toBe(42_000);
     expect(again.skipped).toEqual([{ name: 'Món hết bán', reason: 'ITEM_UNAVAILABLE' }]);
-    // The old Order keeps the old price.
     expect((await customerView(bob, String(order.order_id))).money.items_total_vnd).toBe(2 * 18_000 + 12_000);
-    // A cart of another shop is not replaced silently.
     const foreign = await newDish(app, otherShop.token, 'Món quán kia', 10_000);
     ok(await asCustomer(bob, 'PUT', '/customers/me/cart', { shop_id: otherShop.shopId, lines: [{ item_id: foreign.itemId, quantity: 1 }] }));
     expect(refused(await asCustomer(bob, 'POST', `/customers/me/orders/${String(order.order_id)}/reorder`, {}))).toEqual({ status: 409, code: 'ORDER_CART_OTHER_SHOP' });
@@ -1225,20 +1133,16 @@ describe('M10 — food orders', () => {
       if ((await runtime().dispatcher.dispatchOnce()).claimed === 0) break;
     }
     const kinds = async (userId: string): Promise<string[]> => (await app.pool.query(`SELECT kind FROM app.notifications WHERE recipient_user_id = $1::uuid AND target_id = $2::uuid ORDER BY created_at, kind`, [userId, oid])).rows.map((r) => String(r.kind));
-    // The shop's notice of its Shipper accepting opens the ORDER (one page per order), so it is filed under the order's id too.
     expect(await kinds(shop.userId)).toEqual(['ORDER_PLACED', 'DELIVERY_ACCEPTED']);
     expect((await kinds(dana.userId)).sort()).toEqual(['ORDER_CONFIRMED', 'ORDER_SHIPPER_ACCEPTED']);
-    // The lock-screen text carries only the code.
     const bodies = (await app.pool.query(`SELECT title, body FROM app.notifications WHERE target_id = $1::uuid`, [oid])).rows.map((r) => `${String(r.title)} ${String(r.body)}`).join(' ');
     expect(order.display_code).toMatch(/^K\d{2,}-\d{4,}$/u);
     expect(bodies).toContain(String(order.display_code));
     expect(bodies).not.toMatch(/Bún chả|Người nhận|0912|Phố Huế/u);
-    // Opening: the customer opens their own Order; the shop owner opens theirs; a stranger gets nothing.
     const inbox = ok(await asCustomer(dana, 'GET', '/notifications?limit=20')) as Json;
     const item = (inbox.items as Json[]).find((n) => n.kind === 'ORDER_CONFIRMED') as Json;
     const opened = ok(await asCustomer(dana, 'POST', `/notifications/${String(item.notification_id)}/open`, {}));
     expect(opened).toMatchObject({ outcome: 'OK', target: { type: 'ORDER', id: oid } });
-    // Cancel before confirm notifies the shop once.
     const other = await place(dana, [line(tea, 1)]);
     ok(await asCustomer(dana, 'POST', `/customers/me/orders/${String(other.order_id)}/cancel`, { expected_version: 1 }));
     for (let pass = 0; pass < 200; pass += 1) {
@@ -1258,7 +1162,6 @@ describe('M10 — food orders', () => {
     await expect(app.pool.query(`UPDATE app.orders SET status = 'COMPLETED', confirmed_at = now(), ended_at = now(), end_actor = 'SYSTEM', version = version + 1 WHERE order_id = $1::uuid`, [oid])).rejects.toThrow(/ORDER_STATE_TRANSITION/u);
     await expect(app.pool.query(`UPDATE app.orders SET items_total_vnd = items_total_vnd + 1000, version = version + 1 WHERE order_id = $1::uuid`, [oid])).rejects.toThrow(/amounts do not equal the lines/u);
     await expect(app.pool.query(`UPDATE app.orders SET version = version + 5 WHERE order_id = $1::uuid`, [oid])).rejects.toThrow(/ORDER_VERSION_CONFLICT/u);
-    // A delivery for an Order nobody confirmed is refused by the database.
     await expect(
       app.pool.query(
         `INSERT INTO app.deliveries (delivery_id, code, source, order_id, shop_id, requested_by, state, shop_name, shop_phone, pickup_address_text, pickup_lat, pickup_lng, recipient_name, recipient_phone, dropoff_address_text,
@@ -1269,7 +1172,6 @@ describe('M10 — food orders', () => {
     ).rejects.toThrow(/not confirmed/u);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE order_id = $1::uuid', [oid])).toBe(1);
   });
-  // #153: move persisted test deadlines, never wait or alter the application clock.
   async function timeoutAge(table:'orders'|'deliveries'|'delivery_assignments',id:string,minutes:number):Promise<void>{
     const key=table==='orders'?'order_id':table==='deliveries'?'delivery_id':'assignment_id';
     const trigger=table==='orders'?'timeout_snapshot_orders':table==='deliveries'?'timeout_snapshot_deliveries':'timeout_snapshot_assignments';
@@ -1284,7 +1186,7 @@ describe('M10 — food orders', () => {
       await c.query(`ALTER TABLE app.${table} ENABLE TRIGGER ${trigger}`);await c.query('COMMIT');
     }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
   }
-  async function timeoutDrain():Promise<void>{for(let i=0;i<200&&(await runtime().dispatcher.dispatchOnce()).claimed>0;i+=1){/* drain */}}
+  async function timeoutDrain():Promise<void>{for(let i=0;i<200&&(await runtime().dispatcher.dispatchOnce()).claimed>0;i+=1){ }}
   async function activeAssignment(did:string):Promise<string>{return String((await app.pool.query(`SELECT assignment_id FROM app.delivery_assignments WHERE delivery_id=$1::uuid AND status='ACTIVE'`,[did])).rows[0].assignment_id);}
 
   it('#153: 15/20/25 reminders, one cancellation at 30, durable audit and reorder',async()=>{
@@ -1355,9 +1257,6 @@ describe('M10 — food orders', () => {
     const scheduled=await place(alice,undefined,{scheduled_for:new Date(Date.now()+90*60_000).toISOString()});expect((await orderRow(String(scheduled.order_id))).timeout_snapshot).toBeNull();
   });
 
-  // ---- one page per order: lists, notifications and the story ------------------------------------------------------------
-
-  // POST /shop/me/deliveries is closed (OD-5): a DIRECT delivery is built by the fixture and read back through the shop's own route.
   const createDirect = (body: Json): Promise<Json> => createLegacyDirectDeliveryView(app, shop, body);
   const directBody = (over: Json = {}): Json => ({ recipient_name: 'Khách gọi riêng', recipient_phone: '0912345678', dropoff_address_text: '12 Phố Huế, Hai Bà Trưng, Hà Nội', dropoff_lat: 21.0, dropoff_lng: 105.82, goods_description: 'Hộp quà', goods_value_vnd: 200_000, paid_vnd: 0, fee_payer: 'CUSTOMER', ...over });
   const listAll = async (query: string): Promise<Json[]> => {
@@ -1375,7 +1274,6 @@ describe('M10 — food orders', () => {
     const direct = await createDirect(directBody());
     const history = await createDirect(directBody({ recipient_name: 'Khách đã hủy' }));
     ok(await asShop('POST', `/shop/me/deliveries/${String(history.delivery_id)}/cancel`, { reason: 'Đổi ý', expected_version: history.version }));
-    // An order with two calls: the first ended (history), the second still searching (active); a third order is delivered and complete.
     const order = await confirmed(alice, [line(pho, 1)], { recipient_name: 'Người nhận đơn món' });
     const first = ok(await callShipper(order), 201);
     const firstDelivery = first.delivery as Json;
@@ -1388,7 +1286,6 @@ describe('M10 — food orders', () => {
     expect(orderDeliveryIds.length).toBeGreaterThanOrEqual(3);
     const directIds = async (where = ''): Promise<string[]> => (await app.pool.query(`SELECT delivery_id::text FROM app.deliveries d WHERE shop_id = $1::uuid AND source = 'DIRECT' ${where} ORDER BY created_at DESC, delivery_id`, [shop.shopId])).rows.map((r) => String(r.delivery_id));
     const idsOf = (rows: Json[]): string[] => rows.map((r) => String(r.delivery_id));
-    // Paged through the API 7 rows at a time: the same rows as the database holds for direct calls, no gap, no repeat, never an order's call.
     const all = idsOf(await listAll('scope=all'));
     expect(all).toEqual(await directIds());
     expect(new Set(all).size).toBe(all.length);
@@ -1402,18 +1299,14 @@ describe('M10 — food orders', () => {
     for (const id of orderDeliveryIds) expect([...active, ...past]).not.toContain(id);
     expect((await listAll('scope=all&filter=searching')).every((r) => r.source === 'DIRECT' && ['waiting_driver', 'search_stopped'].includes(String(r.state)))).toBe(true);
     expect(idsOf(await listAll('scope=all&filter=completed'))).toEqual(await directIds(`AND state = 'completed'`));
-    // Search by what only an order's call has (its recipient, its code) finds nothing in this list.
     expect(await listAll('scope=all&q=' + encodeURIComponent('Người nhận đơn món'))).toEqual([]);
     expect(await listAll('scope=all&q=' + encodeURIComponent(String(order.display_code)))).toEqual([]);
     expect(idsOf(await listAll('scope=all&q=' + encodeURIComponent('Khách đã hủy')))).toEqual([String(history.delivery_id)]);
-    // Calling again from the order adds no row to "Giao hàng".
     const before = (await listAll('scope=all')).length;
     const stopped = await shopView(String(order.order_id));
     expect(stopped.deliveries).toHaveLength(2);
     expect((await listAll('scope=all')).length).toBe(before);
-    // The order page is where the calls are read: both calls, newest last, with the current one in full.
     expect(((await shopView(String(order.order_id))).delivery as Json).delivery_id).toBe((stopped.deliveries as Json[])[1]?.delivery_id);
-    // The order list still holds the orders (and only orders).
     const orders = (ok(await asShop('GET', '/shop/me/orders?filter=all&limit=50')).orders) as Json[];
     expect(orders.map((o) => o.order_id)).toEqual(expect.arrayContaining([order.order_id, done.order_id]));
     expect(orders.every((o) => o.order_id !== undefined && o.delivery_id === undefined)).toBe(true);
@@ -1421,8 +1314,6 @@ describe('M10 — food orders', () => {
 
   it('every notice of one order opens that order: the shop\'s new notices, old ones that point at a delivery (any call of the order), and never another order or a stranger\'s', async () => {
     const s = await shipper();
-    // The notification routes serve CLIENT sessions of the Food app: the shop owner signs in on the Food app (shop hat). One session per account, so the
-    // staff-style session the other tests use is restored at the end.
     const food = await app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: shop.user.phone.local, password: shop.user.password, device: { device_id: 'web-food-m10-link', platform: 'WEB', app: 'FOOD' } } });
     const foodToken = String(ok(food).access_token);
     ok(await app.call('POST', '/client-auth/context', { bearer: foodToken, headers: { 'idempotency-key': randomUUID() }, body: { context: 'SHOP_OWNER' } }));
@@ -1459,12 +1350,10 @@ describe('M10 — food orders', () => {
     expect(rows.length).toBeGreaterThanOrEqual(2);
     const orderDeliveries = (await deliveryOf(oid)).map((r) => String(r.delivery_id));
     expect(await countRows(app.pool, `SELECT 1 FROM app.notifications WHERE recipient_user_id = $1::uuid AND app = 'FOOD' AND target_type = 'DELIVERY' AND target_id = ANY($2::uuid[])`, [shop.userId, orderDeliveries])).toBe(0);
-    // New notices: all point at the order id, never at a delivery.
     for (const row of rows) expect([row.target_type, row.target_id]).toEqual(['ORDER', oid]);
     for (const row of rows) {
       expect(ok(await asFoodShop('POST', `/notifications/${String(row.notification_id)}/open`, {}))).toMatchObject({ target: { type: 'ORDER', id: oid } });
     }
-    // Old notices (made before this rule) point at a delivery: the first call and the current one both open the same order.
     const current = String(((await shopView(oid)).delivery as Json).delivery_id);
     expect(current).not.toBe(firstId);
     for (const legacy of [firstId, current]) {
@@ -1472,7 +1361,6 @@ describe('M10 — food orders', () => {
       const opened = ok(await asFoodShop('POST', `/notifications/${String(rows[0]?.notification_id)}/open`, {}));
       expect(opened).toMatchObject({ outcome: expect.stringMatching(/^(OK|ENDED)$/u), target: { type: 'ORDER', id: oid } });
     }
-    // A delivery of another shop's order is not opened for this shop, and nothing is silently opened instead; a missing delivery likewise.
     const foreignShopOrder = await place(alice, [line(await newDish(app, otherShop.token, 'Món quán khác 2', 30_000), 1)], { shop_id: otherShop.shopId });
     const foreignConfirmed = ok(await asShop('POST', `/shop/me/orders/${String(foreignShopOrder.order_id)}/confirm`, { expected_version: foreignShopOrder.version }, undefined, otherShop));
     const foreignCall = ok(await asShop('POST', `/shop/me/orders/${String(foreignConfirmed.order_id)}/call-shipper`, { expected_version: foreignConfirmed.version }, undefined, otherShop), 201);
@@ -1480,7 +1368,6 @@ describe('M10 — food orders', () => {
       await app.pool.query(`UPDATE app.notifications SET target_type = 'DELIVERY', target_id = $2::uuid WHERE notification_id = $1::uuid`, [rows[0]?.notification_id, target]);
       expect(ok(await asFoodShop('POST', `/notifications/${String(rows[0]?.notification_id)}/open`, {}))).toMatchObject({ outcome: 'NO_ACCESS', target: null });
     }
-    // The customer's notices of the same order already open the order; a direct delivery's notice still opens that delivery.
     const customerRows = (await app.pool.query(`SELECT notification_id::text, target_type, target_id::text FROM app.notifications WHERE recipient_user_id = $1::uuid AND target_id = $2::uuid`, [alice.userId, oid])).rows;
     expect(customerRows.length).toBeGreaterThan(0);
     const direct = await createDirect(directBody());
@@ -1491,7 +1378,6 @@ describe('M10 — food orders', () => {
     const directNotice = (await app.pool.query(`SELECT notification_id::text, target_type FROM app.notifications WHERE recipient_user_id = $1::uuid AND target_id = $2::uuid AND app = 'FOOD'`, [shop.userId, direct.delivery_id])).rows[0] as Json;
     expect(directNotice.target_type).toBe('DELIVERY');
     expect(ok(await asFoodShop('POST', `/notifications/${String(directNotice.notification_id)}/open`, {}))).toMatchObject({ target: { type: 'DELIVERY', id: direct.delivery_id } });
-    // 11Ship keeps opening the delivery of the Shipper.
     const shipRow = (await app.pool.query(`SELECT notification_id::text, target_type, target_id::text FROM app.notifications WHERE recipient_user_id = $1::uuid AND app = 'SHIP' AND target_type = 'DELIVERY'`, [s.userId])).rows;
     for (const row of shipRow) {
       expect(ok(await asShipper(s, 'POST', `/notifications/${String(row.notification_id)}/open`, {}))).toMatchObject({ target: { type: 'DELIVERY', id: row.target_id } });
@@ -1519,10 +1405,8 @@ describe('M10 — food orders', () => {
     expect(customerStory).toContain('Đang tìm shipper');
     const shown = JSON.stringify([view.story, (await customerView(alice, oid)).story]);
     expect(shown).not.toMatch(/delivery\.|order\.|_reminder|pickup_|search_|[0-9a-f]{8}-[0-9a-f]{4}-/u);
-    // The full log is still there for the Admin tools: raw events, reminders included.
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_events WHERE delivery_id = $1::uuid AND event_type = 'delivery.accepted'`, [firstDelivery.delivery_id])).toBe(1);
     expect((view.timeline as Json[]).some((e) => e.type === 'order.shipper_called_again')).toBe(true);
-    // A late request is cancelled by the system: the call ends, and the story says so in words without calling the order cancelled by a person.
     const late = await confirmed(alice, [line(tea, 1)]);
     const lateCall = ok(await callShipper(late), 201);
     const lateId = String((lateCall.delivery as Json).delivery_id);
@@ -1556,15 +1440,12 @@ describe('M10 — food orders', () => {
     expect(seen.can).toMatchObject({ call_shipper: false });
   });
 
-  // ---- 2026-10-24: the payer's own time to answer a fee proposal ---------------------------------------------------------------
-
   const eventsOfDelivery = (id: string, type: string): Promise<number> => countRows(app.pool, 'SELECT 1 FROM app.delivery_events WHERE delivery_id = $1::uuid AND event_type = $2', [id, type]);
   const agreementOf = async (did: string): Promise<Json> => (await app.pool.query('SELECT * FROM app.shipping_fee_agreements WHERE delivery_id = $1::uuid', [did])).rows[0] as Json;
   const agreementEvents = async (did: string, type?: string): Promise<Json[]> =>
     (await app.pool.query(`SELECT e.* FROM app.shipping_fee_agreement_events e JOIN app.shipping_fee_agreements a USING (agreement_id) WHERE a.delivery_id = $1::uuid ${type === undefined ? '' : 'AND e.event_type = $2'} ORDER BY e.seq`, type === undefined ? [did] : [did, type])).rows as Json[];
   const secondsUntil = async (column: 'answer_expires_at' | 'expires_at', did: string): Promise<number> =>
     Number((await app.pool.query(`SELECT extract(epoch FROM (${column} - clock_timestamp())) AS s FROM app.shipping_fee_agreements WHERE delivery_id = $1::uuid`, [did])).rows[0]?.s);
-  /** Lets the answer time of the waiting offer run out (the clock cannot be moved, so the stored deadline is put in the past, as ageDelivery does for the search). */
   async function runOutAnswerTime(did: string): Promise<void> {
     await app.pool.query('ALTER TABLE app.shipping_fee_agreements DISABLE TRIGGER USER');
     try {
@@ -1595,20 +1476,18 @@ describe('M10 — food orders', () => {
     const shown = await deliveryOfOrder(alice, first.oid);
     expect(shown.fee_decision).toMatchObject({ state: 'COUNTERED' });
     expect(new Date(String(shown.fee_decision.expires_at)).getTime()).toBeLessThan(new Date(String(shown.fee_decision.search_expires_at)).getTime());
-    // The setting changes while the first offer waits: the first keeps its deadline, the next one takes the new duration.
     await setMinutes(12);
     expect(Math.abs((await secondsUntil('answer_expires_at', first.did)) - secondsFirst)).toBeLessThan(5);
     const second = await counteredOrder(12);
     const secondsSecond = await secondsUntil('answer_expires_at', second.did);
     expect(secondsSecond).toBeGreaterThan(700);
     expect(secondsSecond).toBeLessThanOrEqual(720);
-    // The same Shipper's repeated request (same key) neither resets the clock nor makes a second offer.
     const key = randomUUID();
     const third = await counteredOrder(5, key);
     const before = await secondsUntil('answer_expires_at', third.did);
     await setMinutes(30);
-    expect((await asShipper(third.s, 'POST', `/driver/deliveries/${third.did}/fee/counter`, { amount_vnd: 16_000 }, key)).status).toBe(200); // the retry of the same request
-    expect((await asShipper(third.s, 'POST', `/driver/deliveries/${third.did}/fee/counter`, { amount_vnd: 16_000 }, randomUUID())).status).toBeGreaterThanOrEqual(400); // a new request while one is waiting
+    expect((await asShipper(third.s, 'POST', `/driver/deliveries/${third.did}/fee/counter`, { amount_vnd: 16_000 }, key)).status).toBe(200);
+    expect((await asShipper(third.s, 'POST', `/driver/deliveries/${third.did}/fee/counter`, { amount_vnd: 16_000 }, randomUUID())).status).toBeGreaterThanOrEqual(400);
     expect(await agreementEvents(third.did, 'COUNTERED')).toHaveLength(1);
     expect(Math.abs((await secondsUntil('answer_expires_at', third.did)) - before)).toBeLessThan(5);
     await setMinutes(5);
@@ -1654,11 +1533,9 @@ describe('M10 — food orders', () => {
     expect((await deliveryOf(oid)).map((d) => d.state)).toEqual(['waiting_driver']);
     expect((await app.pool.query('SELECT search_expires_at FROM app.deliveries WHERE delivery_id = $1::uuid', [did])).rows[0]?.search_expires_at).toEqual(searchBefore);
     expect((await orderRow(oid)).status).toBe('PREPARING');
-    // The same late answer again is refused again and does not write a second expiry; the question is gone from the customer's screen.
     expect(refused(await decide(alice, oid, 'REJECT', asked.version)).status).toBe(409);
     expect(await agreementEvents(did, 'COUNTER_EXPIRED')).toHaveLength(1);
     expect((await deliveryOfOrder(alice, oid)).fee_decision).toBeNull();
-    // The search goes on: the Shipper whose offer expired can propose again, and the delivery is still takeable once the earlier fee is settled.
     ok(await counter(s, did, 17_000));
     expect(await agreementEvents(did, 'COUNTERED')).toHaveLength(2);
     expect(Number(await secondsUntil('answer_expires_at', did))).toBeGreaterThan(280);
@@ -1667,7 +1544,7 @@ describe('M10 — food orders', () => {
   it('an unanswered offer expires by itself (the sweeper), once; the Shipper and the shop are told; nothing is extended; an answer on time still works', async () => {
     const { oid, did } = await counteredOrder(5);
     await deliverySweeper().sweep();
-    expect((await agreementOf(did)).status).toBe('COUNTERED'); // not due yet: untouched
+    expect((await agreementOf(did)).status).toBe('COUNTERED');
     expect(await agreementEvents(did, 'COUNTER_EXPIRED')).toHaveLength(0);
     await runOutAnswerTime(did);
     const searchBefore = (await app.pool.query('SELECT search_expires_at FROM app.deliveries WHERE delivery_id = $1::uuid', [did])).rows[0]?.search_expires_at;
@@ -1679,14 +1556,12 @@ describe('M10 — food orders', () => {
     expect((await app.pool.query('SELECT search_expires_at FROM app.deliveries WHERE delivery_id = $1::uuid', [did])).rows[0]?.search_expires_at).toEqual(searchBefore);
     expect((await deliveryOf(oid)).map((d) => d.state)).toEqual(['waiting_driver']);
     for (let pass = 0; pass < 200 && (await runtime().dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
     const counterBy = String((await agreementEvents(did, 'COUNTERED'))[0]?.driver_id);
     const shipperUser = String((await app.pool.query('SELECT user_id FROM app.drivers WHERE driver_id = $1::uuid', [counterBy])).rows[0]?.user_id);
     const kinds = async (userId: string): Promise<string[]> => (await app.pool.query(`SELECT title FROM app.notifications WHERE recipient_user_id = $1::uuid AND target_id IN ($2::uuid, $3::uuid)`, [userId, did, oid])).rows.map((r) => String(r.title));
     expect(await kinds(shipperUser)).toContain('Đề xuất phí đã hết hạn');
     expect(await kinds(shop.userId)).toContain('Đề xuất phí đã hết hạn');
-    // An offer answered ON TIME is not touched by the sweeper.
     const live = await counteredOrder(5);
     const asked = await deliveryOfOrder(alice, live.oid);
     ok(await decide(alice, live.oid, 'REJECT', asked.version));
@@ -1734,7 +1609,6 @@ describe('M10 — food orders', () => {
   it('the shop answering for a payer who has no app is recorded as the SHOP (actor), with the customer as who it stood in for and the payer apart, for a direct confirmation and for the confirmation after accepting the counter-offer; its late answer is refused too', async () => {
     await setMinutes(5);
     const s = await shipper();
-    // A DIRECT call paid by the customer: the shop decides on the customer's behalf.
     const direct = async (): Promise<string> => {
       const created = await createDirect({ recipient_name: 'Khách nhận', recipient_phone: '0912345678', dropoff_address_text: '12 Phố Huế, Hà Nội', dropoff_lat: 21.0, dropoff_lng: 105.82, goods_description: 'Hộp quà', goods_value_vnd: 200_000, paid_vnd: 0, fee_payer: 'CUSTOMER', agreed_fee: { reason_code: 'URGENT', amount_vnd: 14_000 } });
       return String(created.delivery_id);
@@ -1748,12 +1622,10 @@ describe('M10 — food orders', () => {
     expect(confirmedEvent).toMatchObject({ actor_type: 'SHOP', actor_id: shop.userId, on_behalf_of: 'CUSTOMER', fee_payer: 'CUSTOMER' });
     expect((await agreementEvents(did, 'COUNTER_ACCEPTED'))[0]).toMatchObject({ actor_type: 'SHOP', actor_id: shop.userId, fee_payer: 'CUSTOMER' });
     expect((await agreementEvents(did)).filter((e) => e.actor_type === 'CUSTOMER')).toHaveLength(0);
-    // The direct confirmation of an offer waiting for the customer (the shop's own proposal accepted by a Shipper).
     const did2 = await direct();
     ok(await asShipper(s, 'POST', `/driver/deliveries/${did2}/fee/agree`, {}));
     ok(await asShop('POST', `/shop/me/deliveries/${did2}/fee/customer-confirm`, { expected_version: (await view(did2)).version }));
     expect((await agreementEvents(did2, 'CUSTOMER_CONFIRMED'))[0]).toMatchObject({ actor_type: 'SHOP', actor_id: shop.userId, on_behalf_of: 'CUSTOMER', fee_payer: 'CUSTOMER' });
-    // When the shop itself pays, its own acceptance is not "on behalf of" anybody.
     const own = await createDirect({ recipient_name: 'Khách nhận', recipient_phone: '0912345678', dropoff_address_text: '12 Phố Huế, Hà Nội', dropoff_lat: 21.0, dropoff_lng: 105.82, goods_description: 'Hộp quà', goods_value_vnd: 200_000, paid_vnd: 0, fee_payer: 'SHOP', agreed_fee: { reason_code: 'URGENT', amount_vnd: 14_000 } });
     const did3 = String(own.delivery_id);
     const s3 = await shipper();
@@ -1761,7 +1633,6 @@ describe('M10 — food orders', () => {
     ok(await asShop('POST', `/shop/me/deliveries/${did3}/fee/counter-accept`, { expected_version: (await view(did3)).version }));
     expect((await agreementEvents(did3, 'COUNTER_ACCEPTED'))[0]).toMatchObject({ actor_type: 'SHOP', on_behalf_of: null, fee_payer: 'SHOP' });
     expect(await agreementEvents(did3, 'CUSTOMER_CONFIRMED')).toHaveLength(0);
-    // A late answer from the shop is refused and the expiry is saved.
     const s4 = await shipper();
     const did4 = await direct();
     ok(await counter(s4, did4, 16_000));
@@ -1778,7 +1649,6 @@ describe('M10 — food orders', () => {
     const oid = String(order.order_id);
     const called = ok(await callShipper(order, { fee_payer: 'CUSTOMER' }), 201);
     const did = String((called.delivery as Json).delivery_id);
-    // Reproduces the old data: a STANDARD fee that was never stored.
     for (const table of ['deliveries', 'shipping_fee_agreement_events', 'shipping_fee_agreements']) {
       await app.pool.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
     }
@@ -1796,14 +1666,11 @@ describe('M10 — food orders', () => {
       }
       expect((await asShipper(s, 'POST', `/driver/deliveries/${did}/pickup`, { expected_version: view.version })).status).toBe(409);
     } else {
-      expect(accepted.status).toBe(409); // an unpriced delivery may not even be takeable; either way no fee was ever set by the Shipper
+      expect(accepted.status).toBe(409);
     }
     expect((await app.pool.query('SELECT fee_vnd, fee_confirmed_by FROM app.deliveries WHERE delivery_id = $1::uuid', [did])).rows[0]).toMatchObject({ fee_vnd: null, fee_confirmed_by: null });
     expect((await orderRow(oid)).status).toBe('PREPARING');
   });
-
-
-  // ---- 2026-10-24 (2): a Shipper who gives up an agreed fee; another fee for a fee already in force, also after taking the delivery -------------------
 
   const shopFee = async (did: string, accept: boolean): Promise<ApiResponse> =>
     asShop('POST', `/shop/me/deliveries/${did}/fee/${accept ? 'counter-accept' : 'counter-reject'}`, { expected_version: ((ok(await asShop('GET', `/shop/me/deliveries/${did}`))) as Json).version });
@@ -1824,18 +1691,15 @@ describe('M10 — food orders', () => {
     ok(await counter(a, did, 20_000));
     ok(await shopFee(did, true));
     expect(await agreementOf(did)).toMatchObject({ status: 'ACCEPTED', final_fee_vnd: '20000', bound_driver_id: a.driverId });
-    // B cannot take it at A's fee; A can.
     expect(refused(await acceptOf(b, did))).toEqual({ status: 409, code: 'FEE_NOT_CONFIRMED' });
     const taken = ok(await acceptOf(a, did));
     expect(taken.fee).toMatchObject({ amount_vnd: 20_000, status: 'FINAL' });
     expect(await walletOf(app, a)).toEqual({ balance: 50_000, held: 1000 });
     ok(await asShipper(a, 'POST', `/driver/deliveries/${did}/release`, { reason: 'Xe hỏng', expected_version: taken.version }));
-    // The commission is given back (once) and the delivery is searched again inside the ORIGINAL window; the fee is the shop's own again and A is no longer bound.
     expect(await walletOf(app, a)).toEqual({ balance: 50_000, held: 0 });
     expect(await agreementOf(did)).toMatchObject({ status: 'PROPOSED', final_fee_vnd: null, bound_driver_id: null, revision_fee_vnd: null });
     expect(await deliveryRow(did)).toMatchObject({ state: 'waiting_driver', fee_vnd: null });
     expect((await deliveryRow(did)).search_expires_at).toEqual(searchEnds);
-    // B sees it, settles the shop's fee and takes it; A's turn stays in the history.
     expect(await offerIds(b)).toContain(did);
     ok(await asShipper(b, 'POST', `/driver/deliveries/${did}/fee/agree`, {}));
     const bTaken = ok(await acceptOf(b, did));
@@ -1865,7 +1729,6 @@ describe('M10 — food orders', () => {
     expect(await offerIds(b)).toContain(did);
     const bTaken = ok(await acceptOf(b, did));
     expect(bTaken.fee.amount_vnd).toBe(base);
-    // The same again, but the window is over when A leaves: the search stops (no extension) and the shop is told what it may do.
     const c = await shipper();
     const created2 = await tableCall({ fee_payer: 'SHOP' });
     const did2 = String(created2.delivery_id);
@@ -1895,23 +1758,19 @@ describe('M10 — food orders', () => {
     const clock = await secondsUntil('answer_expires_at', did);
     expect(clock).toBeGreaterThan(280);
     expect(clock).toBeLessThanOrEqual(300);
-    // Same key: the same answer, one proposal, the clock untouched. Another key while one waits: refused.
     expect((await asShipper(a, 'POST', `/driver/deliveries/${did}/fee/counter`, { amount_vnd: base + 3_000 }, key)).status).toBe(200);
     expect((await asShipper(a, 'POST', `/driver/deliveries/${did}/fee/counter`, { amount_vnd: base + 3_000 }, randomUUID())).status).toBe(409);
     expect(await agreementEvents(did, 'COUNTERED')).toHaveLength(1);
     expect(Math.abs((await secondsUntil('answer_expires_at', did)) - clock)).toBeLessThan(5);
-    // While it waits nobody takes the delivery (not at the old fee, not at the proposed one) and the others do not even see it.
     expect(refused(await acceptOf(a, did))).toEqual({ status: 409, code: 'FEE_NOT_CONFIRMED' });
     expect(refused(await acceptOf(b, did)).status).toBe(409);
     expect(await offerIds(b)).not.toContain(did);
-    // The shop is the payer: it decides; the customer is not asked.
     expect((await shopSees(did)).can).toMatchObject({ decide_fee: true, wait_customer_fee: false });
     expect((await deliveryOfOrder(alice, oid)).fee_decision).toBeNull();
     ok(await shopFee(did, false));
     expect(await agreementOf(did)).toMatchObject({ status: 'ACCEPTED', final_fee_vnd: String(base), revision_fee_vnd: null, answer_expires_at: null });
     expect((await orderRow(oid)).status).toBe('PREPARING');
     expect(await agreementEvents(did, 'COUNTER_REJECTED')).toHaveLength(1);
-    // The refused amount cannot be pushed again by the same Shipper; the delivery is open again at the same fee.
     expect((await asShipper(a, 'POST', `/driver/deliveries/${did}/fee/counter`, { amount_vnd: base + 3_000 }, randomUUID())).status).toBe(409);
     expect(await offerIds(b)).toContain(did);
     expect(ok(await acceptOf(b, did)).fee.amount_vnd).toBe(base);
@@ -1931,14 +1790,12 @@ describe('M10 — food orders', () => {
     expect(waiting.can).toMatchObject({ pickup: false, propose_fee: false, release: true });
     expect(waiting.fee).toMatchObject({ amount_vnd: base, negotiation: { offered_vnd: base + 4_000, decider: 'CUSTOMER', by_me: true } });
     expect(refused(await asShipper(s, 'POST', `/driver/deliveries/${did}/pickup`, { expected_version: waiting.version }))).toEqual({ status: 409, code: 'FEE_NOT_CONFIRMED' });
-    // The shop of a customer-paid order only waits; the customer sees the question in 11Food.
     expect((await shopSees(did)).can).toMatchObject({ decide_fee: false, wait_customer_fee: true });
     expect(refused(await shopFee(did, true))).toEqual({ status: 409, code: 'DELIVERY_STATE_CONFLICT' });
     const asked = await deliveryOfOrder(alice, oid);
     expect(asked.fee_decision).toMatchObject({ state: 'COUNTERED', current_vnd: base, offered_vnd: base + 4_000, can_decline: true });
     expect(refused(await decide(bob, oid, 'ACCEPT', asked.version)).status).toBe(404);
     ok(await decide(alice, oid, 'ACCEPT', asked.version));
-    // Same Shipper, same assignment, new fee, same commission hold; the delivery row and the agreement agree.
     const after = await shipperSees(s, did);
     expect(after).toMatchObject({ state: 'accepted', fee: { amount_vnd: base + 4_000, status: 'FINAL', negotiation: null }, can: { pickup: true, propose_fee: true } });
     expect(await deliveryRow(did)).toMatchObject({ fee_vnd: String(base + 4_000) });
@@ -1947,7 +1804,6 @@ describe('M10 — food orders', () => {
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 1000 });
     expect(await agreementEvents(did, 'COUNTER_ACCEPTED')).toHaveLength(1);
     expect((await agreementEvents(did, 'COUNTER_ACCEPTED'))[0]).toMatchObject({ actor_type: 'CUSTOMER', fee_payer: 'CUSTOMER' });
-    // Pickup now: one step. After it nothing about the fee moves, from either side.
     const picked = ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/pickup`, { expected_version: after.version }));
     expect(picked.can).toMatchObject({ propose_fee: false, release: false, fail: false });
     expect(refused(await counter(s, did, base + 9_000))).toEqual({ status: 409, code: 'FEE_LOCKED' });
@@ -1955,7 +1811,6 @@ describe('M10 — food orders', () => {
     expect(await agreementOf(did)).toMatchObject({ status: 'LOCKED', final_fee_vnd: String(base + 4_000) });
     ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/complete`, { expected_version: picked.version }));
     expect(await walletOf(app, s)).toEqual({ balance: 49_000, held: 0 });
-    // Notices: the customer hears the question, the Shipper the answer ("you can go and pick it up"), the shop the progress.
     await timeoutDrain();
     const kindsOf = async (userId: string): Promise<string[]> => (await app.pool.query(`SELECT kind FROM app.notifications WHERE recipient_user_id = $1::uuid AND target_id IN ($2::uuid, $3::uuid)`, [userId, oid, did])).rows.map((r) => String(r.kind));
     expect(await kindsOf(alice.userId)).toContain('FEE_COUNTERED');
@@ -1982,12 +1837,10 @@ describe('M10 — food orders', () => {
     expect((await deliveryRow(did)).search_expires_at).toEqual(searchEnds);
     expect(await assignmentStatuses(did)).toEqual(['CANCELLED_BY_SYSTEM']);
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 });
-    // The Shipper sees how their turn ended; they cannot pick up or propose again on a delivery they no longer hold.
     const mine = await shipperSees(s, did);
     expect(mine).toMatchObject({ own_outcome: 'fee_not_agreed', can: { pickup: false, release: false, propose_fee: false } });
     expect(refused(await asShipper(s, 'POST', `/driver/deliveries/${did}/pickup`, { expected_version: mine.version })).status).toBe(404);
     expect(refused(await counter(s, did, base + 4_000)).status).toBe(409);
-    // Another Shipper takes it at the earlier fee; the first one holds nothing.
     expect(await offerIds(t)).toContain(did);
     expect(ok(await acceptOf(t, did)).fee).toMatchObject({ amount_vnd: base });
     expect(await walletOf(app, t)).toEqual({ balance: 50_000, held: 1000 });
@@ -2017,10 +1870,8 @@ describe('M10 — food orders', () => {
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 });
     expect(await agreementEvents(did, 'COUNTER_EXPIRED')).toHaveLength(1);
     expect(await eventsOfDelivery(did, 'delivery.fee_answer_expired_released')).toBe(1);
-    // A late answer is refused; nothing changes twice.
     expect(refused(await decide(alice, oid, 'ACCEPT', asked.version)).status).toBe(409);
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 });
-    // The window is over when the answer time runs out: the search stops, the Order is untouched.
     const s2 = await shipper();
     const order2 = await confirmed(alice);
     const called2 = ok(await callShipper(order2, { fee_payer: 'SHOP' }), 201);
@@ -2039,7 +1890,6 @@ describe('M10 — food orders', () => {
   it('DIRECT: the SHOP answers (for a customer without an app, in the log), a proposal after taking is decided by the shop; an agreed fee can be questioned after taking; release and approval racing leave exactly one outcome', async () => {
     const s = await shipper();
     const did = await agreedCall({ fee_payer: 'CUSTOMER', agreed_fee: { reason_code: 'URGENT', amount_vnd: 14_000 } });
-    // The shop's own proposal needs the customer's word first (the shop gives it for them), then the Shipper takes it.
     ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/fee/agree`, {}));
     ok(await asShop('POST', `/shop/me/deliveries/${did}/fee/customer-confirm`, { expected_version: (await shopSees(did)).version }));
     const taken = ok(await acceptOf(s, did));
@@ -2051,7 +1901,6 @@ describe('M10 — food orders', () => {
     expect((await agreementEvents(did, 'COUNTER_ACCEPTED'))[0]).toMatchObject({ actor_type: 'SHOP', on_behalf_of: 'CUSTOMER', fee_payer: 'CUSTOMER' });
     expect(await deliveryRow(did)).toMatchObject({ fee_vnd: '17000' });
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 1000 });
-    // A second proposal, then the Shipper gives up and the shop refuses at the same moment: exactly one of them takes effect.
     const again = await shipperSees(s, did);
     ok(await counter(s, did, 18_000));
     const waiting = await shipperSees(s, did);
@@ -2064,7 +1913,6 @@ describe('M10 — food orders', () => {
     expect(again.version).toBeLessThan(Number(waiting.version));
     expect(await assignmentStatuses(did)).toHaveLength(1);
     expect(await walletOf(app, s)).toEqual({ balance: 50_000, held: 0 });
-    // Whoever won, the fee is the original one again, nothing is bound and the delivery is searched.
     expect(await agreementOf(did)).toMatchObject({ status: 'PROPOSED', final_fee_vnd: null, bound_driver_id: null, revision_fee_vnd: null });
     expect(await deliveryRow(did)).toMatchObject({ state: 'waiting_driver', fee_vnd: null });
   });
@@ -2083,11 +1931,9 @@ describe('M10 — food orders', () => {
       asShop('POST', `/shop/me/deliveries/${did}/fee/counter-accept`, { expected_version: shopVersion }),
     ]);
     expect(approval.status).toBe(200);
-    // The pickup cannot have gone first: while the proposal waited it is refused; after the approval its version is stale.
     expect(pickup.status).toBe(409);
     expect(await deliveryRow(did)).toMatchObject({ state: 'accepted', fee_vnd: '18000' });
     expect(held.fee.amount_vnd).toBe(15_000);
-    // With the fresh version the pickup goes through at the approved fee, once.
     const fresh = await shipperSees(s, did);
     const picked = ok(await asShipper(s, 'POST', `/driver/deliveries/${did}/pickup`, { expected_version: fresh.version }));
     expect(picked.fee).toMatchObject({ amount_vnd: 18_000 });

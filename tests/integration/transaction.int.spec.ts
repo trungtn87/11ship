@@ -5,8 +5,6 @@ import { createPool } from '../../apps/backend/src/platform/database/create-pool
 import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
 import { loadIntegrationConfig } from './support/test-helpers';
 
-// F04 — commit/rollback on ONE PoolClient held for the whole transaction. Atomicity is never
-// tested through separate pool.query calls, which may run on different connections.
 describe('F04 — transactions on a single PoolClient', () => {
   let pool: Pool;
 
@@ -56,7 +54,6 @@ describe('F04 — transactions on a single PoolClient', () => {
       await client.query('BEGIN');
       await client.query(`INSERT INTO ${table} (id, note) VALUES ($1, $2)`, [2, 'in-flight']);
       try {
-        // Deliberate failure: duplicate primary key.
         await client.query(`INSERT INTO ${table} (id, note) VALUES ($1, $2)`, [1, 'duplicate']);
       } catch (error) {
         failureCode = (error as { code?: string }).code;
@@ -72,10 +69,8 @@ describe('F04 — transactions on a single PoolClient', () => {
     }
 
     expect(failureCode).toBe('23505');
-    // The in-flight row (id 2) is gone; only the baseline row from before BEGIN remains.
     expect(rowsAfterRollback).toEqual([{ id: 1 }]);
 
-    // The client went back to the pool: nothing is checked out and nobody is waiting.
     expect(pool.totalCount - pool.idleCount).toBe(0);
     expect(pool.waitingCount).toBe(0);
 

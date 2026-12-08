@@ -1,5 +1,3 @@
-// HTTP client for "Vận hành › Thông báo": search, work queue, detail, configuration and announcement broadcasts.
-// The session cookie stays HttpOnly. POST requests take a CSRF token from memory, and broadcast sends take the caller's Idempotency-Key.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str, TransportRequest } from './api.js';
@@ -28,7 +26,6 @@ import {
   WorkQueueRead,
 } from './notifications.js';
 
-/** The transport's base: this client's paths start with /admin. */
 export const NOTIFICATIONS_BASE = '/v1';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -225,13 +222,11 @@ function query(params: Readonly<Record<string, string | undefined>>): string {
   return parts.length === 0 ? '' : `?${parts.join('&')}`;
 }
 
-/** The server answered 200 but the body is not the documented shape: not a network problem, so it must not read as "offline". */
 export interface UnreadableAnswer {
   readonly kind: 'unreadable';
 }
 
 export class AdminNotificationApi extends ApiClient {
-  /** Like `call`, but a 200 whose body `parse` refuses is `unreadable`: `call` alone reports that case as `network`. */
   protected async readBody<T>(request: TransportRequest, parse: (data: Record<string, unknown>) => T | undefined): Promise<ApiResult<T> | UnreadableAnswer> {
     let refused = false;
     const result = await this.call(request, (data) => {
@@ -268,7 +263,6 @@ export class AdminNotificationApi extends ApiClient {
     return this.readBody({ method: 'GET', path: '/admin/notifications/config' }, parseConfig);
   }
 
-  /** One request; the caller owns the key and never repeats the call by itself. */
   saveConfig(csrf: string, request: ConfigSave): Promise<ApiResult<NotificationConfig>> {
     const body = {
       expected_version: request.version,
@@ -348,7 +342,6 @@ async function saveResult(result: ApiResult<NotificationConfig>, session: CsrfPo
   }
 }
 
-/** The real NotificationSource. It keeps nothing: no rows, no versions, no keys. */
 export function createNotificationSource(api: AdminNotificationApi, session?: CsrfPort): NotificationSource {
   return {
     previewBroadcast: (input) => broadcastResult(session, (csrf) => api.previewBroadcast(csrf, input)),

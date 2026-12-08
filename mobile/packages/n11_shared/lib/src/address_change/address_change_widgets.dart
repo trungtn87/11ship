@@ -4,7 +4,6 @@ import '../widgets/components.dart';
 import '../addresses/address_location_picker.dart';
 import 'address_change_models.dart';
 
-/// Hiển thị banner trạng thái yêu cầu đổi địa chỉ và các nút thao tác (#218).
 class AddressChangeBanner extends StatelessWidget {
   const AddressChangeBanner({
     super.key,
@@ -205,7 +204,6 @@ class AddressChangeBanner extends StatelessWidget {
   }
 }
 
-/// Bottom Sheet nhập thông tin xin đổi địa chỉ (#218).
 class AddressChangeRequestSheet extends StatefulWidget {
   const AddressChangeRequestSheet({
     super.key,

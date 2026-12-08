@@ -90,7 +90,6 @@ void main() {
     final Map<String, Object?> sent = jsonDecode(t.api.to('POST', '/v1/shop/me/menu/images').single.body) as Map<String, Object?>;
     expect(sent['content_type'], 'image/jpeg');
     expect(base64Decode(sent['data_base64']! as String), <int>[0xff, 0xd8, 0xff, 1, 2, 3, 4]);
-    // OD-2: the upload carries the key of the picked picture; the same object retried keeps it, a new pick gets another.
     expect(t.api.to('POST', '/v1/shop/me/menu/images').single.headers['idempotency-key'], picked.idempotencyKey);
     expect(PickedImage(bytes: picked.bytes, contentType: picked.contentType).idempotencyKey, isNot(picked.idempotencyKey));
   });

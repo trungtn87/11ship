@@ -17,7 +17,6 @@ function validRow(): Record<string, unknown> {
     replay_ciphertext: Buffer.from([1, 2, 3]),
     replay_iv: Buffer.alloc(12, 7),
     replay_tag: Buffer.alloc(16, 9),
-    // pg returns bigint as a decimal string
     created_at_ms: '1791344784669',
     replay_expires_at_ms: '1791344884668',
     dedupe_expires_at_ms: '1791344889669',

@@ -1,14 +1,5 @@
 'use strict';
 
-// `node scripts/golive-purge.js [--execute] [--report-file <file>]` — go-live data purge (issue #439): keeps ONLY the
-// SYSTEM account and the configuration allowlist (scripts/lib/golive-purge-policy.js), wipes every other account and all test business data.
-//
-// Default is a DRY RUN: prints the rows that would be deleted / kept per table and writes nothing. --execute additionally needs the exact
-// confirmation text typed back on the terminal. Run it as the OWNER role from /root/ship11-secrets/operator.env:
-//   set -a; . /root/ship11-secrets/operator.env; set +a; node scripts/golive-purge.js
-// Needs `npm run build` first (the TLS rules are the compiled application's). Same target contract as db:migrate:remote: SELF_HOSTED only,
-// ship11_migrator, verified TLS, MIGRATION_CONFIRM_TARGET typed in the environment. Nothing here prints a URL, password or key.
-
 const { existsSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
@@ -19,8 +10,8 @@ const { PurgeError } = engineLib;
 
 const PROGRAM = 'golive-purge';
 const MAX_BACKUP_AGE_MINUTES = 60;
-const EXIT_COMMITTED_REPORT_FAILED = 2; // committed, only the report failed
-const EXIT_UNKNOWN = 3; // the connection was lost while COMMIT was in flight
+const EXIT_COMMITTED_REPORT_FAILED = 2;
+const EXIT_UNKNOWN = 3;
 
 function parseArgs(argv) {
   const opts = { execute: false, reportFile: undefined };
@@ -37,8 +28,6 @@ function readLine(prompt, stdin = process.stdin, stdout = process.stdout) {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: stdin, output: stdout, terminal: false });
     stdout.write(prompt);
-    // The first resolve wins: settle with the typed line BEFORE closing (close fires synchronously and would otherwise resolve ''), and with ''
-    // only when the input ended without a line (EOF).
     rl.once('line', (line) => {
       resolve(line.replace(/\r$/, ''));
       rl.close();
@@ -82,8 +71,6 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
     if (identityProblem !== undefined) return fail(identityProblem);
     out(`${PROGRAM}: connected over verified TLS to ${targets.confirmTarget} as the migration role. Mode: ${opts.execute ? 'EXECUTE' : 'DRY RUN (nothing is written)'}`);
 
-    // The evidence is one verified backup record of this database, measured from its start time (see checkBackupFreshness). The dry run reports
-    // the gate but does not stop on it.
     const backup = await checkBackupFreshness(client, { maxAgeMinutes: MAX_BACKUP_AGE_MINUTES });
     out(`${PROGRAM}: backup gate (${MAX_BACKUP_AGE_MINUTES} min): ${backup.ok ? `OK, backup ${backup.backupId.slice(0, 8)} started ${backup.ageMinutes} min ago (${backup.source})` : `NOT MET: ${backup.reason}`}`);
 
@@ -91,7 +78,7 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
     let systemUserId;
     if (opts.execute) {
       if (!backup.ok) return fail('REFUSED: take a backup first (ops/backup/backup.sh), then run again within 60 minutes. Nothing was changed.');
-      const plan = await buildPlan(client); // refusal reasons (no/many SYSTEM, unclassified table, unapproved trigger) surface before the prompt
+      const plan = await buildPlan(client);
       systemUserId = plan.system.userId;
       const phrase = `WIPE ${targets.confirmTarget} KEEP SYSTEM ${systemUserId.slice(0, 8)}`;
       out(`${PROGRAM}: this permanently deletes every account except SYSTEM and all test business data (see the dry run). Type exactly:\n  ${phrase}`);
@@ -102,7 +89,6 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
 
     let result;
     try {
-      // The engine re-checks the confirmed SYSTEM id and the approved backup under its lock, right before the first write.
       result = await purge(client, { execute: opts.execute, confirmed, backup, systemUserId, maxBackupAgeMinutes: MAX_BACKUP_AGE_MINUTES, log: out });
     } catch (error) {
       if (error instanceof PurgeError && error.outcome === 'UNKNOWN') {
@@ -113,7 +99,6 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
     }
     if (!opts.execute) return 0;
 
-    // From here the purge IS committed: nothing below may say it was rolled back.
     out(`\n${PROGRAM}: EXECUTED: committed.`);
     try {
       const report = await engine.finalReport(client);

@@ -23,13 +23,6 @@ const HISTORY_LIMIT = 30;
 const iso = (ms: number): string => new Date(ms).toISOString();
 const groupVersion = (rows: readonly OrderParameter[]): number => rows.reduce((sum, row) => sum + row.version, 0);
 
-/**
- * Cài đặt → Đơn hàng → "Thời gian trả lời đề xuất phí" (minutes). SYSTEM changes it, any ADMIN reads it (admin/system-settings/system-parameter-access.ts, the rule of
- * every system parameter): the role is checked under the actor's locks on every read AND write, so an ADMIN write is ADMIN_FORBIDDEN. The value is read from the
- * database every time a Shipper's counter-offer is made and the deadline is stored with that offer, so a change applies to the offers made after it and never
- * moves one already waiting. One transaction: record -> actor locks -> rows FOR UPDATE -> version check -> write -> change log (old, new, actor, time) -> audit ->
- * outbox -> COMMIT. A second session that saved in between is a version conflict, never a silent overwrite.
- */
 @Injectable()
 export class OrderParametersService {
   readonly #lockTimeoutMs: number;

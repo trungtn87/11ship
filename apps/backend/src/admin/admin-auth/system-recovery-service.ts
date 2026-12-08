@@ -14,10 +14,6 @@ import { AdminSessionRepository } from './admin-session-repository';
 
 export const SYSTEM_RECOVERY_VERIFICATION_MARK = 'LOCAL_SERVER_OPERATOR_TEST';
 
-/**
- * Local/CI operator recovery of the existing SYSTEM password (M01-RESET). Not an HTTP path: the CLI imports it directly.
- * No OTP and no verification time are invented; the TOTP factor, roles, statuses and profile stay untouched.
- */
 export class SystemRecoveryService {
   constructor(
     private readonly transactions: TransactionManager,
@@ -30,7 +26,6 @@ export class SystemRecoveryService {
     private readonly audit: AuditWriter,
   ) {}
 
-  /** Read-only: the current version of the SYSTEM account with this phone. Not a permission to apply. */
   async check(phoneNormalized: string): Promise<{ version: number }> {
     return this.transactions.withTransaction(async (context) => {
       const target = await this.#find(context, phoneNormalized, 'read');
@@ -42,7 +37,6 @@ export class SystemRecoveryService {
   }
 
   async apply(input: { phoneNormalized: string; password: string; expectedVersion: number }): Promise<{ version: number }> {
-    // Argon2id is CPU work: done before the transaction.
     const passwordHash = await this.verifier.hash(input.password);
     const requestId = randomUUID();
     return this.transactions.withTransaction(async (context) => {
@@ -80,10 +74,6 @@ export class SystemRecoveryService {
     });
   }
 
-  /**
-   * The SYSTEM id is found without a lock, then the user root is locked and the membership after it (the module's
-   * order); phone, origin and role are re-checked on the locked rows. The role never comes from the caller.
-   */
   async #find(
     context: TransactionContext,
     phoneNormalized: string,

@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Issue #393: the shop's delivery panel of an Order draws the STORED road (the server sends its geometry to the shop) on the shipper map, and draws no line
-// when there is none. Nothing is drawn between two points by the app itself.
-
-// Standard polyline encoding at precision 6, only to build the stored geometry for the test.
 String _encode6(List<List<double>> points) {
   final StringBuffer out = StringBuffer();
   int prevLat = 0;

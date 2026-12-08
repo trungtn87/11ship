@@ -4,7 +4,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The gateway sends only the fixed OTP text: the new 11Food&Ship template, plus the legacy 11Ship ones while the queue drains. */
 class OtpTextPatternTest {
     private val re = GatewayService.TEXT
 

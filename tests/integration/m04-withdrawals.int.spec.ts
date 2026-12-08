@@ -11,10 +11,6 @@ import { begin, ok, post } from './support/activation-fixtures';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, obtainProof, PASSWORD, Phone, randomPhone, startAuthApp } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M04-C on REAL Nest pipelines (the 11Ship client API and the administration API) and PostgreSQL: the Shipper asks for a withdrawal, an administrator claims it,
-// makes the transfer BY HAND and records it, or reports an unknown outcome for reconciliation. Money moves only in the PAID transaction, exactly once; everything
-// else only sets money aside (hold) or gives it back. Funding goes through the REAL top-up path (request -> administrator confirms), never a fixture ledger row.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_SHIP = { device_id: 'web-ship-0001', platform: 'WEB', app: 'SHIP' };
@@ -80,7 +76,7 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
   afterAll(async () => {
     try {
       try {
-        await client.close(); // purges the Shippers: withdrawals, events, holds, ledger, topups, bank records, wallets
+        await client.close();
       } catch (error) {
         console.error('client close failed', error);
       }
@@ -106,7 +102,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     }
   });
 
-  // ------------------------------------------------------------------------------------------------ helpers (administration)
   async function activatedAdmin(fullName: string): Promise<ActivatedAdmin> {
     const phone = randomPhone();
     admin.track(phone.normalized);
@@ -154,14 +149,12 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     return { id, number };
   }
 
-  // ------------------------------------------------------------------------------------------------ helpers (Shipper)
   async function loginAs(phone: Phone, device: Record<string, string>): Promise<string> {
     const response = await client.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: phone.local, password: PASSWORD, device } });
     expect(response.status).toBe(200);
     return String(dataOf(response).access_token);
   }
 
-  /** A real Shipper (registered through the client API, onboarded as a driver) with a VERIFIED bank account and `fund` VND of CONFIRMED top-up money. */
   async function newShipper(fund: number, options: { verified?: boolean } = {}): Promise<Shipper> {
     const phone = randomPhone();
     const proof = await obtainProof(client, phone);
@@ -189,7 +182,7 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
       expect(requested.status).toBe(201);
       const confirmed = await send(as('recorder'), `/finance/topup-requests/${String(dataOf(requested).request_id)}/confirm`, {
         expected_version: 1,
-        actual_amount_vnd: fund, // the ACTUAL money received, which may be less than the 100.000 asked for
+        actual_amount_vnd: fund,
         bank_id: 'VCB',
         system_owned_account_id: account.id,
         canonical_transaction_id: `IN${Math.floor(1e11 + Math.random() * 9e11)}`,
@@ -218,11 +211,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     (await client.pool.query<{ state: string; version: string }>('SELECT state, version::text FROM app.wallet_withdrawals WHERE withdrawal_id = $1::uuid', [id])).rows[0] as { state: string; version: string };
   const txid = (): string => `OUT${Math.floor(1e11 + Math.random() * 9e11)}`;
 
-  /**
-   * A withdrawal that already exists, of any amount, for the administration tests. Since the Owner lock of 2026-10-28 the Shipper API creates one only while CLOSING and for
-   * the WHOLE balance (see the dedicated tests below); requests validly made before that (partial amounts) are seeded through the same money service, so the processing,
-   * payment and reconciliation paths keep being proven against them.
-   */
   async function request(s: Shipper, amount: number): Promise<string> {
     const transactions = client.running.app.get(TransactionManager);
     const money = client.running.app.get(WithdrawalMoneyService);
@@ -236,7 +224,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     });
   }
 
-  /** Asks to close the account through the real route (ACTIVE or SUSPENDED -> CLOSING). */
   const closeAccount = async (s: Shipper, note: string | null = null): Promise<ApiResponse> => selfCommand(s, 'closure-request', { note });
   const evidence = (id: string, over: Record<string, unknown> = {}, amount = 50_000): Record<string, unknown> => ({
     actual_amount_vnd: amount,
@@ -284,7 +271,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
   it('Android PASSWORD wallet withdrawal holds once and never debits before manual confirmation', async () => {
     const old = await newShipper(100_000);
     const s = { ...old, token: await loginAs(old.phone, { ...WEB_SHIP, platform: 'ANDROID' }) };
-    // An ACTIVE Shipper cannot ask for money back at all; closing the account is the only way, and it returns the whole balance.
     expect(errorCode(await withdraw(s, { amount_vnd: 50_000 }))).toBe('WITHDRAWAL_ONLY_WHEN_CLOSING');
     expect((await closeAccount(s)).status).toBe(200);
     const key = randomUUID();
@@ -311,16 +297,16 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
 
     const pending = event('PENDING', 1);
     await events.consume(pending);
-    await events.consume(pending); // redelivery of the same event
-    await events.consume(event('PENDING', 1)); // the same fact under another event id: one entry (same dedupe key)
+    await events.consume(pending);
+    await events.consume(event('PENDING', 1));
     await events.consume(event('PROCESSING', 2));
     await events.consume(event('RECONCILIATION', 3));
-    await events.consume(event('PAID', 4, { user_id: other.userId })); // a user id in the payload is never believed
-    await events.consume(event('UNKNOWN_STATE', 5)); // not a state of ours: nothing is made up
+    await events.consume(event('PAID', 4, { user_id: other.userId }));
+    await events.consume(event('UNKNOWN_STATE', 5));
     const mine = await inbox(s);
     expect(mine.map((i) => i.kind).sort()).toEqual(['WITHDRAWAL_PAID', 'WITHDRAWAL_PROCESSING', 'WITHDRAWAL_RECONCILING', 'WITHDRAWAL_REQUESTED']);
     expect(mine.filter((i) => /đã xác nhận chuyển/i.test(i.title)).map((i) => i.kind)).toEqual(['WITHDRAWAL_PAID']);
-    for (const item of mine) expect(`${item.title} ${item.body}`).not.toMatch(/\d{6,}/); // no amount, account or phone
+    for (const item of mine) expect(`${item.title} ${item.body}`).not.toMatch(/\d{6,}/);
     expect(await inbox(other)).toEqual([]);
 
     const paidItem = mine.find((i) => i.kind === 'WITHDRAWAL_PAID');
@@ -336,7 +322,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
   it('M03: confirmed funding enables activity without a bank; pending topup credits nothing; Admin suspension blocks activity', async () => {
     const s = await newShipper(100_000);
     await client.pool.query('DELETE FROM app.driver_bank_accounts WHERE driver_id = $1::uuid', [s.driverId]);
-    // Switching on needs a current position (the app sends one first).
     expect((await client.call('PUT', '/driver/location', { bearer: s.token, body: { lat: 21.0005, lng: 105.8005, accuracy_m: 20 } })).status).toBe(200);
     expect((await selfCommand(s, 'accepting', { accepting: true })).status).toBe(200);
     const topup = await client.call('POST', `${BASE}/topup-requests`, { bearer: s.token, headers: { 'idempotency-key': randomUUID() }, body: { amount_vnd: 100_000 } });
@@ -386,7 +371,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await countRows(client.pool, "SELECT 1 FROM app.user_roles WHERE user_id = $1::uuid AND role = 'CUSTOMER'", [s.userId])).toBe(1);
   });
 
-  // ------------------------------------------------------------------------------------------------ tests
   it('1. the Shipper wallet is read-only and private: the summary adds no wallet, shows B / H / A, and another Shipper reads as not found', async () => {
     const poor = await newShipper(0);
     const before = await countRows(client.pool, 'SELECT 1 FROM app.driver_wallets WHERE driver_id = $1::uuid', [poor.driverId]);
@@ -415,7 +399,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
 
   it('2. create: only while CLOSING and only the WHOLE balance; the amount is set aside (hold), never debited; bank details are a verified snapshot; refusals write nothing', async () => {
     const s = await newShipper(100_000);
-    // Outside CLOSING nothing is created, whatever the key, the amount or the route (Owner lock 2026-10-28).
     for (const amount of [10_000, 50_000, 100_000]) {
       expect(errorCode(await withdraw(s, { amount_vnd: amount }))).toBe('WITHDRAWAL_ONLY_WHEN_CLOSING');
     }
@@ -425,7 +408,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     for (const body of [{}, { amount_vnd: 0 }, { amount_vnd: 10.5 }, { amount_vnd: '10000' }, { amount_vnd: 10_000, driver_id: s.driverId }]) {
       expect([JSON.stringify(body), (await withdraw(s, body)).status]).toEqual([JSON.stringify(body), 400]);
     }
-    // A part of the balance is refused (it is never partial) and there is no minimum to fall under.
     expect(errorCode(await withdraw(s, { amount_vnd: 9_999 }))).toBe('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
     expect(errorCode(await withdraw(s, { amount_vnd: 40_000 }))).toBe('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
     expect(errorCode(await withdraw(s, { amount_vnd: 100_001 }))).toBe('WITHDRAWAL_INSUFFICIENT_AVAILABLE');
@@ -441,16 +423,13 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await wallet(s)).toEqual({ balance: '100000', held: '100000' });
     expect(await holdOf(id)).toEqual({ status: 'ACTIVE', amount: '100000' });
     expect(await debits(s.walletId)).toBe(0);
-    // The snapshot keeps the leading zero and the exact verified data.
     const snap = (await client.pool.query('SELECT account_number, account_holder, bank_code FROM app.wallet_withdrawals WHERE withdrawal_id = $1::uuid', [id])).rows[0];
     expect(snap).toEqual({ account_number: s.number, account_holder: HOLDER, bank_code: 'VCB' });
     expect(s.number.startsWith('0')).toBe(true);
-    // Replay: same key and body -> the same withdrawal, nothing more; the same key with another body is refused.
     expect(dataOf(await withdraw(s, { amount_vnd: 100_000 }, key)).withdrawal_id).toBe(id);
     expect(errorCode(await withdraw(s, { amount_vnd: 41_000 }, key))).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(await countRows(client.pool, 'SELECT 1 FROM app.wallet_withdrawals WHERE wallet_id = $1::uuid', [s.walletId])).toBe(1);
     expect(await wallet(s)).toEqual({ balance: '100000', held: '100000' });
-    // Audit and outbox: identifiers, state and amount, never a bank detail.
     const trail = JSON.stringify([
       (await client.pool.query('SELECT metadata FROM app.audit_logs WHERE resource_id = $1', [id])).rows,
       (await client.pool.query('SELECT payload FROM app.outbox_events WHERE resource_id = $1', [id])).rows,
@@ -458,7 +437,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     for (const secret of [s.number, HOLDER]) {
       expect(trail).not.toContain(secret);
     }
-    // A second request with another key finds the money held: it is refused and nothing is doubled.
     expect(errorCode(await withdraw(s, { amount_vnd: 100_000 }))).toBe('DRIVER_WALLET_NOT_SETTLED');
     expect(await wallet(s)).toEqual({ balance: '100000', held: '100000' });
   });
@@ -522,9 +500,8 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await holdOf(id)).toEqual({ status: 'RELEASED', amount: '30000' });
     expect(await wallet(s)).toEqual({ balance: '100000', held: '0' });
     expect(await debits(s.walletId)).toBe(0);
-    expect(dataOf(await cancel(s, id, { expected_version: 1 }, key)).state).toBe('CANCELLED'); // replay
+    expect(dataOf(await cancel(s, id, { expected_version: 1 }, key)).state).toBe('CANCELLED');
     expect(errorCode(await cancel(s, id, { expected_version: 2 }))).toBe('WITHDRAWAL_STATE_CONFLICT');
-    // Parallel cancels: exactly one releases.
     const id2 = await request(s, 20_000);
     const both = await Promise.all([cancel(s, id2, { expected_version: 1 }), cancel(s, id2, { expected_version: 1 })]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
@@ -552,7 +529,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     for (const response of [await getAdmin(as('bare'), '/finance/withdrawals'), await getAdmin(as('bare'), path), await start('bare', id)]) {
       expect(code(response)).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
-    // read only: sees (masked), cannot act.
     const list = await getAdmin(as('reader'), '/finance/withdrawals?status=PENDING');
     expect(list.status).toBe(200);
     expect(list.text).not.toContain(s.number);
@@ -561,7 +537,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(detail).toMatchObject({ state: 'PENDING', destination: { full: false, account_number_masked: `****${s.number.slice(-4)}` }, rights: { can_process: false } });
     expect(JSON.stringify(detail)).not.toContain(s.number);
     expect(code(await start('reader', id))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
-    // confirm only / reconcile only / recorder cannot claim a transfer either.
     for (const who of ['confirmerOnly', 'reconciler', 'recorder']) {
       expect(code(await start(who, id))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
@@ -569,7 +544,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(code(await reconcile('processor', id, { outcome: 'UNKNOWN', reason_code: 'STILL_UNCLEAR' }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(await stateOf(id)).toEqual({ state: 'PENDING', version: '1' });
     expect(await wallet(s)).toEqual({ balance: '100000', held: '50000' });
-    // A revoked right stops at once; the right is asked again on a replay.
     const key = randomUUID();
     expect((await start('processor', id, 1, key)).status).toBe(200);
     expect((await changeGrant('revoke', admins.processor?.who.userId as string, PROCESS, 1)).status).toBe(200);
@@ -584,7 +558,7 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     await client.pool.query(`UPDATE app.driver_bank_accounts SET account_number = '9999999999', verification_state = 'UNVERIFIED', verified_by = NULL, verified_at = NULL, updated_at = clock_timestamp() WHERE driver_id = $1::uuid`, [s.driverId]);
     expect(code(await start('processor', stale))).toEqual({ status: 409, code: 'BANK_SNAPSHOT_STALE' });
     expect(await stateOf(stale)).toEqual({ state: 'PENDING', version: '1' });
-    expect(dataOf(await cancel(s, stale, { expected_version: 1 })).state).toBe('CANCELLED'); // the Shipper starts over after verifying again
+    expect(dataOf(await cancel(s, stale, { expected_version: 1 })).state).toBe('CANCELLED');
     await client.pool.query(
       `UPDATE app.driver_bank_accounts SET account_number = $2, verification_state = 'VERIFIED', verified_by = $3, verified_at = clock_timestamp(), updated_at = clock_timestamp() WHERE driver_id = $1::uuid`,
       [s.driverId, s.number, s.userId],
@@ -596,13 +570,11 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(data).toMatchObject({ state: 'PROCESSING', version: 2, processing: { is_owner: true }, destination: { full: true, account_number: s.number, account_holder: HOLDER } });
     const owner = (await client.pool.query<{ o: string }>('SELECT processing_owner_user_id::text AS o FROM app.wallet_withdrawals WHERE withdrawal_id = $1::uuid', [id])).rows[0]?.o;
     expect(owner).toBe(admins.processor?.who.userId);
-    // Another administrator, even with the same rights, sees the destination masked and cannot confirm.
     const other = adminData(await getAdmin(as('processor2'), `/finance/withdrawals/${id}`));
     expect(other).toMatchObject({ state: 'PROCESSING', processing: { is_owner: false }, destination: { full: false } });
     expect(JSON.stringify(other)).not.toContain(s.number);
     expect(code(await paid('processor2', id, evidence(id)))).toEqual({ status: 403, code: 'WITHDRAWAL_NOT_OWNER' });
     expect(code(await start('processor2', id, 2))).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
-    // The Shipper cannot cancel any more, and nothing was debited.
     expect(errorCode(await cancel(s, id, { expected_version: 2 }))).toBe('WITHDRAWAL_STATE_CONFLICT');
     expect(await holdOf(id)).toEqual({ status: 'ACTIVE', amount: '50000' });
     expect(await debits(s.walletId)).toBe(0);
@@ -614,7 +586,7 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect((await start('processor', id)).status).toBe(200);
     expect(code(await paid('processor', id, evidence(id, {}, 49_000)))).toEqual({ status: 409, code: 'WITHDRAWAL_EVIDENCE_MISMATCH' });
     expect(code(await paid('processor', id, evidence(id, { paid_at: new Date(Date.now() + 3_600_000).toISOString() })))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
-    expect(code(await send(as('processor'), `/finance/withdrawals/${id}/mark-paid`, { expected_version: 2, ...evidence(id) }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' }); // destination not checked
+    expect(code(await send(as('processor'), `/finance/withdrawals/${id}/mark-paid`, { expected_version: 2, ...evidence(id) }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     expect(await wallet(s)).toEqual({ balance: '100000', held: '50000' });
     const ref = txid();
     const key = randomUUID();
@@ -627,18 +599,15 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await debits(s.walletId)).toBe(1);
     const last = (await client.pool.query('SELECT entry_kind, delta_vnd::text, balance_after_vnd::text FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid ORDER BY sequence_no DESC LIMIT 1', [s.walletId])).rows[0];
     expect(last).toEqual({ entry_kind: 'WITHDRAWAL_DEBIT', delta_vnd: '-50000', balance_after_vnd: '50000' });
-    // A replay (a lost response) debits nothing more; a new key on the finished withdrawal is a state conflict.
     expect((await paid('processor', id, proof, 2, key)).status).toBe(200);
     expect(await debits(s.walletId)).toBe(1);
     expect(code(await paid('processor', id, evidence(id), 3))).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
-    // The bank transaction is recorded once for the whole system: a second withdrawal cannot reuse it, and rolls back whole.
     const id2 = await request(s, 20_000);
     expect((await start('processor', id2)).status).toBe(200);
     expect(code(await paid('processor', id2, evidence(id2, { canonical_transaction_id: ` ${ref} ` }, 20_000)))).toEqual({ status: 409, code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
     expect(await stateOf(id2)).toEqual({ state: 'PROCESSING', version: '2' });
     expect(await debits(s.walletId)).toBe(1);
     expect(await wallet(s)).toEqual({ balance: '50000', held: '20000' });
-    // The shipper's own history shows the debit as a success and nothing is shown twice.
     const history = dataOf(await gc(s.token, '/transactions')).items as Array<Record<string, unknown>>;
     expect(history.filter((row) => row.type === 'withdraw' && row.status === 'success')).toHaveLength(1);
   });
@@ -656,7 +625,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(twice.map((r) => r.status).filter((status) => status === 200).length).toBeGreaterThanOrEqual(1);
     expect(await debits(s.walletId)).toBe(1);
     expect(await wallet(s)).toEqual({ balance: '60000', held: '0' });
-    // Shipper cancel against the claim: exactly one of them wins.
     const t = await newShipper(100_000);
     const raced = await request(t, 30_000);
     const outcome = await Promise.all([cancel(t, raced, { expected_version: 1 }), start('processor', raced)]);
@@ -671,7 +639,7 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     const id = await request(s, 50_000);
     expect((await start('processor', id)).status).toBe(200);
     expect(code(await report('reader', id, 'UNKNOWN_OUTCOME'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
-    expect(code(await report('processor2', id, 'UNKNOWN_OUTCOME'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' }); // has process but did not claim it
+    expect(code(await report('processor2', id, 'UNKNOWN_OUTCOME'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     const reported = await report('processor', id, 'UNKNOWN_OUTCOME');
     expect(reported.status).toBe(200);
     expect(adminData(reported)).toMatchObject({ state: 'RECONCILIATION', version: 3, reconciliation: { reason_code: 'UNKNOWN_OUTCOME' } });
@@ -680,12 +648,10 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(errorCode(await cancel(s, id, { expected_version: 3 }))).toBe('WITHDRAWAL_STATE_CONFLICT');
     expect(code(await start('processor2', id, 3))).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
     expect(code(await paid('processor', id, evidence(id), 3))).toEqual({ status: 409, code: 'WITHDRAWAL_STATE_CONFLICT' });
-    // Only a reconciler settles it, and only with evidence; UNKNOWN keeps it open.
     expect(code(await reconcile('processor', id, { outcome: 'UNKNOWN', reason_code: 'STILL_UNCLEAR' }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     const unknown = await reconcile('reconciler', id, { outcome: 'UNKNOWN', reason_code: 'STILL_UNCLEAR' });
     expect(adminData(unknown)).toMatchObject({ state: 'RECONCILIATION', version: 4, rights: { can_reconcile: true } });
     expect(await holdOf(id)).toEqual({ status: 'ACTIVE', amount: '50000' });
-    // PAID without evidence or with a different amount is refused, state untouched.
     expect(code(await reconcile('reconciler', id, { outcome: 'CONFIRMED_PAID', reason_code: 'STATEMENT_CONFIRMED', destination_checked: true }, 4))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     expect(code(await reconcile('reconciler', id, { outcome: 'CONFIRMED_PAID', reason_code: 'STATEMENT_CONFIRMED', destination_checked: true, evidence: evidence(id, {}, 49_000) }, 4))).toEqual({ status: 409, code: 'WITHDRAWAL_EVIDENCE_MISMATCH' });
     expect(await debits(s.walletId)).toBe(0);
@@ -711,7 +677,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await wallet(s)).toEqual({ balance: '200000', held: '0' });
     expect(await debits(s.walletId)).toBe(0);
 
-    // A different amount was sent: reported with its evidence (the identity is claimed), it can be neither PAID nor released.
     const b = await request(s, 50_000);
     expect((await start('processor', b)).status).toBe(200);
     const reported = await report('processor', b, 'AMOUNT_MISMATCH', 2, evidence(b, {}, 45_000));
@@ -733,7 +698,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
       await expect(conn.query(`UPDATE app.wallet_withdrawals SET account_number = '1234567890' WHERE withdrawal_id = $1::uuid`, [id])).rejects.toThrow(/WALLET_WITHDRAWAL_IDENTITY_IMMUTABLE|WALLET_WITHDRAWAL_VERSION/);
       await expect(conn.query('DELETE FROM app.wallet_withdrawals WHERE withdrawal_id = $1::uuid', [id])).rejects.toThrow(/never deleted|append-only/);
       await expect(conn.query(`UPDATE app.wallet_withdrawals SET state = 'CANCELLED', version = version + 1, outcome = 'CANCELLED_BY_SHIPPER', resolved_by_user_id = $2::uuid, resolved_at = now() WHERE withdrawal_id = $1::uuid`, [id, s.userId])).rejects.toThrow(/WALLET_WITHDRAWAL_INVARIANT_VIOLATION|WALLET_INVARIANT/);
-      // PENDING -> PAID is not a transition at all.
       await expect(conn.query(`UPDATE app.wallet_withdrawals SET state = 'PAID', version = version + 1 WHERE withdrawal_id = $1::uuid`, [id])).rejects.toThrow(/TRANSITION_REFUSED|violates check/);
       await expect(conn.query('DELETE FROM app.wallet_withdrawal_events')).rejects.toThrow(/append-only/);
       await expect(conn.query('UPDATE app.wallet_commission_policies SET commission_vnd = 5 WHERE policy_version = 1')).rejects.toThrow(/append-only/);
@@ -762,7 +726,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await debits(s.walletId)).toBe(0);
     expect(await countRows(client.pool, 'SELECT 1 FROM app.wallet_bank_transactions WHERE canonical_transaction_id = $1', [ref])).toBe(0);
     expect(await wallet(s)).toEqual({ balance: '100000', held: '30000' });
-    // The reference is free again and the same command now succeeds.
     expect((await paid('processor', id, evidence(id, { canonical_transaction_id: ref }, 30_000))).status).toBe(200);
     expect(await debits(s.walletId)).toBe(1);
   });
@@ -773,7 +736,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(overview.status).toBe(200);
     const o = adminData(overview);
     expect(o).toMatchObject({ commission_vnd: 1000 });
-    // The drift figure is the database's own count (this test creates none: its wallets always equal their ledger and holds).
     const direct = await client.pool.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM app.driver_wallets w
         WHERE w.balance_vnd <> COALESCE((SELECT SUM(delta_vnd) FROM app.wallet_ledger_entries l WHERE l.wallet_id = w.wallet_id), 0)
@@ -795,11 +757,9 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(code(await getAdmin(as('reader'), '/finance/transactions?kind=NOPE'))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     const rec = adminData(await getAdmin(as('reader'), '/finance/reconciliation'));
     expect((rec.drift as Array<{ driver_id: string }>).map((row) => row.driver_id)).not.toContain(s.driverId);
-    // The audited check records nothing when nothing drifted, and needs the reconcile right.
     expect(code(await send(as('reader'), '/finance/reconciliation/check', {}))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(adminData(await send(as('reconciler'), '/finance/reconciliation/check', {}))).toHaveProperty('checked_wallets');
 
-    // Commission policy: any reader sees it; only SYSTEM changes it, at the version in force, and an ADMIN is forbidden.
     expect(adminData(await getAdmin(as('reader'), '/finance/commission-policy'))).toMatchObject({ current: { version: 1, commission_vnd: 1000 } });
     expect(code(await send(as('processor'), '/finance/commission-policy', { expected_version: 1, commission_vnd: 2000 }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(code(await send(systemLogin(), '/finance/commission-policy', { expected_version: 9, commission_vnd: 2000 }))).toEqual({ status: 409, code: 'COMMISSION_POLICY_VERSION_CONFLICT' });
@@ -807,14 +767,12 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     expect(await countRows(client.pool, 'SELECT 1 FROM app.wallet_commission_policies')).toBe(1);
   });
   it('14. M03 activation needs real confirmed top-ups: under 100.000 it is refused, 100.000 with the money still available approves, and nothing is credited twice', async () => {
-    // A Shipper whose profile was sent for review, with a verified bank account of its own name, and no money at all.
     const s = await newShipper(0);
     await client.pool.query(`UPDATE app.drivers SET status = 'PENDING', review_state = 'SUBMITTED' WHERE driver_id = $1::uuid`, [s.driverId]);
     const driverVersion = async (): Promise<number> => Number((await client.pool.query<{ version: string }>('SELECT version::text FROM app.drivers WHERE driver_id = $1::uuid', [s.driverId])).rows[0]?.version);
     const approve = async (): Promise<AdminResponse> => send(systemLogin(), `/shippers/${s.driverId}/approve`, { expected_version: await driverVersion() });
     const status = async (): Promise<string> => String((await client.pool.query('SELECT status FROM app.drivers WHERE driver_id = $1::uuid', [s.driverId])).rows[0]?.status);
     const topups = (): Promise<number> => countRows(client.pool, `SELECT 1 FROM app.wallet_ledger_entries l JOIN app.driver_wallets w ON w.wallet_id = l.wallet_id WHERE w.driver_id = $1::uuid AND l.entry_kind = 'TOPUP'`, [s.driverId]);
-    /** One real top-up: the Shipper asks, an administrator records the money that really arrived. */
     const topup = async (amount: number): Promise<void> => {
       const requested = await client.call('POST', `${BASE}/topup-requests`, { bearer: s.token, headers: { 'idempotency-key': randomUUID() }, body: { amount_vnd: Math.max(amount, 100_000) } });
       expect(requested.status).toBe(201);
@@ -829,20 +787,17 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
       expect(confirmed.status).toBe(200);
     };
 
-    // No money, then a request that only says "I have transferred": still refused, and nothing was created.
     expect(code(await approve())).toEqual({ status: 409, code: 'DRIVER_FUNDING_REQUIRED' });
     const asked = await client.call('POST', `${BASE}/topup-requests`, { bearer: s.token, headers: { 'idempotency-key': randomUUID() }, body: { amount_vnd: 200_000 } });
     expect(asked.status).toBe(201);
     expect(code(await approve())).toEqual({ status: 409, code: 'DRIVER_FUNDING_REQUIRED' });
     expect(await status()).toBe('PENDING');
 
-    // 50.000 of recorded money is not enough either.
     await topup(50_000);
     expect(code(await approve())).toEqual({ status: 409, code: 'DRIVER_FUNDING_REQUIRED' });
     expect(await status()).toBe('PENDING');
     expect(await topups()).toBe(1);
 
-    // 100.000 confirmed in total, but a withdrawal asked since set money aside: the AVAILABLE money is under 100.000, so it is refused again.
     await topup(50_000);
     expect(await wallet(s)).toEqual({ balance: '100000', held: '0' });
     const reserved = await request(s, 20_000);
@@ -850,7 +805,6 @@ describe('M04-C — withdrawals: Shipper request, administrator transfer by hand
     const cancelled = await cancel(s, reserved, { expected_version: 1 });
     expect(cancelled.status).toBe(200);
 
-    // 100.000 confirmed and available: approved. Approving credits nothing, and a replay of the same command neither.
     const key = randomUUID();
     const approvedAt = await driverVersion();
     const first = await send(systemLogin(), `/shippers/${s.driverId}/approve`, { expected_version: approvedAt }, key);

@@ -1,17 +1,11 @@
-// A minimal, strict ASN.1 DER reader: exactly what the Android key attestation extension and the X.509 extension lookup need.
-// Definite lengths only (DER), minimal length encoding enforced, no indefinite form, bounded depth by the callers. It never
-// allocates beyond the input buffer and every failure is a plain DerError (callers turn it into a uniform refusal).
 
 export class DerError extends Error {}
 
 export interface DerNode {
-  /** The identifier octets as a number: class bits (2) | constructed (1) | tag number. Not the raw first byte. */
   readonly tagClass: 0 | 1 | 2 | 3;
   readonly constructed: boolean;
   readonly tagNumber: number;
-  /** Content octets. */
   readonly content: Buffer;
-  /** The whole TLV (identifier + length + content). */
   readonly raw: Buffer;
 }
 
@@ -23,7 +17,6 @@ export const TAG_ENUMERATED = 10;
 export const TAG_SEQUENCE = 16;
 export const TAG_SET = 17;
 
-/** Reads one TLV at the start of `buffer`; returns the node and the number of bytes consumed. */
 export function readNode(buffer: Buffer, offset = 0): { node: DerNode; end: number } {
   let position = offset;
   const first = byteAt(buffer, position++);
@@ -91,7 +84,6 @@ function byteAt(buffer: Buffer, index: number): number {
   return value;
 }
 
-/** Parses `buffer` as exactly one TLV with nothing after it. */
 export function parseOne(buffer: Buffer): DerNode {
   const { node, end } = readNode(buffer, 0);
   if (end !== buffer.length) {
@@ -100,7 +92,6 @@ export function parseOne(buffer: Buffer): DerNode {
   return node;
 }
 
-/** The children of a constructed node (its content is a sequence of TLVs). */
 export function children(node: DerNode): DerNode[] {
   if (!node.constructed) {
     throw new DerError('not constructed');
@@ -126,7 +117,6 @@ export function expectUniversal(node: DerNode, tagNumber: number): DerNode {
   return node;
 }
 
-/** A non-negative INTEGER or ENUMERATED that fits in a safe integer. */
 export function toSmallInteger(node: DerNode): number {
   if (!(isUniversal(node, TAG_INTEGER) || isUniversal(node, TAG_ENUMERATED)) || node.content.length === 0 || node.content.length > 6) {
     throw new DerError('bad integer');
@@ -158,7 +148,6 @@ export function toOctets(node: DerNode): Buffer {
   return expectUniversal(node, TAG_OCTET_STRING).content;
 }
 
-/** Dotted OID text. */
 export function toOid(node: DerNode): string {
   expectUniversal(node, TAG_OID);
   const bytes = node.content;
@@ -191,7 +180,6 @@ export function toOid(node: DerNode): string {
   return parts.join('.');
 }
 
-/** The EXPLICIT [number] context wrapper of an AuthorizationList field, with its single inner node. */
 export function explicitInner(node: DerNode): DerNode {
   if (node.tagClass !== 2 || !node.constructed) {
     throw new DerError('not explicit');

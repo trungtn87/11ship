@@ -3,10 +3,6 @@ import { ADMIN_COPY, formatCountdown } from '../core/messages.js';
 import { h, primary, secondary } from './dom.js';
 import { icon, UiIconName } from './icons.js';
 
-// The states every page can be in besides "has data" (design catalog C01-C10): loading, empty, offline/timeout, expired,
-// forbidden, rate limited, not wired. One look for all of them, so a page never shows a blank area. Each is a small
-// self-contained block drawn with createElement only.
-
 export interface StateAction {
   readonly label: string;
   readonly onClick: () => void;
@@ -18,7 +14,6 @@ export interface StateOptions {
   readonly title: string;
   readonly text?: string;
   readonly tone?: 'neutral' | 'error' | 'warning';
-  /** `alert` is read out at once (errors); `status` is polite. */
   readonly live?: 'alert' | 'status';
   readonly badge?: string;
   readonly actions?: readonly StateAction[];
@@ -43,7 +38,6 @@ export function statePanel(options: StateOptions): HTMLElement {
   );
 }
 
-/** Rows of grey bars while a list loads. `aria-busy`; no text is announced for every bar. */
 export function skeleton(rows = 5): HTMLElement {
   const lines: HTMLElement[] = [];
   for (let index = 0; index < rows; index += 1) {
@@ -60,7 +54,6 @@ export function emptyPanel(title: string, text: string): HTMLElement {
   return statePanel({ icon: 'file', title, text });
 }
 
-/** The panel of a failed read. `onRetry` is omitted when retrying makes no sense (forbidden) or is not allowed yet (rate limit). */
 export function failurePanel(failure: Failure, handlers: { readonly retry?: () => void; readonly login?: () => void; readonly home?: () => void }, retryAfterSec?: number): HTMLElement {
   switch (failure) {
     case 'offline':

@@ -30,16 +30,6 @@ import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { randomPhone } from './support/auth-fixtures';
 import { minimalChildEnv, REPO_ROOT, runNpmScript } from './support/test-helpers';
 
-// Issue #49 follow-up — `npm run staging:db-upgrade-from-42` (scripts/staging-db-upgrade-from-42.js) against a database that
-// is built with the EXACT migration history of PR #42 (10 migrations, two of them named add-users-account-origin) and
-// holds a real SYSTEM administrator created by the real application. Guarded test database only: never staging.
-//
-// What is proven: the upgrade works; the SYSTEM keeps its phone, password hash, SYSTEM membership and TOTP factor (it logs in
-// again with the OLD password and a code from the OLD authenticator secret, under the same keyring); there is exactly one
-// SYSTEM; old sessions are gone; schema and history equal a fresh database migrated by the real runner; a failure in the middle
-// (or an audit failure, a busy lock, a changed identity) leaves the database exactly as it was; the snapshot is encrypted and
-// recovers the SYSTEM; every stop condition changes nothing.
-
 interface Identity {
   readonly user: Record<string, unknown>;
   readonly membership: Record<string, unknown>;
@@ -119,7 +109,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     const result = await client.query<{ id: number; name: string }>(`SELECT id, name FROM ${HISTORY_TABLE} ORDER BY id`);
     return JSON.stringify(result.rows);
   }
-  /** Everything that must not move when a run is refused or rolled back: schema, history, every row of every table, every grant. */
   async function wholeState(): Promise<string> {
     const tables = await client.query<{ relname: string; acl: string | null }>(
       `SELECT relname, relacl::text AS acl FROM pg_class WHERE relnamespace = 'app'::regnamespace AND relkind = 'r' ORDER BY relname`,
@@ -141,7 +130,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     return read.identity;
   }
 
-  /** The EXACT history of PR #42, built with the real SQL (the first seven files, both account_origin variants, admin-auth). */
   async function build42(): Promise<void> {
     await reset();
     await client.query('CREATE TABLE public.pgmigrations (id serial PRIMARY KEY, name varchar(255) NOT NULL, run_on timestamp NOT NULL)');
@@ -158,7 +146,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(JSON.parse(await historyRows()).map((row: { name: string }) => row.name)).toEqual(tool.EXPECTED_PRE_HISTORY);
   }
 
-  /** A #42 database with the real SYSTEM identity, its old sessions, and test data that the upgrade is allowed to drop. */
   async function seed42(): Promise<void> {
     await build42();
     await tool.insertIdentity(client, identity);
@@ -218,7 +205,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
   const printed = (): string => [...out, ...err].join('\n');
   const snapshotFile = (name: string): string => path.join(workDir, name);
 
-  /** A copy of the migrations in which one file's Up section is replaced by a failing statement. */
   function brokenMigrations(name: string, label: string): string {
     const dir = path.join(workDir, `broken-${label}`);
     mkdirSync(dir);
@@ -235,7 +221,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     await assertTestDatabaseTarget(client);
     workDir = mkdtempSync(path.join(tmpdir(), 'staging-upgrade-'));
 
-    // A fresh database migrated by the real runner: the reference schema/history. The real application creates the SYSTEM.
     await reset();
     expect(migrate().status).toBe(0);
     freshSchema = await schemaFingerprint();
@@ -288,7 +273,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(await run(['--apply'], applyEnv(file))).toBe(0);
     expect(printed()).toContain('committed');
 
-    // M01.02 and the fixture migration are part of the standard history now: the upgrade creates the customer tables (empty).
     expect(NAMES).toHaveLength(87);
     expect(NAMES).toContain('1792540800000_create-customer-profiles-consents');
     expect(NAMES[NAMES.length - 5]).toBe('1798934400000_standard-fee-after-address-change');
@@ -301,14 +285,11 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     );
     expect(customerTables.rows[0]).toEqual({ profiles: 0, consents: 0 });
 
-    // Same schema, same history (ids and names) as a database built by the real runner.
     expect(await schemaFingerprint()).toBe(freshSchema);
     expect(await historyRows()).toBe(freshHistory);
 
-    // The identity is bit-for-bit the same (hash, factor ciphertext/iv/tag, version, anti-replay step, limiter check).
     expect(await currentIdentity()).toEqual(identity);
 
-    // Exactly one SYSTEM and nothing else.
     const counts = await client.query<Record<string, number>>(
       `SELECT (SELECT count(*) FROM app.users)::int AS users,
               (SELECT count(*) FROM app.users WHERE account_origin = 'ADMIN_PROVISIONED')::int AS provisioned,
@@ -324,11 +305,9 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     );
     expect(counts.rows[0]).toEqual({ users: 1, provisioned: 1, memberships: 1, systems: 1, factors: 1, limits: 1, admin_sessions: 0, sessions: 0, roles: 0, audits: 1, rebuild_audits: 1 });
 
-    // The runtime grant of an existing table is back.
     const grant = await client.query(`SELECT 1 FROM pg_class c, LATERAL aclexplode(c.relacl) a WHERE c.oid = 'app.shops'::regclass AND a.grantee = 0 AND a.privilege_type = 'SELECT'`);
     expect(grant.rowCount).toBe(1);
 
-    // The snapshot: mode 0600, encrypted (no hash / ciphertext in the file), decrypts to the same identity, outside the repository.
     expect(statSync(file).mode & 0o777).toBe(process.platform === 'win32' ? statSync(file).mode & 0o777 : 0o600);
     const raw = readFileSync(file);
     expect(raw.includes(String(identity.user.password_hash))).toBe(false);
@@ -336,14 +315,12 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(tool.decryptSnapshot(raw, Buffer.from(SNAPSHOT_KEY, 'base64'))).toEqual(identity);
     expect(path.relative(REPO_ROOT, file).startsWith('..')).toBe(true);
 
-    // Nothing sensitive was printed.
     const text = printed();
     for (const secret of [ADMIN_PASSWORD, firstLogin.secret, system.phone.local, system.phone.normalized, system.userId, String(identity.user.password_hash), SNAPSHOT_KEY, file, 'postgres://']) {
       expect(text).not.toContain(secret);
     }
     expect(JSON.stringify([out, err])).not.toContain(Buffer.from(identity.factor.ciphertext as Buffer).toString('base64'));
 
-    // Running again is a no-op (the history is complete); a repeated --apply needs a NEW snapshot file and says there is nothing to do.
     expect(await run([], env())).toBe(0);
     expect(printed()).toContain('nothing to do');
     expect(await run(['--apply'], applyEnv(file))).toBe(1);
@@ -352,7 +329,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
 
   it('the SYSTEM logs in again with the OLD password and a code from the OLD authenticator secret; the old session is dead; the replay window survived', async () => {
     await seed42();
-    // The stored anti-replay step is moved far ahead BEFORE the upgrade; it must come through unchanged.
     await client.query('UPDATE app.admin_totp_factors SET last_accepted_step = last_accepted_step + 100000');
     expect(await run(['--apply'], applyEnv(snapshotFile('login.snapshot')))).toBe(0);
     const app = await startAdminApp();
@@ -363,9 +339,8 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
       const wrong = await app.call('POST', '/login', { body: { phone: system.phone.local, password: `${ADMIN_PASSWORD}x`, device: { device_id: 'admin-web-0001', platform: 'WEB', app: 'ADMIN_WEB' } } });
       expect(wrong.status).toBeGreaterThanOrEqual(400);
 
-      const preauth = await loginStep(app, system); // the OLD password
+      const preauth = await loginStep(app, system);
       expect(preauth.nextStep).toBe('VERIFY_TOTP');
-      // The anti-replay step came along: the code of the CURRENT step is refused while the stored step is ahead of it.
       const replay = await app.call('POST', '/totp/verify', { body: { code: totpNow(firstLogin.secret) }, cookies: preauthCookies(preauth), csrf: preauth.csrf });
       expect({ status: replay.status, code: adminErrorCode(replay) }).toEqual({ status: 400, code: 'ADMIN_TOTP_INVALID' });
       await rewindAcceptedStep(app, system.userId, 100_010);
@@ -391,7 +366,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
         expect(printed()).toContain('never reached COMMIT');
         expect(await wholeState()).toBe(before);
       }
-      // Recoverable: the same database upgrades with the real files and a new snapshot path.
       expect(await run(['--apply'], applyEnv(snapshotFile('recovered.snapshot')))).toBe(0);
       expect(await schemaFingerprint()).toBe(freshSchema);
       expect(await currentIdentity()).toEqual(identity);
@@ -447,12 +421,10 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
       expect(await run(['--apply'], applyEnv(file))).toBe(0);
       const full = await wholeState();
 
-      // Not empty: refused, nothing changes.
       expect(await run(['--restore-snapshot'], applyEnv(file))).toBe(1);
       expect(printed()).toContain('TARGET_NOT_EMPTY');
       expect(await wholeState()).toBe(full);
 
-      // The SYSTEM is lost (for example after a wrong cleanup), the schema and history are intact.
       await client.query('DELETE FROM app.admin_totp_factors');
       await client.query('DELETE FROM app.admin_memberships');
       await client.query('DELETE FROM app.users');
@@ -465,12 +437,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     });
   });
 
-  /**
-   * A connection whose COMMIT misbehaves, the only statement that is altered:
-   *  LOST_ACK     the COMMIT really reaches the server and succeeds, the acknowledgement is lost (the caller sees a connection error);
-   *  LOST_BEFORE  the backend is terminated just before COMMIT, so the COMMIT can never succeed (the caller sees a connection error).
-   * It records every statement so a test can prove that nothing was retried.
-   */
   function faultyClient(mode: 'LOST_ACK' | 'LOST_BEFORE'): { make: () => unknown; seen: string[] } {
     const seen: string[] = [];
     const make = (): unknown => {
@@ -508,7 +474,6 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     return { make, seen };
   }
   const writes = (seen: string[], pattern: RegExp): number => seen.filter((text) => pattern.test(text)).length;
-  /** Statements sent AFTER the COMMIT was asked: there must be none (no ROLLBACK, no retry). */
   const afterCommit = (seen: string[]): string[] => seen.slice(seen.indexOf('COMMIT') + 1);
   const verifyEnv = (file: string): Record<string, string | undefined> => applyEnv(file, { STAGING_UPGRADE_CONFIRM: undefined });
 
@@ -518,8 +483,8 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
       expect(printed()).toContain('do NOT run any write command again');
       expect(printed()).toContain('-- --verify');
       expect(printed()).not.toMatch(/rolled back|never reached COMMIT|exactly as it was/);
-      expect(writes(seen, /^COMMIT$/)).toBe(1); // asked once, never retried
-      expect(afterCommit(seen)).toEqual([]); // nothing is sent after a COMMIT of unknown outcome
+      expect(writes(seen, /^COMMIT$/)).toBe(1);
+      expect(afterCommit(seen)).toEqual([]);
       expect(writes(seen, /^BEGIN$/)).toBe(1);
     };
 
@@ -531,14 +496,12 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
       expectUnknown(faulty.seen);
       expect(existsSync(file)).toBe(true);
 
-      // The database really changed: complete history and the same SYSTEM.
       const after = await wholeState();
       expect(await run(['--verify'], verifyEnv(file))).toBe(0);
       expect(printed()).toContain('UPGRADED_OK');
-      expect(await wholeState()).toBe(after); // --verify is read-only
+      expect(await wholeState()).toBe(after);
       expect(await schemaFingerprint()).toBe(freshSchema);
       expect(await currentIdentity()).toEqual(identity);
-      // A second --apply would be refused (existing snapshot file) and a new one is a no-op ("nothing to do").
       expect(await run(['--apply'], applyEnv(snapshotFile('ack-again.snapshot')))).toBe(0);
       expect(printed()).toContain('nothing to do');
     });
@@ -558,7 +521,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
       expect(await run(['--verify'], verifyEnv(file))).toBe(0);
       expect(printed()).toContain('PRE_UNCHANGED');
       expect(await wholeState()).toBe(before);
-      expect(await run(['--apply'], applyEnv(file))).toBe(1); // the kept snapshot is never overwritten
+      expect(await run(['--apply'], applyEnv(file))).toBe(1);
       expect(printed()).toContain('SNAPSHOT_EXISTS');
       expect(await run(['--apply'], applyEnv(snapshotFile('lost-2.snapshot')))).toBe(0);
       expect(await currentIdentity()).toEqual(identity);

@@ -18,7 +18,6 @@ function plainObject(value: unknown): Record<string, unknown> {
   return proto === Object.prototype || proto === null ? (value as Record<string, unknown>) : invalid();
 }
 
-/** GET /v1/admin/overview?range=today|yesterday|7d|month|custom[&from=YYYY-MM-DD&to=YYYY-MM-DD]. Anything else is refused; no default period is guessed for `custom`. */
 export function parseOverviewQuery(query: unknown): OverviewQuery {
   const source = plainObject(query);
   for (const key of Object.keys(source)) {
@@ -59,13 +58,11 @@ export type QueueKind = (typeof QUEUE_KINDS)[number];
 export interface ActionQueueQuery {
   readonly kind: QueueKind | null;
   readonly status: string | null;
-  /** Vietnam-day bounds `[fromMs, toMs)` on the moment the file began waiting. */
   readonly fromMs: number | null;
   readonly toMs: number | null;
   readonly sort: 'oldest' | 'newest';
 }
 
-/** GET /v1/admin/overview/action-queue?kind=&status=&from=YYYY-MM-DD&to=YYYY-MM-DD&sort=oldest|newest. Anything else is refused. */
 export function parseActionQueueQuery(query: unknown): ActionQueueQuery {
   const source = plainObject(query);
   for (const key of Object.keys(source)) {

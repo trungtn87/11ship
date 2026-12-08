@@ -19,8 +19,6 @@ import {
 
 export const HARNESS_SECRET = 'SECRET_MARKER_HARNESS_4b7d';
 
-// Test-only controller: a stand-in for future business endpoints. It deliberately throws every kind
-// of error so the REAL Nest pipeline (request-id middleware + AllExceptionsFilter) can be inspected.
 @Controller('harness')
 export class ErrorHarnessController {
   @Get('app-error/:code')
@@ -93,22 +91,17 @@ export class ErrorHarnessController {
 export const HARNESS_MANAGERS = Symbol('HARNESS_MANAGERS');
 
 export interface HarnessManagers {
-  /** Real pool, real PostgreSQL. */
   database: TransactionManager;
-  /** Real PostgreSQL, but the COMMIT acknowledgement is lost (injected at the client boundary). */
   unknownCommit: TransactionManager;
-  /** Real PostgreSQL with a very short transaction deadline. */
   shortDeadline: TransactionManager;
 }
 
-// Failures that come out of a REAL TransactionManager, to prove what a client and the logs see.
 @Controller('harness/tx')
 export class TransactionHarnessController {
   constructor(@Inject(HARNESS_MANAGERS) private readonly managers: HarnessManagers) {}
 
   @Get('db-error')
   async dbError(): Promise<void> {
-    // The server puts the marker into its own error message (and into the driver error).
     await this.managers.database.withTransaction((context) =>
       context.query(`DO $$ BEGIN RAISE EXCEPTION '${HARNESS_SECRET}'; END $$`),
     );
@@ -122,7 +115,7 @@ export class TransactionHarnessController {
   @Get('deadline')
   async deadline(): Promise<void> {
     await this.managers.shortDeadline.withTransaction(
-      () => new Promise<void>(() => undefined), // a callback that never finishes
+      () => new Promise<void>(() => undefined),
     );
   }
 }

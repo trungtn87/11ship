@@ -1,16 +1,11 @@
 import '../account/api_client.dart';
 import '../account/session_controller.dart';
 
-// Doanh thu quán (issue #391): the period, the strict reader of GET /v1/shop/revenue/summary and /orders, and the source the screen reads through.
-// Every money figure is an integer VND computed by the server. A figure the server did not give is never shown as 0: the screen says "Chưa xác định".
-// Periods are Vietnam calendar days (UTC+7), both ends inclusive, at most [kRevenueMaxDays] days.
-
 const int kRevenueMaxDays = 92;
 const Duration kRevenueVnOffset = Duration(hours: 7);
 
 enum RevenuePreset { today, last7, last30, custom }
 
-/// The Vietnam calendar day of [nowUtc] as a plain date (no device time zone involved).
 DateTime revenueVnDay(DateTime nowUtc) {
   final DateTime vn = nowUtc.toUtc().add(kRevenueVnOffset);
   return DateTime(vn.year, vn.month, vn.day);
@@ -25,7 +20,6 @@ String revenueShortDay(DateTime day) => '${day.day.toString().padLeft(2, '0')}/$
 class RevenuePeriod {
   const RevenuePeriod({required this.from, required this.to});
 
-  /// Vietnam calendar days, inclusive.
   final DateTime from;
   final DateTime to;
 
@@ -35,7 +29,6 @@ class RevenuePeriod {
 
   String get query => 'from=${revenueIsoDay(from)}&to=${revenueIsoDay(to)}';
 
-  /// Hôm nay, 7 ngày and 30 ngày all end today (Vietnam day) and include it.
   static RevenuePeriod forPreset(RevenuePreset preset, DateTime nowUtc) {
     final DateTime today = revenueVnDay(nowUtc);
     return switch (preset) {
@@ -50,7 +43,6 @@ class RevenuePeriod {
 class RevenueDay {
   const RevenueDay({required this.date, required this.completed, required this.itemsVnd});
 
-  /// Vietnam calendar day, YYYY-MM-DD.
   final String date;
   final int completed;
   final int itemsVnd;
@@ -63,13 +55,10 @@ class RevenueSummary {
   final String to;
   final int days;
 
-  /// COMPLETED orders in the period, one per order.
   final int completed;
 
-  /// "Giá trị món từ đơn hoàn tất": the dishes' value of those orders. Not money received, and never a fee, tip or COD.
   final int itemsVnd;
 
-  /// Bình quân/đơn; null when there is no completed order (never shown as 0).
   final int? averageVnd;
   final List<RevenueDay> daily;
 }
@@ -80,7 +69,6 @@ class RevenueOrder {
   final String orderId;
   final String code;
 
-  /// The instant the order ended, UTC ISO 8601 (as the server gave it).
   final String endedAt;
   final int itemsVnd;
 }
@@ -90,7 +78,6 @@ class RevenueOrdersPage {
 
   final List<RevenueOrder> items;
 
-  /// Opaque cursor of the next page; null when this is the last page.
   final String? nextCursor;
 }
 
@@ -115,11 +102,8 @@ class RevenueFailed<T> extends RevenueLoad<T> {
 abstract class RevenueSource {
   Future<RevenueLoad<RevenueSummary>> summary(RevenuePeriod period);
 
-  /// One page of the period's orders, newest first. [cursor] is the previous page's nextCursor (null for the first page).
   Future<RevenueLoad<RevenueOrdersPage>> orders(RevenuePeriod period, {String? cursor});
 }
-
-// ---- strict reading of the server's answer ------------------------------------------------------------------------------------
 
 int _nonNegative(Object? value) {
   if (value is int && value >= 0) {
@@ -144,8 +128,6 @@ String _text(Object? value) {
 
 Map<String, Object?> _object(Object? value) => value is Map<String, Object?> ? value : throw const FormatException('object');
 
-/// Reads the body of GET /v1/shop/revenue/summary. Any mismatch with the contract (a missing key, a float, a negative, a period other than the one asked for,
-/// a daily list of the wrong length, an average that does not match the count) makes the whole read a failure: no half-filled screen.
 RevenueSummary parseRevenueSummary(Object? data, RevenuePeriod asked) {
   final Map<String, Object?> body = _object(data);
   final Map<String, Object?> period = _object(body['period']);
@@ -205,9 +187,6 @@ RevenueOrdersPage parseRevenueOrders(Object? data) {
   return RevenueOrdersPage(items: List<RevenueOrder>.unmodifiable(items), nextCursor: next as String?);
 }
 
-// ---- the HTTP source ----------------------------------------------------------------------------------------------------------
-
-/// The real source: the owner's own shop revenue over the signed session. Read only; the period and the cursor are the only things sent.
 class HttpShopRevenueSource implements RevenueSource {
   const HttpShopRevenueSource({required this.session});
 

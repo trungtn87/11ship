@@ -2,14 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-/// The OS photo picker for a dish picture. The person chooses one existing picture; there is no camera and no storage permission
-/// (the system picker hands over only the chosen file). The picture is scaled down so that an upload stays small.
 class DeviceImagePicker implements ImagePickerPort, ShopLogoPickerPort {
   DeviceImagePicker({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
 
   final ImagePicker _picker;
 
-  /// Native sampling accepts a large source without first decoding it at full size in Dart.
   @override
   Future<PickedImage?> pickLogo() async {
     try {
@@ -60,7 +57,6 @@ class DeviceImagePicker implements ImagePickerPort, ShopLogoPickerPort {
   }
 }
 
-/// JPEG, PNG or WebP by the file's first bytes; anything else is not a usable picture.
 String? sniffContentType(Uint8List b) {
   if (b.length >= 3 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff) {
     return 'image/jpeg';

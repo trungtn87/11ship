@@ -5,8 +5,6 @@ import '../widgets/components.dart';
 import '../widgets/form_feedback.dart';
 import 'm11_models.dart';
 
-// Shared pieces of the M11 screens: stars, the rating summary, a multi-line box, dates and the chips of a complaint status.
-
 String m11Date(DateTime t) {
   final DateTime l = t.toLocal();
   return '${l.day.toString().padLeft(2, '0')}/${l.month.toString().padLeft(2, '0')}/${l.year}';
@@ -19,7 +17,6 @@ String m11DateTime(DateTime t) {
 
 String m11Average(double? average) => average == null ? '–' : average.toStringAsFixed(1).replaceAll('.', ',');
 
-/// Five stars; [stars] full ones. Never a default: callers pass 0 for "not rated".
 class M11Stars extends StatelessWidget {
   const M11Stars(this.stars, {super.key, this.size = 18});
 
@@ -39,7 +36,6 @@ class M11Stars extends StatelessWidget {
   }
 }
 
-/// Five tap targets (>= 44 px). 0 = nothing chosen yet: the person must choose; there is no pre-selected star.
 class M11StarPicker extends StatelessWidget {
   const M11StarPicker({super.key, required this.value, required this.onChanged, this.enabled = true});
 
@@ -71,7 +67,6 @@ class M11StarPicker extends StatelessWidget {
 
 const List<String> kStarWords = <String>['', 'Rất tệ', 'Chưa tốt', 'Bình thường', 'Tốt', 'Rất tốt'];
 
-/// Average, count and the bars per star. An empty summary says "Chưa có đánh giá" (never a default 5).
 class M11SummaryCard extends StatelessWidget {
   const M11SummaryCard({super.key, required this.summary, this.title});
 
@@ -131,7 +126,6 @@ class M11SummaryCard extends StatelessWidget {
   }
 }
 
-/// Filter by star count: "Tất cả" and 5..1.
 class M11StarFilter extends StatelessWidget {
   const M11StarFilter({super.key, required this.value, required this.onChanged});
 
@@ -174,7 +168,6 @@ class M11StarFilter extends StatelessWidget {
   }
 }
 
-/// A multi-line text box in the style of the form fields. No length counter and no 500-character limit: the server decides what is too long.
 class M11TextBox extends StatelessWidget {
   const M11TextBox({super.key, required this.fieldKey, required this.label, required this.controller, this.hint, this.enabled = true, this.onChanged, this.minLines = 3, this.optional = false, this.maxLength = 2000, this.validator});
 

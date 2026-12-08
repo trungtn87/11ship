@@ -1,7 +1,6 @@
 import { Controller, Get, Param, Res, StreamableFile } from '@nestjs/common';
 import { ShopLogoService } from './shop-logo-service';
 
-/** Public logo bytes only for an active shop in an active area whose owner is not locked. */
 @Controller('shops')
 export class ShopLogoController {
   constructor(private readonly logos: ShopLogoService) {}

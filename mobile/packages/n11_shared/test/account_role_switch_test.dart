@@ -14,7 +14,6 @@ class _Harness {
   final FakeShopServer server;
 }
 
-/// A signed-in 11Food account. [owner] = the server lists SHOP_OWNER (an approved shop).
 Future<_Harness> _signIn(WidgetTester tester, {required bool owner}) async {
   tester.view.physicalSize = const Size(1080, 2340);
   tester.view.devicePixelRatio = 3;
@@ -82,7 +81,6 @@ void main() {
 
   testWidgets('a refused switch keeps the role and shows the failure', (WidgetTester tester) async {
     final _Harness h = await _signIn(tester, owner: true);
-    // The identity still lists SHOP_OWNER, but the server now refuses the context (ROLE_NOT_AVAILABLE).
     h.server.owner = false;
     await _mount(tester, h.session);
     await tester.tap(_segment('Chủ quán'));

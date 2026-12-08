@@ -4,10 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// The REAL wallet source of the 11Ship app (M04) against a scripted server: the contract path and body of every read and write, the strict parse of an
-// answer, the Idempotency-Key of an intent (kept while the outcome is unknown, forgotten on a definite answer) and the closed mapping from a refusal or a
-// lost answer to a sentence. Nothing here moves money: the source only asks the server.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 const String walletId = 'a1b2c3d4-0000-4000-8000-000000000001';
 
@@ -143,7 +139,6 @@ void main() {
     expect(third.map((WalletTxn r) => r.id), <String>['L:c']);
     expect(source.hasMoreTxns(TxnFilter.commission), isFalse);
     expect(((await source.moreTxns(TxnFilter.commission)) as WalletReady<List<WalletTxn>>).value, isEmpty);
-    // Reloading the filter starts again from the newest page.
     await source.txns(TxnFilter.commission);
     expect(source.hasMoreTxns(TxnFilter.commission), isTrue);
   });
@@ -213,7 +208,6 @@ void main() {
     expect(posts.length, 2);
     expect(posts[0].headers['idempotency-key'], posts[1].headers['idempotency-key']);
     expect(jsonDecode(posts[1].body), <String, Object?>{'amount_vnd': 150000});
-    // The intent is done: the same amount again is a NEW command with a NEW key.
     await source.createTopup(150000);
     final List<RecordedRequest> after = t.api.to('POST', '/v1/driver/wallet/topup-requests');
     expect(after[2].headers['idempotency-key'], isNot(after[1].headers['idempotency-key']));

@@ -20,12 +20,6 @@ import {
 } from './der';
 import { ClientDeviceTrust } from './client-device-trust';
 
-// Server side of Android Key Attestation (contract11 section 7). Everything here is deterministic and uses ONLY the roots the
-// operator pinned (ClientDeviceTrust.roots): no OS trust store, no root supplied by the client, no accept-all path and no
-// software-level fallback. A chain that does not satisfy the whole policy is DEVICE_PROOF_INVALID; a key that is genuine but
-// not TEE / StrongBox / locked-verified-boot is DEVICE_PROOF_UNSUPPORTED; a stale or missing revocation snapshot is a 503.
-
-/** id-ce attestation extension of Android Keystore. */
 export const ATTESTATION_EXTENSION_OID = '1.3.6.1.4.1.11129.2.1.17';
 
 const SECURITY_LEVEL_TEE = 1;
@@ -37,7 +31,6 @@ const EC_CURVE_P256 = 1;
 const ORIGIN_GENERATED = 0;
 const BOOT_VERIFIED = 0;
 
-// AuthorizationList tags (Android Keystore attestation schema).
 const TAG_PURPOSE = 1;
 const TAG_ALGORITHM = 2;
 const TAG_DIGEST = 5;
@@ -48,7 +41,6 @@ const TAG_ATTESTATION_APPLICATION_ID = 709;
 
 const MAX_CHAIN_LENGTH = 8;
 const MAX_CHAIN_BYTES = 48 * 1024;
-/** The revocation snapshot and the roots are valid at most 24 hours (contract11 section 7). */
 export const SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export type AttestationLevel = 'TEE' | 'STRONGBOX';
@@ -79,10 +71,8 @@ export interface VerifiedAttestation {
 }
 
 export interface AttestationRequest {
-  /** DER certificates, leaf first. */
   readonly chain: readonly Buffer[];
   readonly app: ClientApp;
-  /** The server nonce the leaf must carry as attestationChallenge (ENROLL / JOIN); undefined for AUTH (provenance only). */
   readonly expectedChallenge: Buffer | undefined;
   readonly expectedSpki: Buffer;
 }
@@ -99,7 +89,6 @@ function equalBuffers(a: Buffer, b: Buffer): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** The value (OCTET STRING content) of one extension of a DER certificate, or undefined. */
 export function findCertificateExtension(certificateDer: Buffer, oid: string): Buffer | undefined {
   const certificate = parseOne(certificateDer);
   const tbs = children(certificate)[0];
@@ -213,7 +202,6 @@ function parseAuthorizationList(node: DerNode): AuthorizationFacts {
   return facts;
 }
 
-/** Parses the KeyDescription of the attestation extension. Throws DerError on anything malformed. */
 export function parseKeyDescription(extensionValue: Buffer): KeyDescription {
   const root = parseOne(extensionValue);
   if (!isUniversal(root, TAG_SEQUENCE)) {
@@ -260,11 +248,6 @@ function parseChain(chain: readonly Buffer[]): X509Certificate[] {
   }
 }
 
-/**
- * The chain must lead, certificate by certificate, to one of the PINNED roots: each certificate issued and signed by the next
- * one, every issuer a CA, every certificate valid now, and the last one either a pinned root itself (same fingerprint) or signed
- * by one. Returns the certificates that carry a revocation status (everything except the pinned root).
- */
 export function verifyChainToPinnedRoot(chain: X509Certificate[], roots: readonly X509Certificate[], nowMs: number): X509Certificate[] {
   const now = nowMs;
   for (const certificate of chain) {
@@ -312,12 +295,6 @@ export async function currentSnapshot(trust: ClientDeviceTrust): Promise<Revocat
   return snapshot;
 }
 
-/**
- * Full verification of one attested key (ENROLL / JOIN with a fresh challenge; AUTH without one).
- *  chain -> pinned root -> revocation -> extension (TEE or StrongBox, locked verified boot, P-256 SIGN-only key, app + signer) ->
- *  the certified public key is the one the client claims. The revocation snapshot is read BEFORE and outside any database lock
- *  (the caller does the whole verification before its transaction).
- */
 export async function verifyAttestation(trust: ClientDeviceTrust, request: AttestationRequest): Promise<VerifiedAttestation> {
   const snapshot = await currentSnapshot(trust);
   const certificates = parseChain(request.chain);
@@ -353,7 +330,6 @@ export async function verifyAttestation(trust: ClientDeviceTrust, request: Attes
     return invalid();
   }
 
-  // The security level must be hardware: Software (0) is never accepted, and the attestation and the key store agree.
   const level = description.attestationSecurityLevel;
   if (description.keymasterSecurityLevel !== level) {
     return invalid();
@@ -362,7 +338,6 @@ export async function verifyAttestation(trust: ClientDeviceTrust, request: Attes
     return unsupported();
   }
 
-  // Key properties are enforced by the TEE, not the software list.
   const tee = description.tee;
   const boot = tee.rootOfTrust;
   if (boot === undefined || !boot.deviceLocked || boot.verifiedBootState !== BOOT_VERIFIED) {
@@ -380,7 +355,6 @@ export async function verifyAttestation(trust: ClientDeviceTrust, request: Attes
     return invalid();
   }
 
-  // The package and the signer: from the TEE list when present, else from the one the Keystore service fills in.
   const application = tee.application ?? description.software.application;
   const allowed = trust.signers[request.app];
   const signer = Buffer.from(allowed.signerSha256, 'hex');

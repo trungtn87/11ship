@@ -15,11 +15,6 @@ import { holdRowLock } from './support/lock-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { FINANCE_DOWN_SQL, FINANCE_UP_SQL } from './support/wallet-migration-sql';
 
-// M04-B2.2a on a REAL Nest administration pipeline and PostgreSQL: the finance rights SYSTEM gives to an ADMIN one by one (default deny), and the
-// receiving accounts of the system (SYSTEM only, always created NOT receiving). Nothing here opens a money path: the ledger stays closed and no
-// wallet changes. The rows these tests commit (rights and accounts are never deleted by the product) are removed in afterAll, by the test role,
-// under a lifted guard that is checked to be active again.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const READ = 'wallet.read';
 const RECORD = 'wallet.topup.record';
@@ -48,7 +43,6 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
   beforeAll(async () => {
     admin = await startAdminApp({ activationDisabledTest: true });
     system = await systemSession(admin);
-    // Every application permission an ADMIN can be given, so that "can view / review / lock" is proven NOT to be a finance right.
     plain = await activatedAdmin([permission('DRIVER', true, true, true), permission('SHOP', true, false, true)], `Admin đủ quyền ứng dụng ${tag}`);
     plainLogin = await login(plain);
     other = await activatedAdmin([permission('DRIVER', true, false, false)], `Admin khác ${tag}`);
@@ -78,7 +72,6 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     }
   });
 
-  // ------------------------------------------------------------------------------------------------ helpers
   async function activatedAdmin(permissions: Record<string, unknown>[], fullName: string): Promise<ActivatedAdmin> {
     const phone = randomPhone();
     admin.track(phone.normalized);
@@ -109,7 +102,7 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     admin.call('GET', path, { basePath: '/v1/admin', ...(who === undefined ? {} : { cookies: sessionCookies(who) }) });
 
   async function send(who: Login, path: string, body: unknown, options: { key?: string; csrf?: string | null } = {}): Promise<AdminResponse> {
-    await admin.clearLimits(); // the ingress quota is not under test
+    await admin.clearLimits();
     return admin.call('POST', path, {
       basePath: '/v1/admin',
       body,
@@ -135,17 +128,15 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     expect(await countRows(admin.pool, 'SELECT 1 FROM app.driver_wallets WHERE balance_vnd <> 0 OR held_vnd <> 0')).toBe(0);
   }
 
-  // ------------------------------------------------------------------------------------------------ tests
   it('1. default deny: an ADMIN with every application permission still has no finance right, SYSTEM has them implicitly, and nobody but SYSTEM can manage them', async () => {
     const mineAdmin = adminData(await get(plainLogin, '/finance/access/me'));
     expect(mineAdmin).toMatchObject({ role: 'ADMIN', implicit: false, permissions: [] });
     const mineSystem = adminData(await get(systemLogin(), '/finance/access/me'));
     expect(mineSystem).toMatchObject({ role: 'SYSTEM', implicit: true, permissions: ['shop.payment.read', 'shop.payment.record', 'shop.entitlement.manage', READ, RECORD, 'wallet.withdrawal.process', 'wallet.withdrawal.confirm', 'wallet.withdrawal.reconcile'] });
     expect((await get(undefined, '/finance/access/me')).status).toBe(401);
-    // Everything else is SYSTEM only: an ADMIN gets ADMIN_FORBIDDEN and nothing changes.
     const responses = [
       await get(plainLogin, `/finance/access/admins/${plain.userId}`),
-      await grant(plain.userId, READ, 0, { who: plainLogin }), // not even to itself
+      await grant(plain.userId, READ, 0, { who: plainLogin }),
       await grant(other.userId, RECORD, 0, { who: plainLogin }),
       await revoke(other.userId, RECORD, 1, { who: plainLogin }),
       await get(plainLogin, '/finance/bank-accounts'),
@@ -176,30 +167,26 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     const granted = await grant(target, RECORD, 0, { key });
     expect(granted.status).toBe(200);
     expect(permissionsOf(granted).find((p) => p.permission_key === RECORD)).toMatchObject({ state: 'GRANTED', version: 1 });
-    expect(permissionsOf(granted).find((p) => p.permission_key === READ)).toMatchObject({ state: 'NONE', version: 0 }); // the other right is untouched
+    expect(permissionsOf(granted).find((p) => p.permission_key === READ)).toMatchObject({ state: 'NONE', version: 0 });
     expect(adminData(await get(otherLogin, '/finance/access/me'))).toMatchObject({ role: 'ADMIN', permissions: [RECORD] });
     expect(await rowsOf(target)).toEqual([{ permission_key: RECORD, state: 'GRANTED', version: '1', granted_by_user_id: system.account.userId, revoked_by_user_id: null }]);
     expect(await auditCount(target, 'admin.finance_access.grant.v1')).toBe(1);
     const event = (await admin.pool.query('SELECT payload FROM app.outbox_events WHERE resource_id = $1 ORDER BY occurred_at DESC LIMIT 1', [target])).rows[0] as { payload: Record<string, unknown> };
     expect(event.payload).toEqual({ user_id: target, permission_key: RECORD, state: 'GRANTED', version: 1 });
-    // A replay of the same key and body changes nothing and audits nothing more; the same key with another body is refused.
     expect((await grant(target, RECORD, 0, { key })).status).toBe(200);
     expect(adminErrorCode(await grant(target, READ, 0, { key }))).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(await auditCount(target, 'admin.finance_access.grant.v1')).toBe(1);
     expect((await rowsOf(target))[0]).toMatchObject({ version: '1' });
-    // State and version conflicts.
     expect(code(await grant(target, RECORD, 1))).toEqual({ status: 409, code: 'FINANCE_GRANT_STATE_CONFLICT' });
     expect(code(await grant(target, RECORD, 9))).toEqual({ status: 409, code: 'FINANCE_VERSION_CONFLICT' });
-    expect(code(await revoke(target, READ, 0))).toEqual({ status: 409, code: 'FINANCE_GRANT_STATE_CONFLICT' }); // nothing to take back
+    expect(code(await revoke(target, READ, 0))).toEqual({ status: 409, code: 'FINANCE_GRANT_STATE_CONFLICT' });
     expect(code(await revoke(target, RECORD, 4))).toEqual({ status: 409, code: 'FINANCE_VERSION_CONFLICT' });
-    // Revoke, then the right is gone at once; a second revoke is refused; granting again continues the same row.
     const revoked = await revoke(target, RECORD, 1);
     expect(permissionsOf(revoked).find((p) => p.permission_key === RECORD)).toMatchObject({ state: 'REVOKED', version: 2 });
     expect(adminData(await get(otherLogin, '/finance/access/me'))).toMatchObject({ permissions: [] });
     expect(code(await revoke(target, RECORD, 2))).toEqual({ status: 409, code: 'FINANCE_GRANT_STATE_CONFLICT' });
     expect(permissionsOf(await grant(target, RECORD, 2)).find((p) => p.permission_key === RECORD)).toMatchObject({ state: 'GRANTED', version: 3 });
     expect(await rowsOf(target)).toEqual([{ permission_key: RECORD, state: 'GRANTED', version: '3', granted_by_user_id: system.account.userId, revoked_by_user_id: null }]);
-    // End state of this test: nothing granted (clean for the next ones).
     expect(permissionsOf(await revoke(target, RECORD, 3)).find((p) => p.permission_key === RECORD)).toMatchObject({ state: 'REVOKED', version: 4 });
     expect(await auditCount(target, 'admin.finance_access.revoke.v1')).toBe(2);
     await expectNoMoney();
@@ -215,7 +202,6 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     expect(adminErrorCode(await send(systemLogin(), `/finance/access/admins/${target}/grant`, { permission_key: READ, expected_version: 0 }, { csrf: 'wrong' }))).toBe('ADMIN_CSRF_INVALID');
     expect((await admin.call('POST', `/finance/access/admins/${target}/grant`, { basePath: '/v1/admin', body: { permission_key: READ, expected_version: 0 }, headers: { 'idempotency-key': randomUUID() } })).status).toBeGreaterThanOrEqual(400);
     expect(adminErrorCode(await send(systemLogin(), `/finance/access/admins/${target}/grant`, { permission_key: READ, expected_version: 0 }, { key: 'not-a-uuid' }))).toBe('INVALID_IDEMPOTENCY_KEY');
-    // Targets that are not an ADMIN membership read the same: not found. Nothing is written.
     const ordinaryPhone = randomPhone();
     admin.track(ordinaryPhone.normalized);
     const ordinaryId = randomUUID();
@@ -231,7 +217,6 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     expect((await get(systemLogin(), '/finance/access/admins/not-a-uuid')).status).toBe(400);
     expect((await get(systemLogin(), `/finance/access/admins/${target}?x=1`)).status).toBe(400);
     expect(await rowsOf(system.account.userId)).toEqual([]);
-    // A disabled administrator cannot be given a right, but one it already has can still be taken back.
     expect(permissionsOf(await grant(target, READ, 0)).find((p) => p.permission_key === READ)).toMatchObject({ state: 'GRANTED' });
     await admin.pool.query(`UPDATE app.admin_memberships SET status = 'DISABLED', version = version + 1, updated_at = now() WHERE user_id = $1::uuid`, [target]);
     try {
@@ -291,15 +276,14 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     };
     const target = other.userId;
     const asAdmin = (): Promise<unknown> => inTransaction((_, context) => participant.require(context, actorOf(target, 'ADMIN'), RECORD, Date.now()).then(() => 'ok'));
-    expect(((await failureOf(asAdmin)) as AppError).code).toBe('ADMIN_FORBIDDEN'); // no row
-    expect(await inTransaction((_, context) => participant.require(context, actorOf(system.account.userId, 'SYSTEM'), RECORD, Date.now()).then(() => 'ok'))).toBe('ok'); // SYSTEM: no row needed
+    expect(((await failureOf(asAdmin)) as AppError).code).toBe('ADMIN_FORBIDDEN');
+    expect(await inTransaction((_, context) => participant.require(context, actorOf(system.account.userId, 'SYSTEM'), RECORD, Date.now()).then(() => 'ok'))).toBe('ok');
     expect(permissionsOf(await grant(target, RECORD, 4)).find((p) => p.permission_key === RECORD)).toMatchObject({ state: 'GRANTED', version: 5 });
     expect(await asAdmin()).toBe('ok');
     const expired = await failureOf(() => inTransaction((_, context) => participant.require(context, actorOf(target, 'ADMIN', Date.now() - 1000), RECORD, Date.now())));
     expect((expired as AppError).code).toBe('ADMIN_SESSION_INVALID');
-    expect(((await failureOf(() => inTransaction((_, context) => participant.require(context, actorOf(target, 'ADMIN'), READ, Date.now())))) as AppError).code).toBe('ADMIN_FORBIDDEN'); // another right is not implied
+    expect(((await failureOf(() => inTransaction((_, context) => participant.require(context, actorOf(target, 'ADMIN'), READ, Date.now())))) as AppError).code).toBe('ADMIN_FORBIDDEN');
 
-    // A command already past the check holds the row FOR SHARE: the revocation waits for it, and only then takes effect.
     const checking = await admin.pool.connect();
     let released = false;
     try {
@@ -319,7 +303,6 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
       }
       checking.release();
     }
-    // Started after the revocation: refused.
     expect(((await failureOf(asAdmin)) as AppError).code).toBe('ADMIN_FORBIDDEN');
     await expectNoMoney();
   });
@@ -368,14 +351,12 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     expect(data).toMatchObject({ bank_id: 'VCB', account_number: number, account_holder: body.account_holder, can_receive: false, version: 1 });
     const row = (await admin.pool.query('SELECT can_receive, version::text FROM app.system_owned_bank_accounts WHERE system_account_id = $1::uuid', [data.account_id])).rows[0];
     expect(row).toEqual({ can_receive: false, version: '1' });
-    // Replay: the same account, no second row. A second key for the same bank and number: one conflict that says nothing more.
     const replay = await send(systemLogin(), '/finance/bank-accounts', body, { key });
     expect([replay.status, adminData(replay).account_id]).toEqual([201, data.account_id]);
     const duplicate = await send(systemLogin(), '/finance/bank-accounts', { ...body, account_holder: 'AI DO KHAC' });
     expect(code(duplicate)).toEqual({ status: 409, code: 'FINANCE_BANK_ACCOUNT_EXISTS' });
     expect(duplicate.text).not.toContain(number);
     expect(await countRows(admin.pool, 'SELECT 1 FROM app.system_owned_bank_accounts WHERE account_number = $1', [number])).toBe(1);
-    // The audit row and the event carry the identifier and the bank code only.
     const id = String(data.account_id);
     const audit = (await admin.pool.query('SELECT metadata::text AS m FROM app.audit_logs WHERE resource_id = $1', [id])).rows;
     const events = (await admin.pool.query('SELECT payload::text AS p FROM app.outbox_events WHERE resource_id = $1', [id])).rows;
@@ -385,7 +366,6 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
       expect(text).not.toContain(number);
       expect(text).not.toContain(tag);
     }
-    // Reads (SYSTEM only), and no route that changes, switches on or deletes an account.
     expect(adminData(await get(systemLogin(), `/finance/bank-accounts/${id}`))).toMatchObject({ account_id: id, can_receive: false });
     expect(((adminData(await get(systemLogin(), '/finance/bank-accounts')).accounts) as Array<{ account_id: string }>).some((account) => account.account_id === id)).toBe(true);
     expect(code(await get(systemLogin(), `/finance/bank-accounts/${randomUUID()}`))).toEqual({ status: 404, code: 'FINANCE_BANK_ACCOUNT_NOT_FOUND' });
@@ -393,12 +373,10 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     for (const [method, path] of [['POST', `/finance/bank-accounts/${id}`], ['POST', `/finance/bank-accounts/${id}/enable`], ['POST', `/finance/bank-accounts/${id}/receive`], ['POST', `/finance/bank-accounts/${id}/delete`]] as const) {
       expect([path, (await admin.call(method, path, { basePath: '/v1/admin', body: {}, cookies: sessionCookies(systemLogin()), csrf: systemLogin().csrf, headers: { 'idempotency-key': randomUUID() } })).status]).toEqual([path, 404]);
     }
-    // Strict input: shapes the table accepts, no can_receive from a client, no extra field.
     for (const bad of [{}, { ...body, can_receive: true }, { ...body, bank_id: 'vcb' }, { ...body, bank_id: 'V' }, { ...body, account_number: '12345' }, { ...body, account_number: 'abc1234567' }, { ...body, account_holder: '' }, { ...body, account_holder: 'A'.repeat(121) },
       { ...body, system_account_id: randomUUID() }, { bank_id: 'VCB', account_number: number }]) {
       expect([JSON.stringify(bad), (await send(systemLogin(), '/finance/bank-accounts', bad)).status]).toEqual([JSON.stringify(bad), 400]);
     }
-    // Two creations of the same new number at once: one account, one conflict.
     const raceNumber = String(Math.floor(1e11 + Math.random() * 9e11));
     const results = await Promise.all([1, 2].map(() => send(systemLogin(), '/finance/bank-accounts', { bank_id: 'ACB', account_number: raceNumber, account_holder: `RACE ${tag}` })));
     for (const r of results.filter((x) => x.status === 201)) {
@@ -406,14 +384,13 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     }
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await countRows(admin.pool, 'SELECT 1 FROM app.system_owned_bank_accounts WHERE account_number = $1', [raceNumber])).toBe(1);
-    // Nothing the product created can receive: the B2.1 Shipper request path stays closed without an active account of its own.
     expect(await countRows(admin.pool, `SELECT 1 FROM app.system_owned_bank_accounts WHERE system_account_id = ANY($1::uuid[]) AND can_receive`, [accountIds])).toBe(0);
     await expectNoMoney();
   });
 
   it('8. migration: the down latch refuses any grant (even a revoked one) and loses nothing; with the table empty, down then up leaves A1, A2.1, B1 and M03 data identical', async () => {
     const before = await rowsOf(plain.userId);
-    expect(before.length).toBeGreaterThan(0); // test 6 left a REVOKED row
+    expect(before.length).toBeGreaterThan(0);
     const refusing = await admin.pool.connect();
     try {
       await refusing.query('BEGIN');
@@ -451,7 +428,6 @@ describe('M04-B2.2a — finance access and receiving accounts', () => {
     expect(await rowsOf(plain.userId)).toEqual(before);
     const guards = await admin.pool.query<{ tgname: string; tgenabled: string }>(`SELECT tgname, tgenabled FROM pg_trigger WHERE tgname IN ('admin_finance_grants_guard', 'admin_finance_grants_no_delete', 'wallet_ledger_a_source_gate') AND NOT tgisinternal ORDER BY tgname`);
     expect(guards.rows.map((r) => [r.tgname, r.tgenabled])).toEqual([['admin_finance_grants_guard', 'O'], ['admin_finance_grants_no_delete', 'O'], ['wallet_ledger_a_source_gate', 'O']]);
-    // The ledger gate is untouched: a credit is still refused.
     await expect(admin.pool.query(`INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id) VALUES ($1::uuid, $2::uuid, 1, 'TOPUP', 1000, 1000, now(), $3::uuid)`, [randomUUID(), randomUUID(), randomUUID()])).rejects.toThrow('WALLET_LEDGER_SOURCE_NOT_AVAILABLE');
   });
 });

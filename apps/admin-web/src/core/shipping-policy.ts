@@ -1,9 +1,5 @@
 import { Refused } from './shippers.js';
 
-// "Phí & điều kiện giao › Bảng giá ship" (M06-A): the model, the editing rules and the port the page talks to. The backend decides every
-// rule again (SYSTEM only writes; a table that is not continuous is refused); the checks here only tell the person what is wrong while
-// typing. Distances are whole metres on the wire and in the model; the screen shows and accepts km with up to three decimals.
-
 export const SHIPPING_TIER_COUNT = 3;
 export const SHIPPING_MAX_FEE_VND = 10_000_000;
 export const SHIPPING_MAX_DISTANCE_M = 1_000_000;
@@ -15,12 +11,10 @@ export interface PolicyTier {
   readonly feeVnd: number;
 }
 
-/** Exactly three bands: [0,b1) [b1,b2) [b2,b3] (the last bound is included). Beyond b3 there is no fee. */
 export interface PolicyTable {
   readonly tiers: readonly PolicyTier[];
 }
 
-/** The v1.0 "after the last band" formula: shown for an OLD version in the history only; never edited, never used to price. */
 export interface LegacyTail {
   readonly baseFeeVnd: number;
   readonly stepM: number;
@@ -29,7 +23,6 @@ export interface LegacyTail {
 
 export interface PolicyVersionInfo extends PolicyTable {
   readonly versionNo: number;
-  /** A v1.0 version (any number of bands + a tail): history only. */
   readonly legacy: boolean;
   readonly tail: LegacyTail | null;
   readonly note: string | null;
@@ -39,7 +32,6 @@ export interface PolicyVersionInfo extends PolicyTable {
 
 export interface PolicyState {
   readonly active: PolicyVersionInfo | null;
-  /** `table` is null while nothing is saved as a draft. `version` is the draft's own concurrency version. */
   readonly draft: { readonly version: number; readonly table: PolicyTable | null; readonly updatedAt: string };
   readonly history: readonly PolicyVersionInfo[];
 }
@@ -52,9 +44,7 @@ export type PolicyWriteResult =
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
-  /** The server looked at it and said no (a code the page turns into a sentence). Nothing changed. */
   | { readonly kind: 'refused'; readonly code: string }
-  /** The answer was lost: the write MAY have happened. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -68,13 +58,10 @@ export interface ShippingPolicySource {
   read(): Promise<PolicyRead>;
   saveDraft(command: { readonly version: number; readonly table: PolicyTable; readonly key: string }): Promise<PolicyWriteResult>;
   apply(command: { readonly version: number; readonly note: string | null; readonly key: string }): Promise<PolicyWriteResult>;
-  /** Prices a distance against `table`, or against the table in force when `table` is null. Writes nothing. */
   preview(distanceM: number, table: PolicyTable | null): Promise<PreviewResult>;
   readConditions(): Promise<ConditionsRead>;
   saveConditions(command: { readonly version: number; readonly values: ConditionValues; readonly key: string }): Promise<PolicyWriteResult>;
 }
-
-// ---- "Điều kiện nhận & ghép" (M06-B/C parameters) ---------------------------------------------------------------------
 
 export interface ConditionValues {
   readonly externalMax: number;
@@ -94,7 +81,6 @@ export interface ConditionChange {
 export interface ConditionsState extends ConditionValues {
   readonly version: number;
   readonly updatedAt: string;
-  /** The fixed search radius (3 km, from the server): shown read-only, never a setting. */
   readonly searchRadiusM: number;
   readonly history: readonly ConditionChange[];
 }
@@ -103,7 +89,6 @@ export type ConditionsRead = { readonly kind: 'ready'; readonly state: Condition
 
 export const CONDITION_BOUNDS = { externalMax: [1, 20], delaySeconds: [0, 3600], pickupSeconds: [0, 1800], handoffSeconds: [0, 1800] } as const;
 
-/** "5", "5.5", "5,5" minutes -> whole seconds (at most two decimals); undefined for anything else or out of range. */
 export function parseMinutes(text: string): number | undefined {
   const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim());
   if (match === null) {
@@ -118,7 +103,6 @@ export function formatMinutes(seconds: number): string {
   return Number.isInteger(minutes) ? String(minutes) : String(Math.round(minutes * 100) / 100);
 }
 
-/** A whole number within [min, max] typed by a person; undefined otherwise. */
 export function parseBounded(text: string, [min, max]: readonly [number, number]): number | undefined {
   const cleaned = text.trim();
   if (!/^\d{1,5}$/.test(cleaned)) {
@@ -145,9 +129,6 @@ export const SHIPPING_REFUSAL_MESSAGE: Record<string, string> = {
   ADMIN_INPUT_INVALID: 'Dữ liệu không hợp lệ. Hãy kiểm tra lại các ô đã nhập.',
 };
 
-// ---- typing: km text <-> whole metres, VND text <-> whole VND ---------------------------------------------------------
-
-/** "2", "2.5", "2,5", "0.125" -> metres (at most 3 decimals); undefined for anything else (so a rounding never happens silently). */
 export function parseKm(text: string): number | undefined {
   const cleaned = text.trim().replace(',', '.');
   const match = /^(\d{1,4})(?:\.(\d{1,3}))?$/.exec(cleaned);
@@ -158,14 +139,12 @@ export function parseKm(text: string): number | undefined {
   return metres <= SHIPPING_MAX_DISTANCE_M ? metres : undefined;
 }
 
-/** Whole metres -> km text without trailing zeros ("2", "2.5", "0.125"). */
 export function formatKm(metres: number): string {
   const whole = Math.floor(metres / 1000);
   const rest = metres % 1000;
   return rest === 0 ? String(whole) : `${String(whole)}.${String(rest).padStart(3, '0').replace(/0+$/, '')}`;
 }
 
-/** "10000", "10.000" -> 10000; undefined for anything that is not a whole, non-negative amount within the limit. */
 export function parseFee(text: string): number | undefined {
   const cleaned = text.trim().replace(/[.\s]/g, '');
   if (!/^\d{1,8}$/.test(cleaned)) {
@@ -179,9 +158,6 @@ export function formatFee(vnd: number): string {
   return `${vnd.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
 }
 
-// ---- editing model ----------------------------------------------------------------------------------------------------
-
-/** The three bands as typed: the upper bound (km) and the fee of each. The lower bound of a band is the upper bound of the one before (0 for the first). */
 export interface EditingModel {
   bounds: [string, string, string];
   fees: [string, string, string];
@@ -196,7 +172,6 @@ export function toEditing(table: PolicyTable | null): EditingModel {
 }
 
 export interface EditingProblems {
-  /** One message per field that is wrong (index = band). */
   readonly bounds: ReadonlyArray<string | undefined>;
   readonly fees: ReadonlyArray<string | undefined>;
 }
@@ -206,7 +181,6 @@ export interface EditingResult {
   readonly problems: EditingProblems;
 }
 
-/** Reads what was typed and says what is wrong; `table` is set only when nothing is wrong (0 < b1 < b2 < b3, whole fees 0..limit: the rules the server enforces). */
 export function validateEditing(model: EditingModel): EditingResult {
   const bounds: Array<string | undefined> = [];
   const fees: Array<string | undefined> = [];
@@ -243,7 +217,6 @@ export function validateEditing(model: EditingModel): EditingResult {
   return { table: { tiers: [{ fromM: 0, toM: b1, feeVnd: f1 }, { fromM: b1, toM: b2, feeVnd: f2 }, { fromM: b2, toM: b3, feeVnd: f3 }] }, problems: { bounds, fees } };
 }
 
-/** What changed from `before` to `after`, as short lines for the history comparison. A v1.0 (legacy) version has a different shape, so it is not compared line by line. */
 export function describeChanges(before: PolicyTable | null, after: PolicyTable, beforeIsLegacy = false): string[] {
   if (before === null || beforeIsLegacy || before.tiers.length !== after.tiers.length) {
     return [before === null ? 'Bảng giá đầu tiên.' : 'Chuyển sang bảng giá 3 khung (phiên bản trước dùng định dạng cũ).'];

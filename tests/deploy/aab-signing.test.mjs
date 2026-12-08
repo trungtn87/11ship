@@ -1,6 +1,3 @@
-// Regression guard for the Play bundle (AAB) signing path (Codex review, PR #345, HIGH).
-// Behaviour: mobile/tool/sign-aab.sh runs on real bundles built here and signed with throw-away test keys
-// (keytool/jarsigner from the JDK; no secret, no network). The workflow guard lives in mobile-apk-aab-guard.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -26,7 +23,6 @@ function certFingerprint(keystore, alias) {
   return createHash('sha256').update(der).digest('hex');
 }
 
-// A bundle with a base module and a services file: the services file must survive the signature removal.
 function unsignedBundle(dir) {
   const file = join(dir, 'unsigned.aab');
   const code = `import sys,zipfile
@@ -60,7 +56,6 @@ function fixtures() {
   const app = keystore(dir, 'app.jks', 'app');
   const debug = keystore(dir, 'debug.jks', 'androiddebugkey');
   const unsigned = unsignedBundle(dir);
-  // The state Flutter produces: a release bundle carrying the debug key's signature.
   const debugSigned = join(dir, 'debug-signed.aab');
   writeFileSync(debugSigned, readFileSync(unsigned));
   execFileSync('jarsigner', ['-keystore', debug, '-storepass', PASS, '-keypass', PASS, '-sigalg', 'SHA256withRSA', '-digestalg', 'SHA-256', debugSigned, 'androiddebugkey'], { stdio: 'ignore' });
@@ -73,7 +68,7 @@ function fixtures() {
   return { dir, up, app, debugSigned, env };
 }
 
-const APK_FP = 'a'.repeat(64); // stands for the APK's app-signing certificate in these unit cases
+const APK_FP = 'a'.repeat(64);
 
 test('the old path is broken: jarsigner on a debug-signed bundle leaves two signers', () => {
   const f = fixtures();

@@ -13,11 +13,6 @@ import { OrderRepository } from './order-repository';
 const BATCH = 50;
 export const ORDER_SWEEP_INTERVAL_MS = 30_000;
 
-/**
- * The reminder of M10 for scheduled Orders, driven ONLY by the stored server times (a restart or a second instance never resets or doubles it): once, shortly
- * before the wanted time, the shop is reminded to prepare and call a Shipper. It does NOT call a Shipper itself and never cancels or changes the Order. A
- * reminder that finds the wanted time long past is recorded as skipped instead of being sent late. The reminder reaches the shop through the outbox (M08).
- */
 @Injectable()
 export class OrderSweeper {
   constructor(
@@ -60,7 +55,6 @@ export class OrderSweeper {
   }
 }
 
-/** Runs the sweep on a fixed interval in a real environment. Not started in tests (they call `sweep()` themselves) and never overlapping itself. */
 @Injectable()
 export class OrderSweeperRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

@@ -14,10 +14,6 @@ import {
   weekMillisecondAt,
 } from './business-hours';
 
-// M02-A acceptance A04 (schedules), A05 (past midnight, Sunday -> Monday, overlap, adjacency), A06 and A18 (the
-// boundary rules and the canonical forms) on the PURE rules. The same boundaries are proven against the real
-// PostgreSQL statement in tests/integration/shop-availability.int.spec.ts.
-
 function interval(weekday: number, startMinute: number, endMinute: number, endDayOffset = 0): BusinessInterval {
   return { weekday, startMinute, endMinute, endDayOffset };
 }
@@ -37,7 +33,6 @@ function codeOf(run: () => unknown): string {
 
 const MS_PER_MINUTE = 60_000;
 
-/** An instant given as its Asia/Ho_Chi_Minh wall clock (UTC+7 all year). */
 function local(year: number, month: number, day: number, hours = 0, minutes = 0, seconds = 0, ms = 0): number {
   return Date.UTC(year, month - 1, day, hours - 7, minutes, seconds, ms);
 }
@@ -53,19 +48,15 @@ describe('canonicalizeBusinessHours — legal schedules (A04, A05)', () => {
   it('accepts 00:00-24:00, an interval past midnight, one that closes exactly at midnight, and a 24-hour interval', () => {
     expect(canonicalizeBusinessHours([interval(3, 0, 1440)])).toEqual([interval(3, 0, 1440)]);
     expect(canonicalizeBusinessHours([interval(1, hm(18), hm(2), 1)])).toEqual([interval(1, hm(18), hm(2), 1)]);
-    // 18:00 until 00:00 of the next day: end_minute = 0 with offset 1 is valid when the interval does not start at 0.
     expect(canonicalizeBusinessHours([interval(4, hm(18), 0, 1)])).toEqual([interval(4, hm(18), 0, 1)]);
-    // 24 hours that start at 06:00 is written start = end with offset 1.
     expect(canonicalizeBusinessHours([interval(6, hm(6), hm(6), 1)])).toEqual([interval(6, hm(6), hm(6), 1)]);
   });
 
   it('adjacent intervals are legal and are never merged', () => {
     const adjacent = [interval(2, hm(8), hm(12)), interval(2, hm(12), hm(18))];
     expect(canonicalizeBusinessHours(adjacent)).toEqual(adjacent);
-    // Past midnight into the next day's first interval.
     const overnight = [interval(2, hm(22), 0, 1), interval(3, 0, hm(6))];
     expect(canonicalizeBusinessHours(overnight)).toEqual(overnight);
-    // Sunday 22:00 until Monday 00:00, then Monday from 00:00: adjacency across the week boundary.
     const wrapAdjacent = [interval(7, hm(22), 0, 1), interval(1, 0, hm(8))];
     expect(canonicalizeBusinessHours(wrapAdjacent)).toEqual([interval(1, 0, hm(8)), interval(7, hm(22), 0, 1)]);
   });
@@ -190,14 +181,11 @@ describe('wire conversion', () => {
 
 describe('the reference time model: Asia/Ho_Chi_Minh, open inclusive, close exclusive (A06, A18)', () => {
   it('week milliseconds count from LOCAL Monday 00:00, whatever the process time zone', () => {
-    // Monday 5 October 2026 00:00 in Ho Chi Minh City is Sunday 4 October 17:00 UTC.
     expect(weekMillisecondAt(Date.UTC(2026, 9, 4, 17, 0, 0))).toBe(0);
     expect(weekMillisecondAt(local(2026, 10, 5, 18, 0))).toBe(hm(18) * MS_PER_MINUTE);
     expect(weekMillisecondAt(local(2026, 10, 6, 0, 0))).toBe(1440 * MS_PER_MINUTE);
     expect(weekMillisecondAt(local(2026, 10, 11, 23, 59, 59, 999))).toBe(MINUTES_PER_WEEK * MS_PER_MINUTE - 1);
-    // The next Monday starts a new week line.
     expect(weekMillisecondAt(local(2026, 10, 12, 0, 0))).toBe(0);
-    // 1970-01-01T00:00:00Z was Thursday 07:00 local: three days and seven hours into the week.
     expect(weekMillisecondAt(0)).toBe(3 * 1440 * MS_PER_MINUTE + hm(7) * MS_PER_MINUTE);
   });
 
@@ -228,7 +216,6 @@ describe('the reference time model: Asia/Ho_Chi_Minh, open inclusive, close excl
     expect(isOpenAt(schedule, local(2026, 10, 6, 0, 0))).toBe(true);
     expect(isOpenAt(schedule, local(2026, 10, 6, 1, 59, 59, 999))).toBe(true);
     expect(isOpenAt(schedule, local(2026, 10, 6, 2, 0))).toBe(false);
-    // The same wall clock on the next day belongs to Tuesday, which has no interval of its own.
     expect(isOpenAt(schedule, local(2026, 10, 6, 18, 0))).toBe(false);
   });
 
@@ -240,13 +227,11 @@ describe('the reference time model: Asia/Ho_Chi_Minh, open inclusive, close excl
 
   it('Sunday past midnight is open on Monday morning and closes exactly at its end minute (the wrap)', () => {
     const schedule = [interval(7, hm(22), hm(2), 1)];
-    // Sunday 11 October 22:00 opens; the Monday that follows (12 October) is already the next week line.
     expect(isOpenAt(schedule, local(2026, 10, 11, 21, 59, 59, 999))).toBe(false);
     expect(isOpenAt(schedule, local(2026, 10, 11, 22, 0))).toBe(true);
     expect(isOpenAt(schedule, local(2026, 10, 12, 0, 0))).toBe(true);
     expect(isOpenAt(schedule, local(2026, 10, 12, 1, 59, 59, 999))).toBe(true);
     expect(isOpenAt(schedule, local(2026, 10, 12, 2, 0))).toBe(false);
-    // Monday of the FIRST week line is the tail of the previous Sunday, so the wrap is a property of the ring.
     expect(isOpenAt(schedule, local(2026, 10, 5, 1, 59, 59, 999))).toBe(true);
     expect(isOpenAt(schedule, local(2026, 10, 5, 2, 0))).toBe(false);
   });
@@ -258,7 +243,6 @@ describe('the reference time model: Asia/Ho_Chi_Minh, open inclusive, close excl
       expect(isOpenAt([spelling], local(2026, 10, 6, 23, 59, 59, 999))).toBe(true);
       expect(isOpenAt([spelling], local(2026, 10, 7, 0, 0))).toBe(false);
     }
-    // 24 hours that start at 06:00 close exactly 24 hours later.
     const fromSix = [interval(2, hm(6), hm(6), 1)];
     expect(isOpenAt(fromSix, local(2026, 10, 6, 5, 59, 59, 999))).toBe(false);
     expect(isOpenAt(fromSix, local(2026, 10, 6, 6, 0))).toBe(true);
@@ -280,7 +264,6 @@ describe('the reference time model: Asia/Ho_Chi_Minh, open inclusive, close excl
   });
 
   it('the wall clock of the instant, not the UTC date, picks the weekday', () => {
-    // Sunday 4 October 18:00 UTC is already Monday 5 October 01:00 in Ho Chi Minh City.
     const schedule = [interval(1, hm(0), hm(2))];
     expect(isOpenAt(schedule, Date.UTC(2026, 9, 4, 18, 0, 0))).toBe(true);
     expect(isOpenAt(schedule, Date.UTC(2026, 9, 4, 19, 0, 0))).toBe(false);

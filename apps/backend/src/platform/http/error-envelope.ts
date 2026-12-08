@@ -24,14 +24,10 @@ export interface ClassifiedError {
   status: number;
   code: string;
   message: string;
-  /** Set only for the typed rate-limit errors (administration, device, OTP, public routes): seconds for the Retry-After header. */
   retryAfterSeconds?: number;
-  /** Set only for the typed ActivationStateError: the safe state facts the client needs. */
   details?: Readonly<Record<string, unknown>>;
 }
 
-// Messages are fixed strings per status. The message of the original exception is never used,
-// because it can contain hosts, SQL, DSNs or other secrets.
 const KNOWN: Readonly<Record<number, { code: string; message: string }>> = {
   400: { code: 'BAD_REQUEST', message: 'Bad request' },
   401: { code: 'UNAUTHORIZED', message: 'Unauthorized' },
@@ -53,7 +49,6 @@ function httpStatusOf(exception: unknown): number | undefined {
   if (exception instanceof HttpException) {
     return exception.getStatus();
   }
-  // Errors raised by the HTTP layer itself (for example a malformed URL) carry a 4xx status.
   if (typeof exception === 'object' && exception !== null) {
     const { status, statusCode } = exception as { status?: unknown; statusCode?: unknown };
     for (const candidate of [status, statusCode]) {
@@ -71,9 +66,6 @@ function httpStatusOf(exception: unknown): number | undefined {
 }
 
 export function classifyException(exception: unknown): ClassifiedError {
-  // Typed errors are classified by their CLASS, and the public code/status/message come from the
-  // fixed registry. An arbitrary exception that merely has a `code` or `status` property is never
-  // trusted to name its own public code.
   if (exception instanceof AdminAuthRateLimitError) {
     const definition = APP_ERROR_DEFINITIONS.ADMIN_AUTH_RATE_LIMITED;
     return {
@@ -88,7 +80,6 @@ export function classifyException(exception: unknown): ClassifiedError {
     return { status: definition.status, code: 'DEVICE_RATE_LIMITED', message: definition.message, retryAfterSeconds: exception.retryAfterSeconds };
   }
   if (exception instanceof PublicRateLimitedError) {
-    // Same public code, status and message as the generic 429 below; only the Retry-After value is added.
     const known = KNOWN[429];
     if (known !== undefined) {
       return { status: 429, code: known.code, message: known.message, retryAfterSeconds: exception.retryAfterSeconds };

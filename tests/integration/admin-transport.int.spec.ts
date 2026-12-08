@@ -1,11 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { adminCall, adminErrorCode, AdminApp, AdminResponse, startAdminApp } from './support/admin-fixtures';
 
-// Issue #49 follow-up (docs/tasks/M01-D-ADMIN-BACKEND-transport-headers-followup.md): the transport headers of
-// /v1/admin-auth and /v1/admin on failures answered by the BODY PARSER itself (JSON syntax error, body over the limit),
-// through the real pipeline (AppModule + configureApp, the one main.ts uses) and raw HTTP. Same shape as the activation
-// transport suite. Auth, Origin and CSRF decisions are unchanged: the middleware only sets headers.
-
 const PREFIXES = [
   ['/v1/admin-auth', ['/login', '/totp/enrollment/verify', '/totp/verify', '/logout']],
   ['/v1/admin', ['/operations', '/invitations', '/invitations/0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/revoke']],

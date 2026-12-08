@@ -47,8 +47,6 @@ describe('F02b — health endpoints with an unreachable database', () => {
   let running: RunningApp;
 
   beforeAll(async () => {
-    // Port 1 is closed, so the connection is refused. The password is a marker that must never
-    // appear in a response or a log line. The HTTP server must still start.
     running = await startApp(
       configWithDatabaseUrl(
         loadIntegrationConfig(),
@@ -140,15 +138,12 @@ describe('F08 — error envelope and secret handling', () => {
   });
 
   it('does not leak a secret that the PostgreSQL server itself puts in its error message', async () => {
-    // The server echoes the requested database name in its "does not exist" error. Using a marker
-    // as the name gives a real database error that contains a secret-looking value.
     const MARKER = 'SECRETMARK_F08';
     const missingDatabaseUrl = withDatabaseName(
       loadIntegrationConfig().database.url,
       `probe_${MARKER}`,
     );
 
-    // Precondition: prove the driver error really contains the marker, otherwise the test means nothing.
     const probe = new Client({ connectionString: missingDatabaseUrl, connectionTimeoutMillis: 3000 });
     let driverMessage = '';
     try {

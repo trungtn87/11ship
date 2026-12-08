@@ -14,7 +14,6 @@ import {
   runCli,
 } from './support/admin-fixtures';
 
-// M01-D-LOGIN - the two operator commands, run in process against the guarded test database.
 describe('M01-D-LOGIN - operator commands', () => {
   let pool: Pool;
   const phones: string[] = [];

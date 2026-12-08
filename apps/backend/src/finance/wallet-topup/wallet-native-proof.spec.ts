@@ -16,8 +16,6 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { TopupRequestService } from './topup-request-service';
 import { WalletTopupController } from './wallet-topup.controller';
 
-// Real HTTP parser, session guard and ECDSA verifier. Only session/key storage and the money service are doubles:
-// this regression must fail before business code when wallet requests lose their raw JSON body.
 describe('native wallet request proof over the HTTP pipeline', () => {
   let app: INestApplication;
   let base: string;

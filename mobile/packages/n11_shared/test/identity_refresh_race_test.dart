@@ -4,9 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// P5-6c (Codex MEDIUM): a background identity read that was in flight BEFORE the profile changed must not write the older profile back.
-// The read is held on the wire by a Completer, the profile changes meanwhile, then the old answer is released.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Map<String, Object?> identityWithProfile(String name, int version) => <String, Object?>{
@@ -42,7 +39,7 @@ void main() {
     final Completer<void> release = Completer<void>();
     api.routes['GET /v1/client-auth/me'] = (String m, String p, Map<String, String> h, String b) async {
       await release.future;
-      return json(200, <String, Object?>{'data': identityWithProfile('Nguyễn Văn An', 1)}); // the server's answer before the save
+      return json(200, <String, Object?>{'data': identityWithProfile('Nguyễn Văn An', 1)});
     };
 
     final Future<void> read = session.refreshIdentityIfStale();

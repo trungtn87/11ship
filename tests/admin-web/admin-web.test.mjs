@@ -8,9 +8,6 @@ import { pathToFileURL } from 'node:url';
 import { buildAdminWeb, buildAdminWebDesign } from '../../scripts/admin-web-build.mjs';
 import { makeServer } from '../../scripts/ui-preview.mjs';
 
-// M01-UI web administration: menu by permission, "coming soon" never blank, real build free of preview data, preview server
-// read-only. Pure Node (no database, no browser).
-
 let out;
 let real;
 let design;
@@ -28,7 +25,6 @@ const ids = (groups) => groups.flatMap((group) => group.items.flatMap((item) => 
 describe('menu by permission', () => {
   it('ADMIN without grants sees Tổng quan and the (read-only) system parameters, nothing else', async () => {
     const m = await load(real, 'core/menu.js');
-    // Owner decision 2026-10-17: every administrator may READ the system parameters (SYSTEM alone edits them).
     assert.deepEqual(ids(m.visibleMenu('ADMIN', m.NO_GRANTS)), ['overview-group', 'overview', 'reports', 'settings-group', 'config', 'zones', 'wallet-fees', 'parameters-shipper-wallet', 'parameters-otp', 'shipping-policy', 'logs-group', 'audit']);
   });
   it('ADMIN with a grant sees that entry, never administrators, invitations or the system settings', async () => {
@@ -60,7 +56,6 @@ describe('menu by permission', () => {
     assert.deepEqual(m.breadcrumb({ name: 'otp-policy' }), ['Cài đặt', 'SMS & OTP']);
     assert.deepEqual(m.breadcrumb({ name: 'backups' }), ['Sao lưu và phục hồi']);
     assert.deepEqual(m.breadcrumb({ name: 'invitation-new' }), ['Tài khoản', 'Lời mời Admin', 'Tạo lời mời']);
-    // Every page's first crumb is a top-level menu label (a section or a parent entry), so no page drifts from the sidebar.
     const topLabels = new Set(m.MENU.flatMap((group) => group.items.map((item) => item.label)));
     const pages = [
       { name: 'home' }, { name: 'overview' }, { name: 'reports' }, { name: 'users' }, { name: 'users', status: 'LOCKED' },
@@ -102,7 +97,6 @@ describe('menu by permission', () => {
     assert.equal(sectionOf('operations'), 'ĐIỀU HÀNH');
     for (const id of ['accounts', 'finance']) assert.equal(sectionOf(id), 'QUẢN LÝ', id);
     for (const id of ['sysops', 'system']) assert.equal(sectionOf(id), 'HỆ THỐNG', id);
-    // The regrouping adds no right: an ADMIN without grants still does not see the user list.
     assert.ok(!ids(m.visibleMenu('ADMIN', new Set())).includes('users'));
   });
   it('M04 "Tài chính": shop and shipper entries in the approved order and the SYSTEM-only receiving accounts (B3a); SYSTEM sees them, an ADMIN only with the matching grant; parameters sit under the system group', async () => {
@@ -118,14 +112,12 @@ describe('menu by permission', () => {
     const topupsOnly = ids(m.visibleMenu('ADMIN', new Set(['driver-wallets', 'topups'])));
     assert.ok(topupsOnly.includes('finance-topups') && !topupsOnly.includes('finance-withdrawals'));
     assert.equal(m.canOpenRoute('ADMIN', new Set(['driver-wallets']), { name: 'finance-topups' }), false);
-    // B3a: an ADMIN with only the finance READ right ('topups') sees the top-up entry and no other finance entry; the receiving accounts are SYSTEM only.
     const readOnly = ids(m.visibleMenu('ADMIN', new Set(['topups'])));
     assert.deepEqual(readOnly.filter((id) => id.startsWith('finance')), ['finance', 'finance-topups']);
     assert.ok(!ids(m.visibleMenu('ADMIN', new Set(['topups', 'driver-wallets', 'withdrawals', 'drivers']))).includes('finance-bank-accounts'));
     assert.ok(ids(m.visibleMenu('SYSTEM')).includes('finance-bank-accounts'));
     assert.equal(m.canOpenRoute('ADMIN', new Set(['topups']), { name: 'finance-bank-accounts' }), false);
     assert.equal(m.canOpenRoute('SYSTEM', m.NO_GRANTS, { name: 'finance-bank-accounts' }), true);
-    // The application permissions never open the money pages (a Shipper view right is not a finance right).
     assert.equal(m.canOpenRoute('ADMIN', new Set(['users', 'shops', 'drivers']), { name: 'finance-topup', id: 'x' }), false);
     assert.equal(m.canOpenRoute('ADMIN', new Set(['withdrawals']), { name: 'finance-withdrawal', id: 'x' }), true);
     assert.equal(m.canOpenRoute('ADMIN', m.NO_GRANTS, { name: 'wallet-params' }), false);
@@ -146,7 +138,6 @@ describe('menu by permission', () => {
     assert.equal(m.canOpenRoute('ADMIN', none, { name: 'administrators' }), false);
     assert.equal(m.canOpenRoute('ADMIN', none, { name: 'invitations' }), false);
     assert.equal(m.canOpenRoute('ADMIN', none, { name: 'users' }), false);
-    // Owner decision 2026-10-14: the system settings are SYSTEM only, whatever an ADMIN was granted.
     assert.equal(m.canOpenRoute('ADMIN', new Set(['users', 'shops', 'drivers']), { name: 'settings' }), false);
     assert.equal(m.canOpenRoute('SYSTEM', none, { name: 'settings' }), true);
     assert.equal(m.canOpenRoute('ADMIN', new Set(['users']), { name: 'users' }), true);
@@ -191,10 +182,8 @@ describe('M13 "Vận hành hệ thống" menu and pages', () => {
     }
     const view = readFileSync(join(real, 'js', 'dom/ops-view.js'), 'utf8');
     assert.ok(!view.includes('Đăng nhập'), 'the OTP queue is for "Đăng ký / Quên mật khẩu" only');
-    // G20-C (Owner: no Deploy button on Web Admin): the disabled control is gone, and a server APK is told apart from what devices report running.
     assert.ok(!view.includes('Triển khai (SYSTEM)'), 'no Deploy button');
     assert.ok(view.includes('APK đã phát hành trên máy chủ') && view.includes('Thiết bị đã báo đang chạy (60 ngày qua)'));
-    // G20-A: the VPS page reads only; no restart, SSH or command control exists.
     assert.ok(!/Khởi động lại|restart|ssh/i.test(view.slice(view.indexOf('class OpsVpsView'), view.indexOf('class SysOpsOverviewView'))));
   });
 });
@@ -219,7 +208,6 @@ describe('sidebar modes (F1)', () => {
 });
 
 describe('dense list tables (Owner 2026-11-20: spreadsheet look, small text)', () => {
-  // The rules live in the shared stylesheet, so every list table (orders, deliveries, users, admins, feedback...) gets them.
   const cssRule = (css, selector) => {
     const start = css.indexOf(`\n${selector} {`);
     assert.ok(start >= 0, `missing rule ${selector}`);
@@ -349,8 +337,6 @@ describe('design preview', () => {
   });
 });
 
-// Issue #191: the Administration's "Trao đổi đơn hàng" client. Pure Node with a fake transport: paths of the ORDER and DIRECT rooms, one key and one CSRF per
-// write, strict parsing, and every outcome mapped to a closed result (an unknown outcome is never reported as a success or as a refusal).
 describe('order chat client (issue #191)', () => {
   const ORDER = '11111111-1111-4111-8111-111111111111';
   const DELIVERY = '22222222-2222-4222-8222-222222222222';

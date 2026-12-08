@@ -4,9 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { FeedbackScope } from './feedback-constants';
 import { complaintScopeSql } from './complaint-repository';
 
-// M11's read side for the administration overview (M12): how many complaints still wait for the administration. A complaint is handled when it is RESOLVED or closed with no action.
-// The count is ALWAYS taken inside the caller's scope (issue #261, M08-R-12): there is no unscoped total. SYSTEM passes both parts and counts everything.
-
 @Injectable()
 export class FeedbackReportReader {
   async unhandledComplaints(context: TransactionContext, scope: FeedbackScope): Promise<number> {

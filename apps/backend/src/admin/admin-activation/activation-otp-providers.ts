@@ -2,15 +2,11 @@ import { AdminActivationConfig } from '../../platform/config/admin-activation-co
 import { StartupConfigError } from '../../platform/config/startup-config-error';
 import { ActivationOtpDelivery, ActivationOtpProvider } from './activation-otp-provider';
 
-// In-memory providers for a development or test environment ONLY. Neither writes the OTP or the phone to any log or
-// stream. They exist so the activation can be exercised end to end before a real SMS adapter exists.
-
 export interface SentActivationOtp {
   readonly phoneNormalized: string;
   readonly otp: string;
 }
 
-/** FAKE mode: keeps what it "sent" in memory so a test can read the OTP; scripted outcomes and a deterministic barrier. */
 export class FakeActivationOtpProvider implements ActivationOtpProvider {
   readonly mode = 'FAKE' as const;
   readonly #sent: SentActivationOtp[] = [];
@@ -30,12 +26,10 @@ export class FakeActivationOtpProvider implements ActivationOtpProvider {
     if (next === 'REJECTED') {
       return { outcome: 'REJECTED' };
     }
-    // An UNKNOWN answer may still have reached the phone, so the code is recorded like an accepted one.
     this.#sent.push({ phoneNormalized, otp });
     return { outcome: next === 'UNKNOWN' ? 'UNKNOWN' : 'ACCEPTED' };
   }
 
-  /** The next sends answer these outcomes, in order. REJECTED: not sent. UNKNOWN: sent but unknown. THROW: exception. */
   script(...outcomes: ('REJECTED' | 'UNKNOWN' | 'THROW')[]): void {
     this.#script.push(...outcomes);
   }
@@ -76,7 +70,6 @@ export class FakeActivationOtpProvider implements ActivationOtpProvider {
   }
 }
 
-/** TEST_DISPLAY mode: "delivers" by handing the code back to the client. Test environments only; keeps nothing. */
 export class TestDisplayActivationOtpProvider implements ActivationOtpProvider {
   readonly mode = 'TEST_DISPLAY' as const;
 
@@ -85,15 +78,6 @@ export class TestDisplayActivationOtpProvider implements ActivationOtpProvider {
   }
 }
 
-/**
- * The provider main.ts binds. FAKE / TEST_DISPLAY come only from an explicit ADMIN_ACTIVATION_OTP_MODE in a non-production
- * environment (the configuration loader already refused them elsewhere). SMS selects the SMS gateway adapter and is refused
- * (naming only the variable) unless the gateway is configured, so there is no silent fallback to a test provider.
- */
-/**
- * The SMS adapter needs the queue and the keyring, which exist only inside the Nest graph (like the account OTP adapter,
- * issue #102), so main.ts cannot build it: AdminAuthModule wires the real adapter from this marker.
- */
 export const ACTIVATION_SMS_GATEWAY_BINDING = Object.freeze({ kind: 'SMS_GATEWAY' as const });
 export type ActivationSmsGatewayBinding = typeof ACTIVATION_SMS_GATEWAY_BINDING;
 
@@ -113,7 +97,6 @@ export function bindActivationOtpProvider(
   config: AdminActivationConfig,
   options: { readonly testInboxProvider?: ActivationOtpProvider; readonly smsGatewayEnabled?: boolean } = {},
 ): ActivationOtpProvider | ActivationSmsGatewayBinding {
-  // SMS (Owner decision 2026-10-14): the real adapter, only with the SMS gateway configured. It never combines with a test mode.
   if (config.otpMode === 'SMS') {
     if (options.smsGatewayEnabled !== true || options.testInboxProvider !== undefined) {
       throw new StartupConfigError(['ADMIN_ACTIVATION_OTP_MODE']);
@@ -126,7 +109,6 @@ export function bindActivationOtpProvider(
   if (config.otpMode === 'TEST_DISPLAY') {
     return new TestDisplayActivationOtpProvider();
   }
-  // TEST_INBOX (M01.22): only with the adapter main.ts built after the explicit selection was accepted.
   if (config.otpMode === 'TEST_INBOX' && options.testInboxProvider !== undefined) {
     return options.testInboxProvider;
   }

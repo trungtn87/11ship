@@ -5,9 +5,6 @@ import 'package:n11_m14/n11_m14.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:ship/ship_m07.dart';
 
-// The 11Ship delivery map hands the stored road to the M14 map (P6-5b): every point reaches M14OfflineMap, the pins stay, and no road means no line.
-// The map is a native view on Android, so the test runs the widget as a non-Android map (the same route value is what the native side receives).
-
 final List<M07MapPin> _pins = <M07MapPin>[
   const M07MapPin(lat: 22.66, lng: 106.25, label: 'Quán'),
   const M07MapPin(lat: 22.67, lng: 106.26, label: 'Giao', color: 0xFFC0392B),
@@ -20,7 +17,6 @@ final List<List<double>> _road = <List<double>>[
 ];
 
 Future<M14OfflineMap> _pumpShipMap(WidgetTester tester, {List<List<double>>? road}) async {
-  // The override is restored before the test ends (the framework checks it after the body).
   debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
   try {
     await tester.pumpWidget(MaterialApp(
@@ -40,7 +36,6 @@ Future<M14OfflineMap> _pumpShipMap(WidgetTester tester, {List<List<double>>? roa
 
 void main() {
   test('the 11Ship map builder exists only in a build with the offline map', () {
-    // The build flag is compile-time: a test run without it has no map, so the screens say so instead of opening one.
     expect(shipMapBuilder() == null, !kM14Map);
   });
 

@@ -52,27 +52,19 @@ import { formatDateTime, h, message, primary, secondary, setMessage } from './do
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Quán" (M02 shop management): the list and one shop with four tabs. It draws what the server said and sends one request per
-// click: the page decides no right, no status and no "open / closed" (the buttons follow `allowed_actions` of the answer, and the server refuses again
-// whatever is sent). Every node is created with createElement/textContent (no innerHTML). While a status command runs or its result is unknown the
-// popup, the tabs, the refresh buttons and the links away are locked, so a second write cannot start and the pending payload and key cannot be lost.
-
 export interface ShopListMemory {
   value: ShopQuery | undefined;
 }
 
 export interface ShopHost {
   readonly source: ShopSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly go: (route: Route) => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** The list filter, kept for the life of the shell so "Danh sách quán" from a detail returns to the same list. */
   readonly memory: ShopListMemory;
-  /** Where popups are mounted (the page body by default). */
   readonly dialogHost?: HTMLElement;
 }
 
@@ -88,7 +80,6 @@ const availabilityBadge = (availability: Availability): HTMLElement => badge(AVA
 
 const setupBadge = (setup: SetupInfo): HTMLElement => badge(SETUP_STATE[setup.state].label, SETUP_STATE[setup.state].tone);
 
-/** One line under the badge: how far the setup got and what is missing (the server's list, in the server's order). */
 function setupSummary(setup: SetupInfo): string {
   const progress = `${String(setup.completedSteps)}/${String(setup.totalSteps)} bước`;
   if (setup.lock !== null) {
@@ -112,7 +103,6 @@ function routeLink(host: ShopHost, route: Route, label: string, ariaLabel?: stri
   return link;
 }
 
-/** An image that disappears when it cannot be loaded (a logo is public only while the shop is active), never leaving a broken icon. */
 function picture(url: string | null, className: string): HTMLElement | undefined {
   if (url === null) {
     return undefined;
@@ -147,8 +137,6 @@ function handleFailure(host: ShopHost, failure: Failure): void {
     host.onForbidden();
   }
 }
-
-// ---- list ------------------------------------------------------------------------------------------------------------------
 
 export class ShopListView {
   readonly #search: HTMLInputElement;
@@ -259,7 +247,6 @@ export class ShopListView {
     if (read.page.rows.length === 0) {
       const pages = Math.max(1, Math.ceil(read.page.total / SHOP_PAGE_SIZE));
       if (read.page.total > 0 && this.#page > pages) {
-        // The list shrank under the person's feet (a filter, another administrator): go back to the last page that exists.
         this.#page = pages;
         void this.load();
         return;
@@ -312,8 +299,6 @@ export class ShopListView {
     );
   }
 }
-
-// ---- detail ----------------------------------------------------------------------------------------------------------------
 
 const COMMAND_TEXT: Record<ShopCommandName, { readonly title: string; readonly button: string; readonly confirm: string; readonly danger: boolean }> = {
   disable: { title: 'Vô hiệu hóa quán', button: 'Vô hiệu hóa quán', confirm: 'Vô hiệu hóa', danger: true },
@@ -489,8 +474,6 @@ export class ShopDetailView {
     }
   }
 
-  // -- tab A: profile
-
   #profile(shop: ShopDetail): HTMLElement[] {
     const coordinates = shop.pickupLat === null || shop.pickupLng === null ? 'Chưa có tọa độ' : `${String(shop.pickupLat)}, ${String(shop.pickupLng)}`;
     const blocks: HTMLElement[] = [
@@ -540,11 +523,6 @@ export class ShopDetailView {
     return blocks;
   }
 
-  /**
-   * Issue #190: the setup checklist as the server computed it (x/4, each step with what is missing), the reason of a lock and the pending request.
-   * The page decides none of it, and no button here can skip a condition: an administrator may ask the owner to complete the setup, lock or re-enable the
-   * shop, but a shop is visible to customers only when the real data satisfies every step.
-   */
   #setupBlock(shop: ShopDetail): HTMLElement {
     const setup = shop.setup;
     return h(
@@ -563,8 +541,6 @@ export class ShopDetailView {
       h('p', { class: 'hint' }, 'Quán tự được kích hoạt khi đủ 4 bước; không có bước gửi duyệt. Quản trị viên không thể bỏ qua điều kiện: thiếu dữ liệu thật thì quán vẫn không hiển thị.'),
     );
   }
-
-  // -- tab B: hours
 
   #hours(shop: ShopDetail): HTMLElement[] {
     const lines = weekLines(shop.hours);
@@ -588,8 +564,6 @@ export class ShopDetailView {
       ),
     ];
   }
-
-  // -- tab C: menu
 
   async #loadMenu(token: number): Promise<void> {
     const read = await this.host.source.menu(this.id, this.#menu);
@@ -747,8 +721,6 @@ export class ShopDetailView {
     ];
   }
 
-  // -- tab D: history
-
   async #loadHistory(token: number): Promise<void> {
     const read = await this.host.source.history(this.id, this.#historyPage);
     if (this.#disposed || token !== this.#tabToken || this.#tab !== 'history') {
@@ -804,8 +776,6 @@ export class ShopDetailView {
     handleFailure(this.host, read.failure);
     return failurePanel(read.failure, { retry, login: this.host.login, home: this.host.home }, read.retryAfterSec);
   }
-
-  // -- disable / enable
 
   #ask(name: ShopCommandName): void {
     const shop = this.#shop;
@@ -872,7 +842,6 @@ export class ShopDetailView {
         return;
       }
       if (fresh === undefined) {
-        // The read failed (or the shop is gone): the reason stays, the person may try again.
         confirm.disabled = false;
         confirm.textContent = 'Đọc trạng thái mới';
         setMessage(status, 'Chưa đọc được trạng thái mới. Hãy thử lại.');
@@ -916,7 +885,6 @@ export class ShopDetailView {
         return;
       }
       if (result?.kind === 'refused' && result.code === 'SHOP_HAS_OPEN_WORK') {
-        // The popup's figures were stale: read the shop again so the page and the popup show what blocks it now. Nothing was changed.
         const fresh = await this.#read();
         if (fresh !== undefined && !this.#disposed) {
           this.#shop = fresh;
@@ -972,7 +940,6 @@ export class ShopDetailView {
     paint();
   }
 
-  /** While a write may be running, the page behind the popup cannot start another action, leave, or reload. */
   #refreshLocks(): void {
     const locked = this.#locked;
     for (const control of Array.from(this.root.querySelectorAll<HTMLButtonElement>('.tabs button, .detail-actions button, .toolbar button, .toolbar select, .toolbar input, .pager button'))) {

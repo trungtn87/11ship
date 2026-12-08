@@ -34,11 +34,9 @@ interface Authorized {
   readonly role: AdminRole;
   readonly actorId: string;
   readonly review: boolean;
-  /** admin.order.cancel: the DRIVER app's can_cancel_orders (with VIEW), or SYSTEM. No longer can_lock (OD-12). */
   readonly cancel: boolean;
 }
 
-/** `admin.order.action.v1.cancel_order`: dotted lower-case segments (the audit and the idempotency scope accept no hyphen). */
 const operationOf = (name: AdminOrderAction): string => `${ORDER_OPERATIONS.adminAction}.${name.replace(/-/g, '_')}`;
 
 export interface AdminActionInput {
@@ -46,14 +44,6 @@ export interface AdminActionInput {
   readonly reason: string;
 }
 
-/**
- * Order management for the administration web (M10.05): the list, the detail with the edits, the calls (deliveries) and the reasons, and the two exception
- * actions. SYSTEM, or an ADMIN whose CURRENT permission rows give VIEW on the SHOP or DRIVER app (read), the review right on DRIVER (closing as not completed) or
- * the separate order-cancel right on DRIVER, `can_cancel_orders` (cancelling a running order: it takes the Shipper off the delivery; OD-12). The backend decides on every read and write under the actor's
- * locks. There is NO route that sets a status: each action has its own condition on the stored state, a mandatory reason and an audit row, and it never
- * touches money outside the delivery rules (the commission is given back by the delivery cancellation of M07, the ledger is never written here).
- * Lock order is the system's: the Shipper row first, then the delivery, then the Order.
- */
 @Injectable()
 export class AdminOrderService {
   readonly #lockTimeoutMs: number;
@@ -127,7 +117,6 @@ export class AdminOrderService {
         if ((await this.orders.findById(context, orderId)) === undefined) {
           throw new AppError('ORDER_NOT_FOUND');
         }
-        // The delivery in progress (peeked) and its Shipper are locked BEFORE the Order, as on every other path.
         const running = (await this.deliveries.listOfOrder(context, orderId)).find((d) => ACTIVE_STATES.includes(d.state));
         let delivery: DeliveryRow | undefined;
         if (running !== undefined) {
@@ -160,7 +149,6 @@ export class AdminOrderService {
     const operation = operationOf(name);
     if (name === 'cancel-order') {
       if (delivery !== undefined) {
-        // Before pickup only: after it the goods are with the Shipper and nothing here cancels them (AFTER_PICKUP_NO_CANCEL).
         await this.cancelling.cancel(context, { type: 'ADMIN', userId: auth.actorId }, delivery, `Admin hủy đơn món: ${input.reason}`.slice(0, 300), requestId, true);
       } else {
         const all = await this.deliveries.listOfOrder(context, order.orderId);
@@ -206,7 +194,6 @@ export class AdminOrderService {
     return this.views.forAdmin(context, order, can);
   }
 
-  /** The same rule as the delivery administration: SYSTEM, or an ADMIN with VIEW on the SHOP or DRIVER app; review needs the right on DRIVER, cancel the separate right on DRIVER. */
   async #authorize(context: TransactionContext, known: SessionLookup, right: Right): Promise<Authorized> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = locked.checked.membership.adminRole;

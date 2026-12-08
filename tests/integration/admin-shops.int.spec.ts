@@ -24,11 +24,6 @@ import { insertDeliveryRow } from './support/delivery-fixtures';
 import { cleanupOrders } from './support/m10-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M02 shop management on the Administration web (API) against the real Nest pipeline and PostgreSQL: the rights (SYSTEM; an ADMIN with VIEW on SHOP reads, with
-// the SHOP lock right also disables / enables; nobody else), the list (search, filters, pages, the counts of dishes), the detail, the menu (hidden dishes are
-// seen by the administration only), the customer preview, the history, disable / enable (reason, version, audit, outbox, replay, orders untouched), and that the
-// public API never shows what the administration shows.
-
 const BASE = '/v1/admin';
 const tag = randomBytes(3).toString('hex').toUpperCase();
 
@@ -125,7 +120,6 @@ describe('admin shop management (API)', () => {
 
   async function addItem(shopId: string, categoryId: string, name: string, price: number, status: 'VISIBLE' | 'HIDDEN' | 'DELETED'): Promise<string> {
     const itemId = randomUUID();
-    // Issue #190: a dish on sale has a picture (a shop is set up only with one), so every VISIBLE dish of this suite carries one.
     let imageId: string | null = null;
     if (status === 'VISIBLE') {
       imageId = randomUUID();
@@ -149,7 +143,6 @@ describe('admin shop management (API)', () => {
     return categoryId;
   }
 
-  /** A waiting order of the shop (written straight to the table the way the order suites do; the order routes have their own suites). */
   async function addOrder(shopId: string, status: 'PENDING_CONFIRMATION' | 'PREPARING', customerId: string): Promise<{ orderId: string; version: number }> {
     const orderId = randomUUID();
     const client = await app.pool.connect();
@@ -174,7 +167,6 @@ describe('admin shop management (API)', () => {
     return { orderId, version: 1 };
   }
 
-  /** Ends every order of the shop the way the order module ends one (an M10 end status with its end time and actor). */
   async function finishOrders(shopId: string): Promise<void> {
     const client = await app.pool.connect();
     try {
@@ -191,7 +183,6 @@ describe('admin shop management (API)', () => {
     }
   }
 
-  /** Ends a delivery in an M07 terminal state (the search stopped). */
   async function stopDelivery(deliveryId: string): Promise<void> {
     const client = await app.pool.connect();
     try {
@@ -222,7 +213,6 @@ describe('admin shop management (API)', () => {
     app = await startAdminApp({ activationDisabledTest: true });
     system = await systemSession(app);
     viewer = await login(await activatedAdmin([row('SHOP', true)], `Quản trị xem quán ${tag}`));
-    // The shop-management right is its own right: `lockOnly` holds the account-lock right of SHOP and nothing else.
     lockOnly = await login(await activatedAdmin([row('SHOP', true, true)], `Quản trị khóa ${tag}`));
     managerUser = await activatedAdmin([row('SHOP', true, false, true)], `Quản trị quán ${tag}`);
     manager = await login(managerUser);
@@ -236,7 +226,6 @@ describe('admin shop management (API)', () => {
     alpha = await newShop('Phở Ngon', areaA);
     beta = await newShop('Bún Chả', areaB);
     gamma = await newShop('Cơm Tấm', areaA);
-    // A draft: an owner who has not finished the profile (no pickup point, no area).
     const draftPhone = randomPhone();
     app.track(draftPhone.normalized);
     const draftOwner = randomUUID();
@@ -255,10 +244,8 @@ describe('admin shop management (API)', () => {
     );
     await app.pool.query(`INSERT INTO app.shop_members (shop_id, user_id, member_role, created_at) VALUES ($1::uuid, $2::uuid, 'OWNER', clock_timestamp())`, [draftShop, draftOwner]);
     draft = { shopId: draftShop, ownerId: draftOwner, phone: draftPhone.normalized };
-    // Schedules: alpha is open all week, beta has no schedule at all, gamma has a schedule that never contains "now" (a one-minute slot a week).
     await app.pool.query(`INSERT INTO app.shop_business_hours (shop_id, weekday, start_minute, end_minute, end_day_offset) SELECT $1::uuid, d, 0, 1440, 0 FROM generate_series(1, 7) d`, [alpha.shopId]);
     await app.pool.query(`INSERT INTO app.shop_business_hours (shop_id, weekday, start_minute, end_minute, end_day_offset) VALUES ($1::uuid, 1, 0, 1, 0)`, [gamma.shopId]);
-    // Dishes: alpha has 2 visible, 1 hidden, 1 deleted; the groups include one that was switched off.
     groupFood = await addGroup(`Món chính ${tag}`);
     groupDrink = await addGroup(`Đồ uống ${tag}`, 'INACTIVE');
     await addItem(alpha.shopId, groupFood, `Phở bò ${tag}`, 45000, 'VISIBLE');
@@ -287,19 +274,16 @@ describe('admin shop management (API)', () => {
       expect([path, codeOf(await read(customerAdmin, path))]).toEqual([path, { status: 403, code: 'ADMIN_FORBIDDEN' }]);
       expect([path, codeOf(await read(undefined, path))]).toEqual([path, { status: 401, code: 'ADMIN_SESSION_INVALID' }]);
     }
-    // The actions the page may offer follow the right, and the write itself is refused again.
     expect(adminData(await read(viewer, `/shops/${id}`)).allowed_actions).toEqual([]);
     expect(adminData(await read(lockOnly, `/shops/${id}`)).allowed_actions).toEqual([]);
     expect((await read(lockOnly, '/shops')).status).toBe(200);
     expect(adminData(await read(manager, `/shops/${id}`)).allowed_actions).toEqual(['DISABLE']);
     expect(adminData(await read(systemLogin(), `/shops/${id}`)).allowed_actions).toEqual(['DISABLE']);
     const version = (await shopRow(id)).version;
-    // The account-lock right (can_lock) is NOT the shop-management right: it neither disables nor enables a shop.
     for (const who of [viewer, customerAdmin, lockOnly]) {
       expect(codeOf(await write(who, `/shops/${id}/disable`, { expected_version: version, reason: 'Thử' }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
     expect(await shopRow(id)).toMatchObject({ status: 'ACTIVE', version });
-    // Transport rules of every administration write.
     expect(codeOf(await write(manager, `/shops/${id}/disable`, { expected_version: version, reason: 'Thử' }, { csrf: null }))).toEqual({ status: 403, code: 'ADMIN_CSRF_INVALID' });
     expect((await write(manager, `/shops/${id}/disable`, { expected_version: version, reason: 'Thử' }, { key: null })).status).toBe(400);
     expect((await read(manager, '/shops/not-a-uuid')).status).toBe(400);
@@ -317,13 +301,11 @@ describe('admin shop management (API)', () => {
     expect(code).toMatch(/^K\d{2,}$/);
     expect(await found(`q=${code}`)).toContain(gamma.shopId);
     expect(await found(`q=${tag}`)).toEqual([alpha.shopId, beta.shopId, draft.shopId, gamma.shopId].sort());
-    // Filters.
     expect(await found(`q=${tag}&area=${areaA}`)).toEqual([alpha.shopId, gamma.shopId].sort());
     expect(await found(`q=${tag}&profile=INCOMPLETE`)).toEqual([draft.shopId]);
     expect(await found(`q=${tag}&profile=ACTIVE&schedule=OPEN`)).toEqual([alpha.shopId]);
     expect(await found(`q=${tag}&schedule=CLOSED`)).toEqual([beta.shopId, draft.shopId, gamma.shopId].sort());
     expect(await found(`q=${tag}&profile=ALL&schedule=ALL&area=ALL`)).toHaveLength(4);
-    // The row: profile status and schedule state are two different facts, both from the server.
     const rows = items(await read(viewer, `/shops?q=${tag}`));
     const alphaRow = rows.find((candidate) => candidate.shop_id === alpha.shopId) as Json;
     expect(alphaRow).toMatchObject({ name: `Phở Ngon ${tag}`, status: 'ACTIVE', items_visible: 2, items_total: 3, owner: { phone: alpha.phone, locked: false }, service_area: { name: `Khu A ${tag}` } });
@@ -331,7 +313,6 @@ describe('admin shop management (API)', () => {
     expect(rows.find((candidate) => candidate.shop_id === beta.shopId)?.availability).toMatchObject({ online: false, reason: 'NO_BUSINESS_HOURS' });
     expect(rows.find((candidate) => candidate.shop_id === gamma.shopId)?.availability).toMatchObject({ online: false, reason: 'OUTSIDE_BUSINESS_HOURS' });
     expect(rows.find((candidate) => candidate.shop_id === draft.shopId)?.availability).toMatchObject({ online: false, reason: 'SHOP_INCOMPLETE' });
-    // Pages: 20 per page by default, `total` counts every match; a page past the end is empty with the right total.
     const bulk = Array.from({ length: 22 }, (_, index) => index);
     for (const index of bulk) {
       const extra = await newShop(`Quán trang ${String(index).padStart(2, '0')}`, areaB);
@@ -346,7 +327,6 @@ describe('admin shop management (API)', () => {
     expect((await read(viewer, '/shops?limit=0')).status).toBe(400);
     expect((await read(viewer, '/shops?profile=BOGUS')).status).toBe(400);
     expect((await read(viewer, '/shops?x=1')).status).toBe(400);
-    // The area filter offers every area, active or not.
     expect((adminData(await read(viewer, '/shops?limit=1')).areas as { service_area_id: string }[]).map((area) => area.service_area_id)).toEqual(expect.arrayContaining([areaA, areaB]));
   });
 
@@ -369,7 +349,6 @@ describe('admin shop management (API)', () => {
     expect(gammaDetail.availability).toMatchObject({ online: false, reason: 'OUTSIDE_BUSINESS_HOURS' });
     expect(gammaDetail.hours).toEqual([{ weekday: 1, start_minute: 0, end_minute: 1, end_day_offset: 0 }]);
     expect(codeOf(await read(viewer, `/shops/${randomUUID()}`))).toEqual({ status: 404, code: 'SHOP_NOT_FOUND' });
-    // A locked owner account makes the schedule state read SHOP_DISABLED while the profile status stays ACTIVE (existing rule, shown as it is).
     await app.pool.query(`UPDATE app.users SET status = 'DISABLED' WHERE user_id = $1::uuid`, [beta.ownerId]);
     const locked = adminData(await read(viewer, `/shops/${beta.shopId}`));
     expect(locked).toMatchObject({ status: 'ACTIVE', owner: { locked: true }, availability: { online: false, reason: 'SHOP_DISABLED' } });
@@ -388,7 +367,6 @@ describe('admin shop management (API)', () => {
     expect((adminData(await read(viewer, `/shops/${alpha.shopId}/menu?category=${groupDrink}`)).items as unknown[]).length).toBe(1);
     expect((adminData(await read(viewer, `/shops/${alpha.shopId}/menu?q=pho`)).items as unknown[]).length).toBe(2);
     expect((adminData(await read(viewer, `/shops/${alpha.shopId}/menu?limit=1&offset=1`)).items as unknown[]).length).toBe(1);
-    // "Xem như khách": visible dishes only, grouped, no phone / Zalo / GPS, same data as the public view.
     const preview = adminData(await read(viewer, `/shops/${alpha.shopId}/preview`));
     expect(preview).toMatchObject({ visible_to_customers: true, name: `Phở Ngon ${tag}` });
     const previewNames = (preview.categories as { items: { name: string }[] }[]).flatMap((group) => group.items.map((item) => item.name)).sort();
@@ -398,7 +376,6 @@ describe('admin shop management (API)', () => {
     expect(publicView.status).toBe(200);
     const publicNames = (adminData(publicView).categories as { items: { name: string }[] }[]).flatMap((group) => group.items.map((item) => item.name)).sort();
     expect(publicNames).toEqual(previewNames);
-    // A draft, and a shop customers cannot see, get an honest "not visible" answer, not an invented preview.
     expect(adminData(await read(viewer, `/shops/${draft.shopId}/preview`))).toMatchObject({ visible_to_customers: false, reason: 'SHOP_INCOMPLETE' });
     expect(codeOf(await read(viewer, `/shops/${randomUUID()}/menu`))).toEqual({ status: 404, code: 'SHOP_NOT_FOUND' });
   });
@@ -406,7 +383,6 @@ describe('admin shop management (API)', () => {
   it('the public API never shows what the administration shows', async () => {
     const publicView = await app.call('GET', `/shops/${alpha.shopId}`, { basePath: '/v1' });
     const text = JSON.stringify(publicView.body);
-    // Issue #190: the shop's OWN contact phone is public by design (the quick-contact buttons); the owner's login phone, GPS and hidden dishes are not.
     expect(text).not.toMatch(new RegExp(`pickup_|owner|HIDDEN|ẩn|${alpha.phone.replace('+', '\\+')}`));
     expect(publicView.body).toMatchObject({ data: { contact: { phone: '+84911000222' } } });
     const publicAdmin = await app.call('GET', '/shops', { basePath: BASE });
@@ -415,9 +391,7 @@ describe('admin shop management (API)', () => {
 
   it('issue #190: the list and the detail say how far each shop is set up (x/4, what is missing, the state), the filter finds them, and the preview agrees', async () => {
     const named = [alpha.shopId, beta.shopId, gamma.shopId, draft.shopId];
-    // (The list suite added 22 more shops named "Trang <tag>": only the four named shops are looked at, over every page.)
     const found = async (setup: string): Promise<string[]> => items(await read(viewer, `/shops?q=${tag}&setup=${setup}&limit=50`)).map((item) => String(item.shop_id)).filter((id) => named.includes(id)).sort();
-    // alpha: schedule + two dishes with pictures + a point; gamma: a closed schedule + a dish; beta: a dish but NO schedule; the draft: nothing yet.
     expect(await found('ACTIVATED')).toEqual([alpha.shopId, gamma.shopId].sort());
     expect(await found('INCOMPLETE')).toEqual([beta.shopId, draft.shopId].sort());
     expect(await found('LOCKED')).toEqual([]);
@@ -430,12 +404,10 @@ describe('admin shop management (API)', () => {
     expect(setupOf(beta.shopId)).toMatchObject({ state: 'INCOMPLETE', completed_steps: 3, missing: ['BUSINESS_HOURS'], public: false });
     expect(setupOf(draft.shopId)).toMatchObject({ state: 'INCOMPLETE', completed_steps: 1 });
     expect(setupOf(draft.shopId).missing).toEqual(expect.arrayContaining(['SERVICE_AREA', 'BUSINESS_HOURS', 'PICKUP_POINT', 'SELLABLE_ITEM']));
-    // The detail has the same block with the four steps, and the preview refuses a shop that is not set up with the missing parts.
     const detail = adminData(await read(viewer, `/shops/${beta.shopId}`));
     expect(detail.setup).toMatchObject({ state: 'INCOMPLETE', steps: [{ key: 'ACCOUNT', done: true }, { key: 'SHOP_INFO', done: false, missing: ['BUSINESS_HOURS'] }, { key: 'LOCATION', done: true }, { key: 'FIRST_ITEM', done: true }] });
     expect(adminData(await read(viewer, `/shops/${beta.shopId}/preview`))).toMatchObject({ visible_to_customers: false, reason: 'NO_BUSINESS_HOURS', missing: ['BUSINESS_HOURS'], setup_state: 'INCOMPLETE' });
     expect(adminData(await read(viewer, `/shops/${alpha.shopId}`)).setup).toMatchObject({ state: 'ACTIVATED', completed_steps: 4 });
-    // The customer side agrees: the incomplete shop is refused on its direct link, the set-up one is shown.
     expect((await app.call('GET', `/shops/${beta.shopId}`, { basePath: '/v1' })).status).toBe(403);
     expect((await app.call('GET', `/shops/${alpha.shopId}`, { basePath: '/v1' })).status).toBe(200);
   });
@@ -444,7 +416,6 @@ describe('admin shop management (API)', () => {
     const id = beta.shopId;
     const version = (await shopRow(id)).version;
     const body = { expected_version: version, reason: 'Bổ sung giờ hoạt động' };
-    // Rights, transport and input.
     for (const who of [viewer, lockOnly, customerAdmin]) {
       expect(codeOf(await write(who, `/shops/${id}/request-info`, body))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
@@ -453,7 +424,6 @@ describe('admin shop management (API)', () => {
     expect(codeOf(await write(manager, `/shops/${id}/request-info`, { ...body, expected_version: version + 5 }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
     expect((await write(manager, `/shops/${id}/request-info`, body, { csrf: null })).status).toBe(403);
     expect(await audits(id, 'admin.shop.request_info.v1')).toBe(0);
-    // The request: stored, shown on the detail and the list, the state is NEEDS_REVIEW, the version is NOT advanced (the owner's open form stays valid).
     const key = randomUUID();
     const first = await write(manager, `/shops/${id}/request-info`, body, { key });
     expect(first.status).toBe(200);
@@ -464,20 +434,16 @@ describe('admin shop management (API)', () => {
     expect(items(await read(viewer, `/shops?q=${tag}&setup=NEEDS_REVIEW`)).map((item) => item.shop_id)).toEqual([id]);
     expect((await read(viewer, `/shops/${id}/history`)).status).toBe(200);
     expect(items(await read(viewer, `/shops/${id}/history`))[0]).toMatchObject({ action: 'admin.shop.request_info.v1', reason: 'Bổ sung giờ hoạt động', actor: { type: 'ADMIN' } });
-    // The same key replays the stored answer; a NEW key with the same text finds it already pending: still ONE audit row and ONE event.
     const replay = await write(manager, `/shops/${id}/request-info`, body, { key });
     expect(replay.status).toBe(200);
     const again = await write(manager2, `/shops/${id}/request-info`, body);
     expect(again.status).toBe(200);
     expect(await audits(id, 'admin.shop.request_info.v1')).toBe(1);
     expect(await events(id, 'shop.setup_requested.v1')).toBe(1);
-    // A different text is a real change.
     expect((await write(manager, `/shops/${id}/request-info`, { ...body, reason: 'Cài giờ rồi thêm ảnh món' })).status).toBe(200);
     expect(await audits(id, 'admin.shop.request_info.v1')).toBe(2);
-    // The request changes no condition: the shop is still not public and a locked or complete shop has nothing to ask for.
     expect((await app.call('GET', `/shops/${id}`, { basePath: '/v1' })).status).toBe(403);
     expect(codeOf(await write(manager, `/shops/${alpha.shopId}/request-info`, { expected_version: (await shopRow(alpha.shopId)).version, reason: 'Không cần' }))).toEqual({ status: 409, code: 'SHOP_STATE_CONFLICT' });
-    // Withdrawing: once changes; the second finds nothing pending and logs nothing.
     const clear = { expected_version: version, reason: 'Đã trao đổi' };
     const cleared = await write(manager, `/shops/${id}/clear-request`, clear);
     expect(cleared.status).toBe(200);
@@ -496,7 +462,6 @@ describe('admin shop management (API)', () => {
     const before = await shopRow(id);
     const detail = adminData(await read(manager, `/shops/${id}`));
     expect(detail).toMatchObject({ open_work: { orders_open: 2, orders_pending_confirmation: 1, orders_preparing: 1, active_deliveries: 0 }, disable_blocked: true });
-    // Orders that are not finished block the disable: refused under the shop lock, nothing is written, nothing is cancelled.
     const blocked = await write(manager, `/shops/${id}/disable`, { expected_version: before.version, reason: 'Lý do' });
     expect(codeOf(blocked)).toEqual({ status: 409, code: 'SHOP_HAS_OPEN_WORK' });
     expect(await shopRow(id)).toEqual(before);
@@ -504,24 +469,19 @@ describe('admin shop management (API)', () => {
     expect(await events(id, 'shop.disabled_by_admin.v1')).toBe(0);
     const stillOpen = await app.pool.query<{ status: string; version: string }>('SELECT status, version::text AS version FROM app.orders WHERE shop_id = $1::uuid ORDER BY status', [id]);
     expect(stillOpen.rows).toEqual([{ status: 'PENDING_CONFIRMATION', version: '1' }, { status: 'PREPARING', version: '1' }]);
-    // Orders ended, but a delivery still running blocks as well.
     await finishOrders(id);
     const deliveryId = await insertDeliveryRow(app.pool, { shopId: id, userId: alpha.ownerId });
     expect(adminData(await read(manager, `/shops/${id}`))).toMatchObject({ open_work: { orders_open: 0, active_deliveries: 1 }, disable_blocked: true });
     expect(codeOf(await write(manager, `/shops/${id}/disable`, { expected_version: before.version, reason: 'Lý do' }))).toEqual({ status: 409, code: 'SHOP_HAS_OPEN_WORK' });
     expect(await shopRow(id)).toEqual(before);
-    // Nothing left to finish: the disable goes through.
     await stopDelivery(deliveryId);
     expect(adminData(await read(manager, `/shops/${id}`))).toMatchObject({ open_work: { orders_open: 0, active_deliveries: 0 }, disable_blocked: false });
-    // Invalid bodies write nothing.
     for (const body of [{ expected_version: before.version }, { expected_version: before.version, reason: '' }, { expected_version: before.version, reason: '   ' }, { expected_version: before.version, reason: 'x'.repeat(501) }, { expected_version: 'one', reason: 'Lý do' }, { expected_version: before.version, reason: 'Lý do', status: 'ACTIVE' }]) {
       expect(codeOf(await write(manager, `/shops/${id}/disable`, body))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     }
     expect(await shopRow(id)).toEqual(before);
-    // A stale version is a conflict and writes nothing.
     expect(codeOf(await write(manager, `/shops/${id}/disable`, { expected_version: before.version + 5, reason: 'Lý do' }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
     expect(await shopRow(id)).toEqual(before);
-    // The command, with a reason of exactly 500 characters.
     const reason = 'Vi phạm quy định bán hàng. '.padEnd(500, 'x');
     const key = randomUUID();
     const done = await write(manager, `/shops/${id}/disable`, { expected_version: before.version, reason }, { key });
@@ -536,31 +496,24 @@ describe('admin shop management (API)', () => {
     );
     expect(audit.rows[0]).toMatchObject({ actor_type: 'ADMIN', resource_version: String(before.version + 1) });
     expect(audit.rows[0]?.metadata).toMatchObject({ reason, from_status: 'ACTIVE', to_status: 'DISABLED', from_version: before.version, version: before.version + 1, open_orders: 0, active_deliveries: 0 });
-    // The outbox payload carries no reason, no name and no phone.
     const outbox = await app.pool.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM app.outbox_events WHERE resource_id = $1 AND event_type = 'shop.disabled_by_admin.v1'`, [id]);
     expect(outbox.rows[0]?.payload).toEqual({ shop_id: id, status: 'DISABLED', version: before.version + 1 });
-    // Nothing else was touched: the owner account, the schedule, the dishes and the running orders keep their state.
     expect((await app.pool.query<{ status: string }>('SELECT status FROM app.users WHERE user_id = $1::uuid', [alpha.ownerId])).rows[0]?.status).toBe('ACTIVE');
     expect(await count(app.pool, 'SELECT 1 FROM app.shop_business_hours WHERE shop_id = $1::uuid', [id])).toBe(7);
     expect(await count(app.pool, `SELECT 1 FROM app.menu_items WHERE shop_id = $1::uuid AND status <> 'DELETED'`, [id])).toBe(3);
     const orders = await app.pool.query<{ order_id: string; status: string; version: string }>('SELECT order_id, status, version::text AS version FROM app.orders WHERE shop_id = $1::uuid ORDER BY status', [id]);
     expect(orders.rows.map((order) => [order.order_id, order.status, order.version]).sort()).toEqual([[pending.orderId, 'COMPLETED', '1'], [preparing.orderId, 'COMPLETED', '1']].sort());
-    // A retry with the same key replays the stored answer: no second audit row, no second event, no new version.
     const replay = await write(manager, `/shops/${id}/disable`, { expected_version: before.version, reason }, { key });
     expect(replay.status).toBe(200);
     expect(adminData(replay).version).toBe(before.version + 1);
     expect(await audits(id, 'admin.shop.disable.v1')).toBe(1);
     expect(await shopRow(id)).toMatchObject({ version: before.version + 1 });
-    // A replay re-checks the CURRENT right: with the right taken away the same key is refused, and nothing is replayed.
     await app.pool.query(`UPDATE app.admin_app_permissions SET can_manage_shops = false WHERE user_id = $1::uuid AND app = 'SHOP'`, [managerUser.userId]);
     expect(codeOf(await write(manager, `/shops/${id}/disable`, { expected_version: before.version, reason }, { key }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     await app.pool.query(`UPDATE app.admin_app_permissions SET can_manage_shops = true WHERE user_id = $1::uuid AND app = 'SHOP'`, [managerUser.userId]);
     expect((await write(manager, `/shops/${id}/disable`, { expected_version: before.version, reason }, { key })).status).toBe(200);
-    // The same key from ANOTHER administrator is not a replay: it is a new request, refused because the version moved on.
     expect(codeOf(await write(manager2, `/shops/${id}/disable`, { expected_version: before.version, reason }, { key }))).toEqual({ status: 409, code: 'VERSION_CONFLICT' });
-    // Disabling a shop that is already disabled (current version) is a state conflict, not a second change.
     expect(codeOf(await write(manager, `/shops/${id}/disable`, { expected_version: before.version + 1, reason: 'Lần hai' }))).toEqual({ status: 409, code: 'SHOP_STATE_CONFLICT' });
-    // The shop is no longer public, and the administration still reads it with its dishes and history.
     expect((await app.call('GET', `/shops/${id}`, { basePath: '/v1' })).status).not.toBe(200);
     expect(adminData(await read(viewer, `/shops/${id}/preview`))).toMatchObject({ visible_to_customers: false, reason: 'SHOP_DISABLED' });
     expect((adminData(await read(viewer, `/shops/${id}/menu`)).items as unknown[]).length).toBe(3);
@@ -573,25 +526,21 @@ describe('admin shop management (API)', () => {
     const id = alpha.shopId;
     const current = await shopRow(id);
     expect(current.status).toBe('DISABLED');
-    // Missing pickup point: refused with the exact blocker listed on the detail.
     await app.pool.query('UPDATE app.shops SET pickup_lat = NULL, pickup_lng = NULL WHERE shop_id = $1::uuid', [id]);
     expect(adminData(await read(manager, `/shops/${id}`)).enable_blockers).toEqual(['PICKUP_POINT_MISSING']);
     expect(codeOf(await write(manager, `/shops/${id}/enable`, { expected_version: current.version, reason: 'Mở lại' }))).toEqual({ status: 409, code: 'SHOP_PROFILE_INCOMPLETE' });
     await app.pool.query('UPDATE app.shops SET pickup_lat = 21.0, pickup_lng = 105.8 WHERE shop_id = $1::uuid', [id]);
-    // An area that was switched off.
     await app.pool.query(`UPDATE app.service_areas SET status = 'INACTIVE' WHERE service_area_id = $1::uuid`, [areaA]);
     expect(adminData(await read(manager, `/shops/${id}`)).enable_blockers).toEqual(['SERVICE_AREA_INACTIVE']);
     expect(codeOf(await write(manager, `/shops/${id}/enable`, { expected_version: current.version, reason: 'Mở lại' }))).toEqual({ status: 400, code: 'INVALID_SERVICE_AREA' });
     await app.pool.query(`UPDATE app.service_areas SET status = 'ACTIVE' WHERE service_area_id = $1::uuid`, [areaA]);
     expect(await shopRow(id)).toMatchObject({ status: 'DISABLED', version: current.version });
-    // A viewer cannot enable; the manager can. Make the schedule closed now to prove nothing forces it open.
     expect(codeOf(await write(viewer, `/shops/${id}/enable`, { expected_version: current.version, reason: 'Mở lại' }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(codeOf(await write(lockOnly, `/shops/${id}/enable`, { expected_version: current.version, reason: 'Mở lại' }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     await app.pool.query('DELETE FROM app.shop_business_hours WHERE shop_id = $1::uuid', [id]);
     const done = await write(manager, `/shops/${id}/enable`, { expected_version: current.version, reason: 'Đã khắc phục' });
     expect(done.status).toBe(200);
     expect(adminData(done)).toMatchObject({ status: 'ACTIVE', version: current.version + 1, allowed_actions: ['DISABLE', 'REQUEST_INFO'], availability: { online: false, reason: 'NO_BUSINESS_HOURS' } });
-    // Issue #190: re-enabling cannot bypass the setup. The schedule is gone, so the shop stays hidden from customers and takes no order.
     expect((await app.call('GET', `/shops/${id}`, { basePath: '/v1' })).status).toBe(403);
     expect(adminData(done).setup).toMatchObject({ state: 'INCOMPLETE', public: false, missing: ['BUSINESS_HOURS'] });
     expect(await audits(id, 'admin.shop.enable.v1')).toBe(1);
@@ -599,14 +548,12 @@ describe('admin shop management (API)', () => {
     const history = items(await read(viewer, `/shops/${id}/history`));
     expect(history.slice(0, 2).map((entry) => entry.action)).toEqual(['admin.shop.enable.v1', 'admin.shop.disable.v1']);
     expect(history[0]).toMatchObject({ reason: 'Đã khắc phục', from_status: 'DISABLED', to_status: 'ACTIVE' });
-    // The draft is finished by its owner (onboarding), never by the administration.
     const draftVersion = (await shopRow(draft.shopId)).version;
     for (const name of ['disable', 'enable']) {
       expect(codeOf(await write(manager, `/shops/${draft.shopId}/${name}`, { expected_version: draftVersion, reason: 'Nháp' }))).toEqual({ status: 409, code: 'SHOP_STATE_CONFLICT' });
     }
     expect(adminData(await read(manager, `/shops/${draft.shopId}`)).allowed_actions).toEqual(['REQUEST_INFO']);
     expect(await shopRow(draft.shopId)).toMatchObject({ status: 'INCOMPLETE', version: draftVersion });
-    // An unknown shop.
     expect(codeOf(await write(manager, `/shops/${randomUUID()}/disable`, { expected_version: 1, reason: 'Không có' }))).toEqual({ status: 404, code: 'SHOP_NOT_FOUND' });
   });
 
@@ -631,7 +578,6 @@ describe('admin shop management (API)', () => {
     ]) {
       await expect(createInvitation(app, system, createPayload(phone.local, { permissions }))).rejects.toThrow();
     }
-    // The stored rows: lockOnly and viewer (granted the old way) have the lock right / nothing, and NOT the new right.
     const stored = await app.pool.query<{ full_name: string; can_lock: boolean; can_manage_shops: boolean }>(
       `SELECT p.full_name, a.can_lock, a.can_manage_shops FROM app.admin_app_permissions a JOIN app.admin_profiles p ON p.user_id = a.user_id WHERE p.full_name LIKE $1 AND a.app = 'SHOP' ORDER BY p.full_name`,
       [`%${tag}`],
@@ -639,9 +585,7 @@ describe('admin shop management (API)', () => {
     expect(stored.rows.find((entry) => entry.full_name.startsWith('Quản trị khóa'))).toMatchObject({ can_lock: true, can_manage_shops: false });
     expect(stored.rows.find((entry) => entry.full_name.startsWith('Quản trị xem quán'))).toMatchObject({ can_lock: false, can_manage_shops: false });
     expect(stored.rows.find((entry) => entry.full_name === `Quản trị quán ${tag}`)).toMatchObject({ can_lock: false, can_manage_shops: true });
-    // The table refuses the right without VIEW or outside SHOP, whatever a caller tries.
     await expect(app.pool.query(`UPDATE app.admin_app_permissions SET can_view = false WHERE user_id = $1::uuid AND app = 'SHOP'`, [managerUser.userId])).rejects.toThrow();
-    // The permissions the administrator reads back carry the new flag (the screens read it from here).
     const mine = await app.call('GET', '/permissions', { basePath: '/v1/admin-auth', cookies: sessionCookies(manager) });
     expect(JSON.stringify(mine.body)).toContain('"can_manage_shops":true');
     expect(JSON.stringify((await app.call('GET', '/permissions', { basePath: '/v1/admin-auth', cookies: sessionCookies(lockOnly) })).body)).toContain('"can_manage_shops":false');
@@ -653,13 +597,11 @@ describe('admin shop management (API)', () => {
     const before = await shopRow(id);
     const waitAndCommit = async (client: PoolClient, attempt: Promise<AdminResponse>): Promise<AdminResponse> => {
       const early = await Promise.race([attempt.then(() => 'answered'), new Promise<string>((resolve) => setTimeout(() => resolve('waiting'), 600))]);
-      // The disable must be WAITING for the lock the other writer holds, not already decided on stale figures.
       expect(early).toBe('waiting');
       await client.query('COMMIT');
       client.release();
       return attempt;
     };
-    // (1) A customer's order: the order service locks the shop FOR SHARE and inserts the order; the disable queues behind it.
     const orderWriter = await app.pool.connect();
     await orderWriter.query('BEGIN');
     await orderWriter.query('SELECT 1 FROM app.shops WHERE shop_id = $1::uuid FOR SHARE', [id]);
@@ -674,7 +616,6 @@ describe('admin shop management (API)', () => {
     expect(codeOf(first)).toEqual({ status: 409, code: 'SHOP_HAS_OPEN_WORK' });
     expect(await shopRow(id)).toEqual(before);
     await finishOrders(id);
-    // (2) The owner's direct delivery: the owner's command locks the shop FOR UPDATE and inserts the delivery; the disable queues behind it.
     const deliveryWriter = await app.pool.connect();
     await deliveryWriter.query('BEGIN');
     await deliveryWriter.query('SELECT 1 FROM app.shops WHERE shop_id = $1::uuid FOR UPDATE', [id]);
@@ -683,7 +624,6 @@ describe('admin shop management (API)', () => {
     expect(codeOf(second)).toEqual({ status: 409, code: 'SHOP_HAS_OPEN_WORK' });
     expect(await shopRow(id)).toEqual(before);
     expect(await audits(id, 'admin.shop.disable.v1')).toBe(0);
-    // (3) Nothing running any more: the same request now succeeds, with one audit row and one event.
     await stopDelivery(deliveryId);
     const done = await write(manager, `/shops/${id}/disable`, { expected_version: before.version, reason: 'Hết việc đang chạy' });
     expect(done.status).toBe(200);

@@ -20,10 +20,6 @@ function principalOf(request: AuthenticatedRequest): AuthPrincipal {
   return request.auth;
 }
 
-/**
- * The role of the route family. It is read from the PATH the request came in on (customers/me, shop/me, driver); it grants nothing by itself: the service
- * re-authorizes the caller as exactly that role under the locks, so a customer session on the shop routes is refused there.
- */
 function roleOf(request: AuthenticatedRequest): PartyRole {
   const url = request.originalUrl ?? '';
   if (/\/customers\/me\/complaints(\/|\?|$)/.test(url)) {
@@ -41,11 +37,6 @@ function roleOf(request: AuthenticatedRequest): PartyRole {
 const FAMILIES = ['customers/me/complaints', 'shop/me/complaints', 'driver/complaints'];
 const paths = (suffix: string): string[] => FAMILIES.map((family) => (suffix === '' ? family : `${family}/${suffix}`));
 
-/**
- * Complaints for the three apps (M11.02): the same six routes under /customers/me/complaints, /shop/me/complaints and /driver/complaints. Identity is the
- * principal; the only identifiers in a path are the complaint and the picture, both resolved against what the caller may read. Every write takes an
- * Idempotency-Key, the picture upload included (OD-2: a retry returns the picture stored the first time).
- */
 @UseGuards(SessionAuthGuard)
 @Controller()
 export class ComplaintController {
@@ -63,7 +54,6 @@ export class ComplaintController {
     rejectBodyAndQuery(request, query);
     const picture = await this.complaints.readAttachment(principalOf(request), roleOf(request), parseUuid(id));
     response.setHeader('Content-Type', picture.contentType);
-    // Evidence is private: never shared by a cache, never sniffed, never run as a page.
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");

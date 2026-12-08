@@ -15,9 +15,6 @@ String? normalizeVietnamPhone(String raw) {
   return RegExp(r'^\+84[0-9]{9}$').hasMatch(value) ? value : null;
 }
 
-/// Hardware feature flags are informational only: some devices omit the
-/// FEATURE_TELEPHONY_MESSAGING declaration while supporting SMS in practice.
-/// Real send attempts still require runtime SEND_SMS permission and confirmation.
 bool mayAttemptSms({required bool permissionGranted, required bool busy}) =>
     permissionGranted && !busy;
 
@@ -48,7 +45,6 @@ class GatewayHome extends StatefulWidget {
 class _GatewayHomeState extends State<GatewayHome> {
   static const _native = MethodChannel('vn.eleven.gateway/sms');
   final _phone = TextEditingController();
-  // Pre-filled from the central endpoint (config/endpoints.json, passed as --dart-define by the workflow); the person can still edit it.
   final _url = TextEditingController(text: const String.fromEnvironment('API_BASE_URL'));
   final _credential = TextEditingController();
   Timer? _poll;
@@ -86,7 +82,6 @@ class _GatewayHomeState extends State<GatewayHome> {
       final data = await _native.invokeMapMethod<dynamic, dynamic>('gatewayState');
       if (mounted) setState(() => _gateway = GatewayState.fromMap(data));
     } catch (_) {
-      // Keep the last known state; the next tick tries again.
     }
   }
 
@@ -149,7 +144,6 @@ class _GatewayHomeState extends State<GatewayHome> {
     }
   }
 
-  /// Downloads the offered file, checks its SHA-256 and only then opens the Android installer, where the person confirms.
   Future<void> _installUpdate() async {
     setState(() {
       _updating = true;

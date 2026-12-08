@@ -9,16 +9,11 @@ type Key = string | string[] | undefined;
 
 function principalOf(request: AuthenticatedRequest): AuthPrincipal {
   if (request.auth === undefined) {
-    // Unreachable behind the guard; fail closed rather than act without an identity.
     throw new AppError('SESSION_INVALID');
   }
   return request.auth;
 }
 
-/**
- * The order chat routes (#191), behind the client session guard. Identity is the principal only; the only identifier is the order (customer, shop) or the delivery
- * (the shop's direct call, the Shipper), resolved against what the caller may see, so a room that is not theirs reads as not found. A send takes an Idempotency-Key.
- */
 abstract class ChatRoutes {
   protected constructor(protected readonly chat: OrderChatService) {}
 
@@ -87,7 +82,6 @@ export class ShopOrderChatController extends ChatRoutes {
     return this.sendTo(request, 'SHOP_ORDER', id, body, key);
   }
 
-  /** The chat of a direct call (no order around it): the delivery itself is the file. */
   @Get('deliveries/:delivery_id/chat')
   readDirect(@Param('delivery_id') id: string, @Req() request: AuthenticatedRequest, @Query() query: unknown) {
     return this.readRoom(request, 'SHOP_DIRECT', id, query);

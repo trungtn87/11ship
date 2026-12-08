@@ -23,7 +23,6 @@ describe('dish group name and order (admin web)', () => {
     expect(input).toEqual(before);
     expect(validateCategoryDraft(draft({ name: 'x'.repeat(81) }), false)).toMatchObject({ ok: false, errors: { name: 'Tên nhóm tối đa 80 ký tự.' } });
     expect(validateCategoryDraft(draft({ name: 'x'.repeat(80) }), false).ok).toBe(true);
-    // 80 characters counted as characters, not UTF-16 units.
     expect(validateCategoryDraft(draft({ name: 'ố'.repeat(80) }), false).ok).toBe(true);
     for (const bad of ['1.5', 'abc', '1e3', '-0', '100001', '1234567', '٣']) {
       expect(validateCategoryDraft(draft({ sortOrder: bad }), false).ok).toBe(false);

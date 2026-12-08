@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// Build-time offline place index for the 11Food address search (issue #283). Reads the OSM extract that is already in the repository
-// (ops/m14/data/caobang.osm.pbf, Geofabrik, ODbL) and writes a small JSON the phone loads once: no Internet, no map scan while typing.
-//
-//   node scripts/places/build-search-index.mjs [input.osm.pbf] [output.json]
-//
-// Only what OpenStreetMap really has is indexed: a named place / road / facility and one REAL point of it (a node of the way that lies on it, or the
-// node itself). A road is one entry with a point ON the road. Nothing is invented: no house numbers, no coordinates for an address OSM does not know.
-// The point filter is the bounds of the offline map package (same as mobile/gps-test/tools/prepare-data.sh), so a result can always be pinned on the map.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
@@ -17,13 +9,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const input = resolve(process.argv[2] ?? resolve(here, '../../ops/m14/data/caobang.osm.pbf'));
 const output = resolve(process.argv[3] ?? resolve(here, '../../mobile/packages/n11_shared/assets/places/caobang-places.json'));
 const MAP_VERSION = 'caobang-v1.3-2026-10-14';
-const BOUNDS = { minLng: 106.0, minLat: 22.43, maxLng: 106.52, maxLat: 22.91 }; // mobile/gps-test/assets/caobang/manifest.json
+const BOUNDS = { minLng: 106.0, minLat: 22.43, maxLng: 106.52, maxLat: 22.91 };
 
-// ---- protobuf reader (only what OSM PBF needs) ----------------------------------------------------------------------------------------------------
 class Reader {
   constructor(buf, pos = 0, end = buf.length) { this.buf = buf; this.pos = pos; this.end = end; }
   more() { return this.pos < this.end; }
-  varint() { // unsigned 64 bit as BigInt
+  varint() {
     let result = 0n; let shift = 0n;
     for (;;) {
       const b = this.buf[this.pos++];
@@ -72,11 +63,11 @@ function parseBlock(data, handlers) {
     const gr = new Reader(g);
     while (gr.more()) {
       const [f, w] = gr.tag();
-      if (f === 1) { // Node
+      if (f === 1) {
         const n = new Reader(gr.bytes()); let id = 0; let keys = []; let vals = []; let la = 0; let lo = 0;
         while (n.more()) { const [nf, nw] = n.tag(); if (nf === 1) id = zig(n.varint()); else if (nf === 2) keys = packed(n.bytes(), false); else if (nf === 3) vals = packed(n.bytes(), false); else if (nf === 8) la = zig(n.varint()); else if (nf === 9) lo = zig(n.varint()); else n.skip(nw); }
         handlers.node(id, lat(la), lon(lo), tagsOf(keys, vals));
-      } else if (f === 2) { // DenseNodes
+      } else if (f === 2) {
         const d = new Reader(gr.bytes()); let ids = []; let las = []; let los = []; let kv = [];
         while (d.more()) { const [df, dw] = d.tag(); if (df === 1) ids = packed(d.bytes(), true); else if (df === 8) las = packed(d.bytes(), true); else if (df === 9) los = packed(d.bytes(), true); else if (df === 10) kv = packed(d.bytes(), false); else d.skip(dw); }
         let id = 0; let la = 0; let lo = 0; let k = 0;
@@ -84,11 +75,11 @@ function parseBlock(data, handlers) {
           id += ids[i]; la += las[i]; lo += los[i];
           const t = {};
           while (k < kv.length && kv[k] !== 0) { t[strings[kv[k]]] = strings[kv[k + 1]]; k += 2; }
-          k += 1; // the 0 that ends this node's tags (a block without any tag has no keys_vals at all)
+          k += 1;
           if (kv.length === 0) k = 0;
           handlers.node(id, lat(la), lon(lo), t);
         }
-      } else if (f === 3) { // Way
+      } else if (f === 3) {
         const wy = new Reader(gr.bytes()); let id = 0; let keys = []; let vals = []; let refs = [];
         while (wy.more()) { const [wf, ww] = wy.tag(); if (wf === 1) id = Number(wy.varint()); else if (wf === 2) keys = packed(wy.bytes(), false); else if (wf === 3) vals = packed(wy.bytes(), false); else if (wf === 8) refs = packed(wy.bytes(), true); else wy.skip(ww); }
         let acc = 0; const nodes = refs.map((d) => (acc += d));
@@ -98,7 +89,6 @@ function parseBlock(data, handlers) {
   }
 }
 
-// ---- classification --------------------------------------------------------------------------------------------------------------------------
 const CATEGORIES = { place: 'Địa danh', road: 'Đường', school: 'Trường học', health: 'Y tế', market: 'Chợ', food: 'Quán ăn, quán nước', bank: 'Ngân hàng', office: 'Cơ quan', stay: 'Nơi lưu trú', shop: 'Cửa hàng', fuel: 'Trạm xăng', station: 'Bến xe', tourism: 'Du lịch, di tích', nature: 'Sông, núi, thác', other: 'Địa điểm khác' };
 function categoryOf(t) {
   if (t.place) return ['place', 3];
@@ -122,10 +112,9 @@ function categoryOf(t) {
 const hasLatin = (s) => /[A-Za-zÀ-ỹ]/.test(s);
 const insideBounds = (la, lo) => lo >= BOUNDS.minLng && lo <= BOUNDS.maxLng && la >= BOUNDS.minLat && la <= BOUNDS.maxLat;
 
-// ---- build ------------------------------------------------------------------------------------------------------------------------------------
 const file = readFileSync(input);
-const nodes = new Map(); // id -> [lat, lng], only nodes the ways may need are kept after the first pass
-const named = []; // {name, cat, tags, ref}
+const nodes = new Map();
+const named = [];
 const wayList = [];
 
 for (const blob of blobs(file)) {
@@ -147,7 +136,6 @@ for (const blob of blobs(file)) {
   });
 }
 
-// A way's point is one of ITS OWN nodes, the one nearest to the mean of its nodes (so it lies on the road / the building outline).
 function onWayPoint(refs) {
   const pts = refs.map((r) => nodes.get(r)).filter(Boolean);
   if (pts.length === 0) return null;
@@ -158,11 +146,10 @@ function onWayPoint(refs) {
   return { la: best[0], lo: best[1], mla, mlo, count: pts.length };
 }
 
-const entries = new Map(); // key -> entry
+const entries = new Map();
 const strip = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ').trim();
 function addEntry(name, cat, la, lo, extra) {
   if (!insideBounds(la, lo)) return;
-  // The same road is cut into many ways in OSM: one entry per (name, category); the point is the member nearest to the mean of the member points.
   const key = cat + '|' + strip(name) + (cat === 'road' || cat === 'nature' ? '' : '|' + la.toFixed(4) + ',' + lo.toFixed(4));
   const e = entries.get(key);
   if (!e) { entries.set(key, { name, cat, pts: [[la, lo]], addr: extra.addr }); return; }
@@ -178,7 +165,7 @@ for (const w of wayList) {
 const out = [];
 for (const e of entries.values()) {
   let [la, lo] = e.pts[0];
-  if (e.pts.length > 1) { // nearest of the real member points to their mean
+  if (e.pts.length > 1) {
     const mla = e.pts.reduce((s, p) => s + p[0], 0) / e.pts.length; const mlo = e.pts.reduce((s, p) => s + p[1], 0) / e.pts.length;
     let bd = Infinity; for (const p of e.pts) { const d = (p[0] - mla) ** 2 + (p[1] - mlo) ** 2; if (d < bd) { bd = d; [la, lo] = p; } }
   }

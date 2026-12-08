@@ -12,11 +12,8 @@ export interface InvitationPermission {
   readonly canView: boolean;
   readonly canReviewProfile: boolean;
   readonly canLock: boolean;
-  /** Dish-group management (SHOP only, needs VIEW). Absent = false, so older callers and snapshots are unchanged. */
   readonly canManageCatalog?: boolean;
-  /** Shop activity management (disable / enable), SHOP only. Absent = false. */
   readonly canManageShops?: boolean;
-  /** Cancelling a running order (admin.order.cancel), DRIVER only. Absent = false. */
   readonly canCancelOrders?: boolean;
 }
 
@@ -26,10 +23,8 @@ export interface NewInvitationRow {
   readonly phoneNormalized: string;
   readonly fullName: string;
   readonly note: string | null;
-  /** SHA-256 hex digest of the opaque token. The token itself is never seen here. */
   readonly tokenDigest: string;
   readonly createdBy: string;
-  /** Validity in seconds, added to the database clock of the insert (expires_at is never an application time). */
   readonly ttlSeconds: number;
 }
 
@@ -40,7 +35,6 @@ export interface InvitationRow {
   readonly status: InvitationStatus;
   readonly version: number;
   readonly snapshotSealed: boolean;
-  /** Epoch milliseconds from the database; compare with a database clock read AFTER the last lock, never with now(). */
   readonly expiresAtMs: number;
 }
 
@@ -69,15 +63,8 @@ function toInvitation(row: RawInvitation): InvitationRow {
   };
 }
 
-/**
- * SQL for app.admin_invitations and app.admin_invitation_permissions (M01-D-ADMIN-1A). Every method receives the
- * caller's TransactionContext; none opens, commits or rolls back a transaction. Lock order stays the coordinator's
- * (phone advisory lock -> actor rows -> invitation -> permissions): nothing here takes a lock "backwards", and the
- * permission insert trigger locks the invitation row before it looks at the snapshot.
- */
 @Injectable()
 export class AdminInvitationRepository {
-  /** Inserts the PENDING, unsealed, version 1 invitation. created_at / expires_at come from one database clock read. */
   async insert(context: TransactionContext, row: NewInvitationRow): Promise<void> {
     const result = await context.query(
       `INSERT INTO app.admin_invitations
@@ -113,7 +100,6 @@ export class AdminInvitationRepository {
     }
   }
 
-  /** The single allowed false -> true change of snapshot_sealed (PENDING only, version unchanged). */
   async seal(context: TransactionContext, invitationId: string): Promise<void> {
     const result = await context.query(
       `UPDATE app.admin_invitations
@@ -135,7 +121,6 @@ export class AdminInvitationRepository {
     return row === undefined ? undefined : toInvitation(row);
   }
 
-  /** The PENDING invitation of a phone (at most one, by the partial unique index), expired or not, locked FOR UPDATE. */
   async lockPendingByPhone(context: TransactionContext, phoneNormalized: string): Promise<InvitationRow | undefined> {
     const result = await context.query<RawInvitation>(
       `SELECT ${COLUMNS} FROM app.admin_invitations WHERE phone_normalized = $1 AND status = 'PENDING' FOR UPDATE`,
@@ -145,11 +130,6 @@ export class AdminInvitationRepository {
     return row === undefined ? undefined : toInvitation(row);
   }
 
-  /**
-   * PENDING -> terminal. Compare-and-set on (status = PENDING, version): returns the new version, or undefined when
-   * the row is no longer that PENDING version (the caller decides what that means). terminal_at is the database clock.
-   * The database trigger additionally refuses an unsealed snapshot, a non-terminal target and any version but +1.
-   */
   async transition(
     context: TransactionContext,
     invitationId: string,

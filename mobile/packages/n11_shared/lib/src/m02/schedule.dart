@@ -1,23 +1,12 @@
 import 'm02_format.dart';
 
-// The weekly schedule of a shop as the owner edits it (Q03/Q04) and as the server stores it (PUT /v1/shop/me/business-hours,
-// docs/tasks/M02-A-shop-management.md section 3). Pure logic, no I/O. Times are exact to the minute and are NEVER changed for the
-// person: an invalid time is reported, not repaired.
-//
-// A server interval is (weekday 1..7, start_minute 0..1439, end_minute 0..1440, end_day_offset 0|1), the close exclusive:
-//   same day      18:00-23:00  -> start=1080 end=1380 offset=0   (the close may be 24:00 = 1440)
-//   overnight     22:00-02:00  -> start=1320 end=120  offset=1   (the close belongs to the next day)
-//   24 hours      start=end, offset=1 (00:00 as the start is stored as 0 -> 1440 offset 0, which reads back as "Cả ngày")
-
 enum RangeKind { day, night, h24 }
 
-/// The most intervals a week may hold (the server refuses more).
 const int kMaxIntervalsPerWeek = 28;
 
 class HourRange {
   HourRange({required this.open, required this.close, required this.kind});
 
-  /// "HH:MM" exactly as typed or loaded.
   String open;
   String close;
   RangeKind kind;
@@ -51,7 +40,6 @@ bool sameWeek(WeekSchedule a, WeekSchedule b) {
   return true;
 }
 
-/// Every day holds the same ranges (the week can be shown as one line).
 bool isUniform(WeekSchedule week) {
   for (int d = 1; d < 7; d++) {
     if (week[d].length != week[0].length) {
@@ -66,7 +54,6 @@ bool isUniform(WeekSchedule week) {
   return true;
 }
 
-/// "HH:MM" -> minutes, or null when it is not a time. [allow24] accepts exactly "24:00" (only a same-day close).
 int? parseHm(String text, {bool allow24 = false}) {
   final RegExpMatch? m = RegExp(r'^(\d\d):(\d\d)$').firstMatch(text);
   if (m == null) {
@@ -82,7 +69,6 @@ int? parseHm(String text, {bool allow24 = false}) {
 
 String formatHm(int minutes) => '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
-/// What a range says to the person.
 String rangeText(HourRange r) {
   if (r.kind == RangeKind.h24) {
     return '${r.open} → ${r.open} hôm sau (24 giờ)';
@@ -103,7 +89,6 @@ String dayText(List<HourRange> ranges) => ranges.isEmpty ? 'Đóng cửa' : rang
 class ScheduleCheck {
   const ScheduleCheck({required this.errors, required this.total});
 
-  /// "day:index" -> message, beside the range it concerns.
   final Map<String, String> errors;
   final int total;
   bool get ok => errors.isEmpty;
@@ -123,8 +108,6 @@ int _end(int day, HourRange r) {
 
 const String _badTime = 'Nhập giờ dạng HH:MM, phút từ 00 đến 59 (giờ đóng 24:00 chỉ dùng cho khoảng trong ngày).';
 
-/// Checks a whole week as the server will: formats, the span rule of each kind, no overlap on the week ring (also Sunday->Monday and
-/// across midnight), at most 28 ranges. Nothing is adjusted.
 ScheduleCheck checkSchedule(WeekSchedule week) {
   final Map<String, String> errors = <String, String>{};
   final List<({int d, int i, String key, int start, int end, HourRange r})> valid = <({int d, int i, String key, int start, int end, HourRange r})>[];
@@ -166,7 +149,6 @@ ScheduleCheck checkSchedule(WeekSchedule week) {
   return ScheduleCheck(errors: errors, total: total);
 }
 
-/// The server body intervals of a VALID week (call [checkSchedule] first).
 List<Map<String, int>> scheduleToWire(WeekSchedule week) {
   final List<Map<String, int>> out = <Map<String, int>>[];
   for (int d = 0; d < 7; d++) {
@@ -182,7 +164,6 @@ List<Map<String, int>> scheduleToWire(WeekSchedule week) {
           end = parseHm(r.close)!;
           offset = 1;
         case RangeKind.h24:
-          // 00:00 for 24 hours is the same as 00:00-24:00 on the same day; the server stores that form.
           end = open == 0 ? 1440 : open;
           offset = open == 0 ? 0 : 1;
       }
@@ -192,7 +173,6 @@ List<Map<String, int>> scheduleToWire(WeekSchedule week) {
   return out;
 }
 
-/// The stored schedule as drafts. null when the answer is not a well-formed list of intervals.
 WeekSchedule? scheduleFromWire(Object? raw) {
   if (raw is! List<Object?>) {
     return null;

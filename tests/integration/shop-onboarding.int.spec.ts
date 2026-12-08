@@ -23,8 +23,6 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// M01-A2S — Shop onboarding through the REAL Nest pipeline on a REAL PostgreSQL (acceptance A03-20..A03-25,
-// the /auth/me projection, SHOP selection rules, privacy). Races and faults live in sibling suites.
 describe('M01-A2S — Shop onboarding', () => {
   let app: AuthApp;
 
@@ -58,7 +56,6 @@ describe('M01-A2S — Shop onboarding', () => {
       ...(key === null ? {} : { headers: { 'idempotency-key': key } }),
     });
 
-  /** GET sends no Idempotency-Key unless a test passes headers explicitly. */
   const readProfile = (token: string | undefined, headers?: Record<string, string>): Promise<ApiResponse> =>
     app.call('GET', '/onboarding/shop/profile', {
       ...(token === undefined ? {} : { bearer: token }),
@@ -106,7 +103,6 @@ describe('M01-A2S — Shop onboarding', () => {
     return result.rows.map((row) => row.action);
   }
 
-  /** A registered user with a complete INCOMPLETE shop (GPS + ACTIVE area). */
   async function completeDraft(): Promise<{ user: Registered; shopId: string; areaId: string; version: number }> {
     const user = await registerUser(app);
     const areaId = await createServiceArea(app.pool);
@@ -263,7 +259,6 @@ describe('M01-A2S — Shop onboarding', () => {
         },
       });
       expect(Object.keys(dataOf(response)).sort()).toEqual(PROFILE_KEYS);
-      // Nothing about the user, the membership or the bookkeeping leaves with it.
       expect(response.text).not.toContain(user.userId);
       expect(response.text).not.toMatch(/user_id|member|idempotency|audit|created_at|updated_at/);
     });
@@ -288,7 +283,6 @@ describe('M01-A2S — Shop onboarding', () => {
       expect((await saveProfile(user.accessToken, shopProfileBody({ ...GPS, service_area_id: areaId }))).status).toBe(201);
       const original = dataOf(await readProfile(user.accessToken));
 
-      // Nothing of the first client survives: a fresh login, a different device, a different token.
       const login = await loginUser(app, user, { ...DEVICE, device_id: 'device-resume-other' });
       expect(login.status).toBe(200);
       const otherToken = String(dataOf(login).access_token);
@@ -297,7 +291,6 @@ describe('M01-A2S — Shop onboarding', () => {
       const resumed = dataOf(await readProfile(otherToken));
       expect(resumed).toEqual(original);
 
-      // The response alone rebuilds the form: send the same fields back with expected_version = version.
       const form = Object.fromEntries(
         Object.entries(resumed).filter(([key]) => !['shop_id', 'status', 'accepting_orders', 'version'].includes(key)),
       );
@@ -306,7 +299,6 @@ describe('M01-A2S — Shop onboarding', () => {
       expect(dataOf(again)).toEqual({ shop_id: resumed.shop_id, status: 'INCOMPLETE', version: 2, role_granted: false });
       expect(dataOf(await readProfile(otherToken))).toEqual({ ...resumed, version: 2 });
 
-      // And the new session can finish onboarding from there.
       expect((await complete(otherToken, { expected_version: 2 })).status).toBe(200);
     });
 
@@ -402,7 +394,6 @@ describe('M01-A2S — Shop onboarding', () => {
       for (const requestId of [first.requestId, second.requestId]) {
         expect(await countRows(app.pool, 'SELECT 1 FROM app.audit_logs WHERE request_id = $1::uuid', [requestId])).toBe(0);
       }
-      // The shop itself is untouched: same version, same row.
       expect(await shopRowsOf(user.userId)).toEqual(shopBefore);
       expect(app.running.logs.join('\n')).not.toContain(marker);
     });
@@ -465,7 +456,6 @@ describe('M01-A2S — Shop onboarding', () => {
       expect(events[0]?.payload).toEqual({ shop_id: shopId, user_id: user.userId });
       expect(events[0]?.resource_id).toBe(shopId);
 
-      // No auto role-select and no new token: the session is exactly as it was.
       expect(Object.keys(dataOf(response)).some((key) => /token/i.test(key))).toBe(false);
       const session = await app.pool.query<{ active_role: string | null }>(
         'SELECT active_role FROM app.sessions WHERE session_id = $1::uuid',
@@ -653,9 +643,6 @@ describe('M01-A2S — Shop onboarding', () => {
   });
 
   describe('/client-auth/me onboarding projection and SHOP_OWNER selection', () => {
-    // OD-1: the account is a client-auth account, so CUSTOMER is always held (and, on the FOOD app, worn from registration).
-    // `onboarding_required` is the FOOD routing hint "no CUSTOMER role/profile yet": it is false for every account below, because
-    // shop onboarding is reported by `onboarding.shop`, not by that flag.
     it('reports NOT_STARTED, INCOMPLETE and COMPLETED; DRIVER is the constant NOT_STARTED', async () => {
       const user = await registerUser(app);
       let data = dataOf(await me(user.accessToken));
@@ -672,7 +659,7 @@ describe('M01-A2S — Shop onboarding', () => {
       data = dataOf(await me(user.accessToken));
       expect(data.onboarding).toEqual({ shop: 'COMPLETED', driver: 'NOT_STARTED' });
       expect(data.available_roles).toEqual(['CUSTOMER', 'SHOP_OWNER']);
-      expect(data.active_role).toBe('CUSTOMER'); // completion did not select the SHOP_OWNER context
+      expect(data.active_role).toBe('CUSTOMER');
       expect(data.role_selection_required).toBe(false);
     });
 
@@ -726,7 +713,6 @@ describe('M01-A2S — Shop onboarding', () => {
           [userId],
         );
 
-      /** The same four facts from /me (existing session) and from a fresh login: they must agree. */
       async function projections(user: Registered, label: string): Promise<Array<[string, unknown, unknown, unknown]>> {
         const fromMe = dataOf(await me(user.accessToken));
         const login = await loginUser(app, user, { ...DEVICE, device_id: `device-flags-${label}` });
@@ -781,7 +767,6 @@ describe('M01-A2S — Shop onboarding', () => {
 
         const select = await selectRole(user.accessToken, 'SHOP');
         expect([select.status, errorCode(select)]).toEqual([403, 'ROLE_NOT_AVAILABLE']);
-        // Both onboarding commands refuse this user.
         const save = await saveProfile(user.accessToken, shopProfileBody({ expected_version: version + 2 }));
         expect([save.status, errorCode(save)]).toEqual([409, 'SHOP_ONBOARDING_EXISTS']);
         const again = await complete(user.accessToken, { expected_version: version + 2 });
@@ -791,7 +776,6 @@ describe('M01-A2S — Shop onboarding', () => {
       it('DRIVER + DISABLED shop: only CUSTOMER and DRIVER are offered; DRIVER is worn on a SHIP session', async () => {
         const { user, version } = await completeDraft();
         expect((await complete(user.accessToken, { expected_version: version })).status).toBe(200);
-        // Since M01-A2D a selectable DRIVER is a role row plus a Driver profile (here a PENDING one, as onboarding leaves it).
         await grantRole(app.pool, user.userId, 'DRIVER');
         await disableShopOf(user.userId);
 
@@ -833,7 +817,6 @@ describe('M01-A2S — Shop onboarding', () => {
     it('A1 regression after real onboarding: SHOP_OWNER moves between FOOD devices and a DRIVER (SHIP) session is untouched', async () => {
       const { user, version } = await completeDraft();
       expect((await complete(user.accessToken, { expected_version: version })).status).toBe(200);
-      // Since M01-A2D a selectable DRIVER is a role row plus a Driver profile.
       await grantRole(app.pool, user.userId, 'DRIVER');
       const login = async (deviceId: string, device: Record<string, unknown> = DEVICE): Promise<string> =>
         String(dataOf(await loginUser(app, user, { ...device, device_id: deviceId })).access_token);
@@ -888,7 +871,6 @@ describe('M01-A2S — Shop onboarding', () => {
             [user.userId],
           )
         ).rows.map((row) => row.t),
-        // Metadata columns of the idempotency records (the replay payload itself is stored encrypted).
         (
           await app.pool.query<{ t: string }>(
             `SELECT (r.scope_id || r.operation_id || r.replay_guard::text) AS t
@@ -902,7 +884,6 @@ describe('M01-A2S — Shop onboarding', () => {
       for (const secret of [marker, contact.local, contact.normalized, contact.international, '12.3456789', '98.7654321']) {
         expect([secret, text.includes(secret)]).toEqual([secret, false]);
       }
-      // The outbox payload is exactly the two identifiers.
       const events = await onboardedEvents(user.userId);
       expect(Object.keys(events[0]?.payload ?? {}).sort()).toEqual(['shop_id', 'user_id']);
     });

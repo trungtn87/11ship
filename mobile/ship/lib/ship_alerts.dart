@@ -6,12 +6,6 @@ import 'package:n11_shared/n11_shared.dart';
 import 'ship_m07.dart';
 import 'ship_online.dart';
 
-// 11Ship home (#194): ONE alert at the top that says exactly which condition failed and offers the one action that fixes it, and a small always-visible
-// location label with an expandable explanation. Both are pure functions of state that already exists (ShipOnline, the reporter's snapshot, the health
-// monitor); nothing here sends a position, changes the online switch or invents a second source of GPS.
-
-/// The UI treats a position as live for this long after it was sent/measured (M14: 100 s on screen; the server's own limit is 120 s and it alone decides
-/// whether orders are received).
 const Duration kLocationLiveWindow = ShipLocationReporter.freshAck;
 
 enum ShipAlertAction { retry, openAppSettings, openLocationSettings, openNotificationSettings }
@@ -27,22 +21,17 @@ class ShipAlertButton {
 class ShipAlert {
   const ShipAlert({required this.id, required this.title, required this.text, required this.buttons, this.details = const <String>[]});
 
-  /// Stable code of the condition (tests and logs), never shown.
   final String id;
   final String title;
   final String text;
   final List<ShipAlertButton> buttons;
 
-  /// The longer explanation behind "Chi tiết"; the alert itself can never be hidden while the cause lasts.
   final List<String> details;
 }
 
 const ShipAlertButton _retry = ShipAlertButton('retry', 'Thử lại', ShipAlertAction.retry);
 const ShipAlertButton _locationSettings = ShipAlertButton('location-settings', 'Mở cài đặt vị trí', ShipAlertAction.openLocationSettings);
 
-/// The single alert for the current state, or null. Order of precedence (one alert, never a stack): location permission, GPS off (with the Internet when
-/// both are really down), notification permission, Internet down (the phone's own signal), server not answering, no fix, a server-side pause. The
-/// "Internet" and "server" messages are never confused: only the operating system's signal may say the phone lost the Internet.
 ShipAlert? computeShipAlert({
   required bool intent,
   required bool hasWork,
@@ -52,7 +41,6 @@ ShipAlert? computeShipAlert({
   required bool paused,
   required bool acquiring,
 }) {
-  // A shipper who chose to rest (offline, nothing in hand) is not frightened. A failed attempt to go online (a problem set by the tap) is shown.
   if (!intent && !hasWork && problem == LocationProblem.none) {
     return null;
   }
@@ -80,7 +68,6 @@ ShipAlert? computeShipAlert({
     return ShipAlert(id: 'internet', title: 'Mất kết nối Internet', text: 'Điện thoại đang mất kết nối Internet.', buttons: const <ShipAlertButton>[ShipAlertButton('retry-network', 'Kiểm tra mạng / Thử lại', ShipAlertAction.retry)], details: <String>['Bật dữ liệu di động hoặc Wi-Fi rồi thử lại.', work]);
   }
   if (healthPhaseIsServerProblem(health)) {
-    // The phone may well have Internet: only say that the server cannot be reached.
     return ShipAlert(id: 'server', title: 'Chưa kết nối được máy chủ', text: 'Chưa kết nối được máy chủ. Vui lòng thử lại.', buttons: const <ShipAlertButton>[_retry], details: <String>[if (health == HealthPhase.tlsFailed) 'Kết nối bảo mật tới máy chủ bị từ chối; ứng dụng không bỏ qua bước kiểm tra này.', work]);
   }
   if (problem == LocationProblem.upload) {
@@ -90,7 +77,6 @@ ShipAlert? computeShipAlert({
     return ShipAlert(id: 'no-fix', title: 'Chưa lấy được vị trí', text: 'Chưa lấy được vị trí. Hãy ra nơi thoáng hơn rồi thử lại.', buttons: const <ShipAlertButton>[_retry], details: <String>[work]);
   }
   if (intent && paused && !acquiring) {
-    // The server's own verdict (its position is older than 120 s, or never arrived): receiving is paused, nothing is cancelled.
     return ShipAlert(id: 'paused', title: 'Tạm dừng nhận đơn', text: 'Tạm dừng nhận đơn — chưa có vị trí mới.', buttons: const <ShipAlertButton>[_retry], details: <String>[work]);
   }
   return null;
@@ -98,29 +84,22 @@ ShipAlert? computeShipAlert({
 
 enum ShipLocationTone { sharing, acquiring, problem, stale, stopped }
 
-/// The small label on the home map and the text behind its (i).
 class ShipLocationView {
   const ShipLocationView({required this.label, required this.tone, required this.paragraphs, required this.facts, required this.showPin, this.brief = const <String>[], this.warnings = const <String>[], this.defaultLine});
 
   final String label;
   final ShipLocationTone tone;
 
-  /// One short line shown under the map by default (#194 Owner 20/11): the server time of the last valid ACK and the accuracy, only when they are live. Null when neither is.
   final String? defaultLine;
 
-  /// The full long explanation: shown only behind the small (i) inside the opened panel (#392 follow-up: too much text by default).
   final List<String> paragraphs;
 
-  /// The opened panel by default: at most three short lines (last update and accuracy; sharing; the recenter button sends nothing).
   final List<String> brief;
 
-  /// Position problems (not yet on the server; last update is old). Shown whenever the panel is open, never folded into the long text.
   final List<String> warnings;
 
-  /// "Máy chủ nhận vị trí lần cuối: HH:mm", "Độ chính xác ước tính: ~N m", "Vị trí trên điện thoại — chưa gửi lên máy chủ": only fields the data supports.
   final List<String> facts;
 
-  /// Whether the shipper's own marker may be drawn: only for a position that is still live. A stale sample is never drawn as if it were live.
   final bool showPin;
 }
 
@@ -129,7 +108,6 @@ String clockText(DateTime t) {
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
 
-/// [fixAt] is the phone's own measurement time and [ackAt] the server's ACK of the last accepted report: two different facts, never merged.
 ShipLocationView buildLocationView({
   required bool intent,
   required bool hasWork,
@@ -146,7 +124,6 @@ ShipLocationView buildLocationView({
   final bool wants = intent || hasWork;
   final bool ackFresh = sharing && ackAt != null && now.difference(ackAt) < kLocationLiveWindow;
   final bool fixLive = hasFix && fixAt != null && now.difference(fixAt) >= Duration.zero && now.difference(fixAt) < kLocationLiveWindow;
-  // Owner copy (#392, 2026-11-20 rewrite): these exact sentences are used in the opened panel and in the long text behind the (i).
   const String sharingOnline = 'Khi Online, vị trí được gửi 1 phút/lần, kể cả khi khóa màn hình; người theo dõi đơn xem được vị trí shipper khi có đơn.';
   const String sharingOffline = 'Offline, không có đơn: không chia sẻ vị trí.';
   const String sharingHandedOff = 'Đã tắt nhận đơn mới nhưng vẫn chia sẻ vị trí cho đơn đang xử lý';
@@ -209,7 +186,6 @@ ShipLocationView buildLocationView({
   );
 }
 
-/// The alert, drawn once at the top of the home screen. The explanation can be folded; the alert itself cannot be dismissed.
 class ShipAlertBanner extends StatefulWidget {
   const ShipAlertBanner({super.key, required this.alert, required this.onAction});
 
@@ -257,7 +233,6 @@ class _ShipAlertBannerState extends State<ShipAlertBanner> {
   }
 }
 
-/// The label on the map (always visible while signed in) with its (i). It only reports taps; [ShipLocationExplainer] is the text behind it.
 class ShipLocationBadge extends StatelessWidget {
   const ShipLocationBadge({super.key, required this.view, required this.open, required this.onToggle});
 
@@ -299,8 +274,6 @@ class ShipLocationBadge extends StatelessWidget {
   }
 }
 
-/// What the map (i) opens: at most three short lines by default (last update and accuracy, sharing, the recenter button), then any position
-/// warning in red (never folded away). The long text with the facts sits behind a small (i) inside, closed by default (#392 follow-up).
 class ShipLocationExplainer extends StatefulWidget {
   const ShipLocationExplainer({super.key, required this.view});
 
@@ -354,8 +327,6 @@ class _ShipLocationExplainerState extends State<ShipLocationExplainer> {
   }
 }
 
-/// The one retry of the home alert: asks the server again, re-reads the phone's GPS/network state, and retries what the shipper wanted. It never turns
-/// the switch on by itself (a shipper who switched off stays off), and the reads are local except one health check.
 Future<void> runShipAlertAction(ShipAlertAction action, {required ShipOnline online, required ShipLocationReporter reporter, HealthMonitor? monitor}) async {
   switch (action) {
     case ShipAlertAction.openAppSettings:

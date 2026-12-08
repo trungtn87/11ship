@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Manual main-only workflow helper for the M14 routing gateway on the VPS. Two modes:
-#   inspect  read-only: container, image ids and /health of the gateway (public health JSON only, no env, no secrets)
-#   upgrade  ship the image built on the runner, `vps.sh load` + `vps.sh up` (health + smoke, auto-restores the previous container on failure),
-#            then `vps.sh check` (the same gateway gate that blocks the backend deploy). It never touches the backend, its env file or its service.
 set -euo pipefail
 mode=${M14_MODE:-}
 [[ $mode == inspect || $mode == upgrade ]] || { echo 'M14_MODE must be inspect or upgrade' >&2; exit 1; }
@@ -37,7 +33,6 @@ REMOTE
   exit 0
 fi
 
-# upgrade: image built on the runner (the 1 GB VPS must not build it). Build, save, verify the checksum on both ends.
 image=11ship-m14-routing
 docker build -f ops/m14/Dockerfile -t "$image:current" .
 work=$(mktemp -d)

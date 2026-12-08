@@ -5,9 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// M04 top-up flow on the REAL wallet source against a scripted server. Step 1: "Tạo yêu cầu nạp" creates the request and goes straight to its detail
-// (no confirmation screen in between). Step 2 (PENDING, waiting for the transfer): no "Trao đổi với quản trị". A CONFIRMED request still offers it.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 const String requestId = 'a1b2c3d4-0000-4000-8000-000000000002';
 const String transferCode = 'NAPA1B2C3D4E';
@@ -95,7 +92,6 @@ void main() {
     expect(find.text('Trao đổi với quản trị'), findsOneWidget);
   });
 
-  // M04 step 2b: "Xác nhận đã chuyển tiền" on the real source.
   const String reportPath = '/v1/driver/wallet/topup-requests/$requestId/report';
 
   testWidgets('report: one tap posts the report, then the request reads "Chờ xác nhận", "Trao đổi với quản trị" appears and "Hủy yêu cầu" is gone',
@@ -134,7 +130,6 @@ void main() {
     final HttpWalletSource source = HttpWalletSource(session: t.session);
     await mount(tester, TopupDetailScreen(source: source, code: requestId));
 
-    // Armed after the screen has loaded, so the failure lands on the report and not on the read.
     t.api.failNext = const AuthFailure(AuthFailureKind.unknownOutcome);
     await tester.tap(find.byKey(const Key('topup-reported')));
     await tester.pumpAndSettle();
@@ -142,7 +137,6 @@ void main() {
     expect(find.byKey(const Key('topup-reported')), findsOneWidget, reason: 'still waiting for the report to be answered');
     expect(find.text('Trao đổi với quản trị'), findsNothing);
 
-    // The error banner pushed the button down: bring it on screen before the retry.
     await tester.ensureVisible(find.byKey(const Key('topup-reported')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('topup-reported')));

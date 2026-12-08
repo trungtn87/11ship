@@ -17,7 +17,6 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// M01-A1 — phone verification (OTP request and verify) on a REAL PostgreSQL through the REAL Nest pipeline.
 describe('M01-A1 — OTP request and verification', () => {
   let app: AuthApp;
 
@@ -72,7 +71,6 @@ describe('M01-A1 — OTP request and verification', () => {
 
     const otp = app.provider.lastOtpFor(phone.normalized) as string;
     expect(otp).toMatch(/^[0-9]{6}$/);
-    // The digest is the locked HMAC over the canonical JSON array, bound to the verification id.
     expect(row.otp_digest).toBe(
       computeOtpDigest(app.config.auth!.otpHmacKey, row.verification_id, phone.normalized, 'REGISTER', otp),
     );
@@ -81,7 +79,6 @@ describe('M01-A1 — OTP request and verification', () => {
       [phone.normalized],
     );
     expect(dump.rows.map((r) => r.dump).join('\n')).not.toContain(otp);
-    // Neither the OTP nor the phone number reaches the application log.
     const logs = app.running.logs.join('\n');
     expect(logs).not.toContain(otp);
     expect(logs).not.toContain(phone.local);
@@ -129,7 +126,7 @@ describe('M01-A1 — OTP request and verification', () => {
     const blocked = await requestOtp(phone.local, phone.normalized);
     expect(blocked.status).toBe(429);
     expect(errorCode(blocked)).toBe('OTP_RATE_LIMITED');
-    expect(await rowsOf(phone.normalized)).toHaveLength(1); // the refused request wrote nothing
+    expect(await rowsOf(phone.normalized)).toHaveLength(1);
 
     await ageVerification(app.pool, firstId, 61);
     const second = await requestOtp(phone.local, phone.normalized);
@@ -137,7 +134,6 @@ describe('M01-A1 — OTP request and verification', () => {
 
     const rows = await rowsOf(phone.normalized);
     expect(rows.map((r) => r.status)).toEqual(['INVALIDATED', 'PENDING']);
-    // The superseded challenge can no longer be verified, even with its own correct OTP.
     const stale = await app.call('POST', `/auth/phone-verifications/${firstId}/verify`, { body: { otp: firstOtp } });
     expect(stale.status).toBe(409);
     expect(errorCode(stale)).toBe('OTP_ALREADY_USED');
@@ -184,7 +180,6 @@ describe('M01-A1 — OTP request and verification', () => {
     );
     expect(dump.rows.map((r) => r.dump).join('\n')).not.toContain(proofToken);
 
-    // Single use: verifying again answers OTP_ALREADY_USED and creates no second proof.
     const otp = app.provider.lastOtpFor(phone.normalized) as string;
     const again = await app.call('POST', `/auth/phone-verifications/${verificationId}/verify`, { body: { otp } });
     expect(again.status).toBe(409);
@@ -217,14 +212,12 @@ describe('M01-A1 — OTP request and verification', () => {
       const response = await app.call('POST', `/auth/phone-verifications/${id}/verify`, { body: { otp: wrong } });
       expect(response.status).toBe(400);
       expect(errorCode(response)).toBe('OTP_INVALID');
-      // Issue #117: the app is told how many tries are left (2, then 1).
       expect(response.body.error?.details).toEqual({ attempts_remaining: 3 - attempt });
       const row = (await rowsOf(phone.normalized))[0] as VerificationRow;
-      expect([row.attempt_count, row.status]).toEqual([attempt, 'PENDING']); // the wrong attempt COMMITTED
+      expect([row.attempt_count, row.status]).toEqual([attempt, 'PENDING']);
     }
     const third = await app.call('POST', `/auth/phone-verifications/${id}/verify`, { body: { otp: wrong } });
     expect(third.status).toBe(429);
-    // A closed challenge is OTP_LOCKED, not the send quota / cooldown (OTP_RATE_LIMITED): the app returns to the first step.
     expect(errorCode(third)).toBe('OTP_LOCKED');
     expect(((await rowsOf(phone.normalized))[0] as VerificationRow).status).toBe('LOCKED');
 
@@ -233,7 +226,6 @@ describe('M01-A1 — OTP request and verification', () => {
     expect(errorCode(right)).toBe('OTP_LOCKED');
     expect(await countRows(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE verification_id = $1::uuid', [id])).toBe(0);
 
-    // The locked attempt is recorded as a standalone DENIED audit row (best effort, after the fact).
     const audit = await app.pool.query<{ outcome: string; reason_code: string }>(
       `SELECT outcome, reason_code FROM app.audit_logs WHERE request_id = $1::uuid AND action = 'auth.otp_verify.v1'`,
       [third.requestId],
@@ -302,7 +294,6 @@ describe('M01-A1 — OTP request and verification', () => {
     const unusable = await app.call('POST', `/auth/phone-verifications/${failedId}/verify`, { body: { otp: '123456' } });
     expect([unusable.status, errorCode(unusable)]).toEqual([400, 'OTP_INVALID']);
 
-    // No cooldown is held by the failed delivery: the retry is accepted at once.
     const retry = await requestOtp(phone.local, phone.normalized);
     expect(retry.status).toBe(201);
     expect((await rowsOf(phone.normalized)).map((r) => r.status)).toEqual(['DELIVERY_FAILED', 'PENDING']);
@@ -325,12 +316,11 @@ describe('M01-A1 — OTP request and verification', () => {
           first,
           second,
         ]);
-        expect(lock.rows[0]?.got).toBe(true); // no transaction of the request still holds the lane
+        expect(lock.rows[0]?.got).toBe(true);
         await client.query('ROLLBACK');
       } finally {
         client.release();
       }
-      // The PENDING_DELIVERY row is committed and visible to another connection, but not yet verifiable.
       expect((await rowsOf(phone.normalized)).map((r) => r.status)).toEqual(['PENDING_DELIVERY']);
     } finally {
       release();

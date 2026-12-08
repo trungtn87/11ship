@@ -1,8 +1,3 @@
-# Test helper for tests/local-launcher/launcher.Tests.ps1 (task M00.02). Not a product script.
-# It loads the launcher that belongs to ONE checkout (-Launcher), takes that checkout's shared launcher lock through the
-# real Use-LaunchLock, holds it for -HoldMs and records when it was inside, so the suite can watch several real
-# processes compete for the lock. Exit code: 0 = ran inside the lock, 3 = could not get the lock (message on stderr).
-# ASCII on purpose: Windows PowerShell 5.1 reads a BOM-less script as ANSI.
 param(
   [Parameter(Mandatory = $true)][string]$Launcher,
   [string]$Id = 'holder',

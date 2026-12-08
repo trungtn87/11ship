@@ -56,12 +56,10 @@ describe('Shipper administration parsers (M03)', () => {
     const parsed = parseShipperListQuery({ q: '  Nguyễn_100%  ', status: 'SUBMITTED', limit: '5', offset: '10' });
     expect(parsed.q).toBe('Nguyễn_100%');
     expect(parsed.filter.status).toBe('SUBMITTED');
-    // LIKE metacharacters in the typed text are literal.
     expect(parsed.filter.pattern?.name).toBe('%nguyen\\_100\\%%');
     expect(parsed.limit).toBe(5);
     expect(parsed.offset).toBe(10);
     expect(parseShipperListQuery({ status: 'ALL' }).filter.status).toBeNull();
-    // A phone number also searches the number without its leading zero.
     expect(parseShipperListQuery({ q: '0912 345 678' }).filter.pattern?.phone).toBe('%912345678%');
     expect(parseShipperListQuery({ q: 'SH000012' }).filter.pattern?.phone).toBeNull();
     for (const bad of [{ status: 'NOPE' }, { limit: '0' }, { limit: '51' }, { offset: '-1' }, { q: ['a', 'b'] }, { extra: '1' }, { q: 'x'.repeat(81) }]) {

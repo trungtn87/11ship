@@ -3,8 +3,6 @@ import { deriveLockKey, idempotencyLockKey } from './lock-key';
 
 describe('advisory lock key derivation — known answers (C25)', () => {
   it('matches independently computed vectors for the idempotency tuple', () => {
-    // sha256 of the canonical JSON array ["11ship.idempotency.lock.v1", ...], bytes 0..3 and 4..7
-    // read as signed big-endian int32.
     expect(
       idempotencyLockKey('user', 'u-1', 'auth.register.v1', '11111111-2222-4333-8444-555555555555'),
     ).toEqual([1961934786, 190798094]);

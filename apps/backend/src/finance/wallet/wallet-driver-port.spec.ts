@@ -83,7 +83,6 @@ describe('initial funding rule at a fixed instant (checked again on every paid a
     expect(await rig({ confirmed: 100_000n, available: 1000n, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL + 1)).toBe(true);
   });
   it('SHIPPER_FREE_UNTIL unset: a raised top-up minimum never stops a Shipper who already topped up 100.000 (behaviour as on main)', async () => {
-    // Shipper with 100.000 confirmed top-ups, switch already on; Admin raises the minimum to 150.000; no free window is configured.
     expect(await rig({ confirmed: 100_000n, minimum: 150_000, available: 1000n }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
     expect(await rig({ confirmed: 0n, minimum: 150_000, available: 1000n }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
   });

@@ -4,8 +4,6 @@ import 'package:food/food_tabs.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// F04 guest: the small "Quản lý cửa hàng" link at the end of the Account screen opens the existing sign-in. No guest route, no API.
-
 const String sha = '0123456789abcdef0123456789abcdef01234567';
 
 const AppConfig config = AppConfig(

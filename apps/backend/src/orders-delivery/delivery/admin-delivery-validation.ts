@@ -2,10 +2,6 @@ import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { ADMIN_DELIVERY_GROUPS, AdminDeliveryGroup } from './delivery-repository';
 
-// Strict parsers of the Administration web's delivery routes (M07.07). The actor comes from the session and the target from the path; a body never
-// names an actor, a state or a status: there is NO "set status" field, each action has its own conditions in the service. Anything that is not
-// exactly the documented shape is ADMIN_INPUT_INVALID.
-
 export const ADMIN_DELIVERY_ACTIONS = ['record-custody', 'adjust-after-pickup', 'refer-m11', 'release-assignment'] as const;
 export type AdminDeliveryAction = (typeof ADMIN_DELIVERY_ACTIONS)[number];
 
@@ -16,7 +12,6 @@ const LIST_MAX_LIMIT = 50;
 const LIST_MAX_OFFSET = 100_000;
 const SEARCH_MAX_CODEPOINTS = 80;
 const REASON_MAX_CODEPOINTS = 500;
-/** Vietnam is UTC+7: a date typed by an administrator is a day of that clock. */
 const VIETNAM_OFFSET_MS = 7 * 3_600_000;
 
 export function invalid(): never {
@@ -86,7 +81,6 @@ export function integerParam(source: Record<string, unknown>, key: string, fallb
   return parsed >= min && parsed <= max ? parsed : invalid();
 }
 
-/** `YYYY-MM-DD` as the start of that day in Vietnam time (epoch ms); undefined when absent. */
 export function dayStart(source: Record<string, unknown>, key: string): number | null {
   const text = queryText(source, key, 10);
   if (text === '') {
@@ -112,12 +106,10 @@ export interface AdminDeliveryListQuery {
   readonly state: (typeof ADMIN_STATE_FILTERS)[number] | null;
   readonly goods: 'OPEN' | 'CLOSED' | null;
   readonly fromMs: number | null;
-  /** Exclusive: the start of the day AFTER the typed "to" date. */
   readonly toMs: number | null;
   readonly shop: string;
   readonly shopId: string | null;
   readonly shipper: string;
-  /** M12-B: which moment `from`/`to` bound: the creation of the delivery or the moment it ended. */
   readonly basis: 'created' | 'ended';
   readonly source: 'DIRECT' | 'ORDER' | null;
   readonly group: AdminDeliveryGroup | null;
@@ -178,7 +170,6 @@ function reason(value: unknown): string {
   return length < 1 || length > REASON_MAX_CODEPOINTS || /[\p{Cc}\p{Cf}]/u.test(trimmed) ? invalid() : trimmed;
 }
 
-/** POST .../actions/:action. Every action needs a reason; only its own extra fields are accepted. */
 export function parseAdminActionBody(action: AdminDeliveryAction, body: unknown): AdminActionInput {
   const source = plainObject(body);
   const extras = action === 'record-custody' ? ['resolution'] : action === 'adjust-after-pickup' ? ['fee_vnd', 'recipient_address_text'] : [];

@@ -5,7 +5,6 @@ import { describe, expect, it } from '@jest/globals';
 import { normalizeVietnamMobile } from './phone';
 import { VN_MOBILE_PREFIXES } from './vn-mobile-prefixes.generated';
 
-// Jest runs from the repository root (npm run test:unit).
 const ROOT = process.cwd();
 const data = JSON.parse(readFileSync(join(ROOT, 'config/vn-mobile-prefixes.json'), 'utf8')) as {
   reviewedOn: string;

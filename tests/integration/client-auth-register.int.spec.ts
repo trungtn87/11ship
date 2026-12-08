@@ -28,10 +28,6 @@ import {
 import { LockHolder } from './support/idempotency-fixtures';
 import { containsCode, readOtp, startInboxAuthApp, InboxAuthApp } from './support/test-sms-fixtures';
 
-// M01.03 — POST /v1/client-auth/register on the REAL Nest pipeline and a REAL PostgreSQL (TEST database only): CUSTOMER
-// provisioning, strict input, device gate, consent, idempotency/replay, concurrency, rollback, and the TEST_INBOX (M01.22) path.
-// Table of cases: docs/tasks/M01-03-customer-register-local-handoff.md section 6.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const CONSENT = { terms_version: TERMS, privacy_version: PRIVACY };
@@ -213,8 +209,6 @@ describe('M01.03 — client register', () => {
       const phone = randomPhone();
       const proof = await obtainProof(app, phone);
       const proofId = await proofIdOfToken(app.pool, proof.proofToken);
-      // A proof of the same number and a still valid lifetime, issued for another lane (the purpose column is free-form
-      // UPPER_SNAKE; the activation lane is the real one that exists).
       await app.pool.query("UPDATE app.verification_proofs SET purpose = 'ADMIN_ACTIVATION' WHERE proof_id = $1::uuid", [proofId]);
       const key = randomUUID();
       const refused = await call(body(phone, proof.proofToken), key);
@@ -238,7 +232,6 @@ describe('M01.03 — client register', () => {
       const before = await writeCounts(userId, proofId);
       expect(before).toEqual({ users: 1, roles: 1, profiles: 1, consents: 1, sessions: 1, audit: 1, outbox: 1, records: 1 });
 
-      // Time passes: the proof lifetime elapses (its own CHECK-safe shift), and the profile changes meanwhile.
       await ageProof(app.pool, proof.proofToken, 3600);
       expect(await countRows(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE proof_id = $1::uuid AND expires_at < clock_timestamp()', [proofId])).toBe(1);
       await app.pool.query("UPDATE app.customer_profiles SET full_name = 'Tên Sau Hạn', version = version + 1 WHERE user_id = $1::uuid", [userId]);
@@ -252,7 +245,6 @@ describe('M01.03 — client register', () => {
       expect(data.profile).toEqual({ full_name: 'Tên Sau Hạn', version: 2 });
       expect(data.active_role).toBe('CUSTOMER');
       expect(await writeCounts(userId, proofId)).toEqual(before);
-      // The session the replay returned still works for /client-auth/me (it is the very session created at commit).
       expect((await app.call('GET', '/client-auth/me', { bearer: String(data.access_token) })).status).toBe(200);
     });
 
@@ -269,7 +261,6 @@ describe('M01.03 — client register', () => {
       const before = await writeCounts(userId, proofId);
 
       await app.pool.query('UPDATE app.verification_proofs SET invalidated_at = clock_timestamp() WHERE proof_id = $1::uuid', [proofId]);
-      // An already revoked session must also stay revoked (no restoration by a replay).
       await app.pool.query('UPDATE app.sessions SET revoked_at = clock_timestamp() WHERE session_id = $1::uuid', [sessionId]);
 
       const replay = await call(body(phone, proof.proofToken), key);
@@ -412,7 +403,6 @@ describe('M01.03 — client register', () => {
       expect(replay.status).toBe(201);
       expect(replay.text).toBe(first.text);
 
-      // R15: rights and profile changed after registration -> the replay shows the CURRENT state, the same token/expiry.
       await app.pool.query("UPDATE app.customer_profiles SET full_name = 'Tên Mới', version = version + 1 WHERE user_id = $1::uuid", [userId]);
       await grantRole(app.pool, userId, 'DRIVER');
       const changed = await call(body(phone, proof.proofToken), key);
@@ -424,7 +414,6 @@ describe('M01.03 — client register', () => {
       expect(data.available_roles).toEqual(['CUSTOMER', 'DRIVER']);
       expect(data.active_role).toBe('CUSTOMER');
 
-      // A stray CUSTOMER removal: the active context is no longer selectable -> null, role selection required.
       await app.pool.query("DELETE FROM app.user_roles WHERE user_id = $1::uuid AND role = 'CUSTOMER'", [userId]);
       const noCustomer = dataOf(await call(body(phone, proof.proofToken), key));
       expect(noCustomer.active_role).toBeNull();
@@ -506,9 +495,8 @@ describe('M01.03 — client register', () => {
     it('exactly one registration wins; the loser leaves no partial state and its proof is not consumed', async () => {
       const phone = randomPhone();
       const a = await obtainProof(app, phone);
-      await ageVerification(app.pool, a.verificationId, 3600); // lets the same number request a second OTP
+      await ageVerification(app.pool, a.verificationId, 3600);
       const b = await obtainProof(app, phone);
-      // The newer OTP may have invalidated the older proof; force both valid to exercise the user UNIQUE race.
       await app.pool.query('UPDATE app.verification_proofs SET invalidated_at = NULL WHERE phone_normalized = $1', [phone.normalized]);
       const [first, second] = await Promise.all([call(body(phone, a.proofToken)), call(body(phone, b.proofToken))]);
       const statuses = [first.status, second.status].sort();
@@ -586,7 +574,7 @@ describe('M01.03 — client register', () => {
       try {
         const pending = call(body(phone, proof.proofToken));
         await eventually(() => advisoryWaiterExists(app.pool, STALL_KEY), 'the register is stalled at its audit insert');
-        expect(await userCount(phone.normalized)).toBe(0); // uncommitted rows are not visible
+        expect(await userCount(phone.normalized)).toBe(0);
         await holder.commit();
         expect((await pending).status).toBe(201);
       } finally {
@@ -635,13 +623,11 @@ describe('M01.03 — client register', () => {
       const userId = String(dataOf(accepted).user_id);
       const before = await app.pool.query('SELECT id::text, accepted_at::text FROM app.user_consents WHERE user_id = $1::uuid', [userId]);
 
-      // Config drift: a second app whose server pair moved to the other published pair. The committed replay must neither fail nor rewrite.
       const drifted = await startAuthApp({}, { configOverride: { clientAuth: { termsVersion: 'terms-20261014-v1', privacyVersion: 'privacy-20261017-v1' } } });
       try {
         const replay = await call(body(phone, proof.proofToken), key, drifted);
         expect([replay.status, replay.text]).toEqual([201, accepted.text]);
         const fresh = await obtainProof(drifted, randomPhone());
-        // A mixed pair (halves from different releases) is refused whatever the configured published pair is.
         const old = await call(body(fresh.phone, fresh.proofToken, { consent: { terms_version: TERMS, privacy_version: 'privacy-20261017-v1' } }), randomUUID(), drifted);
         expect(errorCode(old)).toBe('CONSENT_VERSION_UNSUPPORTED');
       } finally {
@@ -707,7 +693,6 @@ describe('M01.03 — client register', () => {
       ['non-loopback bind in test', { host: '0.0.0.0' }],
     ] as const) {
       it(`WEB in ${label} answers DEVICE_PROOF_REQUIRED (403) before any mutation`, async () => {
-        // The gate reads the validated configuration only, so a configuration object is enough; the database stays TEST.
         const gated = await startAuthApp({}, { configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY }, ...override } as never });
         try {
           const proof = await obtainProof(gated, randomPhone());
@@ -763,8 +748,6 @@ describe('M01.03 — client register', () => {
   });
 });
 
-// R14 — the real M01.22 path: REGISTER OTP delivered into the private test inbox, read back like the PC tool does,
-// verified, then registered through the NEW endpoint. Nothing is fixed, nothing auto-verifies, nothing is public or logged.
 describe('M01.03 — R14 test inbox to client register', () => {
   let inbox: InboxAuthApp;
 
@@ -787,7 +770,6 @@ describe('M01.03 — R14 test inbox to client register', () => {
     expect(otp).toMatch(/^[0-9]{6}$/);
     expect(containsCode(requested.text, otp)).toBe(false);
 
-    // A wrong code never verifies (no fixed or auto code).
     const wrong = await inbox.call('POST', `/auth/phone-verifications/${verificationId}/verify`, { body: { otp: otp === '123456' ? '654321' : '123456' } });
     expect(wrong.status).toBeGreaterThanOrEqual(400);
 

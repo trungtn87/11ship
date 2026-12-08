@@ -12,10 +12,8 @@ class PlaceSearchResult {
   final double longitude;
   final bool inCaoBang;
 
-  /// What it is in words ("Trường học", "Đường"), when the source says.
   final String? kind;
 
-  /// One point somewhere on a road / village / river, not where a house is: the person is asked to adjust the pin.
   final bool approximate;
 }
 
@@ -32,7 +30,6 @@ class HttpPlaceSearchApi implements PlaceSearchApi {
     try {
       return await _search(query);
     } on Object catch (error) {
-      // The typed text is never part of the report: only that the place search failed and why (a server / network failure, not a refusal of the person).
       if (error is AuthFailure && (error.kind == AuthFailureKind.serverUnavailable || error.kind == AuthFailureKind.badResponse)) {
         OpsClient.report(kind: 'MAP_ERROR', code: 'PLACE_SEARCH_${error.kind.name.toUpperCase()}', message: 'Place search failed');
       } else if (error is! AuthFailure) {

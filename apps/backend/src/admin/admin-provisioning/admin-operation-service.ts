@@ -47,7 +47,6 @@ type VerifyOutcome =
   | { readonly kind: 'limited'; readonly retryAfterSeconds: number }
   | { readonly kind: 'wrong'; readonly retryAfterSeconds: number };
 
-/** The current bindings of an operation (contract 7.3): same actor session, factor generation and membership version. */
 export function operationBindingHolds(operation: OperationRow, actor: LockedActor): boolean {
   return (
     operation.actorUserId === actor.known.userId &&
@@ -58,7 +57,6 @@ export function operationBindingHolds(operation: OperationRow, actor: LockedActo
   );
 }
 
-/** For reissue/revoke the target must still be the PENDING invitation at the expected version. */
 export function operationTargetHolds(operation: OperationRow, target: InvitationDetail | undefined): boolean {
   if (operation.targetId === null) {
     return true;
@@ -71,10 +69,6 @@ export function operationTargetHolds(operation: OperationRow, target: Invitation
   );
 }
 
-/**
- * Step-up 2FA of the SYSTEM administrator (contract section 7, transactions 8.3.1-8.3.3). None of these transactions
- * goes through the idempotency executor, so each one sets lock_timeout itself before its first lock (Owner decision).
- */
 @Injectable()
 export class AdminOperationService {
   readonly #lockTimeoutMs: number;
@@ -96,11 +90,6 @@ export class AdminOperationService {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
   }
 
-  /**
-   * 8.3.1 (F1). user and membership FOR UPDATE from the very start, so two create-operations of one SYSTEM never run
-   * their checks and writes at the same time: the second waits at L4 and then SEES the first one's committed row,
-   * invalidates it (REPLACED) and inserts its own. The live-operation unique index is never part of the control flow.
-   */
   async createOperation(
     sessionToken: string | undefined,
     csrfHeader: unknown,
@@ -111,8 +100,6 @@ export class AdminOperationService {
     const known = await this.actor.precheck(sessionToken, { required: true, header: csrfHeader });
     const canonical = canonicalPayload(request);
     const { targetId, expectedVersion } = targetOf(request);
-    // OD-2: the same key + the same request returns the operation created the first time (stored response, nothing
-    // replaced, nothing inserted); a new key is a new user action and replaces the live operation as before.
     return this.executor.execute(
       {
         scopeType: PROVISIONING_SCOPE_TYPE,
@@ -126,7 +113,6 @@ export class AdminOperationService {
       async (context) => {
       await setBusinessLockTimeout(context, this.#lockTimeoutMs);
       const actor = await this.actor.lock(context, known, { user: 'write', factor: 'read' });
-      // L8 before L9: the INSERT below takes FOR KEY SHARE on the target, which this transaction then already holds.
       const target = targetId === null ? undefined : await this.invitations.lockShared(context, targetId);
       const live = await this.operations.lockLive(context, known.userId);
       const nowMs = await freshClockMs(context);
@@ -143,8 +129,6 @@ export class AdminOperationService {
           throw new AppError('ADMIN_VERSION_CONFLICT');
         }
       }
-      // Early phone checks (Q3): no lock is taken for them; the business route checks again under its locks and the
-      // activation (1C) remains the final authority.
       const phone =
         request.action === 'CREATE_INVITATION'
           ? request.payload.phone
@@ -205,11 +189,6 @@ export class AdminOperationService {
     );
   }
 
-  /**
-   * 8.3.2 (F6), in the #34 verify pattern: the transaction RETURNS what happened and the refusal is thrown only after
-   * it committed, so the counters of a wrong code are durable. Counted only when a code was actually compared and
-   * wrong: a locked bucket, an unusable operation or a malformed body counts nothing and opens no secret.
-   */
   async verify(
     sessionToken: string | undefined,
     csrfHeader: unknown,
@@ -221,9 +200,7 @@ export class AdminOperationService {
     const bucket = this.limiter.totpUserBucket(known.userId);
     const outcome = await this.transactions.withTransaction(async (context): Promise<VerifyOutcome> => {
       await setBusinessLockTimeout(context, this.#lockTimeoutMs);
-      // Unlocked read of the IMMUTABLE target id, only to lock the invitation (L8) before the operation (L9).
       const peek = await this.operations.peekTarget(context, operationId);
-      // L2: the failure bucket shared with login (Q5). A locked user is refused before anything is opened.
       const [state] = await this.limits.lockBuckets(context, [bucket], TOTP_FAILURE_WINDOW_SECONDS);
       if (state === undefined) {
         throw new AppError('ADMIN_SESSION_INVALID');
@@ -235,7 +212,6 @@ export class AdminOperationService {
       const target =
         peek === undefined || peek.targetId === null ? undefined : await this.invitations.lockShared(context, peek.targetId);
       const operation = await this.operations.lock(context, operationId, known.userId);
-      // ONE database instant, after every lock wait: it decides the session, the operation and the TOTP window.
       const nowMs = await freshClockMs(context);
       this.actor.assertLive(actor, nowMs);
       if (
@@ -246,7 +222,6 @@ export class AdminOperationService {
         !operationBindingHolds(operation, actor) ||
         !operationTargetHolds(operation, target)
       ) {
-        // Refused by the CURRENT conditions only: rolled back, nothing is stored (not even INVALIDATED).
         throw new AppError('ADMIN_STEP_UP_REQUIRED');
       }
 
@@ -307,7 +282,6 @@ export class AdminOperationService {
     }
   }
 
-  /** 8.3.3 (F5): read-only; shared locks in the same order; nothing is written, whatever the stored state. */
   async read(sessionToken: string | undefined, operationId: string): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context): Promise<JsonObject> => {
@@ -320,7 +294,6 @@ export class AdminOperationService {
       const nowMs = await freshClockMs(context);
       this.actor.assertLive(actor, nowMs);
       if (operation === undefined) {
-        // Another actor's or an unknown operation: the same single step-up answer, no existence oracle.
         throw new AppError('ADMIN_STEP_UP_REQUIRED');
       }
       const bindingOk = operationBindingHolds(operation, actor) && operationTargetHolds(operation, target);

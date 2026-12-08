@@ -18,11 +18,6 @@ import {
   wrongCode,
 } from './support/admin-fixtures';
 
-// M01-D-LOGIN - supersession exactly as the contract states it:
-//  * factor NOT active: a new login supersedes the older preauth step and removes its pending generation;
-//  * factor ACTIVE: a new login does NOT cancel the other live steps (two tabs), the TOTP replay guard still allows each
-//    step's code once, and only a SUCCESSFUL second factor revokes the older session;
-//  * a failed login or a failed code never touches a session.
 describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
   let app: AdminApp;
   let system: SystemAccount;
@@ -106,12 +101,10 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       const tabTwo = await loginStep(app, system);
       expect(tabTwo.nextStep).toBe('ENROLL_TOTP');
 
-      // Only the new step is live; the pending generation of the superseded step is gone; no session exists.
       expect(await liveChallenges()).toHaveLength(1);
       expect(await count(app.pool, 'SELECT 1 FROM app.admin_totp_factors WHERE user_id = $1::uuid', [system.userId])).toBe(0);
       expect(await sessionRows()).toEqual([]);
 
-      // The old tab is dead for every call.
       const staleStart = await app.call('POST', '/totp/enrollment', {
         body: {},
         cookies: preauthCookies(tabOne),
@@ -131,7 +124,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       expect(staleState.status).toBe(401);
       expect(adminErrorCode(staleState)).toBe('ADMIN_PREAUTH_INVALID');
 
-      // The new tab gets a NEW generation: new factor id, version 1, a different secret.
       const startedTwo = await app.call('POST', '/totp/enrollment', {
         body: {},
         cookies: preauthCookies(tabTwo),
@@ -149,7 +141,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       expect(generationTwo.rows[0]?.version).toBe(1);
       expect(generationTwo.rows[0]?.factor_id).not.toBe(factorIdOne);
 
-      // The old QR code (secret one) does not complete the new generation; the new one does.
       const oldCode = await app.call('POST', '/totp/enrollment/verify', {
         body: { code: totpNow(secretOne) },
         cookies: preauthCookies(tabTwo),
@@ -178,7 +169,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       expect(tabA.nextStep).toBe('VERIFY_TOTP');
       expect(tabB.nextStep).toBe('VERIFY_TOTP');
 
-      // Both steps are live and both snapshot the ACTIVE factor; the first session was not touched by either login.
       const live = await liveChallenges();
       expect(live).toHaveLength(2);
       expect(live.map((row) => row.factor_id)).toEqual([factorId, factorId]);
@@ -189,7 +179,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       }
       expect((await meWith(first.cookie)).status).toBe(200);
 
-      // Tab A completes with the previous step's code. Only this SUCCESS revokes the older session.
       const codeA = totpNow(first.secret, -1);
       const verifiedA = await app.call('POST', '/totp/verify', {
         body: { code: codeA },
@@ -201,7 +190,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       expect((await meWith(first.cookie)).status).toBe(401);
       expect((await meWith(cookieA)).status).toBe(200);
 
-      // Replay across challenges: the same code on tab B is refused, and the refusal changes no session.
       const replay = await app.call('POST', '/totp/verify', {
         body: { code: codeA },
         cookies: preauthCookies(tabB),
@@ -215,7 +203,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       expect(afterReplay).toHaveLength(1);
       expect(afterReplay[0]?.attempt_count).toBe(1);
 
-      // Tab B completes with the CURRENT step's code, a later step than tab A used.
       const verifiedB = await app.call('POST', '/totp/verify', {
         body: { code: totpNow(first.secret, 0) },
         cookies: preauthCookies(tabB),
@@ -226,7 +213,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       expect((await meWith(cookieA)).status).toBe(401);
       expect((await meWith(cookieB)).status).toBe(200);
 
-      // Exactly one live session remains, and a used step cannot be used again.
       const sessions = await sessionRows();
       expect(sessions).toHaveLength(3);
       expect(sessions.filter((row) => !row.revoked)).toHaveLength(1);
@@ -254,7 +240,6 @@ describe('M01-D-LOGIN - supersession, two tabs and TOTP replay', () => {
       expect((await meWith(first.cookie)).status).toBe(200);
       expect((await app.call('GET', '/state', { cookies: preauthCookies(live) })).status).toBe(200);
 
-      // A wrong code costs the step one attempt and revokes nothing.
       const wrong = await app.call('POST', '/totp/verify', {
         body: { code: wrongCode(first.secret) },
         cookies: preauthCookies(live),

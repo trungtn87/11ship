@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { toSafeInteger } from '../../merchants/shop/shop-db';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-/** Public, lifetime quantities only. No customer/order details leave the Orders module. */
 @Injectable()
 export class OrderSalesReader {
   async quantitiesOfItems(context: TransactionContext, itemIds: readonly string[]): Promise<ReadonlyMap<string, number>> {

@@ -1,5 +1,3 @@
-// HTTP client of the administrator management (M12-C): GET /v1/admin/access/matrix, the four POST commands under /v1/admin/access/administrators/:id, and the
-// function-right grants (/v1/admin/finance/access/admins/:id/grant|revoke). Cookie-only; the CSRF token is passed in from memory. Every answer is parsed strictly.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { AccessCommand, AccessMatrix, AccessRead, AccessSource, AdministratorAccess, AppName, AppPermissionRow, RIGHT_KEYS, RightKey, RightState } from './access.js';
@@ -108,7 +106,6 @@ export class AdminAccessApi extends ApiClient {
   }
 }
 
-/** The real AccessSource. It keeps nothing: no rows, no versions, no keys. */
 export function createAccessSource(api: AdminAccessApi, session?: CsrfPort): AccessSource {
   return {
     async read(): Promise<AccessRead> {

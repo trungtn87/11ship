@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// #391 Doanh thu quán: the period rules (Vietnam day), the strict reader of the server answers, and the screen states. Figures here are FIXTURE values chosen for
-// the test; the screen never ships a number of its own.
-
-final DateTime fixedNow = DateTime.utc(2026, 11, 18, 5); // Vietnam 18/11/2026 12:00
+final DateTime fixedNow = DateTime.utc(2026, 11, 18, 5);
 
 Map<String, Object?> _answer({required String from, required String to, required int days, required List<Map<String, Object?>> daily, int completed = 4, int items = 400000, int? average = 100000}) => <String, Object?>{
       'period': <String, Object?>{'from': from, 'to': to, 'days': days, 'timezone': 'Asia/Ho_Chi_Minh'},
@@ -34,7 +31,6 @@ class FakeRevenueSource implements RevenueSource {
   FakeRevenueSource({required this.summaries, List<RevenueLoad<RevenueOrdersPage>>? pages})
       : pages = pages ?? <RevenueLoad<RevenueOrdersPage>>[RevenueReady<RevenueOrdersPage>(const RevenueOrdersPage(items: <RevenueOrder>[], nextCursor: null))];
 
-  /// Answers in order; the last one repeats.
   final List<RevenueLoad<RevenueSummary>> summaries;
   final List<RevenueLoad<RevenueOrdersPage>> pages;
   final List<RevenuePeriod> asked = <RevenuePeriod>[];

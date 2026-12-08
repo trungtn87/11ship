@@ -4,17 +4,12 @@ import { normalizeVietnamPhone } from '../../accounts/auth/phone';
 import { AGREEMENT_REASONS, AgreementReason } from '../shipping-policy/shipping-fee-agreement';
 import { FeePayer } from './delivery-constants';
 
-// Strict parsers of the M07 requests. Every body is an exact object (required keys, plus the few optional ones named): no key may be added, so no
-// shop id, driver id, status, fee mode or version of another record can arrive from a client. Failures never echo the offending key or value: a
-// plain 400. Pure: no I/O.
-
 function reject(): never {
   throw new BadRequestException();
 }
 
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
 
-/** NFC, collapsed whitespace, trimmed; refuses control / format characters and lengths outside min..max code points. */
 export function text(value: unknown, min: number, max: number): string {
   if (typeof value !== 'string' || !isWellFormed(value)) {
     return reject();
@@ -53,7 +48,6 @@ function coordinate(value: unknown, limit: number): number {
   return value;
 }
 
-/** An object with exactly the `required` keys and any subset of the `optional` ones. */
 export function shaped(value: unknown, required: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return reject();
@@ -77,7 +71,6 @@ export interface AgreedFeeInput {
 
 export interface CreateDeliveryInput {
   readonly recipientName: string;
-  /** Normalized +84 number. */
   readonly recipientPhone: string;
   readonly addressText: string;
   readonly lat: number | null;
@@ -88,11 +81,9 @@ export interface CreateDeliveryInput {
   readonly feePayer: FeePayer;
   readonly note: string | null;
   readonly agreedFee: AgreedFeeInput | null;
-  /** Index 0..2 of the fee table's band, chosen by the shop for an address without a map point (a fee ESTIMATE). Null otherwise. */
   readonly feeBand: number | null;
 }
 
-/** POST /v1/shop/me/deliveries. */
 export function parseCreateBody(body: unknown): CreateDeliveryInput {
   const b = shaped(body, ['recipient_name', 'recipient_phone', 'dropoff_address_text', 'goods_description', 'goods_value_vnd', 'paid_vnd', 'fee_payer'], ['dropoff_lat', 'dropoff_lng', 'note', 'agreed_fee', 'fee_band']);
   const phone = normalizeVietnamPhone(b.recipient_phone);
@@ -108,7 +99,6 @@ export function parseCreateBody(body: unknown): CreateDeliveryInput {
   const paidVnd = whole(b.paid_vnd, 0, goodsValueVnd);
   const feeBand = b.fee_band === undefined ? null : whole(b.fee_band, 0, 2);
   if (feeBand !== null && (b.agreed_fee !== undefined || hasLat)) {
-    // A band is an estimate for an address with no map point; with a map point the route measures the distance and with an agreed fee the amount is proposed.
     return reject();
   }
   let agreedFee: AgreedFeeInput | null = null;
@@ -140,7 +130,6 @@ export interface ReasonInput {
   readonly expectedVersion: number;
 }
 
-/** A command that needs a reason (cancel before pickup, give the delivery back): {reason, expected_version}. */
 export function parseReasonBody(body: unknown): ReasonInput {
   const b = shaped(body, ['reason', 'expected_version']);
   return { reason: text(b.reason, 1, 200), expectedVersion: version(b.expected_version) };
@@ -150,12 +139,10 @@ export interface VersionInput {
   readonly expectedVersion: number;
 }
 
-/** {expected_version}. */
 export function parseVersionBody(body: unknown): VersionInput {
   return { expectedVersion: version(shaped(body, ['expected_version']).expected_version) };
 }
 
-/** {} : a command that names only the target in the path. */
 export function parseEmptyBody(body: unknown): void {
   shaped(body, []);
 }
@@ -165,7 +152,6 @@ export interface CustodyInput {
   readonly note: string | null;
 }
 
-/** POST .../custody: GOODS_RETURNED (back at the shop) or HANDLED_NO_RETURN (dealt with; the note says how). */
 export function parseCustodyBody(body: unknown): CustodyInput {
   const b = shaped(body, ['resolution'], ['note']);
   if (b.resolution !== 'GOODS_RETURNED' && b.resolution !== 'HANDLED_NO_RETURN') {
@@ -185,7 +171,6 @@ export interface DestinationInput {
   readonly expectedVersion: number;
 }
 
-/** POST .../destination: the agreed fee when the delivery has none, and optionally a pin ({lat, lng} together). */
 export function parseDestinationBody(body: unknown): DestinationInput {
   const b = shaped(body, ['expected_version'], ['lat', 'lng', 'fee_vnd']);
   if ((b.lat === undefined) !== (b.lng === undefined)) {
@@ -199,7 +184,6 @@ export function parseDestinationBody(body: unknown): DestinationInput {
   };
 }
 
-/** POST .../fee/counter: {amount_vnd}. */
 export function parseCounterBody(body: unknown): { readonly amountVnd: number } {
   return { amountVnd: whole(shaped(body, ['amount_vnd']).amount_vnd, 0, MAX_FEE_VND) };
 }
@@ -210,7 +194,6 @@ export interface LocationInput {
   readonly accuracyM: number | null;
 }
 
-/** PUT /v1/driver/location: {lat, lng, accuracy_m?}. */
 export function parseLocationBody(body: unknown): LocationInput {
   const b = shaped(body, ['lat', 'lng'], ['accuracy_m']);
   let accuracyM: number | null = null;
@@ -244,7 +227,6 @@ function shopListDate(value: unknown): number | null {
   return parsed;
 }
 
-/** Preserves the old active/history default for older clients; 11Food sends scope=all explicitly. */
 export function parseShopListQuery(query: unknown): ShopListQuery {
   const q = shaped(query ?? {}, [], ['scope', 'filter', 'q', 'from', 'to', 'limit', 'offset']);
   if (q.scope !== undefined && q.scope !== 'active' && q.scope !== 'history' && q.scope !== 'all') return reject();
@@ -271,7 +253,6 @@ export function parseScopeQuery(query: unknown): 'active' | 'history' {
   return q.scope === 'history' ? 'history' : 'active';
 }
 
-/** No query at all (a read by id). */
 export function parseNoQuery(query: unknown): void {
   shaped(query ?? {}, []);
 }

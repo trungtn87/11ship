@@ -6,18 +6,10 @@ import { JsonLogger } from '../logging/json-logger';
 import { APP_LOGGER } from '../logging/logging.module';
 import { DEFAULT_CLEANUP_BATCH_SIZE, IdempotencyCleanup } from './idempotency-cleanup';
 
-/** One pass per day (Owner OD-11, 2026-11-05). */
 export const IDEMPOTENCY_CLEANUP_EVERY_MS = 24 * 60 * 60_000;
-/** First pass after start-up, so frequent restarts cannot postpone the schedule forever. */
 export const IDEMPOTENCY_CLEANUP_INITIAL_DELAY_MS = 60_000;
-/** Bounds one tick to this many batches per phase; the rest waits for the next tick. */
 export const IDEMPOTENCY_CLEANUP_MAX_BATCHES = 50;
 
-/**
- * Runs `IdempotencyCleanup` once a day in the API process. Started only where the M13 worker/collector is
- * (never in tests, which call `tick`). The cleanup primitive stays safe under concurrent executors
- * (SKIP LOCKED, no advisory lock), and the executor's correctness does not depend on this running.
- */
 @Injectable()
 export class IdempotencyCleanupRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

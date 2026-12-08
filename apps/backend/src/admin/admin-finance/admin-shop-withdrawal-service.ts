@@ -55,17 +55,6 @@ interface Rights {
   readonly reconcile: boolean;
 }
 
-/**
- * Administration of the shop withdrawals (Owner decision 2026-12-07), with the SAME rules and the SAME three rights as the Shipper's (AdminWithdrawalService): list and
- * read (`wallet.read`), claim a PENDING one (`wallet.withdrawal.process`), record the manual transfer as PAID (`wallet.withdrawal.confirm`, only the administrator who
- * claimed it) and report or settle an unknown outcome (`wallet.withdrawal.reconcile`). SYSTEM has every right implicitly. The money already left the wallet when the
- * shop asked (WITHDRAW_DEBIT), so PAID moves no money: it only RECORDS the outgoing transfer, whose identity is claimed in the registry shared with every Shipper
- * payout and every top-up, so no bank transaction is recorded twice. "Certainly not sent" refunds the debit. The same administrators decide a shop bank account that
- * its holder name could not verify (`wallet.withdrawal.process`).
- *
- * Every write is ONE transaction opened by the idempotency executor, in the lock order of the Shipper's: record -> the administrator -> the finance right(s) FOR SHARE ->
- * the shop FOR UPDATE -> the shop wallet FOR UPDATE (last) -> the withdrawal FOR UPDATE (state, version and owner read again) -> payout -> state -> event -> audit -> outbox.
- */
 @Injectable()
 export class AdminShopWithdrawalService {
   readonly #lockTimeoutMs: number;
@@ -110,7 +99,6 @@ export class AdminShopWithdrawalService {
     });
   }
 
-  /** The shop bank accounts waiting for an Administrator (the holder name did not match the owner's name). */
   async unverifiedBanks(sessionToken: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -128,7 +116,6 @@ export class AdminShopWithdrawalService {
         throw new AppError('WITHDRAWAL_STATE_CONFLICT');
       }
       this.#expectVersion(ctx.current, body.expectedVersion);
-      // The destination is the snapshot of the moment of the request; a shop that changed its bank account since must request again (cancel + new request).
       if (!(await this.withdrawals.bankSnapshotIsCurrent(ctx.context, ctx.current.withdrawalId))) {
         throw new AppError('BANK_SNAPSHOT_STALE');
       }
@@ -191,18 +178,15 @@ export class AdminShopWithdrawalService {
         return { after: this.#changed(after), event: { kind: 'RECONCILIATION_UNKNOWN', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { outcome: 'UNKNOWN' } };
       }
       if (body.outcome === 'CONFIRMED_NOT_SENT_FINAL') {
-        // Only when NO payout exists (a record of a transfer that did go out can never be refunded), and the bank confirmed it was not sent.
         if (ctx.current.bankRecordId !== null || (await this.withdrawals.hasPayout(ctx.context, ctx.current.withdrawalId))) {
           throw new AppError('WITHDRAWAL_STATE_CONFLICT');
         }
-        // The ceiling for the refund is checked before anything is written; closed months are then settled under the wallet lock before the money comes back.
         this.wallets.assertCreditFits(ctx.wallet, ctx.current.amountVnd);
         const settled = await this.wallets.settleLocked(ctx.context, ctx.wallet);
         await this.wallets.postWithdrawalEntry(ctx.context, settled, { kind: 'WITHDRAW_REFUND', withdrawalId: ctx.current.withdrawalId, amountVnd: ctx.current.amountVnd });
         const after = await this.withdrawals.resolveNotSent(ctx.context, ctx.current.withdrawalId, body.expectedVersion, ctx.locked.known.userId);
         return { after: this.#changed(after), event: { kind: 'RECONCILED_NOT_SENT', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { outcome: 'CONFIRMED_NOT_SENT_FINAL', amount_vnd: safeJsonNumber(ctx.current.amountVnd) } };
       }
-      // CONFIRMED_PAID: the payout must exist (attached earlier, or recorded now from the evidence) and be EXACTLY the amount.
       let payoutId = ctx.current.bankRecordId;
       let paidAtIso: string;
       if (payoutId !== null) {
@@ -233,8 +217,6 @@ export class AdminShopWithdrawalService {
     });
   }
 
-  // ---- shop bank account decision ---------------------------------------------------------------------------------------------
-  /** An Administrator verifies an UNVERIFIED account whose holder is not the owner's name, deciding on the exact version (`version_token`) they read. */
   verifyBank(sessionToken: string | undefined, csrf: unknown, shopId: string, versionToken: number, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     return this.#bankCommand('bank_verify', sessionToken, csrf, shopId, versionToken, { shop_id: shopId, version_token: versionToken }, key, meta, async (context, locked) => {
       const after = await this.banks.markVerified(context, shopId, locked.known.userId);
@@ -296,7 +278,6 @@ export class AdminShopWithdrawalService {
           if (bank === undefined) {
             throw new AppError('SHOP_BANK_NOT_FOUND');
           }
-          // Decided on the exact version that was read: an account edited since is a different account.
           if (bank.verificationState !== 'UNVERIFIED' || bank.updatedAtMs !== versionToken) {
             throw new AppError('VERSION_CONFLICT');
           }
@@ -319,7 +300,6 @@ export class AdminShopWithdrawalService {
     );
   }
 
-  // ---- shell ------------------------------------------------------------------------------------------------------------------
   #expectVersion(current: ShopWithdrawalRow, expected: number): void {
     if (current.version !== expected) {
       throw new AppError('VERSION_CONFLICT');
@@ -334,13 +314,11 @@ export class AdminShopWithdrawalService {
 
   #changed(row: ShopWithdrawalRow | undefined): ShopWithdrawalRow {
     if (row === undefined) {
-      // Locked and checked just above: unreachable. Never guess; the whole transaction rolls back.
       throw new AppError('WITHDRAWAL_STATE_CONFLICT');
     }
     return row;
   }
 
-  /** Records the outgoing transfer once for the whole system; a bank transaction already recorded by anyone (a Shipper payout included) rolls the command back. */
   async #recordPayout(context: TransactionContext, withdrawal: ShopWithdrawalRow, evidence: OutgoingEvidence): Promise<string> {
     const account = await this.accounts.find(context, evidence.systemAccountId);
     if (account === undefined || account.bankId !== evidence.bankId) {
@@ -394,7 +372,6 @@ export class AdminShopWithdrawalService {
         },
         async (context) => {
           const { locked, nowMs, rights } = await this.#requireAny(context, known, needed);
-          // Discovery only: which shop to lock first. Every decision below is made again under the locks.
           const found = await this.withdrawals.findById(context, withdrawalId);
           if (found === undefined) {
             throw new AppError('WITHDRAWAL_NOT_FOUND');
@@ -402,7 +379,6 @@ export class AdminShopWithdrawalService {
           if ((await this.shops.lockShopForUpdate(context, found.shopId)) === undefined) {
             throw new AppError('SHOP_NOT_FOUND');
           }
-          // Shop root -> WALLET root (the last lock of every shop money path) -> the withdrawal (the source row).
           const wallet = await this.walletRows.lockById(context, found.walletId);
           if (wallet === undefined) {
             throw new AppError('WITHDRAWAL_NOT_FOUND');
@@ -431,7 +407,6 @@ export class AdminShopWithdrawalService {
       resourceId: row.withdrawalId,
       resourceVersion: row.version,
       outcome: 'SUCCESS',
-      // Identifiers, state, amount and a reason CODE only: never the bank, the account number, the holder, the transaction id or a note.
       metadata: { state: row.state, ...applied.detail },
     });
     await this.outbox.append(context, { eventType: EVENT_CHANGED, eventSchemaVersion: 1, resourceType: RESOURCE, resourceId: row.withdrawalId, resourceVersion: row.version, payload: { withdrawal_id: row.withdrawalId, state: row.state, version: row.version } });
@@ -481,7 +456,6 @@ export class AdminShopWithdrawalService {
     const events = await this.withdrawals.listEvents(context, withdrawalId);
     const me = locked.known.userId;
     const isOwner = row.processingOwnerUserId === me;
-    // The whole destination only while the transfer is the actor's to make or to settle: the owner of a PROCESSING claim, or a reconciler of a RECONCILIATION one.
     const showFull = (row.state === 'PROCESSING' && isOwner && (rights.process || rights.confirm)) || (row.state === 'RECONCILIATION' && (rights.reconcile || (isOwner && rights.process)));
     const payout = row.bankRecordId === null ? undefined : await this.withdrawals.findPayout(context, row.bankRecordId);
     return {
@@ -507,7 +481,6 @@ interface CommandContext {
   readonly nowMs: number;
   readonly rights: Rights;
   readonly current: ShopWithdrawalRow;
-  /** The shop wallet FOR UPDATE (the refund of "certainly not sent" posts under it). */
   readonly wallet: Awaited<ReturnType<ShopWalletRepository['lockById']>> & object;
 }
 

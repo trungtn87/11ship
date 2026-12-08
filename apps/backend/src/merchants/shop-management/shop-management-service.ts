@@ -37,22 +37,6 @@ export interface ShopManagementOutcome {
   readonly replayed: boolean;
 }
 
-/**
- * Shop management coordinator (M02-A). The two mutations run in the transaction the M00 IdempotencyExecutor opens;
- * the read opens one short read transaction of its own, because a read has no idempotency record.
- *
- * Lock order of a NEW mutation (after the executor's own advisory + record locks), the A2 global order:
- *   user row FOR UPDATE -> CURRENT session row FOR UPDATE -> OWNER membership -> shop -> service area (FOR SHARE,
- *   profile update only) -> writes -> audit -> outbox -> (the executor writes the idempotency record last).
- * The authenticated user AND session come from the guard's principal; nothing about identity, shop, role, status or
- * accepting_orders is read from a request body or a URL. The HTTP guard is only a precheck: the session, its SHOP
- * context and the ownership are checked again inside the transaction, under the locks, so a revocation, a role switch
- * or an expiry during a lock wait refuses the command before any effect (SessionAuthorizationParticipant).
- *
- * Availability is NEVER stored or toggled here: it is computed from the schedule, the profile status and the area
- * status by the read port. This service has no accepting-orders operation, reads no accepting_orders column and
- * emits no event when a shop opens or closes.
- */
 @Injectable()
 export class ShopManagementService {
   constructor(
@@ -69,18 +53,10 @@ export class ShopManagementService {
     private readonly gate: ShopSetupGate,
   ) {}
 
-  /**
-   * GET /v1/shop/me. One read transaction: user FOR SHARE, then the CURRENT session FOR SHARE (through the Auth-owned
-   * participant, which also requires the SHOP context and role from the LOCKED rows), held until the read ends; then
-   * ONE statement reads the owned shop, its schedule and its availability at one PostgreSQL instant. No audit, no
-   * outbox, no idempotency record. A DISABLED shop is still readable (online=false); a user without a shop gets
-   * SHOP_NOT_FOUND.
-   */
   async read(actor: SessionActor): Promise<Record<string, unknown>> {
     const read = await this.transactions.withTransaction(async (context) => {
       await this.sessionAuth.lockAuthorizedShopActorShared(context, actor);
       const found = await this.reader.snapshotOfOwner(context, actor.userId);
-      // Issue #190: the owner is told "not set up" (no dish on sale), never ONLINE, for a shop customers cannot see.
       return found === undefined ? undefined : { snapshot: found, gate: await this.gate.evaluate(context, found) };
     });
     if (read === undefined) {
@@ -102,7 +78,6 @@ export class ShopManagementService {
         scopeId: actor.userId,
         operationId: SHOP_PROFILE_UPDATE_OPERATION_ID,
         idempotencyKey,
-        // The NORMALIZED request: "absent" and null are the same logical request for zalo and facebook.
         logicalRequest: {
           expected_version: input.expectedVersion,
           ...(profile.logo === undefined ? {} : { logo: shopLogoFingerprint(profile.logo) }),
@@ -128,8 +103,6 @@ export class ShopManagementService {
     idempotencyKey: string | readonly string[] | undefined,
     requestId: string,
   ): Promise<ShopManagementOutcome> {
-    // Idempotent for an already canonical schedule: the fingerprint is built from the canonical form, so the order
-    // of the request array and the two spellings of a full day are the same logical request.
     const intervals = canonicalizeBusinessHours(input.intervals);
     const outcome = await this.executor.execute(
       {
@@ -156,8 +129,6 @@ export class ShopManagementService {
     const shop = await this.#lockWritableShop(context, userId, input.expectedVersion);
 
     const profile = input.profile;
-    // The area is checked only now, after the version: a stale request locks nothing it does not need. FOR SHARE
-    // keeps the area from being deactivated before this transaction commits.
     const area = profile.serviceAreaId === null ? undefined : await this.serviceAreas.lockShared(context, profile.serviceAreaId);
     if (area === undefined || area.status !== 'ACTIVE') {
       throw new AppError('INVALID_SERVICE_AREA');
@@ -170,7 +141,6 @@ export class ShopManagementService {
       audit: SHOP_MANAGEMENT_AUDIT_ACTIONS.profileUpdate,
       event: SHOP_PROFILE_UPDATED_EVENT_TYPE,
     });
-    // Issue #190: this save may be the one that completes the setup (a pickup point); the owner is never blocked by it.
     await this.activation.reconcile(context, shop.shopId, requestId, 'profile_update');
 
     return {
@@ -203,8 +173,6 @@ export class ShopManagementService {
     await this.sessionAuth.lockAuthorizedShopActor(context, actor);
     const shop = await this.#lockWritableShop(context, userId, input.expectedVersion);
 
-    // Delete + insert + version, in this order, inside the one transaction: a failure of any step (or of audit,
-    // outbox or the idempotency record after it) rolls the previous schedule back untouched.
     await this.hours.replaceAll(context, shop.shopId, input.intervals);
     const version = await this.shops.advanceVersion(context, shop.shopId, shop.version);
     await this.#record(context, requestId, userId, shop.shopId, version, {
@@ -225,11 +193,6 @@ export class ShopManagementService {
     };
   }
 
-  /**
-   * The owned shop, locked (OWNER membership then shop), that a mutation may change at exactly `expectedVersion`.
-   * No shop is SHOP_NOT_FOUND; a DISABLED one is SHOP_DISABLED; an INCOMPLETE one belongs to onboarding
-   * (SHOP_PROFILE_INCOMPLETE); a stale version is VERSION_CONFLICT. A status nobody recognizes is a technical error.
-   */
   async #lockWritableShop(context: TransactionContext, userId: string, expectedVersion: number): Promise<ShopRow> {
     const shop = await this.shops.lockOwnedShop(context, userId);
     if (shop === undefined) {
@@ -242,7 +205,6 @@ export class ShopManagementService {
     return shop;
   }
 
-  /** One SUCCESS audit row and one outbox event per committed mutation: safe ids and the new version only. */
   async #record(
     context: TransactionContext,
     requestId: string,
@@ -272,16 +234,6 @@ export class ShopManagementService {
     });
   }
 
-  /**
-   * A stored result is replayed only while the CURRENT session is still valid for this user in the SHOP context, the
-   * user is ACTIVE, the user still OWNS the same shop and that shop is ACTIVE. The same authorization as a new
-   * execution runs first (user then session, both locked, fresh database clock), then membership and shop, all BEFORE
-   * anything is decrypted. The replay guard is exactly {user_id, shop_id}: a valid replacement session of the same
-   * user may replay, a revoked or expired one may not. The sessionId is authorization context here, never part of the
-   * logical request, the idempotency scope or the guard. No expected_version check and no service-area check: a
-   * replay mutates nothing, so a stale version or an area deactivated since does not stop the owner from reading
-   * back the result that was stored.
-   */
   async #authorizeReplay(context: TransactionContext, guard: JsonObject, actor: SessionActor): Promise<true> {
     const guardedUser = guard.user_id;
     const guardedShop = guard.shop_id;
@@ -298,7 +250,6 @@ export class ShopManagementService {
   }
 }
 
-/** The exact GET /v1/shop/me data object (task section 10). It never includes accepting_orders. */
 function toView(snapshot: ShopSnapshot, availability: ShopAvailability): Record<string, unknown> {
   return {
     shop_id: snapshot.shopId,

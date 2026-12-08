@@ -7,17 +7,8 @@ import { purgeShopDisplayCodes } from './support/shop-display-fixtures';
 import { activatedAdmin, ActivatedAdmin, getAs, Login, permission, purgeDeliveriesOfShops, seedDelivery, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M08-R-12 (counter of the administration only counts inside the ADMIN's own scope) with the complaint scope of issue #261, on a REAL PostgreSQL through the
-// real administration pipeline. The database is shared, so every count is a DELTA of what this suite seeded. Four files are seeded: one naming a shop and a
-// Shipper, one naming only a shop, one naming only a Shipper, and one already RESOLVED. Expected: SYSTEM and a full-scope ADMIN count the three open files,
-// a SHOP-only ADMIN counts one, a DRIVER-only ADMIN counts one; no ADMIN ever sees a total that includes another scope. The action queue shows the same
-// files, so an out-of-scope file must not appear there either.
-// Cleanup: app.complaints rejects DELETE by trigger, so the suite disables the user triggers for its own rows only (the pattern the M11 suite uses), in one
-// transaction, and then removes the delivery, shop and Shipper profile of its untracked owner. A leftover complaint would block every later systemSession().
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-// Backdated so these files are the OLDEST complaints of the shared database: the action queue reads the oldest 100 files of each kind.
 const BACKDATE = '2001-01-01T00:00:00.000Z';
 
 describe('M08-R-12 / M11 #261 — unhandled complaints are counted and listed only inside the caller scope', () => {
@@ -29,7 +20,6 @@ describe('M08-R-12 / M11 #261 — unhandled complaints are counted and listed on
   let shopId = '';
   let driverId = '';
   let deliveryId = '';
-  // The owner of the seeded shop, Shipper profile and files is NOT tracked, so the cleanup of the tracked accounts never deletes them (complaints reference them).
   let ownerId = '';
   let ownerPhone = '';
 
@@ -54,7 +44,6 @@ describe('M08-R-12 / M11 #261 — unhandled complaints are counted and listed on
   afterAll(async () => {
     try {
       if (ownerId !== '') {
-        // Only this suite's own complaints (submitted by the untracked owner), with the user triggers off for that one transaction.
         const client = await admin.pool.connect();
         try {
           await client.query('BEGIN');
@@ -77,7 +66,6 @@ describe('M08-R-12 / M11 #261 — unhandled complaints are counted and listed on
     }
   });
 
-  /** The to-do counter of the overview for one actor (the figure the tile shows). */
   const complaintsUnhandled = async (who: Login): Promise<number> => {
     const response = await getAs(admin, who, '/overview?range=today');
     expect([response.status, response.text.slice(0, 300)]).toEqual([200, response.text.slice(0, 300)]);
@@ -87,16 +75,13 @@ describe('M08-R-12 / M11 #261 — unhandled complaints are counted and listed on
     return item.value as number;
   };
 
-  /** The complaint keys the action queue lists for one actor (the files behind the to-do figure). */
   const queueComplaintKeys = async (who: Login): Promise<string[]> => {
     const response = await getAs(admin, who, '/overview/action-queue');
     expect([response.status, response.text.slice(0, 300)]).toEqual([200, response.text.slice(0, 300)]);
     const items = (adminData(response) as Json).items as Json[];
-    // The queue key is `KIND|key`; the complaint key is the part after the bar.
     return items.filter((item) => item.kind === 'COMPLAINT').map((item) => String(item.key).split('|').slice(1).join('|'));
   };
 
-  /** A complaint row as the M11 workflow stores it. `shopId` / `driverId` null = the file does not name that party. */
   async function seedComplaint(over: { shopId: string | null; driverId: string | null; status?: 'PENDING' | 'RESOLVED' }): Promise<{ key: string }> {
     const complaintId = randomUUID();
     const resolved = over.status === 'RESOLVED';
@@ -142,7 +127,6 @@ describe('M08-R-12 / M11 #261 — unhandled complaints are counted and listed on
       shop: await complaintsUnhandled(shopOnly.login),
       driver: await complaintsUnhandled(driverOnly.login),
     };
-    // A file naming a shop AND a Shipper needs both parts (it cannot be shown per party), so the SHOP-only and DRIVER-only ADMINs do not count it.
     expect(after.system - before.system).toBe(3);
     expect(after.both - before.both).toBe(3);
     expect(after.shop - before.shop).toBe(1);

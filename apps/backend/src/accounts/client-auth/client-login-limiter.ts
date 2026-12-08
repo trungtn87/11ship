@@ -4,9 +4,6 @@ import { AuthConfig } from '../../platform/config/auth-config';
 import { AppError } from '../../platform/common/app-errors';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
-/** Durable quota before Argon2: 30 attempts/minute per normalized phone, shared across instances.
- * Includes unknown accounts and retries. Client device IDs and app labels cannot reset the budget.
- * HMAC keys hide phone numbers in the quota table; refusals commit the reservation, not an account lock. */
 @Injectable()
 export class ClientLoginLimiter {
   constructor(private readonly transactions: TransactionManager, @Inject(AUTH_CONFIG) private readonly config: AuthConfig) {}

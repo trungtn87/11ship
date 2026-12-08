@@ -74,8 +74,6 @@ export class DeliveryCustomerService {
     };
   }
 
-  // ---- reads -----------------------------------------------------------------------------------------------------------------
-
   async list(principal: AuthPrincipal, query: { scope?: 'active' | 'history' | 'all'; limit?: number }): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const nowMs = await freshClockMs(context);
@@ -83,7 +81,6 @@ export class DeliveryCustomerService {
       const activeRows = query.scope === 'history' ? [] : await this.deliveries.listActiveOfCustomer(context, principal.userId);
       const endedRows = query.scope === 'active' ? [] : await this.deliveries.listEndedOfCustomer(context, principal.userId, limit);
       const rows = query.scope === 'history' ? endedRows : query.scope === 'active' ? activeRows : [...activeRows, ...endedRows];
-      // P6-3: a list carries no route (no geometry, no per-row snapshot read); the detail view does.
       return { deliveries: await Promise.all(rows.map((row) => this.views.forCustomer(context, row, nowMs, false))) };
     });
   }
@@ -97,8 +94,6 @@ export class DeliveryCustomerService {
       return this.views.forCustomer(context, delivery, await freshClockMs(context));
     });
   }
-
-  // ---- create ----------------------------------------------------------------------------------------------------------------
 
   async create(principal: AuthPrincipal, input: CreateCustomerDeliveryInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     const hasBothPins = input.pickupLat !== null && input.pickupLng !== null && input.dropoffLat !== null && input.dropoffLng !== null;
@@ -131,7 +126,6 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
-        // P5-6a: no NEW delivery while the owner's account deletion is pending. The user row is read FOR SHARE, so a confirmation in flight is waited for.
         await this.sessionAuth.assertNewWorkAllowed(context, principal.userId);
         const distanceM = route?.distanceM ?? null;
         let standardFeeVnd: number | null = null;
@@ -247,8 +241,6 @@ export class DeliveryCustomerService {
     );
   }
 
-  // ---- cancel ----------------------------------------------------------------------------------------------------------------
-
   async cancel(principal: AuthPrincipal, deliveryId: string, input: ReasonInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
@@ -313,8 +305,6 @@ export class DeliveryCustomerService {
       },
     );
   }
-
-  // ---- fee decisions ---------------------------------------------------------------------------------------------------------
 
   async #lockForFeeDecision(context: TransactionContext, userId: string, deliveryId: string): Promise<DeliveryRow> {
     if ((await this.deliveries.findOfCustomer(context, deliveryId, userId)) === undefined) {
@@ -476,13 +466,6 @@ export class DeliveryCustomerService {
     );
   }
 
-  // ---- tracking link management ----------------------------------------------------------------------------------------------
-
-  /**
-   * OD-2: one Idempotency-Key per user action. A retry returns the link issued the first time (the replay store is encrypted and
-   * expires with its TTL; the payload carries the token URL, like the first answer did) and revokes nothing; a NEW key is a deliberate
-   * new link and revokes the previous one as before.
-   */
   async createTrackingLink(
     principal: AuthPrincipal,
     deliveryId: string,
@@ -504,8 +487,6 @@ export class DeliveryCustomerService {
         throw new AppError('DELIVERY_NOT_FOUND');
       }
 
-      // Two requests with DIFFERENT keys for one delivery must not both leave a live link: serialize them on the delivery row
-      // before anything is read, revoked or inserted, and read the state as it is after the lock.
       const locked = await this.deliveries.lockById(context, deliveryId);
       if (locked === undefined) {
         throw new AppError('DELIVERY_NOT_FOUND');
@@ -599,8 +580,6 @@ export class DeliveryCustomerService {
       return { revoked: true };
     });
   }
-
-  // ---- public tracking read --------------------------------------------------------------------------------------------------
 
   async publicTrack(token: string): Promise<PublicTrackResult> {
     return this.transactions.withTransaction(async (context) => {

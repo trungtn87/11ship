@@ -7,15 +7,10 @@ export interface ErasureVerification {
   readonly purpose: string;
 }
 
-/**
- * The rows of the owner's erasure (Owner order 2026-11-23): the OTP challenge that proves the phone, the wallet money the pre-check reads, and the
- * one-time erasure request that the database checks before anything is anonymized (app.account_deletion_requests).
- */
 @Injectable()
 export class AccountErasureRepository {
   constructor(private readonly wallets: WalletAccountActivityReader) {}
 
-  /** The OTP challenge exactly as stored (phone and purpose), or undefined. Read only. */
   async verification(context: TransactionContext, verificationId: string): Promise<ErasureVerification | undefined> {
     const result = await context.query<{ phone_normalized: string; purpose: string }>(
       'SELECT phone_normalized, purpose FROM app.phone_verifications WHERE verification_id = $1::uuid',
@@ -25,7 +20,6 @@ export class AccountErasureRepository {
     return row === undefined ? undefined : { phoneNormalized: row.phone_normalized, purpose: row.purpose };
   }
 
-  /** The balance and the held amount, read by the wallet package (it owns its tables). Read only. */
   async walletMoney(context: TransactionContext, driverId: string): Promise<{ readonly balanceVnd: bigint; readonly heldVnd: bigint }> {
     return this.wallets.money(context, driverId);
   }
@@ -41,7 +35,6 @@ export class AccountErasureRepository {
     );
   }
 
-  /** Accounts that have a valid, unused, unexpired request (the erasure job's candidates). */
   async accountsWithValidRequest(context: TransactionContext, limit: number): Promise<string[]> {
     const result = await context.query<{ user_id: string }>(
       `SELECT DISTINCT user_id FROM app.account_deletion_requests WHERE consumed_at IS NULL AND expires_at > now() ORDER BY user_id LIMIT $1::int`,

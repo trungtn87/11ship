@@ -1,7 +1,6 @@
 import { TechnicalError, AppError } from '../../platform/common/app-errors';
 import { ShopRow } from './shop-repository';
 
-/** ACTIVE passes; DISABLED and INCOMPLETE are refused with their own codes; anything else is a broken invariant. */
 export function requireActiveShop(shop: ShopRow): void {
   switch (shop.status) {
     case 'ACTIVE':

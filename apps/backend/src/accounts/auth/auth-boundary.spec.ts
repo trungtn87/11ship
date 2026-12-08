@@ -2,10 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M01-A1, proven on the code with comments removed. They complement the behavioural specs:
-// what Auth may and may not depend on, where the expensive and external calls sit, and that nothing secret can
-// reach a log.
-
 function authFiles(): string[] {
   return readdirSync(sourcePath('accounts/auth'))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
@@ -31,9 +27,9 @@ describe('dependencies (task section 3)', () => {
       'pg',
       'reflect-metadata',
       'rxjs',
-      'web-push', // Business Dashboard: standard encrypted Web Push, outside Auth.
+      'web-push',
     ]);
-    expect(manifest.dependencies.argon2).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+$/); // exact, no range
+    expect(manifest.dependencies.argon2).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+$/);
   });
 
   it('imports none of the forbidden libraries anywhere in Auth', () => {
@@ -75,7 +71,6 @@ describe('where the expensive and external calls sit', () => {
     for (const file of authFiles().filter((name) => name.endsWith('-repository.ts'))) {
       expect(codeOf(file)).not.toMatch(/provider|Provider/);
     }
-    // The provider call sits in its own helper, outside the withTransaction callbacks of requestOtp.
     expect(service).toMatch(/#deliver\(phoneNormalized, otp, \{/);
     expect(service.indexOf('await this.#deliver(')).toBeGreaterThan(service.indexOf('insertPendingDelivery'));
   });
@@ -89,7 +84,6 @@ describe('where the expensive and external calls sit', () => {
     const login = codeOf('accounts/client-auth/client-login-service.ts');
     expect(login.indexOf('this.hasher.verify(')).toBeGreaterThan(-1);
     expect(login.indexOf('verifyAgainstDummy')).toBeGreaterThan(-1);
-    // Both checks live in #verifiedUser, which runs before #loginNew opens the session transaction.
     expect(login.indexOf('this.hasher.verify(')).toBeLessThan(login.indexOf('async #loginNew('));
     expect(login.indexOf('verifyAgainstDummy')).toBeLessThan(login.indexOf('async #loginNew('));
   });
@@ -114,14 +108,11 @@ describe('what Auth does not own', () => {
   });
 
   it('never issues or reads a refresh token, and has no logout-all, password reset or phone change', () => {
-    // Issue #102: Auth owns the RESET_PASSWORD OTP purpose and its request/verify engine (the reset itself lives in accounts/account-recovery/).
     const withoutResetOtp = allAuthCode().replace(/RESET_PASSWORD(?:_PURPOSE)?|[A-Za-z]*ResetOtp/g, '');
     expect(withoutResetOtp).not.toMatch(/refresh[_ ]?token|logout|reset[_ ]?password|change[_ ]?phone|forgot/i);
   });
 
   it('has no CAPTCHA, Redis or external limiter: the OTP limits are the PostgreSQL policy (issue #117)', () => {
-    // The OTP request quotas (shared cooldown, phone hour/day, client address hour) are SYSTEM parameters read from PostgreSQL and
-    // reserved atomically with the challenge. Nothing else limits here: no Redis, no CAPTCHA.
     expect(allAuthCode()).not.toMatch(/throttle|captcha|redis/i);
   });
 
@@ -139,7 +130,6 @@ describe('what Auth does not own', () => {
     expect(codeOf('main.ts')).toContain('bindOtpProvider(config.appEnv, {');
     expect(codeOf('main.ts')).not.toMatch(/FakeOtpProvider/);
     expect(codeOf('accounts/auth/auth.module.ts')).not.toMatch(/FakeOtpProvider|useClass/);
-    // Issue #102: the real adapter is reached only through the explicit SMS_GATEWAY binding that bindOtpProvider returns.
     expect(codeOf('accounts/auth/auth.module.ts').match(/useExisting/g)?.length ?? 0).toBe(1);
     expect(codeOf('accounts/auth/auth.module.ts')).toMatch(/isSmsGatewayBinding\(options\.otpProvider\)\s*\?\s*\{ provide: OTP_PROVIDER, useExisting: SmsGatewayOtpProvider \}/);
   });

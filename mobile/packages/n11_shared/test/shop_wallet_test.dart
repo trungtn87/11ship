@@ -70,7 +70,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Đang bị chặn nhận đơn'), findsNothing);
     expect(find.textContaining('Đã ghi có'), findsOneWidget);
-    // A separate incoming transfer can also settle while the owner stays on the list.
     confirmed = false;
     await tester.tap(find.text('Cập nhật ví'));
     await tester.pumpAndSettle();

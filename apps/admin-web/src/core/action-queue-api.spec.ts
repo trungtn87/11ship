@@ -81,8 +81,8 @@ describe('Việc cần xử lý - parser', () => {
   it('refuses a half-valid answer instead of showing part of it', () => {
     const bad: Array<Record<string, unknown>> = [
       body({ generated_at: 'today' }),
-      body({ total: 2 }), // the count must be the rows sent
-      body({ items: [item(), item()], total: 2 }), // the same file twice is not two files
+      body({ total: 2 }),
+      body({ items: [item(), item()], total: 2 }),
       body({ items: [item({ kind: 'CHAT_MESSAGE' })] }),
       body({ items: [item({ link: { area: 'elsewhere', query: {} } })] }),
       body({ items: [item({ link: { area: 'shipper', query: { id: 3 } } })] }),
@@ -90,8 +90,8 @@ describe('Việc cần xử lý - parser', () => {
       body({ items: [item({ overdue: 'yes' })] }),
       body({ items: [item({ age_seconds: -1 })] }),
       body({ items: [item({ detail: { nested: { a: 1 } } })] }),
-      body({ sources: sources().slice(1) }), // a kind is missing: the page would not know its state
-      body({ sources: [...sources().slice(1), { kind: 'COMPLAINT', status: 'OK', count: 1, truncated: false }, ...sources().slice(0, 1)] }), // a kind twice
+      body({ sources: sources().slice(1) }),
+      body({ sources: [...sources().slice(1), { kind: 'COMPLAINT', status: 'OK', count: 1, truncated: false }, ...sources().slice(0, 1)] }),
       body({ sources: sources({ COMPLAINT: { kind: 'COMPLAINT', status: 'OK', count: '3', truncated: false } }) }),
       body({ sources: sources({ COMPLAINT: { kind: 'COMPLAINT', status: 'OK', count: 3 } }) }),
     ];

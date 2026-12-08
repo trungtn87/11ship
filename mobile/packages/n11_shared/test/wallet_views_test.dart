@@ -4,10 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// M04 UI phase tests: money formatting, the available = total - held rule, the not-wired state (no number, writes disabled), the sample
-// label on every screen, topup/withdraw validation, cancel rules, filters, and the rule that no UI action adds money.
-
-/// A confirmed top-up whose credited amount (100.000đ) is less than the amount requested (150.000đ).
 class _CreditedTopup extends SampleWalletSource {
   @override
   Future<WalletLoad<TopupRequest>> topup(String code) async => WalletReady<TopupRequest>(
@@ -15,7 +11,6 @@ class _CreditedTopup extends SampleWalletSource {
       );
 }
 
-/// A sample wallet whose profile status is whatever the test says, as the server reports it with the wallet.
 class _StatusWallet extends SampleWalletSource {
   _StatusWallet(this.status) : super(held: 0);
 
@@ -25,7 +20,6 @@ class _StatusWallet extends SampleWalletSource {
   Future<WalletLoad<Wallet>> wallet() async => WalletReady<Wallet>(Wallet(total: 150000, held: 0, driverStatus: status));
 }
 
-/// Counts the creates and holds each one until the test releases it, so a second tap can land while the first is still in flight.
 class _SlowTopupSource extends SampleWalletSource {
   int creates = 0;
   final Completer<void> gate = Completer<void>();
@@ -64,7 +58,6 @@ Future<void> mount(WidgetTester tester, Widget screen) async {
 }
 
 Future<void> tapKey(WidgetTester tester, String key) async {
-  // A horizontally scrolling chip row can have the target off screen; bring it into view so the tap really lands.
   await tester.ensureVisible(find.byKey(Key(key)));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(Key(key)));
@@ -76,7 +69,6 @@ Future<void> typeKey(WidgetTester tester, String key, String text) async {
   await tester.pump();
 }
 
-/// Any Text that looks like an amount ("148.000đ", "-1.000đ").
 Finder money() => find.byWidgetPredicate((Widget w) => w is Text && RegExp(r'\d+(\.\d{3})*đ').hasMatch(w.data ?? ''));
 
 bool isDisabled(WidgetTester tester, String key) => tester.widget<N11Button>(find.byKey(Key(key))).onPressed == null;
@@ -229,7 +221,6 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('status-label'))).data, 'Chờ chuyển tiền');
       expect(find.byKey(const Key('topup-cancel')), findsOneWidget);
       expect(find.byKey(const Key('topup-reported')), findsOneWidget);
-      // The transfer details belong to the created request.
       expect(find.byKey(const Key('topup-transfer-card')), findsOneWidget);
       expect(find.byKey(const Key('topup-qr-placeholder')), findsOneWidget);
 

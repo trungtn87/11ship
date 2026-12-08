@@ -4,21 +4,14 @@ import { complaintScopeSql } from '../../orders-delivery/feedback/complaint-repo
 import { FeedbackScope } from '../../orders-delivery/feedback/feedback-constants';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-/** One record still waiting, as stored. The service adds the wording, the rights and the sort; nothing here is invented or counted twice. */
 export interface QueueRecord {
-  /** Identity of the file within its kind: the same file is the same key on every read, so reloading never multiplies it. */
   readonly key: string;
-  /** null when the caller may not see this file's complaint code (out of its complaint scope): hidden, never guessed. */
   readonly code: string | null;
   readonly status: string;
-  /** Closed code of why it waits (the service turns it into words). */
   readonly reason: string;
   readonly waitingSinceMs: number;
-  /** The id the detail screen opens (a shipper, a top-up, a withdrawal or a finance request), when the web has such a screen. */
   readonly targetId: string | null;
-  /** The shop or Shipper the file is about: its display name/code comes from the owning module (M02 / M03), never from a join here. */
   readonly subject: { readonly kind: 'shop' | 'driver'; readonly id: string } | null;
-  /** True only when an existing rule of the system already calls it late; null = no such rule, so it is never labelled late. */
   readonly overdue: boolean | null;
   readonly detail: Readonly<Record<string, string | number | null>>;
 }
@@ -33,14 +26,8 @@ function whole(value: string | null | undefined): number {
   return n;
 }
 
-/**
- * M12 read side of "Việc cần xử lý": the files that still wait, one row per file, straight from the table that owns each (orders M10, complaints and
- * their money adjustments M11, wallet top-ups and withdrawals M04, shop payments and the menu entitlement #198). Plain reads: it writes nothing, takes
- * no lock and decides no right. Deliveries and Shipper reviews are read through their own repositories by the service.
- */
 @Injectable()
 export class AdminActionQueueReader {
-  /** Orders the shop has not confirmed yet. Waiting since the order was created; the system keeps its own phase deadlines, so nothing is called late here. */
   async ordersAwaitingConfirmation(context: TransactionContext, limit: number): Promise<QueueRecord[]> {
     const result = await context.query<{ order_id: string; code: string; since: string }>(
       `SELECT o.order_id::text AS order_id, o.code, ${ms('o.created_at')} AS since
@@ -50,7 +37,6 @@ export class AdminActionQueueReader {
     return result.rows.map((row) => ({ key: `order:${row.order_id}`, code: row.code, status: 'PENDING_CONFIRMATION', reason: 'ORDER_AWAITING_SHOP', waitingSinceMs: whole(row.since), targetId: null, subject: null, overdue: null, detail: { order_id: row.order_id } }));
   }
 
-  /** The code of the Order behind ORDER-sourced deliveries, so a delivery and its Order are ONE file whichever side the list reached it from. */
   async orderCodes(context: TransactionContext, orderIds: readonly string[]): Promise<Map<string, string>> {
     if (orderIds.length === 0) {
       return new Map();
@@ -59,7 +45,6 @@ export class AdminActionQueueReader {
     return new Map(result.rows.map((row) => [row.order_id, row.code]));
   }
 
-  /** When and why the goods of each failed delivery were left open (the incident record, not the delivery's end). */
   async openIncidents(context: TransactionContext, deliveryIds: readonly string[]): Promise<Map<string, { sinceMs: number; goods: string; reason: string }>> {
     if (deliveryIds.length === 0) {
       return new Map();
@@ -72,10 +57,6 @@ export class AdminActionQueueReader {
     return new Map(result.rows.map((row) => [row.delivery_id, { sinceMs: whole(row.since), goods: row.goods, reason: row.reason }]));
   }
 
-  /**
-   * Complaints that still wait for the administration (the same three statuses the overview counts) PLUS closed ones with a reconsideration request still
-   * PENDING. One row per complaint: its follow-up messages are never counted.
-   */
   async complaints(context: TransactionContext, limit: number, scope: FeedbackScope): Promise<QueueRecord[]> {
     const result = await context.query<{ complaint_id: string; code: string; status: string; awaiting_from: string | null; since: string; related_code: string; reconsider: string | null }>(
       `SELECT c.complaint_id::text AS complaint_id, c.code, c.status, c.awaiting_from, c.related_code, ${ms('c.created_at')} AS since, ${ms('r.requested_at')} AS reconsider
@@ -104,11 +85,6 @@ export class AdminActionQueueReader {
     });
   }
 
-  /**
-   * Commission adjustments of complaints whose money M04 has not posted: one row per adjustment, with the reason M04 gave. Every caller keeps the row (the
-   * count does not change), but the complaint code and the delivery code are read ONLY inside the caller's complaint scope (issue #261, the rule of
-   * complaintInScope); outside it they are NULL. The decision is taken in SQL, so no code path can print a hidden code by mistake.
-   */
   async pendingAdjustments(context: TransactionContext, limit: number, scope: FeedbackScope): Promise<QueueRecord[]> {
     const result = await context.query<{ adjustment_id: string; complaint_code: string | null; delivery_code: string | null; direction: string; amount: string; reason: string; since: string }>(
       `SELECT a.adjustment_id::text AS adjustment_id,
@@ -134,10 +110,6 @@ export class AdminActionQueueReader {
     }));
   }
 
-  /**
-   * Shop payments still waiting for the money to be confirmed. `overdue` is the system's own rule: the payment room posts its "quá 30 phút" reminder (reminded_at)
-   * once a request has waited that long; nothing else here is ever called late.
-   */
   async pendingShopPayments(context: TransactionContext, limit: number): Promise<QueueRecord[]> {
     const result = await context.query<{ request_id: string; shop_id: string; amount: string; since: string; late: boolean }>(
       `SELECT r.request_id::text AS request_id, r.shop_id::text AS shop_id, r.amount_requested_vnd::text AS amount, ${ms('r.created_at')} AS since, (r.reminded_at IS NOT NULL) AS late
@@ -148,12 +120,6 @@ export class AdminActionQueueReader {
     return result.rows.map((row) => ({ key: `shop-payment:${row.request_id}`, code: '', status: 'PENDING', reason: 'SHOP_PAYMENT_AWAITING_CONFIRMATION', waitingSinceMs: whole(row.since), targetId: row.request_id, subject: { kind: 'shop', id: row.shop_id }, overdue: row.late, detail: { amount_vnd: whole(row.amount) } }));
   }
 
-  /**
-   * Shops whose payment was CONFIRMED but whose menu entitlement was not granted afterwards. Only the two real records decide it (the confirmed request and
-   * the append-only grant history): nothing is read from chat. One row per SHOP (the entitlement belongs to the shop, so several confirmed payments are
-   * still one open job), waiting since the OLDEST confirmed payment that no later grant answered, opening the latest of them. A shop that is already
-   * expanded, or whose entitlement was granted/revoked by an administrator after the confirmation, is answered and leaves.
-   */
   async confirmedAwaitingGrant(context: TransactionContext, limit: number): Promise<QueueRecord[]> {
     const result = await context.query<{ request_id: string; shop_id: string; amount: string; since: string; payments: string }>(
       `SELECT x.request_id::text AS request_id, x.shop_id::text AS shop_id, x.amount::text AS amount, ${ms('x.since')} AS since, x.payments::text AS payments

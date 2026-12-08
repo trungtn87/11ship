@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Explicit approval of the two additive migrations already reviewed in PRs #165 and #170.
-# Does not apply migrations, edit DB values, or approve any other migration.
 set -euo pipefail
 
 test -n "${VPS_SSH_PRIVATE_KEY:-}" && test -n "${VPS_KNOWN_HOSTS:-}" || {
@@ -15,7 +13,6 @@ done
 schema_hash=$(sha256sum "database/migrations/$schema.sql" | cut -d' ' -f1)
 bootstrap_hash=$(sha256sum "database/migrations/$bootstrap.sql" | cut -d' ' -f1)
 [[ $schema_hash =~ ^[0-9a-f]{64}$ && $bootstrap_hash =~ ^[0-9a-f]{64}$ ]] || exit 1
-# Pin the exact reviewed SQL; edits require another review rather than a new blanket approval.
 [[ $schema_hash == 28c43af8392e4e14a3d7b7a3487ad0c740d24e12c3aeece2271210df09568fb0 ]] || { echo 'Shop-code migration differs from reviewed SQL' >&2; exit 1; }
 [[ $bootstrap_hash == 6b184f2463e52e61e45a27a6d8598024929a86b3c9212f716f102c21666ab9e2 ]] || { echo 'Password-session migration differs from reviewed SQL' >&2; exit 1; }
 

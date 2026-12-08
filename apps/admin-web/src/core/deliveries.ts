@@ -1,7 +1,3 @@
-// Model of "Vận hành › Giao hàng" (M07.07): the delivery list with filters and counters, the detail drawer (timeline, assignments, goods
-// custody) and the few Admin actions. PLAIN DATA plus the port the page talks to: dom/deliveries-view.ts draws it, core/deliveries-api.ts is the
-// real source. The page shows only what the server said; it never decides a right or a state change, and there is NO free "set status" field:
-// each action has its own server-side condition. The internal Shipper classification is never part of this page.
 
 import { Failure } from './accounts.js';
 
@@ -34,7 +30,6 @@ export const FRESHNESS_LABEL: Record<Freshness, string> = { LIVE: 'Trực tiếp
 export type Custody = 'SHIPPER' | 'SHOP' | 'HANDLED';
 export const CUSTODY_LABEL: Record<Custody, string> = { SHIPPER: 'Hàng ở shipper hoặc chưa rõ', SHOP: 'Hàng đã về quán', HANDLED: 'Đã xử lý, không giao tiếp' };
 
-/** What needs a person, as the server derived it from the stored state (M12-B). */
 export type DeliverySignal = 'SEARCH_STOPPED' | 'CUSTODY_OPEN' | 'FEE_UNKNOWN';
 export const DELIVERY_SIGNALS: readonly DeliverySignal[] = ['SEARCH_STOPPED', 'CUSTODY_OPEN', 'FEE_UNKNOWN'];
 export const DELIVERY_SIGNAL_LABEL: Record<DeliverySignal, string> = {
@@ -43,12 +38,10 @@ export const DELIVERY_SIGNAL_LABEL: Record<DeliverySignal, string> = {
   FEE_UNKNOWN: 'Chưa xác định phí',
 };
 
-/** Where a delivery came from: a shop's direct call, an Order, or a customer's own "gọi ship" (no shop). */
 export const DELIVERY_SOURCES = ['DIRECT', 'ORDER', 'CUSTOMER'] as const;
 export type DeliveryOrigin = (typeof DELIVERY_SOURCES)[number];
 export const DELIVERY_SOURCE_LABEL: Record<DeliveryOrigin, string> = { DIRECT: 'Quán gọi trực tiếp', ORDER: 'Từ Order', CUSTOMER: 'Khách gọi ship' };
 
-/** Who pays the fee, as shown in the detail. Labels for SENDER and RECIPIENT follow the customer-created delivery: the sender is the customer who ordered it. */
 export const FEE_PAYER_LABEL: Record<'CUSTOMER' | 'SHOP' | 'SENDER' | 'RECIPIENT', string> = { CUSTOMER: 'Khách', SHOP: 'Quán', SENDER: 'Người gửi', RECIPIENT: 'Người nhận' };
 
 export type SourceFilter = 'ALL' | 'DIRECT' | 'ORDER';
@@ -59,14 +52,12 @@ export interface DeliveryRow {
   readonly code: string;
   readonly source: DeliveryOrigin;
   readonly orderId: string | null;
-  /** Seconds the delivery has been waiting for the next step (searching: since the search began; accepted: since the Shipper took it); null when it is not waiting. */
   readonly waitSeconds: number | null;
   readonly signals: readonly DeliverySignal[];
   readonly shopName: string;
   readonly shipperName: string | null;
   readonly state: DeliveryStateName;
   readonly goodsValueVnd: number;
-  /** null = fee not determined: shown "Chưa xác định phí", never 0. */
   readonly feeVnd: number | null;
   readonly incidentOpen: boolean;
   readonly custody: Custody | null;
@@ -97,11 +88,9 @@ export interface AssignmentRecord {
   readonly acceptedAt: string;
   readonly endedAt: string | null;
   readonly endReason: string | null;
-  /** Who ended the assignment (SHIPPER, SHOP, ADMIN, SYSTEM), null while it is active. */
   readonly endActor: string | null;
 }
 
-/** Why there is (or is not) a position, apart from the position itself: the map says which of these it is. */
 export type LocationState = 'NO_SHIPPER' | 'NOT_RUNNING' | 'NO_POSITION' | 'AVAILABLE';
 export const LOCATION_STATES: readonly LocationState[] = ['NO_SHIPPER', 'NOT_RUNNING', 'NO_POSITION', 'AVAILABLE'];
 
@@ -121,7 +110,6 @@ export interface CommissionTrace {
   readonly ledgerAt: string | null;
 }
 
-/** The money facts of a delivery (M04 hold and ledger). FORBIDDEN: this Admin has no wallet.read, so nothing is shown (not even "0"). */
 export type DeliveryMoney = { readonly status: 'OK'; readonly commissions: readonly CommissionTrace[] } | { readonly status: 'FORBIDDEN' };
 
 export interface TimelineRecord {
@@ -151,7 +139,6 @@ export interface DeliveryDetail {
   readonly version: number;
   readonly shopName: string;
   readonly shipperName: string | null;
-  /** The contact is filled only when the server allowed this Admin to see it; otherwise null. */
   readonly recipientName: string | null;
   readonly recipientPhone: string | null;
   readonly recipientAddress: string | null;
@@ -165,12 +152,9 @@ export interface DeliveryDetail {
   readonly searchExpiresAt: string;
   readonly location: DeliveryLocation | null;
   readonly locationState: LocationState;
-  /** lat and lng are null for a customer-created delivery, which has no pickup point. */
   readonly pickup: { readonly addressText: string; readonly lat: number | null; readonly lng: number | null };
-  /** `address`, `lat` and `lng` are filled only for an Admin who may see the contact; `areaText` is the coarse place. */
   readonly dropoff: { readonly areaText: string | null; readonly addressText: string | null; readonly point: GeoPoint | null; readonly pinned: boolean };
   readonly links: {
-    /** null for a customer-created delivery. */
     readonly shopId: string | null;
     readonly shipperDriverId: string | null;
     readonly orderId: string | null;
@@ -182,7 +166,6 @@ export interface DeliveryDetail {
   readonly timeline: readonly TimelineRecord[];
   readonly incident: IncidentRecord | null;
   readonly policy: { readonly searchRadiusM: number; readonly commissionVnd: number | null; readonly feePolicyVersion: number | null };
-  /** Actions the server allows THIS Admin on THIS delivery now. */
   readonly can: ReadonlySet<DeliveryActionName>;
 }
 
@@ -198,11 +181,8 @@ export interface DeliveryQuery {
   readonly shop: string;
   readonly shipper: string;
   readonly page: number;
-  /** M12: a named group of the overview tiles (searching, waiting_pickup, delivering, stopped, custody_open, attention). */
   readonly group?: DeliveryGroup;
-  /** M12-B: only deliveries called directly by a shop, or only those from an Order. Absent = both. */
   readonly source?: SourceFilter;
-  /** M12: which moment `from`/`to` bound; absent = the creation of the delivery. */
   readonly basis?: 'created' | 'ended';
 }
 
@@ -231,14 +211,10 @@ export interface DeliveryActionRequest {
   readonly id: string;
   readonly name: DeliveryActionName;
   readonly version: number;
-  /** Required by every action: why, for the audit. */
   readonly reason: string;
-  /** record-custody: GOODS_RETURNED or HANDLED_NO_RETURN. */
   readonly resolution?: 'GOODS_RETURNED' | 'HANDLED_NO_RETURN';
-  /** adjust-after-pickup: the new fee and/or the new descriptive address (the before/after is written to the audit). */
   readonly feeVnd?: number;
   readonly recipientAddress?: string;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
@@ -249,7 +225,6 @@ export type DeliveryActionResult =
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
   | { readonly kind: 'refused'; readonly code: string }
-  /** The answer was lost: the action MAY have run. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -275,7 +250,6 @@ export const NOT_WIRED_DELIVERIES_REASON = 'Quản lý giao hàng chưa được
 export interface DeliverySource {
   list(query: DeliveryQuery): Promise<DeliveryListRead>;
   detail(id: string): Promise<DeliveryDetailRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   action(request: DeliveryActionRequest): Promise<DeliveryActionResult>;
 }
 

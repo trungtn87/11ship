@@ -28,25 +28,10 @@ const RESOURCE = 'wallet_topup_request';
 const EVENT_CHANGED = 'wallet.topup_request.changed.v1';
 const OPERATION_SEPAY_DISMISS = 'admin.sepay_inbox.dismissed.v1';
 const SEPAY_RESOURCE = 'sepay_transfer_inbox';
-/** The queue shows at most this many items per call; the Administrator works it down in order. */
 const SEPAY_QUEUE_LIMIT = 50;
-/** A bank time later than the database clock by more than this is a typing error, not a payment. */
 const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/**
- * Administration of the Shipper top-up requests (M04-B2.2b): list and read them (`wallet.read`), reject a PENDING one or CONFIRM the money received
- * (`wallet.topup.record`). SYSTEM has both rights implicitly; an ADMIN only the ones SYSTEM granted, asked again UNDER the locks of every call
- * (FinanceAccessParticipant, FOR SHARE on the right's row, after the fresh database clock). Nothing here trusts a cookie alone, a hidden button or an app permission.
- *
- * A confirmation is ONE transaction opened by the idempotency executor, in the lock order of ADR-004 3.1: idempotency record -> the administrator (user,
- * membership, factor, session) -> the finance right FOR SHARE -> the Shipper root (drivers FOR UPDATE) -> the wallet FOR UPDATE -> the request FOR UPDATE (state, version, owner and wallet read again)
- * -> the receiving account FOR SHARE -> bank record (IN) -> topup -> ledger credit -> wallet balance -> request CONFIRMED -> audit -> outbox ->
- * the executor's record -> COMMIT. The amount credited is the ACTUAL amount the administrator recorded from the statement; the amount asked for is kept. Any
- * refusal, any failure of any step and a bank transaction recorded before (by anyone, any key, any wallet) roll the WHOLE transaction back: no row of the
- * bank, the topup, the ledger, the wallet or the request is left. A replay of the same key answers only after the administrator, the session and the right were
- * checked again, and never writes. The Shipper is not activated and no other ledger kind is touched.
- */
 @Injectable()
 export class AdminTopupService {
   readonly #lockTimeoutMs: number;
@@ -80,10 +65,6 @@ export class AdminTopupService {
     });
   }
 
-  /**
-   * The accounts a confirmation can name (read-only projection for the record right, SYSTEM implicit): identifier, bank code, the number MASKED to its last
-   * four digits and whether it receives now. The holder and the full number never leave the SYSTEM-only account routes. Authorized under the locks like every call.
-   */
   async receivingAccounts(sessionToken: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -128,7 +109,6 @@ export class AdminTopupService {
     };
     return this.#command('confirm', sessionToken, csrfHeader, requestId, logical, key, meta, async (context, locked, driverClosed, row, nowMs) => {
       if (driverClosed) {
-        // No money is credited to a closed profile; the request is dealt with (rejected) instead.
         throw new AppError('DRIVER_STATE_CONFLICT');
       }
       if (body.receivedAtMs > nowMs + FUTURE_TOLERANCE_MS) {
@@ -146,7 +126,6 @@ export class AdminTopupService {
         settledBy: { kind: 'ADMIN', userId: locked.known.userId },
       });
       const after = await this.#resolve(context, row, body.expectedVersion, 'CONFIRMED', locked);
-      // A SePay transfer already in the inbox for this account, reference and amount is now evidence of this confirmation (LINKED, not queued).
       const accountNumber = await this.accounts.accountNumberOf(context, body.systemAccountId);
       if (accountNumber !== undefined) {
         await this.evidence.linkManualConfirmation(context, { accountNumber, referenceCode: body.canonicalTransactionId, amountVnd: BigInt(body.actualAmountVnd), requestId: row.requestId });
@@ -156,11 +135,6 @@ export class AdminTopupService {
     });
   }
 
-  /**
-   * The SePay evidence the Administrator must still decide (NEEDS_ADMIN: wrong or missing code, wrong amount, no request, and so on). Read-only,
-   * under the finance right to read. A confirmation of the same bank reference from the top-up screen links the row (see confirm); the other way
-   * to close one is dismissSepayEvidence.
-   */
   async sepayQueue(sessionToken: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -184,7 +158,6 @@ export class AdminTopupService {
     });
   }
 
-  /** Closes one queue item as not a Shipper top-up (fixed reason). Writes the audit row with the reason it had before. Asked again under the locks. */
   dismissSepayEvidence(sessionToken: string | undefined, csrfHeader: unknown, inboxId: string, body: SepayDismissBody, meta: { requestId: string }): Promise<JsonObject> {
     return this.actor.precheck(sessionToken, { required: true, header: csrfHeader }).then((known) =>
       this.transactions.withTransaction(async (context) => {
@@ -211,7 +184,6 @@ export class AdminTopupService {
     );
   }
 
-  /** The common shell of a write; `apply` returns the request as it is after the change. */
   #command(
     command: Command,
     sessionToken: string | undefined,
@@ -244,7 +216,6 @@ export class AdminTopupService {
         },
         async (context) => {
           const { locked, nowMs } = await this.#authorize(context, known, 'read', FINANCE_PERMISSION_TOPUP_RECORD);
-          // Discovery only: which Shipper to lock first. Every decision below is made again under the locks.
           const found = await this.requests.findById(context, requestId);
           if (found === undefined) {
             throw new AppError('TOPUP_REQUEST_NOT_FOUND');
@@ -253,7 +224,6 @@ export class AdminTopupService {
           if (driver === undefined) {
             throw new AppError('DRIVER_NOT_FOUND');
           }
-          // ADR-004 3.1: Shipper root -> WALLET root -> topup source (the request). Nothing below is decided before the request is read again.
           if (!(await this.posting.lockWalletOf(context, found.walletId, found.driverId))) {
             throw new AppError('TOPUP_REQUEST_NOT_FOUND');
           }
@@ -282,7 +252,6 @@ export class AdminTopupService {
   async #resolve(context: TransactionContext, row: AdminTopupRow, expectedVersion: number, state: 'CONFIRMED' | 'REJECTED', locked: LockedActor): Promise<AdminTopupRow> {
     const resolved = await this.requests.resolve(context, row.requestId, expectedVersion, state, { kind: 'ADMIN', userId: locked.known.userId });
     if (resolved === undefined) {
-      // Locked and checked just above: unreachable. Never guess; the whole transaction rolls back.
       throw new AppError('TOPUP_REQUEST_STATE_CONFLICT');
     }
     return { ...resolved, actualAmountVnd: null, receivedAtMs: null };
@@ -300,7 +269,6 @@ export class AdminTopupService {
       outcome: 'SUCCESS',
       metadata: { state: row.state, ...detail },
     });
-    // The event carries the identifier, the state, the version, and (for CONFIRMED) the actual credited amount.
     await this.outbox.append(context, {
       eventType: EVENT_CHANGED,
       eventSchemaVersion: 1,
@@ -316,7 +284,6 @@ export class AdminTopupService {
     });
   }
 
-  /** The administrator under the module's locks, the database clock read after them, then the finance right asked again (FOR SHARE). */
   async #authorize(context: TransactionContext, known: SessionLookup, mode: 'read' | 'write', permission: FinancePermissionKey): Promise<{ locked: LockedActor; nowMs: number }> {
     const locked = await this.actor.lock(context, known, { user: mode, factor: 'read' });
     const nowMs = await freshClockMs(context);

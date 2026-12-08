@@ -18,8 +18,6 @@ import { TransactionManager } from '../platform/transaction/transaction-manager'
 import { NotificationController } from './notification.controller';
 import { NotificationInboxService } from './notification-inbox-service';
 
-// Real Nest parsers, session guard and cryptographic verifier. Only persistence and inbox business data are fixtures.
-// This specifically covers the Android path that WEB-only M08 integration fixtures cannot exercise.
 describe('M08 native HTTP body proof (#151)', () => {
   let app: INestApplication;
   let origin: string;

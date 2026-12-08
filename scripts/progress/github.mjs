@@ -1,8 +1,3 @@
-// Collects the GitHub facts the resolver needs, using the REST API only.
-//
-// The snapshot keeps just the fields the resolver reads: number, title (display only), state,
-// draft, merged_at, head SHA, labels, check runs, and for review-labelled open PRs the trusted
-// review status of the CURRENT head (sha, context, state). PR bodies are never fetched.
 
 import {
   MAIN_LOOKBACK,
@@ -43,7 +38,6 @@ export function makeClient({ token, apiBase = 'https://api.github.com', fetchImp
       try {
         detail = String((await res.json()).message ?? '').slice(0, 160);
       } catch {
-        /* no JSON body */
       }
       throw new GitHubError(res.status, path.split('?')[0], detail);
     }
@@ -62,14 +56,6 @@ async function paginate(get, path, { perPage = 100, maxPages = 10, pick = (x) =>
   return items;
 }
 
-/**
- * The review result recorded for ONE commit SHA: the newest status of the review context that the
- * Actions token created. Only { sha, context, state } is kept. `sha` is what GitHub reports for the
- * commit, not what we asked for, so the resolver compares real values. A status written by anybody
- * else is ignored (the combined-status endpoint returns the newest status per context, so a forged
- * newer one can only hide the real one, which fails closed, never grant a review). Returns null
- * when there is none. An API error throws: the dashboard is not generated from a guess.
- */
 export async function reviewStatusFor(get, repo, sha) {
   let reportedSha = null;
   for (let page = 1; page <= 5; page += 1) {
@@ -122,13 +108,6 @@ export async function collectSnapshot({ repo, mainBranch, requiredChecks, pinned
   return { repo, pulls, main };
 }
 
-/**
- * True only for the commit the progress workflow itself creates. Every condition must hold, and a
- * missing field counts as "no": exact one-line message, bot name and email as author AND committer,
- * a GitHub login that is the bot when GitHub reports one, a single parent, and a change to
- * docs/PROGRESS.md and nothing else. The last condition is what matters most: such a commit has
- * exactly the code of its parent, so the parent's CI also covers it.
- */
 export async function isTrustedProgressCommit(get, repo, c) {
   const meta = c.commit ?? {};
   const message = String(meta.message ?? '').trim();
@@ -145,15 +124,6 @@ export async function isTrustedProgressCommit(get, repo, c) {
   return files.length === 1 && files[0].filename === PROGRESS_FILE && (detail.parents ?? []).length === 1;
 }
 
-/**
- * Main CI facts. `head_sha` is the real tip of main and is never replaced. CI is read from
- * `ci_sha`, which is the head itself unless the head is a trusted progress-bot commit (GITHUB_TOKEN
- * pushes do not start CI), in which case it is the commit directly below, repeated while the
- * commits above it are also trusted progress commits. A normal head without required checks is NOT
- * walked past: it keeps its own (empty or running) checks, so main CI is NONE or RUNNING, never the
- * green of an older commit. `skipped_progress_shas` lists the bot commits that were passed over,
- * newest first, so the resolver can verify the chain starts at the head.
- */
 export async function collectMain(get, { repo, mainBranch, lookback = MAIN_LOOKBACK }) {
   const commits = await get(`/repos/${repo}/commits?sha=${encodeURIComponent(mainBranch)}&per_page=${lookback}`);
   const headSha = commits[0]?.sha ?? null;
@@ -161,7 +131,7 @@ export async function collectMain(get, { repo, mainBranch, lookback = MAIN_LOOKB
   let ciSha = null;
   for (let i = 0; i < commits.length; i += 1) {
     const c = commits[i];
-    if (i > 0 && c.sha !== (commits[i - 1].parents ?? [])[0]?.sha) break; // not a straight line: stop, fail closed
+    if (i > 0 && c.sha !== (commits[i - 1].parents ?? [])[0]?.sha) break;
     if (!(await isTrustedProgressCommit(get, repo, c))) {
       ciSha = c.sha;
       break;

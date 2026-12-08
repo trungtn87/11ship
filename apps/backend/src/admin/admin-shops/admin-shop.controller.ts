@@ -7,12 +7,6 @@ import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { AdminShopService } from './admin-shop-service';
 import { parseNoQuery, parseShopHistoryQuery, parseShopId, parseShopListQuery, parseSetupRequestBody, parseShopMenuQuery, parseStatusChangeBody } from './admin-shop-validation';
 
-/**
- * /v1/admin/shops (M02 "Quản lý quán", Administration web): GET list, GET detail, GET menu / history / preview of one shop, and POST disable / enable / request-info / clear-request (issue #190: the setup readiness and the administrator's request to complete it).
- * The SESSION cookie is the only credential; the actor comes from the session and the target from the path, never from a body. Same order as every
- * administration write: transport, quota, strict parser, cookie/CSRF precheck, then the service authorizes again under locks. There is no route that
- * edits a profile, a schedule, a price or a dish, and none that creates or deletes a shop: the owner does that in 11Food. No-store comes from the module.
- */
 @Controller('admin/shops')
 export class AdminShopController {
   readonly #transport: AdminTransport;

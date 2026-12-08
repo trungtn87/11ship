@@ -29,9 +29,6 @@ import 'device_bridge.dart';
 import 'native_auth.dart';
 import 'session_controller.dart';
 
-/// The real wiring of one app: HTTPS to the configured server (normal TLS verification only), the Keystore bridge, and the session.
-/// A build without a valid HTTPS server address cannot sign in; hardware attestation is never required.
-/// [transport] and [bridge] are replaced by tests only.
 SessionController createSessionController(ClientApp app, AppConfig config, {ApiTransport? transport, DeviceBridge? bridge, DateTime Function()? now}) {
   final Uri? base = config.apiUri;
   final bool ready = base != null;
@@ -45,7 +42,6 @@ SessionController createSessionController(ClientApp app, AppConfig config, {ApiT
   );
 }
 
-/// The three connected flows of an app, built on its session. [location] is for tests; the real one is the Kotlin channel.
 class AppFlows {
   AppFlows({required this.session, required this.reset, this.shop, this.driver, this.m02, this.addresses, this.shopDeliveries, this.shipperDeliveries, this.customerDeliveries, this.orders, this.notifications, this.notificationSource, this.push, this.feedback, this.picker = const NoImagePicker()});
 
@@ -54,33 +50,24 @@ class AppFlows {
   final ShopController? shop;
   final DriverController? driver;
 
-  /// Food only: the M02 shop-management, menu and customer screens.
   final M02Flows? m02;
 
-  /// Food only: the customer's delivery address book (M05).
   final AddressBookController? addresses;
 
-  /// Food only: the shop's delivery requests (M07). Sample data only in a preview build.
   final ShopDeliverySource? shopDeliveries;
 
-  /// Ship only: the Shipper's offers and deliveries (M07).
   final ShipperDeliverySource? shipperDeliveries;
 
-  /// Food only: the customer's direct delivery calls (M07 / PR #231). Sample data only in a preview build.
   final CustomerDeliverySource? customerDeliveries;
 
-  /// Food only: the cart and the food Orders of both sides (M10). Sample data only in a preview build.
   final OrderRuntime? orders;
 
-  /// M08: this account's inbox in this app, its server source, and the phone's push link. Null only in a test that builds no notifications.
   final NotificationController? notifications;
   final NotificationSource? notificationSource;
   final PushSync? push;
 
-  /// M11: ratings and complaints of this app's account. Real server contract; no sample data.
   final M11Source? feedback;
 
-  /// The OS photo picker for complaint evidence pictures (a test passes its own).
   final ImagePickerPort picker;
 }
 
@@ -133,7 +120,6 @@ AppFlows createFlows(
             session: session,
             location: where,
             onboarding: shop,
-            // The real server contract unless a test passes its own ports.
             menuApi: menuApi ?? HttpMenuApi(session: session, base: base),
             publicApi: publicApi ?? HttpPublicShopApi(transport: http, base: base),
             discoveryApi: discoveryApi ?? HttpDiscoveryApi(transport: http, base: base),
@@ -144,8 +130,6 @@ AppFlows createFlows(
   );
 }
 
-/// The cart and the order sources of 11Food. The cart belongs to the signed-in account: it is read when a person signs in and dropped when the session
-/// ends, so the next person never sees it.
 OrderRuntime _orderRuntime(SessionController session, AddressBookController? book, LocationProvider location, M07MapBuilder? mapBuilder, M07PinPickerBuilder? pinPicker, M11Source feedback, ImagePickerPort picker) {
   final SampleOrderStore? store = kM10UiPreview ? SampleOrderStore() : null;
   final CustomerOrderSource customer = store != null ? SampleCustomerOrders(store) : HttpCustomerOrderSource(session: session);

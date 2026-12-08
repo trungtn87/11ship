@@ -1,26 +1,10 @@
 import { isValidPoint, LatLng } from './shipping-eligibility';
 
-// M06-C: may this delivery be added to the work the Shipper already has? Pure rules over a time matrix that M14 supplies.
-//
-// The protection: every delivery the Shipper already accepted keeps its ORIGINAL ETA (stored once by M07, never reset). A new delivery may
-// delay each of them by at most `maxDelaySeconds` IN TOTAL against that original ETA, so a first +3 min followed by a second +7 min is refused at
-// the second (the second is compared with the original, not with the already-delayed one).
-//
-// The forecast route used for that check is the plan that finishes ALL remaining stops soonest (every pickup before its own drop-off, the time
-// to take and hand over the goods counted; ties go to the plan that delays the old deliveries least). Checking "some order exists" would be
-// empty, since the old deliveries can always be served first. The forecast is only an evaluation at the moment of acceptance: the Shipper still
-// chooses the real order of delivery and nothing here forces a direction or changes an ETA.
-//
-// ASSUMPTION to confirm with the Owner: "forecast route = fastest complete plan". The approved text fixes the limit and the examples
-// (A 18:30 -> 18:33 allowed -> 18:37 refused), not the planner.
-
 export type BatchReason = 'LOCATION_STALE' | 'ROUTE_DATA_UNAVAILABLE' | 'BATCH_ORDER_DATA_MISSING' | 'BATCH_DELAY_EXCEEDED' | 'BATCH_BUDGET_EXCEEDED';
 
 export interface BatchOrder {
   readonly orderId: string;
-  /** Original ETA of the drop-off (completion of the hand-over), epoch ms. Required for an order already accepted. */
   readonly originalEtaMs: number | null;
-  /** True when the goods are already on board: only the drop-off remains. */
   readonly pickedUp: boolean;
   readonly pickup: LatLng | null;
   readonly dropoff: LatLng | null;
@@ -44,7 +28,6 @@ export interface BatchStop {
   readonly point: LatLng;
 }
 
-/** The points, in a fixed order, for which M14 must give a duration matrix: the Shipper first, then every remaining stop. */
 export function batchStops(open: readonly BatchOrder[], candidate: CandidateOrder): BatchStop[] | undefined {
   const stops: BatchStop[] = [];
   for (const order of open) {
@@ -72,12 +55,7 @@ export interface BatchInput {
   readonly open: readonly BatchOrder[];
   readonly candidate: CandidateOrder;
   readonly params: BatchParams;
-  /**
-   * seconds[i][j] = travel time from point i to point j, over [driver, ...batchStops(open, candidate)] in that order; null/NaN/negative or a
-   * missing matrix means M14 could not compute it. Never a straight-line guess.
-   */
   readonly matrix: readonly (readonly (number | null)[])[] | undefined;
-  /** Upper bound of search steps; exceeding it is a refusal, never a silent shortcut. */
   readonly budget: number;
 }
 
@@ -89,7 +67,6 @@ export const DEFAULT_BATCH_BUDGET = 100_000;
 
 export function evaluateBatch(input: BatchInput): BatchVerdict {
   const { open, candidate, params } = input;
-  // A Shipper with nothing in hand: nothing to protect, so no route is needed (they may take an order whose drop-off has no GPS yet).
   if (open.length === 0) {
     return { feasible: true, applicable: false, sequence: [], delaysSeconds: {} };
   }
@@ -120,7 +97,6 @@ export function evaluateBatch(input: BatchInput): BatchVerdict {
 
   const limitMs = params.maxDelaySeconds * 1000;
   const originalEta = new Map(open.map((order) => [order.orderId, order.originalEtaMs as number]));
-  // Stop k (0-based) is matrix node k + 1. A drop-off may only follow its own pickup; a picked-up order has no pickup stop.
   const pickupIndexOf = new Map<string, number>();
   stops.forEach((stop, k) => {
     if (stop.kind === 'PICKUP') {
@@ -154,7 +130,7 @@ export function evaluateBatch(input: BatchInput): BatchVerdict {
       if (stop.kind === 'DROPOFF') {
         const pickup = pickupIndexOf.get(stop.orderId);
         if (pickup !== undefined && (done & (1 << pickup)) === 0) {
-          continue; // a drop-off never precedes its own pickup
+          continue;
         }
       }
       choices.push({ k, travel: node === k + 1 ? 0 : seconds(node, k + 1) });
@@ -169,7 +145,7 @@ export function evaluateBatch(input: BatchInput): BatchVerdict {
       const stop = stops[k] as BatchStop;
       const finish = timeMs + travel * 1000 + (stop.kind === 'PICKUP' ? params.pickupServiceSeconds : params.handoffServiceSeconds) * 1000;
       if (best !== undefined && finish > best.makespanMs) {
-        continue; // time only grows along a path: it cannot beat the best plan found
+        continue;
       }
       let worst = worstDelayMs;
       const isOld = stop.kind === 'DROPOFF' && originalEta.has(stop.orderId);

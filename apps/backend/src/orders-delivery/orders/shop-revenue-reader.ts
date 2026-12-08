@@ -2,41 +2,29 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// Shop revenue (issue #391): the value of the dishes of COMPLETED orders of ONE shop over a Vietnam calendar period. Read only. One statement per read, so
-// the totals and the per-day rows are one snapshot and always agree. No other money is involved: no delivery fee, no tip, no COD, no wallet movement.
-// The value is orders.items_total_vnd, which the database freezes once the order is confirmed (trigger orders_guard), so a COMPLETED order keeps the value it
-// had when the shop confirmed it. No discount or voucher column exists on orders at the time of writing (checked against database/migrations).
-
 export const SHOP_REVENUE_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 
 export interface ShopRevenuePeriod {
-  /** Inclusive first Vietnam calendar day, YYYY-MM-DD. */
   readonly from: string;
-  /** Inclusive last Vietnam calendar day, YYYY-MM-DD. */
   readonly to: string;
 }
 
 export interface ShopRevenueTotalsRow {
-  /** COMPLETED orders of the shop in the period, one per order. */
   readonly completedCount: bigint;
-  /** Sum of items_total_vnd of those orders (whole VND). */
   readonly itemsVnd: bigint;
 }
 
 export interface ShopRevenueDayRow extends ShopRevenueTotalsRow {
-  /** Vietnam calendar day, YYYY-MM-DD. Days with no completed order are present with zeros. */
   readonly day: string;
 }
 
 export interface ShopRevenueOrderRow {
   readonly orderId: string;
   readonly code: string;
-  /** The exact instant the order ended, ISO 8601 with microseconds. */
   readonly endedAt: string;
   readonly itemsVnd: bigint;
 }
 
-/** A cursor position: the exact ended_at text and the order id of the last row returned. */
 export interface ShopRevenueCursor {
   readonly endedAt: string;
   readonly orderId: string;
@@ -64,7 +52,6 @@ function bigintOf(raw: unknown): bigint {
 
 @Injectable()
 export class ShopRevenueReader {
-  /** Totals and every day of the period, from ONE statement (one snapshot). */
   async summary(context: TransactionContext, shopId: string, period: ShopRevenuePeriod): Promise<{ totals: ShopRevenueTotalsRow; days: ShopRevenueDayRow[] }> {
     const result = await context.query<{ totals: RawTotals; days: RawDay[] }>(
       `WITH bounds AS (
@@ -106,10 +93,6 @@ export class ShopRevenueReader {
     return { totals: totalsOf(row.totals), days: row.days.map((day) => ({ day: day.date, ...totalsOf(day) })) };
   }
 
-  /**
-   * COMPLETED orders of the shop in the period, newest first, after the cursor (keyset on ended_at, order_id). Asks for one row more than `limit`
-   * so the caller knows whether another page exists.
-   */
   async orders(context: TransactionContext, shopId: string, period: ShopRevenuePeriod, limit: number, cursor: ShopRevenueCursor | undefined): Promise<ShopRevenueOrderRow[]> {
     const result = await context.query<{ order_id: string; code: string; ended_at: string; items_total_vnd: string }>(
       `WITH bounds AS (

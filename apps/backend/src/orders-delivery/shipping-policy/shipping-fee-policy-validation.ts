@@ -1,9 +1,6 @@
 import { AppError } from '../../platform/common/app-errors';
 import { MAX_DISTANCE_M, FeePolicy, validateFeePolicy } from './shipping-fee-policy';
 
-// Strict parsers of the fee-policy routes (M06-A). Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID; a well-shaped
-// table that breaks a business rule (gap, overlap, negative fee ...) is SHIPPING_POLICY_INVALID. The actor never comes from a body.
-
 const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };
@@ -96,7 +93,6 @@ export function parseApplyBody(body: unknown): ApplyBody {
 
 export interface PreviewBody {
   readonly distanceM: number;
-  /** Absent: price against the table in force. Present: price against the table being edited. */
   readonly policy: FeePolicy | null;
 }
 

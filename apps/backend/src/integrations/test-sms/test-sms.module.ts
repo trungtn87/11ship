@@ -1,9 +1,5 @@
 import { DynamicModule, Module, OnApplicationShutdown } from '@nestjs/common';
 
-// Ties the test SMS runtime to the application lifecycle (M01.22): when the application shuts down (SIGTERM/SIGINT go
-// through the shutdown hooks main.ts enables) the private listener is closed and this instance's discovery state is
-// removed. Imported only when TEST_INBOX is active; otherwise nothing of the test inbox exists.
-
 export interface StoppableRuntime {
   stop(): Promise<void>;
 }

@@ -3,12 +3,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-// The Kotlin side of the device binding (mobile/tool/android-templates/kotlin/…). The Android Keystore key is generated, kept and
-// used for signing THERE: this app code only ever receives public metadata (the public key, the attestation chain) and signatures.
-// There is no method that returns a private key, and none that signs arbitrary bytes for another app: the join endorsement is
-// built and signed natively from the fields below.
-
-/// The reasons the native side refuses, as a closed list (never platform text).
 enum DeviceBridgeFailure { unsupported, noKey, peerUnavailable, failed }
 
 class DeviceBridgeException implements Exception {
@@ -24,16 +18,12 @@ class DeviceBridgeException implements Exception {
 class DeviceKeyState {
   const DeviceKeyState({required this.keyId, required this.publicKeySpki, required this.chain, required this.bindingId, required this.generation});
 
-  /// The id the SERVER gave this key at registration; null while it was generated but never accepted.
   final String? keyId;
 
-  /// Base64 DER SubjectPublicKeyInfo.
   final String publicKeySpki;
 
-  /// Base64 DER certificates, leaf first (Android Key Attestation).
   final List<String> chain;
 
-  /// The binding this app last saw in a server answer, with its generation.
   final String? bindingId;
   final int? generation;
 }
@@ -53,25 +43,20 @@ class Endorsement {
   final String bindingId;
   final String authorizerKeyId;
 
-  /// base64url DER, over the JOIN message the peer built itself.
   final String signature;
 }
 
 abstract class DeviceBridge {
-  /// A random identifier kept on the phone, sent as the legacy `device_id` metadata only (it grants nothing).
   Future<String> deviceId();
 
   Future<DeviceKeyState?> currentKey();
 
-  /// Generates a NEW non-exportable P-256 key whose attestation challenge is the server nonce (base64url). Throws
-  /// [DeviceBridgeFailure.unsupported] when the phone cannot attest in TEE / StrongBox.
   Future<DeviceKeyState> generateKey(String challengeBase64Url);
 
   Future<void> saveKeyId(String keyId);
 
   Future<void> deleteKey();
 
-  /// Signs with the app's key; the result is base64url DER.
   Future<String> sign(Uint8List message);
 
   Future<void> rememberBinding(String bindingId, int generation);
@@ -84,10 +69,8 @@ abstract class DeviceBridge {
 
   Future<void> clearToken();
 
-  /// The other 11Ship app on this phone, if it is installed, signed by the same key and has a binding. Null otherwise.
   Future<PeerState?> peer();
 
-  /// Asks the other app (a signature-protected Binder service, caller checked by UID, package and signer) to endorse joining.
   Future<Endorsement> requestEndorsement({
     required String challengeId,
     required String nonce,
@@ -99,7 +82,6 @@ abstract class DeviceBridge {
 class MethodChannelDeviceBridge implements DeviceBridge {
   MethodChannelDeviceBridge({required this.environment, MethodChannel? channel}) : _channel = channel ?? const MethodChannel('vn.eleven.n11/device');
 
-  /// The non-secret build environment identifier (the same value the server pins).
   final String environment;
   final MethodChannel _channel;
 

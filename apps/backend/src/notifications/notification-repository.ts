@@ -11,9 +11,6 @@ import {
   TargetType,
 } from './notification-constants';
 
-// SQL of the M08 tables (app.notifications and its siblings). Every method takes the caller's TransactionContext: none of them begins, commits or rolls
-// back. Times are read as epoch milliseconds and written with the database clock; nothing here decides policy.
-
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
 
@@ -26,11 +23,8 @@ function num(raw: unknown): number {
 }
 const numOrNull = (raw: unknown): number | null => (raw === null || raw === undefined ? null : num(raw));
 
-// ---- row shapes ----------------------------------------------------------------------------------------------------------------
-
 export interface NotificationConfig {
   readonly pushEnabled: boolean;
-  /** Sound for an account that has not chosen yet (Administration setting). */
   readonly defaultSound: boolean;
   readonly visibleDays: number;
   readonly purgeDays: number;
@@ -136,7 +130,6 @@ export interface NewNotification {
   readonly sourceEventId: string | null;
   readonly validForMs: number | null;
   readonly purgeDays: number;
-  /** How long ago the fact happened (the event's age): the row is dated by the fact, not by the moment it was consumed. 0 = now. */
   readonly ageMs?: number;
 }
 
@@ -218,7 +211,6 @@ export interface PushDetailRow {
 
 @Injectable()
 export class NotificationRepository {
-  // ---- configuration ---------------------------------------------------------------------------------------------------------
 
   async readConfig(context: TransactionContext, lock = false): Promise<NotificationConfig> {
     const result = await context.query<{
@@ -250,7 +242,6 @@ export class NotificationRepository {
     };
   }
 
-  /** Creates the single row on the first change and checks the expected version afterwards (0 = no row yet). */
   async writeConfig(context: TransactionContext, expectedVersion: number, next: Omit<NotificationConfig, 'version' | 'updatedAtMs'>, actorUserId: string): Promise<boolean> {
     if (expectedVersion === 0) {
       const inserted = await context.query(
@@ -270,12 +261,6 @@ export class NotificationRepository {
     return updated.rowCount === 1;
   }
 
-  // ---- tokens ----------------------------------------------------------------------------------------------------------------
-
-  /**
-   * Binds a token to the CALLING session. The same physical token still alive under another session (another account on this phone, an older login) ends as
-   * REPLACED in the same statement sequence, and the session's own previous token ends as REPLACED when the token changed. Returns the token id.
-   */
   async registerToken(context: TransactionContext, input: { tokenId: string; sessionId: string; userId: string; app: NotificationApp; provider: 'FCM'; token: string; digest: string }): Promise<string> {
     await context.query(
       `UPDATE app.notification_push_tokens SET invalidated_at = ${CLOCK}, invalid_reason = 'REPLACED'
@@ -311,7 +296,6 @@ export class NotificationRepository {
     await context.query(`UPDATE app.notification_push_tokens SET invalidated_at = ${CLOCK}, invalid_reason = $2 WHERE token_id = $1::uuid AND invalidated_at IS NULL`, [tokenId, reason]);
   }
 
-  /** Live tokens of the account in this app, ONLY while their session is alive (not revoked, not expired). */
   async liveTokens(context: TransactionContext, userId: string, app: NotificationApp): Promise<TokenRow[]> {
     const result = await context.query<{ token_id: string; session_id: string; user_id: string; app: NotificationApp; token: string }>(
       `SELECT t.token_id, t.session_id, t.user_id, t.app, t.token
@@ -328,9 +312,6 @@ export class NotificationRepository {
     return (result.rowCount ?? 0) > 0;
   }
 
-  // ---- events and notifications -----------------------------------------------------------------------------------------------
-
-  /** True when this call is the first to consume the event. Same transaction as the rows it produces, so a redelivery either finds all of them or none. */
   async claimEvent(context: TransactionContext, eventId: string, eventType: string, outcome: string): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.notification_consumed_events (event_id, event_type, consumed_at, outcome) VALUES ($1::uuid, $2, ${CLOCK}, $3) ON CONFLICT (event_id) DO NOTHING`,
@@ -339,10 +320,6 @@ export class NotificationRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * P6-9: a late event settles its outcome after the rows it produced are known: DELIVERED_LATE wins over STALE_EVENT, STALE_EVENT only replaces the
-   * plain 'OK' (so an event with one late card and one dropped reminder ends as DELIVERED_LATE).
-   */
   async settleEventOutcome(context: TransactionContext, eventId: string, outcome: 'STALE_EVENT' | 'DELIVERED_LATE'): Promise<void> {
     await context.query(
       `UPDATE app.notification_consumed_events SET outcome = $2 WHERE event_id = $1::uuid AND outcome = ANY($3::text[])`,
@@ -350,10 +327,6 @@ export class NotificationRepository {
     );
   }
 
-  /**
-   * P6-9 evidence only (never a reason to drop): does the recipient already hold a notice of the SAME family (DELIVERY_, ORDER_, TOPUP_ ...) about the
-   * same object? Recorded in the audit row as `newer_notice_exists`. Versions are not compared here.
-   */
   async hasNoticeOfFamily(context: TransactionContext, userId: string, app: NotificationApp, kind: string, targetType: string, targetId: string): Promise<boolean> {
     const result = await context.query(
       `SELECT 1 FROM app.notifications
@@ -364,7 +337,6 @@ export class NotificationRepository {
     return (result.rowCount ?? 0) > 0;
   }
 
-  /** Inserts a notification, or returns the existing one for the same (recipient, app, dedupe key) with `created = false`. */
   async insertNotification(context: TransactionContext, n: NewNotification): Promise<{ notificationId: string; created: boolean }> {
     const inserted = await context.query<{ notification_id: string }>(
       `INSERT INTO app.notifications (notification_id, recipient_user_id, app, kind, category, title, body, target_type, target_id, target_version, dedupe_key, source_event_id,
@@ -389,16 +361,6 @@ export class NotificationRepository {
     return { notificationId: existing.notification_id, created: false };
   }
 
-  /**
-   * The ONE "Có đơn giao hàng mới" card of a Shipper: it is created on the first new offer and, while it exists, only refreshed (unread again, a new sequence
-   * number so a live app sees it, a later validity). It is never a per-delivery history.
-   */
-  /**
-   * The collapsed card of a recipient (one row per recipient, app and dedupe key). ONE atomic statement: a card that does not exist is inserted with the
-   * time of its fact; a card that exists is refreshed by ON CONFLICT. The sequence number is always renewed (the live app sees every refresh, as before).
-   * Content, unread state and validity follow the NEWER fact only: an event older than the card's last update never moves its text, its source, its
-   * unread flag or its last update backwards. Its created_at is the time the card was first created (unchanged on a refresh).
-   */
   async upsertCollapsedCard(context: TransactionContext, n: NewNotification): Promise<{ notificationId: string; refreshed: boolean }> {
     const result = await context.query<{ notification_id: string; inserted: boolean }>(
       `INSERT INTO app.notifications AS n (notification_id, recipient_user_id, app, kind, category, title, body, target_type, target_id, target_version, dedupe_key, source_event_id,
@@ -489,7 +451,6 @@ export class NotificationRepository {
     return result.rowCount ?? 0;
   }
 
-  /** A newer fact about the same target already exists for this recipient: an older push must not be sent. */
   async hasNewerFact(context: TransactionContext, n: NotificationRow): Promise<boolean> {
     if (n.targetId === null || n.kind === 'ORDER_CHAT_MESSAGE') {
       return false;
@@ -500,8 +461,6 @@ export class NotificationRepository {
     );
     return (result.rowCount ?? 0) > 0;
   }
-
-  // ---- pushes ----------------------------------------------------------------------------------------------------------------
 
   async insertPush(
     context: TransactionContext,
@@ -516,10 +475,6 @@ export class NotificationRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * Claims due pushes under a lease. A row whose lease ran out (a worker died after claiming) is claimable again, so a restart neither loses nor duplicates
-   * work beyond the at-least-once the provider call already has. Only rows within their own deadline are claimed; the rest are expired by `expireDue`.
-   */
   async claimDuePushes(context: TransactionContext, limit: number, leaseMs: number): Promise<PushJob[]> {
     const claimed = await context.query<{ push_id: string }>(
       `UPDATE app.notification_pushes p SET status = 'SENDING', lease_until = ${CLOCK} + ($2::bigint * interval '1 millisecond'), attempt_count = p.attempt_count + 1, last_attempt_at = ${CLOCK}
@@ -554,7 +509,6 @@ export class NotificationRepository {
     }));
   }
 
-  /** The token is still usable right now: live, its session neither revoked nor expired. Decided at send time, after the claim. */
   async tokenUsable(context: TransactionContext, tokenId: string): Promise<boolean> {
     const result = await context.query(
       `SELECT 1 FROM app.notification_push_tokens t JOIN app.sessions s ON s.session_id = t.session_id
@@ -596,13 +550,10 @@ export class NotificationRepository {
     }
   }
 
-  /** Pushes past their own deadline are closed as EXPIRED (never sent late), independent of how long the inbox keeps the notification. */
   async expireDuePushes(context: TransactionContext): Promise<number> {
     const result = await context.query(`UPDATE app.notification_pushes SET status = 'EXPIRED', lease_until = NULL WHERE status IN ('PENDING', 'SENDING') AND expires_at <= ${CLOCK}`);
     return result.rowCount ?? 0;
   }
-
-  // ---- offer rounds ----------------------------------------------------------------------------------------------------------
 
   async recordOfferRound(context: TransactionContext, deliveryId: string, roundVersion: number, userId: string): Promise<boolean> {
     const result = await context.query(
@@ -611,8 +562,6 @@ export class NotificationRepository {
     );
     return result.rowCount === 1;
   }
-
-  // ---- reminders -------------------------------------------------------------------------------------------------------------
 
   async insertReminder(
     context: TransactionContext,
@@ -627,7 +576,6 @@ export class NotificationRepository {
     );
   }
 
-  /** Pending reminders whose gather window has passed, oldest first. The caller groups by recipient and kind. */
   async listDueReminders(context: TransactionContext, gatherMs: number, limit: number): Promise<ReminderRow[]> {
     const result = await context.query<{ reminder_id: string; kind: ReminderRow['kind']; recipient_user_id: string; app: NotificationApp; delivery_id: string; assignment_id: string | null; due_ms: string; valid_ms: string }>(
       `SELECT reminder_id, kind, recipient_user_id, app, delivery_id, assignment_id, ${ms('due_at', 'due_ms')}, ${ms('valid_until', 'valid_ms')}
@@ -654,8 +602,6 @@ export class NotificationRepository {
     await context.query(`UPDATE app.notification_reminders SET status = $2, resolved_at = ${CLOCK}, notification_id = $3::uuid WHERE reminder_id = ANY($1::uuid[]) AND status = 'PENDING'`, [ids, status, notificationId]);
   }
 
-  // ---- settings --------------------------------------------------------------------------------------------------------------
-
   async readSettings(context: TransactionContext, userId: string, app: NotificationApp, defaultSound = true): Promise<SettingsRow> {
     const result = await context.query<{ orders: boolean; reminders: boolean; wallet_profile: boolean; available: boolean; sound: boolean; vibrate: boolean }>(
       `SELECT orders, reminders, wallet_profile, available, sound, vibrate FROM app.notification_settings WHERE user_id = $1::uuid AND app = $2`,
@@ -675,15 +621,11 @@ export class NotificationRepository {
     );
   }
 
-  // ---- retention -------------------------------------------------------------------------------------------------------------
-
-  /** Hides notifications older than `visibleDays`. Order, Delivery, ledger and audit rows are not touched. */
   async archiveOlderThan(context: TransactionContext, visibleDays: number): Promise<number> {
     const result = await context.query(`UPDATE app.notifications SET archived_at = ${CLOCK} WHERE archived_at IS NULL AND created_at <= ${CLOCK} - ($1::int * interval '1 day')`, [visibleDays]);
     return result.rowCount ?? 0;
   }
 
-  /** Deletes notifications past their purge date together with their pushes and the reminder rows that point at them. Bounded per call. */
   async purgeDue(context: TransactionContext, limit: number): Promise<number> {
     const ids = await context.query<{ notification_id: string }>(`SELECT notification_id FROM app.notifications WHERE purge_after <= ${CLOCK} ORDER BY purge_after LIMIT $1 FOR UPDATE SKIP LOCKED`, [limit]);
     if (ids.rows.length === 0) {
@@ -702,8 +644,6 @@ export class NotificationRepository {
     const rounds = await context.query(`DELETE FROM app.notification_offer_rounds WHERE notified_at <= ${CLOCK} - ($1::int * interval '1 day')`, [olderThanDays]);
     return (events.rowCount ?? 0) + (reminders.rowCount ?? 0) + (rounds.rowCount ?? 0);
   }
-
-  // ---- administration --------------------------------------------------------------------------------------------------------
 
   async searchForAdmin(context: TransactionContext, q: AdminNotificationQuery, page: { limit: number; offset: number }): Promise<{ rows: AdminNotificationItem[]; total: number }> {
     const where = `($1::timestamptz IS NULL OR n.created_at >= $1::timestamptz) AND ($2::timestamptz IS NULL OR n.created_at < $2::timestamptz)
@@ -764,7 +704,6 @@ export class NotificationRepository {
     }));
   }
 
-  /** Open goods cases (a failed delivery whose goods are not settled): business events an Administration with the right must handle. Read only. */
   async openGoodsCases(context: TransactionContext, limit: number): Promise<{ deliveryId: string; code: string; shopName: string; openedAtMs: number }[]> {
     const result = await context.query<{ delivery_id: string; code: string; shop_name: string; opened_ms: string }>(
       `SELECT d.delivery_id, d.code, d.shop_name, ${ms('i.opened_at', 'opened_ms')}
@@ -786,11 +725,6 @@ export class NotificationRepository {
     return result.rows.map((r) => ({ notificationId: r.notification_id, kind: r.kind, app: r.app, status: r.status, code: r.last_error_code, evidence: r.last_error_evidence, atMs: num(r.at_ms) }));
   }
 
-  /** The work that needs a person: pushes that failed for good, pushes that are late, accounts that cannot receive pushes at all. */
-  /**
-   * Counters of the work queue, limited to the apps the caller may see (issue #259). Pushes and reminders carry their app; dead outbox events do not, so they
-   * are counted only for a caller who sees both apps.
-   */
   async workQueue(context: TransactionContext, apps: readonly string[] = ['FOOD', 'SHIP']): Promise<{ failed: number; stuck: number; skippedNoToken: number; deadOutbox: number; pendingReminders: number }> {
     const result = await context.query<{ failed: string; stuck: string; skipped: string; dead: string; reminders: string }>(
       `SELECT (SELECT count(*) FROM app.notification_pushes WHERE app = ANY($1::text[]) AND status = 'FAILED' AND created_at > ${CLOCK} - interval '7 days')::text AS failed,

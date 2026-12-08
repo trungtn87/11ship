@@ -11,9 +11,6 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { Phone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M13 "Vận hành hệ thống" on the Administration web in a REAL Chrome against the real front, backend and PostgreSQL (test database only):
-// the seven screens for SYSTEM, the default-deny of an ADMIN, the read-only view of an ADMIN with VIEW, the empty states, and one real action.
-
 const tag = randomBytes(2).toString('hex').toUpperCase();
 const SCREENS: ReadonlyArray<readonly [string, string, string]> = [
   ['/system-ops', 'ops-overview-title', 'Tổng quan vận hành'],
@@ -132,11 +129,9 @@ describe('M13 operations screens (real browser)', () => {
         await page.waitFor(`document.getElementById('${titleId}')`);
         expect(await page.evaluate<string>(`document.getElementById('${titleId}').textContent`)).toBe(title);
       }
-      // Overview: no check has ever been recorded, so nothing may read as healthy.
       await page.goto(`${origin}/system-ops`);
       await page.waitFor(`document.getElementById('ops-overview-title') && document.body.innerText.includes('Chưa có')`);
       expect(await bodyText(page)).not.toContain('Bình thường');
-      // G20-A: with no sample the VPS page says so plainly and shows nothing healthy-looking.
       await page.goto(`${origin}/system-ops/vps`);
       await page.waitFor(`document.body.innerText.includes('Chưa có mẫu nào từ bộ thu thập')`);
       expect(await bodyText(page)).not.toContain('Bình thường');
@@ -149,7 +144,6 @@ describe('M13 operations screens (real browser)', () => {
       await page.waitFor(`document.body.innerText.includes('Chưa có thiết bị nào báo phiên bản') && document.body.innerText.includes('Chưa phát hành')`);
       await page.goto(`${origin}/system-ops/config`);
       await page.waitFor(`document.getElementById('cfg-webhook')`);
-      // The webhook is a password-type field, never shown back.
       expect(await page.evaluate<string>(`document.getElementById('cfg-webhook').type`)).toBe('password');
     } finally {
       await page.close();
@@ -193,7 +187,6 @@ describe('M13 operations screens (real browser)', () => {
       await page.waitFor(`document.querySelector('.shell')`);
       await new Promise((resolve) => setTimeout(resolve, 1500));
       expect(await page.evaluate<boolean>(`!document.getElementById('ops-incidents-title')`)).toBe(true);
-      // The server refuses without a grant, whatever the page does.
       const denied = await app.pool.query('SELECT count(*)::int AS n FROM app.ops_admin_scopes WHERE user_id = $1', [viewer.userId]);
       expect(denied.rows[0]?.n).toBe(0);
 
@@ -202,7 +195,6 @@ describe('M13 operations screens (real browser)', () => {
       await page.waitFor(`document.querySelector('a[href="/system-ops"]')`);
       await page.goto(`${origin}/system-ops/config`);
       await page.waitFor(`document.getElementById('ops-config-title')`);
-      // Read-only: SYSTEM-only actions are absent or disabled.
       expect(await page.evaluate<boolean>(`[...document.querySelectorAll('button')].filter((b) => ['Gửi thử Discord', 'Lưu cấu hình'].includes(b.textContent.trim())).every((b) => b.disabled)`)).toBe(true);
       expect(await page.evaluate<boolean>(`(() => { const w = document.getElementById('cfg-webhook'); return !w || w.disabled; })()`)).toBe(true);
       await page.goto(`${origin}/system-ops/releases`);
@@ -241,12 +233,10 @@ describe('M13 operations screens (real browser)', () => {
       const text = await bodyText(page);
       for (const wanted of ['Dịch vụ Backend 11Ship', 'Dịch vụ PostgreSQL', 'Top 5 theo CPU', 'Top 5 theo RAM', 'postgres', '1 ngày 1 giờ', 'Thiếu mẫu']) expect(text).toContain(wanted);
       expect(text).not.toContain('Mất tín hiệu bộ thu thập');
-      // Two runs of samples with a 30-minute hole between them: two separate lines, never one line across the hole.
       expect(await page.evaluate<number>(`document.querySelectorAll('[data-chart="cpu_percent"] path.ops-chart-line').length`)).toBe(2);
       expect(await page.evaluate<boolean>(`!!document.querySelector('[data-chart="cpu_percent"] rect.ops-chart-gap')`)).toBe(true);
       expect(await press(page, '24 giờ')).toBe(true);
       await page.waitFor(`document.querySelector('[data-range="24h"].tab-active') && document.body.innerText.includes('Lịch sử 24 giờ')`);
-      // The read-only page has no control that touches the server.
       expect(await hasButton(page, 'Khởi động lại')).toBe(false);
       await page.goto(`${origin}/system-ops`);
       await page.waitFor(`document.querySelector('[data-vps-card]')`);

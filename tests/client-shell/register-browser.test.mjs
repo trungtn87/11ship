@@ -10,12 +10,6 @@ import { createClientWebServer } from '../../scripts/client-web-dev.mjs';
 import { readOfficialLegal } from '../../scripts/legal/official-legal.mjs';
 import { launchChrome, OVERFLOW, SMALL_TARGETS, sleep, spkiHash } from './support/chrome.mjs';
 
-// M01.07, real browser: the 11Food register flow F11 -> F12 -> F01 in headless Chromium over the REAL local https front
-// (createClientWebServer, the three forwarded routes). The backend behind it is a controlled stand-in so that every answer
-// (wrong code, expired, 429, lost response, delay) can be provoked on demand; the real backend with PostgreSQL and the OTP read
-// from the test inbox is tests/integration/food-register-browser.int.spec.ts (CI).
-// Set SHOT_DIR to write a JPEG of each screen (evidence images).
-
 const shots = process.env.SHOT_DIR === undefined || process.env.SHOT_DIR === '' ? undefined : process.env.SHOT_DIR;
 const WIDTHS = [360, 390, 430];
 
@@ -42,8 +36,6 @@ const identity = () => ({
   phone_verification_status: 'VERIFIED',
 });
 
-// ---- the stand-in backend ------------------------------------------------------------------------------------------------
-
 async function startBackend() {
   const state = { seen: [], mode: 'REQUIRED', configSeen: 0, issued: 0, expires: 180, resend: 60, delayMs: 0, queue: { otp: [], verify: [], register: [], other: [] }, name: NAME, version: 1, revoked: false };
   const reset = () => {
@@ -65,7 +57,6 @@ async function startBackend() {
   };
   const err = (code) => ({ error: { code, message: 'RAW_SERVER_TEXT_MARKER', request_id: 'r', details: {} } });
   const who = () => ({ ...identity(), profile: { full_name: state.name, version: state.version } });
-  // The account routes of the real backend that the connected screens use (login, me, profile, logout).
   const account = (request, response, body) => {
     const bearer = request.headers.authorization === `Bearer ${ACCESS}` && !state.revoked;
     if (request.method === 'POST' && request.url === '/v1/client-auth/login') {
@@ -105,12 +96,10 @@ async function startBackend() {
     request.on('data', (chunk) => chunks.push(chunk));
     request.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
-      // The app asks the server's health in the background; the answer is a plain "up" and is not recorded as business traffic.
       if (request.url === '/v1/health/live' || request.url === '/v1/health/ready') {
         send(response, 200, { data: { status: request.url.endsWith('live') ? 'ok' : 'ready' } });
         return;
       }
-      // GET /v1/client-auth/config: how a registration is verified (the real backend's answer, scripted by state.mode).
       if (request.url === '/v1/client-auth/config') {
         state.configSeen += 1;
         send(response, state.mode === undefined ? 503 : 200, state.mode === undefined ? err('SERVICE_UNAVAILABLE') : { data: { registration_verification: state.mode } }, { 'cache-control': 'no-store' });
@@ -153,8 +142,6 @@ async function startBackend() {
     }),
   };
 }
-
-// ---- set-up --------------------------------------------------------------------------------------------------------------
 
 let work;
 let backend;
@@ -201,14 +188,11 @@ async function withPage(width, run) {
   }
 }
 
-// ---- page helpers --------------------------------------------------------------------------------------------------------
-
 const text = (selector) => `document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`;
 const path = `location.pathname`;
 const waitPath = (page, expected) => page.waitFor(`location.pathname === ${JSON.stringify(expected)} && document.querySelector('#app')?.children.length > 0`, `path ${expected}`);
 
 async function fillRegister(page, { name = NAME, phone = PHONE, password = PASSWORD, confirm = password, consent = true } = {}) {
-  // F11 locks its submit until the server has said how a registration is verified (GET /v1/client-auth/config).
   await page.waitFor(`document.querySelector('#register-submit')?.disabled === false`, 'F11 unlocked by the server mode');
   await page.fill('#full-name', name);
   await page.fill('#phone', phone);
@@ -219,7 +203,6 @@ async function fillRegister(page, { name = NAME, phone = PHONE, password = PASSW
   }
 }
 
-/** F11 filled and sent; waits for F12. */
 async function toOtp(page) {
   await page.goto(`${origin}/register`);
   await fillRegister(page);
@@ -234,7 +217,6 @@ describe('F11: the approved consent, readable before submit', () => {
   it('shows both texts in full, the checkbox is unchecked, and sending without it sends nothing', async () => {
     await withPage(390, async (page) => {
       await page.goto(`${origin}/register`);
-      // The official texts (the same words as the public pages): every section title and its first paragraph are shown.
       const official = readOfficialLegal();
       const shown = await page.evaluate(text('#consent-texts'));
       for (const section of [...official.terms.sections, ...official.privacy.sections]) {
@@ -305,7 +287,6 @@ describe('the whole flow: F11 -> code -> account -> F01, with what the server sa
         assert.equal(entry.headers.authorization, undefined);
       }
 
-      // No secret anywhere the browser keeps things.
       const leaks = await page.evaluate(`(() => {
         const secrets = [${JSON.stringify(PASSWORD)}, ${JSON.stringify(PROOF)}, ${JSON.stringify(ACCESS)}, ${JSON.stringify(CODE)}];
         const haystack = [location.href, JSON.stringify(history.state), JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.cookie, document.documentElement.outerHTML].join('\\n');
@@ -315,7 +296,6 @@ describe('the whole flow: F11 -> code -> account -> F01, with what the server sa
       assert.equal(await page.evaluate('localStorage.length + sessionStorage.length'), 0);
       assert.equal(await page.evaluate('document.querySelectorAll("input").length > 0 ? [...document.querySelectorAll("input")].some((i) => i.value !== "") : false'), false);
 
-      // The account screen shows what the server reported; logout is connected.
       await page.click('a[href="/account"]');
       await waitPath(page, '/account');
       const account = await page.evaluate(text('main'));
@@ -366,7 +346,6 @@ describe('F12: wrong code, expiry, resend, rate limit, change of phone', () => {
       assert.equal(await page.evaluate(`document.querySelector('#otp').value`), '');
       assert.equal(backend.count('register'), 0);
       await page.shot(shots, 'food-390-f12-wrong-code');
-      // The right code then works, still with the original form.
       await page.fill('#otp', CODE);
       await page.click('#otp-submit');
       await waitPath(page, '/');
@@ -468,7 +447,6 @@ describe('F12: wrong code, expiry, resend, rate limit, change of phone', () => {
       await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent === 'Thoát')?.click()`);
       await waitPath(page, '/register');
       assert.equal(await page.evaluate(`document.querySelector('#password').value + document.querySelector('#full-name').value`), '', 'the form is empty again');
-      // The flow is gone: F12 cannot be reached without a new start.
       await page.evaluate(`history.pushState(null, '', '/register/otp'); dispatchEvent(new PopStateEvent('popstate'))`);
       await waitPath(page, '/register');
       assert.equal(backend.count('verify'), 0);
@@ -524,7 +502,7 @@ describe('double submit, lost answers, keyboard', () => {
   it('a register that times out at the front (504) is also "unknown": same key on the retry', async () => {
     await withPage(390, async (page) => {
       await toOtp(page);
-      backend.state.queue.register.push(() => undefined); // never answers: the front ends it as 504 after its deadline
+      backend.state.queue.register.push(() => undefined);
       await page.fill('#otp', CODE);
       await page.click('#otp-submit');
       await page.waitFor(`document.querySelector('#register-retry') !== null`, 'retry offered', 9000);
@@ -701,7 +679,6 @@ describe('M01 account: login -> read/edit the name -> logout, and an invalid ses
       assert.match(put[0].headers['idempotency-key'], /^[0-9a-f-]{36}$/);
       assert.equal(await page.evaluate(`document.querySelector('#full-name').value`), 'Trần Thị Bình');
 
-      // Someone else saved meanwhile: the old version is refused and nothing is overwritten.
       backend.state.name = 'Tên từ nơi khác';
       backend.state.version = 5;
       await submitProfile(page, 'Lê Văn Cường');
@@ -752,7 +729,6 @@ describe('M01 account on 11Ship: the same login, S05 name edit and logout with a
   before(async () => {
     shipDir = mkdtempSync(join(tmpdir(), 'register-browser-ship-'));
     const dist = buildClientWeb('ship-web', { outDir: join(shipDir, 'ship'), quiet: true }).dist;
-    // The same certificate as the Food front: Chrome trusts one public-key hash per launch.
     shipFront = createClientWebServer({ app: 'ship-web', distDir: dist, backendUrl: backend.url, key: tls.key, cert: tls.cert, authTimeoutMs: 4000 });
     await new Promise((resolve) => shipFront.listen(0, '127.0.0.1', resolve));
     shipOrigin = `https://localhost:${String(shipFront.address().port)}`;

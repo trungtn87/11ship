@@ -1,8 +1,5 @@
 'use strict';
 
-// `npm run admin-auth:recover-system -- --check|--apply` — local/CI recovery of the existing SYSTEM password; JSON on standard
-// input only (never an argument or environment variable). A thin launcher: all rules live in the compiled application.
-// Needs `npm run build` first.
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 

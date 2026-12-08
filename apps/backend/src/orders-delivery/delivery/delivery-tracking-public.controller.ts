@@ -4,11 +4,6 @@ import { PublicRateLimitedError } from '../../platform/http/public-rate-limited-
 import { DeliveryCustomerService, PublicTrackResult } from './delivery-customer-service';
 import { PublicRateLimiter } from './public-rate-limiter';
 
-/**
- * The per-address limiter of these public routes counts OtpClientIp.identity: the socket's address, and X-Forwarded-For only from a
- * proxy listed in ADMIN_AUTH_TRUSTED_PROXY_IPS. Express `req.ip` is not used: trust proxy is off, so behind nginx it was always the
- * proxy's address and every visitor shared one bucket.
- */
 type HttpRequest = OtpIpRequest;
 
 interface HttpResponse {
@@ -26,10 +21,6 @@ function escapeHtml(str: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-/**
- * Share tokens: 22 characters (128 bits, issued now) or 32 characters (issued before the short link; those links stay valid).
- * Anything else is refused before the database is touched.
- */
 export const TOKEN_PATTERN = /^(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{32})$/;
 
 const STATE_LABELS: Record<string, string> = {
@@ -45,14 +36,12 @@ const STATE_LABELS: Record<string, string> = {
   search_stopped: 'Dừng tìm kiếm',
 };
 
-/** The four-step progress bar. Index 0 = step 1. */
 const STEP_LABELS = ['Đang tìm shipper', 'Đã có shipper', 'Đã lấy hàng', 'Đang giao / Hoàn thành'];
 
 const EXPIRED_CARD =
   '<section class="card expired"><h2>Link không còn hiệu lực</h2>' +
   '<p>Liên kết theo dõi này đã hết hạn, đã bị thu hồi hoặc chuyến giao đã kết thúc.</p></section>';
 
-/** Mirrors progressStep() in the page script below: keep the two in step. */
 export function progressStep(state: string | undefined): number {
   switch (state) {
     case 'accepted':
@@ -76,10 +65,6 @@ function kvRow(label: string, value: string): string {
   return `<div class="kv"><span class="k">${label}</span><span class="v">${value}</span></div>`;
 }
 
-/**
- * Money block. Zero collected means no "0 đ" lines: a single neutral line instead. Mirrors moneyHtml() in the page script.
- * recipient_pays_vnd is computed by the service (recipientPaysVnd); this only chooses how to show it.
- */
 export function moneyHtml(data: Pick<PublicTrackResult, 'cod_vnd' | 'recipient_pays_vnd'>): string {
   const cod = Number(data.cod_vnd ?? 0);
   const pays = data.recipient_pays_vnd;
@@ -105,7 +90,6 @@ function stepsHtml(step: number): string {
   }).join('');
 }
 
-/** Vietnam wall-clock HH:mm (UTC+7, no DST), independent of the server's time zone. */
 function hhmmVn(iso: string): string {
   const d = new Date(new Date(iso).getTime() + 7 * 3600_000);
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
@@ -163,7 +147,6 @@ const PAGE_STYLE = `
 
 @Controller()
 export class DeliveryTrackingPublicController {
-  /** 60 requests/minute per client address; bounded memory and per-request work (see PublicRateLimiter). */
   private readonly limiter = new PublicRateLimiter();
 
   constructor(
@@ -191,7 +174,6 @@ export class DeliveryTrackingPublicController {
     return { data };
   }
 
-  /** /t/:token is the short share link; /track/:token is the legacy link (32-character tokens) and keeps working. */
   @Get(['t/:token', 'track/:token'])
   @Header('Content-Type', 'text/html; charset=utf-8')
   async renderHtml(@Param('token') token: string, @Req() req: HttpRequest, @Res({ passthrough: true }) res: HttpResponse): Promise<string> {
@@ -268,11 +250,6 @@ function pageShell(title: string, main: string, script: string): string {
 </html>`;
 }
 
-/**
- * Client side: polls /v1/public/tracking/<token> every 5 s and re-renders the same blocks the server rendered.
- * The token is base64url (validated by TOKEN_PATTERN), so JSON.stringify inside a script tag is safe.
- * The rules here (progressStep, moneyHtml, stepsHtml) mirror the server functions of the same names.
- */
 function pageScript(token: string, initialLocation: { lat: number; lng: number } | null): string {
   return `
     var token = ${JSON.stringify(token)};

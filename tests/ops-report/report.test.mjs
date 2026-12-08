@@ -25,11 +25,10 @@ import {
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const WEBHOOK = 'https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz-ABCDE';
-const NOW = Date.parse('2026-11-30T15:00:00Z'); // 22:00 Việt Nam
+const NOW = Date.parse('2026-11-30T15:00:00Z');
 
 const sample = () => JSON.parse(readFileSync(SAMPLE_FILE, 'utf8'));
 
-/** Số liệu không có bất thường: 8 ngày đều giống nhau. Các trường hệ thống (backup, gateway, incident) vẫn có để giữ đúng hình dạng đầu ra SQL. */
 function cleanData() {
   const day = (d) => ({
     day: d, orders: 44, pending: 0, preparing: 0, completed: 42, cancelled: 2, not_completed: 0,
@@ -94,7 +93,6 @@ describe('abnormal-day rules (hard thresholds, no AI)', () => {
   });
 
   it('a drop of less than 40% is not flagged; a small baseline is never compared', () => {
-    // Trung vị 44 → ngưỡng 26,4 đơn; 27 đơn (giảm 38,6%) không bị gắn cờ.
     assert.ok(!codes(evaluate(withToday(cleanData(), { orders: 27, completed: 27, cancelled: 0 }))).includes('ORDERS_DROP'));
     const tiny = cleanData();
     tiny.daily = tiny.daily.map((d) => ({ ...d, orders: 3, completed: 2, cancelled: 1 }));
@@ -120,7 +118,6 @@ describe('abnormal-day rules (hard thresholds, no AI)', () => {
   });
 
   it('system signals are NOT business rules: open incident, offline gateway, failed or missing backup, OTP failures never flag', () => {
-    // M13/Web Admin tự báo các chuyện này lên Discord; báo cáo kinh doanh không đánh giá chúng.
     const noisy = {
       ...cleanData(),
       open_incidents: { total: 3, critical: 2 },
@@ -177,7 +174,6 @@ describe('Discord payload format (business layout)', () => {
     assert.match(withAi.title, /^🟡 /);
     assert.match(withAi.fields.find((f) => f.name === '⚠️ Cần chú ý').value, /\[CẢNH BÁO\] Đơn hôm nay 25/);
     assert.equal(withAi.fields.find((f) => f.name === '🤖 Nhận xét AI').value, 'Đơn giảm.');
-    // AI không được gọi (ai = null): không có mục AI, dù vẫn có cảnh báo.
     const noAi = build(data, null).embeds[0];
     assert.equal(noAi.fields.length, 1);
     assert.ok(!noAi.fields.some((f) => f.name === '🤖 Nhận xét AI'));
@@ -337,7 +333,6 @@ describe('AI comment: disabled, failure and success paths (mock fetch)', () => {
   });
 
   it('the AI input carries numbers and anomaly labels only: no names, phones, addresses, ids, tokens or chat', () => {
-    // Trộn thêm trường nhạy cảm vào số liệu đầu vào: chúng không được đi tiếp sang AI.
     const dirty = {
       ...cleanData(),
       customer_name: 'Nguyễn Văn Trùng Tên',

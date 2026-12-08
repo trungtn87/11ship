@@ -3,10 +3,6 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ACTIVE_STATES } from './delivery-constants';
 
-// M07's read side for the administration reports (M12-E). Plain aggregates over the owner's own tables (deliveries, delivery_assignments, delivery_incidents); nothing is
-// written and no figure is derived from another module's data. The moment a delivery is counted at is named by the caller: its creation (`created`) or the moment it
-// ended (`ended`: completed, failed, cancelled by the shop or system, or search stopped). Days are days of the Vietnam clock.
-
 export type ReportBasis = 'created' | 'ended';
 
 export interface DayRow {
@@ -30,10 +26,8 @@ export interface DeliverySummary {
   readonly active: number;
   readonly direct: number;
   readonly fromOrder: number;
-  /** Deliveries created by calling again (they point back at an earlier one): a recall is a new delivery, never a new Order. */
   readonly recalls: number;
   readonly goodsValueVnd: number;
-  /** Fees of the COMPLETED deliveries: money between the parties, never platform revenue. */
   readonly completedFeeVnd: number;
 }
 
@@ -64,7 +58,6 @@ export interface QualitySummary {
   readonly adminReleases: number;
   readonly shipperReleases: number;
   readonly assignmentsAccepted: number;
-  /** Average seconds from the start of the search to the first acceptance, over the deliveries created in the period that were accepted; null when none was. */
   readonly avgSecondsToAccept: number | null;
   readonly acceptedDeliveries: number;
 }
@@ -136,7 +129,6 @@ export class DeliveryReportReader {
     return result.rows.map((row) => ({ shopId: row.shop_id as string, shopName: row.shop_name as string, total: whole(row.total), completed: whole(row.completed), failed: whole(row.failed), cancelled: whole(row.cancelled), stopped: whole(row.stopped) }));
   }
 
-  /** Per Shipper, over the assignments ACCEPTED in the period (a Shipper's work is counted when they took it, whatever the delivery's own dates). */
   async perShipper(context: TransactionContext, fromMs: number, toMs: number, limit: number): Promise<ShipperRow[]> {
     const result = await context.query<Record<string, string>>(
       `SELECT a.driver_id::text AS driver_id, count(*)::text AS accepted,

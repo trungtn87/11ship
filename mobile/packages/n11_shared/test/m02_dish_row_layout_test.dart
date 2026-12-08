@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Regression: at a 360dp screen or a large text scale the "+" of a customer menu row fell under the price and "Đã bán", so each card was very tall.
-// The + must stay on the same line as the (long, wrapping) dish name, on the right, without overflow, and still add to the basket.
-
 const String longName = 'Ốc hương hấp sả ớt đặc biệt kèm bơ tỏi và rau răm loại một';
 final SampleDish dish = kSampleDishes[0];
 final Key addKey = Key('dish-add-${dish.id}');

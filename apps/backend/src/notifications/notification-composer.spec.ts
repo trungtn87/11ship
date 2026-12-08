@@ -79,10 +79,8 @@ describe('M08 composer', () => {
       expect(stopped.some((d) => d.type === 'OFFER_ROUND')).toBe(false);
       expect(notifies(stopped).some((d) => d.audience === 'SHOP' && d.kind === 'SEARCH_STOPPED')).toBe(true);
     }
-    // The shop that paid and refused itself is not told its own answer; a silent offer is always reported to it.
     expect(notifies(composeDeliveryChange({ ...base, change: 'fee_counter_rejected_released', state: 'waiting_driver', source: 'DIRECT', feePayer: 'SHOP' })).map((d) => d.audience)).toEqual(['DRIVER_OF_AGREEMENT']);
     expect(notifies(composeDeliveryChange({ ...base, change: 'fee_answer_expired_released', state: 'waiting_driver', source: 'DIRECT', feePayer: 'SHOP' })).map((d) => d.audience)).toEqual(['DRIVER_OF_AGREEMENT', 'SHOP']);
-    // Approving a new fee after the Shipper took the delivery says "go and pick it up", not "you may take it".
     const approved = notifies(composeDeliveryChange({ ...base, change: 'fee_counter_accepted', state: 'accepted' })).find((d) => d.audience === 'DRIVER_OF_AGREEMENT');
     expect(approved?.body).toContain('đến lấy hàng');
   });
@@ -100,7 +98,6 @@ describe('M08 composer — order confirmed with an updated dish money (issue #26
   });
 });
 
-// Issue #414: the timeout cancellation of a call without an Order tells whoever placed it and the Shipper, if any (Owner 2026-11-20).
 describe('M08 composer — timeout cancellation of a call without an Order (issue #414)', () => {
   const cancelled: DeliveryChangePayload = { ...base, change: 'cancelled_by_system', state: 'cancelled_by_system', orderId: null, feePayer: 'CUSTOMER', source: 'DIRECT' };
 
@@ -159,7 +156,6 @@ describe('M08 composer — topup credit notification wording', () => {
   });
 });
 
-// M11: a completed Order invites the customer to rate once; the invitation is keyed to the Order, not to the change or its version.
 describe('M08 composer — review invitation after a completed Order (M11)', () => {
   const completed: OrderChangePayload = { orderId: '66666666-6666-4666-8666-666666666666', code: 'DH-88', shopId: '22222222-2222-4222-8222-222222222222', customerUserId: '55555555-5555-4555-8555-555555555555', change: 'completed', status: 'COMPLETED', version: 9 };
 

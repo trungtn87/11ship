@@ -25,11 +25,6 @@ import {
 } from './support/auth-fixtures';
 import { LockHolder } from './support/idempotency-fixtures';
 
-// M01.04 — POST /v1/client-auth/login, GET /me, POST /context, POST /logout on the REAL Nest pipeline and a REAL PostgreSQL
-// (TEST database only): login contexts per app, credentials and status rechecked under the user lock, replay with the original
-// token and the CURRENT identity, context eligibility and replay, session-only revocation. Contract: docs/design/system-v2-20261011
-// 10-m01-client-contract.md and 11-m01-session-device-contract.md sections 1-6.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_FOOD = { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' };
@@ -67,9 +62,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     await app.close();
   });
 
-  // ---------------------------------------------------------------------------------------------------- helpers
-
-  /** A real CUSTOMER account, created through the client registration (OTP proof, consent, profile "Nguyễn Văn An"). */
   async function newCustomer(): Promise<Customer> {
     const phone = randomPhone();
     const proof = await obtainProof(app, phone);
@@ -146,7 +138,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     return result.rows.map((row) => row.metadata);
   }
 
-  /** Two real, distinguishable accounts the credentials cases need: an administration account has no client login. */
   async function adminProvisioned(): Promise<Customer> {
     const phone = randomPhone();
     app.track(phone.normalized);
@@ -158,8 +149,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     );
     return { phone, password: PASSWORD, userId };
   }
-
-  // -------------------------------------------------------------------------------------------------- L — login
 
   describe('L — login: response, context per app, no grants', () => {
     it('FOOD: exact response, CUSTOMER session, one audit row with safe fields only', async () => {
@@ -256,7 +245,7 @@ describe('M01.04 — client login, me, context, logout', () => {
       }
       expect(await sessionCount(user.userId)).toBe(before);
       expect(await sessionCount(admin.userId)).toBe(0);
-      expect(await loginRecords(user.userId)).toBe(0); // a wrong password never reaches an idempotency record
+      expect(await loginRecords(user.userId)).toBe(0);
     });
 
     it('a disabled ordinary account is ACCOUNT_DISABLED (403), creates no session and leaves a DENIED audit row', async () => {
@@ -340,7 +329,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     it('legacy native token cannot become Bearer-only through client headers; session mode is immutable', async () => {
       const user = await newCustomer();
       const legacy = await loginOk(user);
-      // Simulate the immutable facts of a session created by the old server, not a client-supplied mode.
       await app.pool.query("UPDATE app.sessions SET platform = 'ANDROID' WHERE session_id = $1", [legacy.sessionId]);
       for (const headers of [{} as Record<string, string>, { 'x-session-auth-method': 'PASSWORD', 'x-device-id': ANDROID_FOOD.device_id }]) {
         const denied = await app.call('GET', '/client-auth/me', { bearer: legacy.token, headers });
@@ -365,7 +353,6 @@ describe('M01.04 — client login, me, context, logout', () => {
           const response = await login(user, { target: gated });
           expect([response.status, errorCode(response)]).toEqual([403, 'DEVICE_PROOF_REQUIRED']);
           expect(await sessionCount(user.userId)).toBe(before);
-          // The platform RECORDED on the session is gated too: me answers the same, nothing is read.
           const served = await me(issued.token, gated);
           expect([served.status, errorCode(served)]).toEqual([403, 'DEVICE_PROOF_REQUIRED']);
           const left = await gated.call('POST', '/client-auth/logout', { bearer: issued.token, body: {} });
@@ -384,7 +371,6 @@ describe('M01.04 — client login, me, context, logout', () => {
       try {
         await holder.query('SELECT 1 FROM app.users WHERE user_id = $1::uuid FOR UPDATE', [user.userId]);
         const pending = login(user);
-        // The password is verified OUTSIDE the transaction; the login then waits for the user row lock.
         await eventually(async () => (await rowLockWaiters(app.pool)) >= 1, 'the login waits on the user row lock');
         await mutate(holder);
         await holder.commit();
@@ -427,7 +413,6 @@ describe('M01.04 — client login, me, context, logout', () => {
       let response: Awaited<ReturnType<typeof login>>;
       try {
         await holder.query('SELECT 1 FROM app.users WHERE user_id = $1::uuid FOR UPDATE', [user.userId]);
-        // The same key and body: the password verifies against the OLD hash, then the replay waits for the user lock.
         const pending = login(user, { key: first.key });
         await eventually(async () => (await rowLockWaiters(app.pool)) >= 1, 'the replay waits on the user row lock');
         await holder.query('UPDATE app.users SET password_hash = $2, updated_at = clock_timestamp() WHERE user_id = $1::uuid', [user.userId, replacement]);
@@ -437,7 +422,6 @@ describe('M01.04 — client login, me, context, logout', () => {
         await holder.rollback();
       }
 
-      // The session is still valid, yet the proof is stale: refused like a new login with a wrong password.
       expect([response.status, errorCode(response)]).toEqual([401, 'INVALID_CREDENTIALS']);
       expect(response.text).not.toContain(String(first.data.access_token));
       expect((await me(first.token)).status).toBe(200);
@@ -524,8 +508,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     });
   });
 
-  // ----------------------------------------------------------------------------------------------------- M — me
-
   describe('M — GET /me', () => {
     it('answers the identity and the session expiry, never a token, and writes nothing', async () => {
       const user = await newCustomer();
@@ -580,8 +562,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------------- C — context
-
   describe('C — POST /context', () => {
     it('switches only this session, stores SHOP for SHOP_OWNER, audits once and leaves the other app alone', async () => {
       const user = await newCustomer();
@@ -623,11 +603,11 @@ describe('M01.04 — client login, me, context, logout', () => {
       const plain = await newCustomer();
 
       const cases: [Customer, Record<string, unknown>, string][] = [
-        [everything, WEB_FOOD, 'DRIVER'], // FOOD never wears DRIVER, even for a driver
-        [everything, WEB_SHIP, 'SHOP_OWNER'], // SHIP never wears SHOP_OWNER, even for a shop owner
-        [stray, WEB_FOOD, 'SHOP_OWNER'], // a SHOP row without an ACTIVE owned shop
-        [closed, WEB_SHIP, 'DRIVER'], // a CLOSED driver profile
-        [plain, WEB_FOOD, 'SHOP_OWNER'], // not held
+        [everything, WEB_FOOD, 'DRIVER'],
+        [everything, WEB_SHIP, 'SHOP_OWNER'],
+        [stray, WEB_FOOD, 'SHOP_OWNER'],
+        [closed, WEB_SHIP, 'DRIVER'],
+        [plain, WEB_FOOD, 'SHOP_OWNER'],
         [plain, WEB_SHIP, 'DRIVER'],
       ];
       let message: string | undefined;
@@ -680,12 +660,10 @@ describe('M01.04 — client login, me, context, logout', () => {
       const reused = await switchContext(issued.token, 'CUSTOMER', k1);
       expect([reused.status, errorCode(reused)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
 
-      // The requested context is no longer selectable: the replay is refused, not served from the cache.
       await app.pool.query("DELETE FROM app.user_roles WHERE user_id = $1::uuid AND role = 'SHOP'", [user.userId]);
       const gone = await switchContext(issued.token, 'SHOP_OWNER', k1);
       expect([gone.status, errorCode(gone)]).toEqual([403, 'ROLE_NOT_AVAILABLE']);
 
-      // A revoked session is refused before any of it.
       expect((await logout(issued.token)).status).toBe(204);
       const revoked = await switchContext(issued.token, 'SHOP_OWNER', k1);
       expect([revoked.status, errorCode(revoked)]).toEqual([401, 'SESSION_REVOKED']);
@@ -718,8 +696,6 @@ describe('M01.04 — client login, me, context, logout', () => {
       expect(await auditCount(user.userId, 'client.auth.context.v1')).toBe(1);
     });
   });
-
-  // ------------------------------------------------------------------------------------------------- O — logout
 
   describe('O — POST /logout', () => {
     it('revokes this session only: 204 without a body, one audit row, the other app and other users untouched', async () => {
@@ -754,7 +730,7 @@ describe('M01.04 — client login, me, context, logout', () => {
       await setUserStatus(app.pool, user.userId, 'DISABLED');
       expect((await logout(disabled.token)).status).toBe(204);
       expect((await sessionRow(disabled.sessionId)).revoked).toBe(true);
-      expect(await auditCount(user.userId, 'client.auth.logout.v1')).toBe(2); // first and disabled; not the retry, not the expired one
+      expect(await auditCount(user.userId, 'client.auth.logout.v1')).toBe(2);
     });
 
     it('answers 401 SESSION_INVALID for an unknown or malformed token and 400 for any body but {}', async () => {

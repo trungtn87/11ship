@@ -6,7 +6,6 @@ import { AuthApp, createServiceArea, dataOf, errorCode, startAuthApp } from './s
 import { createCategory, createItem, createItemWithPicture, discoveryDishes, discoveryShops, itemAction, purgeCategories } from './support/menu-fixtures';
 import { createShopOwner, insertHours, ShopOwner } from './support/shop-management-fixtures';
 
-// M02 discovery (docs/current/M02-discovery-UI-LOCKED-20261016.md) through the REAL Nest pipeline on a REAL PostgreSQL.
 describe('M02 — public discovery: areas, groups, shops, dishes, search and filters', () => {
   let app: AuthApp;
   let area: string;
@@ -52,17 +51,12 @@ describe('M02 — public discovery: areas, groups, shops, dishes, search and fil
 
   const every = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, start_minute: 0, end_minute: 1440, end_day_offset: 0 }));
 
-  // One minute that is certainly not now (Vietnam time): a shop that IS scheduled but closed.
   const farMinute = (): number => {
     const now = new Date();
     const vnMinute = (now.getUTCHours() * 60 + now.getUTCMinutes() + 7 * 60) % 1440;
     return vnMinute >= 230 && vnMinute <= 250 ? 960 : 240;
   };
 
-  /**
-   * An ACTIVE shop in `areaId` named `name` with the given dishes (all VISIBLE, pictures optional) and a schedule: open all day, or (default) scheduled
-   * but closed now. Issue #190: a shop with NO schedule or NO sellable dish is not set up and never listed (`unscheduled` builds the former).
-   */
   async function shop(name: string, dishes: [string, number, string][], options: { open?: boolean; areaId?: string; unscheduled?: boolean; noPicture?: boolean } = {}): Promise<ShopOwner> {
     const owner = await createShopOwner(app, { areaId: options.areaId ?? area });
     await app.pool.query(`UPDATE app.shops SET name = $2, updated_at = clock_timestamp() WHERE shop_id = $1::uuid`, [owner.shopId, name]);
@@ -175,7 +169,6 @@ describe('M02 — public discovery: areas, groups, shops, dishes, search and fil
       expect(dishes.find((dish) => dish.shop.shop_id === owner.shopId)?.shop).toMatchObject({ availability: { reason: 'OUTSIDE_BUSINESS_HOURS' } });
       expect((await app.call('GET', `/shops/${owner.shopId}`, {})).status).toBe(200);
     }
-    // The same shops are refused on their direct link and take no new order, whatever their old status says.
     for (const name of ['Quán Thiếu Giờ 190', 'Quán Chủ Bị Khóa 190']) {
       const row = await app.pool.query<{ shop_id: string }>('SELECT shop_id FROM app.shops WHERE name = $1', [name]);
       const link = await app.call('GET', `/shops/${row.rows[0]!.shop_id}`, {});
@@ -213,7 +206,6 @@ describe('M02 — public discovery: areas, groups, shops, dishes, search and fil
     const dishes = dataOf(await discoveryDishes(app, { area_id: area, q: 'DAU PHU' })).dishes as { name: string; shop: { name: string; availability: { reason: string } }; price_vnd: number }[];
     expect(dishes).toHaveLength(1);
     expect(dishes[0]).toMatchObject({ name: 'Đậu phụ', price_vnd: 30000, shop: { name: 'Ốc Hương Đặc Biệt', availability: { reason: 'OUTSIDE_BUSINESS_HOURS' } } });
-    // A wildcard typed by the person is a plain character.
     expect(names(await discoveryShops(app, { area_id: area, q: '%' }))).toEqual([]);
     expect(names(await discoveryShops(app, { area_id: area, q: '_' }))).toEqual([]);
   });
@@ -271,10 +263,8 @@ describe('M02 — public discovery: areas, groups, shops, dishes, search and fil
       seen.push(...(data.dishes as { name: string }[]).map((d) => d.name));
       expect(data.has_more).toBe(offset !== '4');
     }
-    // The open shop first (its dishes by name), then the closed shops by name (their dishes by name).
     expect(seen).toEqual(['Ốc b', 'Ốc d', 'Ốc e', 'Ốc a', 'Ốc c']);
     expect(dataOf(await discoveryDishes(app, { area_id: big, q: 'oc', limit: '2', offset: '5' })).dishes).toEqual([]);
-    // A group that does not match leaves nothing, and the term still ignores marks and spacing.
     expect(dataOf(await discoveryDishes(app, { area_id: big, q: '  OC   a ', category_id: seafood })).dishes).toEqual([]);
     expect((dataOf(await discoveryDishes(app, { area_id: big, q: '  OC   a ' })).dishes as { name: string }[]).map((d) => d.name)).toEqual(['Ốc a']);
   });

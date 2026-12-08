@@ -1,20 +1,3 @@
-// M00-VPS-01 package A — the self-hosted staging path end to end, on a DISPOSABLE PostgreSQL 17 with TLS (CI only).
-//
-// It runs the REAL operator commands (db:migrate:remote, admin-auth:init-limit-config, admin-auth:bootstrap-system
-// and the other operator commands) as child processes against a throwaway PostgreSQL 17 container that the CI job "Self-hosted
-// PostgreSQL 17 over TLS" prepared exactly as ops/runbooks/selfhosted-postgres-staging.md says: a private CA, a server
-// certificate that names only `localhost`, pg_hba with hostssl + SCRAM only, roles and schema from
-// ops/selfhosted/01-roles-database.sql. Nothing here touches Supabase, and nothing may touch the real VPS database:
-//
-//   * the suite refuses to start unless GITHUB_ACTIONS=true AND SELFHOSTED_E2E_CONFIRM=disposable-ci-database;
-//   * it refuses to continue if database ship11_staging already holds anything (a fresh container has an empty schema app);
-//   * it creates no database and no role itself; it only changes what the commands under test change.
-//
-// What it proves (see the package A handoff): the default migration is read-only; every refusal happens before any
-// mutation; strict TLS (wrong CA, wrong host name, expired certificate, plaintext, process-wide TLS switch-off) fails;
-// --apply applies exactly the pending migrations once; the runtime grants equal the matrix; limiter init and SYSTEM bootstrap
-// keep their one-time / unchanged properties; no command prints a secret.
-// Run with: npm run selfhosted:test (after npm run build).
 
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,7 +39,6 @@ const dbUrl = (user, password, host = 'localhost') => `postgres://${user}:${enco
 const MIGRATION_URL = dbUrl('ship11_migrator', MIGRATOR_PW);
 const RUNTIME_URL = dbUrl('ship11_app', APP_PW);
 
-// Data the commands under test receive. None of it is real; every value is checked never to be printed.
 const LIMITER_KEY = randomBytes(32).toString('base64');
 const OTHER_LIMITER_KEY = randomBytes(32).toString('base64');
 const SYSTEM_PHONE = '+84900000211';
@@ -66,8 +48,6 @@ const SECRETS = [MIGRATOR_PW, APP_PW, ADMIN_PW, LIMITER_KEY, OTHER_LIMITER_KEY, 
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'ship11-selfhosted-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
-
-// ---- helpers ---------------------------------------------------------------------------------------------------------
 
 const verified = (ca = CA) => ({ ca, rejectUnauthorized: true });
 
@@ -90,7 +70,6 @@ async function withClient(open, fn) {
   }
 }
 
-/** What the commands under test may change, as counts. Read as the migrator (it owns everything in schema app). */
 async function snapshot() {
   return withClient(asMigrator, async (client) => {
     const one = async (sql) => (await client.query(sql)).rows[0].n;
@@ -118,7 +97,6 @@ const operatorEnv = (extra = {}) => ({
   ...extra,
 });
 
-/** Runs one operator command as a child process with ONLY the given environment (nothing is inherited). */
 function run(script, { env = operatorEnv(), args = [], input } = {}) {
   const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts', script), ...args], {
     cwd: ROOT,
@@ -147,8 +125,6 @@ const migrationFiles = () =>
 
 const openssl = (...args) => execFileSync('openssl', args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
-// ---- 0. the fixture is what the contract says ------------------------------------------------------------------------
-
 describe('the disposable fixture is the self-hosted contract (and is fresh)', () => {
   test('PostgreSQL 17 on port 5432, database ship11_staging, non-superuser roles, TLS in use, schema app owned by the migrator and empty', async () => {
     await withClient(asMigrator, async (client) => {
@@ -175,9 +151,6 @@ describe('the disposable fixture is the self-hosted contract (and is fresh)', ()
   });
 });
 
-// ---- 1. strict TLS and the network gates against the real server ------------------------------------------------------
-
-/** A PostgreSQL look-alike that only answers the SSL request and presents the given certificate. */
 function startFakeServer({ certFile, keyFile }) {
   const secureContext = tls.createSecureContext({ cert: readFileSync(certFile), key: readFileSync(keyFile) });
   const server = net.createServer((socket) => {
@@ -210,7 +183,6 @@ describe('strict TLS and the network gates against the real server', () => {
   let wrongHost;
 
   before(() => {
-    // A second, unrelated CA; a server certificate signed by the real CA that expired in 2024; one that names another host.
     openssl('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', path.join(tmp, 'other-ca.key'));
     openssl('req', '-x509', '-new', '-key', path.join(tmp, 'other-ca.key'), '-sha256', '-days', '2', '-subj', '/CN=unrelated CA', '-out', path.join(tmp, 'other-ca.crt'));
     otherCaFile = path.join(tmp, 'other-ca.crt');
@@ -303,8 +275,6 @@ describe('strict TLS and the network gates against the real server', () => {
   });
 });
 
-// ---- 2. the migration ------------------------------------------------------------------------------------------------
-
 describe('db:migrate:remote on the self-hosted target', () => {
   const files = migrationFiles();
 
@@ -316,7 +286,6 @@ describe('db:migrate:remote on the self-hosted target', () => {
     assert.match(result.stdout, new RegExp(`0 applied, ${files.length} pending of ${files.length} migration file\\(s\\)`));
     assert.match(result.stdout, /check only; nothing was changed/);
     assertNoSecrets(result, 'check');
-    // Production uses this same pinned SELF_HOSTED identity. A valid check must remain read-only.
     const production = run('db-migrate-remote.js', { env: operatorEnv({ APP_ENV: 'production' }) });
     assert.equal(production.status, 0, production.text);
     assert.match(production.stdout, /check only; nothing was changed/);
@@ -382,8 +351,6 @@ describe('db:migrate:remote on the self-hosted target', () => {
   });
 });
 
-// ---- 3. the runtime grants -------------------------------------------------------------------------------------------
-
 function grantRows(sql) {
   const rows = new Map();
   for (const match of sql.replace(/^--.*$/gm, '').matchAll(/GRANT ([A-Z, ]+) ON app\.([a-z_]+) TO ship11_app;/g)) {
@@ -421,7 +388,6 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
       const results = await client.query(checkSql);
       const report = results.find((result) => result.fields.some((field) => field.name === 'check_name'));
       const functionGrants = readFileSync(path.join(ROOT, 'ops', 'selfhosted', '03-runtime-function-grants.sql'), 'utf8').match(/^GRANT EXECUTE ON FUNCTION /gm) ?? [];
-      // + database, app:USAGE and the exact complaint_attachments privilege set
       const count = [...matrix.values()].reduce((n, privileges) => n + privileges.length, 0) + functionGrants.length + 3;
       assert.deepEqual(report.rows, [{ check_name: 'SUMMARY', result: `${count}/${count} checks OK (${matrix.size} tables)` }]);
     });
@@ -434,7 +400,6 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
     const total = [...matrix.values()].reduce((n, privileges) => n + privileges.length, 0) + functionGrants.length + 3;
     const ok = (checks) => `${total - checks}/${total} checks OK (${matrix.size} tables)`;
     const migrator = (sql) => withClient(asMigrator, (client) => client.query(sql));
-    // Returns only the rows that are NOT OK, plus SUMMARY, keyed by check name (the order of rows is not part of the contract).
     const runCheck = (mode) => withClient(asRuntime, async (client) => {
       if (mode !== undefined) await client.query(`SET ship11.complaint_attachment_delete = '${mode}'`);
       const results = await client.query(checkSql);
@@ -442,29 +407,22 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
       return Object.fromEntries(report.rows.map((row) => [row.check_name, row.result]));
     });
     try {
-      // 1. The release as deployed (02 + 03): everything passes.
       assert.deepEqual(await runCheck(), { SUMMARY: ok(0) });
-      // 2. An EXTRA privilege fails, and only the exact check reports it. TRUNCATE would bypass the row guard of the janitor.
       await migrator('GRANT TRUNCATE ON app.complaint_attachments TO ship11_app');
       assert.deepEqual(await runCheck(), { 'app.complaint_attachments:EXACT_PRIVILEGES': 'EXTRA:TRUNCATE', SUMMARY: ok(1) });
       await migrator('REVOKE TRUNCATE ON app.complaint_attachments FROM ship11_app');
       assert.deepEqual(await runCheck(), { SUMMARY: ok(0) });
-      // 3. The rollback as shipped (05): the release WITH DELETE now reports the missing DELETE (both the presence row and the exact check).
       await migrator(rollbackSql);
       assert.deepEqual(await runCheck(), {
         'app.complaint_attachments:DELETE': 'MISSING_PRIVILEGE',
         'app.complaint_attachments:EXACT_PRIVILEGES': 'MISSING:DELETE',
         SUMMARY: ok(2),
       });
-      // 4. The rolled-back release (mode revoked): green. The DELETE row is not expected in that mode, so the total is one less.
       assert.deepEqual(await runCheck('revoked'), { SUMMARY: `${total - 1}/${total - 1} checks OK (${matrix.size} tables)` });
-      // 5. In that mode a DELETE granted again is an EXTRA privilege.
       await migrator('GRANT DELETE ON app.complaint_attachments TO ship11_app');
       assert.deepEqual(await runCheck('revoked'), { 'app.complaint_attachments:EXACT_PRIVILEGES': 'EXTRA:DELETE', SUMMARY: `${total - 2}/${total - 1} checks OK (${matrix.size} tables)` });
-      // 6. A mistyped mode is refused, never silently treated as the default.
       assert.equal((await runCheck('revokd'))['app.complaint_attachments:EXACT_PRIVILEGES'], 'INVALID_MODE');
     } finally {
-      // Back to the deployed matrix (02 grants DELETE again; TRUNCATE was removed above).
       await migrator('REVOKE TRUNCATE ON app.complaint_attachments FROM ship11_app');
       await migrator(grantsSql);
     }
@@ -490,13 +448,10 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
   test('as the runtime role itself: reads and writes what the matrix allows, and every forbidden step stops with 42501', async () => {
     await withClient(asRuntime, async (client) => {
       await client.query('SELECT 1 FROM app.users LIMIT 1');
-      // Regression: shop onboarding first locks its OWNER membership. SELECT + INSERT alone raises
-      // 42501 even when this new owner has no matching row, so first-time profile creation also failed.
       await client.query("SELECT shop_id FROM app.shop_members WHERE user_id = '00000000-0000-4000-8000-000000000001'::uuid AND member_role = 'OWNER' FOR UPDATE");
       await assert.rejects(client.query('DELETE FROM app.shop_members WHERE false'), { code: '42501' });
       await client.query('SELECT 1 FROM app.admin_auth_limit_config LIMIT 1');
       await assert.rejects(client.query('SELECT 1 FROM app.pgmigrations LIMIT 1'), { code: '42501' });
-      // M12-F: the Web Admin READS the audit log (SELECT), but the log stays append-only for the runtime role: no UPDATE, DELETE or TRUNCATE.
       await client.query('SELECT 1 FROM app.audit_logs LIMIT 1');
       await assert.rejects(client.query("UPDATE app.audit_logs SET reason_code = reason_code WHERE false"), { code: '42501' });
       await assert.rejects(client.query('DELETE FROM app.audit_logs WHERE false'), { code: '42501' });
@@ -508,29 +463,22 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
       await assert.rejects(client.query('DROP TABLE app.users'), { code: '42501' });
       await assert.rejects(client.query('ALTER TABLE app.users ADD COLUMN must_not_exist int'), { code: '42501' });
       await assert.rejects(client.query('CREATE TABLE public.runtime_must_not_create (id int)'), { code: '42501' });
-      // M07: the runtime role may write the COMMISSION hold, but only through the database gate: a hold without its ACTIVE delivery assignment is refused
-      // (restrict_violation), the hold can be resolved (UPDATE) and is never deleted or truncated.
       await client.query('SELECT 1 FROM app.wallet_holds LIMIT 1');
       await assert.rejects(client.query('INSERT INTO app.wallet_holds (hold_id) VALUES (gen_random_uuid())'), { code: '23001', message: /WALLET_HOLD_SOURCE_NOT_AVAILABLE/ });
       await client.query('UPDATE app.wallet_holds SET status = status WHERE false');
       await assert.rejects(client.query('DELETE FROM app.wallet_holds'), { code: '42501' });
       await assert.rejects(client.query('TRUNCATE app.wallet_holds'), { code: '42501' });
-      // M07 tables: readable and writable by the services, never deleted or truncated; the event log is INSERT only.
       for (const table of ['deliveries', 'delivery_assignments', 'delivery_events', 'delivery_incidents', 'shipper_latest_locations']) {
         await client.query(`SELECT 1 FROM app.${table} LIMIT 1`);
         await assert.rejects(client.query(`DELETE FROM app.${table}`), { code: '42501' });
         await assert.rejects(client.query(`TRUNCATE app.${table}`), { code: '42501' });
       }
       await assert.rejects(client.query('UPDATE app.delivery_events SET note = note'), { code: '42501' });
-      // #261: the orphan-picture janitor deletes unattached pictures older than 24 h (the row guard decides which rows). The runtime role has DELETE on
-      // complaint_attachments and nothing more: TRUNCATE stays refused. (Row-level behaviour is covered by the janitor's integration test.)
       await client.query('SELECT 1 FROM app.complaint_attachments LIMIT 1');
       await client.query('DELETE FROM app.complaint_attachments WHERE false');
       await assert.rejects(client.query('TRUNCATE app.complaint_attachments'), { code: '42501' });
-      // M04-B2.2b: the runtime role may move a balance and append a TOPUP ledger row (the Admin confirmation), and nothing beyond that.
       await client.query('SELECT 1 FROM app.wallet_ledger_entries LIMIT 1');
       await client.query('SELECT 1 FROM app.driver_wallets LIMIT 1');
-      // The privilege is there (no 42501), but the database still refuses a ledger row with a wrong source or kind: the gate runs before any row is stored.
       const ledgerInsert = (kind, topup) => ({
         text: `INSERT INTO app.wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id)
                VALUES (gen_random_uuid(), gen_random_uuid(), 1, $1, 1000, 1000, now(), $2)`,
@@ -539,7 +487,6 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
       for (const [kind, topup] of [['TOPUP', null], ['TOPUP', '00000000-0000-4000-8000-000000000001'], ['ADJUSTMENT', null], ['COMMISSION', null], ['COMMISSION_DEBIT', null], ['WITHDRAWAL', null]]) {
         await assert.rejects(client.query(ledgerInsert(kind, topup)), (error) => error.code !== '42501' && /WALLET_LEDGER_SOURCE_NOT_AVAILABLE/.test(error.message), `${kind}/${topup}`);
       }
-      // The ledger is append-only for the runtime role, the wallet and the sources are never deleted, nothing is truncated.
       await assert.rejects(client.query('UPDATE app.wallet_ledger_entries SET delta_vnd = delta_vnd'), { code: '42501' });
       await assert.rejects(client.query('DELETE FROM app.wallet_ledger_entries'), { code: '42501' });
       await assert.rejects(client.query('TRUNCATE app.wallet_ledger_entries'), { code: '42501' });
@@ -555,8 +502,6 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
     });
   });
 });
-
-// ---- 4. limiter init, SYSTEM bootstrap -------------------------------------------------------------------
 
 const limiterEnv = (extra = {}) => operatorEnv({ ADMIN_RATE_LIMIT_HMAC_KEY: LIMITER_KEY, ADMIN_RATE_LIMIT_KEY_ID: 'ci-key-1', ...extra });
 const bootstrapInput = (phone, password) => `${JSON.stringify({ phone, password })}\n`;
@@ -586,7 +531,6 @@ describe('admin-auth operator commands on the self-hosted target', () => {
     const first = run('admin-auth-init-limit-config.js', { env: limiterEnv() });
     assert.equal(first.status, 0, first.text);
     assert.match(first.stdout, /admin-auth:init-limit-config: created/);
-    // A correctly pinned production operator is accepted; the limiter key remains write-once.
     const production = run('admin-auth-init-limit-config.js', { env: limiterEnv({ APP_ENV: 'production' }) });
     assert.equal(production.status, 0, production.text);
     assert.match(production.stdout, /admin-auth:init-limit-config: unchanged/);

@@ -17,12 +17,6 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// M05 — GET /v1/customers/me and the delivery address book under /v1/customers/me/addresses on the REAL Nest pipeline and a REAL
-// PostgreSQL (TEST database only): the customer record created once, add / edit / soft delete / default of addresses, the
-// ownership of every row, idempotent retries, concurrent default changes, and all-or-nothing commits.
-// Contract: docs/current/11Ship-M05-design-approved-v1.0.md. Cases M05-01 .. M05-12 are proven here by the id in the test name.
-// M05-13 and M05-14 (checkout with an inline address) need M10 and are PENDING_M10: nothing here pretends to cover them.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_FOOD = { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' };
@@ -69,9 +63,6 @@ describe('M05 — customer record and address book', () => {
     await app.close();
   });
 
-  // ---------------------------------------------------------------------------------------------------- helpers
-
-  /** A real CUSTOMER account created through the client registration. */
   async function newCustomer(): Promise<Account> {
     const phone = randomPhone();
     const proof = await obtainProof(app, phone);
@@ -90,7 +81,6 @@ describe('M05 — customer record and address book', () => {
     return { phone, password: PASSWORD, userId: String(dataOf(response).user_id) };
   }
 
-  /** A legacy account: ordinary and verified, with no CUSTOMER role. */
   async function legacyAccount(): Promise<Account> {
     const legacy = await registerLegacyUser(app);
     return { phone: legacy.phone, password: legacy.password, userId: legacy.userId };
@@ -137,7 +127,6 @@ describe('M05 — customer record and address book', () => {
     ...over,
   });
 
-  /** Creates one address and returns its view; the call must succeed. */
   async function add(token: string, over: Record<string, unknown> = {}): Promise<Address> {
     const response = await create(token, body(over));
     expect(response.status).toBe(201);
@@ -171,8 +160,6 @@ describe('M05 — customer record and address book', () => {
     return { isActive: row.is_active, isDefault: row.is_default, version: Number(row.version), description: row.address_description };
   }
 
-  // ------------------------------------------------------------------------------------------ A — GET /customers/me
-
   describe('A — GET /customers/me', () => {
     it('creates the customer once for the account, in the exact shape, no-store, with the M01 name and phone', async () => {
       const user = await newCustomer();
@@ -192,7 +179,6 @@ describe('M05 — customer record and address book', () => {
       expect(await customerRows(user.userId)).toBe(1);
       expect(await auditCount(user.userId, 'customer.create.v1')).toBe(1);
 
-      // A second session of the same account sees the same single customer.
       const other = await me(await clientLogin(user));
       expect(dataOf(other).customer_id).toBe(dataOf(first).customer_id);
       expect(await customerRows(user.userId)).toBe(1);
@@ -220,8 +206,6 @@ describe('M05 — customer record and address book', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------- B — list and create
-
   describe('B — GET and POST /customers/me/addresses', () => {
     it('M05-01: a customer with no address reads an empty book and nothing is created', async () => {
       const user = await newCustomer();
@@ -240,7 +224,6 @@ describe('M05 — customer record and address book', () => {
       expect(response.status).toBe(201);
       expect(response.headers.get('cache-control')).toBe('no-store');
       const created = dataOf(response);
-      // The result of a write comes back from the idempotency executor with canonically sorted keys (the same for a replay).
       expect(Object.keys(created).sort()).toEqual([...ADDRESS_KEYS].sort());
       expect(created).toMatchObject({
         label: 'HOME',
@@ -336,8 +319,6 @@ describe('M05 — customer record and address book', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------ C — PATCH
-
   describe('C — PATCH /customers/me/addresses/:id', () => {
     it('changes only the fields sent, raises the version by exactly 1 and leaves one audit row without the address text', async () => {
       const user = await newCustomer();
@@ -409,8 +390,6 @@ describe('M05 — customer record and address book', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------ D — default
-
   describe('D — PUT /customers/me/addresses/:id/default', () => {
     it('M05-04: makes the address the only default, keeps the contents, and is a no-op on the current default', async () => {
       const user = await newCustomer();
@@ -447,8 +426,6 @@ describe('M05 — customer record and address book', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------ E — delete
-
   describe('E — DELETE /customers/me/addresses/:id', () => {
     it('is a soft delete: the row stays inactive and never default, the book no longer lists it, a second delete is not found', async () => {
       const user = await newCustomer();
@@ -483,10 +460,8 @@ describe('M05 — customer record and address book', () => {
       expect(dataOf(await remove(token, String(third.id))).default_address_id).toBeNull();
       expect(await defaults(user.userId)).toBe(0);
       expect(await list(token)).toEqual([]);
-      // The rows are kept: nothing was physically removed.
       expect(await addressRows(user.userId)).toBe(3);
 
-      // A new address after an empty book also remains non-default until explicitly selected.
       expect((await add(token)).is_default).toBe(false);
     });
 
@@ -499,8 +474,6 @@ describe('M05 — customer record and address book', () => {
       expect((await storedAddress(String(first.id))).isDefault).toBe(true);
     });
   });
-
-  // ------------------------------------------------------------------------------------------ F — ownership
 
   describe('F — M05-10: the address book of another account', () => {
     it('is never readable, changeable, deletable or selectable, and the answer reveals nothing', async () => {
@@ -562,8 +535,6 @@ describe('M05 — customer record and address book', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------ G — retries
-
   describe('G — M05-11: idempotency and retry', () => {
     it('a retry of the same create (same key, same body) answers the stored result and creates one address, one audit row, one record', async () => {
       const user = await newCustomer();
@@ -576,7 +547,6 @@ describe('M05 — customer record and address book', () => {
       expect(await addressRows(user.userId)).toBe(1);
       expect(await auditCount(user.userId, CREATE_ACTION)).toBe(1);
       expect(await recordCount(user.userId)).toBe(1);
-      // Another session of the same account may replay it as well.
       const replay = await create(await clientLogin(user), body(), key);
       expect(dataOf(replay)).toEqual(dataOf(first));
       expect(await addressRows(user.userId)).toBe(1);
@@ -644,8 +614,6 @@ describe('M05 — customer record and address book', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------ H — concurrency
-
   describe('H — M05-12: two devices at once', () => {
     it('two default switches at the same time leave exactly one default', async () => {
       const user = await newCustomer();
@@ -685,8 +653,6 @@ describe('M05 — customer record and address book', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------ I — account state
-
   describe('I — a revoked, disabled or logged-out account keeps no access', () => {
     it('shows and changes nothing private after logout or when the account is disabled', async () => {
       const user = await newCustomer();
@@ -708,12 +674,9 @@ describe('M05 — customer record and address book', () => {
         expect([response.status, errorCode(response)]).toEqual([401, 'SESSION_REVOKED']);
         expect(response.text).not.toContain('Thục Phán');
       }
-      // The data is still there for the next sign-in (what the phone shows after a restart comes from the server).
       expect((await list(await clientLogin(user))).map((a) => a.id)).toEqual([created.id]);
     });
   });
-
-  // ------------------------------------------------------------------------------------------ J — rollback
 
   describe('J — all-or-nothing commit', () => {
     const faults = [

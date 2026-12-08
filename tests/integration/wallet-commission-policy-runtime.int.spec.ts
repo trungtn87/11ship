@@ -6,13 +6,6 @@ import { AuthApp, startAuthApp } from './support/auth-fixtures';
 import { cleanupOrders, Customer, newCustomer, PRIVACY, TERMS } from './support/m10-fixtures';
 import { asRuntimeRole, rolledBack } from './support/runtime-role';
 
-// M04-C: the SYSTEM commission change (admin-finance-read-service.changeCommission) runs under the RUNTIME privileges of ship11_app:
-// app.wallet_commission_policies has SELECT, INSERT only (ops/selfhosted/02-runtime-grants.sql). Before the fix, lockCurrent took FOR UPDATE
-// and the guard trigger took LOCK TABLE ... SHARE ROW EXCLUSIVE; both need UPDATE, so the change failed with "permission denied" on the VPS.
-// The CI test role OWNS the table and would hide that, so each runtime case below replaces the owner's privileges with the runtime matrix.
-// Limit (support/runtime-role.ts): the transaction is rolled back and changeCommission opens its own transaction, so the HTTP route itself
-// is not wrapped; this suite runs the same repository SQL that changeCommission calls, in the same order, under the runtime matrix.
-
 const TABLE = 'app.wallet_commission_policies';
 const RUNTIME_GRANTS = 'SELECT, INSERT';
 const COMMISSION_AMOUNT = 2_000;
@@ -28,7 +21,6 @@ describe('M04-C commission policy under the runtime privileges (advisory lock, n
 
   afterAll(async () => {
     try {
-      // The table is append-only: remove only the versions this suite added, with the guard trigger disabled as the m07 suite does.
       const client = await app.pool.connect();
       try {
         await client.query('BEGIN');
@@ -51,7 +43,6 @@ describe('M04-C commission policy under the runtime privileges (advisory lock, n
   const policies = (): CommissionPolicyRepository => app.running.app.get(CommissionPolicyRepository);
   const transactions = (): TransactionManager => app.running.app.get(TransactionManager);
 
-  /** The changeCommission write path, minus the admin checks and audit/outbox (none of them touches this table). */
   async function changeLikeCommission(context: Parameters<Parameters<TransactionManager['withTransaction']>[0]>[0], expectedVersion: number, amount: number): Promise<number> {
     const current = await policies().lockCurrent(context);
     if (current.version !== expectedVersion) {

@@ -2,7 +2,6 @@ import { describe, expect, it } from '@jest/globals';
 import { inflateRawSync } from 'node:zlib';
 import { buildCsv, buildXlsx, crc32, safeText } from './report-format';
 
-/** Reads the entries of a zip written by buildXlsx (central directory, deflate), verifying every CRC: the file is a real archive, not just bytes that look like one. */
 function unzip(buffer: Buffer): Map<string, string> {
   const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   const count = buffer.readUInt16LE(end + 10);

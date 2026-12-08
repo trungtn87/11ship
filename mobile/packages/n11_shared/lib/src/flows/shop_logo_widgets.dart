@@ -187,7 +187,6 @@ class _LogoCropScreenState extends State<_LogoCropScreen> {
       }
       buffer = await ui.ImmutableBuffer.fromUint8List(picked.bytes);
       descriptor = await ui.ImageDescriptor.encoded(buffer);
-      // Read dimensions first and decode only a sampled image, never the full camera bitmap.
       final int longest = descriptor.width > descriptor.height
           ? descriptor.width
           : descriptor.height;

@@ -13,18 +13,9 @@ interface DownloadResponse {
   setHeader(name: string, value: string | number): unknown;
 }
 
-/**
- * What reports to M13 from outside the Administration (design sections 6, 7, 12). Three doors, three kinds of caller, none of them a person's browser:
- *  - /v1/ops/ingest/*: a machine credential (the independent probe, the backup job, the deploy pipeline), one scope per credential;
- *  - /v1/ops/client/*: the signed-in 11Food / 11Ship app (the normal client session, with the native device proof where it applies);
- *  - /v1/app-updates/*: the update check (public, read-only) and the download of a PUBLISHED release file by its id.
- * None of them changes an order, wallet, fee or delivery.
- */
 @Controller()
 export class OpsClientController {
-  /** Per-address backstop shared by the three ingest routes (one quota, checked before any credential is read). See ops-client-rate-limits.ts. */
   private readonly ingestLimiter = new PublicRateLimiter(() => Date.now(), OPS_INGEST_LIMIT_PER_MINUTE);
-  /** Per-address backstop for the APK download (checked before the release is looked up). See ops-client-rate-limits.ts. */
   private readonly downloadLimiter = new PublicRateLimiter(() => Date.now(), APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE);
 
   constructor(
@@ -32,8 +23,6 @@ export class OpsClientController {
     private readonly clientIp: OtpClientIp,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
-
-  // ---- machine credentials ----
 
   @Post('ops/ingest/probe')
   @HttpCode(200)
@@ -59,8 +48,6 @@ export class OpsClientController {
     return { data: await this.ingest.deploy(parseDeployBody(body)) };
   }
 
-  // ---- the apps ----
-
   @UseGuards(SessionAuthGuard)
   @Post('ops/client/logs')
   @HttpCode(200)
@@ -82,7 +69,6 @@ export class OpsClientController {
     return { data: { ...update, wallet_ui_enabled: this.config.walletUiEnabled ?? false } };
   }
 
-  /** The deployed APK contract and what can be downloaded, per app. Read-only and public like /check; the deploy preflight reads it before promoting a breaking change. */
   @Get('app-updates/compatibility')
   async compatibility() {
     return { data: await this.ingest.compatibilityView() };
@@ -100,7 +86,6 @@ export class OpsClientController {
     return new StreamableFile(file.stream);
   }
 
-  /** Refuses with the backend's standard 429 (the error envelope maps HttpException 429 to TOO_MANY_REQUESTS). No Retry-After yet: see the PR. */
   #refuseOverLimit(limiter: PublicRateLimiter, req: OtpIpRequest): void {
     if (!limiter.allow(this.clientIp.identity(req))) {
       throw new HttpException('Too Many Requests', HttpStatus.TOO_MANY_REQUESTS);

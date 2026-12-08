@@ -10,11 +10,6 @@ import { parseAdminNotificationId, parseAdminSearchQuery, parseConfigBody, parse
 import { NotificationBroadcastService } from './notification-broadcast-service';
 import { parseBroadcastBody } from './notification-broadcast-validation';
 
-/**
- * /v1/admin/notifications (M08.06, Administration web): GET the work queue, GET the search, GET one notification with its push attempts, GET and POST the
- * settings and announcement broadcasts (SYSTEM only for configuration writes and broadcasts).
- * The SESSION cookie is the only credential; the actor comes from the session. No-store comes from the module.
- */
 @Controller('admin/notifications')
 export class AdminNotificationController {
   readonly #transport: AdminTransport;

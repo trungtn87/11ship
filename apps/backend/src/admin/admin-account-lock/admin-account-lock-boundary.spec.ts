@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of the USER lock / unlock (M01-ADMIN, D15), proven on the code with comments removed.
-
 const FILES = readdirSync(sourcePath('admin/admin-account-lock'))
   .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
   .map((name) => `admin/admin-account-lock/${name}`);
@@ -23,7 +21,6 @@ describe('administration account lock boundary', () => {
   });
 
   it('writes no SQL of its own: users and sessions stay behind the Auth participant', () => {
-    // Statement shapes, not bare words: the policy names the action DELETE, which is not SQL.
     expect(ALL).not.toMatch(/\bINSERT\s+INTO\b|\bUPDATE\s+\w+\s+SET\b|\bDELETE\s+FROM\b|\bSELECT\b[^;]*\bFROM\b|FOR (UPDATE|SHARE)|context\.query/);
   });
 

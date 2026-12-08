@@ -21,7 +21,6 @@ const OPERATION_CANCEL = 'admin.restore.cancel.v1';
 const OPERATION_RUN = 'admin.backup.run.v1';
 const RESOURCE_JOB = 'backup_job';
 
-/** What the backup policy is. A fixed rule of the system (Owner, spec section 6): shown to the administrators, not a parameter. */
 export const BACKUP_POLICY = {
   daily: true,
   keep_daily: 7,
@@ -29,16 +28,12 @@ export const BACKUP_POLICY = {
   before_migration: true,
   offsite_required: true,
   encrypted_required: true,
-  /** A newest verified backup older than this is reported STALE: the daily job did not run or did not verify. */
   max_age_hours: 26,
-  /** The timer of the backup job (systemd OnCalendar on the VPS); shown so nobody has to guess when the next copy is made. */
   schedule_time: '03:00',
   schedule_timezone: 'Asia/Ho_Chi_Minh',
-  /** A backup is also made before a deploy that carries a migration, and kept apart from the daily/weekly chain. */
   before_deploy: true,
 } as const;
 
-/** Keys whose VALUE is never shown, whatever the audit writer let through: the viewer must not become a second place where a secret can be read. */
 const SECRET_KEY = /pass|secret|token|otp|signature|authorization|cookie|private|credential|hash|(^|_)key($|_)|account_number|card/i;
 const REDACTED = '[đã ẩn]';
 
@@ -92,7 +87,6 @@ const backupView = (row: BackupRow): JsonObject => ({
   trigger: row.trigger,
   release_version: row.releaseVersion,
   offsite_verified_at: iso(row.offsiteVerifiedAtMs),
-  // The only backups a restore may start from: finished, encrypted and verified.
   restorable: row.state === 'SUCCEEDED' && row.encrypted && row.verifiedAtMs !== null,
 });
 
@@ -121,7 +115,6 @@ const restoreView = (row: RestoreRow): JsonObject => ({
 
 export type BackupHealthState = 'OK' | 'STALE' | 'NOT_OFFSITE' | 'NONE';
 
-/** The honest summary of the history: OK only when the newest verified, encrypted, off-VPS backup is recent; never "OK" for a backup that was not verified. */
 export function backupHealth(rows: readonly BackupRow[], nowMs: number): { state: BackupHealthState; last_verified_at: string | null; message: string } {
   const good = rows.filter((row) => row.state === 'SUCCEEDED' && row.encrypted && row.verifiedAtMs !== null);
   if (good.length === 0) {
@@ -139,10 +132,6 @@ export function backupHealth(rows: readonly BackupRow[], nowMs: number): { state
     : { state: 'OK', last_verified_at: lastVerified, message: 'Có bản sao lưu ngoài VPS, đã mã hóa và đã kiểm chứng trong 26 giờ qua.' };
 }
 
-/**
- * M12-F: the audit viewer (READ only: the log has no edit or delete path), the backup history with the honest health of the policy, and SYSTEM's restore requests.
- * The application never performs a restore: a request records who asked for which verified backup and why; an operator restores by the runbook and records the outcome.
- */
 @Injectable()
 export class AdminOperationsService {
   readonly #lockTimeoutMs: number;
@@ -166,7 +155,6 @@ export class AdminOperationsService {
       const rights = await this.rights.read(context, known);
       rights.require(PERMISSION_AUDIT_READ);
       const resourceTypes = auditScopeOf(rights);
-      // Default window: the last 7 Vietnam days, today included.
       const period = filter.fromDay === undefined || filter.toDay === undefined ? resolvePeriod('7d', rights.nowMs) : resolvePeriod('custom', rights.nowMs, { from: filter.fromDay, to: filter.toDay });
       const { rows, more } = await this.repository.audit(context, filter, period.fromMs, period.toMs, resourceTypes);
       const last = rows[rows.length - 1];
@@ -188,7 +176,6 @@ export class AdminOperationsService {
       const rows = await this.repository.backups(context, 60);
       const restores = await this.repository.restores(context, 20);
       const job = await this.repository.currentJob(context);
-      // "Latest made on the VPS" and "latest verified outside the VPS" are two facts: the first can be newer than the second (the upload failed or is pending).
       const latestLocal = rows.find((row) => row.state === 'SUCCEEDED' || row.stage === 'LOCAL' || row.stage === 'UPLOADED');
       const latestOffsite = rows.find((row) => row.offsite && row.offsiteVerifiedAtMs !== null && row.state === 'SUCCEEDED');
       return {
@@ -204,10 +191,6 @@ export class AdminOperationsService {
     });
   }
 
-  /**
-   * "Sao lưu ngay": SYSTEM queues ONE job. The backup job of the operating team picks it up (the application starts no process). A run already queued or running (a job, the
-   * timer or a deploy) refuses a second one, and the same Idempotency-Key replays the first answer, so a double click or a retry can never queue two runs.
-   */
   runBackup(sessionToken: string | undefined, csrf: unknown, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     return this.#command(sessionToken, csrf, OPERATION_RUN, {}, key, async (context, rights, known) => {
       if ((await this.repository.openJobCount(context)) > 0 || (await this.repository.runningBackupCount(context)) > 0) {
@@ -292,7 +275,6 @@ export class AdminOperationsService {
     );
   }
 
-  /** Backups and restores are SYSTEM's: there is no function right that gives them to an ADMIN. */
   #requireSystem(rights: AdminRights): void {
     if (!rights.isSystem) {
       throw new AppError('ADMIN_FORBIDDEN');
@@ -300,11 +282,6 @@ export class AdminOperationsService {
   }
 }
 
-/**
- * Issue #262: `audit.read` opens the viewer, it does not open every record. SYSTEM reads all. An ADMIN reads only the records whose resource belongs to an app the
- * administrator may VIEW: the SHOP app covers shops, menu, reviews and orders; the DRIVER app covers Shippers and deliveries. Anything else (accounts, sessions, money,
- * configuration, operations, complaints that name both parties, rows with no resource) is not classified for an ADMIN and fails closed. No app view: forbidden.
- */
 const SHOP_AUDIT_TYPES: readonly string[] = ['shop', 'menu_item', 'menu_category', 'review', 'order'];
 const DRIVER_AUDIT_TYPES: readonly string[] = ['driver', 'delivery'];
 

@@ -4,9 +4,6 @@ import { formatDateTime, h, primary, secondary } from './dom.js';
 import { DialogHandle, openDialog } from './dialog.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Hệ thống › Sao lưu và phục hồi" (M12-F). SYSTEM only (the server decides again). The page never claims a backup works that was not verified: the health banner is the
-// server's, "NONE" and "NOT_OFFSITE" are shown as warnings, and a restore REQUEST only records the intent: an operator restores by the runbook. No button restores anything.
-
 export interface BackupsHost {
   readonly source: OperationsSource;
   readonly newKey: () => string;
@@ -27,7 +24,6 @@ export class BackupsView {
   #disposed = false;
   #latest = 0;
   #poll: ReturnType<typeof setTimeout> | undefined;
-  /** The Idempotency-Key of the "Sao lưu ngay" intent in flight; kept until the server has answered, so a retry after a lost answer is the SAME request. */
   #runKey: string | undefined;
 
   constructor(
@@ -87,14 +83,13 @@ export class BackupsView {
       clearTimeout(this.#poll);
       this.#poll = undefined;
     }
-    // While a job is queued or running the page follows it on its own (the job is picked up by the backup service within a minute).
     if (read.page.job !== null && (read.page.job.state === 'QUEUED' || read.page.job.state === 'RUNNING')) {
       this.#poll = setTimeout(() => void this.load(), 5000);
     }
   }
 
   async #runNow(button: HTMLButtonElement): Promise<void> {
-    button.disabled = true; // a double click sends nothing more
+    button.disabled = true;
     this.#runKey ??= this.host.newKey();
     const result = await this.host.source.runBackup({ key: this.#runKey });
     if (this.#disposed) {
@@ -180,7 +175,6 @@ export class BackupsView {
   }
 
   #backupRow(item: BackupItem, restoreOpen: boolean): HTMLElement {
-    // The steps are told apart: made on the VPS, uploaded, verified outside the VPS; "Thành công ngoài VPS" only when the copy on Drive was checked.
     const result = item.state === 'SUCCEEDED' ? (item.offsite ? 'Thành công ngoài VPS' : `Thành công, chỉ trên VPS (${BACKUP_STAGE_LABEL[item.stage]})`) : item.state === 'RUNNING' ? BACKUP_STAGE_LABEL[item.stage] : `Thất bại${item.failedStage === null ? '' : ` sau bước "${BACKUP_STAGE_LABEL[item.failedStage]}"`}`;
     let action: HTMLElement | undefined;
     if (item.restorable) {
@@ -280,7 +274,6 @@ export class BackupsView {
         error.hidden = false;
         return;
       }
-      // The same intent keeps the same key: a retry after an unknown outcome is the SAME request.
       key ??= this.host.newKey();
       sent = { reason: why };
       confirm.disabled = true;

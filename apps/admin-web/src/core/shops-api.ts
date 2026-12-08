@@ -1,6 +1,3 @@
-// HTTP client of shop management (M02 "Quản lý quán"): GET /v1/admin/shops (list), /:id (detail), /:id/menu, /:id/history, /:id/preview and one POST per
-// status command (disable / enable). Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed
-// strictly: a body that does not have the documented shape is a failure, never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -37,7 +34,6 @@ import {
   SHOP_PAGE_SIZE,
 } from './shops.js';
 
-/** The transport's base: this client's paths start with /admin. */
 export const SHOPS_BASE = '/v1';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,7 +72,6 @@ function parseAvailability(value: unknown): Availability | undefined {
 
 const stringList = (value: unknown): string[] | undefined => (Array.isArray(value) && value.every((entry) => typeof entry === 'string') ? (value as string[]) : undefined);
 
-/** The setup block of the list row and the detail (issue #190). Any other shape is a failure: nothing is guessed. */
 export function parseSetup(value: unknown): SetupInfo | undefined {
   const raw = record(value);
   const missing = stringList(raw?.missing);
@@ -373,20 +368,17 @@ export class AdminShopApi extends ApiClient {
     return this.call({ method: 'GET', path: `${idPath(id)}/preview` }, parsePreview);
   }
 
-  /** One request; the caller owns the key and never repeats the call by itself. */
   command(csrf: string, request: ShopCommandRequest): Promise<ApiResult<ShopDetail>> {
     return this.call({ method: 'POST', path: `${idPath(request.id)}/${request.name}`, body: { expected_version: request.version, reason: request.reason }, csrf, idempotencyKey: request.key }, parseDetail);
   }
 }
 
-/** Codes that mean "the server looked at it and said no": nothing changed, the page shows a sentence. */
 const REFUSALS: readonly string[] = ['SHOP_NOT_FOUND', 'SHOP_STATE_CONFLICT', 'SHOP_HAS_OPEN_WORK', 'SHOP_PROFILE_INCOMPLETE', 'INVALID_SERVICE_AREA', 'ADMIN_INPUT_INVALID'];
 
 async function resultOf(result: ApiResult<unknown>, session: CsrfPort): Promise<ShopCommandResult> {
   if (result.kind === 'ok') {
     return { kind: 'ok' };
   }
-  // No usable answer, or a server fault (503 TRANSACTION_OUTCOME_UNKNOWN included): the command may have been executed.
   if (result.kind === 'network' || result.status >= 500) {
     return { kind: 'unknown' };
   }
@@ -395,7 +387,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort): Promise<
   }
   switch (result.code) {
     case 'ADMIN_CSRF_INVALID':
-      // Refused before anything ran; a fresh token is read and the admin retries with the SAME key.
       await session.refresh();
       return { kind: 'unknown' };
     case 'ADMIN_SESSION_INVALID':
@@ -411,7 +402,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort): Promise<
   }
 }
 
-/** The real ShopSource. It keeps nothing: no rows, no versions, no keys. */
 export function createShopSource(api: AdminShopApi, session?: CsrfPort): ShopSource {
   const notFound = (result: Exclude<ApiResult<unknown>, { kind: 'ok' }>): boolean => result.kind === 'error' && result.status === 404;
   return {

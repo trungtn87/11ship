@@ -1,46 +1,16 @@
-# KHÔNG CÒN DÙNG. Hạ tầng vận hành là VPS VinaHost.
-# Xem docs/current/M01-production-profile-20261014.md và ops/runbooks/github-vps-deploy.md.
-# File giữ để tham khảo lịch sử và vì CI còn kiểm cấu hình Render.
-# Render Blueprint — 11Ship staging API (M00-D1).
-#
-# STATUS: configuration only. Nothing here has been deployed or validated by Render's own tooling. Deploying is a
-# separate, controlled step after review (see ops/runbooks/render-supabase-staging.md). Staging refuses to start
-# without an OTP provider (bindOtpProvider). The staging fixture mode that used to cover this was removed (Owner 2026-11-07), so this
-# blueprint cannot start a staging service until the SMS gateway is configured; the operating build is the VPS (ops/vinahost). Do NOT set
-# APP_ENV=development here to get around that.
-#
-# The same Node process serves the Admin web (apps/admin-web, built by `npm run build:admin-web` in the build command)
-# and the API on ONE origin: the administration cookies are __Host-* cookies. Render terminates HTTPS. The activation
-# of invited administrators (ADMIN_ACTIVATION_ENABLED) stays OFF here: it needs an OTP adapter that does not exist yet
-# and the application refuses to start with it on staging.
-#
-# Authorized scope: ONE Render Free web service. No Render database, no worker, no cron job, no paid plan.
-# The database is the separate Supabase project, reached through its SESSION pooler over TLS (runtime role only).
-#
-# Secrets use `sync: false`: Render asks for the value in the dashboard and the value never lives in this file.
-# The MIGRATION credential is deliberately NOT here: the running service never holds it, and migrations never run
-# from this service (not at build, not at start). Use `npm run db:migrate:remote` from a controlled machine.
 
 services:
   - type: web
     name: 11ship-api-staging
     runtime: node
     plan: free
-    # Closest Render region to the Supabase project (ap-northeast-1, Tokyo). Review before the first deploy: a
-    # service's region cannot be changed afterwards.
     region: singapore
 
-    # Pinned toolchain: Node from .node-version (24.21.0) via NODE_VERSION below, and npm 11.9.0 (packageManager)
-    # through npx so no global install is needed. `--include=dev` is required because NODE_ENV=production would
-    # otherwise skip the TypeScript compiler that `npm run build` needs. Migrations are NOT part of the build.
     buildCommand: npx --yes npm@11.9.0 ci --include=dev && npx --yes npm@11.9.0 run build && npx --yes npm@11.9.0 run build:admin-web
     startCommand: npm start
 
-    # Readiness, not liveness: a deploy only counts as healthy when the database answers (200 with DB, 503 without).
     healthCheckPath: /v1/health/ready
 
-    # No automatic deploys. A deploy is started by hand for one exact reviewed commit, after the migrations for that
-    # commit have been applied and checked.
     autoDeployTrigger: "off"
 
     envVars:
@@ -52,15 +22,11 @@ services:
         value: production
       - key: HOST
         value: 0.0.0.0
-      # Render supplies PORT; the application reads it.
-      # Small pool: the session pooler gives each client connection a dedicated server connection.
       - key: DB_POOL_MAX
         value: "2"
-      # TLS handshake plus pooler authentication across regions needs more than the 1000 ms local default.
       - key: DB_CONNECT_TIMEOUT_MS
         value: "5000"
 
-      # Same-origin Admin web + API (needs ADMIN_AUTH_ENABLED below).
       - key: ADMIN_WEB_STAGING_ENABLED
         value: "true"
       - key: ADMIN_AUTH_ENABLED
@@ -68,12 +34,8 @@ services:
       - key: ADMIN_RATE_LIMIT_KEY_ID
         value: limiter-1
 
-      # --- Secrets: values are entered in the Render dashboard, never committed. ---
-      # Runtime-role URL of the Supabase SESSION pooler. No query string (the application refuses one).
       - key: DATABASE_URL
         sync: false
-      # PEM of the Supabase CA the server certificate is verified against (public certificate, handled as a secret
-      # setting so it can be rotated without a commit).
       - key: DB_SSL_CA
         sync: false
       - key: AUTH_OTP_HMAC_SECRET
@@ -82,11 +44,8 @@ services:
         sync: false
       - key: CRYPTO_KEYRING
         sync: false
-      # JSON array of the exact https origin(s) of THIS service, for example ["https://<service>.onrender.com"]. The
-      # public URL is known only after the service exists, so it is entered in the dashboard.
       - key: ADMIN_AUTH_ALLOWED_ORIGINS
         sync: false
-      # One of ADMIN_AUTH_ALLOWED_ORIGINS (the origin the invitation link is built on).
       - key: ADMIN_ACTIVATION_ORIGIN
         sync: false
       - key: ADMIN_RATE_LIMIT_HMAC_KEY

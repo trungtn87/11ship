@@ -23,16 +23,9 @@ import { icon } from './icons.js';
 import { OrderChatPanel } from './order-chat-panel.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Đơn hàng" (M10.05): the list of food Orders with filters, a detail drawer (dishes with the shop's edits, amounts, the calls for a
-// Shipper, the timeline) and the two exception actions. It draws what the server said and sends one request per click; the buttons follow the `can`
-// list the server returned for this Admin and this Order. There is no free status field. While an action runs its popup is locked, so it cannot be
-// sent twice; after an unknown outcome only "Thử lại" (the same Idempotency-Key) is offered. Popups close with "Quay lại", never a bare "Hủy".
-
 export interface OrderHost {
   readonly source: OrderSource;
-  /** "Trao đổi đơn hàng" (issue #191) in the detail drawer; without it the drawer shows no chat. */
   readonly chat?: OrderChatSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
@@ -403,7 +396,6 @@ export class OrderListView {
     return blocks;
   }
 
-  /** The chat room of an Order is the Order's own; its panel starts once the drawer is drawn. */
   #chatBlock(d: OrderDetail): HTMLElement[] {
     if (this.host.chat === undefined) {
       return [];

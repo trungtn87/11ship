@@ -1,34 +1,14 @@
 #!/usr/bin/env node
-// Decides how much of ci.yml a run needs. Pure policy in plan(); the CLI only reads facts that the workflow
-// collected (event, draft flag, changed files, reuse evidence) and writes job outputs.
-//
-// Integration runs ONCE per run, in CI mode (the full suite with the wrong-user and remote-path fixtures).
-// The former "local mode" pass is no longer run on PRs or on pushes to main (Owner decision 2026-11-21);
-// it only runs for workflow_dispatch and for fail-closed cases.
-//
-// Fail-closed: an unknown event, or an empty or unknown diff, selects the FULL run (both integration modes).
-// A run is only lighter when a rule below proves it.
-// The required check "Verify (Node 24, PostgreSQL 17)" always runs and always reports; only its integration steps vary.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// Paths that cannot change what the backend integration suite exercises. docs/verification is NOT here:
-// tests/integration/admin-activation-migration.int.spec.ts compares the migrations byte for byte with it.
 export const isSkippablePath = file =>
   /^mobile\//.test(file)
   || /^tests\/deploy\/fixtures\/mobile-[^/]+\.golden\.json$/.test(file)
   || (/^docs\//.test(file) && !/^docs\/verification\//.test(file))
   || /^[^/]+\.md$/.test(file);
 
-// facts: { event, draft, files, reuse, parentGreen }
-//   files: changed paths (PR: base..merge ref; push: parent..commit), [] when unknown
-//   reuse: an artifact proves this exact git tree already passed a full integration run
-//   parentGreen: (push only) the parent commit has a successful ci.yml push run
-// returns { integration: 'none' | 'ci' | 'both', heavy: boolean, reason: string }
-//   'ci'   = integration once, CI mode (full suite, real fixtures)
-//   'both' = CI mode plus local mode; only for workflow_dispatch and fail-closed cases
-//   heavy=false also skips the self-hosted/Windows jobs, which are not required checks.
 export function plan({ event, draft = false, files = [], reuse = false, parentGreen = false } = {}) {
   if (event === 'pull_request' && draft) {
     return { integration: 'none', heavy: false, reason: 'draft PR: quick checks only; the full run starts at Ready for review' };

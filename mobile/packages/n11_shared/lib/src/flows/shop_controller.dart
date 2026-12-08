@@ -10,12 +10,6 @@ import '../account/session_controller.dart';
 import 'location.dart';
 import '../widgets/form_feedback.dart';
 
-// Food: the shop profile of the owner (F20-F23), over the contract that already exists on the server:
-//   GET /v1/onboarding/shop/profile        PUT /v1/onboarding/shop/profile        POST /v1/onboarding/shop/complete
-//   GET /v1/onboarding/shop/service-areas  POST /v1/client-auth/context (only on the person's own action)
-// Everything shown comes from those answers. Nothing is invented: no area, no coordinate, no status. The app never creates a draft
-// by itself and never completes a profile the server has not stored.
-
 @immutable
 class ShopProfile {
   const ShopProfile({
@@ -45,14 +39,12 @@ class ShopProfile {
   final double? pickupLng;
   final String? serviceAreaId;
 
-  /// INCOMPLETE / ACTIVE / DISABLED.
   final String status;
   final bool acceptingOrders;
   final int version;
 
   bool get hasLocation => pickupLat != null && pickupLng != null;
 
-  /// What the server needs before it will complete: a stored point and a stored area (the server decides; this only orders the UI).
   bool get readyToComplete => status == 'INCOMPLETE' && hasLocation && serviceAreaId != null;
 
   static ShopProfile? tryParse(Object? data) {
@@ -71,7 +63,6 @@ class ShopProfile {
     if (id is! String || name is! String || phone is! String || address is! String || status is! String || accepting is! bool || version is! int || version < 1) {
       return null;
     }
-    // A malformed optional value is a bad response, never an unchecked cast that leaves the form busy.
     for (final String field in <String>['zalo', 'facebook', 'service_area_id']) {
       if (data[field] != null && data[field] is! String) { return null; }
     }
@@ -142,7 +133,6 @@ class ShopController extends ChangeNotifier {
   int _sessionEpoch = 0;
   bool _disposed = false;
 
-  // Form values live here (not in the widgets) so they survive going back and forth between the form and the location step.
   String name = '';
   String contactPhone = '';
   String addressText = '';
@@ -150,7 +140,6 @@ class ShopController extends ChangeNotifier {
   String facebook = '';
   String? serviceAreaId;
 
-  // A write whose answer was lost: the same key and body, sent again only when the person presses retry.
   String? _pendingKey;
   String? _pendingBody;
   String? _pendingKind;
@@ -168,7 +157,6 @@ class ShopController extends ChangeNotifier {
 
   void _onSession() {
     if (session.sessionEpoch != _sessionEpoch || session.status != SessionStatus.signedIn) {
-      // Another session, a logout or an ended session: every personal value and every pending view goes.
       _sessionEpoch = session.sessionEpoch;
       clear();
     }
@@ -176,12 +164,10 @@ class ShopController extends ChangeNotifier {
 
   void dismissFailure({bool notify = true}) {
     _failureView++;
-    // An unresolved write must keep its visible retry and exact intent.
     if (!hasPendingWrite) _failure = null;
     if (notify) _notify();
   }
 
-  /// Drops the profile, the form, the position and any pending write.
   void clear() {
     _epoch++;
     _formRevision++;
@@ -221,9 +207,6 @@ class ShopController extends ChangeNotifier {
     }
   }
 
-  /// Bumps whenever the form fields above are REPLACED by the controller (a server snapshot was accepted, or everything was
-  /// cleared). A screen that keeps its own text controllers re-reads the fields when it changes, so what is displayed is never an
-  /// older snapshot than what the next save will send.
   int _formRevision = 0;
   int get formRevision => _formRevision;
 
@@ -238,7 +221,6 @@ class ShopController extends ChangeNotifier {
     serviceAreaId = profile.serviceAreaId;
   }
 
-  /// Refresh untouched fields from the server while preserving what the owner typed.
   void _rebaseDraft(ShopProfile previous, ShopProfile current) {
     if (name.trim() == previous.name) name = current.name;
     if (contactPhone.trim() == previous.contactPhone) contactPhone = current.contactPhone;
@@ -250,7 +232,6 @@ class ShopController extends ChangeNotifier {
     _formRevision++;
   }
 
-  /// GET profile (and, for a draft or a new profile, the ACTIVE areas). A new profile is NOT created here.
   Future<void> load({bool acceptSavedSnapshot = false}) async {
     if (_busy) {
       return;
@@ -320,7 +301,6 @@ class ShopController extends ChangeNotifier {
       ];
       _areasFailed = false;
       if (serviceAreaId != null && !_areas.any((ServiceArea a) => a.id == serviceAreaId)) {
-        // The stored choice is no longer an ACTIVE area: it is shown as not chosen (the server still holds what it holds).
         serviceAreaId = null;
       }
       if (serviceAreaId == null && _areas.length == 1) serviceAreaId = _areas.single.id;
@@ -352,9 +332,6 @@ class ShopController extends ChangeNotifier {
     _notify();
   }
 
-  // ---- position --------------------------------------------------------------------------------------------------
-
-  /// ONE real fix, only on the person's press. Denied / disabled / timeout / unavailable leave no position and keep the draft.
   Future<void> capturePosition() async {
     if (_locating) {
       return;
@@ -384,8 +361,6 @@ class ShopController extends ChangeNotifier {
     _fix = null;
     _notify();
   }
-
-  // ---- save / complete -------------------------------------------------------------------------------------------
 
   Map<String, Object?> _body() {
     final ShopProfile? current = _profile;
@@ -424,7 +399,6 @@ class ShopController extends ChangeNotifier {
         zalo.trim() != (p.zalo ?? '') || facebook.trim() != (p.facebook ?? '') || serviceAreaId != p.serviceAreaId;
   }
 
-  /// One user action; each server mutation retains its own version and idempotency key.
   Future<bool> finishProfile() async {
     if (busy || session.status != SessionStatus.signedIn) { return false; }
     final int epoch = _epoch;
@@ -455,7 +429,6 @@ class ShopController extends ChangeNotifier {
     }
   }
 
-  /// PUT the draft (works without a position). Returns true when the server stored it.
   Future<bool> saveDraft() async {
     if (_busy) {
       return false;
@@ -470,7 +443,6 @@ class ShopController extends ChangeNotifier {
     return _write(kind: 'save', method: 'PUT', path: '/v1/onboarding/shop/profile', body: body, key: newIdempotencyKey());
   }
 
-  /// POST complete with the stored version. Only for a profile the server holds with a point and an area.
   Future<bool> complete() async {
     if (!_busy && hasPendingWrite) return retryPending();
     final ShopProfile? current = _profile;
@@ -481,7 +453,6 @@ class ShopController extends ChangeNotifier {
     return _write(kind: 'complete', method: 'POST', path: '/v1/onboarding/shop/complete', body: body, key: newIdempotencyKey());
   }
 
-  /// The person pressed "Thử lại" after a lost answer: the very same key and body.
   Future<bool> retryPending() async {
     final String? kind = _pendingKind;
     final String? body = _pendingBody;
@@ -514,14 +485,12 @@ class ShopController extends ChangeNotifier {
       }
       if (response.status != 200 && response.status != 201) {
         final AuthFailure failure = failureOf(response, endpoint: path);
-        // An upstream 5xx can follow a committed write. Retry this exact intent, never a new key.
         if (response.status >= 500) {
           throw AuthFailure(AuthFailureKind.unknownOutcome, status: response.status, code: failure.code, endpoint: path, requestId: failure.requestId);
         }
         throw failure;
       }
       _busy = false;
-      // Keep the intent and selected point until a valid server snapshot confirms the write.
       await load(acceptSavedSnapshot: true);
       if (epoch != _epoch || _load != ShopLoad.ready || _profile == null) {
         if (epoch == _epoch && _failure == null) {
@@ -552,7 +521,6 @@ class ShopController extends ChangeNotifier {
       _busy = false;
       if (failure.kind == AuthFailureKind.versionConflict || failure.kind == AuthFailureKind.stateConflict) {
         _notify();
-        // The profile moved on elsewhere: show what the server holds now, overwrite nothing.
         await load();
         if (failure.outcomeUnknown || failureView == _failureView) _failure = failure;
       }
@@ -561,9 +529,6 @@ class ShopController extends ChangeNotifier {
     }
   }
 
-  // ---- context ---------------------------------------------------------------------------------------------------
-
-  /// The person's own choice between customer and shop-owner mode. The server decides; nothing is granted here.
   Future<bool> switchContext(String context) async {
     if (_busy) {
       return false;

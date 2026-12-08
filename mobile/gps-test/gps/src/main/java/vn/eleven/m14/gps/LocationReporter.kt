@@ -5,21 +5,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-// Sends the Shipper's LATEST position to the server from the foreground service, so it goes on when the screen is locked, the app is in the
-// background or the Flutter engine is gone. Pure Kotlin on purpose (no Android classes): the rules are unit-tested on the JVM.
-//
-// One uploader only: while this service runs the Flutter app never sends a position itself, so nothing is sent twice. Only the latest fix is
-// kept (no queue, no trail). The session is the app's own opaque Bearer token, read from the app's encrypted store for each request and never
-// copied, logged or put in a notification; there is no refresh, so a 401 means the session is over.
-
-/** One accepted fix, as the recorder hands it over. [elapsedMs] is the monotonic measurement time, [measuredAtMs] the wall clock of the fix. */
 data class Fix(val lat: Double, val lon: Double, val accuracyM: Float, val measuredAtMs: Long, val elapsedMs: Long, val mock: Boolean = false)
 
 object ReportRules {
     const val MAX_ACCURACY_M = 1000f
     const val MAX_AGE_MS = 120_000L
 
-    /** The same checks as the app's own display rules; an invalid fix is never sent. */
     fun valid(fix: Fix, nowMs: Long): Boolean {
         val age = nowMs - fix.measuredAtMs
         return !fix.mock && fix.lat.isFinite() && fix.lat in -90.0..90.0 && fix.lon.isFinite() && fix.lon in -180.0..180.0 &&
@@ -28,13 +19,11 @@ object ReportRules {
 
     fun body(fix: Fix): String = "{\"lat\":${fix.lat},\"lng\":${fix.lon},\"accuracy_m\":${fix.accuracyM.toDouble()}}"
 
-    /** A one-way digest that tells "the same session" from another without keeping the token. */
     fun fingerprint(token: String): String =
         MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).take(8).joinToString("") { "%02x".format(it) }
 
     fun flag(body: String, name: String): Boolean? = Regex("\"$name\"\\s*:\\s*(true|false)").find(body)?.groupValues?.get(1)?.toBooleanStrictOrNull()
 
-    /** Only an https address of the app's own server is accepted. */
     fun validBase(base: String): Boolean = Regex("https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/?").matches(base)
 }
 
@@ -44,25 +33,18 @@ interface ReportTransport {
     @Throws(IOException::class)
     fun put(url: String, token: String, body: String): ReportResponse
 
-    /** Abandons the request in flight (logout, stop). */
     fun cancel()
 }
 
-/** Where the session token comes from: the app's encrypted store. Null = no session. */
 interface SessionLink {
     fun token(): String?
 }
 
 interface ReportListener {
-    /** The server holds this position now. [shouldShare]/[intentOnline] are the server's words, null when it did not say. */
     fun uploaded(atWallMs: Long, shouldShare: Boolean?, intentOnline: Boolean?)
-    /** No answer or a server error: the next fix (or one quick retry) tries again. */
     fun failed()
-    /** The server refused this account (suspended, no Shipper role…). Sending goes on at the next fix; the app decides what to do. */
     fun refused()
-    /** The session is over (401, token gone, another account): the service must stop and forget the link. */
     fun sessionEnded()
-    /** The server says nothing needs the position any more (offline and no work left): the service stops. */
     fun notNeeded()
 }
 
@@ -85,7 +67,6 @@ class LocationReporter(
     private var lastSentElapsed = Long.MIN_VALUE
     private var retried = false
 
-    /** [fingerprint] is the digest of the token the Shipper's app held when it started sharing. */
     fun start(base: String, fingerprint: String) {
         synchronized(lock) {
             require(ReportRules.validBase(base)) { "address" }
@@ -101,7 +82,6 @@ class LocationReporter(
         }
     }
 
-    /** Cancels what is waiting and what is in flight; whatever answers later is ignored. */
     fun stop() {
         synchronized(lock) {
             generation++
@@ -127,7 +107,6 @@ class LocationReporter(
         if (go) executor(Runnable { drain() })
     }
 
-    /** One quick retry of the latest fix after a failure, only while it is still recent. */
     fun retryLatest() {
         val go = synchronized(lock) {
             val fix = latest
@@ -155,7 +134,6 @@ class LocationReporter(
                 }
             } ?: return
             send(job.fix, job.gen, job.url, job.expected)
-            // A stop (or a restart) while sending ends this loop: the new run has its own.
             if (!current(job.gen)) return
         }
     }
@@ -196,7 +174,6 @@ class LocationReporter(
     }
 }
 
-/** The real transport: HTTPS only, short timeouts, the token only in the Authorization header, nothing logged. */
 class HttpsReportTransport : ReportTransport {
     @Volatile private var connection: HttpURLConnection? = null
 

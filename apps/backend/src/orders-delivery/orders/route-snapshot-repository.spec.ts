@@ -3,7 +3,6 @@ import { encodePolyline6 } from '../delivery/m14-route-client';
 import { parsePlaceBody } from './order-validation';
 import { routeSnapshotMatchesLeg, RouteSnapshotRow } from './route-snapshot-repository';
 
-// P6-2 (#294): a quote is re-checked against its snapshot by the exact route answer: version, metres, seconds and road.
 const ROAD = encodePolyline6([{ lat: 21.0, lng: 105.82 }, { lat: 21.02, lng: 105.84 }]);
 const OTHER_ROAD = encodePolyline6([{ lat: 21.0, lng: 105.82 }, { lat: 21.0, lng: 105.9 }, { lat: 21.02, lng: 105.84 }]);
 const row: RouteSnapshotRow = { id: '00000000-0000-4000-8000-000000000001', routeVersion: 'v1', distanceM: 2500, durationS: 420, geometry: ROAD };

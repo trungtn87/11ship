@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    # ready_for_review starts the full run for a PR that was drafted (drafts run quick checks only, see "changes").
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
@@ -17,8 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Decides how much of this workflow a run needs (scripts/ci/ci-plan.mjs, tests/ci/ci-plan.test.mjs).
-  # Fail-closed: any doubt selects the full run. The required check "Verify" below always runs and always reports.
   changes:
     name: Plan CI scope
     runs-on: ubuntu-24.04
@@ -43,7 +40,6 @@ jobs:
       - name: Planner policy tests
         run: node --test tests/ci/ci-plan.test.mjs
 
-      # Facts for the planner. Any failure here leaves the fact false/empty, which the planner treats as "run everything".
       - name: Collect facts
         id: facts
         env:
@@ -92,7 +88,6 @@ jobs:
   verify:
     name: Verify (Node 24, PostgreSQL 17)
     needs: changes
-    # Runs even if the planner failed so that the check always reports; the first step then fails the job (never "skipped").
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -101,8 +96,6 @@ jobs:
       postgres:
         image: postgres:17.11
         env:
-          # Admin account of this throwaway service container. The application and the tests
-          # never use it; they use the restricted ship11_test role created below.
           POSTGRES_USER: ci_admin
           POSTGRES_PASSWORD: ci_admin_ephemeral_only
           POSTGRES_DB: postgres
@@ -154,8 +147,6 @@ jobs:
       - name: Agent governance and local sync regression tests
         run: node --test tests/ai-governance/check-pr-report.test.mjs tests/ai-governance/sync-guard.test.mjs
 
-      # Lint, typecheck and build also write their output to a file. When one of them fails, the tail
-      # of that output becomes an annotation (the job log itself cannot always be downloaded).
       - name: Lint
         id: lint
         shell: bash
@@ -189,7 +180,6 @@ jobs:
         if: ${{ failure() && steps.build.conclusion == 'failure' }}
         run: node scripts/annotate-log.js Build .test-results/build.log 60
 
-      # M01.22: the read-only test SMS inbox reader against the compiled backend (real private state, real listener).
       - name: Test SMS inbox tool (compiled backend, real listener and private state)
         id: testsms
         shell: bash
@@ -207,33 +197,24 @@ jobs:
         shell: bash
         run: echo "::notice title=Test SMS inbox tool (Linux)::$(grep -E 'ℹ (tests|suites|pass|fail|cancelled|skipped|todo)|✖|SKIP' .test-results/test-sms.log | tr '\n' ';')"
 
-      # M00-D1: render.yaml stays inside the authorized scope and the remote migration command keeps its gates.
-      # Pure Node, no database. This is a structural check; Render's own Blueprint validation is a separate step.
       - name: Deploy configuration tests (Render Blueprint, remote migration gates)
         run: npm run deploy:test
 
-      # #193: the APK–backend compatibility matrix shipped with the backend is well-formed (a raised minimum must state why).
       - name: APK compatibility matrix (static)
         run: node scripts/deploy/check-app-compat.mjs --static
 
-      # M01-UI: shared phone UI foundation (validation, route guards, ports never answering ok, design preview isolation).
       - name: Client shell tests (phone UI foundation)
         run: npm run client-shell:test && npm run early-web:test
 
-      # M01-UI: web administration menu by permission, "Sắp có" entries, real build free of preview data, read-only preview.
       - name: Admin web UI tests (menu, permissions, preview isolation)
         run: npm run admin-web:test
 
-      # M13: the independent external probe and the backup/deploy reporter (pure Node, loopback stand-ins for Discord, the API and the ingest endpoint).
       - name: M13 external probe and reporter tests
         run: npm run ops-probe:test
 
-      # M13-EOD: daily operations report (rules, Discord payload, AI off/failure paths, read-only SQL vs role grants).
       - name: Daily ops report tests
         run: npm run ops-report:test
 
-      # M00-L: structure checks plus the launcher behaviour suite under PowerShell 7 (real git, faked Docker/npm).
-      # The Windows-only parts (cmd wrappers, double-click) run in the launcher-windows job below.
       - name: Local launcher tests (behaviour suite under PowerShell 7)
         id: launcher
         run: npm run launcher:test
@@ -248,7 +229,6 @@ jobs:
         run: echo "::notice title=Launcher behaviour (PowerShell 7)::$(grep -E '^(POWERSHELL|SUMMARY|SKIP)' .test-results/launcher-behaviour.log | tr '\n' ';')"
 
       - name: Create restricted test role, database and wrong-user fixture
-        # PGPASSWORD (the service admin password) exists only in this step. The tests never see it.
         env:
           PGPASSWORD: ci_admin_ephemeral_only
         run: |
@@ -309,8 +289,6 @@ jobs:
         if: ${{ always() && hashFiles('.test-results/unit.log') != '' }}
         run: node scripts/report-test-counts.js "Unit tests" .test-results/unit.json --log .test-results/unit.log --max-pending 0
 
-      # Local mode: exactly what the README tells a developer to run. No CI admin credential and no
-      # wrong-user fixture. Only the real wrong-user test may be skipped; nothing else.
       - name: Integration tests, local mode (no CI-only credentials)
         if: ${{ needs.changes.outputs.integration == 'both' }}
         timeout-minutes: 22
@@ -332,10 +310,8 @@ jobs:
             --expect "applies every migration as the non-superuser migrator=pending" \
             --expect "M01.03 client registration succeeds as the restricted runtime role=pending"
 
-      # CI mode: same suite plus the real wrong-user fixture. Nothing may be skipped.
       - name: Integration tests, CI mode (real wrong-user fixture)
         if: ${{ needs.changes.outputs.integration == 'ci' || needs.changes.outputs.integration == 'both' }}
-        # 30 (was 22): run 45113103831 passed all 195 suites / 2776 tests in 1311 s and was then stopped at the 22-minute limit.
         timeout-minutes: 30
         env:
           NODE_ENV: test
@@ -366,10 +342,6 @@ jobs:
             --expect "keeps the migration history=passed" \
             --expect "a connection lost during COMMIT=passed"
 
-      # M01.07: images of the real 11Food register flow (real Chrome, real front, real backend and PostgreSQL), as annotations.
-      # When an integration run fails the job log ends with the PostgreSQL container's own log, which can bury the jest output. This prints the exact failing
-      # suites and tests (and the first lines of each message) from the JSON result, so the failure is readable in the log tail. The container log above is
-      # capped (--log-opt max-size) for the same reason.
       - name: Failure digest (integration)
         if: ${{ failure() }}
         run: |
@@ -403,7 +375,6 @@ jobs:
           path: .test-results/food-register-shots
           retention-days: 14
 
-      # M01 (shop onboarding): images of the real 11Food F20-F23 journey (real Chrome, real front, real backend and PostgreSQL).
       - name: Upload 11Food shop onboarding screenshots
         if: ${{ always() && hashFiles('.test-results/food-shop-shots/*.webp') != '' }}
         uses: actions/upload-artifact@v4
@@ -412,7 +383,6 @@ jobs:
           path: .test-results/food-shop-shots
           retention-days: 14
 
-      # M02 (dish groups): images of the real Admin Web "Danh mục › Nhóm món" screen (real Chrome, real front, real backend and PostgreSQL).
       - name: Upload Admin Web dish group screenshots
         if: ${{ always() && hashFiles('.test-results/admin-group-shots/*.webp') != '' }}
         uses: actions/upload-artifact@v4
@@ -429,7 +399,6 @@ jobs:
           path: .test-results/admin-finance-shots/shop-*.webp
           retention-days: 14
 
-      # M01 (driver profile): images of the real 11Ship S12 -> S13 journey (real Chrome, real front, real backend and PostgreSQL).
       - name: Upload 11Ship driver profile screenshots
         if: ${{ always() && hashFiles('.test-results/ship-driver-shots/*.webp') != '' }}
         uses: actions/upload-artifact@v4
@@ -438,8 +407,6 @@ jobs:
           path: .test-results/ship-driver-shots
           retention-days: 14
 
-      # Proof that this exact git tree passed the full integration run. Later runs (the push to main after a squash merge,
-      # a re-run) reuse it instead of running the suite again. Uploaded only when every step above succeeded.
       - name: Record full verification of this tree
         if: ${{ success() && needs.changes.outputs.integration != 'none' }}
         env:
@@ -457,11 +424,6 @@ jobs:
           path: .ci-proof/proof.txt
           retention-days: 30
 
-  # M00-VPS-01 package A: the self-hosted staging path on a THROWAWAY PostgreSQL 17 with TLS. It builds the same private CA
-  # and server certificate as ops/selfhosted/make-pki.sh (the certificate names only localhost), starts postgres:17.11 with
-  # TLS 1.3 and an hba file that mirrors ops/selfhosted/pg_hba.conf (hostssl + SCRAM only), prepares roles, database and schema
-  # with the runbook's own SQL, then runs the REAL operator commands against it (tests/selfhosted). Everything is generated
-  # here and discarded with the runner: no repository secret, no real database, no Supabase.
   selfhosted-postgres:
     name: Self-hosted PostgreSQL 17 over TLS (M00-VPS-01)
     needs: changes
@@ -589,9 +551,6 @@ jobs:
         if: ${{ always() }}
         run: docker rm -f pg17-selfhosted || true
 
-  # M00-VPS-01 gói B: the release artifact for the Ubuntu 24.04 / VinaHost VPS. Built from the EXACT head commit of the pull
-  # request (not the merge commit), verified the way the operator will use it, and uploaded with its checksum. No database,
-  # no secret, no deployment: nothing here touches the VPS.
   ubuntu-artifact:
     name: Ubuntu/VinaHost artifact (M00-VPS-01)
     needs: changes
@@ -664,9 +623,6 @@ jobs:
             artifact-out/*.tar.gz.sha256
           retention-days: 14
           if-no-files-found: error
-  # M00-VPS-01 review F1/F3: the runbook's OS-level preparation on a REAL PostgreSQL 17 cluster of a disposable Ubuntu 24.04 runner:
-  # the two OS users (root, postgres) with the real directory and file modes, peer authentication, TLS 1.3, SCRAM over TCP with the
-  # passwords from the original files, the wrapper's refusals, and both certificate procedures (renew-leaf, CA rotation).
   selfhosted-os-prep:
     name: Self-hosted preparation on Ubuntu (M00-VPS-01)
     needs: changes
@@ -713,10 +669,6 @@ jobs:
         shell: bash
         run: echo "::notice title=Self-hosted preparation on Ubuntu::$(grep -E '^os-prep:|NOT OK' .test-results/os-prep.log | tr '\n' ';')"
 
-  # M00-VPS-01 review F4: the REAL systemd unit (unmodified) over a throw-away fake release on a disposable Ubuntu 24.04 runner:
-  # a service that fails at once restarts a finite number of times and then stays failed (start-limit-hit); fixing the
-  # environment + reset-failed + start recovers; it runs as the unprivileged user from the release root; SIGTERM stops it
-  # cleanly. No database, no real unit, no real data.
   systemd-restart-probe:
     name: systemd restart limit probe (M00-VPS-01)
     needs: changes
@@ -752,16 +704,11 @@ jobs:
         shell: bash
         run: echo "::notice title=systemd restart limit probe::$(grep -E '^systemd-probe:|NOT OK' .test-results/systemd-probe.log | tr '\n' ';')"
 
-  # M00-L: the launcher is a Windows tool, so its behaviour suite also runs on real Windows with Windows
-  # PowerShell 5.1 (the shell the .cmd wrappers call), including the cmd wrappers started the way a double-click
-  # starts them. No database and no secrets: Docker and npm are faked inside the suite.
   launcher-windows:
     name: Launcher behaviour (Windows PowerShell 5.1)
     needs: changes
     if: ${{ needs.changes.outputs.heavy == 'true' }}
     runs-on: windows-2022
-    # The launcher suite keeps its own 14-minute deadlock timeout. Allow setup/build plus
-    # the governance regressions to finish without the job-level limit cancelling it first.
     timeout-minutes: 20
 
     steps:
@@ -784,13 +731,9 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/ai-governance/install-local-monitor.ps1').Path, [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
 
-
-      # Needed only so the suite can check the generated TEST DATABASE_URL with the real PostgreSQL driver parser.
       - name: Install dependencies (npm ci)
         run: npm ci
 
-      # M01.22: the test SMS inbox on real Windows: private state ACL (PowerShell), process start time, and the
-      # real .cmd wrapper started the way a double-click starts it.
       - name: Build backend (for the test SMS inbox tool)
         shell: powershell
         run: npm run build

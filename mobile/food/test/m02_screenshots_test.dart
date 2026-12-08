@@ -10,10 +10,6 @@ import 'package:n11_shared/testing.dart';
 import 'package:n11_shared/src/wallet/shop_wallet_screen.dart';
 import 'package:n11_shared/src/wallet/shop_withdrawal_screen.dart';
 
-// PNG screenshots of the M02 screens (Q01-Q07, K01-K02) built from the app's own widgets on the fakes. Skipped unless N11_SCREENSHOTS
-// names an output directory:  N11_SCREENSHOTS=/tmp/m02-shots flutter test test/m02_screenshots_test.dart
-// The dishes and shop names in the shots are fixtures of the fakes; nothing here talks to a server.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 void main() {

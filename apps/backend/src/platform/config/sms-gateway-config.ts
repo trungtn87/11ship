@@ -1,28 +1,11 @@
 import { normalizeVietnamPhone } from '../../accounts/auth/phone';
 
-// Configuration of the SMS gateway (issue #102). Pure validation: nothing here reads the environment by itself and only the
-// NAMES of invalid variables are ever reported, never their values (the allowlist holds phone numbers).
-//
-//   SMS_GATEWAY_ENABLED                  unset | false (default, nothing is wired) | true
-//   SMS_GATEWAY_RECIPIENT_MODE           ALLOWLIST (default) | OPEN
-//   SMS_GATEWAY_ALLOWLIST                comma separated Vietnamese mobile numbers; REQUIRED (non-empty) in ALLOWLIST mode
-//   SMS_GATEWAY_LIMIT_PHONE_PER_HOUR     default 3   (OTP challenges per phone, rolling hour)
-//   SMS_GATEWAY_LIMIT_PHONE_PER_DAY      default 5   (OTP challenges per phone, rolling 24 hours)
-//   SMS_GATEWAY_LIMIT_GLOBAL_PER_DAY     default 30  (SMS jobs of the whole gateway, rolling 24 hours)
-//   SMS_GATEWAY_ONLINE_WINDOW_SECONDS    default 90  (a gateway counts as online if its last heartbeat/poll is this recent)
-//   SMS_GATEWAY_LEASE_SECONDS            default 60  (after a claim the gateway has this long to acknowledge)
-//   SMS_GATEWAY_POLL_SECONDS             default 5   (poll interval suggested to the device)
-//
-// ALLOWLIST is the default so that, until the Owner has confirmed the SIM / carrier terms, only the Owner's test numbers can
-// ever receive an automatic SMS. OPEN (real customers) needs an explicit, separate decision.
-
 export const SMS_GATEWAY_ENABLED_ENV = 'SMS_GATEWAY_ENABLED';
 
 export type SmsRecipientMode = 'ALLOWLIST' | 'OPEN';
 
 export interface SmsGatewayConfig {
   readonly recipientMode: SmsRecipientMode;
-  /** Normalized +84XXXXXXXXX numbers; empty only in OPEN mode. */
   readonly allowlist: ReadonlySet<string>;
   readonly limitPhonePerHour: number;
   readonly limitPhonePerDay: number;

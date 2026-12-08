@@ -4,7 +4,6 @@ import { LockKey } from '../../platform/shared/lock-key';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { epochMs, toSafeInteger } from './auth-db';
 
-/** The six SYSTEM-configurable SMS OTP limits (issue #117). Keys are the API names; bounds mirror the CHECKs of app.otp_policy. */
 export const OTP_POLICY_KEYS = ['cooldown_seconds', 'max_wrong_attempts', 'phone_per_hour', 'phone_per_day', 'ip_per_hour', 'global_per_day'] as const;
 export type OtpPolicyKey = (typeof OTP_POLICY_KEYS)[number];
 export type OtpPolicyValues = Readonly<Record<OtpPolicyKey, number>>;
@@ -76,10 +75,8 @@ function valuesOf(raw: unknown): OtpPolicyValues {
   return out as OtpPolicyValues;
 }
 
-/** SQL for app.otp_policy, its history and the per-IP counter app.otp_ip_requests. Nothing else touches them. */
 @Injectable()
 export class OtpPolicyRepository {
-  /** The current limits. A missing row is a broken installation, never a guess (the request is refused with a 5xx). */
   async read(context: TransactionContext): Promise<OtpPolicy> {
     const result = await context.query<RawPolicy>(
       `SELECT cooldown_seconds, max_wrong_attempts, phone_per_hour, phone_per_day, ip_per_hour, global_per_day, version::text AS version,
@@ -128,7 +125,6 @@ export class OtpPolicyRepository {
     );
   }
 
-  /** Newest first. */
   async recentChanges(context: TransactionContext, limit: number): Promise<OtpPolicyChange[]> {
     const result = await context.query<{
       change_id: string;
@@ -155,9 +151,6 @@ export class OtpPolicyRepository {
     }));
   }
 
-  // --- per-IP counter -----------------------------------------------------------------------------------------------
-
-  /** Serializes the check-then-insert of one IP identity until the transaction ends (always taken AFTER the phone lock). */
   async lockIp(context: TransactionContext, key: LockKey): Promise<void> {
     await context.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [key[0], key[1]]);
   }
@@ -171,7 +164,6 @@ export class OtpPolicyRepository {
     return toSafeInteger(result.rows[0]?.n ?? '0');
   }
 
-  /** Seconds until enough rows leave the window for one more request to fit (>= 1). */
   async ipRetryAfter(context: TransactionContext, ipHmac: string, windowSeconds: number, count: number, limit: number): Promise<number> {
     const result = await context.query<{ seconds: string | null }>(
       `SELECT ceil(extract(epoch FROM (created_at + make_interval(secs => $2::double precision) - clock_timestamp())))::text AS seconds
@@ -192,7 +184,6 @@ export class OtpPolicyRepository {
     );
   }
 
-  /** Housekeeping done by the requests themselves: a bounded batch of rows older than the longest window (1 hour) plus a margin. */
   async pruneIpRequests(context: TransactionContext): Promise<void> {
     await context.query(
       `DELETE FROM app.otp_ip_requests

@@ -5,11 +5,6 @@ import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { OrderActor, OrderStatus } from './order-constants';
 
-// SQL of app.customer_carts, app.orders, app.order_items and app.order_events (M10 owns the four). Every method takes the caller's TransactionContext: none of
-// them begins, commits or rolls back. Times are read as epoch milliseconds and written with the database clock; money is a whole number of VND (the tables
-// bound it to the safe-integer range). The ONLY read of another module's table is the state of the latest delivery of an Order (a read-only lateral join):
-// a delivery is written by M07 alone.
-
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
 
@@ -48,16 +43,12 @@ export interface OrderRow {
   readonly itemsTotalVnd: number;
   readonly paidVnd: number;
   readonly feeEstimateVnd: number | null;
-  /** The policy quote before a voluntary increase; read from the immutable placed event. */
   readonly feeQuoteVnd?: number | null;
   readonly feeEstimateDistanceM: number | null;
-  /** P6-2: the immutable route snapshot the distance and fee come from; null for Orders placed before P6-2. */
   readonly routeSnapshotId: string | null;
-  /** Null for priced quotes and historical Orders that predate persisted quote reasons. */
   readonly feeEstimateReason?: string | null;
   readonly editedAtMs: number | null;
   readonly changeReason: string | null;
-  /** Issue #238: when the customer last replaced the content of the Order while it waited for the shop, and how many times (0 = never). */
   readonly customerEditedAtMs: number | null;
   readonly customerEditCount: number;
   readonly confirmedAtMs: number | null;
@@ -171,7 +162,6 @@ function toOrder(row: RawOrder): OrderRow {
 
 export interface OrderListItem {
   readonly order: OrderRow;
-  /** The state of the most recent delivery of the Order, or null when none was ever called. */
   readonly latestDelivery: DeliveryState | null;
   readonly lineCount: number;
 }
@@ -320,7 +310,6 @@ const msToTs = (value: number | null): string | null => (value === null ? null :
 
 @Injectable()
 export class OrderRepository {
-  // ---- carts ------------------------------------------------------------------------------------------------------------------
 
   async findCart(context: TransactionContext, userId: string): Promise<CartRow | undefined> {
     const result = await context.query<{ shop_id: string; lines: unknown; note: string | null; version: string; updated_ms: string }>(
@@ -344,7 +333,6 @@ export class OrderRepository {
     return { shopId: row.shop_id, lines, note: row.note, version: safe(row.version), updatedAtMs: safe(row.updated_ms) };
   }
 
-  /** The cart replaced as a whole (one row per customer). */
   async upsertCart(context: TransactionContext, userId: string, shopId: string, lines: readonly { itemId: string; quantity: number; note: string | null; name: string }[], note: string | null): Promise<CartRow> {
     await context.query(
       `INSERT INTO app.customer_carts (user_id, shop_id, lines, note, version, created_at, updated_at)
@@ -364,17 +352,11 @@ export class OrderRepository {
     await context.query('DELETE FROM app.customer_carts WHERE user_id = $1::uuid', [userId]);
   }
 
-  // ---- orders -----------------------------------------------------------------------------------------------------------------
-
-  /** Inserts the Order in PENDING_CONFIRMATION with its lines (original = current). A code or client_ref collision returns false. */
   async insert(context: TransactionContext, o: NewOrder, items: readonly NewItem[]): Promise<boolean> {
     let inserted;
     try {
       inserted = await this.#insertOrder(context, o);
     } catch (error) {
-      // The quote's route snapshot was removed (retention) after the quote read it, so the Order cannot point to it. Two DB guards can refuse:
-      // the Order's BEFORE INSERT pair guard (ROUTE_SNAPSHOT_MISMATCH, SQLSTATE 23001, raised first when the snapshot row is missing) and, behind it,
-      // the foreign key orders_route_snapshot_id_fkey (23503). Both mean the quote is no longer valid: the client re-quotes.
       if (typeof error === 'object' && error !== null && 'code' in error) {
         const constraint = 'constraint' in error ? error.constraint : undefined;
         const message = 'message' in error ? error.message : undefined;
@@ -443,7 +425,6 @@ export class OrderRepository {
     return row === undefined ? undefined : toOrder(row);
   }
 
-  /** The state of the latest delivery of an Order (read only; M07 owns the table). */
   async latestDeliveryState(context: TransactionContext, orderId: string): Promise<DeliveryState | null> {
     const result = await context.query<{ state: DeliveryState }>(`SELECT d.state FROM app.deliveries d WHERE d.order_id = $1::uuid ORDER BY d.created_at DESC, d.delivery_id DESC LIMIT 1`, [orderId]);
     return result.rows[0]?.state ?? null;
@@ -488,7 +469,6 @@ export class OrderRepository {
     return result.rows.map(toListItem);
   }
 
-  /** Counters for the shop's filters (one pass). */
   async countsForShop(context: TransactionContext, shopId: string): Promise<{ pending: number; preparing: number; scheduled: number; delivering: number; attention: number }> {
     const result = await context.query<{ pending: number; preparing: number; scheduled: number; delivering: number; attention: number }>(
       `SELECT count(*) FILTER (WHERE o.status = 'PENDING_CONFIRMATION')::int AS pending,
@@ -521,10 +501,6 @@ export class OrderRepository {
     return { rows: result.rows.map(toListItem), total: total.rows[0]?.n ?? 0 };
   }
 
-  /**
-   * Applies a patch to a row the caller holds locked. The version is checked in the statement and advanced by it; undefined when no row matched. The
-   * database guard (app.orders_guard) is the last line: it refuses an illegal transition, a changed snapshot or a locked amount.
-   */
   async update(context: TransactionContext, orderId: string, expectedVersion: number, patch: OrderPatch): Promise<OrderRow | undefined> {
     const sets: string[] = [];
     const values: unknown[] = [orderId, expectedVersion];
@@ -555,7 +531,6 @@ export class OrderRepository {
     return row === undefined ? undefined : toOrder(row);
   }
 
-  /** Orders whose wanted time is close, confirmed, not yet reminded (the reminder is sent once). */
   async claimScheduleReminders(context: TransactionContext, leadMs: number, limit: number): Promise<OrderRow[]> {
     const result = await context.query<RawOrder>(
       `SELECT ${ORDER_COLUMNS} FROM app.orders o
@@ -567,14 +542,11 @@ export class OrderRepository {
     return result.rows.map(toOrder);
   }
 
-  // ---- items ------------------------------------------------------------------------------------------------------------------
-
   async listItems(context: TransactionContext, orderId: string): Promise<ItemRow[]> {
     const result = await context.query<RawItem>(`SELECT ${ITEM_COLUMNS} FROM app.order_items i WHERE i.order_id = $1::uuid AND i.superseded_at IS NULL ORDER BY i.line_no`, [orderId]);
     return result.rows.map(toItem);
   }
 
-  /** Applies the shop's edit to one line of an Order that is still waiting for confirmation (the database refuses it otherwise). */
   async updateItem(context: TransactionContext, lineId: string, change: { quantity?: number; unitPriceVnd?: number; remove?: true }): Promise<void> {
     const sets: string[] = [];
     const values: unknown[] = [lineId];
@@ -595,18 +567,15 @@ export class OrderRepository {
     await context.query(`UPDATE app.order_items SET ${sets.join(', ')} WHERE line_id = $1::uuid`, values);
   }
 
-  /** The highest line number ever used on the Order (replaced lines included): a new version of the dishes continues after it. */
   async maxLineNo(context: TransactionContext, orderId: string): Promise<number> {
     const result = await context.query<{ n: number | null }>('SELECT max(line_no)::int AS n FROM app.order_items WHERE order_id = $1::uuid', [orderId]);
     return result.rows[0]?.n ?? 0;
   }
 
-  /** Issue #238: marks every current line as replaced by the customer's new version (the rows stay as history; the database refuses anything but this one-way change). */
   async supersedeLines(context: TransactionContext, orderId: string): Promise<void> {
     await context.query(`UPDATE app.order_items SET superseded_at = ${CLOCK} WHERE order_id = $1::uuid AND superseded_at IS NULL`, [orderId]);
   }
 
-  /** Inserts the dishes of the customer's new version (the original = the current of these lines). */
   async addLines(context: TransactionContext, orderId: string, items: readonly NewItem[]): Promise<void> {
     for (const item of items) {
       await context.query(
@@ -617,11 +586,6 @@ export class OrderRepository {
     }
   }
 
-  /**
-   * The customer's edit of an Order that waits for the shop (issue #238): replaces the content the customer sent (recipient, address, notes, amounts, the fee estimate
-   * shown) and counts the edit. Runs with the database switch that lets the snapshot change ONLY here; the version is checked in the statement. The shop's own price
-   * edits are void (the lines were replaced), the wait clock (created_at, timeout fields) is untouched. Undefined when no row matched.
-   */
   async customerEdit(
     context: TransactionContext,
     orderId: string,
@@ -658,8 +622,6 @@ export class OrderRepository {
       await context.query("SELECT set_config('app.customer_order_edit', 'off', true)");
     }
   }
-
-  // ---- events -----------------------------------------------------------------------------------------------------------------
 
   async appendEvent(context: TransactionContext, e: { eventId: string; orderId: string; type: string; actorType: OrderActor; actorId: string | null; note: string | null; details: JsonObject | null }): Promise<void> {
     await context.query(

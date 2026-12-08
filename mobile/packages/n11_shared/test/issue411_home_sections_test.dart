@@ -3,10 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #411: Home "Quán gần bạn" is one horizontal row of at most 5 shop cards plus "Xem tất cả"; "Xem tất cả" opens the full list
-// (two columns, scrolling down, no 5-card limit). "Quán nổi bật" stays hidden until its criterion exists.
-
-// Coordinates are needed: a shop without them has no road distance at all (RouteDistanceController.of).
 FakeShopEntry _shop(int i) => FakeShopEntry(
       's${i.toString().padLeft(2, '0')}',
       'Quán ${i.toString().padLeft(2, '0')}',
@@ -94,7 +90,6 @@ void main() {
   group('Xem thêm loads next page on Home', () {
     testWidgets('a long list loads the next page when tapping Xem thêm quán, without repeating a shop', (WidgetTester tester) async {
       _phone(tester);
-      // Issue #411: the ranking pool reads pages of 30 until 200 shops are reached, so 230 shops stop at 210 after Home loads.
       final FakeDiscoveryApi api = FakeDiscoveryApi(shops: _shops(230));
       final DiscoveryController c = await _pumpHome(tester, api);
       expect(c.shops, hasLength(210));

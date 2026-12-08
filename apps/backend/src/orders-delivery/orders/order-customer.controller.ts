@@ -16,11 +16,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * The customer's Orders (M10), behind the client session guard. Identity is the principal only: no user id, customer id, status, price total of someone else
- * or version of another record arrives from a client, and the only identifier in a path is the Order, resolved against the caller's OWN orders (another
- * customer's Order reads as not found). Every write that creates or ends an Order takes an Idempotency-Key. The server decides prices, availability and hours.
- */
 @UseGuards(SessionAuthGuard)
 @Controller('customers/me')
 export class OrderCustomerController {
@@ -76,7 +71,6 @@ export class OrderCustomerController {
     return { data: await this.customer.read(this.#principal(request), parseOrderId(id)) };
   }
 
-  /** Issue #238: the customer replaces the content of an Order that still waits for the shop. */
   @Post('orders/:order_id/edit')
   @HttpCode(200)
   async edit(@Param('order_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
@@ -84,7 +78,6 @@ export class OrderCustomerController {
     return { data: outcome.payload };
   }
 
-  /** The shop's dishes on sale now, for the editor's "Thêm món". */
   @Get('orders/:order_id/edit-menu')
   async editMenu(@Param('order_id') id: string, @Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectBodyAndQuery(request, query);
@@ -98,7 +91,6 @@ export class OrderCustomerController {
     return { data: outcome.payload };
   }
 
-  /** After the Shipper picked up the goods the customer who placed the order is the only one who can cancel it (reason required). */
   @Post('orders/:order_id/cancel-after-pickup')
   @HttpCode(200)
   async cancelAfterPickup(@Param('order_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
@@ -106,7 +98,6 @@ export class OrderCustomerController {
     return { data: outcome.payload };
   }
 
-  /** The customer, as the payer, answers the delivery fee a Shipper proposed (ACCEPT or REJECT). */
   @Post('orders/:order_id/delivery/fee')
   @HttpCode(200)
   async decideFee(@Param('order_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
@@ -159,7 +150,6 @@ export class OrderCustomerController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

@@ -6,10 +6,6 @@ import { begin, ok, post } from './activation-fixtures';
 import { Phone, randomPhone } from './auth-fixtures';
 import { createInvitation, createPayload, SystemSession } from './provisioning-fixtures';
 
-// Shared fixtures of the M12 suites (administration overview, operations, permissions, configuration, reports, audit). Test database only: the rows are plain
-// INSERTs of valid rows (the owners' flows have their own suites), and `purge...` removes exactly what a suite created, with the user triggers lifted
-// only inside one transaction (the application never deletes these rows).
-
 export interface Login {
   readonly cookie: string;
   readonly csrf: string;
@@ -29,7 +25,6 @@ export const permission = (app: 'CUSTOMER' | 'SHOP' | 'DRIVER', flags: { view?: 
   can_lock: flags.lock ?? false,
 });
 
-/** An ADMIN activated through the real invitation flow with the given M01 app permissions, already logged in. */
 export async function activatedAdmin(admin: AdminApp, system: SystemSession, permissions: Record<string, unknown>[], fullName: string): Promise<ActivatedAdmin> {
   const phone = randomPhone();
   admin.track(phone.normalized);
@@ -61,11 +56,10 @@ export function getAs(admin: AdminApp, who: Login | undefined, path: string): Pr
 }
 
 export async function postAs(admin: AdminApp, who: Login, path: string, body: unknown, key: string = randomUUID()): Promise<AdminResponse> {
-  await admin.clearLimits(); // the ingress quota is not under test
+  await admin.clearLimits();
   return admin.call('POST', path, { basePath: '/v1/admin', body, cookies: sessionCookies(who), csrf: who.csrf, headers: { 'idempotency-key': key } });
 }
 
-/** SYSTEM gives / takes back one function right (the finance-access routes carry every function grant, see finance-access-constants). */
 export const changeGrant = (admin: AdminApp, system: SystemSession, command: 'grant' | 'revoke', target: string, key: string, version: number): Promise<AdminResponse> =>
   postAs(admin, systemLoginOf(system), `/finance/access/admins/${target}/${command}`, { permission_key: key, expected_version: version });
 
@@ -79,7 +73,6 @@ export interface DeliverySeed {
   readonly source?: 'DIRECT';
 }
 
-/** A delivery created at an exact instant (for the Vietnam day boundaries). Returns its id. */
 export async function seedDelivery(pool: Pool, seed: DeliverySeed): Promise<string> {
   const deliveryId = seed.deliveryId ?? randomUUID();
   const created = seed.createdAtIso ?? new Date().toISOString();
@@ -98,7 +91,6 @@ export async function seedDelivery(pool: Pool, seed: DeliverySeed): Promise<stri
   return deliveryId;
 }
 
-/** Removes the deliveries (and what hangs on them) of the given shops, with the user triggers lifted in one transaction. Errors are NOT swallowed. */
 export async function purgeDeliveriesOfShops(pool: Pool, shopIds: readonly string[]): Promise<void> {
   if (shopIds.length === 0) {
     return;
@@ -128,7 +120,6 @@ export async function purgeDeliveriesOfShops(pool: Pool, shopIds: readonly strin
   }
 }
 
-/** Removes every finance/function grant row (test database only; the table forbids DELETE for the application). */
 export async function purgeGrants(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
@@ -145,7 +136,6 @@ export async function purgeGrants(pool: Pool): Promise<void> {
   }
 }
 
-/** Removes the export jobs (and files) of the given users. The application never deletes a job row; the test database lifts the trigger inside one transaction. */
 export async function purgeExportJobs(pool: Pool, userIds: readonly string[]): Promise<void> {
   const client = await pool.connect();
   try {
@@ -163,7 +153,6 @@ export async function purgeExportJobs(pool: Pool, userIds: readonly string[]): P
   }
 }
 
-/** Removes every backup record and restore request (test database only; the application never deletes them, a trigger refuses it). */
 export async function purgeBackups(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {

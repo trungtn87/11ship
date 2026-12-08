@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Explicit, operator-dispatched approval of two reviewed M02 GPS migrations.
-# Does not apply migrations, edit DB values, or allowlist any other migration.
 set -euo pipefail
 
 test -n "${VPS_SSH_PRIVATE_KEY:-}" && test -n "${VPS_KNOWN_HOSTS:-}" || {

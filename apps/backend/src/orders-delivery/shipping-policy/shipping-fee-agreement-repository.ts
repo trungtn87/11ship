@@ -51,7 +51,6 @@ interface Raw {
 }
 
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
-// Round the search deadline down when converting PostgreSQL microseconds to app milliseconds: rounding up could put a capped answer after the stored deadline.
 const COLUMNS = `agreement_id::text AS agreement_id, delivery_id::text AS delivery_id, fee_mode, payer, status, base_fee_vnd::text AS base_fee_vnd, address_fee_vnd::text AS address_fee_vnd,
   base_policy_version_no::text AS base_policy_version_no, reason_code, reason_note, proposed_fee_vnd::text AS proposed_fee_vnd,
   counter_fee_vnd::text AS counter_fee_vnd, counter_by::text AS counter_by, bound_driver_id::text AS bound_driver_id,
@@ -107,10 +106,8 @@ export interface NewAgreement {
   readonly createdBy: string;
 }
 
-/** SQL for the fee agreements and their append-only event log (M06 v1.1). */
 @Injectable()
 export class ShippingFeeAgreementRepository {
-  /** Inserts a new agreement; false when this delivery already has one (the UNIQUE on delivery_id decides, whatever the callers do concurrently). */
   async insert(context: TransactionContext, input: NewAgreement): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.shipping_fee_agreements
@@ -148,13 +145,11 @@ export class ShippingFeeAgreementRepository {
     return result.rows[0] === undefined ? undefined : toAgreement(result.rows[0]);
   }
 
-  /** The row FOR UPDATE: every change of one agreement is serialized here, so two simultaneous answers cannot both win. */
   async lock(context: TransactionContext, agreementId: string): Promise<Agreement | undefined> {
     const result = await context.query<Raw>(`SELECT ${COLUMNS} FROM app.shipping_fee_agreements WHERE agreement_id = $1::uuid FOR UPDATE`, [agreementId]);
     return result.rows[0] === undefined ? undefined : toAgreement(result.rows[0]);
   }
 
-  /** Applies a patch and advances the version by one. The row must be locked by the caller. */
   async update(context: TransactionContext, agreementId: string, patch: AgreementPatch): Promise<Agreement> {
     const has = (key: keyof AgreementPatch): boolean => Object.hasOwn(patch, key);
     const result = await context.query<Raw>(
@@ -199,9 +194,7 @@ export class ShippingFeeAgreementRepository {
   async appendEvent(
     context: TransactionContext,
     input: { eventId: string; agreementId: string; eventType: EventType; actorType: ActorType; actorId: string | null; driverId: string | null; amountVnd: number | null; reason: string | null; requestId: string | null; agreementVersion: number;
-      /** 'CUSTOMER' when `actorId` confirmed for the payer, who has no app: the actor stays the person who acted. */
       onBehalfOf: 'CUSTOMER' | null;
-      /** Who pays the delivery fee (the agreement's payer), stored on every event. */
       feePayer: FeePayer },
   ): Promise<void> {
     await context.query(
@@ -223,7 +216,6 @@ export class ShippingFeeAgreementRepository {
     return result.rows.map(toEvent);
   }
 
-  /** The Shipper the latest answer to a counter-offer was about (accepted or refused), so they can be told even when the agreement no longer binds them. */
   async lastAnsweredDriver(context: TransactionContext, agreementId: string): Promise<string | undefined> {
     const result = await context.query<{ driver_id: string }>(
       `SELECT driver_id::text AS driver_id FROM app.shipping_fee_agreement_events
@@ -234,7 +226,6 @@ export class ShippingFeeAgreementRepository {
     return result.rows[0]?.driver_id;
   }
 
-  /** True when the newest event of the agreement is the drop of an offer whose answer time ran out (so an answer to that offer arrives too late). */
   async lastEventIsExpiry(context: TransactionContext, agreementId: string): Promise<boolean> {
     const result = await context.query<{ event_type: string }>(
       `SELECT event_type FROM app.shipping_fee_agreement_events WHERE agreement_id = $1::uuid ORDER BY seq DESC LIMIT 1`,
@@ -243,7 +234,6 @@ export class ShippingFeeAgreementRepository {
     return result.rows[0]?.event_type === 'COUNTER_EXPIRED';
   }
 
-  /** Open agreements whose payer's time to answer a counter-offer has run out, oldest first (a sweeper's list; each is re-read under its locks before it is applied). */
   async answerDue(context: TransactionContext, nowMs: number, limit: number): Promise<{ agreementId: string; deliveryId: string; boundDriverId: string | null; counterBy: string | null }[]> {
     const result = await context.query<{ agreement_id: string; delivery_id: string; bound: string | null; counter_by: string | null }>(
       `SELECT agreement_id::text AS agreement_id, delivery_id::text AS delivery_id, bound_driver_id::text AS bound, COALESCE(counter_by, revision_by)::text AS counter_by
@@ -256,7 +246,6 @@ export class ShippingFeeAgreementRepository {
     return result.rows.map((row) => ({ agreementId: row.agreement_id, deliveryId: row.delivery_id, boundDriverId: row.bound, counterBy: row.counter_by }));
   }
 
-  /** Counter-offers the shop rejected, as `${driverId}:${amount}` keys. */
   async rejectedCounters(context: TransactionContext, agreementId: string): Promise<Set<string>> {
     const result = await context.query<{ driver_id: string; amount: string }>(
       `SELECT driver_id::text AS driver_id, amount_vnd::text AS amount FROM app.shipping_fee_agreement_events

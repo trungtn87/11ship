@@ -10,22 +10,15 @@ import '../widgets/components.dart';
 import 'm10_models.dart';
 import 'm10_source.dart';
 
-// Pieces both sides of M10 draw: the status chip, money rows (dishes and fee apart; an unknown fee never reads 0đ), the lines of an Order with the
-// shop's changes next to the original, the timeline and the map card of the CURRENT delivery.
-
-/// One wording for the reminders of the customer order flow (cart, checkout, order detail).
 const String kFeeEstimateNote = 'Phí giao chỉ là tạm tính, có thể chưa phải giá chính thức.';
 const String kScheduleNote = 'Giờ hẹn là mong muốn; món có thể đến sớm hoặc muộn hơn.';
 const String kDirectPayNote = 'Bạn thanh toán trực tiếp cho quán hoặc shipper, không qua ứng dụng.';
 
-/// The manually recorded paid amount is not a bank confirmation (shown on the money card).
 const String kManualPaidNote = 'Số đã thanh toán là tiền món do quán ghi nhận thủ công; không phải xác nhận thanh toán ngân hàng và không tự thay đổi khi giao xong.';
-/// Tip levels offered by the checkout dropdown (VND). Owner decision 21/11: fixed list, no free-form amount.
 const List<int> kTipLevelsVnd = <int>[5000, 10000, 15000, 20000, 30000, 50000];
 const String kNoFeeNote = 'Chưa có phí giao nên chưa tính được tổng tiền.';
 const String kM10SampleLabel = 'Dữ liệu minh họa';
 
-/// "Chưa xác định phí" instead of a number when the fee is not known — never "0đ".
 String m10Money(int amount) => m07Vnd(amount);
 
 String m10Fee(int? amount) => amount == null ? kFeeUnknown : m07Vnd(amount);
@@ -51,8 +44,6 @@ String m10When(DateTime t) {
       DisplayStatus.cancelledByCustomer || DisplayStatus.cancelledByShop || DisplayStatus.cancelledBySystem || DisplayStatus.rejected || DisplayStatus.notCompleted => (label: s.label, kind: ChipKind.neutral),
     };
 
-/// Full-width order footer. Edit is on the left and destructive action on the
-/// right. Callers supply only actions actually allowed by the current order.
 class OrderActionsBar extends StatelessWidget {
   const OrderActionsBar({super.key, this.edit, this.destructive}) : assert(edit != null || destructive != null);
 
@@ -77,7 +68,6 @@ class OrderStatusChip extends StatelessWidget {
 
   final DisplayStatus status;
 
-  /// Who ended the Order (issue #260): an Administrator's cancellation arrives with the shop's status and must not read as the shop's.
   final String? endActor;
 
   @override
@@ -88,7 +78,6 @@ class OrderStatusChip extends StatelessWidget {
   }
 }
 
-/// "Dữ liệu minh họa" banner of every screen fed by sample data.
 class M10SampleBanner extends StatelessWidget {
   const M10SampleBanner({super.key});
 
@@ -102,7 +91,6 @@ class M10SampleBanner extends StatelessWidget {
       );
 }
 
-/// The dishes of an Order. A line the shop changed shows the new figure and, under it, what was ordered; a removed line is struck through.
 class OrderLinesCard extends StatelessWidget {
   const OrderLinesCard({super.key, required this.lines, this.title = 'Món đã đặt'});
 
@@ -125,20 +113,16 @@ class OrderLinesCard extends StatelessWidget {
   }
 }
 
-/// "3 món · 130.000đ": the line of the closed dishes card. Removed lines are not counted; the figure is what the dishes cost now, never the fee.
 String orderLinesSummary(List<OrderLine> lines, int itemsVnd) {
   final int count = lines.where((OrderLine l) => !l.removed).fold<int>(0, (int sum, OrderLine l) => sum + l.quantity);
   return '$count món · ${m10Money(itemsVnd)}';
 }
 
-/// The rows of the dishes WITHOUT a frame, for a collapsible section. Text only: no picture of a dish is drawn on an order (Owner decision 2026-10-25); each
-/// row is "2× Name" with the line total on the right and the dish's own note under its name.
 class OrderLinesBody extends StatelessWidget {
   const OrderLinesBody({super.key, required this.lines, this.compact = false});
 
   final List<OrderLine> lines;
 
-  /// The shop's order page: one line per dish ("2× Tên món … thành tiền"), the note as a yellow badge under the name, no unit-price line.
   final bool compact;
 
   @override
@@ -219,8 +203,6 @@ class OrderLinesBody extends StatelessWidget {
   }
 }
 
-/// Dishes and the delivery fee, each on its own line. The "expected total" is shown only when it is complete; otherwise a sentence says the fee is not
-/// known yet. The app does not manage payment of the dishes, so there are no "paid" / "still to collect" lines (Owner decision 2026-10-23).
 class OrderMoneyCard extends StatelessWidget {
   const OrderMoneyCard({super.key, required this.money, required this.edited});
 
@@ -242,25 +224,20 @@ class OrderMoneyCard extends StatelessWidget {
   }
 }
 
-/// The closed money card says the one figure that matters: the expected total when it is complete, else that it is not known yet (never a made-up sum).
 String orderMoneySummary(OrderMoney money) => money.expectedTotalVnd == null ? 'Tiền món ${m10Money(money.itemsVnd)} · $kFeeUnknownShort' : 'Tổng dự kiến ${m10Money(money.expectedTotalVnd!)}';
 
 const String kFeeUnknownShort = 'phí giao chưa xác định';
 
-/// The rows of the money card without a frame, for a collapsible section.
 class OrderMoneyBody extends StatelessWidget {
   const OrderMoneyBody({super.key, required this.money, required this.edited, this.showNotes = true, this.compact = false, this.rejected = false});
 
   final OrderMoney money;
   final bool edited;
 
-  /// The shop refused the Order: nothing is still to be paid for the dishes; the amounts above stay as history.
   final bool rejected;
 
-  /// False on the shop's order page: the two explanations (manual paid amount, direct payment) are left out. Warnings such as a missing fee stay.
   final bool showNotes;
 
-  /// The shop's order page: "Tiền món" in large type, the fee with its distance and payer on one line, and no second total (the header keeps it).
   final bool compact;
 
   @override
@@ -348,22 +325,15 @@ String _orderQuoteReason(String? reason) => switch (reason) {
       _ => 'Phí giao chưa xác định.',
     };
 
-/// The map of the CURRENT delivery: the pickup and the drop-off as they were when the call was made, and the Shipper's LATEST position with the time it was
-/// recorded — only while a Shipper holds the delivery ([location] is null otherwise and nothing live is drawn). When this build has no map, the points are
-/// said in words; a position is never faked and a route is never replaced by a straight line.
 class OrderMapCard extends StatelessWidget {
   const OrderMapCard({super.key, required this.pickupLat, required this.pickupLng, required this.dropoffLat, required this.dropoffLng, required this.location, required this.mapBuilder, required this.ended, required this.who, this.framed = true, this.route, this.legacyReferenceOnly = false, this.showHints = true});
 
-  /// False inside a collapsible section, which already is the card: the map is then drawn without a second frame and title.
   final bool framed;
 
-  /// False when the page says the "no shipper position yet / order ended" hint in its own ⓘ (the shop's order page). Warnings stay.
   final bool showHints;
 
-  /// The stored road of the Order (P6-3): drawn as-is, never recomputed. Null = no line and no distance from a route.
   final OrderRoute? route;
 
-  /// An Order created before route snapshots: says in words that there is no road to show; its old distance and fee stay as they were.
   final bool legacyReferenceOnly;
 
   final double? pickupLat;
@@ -418,7 +388,6 @@ class OrderMapCard extends StatelessWidget {
             padding: EdgeInsets.only(top: N11Space.gap2),
             child: ReasonNote('Đơn cũ không có đường đi đã lưu. Khoảng cách và phí giữ như lúc đặt.', key: Key('m10-route-legacy'), icon: Icons.history),
           ),
-        // Issue #393: pins without a stored road draw no line; the screen says so in words instead of inventing a road.
         if (!legacyReferenceOnly && mapBuilder != null && pins.isNotEmpty && (route == null || route!.points.isEmpty))
           const Padding(
             padding: EdgeInsets.only(top: N11Space.gap2),
@@ -436,8 +405,6 @@ class OrderMapCard extends StatelessWidget {
   Widget _frame(Widget child) => framed ? N11Card(child: child) : child;
 }
 
-/// The shop proposes a delivery fee when the table cannot price an order (FEE_REQUIRED): a reason, an optional note and the amount. The Shipper may agree or
-/// counter, and whoever pays decides the counter.
 Future<AgreedFeeProposal?> showFeeProposalDialog(BuildContext context, {required bool payerIsCustomer}) {
   return showDialog<AgreedFeeProposal>(context: context, builder: (BuildContext dialog) => _FeeProposalDialog(payerIsCustomer: payerIsCustomer));
 }

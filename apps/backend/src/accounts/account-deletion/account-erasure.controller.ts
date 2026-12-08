@@ -7,11 +7,6 @@ import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { AccountErasureService, ErasurePrecheck } from './account-erasure-service';
 import { parseErasureCodeBody, parseErasureConfirmBody } from './account-erasure-validation';
 
-/**
- * The signed-in owner's erasure (Owner order 2026-11-23): GET precheck (no change, no code), POST code (a one-time code by SMS, only when the
- * pre-check is clear and the forfeit is agreed), POST confirm (the code, then the lock and the one-time request). The caller is the session's
- * account only: no account id in the path, the query or the body.
- */
 @Controller('account/deletion')
 @UseGuards(SessionAuthGuard)
 export class ClientAccountErasureController {
@@ -43,7 +38,6 @@ export class ClientAccountErasureController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;
