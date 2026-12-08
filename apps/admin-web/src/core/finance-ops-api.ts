@@ -3,10 +3,12 @@
 // body that does not have the documented shape is "no usable answer", never half-shown data. Nothing is stored here: no row, no version, no key, no account number.
 
 import { CsrfPort } from './accounts-api.js';
-import { ApiClient, ApiResult, record, str } from './api.js';
+import { ApiClient, ApiResult, Transport, record, str } from './api.js';
 import { FinanceOutcome } from './finance-admin.js';
 import { outcomeOf, readOf } from './finance-api.js';
 import {
+  BankDecision,
+  ShopBankReview,
   CheckCommand,
   CheckResult,
   CommissionCommand,
@@ -236,10 +238,11 @@ export function parseWalletDetail(data: Record<string, unknown>): WalletDetail |
   return { shipper: who, wallet: walletView, holds, recent };
 }
 
-function withdrawalItem(raw: Record<string, unknown>): WithdrawalItem | undefined {
+function withdrawalItem(raw: Record<string, unknown>, shop: boolean): WithdrawalItem | undefined {
   const withdrawalId = uuid(raw.withdrawal_id);
-  const driverId = uuid(raw.driver_id);
-  const who = shipper(raw.shipper);
+  const driverId = uuid(shop ? raw.shop_id : raw.driver_id);
+  if (shop && raw.kind !== 'SHOP') return undefined;
+  const who = shop ? shipper({ ...record(raw.shop), code: null, status: null }) : shipper(raw.shipper);
   const createdAt = iso(raw.created_at);
   const resolvedAt = nullableIso(raw.resolved_at);
   const code = str(raw.request_code);
@@ -254,7 +257,7 @@ function withdrawalItem(raw: Record<string, unknown>): WithdrawalItem | undefine
   return { withdrawalId, requestCode: code, driverId, shipper: who, amountVnd: raw.amount_vnd, state: raw.state as WithdrawalState, version: raw.version, createdAt, resolvedAt, destinationBank: bank, destinationMasked: masked };
 }
 
-export function parseWithdrawalPage(data: Record<string, unknown>): WithdrawalPage | undefined {
+export function parseWithdrawalPage(data: Record<string, unknown>, shop = false): WithdrawalPage | undefined {
   const next = cursorOf(data);
   if (!Array.isArray(data.items) || next === undefined) {
     return undefined;
@@ -262,7 +265,7 @@ export function parseWithdrawalPage(data: Record<string, unknown>): WithdrawalPa
   const items: WithdrawalItem[] = [];
   for (const entry of data.items) {
     const raw = record(entry);
-    const item = raw === undefined ? undefined : withdrawalItem(raw);
+    const item = raw === undefined ? undefined : withdrawalItem(raw, shop);
     if (item === undefined) {
       return undefined;
     }
@@ -288,8 +291,8 @@ function destination(value: unknown): Destination | undefined {
   return raw.full === false && masked !== undefined && holderMasked !== undefined ? { full: false, bankCode, bankName, accountNumberMasked: masked, accountHolderMasked: holderMasked } : undefined;
 }
 
-export function parseWithdrawalDetail(data: Record<string, unknown>): WithdrawalDetailOps | undefined {
-  const base = withdrawalItem(data);
+export function parseWithdrawalDetail(data: Record<string, unknown>, shop = false): WithdrawalDetailOps | undefined {
+  const base = withdrawalItem(data, shop);
   const dest = destination(data.destination);
   const paidAt = nullableIso(data.paid_at);
   const outcome = nullableText(data.outcome);
@@ -447,7 +450,33 @@ const evidenceBody = (e: OutgoingEvidenceInput): Record<string, unknown> => ({
   paid_at: e.paidAt,
 });
 
+export function parseShopBanks(data: Record<string, unknown>): ShopBankReview[] | undefined {
+  if (!Array.isArray(data.items)) return undefined;
+  const rows: ShopBankReview[] = [];
+  for (const entry of data.items) {
+    const r = record(entry);
+    if (!r || r.verification_state !== 'UNVERIFIED') return undefined;
+    const shopId = uuid(r.shop_id), name = nullableText(record(r.shop)?.name_masked);
+    const bank = str(r.bank_name), holder = str(r.account_holder), masked = str(r.account_number_masked);
+    if (!shopId || name === undefined || !bank || !holder || !masked || !whole(r.version_token) || r.version_token < 1) return undefined;
+    rows.push({shopId, name, bank, holder, masked, version: r.version_token});
+  }
+  return rows;
+}
+
 export class AdminFinanceOpsApi extends ApiClient {
+  constructor(transport: Transport, private readonly shop = false) { super(transport); }
+  private get withdrawalsPath(): string { return this.shop ? '/admin/finance/shop-withdrawals' : '/admin/finance/withdrawals'; }
+
+  shopBanks(): Promise<ApiResult<ShopBankReview[]>> {
+    return this.call({ method: 'GET', path: '/admin/finance/shop-bank-accounts/unverified' }, parseShopBanks);
+  }
+
+  decideBank(csrf: string, command: BankDecision): Promise<ApiResult<unknown>> {
+    const reject = command.reason !== undefined;
+    return this.call({ method: 'POST', path: `/admin/finance/shop-bank-accounts/${encodeURIComponent(command.shopId)}/${reject ? 'reject' : 'verify'}`,
+      body: {version_token: command.version, ...(reject ? {reason: command.reason} : {})}, csrf, idempotencyKey: command.key }, anyData);
+  }
   overview(): Promise<ApiResult<OpsOverview>> {
     return this.call({ method: 'GET', path: '/admin/finance/overview' }, parseOverview);
   }
@@ -464,10 +493,10 @@ export class AdminFinanceOpsApi extends ApiClient {
     );
   }
   withdrawals(filter: WithdrawalFilterOps, cursor: string | null): Promise<ApiResult<WithdrawalPage>> {
-    return this.call({ method: 'GET', path: `/admin/finance/withdrawals${query({ status: filter === 'ALL' ? undefined : filter, limit: String(OPS_PAGE_SIZE), cursor: cursor ?? undefined })}` }, parseWithdrawalPage);
+    return this.call({ method: 'GET', path: `${this.withdrawalsPath}${query({ status: filter === 'ALL' ? undefined : filter, limit: String(OPS_PAGE_SIZE), cursor: cursor ?? undefined })}` }, data => parseWithdrawalPage(data, this.shop));
   }
   withdrawal(id: string): Promise<ApiResult<WithdrawalDetailOps>> {
-    return this.call({ method: 'GET', path: `/admin/finance/withdrawals/${encodeURIComponent(id)}` }, parseWithdrawalDetail);
+    return this.call({ method: 'GET', path: `${this.withdrawalsPath}/${encodeURIComponent(id)}` }, data => parseWithdrawalDetail(data, this.shop));
   }
   sourceAccounts(): Promise<ApiResult<readonly SourceAccount[]>> {
     return this.call({ method: 'GET', path: '/admin/finance/withdrawal-source-accounts' }, parseSourceAccounts);
@@ -479,13 +508,13 @@ export class AdminFinanceOpsApi extends ApiClient {
     return this.call({ method: 'GET', path: '/admin/finance/commission-policy' }, parseCommissionPolicy);
   }
   startProcessing(csrf: string, command: StartCommand): Promise<ApiResult<unknown>> {
-    return this.call({ method: 'POST', path: `/admin/finance/withdrawals/${encodeURIComponent(command.withdrawalId)}/start-processing`, body: { expected_version: command.version }, csrf, idempotencyKey: command.key }, anyData);
+    return this.call({ method: 'POST', path: `${this.withdrawalsPath}/${encodeURIComponent(command.withdrawalId)}/start-processing`, body: { expected_version: command.version }, csrf, idempotencyKey: command.key }, anyData);
   }
   markPaid(csrf: string, command: MarkPaidCommand): Promise<ApiResult<unknown>> {
     return this.call(
       {
         method: 'POST',
-        path: `/admin/finance/withdrawals/${encodeURIComponent(command.withdrawalId)}/mark-paid`,
+        path: `${this.withdrawalsPath}/${encodeURIComponent(command.withdrawalId)}/mark-paid`,
         body: { expected_version: command.version, destination_checked: command.destinationChecked === true, ...evidenceBody(command.evidence) },
         csrf,
         idempotencyKey: command.key,
@@ -497,7 +526,7 @@ export class AdminFinanceOpsApi extends ApiClient {
     return this.call(
       {
         method: 'POST',
-        path: `/admin/finance/withdrawals/${encodeURIComponent(command.withdrawalId)}/report-reconciliation`,
+        path: `${this.withdrawalsPath}/${encodeURIComponent(command.withdrawalId)}/report-reconciliation`,
         body: { expected_version: command.version, reason_code: command.reason, ...(command.evidence === undefined ? {} : { evidence: evidenceBody(command.evidence) }) },
         csrf,
         idempotencyKey: command.key,
@@ -509,7 +538,7 @@ export class AdminFinanceOpsApi extends ApiClient {
     return this.call(
       {
         method: 'POST',
-        path: `/admin/finance/withdrawals/${encodeURIComponent(command.withdrawalId)}/reconcile`,
+        path: `${this.withdrawalsPath}/${encodeURIComponent(command.withdrawalId)}/reconcile`,
         body: {
           expected_version: command.version,
           outcome: command.outcome,
@@ -542,6 +571,8 @@ export function createFinanceOpsSource(api: AdminFinanceOpsApi, session: CsrfPor
     return outcomeOf(await call(csrf), session);
   };
   return {
+    shopBanks: async () => readOf(await api.shopBanks()),
+    decideBank: command => send(csrf => api.decideBank(csrf, command)),
     overview: async () => readOf(await api.overview()),
     wallets: async (search, cursor) => readOf(await api.wallets(search, cursor)),
     wallet: async (driverId) => readOf(await api.wallet(driverId)),

@@ -231,6 +231,8 @@ export const MENU: readonly MenuGroup[] = [
           { id: 'finance-overview', label: 'Tổng quan', route: { name: 'finance' }, ready: true, access: 'driver-wallets' },
           { id: 'finance-wallets', label: 'Ví Shipper', route: { name: 'finance-wallets' }, ready: true, access: 'driver-wallets' },
           { id: 'finance-topups', label: 'Nạp tiền', route: { name: 'finance-topups' }, ready: true, access: 'topups' },
+          { id: 'finance-shop-withdrawals', label: 'Rút tiền quán', route: { name: 'finance-shop-withdrawals' }, ready: true, access: 'withdrawals' },
+          { id: 'finance-shop-banks', label: 'Tài khoản ngân hàng quán chờ xác minh', route: { name: 'finance-shop-banks' }, ready: true, access: 'withdrawals' },
           { id: 'finance-withdrawals', label: 'Rút tiền', route: { name: 'finance-withdrawals' }, ready: true, access: 'withdrawals' },
           { id: 'finance-transactions', label: 'Giao dịch', route: { name: 'finance-transactions' }, ready: true, access: 'driver-wallets' },
           { id: 'finance-reconciliation', label: 'Đối soát', route: { name: 'finance-reconciliation' }, ready: true, access: 'driver-wallets' },
@@ -398,6 +400,9 @@ export function canOpenRoute(role: AdminRole, grants: Grants, route: Route): boo
     case 'finance-bank-accounts':
     case 'monitoring-errors':
       return role === 'SYSTEM';
+    case 'finance-shop-banks':
+    case 'finance-shop-withdrawal':
+    case 'finance-shop-withdrawals':
     case 'finance-withdrawals':
     case 'finance-withdrawal':
       return canSee(role, grants, 'withdrawals');
@@ -463,6 +468,9 @@ export function activeMenuId(route: Route): string {
       return 'finance-topups';
     case 'finance-bank-accounts':
       return 'finance-bank-accounts';
+    case 'finance-shop-banks': return 'finance-shop-banks';
+    case 'finance-shop-withdrawal':
+    case 'finance-shop-withdrawals': return 'finance-shop-withdrawals';
     case 'finance-withdrawals':
     case 'finance-withdrawal':
       return 'finance-withdrawals';
@@ -569,6 +577,9 @@ export function breadcrumb(route: Route): readonly string[] {
       return ['Tài chính', 'Nạp tiền', 'Chi tiết'];
     case 'finance-bank-accounts':
       return ['Tài chính', 'Tài khoản nhận tiền'];
+    case 'finance-shop-banks': return ['Tài chính', 'Tài khoản ngân hàng quán chờ xác minh'];
+    case 'finance-shop-withdrawal': return ['Tài chính', 'Rút tiền quán', 'Chi tiết'];
+    case 'finance-shop-withdrawals': return ['Tài chính', 'Rút tiền quán'];
     case 'finance-withdrawals':
       return ['Tài chính', 'Rút tiền'];
     case 'finance-withdrawal':

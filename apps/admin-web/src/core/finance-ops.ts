@@ -293,7 +293,25 @@ export interface CheckCommand {
   readonly key: string;
 }
 
+export interface ShopBankReview {
+  shopId: string;
+  name: string | null;
+  bank: string;
+  holder: string;
+  masked: string;
+  version: number;
+}
+
+export interface BankDecision {
+  shopId: string;
+  version: number;
+  key: string;
+  reason?: string;
+}
+
 export interface FinanceOpsSource {
+  shopBanks(): Promise<FinanceRead<ShopBankReview[]>>;
+  decideBank(command: BankDecision): Promise<FinanceOutcome>;
   overview(): Promise<FinanceRead<OpsOverview>>;
   wallets(query: string, cursor: string | null): Promise<FinanceRead<WalletPage>>;
   wallet(driverId: string): Promise<FinanceRead<WalletDetail>>;
@@ -313,6 +331,8 @@ export interface FinanceOpsSource {
 
 /** Nothing connected: every read says so, every command is refused before it leaves the page. No sample data exists in this build. */
 export const NOT_WIRED_FINANCE_OPS: FinanceOpsSource = {
+  shopBanks: async () => ({ kind: 'not-wired' }),
+  decideBank: async () => ({ kind: 'not-wired' }),
   overview: async () => ({ kind: 'not-wired' }),
   wallets: async () => ({ kind: 'not-wired' }),
   wallet: async () => ({ kind: 'not-wired' }),

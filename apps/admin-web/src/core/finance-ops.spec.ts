@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { Transport, TransportRequest, TransportResponse } from './api';
 import { checkEvidence, EvidenceDraft, SourceAccount } from './finance-ops';
-import { AdminFinanceOpsApi, createFinanceOpsSource, parseCheckResult, parseCommissionPolicy, parseLedgerPage, parseOverview, parseReconciliation, parseSourceAccounts, parseWalletPage, parseWithdrawalDetail, parseWithdrawalPage } from './finance-ops-api';
+import { AdminFinanceOpsApi, createFinanceOpsSource, parseCheckResult, parseCommissionPolicy, parseLedgerPage, parseOverview, parseReconciliation, parseShopBanks, parseSourceAccounts, parseWalletPage, parseWithdrawalDetail, parseWithdrawalPage } from './finance-ops-api';
 
 // The operating finance model and its HTTP client (M04-C): the transfer-evidence form, the strict parsers (a body that is not the contract is "no usable answer"),
 // the EXACT body, path and key of every command, and the closed outcome mapping (a lost answer is UNKNOWN: the page resends the same command, never another).
@@ -167,9 +167,10 @@ describe('finance ops client (M04-C)', () => {
     expect(requests[1].body).toMatchObject({ outcome: 'CONFIRMED_PAID', destination_checked: true });
     expect(requests[2].body).toMatchObject({ destination_checked: false });
   });
-  it('start, mark-paid, report and reconcile send EXACTLY the documented body, path, key and token (the code is not changed)', async () => {
+  it.each([false, true])('shop=%s: start, mark-paid, report and reconcile send EXACTLY the documented body, path, key and token (the code is not changed)', async (shop) => {
+    const path = shop ? '/admin/finance/shop-withdrawals' : '/admin/finance/withdrawals';
     const { transport, requests } = scripted(reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }), reply(200, { data: detail() }));
-    const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport), session());
+    const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport, shop), session());
     const evidence = { actualVnd: 50000, bankId: 'VCB', accountId: ACC, transactionId: '000AbC', paidAt: '2026-10-18T09:30:00.000Z' };
     expect(await source.startProcessing({ key: 'k1', withdrawalId: ID, version: 1 })).toEqual({ kind: 'ok' });
     expect(await source.markPaid({ key: 'k2', withdrawalId: ID, version: 2, evidence, destinationChecked: true })).toEqual({ kind: 'ok' });
@@ -179,11 +180,11 @@ describe('finance ops client (M04-C)', () => {
     const sent = requests.map((r) => ({ path: r.path, key: r.idempotencyKey, csrf: r.csrf, body: r.body }));
     const wire = { actual_amount_vnd: 50000, bank_id: 'VCB', system_owned_account_id: ACC, canonical_transaction_id: '000AbC', paid_at: '2026-10-18T09:30:00.000Z' };
     expect(sent).toEqual([
-      { path: `/admin/finance/withdrawals/${ID}/start-processing`, key: 'k1', csrf: 'csrf-1', body: { expected_version: 1 } },
-      { path: `/admin/finance/withdrawals/${ID}/mark-paid`, key: 'k2', csrf: 'csrf-1', body: { expected_version: 2, destination_checked: true, ...wire } },
-      { path: `/admin/finance/withdrawals/${ID}/report-reconciliation`, key: 'k3', csrf: 'csrf-1', body: { expected_version: 2, reason_code: 'AMOUNT_MISMATCH', evidence: wire } },
-      { path: `/admin/finance/withdrawals/${ID}/reconcile`, key: 'k4', csrf: 'csrf-1', body: { expected_version: 3, outcome: 'CONFIRMED_NOT_SENT_FINAL', reason_code: 'BANK_CONFIRMED_NOT_SENT', bank_confirmed_not_sent: true } },
-      { path: `/admin/finance/withdrawals/${ID}/reconcile`, key: 'k5', csrf: 'csrf-1', body: { expected_version: 3, outcome: 'CONFIRMED_PAID', reason_code: 'STATEMENT_CONFIRMED', destination_checked: true, evidence: wire } },
+      { path: `${path}/${ID}/start-processing`, key: 'k1', csrf: 'csrf-1', body: { expected_version: 1 } },
+      { path: `${path}/${ID}/mark-paid`, key: 'k2', csrf: 'csrf-1', body: { expected_version: 2, destination_checked: true, ...wire } },
+      { path: `${path}/${ID}/report-reconciliation`, key: 'k3', csrf: 'csrf-1', body: { expected_version: 2, reason_code: 'AMOUNT_MISMATCH', evidence: wire } },
+      { path: `${path}/${ID}/reconcile`, key: 'k4', csrf: 'csrf-1', body: { expected_version: 3, outcome: 'CONFIRMED_NOT_SENT_FINAL', reason_code: 'BANK_CONFIRMED_NOT_SENT', bank_confirmed_not_sent: true } },
+      { path: `${path}/${ID}/reconcile`, key: 'k5', csrf: 'csrf-1', body: { expected_version: 3, outcome: 'CONFIRMED_PAID', reason_code: 'STATEMENT_CONFIRMED', destination_checked: true, evidence: wire } },
     ]);
   });
   it('the commission change and the audited check carry their keys; the check returns its result', async () => {
@@ -218,5 +219,26 @@ describe('finance ops client (M04-C)', () => {
     expect(await read(reply(404, err('WITHDRAWAL_NOT_FOUND')))).toEqual({ kind: 'not-found' });
     expect(await read(reply(403, err('ADMIN_FORBIDDEN')))).toEqual({ kind: 'failed', failure: 'forbidden' });
     expect(await read(reply(200, { data: { withdrawal_id: 'x' } }))).toEqual({ kind: 'failed', failure: 'offline' });
+  });
+});
+
+describe('shop bank and withdrawal contracts', () => {
+  const owner = {shop_id: DRV, shop: {name_masked: 'Q***', phone_masked: null}};
+  it('reads shop identity, masked bank and version; refuses a stale shape', () => {
+    const row = {...owner, verification_state: 'UNVERIFIED', account_holder: 'SHOP', bank_name: 'MB', account_number_masked: '****1234', version_token: 12};
+    expect(parseShopBanks({items: [row]})).toEqual([{shopId: DRV, name: 'Q***', bank: 'MB', holder: 'SHOP', masked: '****1234', version: 12}]);
+    expect(parseShopBanks({items: [{...row, version_token: null}]})).toBeUndefined();
+    expect(parseWithdrawalDetail({...detail(), ...owner, kind: 'SHOP'}, true)?.shipper.nameMasked).toBe('Q***');
+    expect(parseWithdrawalDetail(detail(), true)).toBeUndefined();
+  });
+  it('uses the queue version and sends reason only for rejection', async () => {
+    const {transport, requests} = scripted(reply(200,{data:{items:[]}}), reply(200,{data:{}}),reply(200,{data:{}}));
+    const source = createFinanceOpsSource(new AdminFinanceOpsApi(transport,true),session());
+    await source.shopBanks();
+    await source.decideBank({shopId:DRV,version:12,key:'first'});
+    await source.decideBank({shopId:DRV,version:13,key:'second',reason:'Sai tên'});
+    expect(requests.map(r=>r.path)).toEqual(['/admin/finance/shop-bank-accounts/unverified',`/admin/finance/shop-bank-accounts/${DRV}/verify`,`/admin/finance/shop-bank-accounts/${DRV}/reject`]);
+    expect(requests[1]).toMatchObject({csrf:'csrf-1',idempotencyKey:'first', body:{version_token:12}});
+    expect(requests[2]).toMatchObject({csrf:'csrf-1',idempotencyKey:'second', body:{version_token:13,reason:'Sai tên'}});
   });
 });

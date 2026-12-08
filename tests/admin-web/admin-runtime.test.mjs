@@ -228,7 +228,7 @@ describe('Admin front serves the M04 Tài chính routes', () => {
     const run = runEntry({});
     try {
       const { port } = await run.ready;
-      for (const path of ['/finance', '/finance/wallets', '/finance/topups', '/finance/topups?tab=DONE', '/finance/withdrawals', '/finance/withdrawals?tab=PENDING', '/finance/transactions', '/finance/transactions?shipper=' + id, '/finance/reconciliation', '/finance/bank-accounts', '/finance/topups?status=CONFIRMED', `/finance/topups/${id}`, `/finance/withdrawals/${id}`, '/system/parameters/wallet', '/system/parameters/wallet-fees']) {
+      for (const path of ['/finance', '/finance/wallets', '/finance/topups', '/finance/topups?tab=DONE', '/finance/withdrawals', '/finance/withdrawals?tab=PENDING', '/finance/transactions', '/finance/transactions?shipper=' + id, '/finance/reconciliation', '/finance/bank-accounts', '/finance/shop-bank-accounts', '/finance/shop-withdrawals', `/finance/shop-withdrawals/${id}`, '/finance/topups?status=CONFIRMED', `/finance/topups/${id}`, `/finance/withdrawals/${id}`, '/system/parameters/wallet', '/system/parameters/wallet-fees']) {
         const page = await call(port, path);
         assert.equal(page.status, 200, path);
         assert.match(page.headers['content-type'], /text\/html/, path);

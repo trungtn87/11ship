@@ -117,6 +117,9 @@ function screenIdOf(route: Route): { id: string; variant?: string } {
       return { id: 'invitation-detail', variant: 'revoke' };
     // The Shipper pages (M03) have no design-catalog sample: the preview shows the overview.
     case 'monitoring-errors':
+    case 'finance-shop-banks':
+    case 'finance-shop-withdrawals':
+    case 'finance-shop-withdrawal':
     case 'finance-bank-accounts':
     case 'shops':
     case 'shop':

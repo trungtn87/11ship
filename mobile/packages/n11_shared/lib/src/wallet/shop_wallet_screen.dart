@@ -7,6 +7,8 @@ import '../account/session_guard.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
 import '../m07/m07_widgets.dart' show KeyValueRows;
+import '../features.dart';
+import 'shop_withdrawal_screen.dart';
 import 'wallet_http.dart';
 import 'wallet_models.dart';
 import 'wallet_source.dart';
@@ -93,6 +95,12 @@ class _ShopWalletScreenState extends State<ShopWalletScreen> {
                   N11Button(label: 'Nạp tiền', onPressed: () => open(TopupAmountScreen(source: source, minTopup: wallet.minimum))),
                 ]);
               }),
+          N11List(children: [
+            for (final page in [ShopWalletPage.bank, ShopWalletPage.withdraw, ShopWalletPage.history])
+              N11ListItem(icon: page == ShopWalletPage.bank ? Icons.account_balance : Icons.receipt_long_outlined,
+                title: page.title, sub: isWired(FeatureId.wallet, context) ? null : FrameReasons.soon,
+                onTap: isWired(FeatureId.wallet, context) ? () => open(ShopWithdrawalScreen(source: source, page: page)) : null),
+          ]),
           const Text('Yêu cầu nạp tiền gần đây', style: N11Text.h2),
           WalletLoader<List<TopupRequest>>(
               key: ValueKey('requests-$revision'),

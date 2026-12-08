@@ -301,6 +301,16 @@ describe('admin finance (real browser)', () => {
     await page.waitFor(`document.body.innerText.includes('Đã tắt')`);
     expect((await app.pool.query('SELECT can_receive, version::int AS v FROM app.system_owned_bank_accounts WHERE account_number = $1', [number])).rows[0]).toEqual({ can_receive: false, v: 3 });
 
+    // The shop pages also open on a fresh navigation with the SYSTEM session.
+    for (const [path, title, empty] of [
+      ['shop-bank-accounts', 'shop-bank-title', 'Không có tài khoản chờ xác minh'],
+      ['shop-withdrawals', 'withdrawals-title', 'Không có yêu cầu'],
+    ] as const) {
+      await page.goto(`${origin}/finance/${path}`);
+      await page.waitFor(`document.querySelector('#${title}') && (document.querySelector('.results tbody tr') || document.body.innerText.includes('${empty}'))`);
+      await shot(page, path);
+    }
+
     // Rights: the administrators list has a button per administrator; both rights start OFF; granting is one command.
     await page.goto(`${origin}/accounts/administrators`);
     await page.waitFor(`[...document.querySelectorAll('.table tbody tr')].some((r) => r.textContent.includes(${JSON.stringify(`Admin được cấp ${tag}`)}))`);

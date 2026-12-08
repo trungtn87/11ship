@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../account/api_client.dart';
 import '../account/models.dart';
 import '../account/session_controller.dart';
+import '../flows/driver_controller.dart' show BankOption;
 import 'wallet_models.dart';
 import 'wallet_source.dart';
 
@@ -315,6 +316,7 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
         if (path == '/topup-requests' && _keys[intent]?.key == key) {
           _keys[intent] = (key: key, replayExpired: true);
         }
+        if (path.startsWith('/bank')) throw refusal;
         final String requestKind = path.startsWith('/topup-requests') ? 'nạp tiền' : 'rút tiền';
         throw WalletFailure(
           withRequestTrace('Đã hết hạn truy vấn kết quả. Hãy mở Ví để kiểm tra yêu cầu $requestKind trước đó trước khi gửi yêu cầu mới.', refusal.requestId),
@@ -326,12 +328,18 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
         throw WalletFailure(withRequestTrace(_unknownText, refusal.requestId), outcomeUnknown: true);
       }
       if (_keys[intent]?.key == key) _keys.remove(intent);
+      if (path.startsWith('/bank')) throw refusal;
       // M13 #155: safe server-generated correlation ID for SYSTEM error log lookup.
       // Never show an exception message, stack, bank record or untrusted response body.
       final String safeMessage = refusal.kind == AuthFailureKind.sessionEnded || refusal.code == 'ROLE_NOT_AVAILABLE' ? _walletError(refusal) : _refusalText(refusal.code);
       throw WalletFailure(withRequestTrace(safeMessage, refusal.requestId));
     }
-    final T parsed = parse(response.data);
+    final T parsed;
+    try {
+      parsed = parse(response.data);
+    } on FormatException {
+      throw WalletFailure(_unknownText, outcomeUnknown: true);
+    }
     if (_keys[intent]?.key == key) _keys.remove(intent);
     return parsed;
   }
@@ -613,9 +621,92 @@ class HttpShopWalletSource extends NotWiredWalletSource with HttpTopupSource {
   @override
   Future<WalletLoad<ShopWalletOverview>> wallet() => _read(() async => ShopWalletOverview.fromJson(await _get('')));
 
+  Future<WalletLoad<List<BankOption>>> bankChoices() => _read(() async {
+    final response = await session.protectedCall('GET', '/v1/driver/banks');
+    if (response.status != 200) throw failureOf(response);
+    return BankOption.fromList(response.data);
+  });
+
+  Future<WalletLoad<ShopBank?>> shopBank() => _read(() async => ShopBank.parse(_map(await _get('/bank'))));
+
+  Future<String> requestBankCode(Map<String, String> fields) =>
+      _write('bank-otp:${jsonEncode(fields)}', 'POST', '/bank/otp', fields,
+          ok: {200}, parse: (data) => _text(_map(data)['verification_id']));
+
+  Future<String> bankDelivery(String id) async {
+    final response = await session.protectedCall('GET', '/v1/auth/phone-verifications/${Uri.encodeComponent(id)}');
+    if (response.status != 200) throw WalletFailure(_walletError(failureOf(response)));
+    return _text(_map(response.data)['delivery_status']);
+  }
+
+  Future<String> verifyBankCode(String id, String otp) async {
+    if (!_active) throw WalletFailure(notWiredReason);
+    final response = await session.protectedCall('POST', '$_base/bank/otp/verify',
+        body: jsonEncode({'verification_id': id, 'otp': otp}));
+    if (response.status != 200) throw failureOf(response);
+    return _text(_map(response.data)['verification_token']);
+  }
+
+  Future<void> saveBank(Map<String, String> fields, String token) =>
+      _write('bank-save:$token', 'PUT', '/bank', {...fields, 'verification_token': token},
+          ok: {200}, parse: (data) { if (ShopBank.parse(_map(data)) == null) throw const FormatException('bank'); });
+
+  Future<WalletLoad<ShopWithdrawalOptions>> withdrawalOptions() =>
+      _read(() async => ShopWithdrawalOptions.parse(_map(await _get('/withdrawal-options'))));
+
+  Future<WalletLoad<({List<WithdrawalRequest> items, String? next})>> withdrawalPage(String? cursor) =>
+      _read(() async {
+        final raw = _map(await _get('/withdrawals${cursor == null ? '' : '?cursor=${Uri.encodeQueryComponent(cursor)}'}'));
+        return (items: (raw['items'] as List).map(_parseWithdrawal).toList(), next: raw['next_cursor'] as String?);
+      });
+
+  @override
+  Future<WalletLoad<WithdrawalRequest>> withdrawal(String code) =>
+      _read(() async => _parseWithdrawal(await _get('/withdrawals/${Uri.encodeComponent(code)}')));
+
+  Future<WithdrawalRequest> requestWithdrawal(int amount) =>
+      _write('withdraw:$amount', 'POST', '/withdrawals', {'amount_vnd': amount}, ok: {201}, parse: _parseWithdrawal);
+
+  Future<WithdrawalRequest> cancelShopWithdrawal(WithdrawalRequest request) =>
+      _write('cancel:${request.code}:${request.version}', 'POST', '/withdrawals/${Uri.encodeComponent(request.code)}/cancel',
+          {'expected_version': request.version}, ok: {200}, parse: _parseWithdrawal);
+
   Future<WalletLoad<List<TopupRequest>>> requests() => _read(() async {
     final rows = _map(await _get('/topup-requests'))['requests'];
     if (rows is! List<Object?>) throw const FormatException('requests');
     return rows.map(_request).toList();
   });
+}
+
+class ShopBank {
+  const ShopBank(this.name, this.masked, this.holder, this.state);
+  final String name, masked, holder, state;
+
+  static ShopBank? parse(Map<String, Object?> data) {
+    if (!data.containsKey('bank')) throw const FormatException('bank');
+    if (data['bank'] == null) return null;
+    final bank = _map(data['bank']);
+    final state = _text(bank['verification_state']);
+    if (!{'VERIFIED','UNVERIFIED','REJECTED'}.contains(state)) throw const FormatException('state');
+    return ShopBank(_text(bank['bank_name']), _text(bank['account_number_masked']), _text(bank['account_holder']), state);
+  }
+
+  String get label => switch (state) {
+    'VERIFIED' => 'Đã xác minh',
+    'REJECTED' => 'Đã từ chối',
+    _ => 'Chờ Admin xác minh',
+  };
+}
+
+class ShopWithdrawalOptions {
+  const ShopWithdrawalOptions(this.minimum, this.maximum, this.allowed, this.bank);
+  final int minimum, maximum;
+  final bool allowed;
+  final ShopBank? bank;
+
+  factory ShopWithdrawalOptions.parse(Map<String, Object?> data) {
+    final bank = ShopBank.parse(data);
+    return ShopWithdrawalOptions(_whole(data['min_withdrawal_vnd']), _whole(data['max_withdrawable_vnd']),
+        (data['can_withdraw'] as bool) && bank?.state == 'VERIFIED', bank);
+  }
 }

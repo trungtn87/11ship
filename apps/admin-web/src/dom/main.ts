@@ -184,6 +184,10 @@ function startAdmin(host: HTMLElement): void {
       csrf: () => controller.sessionCsrf,
       refresh: () => controller.refreshSession(),
     }),
+    createFinanceOpsSource(new AdminFinanceOpsApi(fetchTransport(window.fetch.bind(window), { base: FINANCE_BASE }), true), {
+      csrf: () => controller.sessionCsrf,
+      refresh: () => controller.refreshSession(),
+    }),
   );
   const view = new AdminView(host, controller, shell);
   controller.subscribe((screen) => view.render(screen));
