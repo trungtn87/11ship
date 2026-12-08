@@ -226,6 +226,20 @@ class BankOption {
 
   final String code;
   final String name;
+
+  static List<BankOption> fromList(Object? data) {
+    final Object? list = data is Map<String, Object?> ? data['banks'] : null;
+    if (list is! List<Object?>) {
+      throw const AuthFailure(AuthFailureKind.badResponse);
+    }
+    final List<BankOption> parsed = <BankOption>[];
+    for (final Object? entry in list) {
+      if (entry is Map<String, Object?> && entry['code'] is String && entry['name'] is String) {
+        parsed.add(BankOption(entry['code']! as String, entry['name']! as String));
+      }
+    }
+    return parsed;
+  }
 }
 
 /// The one label of the profile's standing (what the Shipper sees as the status).
@@ -479,17 +493,7 @@ class DriverController extends ChangeNotifier {
         throw failureOf(response);
       }
       final Object? data = response.data;
-      final Object? list = data is Map<String, Object?> ? data['banks'] : null;
-      if (list is! List<Object?>) {
-        throw const AuthFailure(AuthFailureKind.badResponse);
-      }
-      final List<BankOption> parsed = <BankOption>[];
-      for (final Object? entry in list) {
-        if (entry is Map<String, Object?> && entry['code'] is String && entry['name'] is String) {
-          parsed.add(BankOption(entry['code']! as String, entry['name']! as String));
-        }
-      }
-      _banks = parsed;
+      _banks = BankOption.fromList(data);
     } on AuthFailure catch (failure) {
       if (epoch == _epoch) {
         _failure = failure;

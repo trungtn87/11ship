@@ -77,7 +77,7 @@ import { FinanceSource, NOT_WIRED_FINANCE } from '../core/finance.js';
 import { FinanceView } from './finance-view.js';
 import { FinanceAdminSource, FinanceRights, NO_FINANCE_RIGHTS, NOT_WIRED_FINANCE_ADMIN, TopupFilter } from '../core/finance-admin.js';
 import { FinanceOpsSource, NOT_WIRED_FINANCE_OPS } from '../core/finance-ops.js';
-import { FinanceOpsHost, OpsOverviewView, ReconciliationPageView, TransactionsView, WalletListView, WithdrawalDetailView, WithdrawalListView } from './finance-ops-view.js';
+import { FinanceOpsHost, OpsOverviewView, ReconciliationPageView, TransactionsView, WalletListView, WithdrawalDetailView, ShopBanksView, WithdrawalListView } from './finance-ops-view.js';
 import { BankAccountsView, FinanceAdminHost, FINANCE_RECORD_REQUIRES_READ, openFinanceAccessDialog, TopupDetailView, TopupListView } from './finance-admin-view.js';
 import { NOT_WIRED_OPS, OpsLevel, OpsSource } from '../core/ops.js';
 import { OpsConfigView, OpsGatewayView, OpsHost, OpsIncidentDetailView, OpsIncidentsView, OpsLogsView, SysOpsOverviewView, OpsReleasesView, OpsVpsView, openOpsAccessDialog } from './ops-view.js';
@@ -192,6 +192,7 @@ export class ShellApp implements ShellHost {
     private readonly shops: ShopSource = NOT_WIRED_SHOPS,
     /** Where "Trao đổi đơn hàng" and the evidence hold of the order / delivery drawers (issue #191) come from. By default nothing is wired, so the drawers say so. */
     private readonly chat: OrderChatSource = NOT_WIRED_CHAT,
+    private readonly shopFinanceOps: FinanceOpsSource = NOT_WIRED_FINANCE_OPS,
   ) {}
 
   mount(parts: { readonly layout: ShellLayout; readonly role: AdminRole }): void {
@@ -569,6 +570,11 @@ export class ShellApp implements ShellHost {
         return;
       case 'complaints':
         this.#feedbackPage(content, 'complaints');
+        return;
+      case 'finance-shop-banks':
+      case 'finance-shop-withdrawals':
+      case 'finance-shop-withdrawal':
+        this.#financeOpsPage(content, route);
         return;
       case 'finance':
       case 'finance-wallets':
@@ -1410,7 +1416,8 @@ export class ShellApp implements ShellHost {
 
   /** "Tài chính": overview, Shipper wallets, withdrawals, transactions and reconciliation, from the server (M04-C). */
   #financeOpsPage(content: HTMLElement, route: Route): void {
-    const host = this.#financeOpsHost();
+    const shop = route.name.startsWith('finance-shop-');
+    const host = {...this.#financeOpsHost(), shop, ops: shop ? this.shopFinanceOps : this.financeOps};
     let view: { load(): Promise<void>; dispose(): void };
     switch (route.name) {
       case 'finance':
@@ -1419,10 +1426,17 @@ export class ShellApp implements ShellHost {
       case 'finance-wallets':
         view = new WalletListView(content, host);
         break;
+      case 'finance-shop-banks':
+        view = new ShopBanksView(content, host);
+        break;
+      case 'finance-shop-withdrawals':
+        view = new WithdrawalListView(content, host, route.status ?? 'PENDING');
+        break;
       case 'finance-withdrawals':
         view = new WithdrawalListView(content, host, route.status ?? (route.tab === undefined ? 'PENDING' : route.tab === 'COMPLETED' ? 'PAID' : route.tab === 'NEEDS_RECONCILE' ? 'RECONCILIATION' : route.tab));
         break;
       case 'finance-withdrawal':
+      case 'finance-shop-withdrawal':
         view = new WithdrawalDetailView(content, host, route.id);
         break;
       case 'finance-transactions':

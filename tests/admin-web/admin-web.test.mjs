@@ -105,12 +105,12 @@ describe('menu by permission', () => {
     // The regrouping adds no right: an ADMIN without grants still does not see the user list.
     assert.ok(!ids(m.visibleMenu('ADMIN', new Set())).includes('users'));
   });
-  it('M04 "Tài chính": six ready entries in the approved order and the SYSTEM-only receiving accounts (B3a); SYSTEM sees them, an ADMIN only with the matching grant; parameters sit under the system group', async () => {
+  it('M04 "Tài chính": shop and shipper entries in the approved order and the SYSTEM-only receiving accounts (B3a); SYSTEM sees them, an ADMIN only with the matching grant; parameters sit under the system group', async () => {
     const m = await load(real, 'core/menu.js');
     const finance = m.MENU.find((group) => group.id === 'finance').items[0];
     assert.deepEqual(
       finance.children.map((child) => child.label),
-      ['Tổng quan', 'Ví Shipper', 'Nạp tiền', 'Rút tiền', 'Giao dịch', 'Đối soát', 'Tài khoản nhận tiền'],
+      ['Tổng quan', 'Ví Shipper', 'Nạp tiền', 'Rút tiền quán', 'Tài khoản ngân hàng quán chờ xác minh', 'Rút tiền', 'Giao dịch', 'Đối soát', 'Tài khoản nhận tiền'],
     );
     assert.ok(finance.children.every((child) => child.ready && child.route !== undefined));
     assert.ok(ids(m.visibleMenu('SYSTEM')).includes('finance-reconciliation'));

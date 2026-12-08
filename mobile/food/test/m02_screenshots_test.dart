@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 import 'package:n11_shared/src/wallet/shop_wallet_screen.dart';
+import 'package:n11_shared/src/wallet/shop_withdrawal_screen.dart';
 
 // PNG screenshots of the M02 screens (Q01-Q07, K01-K02) built from the app's own widgets on the fakes. Skipped unless N11_SCREENSHOTS
 // names an output directory:  N11_SCREENSHOTS=/tmp/m02-shots flutter test test/m02_screenshots_test.dart
@@ -105,6 +106,20 @@ void main() {
        'version': 1, 'state': 'PENDING', 'created_at': '2026-12-07T02:30:00Z'},
     ]}});
     await screen(ShopWalletScreen(source: HttpShopWalletSource(session)), 'shop-wallet');
+    api.routes['GET /v1/driver/banks'] = (m,p,h,b) async => json(200, {'data':{'banks':[{'code':'VCB','name':'Vietcombank'}]}});
+    final bank = {'bank_name': 'Vietcombank', 'bank_code':'VCB', 'account_number_masked':'****1098', 'account_holder':'NGUYEN THI AN', 'verification_state':'VERIFIED'};
+    api.routes['GET $walletPath/bank'] = (m,p,h,b) async => json(200, {'data':{'bank':bank}});
+    api.routes['GET $walletPath/withdrawal-options'] = (m,p,h,b) async => json(200, {'data':{'bank':bank,'min_withdrawal_vnd':10000,'max_withdrawable_vnd':480000,'can_withdraw':true}});
+    api.routes['GET $walletPath/withdrawals'] = (m,p,h,b) async => json(200, {'data':{'next_cursor':null,'items':[
+      for (final (i,state) in ['PENDING','PAID','RECONCILIATION'].indexed)
+        {'withdrawal_id':'sample-$i','request_code':'RT000${i+1}', 'amount_vnd':125000*(i+1), 'created_at':'2026-12-07T03:05:00Z','state':state,'version':1,'account':bank}
+    ]}});
+    for (final page in [ShopWalletPage.bank, ShopWalletPage.withdraw, ShopWalletPage.history]) {
+      for (final enabled in [true,false]) {
+        await screen(ShopWithdrawalScreen(source:HttpShopWalletSource(session),page:page),
+            'shop-${page.name}-${enabled ? 'on' : 'off'}',walletEnabled:enabled);
+      }
+    }
     await screen(HoursScreen(flows: flows), 'q03-hours');
     await screen(ShopProfileScreen(flows: flows), 'q02-profile');
     await screen(ShopProfileScreen(flows: flows, startEditing: true), 'q02-profile-edit');

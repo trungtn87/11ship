@@ -54,6 +54,9 @@ export type Route =
   | { readonly name: 'finance' }
   | { readonly name: 'finance-wallets' }
   | { readonly name: 'finance-topups'; readonly tab?: TopupTab; readonly status?: TopupFilter }
+  | { readonly name: 'finance-shop-banks' }
+  | { readonly name: 'finance-shop-withdrawals'; readonly status?: WithdrawalFilterOps }
+  | { readonly name: 'finance-shop-withdrawal'; readonly id: string }
   | { readonly name: 'finance-bank-accounts' }
   | { readonly name: 'finance-topup'; readonly id: string }
   | { readonly name: 'finance-withdrawals'; readonly tab?: WithdrawalTab; readonly status?: WithdrawalFilterOps }
@@ -293,6 +296,13 @@ function parseFinanceRoute(path: string, search: string): Route | undefined {
       return { name: 'finance-reconciliation' };
     case '/system/parameters/wallet':
       return { name: 'wallet-params' };
+    case '/finance/shop-bank-accounts':
+      return { name: 'finance-shop-banks' };
+    case '/finance/shop-withdrawals': {
+      const status = new URLSearchParams(search).get('status');
+      return status !== null && (WITHDRAWAL_FILTERS as readonly string[]).includes(status)
+        ? { name: 'finance-shop-withdrawals', status: status as WithdrawalFilterOps } : { name: 'finance-shop-withdrawals' };
+    }
     case '/finance/bank-accounts':
       return { name: 'finance-bank-accounts' };
     case '/finance/topups': {
@@ -314,6 +324,8 @@ function parseFinanceRoute(path: string, search: string): Route | undefined {
       return tab !== null && (WITHDRAWAL_TABS as readonly string[]).includes(tab) ? { name: 'finance-withdrawals', tab: tab as WithdrawalTab } : { name: 'finance-withdrawals' };
     }
   }
+  const shopWithdrawal = /^\/finance\/shop-withdrawals\/([^/]+)$/.exec(path);
+  if (shopWithdrawal !== null && isUuid(shopWithdrawal[1])) return { name: 'finance-shop-withdrawal', id: shopWithdrawal[1] };
   const topup = /^\/finance\/topups\/([^/]+)$/.exec(path);
   if (topup !== null && isUuid(topup[1])) {
     return { name: 'finance-topup', id: topup[1] };
@@ -427,6 +439,12 @@ export function formatRoute(route: Route): string {
       return '/finance/wallets';
     case 'finance-topups':
       return route.status !== undefined ? `/finance/topups?status=${route.status}` : route.tab === undefined ? '/finance/topups' : `/finance/topups?tab=${route.tab}`;
+    case 'finance-shop-banks':
+      return '/finance/shop-bank-accounts';
+    case 'finance-shop-withdrawals':
+      return '/finance/shop-withdrawals' + (route.status === undefined ? '' : '?status=' + route.status);
+    case 'finance-shop-withdrawal':
+      return '/finance/shop-withdrawals/' + route.id;
     case 'finance-bank-accounts':
       return '/finance/bank-accounts';
     case 'finance-topup':
