@@ -26,3 +26,6 @@ img.early-celebrate { align-self: center; width: 160px; height: 160px; }
 .dish-actions button { flex: 1; min-width: var(--tap-min); }
 .preview-note { text-align: center; background: var(--c-yellow-soft); color: var(--c-black); padding: 8px; }
 .c-error:empty { display: none; }
+.c-map:has(> .early-map) { display: block; min-height: 0; padding: 0; border: 0; background: none; }
+.early-map { width: 100%; height: 300px; border-radius: var(--r-card); overflow: hidden; }
+.early-map-pin { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--c-white); background: var(--c-error); box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }

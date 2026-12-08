@@ -13,9 +13,10 @@ import { FlowStore, type ScreenEnv } from '../../client-shared/src/screen.js';
 import { loginScreen } from '../../client-shared/src/screens/auth.js';
 import { failureBanner } from '../../client-shared/src/screens/feedback.js';
 import { appPage } from '../../client-shared/src/screens/layout.js';
-import { liveShopLocation, liveShopOnboarding } from '../../client-shared/src/screens/shop-live.js';
+import { liveShopLocation, liveShopOnboarding, type LocationPicker } from '../../client-shared/src/screens/shop-live.js';
 import { browserGeolocation, createShopController, type GeolocationPort } from '../../client-shared/src/shop-flow.js';
 import { Registration } from './flow.js';
+import { leafletPicker } from './location-map.js';
 import { createMenuApi } from './menu-api.js';
 import { menuScreen } from './menu-screen.js';
 import { registrationScreen } from './registration-screen.js';
@@ -27,7 +28,7 @@ export function returnScreen(identity: AuthIdentity): 'menu' | 'driver-done' | '
   return 'shop-profile';
 }
 
-export function start(root: HTMLElement, origin: string, fetcher: typeof fetch, geo: GeolocationPort = browserGeolocation(navigator), resolveImage?: (id: string) => string) {
+export function start(root: HTMLElement, origin: string, fetcher: typeof fetch, geo: GeolocationPort = browserGeolocation(navigator), resolveImage?: (id: string) => string, picker: LocationPicker = leafletPicker) {
   const store = new SessionStore();
   const authFor = (app: ClientApp) => createAuthClient({ app, sessionStore: store, fetch: fetcher, baseUrl: origin });
   const clients = { FOOD: authFor('FOOD'), SHIP: authFor('SHIP') };
@@ -101,7 +102,7 @@ export function start(root: HTMLElement, origin: string, fetcher: typeof fetch, 
       case 'shop-onboarding':
       case 'shop-profile':
         show(liveShopOnboarding(env, shop, () => navigate('menu'))); return;
-      case 'shop-location': show(liveShopLocation(env, shop)); return;
+      case 'shop-location': show(liveShopLocation(env, shop, picker)); return;
       case 'menu': openMenu(); return;
       case 'shop-start':
       case 'shop-question': flow.step = 'shop-question'; break;

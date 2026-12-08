@@ -376,6 +376,29 @@ describe('shop controller', () => {
     assert.equal(server.state.saves[0].body.pickup_lat, null);
   });
 
+  it('a point picked on the map is a candidate like a measured one: no accuracy, confirmed the same way; invalid or read-only picks are refused', async () => {
+    const server = fakeServer();
+    const { shop, geoCalls } = await make(server.handler, []);
+    await shop.load();
+    assert.equal(shop.pickOnMap(91, 106.5), false);
+    assert.equal(shop.pickOnMap(Number.NaN, 106.5), false);
+    assert.equal(shop.state().candidate, undefined);
+    assert.equal(shop.pickOnMap(22.67, 106.26), true);
+    assert.deepEqual([shop.state().candidate.lat, shop.state().candidate.lng, shop.state().candidate.accuracyMeters], [22.67, 106.26, null]);
+    assert.equal(shop.confirmCandidate(), true);
+    assert.deepEqual([shop.state().pickup.lat, shop.state().pickup.lng, shop.state().pickup.accuracyMeters], [22.67, 106.26, null]);
+    assert.equal(geoCalls.length, 0);
+    fill(shop);
+    assert.equal((await shop.save()).kind, 'ok');
+    assert.deepEqual([server.state.saves[0].body.pickup_lat, server.state.saves[0].body.pickup_lng], [22.67, 106.26]);
+
+    const active = fakeServer({ shop: shopRow({ status: 'ACTIVE', pickup_lat: 10.5, pickup_lng: 106.5, service_area_id: AREA_A }), areas: areasBody });
+    const readOnly = await make(active.handler, []);
+    await readOnly.shop.load();
+    assert.equal(readOnly.shop.pickOnMap(22.67, 106.26), false);
+    assert.equal(readOnly.shop.state().candidate, undefined);
+  });
+
   it('completion needs a saved draft with a position and an area that is still in the server list; an empty list says so', async () => {
     const server = fakeServer({ shop: shopRow({ pickup_lat: 10.5, pickup_lng: 106.5, service_area_id: AREA_A }), areas: { data: [] } });
     const { shop } = await make(server.handler);
