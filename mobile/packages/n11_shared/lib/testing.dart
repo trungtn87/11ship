@@ -629,6 +629,24 @@ class FakeDiscoveryApi implements DiscoveryApi {
   bool routeOffline = false;
   Future<void> Function()? routeGate;
 
+  /// "Top ngày" sales by dish id (the fake of the day ranking). A dish missing here, or with 0, is not ranked.
+  Map<String, int> soldToday = <String, int>{};
+  final List<({String areaId, int limit})> rankingRequests = <({String areaId, int limit})>[];
+
+  @override
+  Future<List<DishHit>> rankings({required String areaId, int limit = 5}) async {
+    rankingRequests.add((areaId: areaId, limit: limit));
+    await _enter(null, 'rankings');
+    final List<DishHit> all = <DishHit>[
+      for (final FakeShopEntry s in entries)
+        if (s.areaId == areaId)
+          for (final FakeDishEntry d in s.dishes)
+            if ((soldToday[d.id] ?? 0) > 0) DishHit(itemId: d.id, name: d.name, priceVnd: d.price, imageUrl: null, shop: s.card, soldToday: soldToday[d.id]),
+    ];
+    all.sort((DishHit a, DishHit b) => b.soldToday! != a.soldToday! ? b.soldToday! - a.soldToday! : foldVietnamese(a.name).compareTo(foldVietnamese(b.name)));
+    return all.take(limit).toList();
+  }
+
   @override
   Future<Map<String, int?>> routeDistances(double latitude, double longitude, List<String> shopIds) async {
     routeRequests.add((latitude: latitude, longitude: longitude, shopIds: List<String>.of(shopIds)));

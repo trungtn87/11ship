@@ -91,12 +91,16 @@ class DishHit {
     required this.imageUrl,
     required this.shop,
     this.soldCount,
+    this.soldToday,
   });
 
   final String itemId;
   final String name;
   final int priceVnd;
   final int? soldCount;
+
+  /// "Top ngày" only: how many of this dish the shops of the area completed today (Vietnam day). Null outside the ranking.
+  final int? soldToday;
   final String? imageUrl;
   final ShopCardData shop;
 }
@@ -150,6 +154,9 @@ abstract class DiscoveryApi {
   Future<List<CategoryChoice>> categories();
   Future<DiscoveryPage<ShopCardData>> shops(DiscoveryQuery query);
   Future<DiscoveryPage<DishHit>> dishes(DiscoveryQuery query);
+
+  /// "Top món mua trong ngày" of one area: the dishes bought most today, at most [limit] (1 to 30), possibly none.
+  Future<List<DishHit>> rankings({required String areaId, int limit = 5});
 }
 
 class UnwiredDiscoveryApi implements DiscoveryApi {
@@ -178,4 +185,8 @@ class UnwiredDiscoveryApi implements DiscoveryApi {
   @override
   Future<DiscoveryPage<DishHit>> dishes(DiscoveryQuery query) =>
       Future<DiscoveryPage<DishHit>>.error(const FeatureNotConnected());
+
+  @override
+  Future<List<DishHit>> rankings({required String areaId, int limit = 5}) =>
+      Future<List<DishHit>>.error(const FeatureNotConnected());
 }

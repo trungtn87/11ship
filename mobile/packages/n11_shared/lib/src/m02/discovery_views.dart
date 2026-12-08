@@ -2781,11 +2781,15 @@ class _DishResult extends StatelessWidget {
     required this.dish,
     required this.onTap,
     this.stale = false,
+    this.rank,
   });
 
   final DishHit dish;
   final bool stale;
   final VoidCallback onTap;
+
+  /// "Top ngày" only: the place of the dish in the ranking (1-based). Null in the dish search.
+  final int? rank;
 
   @override
   Widget build(BuildContext context) {
@@ -2825,6 +2829,18 @@ class _DishResult extends StatelessWidget {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
+                    if (rank != null) ...<Widget>[
+                      SizedBox(
+                        width: 22,
+                        child: Text(
+                          '$rank',
+                          key: Key('day-ranking-rank-$rank'),
+                          textAlign: TextAlign.center,
+                          style: N11Text.bodyStrong,
+                        ),
+                      ),
+                      const SizedBox(width: N11Space.gap2),
+                    ],
                     DishThumb(url: dish.imageUrl, size: 72),
                     const SizedBox(width: N11Space.gap3),
                     Expanded(
@@ -2845,6 +2861,11 @@ class _DishResult extends StatelessWidget {
                           if (dish.soldCount != null)
                             Text(
                               'Đã bán ${dish.soldCount}',
+                              style: N11Text.caption,
+                            ),
+                          if (dish.soldToday != null)
+                            Text(
+                              '${dish.soldToday} lượt mua',
                               style: N11Text.caption,
                             ),
                           Text(
@@ -2986,6 +3007,257 @@ class _PositionButton extends StatelessWidget {
             ),
           ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---- Top ngày (M02 BXH): "Top món mua trong ngày" of the chosen area. Same dish row as the search, with its place and the day's count.
+
+/// The heading of the ranking: what the list is and that it is the day's.
+class _DayRankingHeading extends StatelessWidget {
+  const _DayRankingHeading();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: N11Space.gap3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Top ngày',
+              style: N11Text.title.copyWith(fontSize: 19, height: 26 / 19, fontWeight: FontWeight.w800, color: N11Colors.black),
+            ),
+            const SizedBox(height: 2),
+            Text('Món được mua nhiều nhất hôm nay', style: N11Text.caption),
+          ],
+        ),
+      );
+}
+
+class _DayRankingNote extends StatelessWidget {
+  const _DayRankingNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: N11Space.gap4),
+        child: Text(text, style: N11Text.caption, textAlign: TextAlign.center),
+      );
+}
+
+/// The ranking of one area, [limit] dishes at most. It follows the area chosen on the home page and is empty (a normal answer) when nothing
+/// was bought today. [onSeeAll] shows the "Xem tất cả" link, only while there is something to show.
+class DayRankingList extends StatefulWidget {
+  const DayRankingList({
+    super.key,
+    required this.discovery,
+    required this.publicApi,
+    required this.limit,
+    this.ratings,
+    this.onSeeAll,
+  });
+
+  final DiscoveryController discovery;
+  final PublicShopApi publicApi;
+  final int limit;
+  final M11Source? ratings;
+  final VoidCallback? onSeeAll;
+
+  @override
+  State<DayRankingList> createState() => _DayRankingListState();
+}
+
+class _DayRankingListState extends State<DayRankingList> {
+  List<DishHit> _dishes = const <DishHit>[];
+  String? _area;
+  bool _loading = false;
+  bool _failed = false;
+  int _token = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.discovery.addListener(_onAreaChanged);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    widget.discovery.removeListener(_onAreaChanged);
+    super.dispose();
+  }
+
+  void _onAreaChanged() {
+    if (widget.discovery.areaId != _area) _load();
+  }
+
+  Future<void> _load() async {
+    final String? area = widget.discovery.areaId;
+    final int token = ++_token;
+    _area = area;
+    if (area == null) {
+      setState(() {
+        _dishes = const <DishHit>[];
+        _loading = false;
+        _failed = false;
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final List<DishHit> dishes = await widget.discovery.api.rankings(areaId: area, limit: widget.limit);
+      if (!mounted || token != _token) return;
+      setState(() {
+        _dishes = dishes;
+        _loading = false;
+      });
+    } on Object {
+      if (!mounted || token != _token) return;
+      setState(() {
+        _dishes = const <DishHit>[];
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.discovery.areaId == null) {
+      return const _DayRankingNote('Chưa xác định được khu vực. Hãy chọn khu vực ở trang chủ để xem Top ngày.');
+    }
+    if (_loading && _dishes.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: N11Space.gap6),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_failed) {
+      return Column(
+        children: <Widget>[
+          const _DayRankingNote('Chưa tải được Top ngày.'),
+          TextButton(onPressed: _load, child: const Text('Thử lại')),
+        ],
+      );
+    }
+    if (_dishes.isEmpty) {
+      return const _DayRankingNote('Chưa có dữ liệu');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (int i = 0; i < _dishes.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: N11Space.gap2),
+            child: _DishResult(
+              key: Key('day-ranking-${_dishes[i].itemId}'),
+              dish: _dishes[i],
+              rank: i + 1,
+              onTap: () => _openShop(
+                context,
+                widget.publicApi,
+                _dishes[i].shop,
+                focusItemId: _dishes[i].itemId,
+                ratings: widget.ratings,
+              ),
+            ),
+          ),
+        if (widget.onSeeAll != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const Key('day-ranking-see-all'),
+              onPressed: widget.onSeeAll,
+              child: const Text('Xem tất cả'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The ranking tab of 11Food (title "BXH"): the five dishes of the area, with "Xem tất cả" to the longer list.
+class DayRankingTab extends StatelessWidget {
+  const DayRankingTab({
+    super.key,
+    required this.discovery,
+    required this.publicApi,
+    required this.openPage,
+    this.ratings,
+  });
+
+  final DiscoveryController discovery;
+  final PublicShopApi publicApi;
+  final M11Source? ratings;
+
+  /// Opens a child page inside the tab, so the bottom navigation stays.
+  final Future<void> Function(Widget page) openPage;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.fromLTRB(N11Space.pad, N11Space.gap4, N11Space.pad, N11Space.gap8),
+        children: <Widget>[
+          const _DayRankingHeading(),
+          DayRankingList(
+            discovery: discovery,
+            publicApi: publicApi,
+            ratings: ratings,
+            limit: 5,
+            onSeeAll: () => openPage(DayRankingAllScreen(discovery: discovery, publicApi: publicApi, ratings: ratings)),
+          ),
+        ],
+      );
+}
+
+/// "Xem tất cả" of the ranking: up to 30 dishes of the area.
+class DayRankingAllScreen extends StatelessWidget {
+  const DayRankingAllScreen({
+    super.key,
+    required this.discovery,
+    required this.publicApi,
+    this.ratings,
+  });
+
+  final DiscoveryController discovery;
+  final PublicShopApi publicApi;
+  final M11Source? ratings;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasGradient = N11PageBackground.maybeOf(context) != null;
+    return N11PageBackdrop(
+      child: Scaffold(
+        backgroundColor: hasGradient ? Colors.transparent : N11Colors.bg,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              N11AppBar(
+                title: 'Top ngày',
+                onBack: () => Navigator.of(context).maybePop(),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(N11Space.pad, N11Space.gap4, N11Space.pad, N11Space.gap8),
+                  children: <Widget>[
+                    const _DayRankingHeading(),
+                    DayRankingList(
+                      discovery: discovery,
+                      publicApi: publicApi,
+                      ratings: ratings,
+                      limit: 30,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

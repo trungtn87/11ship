@@ -4,7 +4,7 @@ import { actorOf, AuthenticatedRequest } from '../../accounts/auth/auth-principa
 import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
 import { DiscoveryService } from './discovery-service';
-import { parseAreaPosition, parseDiscoveryQuery } from './discovery-validation';
+import { parseAreaPosition, parseDiscoveryQuery, parseRankingQuery } from './discovery-validation';
 import { MenuService } from './menu-service';
 import {
   parseImageUploadBody,
@@ -159,6 +159,13 @@ export class DiscoveryController {
     const parsed = parseDiscoveryQuery(query);
     response.setHeader('Cache-Control', 'no-store');
     return { data: await this.discovery.shops(parsed) };
+  }
+
+  @Get('discovery/rankings')
+  async rankings(@Query() query: unknown, @Res({ passthrough: true }) response: NoStore) {
+    const parsed = parseRankingQuery(query);
+    response.setHeader('Cache-Control', 'no-store');
+    return { data: await this.discovery.rankings(parsed) };
   }
 
   @Get('discovery/dishes')

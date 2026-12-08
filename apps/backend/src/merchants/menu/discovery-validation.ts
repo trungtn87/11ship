@@ -10,6 +10,8 @@ export const DISCOVERY_DEFAULT_LIMIT = 30;
 export const DISCOVERY_MAX_LIMIT = 50;
 export const DISCOVERY_MAX_OFFSET = 10_000;
 export const SEARCH_MAX_LENGTH = 100;
+export const RANKING_DEFAULT_LIMIT = 5;
+export const RANKING_MAX_LIMIT = 30;
 
 export interface DiscoveryQuery {
   readonly areaId: string;
@@ -75,6 +77,29 @@ function integer(raw: string | undefined, fallback: number, min: number, max: nu
     throw new BadRequestException();
   }
   return value;
+}
+
+export interface RankingQuery {
+  readonly areaId: string;
+  readonly limit: number;
+}
+
+/** The day ranking: `area_id` and `limit` only (5 by default, 1 to 30). Anything else is the generic 400. */
+export function parseRankingQuery(query: unknown): RankingQuery {
+  if (typeof query !== 'object' || query === null || Array.isArray(query)) {
+    throw new BadRequestException();
+  }
+  const record = query as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== 'area_id' && key !== 'limit') {
+      throw new BadRequestException();
+    }
+  }
+  const areaId = single(record.area_id);
+  if (areaId === undefined || !isCanonicalUuid(areaId)) {
+    throw new BadRequestException();
+  }
+  return { areaId, limit: integer(single(record.limit), RANKING_DEFAULT_LIMIT, 1, RANKING_MAX_LIMIT) };
 }
 
 /** Coordinates only, no repeated, missing or unknown parameters. Never infer a region from its name. */

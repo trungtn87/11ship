@@ -450,7 +450,7 @@ void callShipTabTests() {
     final _Fixture f = await _fixture('CUSTOMER');
     addTearDown(f.dispose);
     await _pump(tester, f);
-    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.label), <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'Tài khoản']);
+    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.label), <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'BXH', 'Tài khoản']);
     await tester.tap(find.byKey(const Key('tab-call')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('m07-c-pickup-addr')), findsOneWidget);
@@ -465,7 +465,7 @@ void callShipTabTests() {
     final _Fixture f = await _fixture('SHOP_OWNER');
     addTearDown(f.dispose);
     await _pump(tester, f);
-    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.id), <String>['home', 'orders', 'call', 'account']);
+    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.id), <String>['home', 'orders', 'call', 'ranking', 'account']);
     expect(find.byKey(const Key('tab-call')), findsOneWidget);
   });
 }
