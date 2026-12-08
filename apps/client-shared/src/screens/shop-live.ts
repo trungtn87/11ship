@@ -451,7 +451,20 @@ export function liveShopOnboarding(env: ScreenEnv, shop: ShopController, onCompl
 
 // ---- F22 ----------------------------------------------------------------------------------------------------------
 
-export function liveShopLocation(env: ScreenEnv, shop: ShopController): HTMLElement {
+export interface LocationMap {
+  place(latitude: number, longitude: number): void;
+}
+
+export interface LocationMapOptions {
+  readonly start: { readonly lat: number; readonly lng: number } | undefined;
+  readonly onPick: (latitude: number, longitude: number) => void;
+}
+
+export interface LocationPicker {
+  load(): Promise<((host: HTMLElement, options: LocationMapOptions) => LocationMap) | undefined>;
+}
+
+export function liveShopLocation(env: ScreenEnv, shop: ShopController, picker?: LocationPicker): HTMLElement {
   shop.arrive();
   const map = h(
     'div',
@@ -464,6 +477,7 @@ export function liveShopLocation(env: ScreenEnv, shop: ShopController): HTMLElem
   const confirmReason = reasonNote('Cần lấy vị trí hiện tại trước.', 'location-confirm-reason');
   confirm.setAttribute('aria-describedby', 'location-confirm-reason');
   let locating = false;
+  let plot: LocationMap | undefined;
 
   const draw = (): void => {
     const state = shop.state();
@@ -498,6 +512,9 @@ export function liveShopLocation(env: ScreenEnv, shop: ShopController): HTMLElem
         return;
       }
       draw();
+      if (step.kind === 'ok') {
+        plot?.place(step.fix.lat, step.fix.lng);
+      }
       if (step.kind === 'failure') {
         // No position was produced: nothing is shown as a measurement.
         info.prepend(banner({ kind: 'warn', ...GEO_COPY[step.reason] }));
@@ -519,6 +536,26 @@ export function liveShopLocation(env: ScreenEnv, shop: ShopController): HTMLElem
       if (step.kind === 'ok') {
         draw();
       }
+    });
+  }
+  if (picker !== undefined) {
+    void picker.load().then((create) => {
+      if (create === undefined || !map.isConnected) {
+        return;
+      }
+      const canvas = h('div', { class: 'early-map' });
+      map.replaceChildren(canvas);
+      map.setAttribute('role', 'region');
+      map.setAttribute('aria-label', 'Bản đồ chọn vị trí lấy hàng');
+      const state = shop.state();
+      plot = create(canvas, {
+        start: state.candidate ?? state.pickup,
+        onPick: (latitude, longitude) => {
+          if (shop.pickOnMap(latitude, longitude)) {
+            draw();
+          }
+        },
+      });
     });
   }
   const back = (): void => {

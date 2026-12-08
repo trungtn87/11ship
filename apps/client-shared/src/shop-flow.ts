@@ -135,6 +135,7 @@ export interface ShopController {
   /** "Dùng vị trí này": the candidate becomes the pickup point of the form (still to be saved). */
   confirmCandidate(): boolean;
   discardCandidate(): void;
+  pickOnMap(latitude: number, longitude: number): boolean;
   /** F21 -> F22 -> F21: the next screen change is part of the flow, so typed data is kept and no question is asked. Cleared by `arrive()`. */
   keepForFlow(): void;
   /** A screen of the flow was drawn. */
@@ -415,6 +416,13 @@ export function createShopController(options: ShopControllerOptions): ShopContro
     },
     discardCandidate() {
       candidate = undefined;
+    },
+    pickOnMap(latitude, longitude) {
+      if (!editable() || !isValidCoordinatePair(latitude, longitude)) {
+        return false;
+      }
+      candidate = { lat: latitude, lng: longitude, accuracyMeters: null, measuredAtMs: Date.now() };
+      return true;
     },
     keepForFlow() {
       inFlow = true;
