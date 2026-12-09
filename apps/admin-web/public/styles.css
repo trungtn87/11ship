@@ -4286,3 +4286,24 @@ select {
     justify-content: flex-start;
   }
 }
+
+.workspace-switch + .shellbar-help { margin-left: 0; }
+.workspace-switch {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--yellow-soft);
+  color: var(--charcoal);
+  font-size: .875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.workspace-switch:hover { background: var(--yellow); }
+@media (max-width: 540px) {
+  .shellbar .crumbs-nav { min-width: 0; overflow: hidden; }
+  .workspace-switch { padding: 0 7px; font-size: .8rem; }
+}

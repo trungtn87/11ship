@@ -19,17 +19,22 @@ describe('project GitHub snapshot', () => {
   it('coalesces searches and rechecks report access before returning cached work', async () => {
     const { service, requireRight } = setup();
     const request = jest.spyOn(global, 'fetch').mockImplementation(async input => {
-      const q = new URL(String(input)).searchParams.get('q');
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/milestones')) return Response.json([]);
+      if (url.pathname.endsWith('/labels/blocked')) return new Response(null, { status: 404 });
+      const q = url.searchParams.get('q');
       return Response.json({ total_count: q?.endsWith('is:pr') ? 2 : 7, incomplete_results: false, items: [] });
     });
     const [first, second] = await Promise.all([service.read('session'), service.read('session')]);
     expect(first.snapshot?.issues.count).toBe(7);
     expect(first.snapshot?.pulls.count).toBe(2);
     expect(second).toEqual(first);
+    expect(first.snapshot?.milestones).toEqual({ complete: true, items: [] });
+    expect(first.snapshot?.blocked).toBeNull();
     expect(requireRight).toHaveBeenCalledWith('report.read');
     requireRight.mockImplementation(() => { throw new Error('forbidden'); });
     await expect(service.read('session')).rejects.toThrow('forbidden');
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(5);
   });
 
   it('distinguishes provider failure from zero work and dates a stale snapshot', async () => {
@@ -38,7 +43,7 @@ describe('project GitHub snapshot', () => {
     const request = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('offline'));
     expect(await service.read('session')).toEqual({ snapshot: null, stale: true });
     await service.read('session');
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(5);
     jest.advanceTimersByTime(120_001);
     request.mockImplementation(async () => Response.json({ total_count: 0, incomplete_results: false, items: [] }));
     const good = await service.read('session');

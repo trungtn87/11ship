@@ -1,0 +1,48 @@
+.exec-header, .exec-controls, .workspace-chooser > header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.exec-header h1 { font-size:clamp(1.6rem,3vw,2.4rem); line-height:1.15; margin:.25em 0; }
+.exec-controls select { min-height:44px; background:white; border:1px solid var(--line-strong); border-radius:var(--radius-control); padding:0 12px; }
+.exec-controls .btn, .workspace-chooser .btn { width:auto; min-height:44px; }
+.exec-source, .exec-note, .project-note, .project-foot, .project-rhythm dd, .project-measure { color:var(--muted); font-size:.88rem; line-height:1.55; }
+.exec-source:empty { display:none; }
+.exec-report { display:grid; gap:16px; margin-top:16px; }
+.exec-metrics, .exec-columns, .project-phases { display:grid; gap:12px; grid-template-columns:repeat(4,minmax(0,1fr)); margin:0; }
+.exec-columns { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); }
+.exec-metric, .project-panel, .workspace-card { background:var(--white); border:1px solid var(--line); border-radius:var(--radius-card); padding:clamp(16px,2vw,24px); min-width:0; }
+.exec-metric dt { font-size:.9rem; color:var(--muted); }
+.exec-metric dd { margin:10px 0 0; font-size:clamp(1.3rem,2.2vw,2rem); font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.exec-metric .exec-empty { font-size:1rem; color:var(--muted); }
+.project-panel h3 { font-size:1.2rem; margin:0 0 12px; }
+.exec-table { overflow-x:auto; }
+.exec-table table { width:100%; border-collapse:collapse; font-size:.9rem; }
+.exec-table th, .exec-table td { text-align:left; padding:10px; border-bottom:1px solid var(--line); }
+.exec-table th { background:var(--yellow-subtle); }
+.exec-report a, .workspace-chooser main > a { color:var(--charcoal); text-decoration:underline; text-underline-offset:3px; }
+.exec-columns svg { display:block; width:100%; fill:var(--yellow); }
+.exec-columns svg text { fill:var(--charcoal); font:13px var(--font); }
+.exec-result { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.exec-result .exec-ring { width:clamp(86px,9vw,135px); }
+.exec-result .exec-ring text { font-weight:800; font-size:16px; }
+.exec-outcomes { flex:1; min-width:180px; }
+.exec-outcomes > div { display:flex; justify-content:space-between; gap:8px; border-bottom:1px solid var(--line); padding:8px 0; }
+.exec-outcomes dd { margin:0; font-weight:700; white-space:nowrap; }
+.project-phases { list-style:none; padding:0; }
+.project-phases li { border-top:3px solid var(--yellow); padding-top:10px; }
+.project-phases h4, .project-rhythm dd { margin:4px 0; }
+.project-rhythm dt { font-weight:700; margin-top:14px; }
+.project-day, .project-rhythm dt span { display:block; font-size:.84rem; color:var(--muted); }
+.workspace-chooser > header { background:var(--charcoal); color:white; padding:16px clamp(16px,4vw,48px); }
+.workspace-chooser header .brand-name { color:white; }
+.workspace-chooser main { max-width:960px; padding:5vh 20px; margin:auto; text-align:center; }
+.workspace-chooser h1 { font-size:clamp(1.9rem,4vw,3rem); }
+.workspace-destinations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:25px 0; }
+.workspace-card { display:grid; justify-items:center; align-content:start; gap:12px; }
+.workspace-card h2, .workspace-card p { margin:0; }
+.workspace-card .btn { align-self:end; margin-top:8px; text-decoration:none; }
+@media (max-width:850px) {
+  .exec-metrics, .project-phases { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .exec-columns { grid-template-columns:1fr; }
+}
+@media (max-width:540px) {
+  .workspace-destinations, .project-phases { grid-template-columns:1fr; }
+  .exec-controls { justify-content:flex-start; }
+}

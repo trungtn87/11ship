@@ -19,6 +19,10 @@ import { id, object, page, positive, sequence, text } from './finance-validation
 export class BusinessAdminController {
   private readonly transport:AdminTransport;
   constructor(private readonly finance:BusinessFinanceService,private readonly reports:BusinessReportService,private readonly project:ProjectGitHub,private readonly push:BusinessPushService,limiter:AdminLimiter,@Inject(ADMIN_AUTH_CONFIG)config:AdminAuthConfig){this.transport=new AdminTransport(limiter,config);}
+  @Get('project/reports')
+  async executiveReport(@Req() request: AdminRequest, @Query() query: unknown) {
+    return { data: await this.reports.read(this.transport.read(request), parseOverviewQuery(query), true) };
+  }
   @Get('project/github')
   async projectGitHub(@Req() request: AdminRequest) {
     return { data: await this.project.read(this.transport.read(request)) };

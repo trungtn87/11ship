@@ -4,11 +4,10 @@ import { BusinessApi, BusinessApiError, businessError, BusinessReports, Entitlem
 import { ShellLayout } from './shell-layout.js';
 import { ShellHost } from './view.js';
 import { h, svg } from './dom.js';
-import { BusinessProject } from './business-project.js';
 import { BusinessOps } from './business-ops.js';
 const BASE='/v1/admin/business';
 const stateText:Record<string,string>={PENDING:'Chờ kiểm tra',CONFIRMED:'Đã xác nhận',REJECTED:'Từ chối',CANCELLED:'Đã hủy'};
-const tabs=[['overview','Tổng quan','◫'],['project','Dự án','▦'],['finance','Tài chính','₫'],['orders','Đơn hàng','▤'],['chat','Chat','◌'],['notifications','Thông báo','♧'],['ops','Vận hành','◇']] as const;
+const tabs=[['overview','Tổng quan','◫'],['finance','Tài chính','₫'],['orders','Đơn hàng','▤'],['chat','Chat','◌'],['notifications','Thông báo','♧'],['ops','Vận hành','◇']] as const;
 const tabNeeds:Record<string,string>={overview:'Tổng quan cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán/Shipper tương ứng với từng báo cáo.',finance:'Tài chính cần quyền chức năng "Ví / tài chính" (wallet.read).',orders:'Đơn hàng cần quyền xem ứng dụng Quán hoặc Shipper.',chat:'Chat cần quyền chức năng "Ví / tài chính" (wallet.read).',notifications:'Thông báo cần quyền chức năng "Ví / tài chính" (wallet.read).',ops:'Vận hành cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán hoặc Shipper.'};
 const time=(s:string)=>new Date(s).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
 const money=(n:number)=>n.toLocaleString('vi-VN')+' đ';
@@ -25,7 +24,6 @@ function format(value:number|string|null|undefined,kind='count'):string {
 }
 export class BusinessDashboard implements ShellHost {
   private readonly api:BusinessApi;
-  private project?: BusinessProject;
   private host:HTMLElement|undefined;private content=h('main',{class:'business-content',tabindex:'-1'});private error=h('p',{class:'business-error',role:'alert',hidden:true});
   private updated=h('span',{class:'business-updated'});private badge=h('span',{class:'business-badge'});
   private timer:number|undefined;private generation=0;private mountEpoch=0;private busy=false;private isSystem=false;
@@ -50,7 +48,7 @@ export class BusinessDashboard implements ShellHost {
   }
   unmount():void{this.mountEpoch++;this.generation++;this.busy=false;this.isSystem=false;if(this.timer)clearInterval(this.timer);this.timer=undefined;window.removeEventListener('popstate',this.pop);this.clearSensitiveView();this.host=undefined;this.api.clear();this.pollRoom=undefined;}
   resume():void{void this.refresh(true);}
-  clearSensitiveView():void{this.project=undefined;this.content.replaceChildren();this.detailId=undefined;this.pollRoom=undefined;}
+  clearSensitiveView():void{this.content.replaceChildren();this.detailId=undefined;this.pollRoom=undefined;}
   private readonly pop=()=>void this.refresh(true);
   private tab():string{return tabs.some(t=>t[0]===location.pathname.split('/')[2])?location.pathname.split('/')[2]!:'overview';}
   private navigate(tab:string,request?:string):void{history.pushState(null,'',`/business/${tab}${request?'?request='+encodeURIComponent(request):''}`);this.detailId=undefined;this.pollRoom=undefined;void this.refresh(true);}
@@ -66,13 +64,7 @@ export class BusinessDashboard implements ShellHost {
     for(const [name,b]of this.navButtons){b.setAttribute('aria-current',name===this.tab()?'page':'false');}
     try{
       const tab=this.tab();
-      if(tab !== 'project') this.project = undefined;
-      if(tab==='project') {
-        this.project ??= new BusinessProject();
-        const page = this.project;
-        if (page.root.parentNode !== this.content) this.content.replaceChildren(page.root);
-        await page.refresh(this.api, () => this.current(epoch) && this.project === page && this.tab() === 'project');
-      } else if(tab==='overview')await this.overview();
+      if(tab==='overview')await this.overview();
       else if(tab==='finance'||tab==='chat'){
         const request=new URLSearchParams(location.search).get('request');
         if(request&&/^[0-9a-f-]{36}$/.test(request))await this.room(request,force);else await this.requests(tab==='finance');

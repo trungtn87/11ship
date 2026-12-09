@@ -8,13 +8,15 @@ Mở `https://<cùng-origin-Web-Admin>/business/`, đăng nhập SYSTEM/ADMIN th
 - 11Ship: chi tiết nạp tiền → Trao đổi với quản trị; hoặc Tài khoản → Trao đổi nạp tiền. 11Food trong vai trò quán: Tài khoản → Thanh toán và trao đổi.
 - Thông báo tài chính/chưa đọc luôn có trong PWA. Nhắc một lần sau 30 phút chờ. Web Push chỉ hiển thị “Có cập nhật mới cần kiểm tra”, mở đúng chat; từ chối quyền hoặc lỗi push không làm mất yêu cầu. Subscription bị ràng buộc phiên và kiểm lại tài khoản/TOTP/quyền trước khi gửi. Không lưu API response, tài chính, chat hoặc credential vào bộ nhớ offline.
 
-## Tổng quan dự án
+## Trang điều hành
 
-Mở **Business → Dự án** tại `/business/project`. Mục này dùng quyền Báo cáo hiện hành. Bốn chỉ số đầu trang lấy từ báo cáo PostgreSQL M12. Giao dịch và giá trị tiền hàng tính trong bảy ngày theo giờ Việt Nam. Số quán kích hoạt và shipper online phản ánh thời điểm tải.
+Sau khi đăng nhập Mini Business tại `/business/`, chọn Admin Web hoặc Trang điều hành. Liên kết phụ mở bảng vận hành Mini Business. Các liên kết chat, tài chính, thông báo và khôi phục mật khẩu tiếp tục mở đúng chức năng. Trên PC, thanh trên của Admin Web có liên kết Trang điều hành, và trang báo cáo có liên kết quay lại Admin Web.
 
-Backend đọc issue và PR đang mở của kho công khai `trungtn87/11ship`, dùng lại kết quả trong mười phút. Mỗi nhóm có tối đa bốn mục vừa cập nhật kèm người được giao, mốc và hạn mốc nếu có trên GitHub. Khi GitHub gián đoạn, trang ghi rõ thời điểm bản gần nhất hoặc báo chưa có dữ liệu.
+Ứng dụng báo cáo ở `/dieu-hanh/` dùng chung phiên quản trị, bộ giao diện và các kiểm tra quyền phía máy chủ. Chọn Tổng quan, Vận hành, Tài chính, Marketing hoặc Dự án. Các báo cáo PostgreSQL có bộ chọn kỳ theo giờ Việt Nam. Giao dịch gồm đơn món và yêu cầu giao trực tiếp đầu tiên, tính theo ngày tạo. Khi có lượt gọi lại, trạng thái lấy theo lượt cuối. Biểu đồ chi tiết cần quyền xem cả Quán và Shipper. Hoa hồng và đối soát lấy từ báo cáo sổ cái có quyền tài chính tương ứng.
 
-Kế hoạch marketing 30 ngày ghi đối tượng, kênh, người phụ trách đề xuất và cách đo từng giai đoạn. Owner chốt ngày bắt đầu, nhân sự và ngân sách khi duyệt thí điểm. Chỉ số chiến dịch cần đối chiếu theo nguồn khách và chi phí thực tế.
+GitHub hiển thị số issue và PR đang mở, bốn mục cập nhật gần nhất mỗi nhóm, issue giao Owner theo nhãn `agent:owner`, issue có nhãn `blocked` khi kho có định nghĩa nhãn, và mốc đang mở. Số mốc đến hạn tính từ ngày đồng bộ đến hết ngày thứ bảy theo giờ Việt Nam. Kho có hơn 100 mốc sẽ hiển thị danh sách giới hạn và ghi thiếu tổng nếu chưa đủ dữ liệu. Kết quả đồng bộ có hiệu lực mười phút và có dấu thời gian.
+
+Chỉ số chưa có nguồn, gồm ngân sách, chi phí kênh và nguồn khách đầu tiên, hiển thị **Thiếu dữ liệu**. Số 0 từ nguồn được hiển thị là 0. Marketing có kế hoạch thí điểm đề xuất, tách khỏi kết quả đã ghi nhận.
 
 ## Cấu hình khi được phép phát hành
 

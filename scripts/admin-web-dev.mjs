@@ -201,6 +201,7 @@ function serveStatic(pathname, request, response, distRoot) {
     response.end('Not found');
     return;
   }
+  if (/^\/dieu-hanh(?:\/(?:van-hanh|tai-chinh|marketing|du-an)?)?\/?$/.test(relative)) relative = '/executive.html';
   if (/^\/business(?:\/(?:overview|finance|orders|chat|notifications|ops|project|reset)?)?\/?$/.test(relative)) relative = '/business.html';
   const candidate = normalize(join(distRoot, relative));
   let file;

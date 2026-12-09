@@ -82,6 +82,7 @@ describe('Business Dashboard — real money requests, chat, rights and reports',
     expect((await getAs(admin,undefined,'/business/project/github')).status).toBe(401);
     const viewer=await activatedAdmin(admin,system,[permission('SHOP'),permission('DRIVER')],'Business reader');
     expect((await getAs(admin,viewer.login,'/business/project/github')).status).toBe(403);
+    expect((await getAs(admin,viewer.login,'/business/project/reports?range=7d')).status).toBe(403);
     expect((await getAs(admin,viewer.login,'/business/requests')).status).toBe(403);
     expect((await changeGrant(admin,system,'grant',viewer.userId,'wallet.read',0)).status).toBe(200);
     expect((await getAs(admin,viewer.login,'/business/requests')).status).toBe(200);
@@ -224,11 +225,18 @@ describe('Business Dashboard — real money requests, chat, rights and reports',
   });
   it('counts a direct call once when it is recalled, without adding an Order',async()=>{
     const current=async()=>adminData(await getAs(admin,systemLoginOf(system),'/business/reports?range=today')).trade as {transactions:number;goods_vnd:number};
+    const lastDay = async () => {
+      const data = adminData(await getAs(admin,systemLoginOf(system),'/business/project/reports?range=today'));
+      return (data.timeline as { active: number; other: number }[])[0]!;
+    };
     const before=await current();
+    const initialDay = await lastDay();
     const root=await seedDelivery(app.pool,{shopId:shop.shopId,userId:shop.userId,state:'search_stopped'});
     const first=await current();expect(first.transactions).toBe(before.transactions+1);
+    expect((await lastDay()).other).toBe(initialDay.other + 1);
     await seedDelivery(app.pool,{shopId:shop.shopId,userId:shop.userId,previousDeliveryId:root});
     const recalled=await current();expect(recalled.transactions).toBe(first.transactions);expect(recalled.goods_vnd).toBe(first.goods_vnd);
+    expect(await lastDay()).toMatchObject({ active: initialDay.active + 1, other: initialDay.other });
   });
   it('reports real recorded shop receipts separately from deposits and commission, and an overdue request stays visible without push',async()=>{
     const r=await getAs(admin,systemLoginOf(system),'/business/reports?range=today');expect(r.status).toBe(200);

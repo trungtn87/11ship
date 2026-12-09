@@ -46,6 +46,9 @@ describe('Business Dashboard money and privacy boundaries',()=>{
   });
   it('serves the installed PWA deep links and exact assets without extending the API fallback',()=>{
     for(const path of ['/business/','/business/project','/business/chat','/business/finance','/business/notifications','/business/reset','/business/reset/'])expect(publicAdminAsset(path)).toBe('business.html');
+    for (const path of ['/dieu-hanh/', '/dieu-hanh/van-hanh', '/dieu-hanh/tai-chinh', '/dieu-hanh/marketing', '/dieu-hanh/du-an']) expect(publicAdminAsset(path)).toBe('executive.html');
+    expect(publicAdminAsset('/dieu-hanh/unknown')).toBeUndefined();
+    expect(publicAdminAsset('/executive.css')).toBe('executive.css');
     expect(publicAdminAsset('/business.webmanifest')).toBe('business.webmanifest');expect(publicAdminAsset('/business-sw.js')).toBe('business-sw.js');
     for(const path of ['/business/secret','/business/reset/x','/business/reset.html','/business/../.env','/v1/admin/business/reports','/business-sw.js/x'])expect(publicAdminAsset(path)).toBeUndefined();
   });
