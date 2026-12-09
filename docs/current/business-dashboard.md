@@ -8,6 +8,14 @@ Mở `https://<cùng-origin-Web-Admin>/business/`, đăng nhập SYSTEM/ADMIN th
 - 11Ship: chi tiết nạp tiền → Trao đổi với quản trị; hoặc Tài khoản → Trao đổi nạp tiền. 11Food trong vai trò quán: Tài khoản → Thanh toán và trao đổi.
 - Thông báo tài chính/chưa đọc luôn có trong PWA. Nhắc một lần sau 30 phút chờ. Web Push chỉ hiển thị “Có cập nhật mới cần kiểm tra”, mở đúng chat; từ chối quyền hoặc lỗi push không làm mất yêu cầu. Subscription bị ràng buộc phiên và kiểm lại tài khoản/TOTP/quyền trước khi gửi. Không lưu API response, tài chính, chat hoặc credential vào bộ nhớ offline.
 
+## Tổng quan dự án
+
+Mở **Business → Dự án** tại `/business/project`. Mục này dùng quyền Báo cáo hiện hành. Bốn chỉ số đầu trang lấy từ báo cáo PostgreSQL M12. Giao dịch và giá trị tiền hàng tính trong bảy ngày theo giờ Việt Nam. Số quán kích hoạt và shipper online phản ánh thời điểm tải.
+
+Backend đọc issue và PR đang mở của kho công khai `trungtn87/11ship`, dùng lại kết quả trong mười phút. Mỗi nhóm có tối đa bốn mục vừa cập nhật kèm người được giao, mốc và hạn mốc nếu có trên GitHub. Khi GitHub gián đoạn, trang ghi rõ thời điểm bản gần nhất hoặc báo chưa có dữ liệu.
+
+Kế hoạch marketing 30 ngày ghi đối tượng, kênh, người phụ trách đề xuất và cách đo từng giai đoạn. Owner chốt ngày bắt đầu, nhân sự và ngân sách khi duyệt thí điểm. Chỉ số chiến dịch cần đối chiếu theo nguồn khách và chi phí thực tế.
+
 ## Cấu hình khi được phép phát hành
 
 Chưa chạy trên VPS. Khi có ủy quyền merge/deploy/migration riêng, áp dụng migration `1796688000000_business-dashboard` và quyền mới trong `ops/selfhosted/02-runtime-grants.sql` và `03-runtime-function-grants.sql`, build backend và admin-web cùng SHA theo quy trình hiện hành. Không chạy down khi đã có dữ liệu tài chính (migration có chốt chặn).
