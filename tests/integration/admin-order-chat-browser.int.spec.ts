@@ -524,6 +524,9 @@ describe('admin order chat (real browser)', () => {
     try {
       await page.viewport(390,844,true);await page.send('Network.clearBrowserCookies');await asSystem(page);
       await page.goto(origin+'/business/');
+      await page.waitFor(`document.querySelector('.workspace-chooser a[href="/dieu-hanh/"]')`);
+      expect(await page.evaluate<boolean>(`!!document.querySelector('.workspace-chooser a[href="/"]')`)).toBe(true);
+      await page.evaluate(`document.querySelector('.workspace-chooser a[href="/business/overview"]').click()`);
       await page.waitFor(`document.querySelector('.business-nav') && document.querySelector('.business-tile strong')`);
       expect(await noSideways(page)).toBe(true);
       expect(await page.evaluate<number>(`document.querySelectorAll('.business-nav button').length`)).toBe(6);

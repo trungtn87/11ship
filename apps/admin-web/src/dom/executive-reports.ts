@@ -7,7 +7,7 @@ export const unavailable = 'Chưa có quyền xem';
 const number = (v?: number | null) => v == null ? missing : formatNumber(v);
 const money = (v?: number | null) => v == null ? missing : formatMoney(v);
 const day = (v: string) => v.slice(0, 10).split('-').reverse().join('/');
-const repo = 'https://github.com/trungtn87/11ship';
+const repo = document.querySelector<HTMLLinkElement>('#project-repository')!.href;
 const link = (path: string, label: string) => h('a', { href: repo + path, target: '_blank', rel: 'noopener noreferrer' }, label);
 const note = (s: string) => h('p', { class: 'exec-note' }, s);
 type WorkList = { count: number; items: { number: number; title: string; owners: string[]; milestone: string | null; due: string | null }[] };
