@@ -40,6 +40,7 @@ export interface ShellLayout {
   readonly logout: HTMLButtonElement;
   readonly logoutLabel: HTMLElement;
   render(state: ShellState): void;
+  renderExecutive(role: AdminRole, title: string, links: HTMLElement[]): void;
   setDrawer(open: boolean): void;
   dispose(): void;
 }
@@ -97,7 +98,10 @@ export function buildShell(options: ShellOptions): ShellLayout {
     accountButton,
     menu,
   );
-  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'side-head' }, brand(), toggle), nav, foot);
+  const identity = brand();
+  const workspaceLink = h('a', { class: 'workspace-switch', href: '/dieu-hanh/' }, 'Trang điều hành →');
+  const closeDrawer = h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Đóng menu' }, icon('x', 20));
+  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'side-head' }, identity, toggle, closeDrawer), nav, foot);
   const scrim = h('button', { type: 'button', class: 'shell-scrim', tabindex: '-1', 'aria-label': 'Đóng menu' });
   const hamburger = h('button', { type: 'button', class: 'shellbar-menu', 'aria-label': 'Mở menu', 'aria-controls': 'side-nav', 'aria-expanded': 'false' }, icon('menu', 24));
   const crumbs = h('ol', { class: 'crumbs' });
@@ -108,13 +112,15 @@ export function buildShell(options: ShellOptions): ShellLayout {
     { class: 'shellbar' },
     hamburger,
     h('nav', { class: 'crumbs-nav', 'aria-label': 'Vị trí hiện tại' }, crumbs),
+    workspaceLink,
     help,
     h('span', { class: 'shellbar-account' }, h('span', { class: 'avatar avatar-small', 'aria-hidden': 'true' }, icon('user', 16)), roleChip),
   );
   const notice = message('notice', 'shell-notice');
   const error = message('error', 'shell-error');
   const content = h('div', { class: 'content-area', id: 'content', tabindex: '-1' });
-  root.append(sidebar, scrim, h('div', { class: 'shell-body' }, bar, h('main', { class: 'shell-main' }, notice, error, content)));
+  const body = h('div', { class: 'shell-body' }, bar, h('main', { class: 'shell-main' }, notice, error, content));
+  root.append(sidebar, scrim, body);
 
   const closeAccountMenu = (): void => {
     accountOpen = false;
@@ -130,6 +136,8 @@ export function buildShell(options: ShellOptions): ShellLayout {
     toggle.replaceChildren(icon(collapsed ? 'chevrons-right' : 'chevrons-left'));
     hamburger.setAttribute('aria-expanded', String(drawerOpen));
     scrim.hidden = !drawerOpen;
+    sidebar.inert = viewport?.matches === true && !drawerOpen;
+    body.inert = viewport?.matches === true && drawerOpen;
     menu.hidden = !accountOpen;
     accountButton.setAttribute('aria-expanded', String(accountOpen));
   };
@@ -174,11 +182,13 @@ export function buildShell(options: ShellOptions): ShellLayout {
       nav.querySelector<HTMLElement>('a, button')?.focus();
     }
   });
-  scrim.addEventListener('click', () => {
+  const dismissDrawer = (): void => {
     drawerOpen = false;
     apply();
     hamburger.focus();
-  });
+  };
+  scrim.addEventListener('click', dismissDrawer);
+  closeDrawer.addEventListener('click', dismissDrawer);
   accountButton.addEventListener('click', () => {
     accountOpen = !accountOpen;
     apply();
@@ -224,6 +234,12 @@ export function buildShell(options: ShellOptions): ShellLayout {
     }
   });
 
+  const setAccount = (role: AdminRole) => {
+    const account = accountOf(role);
+    accountName.textContent = account.name;
+    accountCaption.textContent = account.caption;
+    roleChip.textContent = account.name;
+  };
   apply();
   return {
     root,
@@ -240,6 +256,15 @@ export function buildShell(options: ShellOptions): ShellLayout {
       document.removeEventListener('click', outside);
       viewport?.removeEventListener('change', onViewport);
     },
+    renderExecutive: (role, title, links) => {
+      identity.replaceChildren(...brand('11 Điều hành', 'Báo cáo').childNodes);
+      workspaceLink.href = '/';
+      workspaceLink.textContent = 'Admin Web →';
+      nav.setAttribute('aria-label', 'Báo cáo điều hành');
+      nav.replaceChildren(...links);
+      crumbs.replaceChildren(h('li', {}, 'Trang điều hành'), h('li', { 'aria-current': 'page' }, title));
+      setAccount(role);
+    },
     render: (state) => {
       last = state;
       const activeId = activeMenuId(state.route);
@@ -253,10 +278,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
           }
         }
       }
-      const account = accountOf(state.role);
-      accountName.textContent = account.name;
-      accountCaption.textContent = account.caption;
-      roleChip.textContent = account.name;
+      setAccount(state.role);
       crumbs.replaceChildren(
         ...breadcrumb(state.route).map((text, index, all) => h('li', index === all.length - 1 ? { 'aria-current': 'page' } : {}, text)),
       );

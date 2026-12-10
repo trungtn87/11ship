@@ -33,7 +33,7 @@ export function shipperSuccessRates(report:Report):Report {
 @Injectable()
 export class BusinessReportService {
   constructor(private readonly tx:TransactionManager,private readonly actor:AdminSystemActor,private readonly rights:AdminRightsReader,private readonly builder:ReportBuilder,private readonly trade:BusinessTradeReader,private readonly shops:ShopRepository,private readonly drivers:DriverRepository,private readonly locations:ShipperLocationRepository) {}
-  async read(token:string|undefined,query:OverviewQuery):Promise<JsonObject> {
+  async read(token:string|undefined,query:OverviewQuery, executive = false):Promise<JsonObject> {
     const known=await this.actor.precheck(token,{required:false});
     return this.tx.withTransaction(async c=>{
       const rights=await this.rights.read(c,known);rights.require(PERMISSION_REPORT_READ);
@@ -51,7 +51,9 @@ export class BusinessReportService {
       const shops=await this.shops.dashboardCounts(c);const drivers=await this.drivers.dashboardCounts(c);
       const names=await this.shops.namesOf(c,(trade.ranking as JsonObject[]).map(r=>String(r.shop_id)));
       trade={...trade,shops:shops.total,active_shops:shops.active,shippers:drivers.total,online_shippers:await this.locations.countFreshAmong(c,drivers.acceptingIds),ranking:(trade.ranking as JsonObject[]).map(r=>({...r,name:names.get(String(r.shop_id))??'Quán'}))};
-      return {generated_at:new Date(rights.nowMs).toISOString(),time_zone:'Asia/Ho_Chi_Minh',period:{from_day:p.fromDay,to_day:p.toDay,from:new Date(periods.current.fromMs).toISOString(),to:new Date(periods.current.toMs).toISOString()},previous_period:{from:new Date(periods.previous.fromMs).toISOString(),to:new Date(periods.previous.toMs).toISOString()},comparison_label:'So với cùng khoảng thời gian của kỳ trước',trade,previous_trade:previousTrade,reports};
+      const detail: JsonObject = executive && rights.canViewApp('SHOP') && rights.canViewApp('DRIVER')
+        ? { timeline: await this.trade.timeline(c, periods.current) } : {};
+      return {...detail,generated_at:new Date(rights.nowMs).toISOString(),time_zone:'Asia/Ho_Chi_Minh',period:{from_day:p.fromDay,to_day:p.toDay,from:new Date(periods.current.fromMs).toISOString(),to:new Date(periods.current.toMs).toISOString()},previous_period:{from:new Date(periods.previous.fromMs).toISOString(),to:new Date(periods.previous.toMs).toISOString()},comparison_label:'So với cùng khoảng thời gian của kỳ trước',trade,previous_trade:previousTrade,reports};
     });
   }
 }

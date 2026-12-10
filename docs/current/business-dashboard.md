@@ -8,6 +8,16 @@ Mở `https://<cùng-origin-Web-Admin>/business/`, đăng nhập SYSTEM/ADMIN th
 - 11Ship: chi tiết nạp tiền → Trao đổi với quản trị; hoặc Tài khoản → Trao đổi nạp tiền. 11Food trong vai trò quán: Tài khoản → Thanh toán và trao đổi.
 - Thông báo tài chính/chưa đọc luôn có trong PWA. Nhắc một lần sau 30 phút chờ. Web Push chỉ hiển thị “Có cập nhật mới cần kiểm tra”, mở đúng chat; từ chối quyền hoặc lỗi push không làm mất yêu cầu. Subscription bị ràng buộc phiên và kiểm lại tài khoản/TOTP/quyền trước khi gửi. Không lưu API response, tài chính, chat hoặc credential vào bộ nhớ offline.
 
+## Trang điều hành
+
+Sau khi đăng nhập Mini Business tại `/business/`, chọn Admin Web hoặc Trang điều hành. Liên kết phụ mở bảng vận hành Mini Business. Các liên kết chat, tài chính, thông báo và khôi phục mật khẩu tiếp tục mở đúng chức năng. Trên PC, thanh trên của Admin Web có liên kết Trang điều hành, và trang báo cáo có liên kết quay lại Admin Web.
+
+Ứng dụng báo cáo ở `/dieu-hanh/` dùng chung phiên quản trị, bộ giao diện và các kiểm tra quyền phía máy chủ. Chọn Tổng quan, Vận hành, Tài chính, Marketing hoặc Dự án. Các báo cáo PostgreSQL có bộ chọn kỳ theo giờ Việt Nam. Giao dịch gồm đơn món và yêu cầu giao trực tiếp đầu tiên, tính theo ngày tạo. Khi có lượt gọi lại, trạng thái lấy theo lượt cuối. Biểu đồ chi tiết cần quyền xem cả Quán và Shipper. Hoa hồng và đối soát lấy từ báo cáo sổ cái có quyền tài chính tương ứng.
+
+GitHub hiển thị số issue và PR đang mở, bốn mục cập nhật gần nhất mỗi nhóm, issue giao Owner theo nhãn `agent:owner`, issue có nhãn `blocked` khi kho có định nghĩa nhãn, và mốc đang mở. Số mốc đến hạn tính từ ngày đồng bộ đến hết ngày thứ bảy theo giờ Việt Nam. Kho có hơn 100 mốc sẽ hiển thị danh sách giới hạn và ghi thiếu tổng nếu chưa đủ dữ liệu. Kết quả đồng bộ có hiệu lực mười phút và có dấu thời gian.
+
+Chỉ số chưa có nguồn, gồm ngân sách, chi phí kênh và nguồn khách đầu tiên, hiển thị **Thiếu dữ liệu**. Số 0 từ nguồn được hiển thị là 0. Marketing có kế hoạch thí điểm đề xuất, tách khỏi kết quả đã ghi nhận.
+
 ## Cấu hình khi được phép phát hành
 
 Chưa chạy trên VPS. Khi có ủy quyền merge/deploy/migration riêng, áp dụng migration `1796688000000_business-dashboard` và quyền mới trong `ops/selfhosted/02-runtime-grants.sql` và `03-runtime-function-grants.sql`, build backend và admin-web cùng SHA theo quy trình hiện hành. Không chạy down khi đã có dữ liệu tài chính (migration có chốt chặn).

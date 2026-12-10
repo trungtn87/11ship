@@ -7,6 +7,39 @@ import { complaintScopeSql } from '../feedback/complaint-repository';
 const safe=(v:string):number=>{const n=Number(v);if(!Number.isSafeInteger(n))throw new TechnicalError('internal','Aggregate exceeds safe integer');return n;};
 @Injectable()
 export class BusinessTradeReader {
+  async timeline(c: TransactionContext, period: Period): Promise<JsonObject[]> {
+    const result = await c.query<{ day: string; completed: number; cancelled: number; active: number; other: number }>(`
+      WITH RECURSIVE calls AS (
+        SELECT delivery_id AS root, delivery_id, created_at AS started, state, 0 AS depth
+        FROM app.deliveries WHERE source='DIRECT' AND previous_delivery_id IS NULL
+          AND created_at >= $1::timestamptz AND created_at < $2::timestamptz
+        UNION ALL
+        SELECT calls.root, next.delivery_id, calls.started, next.state, calls.depth + 1
+        FROM calls JOIN app.deliveries next ON next.previous_delivery_id=calls.delivery_id
+      ), latest AS (
+        SELECT DISTINCT ON (root) started, state FROM calls ORDER BY root, depth DESC, delivery_id
+      ), trades AS (
+        SELECT created_at, lower(status) AS state FROM app.orders
+        WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz
+        UNION ALL SELECT started, state FROM latest
+      ), outcomes AS (
+        SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day,
+          CASE WHEN state='completed' THEN 'completed'
+               WHEN state IN ('cancelled_by_customer','cancelled_by_shop','cancelled_by_merchant','cancelled_by_system') THEN 'cancelled'
+               WHEN state IN ('pending_confirmation','preparing','waiting_driver','accepted','location_confirmed','picked_up','delivering') THEN 'active'
+               ELSE 'other' END AS outcome FROM trades
+      )
+      SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+        count(*) FILTER (WHERE outcome='completed')::int AS completed,
+        count(*) FILTER (WHERE outcome='cancelled')::int AS cancelled,
+        count(*) FILTER (WHERE outcome='active')::int AS active,
+        count(*) FILTER (WHERE outcome='other')::int AS other
+      FROM generate_series($3::date::timestamp,$4::date::timestamp,interval '1 day') AS d(day)
+      LEFT JOIN outcomes ON outcomes.day=d.day
+      GROUP BY d.day ORDER BY d.day`, [new Date(period.fromMs), new Date(period.toMs), period.fromDay, period.toDay]);
+    return result.rows.map(row => ({ ...row }));
+  }
+
   async summary(c:TransactionContext,p:Period,money:boolean,complaintScope:{readonly shop:boolean;readonly driver:boolean}):Promise<JsonObject> {
     const rows=(await c.query<Record<string,string>>(`WITH trades AS (
       SELECT o.order_id AS id,o.shop_id,o.items_total_vnd AS goods FROM app.orders o

@@ -1492,6 +1492,23 @@ select {
   outline: none;
 }
 
+.home-overview { display: inline-flex; width: auto; margin-top: 16px; text-decoration: none; }
+.drawer-close { display: none; }
+@media (max-width: 900px) {
+  .drawer-close {
+    display: inline-grid;
+    place-items: center;
+    margin-inline-start: auto;
+    width: 44px;
+    height: 44px;
+    color: var(--white);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    cursor: pointer;
+  }
+  .shellbar .shellbar-help { display: none; }
+}
 .shell-scrim {
   position: fixed;
   inset: 0;
@@ -4285,4 +4302,25 @@ select {
     margin-left: 0;
     justify-content: flex-start;
   }
+}
+
+.workspace-switch + .shellbar-help { margin-left: 0; }
+.workspace-switch {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--yellow-soft);
+  color: var(--charcoal);
+  font-size: .875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.workspace-switch:hover { background: var(--yellow); }
+@media (max-width: 540px) {
+  .shellbar .crumbs-nav { min-width: 0; overflow: hidden; }
+  .workspace-switch { padding: 0 7px; font-size: .8rem; }
 }

@@ -1497,10 +1497,7 @@ export class ShellApp implements ShellHost {
   #home(role: AdminRole): HTMLElement {
     const title = h('h1', { class: 'title', tabindex: '-1', id: 'shell-title' }, 'Đăng nhập thành công');
     const lead = h('p', { class: 'lead lead-last' }, 'Vai trò: ', h('span', { class: 'role-badge' }, role));
-    const hint =
-      role === 'SYSTEM'
-        ? h('p', { class: 'lead' }, 'Dùng menu bên trái để làm việc. Mở “Tổng quan” để xem các việc đang chờ xử lý.')
-        : h('p', { class: 'lead' }, 'Dùng menu bên trái để làm việc. Mở “Tổng quan” để xem các việc đang chờ xử lý.');
+    const hint = h('a', { class: 'btn btn-primary home-overview', href: formatRoute({ name: 'overview' }) }, 'Xem công việc cần xử lý');
     return h('section', { class: 'content content-narrow', 'aria-labelledby': 'shell-title' }, title, lead, hint);
   }
 }

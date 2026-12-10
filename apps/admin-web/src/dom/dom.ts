@@ -48,12 +48,12 @@ export function eyeIcon(open: boolean): SVGElement {
   );
 }
 
-export function brand(): HTMLElement {
+export function brand(title = '11 Admin', caption = 'Quản trị'): HTMLElement {
   return h(
     'div',
     { class: 'brand' },
     h('span', { class: 'brand-tile' }, h('img', { class: 'brand-logo', src: '/logo-11-ui.png', alt: '11' })),
-    h('span', { class: 'brand-text' }, h('span', { class: 'brand-title' }, '11 Admin'), h('span', { class: 'brand-name' }, 'Quản trị')),
+    h('span', { class: 'brand-text' }, h('span', { class: 'brand-title' }, title), h('span', { class: 'brand-name' }, caption)),
   );
 }
 

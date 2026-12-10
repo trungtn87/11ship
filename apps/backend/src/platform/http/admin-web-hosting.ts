@@ -58,8 +58,11 @@ const SPA_ROUTES: readonly RegExp[] = Object.freeze([
 ]);
 
 export function publicAdminAsset(pathname: string): string | undefined {
+  if (/^\/dieu-hanh(?:\/(?:van-hanh|tai-chinh|marketing|du-an)?)?\/?$/.test(pathname)) return 'executive.html';
+  if (pathname === '/executive.css') return 'executive.css';
+  if (pathname === '/executive.html') return 'executive.html';
   if (pathname === '/business.html') return 'business.html';
-  if (/^\/business(?:\/(?:overview|finance|orders|chat|notifications|ops|reset)?)?\/?$/.test(pathname)) return 'business.html';
+  if (/^\/business(?:\/(?:overview|finance|orders|chat|notifications|ops|project|reset)?)?\/?$/.test(pathname)) return 'business.html';
   if (['/business-sw.js','/business.webmanifest','/business.css'].includes(pathname)) return pathname.slice(1);
   if (pathname === '/' || pathname === '/index.html') {
     return 'index.html';

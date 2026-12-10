@@ -10,6 +10,7 @@ import { AppError } from '../../platform/common/app-errors';
 import { parseConfirmBody, parseRejectBody } from '../admin-topups/admin-topup-validation';
 import { parseOverviewQuery } from '../admin-overview/admin-overview-validation';
 import { BusinessFinanceService, FinanceIdentity } from './finance-service';
+import { ProjectGitHub } from './project-github';
 import { BusinessReportService } from './business-report-service';
 import { BusinessPushService } from './business-push-service';
 import { id, object, page, positive, sequence, text } from './finance-validation';
@@ -17,7 +18,15 @@ import { id, object, page, positive, sequence, text } from './finance-validation
 @Controller('admin/business')
 export class BusinessAdminController {
   private readonly transport:AdminTransport;
-  constructor(private readonly finance:BusinessFinanceService,private readonly reports:BusinessReportService,private readonly push:BusinessPushService,limiter:AdminLimiter,@Inject(ADMIN_AUTH_CONFIG)config:AdminAuthConfig){this.transport=new AdminTransport(limiter,config);}
+  constructor(private readonly finance:BusinessFinanceService,private readonly reports:BusinessReportService,private readonly project:ProjectGitHub,private readonly push:BusinessPushService,limiter:AdminLimiter,@Inject(ADMIN_AUTH_CONFIG)config:AdminAuthConfig){this.transport=new AdminTransport(limiter,config);}
+  @Get('project/reports')
+  async executiveReport(@Req() request: AdminRequest, @Query() query: unknown) {
+    return { data: await this.reports.read(this.transport.read(request), parseOverviewQuery(query), true) };
+  }
+  @Get('project/github')
+  async projectGitHub(@Req() request: AdminRequest) {
+    return { data: await this.project.read(this.transport.read(request)) };
+  }
   @Get('reports')
   reportsRead(@Req()r:AdminRequest,@Query()q:unknown){return this.reports.read(this.transport.read(r),parseOverviewQuery(q)).then(data=>({data}));}
   @Get('requests')
