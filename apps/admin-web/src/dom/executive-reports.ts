@@ -52,8 +52,14 @@ function tradeCharts(data?: ExecutiveReport) {
         }
       }
     });
-    volume.append(chart);
     const total = totals.reduce((a, b) => a + b, 0);
+    if (total === 0) {
+      volume.append(note('Chưa có giao dịch nào được tạo trong kỳ này.'));
+    } else {
+      volume.append(chart);
+    }
+    volume.append(h('details', { class: 'exec-daily' }, h('summary', {}, 'Xem số liệu theo ngày'),
+      table(['Ngày', 'Giao dịch'], rows.map((row, i) => [day(row.day), number(totals[i])]))));
     const list = h('dl', { class: 'exec-outcomes' });
     const ring = svg('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true', class: 'exec-ring' });
     ring.append(svg('circle', { cx:'60', cy:'60', r:'46', fill:'none', stroke:'#efede8', 'stroke-width':'12' }));

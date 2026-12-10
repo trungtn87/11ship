@@ -1,7 +1,7 @@
 import { h } from './dom.js';
 
 export function section(title: string, ...content: HTMLElement[]) {
-  return h('section', { class: 'project-panel' }, h('h3', {}, title), ...content);
+  return h('section', { class: 'project-panel' }, h('h2', {}, title), ...content);
 }
 
 const campaigns = [
@@ -14,7 +14,7 @@ const campaigns = [
 export function marketingPlan() {
   const phases = h('ol', { class: 'project-phases' });
   for (const [window, title, owner, action, metric] of campaigns) {
-    phases.append(h('li', {}, h('span', { class: 'project-day' }, window), h('h4', {}, title),
+    phases.append(h('li', {}, h('span', { class: 'project-day' }, window), h('h3', {}, title),
       h('small', {}, owner), h('p', {}, action), h('p', { class: 'project-measure' }, h('b', {}, 'Đo lường · '), metric)));
   }
   return section('Kế hoạch marketing 30 ngày',

@@ -46,13 +46,14 @@ export class ExecutiveDashboard {
         url.searchParams.set('range', this.range);
         history.replaceState(null, '', url);
         this.drawNav(role);
+        this.report.replaceChildren();
         this.resume();
       };
       controls.append(picker);
     }
     const refresh = h('button', { type: 'button', class: 'btn btn-secondary' }, icon('refresh', 16), 'Làm mới');
     refresh.onclick = () => this.resume();
-    controls.append(refresh);
+    if (this.current[0] !== 'marketing') controls.append(refresh);
     header.append(controls);
     layout.content.replaceChildren(header, this.status, this.report);
     document.title = this.current[3] + ' · 11Ship';
@@ -82,7 +83,7 @@ export class ExecutiveDashboard {
     const seq = ++this.generation;
     const path = this.current[0];
     this.status.textContent = 'Đang tải báo cáo…';
-    this.report.replaceChildren();
+    this.report.setAttribute('aria-busy', 'true');
     const needsDb = path === '' || path === 'van-hanh' || path === 'tai-chinh';
     const needsGit = path === '' || path === 'du-an';
     const [db, gh] = await Promise.allSettled([
@@ -102,5 +103,6 @@ export class ExecutiveDashboard {
     const content = path === 'du-an' ? projects(snap) : path === 'marketing' ? marketing() :
       path === 'tai-chinh' ? finance(r) : path === 'van-hanh' ? operations(r) : overview(r, snap);
     this.report.replaceChildren(...content);
+    this.report.setAttribute('aria-busy', 'false');
   }
 }

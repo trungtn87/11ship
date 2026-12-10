@@ -1492,6 +1492,23 @@ select {
   outline: none;
 }
 
+.home-overview { display: inline-flex; width: auto; margin-top: 16px; text-decoration: none; }
+.drawer-close { display: none; }
+@media (max-width: 900px) {
+  .drawer-close {
+    display: inline-grid;
+    place-items: center;
+    margin-inline-start: auto;
+    width: 44px;
+    height: 44px;
+    color: var(--white);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    cursor: pointer;
+  }
+  .shellbar .shellbar-help { display: none; }
+}
 .shell-scrim {
   position: fixed;
   inset: 0;

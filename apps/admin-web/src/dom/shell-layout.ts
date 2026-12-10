@@ -100,7 +100,8 @@ export function buildShell(options: ShellOptions): ShellLayout {
   );
   const identity = brand();
   const workspaceLink = h('a', { class: 'workspace-switch', href: '/dieu-hanh/' }, 'Trang điều hành →');
-  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'side-head' }, identity, toggle), nav, foot);
+  const closeDrawer = h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Đóng menu' }, icon('x', 20));
+  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'side-head' }, identity, toggle, closeDrawer), nav, foot);
   const scrim = h('button', { type: 'button', class: 'shell-scrim', tabindex: '-1', 'aria-label': 'Đóng menu' });
   const hamburger = h('button', { type: 'button', class: 'shellbar-menu', 'aria-label': 'Mở menu', 'aria-controls': 'side-nav', 'aria-expanded': 'false' }, icon('menu', 24));
   const crumbs = h('ol', { class: 'crumbs' });
@@ -118,7 +119,8 @@ export function buildShell(options: ShellOptions): ShellLayout {
   const notice = message('notice', 'shell-notice');
   const error = message('error', 'shell-error');
   const content = h('div', { class: 'content-area', id: 'content', tabindex: '-1' });
-  root.append(sidebar, scrim, h('div', { class: 'shell-body' }, bar, h('main', { class: 'shell-main' }, notice, error, content)));
+  const body = h('div', { class: 'shell-body' }, bar, h('main', { class: 'shell-main' }, notice, error, content));
+  root.append(sidebar, scrim, body);
 
   const closeAccountMenu = (): void => {
     accountOpen = false;
@@ -134,6 +136,8 @@ export function buildShell(options: ShellOptions): ShellLayout {
     toggle.replaceChildren(icon(collapsed ? 'chevrons-right' : 'chevrons-left'));
     hamburger.setAttribute('aria-expanded', String(drawerOpen));
     scrim.hidden = !drawerOpen;
+    sidebar.inert = viewport?.matches === true && !drawerOpen;
+    body.inert = viewport?.matches === true && drawerOpen;
     menu.hidden = !accountOpen;
     accountButton.setAttribute('aria-expanded', String(accountOpen));
   };
@@ -178,11 +182,13 @@ export function buildShell(options: ShellOptions): ShellLayout {
       nav.querySelector<HTMLElement>('a, button')?.focus();
     }
   });
-  scrim.addEventListener('click', () => {
+  const dismissDrawer = (): void => {
     drawerOpen = false;
     apply();
     hamburger.focus();
-  });
+  };
+  scrim.addEventListener('click', dismissDrawer);
+  closeDrawer.addEventListener('click', dismissDrawer);
   accountButton.addEventListener('click', () => {
     accountOpen = !accountOpen;
     apply();
