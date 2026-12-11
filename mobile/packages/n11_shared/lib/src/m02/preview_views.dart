@@ -254,6 +254,8 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
           )
         : _buildHeader(context, view, chip, ratingWidget: widget.ratings);
     return vstack(<Widget>[
+      if (view.bannerUrl != null || view.bannerBytes != null)
+        ShopLogoImage(key: const Key('shop-view-banner'), url: view.bannerUrl, bytes: view.bannerBytes, aspectRatio: 16 / 9),
       header,
       if (!view.hasItems)
         N11InfoCard(key: const Key('shop-view-empty'), title: widget.emptyText)
@@ -340,7 +342,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
         } else if (o == null || snapshot == null) {
           body = const <Widget>[M02Skeleton(rows: 1, height: 110), M02Skeleton(rows: 4, height: 76)];
         } else {
-          final ShopMenuView view = previewOf(name: o.name, address: o.addressText, reason: o.availability.reason, serverNow: o.availability.evaluatedAt, hours: o.hours, menu: snapshot, logoBytes: o.logo?.bytes);
+          final ShopMenuView view = previewOf(name: o.name, address: o.addressText, reason: o.availability.reason, serverNow: o.availability.evaluatedAt, hours: o.hours, menu: snapshot, logoBytes: o.logo?.bytes, bannerBytes: o.banner?.bytes);
           final bool shown = o.isActive && (o.availability.reason == 'ONLINE' || o.availability.reason == 'OUTSIDE_BUSINESS_HOURS');
           body = <Widget>[
             if (!shown) const N11Banner(key: Key('preview-not-public'), kind: BannerKind.warn, title: 'Quán hiện chưa hiển thị cho khách', text: 'Đây là bản xem trước dành cho chủ quán. Khách chưa tìm thấy quán này.'),
