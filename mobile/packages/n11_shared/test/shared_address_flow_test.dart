@@ -204,20 +204,34 @@ void main() {
   });
 
   testWidgets(
-      'the title bar map icon is a colored brand button with a 48x48 target that opens the map',
+      'the title bar map button is a 38x38 white squircle in a 48x48 target that opens the map',
       (WidgetTester tester) async {
     final _Harness h = _Harness(
         initial: const AddressLocation('12 Lê Lợi',
             latitude: 22.66, longitude: 106.25));
     await h.mount(tester);
     final Finder button = find.byKey(const Key('pick-open-map'));
-    final Size size = tester.getSize(button);
-    expect(size.width, greaterThanOrEqualTo(48));
-    expect(size.height, greaterThanOrEqualTo(48));
-    final ButtonStyle style = tester.widget<IconButton>(button).style!;
-    expect(style.backgroundColor?.resolve(<WidgetState>{}), N11Colors.yellow);
-    expect(style.foregroundColor?.resolve(<WidgetState>{}),
-        const Color(0xFF191919));
+    expect(tester.getSize(button), const Size(48, 48));
+    final Finder face =
+        find.descendant(of: button, matching: find.byType(Ink));
+    expect(tester.getSize(face), const Size(38, 38));
+    final BoxDecoration decoration =
+        tester.widget<Ink>(face).decoration! as BoxDecoration;
+    expect(decoration.color, const Color(0xFFFFFFFF));
+    expect(decoration.borderRadius, BorderRadius.circular(12));
+    expect(decoration.border,
+        Border.all(color: const Color(0xFFE6B800), width: 1.2));
+    expect(decoration.boxShadow, <BoxShadow>[
+      BoxShadow(
+          color: Colors.black.withValues(alpha: 0.05),
+          blurRadius: 4,
+          offset: const Offset(0, 1))
+    ]);
+    final Icon icon = tester.widget<Icon>(
+        find.descendant(of: button, matching: find.byType(Icon)));
+    expect(icon.icon, Icons.edit_location_alt_rounded);
+    expect(icon.size, 21);
+    expect(icon.color, const Color(0xFF191919));
     expect(find.descendant(of: button, matching: find.byType(InkWell)),
         findsOneWidget);
     expect(find.byTooltip('Mở bản đồ'), findsOneWidget);

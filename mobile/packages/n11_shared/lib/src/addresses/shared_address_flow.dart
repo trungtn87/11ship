@@ -174,10 +174,29 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
                 key: const Key('pick-open-map'),
                 tooltip: 'Mở bản đồ',
                 style: IconButton.styleFrom(
-                    backgroundColor: N11Colors.yellow,
-                    foregroundColor: const Color(0xFF191919),
-                    minimumSize: const Size.square(48)),
-                icon: const Icon(Icons.map_rounded),
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size.square(48),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12))),
+                icon: Ink(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: N11Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: const Color(0xFFE6B800), width: 1.2),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1)),
+                    ],
+                  ),
+                  child: const Center(
+                      child: Icon(Icons.edit_location_alt_rounded,
+                          size: 21, color: Color(0xFF191919))),
+                ),
                 onPressed: () => _openMapFrom(widget.initial)),
             const SizedBox(width: 8),
           ],
