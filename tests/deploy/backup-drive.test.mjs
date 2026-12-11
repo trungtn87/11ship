@@ -68,6 +68,22 @@ describe('upload and verification', () => {
     }
   });
 
+  test('a full Drive, an API rate limit and a full VPS disk are not confused with each other', () => {
+    const classify = (text) => spawnSync('python3', ['-I', tools, 'classify'], { input: text, encoding: 'utf8' }).stdout.trim();
+    for (const [text, code] of [
+      ["googleapi: Error 403: The user's Drive storage quota has been exceeded., storageQuotaExceeded", 'DRIVE_QUOTA'],
+      ["googleapi: Error 403: Quota exceeded for quota metric 'Queries' and limit 'Queries per minute' of service 'drive.googleapis.com'., rateLimitExceeded", 'DRIVE_RATE_LIMIT'],
+      ["Quota exceeded for quota metric 'Queries' and limit 'Queries per minute'", 'DRIVE_RATE_LIMIT'],
+      ['googleapi: Error 403: Rate Limit Exceeded, rateLimitExceeded', 'DRIVE_RATE_LIMIT'],
+      ["Limit 'Requests per minute' reached for this project", 'DRIVE_RATE_LIMIT'],
+      ['googleapi: Error 403: User Rate Limit Exceeded., userRateLimitExceeded', 'DRIVE_RATE_LIMIT'],
+      ['googleapi: got HTTP response code 429 with body: Too Many Requests', 'DRIVE_RATE_LIMIT'],
+      ['Failed to copy: write /var/backups/11ship/x.tar.enc: no space left on device', 'DISK_LOW'],
+    ]) {
+      assert.equal(classify(text), code, text);
+    }
+  });
+
   test('a Drive without room is DRIVE_QUOTA before anything is uploaded', () => {
     const file = makeBundle(NAME('DAILY', '1001'), 'x'.repeat(1000));
     const result = sh(`bk_upload_verify "${file}" || echo "ERR=$BK_ERR"`, { FAKE_RCLONE_FAIL: 'free=100' });

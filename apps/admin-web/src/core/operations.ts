@@ -82,6 +82,7 @@ export const BACKUP_ERROR_TEXT: Readonly<Record<string, string>> = {
   DRIVE_NOT_CONFIGURED: 'Chưa nối Google Drive. Sao lưu chỉ nằm trên VPS.',
   DRIVE_AUTH: 'Google Drive từ chối quyền truy cập. Cần kết nối lại Drive.',
   DRIVE_QUOTA: 'Google Drive đã đầy dung lượng.',
+  DRIVE_RATE_LIMIT: 'Google Drive đang giới hạn tốc độ gọi, sẽ tự thử lại',
   UPLOAD_FAILED: 'Không tải được bản sao lên Google Drive. Bản trên VPS được giữ để thử lại.',
   UPLOAD_VERIFY: 'Bản trên Google Drive không khớp bản gốc.',
   ENCRYPT_FAILED: 'Mã hóa bản sao lưu thất bại.',

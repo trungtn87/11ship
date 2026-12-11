@@ -118,6 +118,19 @@ describe('M13 server rules (design section 5)', () => {
     expect(evaluateRestoreTest({ nowMs: NOW, latest: { ok: true, finishedAtMs: hours(1), detailCode: null }, lastOkAtMs: hours(1) }).state).toBe('OK');
   });
 
+  it('backup: a transient upload failure is quiet while the last good copy is at most 3 hours old; other failures warn at once', () => {
+    const hours = (h: number) => NOW - h * 3_600_000;
+    const failed = (detailCode: string, lastOkAtMs: number | null) => evaluateBackup({ nowMs: NOW, latest: { ok: false, finishedAtMs: NOW, detailCode }, lastOkAtMs }, s);
+    for (const code of ['DRIVE_RATE_LIMIT', 'UPLOAD_FAILED']) {
+      expect(failed(code, hours(1))).toMatchObject({ state: 'OK', evidenceCode: 'BACKUP_OK' });
+      expect(failed(code, hours(3))).toMatchObject({ state: 'OK' });
+      expect(failed(code, hours(4))).toMatchObject({ state: 'WARNING', evidenceCode: 'BACKUP_FAILED' });
+      expect(failed(code, null)).toMatchObject({ state: 'WARNING', evidenceCode: 'BACKUP_FAILED' });
+    }
+    expect(failed('DRIVE_RATE_LIMIT', hours(4)).title).toBe('Sao lưu thất bại: Google Drive đang giới hạn tốc độ gọi, sẽ tự thử lại');
+    expect(failed('DRIVE_QUOTA', hours(1))).toMatchObject({ state: 'WARNING', evidenceCode: 'BACKUP_FAILED' });
+  });
+
   it('queue: overdue work or a strictly growing queue warns; a flat or small queue does not', () => {
     expect(evaluateQueue({ pending: 3, oldestDueAgeMs: 400_000, history: [] }, s).state).toBe('WARNING');
     expect(evaluateQueue({ pending: 3, oldestDueAgeMs: 10_000, history: [] }, s).state).toBe('OK');
