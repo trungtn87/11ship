@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NETWORK_CONFIG_ENTRY, networkConfig, writeAab } from './fixtures/fake-aab.mjs';
 
 const WORKFLOW = '.github/workflows/mobile-aab-release.yml';
 const CHECKER = 'mobile/tool/check-aab-release.py';
@@ -128,7 +129,7 @@ ${services}
 const RECORD = 'mobile/release/play-submitted-versioncode.json';
 const nextCode = app => JSON.parse(readFileSync(RECORD, 'utf8')).apps[app].highest_submitted_version_code + 1;
 
-function check(app, spec, { name = '1.0.0', code } = {}) {
+function check(app, spec, { name = '1.0.0', code, entries } = {}) {
   let body = spec;
   if (code === undefined) {
     code = String(nextCode(app));
@@ -138,7 +139,9 @@ function check(app, spec, { name = '1.0.0', code } = {}) {
   try {
     const file = join(dir, 'manifest.xml');
     writeFileSync(file, manifestXml(body));
-    const r = spawnSync('python3', [CHECKER, app, file, name, code], { encoding: 'utf8' });
+    const aab = join(dir, 'bundle.aab');
+    writeAab('python3', aab, entries);
+    const r = spawnSync('python3', [CHECKER, app, file, name, code, aab], { encoding: 'utf8' });
     return { status: r.status, out: `${r.stdout}${r.stderr}` };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -299,4 +302,49 @@ test('ship accepts the 8-digit hex form bundletool prints (0x00000008), and refu
   const r = shipWithFgs('0x00000001');
   assert.equal(r.status, 1);
   assert.ok(r.out.includes("foregroundServiceType='0x00000001'"), r.out);
+});
+
+test('a bundle that trusts user-installed CAs is refused in both apps', () => {
+  for (const [app, spec] of [['food', FOOD_OK], ['ship', SHIP_OK]]) {
+    const r = check(app, spec, { entries: { [NETWORK_CONFIG_ENTRY]: networkConfig(['system', 'user']) } });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /network security config::.*'user'/);
+  }
+});
+
+test('user CAs are refused outside base-config and in a qualified resource variant too', () => {
+  for (const section of ['domain-config', 'debug-overrides']) {
+    const r = check('food', FOOD_OK, { entries: { [NETWORK_CONFIG_ENTRY]: networkConfig(['user'], { section }) } });
+    assert.equal(r.status, 1, `${section}: ${r.out}`);
+  }
+  const variant = check('food', FOOD_OK, {
+    entries: {
+      [NETWORK_CONFIG_ENTRY]: networkConfig(['system']),
+      'base/res/xml-v24/network_security_config.xml': networkConfig(['system', 'user']),
+    },
+  });
+  assert.equal(variant.status, 1, variant.out);
+  assert.match(variant.out, /xml-v24/);
+});
+
+test('a bundle whose network security config is missing or unreadable is refused', () => {
+  const missing = check('food', FOOD_OK, { entries: {} });
+  assert.equal(missing.status, 1, missing.out);
+  assert.match(missing.out, /network security config::/);
+  for (const body of ['', '<network-security-config/>', Buffer.from([0x0a, 0x7f, 0x01])]) {
+    const r = check('food', FOOD_OK, { entries: { [NETWORK_CONFIG_ENTRY]: body } });
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /network security config::/);
+  }
+});
+
+test('the Android template trusts the system CA store only', () => {
+  const template = readFileSync('mobile/tool/android-templates/network_security_config.xml', 'utf8');
+  assert.deepEqual([...template.matchAll(/<certificates\s+src="([^"]*)"/g)].map(m => m[1]), ['system']);
+});
+
+test('both workflows hand the built bundle to the checker', () => {
+  assert.ok(workflow.includes('"$APP_VERSION_NAME" "$APP_VERSION_CODE" "$aab"'), 'release workflow checks the signed bundle');
+  const apkWorkflow = readFileSync('.github/workflows/mobile-apk.yml', 'utf8');
+  assert.ok(apkWorkflow.includes('"$APP_VERSION_NAME" "$APP_VERSION_CODE" "$tmp"'), 'APK workflow checks the compiled bundle');
 });

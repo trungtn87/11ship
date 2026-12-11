@@ -73,9 +73,8 @@ All three reuse the session above and the backend that already exists; nothing i
 1. Start the backend on loopback with the inputs above and `CLIENT_AUTH_PHONE_VERIFICATION_MODE=DISABLED_TEST`, `CLIENT_AUTH_TERMS_VERSION`, `CLIENT_AUTH_PRIVACY_VERSION`.
 2. `node scripts/native-gateway-cert.mjs <PC-LAN-IP>` then `NATIVE_GATEWAY_HOST=<PC-LAN-IP> node scripts/native-gateway.mjs` (or keep `127.0.0.1` and use `adb reverse tcp:8446 tcp:8446`).
    The gateway forwards an exact allowlist of routes (device, client-auth, own profile, shop/driver onboarding, test reset, health), the body byte for byte and only the proof headers; the existing web fronts are untouched.
-3. Copy `.local/native-gateway-tls/cert.pem` to the phone and install it (*Settings -> Security -> Encryption & credentials -> Install a certificate -> CA certificate*). The test APKs trust user CAs through `network_security_config.xml`
-   (normal certificate verification; no cleartext, no trust-all). Do not ship that file in a production application id.
-4. Run **Mobile APK** with `api_base_url = https://<PC-LAN-IP>:8446`. The default server (`https://103.9.78.67.sslip.io`) has no native verifier deployed: the account screens then say the server is not ready for Android.
+3. The APKs trust only the system CA store (`network_security_config.xml`), so the self-signed certificate from step 2 is refused even after installing it on the phone. Give the gateway a publicly trusted certificate through `NATIVE_GATEWAY_TLS_CERT` and `NATIVE_GATEWAY_TLS_KEY`.
+4. Run **Mobile APK** with `api_base_url` set to the `https://` origin that certificate covers.
 
 ### What is verified where
 Backend (CI, real PostgreSQL, fixture attestation chains - they prove the server logic, **not a real phone**): `tests/integration/native-device-binding.int.spec.ts` and `native-remaining-flows.int.spec.ts` (shop/context/driver with the proof, binding recheck, public reset). Dart controller/screens (CI): `flutter test`.

@@ -2,6 +2,7 @@
 import re
 import sys
 import xml.etree.ElementTree as ET
+import zipfile
 
 import play_versioncode_gate as play_gate
 
@@ -34,6 +35,7 @@ APPS = {
     },
 }
 NEVER = {'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.ACCESS_BACKGROUND_LOCATION'}
+NETWORK_CONFIG = re.compile(r'base/res/xml(-[^/]+)?/network_security_config\.xml')
 
 
 def fail(title, message):
@@ -58,11 +60,79 @@ def has_location_fgs(value):
     return False
 
 
+def read_varint(data, pos):
+    value = shift = 0
+    while True:
+        byte = data[pos]
+        pos += 1
+        value |= (byte & 0x7F) << shift
+        if byte < 0x80:
+            return value, pos
+        shift += 7
+
+
+def proto_fields(data):
+    pos = 0
+    while pos < len(data):
+        key, pos = read_varint(data, pos)
+        number, wire = key >> 3, key & 7
+        if wire == 0:
+            _, pos = read_varint(data, pos)
+            continue
+        if wire == 2:
+            size, pos = read_varint(data, pos)
+        elif wire in (1, 5):
+            size = 8 if wire == 1 else 4
+        else:
+            raise ValueError(f'unsupported protobuf wire type {wire}')
+        if pos + size > len(data):
+            raise ValueError('truncated protobuf field')
+        if wire == 2:
+            yield number, data[pos:pos + size]
+        pos += size
+
+
+def proto_elements(node):
+    for node_field, element in proto_fields(node):
+        if node_field != 1:
+            continue
+        name, attributes, children = '', {}, []
+        for number, value in proto_fields(element):
+            if number == 3:
+                name = value.decode('utf-8')
+            elif number == 4:
+                attribute = dict(proto_fields(value))
+                attributes[attribute.get(2, b'').decode('utf-8')] = attribute.get(3, b'').decode('utf-8')
+            elif number == 5:
+                children.append(value)
+        yield name, attributes
+        for child in children:
+            yield from proto_elements(child)
+
+
+def check_network_config(bundle_path):
+    try:
+        with zipfile.ZipFile(bundle_path) as bundle:
+            configs = {name: list(proto_elements(bundle.read(name)))
+                       for name in bundle.namelist() if NETWORK_CONFIG.fullmatch(name)}
+    except (OSError, zipfile.BadZipFile, ValueError, IndexError) as error:
+        fail('network security config', f'cannot read it from the bundle: {error}')
+    if not configs:
+        fail('network security config', 'the bundle has no res/xml/network_security_config.xml')
+    for name, elements in configs.items():
+        if not elements or elements[0][0] != 'network-security-config':
+            fail('network security config', f'{name} is not a compiled network security config')
+        for tag, attributes in elements:
+            if tag == 'certificates' and attributes.get('src') != 'system':
+                fail('network security config', f"{name} trusts certificates src={attributes.get('src')!r}; "
+                                                'a release bundle may trust only the system store')
+
+
 def main(argv):
-    if len(argv) != 5:
-        print('usage: check-aab-release.py <food|ship> <manifest.xml> <versionName> <versionCode>', file=sys.stderr)
+    if len(argv) != 6:
+        print('usage: check-aab-release.py <food|ship> <manifest.xml> <versionName> <versionCode> <bundle.aab>', file=sys.stderr)
         return 2
-    app_name, manifest_path, want_name, want_code = argv[1:]
+    app_name, manifest_path, want_name, want_code, bundle_path = argv[1:]
     if app_name not in APPS:
         print('app must be food or ship', file=sys.stderr)
         return 2
@@ -141,6 +211,8 @@ def main(argv):
         actual = services[ship_service[0]]
         if not has_location_fgs(actual):
             fail('foreground service type', f'ShipLocationService must declare foregroundServiceType with location (name "location" or flag 0x8); the bundle says foregroundServiceType={actual!r}')
+
+    check_network_config(bundle_path)
 
     print(f'aab ok ({app_name}): {package} {want_name}+{want_code}, targetSdk {target_sdk}, '
           f'permissions {", ".join(sorted(permissions))}')
