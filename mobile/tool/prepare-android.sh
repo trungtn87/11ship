@@ -7,6 +7,12 @@ case "$app" in
   ship) label="11Ship"; app_id="vn.eleven.ship"; peer_id="vn.eleven.food" ;;
   *) echo "usage: $0 <food|ship>" >&2; exit 2 ;;
 esac
+build_type="${N11_BUILD_TYPE:-release}"
+case "$build_type" in
+  release) network_config="network_security_config.xml" ;;
+  test) network_config="network_security_config_test.xml" ;;
+  *) echo "N11_BUILD_TYPE must be release or test" >&2; exit 2 ;;
+esac
 environment="${DEVICE_ENVIRONMENT:-}"
 if ! printf '%s' "$environment" | grep -Eq '^[A-Za-z0-9._-]{1,64}$'; then
   echo "DEVICE_ENVIRONMENT must be set to a non-secret identifier matching [A-Za-z0-9._-]{1,64}" >&2
@@ -77,7 +83,7 @@ if [ "$push" = on ]; then
   printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources><color name="n11_notification_color">#D8AD18</color></resources>' > "$res/values/n11_push_colors.xml"
 fi
 mkdir -p "$res/xml"
-cp "$here/android-templates/network_security_config.xml" "$res/xml/network_security_config.xml"
+cp "$here/android-templates/$network_config" "$res/xml/network_security_config.xml"
 cp "$here/android-templates/n11_data_extraction_rules.xml" "$res/xml/n11_data_extraction_rules.xml"
 
 kt="$dest/app/src/main/kotlin"
@@ -135,4 +141,4 @@ rm -rf "$dest/app/src/debug" "$dest/app/src/profile" 2>/dev/null || true
 
 (cd "$root/$app" && flutter pub get --offline)
 
-echo "prepared $dest ($app_id) push=$push"
+echo "prepared $dest ($app_id) push=$push build_type=$build_type"
