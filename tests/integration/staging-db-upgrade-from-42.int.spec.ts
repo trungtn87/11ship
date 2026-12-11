@@ -280,7 +280,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(NAMES[NAMES.length - 4]).toBe('1799107200000_driver-bank-otp');
     expect(NAMES[NAMES.length - 3]).toBe('1799193600000_shop-wallet-monthly-fee');
     expect(NAMES[NAMES.length - 2]).toBe('1799280000000_shop-wallet-withdrawal');
-    expect(NAMES[NAMES.length - 1]).toBe('1799366400000_add-shop-banner');
+    expect(NAMES[NAMES.length - 1]).toBe('1799452800000_add-shop-banner');
     const customerTables = await client.query<{ profiles: number; consents: number }>(
       `SELECT (SELECT count(*) FROM app.customer_profiles)::int AS profiles, (SELECT count(*) FROM app.user_consents)::int AS consents`,
     );
