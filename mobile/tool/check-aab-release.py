@@ -35,7 +35,8 @@ APPS = {
     },
 }
 NEVER = {'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.ACCESS_BACKGROUND_LOCATION'}
-NETWORK_CONFIG = re.compile(r'base/res/xml(-[^/]+)?/network_security_config\.xml')
+BUNDLE_MANIFEST = 'base/manifest/AndroidManifest.xml'
+RESOURCE_TABLE = 'base/resources.pb'
 
 
 def fail(title, message):
@@ -77,7 +78,8 @@ def proto_fields(data):
         key, pos = read_varint(data, pos)
         number, wire = key >> 3, key & 7
         if wire == 0:
-            _, pos = read_varint(data, pos)
+            value, pos = read_varint(data, pos)
+            yield number, value
             continue
         if wire == 2:
             size, pos = read_varint(data, pos)
@@ -92,39 +94,76 @@ def proto_fields(data):
         pos += size
 
 
+def repeated(data, wanted):
+    return [value for number, value in proto_fields(data) if number == wanted]
+
+
+def first(data, wanted, default=b''):
+    return next(iter(repeated(data, wanted)), default)
+
+
 def proto_elements(node):
-    for node_field, element in proto_fields(node):
-        if node_field != 1:
-            continue
-        name, attributes, children = '', {}, []
-        for number, value in proto_fields(element):
-            if number == 3:
-                name = value.decode('utf-8')
-            elif number == 4:
-                attribute = dict(proto_fields(value))
-                attributes[attribute.get(2, b'').decode('utf-8')] = attribute.get(3, b'').decode('utf-8')
-            elif number == 5:
-                children.append(value)
-        yield name, attributes
-        for child in children:
-            yield from proto_elements(child)
+    element = first(node, 1, None)
+    if element is None:
+        return
+    attributes = {(first(a, 1).decode('utf-8'), first(a, 2).decode('utf-8')): a for a in repeated(element, 4)}
+    yield first(element, 3).decode('utf-8'), attributes
+    for child in repeated(element, 5):
+        yield from proto_elements(child)
+
+
+def resource_entries(table):
+    entries = {}
+    for package in repeated(table, 2):
+        package_id = first(first(package, 1), 1, 0)
+        for resource_type in repeated(package, 3):
+            type_id = first(first(resource_type, 1), 1, 0)
+            for entry in repeated(resource_type, 3):
+                entry_id = first(first(entry, 1), 1, 0)
+                entries[(package_id << 24) | (type_id << 16) | entry_id] = entry
+    return entries
+
+
+def resource_files(entries, resource_id, seen=frozenset()):
+    if resource_id in seen or resource_id not in entries:
+        raise ValueError(f'resource 0x{resource_id:08x} cannot be resolved in {RESOURCE_TABLE}')
+    variants = repeated(entries[resource_id], 6)
+    if not variants:
+        raise ValueError(f'resource 0x{resource_id:08x} has no value')
+    for variant in variants:
+        item = first(first(variant, 2), 4)
+        path = first(first(item, 5), 1)
+        alias = first(item, 1, None)
+        if path:
+            yield path.decode('utf-8')
+        elif alias is not None:
+            yield from resource_files(entries, first(alias, 2, 0), seen | {resource_id})
+        else:
+            raise ValueError(f'resource 0x{resource_id:08x} is neither a file nor a reference')
 
 
 def check_network_config(bundle_path):
     try:
         with zipfile.ZipFile(bundle_path) as bundle:
-            configs = {name: list(proto_elements(bundle.read(name)))
-                       for name in bundle.namelist() if NETWORK_CONFIG.fullmatch(name)}
-    except (OSError, zipfile.BadZipFile, ValueError, IndexError) as error:
+            references = [attributes[(ANDROID[1:-1], 'networkSecurityConfig')]
+                          for tag, attributes in proto_elements(bundle.read(BUNDLE_MANIFEST))
+                          if tag == 'application' and (ANDROID[1:-1], 'networkSecurityConfig') in attributes]
+            if len(references) != 1:
+                fail('network security config', 'the bundle manifest does not set android:networkSecurityConfig')
+            resource_id = first(first(first(references[0], 6), 1), 2, 0)
+            files = list(resource_files(resource_entries(bundle.read(RESOURCE_TABLE)), resource_id))
+            configs = {path: list(proto_elements(bundle.read('base/' + path))) for path in files}
+    except (OSError, KeyError, zipfile.BadZipFile, ValueError, IndexError, TypeError, AttributeError) as error:
         fail('network security config', f'cannot read it from the bundle: {error}')
-    if not configs:
-        fail('network security config', 'the bundle has no res/xml/network_security_config.xml')
-    for name, elements in configs.items():
+    for path, elements in configs.items():
         if not elements or elements[0][0] != 'network-security-config':
-            fail('network security config', f'{name} is not a compiled network security config')
+            fail('network security config', f'{path} is not a compiled network security config')
         for tag, attributes in elements:
-            if tag == 'certificates' and attributes.get('src') != 'system':
-                fail('network security config', f"{name} trusts certificates src={attributes.get('src')!r}; "
+            if tag != 'certificates':
+                continue
+            source = first(attributes.get(('', 'src'), b''), 3).decode('utf-8')
+            if source != 'system':
+                fail('network security config', f'{path} trusts certificates src={source!r}; '
                                                 'a release bundle may trust only the system store')
 
 

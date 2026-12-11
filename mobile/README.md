@@ -73,8 +73,10 @@ All three reuse the session above and the backend that already exists; nothing i
 1. Start the backend on loopback with the inputs above and `CLIENT_AUTH_PHONE_VERIFICATION_MODE=DISABLED_TEST`, `CLIENT_AUTH_TERMS_VERSION`, `CLIENT_AUTH_PRIVACY_VERSION`.
 2. `node scripts/native-gateway-cert.mjs <PC-LAN-IP>` then `NATIVE_GATEWAY_HOST=<PC-LAN-IP> node scripts/native-gateway.mjs` (or keep `127.0.0.1` and use `adb reverse tcp:8446 tcp:8446`).
    The gateway forwards an exact allowlist of routes (device, client-auth, own profile, shop/driver onboarding, test reset, health), the body byte for byte and only the proof headers; the existing web fronts are untouched.
-3. The APKs trust only the system CA store (`network_security_config.xml`), so the self-signed certificate from step 2 is refused even after installing it on the phone. Give the gateway a publicly trusted certificate through `NATIVE_GATEWAY_TLS_CERT` and `NATIVE_GATEWAY_TLS_KEY`.
-4. Run **Mobile APK** with `api_base_url` set to the `https://` origin that certificate covers.
+3. Copy `.local/native-gateway-tls/cert.pem` to the phone and install it (*Settings -> Security -> Encryption & credentials -> Install a certificate -> CA certificate*).
+4. Run **Mobile APK** by hand with `api_base_url = https://<PC-LAN-IP>:8446` and **`trust_user_ca` ticked**. Do not publish those APKs. For a local build: `N11_BUILD_TYPE=test DEVICE_ENVIRONMENT=local-test tool/prepare-android.sh food`.
+
+Network trust is chosen by `N11_BUILD_TYPE` in `tool/prepare-android.sh`. `release` (the default, also every PR build and the Play AAB) trusts only the system CA store; `test` uses `network_security_config_test.xml`, which also trusts user-installed CAs. Cleartext stays off in both. `tool/check-aab-release.py` refuses any AAB whose manifest points at a config that trusts anything but the system store.
 
 ### What is verified where
 Backend (CI, real PostgreSQL, fixture attestation chains - they prove the server logic, **not a real phone**): `tests/integration/native-device-binding.int.spec.ts` and `native-remaining-flows.int.spec.ts` (shop/context/driver with the proof, binding recheck, public reset). Dart controller/screens (CI): `flutter test`.

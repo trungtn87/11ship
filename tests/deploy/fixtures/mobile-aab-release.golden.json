@@ -105,9 +105,9 @@
   "signRun": "set -euo pipefail\nsha256sum -c mobile/release/script-pins.sha256 || { echo \"::error title=script pin::a release script does not match mobile/release/script-pins.sha256; update the pin in the same change\"; exit 1; }\nmkdir -p \"$RUNNER_TEMP/release\"\napp_pin='${{ vars.ANDROID_APP_SIGNER_SHA256 }}'\napp_pin=\"$(printf '%s' \"$app_pin\" | tr 'A-F' 'a-f')\"\nANDROID_APP_SIGNER_PIN=\"$app_pin\" ANDROID_UPLOAD_CERT_PIN='${{ vars.ANDROID_UPLOAD_CERT_SHA256 }}' \\\n  bash mobile/tool/sign-aab.sh \"$RUNNER_TEMP/unsigned.aab\" \"$RUNNER_TEMP/release/$ARTIFACT_BASENAME.aab\" \"$app_pin\"\n",
   "scriptPins": {
     "mobile/tool/app-version.sh": "d2f2865d2d35839c16e28ed5287b528429be3074cdbefe24247b33ccf22a8b4a",
-    "mobile/tool/prepare-android.sh": "20ae76a15bbf285953381d4ad3adcbd1426f72dc4702dd429ce390d43ff66278",
+    "mobile/tool/prepare-android.sh": "728acb570a88c60c1ac248c83401663b98629e63f46dc70e599c1887edb443d5",
     "mobile/tool/sign-aab.sh": "9ae52269709c79a16f6030b3a394db317b961d9e8a6342f22cd3a8868c4e98e1",
-    "mobile/tool/check-aab-release.py": "6bc459ec5f4643f06718f559f950f71e4575ec2a80afcb6e554ce025bea2f67c",
+    "mobile/tool/check-aab-release.py": "f70ef5b917b8051a4d5d30559c6a576a97b38ae1d77c6e06beafe25a4ec981ee",
     "mobile/tool/play_versioncode_gate.py": "e78106fcceac2b010a3fffa2e5e38bfa6f97c4d968521cd0b3c52fa6e9739bde",
     "mobile/tool/prepare-ios.sh": "ac69e17c2d9e69b73c537f30c4b1cf2ccfb29ea7877b41c36df1999249c65753",
     "mobile/tool/ios-testflight.sh": "cbf59f2a6e2da30152868b378cfd190523a3e512077832234b6a24868380bb6c"

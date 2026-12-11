@@ -7,6 +7,10 @@ on:
         description: 'Server origin the APKs talk to (https only). Empty = config/endpoints.json (the VPS).'
         required: false
         default: ''
+      trust_user_ca:
+        description: 'LAN test only: the APKs also trust user-installed CAs (self-signed PC gateway). Do not publish these APKs.'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'mobile/**'
@@ -192,6 +196,7 @@ jobs:
 
       - name: Prepare Android project
         env:
+          N11_BUILD_TYPE: ${{ inputs.trust_user_ca && 'test' || 'release' }}
           FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
           FCM_SENDER_ID: ${{ vars.FCM_SENDER_ID }}
           FCM_APP_ID: ${{ matrix.app == 'ship' && vars.FCM_SHIP_APP_ID || vars.FCM_FOOD_APP_ID }}
@@ -390,6 +395,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Android App Bundle (AAB) for Play
+        if: ${{ !inputs.trust_user_ca }}
         run: |
           set -euo pipefail
           cd mobile/${{ matrix.app }}

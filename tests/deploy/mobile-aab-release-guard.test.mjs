@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { NETWORK_CONFIG_ENTRY, networkConfig, writeAab } from './fixtures/fake-aab.mjs';
+import { fakeBundle, networkConfig, writeAab } from './fixtures/fake-aab.mjs';
 
 const WORKFLOW = '.github/workflows/mobile-aab-release.yml';
 const CHECKER = 'mobile/tool/check-aab-release.py';
@@ -304,43 +304,65 @@ test('ship accepts the 8-digit hex form bundletool prints (0x00000008), and refu
   assert.ok(r.out.includes("foregroundServiceType='0x00000001'"), r.out);
 });
 
+const SAFE = () => networkConfig(['system']);
+const UNSAFE = () => networkConfig(['system', 'user']);
+const withBundle = (options, app = 'food') => check(app, app === 'food' ? FOOD_OK : SHIP_OK, { entries: fakeBundle(options) });
+const refused = (r, pattern = /network security config::/) => {
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, pattern);
+};
+
 test('a bundle that trusts user-installed CAs is refused in both apps', () => {
-  for (const [app, spec] of [['food', FOOD_OK], ['ship', SHIP_OK]]) {
-    const r = check(app, spec, { entries: { [NETWORK_CONFIG_ENTRY]: networkConfig(['system', 'user']) } });
-    assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /network security config::.*'user'/);
+  for (const app of ['food', 'ship']) {
+    refused(withBundle({ resources: { network_security_config: { xml: UNSAFE() } } }, app), /network security config::.*'user'/);
   }
 });
 
-test('user CAs are refused outside base-config and in a qualified resource variant too', () => {
+test('user CAs are refused outside base-config too', () => {
   for (const section of ['domain-config', 'debug-overrides']) {
-    const r = check('food', FOOD_OK, { entries: { [NETWORK_CONFIG_ENTRY]: networkConfig(['user'], { section }) } });
-    assert.equal(r.status, 1, `${section}: ${r.out}`);
+    refused(withBundle({ resources: { network_security_config: { xml: networkConfig(['user'], { section }) } } }), /'user'/);
   }
-  const variant = check('food', FOOD_OK, {
-    entries: {
-      [NETWORK_CONFIG_ENTRY]: networkConfig(['system']),
-      'base/res/xml-v24/network_security_config.xml': networkConfig(['system', 'user']),
-    },
+});
+
+test('the checker follows the manifest: a safe file under the old name does not hide the XML that is really used', () => {
+  refused(withBundle({
+    resources: { network_security_config: { xml: SAFE() }, trust_everything: { xml: UNSAFE() } },
+    reference: 'trust_everything',
+  }), /res\/xml\/trust_everything\.xml trusts certificates src='user'/);
+});
+
+test('a bundle whose manifest points at a safe XML under another name is accepted', () => {
+  const r = withBundle({
+    resources: { network_security_config: { xml: UNSAFE() }, locked_down: { xml: SAFE() } },
+    reference: 'locked_down',
   });
-  assert.equal(variant.status, 1, variant.out);
-  assert.match(variant.out, /xml-v24/);
+  assert.equal(r.status, 0, r.out);
 });
 
-test('a bundle whose network security config is missing or unreadable is refused', () => {
-  const missing = check('food', FOOD_OK, { entries: {} });
-  assert.equal(missing.status, 1, missing.out);
-  assert.match(missing.out, /network security config::/);
+test('every qualified variant of the referenced resource is checked', () => {
+  refused(withBundle({ resources: { network_security_config: { xml: SAFE(), 'xml-v24': UNSAFE() } } }), /res\/xml-v24\/network_security_config\.xml/);
+  const bothSafe = withBundle({ resources: { network_security_config: { xml: SAFE(), 'xml-v24': SAFE() } } });
+  assert.equal(bothSafe.status, 0, bothSafe.out);
+});
+
+test('a resource alias is followed to the XML it names', () => {
+  refused(withBundle({ resources: { real: { xml: UNSAFE() } }, aliases: { alias: 'real' }, reference: 'alias' }), /'user'/);
+  const safe = withBundle({ resources: { real: { xml: SAFE() } }, aliases: { alias: 'real' }, reference: 'alias' });
+  assert.equal(safe.status, 0, safe.out);
+});
+
+test('a bundle whose manifest names no network security config is refused', () => {
+  refused(withBundle({ reference: null }), /does not set android:networkSecurityConfig/);
+});
+
+test('a bundle whose network security config cannot be resolved or read is refused', () => {
+  refused(withBundle({ reference: 'absent' }));
+  refused(withBundle({ aliases: { loop: 'loop' }, reference: 'loop' }));
+  refused(withBundle({ resources: { network_security_config: { xml: null } } }));
+  refused(check('food', FOOD_OK, { entries: {} }));
   for (const body of ['', '<network-security-config/>', Buffer.from([0x0a, 0x7f, 0x01])]) {
-    const r = check('food', FOOD_OK, { entries: { [NETWORK_CONFIG_ENTRY]: body } });
-    assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /network security config::/);
+    refused(withBundle({ resources: { network_security_config: { xml: body } } }));
   }
-});
-
-test('the Android template trusts the system CA store only', () => {
-  const template = readFileSync('mobile/tool/android-templates/network_security_config.xml', 'utf8');
-  assert.deepEqual([...template.matchAll(/<certificates\s+src="([^"]*)"/g)].map(m => m[1]), ['system']);
 });
 
 test('both workflows hand the built bundle to the checker', () => {
