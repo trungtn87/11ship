@@ -273,13 +273,14 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(await run(['--apply'], applyEnv(file))).toBe(0);
     expect(printed()).toContain('committed');
 
-    expect(NAMES).toHaveLength(87);
+    expect(NAMES).toHaveLength(88);
     expect(NAMES).toContain('1792540800000_create-customer-profiles-consents');
-    expect(NAMES[NAMES.length - 5]).toBe('1798934400000_standard-fee-after-address-change');
-    expect(NAMES[NAMES.length - 4]).toBe('1799020800000_notification-broadcasts');
-    expect(NAMES[NAMES.length - 3]).toBe('1799107200000_driver-bank-otp');
-    expect(NAMES[NAMES.length - 2]).toBe('1799193600000_shop-wallet-monthly-fee');
-    expect(NAMES[NAMES.length - 1]).toBe('1799280000000_shop-wallet-withdrawal');
+    expect(NAMES[NAMES.length - 6]).toBe('1798934400000_standard-fee-after-address-change');
+    expect(NAMES[NAMES.length - 5]).toBe('1799020800000_notification-broadcasts');
+    expect(NAMES[NAMES.length - 4]).toBe('1799107200000_driver-bank-otp');
+    expect(NAMES[NAMES.length - 3]).toBe('1799193600000_shop-wallet-monthly-fee');
+    expect(NAMES[NAMES.length - 2]).toBe('1799280000000_shop-wallet-withdrawal');
+    expect(NAMES[NAMES.length - 1]).toBe('1799366400000_add-shop-banner');
     const customerTables = await client.query<{ profiles: number; consents: number }>(
       `SELECT (SELECT count(*) FROM app.customer_profiles)::int AS profiles, (SELECT count(*) FROM app.user_consents)::int AS consents`,
     );

@@ -25,6 +25,10 @@ bool shopWriteOutcomeUnknown(AuthFailure failure) =>
     failure.code == 'IDEMPOTENCY_KEY_REUSED';
 
 String? shopLogoFailureText(AuthFailure failure) {
+  if (failure.code == 'INVALID_SHOP_BANNER' ||
+      failure.code == 'SHOP_BANNER_TOO_LARGE') {
+    return 'Banner không hợp lệ hoặc vượt dung lượng cho phép.';
+  }
   if (failure.code == 'INVALID_SHOP_LOGO' ||
       failure.code == 'SHOP_LOGO_TOO_LARGE' ||
       failure.status == 413) {

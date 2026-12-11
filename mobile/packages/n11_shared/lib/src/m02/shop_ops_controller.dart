@@ -32,6 +32,7 @@ class ShopOverview {
     required this.zalo,
     required this.facebook,
     this.logo,
+    this.banner,
     required this.addressText,
     required this.pickupLat,
     required this.pickupLng,
@@ -48,6 +49,7 @@ class ShopOverview {
   final String? zalo;
   final String? facebook;
   final ShopLogoData? logo;
+  final ShopLogoData? banner;
   final String addressText;
   final double? pickupLat;
   final double? pickupLng;
@@ -86,9 +88,11 @@ class ShopOverview {
       return null;
     }
     if (data['logo'] != null && ShopLogoData.tryParse(data['logo']) == null) return null;
+    if (data['banner'] != null && ShopLogoData.tryParse(data['banner']) == null) return null;
     return ShopOverview(
       shopId: id,
       logo: ShopLogoData.tryParse(data['logo']),
+      banner: ShopLogoData.tryParse(data['banner']),
       name: name,
       contactPhone: phone,
       zalo: data['zalo'] as String?,
@@ -121,6 +125,7 @@ class PendingWrite {
 
 class ProfileDraft {
   ShopLogoData? logo;
+  ShopLogoData? banner;
   String name = '';
   String phone = '';
   String zalo = '';
@@ -210,7 +215,7 @@ class ShopOpsController extends ChangeNotifier {
     if (o == null) {
       return false;
     }
-    return profile.logo != o.logo || _fix != null ||
+    return profile.logo != o.logo || profile.banner != o.banner || _fix != null ||
         profile.name.trim() != o.name ||
         profile.phone.trim() != o.contactPhone ||
         profile.address.trim() != o.addressText ||
@@ -280,6 +285,7 @@ class ShopOpsController extends ChangeNotifier {
     profile.zalo = o?.zalo ?? '';
     profile.facebook = o?.facebook ?? '';
     profile.logo = o?.logo;
+    profile.banner = o?.banner;
     profile.address = o?.addressText ?? '';
     profile.areaId = o?.serviceAreaId;
   }
@@ -406,6 +412,12 @@ class ShopOpsController extends ChangeNotifier {
     profileEdited();
   }
 
+  void setBanner(ShopLogoData? value) {
+    if (locked || readOnly) return;
+    profile.banner = value;
+    profileEdited();
+  }
+
   void profileEdited() {
     _profileErrors = <String, String>{};
     dismissWriteFailure(notify: false);
@@ -501,6 +513,11 @@ class ShopOpsController extends ChangeNotifier {
       _notify();
       return false;
     }
+    if (profile.banner != null && ShopLogoData.tryParse(<String, Object?>{'content_type': profile.banner!.contentType, 'data_base64': profile.banner!.encoded}) == null) {
+      _writeFailure = const AuthFailure(AuthFailureKind.badRequest, code: 'INVALID_SHOP_BANNER');
+      _notify();
+      return false;
+    }
     final Map<String, String> errors = validateProfile();
     _profileErrors = errors;
     if (errors.isNotEmpty) {
@@ -512,6 +529,7 @@ class ShopOpsController extends ChangeNotifier {
     final String body = jsonEncode(<String, Object?>{
       'expected_version': o.version,
       if (profile.logo != o.logo) 'logo': profile.logo?.toWire(),
+      if (profile.banner != o.banner) 'banner': profile.banner?.toWire(),
       'name': profile.name.trim(),
       'contact_phone': profile.phone.trim(),
       'zalo': profile.zalo.trim().isEmpty ? null : profile.zalo.trim(),

@@ -266,6 +266,7 @@ class FakeShopOpsServer {
     };
     transport.routes['PUT /v1/shop/me/profile'] = (String m, String p, Map<String, String> h, String b) => _write(h, b, 'profile', (Map<String, Object?> body) {
           if (body.containsKey('logo')) logo = body['logo'] as Map<String, Object?>?;
+          if (body.containsKey('banner')) banner = body['banner'] as Map<String, Object?>?;
           name = body['name']! as String;
           phone = body['contact_phone']! as String;
           zalo = body['zalo'] as String?;
@@ -284,6 +285,7 @@ class FakeShopOpsServer {
   static const String otherAreaId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
   Map<String, Object?>? logo;
+  Map<String, Object?>? banner;
   String status = 'ACTIVE';
   String name = 'Ốc 11';
   String phone = '+84912345678';
@@ -344,6 +346,7 @@ class FakeShopOpsServer {
         'shop_id': '44444444-4444-4444-8444-444444444444',
         'name': name,
         'logo': logo,
+        'banner': banner,
         'contact_phone': phone,
         'zalo': zalo,
         'facebook': facebook,
