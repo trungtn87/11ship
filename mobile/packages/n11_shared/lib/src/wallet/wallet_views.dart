@@ -141,6 +141,7 @@ IconData _txnIcon(TxnType type) => switch (type) {
       TxnType.commission => Icons.receipt_long_outlined,
       TxnType.hold => Icons.lock_outline,
       TxnType.release => Icons.lock_open_outlined,
+      TxnType.adjustment => Icons.tune,
     };
 
 String _txnTypeLabel(TxnType type) => switch (type) {
@@ -149,6 +150,7 @@ String _txnTypeLabel(TxnType type) => switch (type) {
       TxnType.commission => 'Hoa hồng',
       TxnType.hold => 'Tạm giữ',
       TxnType.release => 'Giải phóng tạm giữ',
+      TxnType.adjustment => 'Điều chỉnh',
     };
 
 Color _amountInk(WalletTxn txn) {

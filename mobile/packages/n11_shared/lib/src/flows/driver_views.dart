@@ -389,9 +389,16 @@ class _DriverBankScreenState extends State<DriverBankScreen> {
               _saved = null;
               _dropCode();
             })),
-            if (_challenge == null)
-              N11Button(key: const Key('driver-bank-save'), validate: true, label: busy ? 'Đang gửi mã…' : 'Nhận mã xác nhận', loading: busy, onPressed: busy ? null : () => _requestCode(c))
-            else ...<Widget>[
+            if (_challenge == null) ...<Widget>[
+              if (_gaveUp)
+                N11Banner(
+                  key: const Key('driver-bank-code-failed'),
+                  kind: BannerKind.warn,
+                  title: 'Mã xác nhận',
+                  text: 'Chưa gửi được mã tới số điện thoại đăng ký của bạn. Hãy bấm "Nhận mã xác nhận".',
+                ),
+              N11Button(key: const Key('driver-bank-save'), validate: true, label: busy ? 'Đang gửi mã…' : 'Nhận mã xác nhận', loading: busy, onPressed: busy ? null : () => _requestCode(c)),
+            ] else ...<Widget>[
               N11Banner(
                 key: const Key('driver-bank-code-sent'),
                 kind: _gaveUp ? BannerKind.warn : BannerKind.info,

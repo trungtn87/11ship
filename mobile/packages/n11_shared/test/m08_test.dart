@@ -276,6 +276,23 @@ void main() {
   });
 
   group('controller', () {
+    test('a push tapped before sign-in stays pending and tells the shell once the session is ready', () async {
+      final FakeApiTransport api = FakeApiTransport();
+      installAccountRoutes(api);
+      final SessionController session = createSessionController(ClientApp.ship, config, transport: api, bridge: FakeDeviceBridge());
+      await session.start();
+      final FakeSource source = FakeSource(session);
+      final NotificationController c = NotificationController(session: session, source: source);
+      final List<bool> pendingSeen = <bool>[];
+      c.addListener(() => pendingSeen.add(c.hasPendingOpen));
+      c.requestOpen('n9');
+      await session.login(phone: '0901234567', password: 'Correct-Horse-9');
+      expect(pendingSeen.last, isTrue);
+      expect(c.takePendingOpen(), 'n9');
+      expect(c.hasPendingOpen, isFalse);
+      c.dispose();
+    });
+
     test('load reads the server; a repeated load never doubles a row; the filter asks the server', () async {
       final t = await signedIn();
       final FakeSource source = FakeSource(t.session)..items = <NotificationItem>[item('n2', 2), item('n1', 1, read: true)]..unread = 1;

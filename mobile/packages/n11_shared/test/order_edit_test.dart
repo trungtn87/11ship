@@ -93,6 +93,43 @@ void main() {
     expect((await runtime.customer.get(id)).customerEditCount, 0);
   });
 
+  testWidgets('two lines of one dish with different notes open without a duplicate-key error and each row edits on its own', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final OrderRuntime runtime = runtimeOf(store);
+    final String id = store.seed();
+    final OrderView before = await runtime.customer.get(id);
+    final SampleDish dish = kSampleDishes[0];
+    final SampleDish other = kSampleDishes[2];
+    final CheckoutDraft draft = CheckoutDraft(
+      shopId: before.shop.shopId,
+      shopName: before.shop.name,
+      lines: <DraftLine>[
+        DraftLine(itemId: dish.id, name: dish.name, quantity: 2, priceVnd: 45000),
+        DraftLine(itemId: dish.id, name: dish.name, quantity: 1, priceVnd: 45000, note: 'Ít cay'),
+        DraftLine(itemId: other.id, name: other.name, quantity: 1, priceVnd: 5000, note: 'Ít đá'),
+      ],
+      note: before.note,
+      deliveryNote: before.deliveryNote,
+      recipientName: before.recipient.name,
+      recipientPhone: before.recipient.phone,
+      address: DraftAddress.typed(before.recipient.addressText, lat: before.recipient.lat, lng: before.recipient.lng),
+      scheduledFor: null,
+      tipVnd: before.money.fee.tipVnd,
+    );
+    final CheckoutPreview preview = await runtime.customer.preview(draft);
+    await runtime.customer.editOrder(id, draft, preview: preview, expectedVersion: before.version, key: 'k-dup-lines');
+
+    await mount(tester, CustomerOrderDetailScreen(runtime: runtime, orderId: id));
+    await tap(tester, key('order-edit'));
+    expect(tester.takeException(), isNull);
+    expect(key('order-edit-line-${dish.id}'), findsOneWidget);
+    expect(key('order-edit-line-${dish.id}|Ít cay'), findsOneWidget);
+    expect(tester.widget<Text>(key('order-edit-qty-${dish.id}|Ít cay')).data, '1');
+    await tap(tester, key('order-edit-plus-${dish.id}|Ít cay'));
+    expect(tester.widget<Text>(key('order-edit-qty-${dish.id}|Ít cay')).data, '2');
+    expect(tester.widget<Text>(key('order-edit-qty-${dish.id}')).data, '2');
+  });
+
   testWidgets('"Thêm món" lists the shop\'s dishes and an added dish joins the draft; an empty order cannot be priced', (WidgetTester tester) async {
     final SampleOrderStore store = SampleOrderStore();
     final OrderRuntime runtime = runtimeOf(store);
@@ -105,7 +142,8 @@ void main() {
     await tap(tester, key('order-edit-add-${extra.id}'));
     expect(key('order-edit-line-${extra.id}'), findsOneWidget);
     for (final OrderLine l in before.items) {
-      await tap(tester, key('order-edit-remove-${l.itemId}'));
+      final String rowId = l.note == null ? l.itemId : '${l.itemId}|${l.note}';
+      await tap(tester, key('order-edit-remove-$rowId'));
     }
     await tap(tester, key('order-edit-remove-${extra.id}'));
     await tap(tester, key('order-edit-review'));

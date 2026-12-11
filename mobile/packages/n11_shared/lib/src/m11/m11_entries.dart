@@ -100,7 +100,7 @@ M11Role m11RoleOf(SessionController session, {required bool shipApp}) {
   if (shipApp) {
     return M11Role.shipper;
   }
-  return session.identity?.availableRoles.contains('SHOP_OWNER') == true ? M11Role.shop : M11Role.customer;
+  return session.identity?.activeRole == 'SHOP_OWNER' ? M11Role.shop : M11Role.customer;
 }
 
 Widget customerOrderFeedbackCard(BuildContext context, {required M11Source source, required ImagePickerPort picker, required String orderId, required String orderCode}) {
