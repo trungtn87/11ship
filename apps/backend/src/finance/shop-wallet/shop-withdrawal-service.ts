@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { OtpRequestOnce, OtpRequestResult, VerificationService } from '../../accounts/auth/verification-service';
 import { digestToken } from '../../accounts/auth/tokens';
+import { CustomerProfileRepository } from '../../accounts/auth/customer-profile-repository';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { IdempotencyExecutor, JsonObject } from '../../platform/idempotency/idempotency-executor';
@@ -11,6 +12,7 @@ import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { DeliveryActors, ShopCaller } from '../../orders-delivery/delivery/delivery-actors';
+import { holderMatchesName } from '../../orders-delivery/driver/shipper-banks';
 import { BankOtpVerifyInput } from '../../orders-delivery/shipper-self/shipper-self-validation';
 import { encodeWithdrawalCursor, safeJsonNumber, WithdrawalListQuery } from '../driver-wallet/driver-wallet-validation';
 import { maskAccount } from '../driver-wallet/driver-wallet-service';
@@ -40,6 +42,7 @@ export class ShopWithdrawalService {
     private readonly withdrawals: ShopWithdrawalRepository,
     private readonly parameters: WalletFeeParametersRepository,
     private readonly verification: VerificationService,
+    private readonly profiles: CustomerProfileRepository,
     private readonly audit: AuditWriter,
     private readonly outbox: OutboxWriter,
   ) {}
@@ -99,11 +102,21 @@ export class ShopWithdrawalService {
           throw new AppError('SHOP_WITHDRAWAL_OPEN');
         }
         await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest, 'SHOP');
+        const profile = await this.profiles.findProfile(context, actor.userId);
+        const autoVerified = profile?.fullName != null && holderMatchesName(profile.fullName, input.accountHolder);
         const current = await this.banks.find(context, shop.shopId);
-        const changed = current === undefined || current.bankCode !== input.bank.code || current.accountNumber !== input.accountNumber || current.accountHolder !== input.accountHolder;
-        const bank = changed
-          ? await this.banks.upsertUnverified(context, shop.shopId, { bankCode: input.bank.code, bankName: input.bank.name, accountNumber: input.accountNumber, accountHolder: input.accountHolder })
-          : current;
+        const sameDetails = current !== undefined && current.bankCode === input.bank.code && current.accountNumber === input.accountNumber && current.accountHolder === input.accountHolder;
+        let bank = current;
+        let changed = false;
+        if (!(sameDetails && (current.verificationState === 'VERIFIED' || !autoVerified))) {
+          if (!sameDetails) {
+            bank = await this.banks.upsertUnverified(context, shop.shopId, { bankCode: input.bank.code, bankName: input.bank.name, accountNumber: input.accountNumber, accountHolder: input.accountHolder });
+          }
+          if (autoVerified) {
+            bank = await this.banks.markVerified(context, shop.shopId, actor.userId);
+          }
+          changed = true;
+        }
         if (bank === undefined) {
           throw new TechnicalError('internal', 'Shop bank account missing after its save');
         }

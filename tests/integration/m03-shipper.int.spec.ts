@@ -258,12 +258,12 @@ describe('M03 — Shipper management', () => {
       expect((await submit(s)).status).toBe(200);
     });
 
-    it('accepts a holder written like the bank prints it (capitals, no marks), which still waits for an Administrator', async () => {
+    it('accepts a holder written like the bank prints it (capitals, no marks) and is VERIFIED at once by the code', async () => {
       const s = await newShipper();
       const saved = await saveBank(s);
       expect(saved.status).toBe(200);
-      expect(dataOf(saved).bank).toMatchObject({ bank_code: 'VCB', bank_name: 'Vietcombank', verification_state: 'UNVERIFIED' });
-      expect((await bankRow(s.driverId))?.verification_state).toBe('UNVERIFIED');
+      expect(dataOf(saved).bank).toMatchObject({ bank_code: 'VCB', bank_name: 'Vietcombank', verification_state: 'VERIFIED' });
+      expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
     });
 
     it('a holder that is not the Shipper name waits UNVERIFIED, and the Administrator verifies it by hand', async () => {
@@ -274,17 +274,34 @@ describe('M03 — Shipper management', () => {
       expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
     });
 
-    it('an UNVERIFIED account saved again with the same details and a matching holder stays UNVERIFIED and changes nothing', async () => {
+    it('an old UNVERIFIED account with the same details and a matching holder is VERIFIED by a fresh code (version, history, verified_at); a replay keeps the time; a repeat on VERIFIED changes nothing', async () => {
       const s = await newShipper();
-      expect((await saveBank(s)).status).toBe(200);
+      await admin.pool.query(
+        `INSERT INTO app.driver_bank_accounts (driver_id, bank_code, bank_name, account_number, account_holder, verification_state, created_at, updated_at)
+         VALUES ($1::uuid, 'VCB', 'Vietcombank', '0123456789', $2, 'UNVERIFIED', clock_timestamp(), clock_timestamp())`,
+        [s.driverId, `NGUYEN VAN SHIPPER ${tag}`],
+      );
       const before = await versionOf(s);
       const eventsBefore = await history(s.driverId, 'driver.bank_changed');
-      const again = await saveBank(s);
+      const body = bankBody(before);
+      const token = await bankToken(s, body);
+      const key = randomUUID();
+      const saved = await put(s, '/driver/me/bank', { ...body, verification_token: token }, key);
+      expect(saved.status).toBe(200);
+      expect(dataOf(saved).bank).toMatchObject({ verification_state: 'VERIFIED' });
+      const verifiedAt = String((await bankRow(s.driverId))?.verified_at);
+      expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
+      expect(verifiedAt).not.toBe('null');
+      expect(await versionOf(s)).toBe(before + 1);
+      expect(await history(s.driverId, 'driver.bank_changed')).toBe(eventsBefore + 1);
+      const replay = await put(s, '/driver/me/bank', { ...body, verification_token: token }, key);
+      expect(replay.status).toBe(200);
+      expect(String((await bankRow(s.driverId))?.verified_at)).toBe(verifiedAt);
+      expect(await versionOf(s)).toBe(before + 1);
+      const again = await put(s, '/driver/me/bank', { ...bankBody(await versionOf(s)), verification_token: await bankToken(s, bankBody(await versionOf(s))) });
       expect(again.status).toBe(200);
-      expect(dataOf(again).bank).toMatchObject({ verification_state: 'UNVERIFIED' });
-      expect((await bankRow(s.driverId))?.verified_at).toBeNull();
-      expect(await versionOf(s)).toBe(before);
-      expect(await history(s.driverId, 'driver.bank_changed')).toBe(eventsBefore);
+      expect(String((await bankRow(s.driverId))?.verified_at)).toBe(verifiedAt);
+      expect(await versionOf(s)).toBe(before + 1);
     });
 
     it('the same details with a holder that is not the Shipper name stay UNVERIFIED without error', async () => {
