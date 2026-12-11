@@ -157,6 +157,8 @@ class NotificationPage {
   }
 }
 
+enum NotificationAudience { customer, shop }
+
 enum OpenKind {
   ok,
 
@@ -166,11 +168,12 @@ enum OpenKind {
 }
 
 class OpenOutcome {
-  const OpenOutcome({required this.kind, this.target, this.deliveryState, required this.expired});
+  const OpenOutcome({required this.kind, this.target, this.deliveryState, this.audience, required this.expired});
 
   final OpenKind kind;
   final NotificationTarget? target;
   final String? deliveryState;
+  final NotificationAudience? audience;
   final bool expired;
 
   factory OpenOutcome.fromJson(Object? json) {
@@ -190,7 +193,12 @@ class OpenOutcome {
       _ => throw const FormatException('outcome'),
     };
     final Object? target = json['target'];
-    return OpenOutcome(kind: kind, target: kind == OpenKind.noAccess || target == null ? null : NotificationTarget.fromJson(target), deliveryState: state as String?, expired: expired);
+    final NotificationAudience? audience = switch (json['audience']) {
+      'CUSTOMER' => NotificationAudience.customer,
+      'SHOP' => NotificationAudience.shop,
+      _ => null,
+    };
+    return OpenOutcome(kind: kind, target: kind == OpenKind.noAccess || target == null ? null : NotificationTarget.fromJson(target), deliveryState: state as String?, audience: audience, expired: expired);
   }
 }
 

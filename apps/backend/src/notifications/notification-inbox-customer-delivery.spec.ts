@@ -52,6 +52,7 @@ function fixture(deliveries: Record<string, FakeDelivery>) {
       recipients,
       {} as never,
       {} as never,
+      {} as never,
     );
     return service.open({} as never, row.notificationId);
   };

@@ -1,4 +1,5 @@
 import '../m07/m07_source.dart';
+import 'own_shop.dart';
 import 'm10_models.dart';
 import 'order_chat_models.dart';
 
@@ -26,6 +27,8 @@ String _m10FailureText(M07Failure failure) {
       return 'Đơn không còn món nào nên chưa xác nhận được.';
     case 'ORDER_CHANGE_REASON_REQUIRED':
       return 'Đơn đã được chỉnh nên cần ghi lý do khi xác nhận.';
+    case 'ORDER_OWN_SHOP':
+      return kOwnShopText;
     case 'ORDER_CART_OTHER_SHOP':
       return 'Giỏ đang có món của quán khác.';
     case 'AFTER_PICKUP_NO_CANCEL':

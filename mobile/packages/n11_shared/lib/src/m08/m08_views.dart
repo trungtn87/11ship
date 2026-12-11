@@ -5,7 +5,6 @@ import '../widgets/discovery_controls.dart';
 import 'package:flutter/material.dart';
 
 import '../account/account_views.dart' show n11Route;
-import '../account/session_controller.dart';
 import '../shell.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
@@ -186,37 +185,8 @@ Future<void> openNotification(
     return;
   }
   if (outcome.kind == OpenKind.noAccess) {
-    final SessionController session = controller.session;
-    final String? originalRole = session.identity?.activeRole;
-    final String? alternateRole =
-        originalRole == 'CUSTOMER' &&
-            session.identity?.availableRoles.contains('SHOP_OWNER') == true
-        ? 'SHOP_OWNER'
-        : originalRole == 'SHOP_OWNER' &&
-              session.identity?.availableRoles.contains('CUSTOMER') == true
-        ? 'CUSTOMER'
-        : null;
-    if (alternateRole != null) {
-      try {
-        await session.selectContext(alternateRole);
-        outcome = await controller.openById(notificationId);
-      } on Object {
-        outcome = const OpenOutcome(kind: OpenKind.noAccess, expired: false);
-      }
-      if (outcome.kind == OpenKind.noAccess &&
-          originalRole != null &&
-          session.identity?.activeRole != originalRole) {
-        try {
-          await session.selectContext(originalRole);
-        // ignore: empty_catches
-        } on Object {
-        }
-      }
-    }
-    if (outcome.kind == OpenKind.noAccess) {
-      messenger.showSnackBar(const SnackBar(content: Text(kNoAccessText)));
-      return;
-    }
+    messenger.showSnackBar(const SnackBar(content: Text(kNoAccessText)));
+    return;
   }
   if (outcome.expired && (item?.kind == 'NEW_OFFERS')) {
     messenger.showSnackBar(const SnackBar(content: Text(kOfferGoneText)));

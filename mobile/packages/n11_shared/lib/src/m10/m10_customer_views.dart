@@ -33,6 +33,7 @@ import 'customer_order_progress.dart';
 import 'm10_models.dart';
 import 'm10_order_edit.dart';
 import 'm10_source.dart';
+import 'own_shop.dart';
 import 'order_chat_models.dart';
 import 'order_chat_view.dart';
 import 'order_sections.dart';
@@ -61,6 +62,15 @@ class DishStepper extends StatelessWidget {
   Future<void> _add(BuildContext context) async {
     if (canOrder != null && !canOrder!()) {
       m02Toast(context, 'Đăng nhập tài khoản khách để đặt món.');
+      return;
+    }
+    if (await cart.ownsShop(shopId)) {
+      if (context.mounted) {
+        m02Toast(context, kOwnShopText);
+      }
+      return;
+    }
+    if (!context.mounted) {
       return;
     }
     var replace = false;
@@ -164,6 +174,15 @@ Future<void> showDishSheet(
   String? description,
   bool Function()? canAdd,
 }) async {
+  if (await cart.ownsShop(shopId)) {
+    if (context.mounted) {
+      m02Toast(context, kOwnShopText);
+    }
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
   var replace = false;
   if (cart.needsReplace(shopId)) {
     final String? choice = await showDecision(
@@ -445,12 +464,39 @@ class CartScreen extends StatefulWidget {
 
 class _CartScreenState extends State<CartScreen> {
   CartController get cart => widget.runtime.cart;
+  String? _checkedShop;
+  bool? _ownShop;
 
   @override
   void initState() {
     super.initState();
     cart.freshness.observe();
+    cart.addListener(_checkOwnShop);
+    _checkOwnShop();
     unawaited(cart.load());
+  }
+
+  @override
+  void dispose() {
+    cart.removeListener(_checkOwnShop);
+    super.dispose();
+  }
+
+  void _checkOwnShop() {
+    final String? shop = cart.shopId;
+    if (shop == _checkedShop) {
+      return;
+    }
+    _checkedShop = shop;
+    _ownShop = null;
+    if (shop == null) {
+      return;
+    }
+    unawaited(cart.ownsShop(shop).then((bool own) {
+      if (mounted && _checkedShop == shop) {
+        setState(() => _ownShop = own);
+      }
+    }));
   }
 
   Widget _cartLine(DraftLine line) => LayoutBuilder(
@@ -598,6 +644,13 @@ class _CartScreenState extends State<CartScreen> {
                     'Giỏ trên máy có thể mới hơn giỏ trên máy chủ. Sẽ lưu lại khi có mạng.',
                 icon: Icons.cloud_off_outlined,
               ),
+            if (_ownShop == true)
+              const N11Banner(
+                key: Key('cart-own-shop'),
+                kind: BannerKind.error,
+                title: 'Không đặt được món của quán mình',
+                text: kOwnShopText,
+              ),
             if (cart.hasUnavailable)
               const N11Banner(
                 key: Key('cart-unavailable'),
@@ -657,6 +710,7 @@ class _CartScreenState extends State<CartScreen> {
                     ? 'Tiếp tục'
                     : 'Tiếp tục · ${m10Money(cart.itemsVnd + cart.feeEstimateVnd!)}',
                 onPressed: widget.isPreviewMode ||
+                        _ownShop != false ||
                         cart.hasUnavailable ||
                         cart.availabilityStale
                     ? null

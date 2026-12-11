@@ -16,7 +16,11 @@ import 'm10_source.dart';
 String _key(String itemId, String? note) => '$itemId|${(note ?? '').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase()}';
 
 class CartController extends ChangeNotifier {
-  CartController({required this.source});
+  CartController({required this.source, this.isOwnShop});
+
+  final Future<bool> Function(String shopId)? isOwnShop;
+
+  Future<bool> ownsShop(String shopId) async => await isOwnShop?.call(shopId) ?? false;
 
   late final AvailabilityRefresh freshness = AvailabilityRefresh(refresh: load, invalidate: () {
     _availabilityStale = true;
