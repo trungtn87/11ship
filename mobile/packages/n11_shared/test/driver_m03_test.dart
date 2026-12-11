@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +139,29 @@ void main() {
       expect(t.driver.profile!.status, 'ACTIVE');
       expect(t.driver.profile!.closure, isNull);
     });
+
+    for (final bool refused in <bool>[false, true]) {
+      test('a background load that answers after a ${refused ? 'refused' : 'successful'} command is dropped', () async {
+        final t = await start(profile: baseProfile(status: 'ACTIVE', review: 'APPROVED'), walletReady: !refused);
+        t.server.bank = <String, Object?>{'bank_code': 'VCB', 'bank_name': 'Vietcombank', 'account_number': '0123456789', 'account_holder': 'Nguyễn Văn Tài', 'verification_state': 'VERIFIED', 'rejection_reason': null};
+        await t.driver.load();
+        final FakeHandler read = t.api.routes['GET /v1/driver/me']!;
+        final Completer<void> gate = Completer<void>();
+        t.api.routes['GET /v1/driver/me'] = (String m, String p, Map<String, String> h, String b) async {
+          final ApiResponse old = await read(m, p, h, b);
+          await gate.future;
+          return old;
+        };
+        final Future<void> background = t.driver.load();
+        await Future<void>.delayed(Duration.zero);
+        expect(await t.driver.setAccepting(true), !refused);
+        gate.complete();
+        await background;
+        expect(t.driver.profile!.acceptingDeliveries, !refused);
+        expect(t.driver.loadState, DriverLoad.ready);
+        expect(t.driver.failure?.code, refused ? 'DRIVER_WALLET_NOT_READY' : null);
+      });
+    }
 
     test('logout clears the profile and the banks', () async {
       final t = await start(profile: baseProfile());

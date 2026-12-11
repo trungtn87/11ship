@@ -103,6 +103,44 @@ void main() {
     expect(t.reporter.serverHasPosition, isFalse);
   });
 
+  test('reattaching to a running service keeps the first accepted report', () async {
+    final t = await build();
+    final List<LocationAck> acks = <LocationAck>[];
+    t.reporter.onAck = acks.add;
+    final int at = ms(t.clock.last);
+    await t.reporter.onSnapshot(fix(time: at, uploadedAt: at, uploadState: 'OK', shouldShare: true, intentOnline: true));
+    expect(t.reporter.sharing, isTrue);
+    expect(acks.length, 1);
+    expect(t.reporter.serverHasPosition, isTrue);
+  });
+
+  test('an accepted report older than the fresh window is not an answer', () async {
+    final t = await build();
+    final List<LocationAck> acks = <LocationAck>[];
+    t.reporter.onAck = acks.add;
+    final Future<bool> pending = t.reporter.acquire();
+    await Future<void>.delayed(Duration.zero);
+    final int now = ms(t.clock.last);
+    await t.reporter.onSnapshot(fix(time: now, uploadedAt: now - ShipLocationReporter.freshAck.inMilliseconds, uploadState: 'OK', shouldShare: true, intentOnline: true));
+    expect(await pending, isFalse);
+    expect(acks, isEmpty);
+    expect(t.reporter.lastUpload, isNull);
+  });
+
+  test('an accepted report that is already old goes stale after only the time it has left', () async {
+    final t = await build();
+    await t.reporter.start();
+    final int now = ms(t.clock.last);
+    await t.reporter.onSnapshot(fix(time: now, uploadedAt: now - ShipLocationReporter.freshAck.inMilliseconds + 50, uploadState: 'OK'));
+    expect(t.reporter.serverHasPosition, isTrue);
+    int notified = 0;
+    t.reporter.addListener(() => notified++);
+    t.clock.add(t.clock.last.add(const Duration(milliseconds: 100)));
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(notified, 1);
+    expect(t.reporter.serverHasPosition, isFalse);
+  });
+
   test('failed sends are visible; a refusal reaches the caller once; an ended session reaches it once and is not repeated by every read', () async {
     final t = await build();
     int refused = 0;

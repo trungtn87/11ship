@@ -288,6 +288,7 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
       _internet = internet;
       notifyListeners();
     }
+    if (_observeRecording && snapshot['recording'] == true) _sharing = true;
     _applyReport(snapshot);
     if (snapshot['recording'] == false) {
       if (_sharing && _startedAt != null && _clock().difference(_startedAt!) < startGrace && snapshot['permissionGranted'] != false && snapshot['uploadState'] != 'SESSION_ENDED') return;
@@ -303,7 +304,6 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       return;
     }
-    if (_observeRecording && snapshot['recording'] == true) _sharing = true;
     if (!_sharing) return;
     final Object? lat = snapshot['lat'];
     final Object? lon = snapshot['lon'];
@@ -361,13 +361,14 @@ class ShipLocationReporter extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (snapshot['recording'] != true || !_sharing) return;
     final Object? at = snapshot['uploadedAt'];
-    if (at is int && at != _ackWallMs) {
+    final Duration age = at is int ? _clock().difference(DateTime.fromMillisecondsSinceEpoch(at, isUtc: true)) : Duration.zero;
+    if (at is int && at != _ackWallMs && age < freshAck) {
       _ackWallMs = at;
       _lastUpload = DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
       _error = null;
       _uploadFailed = false;
       _ackTimer?.cancel();
-      _ackTimer = Timer(freshAck, notifyListeners);
+      _ackTimer = Timer(age.isNegative ? freshAck : freshAck - age, notifyListeners);
       _settle(true);
       final Object? share = snapshot['shouldShare'];
       final Object? intent = snapshot['intentOnline'];

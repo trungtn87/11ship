@@ -349,6 +349,7 @@ class DriverController extends ChangeNotifier {
   AuthFailure? _failure;
   bool _busy = false;
   int _epoch = 0;
+  int _generation = 0;
   int _sessionEpoch = 0;
   bool _disposed = false;
   String? _pendingKey;
@@ -423,12 +424,13 @@ class DriverController extends ChangeNotifier {
       return;
     }
     final int epoch = _epoch;
+    final int generation = _generation;
     _load = DriverLoad.loading;
     _failure = null;
     _notify();
     try {
       final ApiResponse response = await session.protectedCall('GET', '/v1/driver/me');
-      if (epoch != _epoch) {
+      if (epoch != _epoch || generation != _generation) {
         return;
       }
       if (response.status != 200) {
@@ -442,7 +444,7 @@ class DriverController extends ChangeNotifier {
       _profile = parsed;
       _load = DriverLoad.ready;
     } on AuthFailure catch (failure) {
-      if (epoch != _epoch) {
+      if (epoch != _epoch || generation != _generation) {
         return;
       }
       _failure = failure;
@@ -649,6 +651,10 @@ class DriverController extends ChangeNotifier {
 
   Future<bool> _send(String method, String path, String body, String key, {bool create = false}) async {
     final int epoch = _epoch;
+    _generation++;
+    if (_load == DriverLoad.loading) {
+      _load = DriverLoad.ready;
+    }
     _busy = true;
     _failure = null;
     _pendingBody = body;
