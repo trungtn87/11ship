@@ -59,14 +59,19 @@ export function configureApp(app: INestApplication): void {
     },
   }) as unknown as (request: unknown, response: unknown, next: (error?: unknown) => void) => void;
   const captureRawBody = (request: unknown, response: unknown, next: (error?: unknown) => void): void => rawCapturingParser(request, response, next);
-  const logoParser = express.json({
-    limit: '2mb',
+  const profileParser = (limit: string) => express.json({
+    limit,
     verify: (request, _response, buffer) => { request.rawBody = Buffer.from(buffer); },
   }) as unknown as (request: unknown, response: unknown, next: (error?: unknown) => void) => void;
-  app.use(/^\/v1\/(?:onboarding\/shop\/profile|shop\/me\/profile)\/?$/, (request: { method: string }, response: unknown, next: (error?: unknown) => void) => {
-    if (request.method === 'PUT') logoParser(request, response, next);
-    else next();
-  });
+  for (const [path, parser] of [
+    [/^\/v1\/onboarding\/shop\/profile\/?$/, profileParser('2mb')],
+    [/^\/v1\/shop\/me\/profile\/?$/, profileParser('3mb')],
+  ] as const) {
+    app.use(path, (request: { method: string }, response: unknown, next: (error?: unknown) => void) => {
+      if (request.method === 'PUT') parser(request, response, next);
+      else next();
+    });
+  }
   const evidenceParser = express.json({
     limit: '7.5mb',
     verify: (request, _response, buffer) => {

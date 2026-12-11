@@ -1,4 +1,4 @@
-import { ShopLogo } from '../../merchants/shop/shop-logo';
+import { ShopBanner, ShopLogo } from '../../merchants/shop/shop-logo';
 import { Injectable } from '@nestjs/common';
 import { SessionActor, SessionAuthorizationParticipant } from '../auth/session-authorization-participant';
 import { ShopRepository, ShopRow } from '../../merchants/shop/shop-repository';
@@ -7,6 +7,7 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 
 export interface ShopProfileView {
   readonly logo?: ShopLogo;
+  readonly banner?: ShopBanner;
   readonly shop_id: string;
   readonly name: string;
   readonly contact_phone: string;
@@ -25,6 +26,7 @@ function toView(shop: ShopRow): ShopProfileView {
   return {
     shop_id: shop.shopId,
     ...(shop.logo == null ? {} : { logo: shop.logo }),
+    ...(shop.banner == null ? {} : { banner: shop.banner }),
     name: shop.name,
     contact_phone: shop.contactPhoneNormalized,
     zalo: shop.zalo,

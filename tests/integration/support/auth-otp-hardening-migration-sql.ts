@@ -1,4 +1,4 @@
-export const AUTH_OTP_HARDENING_MIGRATION_NAME = '1799366400000_auth-otp-hardening';
+export const AUTH_OTP_HARDENING_MIGRATION_NAME = '1799539200000_auth-otp-hardening';
 
 export const AUTH_OTP_HARDENING_UP_SQL = `
 ALTER TABLE app.otp_policy ADD COLUMN IF NOT EXISTS account_per_day integer NOT NULL DEFAULT 100;

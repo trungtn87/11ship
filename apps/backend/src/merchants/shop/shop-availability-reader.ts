@@ -9,6 +9,7 @@ import { SERVICE_AREA_STATUSES, SHOP_STATUSES, ShopAvailability, ShopStatus } fr
 
 export interface RawShopSnapshot {
   logo?: ShopLogo | null;
+  has_banner?: boolean;
   shop_id: string;
   name: string;
   contact_phone_normalized: string;
@@ -35,6 +36,7 @@ export interface RawShopSnapshot {
 
 export interface ShopSnapshot {
   readonly logo?: ShopLogo;
+  readonly hasBanner?: boolean;
   readonly shopId: string;
   readonly name: string;
   readonly contactPhoneNormalized: string;
@@ -130,6 +132,7 @@ export function toShopSnapshot(row: RawShopSnapshot): ShopSnapshot {
   return {
     shopId: row.shop_id,
     ...(row.logo == null ? {} : { logo: row.logo }),
+    ...(row.has_banner === true ? { hasBanner: true } : {}),
     name: row.name,
     contactPhoneNormalized: row.contact_phone_normalized,
     zalo: row.zalo,

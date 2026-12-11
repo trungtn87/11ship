@@ -158,12 +158,14 @@ class PublicCategory {
 
 @immutable
 class ShopMenuView {
-  const ShopMenuView({required this.name, required this.address, required this.availabilityReason, required this.serverNow, required this.hours, required this.categories, this.logoUrl, this.logoBytes, this.contact = ShopContact.none, this.nextRefreshMs});
+  const ShopMenuView({required this.name, required this.address, required this.availabilityReason, required this.serverNow, required this.hours, required this.categories, this.logoUrl, this.logoBytes, this.bannerUrl, this.bannerBytes, this.contact = ShopContact.none, this.nextRefreshMs});
 
   final String name;
   final String address;
   final String? logoUrl;
   final Uint8List? logoBytes;
+  final String? bannerUrl;
+  final Uint8List? bannerBytes;
 
   final ShopContact contact;
 
@@ -197,6 +199,7 @@ ShopMenuView previewOf({
   required WeekSchedule hours,
   required MenuSnapshot menu,
   Uint8List? logoBytes,
+  Uint8List? bannerBytes,
 }) {
   final List<PublicCategory> categories = <PublicCategory>[];
   for (final MenuCategory category in menu.categories) {
@@ -208,5 +211,5 @@ ShopMenuView previewOf({
       categories.add(PublicCategory(name: category.name, items: items));
     }
   }
-  return ShopMenuView(logoBytes: logoBytes, name: name, address: address, availabilityReason: reason, serverNow: serverNow, hours: hours, categories: categories);
+  return ShopMenuView(logoBytes: logoBytes, bannerBytes: bannerBytes, name: name, address: address, availabilityReason: reason, serverNow: serverNow, hours: hours, categories: categories);
 }
