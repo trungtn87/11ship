@@ -49,3 +49,4 @@ export const SHOP_BANK_BINDING_DOMAIN = '11ship.auth.shop-bank.binding.v1';
 export const OTP_QUOTA_PURPOSES: readonly string[] = [REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE, ACCOUNT_ERASURE_PURPOSE, DRIVER_BANK_PURPOSE, SHOP_BANK_PURPOSE];
 export const OTP_IP_LOCK_DOMAIN = '11ship.auth.otp.ip.v1';
 export const OTP_IP_HMAC_DOMAIN = '11ship.auth.otp.ip-identity.v1';
+export const OTP_REGISTER_SUBNET_HMAC_DOMAIN = '11ship.auth.otp.register-subnet.v1';

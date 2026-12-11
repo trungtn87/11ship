@@ -7,9 +7,10 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
-import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_BINDING_DOMAIN, SHOP_BANK_PURPOSE } from './auth-constants';
+import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, OTP_REGISTER_SUBNET_HMAC_DOMAIN, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_BINDING_DOMAIN, SHOP_BANK_PURPOSE } from './auth-constants';
 import { AUTH_CONFIG } from './auth-config.provider';
 import { computeOtpDigest, digestsEqual, generateOtp } from './otp';
+import { registerSubnetOf } from './otp-client-ip';
 import { otpIpLockKey, otpPhoneLockKey } from './otp-lane-lock';
 import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { isQueuedReceipt, OTP_PROVIDER, OtpDelivery, OtpProvider } from './otp-provider';
@@ -73,7 +74,7 @@ export class VerificationService {
       throw new AppError('PHONE_VERIFICATION_NOT_REQUIRED');
     }
     const assertReady = async (): Promise<void> => {
-      const readiness = await this.provider.assertReady?.(phoneNormalized, REGISTER_PURPOSE);
+      const readiness = await this.provider.assertReady?.(phoneNormalized, purpose === REGISTER_PURPOSE ? 'REGISTER' : 'ACCOUNT');
       if (readiness !== undefined && !readiness.deliverable) {
         throw new TechnicalError('unavailable', 'OTP delivery is not available for this number');
       }
@@ -85,6 +86,7 @@ export class VerificationService {
     const otp = generateOtp();
     const otpDigest = computeOtpDigest(this.config.otpHmacKey, verificationId, phoneNormalized, purpose, otp);
     const ipHmac = this.#ipHmac(clientIp);
+    const subnetHmac = purpose === REGISTER_PURPOSE ? this.#subnetHmac(clientIp) : undefined;
     let policy: OtpPolicy | undefined;
 
     const prepare = async (context: TransactionContext): Promise<OtpRequestResult> => {
@@ -98,7 +100,7 @@ export class VerificationService {
           existing?.status === 'DISABLED' && existing.lockReason === 'DELETE_REQUEST' ? 'ACCOUNT_RECOVERY_AVAILABLE' : 'PHONE_ALREADY_REGISTERED',
         );
       }
-      const reserved = await this.#reserveQuota(context, phoneNormalized, ipHmac);
+      const reserved = await this.#reserveQuota(context, phoneNormalized, ipHmac, subnetHmac);
       policy = reserved;
       await this.verifications.invalidateLive(context, phoneNormalized, purpose);
       await this.verifications.insertPendingDelivery(context, {
@@ -171,7 +173,7 @@ export class VerificationService {
     if (sender === undefined) {
       throw new TechnicalError('unavailable', 'Password reset OTP is not available');
     }
-    const readiness = await this.provider.assertReady?.(phoneNormalized, RESET_PASSWORD_PURPOSE);
+    const readiness = await this.provider.assertReady?.(phoneNormalized, 'ACCOUNT');
     if (readiness === undefined) {
       throw new TechnicalError('unavailable', 'Password reset OTP is not available');
     }
@@ -219,7 +221,7 @@ export class VerificationService {
     };
   }
 
-  async #reserveQuota(context: TransactionContext, phoneNormalized: string, ipHmac: string): Promise<OtpPolicy> {
+  async #reserveQuota(context: TransactionContext, phoneNormalized: string, ipHmac: string, subnetHmac?: string): Promise<OtpPolicy> {
     const policy = await this.policies.read(context);
     const limits = policy.values;
     const cooldown = await this.verifications.cooldownRemainingSeconds(context, phoneNormalized, limits.cooldown_seconds);
@@ -242,6 +244,16 @@ export class VerificationService {
       const retry = await this.policies.ipRetryAfter(context, ipHmac, 3600, ipCount, limits.ip_per_hour);
       throw new OtpRefusalError('OTP_RATE_LIMITED', { reason: 'IP_HOUR', retry_after_seconds: retry }, retry);
     }
+    if (subnetHmac !== undefined) {
+      await this.policies.lockIp(context, otpIpLockKey(subnetHmac));
+      const subnetLimit = policy.quotas.register_subnet_per_hour;
+      const subnetCount = await this.policies.countIpSince(context, subnetHmac, 3600);
+      if (subnetCount >= subnetLimit) {
+        const retry = await this.policies.ipRetryAfter(context, subnetHmac, 3600, subnetCount, subnetLimit);
+        throw new OtpRefusalError('OTP_RATE_LIMITED', { reason: 'IP_HOUR', retry_after_seconds: retry }, retry);
+      }
+      await this.policies.insertIpRequest(context, randomUUID(), subnetHmac);
+    }
     await this.policies.insertIpRequest(context, randomUUID(), ipHmac);
     await this.policies.pruneIpRequests(context);
     return policy;
@@ -249,6 +261,10 @@ export class VerificationService {
 
   #ipHmac(clientIdentity: string): string {
     return this.config.otpHmacKey.hmacSha256Hex(JSON.stringify([OTP_IP_HMAC_DOMAIN, clientIdentity]));
+  }
+
+  #subnetHmac(clientIdentity: string): string {
+    return this.config.otpHmacKey.hmacSha256Hex(JSON.stringify([OTP_REGISTER_SUBNET_HMAC_DOMAIN, registerSubnetOf(clientIdentity)]));
   }
 
   async getDelivery(verificationId: string): Promise<OtpDeliveryStatus> {

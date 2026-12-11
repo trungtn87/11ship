@@ -55,8 +55,13 @@ export interface StartAppOptions {
 
 export const TEST_OTP_POLICY = { cooldown_seconds: 60, max_wrong_attempts: 3, phone_per_hour: 20, phone_per_day: 100, ip_per_hour: 1000, global_per_day: 10_000 } as const;
 
-export async function setOtpPolicy(url: string, values: Partial<Record<keyof typeof TEST_OTP_POLICY, number>> = {}): Promise<void> {
-  const next = { ...TEST_OTP_POLICY, ...values };
+export const TEST_OTP_QUOTAS = { account_per_day: 10_000, register_subnet_per_hour: 1000 } as const;
+
+export async function setOtpPolicy(
+  url: string,
+  values: Partial<Record<keyof typeof TEST_OTP_POLICY | keyof typeof TEST_OTP_QUOTAS, number>> = {},
+): Promise<void> {
+  const next = { ...TEST_OTP_POLICY, ...TEST_OTP_QUOTAS, ...values };
   const client = new Client({ connectionString: url });
   await client.connect();
   try {
@@ -70,6 +75,19 @@ export async function setOtpPolicy(url: string, values: Partial<Record<keyof typ
               ip_per_hour = $5, global_per_day = $6, version = 1, updated_by = NULL WHERE policy_id = 1`,
       [next.cooldown_seconds, next.max_wrong_attempts, next.phone_per_hour, next.phone_per_day, next.ip_per_hour, next.global_per_day],
     );
+    const quotas = await client.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'otp_policy' AND column_name = 'register_subnet_per_hour'",
+    );
+    if ((quotas.rowCount ?? 0) > 0) {
+      await client.query('UPDATE app.otp_policy SET account_per_day = $1, register_subnet_per_hour = $2 WHERE policy_id = 1', [
+        next.account_per_day,
+        next.register_subnet_per_hour,
+      ]);
+    }
+    const failures = await client.query("SELECT to_regclass('app.client_login_failures') AS t");
+    if ((failures.rows[0] as { t: string | null }).t !== null) {
+      await client.query('DELETE FROM app.client_login_failures');
+    }
   } finally {
     await client.end();
   }

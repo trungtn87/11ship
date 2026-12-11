@@ -76,6 +76,7 @@ const WIPE = Object.freeze([
   'client_device_keys',
   'client_device_registration_grants',
   'client_device_request_nonces',
+  'client_login_failures',
   'client_login_limits',
   'client_session_bindings',
   'complaint_adjustments',

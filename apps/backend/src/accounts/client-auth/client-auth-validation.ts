@@ -4,6 +4,7 @@ import {
   exactObject,
   isWellFormed,
   parseDevice,
+  parseNewPassword,
   parsePassword,
 } from '../auth/auth-validation';
 import { CONSENT_VERSION_PATTERN } from '../auth/auth-constants';
@@ -101,9 +102,10 @@ export function parseClientRegisterBody(body: unknown): ClientRegisterInput {
   if (typeof parsed.verification_token !== 'string' || parsed.verification_token.length > VERIFICATION_TOKEN_MAX_LENGTH) {
     return reject();
   }
+  const phoneNormalized = requireNormalizedPhone(parsed.phone);
   return {
-    phoneNormalized: requireNormalizedPhone(parsed.phone),
-    password: parsePassword(parsed.password),
+    phoneNormalized,
+    password: parseNewPassword(parsed.password, phoneNormalized),
     verificationToken: parsed.verification_token,
     device: parseClientDevice(parsed.device),
     fullName: normalizeFullName(parsed.full_name),
@@ -113,9 +115,10 @@ export function parseClientRegisterBody(body: unknown): ClientRegisterInput {
 
 export function parseClientUnverifiedRegisterBody(body: unknown): ClientUnverifiedRegisterInput {
   const parsed = exactObject(body, ['phone', 'password', 'device', 'full_name', 'consent']);
+  const phoneNormalized = requireNormalizedPhone(parsed.phone);
   return {
-    phoneNormalized: requireNormalizedPhone(parsed.phone),
-    password: parsePassword(parsed.password),
+    phoneNormalized,
+    password: parseNewPassword(parsed.password, phoneNormalized),
     device: parseClientDevice(parsed.device),
     fullName: normalizeFullName(parsed.full_name),
     consent: parseConsent(parsed.consent),

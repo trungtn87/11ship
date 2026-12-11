@@ -4,6 +4,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, REGISTER_PURPOSE } from './au
 import { ClientPlatform, isClientPlatform } from '../client-auth/client-auth-constants';
 import { isOtpShape } from './otp';
 import { requireNormalizedPhone, requireVietnamMobile } from './phone';
+import { isCommonPassword, isPhoneDerivedPassword } from './weak-passwords';
 
 const DEVICE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEVICE_TOKEN = /^[A-Z0-9_]{1,32}$/;
@@ -60,10 +61,22 @@ export function parsePassword(value: unknown): string {
     return reject();
   }
   const length = [...value].length;
-  if (length < PASSWORD_MIN_LENGTH || length > PASSWORD_MAX_LENGTH) {
+  if (length < PASSWORD_MIN_LENGTH || length > PASSWORD_MAX_LENGTH || isCommonPassword(value)) {
     return reject();
   }
   return value;
+}
+
+export function assertPasswordNotFromPhone(password: string, phoneNormalized: string): void {
+  if (isPhoneDerivedPassword(password, phoneNormalized)) {
+    reject();
+  }
+}
+
+export function parseNewPassword(value: unknown, phoneNormalized: string): string {
+  const password = parsePassword(value);
+  assertPasswordNotFromPhone(password, phoneNormalized);
+  return password;
 }
 
 export interface OtpRequestInput {

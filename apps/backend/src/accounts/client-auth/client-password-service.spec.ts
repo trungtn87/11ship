@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from '@jest/globals';
+import { BadRequestException } from '@nestjs/common';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { prepareAuditEntry } from '../../platform/audit/audit-entry';
 import { UserRepository } from '../auth/user-repository';
@@ -32,6 +33,17 @@ function fixture() {
 }
 
 describe('Client own-password mutation', () => {
+  it('refuses a new password derived from the account phone number without changing credentials or sessions', async () => {
+    const f = fixture();
+    for (const newPassword of ['01234567xyz', 'abc0901234567', 'pass+84901234567']) {
+      await expect(f.service.change(f.principal, { currentPassword: 'old-password', newPassword }, randomUUID(), randomUUID())).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(f.counters()).toMatchObject({ changed: 0, revoked: 0, audited: 0 });
+  });
+  it('still checks the current password first, so a wrong current password stays CURRENT_PASSWORD_INVALID', async () => {
+    const f = fixture();
+    await expect(f.service.change(f.principal, { currentPassword: 'wrong', newPassword: '01234567xyz' }, randomUUID(), randomUUID())).rejects.toMatchObject({ code: 'CURRENT_PASSWORD_INVALID' });
+  });
   it('refuses incorrect current password without changing credentials or sessions', async () => {
     const f = fixture();
     await expect(f.service.change(f.principal, { currentPassword: 'wrong', newPassword: 'new-password-secret' }, randomUUID(), randomUUID())).rejects.toMatchObject({ code: 'CURRENT_PASSWORD_INVALID' });

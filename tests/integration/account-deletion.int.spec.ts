@@ -317,6 +317,8 @@ describe('P5-6a public account deletion', () => {
       await login(c.phone, 'Wrong-Password-1');
     }
     expect(await attemptsTotal()).toBe(0);
+    expect(await countRows(app.pool, 'SELECT 1 FROM app.client_login_failures WHERE locked_until > clock_timestamp()')).toBeGreaterThan(0);
+    await app.pool.query('DELETE FROM app.client_login_failures');
     expect(await erase(c.phone)).toBe('DELETED');
   });
 

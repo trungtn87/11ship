@@ -5,6 +5,7 @@ import { AuthenticatedRequest, AuthPrincipal } from '../auth/auth-principal';
 import { AllowLockedDriver } from '../auth/allow-locked-driver';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
+import { OtpClientIp, OtpIpRequest } from '../auth/otp-client-ip';
 import { NativeRequestEvidence } from '../client-device/client-device-proof-service';
 import { BindingInfo } from '../client-device/client-device-binding-participant';
 import { CLIENT_AUTH_SETTINGS, ClientAuthSettings } from './client-auth-policy';
@@ -49,6 +50,7 @@ export class ClientAuthController {
     private readonly login: ClientLoginService,
     private readonly sessions: ClientSessionService,
     @Inject(CLIENT_AUTH_SETTINGS) private readonly settings: ClientAuthSettings,
+    private readonly clientIp: OtpClientIp,
   ) {}
 
   @Get('config')
@@ -85,11 +87,11 @@ export class ClientAuthController {
   async loginUser(
     @Body() body: unknown,
     @Headers('idempotency-key') idempotencyKey: string | string[] | undefined,
-    @Req() request: AuthenticatedRequest,
+    @Req() request: AuthenticatedRequest & OtpIpRequest,
     @Res({ passthrough: true }) response: StatusSettableResponse,
   ) {
     const input = parseClientLoginBody(body);
-    const outcome = await this.login.login(input, idempotencyKey, request.requestId ?? randomUUID(), evidenceOf(request));
+    const outcome = await this.login.login(input, idempotencyKey, request.requestId ?? randomUUID(), evidenceOf(request), this.clientIp.identity(request));
     bindingHeaders(response, outcome.binding);
     return { data: outcome.payload };
   }

@@ -152,6 +152,7 @@ describe('M01-A1 — Auth Core migration', () => {
       '1799107200000_driver-bank-otp',
       '1799193600000_shop-wallet-monthly-fee',
       '1799280000000_shop-wallet-withdrawal', '1799452800000_add-shop-banner',
+      '1799539200000_auth-otp-hardening',
     ]);
     expect(names.filter((name) => name.endsWith('create-auth-core'))).toHaveLength(1);
   });

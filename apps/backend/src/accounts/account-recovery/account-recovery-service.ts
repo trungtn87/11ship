@@ -9,6 +9,7 @@ import { SessionRepository } from '../auth/session-repository';
 import { AccountScope, ResetTargetRow, UserRepository } from '../auth/user-repository';
 import { RECOVER_ACCOUNT_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RESET_PASSWORD_PURPOSE } from '../auth/auth-constants';
 import { ProofRepository } from '../auth/proof-repository';
+import { assertPasswordNotFromPhone } from '../auth/auth-validation';
 import { digestToken, parseCanonicalToken } from '../auth/tokens';
 import { OtpRequestResult, OtpVerifyResult, VerificationService } from '../auth/verification-service';
 import { AppError } from '../../platform/common/app-errors';
@@ -140,7 +141,7 @@ export class AccountRecoveryService {
       await this.assertAppResetEnabled();
     }
     parseIdempotencyKey(idempotencyKey);
-    const proofId = await this.#proofIdOf(input.verificationToken);
+    const proofId = await this.#proofIdOf(input.verificationToken, input.password);
     const token = parseCanonicalToken(input.verificationToken) as string;
     const passwordHash = await this.hasher.hash(input.password);
     const outcome = await this.executor.execute(
@@ -214,7 +215,7 @@ export class AccountRecoveryService {
   ): Promise<ResetOutcome> {
     this.assertSmsOtpOpen();
     parseIdempotencyKey(idempotencyKey);
-    const proofId = await this.#proofIdOf(input.verificationToken);
+    const proofId = await this.#proofIdOf(input.verificationToken, input.password);
     const token = parseCanonicalToken(input.verificationToken) as string;
     const passwordHash = await this.hasher.hash(input.password);
     const outcome = await this.executor.execute(
@@ -344,17 +345,18 @@ export class AccountRecoveryService {
     return ack;
   }
 
-  async #proofIdOf(rawToken: string): Promise<string> {
+  async #proofIdOf(rawToken: string, password: string): Promise<string> {
     const token = parseCanonicalToken(rawToken);
     if (token === undefined) {
       throw new AppError('VERIFICATION_PROOF_INVALID');
     }
     const tokenDigest = digestToken(token);
-    const proofId = await this.transactions.withTransaction((context) => this.proofs.findIdByDigest(context, tokenDigest));
-    if (proofId === undefined) {
+    const owner = await this.transactions.withTransaction((context) => this.proofs.findOwnerByDigest(context, tokenDigest));
+    if (owner === undefined) {
       throw new AppError('VERIFICATION_PROOF_INVALID');
     }
-    return proofId;
+    assertPasswordNotFromPhone(password, owner.phoneNormalized);
+    return owner.proofId;
   }
 
   async #targetByPhone(context: TransactionContext, scope: AccountScope, phoneNormalized: string): Promise<ResetTargetRow | undefined> {

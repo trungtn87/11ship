@@ -1,0 +1,63 @@
+const COMMON_PASSWORDS: ReadonlySet<string> = new Set([
+  '12345678',
+  '123456789',
+  '1234567890',
+  '0123456789',
+  '12345678910',
+  '87654321',
+  '987654321',
+  '0987654321',
+  '9876543210',
+  '11111111',
+  '00000000',
+  '88888888',
+  '66666666',
+  '99999999',
+  'aaaaaaaa',
+  '12341234',
+  '12121212',
+  '11223344',
+  '123123123',
+  '147258369',
+  '123654789',
+  '147852369',
+  '12345678a',
+  '123456789a',
+  'a1234567',
+  'a12345678',
+  'abc12345',
+  'abcd1234',
+  '1234abcd',
+  'abcdefgh',
+  'password',
+  'password1',
+  'password123',
+  'passw0rd',
+  'iloveyou',
+  'iloveyou1',
+  'qwertyui',
+  'qwerty123',
+  'qwertyuiop',
+  'asdfghjk',
+  'zxcvbnm1',
+  '1q2w3e4r',
+  '1qaz2wsx',
+  'admin123',
+  'admin1234',
+  'matkhau1',
+  'matkhau123',
+  'anhyeuem',
+  'emyeuanh',
+  'yeuemmaimai',
+  '11ship123',
+  '11food123',
+]);
+
+export function isCommonPassword(password: string): boolean {
+  return COMMON_PASSWORDS.has(password.toLowerCase());
+}
+
+export function isPhoneDerivedPassword(password: string, phoneNormalized: string): boolean {
+  const digits = phoneNormalized.replace(/[^0-9]/g, '');
+  return digits.length >= 8 && password.includes(digits.slice(-8));
+}
