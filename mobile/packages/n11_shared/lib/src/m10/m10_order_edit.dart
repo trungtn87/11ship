@@ -25,6 +25,9 @@ String _vnd(int amount) {
   return '${amount < 0 ? '-' : ''}$out đ';
 }
 
+bool _canSaveEdit(CheckoutPreview preview) =>
+    preview.ok || (preview.blockers.isNotEmpty && preview.blockers.every((String b) => b.startsWith('SCHEDULE_')) && preview.lines.every((PreviewLine l) => l.issue == null));
+
 class _EditLine {
   _EditLine({required this.itemId, required this.name, required this.quantity, required this.priceVnd, this.note});
 
@@ -83,7 +86,7 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
         recipientName: _name.text.trim(),
         recipientPhone: _phone.text.trim(),
         address: _address,
-        scheduledFor: null,
+        scheduledFor: widget.order.scheduledFor,
         tipVnd: _tipVnd,
       );
 
@@ -116,7 +119,7 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
           final int index = _lines.indexWhere((_EditLine l) => l.itemId == p.itemId && l.note == p.note);
           if (index >= 0 && p.priceVnd != null) _lines[index].priceVnd = p.priceVnd!;
         }
-        if (!preview.ok) _message = 'Có món không còn bán hoặc đã đổi giá. Hãy kiểm tra các món bên dưới.';
+        if (!_canSaveEdit(preview)) _message = 'Có món không còn bán hoặc đã đổi giá. Hãy kiểm tra các món bên dưới.';
       });
     } on M07Failure catch (failure) {
       if (!mounted || epoch != _draftEpoch) return;
@@ -129,7 +132,7 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
 
   Future<void> _save() async {
     final CheckoutPreview? preview = _preview;
-    if (preview == null || !preview.ok) {
+    if (preview == null || !_canSaveEdit(preview)) {
       await _review();
       return;
     }
@@ -229,7 +232,7 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
   Widget build(BuildContext context) {
     final CheckoutPreview? preview = _preview;
     final Set<String> flagged = preview == null ? const <String>{} : <String>{for (final PreviewLine l in preview.lines) if (l.issue != null) l.itemId};
-    final bool pricedOk = preview != null && preview.ok;
+    final bool pricedOk = preview != null && _canSaveEdit(preview);
     return m07Page(
       'Sửa đơn',
       widget.runtime.customer.isSample,
