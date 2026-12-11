@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { CUSTOMER_ROLE } from '../../accounts/auth/auth-constants';
 import { AuthPrincipal } from '../../accounts/auth/auth-principal';
 import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
 import { UserRepository } from '../../accounts/auth/user-repository';
@@ -30,6 +31,14 @@ export class DeliveryActors {
 
   async assertNewWorkAllowed(context: TransactionContext, userId: string): Promise<void> {
     await this.sessionAuth.assertNewWorkAllowed(context, userId);
+  }
+
+  async customer(context: TransactionContext, principal: AuthPrincipal, mode: 'update' | 'share'): Promise<ClientActor> {
+    const actor = await this.authority.lock(context, principal, mode);
+    if (actor.app !== 'FOOD' || !(await this.users.hasRole(context, actor.userId, CUSTOMER_ROLE))) {
+      throw new AppError('ROLE_NOT_AVAILABLE');
+    }
+    return actor;
   }
 
   async shopWriter(context: TransactionContext, principal: AuthPrincipal): Promise<ShopCaller> {

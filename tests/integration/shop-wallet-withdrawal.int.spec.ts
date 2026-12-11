@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
 import { AuthPrincipal } from '../../apps/backend/src/accounts/auth/auth-principal';
-import { CustomerProfileRepository } from '../../apps/backend/src/accounts/auth/customer-profile-repository';
 import { VerificationService } from '../../apps/backend/src/accounts/auth/verification-service';
 import { AdminSystemActor } from '../../apps/backend/src/admin/admin-provisioning/admin-system-actor';
 import { AdminShopWithdrawalService } from '../../apps/backend/src/admin/admin-finance/admin-shop-withdrawal-service';
@@ -100,7 +99,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
   } as unknown as VerificationService;
 
   const lazyManager = { withTransaction: <T>(work: (context: TransactionContext) => Promise<T>) => tx(work) } as unknown as TransactionManager;
-  const service = new ShopWithdrawalService(lazyManager, executor, actors, wallets, banks, withdrawals, parameters, verification, new CustomerProfileRepository(), new AuditWriter(), new OutboxWriter());
+  const service = new ShopWithdrawalService(lazyManager, executor, actors, wallets, banks, withdrawals, parameters, verification, new AuditWriter(), new OutboxWriter());
 
   let adminUser = '';
   let adminRights = new Set<string>();
@@ -192,6 +191,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
   const verifiedShop = async (balance: number): Promise<Shop> => {
     const shop = await makeShop();
     await saveBank(shop, VERIFIED_HOLDER);
+    await tx((context) => banks.markVerified(context, shop.shopId, shop.userId));
     await fund(shop, balance);
     return shop;
   };
@@ -465,7 +465,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await expect(create(shop, 100_000)).resolves.toMatchObject({ state: 'PENDING' });
     });
 
-    it('a rejected account cannot withdraw; a holder equal to the owner name is VERIFIED at once', async () => {
+    it('a rejected account cannot withdraw; a holder equal to the owner name still waits for an Administrator', async () => {
       const shop = await makeShop();
       await fund(shop, 300_000);
       await saveBank(shop, 'AI DO');
@@ -473,8 +473,11 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const token = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> }).items.find((i) => i.shop_id === shop.shopId) as { version_token: number };
       await admin.rejectBank('t', 'c', shop.shopId, token.version_token, 'Tên không khớp', key(), meta());
       await expect(create(shop, 100_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_BANK_NOT_VERIFIED' });
-      const verified = (await saveBank(shop, 'nguyễn văn quán')) as { bank: { verification_state: string } };
-      expect(verified.bank.verification_state).toBe('VERIFIED');
+      const matching = (await saveBank(shop, 'nguyễn văn quán')) as { bank: { verification_state: string } };
+      expect(matching.bank.verification_state).toBe('UNVERIFIED');
+      await expect(create(shop, 100_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_BANK_NOT_VERIFIED' });
+      const next = ((await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> }).items.find((i) => i.shop_id === shop.shopId) as { version_token: number };
+      await admin.verifyBank('t', 'c', shop.shopId, next.version_token, key(), meta());
       await expect(create(shop, 100_000)).resolves.toMatchObject({ state: 'PENDING' });
     });
 
@@ -511,7 +514,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const good = proofFor(shop, VERIFIED_HOLDER);
       await attempt(good);
       await expect(attempt(good)).rejects.toMatchObject({ code: 'OTP_ALREADY_USED' });
-      expect(((await service.readBank(shop.principal)) as { bank: { verification_state: string } }).bank.verification_state).toBe('VERIFIED');
+      expect(((await service.readBank(shop.principal)) as { bank: { verification_state: string } }).bank.verification_state).toBe('UNVERIFIED');
     });
   });
 

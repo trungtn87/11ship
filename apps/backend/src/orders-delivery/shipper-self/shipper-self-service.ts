@@ -7,7 +7,7 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { DriverBankRepository } from '../driver/driver-bank-repository';
 import { DriverEventRepository } from '../driver/driver-event-repository';
 import { DriverPatch, DriverRepository, DriverRow, NOW } from '../driver/driver-repository';
-import { holderMatchesName, SHIPPER_BANKS } from '../driver/shipper-banks';
+import { SHIPPER_BANKS } from '../driver/shipper-banks';
 import { ShipperWalletParametersReader } from '../driver/shipper-wallet-parameters';
 import { VerificationService } from '../../accounts/auth/verification-service';
 import { digestToken } from '../../accounts/auth/tokens';
@@ -175,32 +175,26 @@ export class ShipperSelfService {
         if ((await this.walletReads.openWithdrawalCountOfDriver(context, driver.driverId)) > 0) throw new AppError('DRIVER_WALLET_NOT_SETTLED');
         await this.verification.spendBankProof(context, input.verificationToken, principal.phoneNormalized, bindingDigest);
         const current = await this.banks.find(context, driver.driverId);
-        const autoVerified = holderMatchesName(driver.fullName, input.accountHolder);
         const sameDetails =
           current !== undefined &&
           current.bankCode === input.bank.code &&
           current.accountNumber === input.accountNumber &&
           current.accountHolder === input.accountHolder;
-        if (sameDetails && (current.verificationState === 'VERIFIED' || !autoVerified)) {
+        if (sameDetails) {
           return undefined;
         }
-        if (!sameDetails) {
-          await this.banks.upsertUnverified(context, driver.driverId, {
-            bankCode: input.bank.code,
-            bankName: input.bank.name,
-            accountNumber: input.accountNumber,
-            accountHolder: input.accountHolder,
-          });
-        }
-        if (autoVerified) {
-          await this.banks.markVerified(context, driver.driverId, principal.userId);
-        }
+        await this.banks.upsertUnverified(context, driver.driverId, {
+          bankCode: input.bank.code,
+          bankName: input.bank.name,
+          accountNumber: input.accountNumber,
+          accountHolder: input.accountHolder,
+        });
         const stopAccepting = false;
         const updated = await this.#write(context, driver, stopAccepting ? { acceptingDeliveries: false } : {});
         return {
           driver: updated,
           change: 'bank_changed',
-          detail: { bank_code: input.bank.code, was_verified: current?.verificationState === 'VERIFIED', auto_verified: autoVerified, accepting_stopped: stopAccepting },
+          detail: { bank_code: input.bank.code, was_verified: current?.verificationState === 'VERIFIED', accepting_stopped: stopAccepting },
         };
       },
     );
