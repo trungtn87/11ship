@@ -589,6 +589,7 @@ export class OrderCustomerService {
         if (locked === undefined || locked.customerUserId !== actor.userId) {
           throw new AppError('ORDER_NOT_FOUND');
         }
+        await this.#assertNotOwnShop(context, locked.shopId, actor.userId);
         if (locked.status !== 'PENDING_CONFIRMATION') {
           throw new AppError('ORDER_EDIT_LOCKED');
         }

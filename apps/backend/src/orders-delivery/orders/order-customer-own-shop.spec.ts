@@ -5,6 +5,7 @@ const OWNER = '11111111-1111-4111-8111-111111111111';
 const OWN_SHOP = 'cccccccc-0000-4000-8000-000000000001';
 const OTHER_SHOP = 'cccccccc-0000-4000-8000-000000000002';
 const ORDER_ID = 'bbbbbbbb-0000-4000-8000-000000000001';
+const OTHER_ORDER_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
 
 const REACHED = new Error('passed the own shop check');
 
@@ -14,8 +15,11 @@ function fixture() {
   const executor = { execute: async (_options: unknown, work: (c: never) => Promise<unknown>) => work(context) };
   const authority = { lock: async () => ({ userId: OWNER, app: 'FOOD', storedActiveRole: 'SHOP' }), assertNewWorkAllowed: async () => undefined };
   const users = { hasRole: async () => true };
+  const stored = (orderId: string) => ({ orderId, customerUserId: OWNER, shopId: orderId === ORDER_ID ? OWN_SHOP : OTHER_SHOP, status: 'PENDING_CONFIRMATION', version: 1 });
   const orders = {
     findByClientRef: async () => undefined,
+    findById: async (_c: unknown, orderId: string) => stored(orderId),
+    lockById: async (_c: unknown, orderId: string) => stored(orderId),
     findOfCustomer: async (_c: unknown, orderId: string) => ({ orderId, shopId: orderId === ORDER_ID ? OWN_SHOP : OTHER_SHOP }),
   };
   const shopRepo = {
@@ -63,6 +67,8 @@ const checkout = (shopId: string) =>
 
 const principal = { userId: OWNER, sessionId: 's' } as never;
 
+const change = { expectedVersion: 1, lines: [], tipVnd: 0, expectedItemsTotalVnd: 0, expectedQuote: null, note: null, deliveryNote: null, recipientName: 'A', recipientPhone: '+84900000000', address: { addressId: null, addressText: 'x', lat: null, lng: null } } as never;
+
 describe('a shop owner cannot order from their own shop', () => {
   it('refuses placing an order', async () => {
     const { service } = fixture();
@@ -82,6 +88,16 @@ describe('a shop owner cannot order from their own shop', () => {
   it('refuses reordering an order of the own shop', async () => {
     const { service } = fixture();
     await expect(service.reorder(principal, ORDER_ID, { replaceCart: false } as never, 'key')).rejects.toMatchObject({ code: 'ORDER_OWN_SHOP' });
+  });
+
+  it('refuses editing an order that was placed at the own shop', async () => {
+    const { service } = fixture();
+    await expect(service.edit(principal, ORDER_ID, change, 'key', 'req')).rejects.toMatchObject({ code: 'ORDER_OWN_SHOP', status: 409 });
+  });
+
+  it('lets the same owner edit an order at another shop', async () => {
+    const { service } = fixture();
+    await expect(service.edit(principal, OTHER_ORDER_ID, change, 'key', 'req')).rejects.toBe(REACHED);
   });
 
   it('lets the same owner order from another shop', async () => {

@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import { CUSTOMER_ROLE } from '../accounts/auth/auth-constants';
 import { AuthPrincipal } from '../accounts/auth/auth-principal';
+import { UserRepository } from '../accounts/auth/user-repository';
 import { ClientActor, ClientSessionAuthority } from '../accounts/client-auth/client-session-authority';
 import { AppError } from '../platform/common/app-errors';
 import { JsonObject } from '../platform/idempotency/idempotency-executor';
@@ -59,6 +61,7 @@ export class NotificationInboxService {
     private readonly recipients: NotificationRecipients,
     private readonly signal: NotificationSignal,
     @Inject(PUSH_PROVIDER) private readonly provider: PushProvider,
+    private readonly users: UserRepository,
   ) {}
 
   async list(principal: AuthPrincipal, query: InboxQuery): Promise<JsonObject> {
@@ -126,7 +129,7 @@ export class NotificationInboxService {
       }
       await this.repo.markRead(context, actor.userId, actor.app, [n.notificationId]);
       const byRelation = audienceRequested && actor.app === 'FOOD';
-      const outcome: Access = (byRelation ? await this.#accessByRelation(context, actor, n) : undefined) ?? (await this.#access(context, actor, n));
+      const outcome: Access = (byRelation ? await this.#accessWithRole(context, actor, n) : undefined) ?? (await this.#access(context, actor, n));
       const nowMs = await freshClockMs(context);
       const target = outcome.kind === 'NO_ACCESS' ? null : outcome.target ?? { type: n.targetType, id: n.targetId, ...(n.targetType === 'DELIVERY_LIST' ? { list: listOf(n.kind) } : {}) };
       return {
@@ -142,7 +145,16 @@ export class NotificationInboxService {
     });
   }
 
-  async #accessByRelation(context: TransactionContext, actor: ClientActor, n: NotificationRow): Promise<Access | undefined> {
+  async #accessWithRole(context: TransactionContext, actor: ClientActor, n: NotificationRow): Promise<Access | undefined> {
+    const roles = {
+      CUSTOMER: await this.users.hasRole(context, actor.userId, CUSTOMER_ROLE),
+      SHOP: await this.users.hasRole(context, actor.userId, 'SHOP'),
+    };
+    const access = await this.#accessByRelation(context, actor, n, roles);
+    return access?.audience !== undefined && !roles[access.audience] ? DENIED : access;
+  }
+
+  async #accessByRelation(context: TransactionContext, actor: ClientActor, n: NotificationRow, roles: Readonly<Record<Audience, boolean>>): Promise<Access | undefined> {
     const id = n.targetId;
     if (id === null) {
       return undefined;
@@ -151,10 +163,11 @@ export class NotificationInboxService {
       case 'ORDER': {
         const asCustomer = await this.recipients.orderAccessFor(context, id, actor.userId, 'CUSTOMER');
         const asShop = await this.recipients.orderAccessFor(context, id, actor.userId, 'SHOP');
-        if (asShop.access && (!asCustomer.access || actor.storedActiveRole === 'SHOP')) {
+        const mayBuy = asCustomer.access && roles.CUSTOMER;
+        if (asShop.access && roles.SHOP && (!mayBuy || actor.storedActiveRole === 'SHOP')) {
           return granted('SHOP', asShop.ended, asShop.status);
         }
-        return asCustomer.access ? granted('CUSTOMER', asCustomer.ended, asCustomer.status) : DENIED;
+        return mayBuy ? granted('CUSTOMER', asCustomer.ended, asCustomer.status) : DENIED;
       }
       case 'DELIVERY': {
         const facts = await this.recipients.deliveryAccessFor(context, id, actor.userId, 'FOOD');

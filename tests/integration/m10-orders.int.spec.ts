@@ -522,6 +522,24 @@ describe('M10 — food orders', () => {
     expect((await orderRow(id)).version).toBe('1');
   });
 
+  it('#458: an order that already sits at the buyer\'s own shop can no longer be edited', async () => {
+    const taken = await createShopOwner(app);
+    extraShops.push(taken.shopId);
+    extraUsers.push(taken.userId);
+    await openAllWeek(app, taken.shopId);
+    const dish = await newDish(app, taken.token, 'Món quán sắp là của mình', 10_000);
+    const buyer = await newCustomer(app, 'Phạm Thị Chi');
+    extraCustomers.push(buyer.userId);
+    extraUsers.push(buyer.userId);
+    const order = await place(buyer, [line(dish, 1)], { shop_id: taken.shopId });
+    const id = String(order.order_id);
+    const edited = ok(await edit(buyer, order, [line(dish, 2)]));
+    expect(edited.version).toBe(2);
+    await app.pool.query('UPDATE app.shop_members SET user_id = $2::uuid WHERE shop_id = $1::uuid', [taken.shopId, buyer.userId]);
+    expect(refused(await edit(buyer, edited, [line(dish, 3)]))).toEqual({ status: 409, code: 'ORDER_OWN_SHOP' });
+    expect(await orderRow(id)).toMatchObject({ version: '2', customer_edit_count: 1 });
+  });
+
   it('#238: after the shop confirmed nothing can be edited ("contact the shop"); a shop that looked at the old version cannot confirm it; the shop\'s own price edits end with the customer\'s new version', async () => {
     const first = await place(alice, [line(pho, 1)]);
     const confirmedOrder = await confirm(first);

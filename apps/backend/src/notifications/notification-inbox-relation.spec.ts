@@ -38,7 +38,7 @@ const COMPLAINTS: Record<string, { complaintId: string; submitterUserId: string;
   [SHOP_COMPLAINT]: { complaintId: SHOP_COMPLAINT, submitterUserId: SOMEONE, submitterRole: 'CUSTOMER', shopId: MY_SHOP, driverId: null, status: 'OPEN' },
 };
 
-function open(targetType: string, targetId: string, activeRole: 'CUSTOMER' | 'SHOP', audienceAware = true) {
+function open(targetType: string, targetId: string, activeRole: 'CUSTOMER' | 'SHOP', audienceAware = true, roles: readonly string[] = ['CUSTOMER', 'SHOP']) {
   const context = { query: async () => ({ rows: [{ now_ms: 1767225600000 }] }) } as unknown as TransactionContext;
   const shopOwnerOf = (shopId: string) => (shopId === MY_SHOP ? ME : SOMEONE);
   const recipients = new NotificationRecipients(
@@ -66,6 +66,7 @@ function open(targetType: string, targetId: string, activeRole: 'CUSTOMER' | 'SH
     recipients,
     {} as never,
     {} as never,
+    { hasRole: async (_c: unknown, userId: string, role: string) => userId === ME && roles.includes(role) } as never,
   );
   return service.open({} as never, row.notificationId, audienceAware);
 }
@@ -96,6 +97,27 @@ describe('11Food notice access follows the relation to the order, not the active
   it('gives nothing about an order or call of somebody else', async () => {
     expect(await open('ORDER', STRANGER_ORDER, 'SHOP')).toMatchObject({ outcome: 'NO_ACCESS', target: null, audience: null, delivery_state: null });
     expect(await open('DELIVERY', STRANGER_CALL, 'CUSTOMER')).toMatchObject({ outcome: 'NO_ACCESS', target: null, audience: null });
+  });
+
+  it.each([
+    ['ORDER', PERSONAL_ORDER],
+    ['DELIVERY', PERSONAL_CALL],
+    ['COMPLAINT', MY_COMPLAINT],
+  ])('gives nothing about a personal %s to an account without the CUSTOMER role', async (type, id) => {
+    expect(await open(type, id, 'SHOP', true, ['SHOP'])).toMatchObject({ outcome: 'NO_ACCESS', target: null, audience: null, delivery_state: null, object_state: null });
+  });
+
+  it.each([
+    ['ORDER', SHOP_ORDER],
+    ['DELIVERY', SHOP_DIRECT],
+    ['DELIVERY', SHOP_ORDER_DELIVERY],
+    ['COMPLAINT', SHOP_COMPLAINT],
+  ])('gives nothing about a shop %s to an account without the SHOP role', async (type, id) => {
+    expect(await open(type, id, 'SHOP', true, ['CUSTOMER'])).toMatchObject({ outcome: 'NO_ACCESS', target: null, audience: null, delivery_state: null, object_state: null });
+  });
+
+  it('opens a personal order for a customer without a shop', async () => {
+    expect(await open('ORDER', PERSONAL_ORDER, 'CUSTOMER', true, ['CUSTOMER'])).toMatchObject({ outcome: 'OK', audience: 'CUSTOMER' });
   });
 
   it('keeps the role based answer, without an audience, for an app that does not ask for it', async () => {
