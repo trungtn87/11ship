@@ -243,7 +243,7 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
                     TextButton(
                         key: const Key('pick-edit-current'),
                         onPressed: () => _openMapFrom(widget.initial),
-                        child: Text(widget.initial.text.trim().isEmpty ? 'Chọn trên bản đồ' : 'Sửa')),
+                        child: const Text('Chọn trên bản đồ')),
                   ]),
                   ),
                 ),

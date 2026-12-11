@@ -177,6 +177,32 @@ void main() {
     expect(find.text('22.66,106.25'), findsOneWidget);
   });
 
+  testWidgets('with no address in use the map button reads Chọn trên bản đồ and opens the map',
+      (WidgetTester tester) async {
+    final _Harness h = _Harness(
+        book: AddressBookController(api: _Book(<DeliveryAddress>[_saved('h1')])));
+    await h.mount(tester);
+    expect(find.text('Chọn trên bản đồ'), findsOneWidget);
+    expect(find.text('Sửa'), findsNothing);
+    await tester.tap(find.byKey(const Key('pick-edit-current')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('location-address-text')), findsOneWidget);
+  });
+
+  testWidgets('with an address in use the map button also reads Chọn trên bản đồ and opens the map',
+      (WidgetTester tester) async {
+    final _Harness h = _Harness(
+        book: AddressBookController(api: _Book(<DeliveryAddress>[_saved('h1')])),
+        initial: const AddressLocation('12 Lê Lợi',
+            latitude: 22.66, longitude: 106.25));
+    await h.mount(tester);
+    expect(find.text('Chọn trên bản đồ'), findsOneWidget);
+    expect(find.text('Sửa'), findsNothing);
+    await tester.tap(find.byKey(const Key('pick-edit-current')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('location-address-text')), findsOneWidget);
+  });
+
   testWidgets('Thêm địa chỉ mới and the map icon both open the map',
       (WidgetTester tester) async {
     final _Harness h =
