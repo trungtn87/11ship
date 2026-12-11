@@ -108,12 +108,13 @@ void main() {
     expect(tester.widget<TextButton>(find.byKey(const Key('shop-banner-remove'))).onPressed, isNull);
   });
 
-  testWidgets('the shop page shows the banner only when there is one', (WidgetTester tester) async {
+  testWidgets('the shop page shows the owner banner above the name, or the default cover', (WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp(theme: buildN11Theme(), home: Scaffold(body: SingleChildScrollView(child: ShopMenuContent(view: menuView(), preview: false, onHours: () {})))));
-    expect(find.byKey(const Key('shop-view-banner')), findsNothing);
+    expect(find.byKey(const Key('shop-view-banner-default')), findsOneWidget);
     await tester.pumpWidget(MaterialApp(theme: buildN11Theme(), home: Scaffold(body: SingleChildScrollView(child: ShopMenuContent(view: menuView(bannerBytes: base64Decode(png)), preview: false, onHours: () {})))));
     final Finder shown = find.byKey(const Key('shop-view-banner'));
     expect(shown, findsOneWidget);
+    expect(find.byKey(const Key('shop-view-banner-default')), findsNothing);
     expect(tester.getTopLeft(shown).dy, lessThan(tester.getTopLeft(find.byKey(const Key('shop-view-name'))).dy));
   });
 

@@ -38,6 +38,9 @@ import 'shop_ops_controller.dart';
   }
 }
 
+const double _shopCoverHeight = 156;
+const double _shopDefaultCoverHeight = 112;
+
 class ShopMenuContent extends StatefulWidget {
   const ShopMenuContent({
     super.key,
@@ -53,9 +56,13 @@ class ShopMenuContent extends StatefulWidget {
     this.ratingSource,
     this.ratingShopId,
     this.contactLauncher = const MethodChannelContactLauncher(),
+    this.bleedTopInset,
+    this.notice,
   });
 
   final ContactLauncher contactLauncher;
+  final double? bleedTopInset;
+  final Widget? notice;
 
   final String? orderShopId;
   final Widget? ratings;
@@ -151,73 +158,127 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
     await showDishSheet(context, cart: runtime.cart, shopId: widget.orderShopId!, shopName: widget.view.name, itemId: item.id, name: displayName, priceVnd: item.priceVnd, description: item.description, canAdd: () => !widget.stale && widget.view.availabilityReason == 'ONLINE' && runtime.canOrder());
   }
 
+  static const double _logoSize = 76;
+  static const double _logoRise = 26;
+  static const double _panelOverlap = 16;
+
+  Widget _buildHero(ShopMenuView view, Widget info) {
+    final bool hasBanner = view.bannerUrl != null || view.bannerBytes != null;
+    final bool bleed = widget.bleedTopInset != null;
+    final double coverHeight = (widget.bleedTopInset ?? 0) + (hasBanner ? _shopCoverHeight : _shopDefaultCoverHeight);
+    final double panelTop = coverHeight - _panelOverlap;
+    final BorderRadius coverRadius = bleed ? BorderRadius.zero : BorderRadius.circular(12);
+    return Stack(
+      children: <Widget>[
+        SizedBox(
+          key: const Key('shop-view-banner'),
+          width: double.infinity,
+          height: coverHeight,
+          child: hasBanner
+              ? ShopLogoImage(url: view.bannerUrl, bytes: view.bannerBytes, aspectRatio: null, clipRadius: coverRadius)
+              : _DefaultShopCover(radius: coverRadius),
+        ),
+        Padding(padding: EdgeInsets.only(top: panelTop), child: info),
+        Positioned(
+          left: N11Space.gap4,
+          top: panelTop - _logoRise,
+          width: _logoSize,
+          height: _logoSize,
+          child: Container(
+            key: const Key('shop-view-logo-frame'),
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: N11Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: <BoxShadow>[BoxShadow(color: Colors.black.withValues(alpha: 0.12), offset: const Offset(0, 2), blurRadius: 8)],
+            ),
+            child: ShopLogoImage(key: const Key('shop-view-logo'), url: view.logoUrl, bytes: view.logoBytes, borderRadius: 13),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildHeader(BuildContext context, ShopMenuView view, ({String label, ChipKind kind}) chip, {bool isNewShop = false, Widget? ratingWidget}) {
-    return N11Card(
-      child: Row(
+    final TextStyle detail = N11Text.caption.copyWith(fontSize: 13, fontWeight: FontWeight.w400);
+    return Container(
+      key: const Key('shop-view-info'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(N11Space.gap4, 0, N11Space.gap4, N11Space.gap3),
+      decoration: BoxDecoration(
+        color: N11Colors.white,
+        borderRadius: BorderRadius.vertical(
+          top: const Radius.circular(_panelOverlap),
+          bottom: widget.bleedTopInset != null ? Radius.zero : const Radius.circular(kRadiusCard),
+        ),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          SizedBox(width: 76, height: 76, child: ShopLogoImage(key: const Key('shop-view-logo'), url: view.logoUrl, bytes: view.logoBytes)),
-          const SizedBox(width: N11Space.gap3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const SizedBox(width: _logoSize, height: _logoSize - _logoRise),
+              const SizedBox(width: N11Space.gap3),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: N11Space.gap2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
                         capitalizeFirst(view.name),
                         key: const Key('shop-view-name'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w700, color: N11Colors.black),
+                        style: const TextStyle(fontSize: 19, height: 1.25, fontWeight: FontWeight.w700, color: N11Colors.black),
                       ),
-                    ),
-                    if (!widget.preview && !view.contact.isEmpty) ...<Widget>[
-                      const SizedBox(width: N11Space.gap2),
-                      ShopContactBar(contact: view.contact, launcher: widget.contactLauncher),
-                    ],
-                  ],
-                ),
-                if (widget.preview) const Padding(padding: EdgeInsets.only(top: 4), child: N11Chip('Xem trước', kind: ChipKind.dark)),
-                if (view.address.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(capitalizeFirst(view.address), maxLines: 2, overflow: TextOverflow.ellipsis, style: N11Text.caption),
-                  ),
-                const SizedBox(height: N11Space.gap2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      N11Chip(chip.label, key: const Key('shop-view-chip'), kind: chip.kind),
-                      if (isNewShop) ...<Widget>[
-                        const SizedBox(width: 6),
-                        const N11Chip('★ Quán mới', key: Key('shop-new-badge'), kind: ChipKind.yellow),
-                      ],
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 5),
-                        child: Text('•', style: N11Text.caption),
-                      ),
-                      InkWell(
-                        key: const Key('shop-view-hours'),
-                        onTap: widget.onHours,
-                        borderRadius: BorderRadius.circular(6),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                          child: Text('Xem giờ hoạt động >', style: N11Text.link.copyWith(fontSize: 12.5)),
+                      if (view.address.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: N11Space.gap1),
+                          child: Text(capitalizeFirst(view.address), key: const Key('shop-view-address'), maxLines: 2, overflow: TextOverflow.ellipsis, style: detail),
                         ),
-                      ),
+                      if (ratingWidget != null) Padding(padding: const EdgeInsets.only(top: N11Space.gap1), child: ratingWidget),
+                      if (widget.preview) const Padding(padding: EdgeInsets.only(top: N11Space.gap1), child: N11Chip('Xem trước', kind: ChipKind.dark)),
                     ],
                   ),
                 ),
-                if (ratingWidget != null) ratingWidget,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                N11Chip(chip.label, key: const Key('shop-view-chip'), kind: chip.kind, fontSize: 13),
+                if (isNewShop) ...<Widget>[
+                  const SizedBox(width: 6),
+                  const N11Chip('★ Quán mới', key: Key('shop-new-badge'), kind: ChipKind.yellow, fontSize: 13),
+                ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: Text('•', style: detail),
+                ),
+                InkWell(
+                  key: const Key('shop-view-hours'),
+                  onTap: widget.onHours,
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                    child: Text('Xem giờ hoạt động >', style: N11Text.link.copyWith(fontSize: 13)),
+                  ),
+                ),
               ],
             ),
           ),
+          if (!widget.preview && !view.contact.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: ShopContactBar(contact: view.contact, launcher: widget.contactLauncher),
+            ),
         ],
       ),
     );
@@ -253,10 +314,9 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
             },
           )
         : _buildHeader(context, view, chip, ratingWidget: widget.ratings);
-    return vstack(<Widget>[
-      if (view.bannerUrl != null || view.bannerBytes != null)
-        ShopLogoImage(key: const Key('shop-view-banner'), url: view.bannerUrl, bytes: view.bannerBytes, aspectRatio: 16 / 9),
-      header,
+    final Widget hero = _buildHero(view, header);
+    final Widget menu = vstack(<Widget>[
+      if (widget.notice != null) widget.notice!,
       if (!view.hasItems)
         N11InfoCard(key: const Key('shop-view-empty'), title: widget.emptyText)
       else ...<Widget>[
@@ -291,6 +351,40 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
       ],
       if (widget.preview && widget.hiddenCount > 0) const Text('Món đang ẩn không hiển thị trong bản xem trước.', key: Key('preview-hidden-note'), style: N11Text.caption),
     ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        hero,
+        Padding(
+          padding: widget.bleedTopInset != null ? const EdgeInsets.fromLTRB(N11Space.pad, N11Space.gap3, N11Space.pad, 0) : const EdgeInsets.only(top: N11Space.gap3),
+          child: menu,
+        ),
+      ],
+    );
+  }
+}
+
+class _DefaultShopCover extends StatelessWidget {
+  const _DefaultShopCover({required this.radius});
+
+  final BorderRadius radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('shop-view-banner-default'),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[N11Colors.homeBannerStart, N11Colors.homeBannerEnd],
+        ),
+      ),
+      alignment: Alignment.bottomRight,
+      padding: const EdgeInsets.fromLTRB(0, 0, N11Space.gap6, N11Space.gap6),
+      child: Icon(Icons.storefront_outlined, size: 48, color: N11Colors.black.withValues(alpha: 0.14)),
+    );
   }
 }
 
@@ -432,39 +526,125 @@ class _ShopPublicScreenState extends State<ShopPublicScreen> {
           case PublicLoad.failed:
             body = <Widget>[M02LoadFailed(onRetry: _controller.load)];
           case PublicLoad.ready:
-            body = <Widget>[
-              if (_controller.stale)
-                N11Banner(
-                  key: const Key('k01-stale'),
-                  kind: BannerKind.warn,
-                  title: 'Chưa cập nhật',
-                  text: 'Đang hiển thị dữ liệu đã tải. Kiểm tra kết nối để xem bản mới nhất.',
-                  trailing: N11Button(key: const Key('k01-reload'), label: 'Thử lại', compact: true, onPressed: _controller.load),
-                ),
-              ShopMenuContent(
-                view: view!,
-                stale: _controller.stale,
-                preview: false,
-                orderShopId: widget.shopId,
-                focusItemId: widget.focusItemId,
-                contactLauncher: widget.contactLauncher,
-                ratingSource: widget.ratings,
-                ratingShopId: widget.shopId,
-                onHours: () async {
-                  await Navigator.of(context).push(n11Route(PublicHoursScreen(view: view)));
-                  if (mounted) await _controller.freshness.reload();
-                },
-              ),
-            ];
+            body = const <Widget>[];
         }
         final OrderRuntime? orders = OrderRuntime.current;
-        return M02Scaffold(
-          title: view == null ? 'Quán' : capitalizeFirst(view.name),
+        final Widget? cartBar = view != null && orders != null ? CartBar(runtime: orders, shopId: widget.shopId) : null;
+        if (_controller.state != PublicLoad.ready) {
+          return M02Scaffold(title: view == null ? 'Quán' : capitalizeFirst(view.name), content: body, floatingFooter: cartBar);
+        }
+        final double topInset = MediaQuery.paddingOf(context).top;
+        return _ShopImmersiveScaffold(
+          title: capitalizeFirst(view!.name),
           scrollController: _scroll,
-          content: body,
-          floatingFooter: view != null && orders != null ? CartBar(runtime: orders, shopId: widget.shopId) : null,
+          coverHeight: view.bannerUrl != null || view.bannerBytes != null ? _shopCoverHeight : _shopDefaultCoverHeight,
+          lightStatusIcons: view.bannerUrl != null || view.bannerBytes != null,
+          floatingFooter: cartBar,
+          child: ShopMenuContent(
+            view: view,
+            stale: _controller.stale,
+            preview: false,
+            orderShopId: widget.shopId,
+            focusItemId: widget.focusItemId,
+            contactLauncher: widget.contactLauncher,
+            ratingSource: widget.ratings,
+            ratingShopId: widget.shopId,
+            bleedTopInset: topInset,
+            notice: _controller.stale
+                ? N11Banner(
+                    key: const Key('k01-stale'),
+                    kind: BannerKind.warn,
+                    title: 'Chưa cập nhật',
+                    text: 'Đang hiển thị dữ liệu đã tải. Kiểm tra kết nối để xem bản mới nhất.',
+                    trailing: N11Button(key: const Key('k01-reload'), label: 'Thử lại', compact: true, onPressed: _controller.load),
+                  )
+                : null,
+            onHours: () async {
+              await Navigator.of(context).push(n11Route(PublicHoursScreen(view: view)));
+              if (mounted) await _controller.freshness.reload();
+            },
+          ),
         );
       },
+    );
+  }
+}
+
+class _ShopImmersiveScaffold extends StatelessWidget {
+  const _ShopImmersiveScaffold({required this.title, required this.scrollController, required this.coverHeight, required this.lightStatusIcons, required this.child, this.floatingFooter});
+
+  final String title;
+  final ScrollController scrollController;
+  final double coverHeight;
+  final bool lightStatusIcons;
+  final Widget child;
+  final Widget? floatingFooter;
+
+  static const double _barHeight = 52;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasGradient = N11PageBackground.maybeOf(context) != null;
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    void back() => Navigator.of(context).pop();
+    return N11PageBackdrop(
+      child: Scaffold(
+        backgroundColor: hasGradient ? Colors.transparent : N11Colors.bg,
+        body: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: SingleChildScrollView(
+                controller: scrollController,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.only(bottom: safe.bottom + (floatingFooter != null ? N11Space.gap6 + 64 : N11Space.gap6)),
+                child: child,
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              child: ListenableBuilder(
+                listenable: scrollController,
+                builder: (BuildContext context, Widget? _) {
+                  final bool pinned = scrollController.hasClients && scrollController.offset >= coverHeight - _barHeight;
+                  return AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: pinned || !lightStatusIcons ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+                    child: pinned
+                        ? Container(
+                            key: const Key('shop-pinned-bar'),
+                            color: N11Colors.white,
+                            padding: EdgeInsets.only(top: safe.top),
+                            child: N11AppBar(title: title, onBack: back, transparent: false),
+                          )
+                        : Padding(
+                            padding: EdgeInsets.only(top: safe.top + N11Space.gap2, left: N11Space.gap3),
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: SizedBox(
+                                key: const Key('shop-floating-back'),
+                                width: 36,
+                                height: 36,
+                                child: IconButton(
+                                  onPressed: back,
+                                  tooltip: 'Quay lại',
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                                  style: IconButton.styleFrom(backgroundColor: const Color(0x73000000), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                  icon: const Icon(Icons.arrow_back, size: 20, color: N11Colors.white),
+                                ),
+                              ),
+                            ),
+                          ),
+                  );
+                },
+              ),
+            ),
+            if (floatingFooter != null)
+              Positioned(left: N11Space.pad, right: N11Space.pad, bottom: safe.bottom + N11Space.gap3, child: floatingFooter!),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -518,12 +698,12 @@ class _ShopRatingSummaryRow extends StatelessWidget {
       onTap: failed ? onRetry : onTap,
       borderRadius: BorderRadius.circular(kRadiusControl),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(children: <Widget>[
-          const Icon(Icons.star_rounded, color: N11Colors.yellowStrong, size: 18),
+          const Icon(Icons.star_rounded, color: N11Colors.yellowStrong, size: 14),
           const SizedBox(width: 4),
-          Expanded(child: Text(label, key: const Key('shop-rating-summary'), style: N11Text.bodyStrong.copyWith(fontSize: 13))),
-          Icon(failed ? Icons.refresh : Icons.chevron_right, color: N11Colors.ink2, size: 18),
+          Flexible(child: Text(label, key: const Key('shop-rating-summary'), style: N11Text.bodyStrong.copyWith(fontSize: 13))),
+          Icon(failed ? Icons.refresh : Icons.chevron_right, color: N11Colors.ink2, size: 16),
         ]),
       ),
     );
@@ -588,23 +768,27 @@ class ShopContactBar extends StatelessWidget {
     if (context.mounted) m02Toast(context, 'Không mở được $what. Đã sao chép để bạn dán vào ứng dụng khác.');
   }
 
-  Widget _iconAction(BuildContext context, {required Key key, required IconData icon, required String tooltip, required VoidCallback onPressed}) {
-    return SizedBox(
-      width: 34,
-      height: 34,
-      child: IconButton(
-        key: key,
-        tooltip: tooltip,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-        style: IconButton.styleFrom(
-          backgroundColor: N11Colors.bg,
-          foregroundColor: N11Colors.black,
-          side: const BorderSide(color: N11Colors.line),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+  Widget _action(BuildContext context, {required Key key, required IconData icon, required String label, required String tooltip, required VoidCallback onPressed}) {
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(
+        height: 34,
+        child: OutlinedButton.icon(
+          key: key,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: N11Colors.bg,
+            foregroundColor: N11Colors.black,
+            side: const BorderSide(color: N11Colors.line),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: const TextStyle(fontFamily: kFontFamily, fontSize: 13, fontWeight: FontWeight.w500),
+          ),
+          icon: Icon(icon, size: 16),
+          label: Text(label),
+          onPressed: onPressed,
         ),
-        icon: Icon(icon, size: 18),
-        onPressed: onPressed,
       ),
     );
   }
@@ -617,37 +801,37 @@ class ShopContactBar extends StatelessWidget {
     if (phone == null && zalo == null && messenger == null) {
       return const SizedBox.shrink();
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      spacing: N11Space.gap2,
+      runSpacing: N11Space.gap2,
       children: <Widget>[
         if (phone != null)
-          _iconAction(
+          _action(
             context,
             key: const Key('shop-contact-call'),
             icon: Icons.call_outlined,
+            label: 'Gọi',
             tooltip: 'Gọi điện',
             onPressed: () => _run(context, () => launcher.dial(phone), phone, 'ứng dụng gọi điện'),
           ),
-        if (zalo != null) ...<Widget>[
-          if (phone != null) const SizedBox(width: 6),
-          _iconAction(
+        if (zalo != null)
+          _action(
             context,
             key: const Key('shop-contact-zalo'),
             icon: Icons.chat_outlined,
+            label: 'Zalo',
             tooltip: 'Zalo',
             onPressed: () => _run(context, () => launcher.openUrl(zalo), zalo, 'Zalo'),
           ),
-        ],
-        if (messenger != null) ...<Widget>[
-          if (phone != null || zalo != null) const SizedBox(width: 6),
-          _iconAction(
+        if (messenger != null)
+          _action(
             context,
             key: const Key('shop-contact-messenger'),
             icon: Icons.forum_outlined,
+            label: 'Messenger',
             tooltip: 'Messenger',
             onPressed: () => _run(context, () => launcher.openUrl(messenger), messenger, 'Messenger'),
           ),
-        ],
       ],
     );
   }

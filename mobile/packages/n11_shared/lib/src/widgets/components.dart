@@ -20,10 +20,11 @@ Widget vstack(List<Widget> children, {double gap = N11Space.gap3}) {
 enum ChipKind { neutral, soon, ok, warn, bad, info, yellow, dark }
 
 class N11Chip extends StatelessWidget {
-  const N11Chip(this.label, {super.key, this.kind = ChipKind.neutral});
+  const N11Chip(this.label, {super.key, this.kind = ChipKind.neutral, this.fontSize = 12});
 
   final String label;
   final ChipKind kind;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +43,7 @@ class N11Chip extends StatelessWidget {
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(kRadiusPill)),
       child: Text(
         label,
-        style: TextStyle(fontSize: 12, height: 1.4, fontWeight: FontWeight.w700, color: ink),
+        style: TextStyle(fontSize: fontSize, height: 1.4, fontWeight: FontWeight.w700, color: ink),
       ),
     );
   }
