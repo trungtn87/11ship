@@ -133,7 +133,7 @@ class WithdrawalRequest {
   bool get canCancel => status == WithdrawalStatus.pending;
 }
 
-enum TxnType { topup, withdraw, commission, hold, release }
+enum TxnType { topup, withdraw, commission, hold, release, adjustment }
 
 enum TxnStatus { success, pending, processing, cancelled }
 

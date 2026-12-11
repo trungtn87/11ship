@@ -33,6 +33,8 @@ class _EditLine {
   int quantity;
   int priceVnd;
   final String? note;
+
+  String get rowId => note == null ? itemId : '$itemId|$note';
 }
 
 class OrderEditScreen extends StatefulWidget {
@@ -238,14 +240,14 @@ class _OrderEditState extends State<OrderEditScreen> with M07Actions<OrderEditSc
         const Text('Món', style: N11Text.label),
         for (int i = 0; i < _lines.length; i += 1)
           Padding(
-            key: Key('order-edit-line-${_lines[i].itemId}'),
+            key: Key('order-edit-line-${_lines[i].rowId}'),
             padding: const EdgeInsets.symmetric(vertical: N11Space.gap2),
             child: Row(children: <Widget>[
               Expanded(child: Text('${_lines[i].name}${flagged.contains(_lines[i].itemId) ? ' (cần kiểm tra)' : ''}\n${_vnd(_lines[i].priceVnd)}${_lines[i].note == null ? '' : '\nGhi chú: ${_lines[i].note}'}')),
-              IconButton(key: Key('order-edit-minus-${_lines[i].itemId}'), icon: const Icon(Icons.remove_circle_outline), onPressed: busy || _lines[i].quantity <= 1 ? null : () => setState(() { _lines[i].quantity -= 1; _touched(); })),
-              Text('${_lines[i].quantity}', key: Key('order-edit-qty-${_lines[i].itemId}')),
-              IconButton(key: Key('order-edit-plus-${_lines[i].itemId}'), icon: const Icon(Icons.add_circle_outline), onPressed: busy || _lines[i].quantity >= 99 ? null : () => setState(() { _lines[i].quantity += 1; _touched(); })),
-              IconButton(key: Key('order-edit-remove-${_lines[i].itemId}'), icon: const Icon(Icons.delete_outline), onPressed: busy ? null : () => setState(() { _lines.removeAt(i); _touched(); })),
+              IconButton(key: Key('order-edit-minus-${_lines[i].rowId}'), icon: const Icon(Icons.remove_circle_outline), onPressed: busy || _lines[i].quantity <= 1 ? null : () => setState(() { _lines[i].quantity -= 1; _touched(); })),
+              Text('${_lines[i].quantity}', key: Key('order-edit-qty-${_lines[i].rowId}')),
+              IconButton(key: Key('order-edit-plus-${_lines[i].rowId}'), icon: const Icon(Icons.add_circle_outline), onPressed: busy || _lines[i].quantity >= 99 ? null : () => setState(() { _lines[i].quantity += 1; _touched(); })),
+              IconButton(key: Key('order-edit-remove-${_lines[i].rowId}'), icon: const Icon(Icons.delete_outline), onPressed: busy ? null : () => setState(() { _lines.removeAt(i); _touched(); })),
             ]),
           ),
         if (_menuFailure != null)

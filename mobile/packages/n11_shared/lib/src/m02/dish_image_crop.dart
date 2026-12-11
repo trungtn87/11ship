@@ -119,6 +119,7 @@ class _DishImageCropScreenState extends State<DishImageCropScreen> {
   Offset _panOffset = Offset.zero;
 
   Offset _startPan = Offset.zero;
+  Offset _startFocal = Offset.zero;
   double _startZoom = 1.0;
 
   double _lastViewportSize = 280.0;
@@ -295,13 +296,14 @@ class _DishImageCropScreenState extends State<DishImageCropScreen> {
                         onScaleStart: (ScaleStartDetails d) {
                           _startPan = _panOffset;
                           _startZoom = _zoom;
+                          _startFocal = d.localFocalPoint;
                         },
                         onScaleUpdate: (ScaleUpdateDetails d) {
                           setState(() {
                             if (d.scale != 1.0) {
                               _zoom = (_startZoom * d.scale).clamp(1.0, 4.0);
                             }
-                            _panOffset = _startPan + d.focalPointDelta;
+                            _panOffset = _startPan + (d.localFocalPoint - _startFocal);
                             _clampOffset(viewportSize);
                           });
                         },
