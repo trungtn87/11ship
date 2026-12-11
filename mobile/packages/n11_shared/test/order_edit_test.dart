@@ -183,6 +183,64 @@ void main() {
     expect(tester.widget<N11Button>(add).onPressed, isNotNull);
   });
 
+  testWidgets('#582 a scheduled order can be edited while the shop is closed: the preview carries the scheduled time and saving keeps it', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final _ClosedShopCustomer customer = _ClosedShopCustomer(store);
+    final OrderRuntime runtime = OrderRuntime(customer: customer, shop: SampleShopOrders(store), cart: CartController(source: customer));
+    final String id = store.seed(scheduledFor: DateTime.now().add(const Duration(days: 1)));
+    final OrderView before = await customer.get(id);
+    await mount(tester, CustomerOrderDetailScreen(runtime: runtime, orderId: id));
+    await tap(tester, key('order-edit'));
+    await tap(tester, key('order-edit-plus-${before.items.first.itemId}'));
+    await tap(tester, key('order-edit-review'));
+    expect(customer.previewed.single, before.scheduledFor);
+    expect(key('order-edit-message'), findsNothing);
+    await tap(tester, key('order-edit-save'));
+    await tester.pump(const Duration(seconds: 1));
+
+    final OrderView after = await customer.get(id);
+    expect(after.customerEditCount, 1);
+    expect(after.scheduledFor, before.scheduledFor);
+  });
+
+  for (final String blocker in <String>['SCHEDULE_TOO_SOON', 'SCHEDULE_OUTSIDE_HOURS']) {
+    testWidgets('#582 $blocker does not block an edit, because editing cannot change the scheduled time', (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final _ClosedShopCustomer customer = _ClosedShopCustomer(store, scheduledBlockers: <String>[blocker]);
+      final OrderRuntime runtime = OrderRuntime(customer: customer, shop: SampleShopOrders(store), cart: CartController(source: customer));
+      final String id = store.seed(scheduledFor: DateTime.now().add(const Duration(minutes: 10)));
+      await mount(tester, CustomerOrderDetailScreen(runtime: runtime, orderId: id));
+      await tap(tester, key('order-edit'));
+      await tap(tester, key('order-edit-review'));
+      expect(key('order-edit-message'), findsNothing);
+      await tap(tester, key('order-edit-save'));
+      await tester.pump(const Duration(seconds: 1));
+      expect((await customer.get(id)).customerEditCount, 1);
+    });
+  }
+
+  testWidgets('#582 a scheduled order still cannot be saved when the shop itself is unavailable', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final _ClosedShopCustomer customer = _ClosedShopCustomer(store, scheduledBlockers: <String>['SHOP_NOT_OPEN']);
+    final OrderRuntime runtime = OrderRuntime(customer: customer, shop: SampleShopOrders(store), cart: CartController(source: customer));
+    final OrderView order = await customer.get(store.seed(scheduledFor: DateTime.now().add(const Duration(days: 1))));
+    await mount(tester, OrderEditScreen(runtime: runtime, order: order));
+    await tap(tester, key('order-edit-review'));
+    expect(key('order-edit-message'), findsOneWidget);
+    expect(tester.widget<N11Button>(key('order-edit-save')).onPressed, isNull);
+  });
+
+  testWidgets('#582 a schedule blocker does not hide a dish that is no longer sold', (WidgetTester tester) async {
+    final SampleOrderStore store = SampleOrderStore();
+    final _ClosedShopCustomer customer = _ClosedShopCustomer(store, scheduledBlockers: <String>['SCHEDULE_TOO_SOON'], dishGone: true);
+    final OrderRuntime runtime = OrderRuntime(customer: customer, shop: SampleShopOrders(store), cart: CartController(source: customer));
+    final OrderView order = await customer.get(store.seed(scheduledFor: DateTime.now().add(const Duration(minutes: 10))));
+    await mount(tester, OrderEditScreen(runtime: runtime, order: order));
+    await tap(tester, key('order-edit-review'));
+    expect(key('order-edit-message'), findsOneWidget);
+    expect(tester.widget<N11Button>(key('order-edit-save')).onPressed, isNull);
+  });
+
   testWidgets('the shop sees "Khách vừa cập nhật đơn hàng" on the newest version only after the customer edited', (WidgetTester tester) async {
     final SampleOrderStore store = SampleOrderStore();
     final OrderRuntime runtime = runtimeOf(store);
@@ -270,5 +328,25 @@ class _DelayedMenuCustomer extends SampleCustomerOrders {
     reads++;
     await pending.future;
     return super.editMenu(id);
+  }
+}
+
+class _ClosedShopCustomer extends SampleCustomerOrders {
+  _ClosedShopCustomer(super.store, {this.scheduledBlockers = const <String>[], this.dishGone = false});
+
+  final List<String> scheduledBlockers;
+  final bool dishGone;
+  final List<DateTime?> previewed = <DateTime?>[];
+
+  @override
+  Future<CheckoutPreview> preview(CheckoutDraft draft) async {
+    previewed.add(draft.scheduledFor);
+    final CheckoutPreview open = await super.preview(draft);
+    final List<String> blockers = draft.scheduledFor == null ? <String>['SHOP_NOT_OPEN'] : scheduledBlockers;
+    final List<PreviewLine> lines = <PreviewLine>[
+      for (final PreviewLine l in open.lines)
+        PreviewLine(itemId: l.itemId, name: l.name, note: l.note, quantity: l.quantity, priceVnd: dishGone ? null : l.priceVnd, issue: dishGone ? 'ITEM_UNAVAILABLE' : l.issue),
+    ];
+    return CheckoutPreview(ok: blockers.isEmpty && !dishGone, blockers: blockers, lines: lines, itemsVnd: open.itemsVnd, feeEstimateVnd: open.feeEstimateVnd, feeDistanceM: open.feeDistanceM, expectedTotalVnd: open.expectedTotalVnd, tipVnd: open.tipVnd, feeStatus: open.feeStatus, feeReason: open.feeReason, quoteSnapshot: open.quoteSnapshot);
   }
 }
