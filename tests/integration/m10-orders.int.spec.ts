@@ -310,6 +310,26 @@ describe('M10 — food orders', () => {
     }
   });
 
+  it('#458: an owner in shop mode orders from another shop but never from their own', async () => {
+    const other = await createShopOwner(app);
+    extraShops.push(other.shopId);
+    extraUsers.push(other.userId);
+    await openAllWeek(app, other.shopId);
+    const dish = await newDish(app, other.token, 'Món quán khác', 10_000);
+    const ownLines = [{ item_id: pho.itemId, quantity: 1 }];
+    const refusal = { status: 409, code: 'ORDER_OWN_SHOP' };
+    expect(refused(await asShop('PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: ownLines }))).toEqual(refusal);
+    expect(refused(await asShop('POST', '/customers/me/orders/preview', { shop_id: shop.shopId, lines: ownLines, recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS }))).toEqual(refusal);
+    const own = checkout([line(pho, 1)]);
+    expect(refused(await asShop('POST', '/customers/me/orders', own, randomUUID()))).toEqual(refusal);
+    expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE client_ref = $1::uuid', [own.client_ref])).toBe(0);
+
+    const placed = ok(await asShop('POST', '/customers/me/orders', { ...checkout([line(dish, 1)]), shop_id: other.shopId }, randomUUID()), 201);
+    expect(ok(await asShop('GET', `/customers/me/orders/${String(placed.order_id)}`)).order_id).toBe(placed.order_id);
+    expect(refused(await asShop('GET', `/shop/me/orders/${String(placed.order_id)}`))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
+    await cleanupOrders(app, { shopIds: [other.shopId], customerIds: [], drivers: [], userIds: [] });
+  });
+
   it('the shop must be able to take the order: a disabled shop and a shop outside its hours are refused', async () => {
     const closed = await createShopOwner(app);
     extraShops.push(closed.shopId);

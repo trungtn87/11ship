@@ -198,18 +198,20 @@ export class NotificationRecipients {
     return { exists: true, access, source: d.source, state: d.state, ended: ['completed', 'failed', 'cancelled_by_merchant','cancelled_by_system', 'search_stopped'].includes(d.state) };
   }
 
-  async complaintAccessFor(context: TransactionContext, complaintId: string, userId: string): Promise<{ exists: boolean; access: boolean; status: string | null; ended: boolean }> {
+  async complaintAccessFor(context: TransactionContext, complaintId: string, userId: string): Promise<{ exists: boolean; access: boolean; status: string | null; ended: boolean; asShop: boolean }> {
     const c = await this.complaints.findById(context, complaintId);
     if (c === undefined) {
-      return { exists: false, access: false, status: null, ended: true };
+      return { exists: false, access: false, status: null, ended: true, asShop: false };
     }
     let access = c.submitterUserId === userId;
+    let asShop = access && c.submitterRole === 'SHOP';
     if (!access && c.submitterRole !== 'SHOP' && (await this.shops.isOwnerOfShop(context, c.shopId, userId))) {
       access = await this.complaints.partyMayRead(context, c.complaintId, 'SHOP', c.shopId);
+      asShop = access;
     }
     if (!access && c.submitterRole !== 'SHIPPER' && c.driverId !== null && (await this.drivers.findById(context, c.driverId))?.userId === userId) {
       access = await this.complaints.partyMayRead(context, c.complaintId, 'SHIPPER', c.driverId);
     }
-    return { exists: true, access, status: c.status, ended: c.status === 'RESOLVED' || c.status === 'CLOSED_NO_ACTION' };
+    return { exists: true, access, status: c.status, ended: c.status === 'RESOLVED' || c.status === 'CLOSED_NO_ACTION', asShop };
   }
 }

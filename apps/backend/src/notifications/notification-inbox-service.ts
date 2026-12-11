@@ -21,6 +21,19 @@ const iso = (ms: number | null): string | null => (ms === null ? null : new Date
 
 const listOf = (kind: string): 'OFFERS' | 'ACTIVE' => (kind === 'NEW_OFFERS' ? 'OFFERS' : 'ACTIVE');
 
+type Audience = 'CUSTOMER' | 'SHOP';
+
+interface Access {
+  readonly kind: 'OK' | 'ENDED' | 'NO_ACCESS';
+  readonly state: string | null;
+  readonly target?: { type: string; id: string | null };
+  readonly audience?: Audience;
+}
+
+const DENIED: Access = { kind: 'NO_ACCESS', state: null };
+
+const granted = (audience: Audience, ended: boolean, state: string | null, target?: Access['target']): Access => ({ kind: ended ? 'ENDED' : 'OK', state, audience, ...(target === undefined ? {} : { target }) });
+
 function view(n: NotificationRow, nowMs: number): JsonObject {
   return {
     notification_id: n.notificationId,
@@ -104,7 +117,7 @@ export class NotificationInboxService {
     });
   }
 
-  async open(principal: AuthPrincipal, notificationId: string): Promise<JsonObject> {
+  async open(principal: AuthPrincipal, notificationId: string, audienceRequested = false): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.authority.lock(context, principal, 'share');
       const n = await this.repo.findNotification(context, notificationId, actor.userId, actor.app);
@@ -112,7 +125,8 @@ export class NotificationInboxService {
         throw new AppError('NOTIFICATION_NOT_FOUND');
       }
       await this.repo.markRead(context, actor.userId, actor.app, [n.notificationId]);
-      const outcome = await this.#access(context, actor, n);
+      const byRelation = audienceRequested && actor.app === 'FOOD';
+      const outcome: Access = (byRelation ? await this.#accessByRelation(context, actor, n) : undefined) ?? (await this.#access(context, actor, n));
       const nowMs = await freshClockMs(context);
       const target = outcome.kind === 'NO_ACCESS' ? null : outcome.target ?? { type: n.targetType, id: n.targetId, ...(n.targetType === 'DELIVERY_LIST' ? { list: listOf(n.kind) } : {}) };
       return {
@@ -123,11 +137,53 @@ export class NotificationInboxService {
         object_state: outcome.kind === 'NO_ACCESS' || n.targetType !== 'COMPLAINT' ? null : outcome.state,
         expired: n.validUntilMs !== null && nowMs >= n.validUntilMs,
         server_now: new Date(nowMs).toISOString(),
+        ...(byRelation ? { audience: outcome.audience ?? null } : {}),
       };
     });
   }
 
-  async #access(context: TransactionContext, actor: ClientActor, n: NotificationRow): Promise<{ kind: 'OK' | 'ENDED' | 'NO_ACCESS'; state: string | null; target?: { type: string; id: string | null } }> {
+  async #accessByRelation(context: TransactionContext, actor: ClientActor, n: NotificationRow): Promise<Access | undefined> {
+    const id = n.targetId;
+    if (id === null) {
+      return undefined;
+    }
+    switch (n.targetType) {
+      case 'ORDER': {
+        const asCustomer = await this.recipients.orderAccessFor(context, id, actor.userId, 'CUSTOMER');
+        const asShop = await this.recipients.orderAccessFor(context, id, actor.userId, 'SHOP');
+        if (asShop.access && (!asCustomer.access || actor.storedActiveRole === 'SHOP')) {
+          return granted('SHOP', asShop.ended, asShop.status);
+        }
+        return asCustomer.access ? granted('CUSTOMER', asCustomer.ended, asCustomer.status) : DENIED;
+      }
+      case 'DELIVERY': {
+        const facts = await this.recipients.deliveryAccessFor(context, id, actor.userId, 'FOOD');
+        if (facts.source === 'CUSTOMER') {
+          return facts.access ? granted('CUSTOMER', facts.ended, facts.state) : DENIED;
+        }
+        const linked = await this.recipients.orderOfDeliveryForShop(context, id, actor.userId);
+        if (linked.kind === 'order') {
+          return linked.access ? granted('SHOP', linked.ended, linked.status, { type: 'ORDER', id: linked.orderId }) : DENIED;
+        }
+        return facts.access ? granted('SHOP', facts.ended, facts.state) : DENIED;
+      }
+      case 'COMPLAINT': {
+        const facts = await this.recipients.complaintAccessFor(context, id, actor.userId);
+        return facts.exists && facts.access ? granted(facts.asShop ? 'SHOP' : 'CUSTOMER', facts.ended, facts.status) : DENIED;
+      }
+      case 'FINANCE_REQUEST': {
+        const room = await this.recipients.financeFacts(context, id);
+        if (!room || room.owner_user_id !== actor.userId || room.kind === 'TOPUP') {
+          return DENIED;
+        }
+        return granted('SHOP', room.state !== 'PENDING', room.state);
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  async #access(context: TransactionContext, actor: ClientActor, n: NotificationRow): Promise<Access> {
     if (n.kind === 'ANNOUNCEMENT' && n.targetType === 'NONE') {
       return { kind: 'OK', state: null };
     }

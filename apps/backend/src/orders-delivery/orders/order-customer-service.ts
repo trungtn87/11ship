@@ -77,6 +77,12 @@ export class OrderCustomerService {
     return actor;
   }
 
+  async #assertNotOwnShop(context: TransactionContext, shopId: string, userId: string): Promise<void> {
+    if (await this.shopRepo.isOwnerOfShop(context, shopId, userId)) {
+      throw new AppError('ORDER_OWN_SHOP');
+    }
+  }
+
   #replay(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,
@@ -137,6 +143,7 @@ export class OrderCustomerService {
   async replaceCart(principal: AuthPrincipal, input: CartInput): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.#customer(context, principal, 'update');
+      await this.#assertNotOwnShop(context, input.shopId, actor.userId);
       const snapshot = await this.shopReader.snapshotOfShop(context, input.shopId);
       if (snapshot === undefined || snapshot.status !== 'ACTIVE' || !(await this.setupGate.evaluate(context, snapshot)).publicVisible) {
         throw new AppError('ORDER_SHOP_NOT_OPEN');
@@ -174,6 +181,9 @@ export class OrderCustomerService {
   async #prepare(principal: AuthPrincipal, input: CheckoutInput, publicOnly = false): Promise<PreparedCheckout> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.#customer(context, principal, 'share');
+      if (publicOnly) {
+        await this.#assertNotOwnShop(context, input.shopId, actor.userId);
+      }
       const snapshot = await this.shopReader.snapshotOfShop(context, input.shopId);
       if (publicOnly && (snapshot === undefined || !(await this.setupGate.evaluate(context, snapshot)).publicVisible)) {
         return { pickup: null, point: null };
@@ -355,6 +365,7 @@ export class OrderCustomerService {
           return { status: 200, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, existing, true) };
         }
         await this.authority.assertNewWorkAllowed(context, actor);
+        await this.#assertNotOwnShop(context, input.shopId, actor.userId);
         const lockedShop = await this.shopRepo.lockShopShared(context, input.shopId);
         if (lockedShop === undefined) {
           throw new AppError('ORDER_SHOP_NOT_OPEN');
@@ -686,6 +697,7 @@ export class OrderCustomerService {
         if (order === undefined) {
           throw new AppError('ORDER_NOT_FOUND');
         }
+        await this.#assertNotOwnShop(context, order.shopId, actor.userId);
         const snapshot = await this.shopReader.snapshotOfShop(context, order.shopId);
         if (snapshot === undefined || snapshot.status !== 'ACTIVE' || !(await this.setupGate.evaluate(context, snapshot)).publicVisible) {
           throw new AppError('ORDER_SHOP_NOT_OPEN');

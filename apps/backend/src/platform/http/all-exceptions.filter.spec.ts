@@ -365,6 +365,7 @@ describe('AllExceptionsFilter', () => {
         'ORDER_INPUT_INVALID',
         'ORDER_NOT_CONFIRMED',
         'ORDER_NOT_FOUND',
+        'ORDER_OWN_SHOP',
         'ORDER_PARAMETER_VERSION_CONFLICT',
         'ORDER_PAYMENT_INVALID',
         'ORDER_PAYMENT_LOCKED',

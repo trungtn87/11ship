@@ -203,6 +203,7 @@ export const APP_ERROR_DEFINITIONS = {
   ORDER_PAYMENT_LOCKED: { status: 409, message: 'The paid amount cannot change while a delivery is in progress' },
   ORDER_PAYMENT_INVALID: { status: 400, message: 'The paid amount is not valid' },
   ORDER_CART_OTHER_SHOP: { status: 409, message: 'The cart holds dishes of another shop' },
+  ORDER_OWN_SHOP: { status: 409, message: 'A shop owner cannot order from their own shop' },
   ORDER_INPUT_INVALID: { status: 400, message: 'The order details are not valid' },
 
   SHOP_NOT_FOUND: { status: 404, message: 'No shop was found for this account' },

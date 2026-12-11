@@ -66,6 +66,10 @@ export function parseReadBody(body: unknown): readonly string[] {
   return [...new Set(ids.map((id) => parseNotificationId(id)))];
 }
 
+export function parseAudienceRequested(query: unknown): boolean {
+  return typeof query === 'object' && query !== null && (query as Record<string, unknown>).audience === '1';
+}
+
 export function parseEmptyBody(body: unknown): void {
   if (body !== undefined && body !== null && !(typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 0)) {
     reject();

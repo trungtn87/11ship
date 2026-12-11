@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../account/api_client.dart';
 import '../account/models.dart';
 import '../account/session_controller.dart';
+import '../account/native_auth.dart';
 import 'm08_models.dart';
 import 'm08_source.dart';
 
@@ -81,7 +82,8 @@ class HttpNotificationSource extends NotificationSource {
 
   @override
   Future<OpenOutcome> open(String id) async {
-    final Object? data = await _call('POST', '/v1/notifications/$id/open', body: <String, Object?>{});
+    final String query = session.api.app == ClientApp.food ? '?audience=1' : '';
+    final Object? data = await _call('POST', '/v1/notifications/$id/open$query', body: <String, Object?>{});
     return _parse(() => OpenOutcome.fromJson(data));
   }
 
