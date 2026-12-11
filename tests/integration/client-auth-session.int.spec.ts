@@ -326,6 +326,76 @@ describe('M01.04 — client login, me, context, logout', () => {
       expect((await login(user, { device: ANDROID_FOOD })).status).toBe(200);
     });
 
+    it('five wrong passwords in a row lock the phone (even for the right password), the lock ends after its time and a right password resets the count', async () => {
+      await app.pool.query('DELETE FROM app.client_login_failures');
+      const user = await newCustomer();
+      const bucket = app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.client-login.phone-failures.v1', user.phone.normalized]));
+      const failuresOf = async () =>
+        (await app.pool.query<{ failures: number; lock_rounds: number }>('SELECT failures, lock_rounds FROM app.client_login_failures WHERE bucket_key = $1', [bucket])).rows[0];
+      for (let i = 0; i < 4; i += 1) {
+        expect(errorCode(await login(user, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      expect(await failuresOf()).toEqual({ failures: 4, lock_rounds: 0 });
+      expect((await login(user)).status).toBe(200);
+      expect(await failuresOf()).toBeUndefined();
+      for (let i = 0; i < 5; i += 1) {
+        expect(errorCode(await login(user, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      const locked = await login(user);
+      expect([locked.status, errorCode(locked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+      const firstLock = (await app.pool.query<{ seconds: number }>(
+        'SELECT extract(epoch FROM locked_until - clock_timestamp())::float8 AS seconds FROM app.client_login_failures WHERE bucket_key = $1',
+        [bucket],
+      )).rows[0]?.seconds as number;
+      expect(firstLock).toBeGreaterThan(880);
+      expect(firstLock).toBeLessThanOrEqual(900);
+      await app.pool.query("UPDATE app.client_login_failures SET locked_until = clock_timestamp() - interval '1 second' WHERE bucket_key = $1", [bucket]);
+      for (let i = 0; i < 5; i += 1) {
+        expect(errorCode(await login(user, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      expect(errorCode(await login(user))).toBe('LOGIN_RATE_LIMITED');
+      const second = (await app.pool.query<{ seconds: number; lock_rounds: number }>(
+        'SELECT extract(epoch FROM locked_until - clock_timestamp())::float8 AS seconds, lock_rounds FROM app.client_login_failures WHERE bucket_key = $1',
+        [bucket],
+      )).rows[0];
+      expect(second?.lock_rounds).toBe(2);
+      expect(second?.seconds).toBeGreaterThan(1780);
+      await app.pool.query("UPDATE app.client_login_failures SET locked_until = clock_timestamp() - interval '1 second' WHERE bucket_key = $1", [bucket]);
+      expect((await login(user)).status).toBe(200);
+      expect(await failuresOf()).toBeUndefined();
+      await app.pool.query('DELETE FROM app.client_login_failures');
+    });
+
+    it('an unknown phone is locked exactly like a registered one, so the lock tells nothing about the account', async () => {
+      await app.pool.query('DELETE FROM app.client_login_failures');
+      const ghost: Customer = { phone: randomPhone(), password: PASSWORD, userId: randomUUID() };
+      for (let i = 0; i < 5; i += 1) {
+        expect(errorCode(await login(ghost, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      const locked = await login(ghost);
+      expect([locked.status, errorCode(locked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+      await app.pool.query('DELETE FROM app.client_login_failures');
+    });
+
+    it('thirty wrong passwords from one address lock that address for every phone for fifteen minutes', async () => {
+      await app.pool.query('DELETE FROM app.client_login_failures');
+      try {
+        for (let round = 0; round < 10; round += 1) {
+          const victim: Customer = { phone: randomPhone(), password: PASSWORD, userId: randomUUID() };
+          for (let i = 0; i < 3; i += 1) {
+            expect(errorCode(await login(victim, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+          }
+        }
+        const user = await newCustomer();
+        const blocked = await login(user);
+        expect([blocked.status, errorCode(blocked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+        await app.pool.query("UPDATE app.client_login_failures SET locked_until = clock_timestamp() - interval '1 second' WHERE locked_until IS NOT NULL");
+        expect((await login(user)).status).toBe(200);
+      } finally {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+      }
+    });
+
     it('legacy native token cannot become Bearer-only through client headers; session mode is immutable', async () => {
       const user = await newCustomer();
       const legacy = await loginOk(user);

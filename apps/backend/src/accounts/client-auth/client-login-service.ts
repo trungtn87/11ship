@@ -68,10 +68,12 @@ export class ClientLoginService {
     idempotencyKey: string | readonly string[] | undefined,
     requestId: string,
     evidence?: NativeRequestEvidence,
+    clientIp?: string,
   ): Promise<ClientLoginOutcome> {
     assertDeviceAllowed(this.settings, input.device);
     parseIdempotencyKey(idempotencyKey);
     await this.loginLimiter.reserve(input.phoneNormalized);
+    await this.loginLimiter.assertNotLocked(input.phoneNormalized, clientIp);
     let proof: NativeAuthProof | undefined;
     if (input.device.platform === 'ANDROID' && evidence?.headers['x-device-registration'] !== undefined) {
       if (evidence === undefined) {
@@ -80,7 +82,16 @@ export class ClientLoginService {
       proof = await this.deviceProof.verifyAuthRequest(evidence, input.device.app, idempotencyKey);
     }
 
-    const user = await this.#verifiedUser(input);
+    let user: UserRow;
+    try {
+      user = await this.#verifiedUser(input);
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'INVALID_CREDENTIALS') {
+        await this.loginLimiter.recordFailure(input.phoneNormalized, clientIp);
+      }
+      throw error;
+    }
+    await this.loginLimiter.clearFailures(input.phoneNormalized);
 
     const capture: IdentityCapture = { identity: undefined };
     const denied: { disabledUserId: string | undefined } = { disabledUserId: undefined };

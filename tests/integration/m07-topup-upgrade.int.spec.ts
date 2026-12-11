@@ -25,6 +25,7 @@ import { M11_DOWN_SQL, M11_MIGRATION_NAME, M11_UP_SQL } from './support/m11-migr
 import { ADJUSTMENT_DOWN_SQL, ADJUSTMENT_MIGRATION_NAME, ADJUSTMENT_UP_SQL } from './support/adjustment-migration-sql';
 import { SEPAY_DOWN_SQL, SEPAY_UP_SQL } from './support/sepay-migration-sql';
 import { DRIVER_BANK_OTP_DOWN_SQL, DRIVER_BANK_OTP_MIGRATION_NAME, DRIVER_BANK_OTP_UP_SQL } from './support/driver-bank-otp-migration-sql';
+import { AUTH_OTP_HARDENING_DOWN_SQL, AUTH_OTP_HARDENING_MIGRATION_NAME, AUTH_OTP_HARDENING_UP_SQL } from './support/auth-otp-hardening-migration-sql';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
@@ -63,6 +64,7 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
   let temporaryOtpPolicy = false;
   let temporarySepayInbox = false;
   let temporaryDriverBankOtp = false;
+  let temporaryAuthOtpHardening = false;
   let originalMigrationHistory: Array<{ id: number; name: string; run_on: string }> = [];
   const shippers: Shipper[] = [];
   const pool = (): Pool => admin.pool;
@@ -130,6 +132,13 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     }
     if (record === 'insert' && name === WITHDRAWAL_MIGRATION_NAME) {
       await restoreMigrationHistory();
+      if (temporaryAuthOtpHardening) {
+        const recorded = await pool().query('SELECT 1 FROM public.pgmigrations WHERE name = $1', [AUTH_OTP_HARDENING_MIGRATION_NAME]);
+        if (recorded.rowCount === 0) {
+          await pool().query(AUTH_OTP_HARDENING_DOWN_SQL);
+        }
+        temporaryAuthOtpHardening = false;
+      }
       if (temporaryOtpPolicy) {
         await pool().query(OTP_POLICY_DOWN_SQL);
         temporaryOtpPolicy = false;
@@ -198,6 +207,8 @@ describe('M07 on top of real M04 TOPUP money (upgrade from main)', () => {
     temporarySepayInbox = true;
     await pool().query(DRIVER_BANK_OTP_UP_SQL);
     temporaryDriverBankOtp = true;
+    await pool().query(AUTH_OTP_HARDENING_UP_SQL);
+    temporaryAuthOtpHardening = true;
     await setOtpPolicy(process.env.DATABASE_URL as string);
     system = await systemSession(admin);
     recorder = await activatedAdmin(`Admin ghi ${tag}`);
