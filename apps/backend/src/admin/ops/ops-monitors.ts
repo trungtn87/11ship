@@ -2,6 +2,9 @@ import { CheckReport } from './ops-engine';
 import { CHECK_BACKUP, CHECK_HTTPS, CHECK_M08_STALE_EVENT, CHECK_M08_STALE_HIGH, CHECK_OTP_SEND, CHECK_RESTORE_TEST, GatewayFacet, gatewayCheckKey } from './ops-constants';
 import { OpsSettings } from './ops-settings';
 
+const TRANSIENT_BACKUP_FAILURE_GRACE_MS = 3 * 3_600_000;
+const TRANSIENT_BACKUP_FAILURE_CODES: ReadonlySet<string> = new Set(['DRIVE_RATE_LIMIT', 'UPLOAD_FAILED']);
+
 const num = (settings: OpsSettings, key: string): number => settings[key] as number;
 const minutes = (ms: number): number => Math.max(0, Math.floor(ms / 60_000));
 
@@ -177,6 +180,7 @@ export const BACKUP_FAILURE_TEXT: Readonly<Record<string, string>> = {
   DRIVE_NOT_CONFIGURED: 'Sao lưu chưa được nối với Google Drive',
   DRIVE_AUTH: 'Google Drive từ chối quyền truy cập (cần kết nối lại)',
   DRIVE_QUOTA: 'Google Drive đã đầy dung lượng',
+  DRIVE_RATE_LIMIT: 'Google Drive đang giới hạn tốc độ gọi, sẽ tự thử lại',
   UPLOAD_FAILED: 'Tải bản sao lưu lên Google Drive thất bại',
   UPLOAD_VERIFY: 'Bản sao trên Google Drive không khớp với bản gốc',
   ENCRYPT_FAILED: 'Mã hóa bản sao lưu thất bại',
@@ -195,11 +199,12 @@ export function evaluateBackup(f: BackupFacts, settings: OpsSettings): CheckRepo
     return { ...base, state: 'UNKNOWN', value: {}, evidenceCode: 'NO_REPORT' };
   }
   const maxAge = num(settings, 'server.backup_max_age_hours') * 3_600_000;
-  if (!f.latest.ok) {
+  const retriedSoon = TRANSIENT_BACKUP_FAILURE_CODES.has(f.latest.detailCode ?? '') && f.lastOkAtMs !== null && f.nowMs - f.lastOkAtMs <= TRANSIENT_BACKUP_FAILURE_GRACE_MS;
+  if (!f.latest.ok && !retriedSoon) {
     return { ...base, state: 'WARNING', value: { last_result: 'FAILED', last_ok_at: f.lastOkAtMs === null ? null : new Date(f.lastOkAtMs).toISOString(), detail: f.latest.detailCode }, evidenceCode: 'BACKUP_FAILED', title: `Sao lưu thất bại: ${BACKUP_FAILURE_TEXT[f.latest.detailCode ?? ''] ?? 'cơ sở dữ liệu chưa được sao lưu'}` };
   }
   const age = f.nowMs - (f.lastOkAtMs ?? f.latest.finishedAtMs);
-  if (age > maxAge) {
+  if (f.latest.ok && age > maxAge) {
     return { ...base, state: 'WARNING', value: { last_ok_at: new Date(f.lastOkAtMs ?? f.latest.finishedAtMs).toISOString(), age_hours: Math.floor(age / 3_600_000) }, evidenceCode: 'BACKUP_OVERDUE', title: `Quá ${String(num(settings, 'server.backup_max_age_hours'))} giờ chưa có bản sao lưu ngoài VPS thành công` };
   }
   return { ...base, state: 'OK', value: { last_ok_at: new Date(f.lastOkAtMs ?? f.latest.finishedAtMs).toISOString(), age_hours: Math.floor(age / 3_600_000) }, evidenceCode: 'BACKUP_OK' };
