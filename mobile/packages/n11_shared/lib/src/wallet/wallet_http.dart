@@ -238,6 +238,8 @@ WalletTxn _parseTxn(Object? data) {
       return WalletTxn(id: id, type: TxnType.hold, amount: amount.abs(), at: at, status: status, title: 'Tạm giữ hoa hồng', orderRef: orderRef);
     case 'release':
       return WalletTxn(id: id, type: TxnType.release, amount: amount.abs(), at: at, status: status, title: 'Giải phóng tạm giữ', orderRef: orderRef);
+    case 'adjustment':
+      return WalletTxn(id: id, type: TxnType.adjustment, amount: amount, at: at, status: status, title: 'Điều chỉnh số dư', orderRef: orderRef);
     default:
       throw const FormatException('type');
   }

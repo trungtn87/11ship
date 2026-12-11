@@ -216,7 +216,10 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
               ] else ...<Widget>[
                 const Text('Đang dùng', style: N11Text.label),
                 const SizedBox(height: 6),
-                N11Card(
+                InkWell(
+                  key: const Key('pick-current-card'),
+                  onTap: widget.initial.text.trim().isEmpty ? () => _openMapFrom(widget.initial) : null,
+                  child: N11Card(
                   child: Row(children: <Widget>[
                     const Icon(Icons.location_on_outlined),
                     const SizedBox(width: 8),
@@ -240,8 +243,9 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
                     TextButton(
                         key: const Key('pick-edit-current'),
                         onPressed: () => _openMapFrom(widget.initial),
-                        child: const Text('Sửa')),
+                        child: Text(widget.initial.text.trim().isEmpty ? 'Chọn trên bản đồ' : 'Sửa')),
                   ]),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 if (book != null) _savedSection(context, book!),

@@ -118,6 +118,26 @@ void main() {
     expect(await source.txns(TxnFilter.withdraw), isA<WalletEmpty<List<WalletTxn>>>());
   });
 
+  test('history: a balance adjustment is a signed ledger row and never breaks the page', () async {
+    final t = await signedIn();
+    final HttpWalletSource source = HttpWalletSource(session: t.session);
+    t.api.routes['GET /v1/driver/wallet/transactions?type=all&limit=3'] = (String m, String p, Map<String, String> h, String b) async => ok(200, <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{'id': 'L:4', 'type': 'adjustment', 'amount_vnd': -5000, 'at': '2026-10-18T09:40:00.000Z', 'status': 'success', 'order_ref': null, 'request_id': null, 'request_kind': null},
+            <String, Object?>{'id': 'L:5', 'type': 'adjustment', 'amount_vnd': 2000, 'at': '2026-10-18T09:30:00.000Z', 'status': 'success', 'order_ref': null, 'request_id': null, 'request_kind': null},
+          ],
+          'next_cursor': null,
+        });
+    final WalletLoad<List<WalletTxn>> recent = await source.recentTxns();
+    final List<WalletTxn> rows = (recent as WalletReady<List<WalletTxn>>).value;
+    expect(rows.map((WalletTxn r) => r.type), <TxnType>[TxnType.adjustment, TxnType.adjustment]);
+    expect(rows[0].amount, -5000);
+    expect(rows[1].amount, 2000);
+    expect(rows[0].isLedgerMovement, isTrue);
+    expect(txnMatches(TxnFilter.all, TxnType.adjustment), isTrue);
+    expect(txnMatches(TxnFilter.commission, TxnType.adjustment), isFalse);
+  });
+
   test('history: one page at a time with the server cursor, "more" continues where it stopped until the whole history is read (no cap)', () async {
     final t = await signedIn();
     final HttpWalletSource source = HttpWalletSource(session: t.session);

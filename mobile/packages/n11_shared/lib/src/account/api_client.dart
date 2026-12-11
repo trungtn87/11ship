@@ -137,7 +137,7 @@ AuthFailure failureOf(ApiResponse response, {String? endpoint}) {
     case 'TRANSACTION_OUTCOME_UNKNOWN' || 'SERVICE_UNAVAILABLE' || 'IDEMPOTENCY_KEY_UNAVAILABLE':
       kind = AuthFailureKind.serverUnavailable;
     default:
-      if (status == 503) {
+      if (status == 502 || status == 503 || status == 504) {
         kind = AuthFailureKind.serverUnavailable;
       } else if (status == 429) {
         kind = AuthFailureKind.rateLimited;

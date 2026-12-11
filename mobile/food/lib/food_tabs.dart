@@ -172,7 +172,10 @@ List<TabSpec> buildFoodTabs(SessionController session, {AppFlows? flows}) {
         title: 'Đơn hàng',
         fullBleed: session.status != SessionStatus.signedIn,
         body: (BuildContext context, ShellActions actions) =>
-            _orders(session, flows)),
+            ListenableBuilder(
+              listenable: session,
+              builder: (BuildContext context, Widget? child) => _orders(session, flows),
+            )),
     TabSpec(
         id: 'call',
         label: 'Gọi ship',

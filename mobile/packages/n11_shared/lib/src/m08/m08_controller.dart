@@ -88,9 +88,10 @@ class NotificationController extends ChangeNotifier {
       final String? pending = _pendingOpen;
       final String? pendingUser = _pendingOpenUser;
       _reset();
-      if (pending != null && (user == null || pendingUser == user)) {
+      if (pending != null && (user == null || pendingUser == null || pendingUser == user)) {
         _pendingOpen = pending;
         _pendingOpenUser = pendingUser;
+        _tell();
       }
     }
   }
