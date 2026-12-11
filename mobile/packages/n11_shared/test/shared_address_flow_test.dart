@@ -203,6 +203,29 @@ void main() {
     expect(find.byKey(const Key('location-address-text')), findsOneWidget);
   });
 
+  testWidgets(
+      'the title bar map icon is a colored brand button with a 48x48 target that opens the map',
+      (WidgetTester tester) async {
+    final _Harness h = _Harness(
+        initial: const AddressLocation('12 Lê Lợi',
+            latitude: 22.66, longitude: 106.25));
+    await h.mount(tester);
+    final Finder button = find.byKey(const Key('pick-open-map'));
+    final Size size = tester.getSize(button);
+    expect(size.width, greaterThanOrEqualTo(48));
+    expect(size.height, greaterThanOrEqualTo(48));
+    final ButtonStyle style = tester.widget<IconButton>(button).style!;
+    expect(style.backgroundColor?.resolve(<WidgetState>{}), N11Colors.yellow);
+    expect(style.foregroundColor?.resolve(<WidgetState>{}),
+        const Color(0xFF191919));
+    expect(find.descendant(of: button, matching: find.byType(InkWell)),
+        findsOneWidget);
+    expect(find.byTooltip('Mở bản đồ'), findsOneWidget);
+    await tester.tapAt(tester.getTopLeft(button) + const Offset(2, 24));
+    await tester.pumpAndSettle();
+    expect(find.text('22.66,106.25'), findsOneWidget);
+  });
+
   testWidgets('Thêm địa chỉ mới and the map icon both open the map',
       (WidgetTester tester) async {
     final _Harness h =
