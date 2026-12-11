@@ -1037,10 +1037,15 @@ describe('F5 Integration: Customer Courier & COD Lifecycle (PostgreSQL 17)', () 
       { method: 'POST', suffix: '/toggle-location', body: { share_location: false } },
       { method: 'POST', suffix: '/revoke' },
     ] as const;
-    for (const bearer of [bob.token, otherShop.token, otherShipper.token]) {
+    const outsiders = [
+      { bearer: bob.token, refusal: [404, 'DELIVERY_NOT_FOUND'] },
+      { bearer: otherShop.token, refusal: [404, 'DELIVERY_NOT_FOUND'] },
+      { bearer: otherShipper.token, refusal: [403, 'ROLE_NOT_AVAILABLE'] },
+    ];
+    for (const { bearer, refusal } of outsiders) {
       for (const { method, suffix, ...options } of operations) {
         const denied = await app.call(method, linkPath + suffix, { ...options, bearer, headers: { 'idempotency-key': randomUUID() } });
-        expect([denied.status, errorCode(denied)]).toEqual([404, 'DELIVERY_NOT_FOUND']);
+        expect([denied.status, errorCode(denied)]).toEqual(refusal);
       }
     }
     expect(await linkRows()).toEqual(linksBefore);
