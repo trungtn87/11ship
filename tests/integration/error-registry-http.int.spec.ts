@@ -89,7 +89,7 @@ describe('C22-A0 — typed errors over real HTTP', () => {
   });
 
   it('covers exactly the six idempotency codes, the unknown transaction outcome, the 15 Auth Core codes, the 4 Shop onboarding codes, the 2 Driver onboarding codes and the 4 Shop management codes, the 6 administration authentication codes, the 9 ADMIN invitation codes and the 3 ADMIN activation codes, the 1 staging-fixture registration code, the 3 client registration codes the 1 account read code and the 3 USER lock/unlock codes and the 4 native device codes', () => {
-    expect(codes).toHaveLength(251);
+    expect(codes).toHaveLength(252);
     expect(codes).toEqual(expect.arrayContaining(['INVALID_SHOP_LOGO', 'SHOP_LOGO_TOO_LARGE', 'LOGIN_RATE_LIMITED', 'BUSINESS_CHAT_RATE_LIMITED', 'MENU_VISIBLE_LIMIT_REACHED', 'GATEWAY_CLAIM_CONFLICT', 'ACCOUNT_DELETE_BALANCE_REMAINS']));
     expect(codes.filter((code) => code.startsWith('ADMIN_'))).toHaveLength(22);
     expect(codes.filter((code) => code.startsWith('IDEMPOTENCY_') || code === 'INVALID_IDEMPOTENCY_KEY')).toHaveLength(6);
