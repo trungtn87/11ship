@@ -198,7 +198,8 @@ void main() {
       expect(find.text('99.999.999 đ'), findsOneWidget);
       final Size logo = tester.getSize(find.byKey(const Key('shop-view-logo')));
       expect(logo.width, closeTo(logo.height, .01));
-      expect(tester.getTopLeft(find.byKey(const Key('shop-view-logo'))).dx, lessThan(tester.getTopLeft(find.byKey(const Key('shop-view-name'))).dx));
+      expect(tester.getBottomLeft(find.byKey(const Key('shop-view-logo'))).dy, lessThan(tester.getTopLeft(find.byKey(const Key('shop-view-name'))).dy));
+      expect(tester.getCenter(find.byKey(const Key('shop-view-logo'))).dx, moreOrLessEquals(width / 2, epsilon: 1));
     });
   }
 

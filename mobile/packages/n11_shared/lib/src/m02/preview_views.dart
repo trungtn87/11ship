@@ -151,73 +151,101 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
     await showDishSheet(context, cart: runtime.cart, shopId: widget.orderShopId!, shopName: widget.view.name, itemId: item.id, name: displayName, priceVnd: item.priceVnd, description: item.description, canAdd: () => !widget.stale && widget.view.availabilityReason == 'ONLINE' && runtime.canOrder());
   }
 
+  static const double _logoSize = 110;
+  static const double _panelOverlap = 28;
+
+  Widget _buildHero(ShopMenuView view, Widget info) {
+    final bool hasBanner = view.bannerUrl != null || view.bannerBytes != null;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double coverHeight = constraints.maxWidth * 9 / 16;
+        return Stack(
+          alignment: Alignment.topCenter,
+          children: <Widget>[
+            SizedBox(
+              width: double.infinity,
+              height: coverHeight,
+              child: KeyedSubtree(
+                key: const Key('shop-view-banner'),
+                child: hasBanner ? ShopLogoImage(url: view.bannerUrl, bytes: view.bannerBytes, aspectRatio: 16 / 9) : const _DefaultShopCover(),
+              ),
+            ),
+            Padding(padding: EdgeInsets.only(top: coverHeight - _panelOverlap), child: info),
+            Positioned(
+              top: coverHeight - _logoSize / 2,
+              width: _logoSize,
+              height: _logoSize,
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: const BoxDecoration(color: N11Colors.white, shape: BoxShape.circle),
+                child: ShopLogoImage(key: const Key('shop-view-logo'), url: view.logoUrl, bytes: view.logoBytes, borderRadius: _logoSize / 2),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildHeader(BuildContext context, ShopMenuView view, ({String label, ChipKind kind}) chip, {bool isNewShop = false, Widget? ratingWidget}) {
-    return N11Card(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      key: const Key('shop-view-info'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(N11Space.gap4, _logoSize / 2 + _panelOverlap + N11Space.gap2, N11Space.gap4, N11Space.gap4),
+      decoration: const BoxDecoration(
+        color: N11Colors.white,
+        boxShadow: <BoxShadow>[BoxShadow(color: Color(0x0A191919), offset: Offset(0, 4), blurRadius: 16)],
+        borderRadius: BorderRadius.vertical(top: Radius.circular(_panelOverlap), bottom: Radius.circular(kRadiusCard)),
+      ),
+      child: Column(
         children: <Widget>[
-          SizedBox(width: 76, height: 76, child: ShopLogoImage(key: const Key('shop-view-logo'), url: view.logoUrl, bytes: view.logoBytes)),
-          const SizedBox(width: N11Space.gap3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Text(
+            capitalizeFirst(view.name),
+            key: const Key('shop-view-name'),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 24, height: 1.25, fontWeight: FontWeight.w700, color: N11Colors.black),
+          ),
+          if (widget.preview) const Padding(padding: EdgeInsets.only(top: 4), child: N11Chip('Xem trước', kind: ChipKind.dark)),
+          if (view.address.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(capitalizeFirst(view.address), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: N11Text.caption),
+            ),
+          const SizedBox(height: N11Space.gap2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        capitalizeFirst(view.name),
-                        key: const Key('shop-view-name'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w700, color: N11Colors.black),
-                      ),
-                    ),
-                    if (!widget.preview && !view.contact.isEmpty) ...<Widget>[
-                      const SizedBox(width: N11Space.gap2),
-                      ShopContactBar(contact: view.contact, launcher: widget.contactLauncher),
-                    ],
-                  ],
+                N11Chip(chip.label, key: const Key('shop-view-chip'), kind: chip.kind),
+                if (isNewShop) ...<Widget>[
+                  const SizedBox(width: 6),
+                  const N11Chip('★ Quán mới', key: Key('shop-new-badge'), kind: ChipKind.yellow),
+                ],
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 5),
+                  child: Text('•', style: N11Text.caption),
                 ),
-                if (widget.preview) const Padding(padding: EdgeInsets.only(top: 4), child: N11Chip('Xem trước', kind: ChipKind.dark)),
-                if (view.address.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(capitalizeFirst(view.address), maxLines: 2, overflow: TextOverflow.ellipsis, style: N11Text.caption),
-                  ),
-                const SizedBox(height: N11Space.gap2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      N11Chip(chip.label, key: const Key('shop-view-chip'), kind: chip.kind),
-                      if (isNewShop) ...<Widget>[
-                        const SizedBox(width: 6),
-                        const N11Chip('★ Quán mới', key: Key('shop-new-badge'), kind: ChipKind.yellow),
-                      ],
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 5),
-                        child: Text('•', style: N11Text.caption),
-                      ),
-                      InkWell(
-                        key: const Key('shop-view-hours'),
-                        onTap: widget.onHours,
-                        borderRadius: BorderRadius.circular(6),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                          child: Text('Xem giờ hoạt động >', style: N11Text.link.copyWith(fontSize: 12.5)),
-                        ),
-                      ),
-                    ],
+                InkWell(
+                  key: const Key('shop-view-hours'),
+                  onTap: widget.onHours,
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                    child: Text('Xem giờ hoạt động >', style: N11Text.link.copyWith(fontSize: 12.5)),
                   ),
                 ),
-                if (ratingWidget != null) ratingWidget,
               ],
             ),
           ),
+          if (ratingWidget != null) ratingWidget,
+          if (!widget.preview && !view.contact.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: N11Space.gap2),
+              child: ShopContactBar(contact: view.contact, launcher: widget.contactLauncher),
+            ),
         ],
       ),
     );
@@ -254,9 +282,7 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
           )
         : _buildHeader(context, view, chip, ratingWidget: widget.ratings);
     return vstack(<Widget>[
-      if (view.bannerUrl != null || view.bannerBytes != null)
-        ShopLogoImage(key: const Key('shop-view-banner'), url: view.bannerUrl, bytes: view.bannerBytes, aspectRatio: 16 / 9),
-      header,
+      _buildHero(view, header),
       if (!view.hasItems)
         N11InfoCard(key: const Key('shop-view-empty'), title: widget.emptyText)
       else ...<Widget>[
@@ -291,6 +317,25 @@ class _ShopMenuContentState extends State<ShopMenuContent> {
       ],
       if (widget.preview && widget.hiddenCount > 0) const Text('Món đang ẩn không hiển thị trong bản xem trước.', key: Key('preview-hidden-note'), style: N11Text.caption),
     ]);
+  }
+}
+
+class _DefaultShopCover extends StatelessWidget {
+  const _DefaultShopCover();
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      key: const Key('shop-view-banner-default'),
+      aspectRatio: 16 / 9,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: ColoredBox(
+          color: N11Colors.yellow,
+          child: Align(alignment: const Alignment(0, -0.35), child: Icon(Icons.storefront_outlined, size: 64, color: N11Colors.black.withValues(alpha: 0.18))),
+        ),
+      ),
+    );
   }
 }
 
@@ -519,10 +564,10 @@ class _ShopRatingSummaryRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(kRadiusControl),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: <Widget>[
+        child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
           const Icon(Icons.star_rounded, color: N11Colors.yellowStrong, size: 18),
           const SizedBox(width: 4),
-          Expanded(child: Text(label, key: const Key('shop-rating-summary'), style: N11Text.bodyStrong.copyWith(fontSize: 13))),
+          Flexible(child: Text(label, key: const Key('shop-rating-summary'), textAlign: TextAlign.center, style: N11Text.bodyStrong.copyWith(fontSize: 13))),
           Icon(failed ? Icons.refresh : Icons.chevron_right, color: N11Colors.ink2, size: 18),
         ]),
       ),
