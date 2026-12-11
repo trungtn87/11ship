@@ -166,9 +166,15 @@ class _ShopBannerFieldState extends State<ShopBannerField> {
           widget.session.sessionEpoch != epoch) {
         return;
       }
+      final PickedImage encoded = await encodeShopBanner(picked);
+      if (!mounted ||
+          !widget.enabled ||
+          widget.session.sessionEpoch != epoch) {
+        return;
+      }
       final ShopLogoData? banner = ShopLogoData.tryParse(<String, Object?>{
-        'content_type': picked.contentType,
-        'data_base64': base64Encode(picked.bytes),
+        'content_type': encoded.contentType,
+        'data_base64': base64Encode(encoded.bytes),
       });
       if (banner == null) {
         setState(
@@ -177,6 +183,8 @@ class _ShopBannerFieldState extends State<ShopBannerField> {
         return;
       }
       widget.onChanged(banner);
+    } on ShopLogoException catch (error) {
+      if (mounted) setState(() => _error = error.message);
     } catch (_) {
       if (mounted) {
         setState(

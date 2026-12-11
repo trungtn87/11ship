@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 import 'package:n11_shared/src/flows/shop_logo_data.dart';
@@ -24,7 +26,34 @@ ShopMenuView menuView({String? bannerUrl, Uint8List? bannerBytes}) => ShopMenuVi
       bannerBytes: bannerBytes,
     );
 
+Uint8List noisePng(int width, int height) {
+  final Random random = Random(11);
+  final img.Image image = img.Image(width: width, height: height);
+  for (final img.Pixel pixel in image) {
+    pixel.setRgb(random.nextInt(256), random.nextInt(256), random.nextInt(256));
+  }
+  return img.encodePng(image);
+}
+
 void main() {
+  test('a banner above 1 MB becomes a smaller JPEG, a small one is untouched, junk is refused', () async {
+    final PickedImage small = PickedImage(bytes: base64Decode(png), contentType: 'image/png');
+    expect(await encodeShopBanner(small), same(small));
+
+    final Uint8List large = noisePng(1600, 900);
+    expect(large.length, greaterThan(shopLogoMaxBytes));
+    final PickedImage encoded = await encodeShopBanner(PickedImage(bytes: large, contentType: 'image/png'));
+    expect(encoded.contentType, 'image/jpeg');
+    expect(encoded.bytes.length, lessThanOrEqualTo(shopLogoMaxBytes));
+    final img.Image decoded = img.decodeJpg(encoded.bytes)!;
+    expect((decoded.width, decoded.height), (1280, 720));
+
+    await expectLater(
+      encodeShopBanner(PickedImage(bytes: Uint8List(shopLogoMaxBytes + 1), contentType: 'image/png')),
+      throwsA(isA<ShopLogoException>()),
+    );
+  });
+
   testWidgets('the banner is saved only when it changed, and removal sends null', (WidgetTester tester) async {
     final h = await harness(tester);
     final ShopOpsController ops = h.flows.ops;
@@ -50,7 +79,7 @@ void main() {
     expect(ops.overview!.banner, isNull);
   });
 
-  testWidgets('pick without cropping, refuse an oversized picture, remove; disabled keeps the banner', (WidgetTester tester) async {
+  testWidgets('pick without cropping, refuse a picture that cannot be shrunk, remove; disabled keeps the banner', (WidgetTester tester) async {
     final h = await harness(tester);
     final FakeImagePicker picker = FakeImagePicker()..next = PickedImage(bytes: base64Decode(png), contentType: 'image/png');
     ShopLogoData? value;
@@ -63,8 +92,10 @@ void main() {
 
     picker.next = PickedImage(bytes: Uint8List(shopLogoMaxBytes + 1), contentType: 'image/jpeg');
     await tapKey(tester, 'shop-banner-pick');
+    await tester.runAsync(() async { await Future<void>.delayed(const Duration(seconds: 1)); });
+    await tester.pumpAndSettle();
     expect(value, banner);
-    expect(find.byKey(const Key('shop-banner-error')), findsOneWidget);
+    expect(find.text('Không thể xử lý ảnh dưới 1 MB. Vui lòng chọn ảnh khác.'), findsOneWidget);
 
     picker.next = null;
     await tapKey(tester, 'shop-banner-pick');
