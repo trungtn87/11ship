@@ -5,7 +5,7 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { ACTIVE_STATES } from '../delivery/delivery-constants';
 import { DeliveryActors } from '../delivery/delivery-actors';
 import { DeliveryRecorder } from '../delivery/delivery-recorder';
-import { DeliveryRepository } from '../delivery/delivery-repository';
+import { DeliveryRepository, DeliveryRow } from '../delivery/delivery-repository';
 import { DeliveryViews } from '../delivery/delivery-views';
 import { dropoffAreaOf } from '../delivery/delivery-rules';
 import { M14RouteClient } from '../delivery/m14-route-client';
@@ -65,13 +65,28 @@ export class AddressChangeService {
   #replay(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,
-      authorize: async (_context: TransactionContext, guard: JsonObject): Promise<true> => {
+      authorize: async (context: TransactionContext, guard: JsonObject): Promise<true> => {
         if (guard.user_id !== principal.userId) {
           throw new TechnicalError('internal', 'Invalid replay guard');
         }
+        await this.actors.customer(context, principal, 'update');
         return true;
       },
     };
+  }
+
+  async #shopDecider(context: TransactionContext, principal: AuthPrincipal) {
+    if (principal.app === 'SHIP') {
+      throw new AppError('ROLE_NOT_AVAILABLE');
+    }
+    return this.actors.shopWriter(context, principal);
+  }
+
+  async #isCustomerOfDelivery(context: TransactionContext, delivery: DeliveryRow, userId: string): Promise<boolean> {
+    if (delivery.requestedBy === userId) {
+      return true;
+    }
+    return delivery.orderId !== null && (await this.orders.findById(context, delivery.orderId))?.customerUserId === userId;
   }
 
   async requestOrderChange(
@@ -91,6 +106,7 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.customerUserId !== principal.userId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -261,28 +277,19 @@ export class AddressChangeService {
         replay: {
           kind: 'sensitive',
           authorize: async (context, guard) => {
-            if (guard.user_id !== principal.userId) throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
-            if (typeof guard.delivery_id === 'string') {
-              const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
-              const delivery = await this.deliveries.lockById(context, guard.delivery_id);
-              if (delivery?.orderId !== orderId ||
-                  !(await this.deliveries.mayReplayAssignment(context, guard.delivery_id, driver.driverId, guard.assignment_id))) {
-                throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
-              }
-            } else {
-              const { shop } = await this.actors.shopWriter(context, principal);
-              if (!(await this.orders.findOfShop(context, orderId, shop.shopId))) throw new AppError('ORDER_NOT_FOUND');
+            if (guard.user_id !== principal.userId || typeof guard.delivery_id === 'string') {
+              throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
             }
+            const { shop } = await this.#shopDecider(context, principal);
+            if (!(await this.orders.findOfShop(context, orderId, shop.shopId))) throw new AppError('ORDER_NOT_FOUND');
             return true;
           },
         },
       },
       async (context) => {
-        const shipper = principal.app === 'SHIP'
-          ? await this.actors.shipperWriter(context, principal, { acceptNew: false })
-          : undefined;
+        const { shop } = await this.#shopDecider(context, principal);
         const order = await this.orders.lockById(context, orderId);
-        if (order === undefined) {
+        if (order === undefined || order.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');
         }
         if (isEnded(order.status)) {
@@ -295,25 +302,11 @@ export class AddressChangeService {
         const allDeliveries = await this.deliveries.listOfOrder(context, orderId);
         const running = allDeliveries.find((d) => ACTIVE_STATES.includes(d.state));
         const activeAssignment = running ? await this.deliveries.findActiveAssignment(context, running.deliveryId) : undefined;
-        const currentDriverId = activeAssignment !== undefined && ['accepted', 'location_confirmed'].includes(running!.state)
-          ? activeAssignment.driverId
-          : null;
-
-        if (currentDriverId !== null) {
-          if (shipper === undefined) throw new AppError('ROLE_NOT_AVAILABLE');
-          if (shipper.driver.driverId !== currentDriverId) {
-            throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
-          }
-        } else {
-          const { shop } = await this.actors.shopWriter(context, principal);
-          if (order.shopId !== shop.shopId) {
-            throw new AppError('ORDER_NOT_FOUND');
-          }
+        if (activeAssignment !== undefined && ['accepted', 'location_confirmed'].includes(running!.state)) {
+          throw new AppError('ROLE_NOT_AVAILABLE');
         }
 
-        const replayGuard: JsonObject = currentDriverId !== null && activeAssignment !== undefined
-          ? { user_id: principal.userId, delivery_id: activeAssignment.deliveryId, assignment_id: activeAssignment.assignmentId }
-          : { user_id: principal.userId };
+        const replayGuard: JsonObject = { user_id: principal.userId };
 
         let req = await this.addressChangeRepo.lockActiveByOrderId(context, orderId);
         if (req === undefined && running !== undefined) {
@@ -404,15 +397,8 @@ export class AddressChangeService {
 
         await context.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
 
-        const isShipperDeciding = currentDriverId !== null;
-        let feeToApply: number | null = null;
-        if (!isShipperDeciding) {
-          const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
-          const isAgreed = agreement?.feeMode === 'AGREED';
-          if (!isAgreed && req.newFeeVnd !== null && req.newDistanceM !== null) {
-            feeToApply = req.newFeeVnd;
-          }
-        }
+        const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
+        const feeToApply = agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
 
         await context.query(
           `UPDATE app.orders
@@ -510,8 +496,9 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const order = await this.orders.lockById(context, orderId);
-        if (order === undefined) {
+        if (order === undefined || order.customerUserId !== principal.userId) {
           throw new AppError('ORDER_NOT_FOUND');
         }
 
@@ -600,6 +587,7 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const delivery = await this.deliveries.lockById(context, deliveryId);
         if (delivery === undefined || delivery.requestedBy !== principal.userId) {
           throw new AppError('DELIVERY_NOT_FOUND');
@@ -1090,8 +1078,9 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const delivery = await this.deliveries.lockById(context, deliveryId);
-        if (delivery === undefined) {
+        if (delivery === undefined || !(await this.#isCustomerOfDelivery(context, delivery, principal.userId))) {
           throw new AppError('DELIVERY_NOT_FOUND');
         }
 
