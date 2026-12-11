@@ -73,25 +73,22 @@ export class ClientLoginService {
     assertDeviceAllowed(this.settings, input.device);
     parseIdempotencyKey(idempotencyKey);
     await this.loginLimiter.reserve(input.phoneNormalized);
-    await this.loginLimiter.assertNotLocked(input.phoneNormalized, clientIp);
+    const attempt = await this.loginLimiter.admit(input.phoneNormalized, clientIp);
     let proof: NativeAuthProof | undefined;
-    if (input.device.platform === 'ANDROID' && evidence?.headers['x-device-registration'] !== undefined) {
-      if (evidence === undefined) {
-        throw new AppError('DEVICE_PROOF_REQUIRED');
-      }
-      proof = await this.deviceProof.verifyAuthRequest(evidence, input.device.app, idempotencyKey);
-    }
-
     let user: UserRow;
     try {
+      if (input.device.platform === 'ANDROID' && evidence?.headers['x-device-registration'] !== undefined) {
+        if (evidence === undefined) {
+          throw new AppError('DEVICE_PROOF_REQUIRED');
+        }
+        proof = await this.deviceProof.verifyAuthRequest(evidence, input.device.app, idempotencyKey);
+      }
       user = await this.#verifiedUser(input);
     } catch (error) {
-      if (error instanceof AppError && error.code === 'INVALID_CREDENTIALS') {
-        await this.loginLimiter.recordFailure(input.phoneNormalized, clientIp);
-      }
+      await this.loginLimiter.settle(attempt, error instanceof AppError && error.code === 'INVALID_CREDENTIALS' ? 'FAILURE' : 'ABORTED');
       throw error;
     }
-    await this.loginLimiter.clearFailures(input.phoneNormalized);
+    await this.loginLimiter.settle(attempt, 'SUCCESS');
 
     const capture: IdentityCapture = { identity: undefined };
     const denied: { disabledUserId: string | undefined } = { disabledUserId: undefined };

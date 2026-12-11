@@ -698,6 +698,36 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       }
     });
 
+    it('counts every address of one /24 together for REGISTER and keeps another /24 apart (forwarded by a trusted proxy)', async () => {
+      const url = loadIntegrationConfig().database.url;
+      const proxied = await startAdminApp({ smsGateway: OPEN, configOverride: CLIENT_AUTH_ON, trustedProxyIps: ['127.0.0.1'] });
+      await wipeQueue();
+      const from = (address: string) => {
+        const phone = randomPhone();
+        app.track(phone.normalized);
+        return api(proxied.running.baseUrl, 'POST', '/auth/phone-verifications', {
+          body: { phone: phone.local, purpose: 'REGISTER' },
+          headers: { 'x-forwarded-for': address },
+        });
+      };
+      try {
+        await setOtpPolicy(url, { register_subnet_per_hour: 2 });
+        for (const address of ['10.20.30.1', '10.20.30.2']) {
+          expect((await from(address)).status).toBe(201);
+          await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+        }
+        const capped = await from('10.20.30.3');
+        expect([capped.status, errorCode(capped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(capped.body.error?.details).toMatchObject({ reason: 'IP_HOUR' });
+        expect((await from('10.20.31.1')).status).toBe(201);
+        await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+      } finally {
+        await setOtpPolicy(url);
+        await wipeQueue();
+        await proxied.close();
+      }
+    });
+
     it('caps REGISTER per /24 address range from the policy, apart from the per-address limit', async () => {
       const url = loadIntegrationConfig().database.url;
       await wipeQueue();
