@@ -204,7 +204,7 @@ export function evaluateBackup(f: BackupFacts, settings: OpsSettings): CheckRepo
     return { ...base, state: 'WARNING', value: { last_result: 'FAILED', last_ok_at: f.lastOkAtMs === null ? null : new Date(f.lastOkAtMs).toISOString(), detail: f.latest.detailCode }, evidenceCode: 'BACKUP_FAILED', title: `Sao lưu thất bại: ${BACKUP_FAILURE_TEXT[f.latest.detailCode ?? ''] ?? 'cơ sở dữ liệu chưa được sao lưu'}` };
   }
   const age = f.nowMs - (f.lastOkAtMs ?? f.latest.finishedAtMs);
-  if (age > maxAge) {
+  if (f.latest.ok && age > maxAge) {
     return { ...base, state: 'WARNING', value: { last_ok_at: new Date(f.lastOkAtMs ?? f.latest.finishedAtMs).toISOString(), age_hours: Math.floor(age / 3_600_000) }, evidenceCode: 'BACKUP_OVERDUE', title: `Quá ${String(num(settings, 'server.backup_max_age_hours'))} giờ chưa có bản sao lưu ngoài VPS thành công` };
   }
   return { ...base, state: 'OK', value: { last_ok_at: new Date(f.lastOkAtMs ?? f.latest.finishedAtMs).toISOString(), age_hours: Math.floor(age / 3_600_000) }, evidenceCode: 'BACKUP_OK' };

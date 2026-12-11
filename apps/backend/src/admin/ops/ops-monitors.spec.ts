@@ -131,6 +131,20 @@ describe('M13 server rules (design section 5)', () => {
     expect(failed('DRIVE_QUOTA', hours(1))).toMatchObject({ state: 'WARNING', evidenceCode: 'BACKUP_FAILED' });
   });
 
+  it('backup: within the 3 hour grace a transient failure is not turned into an overdue warning', () => {
+    const hour = 3_600_000;
+    const shortMaxAge = { ...s, 'server.backup_max_age_hours': 1 };
+    for (const detailCode of ['DRIVE_RATE_LIMIT', 'UPLOAD_FAILED']) {
+      const failed = (sinceOkMs: number, settings = s) => evaluateBackup({ nowMs: NOW, latest: { ok: false, finishedAtMs: NOW, detailCode }, lastOkAtMs: NOW - sinceOkMs }, settings);
+      expect(failed(2 * hour, shortMaxAge)).toMatchObject({ state: 'OK', evidenceCode: 'BACKUP_OK' });
+      expect(failed(3 * hour, shortMaxAge)).toMatchObject({ state: 'OK' });
+      expect(failed(3 * hour)).toMatchObject({ state: 'OK' });
+      expect(failed(3 * hour + 1, shortMaxAge)).toMatchObject({ state: 'WARNING', evidenceCode: 'BACKUP_FAILED' });
+      expect(failed(3 * hour + 1)).toMatchObject({ state: 'WARNING', evidenceCode: 'BACKUP_FAILED' });
+    }
+    expect(evaluateBackup({ nowMs: NOW, latest: { ok: true, finishedAtMs: NOW - 2 * hour, detailCode: null }, lastOkAtMs: NOW - 2 * hour }, shortMaxAge)).toMatchObject({ state: 'WARNING', evidenceCode: 'BACKUP_OVERDUE' });
+  });
+
   it('queue: overdue work or a strictly growing queue warns; a flat or small queue does not', () => {
     expect(evaluateQueue({ pending: 3, oldestDueAgeMs: 400_000, history: [] }, s).state).toBe('WARNING');
     expect(evaluateQueue({ pending: 3, oldestDueAgeMs: 10_000, history: [] }, s).state).toBe('OK');
