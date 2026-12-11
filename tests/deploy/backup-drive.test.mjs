@@ -84,6 +84,13 @@ describe('upload and verification', () => {
     }
   });
 
+  test('the digits 429 inside an id or a file name are not a rate limit', () => {
+    const classify = (text) => spawnSync('python3', ['-I', tools, 'classify'], { input: text, encoding: 'utf8' }).stdout.trim();
+    for (const text of ['Failed to copy: request x429y was cut off', `Failed to copy: ${NAME('DAILY', '1001', 'ab429cde')}.tar.enc: i/o timeout`]) {
+      assert.equal(classify(text), 'UPLOAD_FAILED', text);
+    }
+  });
+
   test('a Drive without room is DRIVE_QUOTA before anything is uploaded', () => {
     const file = makeBundle(NAME('DAILY', '1001'), 'x'.repeat(1000));
     const result = sh(`bk_upload_verify "${file}" || echo "ERR=$BK_ERR"`, { FAKE_RCLONE_FAIL: 'free=100' });

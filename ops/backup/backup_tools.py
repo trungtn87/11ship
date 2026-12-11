@@ -60,7 +60,7 @@ def retention(listing, kind, keep=None, protect=()):
 
 CLASSES = (
     ('DISK_LOW', ('no space left',)),
-    ('DRIVE_RATE_LIMIT', ('ratelimitexceeded', 'rate limit', 'userratelimitexceeded', 'quota exceeded for quota metric', 'requests per minute', 'too many requests', '429')),
+    ('DRIVE_RATE_LIMIT', ('ratelimitexceeded', 'rate limit', 'userratelimitexceeded', 'quota exceeded for quota metric', 'requests per minute', 'too many requests')),
     ('DRIVE_QUOTA', ('storagequotaexceeded', 'storage quota', 'insufficient storage', 'storage limit', 'teamdrivefilelimitexceeded')),
     ('DRIVE_AUTH', ('invalid_grant', 'unauthorized', '401', '403', 'insufficientpermissions', 'insufficient permission', 'token expired', 'failed to get oauth token', 'couldn\'t fetch token', 'oauth2', 'forbidden', 'access_denied', 'authorization')),
 )
