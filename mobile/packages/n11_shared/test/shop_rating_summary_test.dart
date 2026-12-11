@@ -35,12 +35,10 @@ void main() {
     expect(find.text('4,8/5 · 12 lượt đánh giá'), findsOneWidget);
     expect(find.text('Đánh giá của khách'), findsNothing);
     expect(tester.getTopLeft(find.byKey(const Key('shop-rating-summary'))).dy,
-      greaterThan(tester.getBottomLeft(find.byKey(const Key('shop-view-chip'))).dy));
-    expect(tester.getCenter(find.byKey(const Key('k01-ratings'))).dx,
-      moreOrLessEquals(tester.getCenter(find.byKey(const Key('shop-view-name'))).dx, epsilon: 1));
+      greaterThan(tester.getBottomLeft(find.byKey(const Key('shop-view-address'))).dy));
+    expect(tester.getBottomLeft(find.byKey(const Key('shop-rating-summary'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('shop-view-chip'))).dy));
     expect(ratings.calls, 1);
-    await tester.ensureVisible(find.byKey(const Key('k01-ratings')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('k01-ratings')));
     await tester.pumpAndSettle();
     expect(find.byType(ShopReviewsScreen), findsOneWidget);
@@ -61,8 +59,6 @@ void main() {
     expect(find.text('Chưa tải được đánh giá · Thử lại'), findsOneWidget);
     expect(find.textContaining('0 lượt'), findsNothing);
     ratings.fail = false;
-    await tester.ensureVisible(find.byKey(const Key('k01-ratings')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('k01-ratings')));
     await tester.pumpAndSettle();
     expect(find.text('4,8/5 · 12 lượt đánh giá'), findsOneWidget);

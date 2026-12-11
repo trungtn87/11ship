@@ -3,90 +3,159 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
+import 'package:n11_shared/testing.dart';
 
 const String png = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVR4nGN8tEOeAQaYGJAAACppAb0V3EgsAAAAAElFTkSuQmCC';
 
-const Key logoKey = Key('shop-view-logo');
 const Key bannerKey = Key('shop-view-banner');
-const Key nameKey = Key('shop-view-name');
 const Key defaultKey = Key('shop-view-banner-default');
+const Key infoKey = Key('shop-view-info');
+const Key frameKey = Key('shop-view-logo-frame');
+const Key nameKey = Key('shop-view-name');
+const Key floatingBackKey = Key('shop-floating-back');
+const Key pinnedKey = Key('shop-pinned-bar');
+const double statusBar = 24;
+const String shortName = 'Ốc 11';
+const String longName = 'Quán Ốc Mười Một Chi Nhánh Số Hai Đường Kim Đồng Phường Hợp Giang Thành Phố Cao Bằng';
+const String shortAddress = '12 Phố Kim Đồng, Cao Bằng';
+const String longAddress = '12 Phố Kim Đồng, Phường Hợp Giang, Thành phố Cao Bằng, Tỉnh Cao Bằng, Việt Nam';
 
-Future<void> pumpShop(WidgetTester tester, {required bool banner, required bool logo, double width = 390, double textScale = 1}) async {
-  tester.view.physicalSize = Size(width * 3, 800 * 3);
+ShopMenuView shop({required bool banner, String name = shortName, String address = shortAddress, int dishes = 12}) => ShopMenuView(
+      name: name,
+      address: address,
+      availabilityReason: 'ONLINE',
+      serverNow: null,
+      hours: emptyWeek(),
+      bannerBytes: banner ? base64Decode(png) : null,
+      contact: const ShopContact(phone: '+84912345678', zaloUrl: 'https://zalo.me/0912345678', messengerUrl: 'https://m.me/quan.oc.11'),
+      categories: <PublicCategory>[
+        PublicCategory(name: 'Ốc', items: <PublicItem>[for (int i = 0; i < dishes; i++) PublicItem(id: 'i$i', name: 'Ốc món $i', priceVnd: 85000, imageUrl: null)]),
+      ],
+    );
+
+Future<void> openShop(WidgetTester tester, ShopMenuView view, {double width = 390, double textScale = 1}) async {
+  tester.view.physicalSize = Size(width * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
+  tester.view.padding = const FakeViewPadding(top: statusBar * 3);
+  tester.view.viewPadding = const FakeViewPadding(top: statusBar * 3);
   addTearDown(tester.view.reset);
-  final ShopMenuView view = ShopMenuView(
-    name: 'Ốc 11 Kim Đồng chi nhánh trung tâm thành phố',
-    address: '12 Phố Kim Đồng, phường Hợp Giang, Cao Bằng',
-    availabilityReason: 'ONLINE',
-    serverNow: null,
-    hours: emptyWeek(),
-    categories: const <PublicCategory>[],
-    bannerBytes: banner ? base64Decode(png) : null,
-    logoBytes: logo ? base64Decode(png) : null,
-  );
   await tester.pumpWidget(MaterialApp(
     theme: buildN11Theme(),
     builder: (BuildContext context, Widget? child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)), child: child!),
-    home: Scaffold(body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: ShopMenuContent(view: view, preview: false, onHours: () {}))),
+    home: Builder(
+      builder: (BuildContext context) => TextButton(
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ShopPublicScreen(api: FakePublicShopApi(view), shopId: 's1', contactLauncher: FakeContactLauncher()))),
+        child: const Text('mở quán'),
+      ),
+    ),
   ));
+  await tester.tap(find.text('mở quán'));
   await tester.pumpAndSettle();
 }
 
-const Key infoKey = Key('shop-view-info');
-
-void expectCoverLayout(WidgetTester tester) {
+void expectHeader(WidgetTester tester, {required double coverHeight, double width = 390}) {
   expect(tester.takeException(), isNull);
-  expect(find.byKey(bannerKey), findsOneWidget);
-  expect(find.byKey(logoKey), findsOneWidget);
-  final Finder ringFinder = find.ancestor(of: find.byKey(logoKey), matching: find.byType(Container)).first;
-  final BoxDecoration ring = tester.widget<Container>(ringFinder).decoration! as BoxDecoration;
-  expect(ring.shape, BoxShape.circle);
-  expect(ring.color, Colors.white);
-  final Rect cover = tester.getRect(find.byKey(bannerKey));
-  final Rect logo = tester.getRect(ringFinder);
+  expect(find.byType(N11AppBar), findsNothing);
+  expect(tester.getRect(find.byKey(bannerKey)), Rect.fromLTWH(0, 0, width, statusBar + coverHeight));
+  expect(tester.getRect(find.byKey(floatingBackKey)), const Rect.fromLTWH(12, statusBar + 8, 36, 36));
   final Rect info = tester.getRect(find.byKey(infoKey));
-  expect(cover.width / cover.height, moreOrLessEquals(16 / 9, epsilon: 0.01));
-  expect(logo.size, const Size(110, 110));
-  expect(logo.center.dx, moreOrLessEquals(cover.center.dx, epsilon: 1));
-  expect(logo.center.dy, moreOrLessEquals(cover.bottom, epsilon: 1));
-  expect(info.top, moreOrLessEquals(cover.bottom - 28, epsilon: 1));
-  expect(info.width, moreOrLessEquals(cover.width, epsilon: 1));
-  final BoxDecoration panel = tester.widget<Container>(find.byKey(infoKey)).decoration! as BoxDecoration;
-  expect(panel.color, Colors.white);
-  expect((panel.borderRadius! as BorderRadius).topLeft, const Radius.circular(28));
-  expect((panel.borderRadius! as BorderRadius).topRight, const Radius.circular(28));
-  final Text name = tester.widget<Text>(find.byKey(nameKey));
-  expect(name.textAlign, TextAlign.center);
-  expect(name.style!.fontSize, greaterThanOrEqualTo(22));
-  expect(tester.getTopLeft(find.byKey(nameKey)).dy, greaterThanOrEqualTo(logo.bottom));
-  expect(tester.getCenter(find.byKey(nameKey)).dx, moreOrLessEquals(cover.center.dx, epsilon: 1));
-  final Finder address = find.textContaining('Phố Kim Đồng');
-  expect(tester.getCenter(address).dx, moreOrLessEquals(cover.center.dx, epsilon: 1));
+  expect(info.left, 0);
+  expect(info.width, width);
+  expect(info.top, statusBar + coverHeight - 16);
+  final Rect frame = tester.getRect(find.byKey(frameKey));
+  expect(frame.size, const Size(76, 76));
+  expect(frame.left, 16);
+  expect(frame.top, info.top - 26);
+  final Rect name = tester.getRect(find.byKey(nameKey));
+  expect(name.left, frame.right + 12);
+  expect(name.top, info.top + 8);
+  expect(name.right, lessThanOrEqualTo(width - 16));
+  final Text title = tester.widget<Text>(find.byKey(nameKey));
+  expect(title.style!.fontSize, 19);
+  expect(title.style!.fontWeight, FontWeight.w700);
+  expect(title.maxLines, 2);
+  final Rect address = tester.getRect(find.byKey(const Key('shop-view-address')));
+  expect(address.left, name.left);
+  expect(address.top, name.bottom + 4);
   final Rect chip = tester.getRect(find.byKey(const Key('shop-view-chip')));
-  final Rect hours = tester.getRect(find.byKey(const Key('shop-view-hours')));
-  expect((chip.left + hours.right) / 2, moreOrLessEquals(cover.center.dx, epsilon: 1));
+  expect(chip.left, 16);
+  expect(chip.top, greaterThanOrEqualTo(frame.bottom + 10));
+  expect(tester.getTopLeft(find.byKey(const Key('shop-contact-call'))).dy, greaterThan(chip.bottom));
+  expect(tester.getTopLeft(find.byKey(const Key('shop-contact-call'))).dx, 16);
+}
+
+void expectFirstScreen(WidgetTester tester) {
+  expect(tester.getRect(find.byKey(const Key('shop-view-search'))).bottom, lessThan(844));
+  expect(tester.getRect(find.byType(DishRow).first).bottom, lessThanOrEqualTo(844));
 }
 
 void main() {
-  for (final (double width, double textScale) in <(double, double)>[(390, 1), (320, 2)]) {
-    testWidgets('banner and logo: a centred round logo straddles the cover edge, text stays below ($width, x$textScale)', (WidgetTester tester) async {
-      await pumpShop(tester, banner: true, logo: true, width: width, textScale: textScale);
-      expectCoverLayout(tester);
-      expect(find.byKey(defaultKey), findsNothing);
-    });
+  testWidgets('banner with a short name: left logo over the cover edge, search and a dish on the first screen', (WidgetTester tester) async {
+    await openShop(tester, shop(banner: true));
+    expectHeader(tester, coverHeight: 156);
+    expectFirstScreen(tester);
+    expect(find.byKey(defaultKey), findsNothing);
+  });
 
-    testWidgets('no banner: a default cover is drawn with the same layout ($width, x$textScale)', (WidgetTester tester) async {
-      await pumpShop(tester, banner: false, logo: true, width: width, textScale: textScale);
-      expectCoverLayout(tester);
-      expect(find.byKey(defaultKey), findsOneWidget);
-      expect(find.descendant(of: find.byKey(bannerKey), matching: find.byType(Image)), findsNothing);
-    });
-  }
+  testWidgets('banner with a long name and address stays within two lines each and keeps the first dish visible', (WidgetTester tester) async {
+    await openShop(tester, shop(banner: true, name: longName, address: longAddress));
+    expectHeader(tester, coverHeight: 156);
+    expectFirstScreen(tester);
+  });
 
-  testWidgets('no logo: the round slot shows the shop placeholder', (WidgetTester tester) async {
-    await pumpShop(tester, banner: true, logo: false);
-    expectCoverLayout(tester);
-    expect(find.descendant(of: find.byKey(logoKey), matching: find.byIcon(Icons.storefront_outlined)), findsOneWidget);
+  testWidgets('no banner: a shorter default cover with the same layout', (WidgetTester tester) async {
+    await openShop(tester, shop(banner: false));
+    expectHeader(tester, coverHeight: 112);
+    expectFirstScreen(tester);
+    expect(find.byKey(defaultKey), findsOneWidget);
+    expect(find.descendant(of: find.byKey(bannerKey), matching: find.byType(Image)), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('shop-view-logo')), matching: find.byIcon(Icons.storefront_outlined)), findsOneWidget);
+  });
+
+  testWidgets('a narrow screen with large text does not overflow', (WidgetTester tester) async {
+    await openShop(tester, shop(banner: true, name: longName, address: longAddress), width: 320, textScale: 2);
+    expect(tester.takeException(), isNull);
+    expect(tester.getTopLeft(find.byKey(nameKey)).dx, greaterThan(tester.getRect(find.byKey(frameKey)).right));
+  });
+
+  testWidgets('contact buttons are labelled, 34 high and 8 apart', (WidgetTester tester) async {
+    await openShop(tester, shop(banner: true));
+    for (final String label in <String>['Gọi', 'Zalo', 'Messenger']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    final Rect call = tester.getRect(find.byKey(const Key('shop-contact-call')));
+    final Rect zalo = tester.getRect(find.byKey(const Key('shop-contact-zalo')));
+    expect(call.height, 34);
+    expect(zalo.left - call.right, 8);
+  });
+
+  testWidgets('scrolling past the cover pins a white bar with the shop name; scrolling back restores the floating button', (WidgetTester tester) async {
+    await openShop(tester, shop(banner: true, name: longName));
+    expect(find.byKey(pinnedKey), findsNothing);
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(pinnedKey), findsOneWidget);
+    expect(find.byKey(floatingBackKey), findsNothing);
+    final Text title = tester.widget<Text>(find.descendant(of: find.byKey(pinnedKey), matching: find.text(longName)));
+    expect(title.maxLines, 1);
+    expect(title.overflow, TextOverflow.ellipsis);
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(find.byKey(pinnedKey), findsNothing);
+    expect(find.byKey(floatingBackKey), findsOneWidget);
+  });
+
+  testWidgets('both back buttons leave the shop page', (WidgetTester tester) async {
+    await openShop(tester, shop(banner: true));
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopPublicScreen), findsNothing);
+    await tester.tap(find.text('mở quán'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopPublicScreen), findsNothing);
   });
 }
