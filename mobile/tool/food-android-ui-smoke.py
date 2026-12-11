@@ -40,15 +40,17 @@ def nodes():
         return []
 
 
-def wait(label, attempts=30):
+def wait(*labels, attempts=30):
     for _ in range(attempts):
         for node in nodes():
             text = node.get('text', '') + '\n' + node.get('content-desc', '')
             bounds = [int(n) for n in re.findall(r'\d+', node.get('bounds', ''))]
-            if label in text and len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
-                return
+            visible = len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]
+            found = next((label for label in labels if label in text), None)
+            if visible and found:
+                return found
         time.sleep(1)
-    raise AssertionError(f'Android UI did not expose: {label}')
+    raise AssertionError(f'Android UI did not expose: {" or ".join(labels)}')
 
 
 def capture(name):
@@ -65,7 +67,7 @@ try:
     adb('logcat', '-c')
     adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
     wait('Tìm quán hoặc món')
-    wait('Gần bạn')
+    home_content = wait('Gần bạn', 'Chưa có quán đang phục vụ')
     capture('01-food-home-v5-390x844')
     logs = adb('logcat', '-d', '-s', 'flutter:E', 'AndroidRuntime:E')
     (OUTPUT / 'runtime.log').write_text(logs)
@@ -76,6 +78,7 @@ try:
         'platform': 'Android emulator API 30',
         'viewport': '390x844 at 160 dpi',
         'result': 'real 11Food discovery home rendered with the live API and no emulator location grant',
+        'home_content': home_content,
         'not_tested': ['runtime location permission', 'real device', 'SMS/OTP success', 'placing an order'],
     }, ensure_ascii=False, indent=2))
 finally:
