@@ -17,6 +17,7 @@ export const LOG_META_WHITELIST = [
   'cause',
   'sql_state',
   'stage',
+  'item_id',
 ] as const;
 
 const MAX_VALUE_LENGTH = 128;

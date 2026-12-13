@@ -259,7 +259,8 @@ export class DeliveryCustomerService {
       },
       async (context) => {
         await this.actors.customer(context, principal, 'update');
-        const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
+        if ((await this.deliveries.findOfCustomer(context, deliveryId, principal.userId)) === undefined) throw new AppError('DELIVERY_NOT_FOUND');
+        const delivery = await this.deliveries.lockById(context, deliveryId);
         if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
         if (delivery.version !== input.expectedVersion) throw new AppError('VERSION_CONFLICT');
 
