@@ -49,7 +49,7 @@ describe('The shared bank-transaction claim', () => {
     const { context: ctx, calls } = context(() => ({ rowCount: 0 }));
     const inserted = await new ShopWalletRepository().insertTopup(ctx, { topupId: 'u', walletId: 'w', requestId: 'q', bankId: 'SEPAY', systemAccountId: 's', canonicalTransactionId: 't', amountVnd: 1n, receivedAtIso: '2026-12-07T00:00:00Z' });
     expect(inserted).toBe(false);
-    expect(calls[0]?.options).toEqual({ recoverUniqueConstraint: 'shop_wallet_topups_identity_uq', recoverUniqueMessage: BANK_CLAIM_CONFLICT_MESSAGE });
+    expect(calls[0]?.options).toBe(BANK_RECORD_RECOVERY);
   });
 
   it('Admin payout of a Shipper withdrawal: a claim conflict is BANK_TRANSACTION_ALREADY_RECORDED, any other error is untouched', async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { BANK_CLAIM_CONFLICT_MESSAGE } from '../wallet/bank-claim';
+import { BANK_RECORD_RECOVERY } from '../wallet/bank-claim';
 
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 
@@ -236,6 +236,11 @@ export class ShopWalletRepository {
     return result.rows.length > 0;
   }
 
+  async bankReceiptExists(context: TransactionContext, bankId: string, systemAccountId: string, canonicalTransactionId: string): Promise<boolean> {
+    const result = await context.query('SELECT 1 FROM app.business_bank_receipts WHERE bank_id = $1 AND system_account_id = $2::uuid AND canonical_transaction_id = $3', [bankId, systemAccountId, canonicalTransactionId]);
+    return result.rows.length > 0;
+  }
+
   async requestIdOfTopup(context: TransactionContext, bankId: string, systemAccountId: string, canonicalTransactionId: string): Promise<string | undefined> {
     const result = await context.query<{ request_id: string }>(
       'SELECT request_id::text AS request_id FROM app.shop_wallet_topups WHERE bank_id = $1 AND system_account_id = $2::uuid AND canonical_transaction_id = $3',
@@ -252,7 +257,7 @@ export class ShopWalletRepository {
       `INSERT INTO app.shop_wallet_topups (topup_id, wallet_id, request_id, bank_id, system_account_id, canonical_transaction_id, actual_amount_vnd, received_at, created_at)
        VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::bigint, $8::timestamptz, ${CLOCK}) ON CONFLICT (bank_id, system_account_id, canonical_transaction_id) DO NOTHING`,
       [input.topupId, input.walletId, input.requestId, input.bankId, input.systemAccountId, input.canonicalTransactionId, input.amountVnd.toString(), input.receivedAtIso],
-      { recoverUniqueConstraint: 'shop_wallet_topups_identity_uq', recoverUniqueMessage: BANK_CLAIM_CONFLICT_MESSAGE },
+      BANK_RECORD_RECOVERY,
     );
     return result.rowCount === 1;
   }
