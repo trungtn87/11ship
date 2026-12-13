@@ -2972,6 +2972,15 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
               alignment: Alignment.centerLeft,
               child: OrderStatusChip(o.display, endActor: o.endActor),
             ),
+            if (o.status == 'PREPARING' && d == null)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Quán đang chuẩn bị. Đang chờ quán gọi shipper.',
+                  key: Key('order-waiting-shipper'),
+                  style: N11Text.body,
+                ),
+              ),
             if (o.display == DisplayStatus.rejected && (o.endReason ?? '').trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -3058,6 +3067,10 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
         )
       else if (d != null)
         _deliveryStatus(o, d),
+      if (o.status == 'PREPARING' &&
+          !(o.can['cancel'] ?? false) &&
+          !(o.can['cancel_after_pickup'] ?? false))
+        _cancelHelp(o, shopCall),
       OrderSection(
         id: 'shop',
         title: 'Quán',
@@ -3168,6 +3181,27 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
       if (_chat != null) _chatSection(_chat!),
     ]);
   }
+
+  Widget _cancelHelp(OrderView o, String? shopCall) => N11Card(
+        key: const Key('order-cancel-help'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text('Hủy đơn', style: N11Text.label),
+            const SizedBox(height: 4),
+            const Text(
+              'Quán đã xác nhận nên bạn không tự hủy được. Nếu cần hủy, hãy liên hệ quán.',
+              style: N11Text.body,
+            ),
+            const SizedBox(height: N11Space.gap2),
+            ContactRow(
+              name: o.shop.name,
+              phone: shopCall,
+              who: 'quán để hủy đơn',
+            ),
+          ],
+        ),
+      );
 
   Widget _shopChats(ShopContact c) {
     Future<void> open(String url, String what) async {
