@@ -2139,7 +2139,7 @@ void main() {
     });
 
     testWidgets(
-        'after confirmation the cancel area gives the shop name and phone, with a call button and no cancel button',
+        'after confirmation the cancel area gives the shop name and phone without buttons; the shop card still calls',
         (WidgetTester tester) async {
       final PhoneDialer previous = orderPhoneDialer;
       final _RecordingDialer dialer = _RecordingDialer();
@@ -2154,7 +2154,9 @@ void main() {
       expect(inHelp(find.text('0900 000 001')), findsOneWidget);
       expect(inHelp(containing('không tự hủy được')), findsOneWidget);
       expect(key('order-cancel'), findsNothing);
-      await tap(tester, inHelp(key('quick-call-quán để hủy đơn')));
+      expect(inHelp(find.byType(QuickCall)), findsNothing);
+      expect(inHelp(find.byType(TextButton)), findsNothing);
+      await tap(tester, key('quick-call-quán'));
       expect(dialer.dialled, <String>['+84900000001']);
       await unmount(tester);
     });

@@ -3197,7 +3197,8 @@ class _CustomerOrderDetailState extends State<CustomerOrderDetailScreen>
             ContactRow(
               name: o.shop.name,
               phone: shopCall,
-              who: 'quán để hủy đơn',
+              who: 'quán',
+              showCall: false,
             ),
           ],
         ),
