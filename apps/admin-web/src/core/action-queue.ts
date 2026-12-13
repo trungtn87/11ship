@@ -4,6 +4,7 @@ import { Failure } from './accounts.js';
 export const QUEUE_KINDS = [
   'DELIVERY_STOPPED',
   'ORDER_AWAITING_CONFIRMATION',
+  'ORDER_AWAITING_DISPATCH',
   'GOODS_OPEN',
   'SHIPPER_REVIEW',
   'COMPLAINT',
@@ -18,6 +19,7 @@ export type QueueKind = (typeof QUEUE_KINDS)[number];
 export const QUEUE_KIND_LABEL: Record<QueueKind, string> = {
   DELIVERY_STOPPED: 'Giao hàng ngừng tìm shipper',
   ORDER_AWAITING_CONFIRMATION: 'Đơn chờ quán xác nhận',
+  ORDER_AWAITING_DISPATCH: 'Đơn chưa gọi shipper',
   GOODS_OPEN: 'Hàng chưa xử lý sau giao thất bại',
   SHIPPER_REVIEW: 'Hồ sơ shipper chờ duyệt',
   COMPLAINT: 'Phản ánh chưa xử lý',
@@ -31,6 +33,7 @@ export const QUEUE_KIND_LABEL: Record<QueueKind, string> = {
 export const QUEUE_STATUS_LABEL: Record<string, string> = {
   search_stopped: 'Ngừng tìm shipper',
   PENDING_CONFIRMATION: 'Chờ quán xác nhận',
+  PREPARING: 'Đang chuẩn bị',
   OPEN: 'Hàng chưa bàn giao xong',
   SUBMITTED: 'Đã nộp, chờ duyệt',
   PENDING: 'Chờ xử lý',

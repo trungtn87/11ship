@@ -12,7 +12,7 @@ describe('M08-R-09 stale event classification (P6-9)', () => {
 
   it('time-bound drafts: offers, search and pickup notices, timeout warnings, and the order that waits for the shop (ORDER_PLACED included)', () => {
     const timeBound = KINDS.filter((k) => DRAFT_CLASS[k] === 'TIME_BOUND').sort();
-    expect(timeBound).toEqual(['NEW_OFFERS', 'ORDER_CONFIRMATION_REMINDER', 'ORDER_PLACED', 'ORDER_SCHEDULE_REMINDER', 'PICKUP_REMINDER', 'PICKUP_TIMEOUT_WARNING', 'SEARCH_REMINDER', 'SEARCH_STOPPED']);
+    expect(timeBound).toEqual(['NEW_OFFERS', 'ORDER_CONFIRMATION_REMINDER', 'ORDER_DISPATCH_REMINDER', 'ORDER_PLACED', 'ORDER_SCHEDULE_REMINDER', 'PICKUP_REMINDER', 'PICKUP_TIMEOUT_WARNING', 'SEARCH_REMINDER', 'SEARCH_STOPPED']);
     for (const kind of timeBound) {
       expect(isTimeBound(kind, null)).toBe(true);
     }

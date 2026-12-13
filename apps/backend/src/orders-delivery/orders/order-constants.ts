@@ -17,6 +17,8 @@ export const SCHEDULE_MIN_LEAD_MS = 30 * 60_000;
 export const SCHEDULE_MAX_AHEAD_MS = 7 * 24 * 3_600_000;
 export const SCHEDULE_REMINDER_LEAD_MS = 30 * 60_000;
 export const SCHEDULE_REMINDER_GRACE_MS = 15 * 60_000;
+export const DISPATCH_REMINDER_AFTER_MS = 20 * 60_000;
+export const DISPATCH_ESCALATION_AFTER_MS = 40 * 60_000;
 
 export const ORDER_OPERATIONS = {
   cartReplace: 'order.cart.replace.v1',
@@ -34,6 +36,7 @@ export const ORDER_OPERATIONS = {
   closeNotCompleted: 'order.close_not_completed.v1',
   adminAction: 'admin.order.action.v1',
   scheduleReminder: 'order.schedule_reminder.v1',
+  dispatchReminder: 'order.dispatch_reminder.v1',
   completed: 'order.completed.v1',
 } as const;
 

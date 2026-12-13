@@ -27,7 +27,7 @@ export type Route =
   | { readonly name: 'shipper'; readonly id: string }
   | { readonly name: 'deliveries'; readonly filter?: DeliveryRouteFilter }
   | { readonly name: 'overview' }
-  | { readonly name: 'orders' }
+  | { readonly name: 'orders'; readonly id?: string }
   | { readonly name: 'notifications' }
   | { readonly name: 'reviews' }
   | { readonly name: 'complaints' }
@@ -156,7 +156,8 @@ export function parseRoute(pathname: string, search = ''): Route {
     return { name: 'overview' };
   }
   if (path === '/operations/orders') {
-    return { name: 'orders' };
+    const id = new URLSearchParams(search).get('id');
+    return id !== null && isUuid(id) ? { name: 'orders', id } : { name: 'orders' };
   }
   if (path === '/operations/deliveries') {
     const filter = deliveryFilter(search);
@@ -409,7 +410,7 @@ export function formatRoute(route: Route): string {
       return entries.length === 0 ? '/operations/deliveries' : `/operations/deliveries?${new URLSearchParams(entries).toString()}`;
     }
     case 'orders':
-      return '/operations/orders';
+      return route.id === undefined ? '/operations/orders' : `/operations/orders?id=${route.id}`;
     case 'notifications':
       return '/operations/notifications';
     case 'reviews':

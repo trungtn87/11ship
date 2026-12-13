@@ -44,6 +44,7 @@ export function parseOverviewQuery(query: unknown): OverviewQuery {
 export const QUEUE_KINDS = [
   'DELIVERY_STOPPED',
   'ORDER_AWAITING_CONFIRMATION',
+  'ORDER_AWAITING_DISPATCH',
   'GOODS_OPEN',
   'SHIPPER_REVIEW',
   'COMPLAINT',

@@ -7,6 +7,7 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { JsonLogger } from '../../platform/logging/json-logger';
 import { APP_LOGGER } from '../../platform/logging/logging.module';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
+import { DispatchReminderSweeper } from './dispatch-reminder-sweeper';
 import { ORDER_OPERATIONS, SCHEDULE_REMINDER_GRACE_MS, SCHEDULE_REMINDER_LEAD_MS } from './order-constants';
 import { OrderRecorder } from './order-recorder';
 import { OrderRepository } from './order-repository';
@@ -21,6 +22,7 @@ export class OrderSweeper {
     private readonly orders: OrderRepository,
     private readonly recorder: OrderRecorder,
     private readonly timeouts: OrderTimeoutSweeper,
+    private readonly dispatchReminders: DispatchReminderSweeper,
     @Optional() @Inject(APP_LOGGER) private readonly logger?: JsonLogger,
   ) {}
 
@@ -29,6 +31,11 @@ export class OrderSweeper {
       await this.timeouts.sweep();
     } catch (error) {
       this.logger?.log('error', 'order_timeout_sweep_failed', { error_class: safeErrorClass(error) });
+    }
+    try {
+      await this.dispatchReminders.sweep();
+    } catch (error) {
+      this.logger?.log('error', 'order_dispatch_reminder_sweep_failed', { error_class: safeErrorClass(error) });
     }
     return this.transactions.withTransaction(async (context) => {
       let reminded = 0;

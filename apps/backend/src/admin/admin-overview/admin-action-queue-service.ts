@@ -56,6 +56,7 @@ const GOODS_TEXT: Record<string, string> = {
 
 const REASON_TEXT: Record<string, string> = {
   ORDER_AWAITING_SHOP: 'Quán chưa xác nhận đơn',
+  ORDER_AWAITING_DISPATCH: 'Quán đã xác nhận nhưng chưa gọi shipper',
   DELIVERY_STOPPED: 'Ngừng tìm shipper, chưa ai gọi lại',
   SHIPPER_SUBMITTED: 'Hồ sơ shipper đã nộp, chờ duyệt',
   COMPLAINT_OPEN: 'Phản ánh chưa xử lý',
@@ -178,6 +179,7 @@ export class AdminActionQueueService {
     switch (kind) {
       case 'DELIVERY_STOPPED':
       case 'ORDER_AWAITING_CONFIRMATION':
+      case 'ORDER_AWAITING_DISPATCH':
       case 'GOODS_OPEN':
       case 'COMPLAINT':
         return rights.canViewDeliveries;
@@ -215,6 +217,10 @@ export class AdminActionQueueService {
       case 'ORDER_AWAITING_CONFIRMATION': {
         const records = await this.reader.ordersAwaitingConfirmation(context, limit);
         return records.map((record) => of(record, { area: 'orders', query: {} }, false, { waitingOn: 'SHOP', orderId: String(record.detail.order_id) }));
+      }
+      case 'ORDER_AWAITING_DISPATCH': {
+        const records = await this.reader.ordersAwaitingDispatch(context, limit);
+        return records.map((record) => of(record, { area: 'orders', query: { id: String(record.detail.order_id) } }, false, { waitingOn: 'SHOP', orderId: String(record.detail.order_id) }));
       }
       case 'DELIVERY_STOPPED': {
         const page = await this.deliveries.listForAdmin(context, emptyFilter('stopped'), { limit, offset: 0 });

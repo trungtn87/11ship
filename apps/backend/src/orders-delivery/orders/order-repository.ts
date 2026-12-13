@@ -4,6 +4,7 @@ import { DeliveryState } from '../delivery/delivery-constants';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { OrderActor, OrderStatus } from './order-constants';
+import { awaitingDispatchSql, DISPATCH_SINCE_SQL } from './order-dispatch-sql';
 
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
@@ -540,6 +541,30 @@ export class OrderRepository {
       [leadMs, limit],
     );
     return result.rows.map(toOrder);
+  }
+
+  async dispatchReminderCandidates(context: TransactionContext, waitedMs: number, failedFirstLast: readonly string[], limit: number): Promise<string[]> {
+    const result = await context.query<{ order_id: string }>(
+      `SELECT o.order_id::text AS order_id FROM app.orders o
+        WHERE ${awaitingDispatchSql('$1')}
+          AND NOT EXISTS (SELECT 1 FROM app.order_events e WHERE e.order_id = o.order_id AND e.type = 'order.dispatch_reminder')
+        ORDER BY array_position($2::uuid[], o.order_id) NULLS FIRST, ${DISPATCH_SINCE_SQL}, o.order_id LIMIT $3`,
+      [waitedMs, failedFirstLast, limit],
+    );
+    return result.rows.map((row) => row.order_id);
+  }
+
+  async claimDispatchReminder(context: TransactionContext, orderId: string, waitedMs: number): Promise<OrderRow | undefined> {
+    const locked = await context.query('SELECT 1 FROM app.orders WHERE order_id = $1::uuid FOR UPDATE SKIP LOCKED', [orderId]);
+    if (locked.rows.length === 0) return undefined;
+    const result = await context.query<RawOrder>(
+      `SELECT ${ORDER_COLUMNS} FROM app.orders o
+        WHERE o.order_id = $1::uuid AND ${awaitingDispatchSql('$2')}
+          AND NOT EXISTS (SELECT 1 FROM app.order_events e WHERE e.order_id = o.order_id AND e.type = 'order.dispatch_reminder')`,
+      [orderId, waitedMs],
+    );
+    const row = result.rows[0];
+    return row === undefined ? undefined : toOrder(row);
   }
 
   async listItems(context: TransactionContext, orderId: string): Promise<ItemRow[]> {

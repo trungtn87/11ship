@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { ageText, QUEUE_KINDS, queueTarget, sourceProblemText } from './action-queue';
+import { ageText, QUEUE_KIND_LABEL, QUEUE_KINDS, QUEUE_STATUS_LABEL, queueTarget, sourceProblemText } from './action-queue';
 import { Transport, TransportRequest, TransportResponse } from './api';
 import { NOT_WIRED_OVERVIEW } from './overview';
 import { AdminOverviewApi, createOverviewSource, parseActionQueue } from './overview-api';
@@ -119,6 +119,12 @@ describe('Việc cần xử lý - client and source', () => {
 });
 
 describe('Việc cần xử lý - what a row shows and opens', () => {
+  it('names the confirmed orders still waiting for a shipper call and opens that order', () => {
+    expect(QUEUE_KIND_LABEL.ORDER_AWAITING_DISPATCH).toBe('Đơn chưa gọi shipper');
+    expect(QUEUE_STATUS_LABEL.PREPARING).toBe('Đang chuẩn bị');
+    expect(queueTarget({ area: 'orders', query: { id: ID } })).toEqual({ kind: 'route', area: 'orders', query: { id: ID } });
+  });
+
   it('prints the wait as its two largest units', () => {
     expect(ageText(0)).toBe('0 giây');
     expect(ageText(45)).toBe('45 giây');
