@@ -9,7 +9,6 @@ import org.maplibre.android.maps.MapLibreMap
 data class MapPin(val latitude: Double, val longitude: Double, val label: String, val color: Int)
 data class MapLabel(val latitude: Double, val longitude: Double, val text: String, val minZoom: Double, val priority: Int)
 
-/** Native Canvas overlay: pins remain visible independently of style sprite/glyph loading. */
 class MapPinsView(context: Context, private val map: () -> MapLibreMap?): View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val font by lazy { Typeface.createFromAsset(context.assets,"caobang/fonts/NotoSans-Regular.ttf") }
@@ -26,7 +25,6 @@ class MapPinsView(context: Context, private val map: () -> MapLibreMap?): View(c
         val visible=projection.visibleRegion.latLngBounds
         val occupied=mutableListOf<RectF>()
         val zoom=current.cameraPosition.zoom
-        // Text uses the bundled font directly, independent of network-gated native glyph requests.
         for(label in labels) {
             if(zoom<label.minZoom || !visible.contains(LatLng(label.latitude,label.longitude))) continue
             val p=projection.toScreenLocation(LatLng(label.latitude,label.longitude))

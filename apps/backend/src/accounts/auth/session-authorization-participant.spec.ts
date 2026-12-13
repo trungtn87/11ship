@@ -7,11 +7,6 @@ import { LockedSession, SessionRepository, SharedLockedSession } from './session
 import { UserRepository, UserRow } from './user-repository';
 import { AccountOriginPolicy, createAccountOriginPolicy } from './account-origin';
 
-// Post-merge repair, section 1: the participant that re-authorizes the caller INSIDE a business transaction.
-// These specs pin ORDER (user, then session, then the database clock), PRECEDENCE of the error codes and the
-// equality rule of expiry. Real locking and real waits are proven against PostgreSQL in
-// tests/integration/onboarding-session-authorization.int.spec.ts.
-
 const NOW = 5_000_000;
 const ACTOR: SessionActor = {
   userId: '523e4567-e89b-42d3-a456-426614174000',
@@ -99,7 +94,6 @@ describe('SessionAuthorizationParticipant.lockAuthorizedActor (writers)', () => 
       .catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(AppError);
     expect((failure as AppError).code).toBe('SESSION_INVALID');
-    // The clock is never read for a session that is not the caller's: nothing about it is examined further.
     expect(foreign.events).toEqual(['user.update', 'session.update']);
   });
 
@@ -285,8 +279,6 @@ describe('SessionAuthorizationParticipant Shop variants (M02-A)', () => {
   });
 });
 
-// M00-D2: the account origin policy is re-checked on the LOCKED user row, inside the transaction, at every entry
-// point (M00-D2 design (PR #26) section 4).
 describe('SessionAuthorizationParticipant account origin policy (legacy STAGING_FIXTURE rows are never served)', () => {
   const FIXTURE: UserRow = { ...USER, accountOrigin: 'STAGING_FIXTURE' };
   const SHOP_SESSION: SharedLockedSession = { ...SESSION, activeRole: 'SHOP' };

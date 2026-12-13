@@ -25,17 +25,6 @@ const RESOURCE = 'admin_finance_grant';
 const EVENT_CHANGED = 'admin.finance_grant.changed.v1';
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/**
- * Finance rights of the administration (M04-B2.2a). SYSTEM gives and takes back each right of an ADMIN one by one; an ADMIN has none by default
- * and can only read its own (and never change any, so nobody raises their own rights). Every call re-authorizes the actor UNDER the module's
- * locks (user, membership, factor, session), after the database clock was read: the cookie/CSRF precheck only filters early.
- *
- * A change is ONE transaction opened by the idempotency executor: record -> actor locks (SYSTEM only) -> target user FOR UPDATE -> target
- * membership FOR UPDATE -> the right's row FOR UPDATE -> version and state checks -> write -> audit -> outbox -> the executor's record. The target
- * user row is the root every writer of an administrator's rights takes first, and the participant that authorizes a finance command takes the
- * right's row FOR SHARE after the actor's own user lock, so a revocation and a command that is being authorized cannot interleave: the command is
- * either already past the check (and the revocation waits) or sees the revocation. A replay answers only after the SYSTEM actor was checked again.
- */
 @Injectable()
 export class FinanceAccessService {
   readonly #lockTimeoutMs: number;
@@ -55,7 +44,6 @@ export class FinanceAccessService {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
   }
 
-  /** The caller's own finance rights (any live administration session). Names the rights only: no PII, no other administrator. */
   async mine(sessionToken: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -67,7 +55,6 @@ export class FinanceAccessService {
     });
   }
 
-  /** SYSTEM only: the rights of one ADMIN (every right that can be granted, with its state). */
   async ofAdmin(sessionToken: string | undefined, targetUserId: string): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -111,11 +98,8 @@ export class FinanceAccessService {
       },
       async (context) => {
         const locked = await this.#lockSystem(context, known, 'write');
-        // The target: its USER row first (the root of every writer of its rights), then its membership; both FOR UPDATE.
         const user = await this.users.lockById(context, targetUserId);
         const membership = user === undefined ? undefined : await this.memberships.lock(context, targetUserId);
-        // Only an ADMIN membership holds finance rights (SYSTEM has them implicitly). A right can only be GIVEN to an active one; taking it back
-        // is allowed even when the administrator was disabled meanwhile.
         if (membership === undefined || membership.adminRole !== 'ADMIN' || (command === 'grant' && membership.status !== 'ACTIVE')) {
           throw new AppError('FINANCE_ADMIN_NOT_FOUND');
         }
@@ -162,7 +146,6 @@ export class FinanceAccessService {
     );
   }
 
-  /** The SYSTEM actor under the module's locks, the database clock read after them, then the SYSTEM requirement. */
   async #lockSystem(context: TransactionContext, known: SessionLookup, mode: 'read' | 'write'): Promise<LockedActor> {
     const locked = await this.actor.lock(context, known, { user: mode, factor: 'read' });
     this.actor.assertLive(locked, await freshClockMs(context));

@@ -17,9 +17,7 @@ export const IDEMPOTENCY_HARNESS = Symbol('IDEMPOTENCY_HARNESS');
 
 export interface IdempotencyHarnessContext {
   readonly harness: IdempotencyHarness;
-  /** profile name -> executor. Lets a test pick the keyring / transaction manager per request. */
   readonly executors: Readonly<Record<string, IdempotencyExecutor>>;
-  /** How many times the business callback ran, per scope. */
   readonly callbacks: Map<string, number>;
 }
 
@@ -27,8 +25,6 @@ interface ResponseLike {
   status(code: number): unknown;
 }
 
-// Test-only stand-in for a future business endpoint. It goes through the REAL Nest pipeline
-// (request-id middleware, route matching, AllExceptionsFilter) like every production controller will.
 @Controller('harness/idempotent')
 export class IdempotencyHarnessController {
   constructor(@Inject(IDEMPOTENCY_HARNESS) private readonly context: IdempotencyHarnessContext) {}

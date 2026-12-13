@@ -7,10 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The Binder join rules (contract11 section 7) without a device: who may ask, what may be endorsed, and the exact bytes signed.
- * The expected message was produced by apps/backend/src/accounts/client-device/device-messages.ts for the same inputs.
- */
 class N11PeerPolicyTest {
     private val signer = setOf("aa".repeat(32))
     private val other = setOf("bb".repeat(32))
@@ -28,8 +24,6 @@ class N11PeerPolicyTest {
         hash: String = spkiHash,
     ) = N11PeerPolicy.JoinRequest(environment, challenge, n, target, hash)
 
-    // ---- who may call -------------------------------------------------------------------------------------------------------
-
     @Test
     fun onlyTheOtherAppWithTheSameSignerMayCall() {
         assertTrue(N11PeerPolicy.callerAllowed(N11PeerPolicy.FOOD_PACKAGE, arrayOf(N11PeerPolicy.SHIP_PACKAGE), signer, signer))
@@ -40,24 +34,18 @@ class N11PeerPolicyTest {
     fun anyOtherCallerIsRefused() {
         val food = N11PeerPolicy.FOOD_PACKAGE
         val ship = N11PeerPolicy.SHIP_PACKAGE
-        // itself, a stranger, nothing
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf(food), signer, signer))
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf("com.example.evil"), signer, signer))
         assertFalse(N11PeerPolicy.callerAllowed(food, null, signer, signer))
         assertFalse(N11PeerPolicy.callerAllowed(food, emptyArray(), signer, signer))
-        // a shared UID (two packages in one UID) is never accepted, even when one of them is the peer
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf(ship, "com.example.evil"), signer, signer))
-        // the peer package name signed by ANOTHER certificate (a spoof / a debug build)
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf(ship), other, signer))
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf(ship), signer + other, signer))
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf(ship), null, signer))
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf(ship), emptySet(), signer))
         assertFalse(N11PeerPolicy.callerAllowed(food, arrayOf(ship), signer, emptySet()))
-        // a build whose own package is not one of the two
         assertFalse(N11PeerPolicy.callerAllowed("com.example.other", arrayOf(ship), signer, signer))
     }
-
-    // ---- what may be endorsed -----------------------------------------------------------------------------------------------
 
     @Test
     fun foodEndorsesAShipKeyForTheSameEnvironmentAndItsOwnBinding() {
@@ -78,7 +66,6 @@ class N11PeerPolicyTest {
         assertFalse(N11PeerPolicy.joinAllowed(food, "local-test", request(challenge = "not-a-uuid"), bindingId, keyId))
         assertFalse(N11PeerPolicy.joinAllowed(food, "local-test", request(n = "short"), bindingId, keyId))
         assertFalse(N11PeerPolicy.joinAllowed(food, "local-test", request(hash = "ABC"), bindingId, keyId))
-        // free text in a field (an attempt to make it sign something else): newline or any non-token character
         assertFalse(N11PeerPolicy.joinAllowed(food, "local-test", request(n = "A".repeat(42) + "\n"), bindingId, keyId))
         assertFalse(N11PeerPolicy.joinAllowed(food, "local-test", request(challenge = "$challengeId\nSHIP"), bindingId, keyId))
     }
@@ -92,8 +79,6 @@ class N11PeerPolicyTest {
         assertFalse(N11PeerPolicy.joinAllowed("com.example.other", "local-test", request(), bindingId, keyId))
     }
 
-    // ---- what is signed -----------------------------------------------------------------------------------------------------
-
     @Test
     fun theJoinMessageIsByteIdenticalToTheServersOne() {
         val expected = "11SHIP-JOIN-KEY-V1\nlocal-test\n00000000-0000-4000-8000-000000000001\n" +
@@ -106,7 +91,7 @@ class N11PeerPolicyTest {
     fun appLabelsAndPeersAreFixedAndSymmetric() {
         assertEquals("FOOD", N11PeerPolicy.appLabelOf(N11PeerPolicy.FOOD_PACKAGE))
         assertEquals("SHIP", N11PeerPolicy.appLabelOf(N11PeerPolicy.SHIP_PACKAGE))
-        assertNull(N11PeerPolicy.appLabelOf("vn.eleven.food.test")) // the retired test id is refused
+        assertNull(N11PeerPolicy.appLabelOf("vn.eleven.food.test"))
         assertEquals(N11PeerPolicy.SHIP_PACKAGE, N11PeerPolicy.peerPackageOf(N11PeerPolicy.FOOD_PACKAGE))
         assertEquals(N11PeerPolicy.FOOD_PACKAGE, N11PeerPolicy.peerPackageOf(N11PeerPolicy.SHIP_PACKAGE))
         assertNull(N11PeerPolicy.peerPackageOf("com.example.other"))

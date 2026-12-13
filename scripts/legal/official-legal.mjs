@@ -1,9 +1,3 @@
-// The Owner-approved public legal texts (Điều khoản sử dụng, Chính sách quyền riêng tư) are authored ONCE in the backend pages
-// (apps/backend/src/platform/legal/terms-page.ts and privacy-page.ts). This module reads them and generates the browser copy that the
-// phone web registration shows (apps/client-shared/src/legal-official.ts), so the web screen never carries a hand-typed copy.
-//
-//   node scripts/legal/official-legal.mjs --write   regenerate apps/client-shared/src/legal-official.ts
-//   node scripts/legal/official-legal.mjs --check   exit 1 when the generated file is out of date
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +8,6 @@ export const GENERATED_PATH = 'apps/client-shared/src/legal-official.ts';
 const decodeEntities = (text) =>
   text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
-// Terms: the `sections` literal of terms-page.ts is JSON-compatible.
 function parseTerms(source) {
   const match = /const sections: readonly TermsSection\[\] = (\[[\s\S]*?\n\]);/.exec(source);
   if (!match) throw new Error('terms-page.ts: sections literal not found');
@@ -23,7 +16,6 @@ function parseTerms(source) {
   return { version, sections: JSON.parse(match[1]).map(({ title, paragraphs }) => ({ title, paragraphs })) };
 }
 
-// Privacy: each section is `<section id="..."><h2>TITLE</h2><p>...</p>...</section>` inside the HTML literal.
 function parsePrivacy(source) {
   const version = /PRIVACY_PAGE_VERSION = '([^']+)'/.exec(source)?.[1];
   if (!version) throw new Error('privacy-page.ts: PRIVACY_PAGE_VERSION not found');

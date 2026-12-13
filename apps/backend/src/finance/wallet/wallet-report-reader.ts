@@ -2,31 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-/**
- * M04's read side for the administration's summaries and reports (M12). It only READS and only the owner's own tables (driver_wallets,
- * wallet_ledger_entries, wallet_topup_requests, wallet_topups): money is never recomputed from the delivery state, and nothing here writes. Amounts come
- * from PostgreSQL as text and are parsed; a value outside the safe integer range is an internal error, never a rounded number.
- */
-
 export interface WalletTotals {
   readonly wallets: number;
   readonly balanceVnd: number;
   readonly heldVnd: number;
-  /** balance - held, the amount a Shipper may still use. */
   readonly availableVnd: number;
 }
 
 export interface LedgerPeriodSums {
-  /** Positive VND the Shippers paid as commission (the sum of -delta of COMMISSION_DEBIT rows written in the period). */
   readonly commissionVnd: number;
   readonly commissionEntries: number;
-  /** Signed net of the adjustments written in the period: ADJUSTMENT_CREDIT minus ADJUSTMENT_DEBIT. */
   readonly adjustmentNetVnd: number;
   readonly adjustmentEntries: number;
-  /** Money credited by confirmed top-ups written in the period (a top-up is a deposit, never revenue). */
   readonly topupVnd: number;
   readonly topupEntries: number;
-  /** Withdrawals debited in the period (positive VND). */
   readonly withdrawalVnd: number;
   readonly withdrawalEntries: number;
 }
@@ -51,17 +40,12 @@ export interface CommissionTrace {
   readonly assignmentId: string;
   readonly holdStatus: 'ACTIVE' | 'CAPTURED' | 'RELEASED';
   readonly amountVnd: number;
-  /** The ledger row that took the commission (only once the hold was captured), else null. */
   readonly ledgerEntryId: string | null;
   readonly ledgerAtMs: number | null;
 }
 
 @Injectable()
 export class WalletReportReader {
-  /**
-   * What happened to the commission of each assignment, from M04's own hold and ledger rows (never inferred from the delivery state: a delivered delivery
-   * whose commission was not captured shows as ACTIVE or RELEASED here, and the screen says so).
-   */
   async commissionOf(context: TransactionContext, assignmentIds: readonly string[]): Promise<CommissionTrace[]> {
     if (assignmentIds.length === 0) {
       return [];
@@ -93,7 +77,6 @@ export class WalletReportReader {
     return { wallets: whole(row?.n), balanceVnd, heldVnd, availableVnd: balanceVnd - heldVnd };
   }
 
-  /** Ledger rows whose `created_at` lies in [fromMs, toMs): the moment the row was WRITTEN, which is the only moment the ledger knows. */
   async ledgerPeriod(context: TransactionContext, fromMs: number, toMs: number): Promise<LedgerPeriodSums> {
     const result = await context.query<{ kind: string; n: string; delta: string }>(
       `SELECT entry_kind AS kind, count(*)::text AS n, COALESCE(sum(delta_vnd), 0)::text AS delta
@@ -116,7 +99,6 @@ export class WalletReportReader {
     };
   }
 
-  /** Ledger sums per Vietnam day and kind, the rows of the money report. Positive VND for money in (top-up) and for commission / withdrawals taken, signed for adjustments. */
   async ledgerByDay(context: TransactionContext, fromMs: number, toMs: number): Promise<Array<{ day: string; topupVnd: number; commissionVnd: number; adjustmentNetVnd: number; withdrawalVnd: number }>> {
     const result = await context.query<{ day: string; kind: string; delta: string }>(
       `SELECT to_char(date_trunc('day', created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD') AS day, entry_kind AS kind, COALESCE(sum(delta_vnd), 0)::text AS delta
@@ -143,7 +125,6 @@ export class WalletReportReader {
     return [...days.values()];
   }
 
-  /** The control total: the sum of every ledger row against the sum of the wallet balances. A difference is shown, never hidden. */
   async reconciliation(context: TransactionContext): Promise<{ ledgerSumVnd: number; walletBalanceVnd: number; differenceVnd: number }> {
     const result = await context.query<{ ledger: string; balance: string }>(
       `SELECT (SELECT COALESCE(sum(delta_vnd), 0) FROM app.wallet_ledger_entries)::text AS ledger, (SELECT COALESCE(sum(balance_vnd), 0) FROM app.driver_wallets)::text AS balance`,
@@ -153,10 +134,6 @@ export class WalletReportReader {
     return { ledgerSumVnd, walletBalanceVnd, differenceVnd: walletBalanceVnd - ledgerSumVnd };
   }
 
-  /**
-   * The withdrawals still open RIGHT NOW, by state: waiting for an administrator (`pending`), being transferred (`processing`) and those whose outcome is not known
-   * (`unknownOutcome`: the transfer may or may not have happened, so they are never counted as paid or as not paid).
-   */
   async openWithdrawals(context: TransactionContext): Promise<{ pending: number; pendingVnd: number; processing: number; unknownOutcome: number; unknownOutcomeVnd: number }> {
     const result = await context.query<Record<string, string>>(
       `SELECT count(*) FILTER (WHERE state = 'PENDING')::text AS p, COALESCE(sum(amount_vnd) FILTER (WHERE state = 'PENDING'), 0)::text AS pa,
@@ -175,7 +152,6 @@ export class WalletReportReader {
     return { count: whole(result.rows[0]?.n), requestedVnd: whole(result.rows[0]?.amount) };
   }
 
-  /** The top-up requests still PENDING, oldest first (M12 "Việc cần xử lý": one row per request). The Shipper is named by the caller through M03. */
   async pendingTopupList(context: TransactionContext, limit: number): Promise<Array<{ requestId: string; driverId: string; amountVnd: number; sinceMs: number }>> {
     const result = await context.query<{ request_id: string; driver_id: string; amount: string; since: string }>(
       `SELECT request_id::text AS request_id, driver_id::text AS driver_id, amount_requested_vnd::text AS amount, (extract(epoch FROM created_at) * 1000)::bigint::text AS since
@@ -185,10 +161,6 @@ export class WalletReportReader {
     return result.rows.map((row) => ({ requestId: row.request_id, driverId: row.driver_id, amountVnd: whole(row.amount), sinceMs: whole(row.since) }));
   }
 
-  /**
-   * The withdrawals not finished (PENDING, PROCESSING, RECONCILIATION), oldest wait first. Waiting since: the request (PENDING), the claim (PROCESSING) or the
-   * report that the outcome is unknown (RECONCILIATION): the moment the CURRENT step began.
-   */
   async openWithdrawalList(context: TransactionContext, limit: number): Promise<Array<{ withdrawalId: string; driverId: string; state: string; amountVnd: number; sinceMs: number }>> {
     const since = `CASE state WHEN 'PENDING' THEN created_at WHEN 'PROCESSING' THEN COALESCE(processing_started_at, created_at) ELSE COALESCE(reconciliation_reported_at, updated_at) END`;
     const result = await context.query<{ withdrawal_id: string; driver_id: string; state: string; amount: string; since: string }>(

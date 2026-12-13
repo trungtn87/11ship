@@ -12,13 +12,8 @@ const BATCH = 200;
 const MAX_BATCHES_PER_RUN = 25;
 const EVERY_MS = 60 * 60_000;
 
-// Retention rule shared with the complaint picture janitor (platform/shared/orphan-retention.ts); re-exported for existing callers.
 export { orphanRetentionSeconds };
 
-/**
- * OD-2 item 4: removes dish pictures that were uploaded and never attached to a dish, 24 hours after the upload, or after the replay window of the upload when that is longer. Without it an upload whose dish save never happened would hold one of the 400 places of the shop for ever. Each
- * batch is its own transaction; only rows no menu_items row points at can go.
- */
 @Injectable()
 export class MenuImageJanitor {
   constructor(
@@ -41,7 +36,6 @@ export class MenuImageJanitor {
   }
 }
 
-/** Runs the janitor on a slow tick in the API process (only where the M13 worker is; tests call `runOnce`). */
 @Injectable()
 export class MenuImageJanitorRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

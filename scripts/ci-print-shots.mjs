@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-// Prints screenshots of a CI browser test as GitHub annotations, in the order asked, while they fit (CI only).
-// Usage: node scripts/ci-print-shots.mjs <title-prefix> <directory> <name> [<name> ...]
-//
-// The job logs and artifacts cannot always be downloaded, so a reviewer reassembles an image from its annotations (the same
-// way as the Admin web shots): base64 parts of 4000 characters in annotations titled "<prefix> <name> i/n (image data)", with a
-// manifest first. GitHub keeps at most 10 notice and 10 warning annotations per step, so this step is separate from the test
-// steps (they have their own budget) and only whole images are printed: an image that does not fit is skipped.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -33,7 +26,6 @@ for (const name of names) {
     lines.push(`title=${prefix} ${name} ${String(index + 1)}/${String(total)} (image data)::${encoded.slice(index * PART, (index + 1) * PART)}`);
   }
 }
-// The manifest takes one notice, so the images get 9 notices and 10 warnings.
 console.log(`::notice title=${prefix} manifest::${manifest.join(' ')}`);
 lines.forEach((line, index) => {
   console.log(`::${index < 9 ? 'notice' : 'warning'} ${line}`);

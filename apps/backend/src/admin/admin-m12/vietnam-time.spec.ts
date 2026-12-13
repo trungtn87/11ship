@@ -2,7 +2,6 @@ import { describe, expect, it } from '@jest/globals';
 import { AppError } from '../../platform/common/app-errors';
 import { resolvePeriod, startOfVietnamDay, vietnamDay } from './vietnam-time';
 
-// 2026-10-18T18:30:00Z is already 01:30 of 2026-10-19 in Vietnam: the day that counts is the Vietnam one.
 const NOW = Date.UTC(2026, 9, 18, 18, 30, 0);
 const at = (iso: string): number => Date.parse(iso);
 
@@ -10,7 +9,6 @@ describe('vietnam-time', () => {
   it('starts a day at 00:00 Vietnam (17:00 UTC of the day before)', () => {
     expect(new Date(startOfVietnamDay(NOW)).toISOString()).toBe('2026-10-18T17:00:00.000Z');
     expect(vietnamDay(startOfVietnamDay(NOW))).toBe('2026-10-19');
-    // The last millisecond before midnight Vietnam still belongs to the previous day; midnight itself starts the next.
     expect(vietnamDay(startOfVietnamDay(at('2026-10-18T16:59:59.999Z')))).toBe('2026-10-18');
     expect(vietnamDay(startOfVietnamDay(at('2026-10-18T17:00:00.000Z')))).toBe('2026-10-19');
   });

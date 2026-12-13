@@ -4,14 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { FeeParameters, WalletFeeParametersRepository } from './wallet-fee-parameters-repository';
 import { monthKeyOf, monthStartMs, previousMonthKey } from './wallet-month';
 
-// The Shipper's monthly promotion (Owner decision 2026-12-06): one bucket per Shipper and Vietnam month, created lazily with the amount that is configured
-// THEN (shipper_monthly_promo_vnd) plus the month's refund (section D), used only to pay a commission, never withdrawn, topped up or carried over (a new month
-// has its own bucket). useForCommission runs inside the capture transaction under the DRIVER lock; the bucket row is locked FOR UPDATE, so two completions of one
-// Shipper cannot spend the same promotion twice. It writes one driver_promo_usages row per assignment (the primary key makes a repeat impossible) and raises used_vnd.
-//
-// The refund (section D) is evaluated once per Shipper and month, at the first capture of that month: the month before it decides. It is recorded in
-// shipper_promo_refunds whether or not it is granted, so a later capture of the same month reads the stored figure and never evaluates again.
-
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 
 function bigintOf(raw: unknown): bigint {
@@ -25,7 +17,6 @@ function bigintOf(raw: unknown): bigint {
 export class ShipperPromoService {
   constructor(private readonly parameters: WalletFeeParametersRepository) {}
 
-  /** Takes up to `amountVnd` from the Shipper's bucket of the month of `nowMs` for `assignmentId` and returns what was taken (0n when nothing is available). */
   async useForCommission(context: TransactionContext, input: { readonly driverId: string; readonly assignmentId: string; readonly amountVnd: bigint; readonly nowMs: number }): Promise<bigint> {
     if (input.amountVnd <= 0n) {
       return 0n;
@@ -35,8 +26,6 @@ export class ShipperPromoService {
     if (bucket === undefined) {
       const params = await this.parameters.feeParameters(context);
       const refund = await this.#refundFor(context, input.driverId, month, params);
-      // The level of the month is FIXED into the bucket at the first capture of the month, even a level of zero (a bucket granted nothing): the Owner raising the
-      // configured level in the middle of the month does not change a month whose level was already decided.
       const granted = params.shipperMonthlyPromoVnd + refund;
       await context.query(
         `INSERT INTO app.shipper_promo_buckets (driver_id, month_key, granted_vnd, used_vnd, version, created_at, updated_at)
@@ -68,10 +57,6 @@ export class ShipperPromoService {
     return taken;
   }
 
-  /**
-   * The refund of `month` (Owner decision section D), from the month before it. Returns the stored figure: the row is written once (the first evaluation wins),
-   * and the formula is checked again by the database. The commission counted is what the MAIN wallet debited then (a promotion-covered part is not a debit).
-   */
   async #refundFor(context: TransactionContext, driverId: string, month: string, params: FeeParameters): Promise<bigint> {
     const sourceMonth = previousMonthKey(month);
     const from = new Date(monthStartMs(sourceMonth)).toISOString();

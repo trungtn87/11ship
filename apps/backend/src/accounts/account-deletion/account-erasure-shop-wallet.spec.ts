@@ -1,8 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { AccountErasureService } from './account-erasure-service';
 
-// The owner's erasure (OTP flow) is refused while a shop the account owns still holds money, owes arrears or an unsettled monthly fee, or has a withdrawal in progress.
-
 const USER = { userId: '11111111-1111-4111-8111-111111111111', phoneNormalized: '+84900000001' } as never;
 const ctx = {} as never;
 

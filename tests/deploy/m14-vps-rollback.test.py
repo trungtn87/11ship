@@ -13,13 +13,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 VPS = REPO / 'ops/m14/vps.sh'
-# On Windows, `bash` may be the WSL launcher; M14_TEST_BASH selects another bash (for example Git Bash). Linux CI uses the default.
 BASH = os.environ.get('M14_TEST_BASH', 'bash')
 HEALTH = '{"ready": true, "routeVersion": "valhalla-3.9.1/motorcycle-shortest/abc123def456"}'
 
-# Shell functions, loaded through BASH_ENV, replace the external commands vps.sh and gateway-gate.sh call: id (root), docker, systemctl and curl.
-# PATH stubs are not used because a Windows PATH is not reliable under Git Bash. Each call is appended to $STUB_LOG; curl answers the gateway
-# /health from $CURL_HEALTH ("ok" or "down") and any other URL (the backend ready endpoint) with ready.
 BASH_ENV_TEXT = """
 id() { echo 0; }
 docker() { echo "docker $*" >> "$STUB_LOG"; return 0; }

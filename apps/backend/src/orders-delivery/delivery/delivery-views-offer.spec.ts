@@ -13,7 +13,6 @@ function viewsWithoutAgreement(publicAreaName?: string): DeliveryViews {
 
 const NOW_MS = Date.parse('2026-12-02T03:00:00Z');
 
-// Sentinels: each sensitive value is distinct and unlikely to occur in any allowed text, so a leak is caught whichever field it comes from.
 const SENTINEL = {
   shopPhone: '+84-SENT-SHOPPHONE-0001',
   recipientPhone: '+84-SENT-RECVPHONE-0002',
@@ -25,7 +24,6 @@ const SENTINEL = {
   dropoffStreet: 'SENT-DROP-STREET-9342',
 };
 
-// The area fields the Shipper may see. The street lines above never appear in them.
 const PICKUP_ADDRESS = `${SENTINEL.pickupStreet}, Phường Lấy Hàng, Quận Lấy, Hà Nội`;
 const DROPOFF_ADDRESS = `${SENTINEL.dropoffStreet}, Phường Giao, Quận Giao, Hà Nội`;
 
@@ -59,7 +57,6 @@ function deliveryRow(overrides: Partial<DeliveryRow>): DeliveryRow {
 
 const decision = { eligible: true, reasons: [] as string[], distanceToShopM: 800 };
 
-/** Every key at any depth, as a dotted path. */
 function keyPaths(value: unknown, path = ''): string[] {
   if (Array.isArray(value)) {
     return value.flatMap((item, i) => keyPaths(item, `${path}[${i}]`));
@@ -70,7 +67,6 @@ function keyPaths(value: unknown, path = ''): string[] {
   return [];
 }
 
-// Any key that names a phone, a coordinate or a detailed address, at any depth. The allowed area keys do not match.
 const SENSITIVE_KEY = /phone|lat|lng|longitude|latitude|address|street/i;
 
 describe('DeliveryViews.offer route_distance_m', () => {
@@ -144,7 +140,6 @@ describe('DeliveryViews.offer privacy', () => {
       {} as never, deliveryRow({ dropoffAreaText: SENTINEL.dropoffStreet }), NOW_MS, decision,
     );
     expect(payload.dropoff_area_text).toBe('Quận Giao, Hà Nội');
-    // The shop area is the existing area rule (the trailing parts of the pickup address), never the street line.
     expect((payload.shop as { area_text: string | null }).area_text).toBe('Phường Lấy Hàng, Quận Lấy, Hà Nội');
     expect(payload.route_distance_m).toBe(2350);
     expect(payload.destination_known).toBe(true);

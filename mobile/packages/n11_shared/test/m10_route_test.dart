@@ -1,10 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// P6-5a (#294): the route an Order carries is read as the server stored it. A usable route is drawn; anything missing or malformed is "no route" and never
-// an error. An Order before route snapshots keeps its old distance and fee and gets no road.
-
-// Standard polyline encoding, written here only to build a precision-6 input for the parser.
 String _encode6(List<List<double>> points) {
   final StringBuffer out = StringBuffer();
   int prevLat = 0;
@@ -43,7 +39,6 @@ Map<String, Object?> _route({Object? distance = 3200, Object? duration = 720, Ob
       'geometry': geometry,
     };
 
-/// A minimal Order detail as the customer sees it (same shape as the server's detail view).
 Map<String, Object?> _orderJson({Object? route, bool? legacy}) => <String, Object?>{
       'order_id': '00000000-0000-4000-8000-000000000001',
       'code': 'DH-ABC234',
@@ -216,7 +211,6 @@ void main() {
       expect(preview(<String, Object?>{'status': 'PRICED', 'distance_m': 3200, 'fee_vnd': 15000, 'snapshot': 's', 'route': null}).route, isNull);
       expect(preview(<String, Object?>{'status': 'PRICED', 'distance_m': 3200, 'fee_vnd': 15000, 'snapshot': 's', 'route': 'road'}).route, isNull);
       expect(preview(<String, Object?>{'status': 'PRICED', 'distance_m': 3200, 'fee_vnd': 15000, 'snapshot': 's', 'route': _route(status: 'NONE')}).route, isNull);
-      // A damaged geometry keeps the stored numbers but draws nothing.
       final CheckoutPreview damaged = preview(<String, Object?>{'status': 'PRICED', 'distance_m': 3200, 'fee_vnd': 15000, 'snapshot': 's', 'route': _route(geometry: '!!bad!!')});
       expect(damaged.route, isNotNull);
       expect(damaged.route!.points, isEmpty);

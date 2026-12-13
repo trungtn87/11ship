@@ -61,9 +61,7 @@ interface Rig {
   requests: IdempotentRequest[];
   audits: Array<Record<string, unknown>>;
   outbox: Array<Record<string, unknown>>;
-  /** Every actor the coordinator asked the session-authorization participant to lock and check. */
   authorized: SessionActor[];
-  /** Set an error to make the NEXT authorization (a command or a replay hook) refuse. */
   gate: { error: AppError | undefined };
 }
 
@@ -99,7 +97,6 @@ function rig(options: {
         throw gate.error;
       }
     },
-    // P5-6a: the pending-deletion gate (its own tests: tests/integration/account-deletion.int.spec.ts); it adds no step to the lock order asserted here.
     assertNewWorkAllowed: async () => undefined,
   } as unknown as SessionAuthorizationParticipant;
   const roleGrants = {
@@ -190,7 +187,7 @@ describe('ShopOnboardingService.saveProfile', () => {
     ]);
     expect(outcome.status).toBe(201);
     expect(outcome.payload).toMatchObject({ status: 'INCOMPLETE', version: 1, role_granted: false });
-    expect(r.outbox).toHaveLength(0); // the outbox event belongs to completion only
+    expect(r.outbox).toHaveLength(0);
     expect(r.audits[0]).toMatchObject({
       action: 'onboarding.shop.profile.save.v1',
       resourceType: 'shop',
@@ -346,7 +343,6 @@ describe('ShopOnboardingService session authorization (post-merge repair, sectio
   it.each(['save', 'complete'] as const)(
     'the sensitive replay hook of %s runs the same authorization with the CURRENT session, before it allows anything',
     async (operation) => {
-      // save needs no existing shop (a create); complete needs the INCOMPLETE draft to activate.
       const r = rig(operation === 'save' ? {} : { shop: shopRow() });
       await (operation === 'save' ? save(r) : complete(r));
       const replay = r.requests[0]?.replay;
@@ -360,7 +356,6 @@ describe('ShopOnboardingService session authorization (post-merge repair, sectio
       expect(r.events).toEqual(['actor.authorize']);
       expect(r.authorized).toEqual([ACTOR]);
 
-      // A revoked or expired session is refused by the hook itself: the executor never reaches decryption.
       r.gate.error = new AppError('SESSION_REVOKED');
       const denied = await replay.authorize(fakeContext(1, []), { user_id: USER_ID }).catch((error: unknown) => error);
       expect(denied).toBeInstanceOf(AppError);

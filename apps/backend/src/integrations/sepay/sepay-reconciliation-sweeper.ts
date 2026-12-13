@@ -4,14 +4,8 @@ import { JsonLogger } from '../../platform/logging/json-logger';
 import { APP_LOGGER } from '../../platform/logging/logging.module';
 import { SepayReconciliationService } from './sepay-reconciliation.service';
 
-/** SePay recommends a reconciliation pull every 15 to 30 minutes; the webhook is the fast path, this is the net. */
 export const SEPAY_RECONCILE_INTERVAL_MS = 15 * 60_000;
 
-/**
- * Timer for the reconciliation job (M04 step 2). Each tick asks the job to run once. The job itself checks SEPAY_AUTO_TOPUP_ENABLED on every
- * tick, so the timer is idle while the switch is off and no SePay call is made. One run at a time per process. Only outcomes that need an
- * operator are logged (fixed codes, never a payload, a key, or a provider message).
- */
 @Injectable()
 export class SepayReconciliationSweeper implements OnModuleInit, OnModuleDestroy {
   #timer: ReturnType<typeof setInterval> | undefined;
@@ -33,7 +27,6 @@ export class SepayReconciliationSweeper implements OnModuleInit, OnModuleDestroy
   start(intervalMs: number): void {
     this.stop();
     this.#timer = setInterval(() => void this.runOnce(), intervalMs);
-    // The timer alone must never keep the process alive.
     this.#timer.unref();
   }
 

@@ -1,6 +1,3 @@
-# Install a non-destructive local Git observer (Windows PowerShell 5.1+).
-# ONE-TIME opt-in on owner's actual PC; GitHub Actions cannot install tasks on D:\11Ship.
-# Watcher is OBSERVE ONLY: fetch/inspect, never checkout/merge/push/reset.
 [CmdletBinding()]
 param(
   [ValidateSet('Install','Remove','RunOnce')]
@@ -27,7 +24,6 @@ if ($Action -eq 'RunOnce') {
 }
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
 $scheduledAction = New-ScheduledTaskAction -Execute $node -Argument ('"{0}" --repo "{1}"' -f $script, $repoRoot) -WorkingDirectory $repoRoot
-# Use the current interactive Windows account; no elevation/SYSTEM and no token sharing.
 $principal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName $taskName -Action $scheduledAction -Trigger $trigger -Principal $principal -Force -Description '11Ship: observe local Git worktrees without modifying tracked files' | Out-Null
 Write-Host "$taskName installed for interactive sessions; does NOT run with the user signed out."

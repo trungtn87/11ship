@@ -58,15 +58,12 @@ describe('DriverActiveGuard.requireDriverActive (A03-30)', () => {
     expect(seen[0]?.text).not.toMatch(/FOR (UPDATE|SHARE)|\b(INSERT|UPDATE|DELETE)\b/);
   });
 
-  // F1. The assertion is on the PROMISE the guard returns: it must reject. (Reading `.driverId` after the call
-  // would turn a wrongly resolved `undefined` into a TypeError that merely looks like a denial.)
   it('a status the guard does not know makes the guard promise itself reject with a safe internal error, never resolve', async () => {
     for (const status of ['REJECTED', 'PENDING_BALANCE_RESOLUTION', 'active', '', 'ARCHIVED']) {
       const pending = new DriverActiveGuard().requireDriverActive(contextReturning([{ driver_id: DRIVER_ID, status }]), USER_ID);
       await expect(pending).rejects.toBeInstanceOf(TechnicalError);
       const failure = await pending.catch((error: unknown) => error);
       expect([status, (failure as TechnicalError).kind]).toEqual([status, 'internal']);
-      // Not an application error a client could see, and nothing from the row in its message.
       expect(failure).not.toBeInstanceOf(AppError);
       expect((failure as Error).message).not.toContain(DRIVER_ID);
     }

@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M04-B2.2b, proven on the code with comments removed.
-
 const files = (): string[] =>
   readdirSync(sourcePath('admin/admin-topups'))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
@@ -34,7 +32,6 @@ describe('M04-B2.2b admin top-up boundary', () => {
 
   it('never puts the bank account, the holder or the bank transaction code into the audit row or the event', () => {
     const service = codeOf('admin/admin-topups/admin-topup-service.ts');
-    // The request audit row is the one with the request state in its metadata (the queue dismissal has its own, reason only).
     const at = service.indexOf('metadata: { state: row.state');
     expect(at).toBeGreaterThan(0);
     expect(service.slice(at, at + 60)).toContain('state: row.state');

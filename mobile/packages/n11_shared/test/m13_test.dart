@@ -32,7 +32,6 @@ class _FakePlatform implements UpdatePlatform {
   Future<String> dataDirectory() async => dir.path;
 }
 
-/// What the server answers for a build older than the newest published one. The download fields are still sent by today's server; the app ignores them.
 Map<String, Object?> _check({bool required = false, int versionCode = 9, String versionName = '1.9'}) => <String, Object?>{
       'status': required ? 'UPDATE_REQUIRED' : 'UPDATE_OPTIONAL',
       'update_available': true,
@@ -70,7 +69,6 @@ Future<({SessionController session, FakeApiTransport api})> _signedIn() async {
   return (session: session, api: api);
 }
 
-/// A source whose token registration the server refuses (or that is offline); only what PushSync calls is implemented.
 class _PushFailSource implements NotificationSource {
   _PushFailSource(this.session);
 
@@ -187,7 +185,6 @@ void main() {
       transport.answer = (String _) => _json(_check());
       await c.check();
       expect(c.showNotice, isTrue, reason: 'the failure retry interval is two minutes, not half an hour');
-      // A later failure keeps the notice.
       transport.answer = (String _) => _json(<String, Object?>{'update_available': true, 'release': <String, Object?>{'version_name': 1}});
       clock = clock.add(const Duration(minutes: 40));
       await c.check();
@@ -376,7 +373,7 @@ void main() {
 
       await q.flush(fail);
       expect(calls, 1);
-      await q.flush(fail); // still waiting for its back-off
+      await q.flush(fail);
       expect(calls, 1);
       now = now.add(const Duration(minutes: 2));
       await q.flush(fail);
@@ -419,7 +416,6 @@ void main() {
     setUp(() {
       store = MemoryLogQueueStore();
       queue = ClientLogQueue(store: store);
-      // Signed out on purpose: reporting only queues; nothing is delivered in these tests.
       final SessionController signedOut = createSessionController(ClientApp.ship, _config, transport: FakeApiTransport(), bridge: FakeDeviceBridge());
       ops = OpsClient(
         app: ClientApp.ship,
@@ -468,8 +464,8 @@ void main() {
       Future<void> cancel() async {
         try {
           await source.cancel(id, reason: 'x', expectedVersion: 1, key: '33333333-3333-4333-8333-333333333333');
+        // ignore: empty_catches
         } on M07Failure {
-          // expected
         }
       }
 
@@ -480,8 +476,8 @@ void main() {
       t.api.routes['GET /v1/shop/me/deliveries/$id'] = (String m, String p, Map<String, String> h, String b) async => apiError(500, 'INTERNAL');
       try {
         await source.get(id);
+      // ignore: empty_catches
       } on M07Failure {
-        // expected
       }
       await settle();
       expect(queue.length, 0, reason: 'none of these is a server fault on a write');
@@ -497,8 +493,8 @@ void main() {
       t.api.routes['POST /v1/shop/me/deliveries/$id/recall'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'delivery_id': id}});
       try {
         await source.recall(id, key: '44444444-4444-4444-8444-444444444444');
+      // ignore: empty_catches
       } on M07Failure {
-        // expected
       }
       await settle();
       expect(queue.entries.map((ClientLogEntry e) => e.code), contains('DELIVERY_BAD_RESPONSE'));
@@ -510,8 +506,8 @@ void main() {
       t.api.routes['GET /v1/customers/me/places?query=Cao+B%E1%BA%B1ng'] = (String m, String p, Map<String, String> h, String b) async => apiError(503, 'SERVICE_DOWN');
       try {
         await places.search('Cao Bằng');
+      // ignore: empty_catches
       } on Object {
-        // expected
       }
       await settle();
       final int afterSearch = queue.length;

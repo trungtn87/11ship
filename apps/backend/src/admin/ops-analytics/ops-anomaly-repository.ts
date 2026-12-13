@@ -2,10 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// SQL of the anomaly SIGNALS (issue #242). A case is evidence for a person to review; nothing here touches an account, a wallet, an order or the right to take work.
-// The rules count only what the stored rows prove: a cancellation by the system, a search that found nobody, a shop's refusal or an Admin action is never the
-// subject's doing, and a missing reason is kept as UNKNOWN (never turned into blame).
-
 export const RULE_KINDS = ['CUSTOMER_ORDER_CANCELS', 'DIRECT_CALL_CANCELS', 'SHIPPER_ABANDONS', 'REPEAT_PAIR_CANCELS'] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 export const CASE_STATUSES = ['NEW', 'REVIEWING', 'CHECKED', 'DISMISSED'] as const;
@@ -97,9 +93,7 @@ export class OpsAnomalySettingsRepository {
 
 @Injectable()
 export class OpsAnomalyRepository {
-  // ---- the rules ------------------------------------------------------------------------------------------------------------
 
-  /** A customer who cancels many of the Orders they placed (cancelled by them / Orders that ended by their own or the normal way). */
   async customerOrderCancels(context: TransactionContext, s: AnomalySettings, nowMs: number): Promise<Finding[]> {
     const rows = await context.query<{ subject: string; occurrences: number; sample: number; last_ms: string; evidence: JsonObject[] }>(
       `WITH w AS (
@@ -120,7 +114,6 @@ export class OpsAnomalyRepository {
     return rows.rows.map((r) => ({ rule: 'CUSTOMER_ORDER_CANCELS', subjectKind: 'USER', subjectId: r.subject, occurrences: r.occurrences, sample: r.sample, ratePct: Math.round((r.occurrences / r.sample) * 10000) / 100, lastEvidenceMs: Number(r.last_ms), evidence: r.evidence }));
   }
 
-  /** The account that asked for many direct calls and cancelled them itself (not: no Shipper found, cancelled by the system). */
   async directCallCancels(context: TransactionContext, s: AnomalySettings, nowMs: number): Promise<Finding[]> {
     const rows = await context.query<{ subject: string; occurrences: number; sample: number; last_ms: string; evidence: JsonObject[] }>(
       `WITH w AS (
@@ -142,7 +135,6 @@ export class OpsAnomalyRepository {
     return rows.rows.map((r) => ({ rule: 'DIRECT_CALL_CANCELS', subjectKind: 'USER', subjectId: r.subject, occurrences: r.occurrences, sample: r.sample, ratePct: Math.round((r.occurrences / r.sample) * 10000) / 100, lastEvidenceMs: Number(r.last_ms), evidence: r.evidence }));
   }
 
-  /** A Shipper who took work and gave it back before pickup, many times (only the Shipper's own release counts; an Admin release or the shop's cancel does not). */
   async shipperAbandons(context: TransactionContext, s: AnomalySettings, nowMs: number): Promise<Finding[]> {
     const rows = await context.query<{ subject: string; occurrences: number; sample: number; last_ms: string; evidence: JsonObject[] }>(
       `WITH w AS (
@@ -163,7 +155,6 @@ export class OpsAnomalyRepository {
     return rows.rows.map((r) => ({ rule: 'SHIPPER_ABANDONS', subjectKind: 'DRIVER', subjectId: r.subject, occurrences: r.occurrences, sample: r.sample, ratePct: Math.round((r.occurrences / r.sample) * 10000) / 100, lastEvidenceMs: Number(r.last_ms), evidence: r.evidence }));
   }
 
-  /** The same customer, the same shop and the same Shipper, cancelled `repeat_per_day` times or more on one Vietnam day AFTER the Shipper had taken the order. */
   async repeatPairCancels(context: TransactionContext, s: AnomalySettings, nowMs: number): Promise<Finding[]> {
     const rows = await context.query<{ subject: string; occurrences: number; last_ms: string; evidence: JsonObject[] }>(
       `WITH w AS (
@@ -183,8 +174,6 @@ export class OpsAnomalyRepository {
     return rows.rows.map((r) => ({ rule: 'REPEAT_PAIR_CANCELS', subjectKind: 'USER', subjectId: r.subject, occurrences: r.occurrences, sample: r.occurrences, ratePct: null, lastEvidenceMs: Number(r.last_ms), evidence: r.evidence.slice(0, EVIDENCE_LIMIT) }));
   }
 
-  // ---- the cases ------------------------------------------------------------------------------------------------------------
-
   async findOpen(context: TransactionContext, rule: RuleKind, subjectId: string, lock: boolean): Promise<CaseRow | undefined> {
     const result = await context.query<RawCase>(`SELECT ${CASE_COLUMNS} FROM app.ops_anomaly_cases WHERE rule_kind = $1 AND subject_id = $2::uuid AND status IN ('NEW', 'REVIEWING')${lock ? ' FOR UPDATE' : ''}`, [rule, subjectId]);
     return result.rows[0] === undefined ? undefined : toCase(result.rows[0]);
@@ -203,7 +192,6 @@ export class OpsAnomalyRepository {
     );
   }
 
-  /** Refreshes the figures of an OPEN case; nothing changes (and no version moves) when the facts are the same. */
   async refresh(context: TransactionContext, c: CaseRow, f: Finding, windowFromMs: number, windowToMs: number): Promise<boolean> {
     if (c.occurrences === f.occurrences && c.sample === f.sample && c.lastEvidenceMs === f.lastEvidenceMs) return false;
     await context.query(

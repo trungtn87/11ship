@@ -1,12 +1,8 @@
--- M12-F: sample data for a restore REHEARSAL. Refuses to run anywhere but a database named ship11_rehearsal_*: it writes with triggers and foreign keys off, which is only
--- acceptable in a throwaway copy. The wallet balances and the ledger are consistent (balance = sum of deltas), so the restore check has something real to prove.
 DO $$ BEGIN
   IF current_database() !~ '^ship11_rehearsal_[a-z0-9_]+$' THEN
     RAISE EXCEPTION 'REFUSED: % is not a rehearsal database', current_database();
   END IF;
 END $$;
--- The sample rows have no real drivers, top-ups or commission assignments behind them. In THIS throwaway copy only, the foreign keys of the two tables are dropped so the
--- sample can exist; the rehearsal then proves the mechanics (dump, encryption, restore, counts, ledger = wallets), not the referential integrity of live data.
 DO $$ DECLARE c record; BEGIN
   FOR c IN SELECT conrelid::regclass AS rel, conname FROM pg_constraint WHERE contype = 'f' AND conrelid IN ('app.driver_wallets'::regclass, 'app.wallet_ledger_entries'::regclass) LOOP
     EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.rel, c.conname);

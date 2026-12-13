@@ -6,7 +6,6 @@ import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-pro
 import { ShopRevenueService } from './shop-revenue-service';
 import { parseRevenueOrdersQuery, parseRevenueSummaryQuery } from './shop-revenue-validation';
 
-/** Read-only revenue of the signed-in owner's shop (issue #391). Behind the client session guard; no shop id in any path, query or body. */
 @UseGuards(SessionAuthGuard)
 @Controller('shop/revenue')
 export class ShopRevenueController {
@@ -28,7 +27,6 @@ export class ShopRevenueController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

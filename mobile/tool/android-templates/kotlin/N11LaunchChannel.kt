@@ -8,12 +8,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * 11Food only (issue #190): the shop page's quick contact. `dial` opens the PHONE APP with the number filled in (ACTION_DIAL needs no permission and
- * never places the call); `open` opens one https link in the app that owns it (Zalo, Messenger) or the browser. Both answer `false`, never throw, when
- * nothing can handle the intent, so Dart falls back to copying. The values are checked here again: a number must be +84 and nine digits, a link must be
- * https on a fixed host list without credentials or a port; anything else is refused before an intent is built.
- */
 class N11LaunchChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, CHANNEL).setMethodCallHandler(this)

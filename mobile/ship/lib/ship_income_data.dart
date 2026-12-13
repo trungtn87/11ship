@@ -1,15 +1,10 @@
 import 'package:n11_shared/n11_shared.dart';
 
-// Thu nhập (issue #395): the period, the strict reader of GET /v1/driver/income/summary, and the source the screen reads through.
-// Every money figure is an integer VND that the server computed. A figure the server did not give is never shown as 0: the screen says "Chưa xác định".
-// Periods are Vietnam calendar days (UTC+7), both ends inclusive, at most [kIncomeMaxDays] days.
-
 const int kIncomeMaxDays = 92;
 const Duration kVietnamOffset = Duration(hours: 7);
 
 enum IncomePreset { today, last7, last30, custom }
 
-/// The Vietnam calendar day of [nowUtc] as a plain date (no time of day, no device time zone involved).
 DateTime vietnamDayOf(DateTime nowUtc) {
   final DateTime vn = nowUtc.toUtc().add(kVietnamOffset);
   return DateTime(vn.year, vn.month, vn.day);
@@ -17,16 +12,13 @@ DateTime vietnamDayOf(DateTime nowUtc) {
 
 String isoDay(DateTime day) => '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
 
-/// "18/11/2026" for the period caption.
 String viewDay(DateTime day) => '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year.toString().padLeft(4, '0')}';
 
-/// "18/11" for chart labels.
 String shortDay(DateTime day) => '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}';
 
 class IncomePeriod {
   const IncomePeriod({required this.from, required this.to});
 
-  /// Vietnam calendar days, inclusive (plain dates).
   final DateTime from;
   final DateTime to;
 
@@ -36,7 +28,6 @@ class IncomePeriod {
 
   String get query => 'from=${isoDay(from)}&to=${isoDay(to)}';
 
-  /// Today = the Vietnam day; 7 and 30 days include today (7 ngày = 6 days before today + today).
   static IncomePeriod forPreset(IncomePreset preset, DateTime nowUtc) {
     final DateTime today = vietnamDayOf(nowUtc);
     return switch (preset) {
@@ -51,12 +42,10 @@ class IncomePeriod {
 class IncomeDay {
   const IncomeDay({required this.date, required this.completed, required this.feeVnd, required this.commissionVnd, required this.netVnd, required this.provisional});
 
-  /// Vietnam calendar day, YYYY-MM-DD.
   final String date;
   final int completed;
   final int feeVnd;
 
-  /// Negative (a deduction) or 0.
   final int commissionVnd;
   final int netVnd;
   final bool provisional;
@@ -81,19 +70,14 @@ class IncomeSummary {
   final int days;
   final int completed;
 
-  /// "Tổng thu nhập": the final fee of the completed deliveries (an estimate, received outside the app).
   final int feeVnd;
 
-  /// Negative platform commission (the real debits), or 0.
   final int commissionVnd;
 
-  /// "Thu nhập ước tính sau hoa hồng" = fee + commission.
   final int netVnd;
 
-  /// True while some completed delivery has no commission debit yet, or a debit differs from its snapshot: the screen says "tạm tính".
   final bool netProvisional;
 
-  /// Bình quân/đơn; null when there is no completed delivery (never shown as 0).
   final int? averageVnd;
   final List<IncomeDay> daily;
 }
@@ -120,8 +104,6 @@ abstract class IncomeSource {
   Future<IncomeLoad> load(IncomePeriod period);
 }
 
-// ---- strict reading of the server's answer ---------------------------------------------------------------------------------
-
 int _nonNegative(Object? value) {
   if (value is int && value >= 0) {
     return value;
@@ -147,8 +129,6 @@ String _day(Object? value) {
   throw const FormatException('day');
 }
 
-/// Reads the body of GET /v1/driver/income/summary. Any mismatch with the contract (a missing key, a float, a negative count, a period that is not the one
-/// asked for, a daily list of the wrong length) makes the whole read a failure: no half-filled screen.
 IncomeSummary parseIncomeSummary(Object? data, IncomePeriod asked) {
   final Map<String, Object?> body = _object(data);
   final Map<String, Object?> period = _object(body['period']);
@@ -201,9 +181,6 @@ IncomeSummary parseIncomeSummary(Object? data, IncomePeriod asked) {
   );
 }
 
-// ---- the HTTP source --------------------------------------------------------------------------------------------------------
-
-/// The real source: GET /v1/driver/income/summary over the signed session (Bearer + device proof). Read only; nothing is sent but the period.
 class HttpIncomeSource implements IncomeSource {
   const HttpIncomeSource({required this.session});
 

@@ -4,9 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Issue #238 (P5-4): "Sửa đơn" changes the delivery address through the checkout's own picker (typed text + a confirmed pin) or the address book. A changed
-// address voids the price check; an older price answer never overwrites the newer address; leaving the picker changes nothing.
-
 Future<void> settle(WidgetTester tester) async {
   for (int i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 30));
@@ -120,17 +117,17 @@ void main() {
 
   testWidgets('address A then B quickly: the late answer for A is dropped, only B is priced', (WidgetTester tester) async {
     final env = await open(tester);
-    await tap(tester, key('order-edit-review')); // pending[0]: the order's own address
+    await tap(tester, key('order-edit-review'));
     await tap(tester, key('order-edit-pick-address'));
     await tap(tester, key('order-edit-address-addr-a'));
-    await tap(tester, key('order-edit-review')); // pending[1]: A
+    await tap(tester, key('order-edit-review'));
     await tap(tester, key('order-edit-pick-address'));
     await tap(tester, key('order-edit-address-addr-b'));
-    await tap(tester, key('order-edit-review')); // pending[2]: B
+    await tap(tester, key('order-edit-review'));
     expect(env.customer.drafts.map((CheckoutDraft d) => d.address.text).toList().sublist(1), <String>['Địa chỉ A', 'Địa chỉ B']);
     env.customer.pending[2].complete(priced(100000, 30000));
     await settle(tester);
-    env.customer.pending[1].complete(priced(100000, 10000)); // late answer for A
+    env.customer.pending[1].complete(priced(100000, 10000));
     env.customer.pending[0].complete(priced(100000, 5000));
     await settle(tester);
     expect(find.textContaining('30.000'), findsOneWidget, reason: 'only the fee quoted for B is shown');
@@ -156,7 +153,7 @@ void main() {
     await tap(tester, key('order-edit-review'));
     final String original = (await env.runtime.customer.get(env.id)).recipient.addressText;
     await tap(tester, key('order-edit-pick-address'));
-    await tester.tapAt(const Offset(5, 5)); // dismiss the sheet
+    await tester.tapAt(const Offset(5, 5));
     await settle(tester);
     await tap(tester, key('order-edit-pick-address'));
     await tap(tester, key('order-edit-address-typed'));

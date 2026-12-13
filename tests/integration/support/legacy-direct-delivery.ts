@@ -9,10 +9,6 @@ import { ShippingFeeAgreementService } from '../../../apps/backend/src/orders-de
 import { TransactionManager } from '../../../apps/backend/src/platform/transaction/transaction-manager';
 import { AuthApp } from './auth-fixtures';
 
-// OD-5: POST /v1/shop/me/deliveries is closed (410 DELIVERY_DIRECT_CREATE_DISABLED), so a suite that needs a shop-created (DIRECT) delivery builds it
-// here, through the same repositories and services the route used (the delivery row, the fee agreement, the 'created' event with its audit and
-// outbox), inside one transaction. Test support only: the application has no flag and no route for this.
-
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface LegacyDirectShop {
@@ -20,13 +16,8 @@ export interface LegacyDirectShop {
   readonly shopId: string;
 }
 
-/**
- * Creates a DIRECT delivery from the body the old route took (same snake_case fields). `distance_m` stands for the route the M14 service measured
- * (default 2 500 m when the body has a map point); a body without a map point needs `fee_band` or `agreed_fee`, as before. Returns the delivery id.
- */
 export async function createLegacyDirectDelivery(app: AuthApp, shop: LegacyDirectShop, rawBody: Json & { distance_m?: number | null }): Promise<string> {
   const { distance_m: measuredM, ...wire } = rawBody;
-  // The route's own parser normalizes (phone, text, fee) exactly as the old route did.
   const input = parseCreateBody(wire);
   const body = { ...wire, distance_m: measuredM };
   const nest = app.running.app;
@@ -126,7 +117,6 @@ export async function createLegacyDirectDelivery(app: AuthApp, shop: LegacyDirec
   return deliveryId;
 }
 
-/** The same, answered like the old route did: the shop's own view of the new delivery (what `data` carried). */
 export async function createLegacyDirectDeliveryView(app: AuthApp, shop: LegacyDirectShop & { readonly token: string }, body: Json & { distance_m?: number | null }): Promise<Json> {
   const id = await createLegacyDirectDelivery(app, shop, body);
   const read = await app.call('GET', `/shop/me/deliveries/${id}`, { bearer: shop.token });

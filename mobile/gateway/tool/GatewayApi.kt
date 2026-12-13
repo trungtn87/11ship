@@ -5,11 +5,6 @@ import java.io.IOException
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
-/**
- * HTTPS client of the 11Ship backend (/v1/sms-gateway routes). The phone always connects OUT; nothing listens on the LAN. TLS is the
- * platform default: the certificate chain and the host name are verified against the system trust store, there is no custom
- * TrustManager or HostnameVerifier, and redirects are not followed.
- */
 class GatewayApi(baseUrl: String, private val credential: String) {
     class Unauthorized : IOException("unauthorized")
     class Rejected(val status: Int) : IOException("rejected $status")
@@ -66,10 +61,6 @@ class GatewayApi(baseUrl: String, private val credential: String) {
         }
     }
 
-    /**
-     * The heartbeat carries what the phone can really tell (battery, charging, SIM state, version, results waiting, current task). A value the
-     * phone does not give is left out; the SIM balance is never part of it.
-     */
     fun heartbeat(
         appVersion: String,
         smsPermission: Boolean,
@@ -102,10 +93,6 @@ class GatewayApi(baseUrl: String, private val credential: String) {
         return HeartbeatResult(data.optBoolean("sending_enabled", false), data.optInt("poll_seconds", 5), update)
     }
 
-    /**
-     * Downloads the announced file into [target]. The device credential opens it only while the phone reports itself stopped (paused=true). The file is
-     * kept only when its size and SHA-256 equal what the heartbeat announced; otherwise it is deleted and [UpdateVerificationFailed] is thrown.
-     */
     fun downloadUpdate(offer: UpdateOffer, target: java.io.File) {
         val connection = URL(origin + offer.downloadPath + "?paused=true").openConnection() as HttpsURLConnection
         try {

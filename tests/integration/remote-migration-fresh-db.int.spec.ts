@@ -10,21 +10,6 @@ import { fixtureKeyring } from '../../apps/backend/src/platform/crypto/test-keys
 import { api, authTestConfig, randomPhone } from './support/auth-fixtures';
 import { configWithDatabaseUrl, loadIntegrationConfig, REPO_ROOT, startApp } from './support/test-helpers';
 
-// M00-D1 — the remote migration path end to end, on a DISPOSABLE PostgreSQL 17 database (never Supabase).
-//
-// It needs a fixture that only CI creates (see .github/workflows/ci.yml, "Create restricted test role..."): an empty
-// database `ship11_remote_path_test` on the throwaway service container, two NON-superuser roles, and schema `app`
-// created by the admin AUTHORIZATION the migrator role, exactly as ops/runbooks/render-supabase-staging.md §3 says.
-// Without TEST_REMOTE_PATH_DATABASE_URL (a plain local setup) the whole block is skipped, like the wrong-user test;
-// CI asserts that it is NOT skipped.
-//
-// What it proves, with the real node-pg-migrate runner on the real migrations:
-//   - the migrator (not a superuser) applies every migration into schema app, history in app.pgmigrations;
-//   - nothing is created in schema public (Supabase's exposed schema), in particular no public.pgmigrations;
-//   - a second run finds nothing to do;
-//   - the per-table runtime grants in the runbook match the tables the migrations really create, and the runtime role
-//     cannot touch the migration history.
-
 const MIGRATOR_URL = process.env.TEST_REMOTE_PATH_DATABASE_URL ?? '';
 const RUNTIME_URL = process.env.TEST_REMOTE_PATH_RUNTIME_URL ?? '';
 const ALLOWED_DATABASE = 'ship11_remote_path_test';
@@ -48,7 +33,6 @@ const execFileAsync = promisify(execFile);
 const script = createRequire(__filename)(path.join(REPO_ROOT, 'scripts', 'db-migrate-remote.js')) as RemoteMigrationScript;
 const MIGRATIONS_DIR = path.join(REPO_ROOT, 'database', 'migrations');
 
-/** The disposable target only: loopback host, the fixed database, the fixed role. Anything else stops the suite. */
 function assertDisposableUrl(raw: string, role: string): void {
   const url = new URL(raw);
   const database = decodeURIComponent(url.pathname.slice(1));
@@ -57,7 +41,6 @@ function assertDisposableUrl(raw: string, role: string): void {
   }
 }
 
-/** Table -> privileges, read from the runbook table so the document and the migrations cannot drift apart silently. */
 function readRunbookGrants(): Map<string, string[]> {
   const text = readFileSync(path.join(REPO_ROOT, 'ops', 'runbooks', 'render-supabase-staging.md'), 'utf8');
   const lines = text.split('\n');
@@ -94,7 +77,6 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
     await migrator.connect();
     runtime = new Client({ connectionString: RUNTIME_URL, connectionTimeoutMillis: 3000 });
     await runtime.connect();
-    // Server-reported identity, before anything is changed.
     const identity = await migrator.query<{ db: string; usr: string; super: boolean; version: number }>(
       "SELECT current_database() AS db, current_user AS usr, (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS super, current_setting('server_version_num')::int AS version",
     );
@@ -127,8 +109,6 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
     expect(before.pending).toEqual(before.files);
     expect(before.files.length).toBeGreaterThanOrEqual(7);
 
-    // node-pg-migrate loads with a dynamic import(), which Jest's module sandbox does not allow, so the runner
-    // runs in a plain Node child process against the same disposable database. It prints only counts.
     const { stdout } = await runRunnerInChild(MIGRATOR_URL);
     const outcome = JSON.parse(stdout.trim()) as { ran: number };
     expect(outcome.ran).toBe(before.files.length);
@@ -138,7 +118,6 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
     expect(after.pending).toEqual([]);
     expect(after.unknownApplied).toEqual([]);
 
-    // Catalog lookup, not to_regclass('public....'): the fixture revokes USAGE on public, as the runbook does.
     const history = await migrator.query<{ schema_name: string }>(
       "SELECT s.nspname AS schema_name FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE c.relname = 'pgmigrations' AND c.relkind = 'r'",
     );
@@ -172,14 +151,12 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
     );
     expect([...grants.keys()].sort()).toEqual(tables.rows.map((row) => row.table_name));
 
-    // Before any grant the runtime role has nothing in app.
     await expect(runtime.query('SELECT 1 FROM app.users LIMIT 1')).rejects.toMatchObject({ code: '42501' });
 
     for (const [table, privileges] of grants) {
       await migrator.query(`GRANT ${privileges.join(', ')} ON app.${table} TO ${RUNTIME_ROLE}`);
     }
 
-    // Runtime can read what the grants say, cannot read the history, and audit_logs is append-only: readable by the Web Admin's log viewer (M12-F), never updated or deleted.
     await expect(runtime.query('SELECT 1 FROM app.users LIMIT 1')).resolves.toBeDefined();
     await expect(runtime.query('SELECT 1 FROM app.pgmigrations LIMIT 1')).rejects.toMatchObject({ code: '42501' });
     await expect(runtime.query('SELECT 1 FROM app.audit_logs LIMIT 1')).resolves.toBeDefined();
@@ -194,9 +171,6 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
     expect(privilege.rows[0]).toEqual({ ins: true, del: false, hist: false });
     await expect(runtime.query('CREATE TABLE app.runtime_must_not_create (id int)')).rejects.toMatchObject({ code: '42501' });
 
-    // M01.02 — the effective privileges of the REAL restricted runtime role on EVERY table equal the runbook row: the
-    // new customer tables get exactly what the matrix says, and no other table (the administration ones included)
-    // gained anything.
     const kinds = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'];
     for (const [table, privileges] of grants) {
       const effective = await migrator.query<{ kind: string; granted: boolean }>(
@@ -207,7 +181,6 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
       expect([table, granted]).toEqual([table, kinds.filter((kind) => privileges.includes(kind)).sort()]);
     }
 
-    // M01.02 — what the runtime may do with the customer tables, as the runtime role itself.
     const userId = '0192b1c0-0000-4000-8000-00000000f102';
     try {
       await migrator.query(
@@ -246,7 +219,6 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
         code: '42501',
       });
       await expect(runtime.query('TRUNCATE app.user_consents')).rejects.toMatchObject({ code: '42501' });
-      // Out of scope: DDL on the new tables and any change of the administration tables stay denied.
       await expect(runtime.query('ALTER TABLE app.user_consents DISABLE TRIGGER user_consents_immutable')).rejects.toMatchObject({
         code: '42501',
       });
@@ -260,8 +232,6 @@ describeWithFixture('M00-D1 — remote migration path on a fresh disposable Post
     }
   });
 
-  // M01.03 / R10 — the REAL restricted runtime role runs the client registration end to end. It runs after the grants test
-  // above (stateful suite: the grants are applied there), through the real Nest pipeline with the runtime URL as DATABASE_URL.
   it('M01.03 client registration succeeds as the restricted runtime role, which still cannot update/delete consent or run DDL', async () => {
     const base = loadIntegrationConfig();
     const config = {
@@ -345,12 +315,10 @@ async function runRunnerInChild(databaseUrl: string): Promise<{ stdout: string }
   try {
     return await execFileAsync(process.execPath, ['-e', source], {
       cwd: REPO_ROOT,
-      // Only the disposable URL; the guarded ship11_test DATABASE_URL is not passed on.
       env: { PATH: process.env.PATH ?? '', REMOTE_PATH_URL: databaseUrl },
       timeout: 120000,
     });
   } catch (error) {
-    // The child prints only an error code and message from the disposable database (no URL), so it is safe to show.
     const stderr = (error as { stderr?: unknown }).stderr;
     throw new Error(`runner child failed: ${typeof stderr === 'string' ? stderr.slice(0, 1500) : 'no stderr'}`);
   }

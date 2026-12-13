@@ -12,11 +12,6 @@ import { WalletService } from '../wallet/wallet-service';
 import { encodeFeedCursor, FeedQuery, safeJsonNumber } from './driver-wallet-validation';
 import { DriverWalletAccess } from './driver-wallet-access';
 
-/**
- * The Shipper's own wallet, read only (M04-C): the summary (B / H / A = B - H), the holds, the history and the bank account a withdrawal would pay to. Every
- * route is a plain GET: it takes shared locks, writes nothing, never creates a wallet and never reads another Shipper's wallet (the wallet is found through
- * the session's own driver). A Shipper without a wallet is told "not provisioned" with zeros that mean "nothing here".
- */
 @Injectable()
 export class DriverWalletService {
   constructor(
@@ -36,7 +31,6 @@ export class DriverWalletService {
       const limits = await this.limits.limits(context);
       const policy = await this.commission.current(context);
       const open = await this.reads.openWithdrawalCountOfDriver(context, driver.driverId);
-      // Read only: the promotion left this month and the refund granted for this month (0 while they do not exist yet; nothing is created by reading).
       const promo = await this.reads.promoOfMonth(context, driver.driverId, monthKeyOf(await freshClockMs(context)));
       return {
         wallet: {
@@ -107,7 +101,6 @@ export class DriverWalletService {
     });
   }
 
-  /** The Shipper's own bank account as a withdrawal would use it: the number is MASKED; only the holder's name (their own) is shown whole. */
   withdrawalAccount(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const { driver } = await this.access.reader(context, principal);

@@ -3,51 +3,33 @@ import { M14RoutingConfig } from '../../platform/config/m14-routing-config';
 import { isValidPoint, LatLng } from '../shipping-policy/shipping-eligibility';
 import { RouteMatrixPort, RouteMatrixResult } from '../shipping-policy/shipping-ports';
 
-// M14 routing for M07: road distance and travel time between two points, asked of the M14 routing service (ops/m14: POST /route with exactly two
-// points, motorcycle costing, no fallback). Called OUTSIDE any database transaction. An answer that is not a clean route is "unavailable": the
-// caller keeps the fee unknown / refuses the batch, and NEVER replaces the route with a straight line. Only coordinates are sent and nothing is
-// logged or kept beyond a short in-memory cache of recent legs (no history of positions).
-
 export const M14_ROUTING = Symbol('M14_ROUTING');
 export const M14_FETCH = Symbol('M14_FETCH');
 
 export interface RouteLeg {
-  /** Road distance in whole metres. */
   readonly distanceM: number;
-  /** Travel time in whole seconds. */
   readonly seconds: number;
-  /** The road geometry as an encoded polyline (precision 6, [lat, lng] pairs), bounded by MAX_SHAPE_CHARS / MAX_SHAPE_POINTS. Never a straight line between two points. */
   readonly geometry: string;
-  /** Engine + profile + map data version, as reported by the routing service's own configuration (see ops/m14/server.py). */
   readonly routeVersion: string;
 }
 
-/** Version of a leg between two identical points: no routing service was consulted. */
 export const ZERO_LENGTH_ROUTE_VERSION = 'ZERO_LENGTH';
-/** Longest accepted shape string and its largest decoded point count; a bigger answer is "unavailable", never truncated. */
 export const MAX_SHAPE_CHARS = 60_000;
 export const MAX_SHAPE_POINTS = 5000;
 export const ROUTE_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/+:-]{0,127}$/;
 
-/**
- * ROUTE_GATEWAY_OUTDATED: the answer has a readable distance and time but no route_version or no shape, i.e. a routing gateway older than this backend.
- * It stays unavailable (no straight line). Callers collapse it to ROUTE_UNAVAILABLE so the client never sees the internal reason.
- */
 export type RouteFailureReason = 'ROUTING_NOT_CONFIGURED' | 'POINT_INVALID' | 'ROUTE_TIMEOUT' | 'ROUTE_UNAVAILABLE' | 'ROUTE_GATEWAY_OUTDATED';
 export type RouteResult = { readonly status: 'ROUTE'; readonly leg: RouteLeg } | { readonly status: 'UNAVAILABLE'; readonly reason: RouteFailureReason };
 
 export type Fetcher = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
-/** Largest number of legs one matrix may ask for (the routing service allows few requests per minute; beyond this the answer is "unavailable"). */
 export const MAX_MATRIX_LEGS = 20;
-/** Legs asked of the routing service at the same time (issue #257): enough to stay inside the 60 s snapshot window, few enough not to flood a small server. */
 export const MATRIX_CONCURRENCY = 4;
 const CACHE_TTL_MS = 5 * 60_000;
 const CACHE_MAX = 256;
 
 const obj = (value: unknown): Record<string, unknown> | undefined => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined);
 
-/** Number of points in a strictly valid polyline6, or undefined when the string is malformed (bad character, truncated value, out-of-range coordinate) or too long/large. */
 export function polyline6PointCount(shape: string): number | undefined {
   if (shape.length === 0 || shape.length > MAX_SHAPE_CHARS) return undefined;
   let index = 0;
@@ -90,7 +72,6 @@ function encodeValue(value: number): string {
   return out + String.fromCharCode(rest + 63);
 }
 
-/** Polyline6 of the given points (used only for the zero-length leg, where no engine is asked). */
 export function encodePolyline6(points: readonly LatLng[]): string {
   let lat = 0;
   let lng = 0;
@@ -105,10 +86,6 @@ export function encodePolyline6(points: readonly LatLng[]): string {
   return out;
 }
 
-/**
- * Reads an M14 answer strictly: trip summary (length in kilometres, time in seconds, finite and non-negative), exactly one leg with a bounded valid
- * polyline6 shape of at least two points, and the service's route_version. Anything missing, oversized or malformed is undefined (no straight-line fallback).
- */
 export function parseLeg(body: unknown): RouteLeg | undefined {
   const root = obj(body);
   const trip = obj(root?.trip);
@@ -127,10 +104,6 @@ export function parseLeg(body: unknown): RouteLeg | undefined {
   return { distanceM: Math.round(length * 1000), seconds: Math.round(time), geometry: shape, routeVersion };
 }
 
-/**
- * True when the distance and time are readable but the answer has no route_version or no single shape: the signature of a gateway that predates
- * this contract. Used only to pick the failure reason; the leg itself is never built from such an answer.
- */
 export function isGatewayOutdated(body: unknown): boolean {
   const root = obj(body);
   const summary = obj(obj(root?.trip)?.summary);
@@ -141,7 +114,6 @@ export function isGatewayOutdated(body: unknown): boolean {
 }
 
 interface CacheEntry {
-  /** Exact endpoints of the cached leg. The map key rounds to 5 decimals (about 1 m) only to bucket lookups: a hit needs the exact same endpoints. */
   readonly from: LatLng;
   readonly to: LatLng;
   readonly leg: RouteLeg;
@@ -153,14 +125,7 @@ const samePoint = (a: LatLng, b: LatLng): boolean => a.lat === b.lat && a.lng ==
 @Injectable()
 export class M14RouteClient implements RouteMatrixPort {
   readonly #cache = new Map<string, CacheEntry>();
-  /** The route_version of the current epoch. A change of version clears the cache, so no leg of an earlier profile or map data survives. */
   #servedRouteVersion: string | undefined;
-  /**
-   * Epoch of the served route_version (SỬA-8). It moves only when a CURRENT answer shows a version other than the one served, or the first
-   * answer at all (nothing served yet). Each request captures the epoch when it is sent; an answer whose epoch is older than the current one
-   * never clears, sets the served version or writes the cache, but still returns its own leg to its caller. Completion order decides nothing:
-   * only the epoch the request was sent in does.
-   */
   #epoch = 0;
 
   constructor(
@@ -168,18 +133,15 @@ export class M14RouteClient implements RouteMatrixPort {
     @Optional() @Inject(M14_FETCH) private readonly fetcher?: Fetcher,
   ) {}
 
-  /** True when a routing service is configured at all. */
   get available(): boolean {
     return this.config !== undefined;
   }
 
-  /** One leg, or undefined when there is no service, no route, an invalid point or any failure. */
   async route(from: LatLng, to: LatLng, nowMs: number = Date.now()): Promise<RouteLeg | undefined> {
     const result = await this.routeResult(from, to, nowMs);
     return result.status === 'ROUTE' ? result.leg : undefined;
   }
 
-  /** A diagnostic result for quote/call-shipping flows. It remains PII-free and never invents a distance. */
   async routeResult(from: LatLng, to: LatLng, nowMs: number = Date.now()): Promise<RouteResult> {
     const config = this.config;
     if (config === undefined) return { status: 'UNAVAILABLE', reason: 'ROUTING_NOT_CONFIGURED' };
@@ -209,8 +171,6 @@ export class M14RouteClient implements RouteMatrixPort {
       if (leg === undefined) {
         return { status: 'UNAVAILABLE', reason: isGatewayOutdated(body) ? 'ROUTE_GATEWAY_OUTDATED' : 'ROUTE_UNAVAILABLE' };
       }
-      // An answer from an older epoch still returns its own leg to its caller, but it neither clears the cache, nor sets the served version,
-      // nor is cached: an older profile must never replace a newer one, whatever the order of the answers.
       if (issuedEpoch === this.#epoch) {
         if (this.#servedRouteVersion !== leg.routeVersion) {
           this.#epoch += 1;
@@ -232,7 +192,6 @@ export class M14RouteClient implements RouteMatrixPort {
     }
   }
 
-  /** The matrix M06 asks for, built from legs. Any missing leg makes the whole answer unavailable (no guess); too many legs is unavailable too. */
   async durations(points: readonly LatLng[]): Promise<RouteMatrixResult> {
     const size = points.length;
     if (this.config === undefined || size < 2 || size * (size - 1) > MAX_MATRIX_LEGS) {
@@ -247,7 +206,6 @@ export class M14RouteClient implements RouteMatrixPort {
         }
       }
     }
-    // Bounded concurrency, all or nothing: one worker pool; the first missing leg stops new requests and the whole answer is "unavailable" (no guess, no partial matrix).
     let next = 0;
     let failed = false;
     let routeVersion: string | undefined;
@@ -259,8 +217,6 @@ export class M14RouteClient implements RouteMatrixPort {
           failed = true;
           return;
         }
-        // Every leg of one matrix must come from the same engine/profile/data version; a mix (e.g. a flag flipped mid-matrix) is "unavailable".
-        // A zero-length leg (two points at the same place) asked no engine, so it carries no engine version and joins any matrix.
         if (leg.routeVersion !== ZERO_LENGTH_ROUTE_VERSION) {
           if (routeVersion !== undefined && routeVersion !== leg.routeVersion) {
             failed = true;

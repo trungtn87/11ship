@@ -1,7 +1,3 @@
-// Model of "Danh mục › Nhóm món" (M02 dish groups): the system groups shop owners choose from when they add a dish. They are PLAIN DATA:
-// dom/catalog-view.ts draws them and `CatalogSource` supplies them. The real source (core/catalog-api.ts) talks to /v1/admin/menu-categories;
-// NOT_WIRED_CATALOG answers "not wired" and never invents a group. Who may open the page (SYSTEM, or an ADMIN with the catalog right) is decided
-// by the server on every call; the menu only hides what a role cannot use. There is no delete: a group is switched off ("Ngừng dùng") and on again.
 
 import { Failure } from './accounts.js';
 
@@ -20,18 +16,14 @@ export interface CategoryRow {
   readonly name: string;
   readonly sortOrder: number;
   readonly status: CatalogStatus;
-  /** Dishes of any shop that are not deleted (visible or hidden) and belong to the group. */
   readonly itemCount: number;
-  /** The group's own version: sent back with a change so a stale screen cannot overwrite a newer one. */
   readonly version: number;
-  /** ISO timestamp. */
   readonly updatedAt: string;
 }
 
 export interface CatalogFilter {
   readonly query: string;
   readonly status: CatalogStatusFilter;
-  /** 1-based. */
   readonly page: number;
 }
 
@@ -51,9 +43,6 @@ export type CatalogList =
 
 export const NOT_WIRED_CATALOG_REASON = 'Nhóm món chưa được nối với máy chủ. Không có nhóm nào được hiển thị.';
 
-// ---- the form ---------------------------------------------------------------------------------------------------------
-
-/** What the popup shows. The order is TEXT while typing: nothing is rewritten, only reported. */
 export interface CategoryDraft {
   readonly name: string;
   readonly sortOrder: string;
@@ -67,19 +56,16 @@ export interface DraftErrors {
 
 export interface ValidDraft {
   readonly name: string;
-  /** null = "after the last group" (create only). */
   readonly sortOrder: number | null;
   readonly status: CatalogStatus;
 }
 
-/** The stored form of a typed name: composed (NFC), white space collapsed, trimmed. Case and Vietnamese marks are never touched. */
 export function normalizeCategoryName(raw: string): string {
   return raw.normalize('NFC').replace(/\s+/gu, ' ').trim();
 }
 
 const FORBIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]/u;
 
-/** Reports errors only: a draft that is not valid is never repaired. `create` lets the order stay empty (= last). */
 export function validateCategoryDraft(draft: CategoryDraft, create: boolean): { readonly ok: true; readonly value: ValidDraft } | { readonly ok: false; readonly errors: DraftErrors } {
   const errors: { name?: string; sortOrder?: string } = {};
   const name = normalizeCategoryName(draft.name);
@@ -108,22 +94,17 @@ export function validateCategoryDraft(draft: CategoryDraft, create: boolean): { 
   return { ok: true, value: { name, sortOrder, status: draft.status } };
 }
 
-// ---- the dialogs ------------------------------------------------------------------------------------------------------
-
 export type CatalogPhase = 'form' | 'working' | 'unknown' | 'conflict' | 'failed';
 
 export type CatalogDialog =
   | {
       readonly kind: 'form';
       readonly mode: 'create' | 'edit';
-      /** The group being edited (edit only). */
       readonly id?: string;
       readonly draft: CategoryDraft;
       readonly errors: DraftErrors;
       readonly phase: CatalogPhase;
-      /** The status-area text (server answer or guidance); never a toast. */
       readonly message?: string;
-      /** A group of the same name exists and is INACTIVE: the guidance is to turn it on again. */
       readonly inactiveTwin?: boolean;
     }
   | {
@@ -141,11 +122,8 @@ export interface CatalogScreen {
   readonly filter: CatalogFilter;
   readonly list: CatalogList;
   readonly dialog?: CatalogDialog;
-  /** A confirmation of the last change ("Đã thêm nhóm «…»."). */
   readonly notice?: string;
 }
-
-// ---- the source -------------------------------------------------------------------------------------------------------
 
 export type CatalogCommand =
   | { readonly kind: 'create'; readonly name: string; readonly sortOrder: number | null; readonly status: CatalogStatus; readonly key: string }
@@ -153,16 +131,13 @@ export type CatalogCommand =
 
 export type CatalogSaveResult =
   | { readonly kind: 'ok' }
-  /** MENU_CATEGORY_VERSION_CONFLICT: somebody changed the group in between. Nothing was written. */
   | { readonly kind: 'conflict' }
-  /** The name belongs to another group (case, spacing and composition ignored; marks are NOT). */
   | { readonly kind: 'name-taken'; readonly inactive: boolean }
   | { readonly kind: 'not-found' }
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
   | { readonly kind: 'rejected' }
-  /** The answer was lost: the save MAY have been executed. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -174,7 +149,6 @@ export interface CatalogQuery {
 
 export interface CatalogSource {
   list(query: CatalogQuery): Promise<CatalogRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   save(command: CatalogCommand): Promise<CatalogSaveResult>;
 }
 
@@ -195,7 +169,6 @@ export const CATALOG_MESSAGE = {
   nameTakenInactive: 'Đã có nhóm ngừng dùng trùng tên này. Hãy kích hoạt lại nhóm cũ thay vì tạo nhóm mới.',
 } as const;
 
-/** The wording of the confirmation that switches a group off. The text is the specification; keep it exact. */
 export function deactivateText(name: string): string {
   return `Ngừng dùng nhóm «${name}»? Chủ quán sẽ không chọn được nhóm này cho món mới. Các món đang thuộc nhóm vẫn được giữ nguyên.`;
 }

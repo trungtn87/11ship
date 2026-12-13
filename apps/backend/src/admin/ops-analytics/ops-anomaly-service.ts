@@ -19,7 +19,6 @@ export type AnomalyAction = (typeof ANOMALY_ACTIONS)[number];
 
 const OPERATIONS = { action: 'ops.anomaly.action.v1', settings: 'ops.anomaly.settings.v1' } as const;
 
-/** Which apps a rule needs to be READ: customer behaviour is the shop side, a direct call touches shop and Shipper, a Shipper's abandon is the Shipper side. */
 const READ_APPS: Record<RuleKind, readonly ('SHOP' | 'DRIVER')[]> = {
   CUSTOMER_ORDER_CANCELS: ['SHOP'],
   DIRECT_CALL_CANCELS: ['SHOP', 'DRIVER'],
@@ -28,7 +27,6 @@ const READ_APPS: Record<RuleKind, readonly ('SHOP' | 'DRIVER')[]> = {
 };
 
 const readable = (rights: AdminRights, rule: RuleKind): boolean => READ_APPS[rule].every((app) => rights.canViewApp(app));
-/** Notes and closing: SYSTEM, or an ADMIN who manages the objects of the case (shops: can_manage_shops; Shippers: the DRIVER review right). Seeing a case never lets you close it. */
 const manageable = (rights: AdminRights, rule: RuleKind): boolean => READ_APPS[rule].every((app) => (app === 'SHOP' ? rights.canManageShops : rights.canReviewApp('DRIVER')));
 
 const view = (c: CaseRow, rights: AdminRights, withEvidence: boolean): JsonObject => ({
@@ -65,11 +63,6 @@ function canOf(status: CaseStatus): AnomalyAction[] {
 
 const TARGET: Record<Exclude<AnomalyAction, 'note'>, CaseStatus> = { review: 'REVIEWING', check: 'CHECKED', dismiss: 'DISMISSED', reopen: 'REVIEWING' };
 
-/**
- * Issue #242: the anomaly SIGNALS. The detector (idempotent) opens or refreshes ONE case per rule and subject; the administration reads, notes and closes them. Nothing here
- * ever locks, suspends, restricts, charges or scores an account, changes an order, or tells the person: a flag is a thing for a human to look at, with the evidence and the
- * rule that raised it. Reading needs report.read and the APP views the rule needs; closing and notes need the right to manage those objects (see `manageable`).
- */
 @Injectable()
 export class OpsAnomalyService {
   readonly #lockTimeoutMs: number;
@@ -87,9 +80,6 @@ export class OpsAnomalyService {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
   }
 
-  // ---- the detector --------------------------------------------------------------------------------------------------------------
-
-  /** Evaluates every rule at `nowMs` and opens / refreshes cases. Safe to run twice: the same facts change nothing. Returns what it opened and refreshed. */
   async detect(nowMs: number): Promise<{ opened: number; refreshed: number; findings: number }> {
     return this.transactions.withTransaction(async (context) => {
       const s = await this.settings.read(context);
@@ -108,7 +98,6 @@ export class OpsAnomalyService {
           if (await this.repo.refresh(context, open, f, from, nowMs)) refreshed += 1;
           continue;
         }
-        // A closed case is only followed by a new one when there is evidence NEWER than its closing: the same old facts never re-open what a person already looked at.
         const closed = await this.repo.lastClosed(context, f.rule, f.subjectId);
         if (closed !== undefined && closed.closedMs !== null && f.lastEvidenceMs <= closed.closedMs) continue;
         const caseId = randomUUID();
@@ -122,8 +111,6 @@ export class OpsAnomalyService {
       return { opened, refreshed, findings: found.length };
     });
   }
-
-  // ---- reading -------------------------------------------------------------------------------------------------------------------
 
   async #read<T>(token: string | undefined, body: (context: TransactionContext, rights: AdminRights, rules: RuleKind[]) => Promise<T>): Promise<T> {
     const known = await this.actor.precheck(token, { required: false });
@@ -156,7 +143,6 @@ export class OpsAnomalyService {
   async detail(token: string | undefined, caseId: string): Promise<JsonObject> {
     return this.#read(token, async (context, rights, rules) => {
       const c = await this.repo.find(context, caseId, false);
-      // Outside the rules this administrator may read: the same answer as a case that does not exist.
       if (c === undefined || !rules.includes(c.rule)) throw new AppError('ANOMALY_CASE_NOT_FOUND');
       return this.#detailView(context, c, rights);
     });
@@ -170,8 +156,6 @@ export class OpsAnomalyService {
   #settingsView(s: AnomalySettings, rights: AdminRights): JsonObject {
     return { window_days: s.windowDays, min_samples: s.minSamples, rate_pct: s.ratePct, repeat_per_day: s.repeatPerDay, version: s.version, editable: rights.isSystem };
   }
-
-  // ---- acting --------------------------------------------------------------------------------------------------------------------
 
   async act(token: string | undefined, csrf: unknown, caseId: string, input: { action: AnomalyAction; expectedVersion: number; note: string | null }, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     const known = await this.actor.precheck(token, { required: true, header: csrf });

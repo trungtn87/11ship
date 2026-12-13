@@ -116,7 +116,6 @@ describe('M13 operations administration client', () => {
     const page = { updated_at: AT, viewer: { level: 'SYSTEM' }, components: [{ component: 'SHIP', label: '11Ship', running: null, published: release, status: 'NO_REPORT', status_label: 'Chưa có báo cáo phiên bản đang chạy' }], releases: { items: [release], total: 1, limit: 20, offset: 0 }, deploys: [], deploy_control: { available: false, missing: ['a'] }, gateway_update_rule: 'g', android_note: 'a', artifacts_available: true };
     expect(parseReleases(page)).toMatchObject({ deployControl: { available: false }, components: [{ running: null, status: 'NO_REPORT' }], releases: [{ rollbackWarning: 'cần đánh giá riêng' }] });
     expect(parseReleases({ ...page, deploy_control: { available: 'no' } })).toBeUndefined();
-    // #193: the APK–backend compatibility of an app is read when present, and absent for components without one.
     const withCompat = { ...page, components: [{ ...page.components[0], compatibility: { contract_revision: 3, min_client_version_code: 30, ok: false, problem: 'COMPAT_NO_PUBLISHED_APK', summary: 'Backend yêu cầu bản 30 nhưng chưa có APK' } }] };
     expect(parseReleases(withCompat)?.components[0]?.compatibility).toEqual({ ok: false, minClientVersionCode: 30, summary: 'Backend yêu cầu bản 30 nhưng chưa có APK' });
     expect(parseReleases(page)?.components[0]?.compatibility).toBeNull();
@@ -159,7 +158,6 @@ describe('M13 operations administration client', () => {
     await source.saveConfig({ ...base, webhook: undefined });
     await source.saveConfig({ ...base, webhook: null });
     await source.saveConfig({ ...base, webhook: 'https://discord.com/api/webhooks/1/x' });
-    // A save is followed by one GET that re-reads the state; the POSTs are what matters here.
     const posts = requests.filter((r) => r.method === 'POST');
     expect('webhook' in (posts[0]!.body as object)).toBe(false);
     expect((posts[1]!.body as { webhook: unknown }).webhook).toBeNull();

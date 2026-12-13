@@ -7,16 +7,11 @@ import { ConsentRecord, CustomerEligibility, CustomerProfileRepository } from '.
 import { CustomerConsentInput, CustomerProvisioningParticipant } from './customer-provisioning-participant';
 import { UserRepository } from './user-repository';
 
-// M01.02 — the participant that gives an ordinary phone-verified account the CUSTOMER role, an empty profile and (when
-// asked) one consent row. It runs on the CALLER's transaction: it must never be able to commit, it must refuse every
-// account that is not an ordinary verified one before it writes anything, and a repeat must add and overwrite nothing.
-
 const CONTEXT = { isActive: true, query: async () => ({ rows: [], rowCount: 0 }) } as TransactionContext;
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const CONSENT: CustomerConsentInput = { termsVersion: 'terms-2026.10', privacyVersion: 'privacy_1.0', clientApp: 'FOOD' };
 const ELIGIBLE: CustomerEligibility = { accountOrigin: 'PHONE_VERIFIED', phoneVerified: true, hasAdminMembership: false };
 
-// null stands for "no such user" (an explicit undefined would pick the default eligible account).
 function rig(eligibility: CustomerEligibility | null = ELIGIBLE, policy?: AccountOriginPolicy) {
   const lockEligibility = jest.fn<(context: TransactionContext, userId: string) => Promise<CustomerEligibility | undefined>>(
     async () => eligibility ?? undefined,
@@ -52,7 +47,6 @@ describe('CustomerProvisioningParticipant.provision — eligible account', () =>
     expect(lockEligibility).toHaveBeenCalledWith(CONTEXT, USER_ID);
     expect(grantRole).toHaveBeenCalledWith(CONTEXT, USER_ID, CUSTOMER_ROLE);
     expect(insertProfileIfAbsent).toHaveBeenCalledWith(CONTEXT, USER_ID);
-    // No consent was asked for, so none is written (and none is ever invented).
     expect(insertConsentIfAbsent).not.toHaveBeenCalled();
   });
 
@@ -174,7 +168,6 @@ describe('CustomerProvisioningParticipant.provision — malformed input is refus
     const failure = await failureOf(participant.provision(CONTEXT, USER_ID, consent));
     expect(failure).toBeInstanceOf(TechnicalError);
     expect((failure as TechnicalError).kind).toBe('internal');
-    // Not even the lock is taken, and no role or profile is written without the consent that was asked for.
     expect(lockEligibility).not.toHaveBeenCalled();
     expect(grantRole).not.toHaveBeenCalled();
     expect(insertProfileIfAbsent).not.toHaveBeenCalled();
@@ -242,8 +235,6 @@ describe('CustomerProvisioningParticipant — boundaries', () => {
   });
 });
 
-// No-OTP test registration: a TEST_UNVERIFIED account (phone_verified_at NULL) is provisioned only while the validated no-proof
-// test policy is on; a verification time on it, an admin membership, or the policy being off refuses it before any write.
 describe('CustomerProvisioningParticipant.provision — TEST_UNVERIFIED account', () => {
   const TEST_ACCOUNT: CustomerEligibility = { accountOrigin: 'TEST_UNVERIFIED', phoneVerified: false, hasAdminMembership: false };
   const testPolicy = createAccountOriginPolicy({ appEnv: 'test', unverifiedTestModeEnabled: true });
@@ -263,7 +254,6 @@ describe('CustomerProvisioningParticipant.provision — TEST_UNVERIFIED account'
     for (const policy of [
       undefined,
       createAccountOriginPolicy({ appEnv: 'test', unverifiedTestModeEnabled: false }),
-      // The mode is honoured for development/test only, whatever else is passed.
       createAccountOriginPolicy({ appEnv: 'production', unverifiedTestModeEnabled: true }),
       createAccountOriginPolicy({ appEnv: 'staging', unverifiedTestModeEnabled: true }),
     ]) {

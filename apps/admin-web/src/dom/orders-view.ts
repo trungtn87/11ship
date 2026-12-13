@@ -23,16 +23,9 @@ import { icon } from './icons.js';
 import { OrderChatPanel } from './order-chat-panel.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Đơn hàng" (M10.05): the list of food Orders with filters, a detail drawer (dishes with the shop's edits, amounts, the calls for a
-// Shipper, the timeline) and the two exception actions. It draws what the server said and sends one request per click; the buttons follow the `can`
-// list the server returned for this Admin and this Order. There is no free status field. While an action runs its popup is locked, so it cannot be
-// sent twice; after an unknown outcome only "Thử lại" (the same Idempotency-Key) is offered. Popups close with "Quay lại", never a bare "Hủy".
-
 export interface OrderHost {
   readonly source: OrderSource;
-  /** "Trao đổi đơn hàng" (issue #191) in the detail drawer; without it the drawer shows no chat. */
   readonly chat?: OrderChatSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
@@ -210,7 +203,7 @@ export class OrderListView {
 
   #row(row: OrderRow): HTMLElement {
     const open = h('button', { type: 'button', class: 'table-link table-action', 'aria-label': `Xem đơn ${row.code}` }, 'Xem');
-    open.addEventListener('click', () => void this.#open(row.id));
+    open.addEventListener('click', () => void this.open(row.id));
     return h(
       'tr',
       {},
@@ -247,7 +240,7 @@ export class OrderListView {
     );
   }
 
-  async #open(id: string, note?: string): Promise<void> {
+  async open(id: string, note?: string): Promise<void> {
     this.#openId = id;
     this.#dropChat();
     this.#drawer.hidden = false;
@@ -270,7 +263,7 @@ export class OrderListView {
       } else if (read.failure === 'forbidden') {
         this.host.onForbidden();
       }
-      this.#drawer.replaceChildren(this.#closeBar('Đơn hàng'), failurePanel(read.failure, { retry: () => void this.#open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
+      this.#drawer.replaceChildren(this.#closeBar('Đơn hàng'), failurePanel(read.failure, { retry: () => void this.open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
       return;
     }
     this.#drawer.replaceChildren(...this.#detail(read.order, note));
@@ -403,7 +396,6 @@ export class OrderListView {
     return blocks;
   }
 
-  /** The chat room of an Order is the Order's own; its panel starts once the drawer is drawn. */
   #chatBlock(d: OrderDetail): HTMLElement[] {
     if (this.host.chat === undefined) {
       return [];
@@ -449,7 +441,7 @@ export class OrderListView {
       if (result.kind === 'ok') {
         this.#handle?.close();
         this.#handle = undefined;
-        await this.#open(d.id, 'Đã cập nhật.');
+        await this.open(d.id, 'Đã cập nhật.');
         await this.load();
         return;
       }

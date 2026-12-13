@@ -1,4 +1,3 @@
-/// Shared brand, theme, server connection check and widgets of the 11Food and 11Ship test apps.
 library;
 
 export 'src/account/account_views.dart';
@@ -94,6 +93,7 @@ export 'src/m10/m10_http.dart';
 export 'src/m10/m10_models.dart';
 export 'src/m10/m10_order_edit.dart';
 export 'src/m10/m10_sample.dart';
+export 'src/m10/own_shop.dart';
 export 'src/m10/m10_shop_views.dart';
 export 'src/m10/m10_source.dart';
 export 'src/m10/order_chat_models.dart';

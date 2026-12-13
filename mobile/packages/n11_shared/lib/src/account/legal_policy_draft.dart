@@ -1,6 +1,3 @@
-// Owner-approved legal text, frozen on 2026-11-14.
-// Mirrored verbatim from apps/backend/src/platform/legal/{terms-page,privacy-page}.ts.
-// Historical filename kept to avoid changing imports across both applications.
 class LegalPolicySection {
   const LegalPolicySection({required this.title, required this.paragraphs});
 

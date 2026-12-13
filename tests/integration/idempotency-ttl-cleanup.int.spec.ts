@@ -27,8 +27,6 @@ import {
   waitUntilDbClockReaches,
 } from './support/idempotency-fixtures';
 
-// M00-C1A1 — TTL, tombstone, cleanup and the dedupe window against a REAL PostgreSQL:
-// C10, C17 and C30. Expiry is decided by the DATABASE clock; waits are bounded polls of that clock.
 describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL', () => {
   let h: IdempotencyHarness;
 
@@ -116,7 +114,6 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
       const holder = await LockHolder.begin(h.pool);
       try {
         await holder.lockRecordRow(h, scopeId, key);
-        // Returns without waiting for the lock and without touching the locked row.
         await h.cleanup().clearExpiredReplay(1000);
         await h.cleanup().deleteExpiredRecords(1000);
         expect(await ciphertextPresent(scopeId, key)).toBe(true);
@@ -147,7 +144,6 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
       const old = await onlyRecord(h, scopeId, key);
       await ageRecord(h, old.record_id, 90_000);
 
-      // even a DIFFERENT body is accepted: the old window is gone
       const outcome = await h.executor().execute(
         requestOf({ harness: h, scopeId, key, ttl: AGEABLE, logicalRequest: { label: 'new window' } }),
         createItemWork(h, scopeId, calls),
@@ -209,13 +205,11 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
       const holder = await LockHolder.begin(h.pool);
       try {
         await holder.advisory(pair);
-        // The request BEGINs while the window is still open ...
         expect(await dbNowMs(h.pool)).toBeLessThan(expiresAt.getTime());
         const waiting = errorOf(() =>
           h.executor({ config: { advisoryWaitMs: 4500 } }).execute(requestOf({ harness: h, scopeId, key, ttl: WINDOW }), createItemWork(h, scopeId, calls)),
         );
         await waitForAdvisoryWaiter(h.pool, pair);
-        // ... and the window closes while it waits.
         await waitUntilDbClockReaches(h.pool, expiresAt);
         await holder.commit();
         expect(appCodeOf(await waiting)).toBe('IDEMPOTENCY_REPLAY_EXPIRED');
@@ -234,7 +228,6 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
         const waiting = errorOf(() =>
           h.executor({ config: { businessLockTimeoutMs: 4500 } }).execute(requestOf({ harness: h, scopeId, key, ttl: WINDOW }), createItemWork(h, scopeId, calls)),
         );
-        // the executor's SELECT ... FOR UPDATE is provably blocked on the record row (server-side barrier)
         await waitForRecordRowWaiter(h.pool);
         await waitUntilDbClockReaches(h.pool, expiresAt);
         await holder.commit();
@@ -289,10 +282,10 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
           createItemWork(h, scopeId, calls),
         ),
       );
-      await entered.promise; // inside the hook: row locked, replay not yet decrypted
+      await entered.promise;
       await waitUntilDbClockReaches(h.pool, expiresAt);
 
-      await h.cleanup().clearExpiredReplay(1000); // SKIP LOCKED: must not null a row being replayed
+      await h.cleanup().clearExpiredReplay(1000);
       expect(await ciphertextPresent(scopeId, key)).toBe(true);
 
       release.resolve();
@@ -329,9 +322,7 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
         const pending = Array.from({ length: 5 }, () =>
           executor.execute(requestOf({ harness: h, scopeId, key, ttl: AGEABLE }), createItemWork(h, scopeId, calls)),
         );
-        // all five are provably queued behind the same advisory lock
         await eventually(async () => (await waitingAdvisoryCount()) >= 5, 'five requests wait for the advisory lock');
-        // cleanup runs while they wait (it takes no advisory lock)
         await h.cleanup().deleteExpiredRecords(1000);
         await holder.commit();
         outcomes = await Promise.all(pending);
@@ -340,7 +331,7 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
       }
       expect(outcomes.filter((outcome) => !outcome.replayed)).toHaveLength(1);
       expect(outcomes.filter((outcome) => outcome.replayed)).toHaveLength(4);
-      expect(calls.n).toBe(2); // original window + ONE execution in the new window
+      expect(calls.n).toBe(2);
       expect(await countItems(h, scopeId)).toBe(2);
       expect(await recordsOf(h, scopeId, key)).toHaveLength(1);
     });
@@ -362,7 +353,6 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
       }
       expect(calls.n).toBe(1);
       expect(await recordsOf(h, scopeId, key)).toHaveLength(1);
-      // with the key back, the record replays as before
       const replay = await h.executor({ keyring: fixtureKeyring('k1') }).execute(
         requestOf({ harness: h, scopeId, key, ttl: AGEABLE }),
         createItemWork(h, scopeId, calls),
@@ -393,9 +383,8 @@ describe('M00-C1A1 — replay TTL, cleanup and dedupe window on real PostgreSQL'
         }),
       );
       expect(error).toBeInstanceOf(InvariantViolation);
-      expect(calls.n).toBe(2); // the callback DID run again (new window) and refused by itself
+      expect(calls.n).toBe(2);
       expect(await countItems(h, scopeId)).toBe(1);
-      // the whole attempt rolled back, including the delete of the expired record
       expect(await recordsOf(h, scopeId, key)).toHaveLength(1);
     });
   });

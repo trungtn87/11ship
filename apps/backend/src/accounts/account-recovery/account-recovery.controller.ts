@@ -12,12 +12,6 @@ import {
   parseResetTestBody,
 } from './account-recovery-validation';
 
-/**
- * HTTP adapter of the APPLICATION password reset and account recovery (11Food / 11Ship). Public: it reads no cookie, Bearer token or
- * CSRF value, whatever the request carries. It serves APP_USER accounts ONLY: the scope is fixed here, by the route, and no
- * request value can change it (the administration web has its own routes, below). Transport headers (no-store ...) come from
- * clientAuthTransportMiddleware (app.setup.ts).
- */
 @Controller('account-recovery')
 export class AccountRecoveryController {
   constructor(
@@ -28,7 +22,6 @@ export class AccountRecoveryController {
   @Get('config')
   async config(@Query() query: unknown, @Body() body: unknown) {
     assertNoInput(query, body);
-    // SMS_OTP only while the server mode allows it AND the SYSTEM switch otp_password_reset_enabled is on (read on every call).
     return { data: { mode: await this.recovery.effectiveAppMode() } };
   }
 
@@ -39,13 +32,11 @@ export class AccountRecoveryController {
     @Headers('idempotency-key') idempotencyKey: string | string[] | undefined,
     @Req() request: AuthenticatedRequest,
   ) {
-    // Closed mode answers 503 before the body is even validated.
     this.recovery.assertOpen();
     const outcome = await this.recovery.resetTest('APP_USER', parseResetTestBody(body), idempotencyKey, request.requestId ?? randomUUID());
     return { data: outcome.payload };
   }
 
-  /** SMS_OTP step 1 (issue #102): the same generic answer for every number. Closed modes answer 503 before the body is read. */
   @Post('otp')
   @HttpCode(200)
   async requestOtp(@Body() body: unknown, @Req() request: OtpIpRequest) {
@@ -78,14 +69,9 @@ export class AccountRecoveryController {
     return { data: outcome.payload };
   }
 
-  /**
-   * Recovery of an account locked at its owner's request (Owner decision 2026-10-14): OTP of the phone, then a new password. Always needs
-   * the OTP, whatever the SYSTEM switches say; with the SMS gateway unavailable the request answers 503 and nothing is skipped.
-   */
   @Get('locked/config')
   lockedConfig(@Query() query: unknown, @Body() body: unknown) {
     assertNoInput(query, body);
-    // The server mode only: the SYSTEM switches never close the recovery of a locked account (it always needs the OTP).
     return { data: { mode: this.recovery.mode === 'SMS_OTP' ? 'SMS_OTP' : 'UNAVAILABLE' } };
   }
 
@@ -119,11 +105,6 @@ export class AccountRecoveryController {
   }
 }
 
-/**
- * HTTP adapter of the ADMINISTRATION password reset (the administration web only): ADMIN_WEB accounts, an ADMIN and never SYSTEM. The
- * scope is fixed here by the route; an application account (even one with the same phone) is never found by it, and the application
- * routes above never find an administration account. Public like the routes above; its OTP and proof carry their own purpose.
- */
 @Controller('admin-recovery')
 export class AdminAccountRecoveryController {
   constructor(
@@ -137,7 +118,6 @@ export class AdminAccountRecoveryController {
     return { data: { mode: this.recovery.mode } };
   }
 
-  /** The non-production no-OTP test mode for the administration scope (closed in every other mode: 503). */
   @Post('reset-test')
   @HttpCode(200)
   async resetTest(

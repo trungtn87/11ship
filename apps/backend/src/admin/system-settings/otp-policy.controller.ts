@@ -23,11 +23,6 @@ interface StatusResponse {
 
 type Header = string | string[] | undefined;
 
-/**
- * GET / POST /v1/admin/system-settings/otp-policy (issue #117): the six SMS OTP limits. SYSTEM changes, any ADMIN reads. The SESSION
- * cookie is the only credential. Same transport order as every administration write: exact Origin, JSON, ingress quota, strict parser,
- * cookie/CSRF precheck, then the service authorizes again under locks. No-store comes from the module.
- */
 @Controller('admin/system-settings/otp-policy')
 export class OtpPolicyController {
   readonly #origins: ReadonlySet<string>;

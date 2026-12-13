@@ -7,13 +7,6 @@ import { purgeShopDisplayCodes } from './support/shop-display-fixtures';
 import { activatedAdmin, ActivatedAdmin, changeGrant, getAs, Login, permission, purgeDeliveriesOfShops, seedDelivery, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// OD (#352 follow-up, P5-7f): the business report's complaint figures (trade.quality.complaints) are counted inside the caller's complaint scope, the same
-// rule as the overview counter and the action queue (M08-R-12, issue #261, AdminRights.feedbackViewScope). Real PostgreSQL, real administration pipeline.
-// Four files are seeded: naming a shop and a Shipper, naming only a shop, naming only a Shipper, and an ADMIN with neither part. Expected: SYSTEM and a
-// full-scope ADMIN count all three, a SHOP-only ADMIN counts one, a DRIVER-only ADMIN counts one, the ADMIN with no SHOP/DRIVER view counts none.
-// Figures are DELTAS, because the database is shared. Cleanup follows the #352 suite: app.complaints rejects DELETE by trigger, so the user triggers are
-// disabled for this suite's own rows only, in one transaction.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -77,7 +70,6 @@ describe('M08-R-12 / M11 #261 — business report complaint figures are counted 
     }
   });
 
-  /** The complaint figure of the business report for one actor (today, the current period). */
   const reportComplaints = async (who: Login): Promise<number> => {
     const response = await getAs(admin, who, '/business/reports?range=today');
     expect([response.status, response.text.slice(0, 300)]).toEqual([200, response.text.slice(0, 300)]);
@@ -85,7 +77,6 @@ describe('M08-R-12 / M11 #261 — business report complaint figures are counted 
     return trade.quality.complaints as number;
   };
 
-  /** A complaint row as the M11 workflow stores it. `shopId` / `driverId` null = the file does not name that party. */
   async function seedComplaint(over: { shopId: string | null; driverId: string | null }): Promise<void> {
     await admin.pool.query(
       `INSERT INTO app.complaints (complaint_id, code, submitter_user_id, submitter_role, category, delivery_id, shop_id, driver_id, related_code, shop_name,
@@ -107,11 +98,9 @@ describe('M08-R-12 / M11 #261 — business report complaint figures are counted 
 
     const delta: Record<string, number> = {};
     for (const [name, who] of Object.entries(actors)) delta[name] = (await reportComplaints(who)) - before[name]!;
-    // A file naming a shop AND a Shipper needs both parts: the SHOP-only and DRIVER-only ADMINs do not count it.
     expect(delta).toEqual({ system: 3, both: 3, shop: 1, driver: 1, none: 0 });
   });
 
-  /** A CLOSED file: its resolution time is closed_at - created_at, so the seeded day decides the period it belongs to. */
   async function seedClosed(over: { shopId: string | null; driverId: string | null; closedAtMs: number; seconds: number }): Promise<void> {
     await admin.pool.query(
       `INSERT INTO app.complaints (complaint_id, code, submitter_user_id, submitter_role, category, delivery_id, shop_id, driver_id, related_code, shop_name,
@@ -133,19 +122,13 @@ describe('M08-R-12 / M11 #261 — business report complaint figures are counted 
   }
 
   it('averages the resolution time of closed files only inside the caller scope, in the report period and in the previous period', async () => {
-    // Vietnam calendar day (00:00 Asia/Ho_Chi_Minh = 17:00 UTC of the day before). The custom range accepts years from 2020 on. A random day in
-    // 2020-2023 keeps the window away from the current data of the shared database; the report's custom range is that one day, and its previous
-    // period is the day before it (the server computes it).
     const HOUR = 3600_000;
     const DAY = 24 * HOUR;
     const dayMs = Date.UTC(2019, 11, 31, 17) + randomInt(1, 1400) * DAY;
     const vnDay = (ms: number): string => new Date(ms + 7 * HOUR).toISOString().slice(0, 10);
-    // Current day, closed at 03:00 Vietnam time. Hand-computed resolution times:
-    //   shop-only 600 s, Shipper-only 2400 s, both 3600 s  ->  all = (600+2400+3600)/3 = 2200;  shop = 600;  Shipper = 2400;  none = null.
     await seedClosed({ shopId, driverId: null, closedAtMs: dayMs + 3 * HOUR, seconds: 600 });
     await seedClosed({ shopId: null, driverId, closedAtMs: dayMs + 3 * HOUR, seconds: 2400 });
     await seedClosed({ shopId, driverId, closedAtMs: dayMs + 3 * HOUR, seconds: 3600 });
-    // Previous day, same shape. Hand-computed: all = (300+900+2100)/3 = 1100;  shop = 300;  Shipper = 900;  none = null.
     await seedClosed({ shopId, driverId: null, closedAtMs: dayMs - DAY + 3 * HOUR, seconds: 300 });
     await seedClosed({ shopId: null, driverId, closedAtMs: dayMs - DAY + 3 * HOUR, seconds: 900 });
     await seedClosed({ shopId, driverId, closedAtMs: dayMs - DAY + 3 * HOUR, seconds: 2100 });

@@ -10,7 +10,6 @@ import { AuditModule } from './audit.module';
 import { AuditWriter } from './audit-writer';
 import { StandaloneAuditRecorder } from './standalone-audit-recorder';
 
-// A stand-in for the global Database/Logging modules: no real pool is ever created or touched here.
 @Global()
 @Module({
   providers: [

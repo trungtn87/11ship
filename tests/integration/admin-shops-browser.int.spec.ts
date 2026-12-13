@@ -13,11 +13,6 @@ import { AuthApp, createActiveShopFor, createServiceArea, Phone, randomPhone } f
 import { cleanupOrders } from './support/m10-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M02 "Quản lý quán" on the Administration web in a REAL Chrome against the real front, backend and PostgreSQL: the list (search, filters, pages of 20,
-// two separate statuses), the detail with its four tabs (profile, schedule, menu, management history), the customer preview, the disable / enable
-// popups (reason required, the lock while the result is unknown, the retry with the SAME key, a version conflict that keeps the typed reason), the
-// rights of SYSTEM / ADMIN, and the reload of both routes at 1280 px and 390 px. Screenshots of the real pages go to .test-results/admin-shop-shots.
-
 const tag = `QL${randomBytes(3).toString('hex').toUpperCase()}`;
 const NAME_A = `Phở Hà Nội ${tag}`;
 const NAME_B = `Bún Chả Cao Bằng ${tag}`;
@@ -186,7 +181,6 @@ describe('admin shop management (real browser)', () => {
     idA = a.shopId;
     ownerA = a.ownerId;
     void b;
-    // A: open all week, an overnight evening slot on Friday as a second interval, dishes in an active and a switched-off group (one hidden, one deleted).
     await app.pool.query(`INSERT INTO app.shop_business_hours (shop_id, weekday, start_minute, end_minute, end_day_offset) SELECT $1::uuid, d, 0, 1440, 0 FROM generate_series(1, 4) d`, [idA]);
     await app.pool.query(
       `INSERT INTO app.shop_business_hours (shop_id, weekday, start_minute, end_minute, end_day_offset) VALUES ($1::uuid, 5, 360, 600, 0), ($1::uuid, 5, 1320, 120, 1), ($1::uuid, 6, 0, 1440, 0), ($1::uuid, 7, 0, 1440, 0)`,
@@ -202,7 +196,6 @@ describe('admin shop management (real browser)', () => {
       [`Trà đá ${tag}`, drink, 5000, 'VISIBLE'],
       [`Món đã xóa ${tag}`, food, 1000, 'DELETED'],
     ] as const) {
-      // Issue #190: a dish on sale carries a picture (a shop is set up only with one).
       const imageId = status === 'VISIBLE' ? randomUUID() : null;
       if (imageId !== null) {
         await app.pool.query(`INSERT INTO app.menu_images (image_id, shop_id, content_type, byte_size, data, created_at) VALUES ($1::uuid, $2::uuid, 'image/jpeg', 4, '\\xffd8ffe0'::bytea, clock_timestamp())`, [imageId, idA]);
@@ -213,7 +206,6 @@ describe('admin shop management (real browser)', () => {
         [randomUUID(), idA, category, name, price, status, imageId],
       );
     }
-    // 21 more shops so the list has a second page.
     for (let index = 0; index < 21; index += 1) {
       const extra = await seedShop(`Quán phụ ${tag} ${String(index).padStart(2, '0')}`, `Phụ ${String(index)}`);
       void extra;
@@ -248,7 +240,6 @@ describe('admin shop management (real browser)', () => {
     expect(await page.evaluate<boolean>(`!!document.querySelector('a[href="/operations/shops"]')`)).toBe(true);
     await page.goto(`${origin}/operations/shops`);
     await page.waitFor(`document.querySelector('#shop-title') && document.querySelectorAll('.table tbody tr').length >= 1`);
-    // 23 shops of this run: the first page holds 20, the second the rest.
     await page.fill('#shop-search', tag);
     await page.waitFor(`(document.querySelector('.pager-text')?.textContent ?? '').includes('1–20 / 23 quán')`);
     await waitRows(page, `rows.length === 20`);
@@ -256,11 +247,9 @@ describe('admin shop management (real browser)', () => {
     await waitRows(page, `rows.length === 3`);
     expect(await press(page, 'Trước')).toBe(true);
     await waitRows(page, `rows.length === 20`);
-    // Search by name without marks, then by the owner's phone digits.
     await page.fill('#shop-search', `pho ha noi ${tag.toLowerCase()}`);
     await waitRows(page, `rows.length === 1 && rows[0].includes(${JSON.stringify(NAME_A)})`);
     const listed = (await rowsText(page))[0] as string;
-    // Profile status and "by schedule" are two different cells; the dishes are visible/total (the deleted one is not counted).
     expect(listed).toContain('Đang hoạt động');
     expect(listed).toMatch(/Đang mở|Đóng · ngoài giờ/);
     expect(listed).toContain('2/3');
@@ -270,7 +259,6 @@ describe('admin shop management (real browser)', () => {
     await page.waitFor(`document.body.innerText.includes('Không tìm thấy quán')`);
     await page.fill('#shop-search', `bun cha cao bang ${tag.toLowerCase()}`);
     await waitRows(page, `rows.length === 1 && rows[0].includes(${JSON.stringify(NAME_B)})`);
-    // Filters: area + profile + schedule (the shop B has no schedule: closed).
     await page.fill('#shop-search', tag);
     await page.waitFor(`(document.querySelector('.pager-text')?.textContent ?? '').includes('/ 23 quán')`);
     await pick(page, '#shop-area', areaId);
@@ -280,7 +268,6 @@ describe('admin shop management (real browser)', () => {
     await pick(page, '#shop-schedule', 'CLOSED');
     await waitRows(page, `rows.length >= 1 && rows.every((r) => (r.includes('Đóng') || r.includes('Chưa thiết lập')))`);
 
-    // Detail: header, the four tabs, reload of the route and of the tab.
     await page.goto(`${origin}/operations/shops/${idA}`);
     await page.waitFor(`document.querySelector('#shop-detail-title') && document.querySelector('#shop-tab-menu')`);
     const profile = await page.evaluate<string>(`document.body.innerText`);
@@ -309,7 +296,6 @@ describe('admin shop management (real browser)', () => {
     await page.waitFor(`document.querySelectorAll('.table tbody tr').length === 1`);
     await pick(page, '.tab-panel select[aria-label="Hiện hoặc ẩn"]', 'ALL');
     await page.waitFor(`document.querySelectorAll('.table tbody tr').length === 3`);
-    // Item detail, then the customer preview: hidden dishes are not in it.
     expect(await press(page, 'Chi tiết')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
     expect(await page.evaluate<string>(`document.querySelector('.dialog').innerText`)).toContain('Web Admin không sửa món');
@@ -328,7 +314,6 @@ describe('admin shop management (real browser)', () => {
     await page.goto(`${origin}/operations/shops/${idA}?tab=menu`);
     await page.waitFor(`document.querySelectorAll('.table tbody tr').length === 3`);
 
-    // The right "Quản lý hoạt động quán" in the screens that grant rights: its own switch next to "Khóa tài khoản" (label unchanged), off without VIEW.
     await page.goto(`${origin}/accounts/access`);
     await page.waitFor(`[...document.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === ${JSON.stringify(`Phân quyền cho Quản trị quán ${tag}`)})`);
     await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(`Phân quyền cho Quản trị quán ${tag}`)}).click()`);
@@ -345,7 +330,6 @@ describe('admin shop management (real browser)', () => {
     expect(await page.evaluate<boolean>(`document.querySelector('#p-SHOP-canManageShops').checked && document.querySelector('#p-SHOP-canView').checked && !document.querySelector('#p-SHOP-canLock').checked`)).toBe(true);
     await shot(page, 'invitation-shop-right-desktop');
 
-    // Phone-sized: no sideways scroll on the list, the detail and the tabs.
     await page.viewport(390, 844, true);
     await page.goto(`${origin}/operations/shops`);
     await page.waitFor(`document.querySelector('#shop-title') && document.querySelectorAll('.table tbody tr').length >= 1`);
@@ -373,7 +357,6 @@ describe('admin shop management (real browser)', () => {
     expect(await page.evaluate<boolean>(`![...document.querySelectorAll('button')].some((b) => ['Vô hiệu hóa quán', 'Kích hoạt lại'].includes(b.textContent.trim()))`)).toBe(true);
     await shot(page, 'shop-detail-viewer-admin');
     await page.close();
-    // The account-lock right alone gives no shop action either.
     const lockPage: Page = await (browser as Browser).newPage();
     await lockPage.viewport(1280, 900, false);
     await lockPage.send('Network.clearBrowserCookies');
@@ -391,14 +374,12 @@ describe('admin shop management (real browser)', () => {
     await page.send('Network.clearBrowserCookies');
     await signIn(page, { phone: managerAdmin.phone, password: ADMIN_PASSWORD, userId: managerAdmin.userId, secret: managerAdmin.secret });
     await page.waitFor(`!!document.querySelector('a[href="/operations/shops"]')`);
-    // A running order is added: the popup says so and refuses; disabling never touches the order.
     await addOrder('PREPARING', `#${tag}B1`);
 
     await page.goto(`${origin}/operations/shops/${idA}`);
     await page.waitFor(`document.querySelector('#shop-detail-title')`);
     expect(await press(page, 'Vô hiệu hóa quán')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
-    // Orders not finished: the popup says so with the figures and the confirm button is off; nothing can be sent.
     const blockedText = await page.evaluate<string>(`document.querySelector('.dialog').innerText`);
     expect(blockedText).toContain('Quán còn đơn hoặc giao hàng chưa kết thúc. Hãy xử lý xong trước khi vô hiệu hóa.');
     expect(blockedText).toContain('Đơn chưa kết thúc: 1 (chờ xác nhận 0, đang chuẩn bị 1). Lượt giao đang chạy: 0.');
@@ -407,8 +388,6 @@ describe('admin shop management (real browser)', () => {
     expect(await press(page, 'Hủy', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog')`);
     expect((await shopRow(idA)).status).toBe('ACTIVE');
-    // The order ends; the page is read again and offers the disable. A NEW order appears before the person confirms: the backend counts again under
-    // the lock, refuses, the popup reads the shop again and shows what blocks it now. The order is not touched.
     await finishOrders();
     await page.goto(`${origin}/operations/shops/${idA}`);
     await page.waitFor(`document.querySelector('#shop-detail-title')`);
@@ -431,12 +410,10 @@ describe('admin shop management (real browser)', () => {
     expect(await press(page, 'Vô hiệu hóa quán')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog') && document.querySelector('.dialog').innerText.includes('Hiện không còn đơn hoặc giao hàng chưa kết thúc')`);
     await shot(page, 'shop-disable-dialog-desktop');
-    // No reason: refused on the page, nothing is sent.
     const before = await shopRow(idA);
     expect(await press(page, 'Vô hiệu hóa', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`document.querySelector('#shop-reason-error').textContent.includes('Lý do là bắt buộc')`);
     expect(await shopRow(idA)).toEqual(before);
-    // The answer is lost (the browser goes offline): the popup freezes, Cancel and Esc do nothing, the reason cannot be edited, the page behind is locked.
     await page.fill('#shop-reason', 'Quán vi phạm quy định bán hàng');
     await page.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     expect(await press(page, 'Vô hiệu hóa', 'document.querySelector(".dialog")')).toBe(true);
@@ -448,7 +425,6 @@ describe('admin shop management (real browser)', () => {
     expect(await page.evaluate<boolean>(`!!document.querySelector('.dialog')`)).toBe(true);
     await shot(page, 'shop-disable-unknown-desktop');
     expect(await shopRow(idA)).toEqual(before);
-    // Back online: the retry is the same request (one change, one audit row), then the page shows the new state.
     await page.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     expect(await press(page, 'Thử lại', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã vô hiệu hóa')`);
@@ -457,7 +433,6 @@ describe('admin shop management (real browser)', () => {
     expect((await app.pool.query<{ status: string }>(`SELECT status FROM app.orders WHERE shop_id = $1::uuid AND code = $2`, [idA, `#${tag}B1`])).rows[0]?.status).toBe('COMPLETED');
     expect((await app.pool.query<{ status: string }>('SELECT status FROM app.users WHERE user_id = $1::uuid', [ownerA])).rows[0]?.status).toBe('ACTIVE');
     await shot(page, 'shop-disabled-desktop');
-    // The history tab shows who, when, the reason, before / after and the version.
     await tab(page, 'history');
     await page.waitFor(`document.body.innerText.includes('Quản trị viên vô hiệu hóa quán')`);
     const history = await page.evaluate<string>(`document.body.innerText`);
@@ -465,14 +440,12 @@ describe('admin shop management (real browser)', () => {
       expect(history).toContain(expected);
     }
     await shot(page, 'shop-history-desktop');
-    // The customer preview of a disabled shop says customers cannot see it.
     await tab(page, 'menu');
     await page.waitFor(`document.querySelectorAll('.table tbody tr').length === 3`);
     expect(await press(page, 'Xem như khách')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog') && document.querySelector('.dialog').innerText.includes('Khách hiện không xem được quán này')`);
     expect(await press(page, 'Đóng', 'document.querySelector(".dialog")')).toBe(true);
 
-    // Enable: another administrator changes the shop while the popup is open -> conflict, the typed reason stays, the new state must be read first.
     await app.pool.query(`UPDATE app.shops SET version = version + 1 WHERE shop_id = $1::uuid`, [idA]);
     expect(await press(page, 'Kích hoạt lại')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
@@ -486,7 +459,6 @@ describe('admin shop management (real browser)', () => {
     expect(await press(page, 'Đọc trạng thái mới', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`[...document.querySelectorAll('.dialog button')].some((b) => b.textContent.trim() === 'Kích hoạt lại' && !b.disabled)`);
     expect(await page.evaluate<string>(`document.querySelector('#shop-reason').value`)).toBe('Đã bổ sung hồ sơ');
-    // The schedule has no interval covering "now" for sure? Make it closed all week to prove the enable does not force the shop open.
     await app.pool.query(`DELETE FROM app.shop_business_hours WHERE shop_id = $1::uuid`, [idA]);
     expect(await press(page, 'Kích hoạt lại', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã kích hoạt lại quán')`);

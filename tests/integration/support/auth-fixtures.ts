@@ -11,14 +11,8 @@ import { fixtureKeyring } from '../../../apps/backend/src/platform/crypto/test-k
 import { loadIntegrationConfig, RunningApp, startApp } from './test-helpers';
 import { testPool } from './transaction-fixtures';
 
-// Shared fixtures of the M01-A1 Auth Core integration suites. Everything talks to the REAL PostgreSQL test
-// database through the REAL Nest pipeline. Each test owns random phone numbers and removes only its own
-// Auth rows afterwards. app.audit_logs is append-only and is never cleaned: tests find their audit rows by
-// the X-Request-ID of the response, their outbox events by the user id.
-
 export const PASSWORD = 'Correct-Horse-Battery-9';
 export const OTHER_PASSWORD = 'Another-Passw0rd-Entirely';
-// Client-auth devices (OD-1: the legacy /auth routes and their SHIP11 device labels are gone). WEB sessions need no native device proof.
 export const DEVICE = Object.freeze({ device_id: 'device-test-0001', platform: 'WEB', app: 'FOOD' });
 export const SHIP_DEVICE = Object.freeze({ device_id: 'device-test-0002', platform: 'WEB', app: 'SHIP' });
 export const CONSENT = Object.freeze({ terms_version: 'terms-20261114-v3', privacy_version: 'privacy-20261114-v3' });
@@ -37,9 +31,7 @@ export function authTestConfig(overrides: Partial<AuthConfig> = {}): AuthConfig 
   };
 }
 
-/** A fresh Vietnamese mobile number: local form (0XXXXXXXXX) and its normalized form. */
 export function randomPhone(): { local: string; normalized: string; international: string } {
-  // Issue #117: an OTP goes only to an allocated mobile prefix, so the second digit skips 5 (095 is not allocated).
   const second = [0, 1, 2, 3, 4, 6, 7, 8, 9][randomInt(0, 9)] as number;
   const subscriber = `9${second}${String(randomInt(0, 10_000_000)).padStart(7, '0')}`;
   return { local: `0${subscriber}`, normalized: `+84${subscriber}`, international: `84${subscriber}` };
@@ -49,7 +41,6 @@ export interface ApiResponse {
   readonly status: number;
   readonly requestId: string;
   readonly text: string;
-  /** Response headers (M01.03: no-store on the client-auth routes). */
   readonly headers: Headers;
   readonly body: {
     data?: Record<string, unknown>;
@@ -59,7 +50,6 @@ export interface ApiResponse {
 
 export interface ApiOptions {
   readonly body?: unknown;
-  /** Raw body text (to send malformed JSON). Wins over `body`. */
   readonly rawBody?: string;
   readonly headers?: Record<string, string>;
   readonly bearer?: string;
@@ -93,7 +83,6 @@ export async function api(
   try {
     body = JSON.parse(text) as ApiResponse['body'];
   } catch {
-    // not JSON (for example an empty body): leave {}
   }
   return { status: response.status, requestId: response.headers.get('x-request-id') ?? '', text, headers: response.headers, body };
 }
@@ -115,7 +104,6 @@ export interface AuthApp {
   readonly provider: FakeOtpProvider;
   readonly pool: Pool;
   call(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, options?: ApiOptions): Promise<ApiResponse>;
-  /** Registers a normalized phone for cleanup when the app closes. */
   track(normalizedPhone: string): void;
   close(): Promise<void>;
 }
@@ -125,17 +113,12 @@ export async function startAuthApp(
   extra: {
     activeKeyId?: string;
     relaxTimeouts?: boolean;
-    /** M01.03: configuration fields to override on top of the loaded one (clientAuth, host, appEnv). */
     configOverride?: Partial<AppConfig>;
-    /** M01-ANDROID: the FIXTURE device trust (roots, signers, revocation, clock) injected by dependency injection. */
     deviceTrust?: ClientDeviceTrust;
-    /** M03: provider overrides (the wallet port, until M04 provides one). */
     overrides?: ReadonlyArray<{ readonly provide: unknown; readonly useValue: unknown }>;
   } = {},
 ): Promise<AuthApp> {
   const loaded = loadIntegrationConfig();
-  // Concurrency tests hold locks for a moment on purpose. The production defaults (800 ms statement timeout,
-  // 500 ms lock budget) would turn that deliberate wait into a timeout, so those tests ask for roomier limits.
   const base: AppConfig = extra.relaxTimeouts
     ? {
         ...loaded,
@@ -148,7 +131,6 @@ export async function startAuthApp(
     ...base,
     crypto: fixtureKeyring(extra.activeKeyId ?? 'k1'),
     auth: authTestConfig(authOverrides),
-    // OD-1: every account is created through /client-auth, so the consent pair is configured unless a test passes its own (or clientAuth: undefined).
     clientAuth: { termsVersion: CONSENT.terms_version, privacyVersion: CONSENT.privacy_version },
     ...(extra.configOverride ?? {}),
   };
@@ -183,15 +165,6 @@ export async function startAuthApp(
   };
 }
 
-/**
- * M04-A1 (test database only): a wallet is never deleted by the application and the database refuses it, so the fixture that removes a
- * test Shipper lifts that one trigger inside ONE transaction (DDL is transactional: the trigger is back at COMMIT, and a failure restores
- * it). Only when a wallet exists, so the usual purge pays nothing. The ledger of such a Shipper is empty (no ledger row can exist yet).
- */
-/**
- * Shop wallet (Owner 2026-12-06): a Shipper's promotion usages, buckets and monthly refunds reference the driver (and the assignments), and a refund row is written
- * for every month in which a Shipper captures a commission. They are removed first, in one transaction, with the guards of exactly those tables lifted.
- */
 async function purgePromotionsOfPhone(pool: Pool, normalizedPhone: string): Promise<void> {
   const owned = `SELECT driver_id FROM app.drivers WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)`;
   const found = await pool.query(
@@ -234,12 +207,8 @@ async function purgeWalletsOfPhone(pool: Pool, normalizedPhone: string): Promise
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // M04-B1: a test that committed topup sources (request, bank record, topup, ledger credit) removes them first, newest dependants first, with the
-    // user triggers of exactly those tables lifted for this transaction only; the deferred links are settled before the guards come back.
     const topupTables = ['wallet_ledger_entries', 'wallet_topups', 'wallet_bank_transactions', 'wallet_topup_requests'];
     const ownedWallets = `SELECT wallet_id FROM app.driver_wallets WHERE driver_id IN (${owned})`;
-    // M04-C: a test that committed withdrawals removes them first (events, the OUT bank record, the debit, the hold, the withdrawal itself), with the guards of
-    // exactly those tables lifted for this transaction only. Their links are deferred, so the order inside the transaction does not matter; they are checked at the end.
     const withdrawalTables = ['wallet_withdrawal_events', 'wallet_withdrawals', 'wallet_ledger_entries', 'wallet_bank_transactions'];
     for (const table of withdrawalTables) {
       await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
@@ -251,7 +220,6 @@ async function purgeWalletsOfPhone(pool: Pool, normalizedPhone: string): Promise
     await client.query(`DELETE FROM app.wallet_bank_transactions WHERE withdrawal_id IN (${ownedWithdrawals})`, [normalizedPhone]);
     await client.query(`DELETE FROM app.wallet_holds WHERE withdrawal_id IN (${ownedWithdrawals})`, [normalizedPhone]);
     await client.query(`DELETE FROM app.wallet_withdrawals WHERE wallet_id IN (${ownedWallets})`, [normalizedPhone]);
-    // The ledger rows of the withdrawals are gone, but the wallet balance was moved by them: the balance of a purged wallet is rewritten below with the rest.
     await client.query('SET CONSTRAINTS ALL IMMEDIATE');
     await client.query('ALTER TABLE app.wallet_holds ENABLE TRIGGER wallet_holds_no_delete');
     for (const table of withdrawalTables) {
@@ -272,8 +240,6 @@ async function purgeWalletsOfPhone(pool: Pool, normalizedPhone: string): Promise
     for (const table of topupTables) {
       await client.query(`ALTER TABLE app.${table} ENABLE TRIGGER USER`);
     }
-    // M04-A2.1: a test that committed a hold (a RELEASED one, to prove the down latch) removes it first, under the same lifted guard.
-    // M07: a test that committed a commission source (assignment + delivery of the fixture shop) removes it with the hold, newest dependants first.
     const m07Tables = ['delivery_incidents', 'delivery_events', 'delivery_assignments', 'deliveries'];
     for (const table of m07Tables) {
       await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
@@ -303,7 +269,6 @@ async function purgeWalletsOfPhone(pool: Pool, normalizedPhone: string): Promise
   }
 }
 
-/** Removes every Auth row of one phone number (and the register idempotency records of its proofs). */
 export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<void> {
   await purgeBusinessFinanceOfPhone(pool, normalizedPhone);
   const grants = await pool.query("SELECT to_regclass('app.admin_finance_grants') AS t");
@@ -326,15 +291,12 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
       c.release();
     }
   }
-  // M01-A2S: shops owned by the user, their memberships and the user-scoped onboarding idempotency records.
   await pool.query(
     `DELETE FROM app.idempotency_records
       WHERE scope_type = 'user'
         AND scope_id IN (SELECT user_id::text FROM app.users WHERE phone_normalized = $1)`,
     [normalizedPhone],
   );
-  // M03: the history and the bank account of the user's Driver profile, then (M01-A2D) the Driver profile itself (all reference the user
-  // or the driver purged below).
   for (const table of ['driver_events', 'driver_bank_accounts', 'shipper_latest_locations']) {
     await pool.query(
       `DELETE FROM app.${table}
@@ -348,14 +310,12 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     'DELETE FROM app.drivers WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)',
     [normalizedPhone],
   );
-  // M02-A: the weekly schedule of those shops (it references the shop deleted below).
   await pool.query(
     `DELETE FROM app.shop_business_hours
       WHERE shop_id IN (SELECT shop_id FROM app.shop_members
                          WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1))`,
     [normalizedPhone],
   );
-  // M02-MON: the dishes, then the pictures of those shops (both reference the shop deleted below).
   for (const table of ['menu_items', 'menu_images']) {
     await pool.query(
       `DELETE FROM app.${table}
@@ -370,7 +330,6 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     [normalizedPhone],
   );
   await purgeShopDisplayCodes(pool, ownedShops.rows.map((row) => row.shop_id));
-  // Memberships first, then the shops no member points at any more (a shop of this user has exactly one member).
   await pool.query(
     `WITH owned AS (
        DELETE FROM app.shop_members
@@ -386,21 +345,16 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
         AND scope_id IN (SELECT proof_id::text FROM app.verification_proofs WHERE phone_normalized = $1)`,
     [normalizedPhone],
   );
-  // DISABLED_TEST register: its idempotency scope is the hash of the normalized phone, not a proof.
   await pool.query(
     `DELETE FROM app.idempotency_records WHERE scope_type = 'client_unverified_test_phone' AND scope_id = $1`,
     [unverifiedTestScopeId(normalizedPhone)],
   );
-  // M01-D-ADMIN-1B: the SYSTEM-scoped idempotency records of the invitation routes.
   await pool.query(
     `DELETE FROM app.idempotency_records
       WHERE scope_type = 'admin_user'
         AND scope_id IN (SELECT user_id::text FROM app.users WHERE phone_normalized = $1)`,
     [normalizedPhone],
   );
-  // M01-D-ADMIN-1A/1B: invitations and step-up operations reference the SYSTEM membership/session (and, later, an
-  // accepted user). Their tables refuse DELETE by trigger, so when any row still points at this user the three tables
-  // are emptied with TRUNCATE (test database only; the integration suites run one at a time).
   const provisioning = await pool.query(
     `SELECT 1 FROM app.admin_sensitive_operations
       WHERE actor_user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)
@@ -412,14 +366,11 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     [normalizedPhone],
   );
   if ((provisioning.rowCount ?? 0) > 0) {
-    // sms_jobs.activation_challenge_id references the challenge table, and PostgreSQL refuses a TRUNCATE of a referenced table
-    // unless the referencing one is listed (the queue may not exist in a migration test).
     const queue = (await pool.query("SELECT to_regclass('app.sms_jobs') AS t")).rows[0]?.t !== null ? ', app.sms_jobs' : '';
     await pool.query(
       `TRUNCATE app.admin_app_permissions, app.admin_profiles, app.admin_activation_otp_challenges, app.admin_activation_attempts, app.admin_sensitive_operations, app.admin_invitation_permissions, app.admin_invitations${queue}`,
     );
   }
-  // M01-D-LOGIN: the administration state of the user (factor -> challenge, session, membership), before the user.
   for (const table of [
     'admin_app_permissions',
     'admin_profiles',
@@ -433,9 +384,6 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
       [normalizedPhone],
     );
   }
-  // M01.02: a customer profile or a consent row that references the user must go before the user (both foreign keys are
-  // RESTRICT). A consent refuses DELETE by trigger for every role, so when one exists for this phone the test-only table
-  // is emptied with TRUNCATE (test database only; the integration suites run one at a time).
   const consents = await pool.query(
     'SELECT 1 FROM app.user_consents WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1) LIMIT 1',
     [normalizedPhone],
@@ -443,7 +391,6 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
   if ((consents.rowCount ?? 0) > 0) {
     await pool.query('TRUNCATE app.user_consents');
   }
-  // M05: the address book and the customer record reference the user (RESTRICT): the addresses go first, then the customer.
   await pool.query(
     `DELETE FROM app.customer_addresses
       WHERE customer_id IN (SELECT c.id FROM app.customers c JOIN app.users u ON u.user_id = c.user_id WHERE u.phone_normalized = $1)`,
@@ -457,7 +404,6 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     'DELETE FROM app.customer_profiles WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)',
     [normalizedPhone],
   );
-  // M01.04: the idempotency records of client login (scope = the user) and of the context switch (scope = the session).
   await pool.query(
     `DELETE FROM app.idempotency_records
       WHERE scope_type = 'client_login'
@@ -471,21 +417,18 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
                           WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1))`,
     [normalizedPhone],
   );
-  // M01.05: the idempotency records of the own-profile update (scope = the user).
   await pool.query(
     `DELETE FROM app.idempotency_records
       WHERE scope_type = 'customer_profile'
         AND scope_id IN (SELECT user_id::text FROM app.users WHERE phone_normalized = $1)`,
     [normalizedPhone],
   );
-  // M05: the idempotency records of the address-book writes (scope = the user).
   await pool.query(
     `DELETE FROM app.idempotency_records
       WHERE scope_type = 'customer_address_book'
         AND scope_id IN (SELECT user_id::text FROM app.users WHERE phone_normalized = $1)`,
     [normalizedPhone],
   );
-  // M01-ANDROID: the device binding of the user (session bindings -> grants that join it -> key links -> bindings) before the sessions.
   await pool.query(
     `DELETE FROM app.client_session_bindings
       WHERE session_id IN (SELECT session_id FROM app.sessions WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1))`,
@@ -504,12 +447,10 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     'DELETE FROM app.client_device_bindings WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)',
     [normalizedPhone],
   );
-  // Owner order 2026-11-23: a locked (not erased) account keeps its push tokens, which reference its sessions: they go first.
   await pool.query(
     'DELETE FROM app.notification_push_tokens WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)',
     [normalizedPhone],
   );
-  // Owner order 2026-11-23: an erasure request of the account (one per use) references it.
   await pool.query(
     'DELETE FROM app.account_deletion_requests WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)',
     [normalizedPhone],
@@ -522,9 +463,6 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     'DELETE FROM app.user_roles WHERE user_id IN (SELECT user_id FROM app.users WHERE phone_normalized = $1)',
     [normalizedPhone],
   );
-  // M08 notifications reference the user (ON DELETE RESTRICT): children first (pushes -> reminders -> notifications), then the per-user rows.
-  // The application's own outbox dispatcher keeps running while a suite tears down and may write a notification for this user (a withdrawal or top-up event consumed
-  // late) between the delete and the user delete: on that one foreign-key error the children are removed again and the user delete is retried.
   const owner = 'SELECT user_id FROM app.users WHERE phone_normalized = $1';
   for (let attempt = 1; ; attempt += 1) {
     await pool.query(`DELETE FROM app.notification_pushes WHERE recipient_user_id IN (${owner})`, [normalizedPhone]);
@@ -545,7 +483,6 @@ export async function purgePhone(pool: Pool, normalizedPhone: string): Promise<v
     }
   }
   await pool.query('DELETE FROM app.verification_proofs WHERE phone_normalized = $1', [normalizedPhone]);
-  // Issue #102: SMS jobs reference the challenge.
   await pool.query('DELETE FROM app.sms_jobs WHERE phone_normalized = $1', [normalizedPhone]);
   await pool.query('DELETE FROM app.phone_verifications WHERE phone_normalized = $1', [normalizedPhone]);
 }
@@ -556,7 +493,6 @@ export interface Phone {
   readonly international: string;
 }
 
-/** Request OTP + read it from the fake provider + verify: returns the one-time proof token. */
 export async function obtainProof(
   app: AuthApp,
   phone: Phone = randomPhone(),
@@ -606,12 +542,10 @@ export interface Registered {
   readonly accessToken: string;
 }
 
-/** The whole happy path: OTP, proof, POST /client-auth/register. Throws unless it answered 201. FOOD web device unless 'ship' (SHIP web device) or an explicit device. */
 export async function registerUser(
   app: AuthApp,
   options: { phone?: Phone; password?: string; key?: string; device?: Record<string, unknown>; ship?: boolean; unverified?: boolean } = {},
 ): Promise<Registered> {
-  // unverified: the DISABLED_TEST register mode takes no proof at all (the body must not carry a verification_token).
   const phone = options.phone ?? randomPhone();
   if (options.unverified === true) {
     app.track(phone.normalized);
@@ -647,10 +581,6 @@ export async function registerUser(
   };
 }
 
-/**
- * An account as the removed legacy register left it: ACTIVE, with a password and NO CUSTOMER role or profile (OD-1: the route is gone,
- * so the state is rebuilt from a client-auth registration). Its registration session is revoked-free but roleless in effect.
- */
 export async function registerLegacyUser(app: AuthApp, options: Parameters<typeof registerUser>[1] = {}): Promise<Registered> {
   const user = await registerUser(app, options);
   await app.pool.query("DELETE FROM app.user_roles WHERE user_id = $1::uuid AND role = 'CUSTOMER'", [user.userId]);
@@ -659,7 +589,6 @@ export async function registerLegacyUser(app: AuthApp, options: Parameters<typeo
   return user;
 }
 
-/** POST /client-auth/login with a fresh Idempotency-Key. Default device: the FOOD web device. */
 export async function loginUser(
   app: AuthApp,
   user: { phone: Phone; password: string },
@@ -671,17 +600,14 @@ export async function loginUser(
   });
 }
 
-/** GET /client-auth/me (the identity of the session behind the token). */
 export function meOf(app: AuthApp, token: string): Promise<ApiResponse> {
   return app.call('GET', '/client-auth/me', { bearer: token });
 }
 
-/** POST /client-auth/context: wear a public context (CUSTOMER, SHOP_OWNER, DRIVER) on the session. */
 export function selectContext(app: AuthApp, token: string, context: string): Promise<ApiResponse> {
   return app.call('POST', '/client-auth/context', { bearer: token, headers: { 'idempotency-key': randomUUID() }, body: { context } });
 }
 
-/** A service area fixture with a unique code. Removed by purgeTestServiceAreas when the app closes. */
 export async function createServiceArea(
   pool: Pool,
   status: 'ACTIVE' | 'INACTIVE' = 'ACTIVE',
@@ -695,7 +621,6 @@ export async function createServiceArea(
   return id;
 }
 
-/** Removes the test areas no shop references any more (areas still in use are left for their shops' purge). */
 export async function purgeTestServiceAreas(pool: Pool): Promise<void> {
   await pool.query(
     `DELETE FROM app.service_areas a
@@ -704,7 +629,6 @@ export async function purgeTestServiceAreas(pool: Pool): Promise<void> {
   );
 }
 
-/** An ACTIVE shop owned by the user, complete as onboarding would have left it (accepting_orders=false). */
 export async function createActiveShopFor(pool: Pool, userId: string, serviceAreaId?: string): Promise<string> {
   const areaId = serviceAreaId ?? (await createServiceArea(pool));
   const shopId = randomUUID();
@@ -723,11 +647,6 @@ export async function createActiveShopFor(pool: Pool, userId: string, serviceAre
   return shopId;
 }
 
-/**
- * A Driver profile owned by the user, as onboarding would have left it (EXTERNAL, accepting_deliveries=false,
- * version 1) unless the status says otherwise. A Driver has no operating area (task section 22). It does NOT grant
- * the DRIVER role row.
- */
 export async function createDriverFor(pool: Pool, userId: string, options: { status?: string } = {}): Promise<string> {
   const driverId = randomUUID();
   await pool.query(
@@ -739,12 +658,6 @@ export async function createDriverFor(pool: Pool, userId: string, options: { sta
   return driverId;
 }
 
-/**
- * Grants a role directly. Since M01-A2S a SHOP role is only selectable together with an ACTIVE owned shop, and
- * since M01-A2D a DRIVER role only together with a Driver profile that is not CLOSED, so granting 'SHOP' or
- * 'DRIVER' here also creates that profile: the A1 suites keep exercising "a user who is a shop / a driver".
- * Use grantStrayRole to get the bare role row without a profile.
- */
 export async function grantRole(pool: Pool, userId: string, role: string): Promise<void> {
   await grantStrayRole(pool, userId, role);
   if (role === 'SHOP') {
@@ -755,7 +668,6 @@ export async function grantRole(pool: Pool, userId: string, role: string): Promi
   }
 }
 
-/** The bare user_roles row, whatever the role (for the stray SHOP role cases and for ADMIN-like rows). */
 export async function grantStrayRole(pool: Pool, userId: string, role: string): Promise<void> {
   await pool.query(
     'INSERT INTO app.user_roles (user_id, role, created_at) VALUES ($1::uuid, $2, clock_timestamp())',
@@ -770,7 +682,6 @@ export async function setUserStatus(pool: Pool, userId: string, status: 'ACTIVE'
   ]);
 }
 
-/** Moves the instants of a verification back together, keeping every table CHECK valid. */
 export async function ageVerification(pool: Pool, verificationId: string, seconds: number): Promise<void> {
   const result = await pool.query(
     `UPDATE app.phone_verifications
@@ -799,7 +710,6 @@ export async function ageProof(pool: Pool, proofToken: string, seconds: number):
   }
 }
 
-/** Makes a session's absolute expiry elapse by moving its instants back (CHECK-safe). */
 export async function expireSession(pool: Pool, sessionId: string): Promise<void> {
   await pool.query(
     `UPDATE app.sessions
@@ -842,7 +752,6 @@ export async function proofIdOfToken(pool: Pool, proofToken: string): Promise<st
   return row.proof_id;
 }
 
-/** Installs a stall: a row trigger on app.audit_logs that waits for an advisory lock a test holds. */
 export async function installRegisterAuditStall(
   pool: Pool,
   key: readonly [number, number],
@@ -868,12 +777,6 @@ export async function removeRegisterAuditStall(pool: Pool): Promise<void> {
   await pool.query('DROP FUNCTION IF EXISTS app.test_stall_register_audit()');
 }
 
-/**
- * Installs a stall for role selection: a row trigger on app.sessions that waits for an advisory lock a test
- * holds, but ONLY for the statement that moves a session INTO the SHOP context (active_role changes to SHOP
- * on an unrevoked row). The revoke of an earlier SHOP session keeps active_role = 'SHOP' and is not stalled.
- * By the time a selection reaches this trigger it already holds the user row and its own session row.
- */
 export async function installRoleSelectShopStall(pool: Pool, key: readonly [number, number]): Promise<void> {
   await pool.query(
     `CREATE FUNCTION app.test_stall_role_select_shop() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -895,10 +798,6 @@ export async function removeRoleSelectShopStall(pool: Pool): Promise<void> {
   await pool.query('DROP FUNCTION IF EXISTS app.test_stall_role_select_shop()');
 }
 
-/**
- * Backends currently blocked behind another transaction's row lock: either waiting for its transaction id, or
- * queued on the row's tuple lock (PostgreSQL shows a waiter in one of the two forms).
- */
 export async function rowLockWaiters(pool: Pool): Promise<number> {
   const result = await pool.query<{ n: number }>(
     "SELECT count(*)::int AS n FROM pg_locks WHERE locktype IN ('transactionid', 'tuple') AND NOT granted",
@@ -906,11 +805,6 @@ export async function rowLockWaiters(pool: Pool): Promise<number> {
   return result.rows[0]?.n ?? 0;
 }
 
-/**
- * Backends blocked behind another transaction's row lock WHILE running a statement whose text matches the
- * given LIKE pattern. It names the waiter: "the /auth/me FOR SHARE on the user row is the statement that
- * waits", not merely "something waits". The pattern travels as a parameter, so this query never matches itself.
- */
 export async function rowLockWaitersRunning(pool: Pool, queryLike: string): Promise<number> {
   const result = await pool.query<{ n: number }>(
     `SELECT count(DISTINCT l.pid)::int AS n
@@ -924,7 +818,6 @@ export async function rowLockWaitersRunning(pool: Pool, queryLike: string): Prom
   return result.rows[0]?.n ?? 0;
 }
 
-/** True while some backend waits for the given (int, int) advisory lock. */
 export async function advisoryWaiterExists(pool: Pool, key: readonly [number, number]): Promise<boolean> {
   const result = await pool.query(
     `SELECT 1 FROM pg_locks
@@ -934,7 +827,6 @@ export async function advisoryWaiterExists(pool: Pool, key: readonly [number, nu
   return (result.rowCount ?? 0) > 0;
 }
 
-/** Fault injection: a trigger that raises a non-AppError server error for matching rows. */
 export async function installFault(
   pool: Pool,
   name: string,
@@ -964,12 +856,6 @@ export async function removeFault(pool: Pool, name: string, table: string): Prom
   await pool.query(`DROP FUNCTION IF EXISTS app.${name}()`);
 }
 
-/**
- * M01-A2S barrier: a row trigger on app.shops that waits for an advisory lock a test holds, but ONLY for the
- * statement that turns a shop ACTIVE. By then the completing request already holds the user row, the owner
- * membership, the shop row and the service-area row FOR SHARE, so "a backend waits on the advisory lock"
- * proves it is inside its transaction with all of them held.
- */
 export async function installShopActivateStall(pool: Pool, key: readonly [number, number]): Promise<void> {
   await pool.query(
     `CREATE FUNCTION app.test_stall_shop_activate() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -991,7 +877,6 @@ export async function removeShopActivateStall(pool: Pool): Promise<void> {
   await pool.query('DROP FUNCTION IF EXISTS app.test_stall_shop_activate()');
 }
 
-/** The default valid profile body. Callers override fields; the contact phone is a fresh number. */
 export function shopProfileBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     name: 'Quán Bún Chả',
@@ -1003,10 +888,6 @@ export function shopProfileBody(overrides: Record<string, unknown> = {}): Record
   };
 }
 
-/**
- * M01-A2D barrier: a row trigger on app.drivers that waits for an advisory lock a test holds, on the Driver
- * INSERT of ONE user (other suites' fixtures are not stalled). By then the creating request already holds the idempotency record and the user row FOR UPDATE, so "a backend waits on the advisory lock" proves it is inside its transaction with all of them.
- */
 export async function installDriverInsertStall(pool: Pool, key: readonly [number, number], userId: string): Promise<void> {
   if (!/^[0-9a-f-]{36}$/.test(userId)) {
     throw new Error('unsafe user id');
@@ -1031,7 +912,6 @@ export async function removeDriverInsertStall(pool: Pool): Promise<void> {
   await pool.query('DROP FUNCTION IF EXISTS app.test_stall_driver_insert()');
 }
 
-/** The default valid Driver onboarding body. Callers override fields. */
 export function driverBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     full_name: 'Nguyễn Văn Tài',

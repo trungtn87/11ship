@@ -31,9 +31,8 @@ describe('M13 Discord message and client', () => {
     expect(e).not.toHaveProperty('timestamp');
     expect(body.allowed_mentions.parse).toEqual([]);
     expect(body.username).toBe('11Ship');
-    // the code and the time each appear once in the whole embed
     const text = JSON.stringify(e);
-    expect(text.split('SC-013').length - 1).toBe(2); // title + admin link, never a separate code field
+    expect(text.split('SC-013').length - 1).toBe(2);
     expect(text.split('13:50').length - 1).toBe(1);
     expect(vnTime('garbage')).toBe('-');
   });
@@ -77,7 +76,6 @@ describe('M13 Discord message and client', () => {
   });
 
   it('a daily backup success: the verified payload (sample for the PR), the type in the title only, size in bold, no timestamp field', () => {
-    // 2026-11-30T20:00Z is 03:00 01/12/2026 in Vietnam time, the time shown in the issue's sample
     const body = buildDiscordBody({ kind: 'BACKUP_OK', severity: 'INFO', content: { title: 'Sao lưu hằng ngày thành công', source: 'Sao lưu', at: '2026-11-30T20:00:00.000Z', backup_kind: 'DAILY', size_text: '8,7 MB', verified: true } }, 'production');
     expect(body).toEqual({
       username: '11Ship',
@@ -101,9 +99,7 @@ describe('M13 Discord message and client', () => {
     const legacy = embedOf('BACKUP_OK', 'INFO', { title: 'Sao lưu DAILY thành công', source: 'Sao lưu', at: '2026-12-01T03:00:00.000Z', detail: 'Loại: DAILY. Dung lượng: 8,7 MB. Đã lưu ngoài VPS và đã kiểm tra.' });
     expect(legacy).toMatchObject({ title: '✅ Sao lưu hằng ngày thành công', description: 'Dung lượng: **8,7 MB**\nĐã lưu ngoài VPS và kiểm tra thành công.', color: GREEN });
     expect(JSON.stringify(legacy)).not.toContain('Loại');
-    // an old notice whose size was unknown, and one with no kind at all
     expect(embedOf('BACKUP_OK', 'INFO', { title: 'Sao lưu thành công', source: 'Sao lưu', at: '2026-12-01T03:00:00.000Z', detail: 'Loại: KHÔNG RÕ. Dung lượng: không rõ. Đã lưu ngoài VPS và đã kiểm tra.' })).toMatchObject({ title: '✅ Sao lưu thành công', description: 'Đã lưu ngoài VPS và kiểm tra thành công.' });
-    // no detail at all: nothing is claimed beyond "saved off the VPS"
     expect(embedOf('BACKUP_OK', 'INFO', { title: 'Sao lưu WEEKLY thành công', at: '2026-12-01T03:00:00.000Z' })).toMatchObject({ title: '✅ Sao lưu hằng tuần thành công', description: 'Đã lưu ngoài VPS.' });
   });
 

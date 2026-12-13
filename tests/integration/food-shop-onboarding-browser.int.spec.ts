@@ -9,19 +9,6 @@ import { freePort, repoRoot } from './support/admin-web-harness';
 import { Browser, launchChrome, Page } from './support/cdp';
 import { minimalChildEnv } from './support/test-helpers';
 
-// M01 (11Food shop onboarding connection) — F20 -> F21 -> F22 -> F21 -> F23 in a REAL headless Chrome, through the REAL local https
-// front (scripts/food-web-dev.mjs), against the REAL backend (real Nest application) and the REAL PostgreSQL of the integration job
-// (TEST database only). The account is the one of the DISABLED_TEST registration (#82): it is registered through F11 in the page,
-// so the session and identity the page shows come from the server's answer. The ACTIVE service area is a fixture row of the test
-// database (never operating data).
-//
-// The ONE thing that is stubbed is the device position: the page calls navigator.geolocation.getCurrentPosition, which the test
-// replaces (a headless Chrome has no GPS). Everything else - the three onboarding calls, the area list, the context switch - is real.
-// A position taken on a real phone is NOT covered here (the Owner tries that on a device).
-//
-// Flow: save without a position -> read the draft back -> take a position (a refusal first) -> choose the ACTIVE area -> save ->
-// complete -> refresh identity -> enter SHOP_OWNER -> back to CUSTOMER.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const MOBILE = { width: 390, height: 844, mobile: true };
@@ -56,7 +43,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
     const spki = new X509Certificate(readFileSync(certPath)).publicKey.export({ type: 'spki', format: 'der' });
     const spkiHash = createHash('sha256').update(spki).digest('base64');
 
-    // The no-OTP test registration (#82) is how the Owner's local account is made.
     app = await startAuthApp({}, { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY }, clientPhoneVerificationMode: 'DISABLED_TEST' } });
 
     const port = await freePort();
@@ -99,12 +85,10 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
 
   const mainText = (page: Page): Promise<string> => page.evaluate<string>(`document.querySelector('main')?.innerText ?? ''`);
 
-  /** Clicks the list row (a button) of the page whose title is `title`. */
   async function clickRow(page: Page, title: string): Promise<void> {
     await page.evaluate(`(() => { const row = [...document.querySelectorAll('.c-item')].find((e) => e.querySelector('.c-item__title')?.textContent.trim() === ${JSON.stringify(title)}); if (!row) throw new Error('no row ${title}'); row.click(); })()`);
   }
 
-  /** The device position is the only stub: the answer of navigator.geolocation.getCurrentPosition. `calls` proves when it was asked. */
   async function stubGeolocation(page: Page): Promise<void> {
     await page.evaluate(`(() => {
       window.__geo = { calls: 0, mode: 'ok' };
@@ -138,7 +122,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
     const page = await browser.newPage();
     await page.viewport(MOBILE.width, MOBILE.height, MOBILE.mobile);
     try {
-      // ---- #82: the account, registered through the page (no OTP in this server mode) ---------------------------------
       await page.goto(`${origin}/register`);
       await page.waitFor(`document.querySelector('#register-submit')?.disabled === false`);
       await page.fill('#full-name', NAME);
@@ -153,7 +136,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       expect(await rolesOf(userId)).toEqual(['CUSTOMER']);
       await stubGeolocation(page);
 
-      // ---- F20: the entry from the account screen ---------------------------------------------------------------------
       await page.click('a[href="/account"]');
       await page.waitFor(`location.pathname === '/account'`);
       await clickRow(page, 'Quản lý cửa hàng');
@@ -163,7 +145,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       await page.click('#shop-start-cta');
       await page.waitFor(`location.pathname === '/shop/onboarding'`);
 
-      // ---- F21: the form, the areas from the server, completion locked with its reason ---------------------------------
       await page.waitFor(`document.querySelector('#shop-name') && !document.querySelector('#shop-name').disabled`);
       expect(await page.evaluate<boolean>(`[...document.querySelectorAll('#shop-area option')].some((option) => option.value === ${JSON.stringify(areaId)})`)).toBe(true);
       expect(await page.evaluate<string>(`document.querySelector('#shop-area').value`)).toBe('');
@@ -174,7 +155,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       await page.fill('#shop-address', SHOP_ADDRESS);
       await shot(page, 'f21-filled');
 
-      // ---- save WITHOUT a position -------------------------------------------------------------------------------------
       await page.click('#shop-save');
       await page.waitFor(`document.body.innerText.includes('Đã lưu hồ sơ')`);
       let rows = await shopRows(userId);
@@ -185,8 +165,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       expect(page.requests.filter((request) => request.method === 'PUT' && new URL(request.url).pathname === '/v1/onboarding/shop/profile')).toHaveLength(1);
       expect(await page.text('#shop-complete-reason')).toContain('vị trí');
 
-      // ---- the draft is readable again: a new page load is a new session, so sign in again would be needed; the draft is read
-      // through the API by leaving F21 and coming back (F20 reads the server, then "Tiếp tục hồ sơ" opens F21 from it).
       await page.click('button[aria-label="Quay lại"], header button');
       await page.waitFor(`location.pathname === '/shop/start'`);
       await page.waitFor(`document.querySelector('#shop-start-cta')?.textContent.trim() === 'Tiếp tục hồ sơ'`);
@@ -197,7 +175,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       expect(await page.evaluate<string>(`document.querySelector('#shop-phone').value`)).toBe('+84912345678');
       expect(await page.evaluate<string>(`document.querySelector('#shop-address').value`)).toBe(SHOP_ADDRESS);
 
-      // ---- F22: nothing is asked of the device until the button is pressed; a refusal produces no position ----------------
       await page.fill('#shop-address', `${SHOP_ADDRESS} (sửa chưa lưu)`);
       await page.click('#shop-gps');
       await page.waitFor(`location.pathname === '/shop/location'`);
@@ -224,13 +201,11 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       await page.click('#location-confirm');
       await page.waitFor(`location.pathname === '/shop/onboarding' && document.querySelector('#shop-name') && !document.querySelector('#shop-name').disabled`);
 
-      // ---- back in F21: what was typed (even unsaved) is still there; the position is shown but not yet saved -----------------
       expect(await page.evaluate<string>(`document.querySelector('#shop-address').value`)).toBe(`${SHOP_ADDRESS} (sửa chưa lưu)`);
       expect(await page.text('#location-lat')).toBe(LAT.toFixed(6));
       expect((await shopRows(userId))[0]?.pickup_lat).toBeNull();
       expect(await page.text('#shop-complete-reason')).toContain('chưa lưu');
 
-      // ---- the area comes from the server's list ----------------------------------------------------------------------
       await page.evaluate(`(() => { const select = document.querySelector('#shop-area'); select.value = ${JSON.stringify(areaId)}; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       await page.click('#shop-save');
       await page.waitFor(`document.body.innerText.includes('Đã lưu hồ sơ')`);
@@ -241,7 +216,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       await page.waitFor(`document.querySelector('#shop-complete').getAttribute('aria-disabled') === 'false'`);
       await shot(page, 'f21-ready-to-complete');
 
-      // ---- complete: ACTIVE, not accepting orders, SHOP role granted, CUSTOMER kept ------------------------------------------
       await page.click('#shop-complete');
       await page.waitFor(`document.querySelector('#shop-open-home') !== null`);
       rows = await shopRows(userId);
@@ -251,7 +225,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       expect(page.requests.filter((request) => request.method === 'POST' && new URL(request.url).pathname === '/v1/onboarding/shop/complete')).toHaveLength(1);
       await shot(page, 'f21-completed');
 
-      // ---- enter SHOP_OWNER (the server selects it), see the real state, go back to CUSTOMER --------------------------------
       await page.click('#shop-open-home');
       await page.waitFor(`location.pathname === '/shop/home' && document.querySelector('#shop-home-name')`);
       expect(await page.text('#shop-home-name')).toBe(SHOP_NAME);
@@ -270,7 +243,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
       expect(await rolesOf(userId)).toEqual(['CUSTOMER', 'SHOP']);
       await shot(page, 'f04-account-after');
 
-      // One shop, nothing created twice; no secret or draft in the URL, history or storage.
       expect(await shopRows(userId)).toHaveLength(1);
       const leaks = await page.evaluate<string[]>(`(() => {
         const haystack = [location.href, JSON.stringify(history.state), JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.cookie].join('\\n');
@@ -285,7 +257,6 @@ describe('M01 — 11Food shop onboarding in a real browser against the real back
   }, 180_000);
 });
 
-/** Writes the screenshots to .test-results/food-shop-shots (CI uploads them as an artifact). */
 function publishShots(shots: readonly Shot[]): void {
   if (shots.length === 0) {
     return;

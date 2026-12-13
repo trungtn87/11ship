@@ -24,21 +24,10 @@ import { waitForBlockedBackends } from './support/lock-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
 
-// B-1 (finding of the M01-D-ADMIN-1B contract review). The operator bootstrap used to lock the SYSTEM MEMBERSHIP first
-// and the USER second - the opposite of login, TOTP, session and every future SYSTEM writer (user, then membership).
-// Against a writer that already holds the user, that is a lock cycle. These cases decide the interleaving with
-// barriers (a statement is paused AFTER PostgreSQL granted its lock; the test waits until the other side is really
-// blocked), never with sleeps:
-//   * case 1 reproduces the OLD order and shows PostgreSQL ending the cycle with 40P01;
-//   * cases 2-5 run the real bootstrap service against the same kind of writer and show no deadlock and unchanged
-//     business behaviour (same phone: UNCHANGED and the password untouched; another phone: refused; one SYSTEM only).
-
 const USER_LOCK = /FROM app\.users WHERE user_id = \$1::uuid FOR UPDATE/;
 const MEMBERSHIP_LOCK = /FROM app\.admin_memberships WHERE user_id = \$1::uuid FOR UPDATE/;
 const LEGACY_SYSTEM_LOCK = /FROM app\.admin_memberships WHERE admin_role = 'SYSTEM' FOR UPDATE/;
 
-// Long enough that neither a statement timeout nor a transaction timeout can end a lock wait before PostgreSQL's own
-// deadlock detector (deadlock_timeout, checked below) does: a timeout must never be mistaken for, or hide, a deadlock.
 const STATEMENT_TIMEOUT_MS = 20_000;
 const QUERY_TIMEOUT_MS = 25_000;
 const TRANSACTION_TIMEOUT_MS = 30_000;
@@ -63,10 +52,6 @@ function settle<T>(run: Promise<T>): Promise<Settled<T>> {
   );
 }
 
-/**
- * The SQLSTATE of a failed transaction. TransactionManager translates a deadlock into a TransactionError
- * (reason DEADLOCK_DETECTED, sqlState 40P01); a raw driver error carries it in `code`.
- */
 function sqlStateOf(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null) {
     return undefined;
@@ -78,10 +63,6 @@ function sqlStateOf(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-/**
- * The real pool, except that the FIRST statement matching `pattern` is paused after PostgreSQL has answered it - so
- * the lock it took is held - until the test releases the gate.
- */
 function gatedSource(pool: Pool, pattern: RegExp, gate: Gate): TransactionClientSource {
   const inner = poolClientSource(pool);
   let fired = false;
@@ -124,7 +105,6 @@ function bootstrapService(source: TransactionClientSource): AdminBootstrapServic
   );
 }
 
-/** A SYSTEM writer in the module's lock order, using the same repositories as login/TOTP: user, then membership. */
 async function writerTransaction(source: TransactionClientSource, systemUserId: string): Promise<void> {
   const identities = new AdminIdentityParticipant(new UserRepository());
   const memberships = new AdminMembershipRepository();
@@ -140,7 +120,6 @@ async function writerTransaction(source: TransactionClientSource, systemUserId: 
   });
 }
 
-/** The OLD bootstrap lock order, kept only here as the reference that reproduces B-1: membership, then user. */
 async function legacyOrderTransaction(source: TransactionClientSource, systemUserId: string): Promise<void> {
   const identities = new AdminIdentityParticipant(new UserRepository());
   await managerFor(source).withTransaction(async (context) => {
@@ -169,7 +148,6 @@ describe('M01-D-ADMIN-1B B-1 - the SYSTEM bootstrap takes locks in the module or
     }
     limiter = loaded.limiter;
 
-    // The budget above only proves anything if PostgreSQL detects a cycle well inside it.
     const shown = await pool.query<{ deadlock_timeout: string }>('SHOW deadlock_timeout');
     const raw = shown.rows[0]?.deadlock_timeout ?? '';
     const match = /^(\d+)(ms|s)$/.exec(raw);
@@ -223,12 +201,12 @@ describe('M01-D-ADMIN-1B B-1 - the SYSTEM bootstrap takes locks in the module or
     const legacy = settle(
       legacyOrderTransaction(gatedSource(pool, LEGACY_SYSTEM_LOCK, legacyGate), systemUserId),
     );
-    await legacyGate.reached.promise; // the old order holds the SYSTEM membership
+    await legacyGate.reached.promise;
     const writer = settle(writerTransaction(gatedSource(pool, USER_LOCK, writerGate), systemUserId));
-    await writerGate.reached.promise; // the writer holds the user
-    legacyGate.release.resolve(); // the old order now asks for the user: blocked by the writer
+    await writerGate.reached.promise;
+    legacyGate.release.resolve();
     await waitForBlockedBackends(pool, 1);
-    writerGate.release.resolve(); // the writer now asks for the membership: a cycle
+    writerGate.release.resolve();
 
     const results = await Promise.all([legacy, writer]);
     const failures = results.filter((result) => !result.ok);
@@ -249,7 +227,7 @@ describe('M01-D-ADMIN-1B B-1 - the SYSTEM bootstrap takes locks in the module or
         limiter,
       ),
     );
-    await waitForBlockedBackends(pool, 1); // bootstrap is waiting for the user, holding nothing the writer needs
+    await waitForBlockedBackends(pool, 1);
     writerGate.release.resolve();
 
     const [writerResult, bootstrapResult] = await Promise.all([writer, bootstrap]);

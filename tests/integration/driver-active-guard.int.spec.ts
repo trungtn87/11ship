@@ -6,9 +6,6 @@ import { TransactionManager } from '../../apps/backend/src/platform/transaction/
 import { AuthApp, createDriverFor, registerUser, startAuthApp } from './support/auth-fixtures';
 import { managerFor } from './support/transaction-fixtures';
 
-// M01-A2D F2 — the REAL DriverActiveGuard against REAL PostgreSQL rows, called inside a REAL M00 transaction
-// (TransactionManager.withTransaction -> TransactionContext). Nothing is faked: no stubbed query result, and no
-// HTTP endpoint exposes the guard. The Driver rows are written by the fixture exactly as A2D leaves them.
 describe('M01-A2D — DriverActiveGuard on PostgreSQL (A03-30)', () => {
   let app: AuthApp;
   let manager: TransactionManager;

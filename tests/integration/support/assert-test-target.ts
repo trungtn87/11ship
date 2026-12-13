@@ -1,8 +1,6 @@
 import { Client } from 'pg';
 import { safeErrorCode } from '../../../apps/backend/src/platform/common/safe-error';
 
-// The only target integration tests may touch. Compared against what the server reports,
-// never against the name or suffix written in the connection URL.
 export const ALLOWED_TEST_DATABASE = 'ship11_test';
 export const ALLOWED_TEST_USER = 'ship11_test';
 
@@ -23,7 +21,6 @@ export function assertTestEnvironment(env: EnvSource): void {
   }
 }
 
-/** Runs a read-only query. No DDL may run before this check passes. */
 export async function assertTestDatabaseTarget(db: Queryable): Promise<void> {
   const result = await db.query('SELECT current_database() AS database_name, current_user AS user_name');
   const row = result.rows[0] as { database_name?: unknown; user_name?: unknown } | undefined;
@@ -35,10 +32,6 @@ export async function assertTestDatabaseTarget(db: Queryable): Promise<void> {
   }
 }
 
-/**
- * Full guard: environment first (no connection needed), then the real database and user as
- * reported by the server. Error messages never contain the connection URL or its credentials.
- */
 export async function assertTestTarget(env: EnvSource): Promise<void> {
   assertTestEnvironment(env);
 

@@ -9,7 +9,6 @@ interface HealthBody {
 export class HealthController {
   constructor(private readonly database: DatabaseService) {}
 
-  // Liveness never touches the database: a database outage must not make the process look dead.
   @Get('live')
   live(): HealthBody {
     return { data: { status: 'ok' } };

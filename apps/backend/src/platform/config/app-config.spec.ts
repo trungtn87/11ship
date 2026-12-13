@@ -8,7 +8,6 @@ import {
 } from '../crypto/test-keys.fixture';
 
 const SECRET = 'SECRET_MARKER_CONFIG_7f3a';
-// Staging and production refuse to start without a database CA (M00-D1), so the tests that accept them supply one.
 const TEST_CA = createTestPki().caPem;
 const validEnv = {
   APP_ENV: 'test',
@@ -53,7 +52,6 @@ describe('loadConfig', () => {
       statementTimeoutMs: 800,
     });
     expect(result.config.transaction).toEqual({ timeoutMs: 5000, idleInTransactionTimeoutMs: 2000 });
-    // M00-C1A0: the keyring is optional until a slice consumes it.
     expect(result.config.crypto).toBeUndefined();
   });
 
@@ -180,8 +178,6 @@ describe('loadConfig', () => {
       DB_QUERY_TIMEOUT_MS: '101',
       DB_TRANSACTION_TIMEOUT_MS: '30000',
       DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: '100',
-      // M00-C1A1 (ADR-003 §13.1): both idempotency lock budgets must stay below the statement timeout,
-      // so at a 100 ms statement timeout they are set explicitly below it. The A0 assertions are unchanged.
       IDEMPOTENCY_ADVISORY_WAIT_MS: '50',
       IDEMPOTENCY_BUSINESS_LOCK_TIMEOUT_MS: '99',
     });
@@ -380,7 +376,6 @@ describe('loadConfig — idempotency (M00-C1A1)', () => {
     });
 
     it('checks the DEFAULT lock budgets against an explicit small statement timeout', () => {
-      // 250 ms and 500 ms default budgets are not below a 200 ms statement timeout.
       expect(invalidOf({ ...validEnv, DB_STATEMENT_TIMEOUT_MS: '200', DB_QUERY_TIMEOUT_MS: '300' })).toEqual([
         'IDEMPOTENCY_ADVISORY_WAIT_MS',
         'DB_STATEMENT_TIMEOUT_MS',
@@ -396,7 +391,6 @@ describe('loadConfig — idempotency (M00-C1A1)', () => {
           IDEMPOTENCY_DEDUPE_TTL_SECONDS: '999',
         }),
       ).toEqual(['IDEMPOTENCY_REPLAY_TTL_SECONDS', 'IDEMPOTENCY_DEDUPE_TTL_SECONDS']);
-      // equality is allowed
       expect(
         configOf({
           ...validEnv,
@@ -441,7 +435,6 @@ describe('loadConfig — idempotency (M00-C1A1)', () => {
   });
 });
 
-// M00-D1: strict database TLS decided at startup, from variable NAMES only.
 describe('loadConfig: database TLS (M00-D1)', () => {
   const pki = createTestPki();
   const stagingBase = {

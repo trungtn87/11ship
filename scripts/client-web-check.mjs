@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// Checks of the local HTTPS runtime for the launcher and for people (M00.05). Prints ONE JSON line and exits 0 (ok) or 1.
-//
-//   node scripts/client-web-check.mjs cert  [--cert <file> --key <file>]
-//   node scripts/client-web-check.mjs probe --app <food-web|ship-web|admin-web> --port <n> --cert <file>
-//                                           [--expect-sha <40 hex> --expect-fingerprint <64 hex>] [--no-health]
-//
-// `cert` validates the certificate files (exists, readable, in date, names localhost and 127.0.0.1, key belongs to it).
-// `probe` asks the running front for /__11ship/runtime over TLS, accepting only the pinned leaf of --cert (no verification
-// switched off, no trust store touched), checks it is the expected app and build, and then reads /v1/health/live and
-// /v1/health/ready THROUGH the front and requires the agreed bodies. Nothing secret is read or printed.
-// Web Admin (--app admin-web, M00.08) does not forward health: its front forwards only the admin API, so instead of health the
-// probe sends ONE cookie-less GET /v1/admin-auth/state through it and requires the backend's own 401 ADMIN_SESSION_INVALID -
-// which only a running backend with administration login enabled and a reachable database answers (a disabled login is 404).
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { CLIENT_RUNTIMES, RUNTIME_PATH } from './client-web-dev.mjs';
@@ -31,7 +18,6 @@ function parseJson(text) {
   }
 }
 
-/** @returns {Promise<{ok: boolean, code: string, message: string}>} */
 export async function probeRuntime({ app, port, certPath, expectSha, expectFingerprint, health = true, timeoutMs = 5000 }) {
   const runtime = CLIENT_RUNTIMES[app];
   if (runtime === undefined) {
@@ -95,7 +81,6 @@ export async function probeRuntime({ app, port, certPath, expectSha, expectFinge
   return result(true, 'OK', 'identity and health through the front verified', base);
 }
 
-/** The backend behind the Admin front, seen through it: no cookie, no credential, no write. */
 async function probeAdminAuth(get, base) {
   const path = '/v1/admin-auth/state';
   const reply = await get(path);

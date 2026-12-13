@@ -2,16 +2,6 @@ import { AdminAuthApi, AdminRole, ApiResult, NextStep, StateData } from './api.j
 import { ADMIN_COPY, COPY } from './messages.js';
 import { isCompleteCode, isValidPhone } from './inputs.js';
 
-// The administration login flow as a small state machine, free of DOM so it can be unit tested in Node.
-//
-// Rules taken from the UI handoff (2026-10-09):
-//  * The server decides everything (state, next step, role, expiry); nothing here grants anything by itself. No screen
-//    after the password step is reachable without a server answer saying so, and the shell is shown only after GET /me.
-//  * Credentials are the backend's HttpOnly cookies. The CSRF token, the enrollment secret and the otpauth URI live only
-//    in this object's memory and are dropped as soon as they are not needed. The password is never kept.
-//  * No request is ever repeated automatically (no retry loop, no re-submitted code, no submit when a countdown ends).
-//    The only automatic calls are READS of GET /state and GET /me, to learn what the server already decided.
-
 export interface Clock {
   now(): number;
   setTimeout(callback: () => void, ms: number): unknown;
@@ -19,7 +9,6 @@ export interface Clock {
 }
 
 export interface LockInfo {
-  /** Epoch ms when the server said a new attempt may be made (from Retry-After). */
   readonly untilMs: number;
 }
 
@@ -46,7 +35,6 @@ export type Screen =
       readonly notice?: string;
       readonly pending: boolean;
       readonly lock?: LockInfo;
-      /** Bumped whenever the code field must be emptied (wrong code, step changed). */
       readonly codeReset: number;
     }
   | {
@@ -67,7 +55,6 @@ export type Screen =
 
 type Listener = (screen: Screen) => void;
 
-/** Server-issued values kept in memory only. */
 interface Memory {
   csrf?: string;
   expiresAtMs?: number;
@@ -79,7 +66,6 @@ export class AdminAuthController {
   #screen: Screen = { name: 'checking' };
   #memory: Memory = {};
   #listeners = new Set<Listener>();
-  /** Incremented whenever the flow moves on; a result that belongs to an older generation is ignored. */
   #generation = 0;
   #lastPhone = '';
   #expiryTimer: unknown;
@@ -101,7 +87,6 @@ export class AdminAuthController {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Remaining whole seconds of the current lock, 0 when there is none. */
   lockRemainingSeconds(): number {
     const lock = 'lock' in this.#screen ? this.#screen.lock : undefined;
     if (lock === undefined) {
@@ -110,22 +95,16 @@ export class AdminAuthController {
     return Math.max(0, Math.ceil((lock.untilMs - this.clock.now()) / 1000));
   }
 
-  /** The SESSION csrf token for `/v1/admin/*` calls: only while the shell is shown, only from GET /me. */
   get sessionCsrf(): string | undefined {
     return this.#screen.name === 'shell' ? this.#memory.csrf : undefined;
   }
 
-  /** A `/v1/admin/*` call answered 401: the session is gone. Back to login with a notice; nothing is retried. */
   sessionLost(): void {
     if (this.#screen.name === 'shell') {
       this.#toLogin(ADMIN_COPY.sessionEnded);
     }
   }
 
-  /**
-   * After ADMIN_CSRF_INVALID on a `/v1/admin/*` call: read GET /me for a fresh SESSION token. Returns false when the
-   * session is gone (the user is then sent to login) or the read failed. The failed mutation is never repeated here.
-   */
   async refreshSession(): Promise<boolean> {
     if (this.#screen.name !== 'shell') {
       return false;
@@ -144,14 +123,12 @@ export class AdminAuthController {
     return false;
   }
 
-  /** Page open or reload: ask the server where this browser stands. Neutral "checking" until it answers. */
   async start(): Promise<void> {
     const generation = this.#advance();
     this.#set({ name: 'checking' });
     await this.#readState(generation, undefined);
   }
 
-  /** The "Thử lại" button of the unavailable screen. */
   async retryStart(): Promise<void> {
     if (this.#screen.name !== 'unavailable' || this.#screen.pending) {
       return;
@@ -198,7 +175,6 @@ export class AdminAuthController {
     return 'sent';
   }
 
-  /** Enrollment secret and QR: loaded on entering the step and on the explicit retry button only. */
   async loadEnrollment(): Promise<void> {
     const screen = this.#screen;
     if (screen.name !== 'enroll' || screen.loadingSecret || this.#locked(screen.lock) || this.#memory.csrf === undefined) {
@@ -265,13 +241,10 @@ export class AdminAuthController {
       return 'sent';
     }
     if (result.kind === 'ok') {
-      // The step is over: the preauth CSRF token, the secret and the URI are dropped before anything else happens.
       this.#forget();
       await this.#enterSession(this.#advance(), undefined);
       return 'sent';
     }
-    // No usable answer (connection lost, communication timeout) or a 5xx (proxy timeout, outcome unknown): the server may
-    // have committed. Only GET /state is read to find out; the code is never sent again.
     if (result.kind === 'network' || result.status >= 500) {
       await this.#afterLostResponse(generation);
       return 'sent';
@@ -295,7 +268,6 @@ export class AdminAuthController {
     return 'sent';
   }
 
-  /** "Quay lại đăng nhập": drop everything of the step. The next login supersedes it on the server. */
   backToLogin(): void {
     if (this.#screen.name === 'enroll' || this.#screen.name === 'verify') {
       this.#toLogin(undefined);
@@ -321,14 +293,9 @@ export class AdminAuthController {
       await this.#resync();
       return;
     }
-    // Not logged out: a lost or failed request is never assumed to have worked.
     this.#set({ ...this.#screen, pending: false, error: COPY.unavailable });
   }
 
-  /**
-   * The tab became visible again (another tab may have logged in, out or started a new step). Reads GET /state and
-   * follows it; the state of the server is the truth. Never runs while a request of this tab is pending.
-   */
   async recheck(): Promise<void> {
     const screen = this.#screen;
     if (screen.name === 'checking' || screen.name === 'unavailable' || screen.pending || this.#busyReading) {
@@ -364,14 +331,12 @@ export class AdminAuthController {
       if (screen.name === 'shell' && state.csrfToken === this.#memory.csrf) {
         return;
       }
-      // Another tab completed a login (possibly as someone else): the role is read again from GET /me.
       this.#forget();
       await this.#enterSession(this.#advance(), undefined);
       return;
     }
     if (screen.name === 'shell' || screen.name === 'login') {
       if (screen.name === 'shell') {
-        // Our session is gone but a step exists (another tab logged in with the password): follow the server.
         this.#remember(state.csrfToken, state.expiresAt);
         this.#enterStep(state.nextStep, COPY.stepChanged);
       }
@@ -384,8 +349,6 @@ export class AdminAuthController {
     this.#remember(state.csrfToken, state.expiresAt);
     this.#enterStep(state.nextStep, COPY.stepChanged);
   }
-
-  // ---- internals ----
 
   #advance(): number {
     this.#generation += 1;
@@ -405,13 +368,10 @@ export class AdminAuthController {
   }
 
   #lockFrom(result: { retryAfterSeconds?: number }): LockInfo {
-    // Retry-After is always sent with this code; if a proxy dropped it, one minute keeps the button from inviting an
-    // immediate retry. The backend stays the authority either way.
     const seconds = result.retryAfterSeconds ?? 60;
     return { untilMs: this.clock.now() + seconds * 1000 };
   }
 
-  /** When the countdown ends the screen is re-emitted so the button becomes usable again. Nothing is submitted. */
   #armLockTimer(screen: Screen): void {
     if (this.#lockTimer !== undefined) {
       this.clock.clearTimeout(this.#lockTimer);
@@ -446,7 +406,6 @@ export class AdminAuthController {
     }
   }
 
-  /** At the server's expiry time the state is read again (a step then answers 401 and the user is sent to login). */
   #armExpiryTimer(): void {
     if (this.#expiryTimer !== undefined) {
       this.clock.clearTimeout(this.#expiryTimer);
@@ -469,7 +428,6 @@ export class AdminAuthController {
       return;
     }
     if (screen.pending) {
-      // The answer of the pending request decides; check again shortly after it.
       this.#expiryTimer = this.clock.setTimeout(() => {
         this.#expiryTimer = undefined;
         void this.#onExpiry();
@@ -498,7 +456,6 @@ export class AdminAuthController {
 
   #enterStep(step: NextStep, notice: string | undefined): void {
     this.#advance();
-    // Re-entering the same kind of step (the step changed under this tab) empties the code field as well.
     const previous = this.#screen;
     const codeReset = previous.name === 'enroll' || previous.name === 'verify' ? previous.codeReset + 1 : 0;
     if (step === 'ENROLL_TOTP') {
@@ -509,7 +466,6 @@ export class AdminAuthController {
     }
   }
 
-  /** The shell is entered only with GET /me: the role shown comes from it, never from a previous answer or the client. */
   async #enterSession(generation: number, notice: string | undefined): Promise<void> {
     const me = await this.api.me();
     if (generation !== this.#generation) {
@@ -528,7 +484,6 @@ export class AdminAuthController {
     this.#set({ name: 'unavailable', pending: false });
   }
 
-  /** GET /state and follow it. `notice` is shown on the resulting screen (also on login when nothing is left). */
   async #readState(generation: number, notice: string | undefined): Promise<void> {
     const result = await this.api.state();
     if (generation !== this.#generation) {
@@ -545,7 +500,6 @@ export class AdminAuthController {
       return;
     }
     if (result.kind === 'error' && result.status === 401) {
-      // No session and no step. A dead step cookie gets the "log in again" notice; no cookie at all is a plain login.
       this.#toLogin(result.code === 'ADMIN_PREAUTH_INVALID' ? COPY.preauthInvalid : notice);
       return;
     }
@@ -553,25 +507,12 @@ export class AdminAuthController {
     this.#set({ name: 'unavailable', pending: false });
   }
 
-  /** ADMIN_CSRF_INVALID and friends: never repeat the mutation; read the state, follow it, and say the step changed. */
   async #resync(): Promise<void> {
     const generation = this.#advance();
     this.#forget();
     await this.#readState(generation, COPY.stepChanged);
   }
 
-  /**
-   * The code was sent but no usable answer came back. The server may have committed (session cookie set) or not, and
-   * another tab may have replaced the step meanwhile. Only a READ is made, and the screen follows it:
-   *  - SESSION -> GET /me -> shell;
-   *  - the SAME challenge (same CSRF token) and the same kind of step -> stay, keep the QR, show the connection error; the
-   *    user decides whether to submit again;
-   *  - another challenge or another kind of step -> everything of the old step is dropped (CSRF, secret, otpauth URI,
-   *    QR, typed code) and the new step is entered; a new ENROLL_TOTP step loads its own secret through the protected
-   *    enrollment endpoint with the new CSRF token;
-   *  - 401 -> login with "use a new code".
-   * The code is never sent again automatically, and an answer that arrives after the flow moved on is ignored.
-   */
   async #afterLostResponse(generation: number): Promise<void> {
     const sentWithCsrf = this.#memory.csrf;
     const result = await this.api.state();

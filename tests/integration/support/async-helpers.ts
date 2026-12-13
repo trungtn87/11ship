@@ -4,7 +4,6 @@ export interface Deferred<T = void> {
   reject: (error: unknown) => void;
 }
 
-/** A barrier controlled by the test: concurrency order is decided by it, not by sleeping. */
 export function deferred<T = void>(): Deferred<T> {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -15,10 +14,6 @@ export function deferred<T = void>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-/**
- * Polls a condition about EXTERNAL state (for example a PostgreSQL backend going away) until it holds.
- * It is a bounded wait for the server, never a stand-in for ordering two test-controlled actions.
- */
 export async function eventually(
   check: () => Promise<boolean>,
   description: string,

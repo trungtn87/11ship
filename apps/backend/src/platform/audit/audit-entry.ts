@@ -22,31 +22,19 @@ export type AuditOutcome = 'SUCCESS' | 'DENIED' | 'FAILURE';
 
 export const AUDIT_OUTCOMES: readonly AuditOutcome[] = Object.freeze(['SUCCESS', 'DENIED', 'FAILURE']);
 
-/**
- * One audited action, described only by values the SERVER derived: the request id comes from the request
- * context, the actor from the authenticated principal, the resource from the mutation. Never a request
- * DTO and never a raw header.
- */
 export interface AuditEntry {
-  /** Server-generated UUID of the request context (never a client header). */
   readonly requestId: string;
-  /** Server-derived actor kind, an UPPER_SNAKE token (ANONYMOUS, USER, ADMIN, SYSTEM, ...). */
   readonly actorType: string;
-  /** Server-derived actor id; absent for pre-auth and anonymous denials. */
   readonly actorId?: string | null;
-  /** Stable dotted action name such as `auth.register.v1`. Never a URL or path. */
   readonly action: string;
   readonly resourceType?: string | null;
   readonly resourceId?: string | null;
   readonly resourceVersion?: number | null;
   readonly outcome: AuditOutcome;
-  /** Short stable code. Mandatory for DENIED and FAILURE; never a raw exception message. */
   readonly reasonCode?: string | null;
-  /** Small, action-specific, safe JSON object. Defaults to `{}`. */
   readonly metadata?: JsonObject;
 }
 
-/** What may be written by the standalone path: a failed or denied attempt, always with a reason. */
 export interface StandaloneAuditEntry extends Omit<AuditEntry, 'outcome' | 'reasonCode'> {
   readonly outcome: 'DENIED' | 'FAILURE';
   readonly reasonCode: string;
@@ -67,7 +55,6 @@ export type AuditEntryField =
   | 'reason_code'
   | 'metadata';
 
-/** The message carries only the fixed field name: never the offending value. */
 export class AuditEntryError extends TechnicalError {
   readonly field: AuditEntryField;
 
@@ -78,7 +65,6 @@ export class AuditEntryError extends TechnicalError {
   }
 }
 
-/** An entry that passed every check, in the exact shape the INSERT needs. */
 export interface PreparedAuditEntry {
   readonly requestId: string;
   readonly actorType: string;
@@ -89,7 +75,6 @@ export interface PreparedAuditEntry {
   readonly resourceVersion: number | null;
   readonly outcome: AuditOutcome;
   readonly reasonCode: string | null;
-  /** Canonical JSON v1 text of the metadata object, already checked against AUDIT_METADATA_POLICY. */
   readonly metadataJson: string;
 }
 
@@ -110,20 +95,10 @@ function absent(value: unknown): value is null | undefined {
   return value === undefined || value === null;
 }
 
-/**
- * Validates a WHOLE entry before anything touches the database. It never repairs, trims, truncates or
- * sanitizes: an invalid entry is rejected, so a SUCCESS audit can never be silently weaker than what the
- * caller asked for (the surrounding transaction rolls back instead).
- *
- * The metadata check is the shared bounded JSON validator with AUDIT_METADATA_POLICY (8 KiB canonical,
- * depth 8, node cap, secret-looking key names refused). It is a last-line structural guard, NOT a PII
- * classifier: which keys an action may carry is decided by the module that audits.
- */
 export function prepareAuditEntry(entry: AuditEntry): PreparedAuditEntry {
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
     throw new AuditEntryError('entry');
   }
-  // A request DTO (or anything else that is not the declared envelope) is refused, not filtered.
   for (const key of Object.keys(entry)) {
     if (!ALLOWED_FIELDS.has(key)) {
       throw new AuditEntryError('unknown_field');
@@ -152,7 +127,6 @@ export function prepareAuditEntry(entry: AuditEntry): PreparedAuditEntry {
   if (!absent(entry.resourceVersion) && !isResourceVersion(entry.resourceVersion)) {
     throw new AuditEntryError('resource_version');
   }
-  // An id or version without a type is meaningless, and so is a version without an id.
   if (
     (absent(entry.resourceType) && (!absent(entry.resourceId) || !absent(entry.resourceVersion))) ||
     (!absent(entry.resourceVersion) && absent(entry.resourceId))
@@ -166,7 +140,6 @@ export function prepareAuditEntry(entry: AuditEntry): PreparedAuditEntry {
   if (!absent(entry.reasonCode) && !matches(entry.reasonCode, CODE_PATTERN, CODE_MAX_LENGTH)) {
     throw new AuditEntryError('reason_code');
   }
-  // SUCCESS may omit the reason; a denial or failure without one says nothing useful.
   if (entry.outcome !== 'SUCCESS' && absent(entry.reasonCode)) {
     throw new AuditEntryError('reason_code');
   }
@@ -175,7 +148,6 @@ export function prepareAuditEntry(entry: AuditEntry): PreparedAuditEntry {
   if (!isJsonObjectShape(metadata)) {
     throw new AuditEntryError('metadata');
   }
-  // Throws JsonValidationError (fixed reason, never the key or the value) on any violation.
   const { canonical } = validateJson(metadata, AUDIT_METADATA_POLICY);
 
   return {

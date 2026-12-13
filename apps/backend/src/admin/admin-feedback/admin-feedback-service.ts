@@ -28,7 +28,6 @@ import { ReviewRepository, ReviewRow, ReviewWithReply } from '../../orders-deliv
 import { iso, replyView } from '../../orders-delivery/feedback/review-views';
 import { AdminComplaintQuery, AdminReviewQuery, ComplaintAction, ComplaintActionInput, ModerationInput, ReviewAction } from './admin-feedback-validation';
 
-/** Money moves through M04 only, and only for an administrator who holds the money right of adjustments (never implied by the right to handle complaints). */
 export const FINANCE_ADJUSTMENT_RIGHT = 'wallet.adjustment.post';
 
 type Right = 'view' | 'handle';
@@ -37,10 +36,8 @@ interface Authorized {
   readonly role: AdminRole;
   readonly actorId: string;
   readonly handle: boolean;
-  /** Issue #261: the parts of M11 (shop, Shipper) this administrator may READ, and may HANDLE (view + review right on that app). Records outside read as not found. */
   readonly view: FeedbackScope;
   readonly manage: FeedbackScope;
-  /** Reserved for the money right: true for SYSTEM and for an ADMIN whose grant row is GRANTED now. */
   readonly finance: boolean;
 }
 
@@ -49,19 +46,6 @@ const operationOf = (name: string): string => `${OPERATIONS.adminAction}.${name.
 const STATE_LABEL_COMPLETED = 'Giao thành công';
 const STATE_LABEL_FAILED = 'Giao thất bại';
 
-/**
- * Reviews and complaints for the administration web (M11.03). SYSTEM, or an ADMIN whose CURRENT permission rows give VIEW on the SHOP or DRIVER app (read),
- * and for every change also the review right (`can_review_profile`) on one of them. The money right is a separate row (`wallet.adjustment.post`): handling
- * complaints never implies it, and neither does locking an account. The backend decides on every read and write under the actor's locks after the database
- * clock was read.
- *
- * Nothing here edits a rating (stars and text belong to their author: an Administrator only hides or restores it, with a reason, keeping the original),
- * changes a delivery, completes or captures anything again, or writes a ledger row: a result correction is its own row that points at the ORIGINAL
- * result and shows in the delivery history; a money correction is only REQUESTED from M04 and stays PENDING_FINANCE when M04 cannot post it or the
- * wallet lacks the balance. Closing a complaint never changes who holds the goods: custody is M07's.
- *
- * Lock order is the module's: actor rows, then the complaint (or rating) row, then the delivery row (to append the history line without a clash).
- */
 @Injectable()
 export class AdminFeedbackService {
   readonly #lockTimeoutMs: number;
@@ -83,8 +67,6 @@ export class AdminFeedbackService {
   ) {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
   }
-
-  // =========================================================================================================== reviews
 
   async listReviews(sessionToken: string | undefined, query: AdminReviewQuery): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
@@ -179,7 +161,6 @@ export class AdminFeedbackService {
     }
     return {
       ...this.#reviewLine(r),
-      // The ORIGINAL text, always: hiding keeps it and an Administrator never edits it.
       comment: r.comment,
       source: r.kind === 'SHIPPER_BY_CUSTOMER' ? 'CUSTOMER' : r.kind === 'SHIPPER_BY_SHOP' ? 'SHOP' : 'CUSTOMER',
       reviewer_name: r.reviewerName,
@@ -193,8 +174,6 @@ export class AdminFeedbackService {
       can,
     };
   }
-
-  // ========================================================================================================= complaints
 
   async listComplaints(sessionToken: string | undefined, query: AdminComplaintQuery): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
@@ -234,7 +213,6 @@ export class AdminFeedbackService {
     });
   }
 
-  /** The administrators who can take a complaint (for the assignment list and the filter): SYSTEM and the ADMINs with VIEW + review on the SHOP or DRIVER app. */
   async handlers(sessionToken: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context): Promise<JsonObject> => {
@@ -257,7 +235,6 @@ export class AdminFeedbackService {
     });
   }
 
-  /** A picture of any complaint, for the Administration (view right): the bytes only, with the type fixed by the table. */
   async complaintPicture(sessionToken: string | undefined, complaintId: string, attachmentId: string): Promise<{ contentType: string; data: Buffer }> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -358,7 +335,6 @@ export class AdminFeedbackService {
         return after;
       }
       case 'note': {
-        // An internal note never reaches an app; it still advances the version so two administrators do not overwrite each other blindly.
         await line('NOTE', 'INTERNAL', input.body);
         const after = moved(await this.complaints.setStatus(context, c.complaintId, c.version, { status: c.status, awaitingFrom: c.awaitingFrom }));
         await this.recorder.complaint(context, audit, after, 'note');
@@ -382,7 +358,6 @@ export class AdminFeedbackService {
           return conflict();
         }
         const after = moved(await this.complaints.setStatus(context, c.complaintId, c.version, { status: 'RESOLVED', awaitingFrom: null, conclusion: input.body, closing: true }));
-        // Shown to the submitter AND the related parties: that is what the conclusion is for.
         await line('CONCLUSION', 'PARTIES', input.body);
         await this.recorder.complaint(context, audit, after, 'concluded');
         return after;
@@ -393,7 +368,6 @@ export class AdminFeedbackService {
         }
         const after = moved(await this.complaints.setStatus(context, c.complaintId, c.version, { status: 'CLOSED_NO_ACTION', awaitingFrom: null, closeReason: input.body, closing: true, receive: true }));
         await line('CLOSED', 'SUBMITTER', input.body);
-        // Closing records a decision about the FILE. The goods, the delivery, the money and the ratings are exactly as they were.
         await this.recorder.complaint(context, audit, after, 'closed');
         return after;
       }
@@ -407,7 +381,6 @@ export class AdminFeedbackService {
         }
         const reopen = input.decision === 'REOPEN';
         if (reopen && (await this.complaints.lockOpenIssue(context, c.submitterUserId, c.submitterRole, c.category, c.scopeKey)) !== undefined) {
-          // The same party already opened a new file about the same thing: that one is the open file.
           return conflict();
         }
         if (!(await this.complaints.decideReconsideration(context, request.requestId, reopen ? 'REOPENED' : 'REJECTED', auth.actorId, input.body as string))) {
@@ -429,11 +402,6 @@ export class AdminFeedbackService {
     }
   }
 
-  /**
-   * A wrong delivery result: a row that points at the ORIGINAL result and says what the Administration found. The delivery, its assignment, the commission
-   * hold and the order are NOT touched (so nothing is completed, captured or re-opened a second time); the correction appears in the delivery history. When a
-   * later delivery of the same chain exists, the whole history must have been looked at first.
-   */
   async #adjustResult(context: TransactionContext, auth: Authorized, c: ComplaintRow, input: ComplaintActionInput, audit: { requestId: string; actorType: 'ADMIN'; actorId: string; action: string }): Promise<ComplaintRow> {
     const delivery = await this.#adjustableDelivery(context, c);
     const corrected = input.correctedResult as 'DELIVERED' | 'NOT_DELIVERED';
@@ -490,11 +458,6 @@ export class AdminFeedbackService {
     return after;
   }
 
-  /**
-   * A commission correction: REQUESTED from M04 through the port, by an administrator with the separate money right. M04 either posts it, or says it cannot
-   * (not connected) or that the balance is missing; in both of those the row stays PENDING_FINANCE with the reason. This code never writes a wallet,
-   * a ledger row or a hold, and never touches the money held for another delivery.
-   */
   async #adjustCommission(context: TransactionContext, auth: Authorized, c: ComplaintRow, input: ComplaintActionInput, audit: { requestId: string; actorType: 'ADMIN'; actorId: string; action: string }): Promise<ComplaintRow> {
     if (!auth.finance) {
       throw new AppError('ADMIN_FORBIDDEN');
@@ -563,19 +526,12 @@ export class AdminFeedbackService {
     return after;
   }
 
-  /**
-   * The money of a commission adjustment that stayed PENDING_FINANCE, requested from M04 AGAIN on the SAME adjustment (same id, same direction, amount and
-   * Shipper: nothing is re-created and nothing is edited). M04 is idempotent on the adjustment id, so a repeat can never write a second ledger row. The
-   * complaint's own conclusion is not reopened: the money is owed (or refunded) whether the file is open or already resolved. A wallet that still cannot
-   * pay keeps the row PENDING_FINANCE with the reason; the attempt is recorded either way.
-   */
   async #retryCommission(context: TransactionContext, auth: Authorized, c: ComplaintRow, input: ComplaintActionInput, audit: { requestId: string; actorType: 'ADMIN'; actorId: string; action: string }): Promise<ComplaintRow> {
     if (!auth.finance) {
       throw new AppError('ADMIN_FORBIDDEN');
     }
     const current = await this.complaints.lockAdjustment(context, c.complaintId, 'COMMISSION');
     if (current === undefined || current.status !== 'PENDING_FINANCE' || current.direction === null || current.amountVnd === null || current.driverId === null || current.assignmentId === null) {
-      // Nothing waiting (never adjusted, or already executed by this or another administrator): never a second posting.
       throw new AppError('COMPLAINT_STATE_CONFLICT');
     }
     const result = await this.finance.post(context, { adjustmentId: current.adjustmentId, complaintId: c.complaintId, driverId: current.driverId, assignmentId: current.assignmentId, direction: current.direction, amountVnd: current.amountVnd, actorUserId: auth.actorId });
@@ -607,12 +563,10 @@ export class AdminFeedbackService {
     return kind === 'POSTED' ? 'đã thực hiện' : kind === 'INSUFFICIENT_BALANCE' ? 'vẫn chờ xử lý tài chính (số dư khả dụng chưa đủ)' : 'vẫn chờ xử lý tài chính (chưa thực hiện được)';
   }
 
-  /** The delivery a correction applies to: the complaint's own, ended (completed or failed), and the file in a state where a conclusion is being made or was made. */
   async #adjustableDelivery(context: TransactionContext, c: ComplaintRow): Promise<DeliveryRow> {
     if (c.deliveryId === null || (c.status !== 'IN_PROGRESS' && c.status !== 'AWAITING_INFO' && c.status !== 'RESOLVED')) {
       throw new AppError('ADMIN_ACTION_NOT_ALLOWED');
     }
-    // The delivery row is locked before the history line is appended (the same row M07's own writers take), so the line never clashes with theirs.
     const delivery = await this.deliveries.lockById(context, c.deliveryId);
     if (delivery === undefined || (delivery.state !== 'completed' && delivery.state !== 'failed')) {
       throw new AppError('ADMIN_ACTION_NOT_ALLOWED');
@@ -620,12 +574,9 @@ export class AdminFeedbackService {
     return delivery;
   }
 
-  /** Deliveries of the same chain created AFTER this one (a call again, a later Shipper): the whole history is checked before a conclusion is applied. */
   async #successors(context: TransactionContext, delivery: DeliveryRow): Promise<DeliveryRow[]> {
     return (await this.deliveries.listChain(context, delivery.deliveryId)).filter((d) => d.deliveryId !== delivery.deliveryId && d.createdAtMs >= delivery.createdAtMs);
   }
-
-  // ---- detail ------------------------------------------------------------------------------------------------------------------
 
   async #complaintDetail(context: TransactionContext, c: ComplaintRow, auth: Authorized): Promise<JsonObject> {
     const nowMs = await freshClockMs(context);
@@ -677,7 +628,6 @@ export class AdminFeedbackService {
       })),
       reconsiderations: reconsiderations.map((r) => ({ ...reconsiderationView(r), request_id: r.requestId, requested_by: r.requestedBy })),
       order: c.orderId === null ? null : { order_id: c.orderId, code: c.relatedCode },
-      // The delivery as the Administration reads it (assignments, timeline, goods custody, fee) without the recipient's contact.
       delivery: delivery === undefined ? null : await this.deliveryViews.forAdmin(context, delivery, false, [], false),
       chain: chain.map((d) => ({ delivery_id: d.deliveryId, code: d.code, state: d.state, previous_delivery_id: d.previousDeliveryId, created_at: iso(d.createdAtMs) })),
       review: review === undefined ? null : { review_id: review.reviewId, source: review.kind === 'SHIPPER_BY_CUSTOMER' ? 'CUSTOMER' : 'SHOP', stars: review.stars, comment: review.comment, visibility: review.visibility, created_at: iso(review.createdAtMs) },
@@ -729,7 +679,6 @@ export class AdminFeedbackService {
     if (adjustable && auth.finance && !adjusted.includes('COMMISSION')) {
       can.push('adjust-commission');
     }
-    // The waiting money does not depend on the file's state (it may be resolved long ago) nor on the delivery: only on the two rights and on the row still waiting.
     if (auth.finance && adjustments.some((a) => a.kind === 'COMMISSION' && a.status === 'PENDING_FINANCE')) {
       can.push('retry-commission');
     }
@@ -745,7 +694,6 @@ export class AdminFeedbackService {
     const admins = await this.permissions.listAdministrators(context, { status: 'ACTIVE', search: { pattern: null, phoneDigits: null }, cursor: null, fetch: 200 });
     const rights = await this.permissions.permissionsOf(context, admins.map((a) => a.userId));
     for (const admin of admins) {
-      // Issue #261: only administrators who can handle something inside the caller's own scope are listed.
       const manage = manageScopeOf(rights.get(admin.userId) ?? []);
       if ((manage.shop && view.shop) || (manage.driver && view.driver)) {
         out.push({ user_id: admin.userId, name: admin.fullName, role: 'ADMIN' });
@@ -754,7 +702,6 @@ export class AdminFeedbackService {
     return out;
   }
 
-  /** May this administrator take a complaint now? (the assignee must be able to handle it, or the file would be unreachable) */
   async #mayHandle(context: TransactionContext, userId: string, c: ComplaintRow): Promise<boolean> {
     if (!isCanonicalUuid(userId)) {
       return false;
@@ -769,12 +716,6 @@ export class AdminFeedbackService {
     return complaintInScope(c, manageScopeOf(await this.permissions.permissions(context, userId)));
   }
 
-  // ---- authorization -----------------------------------------------------------------------------------------------------------
-
-  /**
-   * Actor locks in the module order, the CURRENT permission rows (ADMIN), the database clock after the last lock, then the right. The money right is read
-   * as its own grant row (FOR SHARE, kept to the end of the transaction, so a revocation waits for a command that already passed).
-   */
   async #authorize(context: TransactionContext, known: SessionLookup, right: Right): Promise<Authorized> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = locked.checked.membership.adminRole;
@@ -792,7 +733,6 @@ export class AdminFeedbackService {
     if (!mayView || (right === 'handle' && !handle)) {
       throw new AppError('ADMIN_FORBIDDEN');
     }
-    // The money right is its own row (read FOR SHARE, kept to the end of the transaction): a revocation waits for a command that already passed.
     const grant = await this.grants.lockForShare(context, known.userId, FINANCE_ADJUSTMENT_RIGHT);
     return { role, actorId: known.userId, handle, view, manage, finance: grant?.state === 'GRANTED' && holdsWalletScope(rows) };
   }
@@ -806,18 +746,14 @@ export class AdminFeedbackService {
   }
 }
 
-/** Handling a complaint needs VIEW and the review right on the shop or the Shipper app: never the lock right and never a money right. */
 function mayHandle(rows: readonly PermissionRow[]): boolean {
   return rows.some((r) => r.canView && r.canReviewProfile && (r.app === 'SHOP' || r.app === 'DRIVER'));
 }
 
-
-/** The parts of M11 an ADMIN may read: the SHOP app grant covers shop data, the DRIVER app grant covers Shipper data (issue #261). */
 function viewScopeOf(rows: readonly PermissionRow[]): FeedbackScope {
   return { shop: rows.some((r) => r.canView && r.app === 'SHOP'), driver: rows.some((r) => r.canView && r.app === 'DRIVER') };
 }
 
-/** ... and may handle: VIEW and the review right on that app. The lock right and the money right are never part of this. */
 function manageScopeOf(rows: readonly PermissionRow[]): FeedbackScope {
   return { shop: rows.some((r) => r.canView && r.canReviewProfile && r.app === 'SHOP'), driver: rows.some((r) => r.canView && r.canReviewProfile && r.app === 'DRIVER') };
 }

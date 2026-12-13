@@ -34,8 +34,6 @@ import {
 } from './support/shop-management-fixtures';
 import { managerFor } from './support/transaction-fixtures';
 
-// M02-A — deterministic race proofs for A10, A11, A12 and A17. No sleeps: every overlap is forced with a PostgreSQL
-// barrier (a held row lock or advisory lock) and observed in pg_locks before it is released.
 describe('M02-A — Shop management concurrency', () => {
   let app: AuthApp;
   const STALL_KEY = [910_301, 910_302] as const;
@@ -92,7 +90,6 @@ describe('M02-A — Shop management concurrency', () => {
         const after = await shopState(app.pool, owner);
         expect(after.version).toBe(before.version + 1);
         expect([after.audits - before.audits, after.events - before.events, after.records - before.records]).toEqual([1, 1, 1]);
-        // Whichever won, the loser left no trace: the profile and the schedule belong to ONE winner.
         const profileWon = results[0]?.status === 200;
         expect(after.name === 'Quán Mới').toBe(profileWon);
         expect(after.hours.length).toBe(profileWon ? 0 : 1);
@@ -169,7 +166,6 @@ describe('M02-A — Shop management concurrency', () => {
       try {
         const selecting = select(replacement.token, 'SHOP');
         await eventually(waiterOn(USER_LOCK, 1), 'the SHOP replacement waits for the user row lock');
-        // The old session is still valid, so the guard lets this command in; it queues behind the replacement.
         const pending = putHours(app, owner.token, hoursBody([interval(1, 0, 600)]));
         await eventually(waiterOn(USER_LOCK, 2), 'the pending mutation waits for the user row lock too');
         await holder.commit();
@@ -352,10 +348,9 @@ describe('M02-A — Shop management concurrency', () => {
       try {
         await gate.advisory({ first: STALL_KEY[0], second: STALL_KEY[1] });
         const replacing = putHours(app, owner.token, hoursBody(newSchedule, 3));
-        // The replacement is inside its transaction: old rows deleted (uncommitted), blocked on the first insert.
         await eventually(() => advisoryWaiterExists(app.pool, STALL_KEY), 'the replacement is blocked mid-transaction');
         const state = await shopState(app.pool, owner);
-        expect(state.hours).toEqual(oldSchedule); // nothing of it is visible yet
+        expect(state.hours).toEqual(oldSchedule);
         const reading = getShop(app, owner.token);
         await eventually(waiterOn(USER_SHARE), 'the GET waits for the writer (user row)');
         await gate.commit();

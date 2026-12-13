@@ -5,9 +5,6 @@ import { AdminApp, adminData, adminErrorCode, sessionCookies, startAdminApp } fr
 import { ActivatedAdmin, activatedAdmin, changeGrant, getAs, permission, postAs, purgeGrants, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M12-F on a REAL PostgreSQL and the real administration pipeline: the audit viewer (rights, filters, cursor, redaction, nothing writes), the backup history with its honest health,
-// and SYSTEM's restore requests (only a verified backup, one open request at a time, idempotent, audited; nothing is restored by the application).
-
 const tag = randomBytes(3).toString('hex');
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const HOUR = 3_600_000;
@@ -36,8 +33,8 @@ async function withTriggerLifted<T>(pool: Pool, tables: readonly string[], work:
 describe('M12-F — audit viewer, backup history, restore requests', () => {
   let admin: AdminApp;
   let system: SystemSession;
-  let reader: ActivatedAdmin; // audit.read only
-  let other: ActivatedAdmin; // no function right
+  let reader: ActivatedAdmin;
+  let other: ActivatedAdmin;
   const mine = `m12f.t${tag}`;
 
   const clearBackups = (): Promise<void> =>
@@ -110,7 +107,7 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
 
     const byAction = adminData(await audit(systemLogin(), `?action=${mine}.probe&limit=100`)) as Json;
     expect((byAction.items as Json[]).length).toBe(4);
-    expect((byAction.items as Json[]).map((item) => item.outcome)).toEqual(['SUCCESS', 'DENIED', 'FAILURE', 'SUCCESS']); // newest first
+    expect((byAction.items as Json[]).map((item) => item.outcome)).toEqual(['SUCCESS', 'DENIED', 'FAILURE', 'SUCCESS']);
     const first = (byAction.items as Json[])[0] as Json;
     expect(first.metadata.api_key).toBe('[đã ẩn]');
     expect(first.metadata.nested.password).toBe('[đã ẩn]');
@@ -126,10 +123,8 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     expect(await count(`request_id=${requestId}`)).toBe(4);
     expect(await count(`request_id=${randomUUID()}`)).toBe(0);
     expect(await count('outcome=FAILURE&actor_id=nobody')).toBe(0);
-    // A prefix is a prefix: "_" and "%" are literal, never wildcards.
     expect(((adminData(await audit(systemLogin(), `?action=${mine}_probe`)) as Json).items as Json[]).length).toBe(0);
 
-    // The cursor: pages of 2 walk the 4 rows exactly once.
     const seen: string[] = [];
     let cursor = '';
     for (let i = 0; i < 5; i++) {
@@ -143,13 +138,11 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     expect(seen.length).toBe(4);
     expect(new Set(seen).size).toBe(4);
 
-    // Reading changes nothing, and no route edits or deletes the log.
     expect((await admin.pool.query<{ n: string }>('SELECT count(*)::text AS n FROM app.audit_logs WHERE action = $1', [`${mine}.probe.v1`])).rows[0]?.n).toBe(countBefore);
     for (const method of ['POST', 'DELETE', 'PUT'] as const) {
       const response = await admin.call(method as 'GET' | 'POST', `/audit/${first.audit_id}`, { basePath: '/v1/admin', cookies: sessionCookies(systemLogin()), csrf: systemLogin().csrf });
       expect([method, response.status]).toEqual([method, 404]);
     }
-    // The window: yesterday does not contain a row of "now minus seconds" (unless the clock just crossed midnight, then the row is in today instead of yesterday).
     const today = new Date(Date.now() + 7 * HOUR).toISOString().slice(0, 10);
     const yesterday = new Date(Date.now() + 7 * HOUR - 24 * HOUR).toISOString().slice(0, 10);
     const old = (adminData(await audit(systemLogin(), `?action=${mine}.probe&from=${yesterday}&to=${yesterday}`)) as Json).items as Json[];
@@ -169,29 +162,24 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
       ((adminData(await audit(who, `?action=${mine}.scope&limit=100`)) as Json).items as Json[]).map((i) => String(i.resource_type)).sort();
 
     expect(await typesOf(systemLogin())).toEqual(['delivery', 'shop', 'user', 'wallet_withdrawal']);
-    // `reader` has the DRIVER app and audit.read: deliveries only. Not the shop, not the money, not the accounts.
     expect(await typesOf(reader.login)).toEqual(['delivery']);
-    // A SHOP-only administrator with audit.read sees the shop and not the delivery.
     const shopReader = await activatedAdmin(admin, system, [permission('SHOP')], `Đọc nhật ký shop ${tag}`);
     expect((await changeGrant(admin, system, 'grant', shopReader.userId, 'audit.read', 0)).status).toBe(200);
     expect(await typesOf(shopReader.login)).toEqual(['shop']);
-    // A direct lookup by a known resource id outside the scope finds nothing.
     const direct = adminData(await audit(shopReader.login, `?resource_id=scope-delivery-${tag}&limit=10`)) as Json;
     expect(direct.items).toEqual([]);
-    // audit.read with no SHOP or DRIVER view (only the CUSTOMER app) is refused outright.
     const none = await activatedAdmin(admin, system, [permission('CUSTOMER')], `Đọc nhật ký không app ${tag}`);
     expect((await changeGrant(admin, system, 'grant', none.userId, 'audit.read', 0)).status).toBe(200);
     expect((await audit(none.login)).status).toBe(403);
   });
 
   it('3. the backup page is SYSTEM only and its health is honest at every stage', async () => {
-    expect((await getAs(admin, reader.login, '/backups')).status).toBe(403); // audit.read does not open backups
+    expect((await getAs(admin, reader.login, '/backups')).status).toBe(403);
     expect((await getAs(admin, undefined, '/backups')).status).toBe(401);
     expect((await getAs(admin, systemLogin(), '/backups?all=1')).status).toBe(400);
 
     const none = await health();
     expect([none.state, none.last_verified_at]).toEqual(['NONE', null]);
-    // Failed, running, unverified and unencrypted backups never count.
     await backup({ state: 'FAILED', verified: false });
     await backup({ state: 'RUNNING', verified: false });
     expect((await health()).state).toBe('NONE');
@@ -200,15 +188,14 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     expect(page.policy).toMatchObject({ keep_daily: 7, keep_weekly: 4, offsite_required: true, encrypted_required: true });
 
     await backup({ offsite: false });
-    expect((await health()).state).toBe('NOT_OFFSITE'); // verified here, but a copy only on the VPS is not safe
+    expect((await health()).state).toBe('NOT_OFFSITE');
     await backup({ offsite: true, startedAgoMs: 40 * HOUR });
-    expect((await health()).state).toBe('STALE'); // an off-VPS copy exists but it is old
+    expect((await health()).state).toBe('STALE');
     await backup({ offsite: true, startedAgoMs: 2 * HOUR });
     const ok = await health();
     expect(ok.state).toBe('OK');
     expect(ok.last_verified_at).toEqual(expect.stringMatching(/Z$/));
 
-    // The database itself refuses a "successful" backup that was not verified, encrypted or measured.
     await expect(admin.pool.query(`INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, verified_at) VALUES (gen_random_uuid(), 'DAILY', 'SUCCEEDED', now(), now(), 10, repeat('b', 64), 'x', true, NULL)`)).rejects.toThrow(/backup_records_success_ck/);
     await expect(admin.pool.query(`INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, verified_at) VALUES (gen_random_uuid(), 'DAILY', 'SUCCEEDED', now(), now(), 10, repeat('b', 64), 'x', false, now())`)).rejects.toThrow(/backup_records_success_ck/);
     await expect(admin.pool.query('DELETE FROM app.backup_records')).rejects.toThrow(/never deleted/);
@@ -234,17 +221,15 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     expect(first.status).toBe(200);
     const firstData = adminData(first) as Json;
     expect([firstData.state, firstData.version, firstData.backup_id]).toEqual(['REQUESTED', 1, good]);
-    expect(((adminData(await request(systemLogin(), { backup_id: good, reason }, key))) as Json).request_id).toBe(firstData.request_id); // a lost answer, retried
+    expect(((adminData(await request(systemLogin(), { backup_id: good, reason }, key))) as Json).request_id).toBe(firstData.request_id);
     const second = await request(systemLogin(), { backup_id: good, reason: `${reason} lần hai` });
     expect([second.status, adminErrorCode(second)]).toEqual([409, 'RESTORE_REQUEST_OPEN']);
     expect((await admin.pool.query<{ n: string }>('SELECT count(*)::text AS n FROM app.restore_requests')).rows[0]?.n).toBe('1');
 
-    // The page shows it; nothing about the data changed (no restore happens in the application).
     const page = adminData(await getAs(admin, systemLogin(), '/backups')) as Json;
     expect((page.restore_requests as Json[])[0]).toMatchObject({ request_id: firstData.request_id, state: 'REQUESTED', reason });
     expect((page.items as Json[]).find((item) => item.backup_id === good)?.restorable).toBe(true);
 
-    // Cancel: only with the version that was seen, only by SYSTEM, once.
     const cancel = (who: { cookie: string; csrf: string }, version: number) => postAs(admin, who, `/restore-requests/${firstData.request_id}/cancel`, { expected_version: version });
     expect((await cancel(reader.login, 1)).status).toBe(403);
     expect(adminErrorCode(await cancel(systemLogin(), 2))).toBe('RESTORE_REQUEST_STATE_CONFLICT');
@@ -253,15 +238,13 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     const cancelled = await cancel(systemLogin(), 1);
     expect(cancelled.status).toBe(200);
     expect((adminData(cancelled) as Json).state).toBe('CANCELLED');
-    expect(adminErrorCode(await cancel(systemLogin(), 2))).toBe('RESTORE_REQUEST_STATE_CONFLICT'); // already cancelled
+    expect(adminErrorCode(await cancel(systemLogin(), 2))).toBe('RESTORE_REQUEST_STATE_CONFLICT');
 
-    // Two requests at once, different keys: the unique index lets exactly one in.
     const [a, b] = await Promise.all([request(systemLogin(), { backup_id: good, reason: `${reason} A` }), request(systemLogin(), { backup_id: good, reason: `${reason} B` })]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
 
     const logged = await admin.pool.query<{ action: string }>(`SELECT action FROM app.audit_logs WHERE resource_type = 'restore_request' AND metadata ->> 'backup_id' = $1 ORDER BY action`, [good]);
     expect(logged.rows.map((row) => row.action).filter((value, index, all) => all.indexOf(value) === index)).toEqual(['admin.restore.cancel.v1', 'admin.restore.request.v1']);
-    // Never deleted.
     await expect(admin.pool.query('DELETE FROM app.restore_requests')).rejects.toThrow(/never deleted/);
   });
 
@@ -270,13 +253,13 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     const run = (who: { cookie: string; csrf: string }, key?: string, body: unknown = {}) => postAs(admin, who, '/backups/run', body, key);
     expect((await run(reader.login)).status).toBe(403);
     expect((await run(other.login)).status).toBe(403);
-    expect((await postAs(admin, systemLogin(), '/backups/run', { kind: 'DAILY' })).status).toBe(400); // no input is accepted
+    expect((await postAs(admin, systemLogin(), '/backups/run', { kind: 'DAILY' })).status).toBe(400);
     const key = randomUUID();
     const first = await run(systemLogin(), key);
     expect(first.status).toBe(200);
     const job = adminData(first) as Json;
     expect([job.state, job.backup_id]).toEqual(['QUEUED', null]);
-    expect(((adminData(await run(systemLogin(), key))) as Json).job_id).toBe(job.job_id); // a lost answer, retried
+    expect(((adminData(await run(systemLogin(), key))) as Json).job_id).toBe(job.job_id);
     const second = await run(systemLogin());
     expect([second.status, adminErrorCode(second)]).toEqual([409, 'BACKUP_RUN_OPEN']);
     const twice = await Promise.all([run(systemLogin()), run(systemLogin())]);
@@ -287,7 +270,6 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     expect(page.policy).toMatchObject({ schedule_time: '03:00', schedule_timezone: 'Asia/Ho_Chi_Minh', before_deploy: true });
     expect((await admin.pool.query(`SELECT 1 FROM app.audit_logs WHERE action = 'admin.backup.run.v1' AND resource_id = $1`, [job.job_id])).rowCount).toBe(1);
 
-    // The job runner (the operating team's service, owner role) finishes it; then another may be queued, and a backup that is RUNNING blocks it too.
     await withTriggerLifted(admin.pool, ['backup_jobs'], async (client) => {
       await client.query(`UPDATE app.backup_jobs SET state = 'DONE', finished_at = now() WHERE job_id = $1::uuid`, [job.job_id]);
     });
@@ -296,7 +278,6 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     expect([blocked.status, adminErrorCode(blocked)]).toEqual([409, 'BACKUP_RUN_OPEN']);
     await clearBackups();
     expect((await run(systemLogin())).status).toBe(200);
-    // The application role can queue and read a job but never change or delete one.
     await expect(admin.pool.query('DELETE FROM app.backup_jobs')).rejects.toThrow(/never deleted/);
   });
 
@@ -311,7 +292,6 @@ describe('M12-F — audit viewer, backup history, restore requests', () => {
     expect(page.latest_offsite_at).toEqual(expect.stringMatching(/Z$/));
     expect(Date.parse(page.latest_offsite_at as string)).toBeLessThan(Date.now() - 20 * HOUR);
     expect((await health()).state).toBe('STALE');
-    // The database does not let a copy be called "outside the VPS" without the verified step.
     await expect(admin.pool.query(`INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, verified_at, offsite, stage) VALUES (gen_random_uuid(), 'DAILY', 'SUCCEEDED', now(), now(), 10, repeat('b', 64), 'x', true, now(), true, 'LOCAL')`)).rejects.toThrow(/backup_records_offsite_ck/);
   });
 

@@ -13,16 +13,10 @@ import {
   AddressLabel,
 } from './customers-constants';
 
-// Strict request parsing of the M05 endpoints. Pure: no I/O. Identity is never read from the request: no body, query or path
-// names a user or a customer, so no customer_id can arrive. A body is a plain JSON object whose keys are exactly the allowed ones
-// (an extra such as customer_id, user_id or is_active is refused, never ignored). A malformed SHAPE is the generic 400; a bad
-// phone is INVALID_PHONE. Failures never echo the offending key or value.
-
 export interface AddressFields {
   readonly label: AddressLabel;
   readonly displayName: string | null;
   readonly recipientName: string | null;
-  /** E.164 (+84...), normalized by the Auth phone rules. */
   readonly contactPhone: string;
   readonly addressDescription: string;
   readonly latitude: number | null;
@@ -35,7 +29,6 @@ export interface AddressCreateInput extends AddressFields {
   readonly deliveryDefault: boolean;
 }
 
-/** A partial change: only the keys present are changed. null clears an optional field. */
 export interface AddressPatch {
   readonly label?: AddressLabel;
   readonly displayName?: string | null;
@@ -72,7 +65,6 @@ function requiredText(value: unknown, max: number): string {
   return text;
 }
 
-/** Absent, null and a blank text are all "no value": the same logical request. */
 function optionalText(value: unknown, max: number): string | null {
   if (value === undefined || value === null) {
     return null;
@@ -95,15 +87,12 @@ function label(value: unknown): AddressLabel {
 }
 
 function coordinate(value: unknown, limit: number): number {
-  // JSON.parse turns 1e999 into Infinity, so finiteness is checked explicitly.
   if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > limit) {
     return reject();
   }
-  // -0 is stored and fingerprinted as 0.
   return value === 0 ? 0 : value;
 }
 
-/** latitude and longitude come together (both numbers) or not at all (both absent or null). */
 function position(latitude: unknown, longitude: unknown): { latitude: number; longitude: number } | null {
   const noLatitude = latitude === undefined || latitude === null;
   const noLongitude = longitude === undefined || longitude === null;
@@ -117,13 +106,11 @@ function position(latitude: unknown, longitude: unknown): { latitude: number; lo
 }
 
 function phone(value: unknown): string {
-  // A non-string or an unparseable number is INVALID_PHONE (the Auth phone contract), never an echo.
   return requireNormalizedPhone(value);
 }
 
 const FIELD_KEYS = ['label', 'display_name', 'recipient_name', 'contact_phone', 'address_description', 'latitude', 'longitude', 'delivery_note'] as const;
 
-/** POST /v1/customers/me/addresses. label, contact_phone and address_description are required. */
 export function parseAddressCreateBody(body: unknown): AddressCreateInput {
   const parsed = objectWithKeys(body, ['label', 'contact_phone', 'address_description'], [
     'display_name',
@@ -156,10 +143,6 @@ export function parseAddressCreateBody(body: unknown): AddressCreateInput {
   };
 }
 
-/**
- * PATCH /v1/customers/me/addresses/:id. expected_version is required and at least one change must come with it. latitude and
- * longitude are changed together. is_default accepts only true.
- */
 export function parseAddressUpdateBody(body: unknown): AddressUpdateInput {
   const parsed = objectWithKeys(body, ['expected_version'], [...FIELD_KEYS, 'is_default', 'is_pickup_default', 'is_delivery_default']);
   const expectedVersion = positiveVersion(parsed.expected_version);
@@ -190,7 +173,6 @@ export function parseAddressUpdateBody(body: unknown): AddressUpdateInput {
     patch.addressDescription = requiredText(parsed.address_description, ADDRESS_DESCRIPTION_MAX_LENGTH);
   }
   if (Object.hasOwn(parsed, 'latitude') || Object.hasOwn(parsed, 'longitude')) {
-    // Both keys must be named, so a half-sent position can never change one coordinate alone.
     if (!Object.hasOwn(parsed, 'latitude') || !Object.hasOwn(parsed, 'longitude')) {
       return reject();
     }
@@ -227,7 +209,6 @@ export function parseAddressDefaultKind(value: unknown): AddressDefaultKind {
   return value;
 }
 
-/** A path id: a malformed one names no address of this customer. */
 export function parseAddressId(value: unknown): string {
   if (typeof value !== 'string' || !isCanonicalUuid(value)) {
     throw new AppError('CUSTOMER_ADDRESS_NOT_FOUND');
@@ -235,7 +216,6 @@ export function parseAddressId(value: unknown): string {
   return value;
 }
 
-/** No query parameter is accepted on these routes: the only caller identity is the authenticated principal. */
 export function rejectQuery(query: unknown): void {
   if (query === undefined) {
     return;
@@ -249,11 +229,6 @@ interface HeaderBag {
   readonly headers: Record<string, string | string[] | undefined>;
 }
 
-/**
- * A GET (or a DELETE, or the body-less PUT of the default) takes neither a query nor a body. A body is recognized by its framing
- * headers (a Content-Length other than 0, or a Transfer-Encoding), so even an empty JSON object is refused, whatever the body parser
- * made of it.
- */
 export function rejectBodyAndQuery(request: HeaderBag, query: unknown): void {
   rejectQuery(query);
   const length = request.headers['content-length'];

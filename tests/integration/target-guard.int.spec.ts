@@ -90,7 +90,6 @@ describe('F06 — test target guard (real process and real database)', () => {
       expect(result.stdout).not.toContain(password);
     }
 
-    // The other database was not modified: the smoke migration schema must not exist there.
     const other = new Client({ connectionString: otherUrl, connectionTimeoutMillis: 3000 });
     await other.connect();
     try {
@@ -103,18 +102,12 @@ describe('F06 — test target guard (real process and real database)', () => {
     }
   });
 
-  // Real wrong-user proof. It needs a second PostgreSQL login that can reach ship11_test but is not
-  // ship11_test. CI creates one and passes it as TEST_WRONG_USER_DATABASE_URL. A plain local setup
-  // (compose.dev.yml) does not have it, so only this one test is skipped there; the pure-logic
-  // user-mismatch test above and every other test still run. CI asserts that this test is NOT skipped.
   const wrongUserUrl = process.env.TEST_WRONG_USER_DATABASE_URL ?? '';
   const itWithWrongUserFixture = wrongUserUrl === '' ? it.skip : it;
 
   itWithWrongUserFixture(
     'fails against the allowed database when the real PostgreSQL server user is outside the allowlist',
     async () => {
-      // Precondition: this is the allowed database with a different real server user, not an auth
-      // failure or a database-name mismatch.
       const probe = new Client({ connectionString: wrongUserUrl, connectionTimeoutMillis: 3000 });
       await probe.connect();
       try {

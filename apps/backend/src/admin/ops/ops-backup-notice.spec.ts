@@ -3,10 +3,6 @@ import { OpsEngine } from './ops-engine';
 import { OpsIngestService, backupNoticeContent, formatBytes } from './ops-ingest-service';
 import { parseBackupBody } from './ops-validation';
 
-// M12-F: a successful off-VPS backup run is announced once on Discord (kind BACKUP_OK, INFO). The notice is keyed by the run, so a repeated report of the same run
-// sends nothing; discord off or maintenance on the backup source skips it; a failure keeps the incident path and sends no success notice. The database is a stand-in
-// that enforces the same unique dedupe key as app.ops_notifications; nothing is sent to Discord here.
-
 const RUN = '0b7c2f1e-5a2d-4c9e-9f10-1a2b3c4d5e6f';
 type Row = { kind: string; severity: string; status: string; skipReason?: string; dedupeKey: string; content: Record<string, unknown> };
 
@@ -30,7 +26,7 @@ function build(o: { discordEnabled?: boolean; webhookConfigured?: boolean; maint
     activeMaintenance: async () => (o.maintenance ?? []).map((scopes) => ({ scopes, endsAtMs: Date.now() + 3_600_000 })),
     enqueue: async (_c: unknown, n: { kind: string; severity: string; dedupeKey: string; content: Record<string, unknown>; skipReason?: string }) => {
       if (o.failEnqueue) throw new Error('simulated notice failure');
-      if (keys.has(n.dedupeKey)) return undefined; // ON CONFLICT (dedupe_key) DO NOTHING
+      if (keys.has(n.dedupeKey)) return undefined;
       keys.add(n.dedupeKey);
       const row: Row = { kind: n.kind, severity: n.severity, status: n.skipReason === undefined ? 'PENDING' : 'SKIPPED', dedupeKey: n.dedupeKey, content: n.content, ...(n.skipReason === undefined ? {} : { skipReason: n.skipReason }) };
       rows.push(row);
@@ -74,7 +70,6 @@ describe('M12-F success notice on Discord', () => {
     expect(t.rows).toHaveLength(1);
     expect(t.rows[0]).toMatchObject({ kind: 'BACKUP_OK', severity: 'INFO', status: 'PENDING', dedupeKey: `backup-ok:${RUN}` });
     expect(t.rows[0]!.content).toEqual({ title: 'Sao lưu hằng ngày thành công', source: 'Sao lưu', at: '2026-11-28T03:10:00.000Z', backup_kind: 'DAILY', size_text: '1,5 KB', verified: true });
-    // no path, no secret, no key in the message
     expect(JSON.stringify(t.rows[0]!.content)).not.toMatch(/\/|passphrase|token|password/i);
   });
 
@@ -157,7 +152,6 @@ describe('M12-F notice helpers and body validation', () => {
     expect(formatBytes(900)).toBe('900 B');
     expect(formatBytes(1536)).toBe('1,5 KB');
     expect(formatBytes(5 * 1024 * 1024)).toBe('5,0 MB');
-    // an unknown size is left out of the content (the message then has no size line), never written as "không rõ"
     const noSize = backupNoticeContent({ finishedAtMs: 0, sizeBytes: null, backupKind: 'WEEKLY' });
     expect(noSize).toMatchObject({ title: 'Sao lưu hằng tuần thành công', backup_kind: 'WEEKLY', verified: true });
     expect(noSize).not.toHaveProperty('size_text');

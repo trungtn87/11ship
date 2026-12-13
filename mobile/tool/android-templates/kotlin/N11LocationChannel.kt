@@ -11,13 +11,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * ONE foreground fix for a user-requested address/shop location (lib/src/flows/location.dart).
- * - Foreground only. Food can request only COARSE; Ship can use the precise permission for its one-shot map.
- * - One shot: nothing keeps listening after the answer, the timeout or the cancel.
- * - A position from a mock provider is refused (UNAVAILABLE). GPS and network are requested together; old/mock positions are never returned.
- * Errors: DENIED, DISABLED, TIMEOUT, UNAVAILABLE. Results carry latitude, longitude, accuracyMeters, takenAtMillis only.
- */
 class N11LocationChannel(private val activity: Activity, private val coarseOnly: Boolean = false) : MethodChannel.MethodCallHandler {
     private val main = Handler(Looper.getMainLooper())
     private var pending: MethodChannel.Result? = null
@@ -46,7 +39,6 @@ class N11LocationChannel(private val activity: Activity, private val coarseOnly:
         }
     }
 
-    /** Forwarded by MainActivity.onRequestPermissionsResult. */
     fun onPermissionResult(requestCode: Int, grantResults: IntArray) {
         if (requestCode != REQUEST_CODE || pending == null) {
             return

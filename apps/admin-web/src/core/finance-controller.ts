@@ -1,13 +1,3 @@
-// Controller of the finance pages (M04, UI phase). It owns what one page needs between renders (filter, tab, page, the drafts of the two
-// forms) and the one read in flight, and NOTHING else: no row outlives the page (`dispose`), and there is no write at all in this phase.
-// The buttons that would change money (confirm / reject a top-up, process a withdrawal, save the parameters) are drawn by the view and
-// stay disabled until a later package connects them; this controller has no method that could move money.
-//
-// Rules pinned by finance-controller.spec.ts:
-//  * a late answer of a page that was left, or of a read that was replaced, is dropped;
-//  * 401 ends the session (onSessionLost), 403 re-reads the administrator's rights (onForbidden);
-//  * a list that is empty because of the filter says so ("filtered"), a list that is empty without a filter says nothing exists;
-//  * typing never rewrites the draft: validation only reports (errors appear after a first attempt).
 
 import {
   availableOf,
@@ -42,7 +32,6 @@ import {
 } from './finance.js';
 import { Route } from './routes.js';
 
-/** One page of a filtered list. `total` counts the rows that match, not the rows on the page. */
 export interface ListView<Row> {
   readonly rows: readonly Row[];
   readonly total: number;
@@ -69,7 +58,6 @@ export interface FinanceDeps {
 
 type Listener = (screen: FinanceScreen) => void;
 
-/** The routes this controller serves. */
 export type FinanceRoute = Extract<
   Route,
   | { name: 'finance' }
@@ -114,7 +102,6 @@ export class FinanceController {
 
   constructor(private readonly deps: FinanceDeps) {
     this.#raw = this.#initial();
-    // "Xem giao dịch" of a wallet opens the ledger already filtered by that shipper.
     if (deps.route.name === 'finance-transactions' && deps.route.shipper !== undefined) {
       this.#ledgerFilter = { ...EMPTY_LEDGER_FILTER, shipper: deps.route.shipper };
     }
@@ -185,7 +172,6 @@ export class FinanceController {
     }
   }
 
-  /** Applies the filter and the page to a loaded list; every other state passes through unchanged. */
   #list<Row>(load: FinanceLoad<readonly Row[]>, filter: (rows: readonly Row[]) => readonly Row[]): FinanceLoad<ListView<Row>> {
     if (load.kind !== 'ready') {
       return load;
@@ -227,7 +213,6 @@ export class FinanceController {
     }
   }
 
-  /** Reads the page's data again (first load, "Làm mới", "Thử lại"). A newer read replaces an older one. */
   load(): void {
     this.#latest += 1;
     const token = this.#latest;
@@ -278,7 +263,6 @@ export class FinanceController {
     }
   }
 
-  /** Search text of a list. Back to page 1. */
   search(query: string): void {
     this.#query = query;
     this.#page = 1;
@@ -301,7 +285,6 @@ export class FinanceController {
     this.#emit();
   }
 
-  /** The admin pressed Xác nhận / Từ chối: from now on the view shows what is missing. Nothing is sent. */
   attemptTopup(action: 'confirm' | 'reject'): void {
     this.#attempted = action;
     this.#emit();
@@ -317,7 +300,6 @@ export class FinanceController {
     this.#emit();
   }
 
-  /** "Hủy": back to what the server last said. */
   resetParams(): void {
     this.#paramsDraft = undefined;
     this.#paramsAttempted = false;

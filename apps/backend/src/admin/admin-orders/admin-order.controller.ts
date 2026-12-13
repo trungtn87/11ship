@@ -9,12 +9,6 @@ import { parseHoldBody, parsePageQuery, parseSendBody } from '../../orders-deliv
 import { AdminOrderChatService } from './admin-order-chat-service';
 import { AdminOrderService } from './admin-order-service';
 
-/**
- * /v1/admin/orders (M10.05, Administration web): GET list, GET detail and one POST per exception action. The SESSION cookie is the only credential; the actor
- * comes from the session and the target from the path, never from a body. Same order as every administration write: transport, quota, strict parser,
- * cookie/CSRF precheck, then the service authorizes again under locks. There is no route that sets a status, no delete and no "create order": an Order is
- * created by a customer and moved by the customer, the shop and the Shipper.
- */
 @Controller('admin/orders')
 export class AdminOrderController {
   readonly #transport: AdminTransport;
@@ -61,7 +55,6 @@ export class AdminOrderController {
     return { data: outcome.payload };
   }
 
-  /** The conversation of the order (#191): read, and write while the order is open, only with the current right to view it. */
   @Get(':order_id/chat')
   async chatRead(@Param('order_id') id: string, @Query() query: unknown, @Req() request: AdminRequest) {
     const token = this.#transport.read(request);
@@ -82,7 +75,6 @@ export class AdminOrderController {
     return { data: await this.chat.holdState(token, 'ORDER', parseOrderId(id)) };
   }
 
-  /** Evidence hold on the conversation (SYSTEM, or the review right): the retention job and the expiry leave it alone until released. A reason is required. */
   @Post(':order_id/chat-hold/:change')
   @HttpCode(200)
   async hold(

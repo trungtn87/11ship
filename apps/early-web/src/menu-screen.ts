@@ -12,7 +12,6 @@ export function menuScreen(api: MenuApi, done: () => void): HTMLElement {
   const tools = h('div', { class: 'c-stack' });
   const page = appPage({ title: 'Menu của quán', bodyClass: 'c-stack', body: [status, error, panel, tools] });
   let busy = false;
-  /** Only the controls that could send again are disabled while work runs. The page itself is not inert: the status and error lines stay readable. */
   const run = async (label: string, work: () => Promise<void>) => {
     if (busy) return;
     busy = true;
@@ -28,7 +27,6 @@ export function menuScreen(api: MenuApi, done: () => void): HTMLElement {
       busy = false;
       locked.forEach(el => { el.disabled = false; });
       status.textContent = '';
-      // Focus goes back to the control just used; if it was re-rendered away, to the first action of the page.
       if (origin && origin !== document.body && origin.isConnected && !origin.hasAttribute('disabled')) origin.focus();
       else tools.querySelector<HTMLElement>('button')?.focus();
     }

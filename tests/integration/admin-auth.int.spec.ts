@@ -20,7 +20,6 @@ import {
   totpNow,
 } from './support/admin-fixtures';
 
-// M01-D-LOGIN - administration web login (password, then TOTP) through the REAL Nest pipeline on a REAL PostgreSQL.
 describe('M01-D-LOGIN - administration login, cookies, CSRF and sessions', () => {
   let app: AdminApp;
   let system: SystemAccount;
@@ -90,8 +89,6 @@ describe('M01-D-LOGIN - administration login, cookies, CSRF and sessions', () =>
     expect(wrong.status).toBe(400);
     expect(adminErrorCode(wrong)).toBe('ADMIN_TOTP_INVALID');
 
-    // The same step as the enrollment code is refused (replay); the next step is not reachable in a test, so a
-    // previous-step code that was NOT used is the accepted case.
     const replay = await app.call('POST', '/totp/verify', {
       body: { code: totpNow(first.secret) },
       cookies: preauthCookies(preauth),

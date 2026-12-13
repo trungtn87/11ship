@@ -15,11 +15,6 @@ import { MenuRepository } from './menu-repository';
 import { MenuImageJanitor, MenuImageJanitorRuntime } from './menu-image-janitor';
 import { MenuService } from './menu-service';
 
-/**
- * Menu (M02-MON). Like Shop management it sits ABOVE Auth (M01) and Shop (M02): it imports the already built Auth dynamic module
- * (session guard + session-authorization participant) and ShopModule. Neither imports it, so the graph is acyclic.
- * `auth` must be the very same object AppModule passes to its own imports.
- */
 @Module({})
 export class MenuModule {
   static register(auth: DynamicModule): DynamicModule {
@@ -28,7 +23,6 @@ export class MenuModule {
       imports: [auth, FeedbackReadModule, ShopModule, ShopSetupCoreModule, MenuReadinessModule, OrdersCoreModule, TransactionModule, IdempotencyModule, AuditModule, OutboxModule],
       controllers: [MenuOwnerController, MenuPublicController, DiscoveryController],
       providers: [ShopEntitlements, MenuService, MenuRepository, DiscoveryService, MenuImageJanitor, MenuImageJanitorRuntime],
-      // The dish reads an Order needs (M10) go through the owner of the tables.
       exports: [MenuRepository, MenuImageJanitor],
     };
   }

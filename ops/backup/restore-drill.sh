@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# M12-F: the RESTORE DRILL — proves that what is on Google Drive can really be brought back: download the newest backup, check, decrypt, restore it into a SCRATCH database and run
-# verify.sql. It never touches the live database, sends no SMS/push/Discord and moves no money (the scratch database has no workers). The result is reported to M13 as RESTORE_TEST.
-# Run it from a timer (weekly is enough) or by hand. Settings as backup.sh (+ BACKUP_SCRATCH_URL).
 set -euo pipefail
 umask 077
 here="$(cd "$(dirname "$0")" && pwd)"

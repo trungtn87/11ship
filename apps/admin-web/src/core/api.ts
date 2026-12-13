@@ -1,9 +1,3 @@
-// HTTP client of the administration authentication (/v1/admin-auth). It knows the seven routes and their exact
-// bodies, and turns every outcome into a closed result type: the controller never sees a raw Response.
-//
-// Credentials travel ONLY as the backend's HttpOnly cookies (credentials: 'same-origin'); there is no bearer token
-// and nothing is written to localStorage/sessionStorage here. Origin is set by the browser, never by this code. The
-// CSRF token is passed in by the caller from memory and sent as x-csrf-token on mutations.
 
 export const API_BASE = '/v1/admin-auth';
 
@@ -33,12 +27,6 @@ export interface SessionData {
   readonly csrfToken: string;
 }
 
-/**
- * ok: the server answered with the expected success shape.
- * error: the server answered with an error envelope (or a bare 5xx); `code` is the backend code.
- * network: no usable answer at all (connection failed, aborted, unreadable or unexpected body). The request may or
- * may not have been executed by the server.
- */
 export type ApiResult<T> =
   | { readonly kind: 'ok'; readonly data: T }
   | {
@@ -46,35 +34,26 @@ export type ApiResult<T> =
       readonly status: number;
       readonly code: string;
       readonly retryAfterSeconds?: number;
-      /** `error.details` when the backend sent a non-empty object (only ADMIN_ACTIVATION_STEP_INVALID does). */
       readonly details?: Readonly<Record<string, unknown>>;
     }
   | { readonly kind: 'network' };
 
 export interface TransportRequest {
   readonly method: 'GET' | 'POST';
-  /** Path under the transport's base (may carry a query string for GET). */
   readonly path: string;
   readonly body?: unknown;
   readonly csrf?: string;
-  /** `Idempotency-Key` of a 1B mutation. One key per logical request: the caller keeps it, a timeout never makes a new one. */
   readonly idempotencyKey?: string;
 }
 
 export interface TransportResponse {
   readonly status: number;
   header(name: string): string | null;
-  /** The parsed JSON body, or undefined when there is none or it is not JSON. */
   json(): Promise<unknown>;
 }
 
 export type Transport = (request: TransportRequest) => Promise<TransportResponse>;
 
-/**
- * Communication timeout of one request, from sending it to the end of reading the response body (default 20 s). It
- * only bounds how long the page waits for the network; it has nothing to do with the session or challenge lifetimes,
- * which the server alone decides. A request that times out is reported as `network`: the server may still have done it.
- */
 export const REQUEST_TIMEOUT_MS = 20_000;
 
 export interface TransportTimers {
@@ -87,7 +66,6 @@ const defaultTimers: TransportTimers = {
   clearTimeout: (handle) => globalThis.clearTimeout(handle as Parameters<typeof globalThis.clearTimeout>[0]),
 };
 
-/** Rejects as soon as `signal` is aborted, whatever `promise` does (a stalled body stream may ignore the signal). */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
     return Promise.reject(new Error('aborted'));
@@ -108,7 +86,6 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** Reads the whole body as text under the request's deadline; on abort the stream is cancelled, not left open. */
 async function readBody(response: Response, signal: AbortSignal): Promise<string> {
   if (response.body === null) {
     return '';
@@ -130,11 +107,6 @@ async function readBody(response: Response, signal: AbortSignal): Promise<string
   }
 }
 
-/**
- * The browser transport: same-origin fetch, cookies included, never cached, no redirect followed. One deadline covers
- * the response headers AND the whole body: when it passes, the request is aborted (and the body stream cancelled), the
- * call rejects, and the timer is always cleared. Nothing here ever repeats a request.
- */
 export function fetchTransport(
   fetchImpl: typeof fetch,
   options: { timeoutMs?: number; timers?: TransportTimers; base?: string } = {},
@@ -208,7 +180,6 @@ export function str(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/** Retry-After as whole seconds >= 1, or undefined when absent or not a plain positive integer. */
 export function parseRetryAfter(header: string | null): number | undefined {
   if (header === null || !/^[0-9]{1,9}$/.test(header.trim())) {
     return undefined;
@@ -217,11 +188,6 @@ export function parseRetryAfter(header: string | null): number | undefined {
   return seconds >= 1 ? seconds : undefined;
 }
 
-/**
- * What every API client of the administration web shares: one transport, a closed result type, and the error mapping.
- * `call` turns a response into `ok` (one of `okStatuses` and a body the parser accepts), `error` (the backend's error
- * envelope) or `network` (no usable answer: the server may or may not have executed the request).
- */
 export class ApiClient {
   constructor(protected readonly transport: Transport) {}
 
@@ -260,7 +226,6 @@ export class ApiClient {
     const envelope = record(record(body)?.error);
     const code = str(envelope?.code);
     if (code === undefined) {
-      // A bare 5xx (proxy down, gateway error) is the generic unavailable answer; anything else unexplained is unusable.
       return response.status >= 500 ? { kind: 'error', status: response.status, code: 'SERVICE_UNAVAILABLE' } : { kind: 'network' };
     }
     const retryAfterSeconds = response.status === 429 ? parseRetryAfter(response.header('retry-after')) : undefined;
@@ -338,7 +303,6 @@ export class AdminAuthApi extends ApiClient {
     return this.call({ method: 'GET', path: '/me' }, sessionData);
   }
 
-  /** 204 is the only success. */
   async logout(csrf: string): Promise<ApiResult<null>> {
     let response: TransportResponse;
     try {

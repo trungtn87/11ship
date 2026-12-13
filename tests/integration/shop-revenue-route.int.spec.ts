@@ -2,9 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AuthApp, dataOf, registerUser, startAuthApp } from './support/auth-fixtures';
 import { createShopOwner } from './support/shop-management-fixtures';
 
-// #391 shop revenue, through the HTTP route: the access rules (no session, the wrong role, a shop id from the client) and the empty answer of a shop
-// with no completed order (real zeros, not an error). Order data is covered by shop-revenue.int.spec.ts; this file commits no order.
-
 describe('#391 shop revenue routes - access control and the empty answer', () => {
   let app: AuthApp;
   beforeAll(async () => {

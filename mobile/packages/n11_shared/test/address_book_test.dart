@@ -7,7 +7,6 @@ import 'package:n11_shared/testing.dart';
 
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
-/// An in-memory server of /v1/customers/me/addresses with independent optional pickup/delivery defaults.
 class FakeAddressServer {
   FakeAddressServer(this.api) {
     api.routes['GET /v1/customers/me/addresses'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{'data': <String, Object?>{'addresses': _view()}});
@@ -123,7 +122,6 @@ void main() {
     expect(t.controller.pending, isNotNull);
     expect(await t.controller.save(home), isFalse, reason: 'nothing else may be written while an outcome is unknown');
     final String key = t.api.to('POST', '/v1/customers/me/addresses').single.headers['idempotency-key']!;
-    // The server committed once; the retry carries the same key.
     t.server.replies[key] = json(201, <String, Object?>{'data': t.server.rows.single});
     expect(await t.controller.retryPending(), isTrue);
     expect(t.api.to('POST', '/v1/customers/me/addresses').last.headers['idempotency-key'], key);

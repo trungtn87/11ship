@@ -149,7 +149,6 @@ describe('installAdminWebHosting: serving', () => {
     writeFileSync(join(dir, 'js', 'dom', 'main.js'), 'console.log("main")');
     writeFileSync(join(dir, 'js', 'core', 'routes.js'), 'export {}');
     writeFileSync(join(dir, 'fonts', 'PlusJakartaSans-wght.woff2'), 'font');
-    // Things that exist on disk next to the build but must never be served.
     writeFileSync(join(dir, '.env'), 'SECRET=do-not-serve');
     writeFileSync(join(dir, 'js', 'dom', 'main.js.map'), '{}');
     writeFileSync(join(dir, 'js', 'dom', 'main.ts'), 'source');
@@ -180,7 +179,6 @@ describe('installAdminWebHosting: serving', () => {
     }
   }
 
-  // fetch() normalizes the path (dot segments, //), so raw request targets go through http.request.
   function rawGet(origin: string, target: string, method = 'GET'): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
     return new Promise((resolve, reject) => {
       const url = new URL(origin);
@@ -237,7 +235,6 @@ describe('installAdminWebHosting: serving', () => {
         expect(await response.text()).toContain('11Ship test');
         expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
       }
-      // The invitation token lives in the URL fragment, which a browser never sends; a query string changes nothing.
       expect((await fetch(`${origin}/invitations?status=PENDING`)).status).toBe(200);
     });
   });
@@ -251,7 +248,6 @@ describe('installAdminWebHosting: serving', () => {
       expect((await fetch(`${origin}/v1/admin-auth/x`, { method: 'DELETE' })).status).toBe(204);
       expect(nextCalls).toContain('GET /v1/health/ready');
       expect(nextCalls).toContain('POST /v1/admin-auth/login');
-      // Only a real /v1 prefix: a look-alike is a static miss, not an API call.
       expect((await fetch(`${origin}/v10/x`)).status).toBe(404);
       expect((await fetch(`${origin}/v1x`)).status).toBe(404);
     });
@@ -265,7 +261,6 @@ describe('installAdminWebHosting: serving', () => {
         expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
         expect(await response.text()).not.toContain('do-not-serve');
       }
-      // Raw targets that a client library would normalize away.
       for (const target of ['/js/%2e%2e/%2e%2e/.env', '/js/../.env', '/%2e%2e/.env', '//v1/health/ready', '//evil.example/x', 'http://evil.example/']) {
         const response = await rawGet(origin, target);
         expect(response.status).toBe(404);

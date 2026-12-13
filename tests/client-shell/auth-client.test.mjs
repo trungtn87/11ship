@@ -6,10 +6,6 @@ import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M01.06 — the shared client-auth adapter (apps/client-shared/src/auth) with a CONTROLLED fetch: only a stand-in can answer
-// slowly, wrongly, twice or never on demand, which is what the race and lost-response cases need. The same adapter against
-// the real backend and PostgreSQL is tests/integration/client-auth-adapter.int.spec.ts (CI).
-
 let out;
 let lib;
 const load = (name) => import(pathToFileURL(join(lib, name)).href);
@@ -20,8 +16,6 @@ before(() => {
   lib = join(built.dist, 'js', 'client-shared', 'src');
 });
 after(() => rmSync(out, { recursive: true, force: true }));
-
-// ---- helpers --------------------------------------------------------------------------------------------------------
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const VERIFICATION = '22222222-2222-4222-8222-222222222222';
@@ -53,7 +47,6 @@ const reply = (status, body, headers = {}) =>
     ? new Response(null, { status, headers })
     : new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
 
-/** A fetch whose answers come from `handler(call, index)`; an Error thrown/returned there is a dropped connection. */
 function stub(handler) {
   const calls = [];
   const fn = async (url, init) => {
@@ -127,8 +120,6 @@ const deferred = () => {
   return { promise, resolve };
 };
 const tick = () => new Promise((r) => setImmediate(r));
-
-// ---- request / response mapping --------------------------------------------------------------------------------------
 
 describe('mapping to the backend contract', () => {
   it('REGISTER OTP request and verify: path, body, deadlines counted from the request start', async () => {
@@ -262,7 +253,6 @@ describe('mapping to the backend contract', () => {
     await client.login({ phone: '0987654321', password });
     assert.equal(JSON.parse(calls[0].body).password, password);
     assert.equal(JSON.parse(calls[1].body).password, password);
-    // The full name is the one field the contract normalizes (NFC, collapsed spaces).
     await client.register({ ...REGISTER, fullName: '  Nguyễn   Văn  An ' });
     assert.equal(JSON.parse(calls[2].body).full_name, 'Nguyễn Văn An');
   });
@@ -284,7 +274,6 @@ describe('mapping to the backend contract', () => {
       assert.deepEqual([result.kind, result.code, result.unresolved], ['failure', 'BAD_RESPONSE', true], JSON.stringify(body).slice(0, 80));
       assert.equal(client.session.identity(), undefined);
     }
-    // 200 where 201 is the contract, a non-JSON body and an oversized body are wrong answers too.
     for (const response of [reply(200, signInBody()), new Response('<html>', { status: 201, headers: { 'content-type': 'text/html' } }), new Response('x'.repeat(70_000), { status: 201, headers: { 'content-type': 'application/json' } })]) {
       const { client } = await make(() => response);
       assert.equal((await client.register(REGISTER)).code, 'BAD_RESPONSE');
@@ -357,8 +346,6 @@ describe('mapping to the backend contract', () => {
   });
 });
 
-// ---- double submit, lost response, idempotency -----------------------------------------------------------------------
-
 describe('double submit and lost response', () => {
   it('a second identical call while one runs shares it (one request); another input answers IN_PROGRESS', async () => {
     const gate = deferred();
@@ -395,7 +382,6 @@ describe('double submit and lost response', () => {
       assert.equal(calls.length, 2);
       assert.equal(calls[1].headers['idempotency-key'], calls[0].headers['idempotency-key'], 'same key');
       assert.equal(calls[1].body, calls[0].body, 'same bytes');
-      // The attempt was answered: the next login is a new intent with a new key.
       await client.login(LOGIN);
       assert.notEqual(calls[2].headers['idempotency-key'], calls[0].headers['idempotency-key']);
     }
@@ -428,7 +414,6 @@ describe('double submit and lost response', () => {
     const wrong = await client.login({ ...LOGIN, password: 'wrong-password' });
     assert.equal(wrong.code, 'INVALID_CREDENTIALS');
     assert.equal(client.session.identity(), before);
-    // Even a 401 with a session code, answered to a LOGIN, is not an expired session.
     const { client: second } = await make((call, n) => (n === 1 ? reply(200, signInBody()) : reply(401, errorBody('SESSION_EXPIRED'))));
     await second.login(LOGIN);
     assert.equal((await second.login({ ...LOGIN, password: 'x-password' })).code, 'UNKNOWN');
@@ -444,8 +429,6 @@ describe('double submit and lost response', () => {
     assert.deepEqual(await pending, { kind: 'stale' });
   });
 });
-
-// ---- generation: stale responses -------------------------------------------------------------------------------------
 
 describe('stale responses', () => {
   for (const lateAnswer of ['success', 'failure']) {
@@ -510,7 +493,6 @@ describe('stale responses', () => {
     assert.deepEqual((await logoutB).value, { hadSession: true, serverRevoked: true });
     gate.resolve();
     assert.deepEqual((await logoutA).value, { hadSession: true, serverRevoked: true });
-    // A second tap during ONE logout still shares it.
     assert.equal((await client.login(LOGIN)).kind, 'ok');
     const first = client.logout();
     assert.equal(client.logout(), first);
@@ -641,8 +623,6 @@ describe('transport', () => {
     assert.deepEqual([calls[0].options.redirect, calls[0].options.credentials, calls[0].options.referrerPolicy, calls[0].options.cache], ['error', 'omit', 'no-referrer', 'no-store']);
   });
 });
-
-// ---- account package: own profile, wrong password, session end ----------------------------------------------------------
 
 const profileBody = (name = 'Nguyễn Văn An', version = 1, user = USER) => ({ data: { user_id: user, full_name: name, version } });
 const isProfile = (call) => call.url.endsWith('/v1/customer/me/profile');

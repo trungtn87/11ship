@@ -18,10 +18,6 @@ import { insertCommissionSource } from './support/delivery-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
-// The shop wallet with a monthly fee and the monthly promotion (Owner decision 2026-12-06) on a REAL PostgreSQL (the test database only): the database rules
-// (invariants, append-only, one settlement per month, one fee per order), the lazy settlement across the Vietnam month boundary, the acceptance gate, the
-// promotion order for a Shipper, and the races (two orders at once, two settlements at once, two completions spending one promotion).
-
 const vn = (year: number, month: number, day: number, hour = 12, minute = 0, second = 0, ms = 0): number => Date.UTC(year, month - 1, day, hour - 7, minute, second, ms);
 const DEC = (d: number, h = 12, m = 0) => vn(2026, 12, d, h, m);
 const JAN = (d: number, h = 12, m = 0) => vn(2027, 1, d, h, m);
@@ -77,7 +73,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     return { shopId, userId };
   }
 
-  /** A minimal order row of the shop (the fee needs a real order to point at). Its own triggers are lifted only for this insert. */
   async function makeOrder(shopId: string, customerUserId: string): Promise<string> {
     const orderId = randomUUID();
     const client = await pool.connect();
@@ -103,7 +98,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     return orderId;
   }
 
-  /** Test-only funding of a shop wallet through the real top-up path (request, then the bank credit). */
   async function topup(shopId: string, userId: string, amount: number, reference: string, nowMs = DEC(1)): Promise<void> {
     const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: BigInt(amount), nowMs }));
     const outcome = await tx((context) =>
@@ -129,7 +123,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     await setParams({ shipperPromo: 0, shopPromo: 0, shopFee: 10_000, topupMin: 100_000 });
   });
 
-  // Every case starts from the same parameters, whatever the previous one did before a failure.
   afterEach(async () => {
     await setParams({ shipperPromo: 0, shopPromo: 0, shopFee: 10_000, topupMin: 100_000, refundMinOrders: 100, refundPercent: 10 });
   });
@@ -179,7 +172,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     await pool.end();
   });
 
-  // ---------------------------------------------------------------------------------------------------------------------------------
   describe('top-up (bank transfer matched to a request)', () => {
     it('refuses a request below the configured minimum, and credits exactly once per bank transaction', async () => {
       const { shopId, userId } = await makeShop();
@@ -191,7 +183,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await expect(tx((context) => shopWallets.creditTopupFromBank(context, { ...input, amountVnd: 100_001n }))).resolves.toEqual({ kind: 'amount_mismatch' });
       await expect(tx((context) => shopWallets.creditTopupFromBank(context, input))).resolves.toMatchObject({ kind: 'credited' });
       expect(await walletOf(shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
-      // A repeat of the same transfer, and the same bank reference for another request, credit nothing.
       await expect(tx((context) => shopWallets.creditTopupFromBank(context, input))).resolves.toEqual({ kind: 'not_pending' });
       const second = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
       await expect(tx((context) => shopWallets.creditTopupFromBank(context, { ...input, walletId: second.walletId, requestId: second.requestId }))).resolves.toEqual({ kind: 'bank_record_exists' });
@@ -211,7 +202,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------------------------------------------------------------
   describe('fee, settlement across the Vietnam month, and the acceptance gate', () => {
     it('settles at 00:00 on day 1 on the first touch (23:59:59.999 is still the old month), main wallet first', async () => {
       const { shopId, userId } = await makeShop();
@@ -235,30 +225,24 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await setParams({ shopPromo: 12_000 });
       const { shopId, userId } = await makeShop();
       await topup(shopId, userId, 100_000, `FT${randomUUID().slice(0, 8)}`);
-      // 12 orders in December = 120000 owed, 100000 in the wallet, 12000 of promotion: 8000 stays as arrears.
       for (let i = 0; i < 12; i += 1) {
         const orderId = await makeOrder(shopId, userId);
         await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(3 + (i % 20)) }));
       }
-      // 100000 in the wallet + 12000 of promotion is LESS than the 120000 owed: no new order in December.
       expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, DEC(28)))).toBe(false);
       await tx((context) => shopWallets.overview(context, shopId, JAN(1, 0)));
       await tx((context) => shopWallets.overview(context, shopId, JAN(1, 0, 5)));
       expect(await settlementsOf(shopId)).toEqual([{ month_key: '2026-12-01', accrued_vnd: '120000', arrears_in_vnd: '0', from_main_vnd: '100000', from_promo_vnd: '12000', arrears_out_vnd: '8000' }]);
       expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '8000' });
-      // January has its own promotion (12000 > the 8000 of arrears), but the arrears are paid by the MAIN wallet: with 0 in the wallet the shop stays blocked.
       expect((await tx((context) => shopWallets.overview(context, shopId, JAN(2)))).promoRemainingVnd).toBe(12_000n);
       expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(false);
-      // The level of the month is fixed into the bucket when it was first used to decide: a later change of the configured level does not touch it.
       await setParams({ shopPromo: 0 });
       expect((await tx((context) => shopWallets.overview(context, shopId, JAN(3)))).promoRemainingVnd).toBe(12_000n);
       await topup(shopId, userId, 100_000, `FT${randomUUID().slice(0, 8)}`, JAN(3));
       expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(4)))).toBe(true);
-      // The arrears are paid FIRST by the next monthly settlement, from the new top-up, even in a month with no new order.
       await tx((context) => shopWallets.overview(context, shopId, vn(2027, 2, 1, 0, 0)));
       expect((await settlementsOf(shopId)).map((s) => [s.month_key, s.arrears_in_vnd, s.from_main_vnd, s.arrears_out_vnd])).toEqual([['2026-12-01', '0', '100000', '8000'], ['2027-01-01', '8000', '8000', '0']]);
       expect(await walletOf(shopId)).toEqual({ balance_vnd: '92000', arrears_vnd: '0' });
-      // The December bucket used exactly its grant and is never touched again.
       const bucket = await pool.query<{ granted_vnd: string; used_vnd: string }>(`SELECT granted_vnd::text, used_vnd::text FROM app.shop_promo_buckets WHERE shop_id = $1::uuid AND month_key = '2026-12-01'`, [shopId]);
       expect(bucket.rows).toEqual([{ granted_vnd: '12000', used_vnd: '12000' }]);
     });
@@ -325,7 +309,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       }
       const january = await tx((context) => shopWallets.overview(context, shopId, JAN(2)));
       expect([january.balanceVnd, january.arrearsVnd, january.promoRemainingVnd, january.canAcceptOrders]).toEqual([0n, 8_000n, 12_000n, false]);
-      // Fee 0 and the free window keep their exceptions.
       await setParams({ shopFee: 0 });
       expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(true);
     });
@@ -349,7 +332,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       };
       const webhookFirst = await run(false);
       const readFirst = await run(true);
-      // 30000 owed in December with an EMPTY wallet at 00:00: it becomes arrears; the 100000 that arrives afterwards is not used for it.
       expect(webhookFirst).toEqual({ wallet: { balance_vnd: '100000', arrears_vnd: '30000' }, settlements: [['2026-12-01', '0', '30000']] });
       expect(readFirst).toEqual(webhookFirst);
     });
@@ -375,7 +357,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(lock).toBeGreaterThan(-1);
       expect(lock).toBeLessThan(backfill);
       expect(backfill).toBeLessThan(trigger);
-      // No UNLOCK exists in PostgreSQL: the lock lasts until the migration transaction ends, i.e. after the trigger is installed.
       const missing = await pool.query(
         `SELECT count(*)::int AS n FROM app.wallet_bank_transactions t
           WHERE NOT EXISTS (SELECT 1 FROM app.wallet_bank_transaction_claims c
@@ -391,7 +372,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
         const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
         return { shopId, run: () => tx((context) => shopWallets.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: 100_000n, receivedAtIso: new Date().toISOString(), nowMs: DEC(2) })) };
       };
-      // Shop first, then the Shipper side.
       const first = `OW${randomUUID().slice(0, 8)}`;
       const a = await shopCredit(first);
       expect((await a.run()).kind).toBe('credited');
@@ -401,19 +381,16 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       } finally {
         client.release();
       }
-      // Shipper first, then the shop: the shop credit answers bank_record_exists and nothing is credited.
       const second = `OW${randomUUID().slice(0, 8)}`;
       const b = await shopCredit(second);
       const holder = await pool.connect();
       try {
         await claim(holder, second);
-        // The loser is a valid duplicate (Backlog G3 item 9), not an error: nothing is credited.
         await expect(b.run()).resolves.toEqual({ kind: 'bank_record_exists' });
       } finally {
         holder.release();
       }
       expect(await walletOf(b.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
-      // Racing: the Shipper claim is open in one transaction while the shop credit starts in another; the shop waits, and is refused once the claim commits.
       const third = `OW${randomUUID().slice(0, 8)}`;
       const c = await shopCredit(third);
       const racer = await pool.connect();
@@ -428,7 +405,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
         racer.release();
       }
       expect(await walletOf(c.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
-      // Racing the other way: the shop credit holds the identity open, the Shipper claim waits and is refused after the shop commits.
       const fourth = `OW${randomUUID().slice(0, 8)}`;
       const d = await shopCredit(fourth);
       const shopTx = await pool.connect();
@@ -449,7 +425,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------------------------------------------------------------
   describe('races', () => {
     it('two orders completing at the same time both get their fee; the same order twice gets one', async () => {
       const { shopId, userId } = await makeShop();
@@ -496,7 +471,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------------------------------------------------------------
   describe('database rules behind the application', () => {
     async function rejected(work: (client: PoolClient) => Promise<void>): Promise<string> {
       const client = await pool.connect();
@@ -549,9 +523,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
           [id, wallet, shopId, accrued, arrearsIn, main, promo, out],
         );
       expect(await rejected((client) => insert(client, randomUUID(), 5_000, 0, 0).then(() => undefined))).toMatch(/shop_wallet_settlements_amounts_ck/);
-      // Money taken (from_main > 0) without its MONTH_DEBIT cannot commit.
       expect(await rejected((client) => insert(client, randomUUID(), 10_000, 0, 0).then(() => undefined))).toMatch(/SHOP_WALLET_INVARIANT_VIOLATION/);
-      // A month debit that is smaller than the settlement's main part cannot commit.
       expect(
         await rejected(async (client) => {
           const id = randomUUID();
@@ -578,9 +550,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------------------------------------------------------------
   describe('Shipper commission: promotion first, the rest from the hold', () => {
-    /** A funded Shipper wallet (the credit is written with the source gate lifted: the money-in path is not under test here). */
     async function fundedShipper(shopId: string, userId: string, funds: number): Promise<{ driverId: string; walletId: string }> {
       const driverUser = await makeUser();
       const driverId = await createDriverFor(pool, driverUser, { status: 'ACTIVE' });
@@ -604,7 +574,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       return { driverId, walletId };
     }
 
-    /** An accepted assignment with its ACTIVE hold, as the accept command leaves it. */
     async function accepted(shop: { shopId: string; userId: string }, driverId: string, commissionVnd: number): Promise<string> {
       const client = await pool.connect();
       try {
@@ -623,11 +592,9 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       }
     }
 
-    /** "Giao thành công": the assignment and the delivery end and the commission is captured, in one transaction at the clock `nowMs`. */
     async function complete(assignmentId: string, nowMs: number, endedAtMs?: number): Promise<void> {
       await tx(async (context) => {
         await context.query('SET CONSTRAINTS app.deliveries_invariants, app.delivery_assignments_invariants DEFERRED');
-        // The refund reads ended_at, so a test can say when the delivery ended (default: the real clock, as before).
         const endedAt = endedAtMs === undefined ? null : new Date(endedAtMs).toISOString();
         await context.query(`UPDATE app.delivery_assignments SET status = 'COMPLETED', ended_at = COALESCE($2::timestamptz, now()), end_actor = 'SHIPPER', version = version + 1, updated_at = now() WHERE assignment_id = $1::uuid`, [assignmentId, endedAt]);
         const delivery = `(SELECT delivery_id FROM app.delivery_assignments WHERE assignment_id = $1::uuid)`;
@@ -671,7 +638,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await stateOf(walletId)).toEqual({ balance: '50000', held: '0', debits: [] });
       await complete(await accepted(shop, driverId, 10_000), DEC(6));
       await complete(await accepted(shop, driverId, 10_000), DEC(7));
-      // 25000 of promotion: 10000 + 10000 + 5000, so the third commission is debited 5000 only; it is never spent twice.
       expect(await stateOf(walletId)).toEqual({ balance: '45000', held: '0', debits: ['-5000'] });
       expect((await pool.query(`SELECT used_vnd::text FROM app.shipper_promo_buckets WHERE driver_id = $1::uuid`, [driverId])).rows).toEqual([{ used_vnd: '25000' }]);
     });
@@ -747,7 +713,6 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await setParams({ shipperPromo: 0 });
     });
 
-    /** Test-only: the commission debit of an assignment is written at the real clock; this moves its created_at into the Vietnam month the case is about. */
     async function backdateDebit(assignmentId: string, instantMs: number): Promise<void> {
       const client = await pool.connect();
       try {
@@ -788,19 +753,15 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await backdateDebit(second, DEC(6));
       expect(await stateOf(walletId)).toEqual({ balance: '80000', held: '0', debits: ['-10000', '-10000'] });
 
-      // January, first capture: December had 2 deliveries (>= 2) and 20000 paid from the main wallet, so the refund is 10% = 2000 in the January bucket.
-      // This delivery is fully covered by that promotion: no ledger debit, the balance stays.
       await complete(await accepted(shop, driverId, 1_000), JAN(5), JAN(5));
       expect(await refundsOf(driverId)).toEqual([
         { month_key: '2027-01-01', source_month_key: '2026-12-01', completed_orders: '2', commission_from_wallet_vnd: '20000', eligible: true, refund_vnd: '2000' },
       ]);
-      // December was decided at level 0 and is frozen as a bucket granted nothing (Backlog G3 item 5); only January is granted the refund.
       expect(await bucketsOf(driverId)).toEqual([
         { month_key: '2026-12-01', granted_vnd: '0', used_vnd: '0' },
         { month_key: '2027-01-01', granted_vnd: '2000', used_vnd: '1000' },
       ]);
 
-      // A second capture of January reads the stored refund (no second grant) and the bucket still caps the spending: 1000 left, 4000 from the main wallet.
       await complete(await accepted(shop, driverId, 5_000), JAN(6), JAN(6));
       expect(await refundsOf(driverId)).toHaveLength(1);
       expect(await bucketsOf(driverId)).toEqual([

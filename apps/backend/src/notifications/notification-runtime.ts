@@ -15,10 +15,8 @@ import { ReminderBatcher } from './reminder-batcher';
 const TICK_MS = 2_000;
 const RETENTION_EVERY_MS = 10 * 60_000;
 const PURGE_BATCH = 500;
-/** Bookkeeping (consumed event ids, finished reminders, offer rounds) is kept this long: far beyond any outbox redelivery. */
 const BOOKKEEPING_DAYS = 35;
 
-/** The outbox's outbound edge for M08: every event goes to the consumer; a rejection makes the outbox retry it (bounded, with backoff, then DEAD). */
 class ConsumerPublisher implements OutboxPublisher {
   constructor(
     private readonly events: NotificationEventService,
@@ -31,7 +29,6 @@ class ConsumerPublisher implements OutboxPublisher {
   }
 }
 
-/** Archive after the visible window, delete after the total window (both set by the Administration within bounds). Business rows are never touched. */
 @Injectable()
 export class NotificationRetention {
   constructor(
@@ -50,11 +47,6 @@ export class NotificationRetention {
   }
 }
 
-/**
- * The M08 worker. It runs in the API process on fixed short ticks and holds NO timer state of its own: the outbox, the reminder table and the push rows
- * carry every deadline, so a restart or a second instance neither resets nor doubles anything (the claims are SKIP LOCKED / lease based). It is not started
- * in tests, which call the same methods directly. The outbox has one outbound consumer in this build: M08.
- */
 @Injectable()
 export class NotificationRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   readonly dispatcher: OutboxDispatcher;
@@ -91,7 +83,6 @@ export class NotificationRuntime implements OnApplicationBootstrap, OnApplicatio
     await this.dispatcher.drain(5_000);
   }
 
-  /** One pass of everything M08 does in the background, never overlapping itself. */
   async tick(): Promise<void> {
     if (this.#running) {
       return;

@@ -14,10 +14,6 @@ export class DatabaseService implements OnApplicationShutdown {
     @Inject(APP_LOGGER) private readonly logger: JsonLogger,
   ) {}
 
-  /**
-   * Readiness probe: SELECT 1 on the pool, result checked. Never throws and never exposes
-   * driver errors; failure is reported as `false` with a short code in the log.
-   */
   async isReady(): Promise<boolean> {
     try {
       const result = await this.pool.query<{ ok: number }>('SELECT 1 AS ok');
@@ -32,12 +28,10 @@ export class DatabaseService implements OnApplicationShutdown {
     }
   }
 
-  // Runs after the HTTP server has been closed (Nest calls shutdown hooks after dispose).
   async onApplicationShutdown(): Promise<void> {
     await this.close();
   }
 
-  // Idempotent: pg throws if Pool.end() is called twice.
   close(): Promise<void> {
     const pending = this.closing ?? this.pool.end();
     this.closing = pending;

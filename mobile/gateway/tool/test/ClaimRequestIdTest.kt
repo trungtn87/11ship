@@ -12,11 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Regression and boundary tests for OD-2 item 5: stable claim request id.
- * Touches real [GatewayStore] and real [GatewayApi] methods, verifying durability across store
- * recreation via commit(), actual HTTP request field naming, and precise clearing lifecycle.
- */
 class ClaimRequestIdTest {
 
     private class TestPreferences(private val backing: MutableMap<String, Any?>, private val commitSuccess: Boolean = true) : SharedPreferences {
@@ -108,26 +103,21 @@ class ClaimRequestIdTest {
 
     @Test
     fun storeCommitIsDurableAcrossStoreRecreationAndRetries() {
-        // First claim generation
         val id1 = GatewayStore.getOrCreateClaimRequestId()
         assertNotNull(id1)
         assertTrue(id1.isNotBlank())
 
-        // Recreate the store from persistent storage (simulates service restart or separate call)
         GatewayStore.testPrefs = TestPreferences(backingMap)
         val persistedId = GatewayStore.claimRequestId()
         assertEquals("claim_request_id must be committed durably and survive store recreation", id1, persistedId)
 
-        // Retry must return the exact same claim request id without creating a new one
         val retryId = GatewayStore.getOrCreateClaimRequestId()
         assertEquals("Retry must reuse the identical claim request id", id1, retryId)
 
-        // Clear and verify durability across recreation
         GatewayStore.clearClaimRequestId()
         GatewayStore.testPrefs = TestPreferences(backingMap)
         assertNull("Cleared claim_request_id must be committed durably", GatewayStore.claimRequestId())
 
-        // Next poll generates a brand new ID distinct from id1
         val id2 = GatewayStore.getOrCreateClaimRequestId()
         assertNotNull(id2)
         assertNotEquals("Subsequent poll must generate a fresh request id", id1, id2)
@@ -157,7 +147,6 @@ class ClaimRequestIdTest {
         assertTrue(body.getBoolean("sms_permission"))
         assertFalse(body.getBoolean("paused"))
 
-        // When claimRequestId is null, the field is omitted
         api.claim(smsPermission = true, paused = false, claimRequestId = null)
         val secondBody = recordedBody
         assertNotNull(secondBody)
@@ -169,8 +158,6 @@ class ClaimRequestIdTest {
         val id = GatewayStore.getOrCreateClaimRequestId()
         assertNotNull(id)
 
-        // When server returns job == null (e.g. empty queue or expired lease):
-        // GatewayService clears claim_request_id
         GatewayStore.clearClaimRequestId()
         assertNull(GatewayStore.claimRequestId())
 
@@ -182,18 +169,14 @@ class ClaimRequestIdTest {
     fun claimRequestIdPreservedUntilMarkAttemptDurablySaves() {
         val id = GatewayStore.getOrCreateClaimRequestId()
 
-        // Before markAttempt (e.g. during claim network call): ID remains
         assertEquals(id, GatewayStore.claimRequestId())
 
-        // Simulate crash before markAttempt: store recreation still sees id
         GatewayStore.testPrefs = TestPreferences(backingMap)
         assertEquals("Crash before markAttempt must preserve claimRequestId for retry", id, GatewayStore.claimRequestId())
 
-        // Once job attempt is durably recorded via markAttempt: clear claim_request_id
         GatewayStore.markAttempt(null as android.content.Context?, "job-123", id)
         GatewayStore.clearClaimRequestId()
 
-        // Durably cleared
         GatewayStore.testPrefs = TestPreferences(backingMap)
         assertNull("claim_request_id must be cleared after markAttempt", GatewayStore.claimRequestId())
     }
@@ -203,14 +186,12 @@ class ClaimRequestIdTest {
         val id = GatewayStore.getOrCreateClaimRequestId()
         assertEquals(id, GatewayStore.claimRequestId())
 
-        // Simulation of Rejected(409) or Rejected(400): cleared to prevent endless retry loops
         val e409 = GatewayApi.Rejected(409)
         if (e409.status != 429) {
             GatewayStore.clearClaimRequestId()
         }
         assertNull("409 conflict must clear claim_request_id", GatewayStore.claimRequestId())
 
-        // Simulation of Rejected(429) (rate limited): NOT cleared so backoff retry keeps same id
         val retryId = GatewayStore.getOrCreateClaimRequestId()
         val e429 = GatewayApi.Rejected(429)
         if (e429.status != 429) {
@@ -224,18 +205,15 @@ class ClaimRequestIdTest {
         val oldId = GatewayStore.getOrCreateClaimRequestId()
         assertEquals(oldId, GatewayStore.claimRequestId())
 
-        // Re-pairing: saveCredential clears stale claim_request_id
         GatewayStore.saveCredential(null, "new_credential_after_device_re-pairing_xyz")
         assertNull("saveCredential during re-pairing must clear stale claim_request_id", GatewayStore.claimRequestId())
 
-        // Also verify unpair clears it
         GatewayStore.getOrCreateClaimRequestId()
         GatewayStore.unpair(null)
         assertNull("unpair must clear claim_request_id", GatewayStore.claimRequestId())
     }
     @Test
     fun getOrCreateClaimRequestIdFailsWhenCommitReturnsFalseAndDoesNotClaim() {
-        // Given an editor where commit() returns false
         GatewayStore.testPrefs = TestPreferences(backingMap, commitSuccess = false)
         var exceptionThrown = false
         try {
@@ -246,7 +224,6 @@ class ClaimRequestIdTest {
         assertTrue("getOrCreateClaimRequestId must throw IllegalStateException when commit() returns false", exceptionThrown)
         assertNull("claim_request_id must not be saved when commit fails", GatewayStore.claimRequestId())
 
-        // Verify GatewayApi.claim is NOT called when claimRequestId cannot be persisted
         var claimCalled = false
         val api = GatewayApi("https://gateway.example.com", "dummy_credential_for_tests_43_characters_len")
         api.httpTransport = { path, _ ->
@@ -258,26 +235,22 @@ class ClaimRequestIdTest {
             val id = GatewayStore.getOrCreateClaimRequestId()
             api.claim(smsPermission = true, paused = false, claimRequestId = id)
         } catch (e: IllegalStateException) {
-            // Expected: fail closed
         }
         assertFalse("Gateway must NOT call /jobs/claim when claim_request_id was not durably committed", claimCalled)
     }
 
     @Test
     fun markAttemptFailsWhenCommitReturnsFalseAndDoesNotSendOrClearClaimId() {
-        // 1. Establish an existing claim_request_id with working storage
         GatewayStore.testPrefs = TestPreferences(backingMap, commitSuccess = true)
         val claimId = GatewayStore.getOrCreateClaimRequestId()
         assertEquals(claimId, GatewayStore.claimRequestId())
 
-        // 2. Switch to failing storage where commit() returns false
         GatewayStore.testPrefs = TestPreferences(backingMap, commitSuccess = false)
         val markResult = GatewayStore.markAttempt(null as android.content.Context?, "job-123", "att-456")
         assertFalse("markAttempt must return false when commit fails", markResult)
         assertNull("Attempt must not be saved in storage when commit fails", GatewayStore.attempt())
         assertEquals("claim_request_id must NOT be cleared when markAttempt fails", claimId, GatewayStore.claimRequestId())
 
-        // 3. Verify process() simulation: radio is NOT touched, claim_request_id is NOT cleared
         var radioTouched = false
         var claimIdCleared = false
         val processSim = {

@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// One page per food order in 11Food: the shop reads and acts on the delivery INSIDE the order (no second page), the story is in plain words (no event key,
-// no internal code, no result repeated), and a direct delivery keeps its own page. The sources are fakes that record what the screens ask the server for.
-
 Future<void> mount(WidgetTester tester, Widget screen) async {
   tester.view.physicalSize = const Size(1080, 9600);
   tester.view.devicePixelRatio = 3;
@@ -31,7 +28,6 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 }
 
 Finder key(String value) => find.byKey(Key(value));
-/// A line of the chat feed (the closed card's own summary line is not the feed).
 Finder inFeed(String value) => find.descendant(of: find.byKey(const Key('order-chat')), matching: find.textContaining(value));
 Finder containing(String value) => find.textContaining(value);
 
@@ -168,7 +164,6 @@ class _Orders extends ShopOrderSource {
   Future<void> resolveCustody(String deliveryId, {required String resolution, String? note, required String key}) => throw UnimplementedError();
 }
 
-/// The chat feed of a screen under test: the milestones are the `story` lines of its JSON (the real server projects the same from the real events).
 OrderChatApi chatOfStory(Object? story) => SampleOrderChat(
       milestonesOf: (String _) => <ChatMilestone>[
         if (story is List<Object?>)
@@ -250,12 +245,10 @@ void main() {
       expect(key('m07-shipper-card'), findsOneWidget);
       expect(containing('Shipper Minh'), findsWidgets);
       expect(key('m07-incident'), findsOneWidget);
-      // The call number is named on the Shipper card's summary (no separate line, no separate "Giao hàng" card).
       expect(containing('Lần gọi shipper thứ 2'), findsOneWidget);
       for (final String line in <String>['Đã đặt đơn', 'Quán đã xác nhận', 'Đang tìm shipper', 'Shipper đã nhận đơn']) {
         expect(inFeed(line), findsOneWidget);
       }
-      // The result is told once, in the story; not again at the head of the card.
       expect(inFeed('Giao không thành công'), findsOneWidget);
       for (final String line in texts(tester)) {
         for (final RegExp bad in _technical) {
@@ -329,7 +322,6 @@ void main() {
       final _Deliveries deliveries = _Deliveries(deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}));
       final _Orders orders = _Orders(orderJson(delivery: deliveryJson(state: 'accepted', incident: false, can: <String>{'cancel'}), display: 'SHIPPER_COMING', can: <String, bool>{'cancel': true}));
       await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(orders), orderId: 'o1', deliveries: deliveries));
-      // Money: the two explanations sit behind the money card's ⓘ, the total stays on screen.
       expect(containing('ghi nhận thủ công'), findsNothing);
       expect(containing('Bạn thanh toán trực tiếp'), findsNothing);
       expect(key('order-total'), findsOneWidget);
@@ -339,7 +331,6 @@ void main() {
       expect(containing('Bạn thanh toán trực tiếp'), findsOneWidget);
       await tap(tester, find.text('Đã hiểu'));
       expect(key('info-hint-dialog'), findsNothing);
-      // Warnings are not behind an ⓘ: the banners of the order stay as they are (none for this order).
       expect(key('order-customer-edited'), findsNothing);
       await unmount(tester);
     });
@@ -350,20 +341,16 @@ void main() {
         <String, Object?>{'line_id': 'l1', 'menu_item_id': 'm1', 'name': 'Phở bò', 'note': 'Ít đá', 'quantity': 2, 'unit_price_vnd': 45000, 'line_total_vnd': 90000, 'removed': false, 'original': null},
       ];
       await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(_Orders(json)), orderId: 'o1', deliveries: _Deliveries(deliveryJson(state: 'accepted', incident: false))));
-      // Customer: closed by default; the name stays in the header, the rows (name, number) are not in the body.
       expect(key('section-customer-body'), findsNothing);
       expect(key('order-recipient'), findsOneWidget);
       expect(containing('Số điện thoại'), findsNothing);
-      // Dish: one line, quantity in bold, the note as a badge, no unit-price line.
       expect(key('m10-line-qty-l1'), findsOneWidget);
       expect(key('m10-line-note-l1'), findsOneWidget);
       expect(containing('Ít đá'), findsWidgets);
       expect(containing('/ món'), findsNothing);
-      // Fee: distance and payer on the fee line; no separate distance or payer rows.
       expect(containing('Phí giao ('), findsOneWidget);
       expect(containing('Quãng đường giao'), findsNothing);
       expect(key('m10-items-total'), findsOneWidget);
-      // The guidance is not a card on the page: a "?" opens it in a sheet.
       expect(containing('Không liên lạc được đối tác/khách'), findsNothing);
       await tap(tester, key('order-guidance-button'));
       expect(key('order-guidance-sheet'), findsOneWidget);
@@ -386,7 +373,6 @@ void main() {
       expect(deliveries.calls, <String>['cancel:d2:Chờ lâu']);
       expect(orders.calls, isEmpty);
       await unmount(tester);
-      // After the request ended the order is NOT cancelled: it reads as preparing and offers a new call.
       final Map<String, Object?> ended = deliveryJson(state: 'cancelled_by_merchant', incident: false);
       final _Orders after = _Orders(orderJson(delivery: ended, display: 'PREPARING', can: <String, bool>{'call_shipper': true, 'cancel': true}, story: <Map<String, Object?>>[..._story.sublist(0, 4), <String, Object?>{'at': '2026-10-20T11:30:00Z', 'text': 'Quán đã hủy yêu cầu giao — Chờ lâu'}]));
       await mount(tester, ShopOrderDetailScreen(runtime: runtimeOf(after), orderId: 'o1', deliveries: _Deliveries(ended)));

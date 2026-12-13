@@ -5,12 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// M10 phone screens on the sample store (one in-memory stand-in for the server, shared by both sides). What matters: the cart (one shop, same dish + same
-// note joins, another shop asks first, kept by the server), the checkout without a pin ("Chưa xác định phí", never 0đ), a changed price or a dish that is
-// gone is refused and the cart refreshed, a LOST answer is not reported as sent or failed and the same reference finds the Order (never two), the customer
-// cancels before confirmation (and, with a reason, after pickup), the shop edits then must give a reason, there is no "ready" step, a failed delivery keeps the
-// Order, and an ended Order draws no live position.
-
 Future<void> mount(WidgetTester tester, Widget screen) async {
   tester.view.physicalSize = const Size(1080, 9000);
   tester.view.devicePixelRatio = 3;
@@ -42,7 +36,6 @@ Finder containing(String value) => find.textContaining(value);
 int _tipAmount(String label) =>
     int.parse(label.replaceAll(RegExp(r'[^0-9]'), ''));
 
-/// Selects one tip chip directly from the horizontal tip chip row.
 Future<void> chooseTip(WidgetTester tester, String label) async =>
     tap(tester, key('checkout-tip-${_tipAmount(label)}'));
 
@@ -67,7 +60,6 @@ OrderRuntime runtimeOf(SampleOrderStore store) => OrderRuntime(
 final SampleDish pho = kSampleDishes[0];
 final SampleDish tea = kSampleDishes[2];
 
-/// Pinned checkout that captures the placed draft (tip, items, address) for payload assertions.
 Future<(OrderRuntime, _CapturedOrders)> capturedPinnedCheckout(
   WidgetTester tester,
 ) async {
@@ -218,7 +210,6 @@ void main() {
       );
       expect(cart.count, 4);
       expect(cart.itemsVnd, 180000);
-      // Leaving the app and coming back (a new controller on the same server) finds the same cart.
       final CartController again = CartController(
         source: SampleCustomerOrders(store),
       );
@@ -397,7 +388,6 @@ void main() {
             await capturedPinnedCheckout(tester);
         expect(key('checkout-tip'), findsOneWidget);
 
-        // Default: Không tip is selected, all 6 level chips exist horizontally, and old verbose copy/dropdown are gone.
         expect(
           tester.widget<ChoiceChip>(key('checkout-tip-none')).selected,
           isTrue,
@@ -423,15 +413,12 @@ void main() {
           reason: 'items 455k + fee 10k, no tip',
         );
 
-        // Pick 15k directly from the horizontal chip row.
         await chooseTip(tester, '15.000đ');
 
-        // The picked level is shown and the send total rises by exactly that amount.
         expect(find.text('15.000đ'), findsWidgets);
         expect(containing('Gửi đơn · 480.000đ'), findsOneWidget);
         expect(find.text('Tiền cảm ơn'), findsOneWidget);
 
-        // Back to Không tip: tip is 0 again, total back to no-tip.
         await chooseNoTip(tester);
         expect(
           tester.widget<ChoiceChip>(key('checkout-tip-none')).selected,
@@ -444,7 +431,6 @@ void main() {
         expect(find.text('Tiền cảm ơn'), findsNothing);
         expect(containing('Gửi đơn · 465.000đ'), findsOneWidget);
 
-        // Pick 30.000đ and send: the order request carries tip 30000 and the total is 495.000đ.
         await chooseTip(tester, '30.000đ');
         expect(containing('Gửi đơn · 495.000đ'), findsOneWidget);
         await tap(tester, key('checkout-send'));
@@ -570,7 +556,6 @@ void main() {
         expect(find.text('Tiền cảm ơn'), findsOneWidget);
         expect(find.text('20.000đ'), findsWidgets);
         expect(find.text('Tổng phí giao đề xuất'), findsOneWidget);
-        // The dropdown keeps every level in its (offstage) tree, so only the visible summary row counts here.
         expect(find.text('30.000đ').hitTestable(), findsOneWidget);
         expect(find.text('485.000đ'), findsWidgets);
         await unmount(tester);
@@ -769,7 +754,6 @@ void main() {
         await book.load();
         await mount(tester, CheckoutScreen(runtime: runtime, addresses: book));
 
-        // 1. Initial preview completes (items: 45k, fee: 10k, total: 55k)
         customer.pending.single.complete(
           pricedPreview(fee: 10000, distance: 2500, snapshot: 'initial'),
         );
@@ -780,7 +764,6 @@ void main() {
           isNotNull,
         );
 
-        // 2. Tip chips offer the six fixed levels; picking a level re-prices at once and invalidates the old total.
         for (final int level in kTipLevelsVnd) {
           expect(
             find.text('${level ~/ 1000}k'),
@@ -790,7 +773,6 @@ void main() {
         }
         await chooseTip(tester, '15.000đ');
 
-        // Picking a level re-prices at once (no debounce) and invalidates the old total.
         expect(
           customer.pending.length,
           2,
@@ -829,7 +811,6 @@ void main() {
           isNotNull,
         );
 
-        // 3. Late quote: 20k is in flight when the user switches to 10k. The late 20k quote is dropped and 10k is priced.
         await chooseTip(tester, '20.000đ');
         expect(customer.pending.length, 3);
         expect(customer.drafts.last.tipVnd, 20000);
@@ -884,7 +865,6 @@ void main() {
           isNotNull,
         );
 
-        // 4. Address with a different base fee: old total invalidated, new base fee + tip shown.
         await openRecipientSheet(tester);
         await tap(tester, key('checkout-pick'));
         await tap(tester, key('pick-saved-pinned-2'));
@@ -931,7 +911,6 @@ void main() {
           isNotNull,
         );
 
-        // 5. Lost GPS / null fee: Tip level chips are locked, and send stays blocked.
         await openRecipientSheet(tester);
         await tap(tester, key('checkout-pick'));
         await tap(tester, key('pick-saved-no-gps'));
@@ -979,7 +958,6 @@ void main() {
           reason: 'Cannot submit order with tip when fee is null',
         );
 
-        // 6. "Không tip" removes the tip (re-prices once) and clears selected chip.
         await chooseNoTip(tester);
         customer.pending[6].complete(
           const CheckoutPreview(
@@ -1601,7 +1579,6 @@ void main() {
         final String? originalClientRef = store.lastOrderClientRef;
         final String? originalId = store.lastOrderId;
 
-        // Verify fields and sheets are locked
         expect(tester.widget<InkWell>(key('checkout-address')).onTap, isNull);
         expect(tester.widget<InkWell>(key('checkout-time')).onTap, isNull);
         expect(tester.widget<InkWell>(key('checkout-notes')).onTap, isNull);
@@ -1618,7 +1595,6 @@ void main() {
           isNull,
         );
 
-        // Attempt taps: locked rows must not open sheets or reset UNKNOWN
         await tap(tester, key('checkout-address'));
         await tap(tester, key('checkout-notes'));
         expect(key('checkout-name'), findsNothing);
@@ -1636,7 +1612,6 @@ void main() {
         );
         expect(store.orderCount, 1);
 
-        // Lookup returns the exact original Order
         await tap(tester, key('checkout-lookup'));
         expect(key('order-sent'), findsOneWidget);
         expect(store.orderCount, 1);
@@ -1658,7 +1633,6 @@ void main() {
         await tap(tester, key('checkout-send'));
         await tester.pump();
 
-        // Request is pending
         expect(tester.widget<N11Button>(key('checkout-send')).loading, isTrue);
         expect(
           tester.widget<N11Button>(key('checkout-send')).onPressed,
@@ -1675,7 +1649,6 @@ void main() {
           isNull,
         );
 
-        // Try tapping send or opening recipient sheet while sending
         await tap(tester, key('checkout-address'));
         expect(key('checkout-name'), findsNothing);
         expect(store.placeAttempts, 1);
@@ -1722,7 +1695,6 @@ void main() {
         final (OrderRuntime runtime, SampleOrderStore store, _) =
             await readyPinnedCheckout(tester);
 
-        // Select 10k tip before sending
         await chooseTip(tester, '10.000đ');
         await settle(tester);
         expect(find.text('10.000đ'), findsWidgets);
@@ -1734,7 +1706,6 @@ void main() {
         final String? firstId = store.lastOrderId;
         final String? firstClientRef = store.lastOrderClientRef;
 
-        // Resend
         await tap(tester, key('checkout-resend'));
         expect(key('order-sent'), findsOneWidget);
         expect(
@@ -1754,13 +1725,11 @@ void main() {
         final (OrderRuntime runtime, SampleOrderStore store, _) =
             await readyPinnedCheckout(tester);
 
-        // Case 4a: Order never reached server
         store.failNextPlaceOffline = true;
         await tap(tester, key('checkout-send'));
         expect(key('checkout-unknown'), findsOneWidget);
         expect(store.orderCount, 0);
 
-        // Case 4b: Lookup fails with network glitch -> preserves UNKNOWN
         store.failNextLookupOffline = true;
         await tap(tester, key('checkout-lookup'));
         expect(
@@ -1770,7 +1739,6 @@ void main() {
         );
         expect(tester.widget<InkWell>(key('checkout-address')).onTap, isNull);
 
-        // Case 4c: Network ok, lookup confirms not found on server -> safe reset
         await tap(tester, key('checkout-lookup'));
         await settle(tester);
         expect(
@@ -1791,7 +1759,6 @@ void main() {
         );
         await closeRecipientSheet(tester);
 
-        // Now place order normally
         await tap(tester, key('checkout-send'));
         expect(key('order-sent'), findsOneWidget);
         expect(store.orderCount, 1);
@@ -1897,7 +1864,6 @@ void main() {
         );
         expect(containing('Shipper Minh Họa'), findsWidgets);
         expect(containing('Shipper đang đến quán'), findsWidgets);
-        // The map is closed by default (nothing heavy is built); the person opens it to see the position.
         expect(key('m07-location-card'), findsNothing);
         await tap(tester, key('section-map-header'));
         expect(key('m07-location-card'), findsOneWidget);
@@ -2255,7 +2221,7 @@ void main() {
         expect(
           containing('Nhập phí là số nguyên'),
           findsOneWidget,
-        ); // nothing is sent without an amount
+        );
         await tester.enterText(key('fee-proposal-amount').first, '22000');
         await settle(tester);
         await tap(tester, key('fee-proposal-send'));
@@ -2300,7 +2266,7 @@ void main() {
         expect(
           key('m07-reason-dialog'),
           findsOneWidget,
-        ); // a reason is required
+        );
         await tester.enterText(
           key('m07-reason-field').first,
           'Tôi không cần nữa',
@@ -2339,7 +2305,7 @@ void main() {
         expect(key('order-fee-decision'), findsNothing);
         final OrderView after = await runtime.customer.get(refused);
         expect(after.status, 'PREPARING');
-        expect(after.money.fee.amountVnd, 10000); // the earlier fee is kept
+        expect(after.money.fee.amountVnd, 10000);
         await unmount(tester);
         final String accepted = store.seed(
           status: 'PREPARING',
@@ -2502,7 +2468,7 @@ void main() {
       expect(
         displayStatusOf('READY'),
         DisplayStatus.preparing,
-      ); // an older server's flag nobody sets any more
+      );
       expect(DisplayStatus.delivering.label, 'Đang giao');
       expect(DisplayStatus.completed.label, 'Hoàn thành');
       expect(
@@ -2546,7 +2512,6 @@ void main() {
   );
 }
 
-/// A customer source whose cart writes can be made to fail like a lost connection.
 class _Offline extends SampleCustomerOrders {
   _Offline(super.store);
 

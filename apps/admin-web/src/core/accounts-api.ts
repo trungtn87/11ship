@@ -1,6 +1,3 @@
-// HTTP client of the read-only account data (M01 account read): GET /v1/admin-auth/permissions, /v1/admin/users,
-// /v1/admin/users/:id and /v1/admin/administrators. Cookie-only (HttpOnly session, same origin); nothing is stored here.
-// Every answer is parsed strictly: a body that does not have the documented shape is "unknown", never half-shown data.
 
 import {
   AccountsSource,
@@ -27,7 +24,6 @@ import {
 import { ApiClient, ApiResult, record, str } from './api.js';
 import { AppPermission, grantsFromPermissions } from './menu.js';
 
-/** The transport's base: this client's paths start with /admin-auth or /admin. */
 export const ACCOUNTS_BASE = '/v1';
 export const PAGE_SIZE = 20;
 
@@ -135,7 +131,6 @@ export function parseUserPage(data: Record<string, unknown>): UserPage | undefin
 const VERSION_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
 
 function consentOf(value: unknown): UserConsent | undefined | null {
-  // undefined = not sent (older server); null = sent but not the documented shape (the whole detail is then refused).
   if (value === undefined) {
     return undefined;
   }
@@ -201,7 +196,6 @@ export function parseUserDetail(data: Record<string, unknown>): UserDetail | und
       ...(shop === undefined ? {} : { shop: { name: typeof shopName === 'string' && shopName !== '' ? shopName : null, state: str(shop.status) as string } }),
       ...(driver === undefined ? {} : { driver: { state: str(driver.status) as string } }),
     },
-    // No timeline yet: the page shows nothing it did not receive. The actions are exactly what the server allows right now.
     events: [],
     allowedActions: actions,
     phoneVerified: data.phone_verified,
@@ -212,7 +206,6 @@ export function parseUserDetail(data: Record<string, unknown>): UserDetail | und
 
 const LIFECYCLE_ORDER: readonly LifecycleAction[] = ['LOCK', 'UNLOCK', 'DELETE'];
 
-/** A set of LOCK / UNLOCK (at most one of the two) and DELETE, without repeats; anything else is not the documented shape. */
 function allowedActionsOf(value: unknown): readonly LifecycleAction[] | undefined {
   if (!Array.isArray(value) || value.length > 2) {
     return undefined;
@@ -241,7 +234,6 @@ function nameList(value: unknown): readonly string[] | undefined {
   return value as string[];
 }
 
-/** The lifecycle facts of a detail: the lock reason and time, business data, work in progress, what a delete does and what blocks. */
 function lifecycleOf(value: unknown): UserLifecycle | undefined {
   const raw = record(value);
   if (raw === undefined) {
@@ -276,7 +268,6 @@ const RIGHT_LABEL: readonly (readonly [keyof Pick<AppPermission, 'canView' | 'ca
   ['canCancelOrders', 'Hủy đơn đang chạy'],
 ];
 
-/** "Khách hàng: Xem, Khóa" per app that has at least one right; "Chưa cấp quyền" when none. */
 export function scopeLabels(permissions: readonly AppPermission[]): readonly string[] {
   const labels: string[] = [];
   for (const row of permissions) {
@@ -327,19 +318,13 @@ function query(params: Readonly<Record<string, string | undefined>>): string {
 
 export interface LockAcknowledgement {
   readonly userId: string;
-  /** null for a permanent deletion: there is no account left to have a status. */
   readonly accountStatus: 'ACTIVE' | 'DISABLED' | null;
   readonly version: number | null;
-  /** DELETED = removed for good; LOCKED = the delete became a lock at the owner's request. Absent for a plain lock / unlock. */
   readonly result?: 'DELETED' | 'LOCKED';
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * {command_id, user_id, account_status, version, changed_at} (lock / unlock, or a delete that locked) or {command_id, user_id, result:'DELETED'}
- * (a permanent delete): an acknowledgement of the intent, not the current state.
- */
 export function parseLockAcknowledgement(data: Record<string, unknown>): LockAcknowledgement | undefined {
   const userId = str(data.user_id);
   const commandId = str(data.command_id);
@@ -363,7 +348,6 @@ export function parseLockAcknowledgement(data: Record<string, unknown>): LockAck
   return { userId, accountStatus: data.account_status, version, ...(data.result === 'LOCKED' ? { result: 'LOCKED' as const } : {}) };
 }
 
-/** The CSRF token of the shell session (from memory) and the way to read a fresh one. */
 export interface CsrfPort {
   csrf(): string | undefined;
   refresh(): Promise<boolean>;
@@ -389,13 +373,11 @@ export class AdminAccountsApi extends ApiClient {
     return this.call({ method: 'GET', path: `/admin/users/${encodeURIComponent(id)}` }, parseUserDetail);
   }
 
-  /** POST /v1/admin/users/:id/lock|unlock|delete. One request; the caller owns the key and never repeats the call by itself. */
   changeLock(csrf: string, command: LockCommand): Promise<ApiResult<LockAcknowledgement>> {
     return this.call(
       {
         method: 'POST',
         path: `/admin/users/${encodeURIComponent(command.id)}/${command.action === 'LOCK' ? 'lock' : command.action === 'DELETE' ? 'delete' : 'unlock'}`,
-        // The category only travels with a LOCK (the server refuses it elsewhere); VIOLATION is the server's default.
         body: {
           expected_version: command.version,
           reason: command.reason,
@@ -421,7 +403,6 @@ export class AdminAccountsApi extends ApiClient {
 
 type Failed = { readonly kind: 'failed'; readonly failure: Failure; readonly retryAfterSec?: number };
 
-/** Why a call did not give data. A lost answer is "offline": reading again is always safe. */
 export function failureOf(result: Exclude<ApiResult<unknown>, { kind: 'ok' }>): Failed {
   if (result.kind === 'network') {
     return { kind: 'failed', failure: 'offline' };
@@ -445,7 +426,6 @@ function pageState<Row>(items: readonly Row[], nextCursor: string | null): PageS
 const isCursorInvalid = (result: Exclude<ApiResult<unknown>, { kind: 'ok' }>, cursor: string | null): boolean =>
   cursor !== null && result.kind === 'error' && result.status === 400 && result.code === 'ADMIN_INPUT_INVALID';
 
-/** The real AccountsSource over the read-only endpoints. It keeps nothing: no rows, no cursor, no grants. */
 export function createAccountsSource(api: AdminAccountsApi, session?: CsrfPort): AccountsSource {
   return {
     async lock(command): Promise<LockResult> {
@@ -460,17 +440,14 @@ export function createAccountsSource(api: AdminAccountsApi, session?: CsrfPort):
       if (result.kind === 'ok') {
         return result.data.result === 'DELETED' ? { kind: 'deleted' } : { kind: 'ok' };
       }
-      // A definitive refusal although it is a 503: the server rolled everything back because it could not verify the account's records.
       if (result.kind === 'error' && result.code === 'USER_ACCOUNT_ACTIVITY_UNVERIFIED') {
         return { kind: 'unverified' };
       }
-      // No usable answer, or a server fault (503 TRANSACTION_OUTCOME_UNKNOWN included): the command may have been executed.
       if (result.kind === 'network' || result.status >= 500) {
         return { kind: 'unknown' };
       }
       switch (result.code) {
         case 'ADMIN_CSRF_INVALID':
-          // Refused before anything ran; a fresh token is read and the admin retries with the SAME key.
           await session.refresh();
           return { kind: 'unknown' };
         case 'ADMIN_SESSION_INVALID':
@@ -487,7 +464,6 @@ export function createAccountsSource(api: AdminAccountsApi, session?: CsrfPort):
         case 'USER_ACCOUNT_HAS_ACTIVE_WORK':
           return { kind: 'has-active-work' };
         case 'IDEMPOTENCY_BUSY':
-          // The same key is still being processed: asking again with it is exactly right.
           return { kind: 'unknown' };
         case 'ADMIN_AUTH_RATE_LIMITED':
           return { kind: 'rate-limited', ...(result.retryAfterSeconds === undefined ? {} : { retryAfterSec: result.retryAfterSeconds }) };

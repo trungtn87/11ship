@@ -3,13 +3,6 @@ import { isCompleteCode, isValidPassword, isValidPhone, sanitizeCodeInput } from
 import { authPage, codeInput, eyeIcon, field, h, message, primary, secondary, setMessage } from './dom.js';
 import { statePanel } from './states.js';
 
-// DOM of the public page that resets a forgotten ADMIN password (/reset): phone -> SMS code -> new password. The TOTP
-// factor is kept (the page never touches it). SYSTEM does not use this page: it recovers through the server tools.
-//
-// Nothing here talks to a server. The page asks `hooks.wired`; until the backend task (M01.16, form M01.19) exists it is
-// false, the buttons that would send something are disabled and the page says why. Passwords and codes live only in the
-// fields of the current step: the screen model never holds them, and a new step builds new (empty) fields.
-
 export type ResetCodeError = 'invalid' | 'expired' | 'locked' | 'unavailable';
 
 export type ResetScreen =
@@ -24,14 +17,12 @@ export type ResetScreen =
 
 export interface ResetHooks {
   readonly wired: boolean;
-  /** Reads the server's mode again after a failed read. */
   retryConfig?(): void;
   sendCode(phone: string): void;
   verify(code: string): void;
   resend(): void;
   setPassword(password: string): void;
   toLogin(): void;
-  /** Where "Về trang đăng nhập" points (default "/"; the Mini Business PWA uses "/business/" so it stays inside its scope). */
   loginHref?: string;
 }
 
@@ -205,7 +196,6 @@ export class ResetPage {
         return;
       }
       const value = next.input.value;
-      // The fields are emptied as soon as the request has the value.
       next.input.value = '';
       confirm.input.value = '';
       this.hooks.setPassword(value);

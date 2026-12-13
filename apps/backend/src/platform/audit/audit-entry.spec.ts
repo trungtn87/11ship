@@ -22,7 +22,6 @@ function entry(overrides: Record<string, unknown> = {}): AuditEntry {
   } as AuditEntry;
 }
 
-/** What prepareAuditEntry refuses with: the audit field, or the JSON validator's fixed reason. */
 function refusal(value: unknown): string {
   try {
     prepareAuditEntry(value as AuditEntry);
@@ -232,10 +231,8 @@ describe('prepareAuditEntry — metadata goes through the shared safe-JSON polic
   });
 
   it('accepts exactly 8 KiB of canonical JSON and rejects one byte more, counting UTF-8 bytes', () => {
-    // {"a":"..."} is 8 bytes of framing around the string.
     expect(refusal(entry({ metadata: { a: 'x'.repeat(8 * 1024 - 8) } }))).toBe('accepted');
     expect(refusal(entry({ metadata: { a: 'x'.repeat(8 * 1024 - 7) } }))).toBe('json:size');
-    // 2049 emoji are 4098 UTF-16 units but 8196 UTF-8 bytes.
     expect(refusal(entry({ metadata: { a: '\u{1F600}'.repeat(2049) } }))).toBe('json:size');
   });
 
@@ -276,7 +273,6 @@ describe('prepareAuditEntry — metadata goes through the shared safe-JSON polic
     expect(code).toContain("from '../shared/json/safe-json'");
     expect(code).toContain("from '../shared/json/json-policy'");
     expect(code).toContain('validateJson(metadata, AUDIT_METADATA_POLICY)');
-    // No local secret-key list, no local size/depth walker.
     expect(code).not.toMatch(/password|token|cookie|authorization|database_?url/i);
     expect(code).not.toMatch(/maxDepth|maxNodes|byteLength|Buffer\./);
   });

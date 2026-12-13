@@ -5,10 +5,6 @@ import { RECONSIDERATION_WINDOW_MS } from './feedback-constants';
 import { AttachmentMeta, ComplaintRow, MessageRow, ReconsiderationRow } from './complaint-repository';
 import { iso } from './review-views';
 
-// What each reader may see of a complaint. The Administration reads everything (internal notes included); the submitter reads what was written for them
-// and by them; a related party reads only what was addressed to its role or shown to all parties. A phone number, an account id and an internal note
-// never reach an app.
-
 export type Viewer = { readonly kind: 'ADMIN' } | { readonly kind: 'SUBMITTER' } | { readonly kind: 'PARTY'; readonly role: AudienceRole };
 
 export function messageVisible(viewer: Viewer, m: MessageRow): boolean {
@@ -22,7 +18,6 @@ export function messageVisible(viewer: Viewer, m: MessageRow): boolean {
   }
 }
 
-/** A picture follows the line it was attached to: whoever may read the line may open the picture. */
 export function attachmentVisible(viewer: Viewer, attachment: AttachmentMeta, messages: readonly MessageRow[]): boolean {
   const message = messages.find((m) => m.messageId === attachment.messageId);
   return message !== undefined && messageVisible(viewer, message);
@@ -57,7 +52,6 @@ export function reconsiderationView(r: ReconsiderationRow): JsonObject {
   return { closure_no: r.closureNo, requested_at: iso(r.requestedAtMs), reason: r.reason, status: r.status, decided_at: iso(r.decidedAtMs), decision_reason: r.decisionReason };
 }
 
-/** A line of the list ("Phản ánh của tôi"): enough to match what the detail will say. */
 export function complaintListItem(c: ComplaintRow, nowMs: number, relation: 'SUBMITTER' | 'PARTY', recon: ReconsiderationRow | undefined): JsonObject {
   return {
     complaint_id: c.complaintId,
@@ -83,7 +77,6 @@ export interface DetailInput {
   readonly nowMs: number;
 }
 
-/** The complaint as the SUBMITTER or a PARTY reads it. (The Administration has its own, fuller detail.) */
 export function complaintDetail(i: DetailInput): JsonObject {
   const { complaint: c, viewer } = i;
   const visibleMessages = i.messages.filter((m) => messageVisible(viewer, m));

@@ -6,7 +6,7 @@ import { APP_LOGGER } from '../../platform/logging/logging.module';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
 const EVERY_MS = 60 * 60_000;
-const BATCH_SIZE = 200; // Matches the cap in purge_stale_shipper_locations().
+const BATCH_SIZE = 200;
 const MAX_BATCHES_PER_RUN = 25;
 
 @Injectable()

@@ -5,7 +5,6 @@ const at = (iso: string) => Date.parse(iso);
 
 describe('Top món mua trong ngày: Vietnam day window (UTC+7, 00:00 to 24:00)', () => {
   it('starts at 00:00 Vietnam time and ends at the next 00:00 (exclusive)', () => {
-    // 2026-12-08 00:00 Asia/Ho_Chi_Minh is 2026-12-07T17:00:00Z.
     const window = vietnamDayWindow(at('2026-12-08T09:30:00Z'));
     expect(window.fromMs).toBe(at('2026-12-07T17:00:00Z'));
     expect(window.toMs).toBe(at('2026-12-08T17:00:00Z'));

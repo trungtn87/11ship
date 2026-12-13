@@ -16,9 +16,6 @@ import {
   settle,
 } from './test-support';
 
-// Unit tests of the ADMIN activation flow against a SCRIPTED server. Not integration tests: the real backend, the real
-// QR and a real browser are exercised by tests/integration/admin-web-browser.int.spec.ts.
-
 function setup(server: FakeServer) {
   const clock = new FakeClock();
   const controller = new ActivationController(server.activationApi(), clock);
@@ -29,7 +26,6 @@ function setup(server: FakeServer) {
 
 const exposed = (controller: ActivationController): string => JSON.stringify(controller.screen);
 
-/** Link opened: start (201) + the read that follows it. */
 async function toOtp(server: FakeServer, status: ReturnType<typeof otpStatus> = otpStatus('NONE')) {
   server.on('POST', '/start', startedFresh()).on('GET', '/state', status);
   const context = setup(server);
@@ -80,7 +76,6 @@ describe('activation - opening the link', () => {
       const { controller } = setup(server);
       await controller.begin(TOKEN);
       expect(controller.screen).toEqual({ name: 'unavailable', pending: false });
-      // The token was kept for the user's "Thử lại"; the second start is the user's click.
       await controller.retry();
       await settle();
       expect(controller.screen.name).toBe('otp');
@@ -144,7 +139,7 @@ describe('activation - opening the link', () => {
     expect(second.controller.screen.name).toBe('rate-limited');
     expect(second.controller.waitSeconds()).toBe(40);
     second.clock.advance(41_000);
-    expect(second.controller.screen.name).toBe('session-expired'); // the person opens the link again
+    expect(second.controller.screen.name).toBe('session-expired');
   });
 
   it('a lost answer to start: "unavailable"; the retry sends the same start once more (the user clicked)', async () => {
@@ -153,7 +148,7 @@ describe('activation - opening the link', () => {
     await controller.begin(TOKEN);
     expect(controller.screen.name).toBe('unavailable');
     await settle();
-    expect(server.count('POST', '/start')).toBe(1); // nothing was repeated by itself
+    expect(server.count('POST', '/start')).toBe(1);
     await controller.retry();
     await settle();
     expect(controller.screen.name).toBe('otp');
@@ -234,7 +229,7 @@ describe('activation - SMS step', () => {
     expect(server.count('POST', '/otp/request')).toBe(1);
     clock.advance(61_000);
     expect(controller.waitSeconds()).toBe(0);
-    expect(server.count('POST', '/otp/request')).toBe(1); // the end of the wait sends nothing
+    expect(server.count('POST', '/otp/request')).toBe(1);
   });
 
   it('TEST_DISPLAY: the displayed code is on the OTP screen only and goes with it', async () => {
@@ -277,7 +272,7 @@ describe('activation - SMS step', () => {
     await settle();
     expect(controller.screen).toMatchObject({ name: 'otp', codeError: 'invalid', otp: { attemptsLeft: 4 } });
     expect(server.count('POST', '/otp/verify')).toBe(1);
-    expect(server.requests.find((request) => request.path === '/otp/verify')?.body).toEqual({ code: '000000' }); // leading zeros kept
+    expect(server.requests.find((request) => request.path === '/otp/verify')?.body).toEqual({ code: '000000' });
   });
 
   it('an incomplete code sends nothing', async () => {
@@ -427,7 +422,7 @@ describe('activation - password and Authenticator', () => {
     expect(controller.screen.name).toBe('otp');
     clock.advance(60_000);
     await settle();
-    expect(server.count('GET', '/state')).toBe(1); // nothing before the expiry
+    expect(server.count('GET', '/state')).toBe(1);
     server.on('GET', '/state', actError(401, 'ADMIN_ACTIVATION_SESSION_INVALID'));
     clock.advance(61_000);
     await settle();
@@ -465,8 +460,8 @@ describe('activation - restart whose answer is lost (F1): recovered by GET /stat
     await settle();
     expect(controller.screen).toMatchObject({ name: 'invalidated', reason: 'ATTEMPTS_EXHAUSTED', canRestart: true, pending: false });
     expect((controller.screen as { stateUnknown?: boolean }).stateUnknown).toBeUndefined();
-    expect(server.count('POST', '/restart')).toBe(1); // no automatic second POST
-    await controller.restart(); // the user's own decision, with the CSRF of the latest read
+    expect(server.count('POST', '/restart')).toBe(1);
+    await controller.restart();
     await settle();
     expect(server.requests.filter((request) => request.path === '/restart').map((request) => request.csrf)).toEqual(['csrf-old', 'csrf-old-2']);
     expect(controller.screen.name).toBe('otp');
@@ -480,14 +475,14 @@ describe('activation - restart whose answer is lost (F1): recovered by GET /stat
     await controller.begin(undefined);
     await controller.restart();
     expect(controller.screen).toMatchObject({ name: 'invalidated', pending: false, stateUnknown: true, error: ADMIN_COPY.restartUnknown });
-    await controller.restart(); // not offered while the outcome is unknown
+    await controller.restart();
     clock.advance(120_000);
     await settle();
     expect(server.count('POST', '/restart')).toBe(1);
-    await controller.retryRead(); // the read fails again
+    await controller.retryRead();
     expect(controller.screen).toMatchObject({ name: 'invalidated', stateUnknown: true });
     expect(server.count('GET', '/state')).toBe(3);
-    await controller.retryRead(); // the read works: the new attempt
+    await controller.retryRead();
     expect(controller.screen).toMatchObject({ name: 'otp' });
     expect(server.count('POST', '/restart')).toBe(1);
     expect(server.count('GET', '/state')).toBe(4);

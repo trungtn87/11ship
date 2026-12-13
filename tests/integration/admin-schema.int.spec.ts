@@ -8,9 +8,6 @@ import { purgeSystem } from './support/admin-fixtures';
 import { loadIntegrationConfig, REPO_ROOT } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
 
-// M01-D-LOGIN - the database enforces the administration invariants on its own, and the two migration files obey the
-// repository rules. (The clean-install / upgrade / down-up mechanics of every migration are exercised by
-// auth-migration.int.spec.ts, which owns the database reset.)
 describe('M01-D-LOGIN - administration schema', () => {
   const dir = path.join(REPO_ROOT, 'database', 'migrations');
   const originSql = readFileSync(path.join(dir, '1791936000000_add-users-account-origin.sql'), 'utf8');
@@ -56,7 +53,6 @@ describe('M01-D-LOGIN - administration schema', () => {
       expect(sql).toContain('-- Up Migration');
       expect(sql).toContain('-- Down Migration');
     }
-    // Only the origin down migration may use a guard, and it must not use IF EXISTS either.
     expect(stripComments(adminSql)).not.toMatch(/IF\s+EXISTS/i);
     expect(stripComments(originSql)).not.toMatch(/IF\s+EXISTS/i);
   });
@@ -132,7 +128,6 @@ describe('M01-D-LOGIN - administration schema', () => {
     await expect(insertSession('2'.repeat(64))).rejects.toMatchObject({ code: '23505' });
     await expect(insertSession('NOT-HEX'.padEnd(64, 'x'), nonce, 'now()')).rejects.toMatchObject({ code: '23514' });
     await expect(insertSession('3'.repeat(64), `decode('abcd', 'hex')`, 'now()')).rejects.toMatchObject({ code: '23514' });
-    // A revoked one does not block a new active one.
     await pool.query(`UPDATE app.admin_sessions SET revoked_at = now() WHERE user_id = $1::uuid`, [user]);
     await insertSession('4'.repeat(64));
   });

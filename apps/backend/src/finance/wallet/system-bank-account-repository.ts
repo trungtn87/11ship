@@ -2,9 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// SQL of app.system_owned_bank_accounts for the SYSTEM configuration (M04-B2.2a): read, and INSERT of an account that is NOT yet receiving.
-// The INSERT writes the literal false (M04-B2.2a). The only UPDATE (M04-B2.2b) is the SYSTEM switch of can_receive, at the expected version: identity never changes.
-
 export interface SystemBankAccountRow {
   readonly accountId: string;
   readonly bankId: string;
@@ -39,7 +36,6 @@ function toAccount(row: RawAccount): SystemBankAccountRow {
 
 @Injectable()
 export class SystemBankAccountRepository {
-  /** The number of one receiving account (read only). Used by the SePay evidence link of a manual confirmation, which compares it with the statement line. */
   async accountNumberOf(context: TransactionContext, systemAccountId: string): Promise<string | undefined> {
     const result = await context.query<{ account_number: string }>('SELECT a.account_number FROM app.system_owned_bank_accounts a WHERE a.system_account_id = $1::uuid', [systemAccountId]);
     return result.rows[0]?.account_number;
@@ -56,10 +52,6 @@ export class SystemBankAccountRepository {
     return row === undefined ? undefined : toAccount(row);
   }
 
-  /**
-   * Inserts an account that cannot receive money yet (can_receive is the literal false). The unique (bank, number) decides a race: the
-   * loser inserts nothing and gets undefined, and nothing of the existing account is revealed.
-   */
   async insertInactive(
     context: TransactionContext,
     input: { accountId: string; bankId: string; accountNumber: string; accountHolder: string },
@@ -79,14 +71,12 @@ export class SystemBankAccountRepository {
     return row === undefined ? undefined : toAccount(row);
   }
 
-  /** The account row, FOR UPDATE: waits for a confirmation that holds it FOR SHARE, and blocks the next one until the switch is committed. */
   async lockForUpdate(context: TransactionContext, accountId: string): Promise<SystemBankAccountRow | undefined> {
     const result = await context.query<RawAccount>(`SELECT ${COLUMNS} FROM app.system_owned_bank_accounts a WHERE a.system_account_id = $1::uuid FOR UPDATE`, [accountId]);
     const row = result.rows[0];
     return row === undefined ? undefined : toAccount(row);
   }
 
-  /** Switches the receiving flag at the expected version (+1). The caller locked the row and decided that the value changes. */
   async setReceiving(context: TransactionContext, accountId: string, expectedVersion: number, receiving: boolean): Promise<SystemBankAccountRow | undefined> {
     const result = await context.query<RawAccount>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),

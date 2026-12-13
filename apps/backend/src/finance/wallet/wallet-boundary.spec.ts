@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M04-A1, proven on the code with comments removed.
-
 function walletFiles(): string[] {
   return readdirSync(sourcePath('finance/wallet'))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
@@ -30,10 +28,6 @@ describe('M04-A1 wallet core boundary', () => {
 
   it('moves money only as a TOPUP posting or a COMMISSION capture: one literal ledger INSERT each, the wallet UPDATE only in the two money services, no DELETE or TRUNCATE, a single INSERT of a literal-zero wallet', () => {
     const code = walletCode();
-    // M04-B2.2b: the UPDATEs are the conditional request change, the SYSTEM receiving switch and the balance move of the TOPUP posting.
-    // M04 step 2b (Owner 2026-11-20): the request report is one more conditional UPDATE of the request row (reported_at only, state unchanged).
-    // Owner 2026-11-27: a request never reported within 24 hours is ended by the system (one more conditional PENDING -> CANCELLED UPDATE; no money moves).
-    // M07: the commission hold changes the hold row (resolve once) and the wallet (held on reserve, held and balance on capture, held on release).
     expect([...(code.match(/\bUPDATE\s+app\.\w+/gi) ?? [])].sort()).toEqual([
       'UPDATE app.driver_wallets',
       'UPDATE app.driver_wallets',
@@ -55,7 +49,6 @@ describe('M04-A1 wallet core boundary', () => {
     expect(codeOf('finance/wallet/topup-settlement-repository.ts')).toContain('UPDATE app.driver_wallets');
     expect(code).not.toMatch(/\bDELETE\s+FROM\b/i);
     expect(code).not.toMatch(/\bTRUNCATE\b/i);
-    // M04 adjustments: a third literal ledger INSERT, in the adjustment repository only, and only for the two adjustment kinds with their own record.
     expect(code.match(/INSERT\s+INTO\s+app\.wallet_ledger_entries/gi)).toHaveLength(4);
     expect(codeOf('finance/wallet/wallet-adjustment-repository.ts')).toMatch(/INSERT INTO app\.wallet_ledger_entries[^`]*adjustment_id\)/);
     expect(codeOf('finance/wallet/wallet-adjustment-service.ts')).toMatch(/'ADJUSTMENT_CREDIT' : 'ADJUSTMENT_DEBIT'/);
@@ -101,15 +94,12 @@ describe('M04-A1 wallet core boundary', () => {
       'INSERT INTO app.wallet_withdrawal_events',
       'INSERT INTO app.wallet_withdrawals',
     ]);
-    // A receiving account is only ever inserted NOT receiving (the literal false); the switch takes its value from the SYSTEM command, never a literal true.
     expect(code).toContain('SELECT $1::uuid, $2, $3, $4, false, 1, clock.t, clock.t');
     expect(code).not.toMatch(/can_receive\s*=\s*true/i);
     expect(code).not.toMatch(/(UPDATE|DELETE\s+FROM)\s+app\.(wallet_topups|wallet_bank_transactions|wallet_ledger_entries|wallet_adjustments)/i);
-    // The bank record and the topup are written only by the settlement repository.
     for (const file of walletFiles().filter((name) => name !== 'finance/wallet/topup-settlement-repository.ts' && name !== 'finance/wallet/withdrawal-repository.ts')) {
       expect(codeOf(file)).not.toMatch(/INSERT\s+INTO\s+app\.(wallet_topups|wallet_bank_transactions)/i);
     }
-    // Outside the wallet package nothing issues SQL on these tables, and the topup modules issue no SQL at all.
     const outside = productionFiles().filter((name) => !name.startsWith('finance/wallet/') && /app\.(system_owned_bank_accounts|wallet_topup_requests|wallet_bank_transactions|wallet_topups)\b/.test(codeOf(name)));
     expect(outside).toEqual([]);
   });
@@ -151,7 +141,6 @@ describe('M04-A1 wallet core boundary', () => {
     expect(codeOf('orders-delivery/driver/driver.module.ts')).toMatch(/provide: DRIVER_WALLET_PORT, useExisting: DelegatingDriverWalletPort/);
     expect(codeOf('orders-delivery/driver/driver-wallet-port.ts')).toMatch(/#target: DriverWalletPort = new NotIntegratedDriverWalletPort\(\)/);
     expect(codeOf('finance/wallet/wallet.module.ts')).toContain('this.port.bind(this.wallet)');
-    // The only wallet file that answers the port is the one adapter; no other file names it.
     expect(walletFiles().filter((name) => /DRIVER_WALLET_PORT|readinessForOrders|settlementForClosure/.test(codeOf(name)))).toEqual(['finance/wallet/wallet-driver-port.ts']);
   });
 });

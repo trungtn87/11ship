@@ -2,14 +2,10 @@ import { readFileSync, readdirSync, statfsSync } from 'node:fs';
 import os from 'node:os';
 import tls from 'node:tls';
 
-// The measurements of the machine and of the outside world, behind one interface so the collector can be tested with scripted answers (no real outage is ever
-// created to test M13). Each method returns null / a failed result instead of throwing: "could not measure" is a fact the collector turns into "no data".
-
 export interface HttpProbeResult {
   readonly ok: boolean;
   readonly status: number | null;
   readonly latencyMs: number;
-  /** A fixed code for a failure (never a message): TIMEOUT, NETWORK, HTTP_503 ... */
   readonly code: string | null;
 }
 
@@ -24,14 +20,12 @@ export interface HostDisk {
 
 export interface HostProcess {
   readonly pid: number;
-  /** The short executable name only (comm, at most 32 characters). The command line and environment of a process are never read: they can hold secrets. */
   readonly name: string;
   readonly cpuPercent: number | null;
   readonly rssBytes: number;
   readonly memoryPercent: number;
 }
 
-/** One read-only measurement of the machine; any part that cannot be read on this platform is null (never invented). */
 export interface HostSnapshot {
   readonly sampledAtMs: number;
   readonly uptimeSeconds: number;
@@ -54,18 +48,12 @@ export interface DiskPathSpec {
 }
 
 export interface OpsSystemProbe {
-  /** The wider read-only picture of the host for the VPS monitoring page. Reads only /proc and node:os; never runs a command. */
   hostSnapshot(disks: readonly DiskPathSpec[]): HostSnapshot;
-  /** CPU use (percent) since the previous call; null on the first call or when it cannot be read. */
   cpuPercent(): number | null;
-  /** Memory in use (percent of total, "available" memory counted as free); null when it cannot be read. */
   memoryPercent(): number | null;
   diskPercent(path: string): number | null;
-  /** GET the process's own liveness endpoint over loopback. */
   selfHealth(): Promise<HttpProbeResult>;
-  /** GET an operator-configured health URL (M14). */
   get(url: string, timeoutMs: number): Promise<HttpProbeResult>;
-  /** Days until the certificate served by an https URL expires; null when it cannot be read. */
   certDaysLeft(baseUrl: string, timeoutMs: number): Promise<number | null>;
 }
 
@@ -74,7 +62,6 @@ export const OPS_SYSTEM_PROBE = Symbol('OPS_SYSTEM_PROBE');
 export interface NodeProbeOptions {
   readonly host: string;
   readonly port: number;
-  /** Test seam: reads a /proc file as text (default: the real file system) and lists the numeric /proc entries. */
   readonly readProc?: (path: string) => string;
   readonly listPids?: () => string[];
 }
@@ -130,7 +117,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
     };
   }
 
-  /** CPU since the previous snapshot, with its own baseline so the snapshot and the machine check never disturb each other's delta. */
   #snapshotCpu(): number | null {
     try {
       let idle = 0;
@@ -180,7 +166,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
         fromProc = true;
       }
     } catch {
-      // not Linux: the portable values below (no swap figure)
     }
     if (!fromProc) {
       total = os.totalmem();
@@ -204,7 +189,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
     }
   }
 
-  /** Whole-disk bytes read / written since boot (partitions and virtual devices are skipped so nothing is counted twice). */
   #diskIo(): HostSnapshot['io'] {
     try {
       let read = 0;
@@ -248,7 +232,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
     }
   }
 
-  /** Only /proc/<pid>/stat is read (name, CPU ticks, resident pages): never cmdline or environ, which can carry tokens and connection strings. */
   #processes(now: number, totalBytes: number): HostProcess[] {
     let pids: string[];
     try {
@@ -261,7 +244,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
     for (const raw of pids) {
       try {
         const stat = this.#read(`/proc/${raw}/stat`);
-        // "pid (comm) state ..." and comm may hold spaces or parentheses: the fields start after the LAST ')'.
         const open = stat.indexOf('(');
         const close = stat.lastIndexOf(')');
         if (open < 0 || close < open) continue;
@@ -273,7 +255,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
         ticks.set(pid, used);
         found.push({ pid, name: stat.slice(open + 1, close).replace(/[^\x20-\x7e]/g, '?').slice(0, 32), ticks: used, rss: rssPages * PAGE_BYTES });
       } catch {
-        // the process exited between the listing and the read
       }
     }
     const previous = this.#lastProc;
@@ -316,7 +297,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
         return Math.min(100, Math.max(0, (1 - Number(available[1]) / Number(total[1])) * 100));
       }
     } catch {
-      // not Linux, or no /proc: fall through to the portable value
     }
     const totalMem = os.totalmem();
     return totalMem > 0 ? Math.min(100, Math.max(0, (1 - os.freemem() / totalMem) * 100)) : null;
@@ -366,7 +346,6 @@ export class NodeSystemProbe implements OpsSystemProbe {
         resolve(null);
         return;
       }
-      // Only the certificate's expiry date is read; nothing is sent. Verification is off on purpose: an expired or mismatched certificate must still report its date.
       const socket = tls.connect({ host: url.hostname, port: Number(url.port || 443), servername: url.hostname, rejectUnauthorized: false, timeout: timeoutMs }, () => {
         const cert = socket.getPeerCertificate();
         socket.end();

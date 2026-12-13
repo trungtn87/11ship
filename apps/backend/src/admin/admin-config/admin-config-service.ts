@@ -28,14 +28,6 @@ interface Value {
   readonly unit?: string;
 }
 
-/**
- * M12-D: the configuration of the system in one place, WITHOUT a second source of values. Every number here is read from the module that owns it (the OTP
- * switches of the system settings, the Shipper wallet parameters, the M06 eligibility parameters and fee table, the M08 notification settings); the page edits
- * them only through those owners' own commands, which check the version, write their own history and audit row. What is fixed by the approved rules (the 3 km
- * radius, the 30-minute search, the commission, the position freshness) is listed as FIXED and has no edit anywhere: this page never turns a rule into a parameter.
- *
- * Every administrator may read (Owner decision 2026-10-17); only SYSTEM may change, and each owner decides that again on its own command.
- */
 @Injectable()
 export class AdminConfigService {
   readonly #lockTimeoutMs: number;
@@ -87,12 +79,10 @@ export class AdminConfigService {
           'security',
           'Bảo mật, OTP và chống spam',
           'M01',
-          // The version a save must echo is the SUM of the rows' versions (the owner's own group token).
           settings.reduce((sum, row) => sum + row.version, 0),
           maxMs(settings.map((row) => row.updatedAtMs)),
           [
             ...settings.map((row): Value => ({ key: row.key, label: row.key === 'otp_registration_enabled' ? 'OTP khi đăng ký' : 'OTP khi quên mật khẩu', value: row.value })),
-            // Issue #117: the SMS OTP limits are edited on their own page (Hệ thống › SMS & OTP); the values are read from the same row here.
             { key: 'cooldown_seconds', label: 'Chờ gửi lại mã OTP (chung mọi luồng và hai app)', value: otpPolicy.values.cooldown_seconds, unit: 'giây' },
             { key: 'max_wrong_attempts', label: 'Số lần nhập sai trước khi hủy luồng OTP', value: otpPolicy.values.max_wrong_attempts, unit: 'lần' },
             { key: 'phone_per_hour', label: 'Yêu cầu OTP mỗi số điện thoại / 1 giờ', value: otpPolicy.values.phone_per_hour, unit: 'lần' },
@@ -111,7 +101,6 @@ export class AdminConfigService {
           maxMs(walletRows.map((row) => row.updatedAtMs)),
           walletRows.map((row) => ({ key: row.key, label: row.key === 'topup_min_vnd' ? 'Nạp tối thiểu mỗi yêu cầu' : 'Rút tối thiểu (tham số lịch sử, không áp dụng khi đóng hoạt động)', value: row.valueVnd, unit: 'đ' })),
           [
-            // M04-C owns the commission as an append-only policy changed in Tài chính; each assignment snapshots the amount when it is accepted, so a new policy never changes a delivery already taken.
             { key: 'commission_vnd', label: `Hoa hồng mỗi đơn giao thành công (chính sách phiên bản ${String(commission.version)}, sửa ở Tài chính; chốt theo từng lần nhận)`, value: Number(commission.amountVnd), unit: 'đ' },
           ],
           { kind: 'WALLET', system_only: true, path: '/v1/admin/system-settings/shipper-wallet', note: 'Mức mới áp dụng cho yêu cầu mới; yêu cầu đang xử lý giữ điều kiện đã ghi nhận.' },
@@ -186,7 +175,6 @@ export class AdminConfigService {
           ],
           null,
         ),
-        // The backup rules are fixed by the Owner (not parameters). The history and its health are SYSTEM's page "Sao lưu và phục hồi"; here only the rules.
         group(
           'storage_backup',
           'Lưu trữ và sao lưu',
@@ -209,7 +197,6 @@ export class AdminConfigService {
     });
   }
 
-  /** The unified change history, from the audit rows each owner writes in the same transaction as its change (before / after, and the reason when given). */
   async changeHistory(sessionToken: string | undefined, group: ConfigGroupKey | null, limit: number): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context): Promise<JsonObject> => {

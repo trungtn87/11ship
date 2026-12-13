@@ -5,10 +5,6 @@ import { FIXTURE_KEYRING_ENV } from '../../apps/backend/src/platform/crypto/test
 import { createTestPki } from '../../apps/backend/src/platform/database/test-tls.fixture';
 import { COMPILED_MAIN, minimalChildEnv } from './support/test-helpers';
 
-// M01-A1 section 9: the real compiled entry point refuses invalid Auth configuration with a nonzero exit,
-// names ONLY the offending variables and never prints a value. Staging and production refuse to boot because
-// no production OTP provider exists yet (only OTP_PROVIDER is named). Every case is invalid, so the server
-// never starts or hangs.
 function startMain(env: Record<string, string | undefined>) {
   return spawnSync(process.execPath, [COMPILED_MAIN], {
     env: minimalChildEnv(env),
@@ -100,8 +96,6 @@ describe('M01-A1 — Auth configuration stops the process and leaks nothing', ()
       const result = startMain({
         ...base,
         APP_ENV: appEnv,
-        // Staging/production also refuse to start without a database CA (M00-D1). Supplying one lets this case
-        // reach the OTP gate it is about, which is evaluated after the configuration is accepted.
         DB_SSL_CA: createTestPki().caPem,
         AUTH_OTP_HMAC_SECRET: validSecret,
         CRYPTO_KEYRING: FIXTURE_KEYRING_ENV,

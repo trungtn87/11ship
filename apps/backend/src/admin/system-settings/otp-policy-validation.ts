@@ -5,7 +5,6 @@ import { OTP_POLICY_BOUNDS, OTP_POLICY_KEYS, OtpPolicyValues } from '../../accou
 export interface OtpPolicyBody {
   readonly expectedVersion: number;
   readonly values: OtpPolicyValues;
-  /** Why the limits change, written to the audit row and the history. */
   readonly reason: string | null;
 }
 
@@ -13,12 +12,6 @@ const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };
 
-/**
- * POST /v1/admin/system-settings/otp-policy: exactly the version the screen was loaded with, the six limits and an optional reason.
- * Every limit is a whole number inside its documented bounds (none can be 0: the limiters cannot be switched off), and the hourly
- * request limit of a phone cannot exceed its daily one. A decimal, a string, a missing field or an extra key is ADMIN_INPUT_INVALID
- * before anything is read or written; the database repeats the bounds as CHECKs.
- */
 export function parseOtpPolicyBody(body: unknown): OtpPolicyBody {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return invalid();

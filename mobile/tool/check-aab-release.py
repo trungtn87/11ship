@@ -1,19 +1,9 @@
 #!/usr/bin/env python3
-# Checks the MERGED manifest of a Play bundle (AAB) before it is published as a release artifact. The manifest comes from
-# `bundletool dump manifest --bundle=<aab>` (XML), so the rules see what Play will see, after every plugin's manifest is merged.
-# Exits 1 with a GitHub annotation on the first group of violations. Public values only; no secret is read or printed.
-#
-# Checked: package id, versionName/versionCode (equal to mobile/<app>/pubspec.yaml via app-version.sh), targetSdkVersion >= 36,
-# the permission allowlist (the same list as mobile/tool/check-apk-permissions.sh, so an AAB and an APK cannot disagree), no
-# REQUEST_INSTALL_PACKAGES anywhere, no background location anywhere, and the location service only where the app allows it:
-# Food: approximate location only; Ship: ShipLocationService with the location foreground type (name "location" or flag 0x8, see
-# has_location_fgs) and FOREGROUND_SERVICE_LOCATION.
-# Usage: check-aab-release.py <food|ship> <manifest.xml> <expected versionName> <expected versionCode>
 import re
 import sys
 import xml.etree.ElementTree as ET
+import zipfile
 
-# Same directory as this script: the Play submitted-versionCode gate (STORE-01 PR-B, M13.07).
 import play_versioncode_gate as play_gate
 
 ANDROID = '{http://schemas.android.com/apk/res/android}'
@@ -44,18 +34,15 @@ APPS = {
         'may_have_fgs_location': True,
     },
 }
-# Never allowed in any Play build, whatever the app (install packages: M13 only tells, never installs; background location is not requested).
 NEVER = {'android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.ACCESS_BACKGROUND_LOCATION'}
+BUNDLE_MANIFEST = 'base/manifest/AndroidManifest.xml'
+RESOURCE_TABLE = 'base/resources.pb'
 
 
 def fail(title, message):
     print(f'::error title={title}::{message}')
     sys.exit(1)
 
-
-# foregroundServiceType is a set of flags. bundletool may print it as the name ("location"), a '|' list ("location|dataSync"), or the
-# numeric/hex flag value (location = 0x8, so "8", "0x8", "9" = dataSync|location). Location is present when the name is listed or bit 0x8
-# is set. "dataSync" (1), "0" and a missing attribute are NOT location.
 LOCATION_FGS_BIT = 0x8
 
 
@@ -74,11 +61,117 @@ def has_location_fgs(value):
     return False
 
 
+def read_varint(data, pos):
+    value = shift = 0
+    while True:
+        byte = data[pos]
+        pos += 1
+        value |= (byte & 0x7F) << shift
+        if byte < 0x80:
+            return value, pos
+        shift += 7
+
+
+def proto_fields(data):
+    pos = 0
+    while pos < len(data):
+        key, pos = read_varint(data, pos)
+        number, wire = key >> 3, key & 7
+        if wire == 0:
+            value, pos = read_varint(data, pos)
+            yield number, value
+            continue
+        if wire == 2:
+            size, pos = read_varint(data, pos)
+        elif wire in (1, 5):
+            size = 8 if wire == 1 else 4
+        else:
+            raise ValueError(f'unsupported protobuf wire type {wire}')
+        if pos + size > len(data):
+            raise ValueError('truncated protobuf field')
+        if wire == 2:
+            yield number, data[pos:pos + size]
+        pos += size
+
+
+def repeated(data, wanted):
+    return [value for number, value in proto_fields(data) if number == wanted]
+
+
+def first(data, wanted, default=b''):
+    return next(iter(repeated(data, wanted)), default)
+
+
+def proto_elements(node):
+    element = first(node, 1, None)
+    if element is None:
+        return
+    attributes = {(first(a, 1).decode('utf-8'), first(a, 2).decode('utf-8')): a for a in repeated(element, 4)}
+    yield first(element, 3).decode('utf-8'), attributes
+    for child in repeated(element, 5):
+        yield from proto_elements(child)
+
+
+def resource_entries(table):
+    entries = {}
+    for package in repeated(table, 2):
+        package_id = first(first(package, 1), 1, 0)
+        for resource_type in repeated(package, 3):
+            type_id = first(first(resource_type, 1), 1, 0)
+            for entry in repeated(resource_type, 3):
+                entry_id = first(first(entry, 1), 1, 0)
+                entries[(package_id << 24) | (type_id << 16) | entry_id] = entry
+    return entries
+
+
+def resource_files(entries, resource_id, seen=frozenset()):
+    if resource_id in seen or resource_id not in entries:
+        raise ValueError(f'resource 0x{resource_id:08x} cannot be resolved in {RESOURCE_TABLE}')
+    variants = repeated(entries[resource_id], 6)
+    if not variants:
+        raise ValueError(f'resource 0x{resource_id:08x} has no value')
+    for variant in variants:
+        item = first(first(variant, 2), 4)
+        path = first(first(item, 5), 1)
+        alias = first(item, 1, None)
+        if path:
+            yield path.decode('utf-8')
+        elif alias is not None:
+            yield from resource_files(entries, first(alias, 2, 0), seen | {resource_id})
+        else:
+            raise ValueError(f'resource 0x{resource_id:08x} is neither a file nor a reference')
+
+
+def check_network_config(bundle_path):
+    try:
+        with zipfile.ZipFile(bundle_path) as bundle:
+            references = [attributes[(ANDROID[1:-1], 'networkSecurityConfig')]
+                          for tag, attributes in proto_elements(bundle.read(BUNDLE_MANIFEST))
+                          if tag == 'application' and (ANDROID[1:-1], 'networkSecurityConfig') in attributes]
+            if len(references) != 1:
+                fail('network security config', 'the bundle manifest does not set android:networkSecurityConfig')
+            resource_id = first(first(first(references[0], 6), 1), 2, 0)
+            files = list(resource_files(resource_entries(bundle.read(RESOURCE_TABLE)), resource_id))
+            configs = {path: list(proto_elements(bundle.read('base/' + path))) for path in files}
+    except (OSError, KeyError, zipfile.BadZipFile, ValueError, IndexError, TypeError, AttributeError) as error:
+        fail('network security config', f'cannot read it from the bundle: {error}')
+    for path, elements in configs.items():
+        if not elements or elements[0][0] != 'network-security-config':
+            fail('network security config', f'{path} is not a compiled network security config')
+        for tag, attributes in elements:
+            if tag != 'certificates':
+                continue
+            source = first(attributes.get(('', 'src'), b''), 3).decode('utf-8')
+            if source != 'system':
+                fail('network security config', f'{path} trusts certificates src={source!r}; '
+                                                'a release bundle may trust only the system store')
+
+
 def main(argv):
-    if len(argv) != 5:
-        print('usage: check-aab-release.py <food|ship> <manifest.xml> <versionName> <versionCode>', file=sys.stderr)
+    if len(argv) != 6:
+        print('usage: check-aab-release.py <food|ship> <manifest.xml> <versionName> <versionCode> <bundle.aab>', file=sys.stderr)
         return 2
-    app_name, manifest_path, want_name, want_code = argv[1:]
+    app_name, manifest_path, want_name, want_code, bundle_path = argv[1:]
     if app_name not in APPS:
         print('app must be food or ship', file=sys.stderr)
         return 2
@@ -94,7 +187,6 @@ def main(argv):
         fail('version mismatch', f"bundle {root.get(ANDROID + 'versionName')}/{root.get(ANDROID + 'versionCode')} "
                                  f'but pubspec says {want_name}/{want_code}')
 
-    # The versionCode must be above the highest versionCode Google Play has accepted for THIS package (per-package record).
     if not want_code.isdigit():
         fail('version mismatch', f'pubspec versionCode must be a positive integer, got {want_code!r}')
     try:
@@ -116,7 +208,6 @@ def main(argv):
     never = sorted(permissions & NEVER)
     if never:
         fail('forbidden permission', f'{app_name} must not request: ' + ', '.join(never))
-    # AndroidX adds a receiver permission named after THIS app's own package only; another package's prefix is refused.
     own_receiver = spec['package'] + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
     allowed = spec['allowed'] | {own_receiver}
     unexpected = sorted(permissions - allowed)
@@ -134,7 +225,6 @@ def main(argv):
             fail('missing permission', f'{app_name} must declare {need}')
     fgs = {'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_LOCATION'}
     if spec['may_have_fgs_location']:
-        # Ship's location service is a foreground service of type location: BOTH permissions are required, never one alone.
         missing = sorted(fgs - permissions)
         if missing:
             fail('missing permission', 'ship must declare ' + ' and '.join(missing) + ' (location foreground service)')
@@ -160,6 +250,8 @@ def main(argv):
         actual = services[ship_service[0]]
         if not has_location_fgs(actual):
             fail('foreground service type', f'ShipLocationService must declare foregroundServiceType with location (name "location" or flag 0x8); the bundle says foregroundServiceType={actual!r}')
+
+    check_network_config(bundle_path)
 
     print(f'aab ok ({app_name}): {package} {want_name}+{want_code}, targetSdk {target_sdk}, '
           f'permissions {", ".join(sorted(permissions))}')

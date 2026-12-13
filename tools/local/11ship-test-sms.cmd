@@ -1,8 +1,6 @@
 @echo off
 setlocal
 chcp 65001 >nul
-rem 11Ship test OTP inbox reader (M01.22): read-only, double-click friendly.
-rem Keeps the window open only when started by a double-click (or SHIP11_NO_PAUSE is not 1 there).
 set "DBL=0"
 echo %cmdcmdline% | find /i "%~nx0" >nul && set "DBL=1"
 where node >nul 2>nul

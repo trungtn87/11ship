@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food/food_tabs.dart';
+import 'package:food/ranking_gate.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
@@ -18,12 +19,18 @@ Future<FakeDiscoveryApi> pumpFood(WidgetTester tester, FakeDiscoveryApi discover
   final SessionController session = createSessionController(ClientApp.food, config, transport: api, bridge: FakeDeviceBridge());
   final AppFlows flows = createFlows(ClientApp.food, session, config, transport: api, location: FakeLocationProvider(), menuApi: FakeMenuApi(), discoveryApi: discovery, publicApi: FakePublicShopApi(null));
   await session.start();
-  await tester.pumpWidget(N11App(brand: foodBrand, tabs: buildFoodTabs(session, flows: flows), config: config, transport: healthy(), pollInterval: Duration.zero));
+  final RankingGate ranking = RankingGate(flows.m02!.discovery)..start();
+  addTearDown(ranking.dispose);
+  await tester.pumpWidget(foodApp(
+      session: session,
+      flows: flows,
+      ranking: ranking,
+      app: (List<TabSpec> tabs) => N11App(brand: foodBrand, tabs: tabs, config: config, transport: healthy(), pollInterval: Duration.zero, keepBottomNavOnChildRoutes: true)));
   await tester.pumpAndSettle();
   return discovery;
 }
 
-FakeDiscoveryApi withDay({Map<String, int> sold = const <String, int>{}}) => FakeDiscoveryApi(
+FakeDiscoveryApi withDay({Map<String, int> sold = const <String, int>{}, bool enabled = true}) => FakeDiscoveryApi(
       shops: <FakeShopEntry>[
         FakeShopEntry('s1', 'Ốc 11', dishes: const <FakeDishEntry>[
           FakeDishEntry('d1', 'Ốc hương hấp', 120000, 'c1'),
@@ -31,9 +38,58 @@ FakeDiscoveryApi withDay({Map<String, int> sold = const <String, int>{}}) => Fak
           FakeDishEntry('d3', 'Cua rang', 250000, 'c2'),
         ]),
       ],
-    )..soldToday = sold;
+    )
+  ..soldToday = sold
+  ..rankingEnabled = enabled;
+
+Future<void> returnToForeground(WidgetTester tester) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pumpAndSettle();
+}
+
+List<String> labels(WidgetTester tester) => <String>[for (final NavItem item in tester.widget<N11BottomNav>(find.byType(N11BottomNav)).items) item.label];
+
+const List<String> fourTabs = <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'Tài khoản'];
+const List<String> fiveTabs = <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'BXH', 'Tài khoản'];
 
 void main() {
+  testWidgets('BXH off on the server: four tabs, and the question is a small one', (WidgetTester tester) async {
+    final FakeDiscoveryApi discovery = await pumpFood(tester, withDay(enabled: false, sold: <String, int>{'d1': 3}));
+
+    expect(labels(tester), fourTabs);
+    expect(find.byKey(const Key('tab-ranking')), findsNothing);
+    expect(discovery.rankingRequests, <({String areaId, int limit})>[(areaId: 'a1', limit: 1)]);
+  });
+
+  testWidgets('a failing ranking request keeps the tab hidden', (WidgetTester tester) async {
+    await pumpFood(tester, withDay()..rankingFails = true);
+
+    expect(labels(tester), fourTabs);
+  });
+
+  testWidgets('every return to the foreground asks again: the tab appears, and disappears on "off" or on an error', (WidgetTester tester) async {
+    final FakeDiscoveryApi discovery = await pumpFood(tester, withDay(enabled: false));
+    expect(labels(tester), fourTabs);
+
+    discovery.rankingEnabled = true;
+    await returnToForeground(tester);
+    expect(labels(tester), fiveTabs);
+
+    await tester.tap(find.byKey(const Key('tab-ranking')));
+    await tester.pumpAndSettle();
+    discovery.rankingEnabled = false;
+    await returnToForeground(tester);
+    expect(labels(tester), fourTabs);
+    expect(tester.widget<N11BottomNav>(find.byType(N11BottomNav)).activeIndex, 0);
+
+    discovery.rankingEnabled = true;
+    await returnToForeground(tester);
+    discovery.rankingFails = true;
+    await returnToForeground(tester);
+    expect(labels(tester), fourTabs);
+  });
+
   testWidgets('BXH tab: the dishes bought most today in order, with place and count; a dish with no sale is not shown', (WidgetTester tester) async {
     final FakeDiscoveryApi discovery = await pumpFood(tester, withDay(sold: <String, int>{'d1': 3, 'd2': 7}));
     await tester.tap(find.byKey(const Key('tab-ranking')));
@@ -45,7 +101,6 @@ void main() {
     expect(find.text('Bạch tuộc nướng'), findsOneWidget);
     expect(find.text('7 lượt mua'), findsOneWidget);
     expect(find.byKey(const Key('day-ranking-d3')), findsNothing);
-    // 7 bought comes first (place 1), then 3.
     expect(find.descendant(of: find.byKey(const Key('day-ranking-d2')), matching: find.text('1')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('day-ranking-d1')), matching: find.text('2')), findsOneWidget);
     expect(find.byKey(const Key('day-ranking-see-all')), findsOneWidget);

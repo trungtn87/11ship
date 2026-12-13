@@ -180,7 +180,6 @@ class LocationReporterTest {
         var first = true
         transport.duringPut = { if (first) { first = false; reporter.stop(); begin(); reporter.submit(fix(9)) } }
         reporter.submit(fix(1))
-        // The old answer is dropped; the new run sent its own fix once.
         assertEquals(2, transport.sent.size)
         assertEquals(listOf("uploaded"), events.log)
     }

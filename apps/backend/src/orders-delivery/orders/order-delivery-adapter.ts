@@ -10,13 +10,6 @@ import { ORDER_OPERATIONS } from './order-constants';
 import { OrderRecorder } from './order-recorder';
 import { OrderRepository, OrderRow } from './order-repository';
 
-/**
- * What M07 may ask of the Orders module (the port it owns): a new call is allowed only for a confirmed, running Order of that shop, and a COMPLETED delivery
- * completes the Order exactly once. It sits in the Orders core module (repository + recorder only) so M07 depends on it and not the other way round.
- *
- * Lock order: both methods run while the caller holds the delivery row (or no delivery row) and lock only the ORDER row, the last lock of every path
- * (user, session, shop, Shipper, delivery, order).
- */
 @Injectable()
 export class OrderDeliveryAdapter implements OrderDeliveryPort {
   constructor(
@@ -37,7 +30,6 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
     if (order.status !== 'PREPARING') {
       throw new AppError('ORDER_STATE_CONFLICT');
     }
-    // At most one delivery is active per Order: a new call while one is running is a conflict, not a database error.
     const latest = await this.orders.latestDeliveryState(context, orderId);
     if (latest !== null && ACTIVE_STATES.includes(latest)) {
       throw new AppError('ORDER_STATE_CONFLICT');
@@ -51,7 +43,6 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
       throw new TechnicalError('internal', 'The order of a completed delivery vanished');
     }
     if (order.status === 'COMPLETED') {
-      // A repeated or late report: the Order was completed by the delivery that finished first. Nothing is done twice.
       return;
     }
     if (order.status !== 'PREPARING') {
@@ -61,8 +52,7 @@ export class OrderDeliveryAdapter implements OrderDeliveryPort {
     if (after === undefined) {
       throw new TechnicalError('internal', 'Order changed under its lock');
     }
-    // The platform fee of the shop: a debit of this month, once per order (Owner 2026-12-06). The shop wallet row is locked last, after the order.
-    await this.shopWallet.accrueForCompletedOrder(context, { shopId: order.shopId, orderId, // ONE instant: the order's own ended_at (just written above), so the fee and the end of the order are in the same Vietnam month.
+    await this.shopWallet.accrueForCompletedOrder(context, { shopId: order.shopId, orderId,
       nowMs: after.endedAtMs ?? (await freshClockMs(context)) });
     await this.recorder.record(context, {
       order: after,

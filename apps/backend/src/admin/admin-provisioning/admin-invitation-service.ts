@@ -51,13 +51,6 @@ import { AdminSystemActor, LockedActor } from './admin-system-actor';
 
 type ReplayKind = 'create' | 'reissue' | 'revoke';
 
-/**
- * ADMIN invitations by the SYSTEM administrator (contract sections 6.6-6.9 and 8.4). create / reissue / revoke run in ONE
- * transaction opened by the idempotency executor: L1 (advisory + record) -> L3 phone -> L4 users X -> L5 membership X ->
- * L6 factor S -> L7 session S -> L8 invitation X -> L9 operation X -> database clock -> checks (authz > step-up >
- * business) -> writes -> audit -> the executor's record -> COMMIT. Any error rolls everything back, the operation
- * stays VERIFIED and the Idempotency-Key is not consumed. The executor never runs the callback twice.
- */
 @Injectable()
 export class AdminInvitationService {
   readonly #lockTimeoutMs: number;
@@ -74,7 +67,6 @@ export class AdminInvitationService {
     private readonly identities: AdminIdentityParticipant,
     private readonly crypto: AdminCrypto,
     private readonly audit: AuditWriter,
-    // M01-D-ADMIN-1C: the 1B section 8.8 hook that ends a live activation when its invitation is closed.
     private readonly activation: AdminActivationInvalidator,
     @Inject(ADMIN_LIMITER_KEY) private readonly limiterKey: AdminLimiterKey,
     @Inject(APP_CONFIG) appConfig: AppConfig,
@@ -84,8 +76,6 @@ export class AdminInvitationService {
     this.#ttlSeconds = adminConfig.invitationTtlSeconds;
     this.#activationOrigin = adminConfig.activationOrigin;
   }
-
-  // ----- create (6.6, 8.4.1) -------------------------------------------------------------------------------------
 
   async create(
     sessionToken: string | undefined,
@@ -120,7 +110,6 @@ export class AdminInvitationService {
           if (nowMs < pending.expiresAtMs) {
             throw new AppError('ADMIN_INVITATION_PENDING_EXISTS');
           }
-          // Expired but not yet terminal: it still holds the one-PENDING-per-phone index, so it is closed first.
           const version = await this.invitations.transition(context, pending.invitationId, pending.version, { to: 'EXPIRED' });
           if (version === undefined) {
             throw new TechnicalError('internal', 'Locked pending invitation could not be expired');
@@ -160,8 +149,6 @@ export class AdminInvitationService {
       },
     );
   }
-
-  // ----- reissue (6.8, 8.4.2) ------------------------------------------------------------------------------------
 
   async reissue(
     sessionToken: string | undefined,
@@ -203,7 +190,6 @@ export class AdminInvitationService {
         if (old === undefined) {
           throw new AppError('ADMIN_INVITATION_NOT_FOUND');
         }
-        // Q2: only a PENDING invitation is reissued, also one that is already past expires_at.
         if (old.status !== 'PENDING') {
           throw new AppError('ADMIN_INVITATION_NOT_PENDING');
         }
@@ -220,11 +206,9 @@ export class AdminInvitationService {
         if (oldDetail === undefined) {
           throw new TechnicalError('internal', 'Locked invitation is missing');
         }
-        // Q1: absent -> the old sealed snapshot (immutable, so a plain read is exact); present -> the new snapshot.
         const permissions = payload.permissions ?? (await this.reader.permissions(context, payload.invitationId));
 
         const newId = randomUUID();
-        // The OLD row becomes terminal FIRST (deferred successor FK), then the successor PENDING is inserted.
         const superseded = await this.invitations.transition(context, payload.invitationId, old.version, {
           to: 'SUPERSEDED',
           successorId: newId,
@@ -260,8 +244,6 @@ export class AdminInvitationService {
       },
     );
   }
-
-  // ----- revoke (6.9, 8.4.3) -------------------------------------------------------------------------------------
 
   async revoke(
     sessionToken: string | undefined,
@@ -303,7 +285,6 @@ export class AdminInvitationService {
         if (old === undefined) {
           throw new AppError('ADMIN_INVITATION_NOT_FOUND');
         }
-        // Owner decision: revoke only a PENDING invitation, also one that is already past expires_at.
         if (old.status !== 'PENDING') {
           throw new AppError('ADMIN_INVITATION_NOT_PENDING');
         }
@@ -335,8 +316,6 @@ export class AdminInvitationService {
       },
     );
   }
-
-  // ----- reads (6.7, 6.9, 8.3.3) ---------------------------------------------------------------------------------
 
   async get(sessionToken: string | undefined, invitationId: string): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
@@ -374,19 +353,6 @@ export class AdminInvitationService {
     });
   }
 
-  // ----- shared steps ---------------------------------------------------------------------------------------------
-
-  /**
-   * Finding (review of #41 at ad9b092): the target lookup of reissue/revoke must not answer an ADMIN-role (or an
-   * otherwise invalid) session with a NOT_FOUND that reveals whether an invitation id exists. So, BEFORE the lookup,
-   * a separate read-only authorization transaction runs the full actor check under shared locks in the module order
-   * (L4 users S -> L5 membership S -> L6 factor S -> L7 session S, lock_timeout first), reads the database clock after
-   * those locks and requires a live SYSTEM session (assertLive): ADMIN -> 403 ADMIN_FORBIDDEN, expired / revoked /
-   * factor or membership drift -> 401 ADMIN_SESSION_INVALID, for an existing and an unknown id alike. Only then is
-   * the IMMUTABLE phone read (plain SELECT, no lock) to derive the L3 key; an unknown id is then 404. The transaction
-   * ends (read-only commit) before the coordinator starts, so no actor lock is ever held while L1/L3 are acquired; the
-   * coordinator and the replay hook repeat the authoritative actor check under their own locks.
-   */
   async #authorizeAndTargetPhone(known: SessionLookup, invitationId: string): Promise<string> {
     const phone = await this.transactions.withTransaction(async (context): Promise<string | undefined> => {
       await setBusinessLockTimeout(context, this.#lockTimeoutMs);
@@ -401,7 +367,6 @@ export class AdminInvitationService {
     return phone;
   }
 
-  /** Contract 7.3: the operation is usable for exactly this request, by the database clock read after the last lock. */
   #assertUsable(
     operation: OperationRow | undefined,
     actor: LockedActor,
@@ -433,7 +398,6 @@ export class AdminInvitationService {
     }
   }
 
-  /** VERIFIED -> CONSUMED in the mutation's transaction; a row past expires_at by the statement clock does not match. */
   async #consume(context: TransactionContext, operationId: string): Promise<void> {
     if (!(await this.operations.consume(context, operationId))) {
       throw new AppError('ADMIN_STEP_UP_REQUIRED');
@@ -446,7 +410,6 @@ export class AdminInvitationService {
     input: { phone: string; fullName: string; note: string | null; permissions: readonly InvitationPermission[] },
     invitationId: string = randomUUID(),
   ): Promise<{ detail: InvitationDetail; link: string }> {
-    // 32 CSPRNG bytes through the administration crypto (a failing RNG is a 503, never a weaker token).
     const token = generateToken((size) => this.crypto.randomBytes(size));
     await this.invitations.create(context, {
       invitationId,
@@ -488,12 +451,6 @@ export class AdminInvitationService {
     });
   }
 
-  /**
-   * Sensitive replay (9.3, F2). Same context as the executor, read-only, LOCK BEFORE READ, and nothing is decrypted
-   * unless this resolves to true: the current session must still be a live SYSTEM session of the same actor, and for
-   * create/reissue the invitation behind the stored link must still be PENDING and before its expires_at, by the
-   * database clock read after these locks. Otherwise 409 ADMIN_INVITATION_NOT_REPLAYABLE, before any decryption.
-   */
   async #authorizeReplay(context: TransactionContext, guard: JsonObject, known: SessionLookup, kind: ReplayKind): Promise<true> {
     const invitationId = guard.invitation_id;
     if (guard.actor_user_id !== known.userId || guard.kind !== kind || !isCanonicalUuid(invitationId)) {

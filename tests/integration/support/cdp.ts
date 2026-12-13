@@ -3,11 +3,6 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// A very small Chrome DevTools Protocol driver for the browser integration test of the administration web. It needs no
-// package: it starts the locally installed Chrome/Chromium headless and talks to it over Node's built-in WebSocket.
-// It is test support only. It drives a REAL browser: real TLS, real cookie jar (__Host-, Secure, HttpOnly, SameSite),
-// real Origin header, real JavaScript of the built page.
-
 interface MinimalWebSocket {
   onopen: (() => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
@@ -36,7 +31,6 @@ const CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ];
 
-/** CHROME_BIN, or the first known install path. Throws (the test fails, it is never skipped) when none exists. */
 export function findChrome(): string {
   const configured = process.env.CHROME_BIN;
   if (configured !== undefined && configured !== '') {
@@ -54,11 +48,6 @@ export interface Browser {
   close(): Promise<void>;
 }
 
-/**
- * Starts headless Chrome. `spkiHash` (base64 SHA-256 of the test certificate's public key) makes Chrome accept ONLY
- * that self-signed certificate; every other certificate check stays on. --no-sandbox is needed on CI runners whose
- * kernel blocks the sandbox's user namespaces; it applies to this throwaway test browser only.
- */
 export async function launchChrome(spkiHash: string): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), 'admin-web-chrome-'));
   const child: ChildProcess = spawn(
@@ -148,7 +137,6 @@ export class Page {
   #pending = new Map<number, Pending>();
   #listeners: { method: string; callback: (params: Record<string, unknown>) => void }[] = [];
   readonly consoleErrors: string[] = [];
-  /** Every request this page sent (method + URL), in order; used to prove that nothing was re-sent. */
   readonly requests: { method: string; url: string }[] = [];
   #paused: { requestId: string; url: string; status: number }[] = [];
 
@@ -208,7 +196,6 @@ export class Page {
     this.#nextId += 1;
     const id = this.#nextId;
     return new Promise((resolve, reject) => {
-      // A command that never answers fails the test with its name instead of hanging until the jest timeout.
       const timer = setTimeout(() => {
         this.#pending.delete(id);
         reject(new Error(`DevTools command ${method} did not answer within 20 s`));
@@ -262,7 +249,6 @@ export class Page {
     return (result.result as { value: T }).value;
   }
 
-  /** Polls a boolean expression until it is true. */
   async waitFor(expression: string, timeoutMs = 15_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
@@ -285,7 +271,6 @@ export class Page {
     return this.evaluate<string>(`(document.querySelector(${JSON.stringify(selector)})?.textContent ?? '').trim()`);
   }
 
-  /** Input events go to the focused tab only; with several tabs open, the tab is brought to the front first. */
   async #front(): Promise<void> {
     await this.send('Page.bringToFront');
   }
@@ -303,7 +288,6 @@ export class Page {
     }
   }
 
-  /** Focuses the field, clears it and types the text as real input (one insertText, like a paste). */
   async fill(selector: string, text: string): Promise<void> {
     await this.#front();
     await this.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select && e.select(); })()`);
@@ -326,7 +310,6 @@ export class Page {
     return result.cookies as CdpCookie[];
   }
 
-  /** Full-page screenshot (webp) of the current layout. */
   async screenshot(): Promise<Buffer> {
     const metrics = await this.send('Page.getLayoutMetrics');
     const size = (metrics.cssContentSize ?? metrics.contentSize) as { width: number; height: number };
@@ -342,15 +325,10 @@ export class Page {
     return Buffer.from(String(shot.data), 'base64');
   }
 
-  /** POST requests this page sent to a path (exact pathname match). */
   posts(path: string): number {
     return this.requests.filter((request) => request.method === 'POST' && new URL(request.url).pathname === path).length;
   }
 
-  /**
-   * TEST FAULT INJECTION: pause the responses of requests matching `urlPattern` AFTER the server answered (the backend
-   * really processed and committed the request), so the test can drop them with failResponse().
-   */
   async interceptResponses(urlPattern: string): Promise<void> {
     await this.send('Fetch.enable', { patterns: [{ urlPattern, requestStage: 'Response' }] });
   }
@@ -359,7 +337,6 @@ export class Page {
     await this.send('Fetch.disable');
   }
 
-  /** Waits for the next paused response (see interceptResponses). */
   async nextPausedResponse(timeoutMs = 15_000): Promise<{ requestId: string; url: string; status: number }> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
@@ -374,10 +351,6 @@ export class Page {
     }
   }
 
-  /**
-   * The paused response never reaches the page: fetch() rejects as on a cut connection. Note that Chrome has already seen
-   * the response headers at this stage, so a Set-Cookie in them may be stored (like an answer whose body is lost).
-   */
   async failResponse(requestId: string): Promise<void> {
     await this.send('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' });
   }

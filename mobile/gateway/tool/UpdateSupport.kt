@@ -5,7 +5,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 
-/** What the server offers in the heartbeat answer (M13). Everything here comes from the server; nothing is trusted until the file is verified. */
 class UpdateOffer(
     val releaseId: String,
     val versionName: String,
@@ -17,20 +16,13 @@ class UpdateOffer(
     val downloadPath: String,
 )
 
-/** Thrown when a downloaded file is not what the server announced. The file is deleted before this is thrown. */
 class UpdateVerificationFailed(val code: String) : IOException(code)
 
-/** Android-free rules of the gateway self-update, so they are unit tested. */
 object UpdateRules {
-    /** Upper bound for an APK we are willing to store (the real one is far smaller). */
     const val MAX_APK_BYTES = 150L * 1024 * 1024
     private val HEX64 = Regex("^[0-9a-f]{64}$")
     private val PATH = Regex("^/v1/sms-gateway/update/[0-9a-fA-F-]{36}$")
 
-    /**
-     * Why an update must NOT be started now, or null when it may. The gateway updates only when it is stopped (so no task is running) and no result is
-     * waiting for the server: the same conditions the server checks before it marks the offer ready and before it serves the file.
-     */
     fun blocker(offer: UpdateOffer?, installedVersionCode: Int, serviceRunning: Boolean, unreportedResults: Int, currentTask: String): String? {
         if (offer == null || offer.versionCode <= installedVersionCode) return "NO_UPDATE"
         if (serviceRunning) return "STOP_FIRST"
@@ -54,7 +46,6 @@ object UpdateRules {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** Copies [source] into [target] (at most [expectedSize] bytes) and accepts it only when size and SHA-256 equal what the server announced. */
     fun saveVerified(source: InputStream, target: File, expectedSize: Long, expectedSha256: String) {
         val part = File(target.path + ".part")
         val digest = MessageDigest.getInstance("SHA-256")

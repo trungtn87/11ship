@@ -1,7 +1,5 @@
 'use strict';
 
-// Removes the compiled test output directory. Deliberately limited to .test-dist so it can
-// never delete anything else, whatever argument it receives.
 const fs = require('node:fs');
 const path = require('node:path');
 

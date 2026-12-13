@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
+import { ClientLoginLimiter, LoginAttempt } from '../../apps/backend/src/accounts/client-auth/client-login-limiter';
 import { eventually } from './support/async-helpers';
 import {
   ApiResponse,
@@ -24,11 +25,6 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 import { LockHolder } from './support/idempotency-fixtures';
-
-// M01.04 — POST /v1/client-auth/login, GET /me, POST /context, POST /logout on the REAL Nest pipeline and a REAL PostgreSQL
-// (TEST database only): login contexts per app, credentials and status rechecked under the user lock, replay with the original
-// token and the CURRENT identity, context eligibility and replay, session-only revocation. Contract: docs/design/system-v2-20261011
-// 10-m01-client-contract.md and 11-m01-session-device-contract.md sections 1-6.
 
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
@@ -67,9 +63,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     await app.close();
   });
 
-  // ---------------------------------------------------------------------------------------------------- helpers
-
-  /** A real CUSTOMER account, created through the client registration (OTP proof, consent, profile "Nguyễn Văn An"). */
   async function newCustomer(): Promise<Customer> {
     const phone = randomPhone();
     const proof = await obtainProof(app, phone);
@@ -146,7 +139,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     return result.rows.map((row) => row.metadata);
   }
 
-  /** Two real, distinguishable accounts the credentials cases need: an administration account has no client login. */
   async function adminProvisioned(): Promise<Customer> {
     const phone = randomPhone();
     app.track(phone.normalized);
@@ -158,8 +150,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     );
     return { phone, password: PASSWORD, userId };
   }
-
-  // -------------------------------------------------------------------------------------------------- L — login
 
   describe('L — login: response, context per app, no grants', () => {
     it('FOOD: exact response, CUSTOMER session, one audit row with safe fields only', async () => {
@@ -256,7 +246,7 @@ describe('M01.04 — client login, me, context, logout', () => {
       }
       expect(await sessionCount(user.userId)).toBe(before);
       expect(await sessionCount(admin.userId)).toBe(0);
-      expect(await loginRecords(user.userId)).toBe(0); // a wrong password never reaches an idempotency record
+      expect(await loginRecords(user.userId)).toBe(0);
     });
 
     it('a disabled ordinary account is ACCOUNT_DISABLED (403), creates no session and leaves a DENIED audit row', async () => {
@@ -337,10 +327,295 @@ describe('M01.04 — client login, me, context, logout', () => {
       expect((await login(user, { device: ANDROID_FOOD })).status).toBe(200);
     });
 
+    it('five wrong passwords in a row lock the phone (even for the right password), the lock ends after its time and a right password resets the count', async () => {
+      await app.pool.query('DELETE FROM app.client_login_failures');
+      const user = await newCustomer();
+      const bucket = app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.client-login.phone-failures.v1', user.phone.normalized]));
+      const failuresOf = async () =>
+        (await app.pool.query<{ failures: number; lock_rounds: number }>('SELECT failures, lock_rounds FROM app.client_login_failures WHERE bucket_key = $1', [bucket])).rows[0];
+      for (let i = 0; i < 4; i += 1) {
+        expect(errorCode(await login(user, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      expect(await failuresOf()).toEqual({ failures: 4, lock_rounds: 0 });
+      expect((await login(user)).status).toBe(200);
+      expect(await failuresOf()).toBeUndefined();
+      for (let i = 0; i < 5; i += 1) {
+        expect(errorCode(await login(user, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      const locked = await login(user);
+      expect([locked.status, errorCode(locked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+      const firstLock = (await app.pool.query<{ seconds: number }>(
+        'SELECT extract(epoch FROM locked_until - clock_timestamp())::float8 AS seconds FROM app.client_login_failures WHERE bucket_key = $1',
+        [bucket],
+      )).rows[0]?.seconds as number;
+      expect(firstLock).toBeGreaterThan(880);
+      expect(firstLock).toBeLessThanOrEqual(900);
+      await app.pool.query("UPDATE app.client_login_failures SET locked_until = clock_timestamp() - interval '1 second' WHERE bucket_key = $1", [bucket]);
+      for (let i = 0; i < 5; i += 1) {
+        expect(errorCode(await login(user, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      expect(errorCode(await login(user))).toBe('LOGIN_RATE_LIMITED');
+      const second = (await app.pool.query<{ seconds: number; lock_rounds: number }>(
+        'SELECT extract(epoch FROM locked_until - clock_timestamp())::float8 AS seconds, lock_rounds FROM app.client_login_failures WHERE bucket_key = $1',
+        [bucket],
+      )).rows[0];
+      expect(second?.lock_rounds).toBe(2);
+      expect(second?.seconds).toBeGreaterThan(1780);
+      await app.pool.query("UPDATE app.client_login_failures SET locked_until = clock_timestamp() - interval '1 second' WHERE bucket_key = $1", [bucket]);
+      expect((await login(user)).status).toBe(200);
+      expect(await failuresOf()).toBeUndefined();
+      await app.pool.query('DELETE FROM app.client_login_failures');
+    });
+
+    it('an unknown phone is locked exactly like a registered one, so the lock tells nothing about the account', async () => {
+      await app.pool.query('DELETE FROM app.client_login_failures');
+      const ghost: Customer = { phone: randomPhone(), password: PASSWORD, userId: randomUUID() };
+      for (let i = 0; i < 5; i += 1) {
+        expect(errorCode(await login(ghost, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+      }
+      const locked = await login(ghost);
+      expect([locked.status, errorCode(locked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+      await app.pool.query('DELETE FROM app.client_login_failures');
+    });
+
+    it('thirty wrong passwords from one address lock that address for every phone for fifteen minutes', async () => {
+      await app.pool.query('DELETE FROM app.client_login_failures');
+      try {
+        for (let round = 0; round < 10; round += 1) {
+          const victim: Customer = { phone: randomPhone(), password: PASSWORD, userId: randomUUID() };
+          for (let i = 0; i < 3; i += 1) {
+            expect(errorCode(await login(victim, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+          }
+        }
+        const user = await newCustomer();
+        const blocked = await login(user);
+        expect([blocked.status, errorCode(blocked)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+        await app.pool.query("UPDATE app.client_login_failures SET locked_until = clock_timestamp() - interval '1 second' WHERE locked_until IS NOT NULL");
+        expect((await login(user)).status).toBe(200);
+      } finally {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+      }
+    });
+
+    describe('concurrent login failures', () => {
+      const limiter = (): ClientLoginLimiter => app.running.app.get(ClientLoginLimiter, { strict: false });
+      const phoneBucket = (normalized: string) =>
+        app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.client-login.phone-failures.v1', normalized]));
+      const ipBucket = (ip: string) => app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify(['11ship.client-login.ip-failures.v1', ip]));
+      const ghost = (): Customer => ({ phone: randomPhone(), password: PASSWORD, userId: randomUUID() });
+
+      async function lockOf(bucket: string) {
+        return (await app.pool.query<{ failures: number; lock_rounds: number; seconds: number | null }>(
+          `SELECT failures, lock_rounds, extract(epoch FROM locked_until - clock_timestamp())::float8 AS seconds
+             FROM app.client_login_failures WHERE bucket_key = $1`,
+          [bucket],
+        )).rows[0];
+      }
+
+      async function admitAll(count: number, phoneOf: (index: number) => string, ip: string) {
+        const results = await Promise.allSettled(Array.from({ length: count }, (_, index) => limiter().admit(phoneOf(index), ip)));
+        const admitted = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+        const refused = results.flatMap((result) => (result.status === 'rejected' ? [errorCodeOf(result.reason)] : []));
+        return { admitted, refused };
+      }
+
+      function errorCodeOf(reason: unknown): string {
+        return typeof reason === 'object' && reason !== null && 'code' in reason ? String((reason as { code: unknown }).code) : 'UNKNOWN';
+      }
+
+      async function lockedRows(): Promise<number> {
+        return countRows(app.pool, 'SELECT 1 FROM app.client_login_failures WHERE locked_until > clock_timestamp()');
+      }
+
+      it('twenty-five wrong passwords that pass the check together verify at most five and open exactly one 15-minute round', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const phone = randomPhone().normalized;
+          const { admitted, refused } = await admitAll(25, () => phone, '203.0.113.10');
+          expect(admitted).toHaveLength(5);
+          expect(refused).toEqual(Array.from({ length: 20 }, () => 'LOGIN_RATE_LIMITED'));
+          await Promise.all(admitted.map((attempt) => limiter().settle(attempt, 'FAILURE')));
+          const lock = await lockOf(phoneBucket(phone));
+          expect([lock?.failures, lock?.lock_rounds]).toEqual([0, 1]);
+          expect(lock?.seconds).toBeGreaterThan(880);
+          expect(lock?.seconds).toBeLessThanOrEqual(900);
+          await expect(limiter().admit(phone, '203.0.113.10')).rejects.toMatchObject({ code: 'LOGIN_RATE_LIMITED' });
+          await app.pool.query("UPDATE app.client_login_failures SET locked_until = clock_timestamp() - interval '1 second' WHERE bucket_key = $1", [phoneBucket(phone)]);
+          const second = await admitAll(25, () => phone, '203.0.113.10');
+          expect(second.admitted).toHaveLength(5);
+          await Promise.all(second.admitted.map((attempt) => limiter().settle(attempt, 'FAILURE')));
+          const secondLock = await lockOf(phoneBucket(phone));
+          expect([secondLock?.failures, secondLock?.lock_rounds]).toEqual([0, 2]);
+          expect(secondLock?.seconds).toBeGreaterThan(1780);
+          expect(secondLock?.seconds).toBeLessThanOrEqual(1800);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('twenty-five parallel wrong logins over HTTP: five INVALID_CREDENTIALS, the rest LOGIN_RATE_LIMITED, one round of 15 minutes', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const user = await newCustomer();
+          const responses = await Promise.all(Array.from({ length: 25 }, () => login(user, { password: 'Wrong-Password-1' })));
+          const codes = responses.map((response) => errorCode(response));
+          expect(codes.filter((code) => code === 'INVALID_CREDENTIALS')).toHaveLength(5);
+          expect(codes.filter((code) => code === 'LOGIN_RATE_LIMITED')).toHaveLength(20);
+          const lock = await lockOf(phoneBucket(user.phone.normalized));
+          expect([lock?.failures, lock?.lock_rounds]).toEqual([0, 1]);
+          expect(lock?.seconds).toBeGreaterThan(880);
+          expect(lock?.seconds).toBeLessThanOrEqual(900);
+          expect(errorCode(await login(user))).toBe('LOGIN_RATE_LIMITED');
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('right and wrong passwords in flight together: the right one clears only the count before it, never a lock, and no round is opened early', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const phone = randomPhone().normalized;
+          const { admitted } = await admitAll(5, () => phone, '203.0.113.11');
+          expect(admitted).toHaveLength(5);
+          const [w1, w2, right, w3, w4] = admitted as [LoginAttempt, LoginAttempt, LoginAttempt, LoginAttempt, LoginAttempt];
+          await limiter().settle(w1, 'FAILURE');
+          await limiter().settle(w2, 'FAILURE');
+          await limiter().settle(right, 'SUCCESS');
+          expect(await lockOf(phoneBucket(phone))).toBeUndefined();
+          await limiter().settle(w3, 'FAILURE');
+          await limiter().settle(w4, 'FAILURE');
+          expect(await lockOf(phoneBucket(phone))).toEqual({ failures: 2, lock_rounds: 0, seconds: null });
+
+          const more = await admitAll(5, () => phone, '203.0.113.11');
+          expect(more.admitted).toHaveLength(3);
+          const [a, b, late] = more.admitted as [LoginAttempt, LoginAttempt, LoginAttempt];
+          await limiter().settle(a, 'FAILURE');
+          await limiter().settle(b, 'FAILURE');
+          expect(await lockOf(phoneBucket(phone))).toEqual({ failures: 4, lock_rounds: 0, seconds: null });
+          await limiter().settle(late, 'SUCCESS');
+          expect(await lockOf(phoneBucket(phone))).toBeUndefined();
+
+          await app.pool.query(
+            `INSERT INTO app.client_login_failures (bucket_key, failures, lock_rounds, window_started_at, locked_until, updated_at)
+             VALUES ($1, 0, 1, clock_timestamp(), clock_timestamp() + interval '900 seconds', clock_timestamp())`,
+            [phoneBucket(phone)],
+          );
+          await limiter().settle({ phoneKey: phoneBucket(phone), ipKey: ipBucket('203.0.113.11') }, 'SUCCESS');
+          await limiter().settle({ phoneKey: phoneBucket(phone), ipKey: ipBucket('203.0.113.11') }, 'FAILURE');
+          const kept = await lockOf(phoneBucket(phone));
+          expect([kept?.failures, kept?.lock_rounds]).toEqual([0, 1]);
+          expect(kept?.seconds).toBeGreaterThan(880);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('right and wrong logins in parallel over HTTP: the right one signs in and nothing is locked', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const user = await newCustomer();
+          const responses = await Promise.all([
+            login(user, { password: 'Wrong-Password-1' }),
+            login(user, { password: 'Wrong-Password-1' }),
+            login(user),
+            login(user, { password: 'Wrong-Password-1' }),
+            login(user, { password: 'Wrong-Password-1' }),
+          ]);
+          expect(responses.map((response) => response.status)).toEqual([401, 401, 200, 401, 401]);
+          expect(await lockedRows()).toBe(0);
+          const row = await lockOf(phoneBucket(user.phone.normalized));
+          expect(row?.lock_rounds ?? 0).toBe(0);
+          expect(row?.failures ?? 0).toBeLessThanOrEqual(4);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('many phones on one address in parallel: thirty attempts are verified, the rest refused, and the address is locked once for 15 minutes', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const phones = Array.from({ length: 12 }, () => randomPhone().normalized);
+          const { admitted, refused } = await admitAll(40, (index) => phones[index % phones.length] as string, '198.51.100.20');
+          expect(admitted).toHaveLength(30);
+          expect(refused).toEqual(Array.from({ length: 10 }, () => 'LOGIN_RATE_LIMITED'));
+          await Promise.all(admitted.map((attempt) => limiter().settle(attempt, 'FAILURE')));
+          const lock = await lockOf(ipBucket('198.51.100.20'));
+          expect([lock?.failures, lock?.lock_rounds]).toEqual([0, 1]);
+          expect(lock?.seconds).toBeGreaterThan(880);
+          expect(lock?.seconds).toBeLessThanOrEqual(900);
+          await expect(limiter().admit(randomPhone().normalized, '198.51.100.20')).rejects.toMatchObject({ code: 'LOGIN_RATE_LIMITED' });
+          expect((await limiter().admit(randomPhone().normalized, '198.51.100.21')).ipKey).toBe(ipBucket('198.51.100.21'));
+          for (const phone of phones) {
+            expect((await lockOf(phoneBucket(phone)))?.lock_rounds ?? 0).toBe(0);
+          }
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('many phones on one address in parallel over HTTP: exactly thirty INVALID_CREDENTIALS, then the address is locked for a right password too', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const user = await newCustomer();
+          const ghosts = Array.from({ length: 10 }, ghost);
+          const responses = await Promise.all(Array.from({ length: 40 }, (_, index) => login(ghosts[index % ghosts.length] as Customer, { password: 'Wrong-Password-1' })));
+          const codes = responses.map((response) => errorCode(response));
+          expect(codes.filter((code) => code === 'INVALID_CREDENTIALS')).toHaveLength(30);
+          expect(codes.filter((code) => code === 'LOGIN_RATE_LIMITED')).toHaveLength(10);
+          expect(await lockedRows()).toBe(1);
+          expect(errorCode(await login(user))).toBe('LOGIN_RATE_LIMITED');
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('the address window slides: thirty wrong passwords within the last 15 minutes lock it across the boundary, a right login keeps the history', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        const age = (seconds: number) =>
+          app.pool.query('UPDATE app.client_login_failures SET window_started_at = window_started_at - make_interval(secs => $1::double precision)', [seconds]);
+        let victim = ghost();
+        let used = 0;
+        const wrong = async () => {
+          if (used === 4) {
+            victim = ghost();
+            used = 0;
+          }
+          used += 1;
+          return errorCode(await login(victim, { password: 'Wrong-Password-1' }));
+        };
+        try {
+          const user = await newCustomer();
+          expect(await wrong()).toBe('INVALID_CREDENTIALS');
+          await age(899);
+          for (let i = 0; i < 14; i += 1) {
+            expect(await wrong()).toBe('INVALID_CREDENTIALS');
+          }
+          expect((await login(user)).status).toBe(200);
+          for (let i = 0; i < 14; i += 1) {
+            expect(await wrong()).toBe('INVALID_CREDENTIALS');
+          }
+          await age(2);
+          expect(await wrong()).toBe('INVALID_CREDENTIALS');
+          expect(await lockedRows()).toBe(0);
+          expect(await wrong()).toBe('INVALID_CREDENTIALS');
+          expect(await lockedRows()).toBe(1);
+          expect(await wrong()).toBe('LOGIN_RATE_LIMITED');
+          expect(errorCode(await login(user))).toBe('LOGIN_RATE_LIMITED');
+          const lock = (await app.pool.query<{ lock_rounds: number; seconds: number }>(
+            'SELECT lock_rounds, extract(epoch FROM locked_until - clock_timestamp())::float8 AS seconds FROM app.client_login_failures WHERE locked_until > clock_timestamp()',
+          )).rows[0];
+          expect(lock?.lock_rounds).toBe(1);
+          expect(lock?.seconds).toBeGreaterThan(880);
+          expect(lock?.seconds).toBeLessThanOrEqual(900);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+    });
+
     it('legacy native token cannot become Bearer-only through client headers; session mode is immutable', async () => {
       const user = await newCustomer();
       const legacy = await loginOk(user);
-      // Simulate the immutable facts of a session created by the old server, not a client-supplied mode.
       await app.pool.query("UPDATE app.sessions SET platform = 'ANDROID' WHERE session_id = $1", [legacy.sessionId]);
       for (const headers of [{} as Record<string, string>, { 'x-session-auth-method': 'PASSWORD', 'x-device-id': ANDROID_FOOD.device_id }]) {
         const denied = await app.call('GET', '/client-auth/me', { bearer: legacy.token, headers });
@@ -365,7 +640,6 @@ describe('M01.04 — client login, me, context, logout', () => {
           const response = await login(user, { target: gated });
           expect([response.status, errorCode(response)]).toEqual([403, 'DEVICE_PROOF_REQUIRED']);
           expect(await sessionCount(user.userId)).toBe(before);
-          // The platform RECORDED on the session is gated too: me answers the same, nothing is read.
           const served = await me(issued.token, gated);
           expect([served.status, errorCode(served)]).toEqual([403, 'DEVICE_PROOF_REQUIRED']);
           const left = await gated.call('POST', '/client-auth/logout', { bearer: issued.token, body: {} });
@@ -384,7 +658,6 @@ describe('M01.04 — client login, me, context, logout', () => {
       try {
         await holder.query('SELECT 1 FROM app.users WHERE user_id = $1::uuid FOR UPDATE', [user.userId]);
         const pending = login(user);
-        // The password is verified OUTSIDE the transaction; the login then waits for the user row lock.
         await eventually(async () => (await rowLockWaiters(app.pool)) >= 1, 'the login waits on the user row lock');
         await mutate(holder);
         await holder.commit();
@@ -427,7 +700,6 @@ describe('M01.04 — client login, me, context, logout', () => {
       let response: Awaited<ReturnType<typeof login>>;
       try {
         await holder.query('SELECT 1 FROM app.users WHERE user_id = $1::uuid FOR UPDATE', [user.userId]);
-        // The same key and body: the password verifies against the OLD hash, then the replay waits for the user lock.
         const pending = login(user, { key: first.key });
         await eventually(async () => (await rowLockWaiters(app.pool)) >= 1, 'the replay waits on the user row lock');
         await holder.query('UPDATE app.users SET password_hash = $2, updated_at = clock_timestamp() WHERE user_id = $1::uuid', [user.userId, replacement]);
@@ -437,7 +709,6 @@ describe('M01.04 — client login, me, context, logout', () => {
         await holder.rollback();
       }
 
-      // The session is still valid, yet the proof is stale: refused like a new login with a wrong password.
       expect([response.status, errorCode(response)]).toEqual([401, 'INVALID_CREDENTIALS']);
       expect(response.text).not.toContain(String(first.data.access_token));
       expect((await me(first.token)).status).toBe(200);
@@ -524,8 +795,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     });
   });
 
-  // ----------------------------------------------------------------------------------------------------- M — me
-
   describe('M — GET /me', () => {
     it('answers the identity and the session expiry, never a token, and writes nothing', async () => {
       const user = await newCustomer();
@@ -580,8 +849,6 @@ describe('M01.04 — client login, me, context, logout', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------------- C — context
-
   describe('C — POST /context', () => {
     it('switches only this session, stores SHOP for SHOP_OWNER, audits once and leaves the other app alone', async () => {
       const user = await newCustomer();
@@ -623,11 +890,11 @@ describe('M01.04 — client login, me, context, logout', () => {
       const plain = await newCustomer();
 
       const cases: [Customer, Record<string, unknown>, string][] = [
-        [everything, WEB_FOOD, 'DRIVER'], // FOOD never wears DRIVER, even for a driver
-        [everything, WEB_SHIP, 'SHOP_OWNER'], // SHIP never wears SHOP_OWNER, even for a shop owner
-        [stray, WEB_FOOD, 'SHOP_OWNER'], // a SHOP row without an ACTIVE owned shop
-        [closed, WEB_SHIP, 'DRIVER'], // a CLOSED driver profile
-        [plain, WEB_FOOD, 'SHOP_OWNER'], // not held
+        [everything, WEB_FOOD, 'DRIVER'],
+        [everything, WEB_SHIP, 'SHOP_OWNER'],
+        [stray, WEB_FOOD, 'SHOP_OWNER'],
+        [closed, WEB_SHIP, 'DRIVER'],
+        [plain, WEB_FOOD, 'SHOP_OWNER'],
         [plain, WEB_SHIP, 'DRIVER'],
       ];
       let message: string | undefined;
@@ -680,12 +947,10 @@ describe('M01.04 — client login, me, context, logout', () => {
       const reused = await switchContext(issued.token, 'CUSTOMER', k1);
       expect([reused.status, errorCode(reused)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
 
-      // The requested context is no longer selectable: the replay is refused, not served from the cache.
       await app.pool.query("DELETE FROM app.user_roles WHERE user_id = $1::uuid AND role = 'SHOP'", [user.userId]);
       const gone = await switchContext(issued.token, 'SHOP_OWNER', k1);
       expect([gone.status, errorCode(gone)]).toEqual([403, 'ROLE_NOT_AVAILABLE']);
 
-      // A revoked session is refused before any of it.
       expect((await logout(issued.token)).status).toBe(204);
       const revoked = await switchContext(issued.token, 'SHOP_OWNER', k1);
       expect([revoked.status, errorCode(revoked)]).toEqual([401, 'SESSION_REVOKED']);
@@ -718,8 +983,6 @@ describe('M01.04 — client login, me, context, logout', () => {
       expect(await auditCount(user.userId, 'client.auth.context.v1')).toBe(1);
     });
   });
-
-  // ------------------------------------------------------------------------------------------------- O — logout
 
   describe('O — POST /logout', () => {
     it('revokes this session only: 204 without a body, one audit row, the other app and other users untouched', async () => {
@@ -754,7 +1017,7 @@ describe('M01.04 — client login, me, context, logout', () => {
       await setUserStatus(app.pool, user.userId, 'DISABLED');
       expect((await logout(disabled.token)).status).toBe(204);
       expect((await sessionRow(disabled.sessionId)).revoked).toBe(true);
-      expect(await auditCount(user.userId, 'client.auth.logout.v1')).toBe(2); // first and disabled; not the retry, not the expired one
+      expect(await auditCount(user.userId, 'client.auth.logout.v1')).toBe(2);
     });
 
     it('answers 401 SESSION_INVALID for an unknown or malformed token and 400 for any body but {}', async () => {

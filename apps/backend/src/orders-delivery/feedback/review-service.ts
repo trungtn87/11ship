@@ -22,13 +22,6 @@ import { ownReviewView, publicReviewView, shipperReviewView, shopReviewView, sum
 
 type Key = string | readonly string[] | undefined;
 
-/**
- * Ratings (M11.01). The caller is the authenticated principal and nothing else: no reviewer, shop, shipper or stars-owner id ever comes from a request;
- * the subject (order or delivery) is resolved against what the caller really is. Each write is ONE transaction opened by the idempotency executor:
- * user row -> CURRENT session row -> shop or driver row -> the checks on committed, terminal rows -> the single insert -> audit -> outbox. The UNIQUE
- * indexes of app.reviews are the last line of defence, so two requests (or a retry with a new key) never create two ratings. A rating is never edited
- * or deleted; the shop's reply is the only thing that changes after it, and every saved text is kept.
- */
 @Injectable()
 export class ReviewService {
   constructor(
@@ -45,9 +38,6 @@ export class ReviewService {
     @Inject(FEEDBACK_ORDER_PORT) private readonly orders: FeedbackOrderPort,
   ) {}
 
-  // ---- customer ------------------------------------------------------------------------------------------------------------------
-
-  /** What a customer can rate on their order, and what they already rated. */
   async customerOrderState(principal: AuthPrincipal, orderId: string): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.customer(context, principal, 'share');
@@ -197,9 +187,6 @@ export class ReviewService {
     });
   }
 
-  // ---- shop ----------------------------------------------------------------------------------------------------------------------
-
-  /** The shop's side of one delivery: whether it may rate the Shipper, its rating if any, and the Shipper's combined score (no writer, no source split). */
   async shopDeliveryState(principal: AuthPrincipal, deliveryId: string): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.resolve(context, principal, 'SHOP', 'share');
@@ -258,7 +245,6 @@ export class ReviewService {
     });
   }
 
-  /** The shop's own page of the customer ratings: total, per-star counts, the list (newest first, optional star filter) with replies. */
   async shopOwnReviews(principal: AuthPrincipal, query: ReviewListQuery): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.resolve(context, principal, 'SHOP', 'share');
@@ -273,10 +259,6 @@ export class ReviewService {
     });
   }
 
-  /**
-   * The shop's reply to ONE customer rating: the first reply carries no version, a later one names the version it replaces. Every saved text is kept in the
-   * history. The rating itself is not touched: there is no route that edits, deletes or reports it from the shop.
-   */
   async saveReply(principal: AuthPrincipal, reviewId: string, input: ReplyInput, key: Key, requestId: string): Promise<IdempotentOutcome> {
     return this.#write(principal, 'SHOP', OPERATIONS.reply, { review_id: reviewId, body: input.body, expected_version: input.expectedVersion }, key, async (context, caller) => {
       if (caller.role !== 'SHOP') {
@@ -325,9 +307,6 @@ export class ReviewService {
     });
   }
 
-  // ---- public shop page ------------------------------------------------------------------------------------------------------------
-
-  /** The public page: no session. Only a shop customers may see; hidden ratings are in neither the list nor the total. No rating => count 0 and no average. */
   async publicShopReviews(shopId: string, query: ReviewListQuery): Promise<JsonObject> {
     if (!isCanonicalUuid(shopId)) {
       throw new AppError('SHOP_NOT_FOUND');
@@ -337,7 +316,6 @@ export class ReviewService {
       if (snapshot === undefined) {
         throw new AppError('SHOP_NOT_FOUND');
       }
-      // Issue #190: the public page of a shop that is not set up (or is locked) is as unavailable as its menu.
       if (!(await this.setupGate.evaluate(context, snapshot)).publicVisible) {
         throw new AppError('SHOP_UNAVAILABLE');
       }
@@ -346,9 +324,6 @@ export class ReviewService {
     });
   }
 
-  // ---- Shipper -------------------------------------------------------------------------------------------------------------------
-
-  /** The Shipper's own score by source (customer / shop) and the ratings about them, without who wrote them. */
   async shipperOwnReviews(principal: AuthPrincipal, query: ShipperReviewListQuery): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.resolve(context, principal, 'SHIPPER', 'share');
@@ -365,9 +340,6 @@ export class ReviewService {
     });
   }
 
-  // ---- shared --------------------------------------------------------------------------------------------------------------------
-
-  /** One write: the idempotency executor, then the actor re-checked under the locks (also for a replay), then the body. */
   async #write(
     principal: AuthPrincipal,
     role: PartyRole,
@@ -410,7 +382,6 @@ export class ReviewService {
     return { status: 201, payload: { review: { review_id: review.reviewId, stars: review.stars, comment: review.comment } } };
   }
 
-  /** The order of THIS account. Another account's order, a phone-sharing recipient's and a missing one read the same. */
   async #orderOf(context: TransactionContext, userId: string, orderId: string): Promise<OrderFact> {
     const order = await this.orders.orderOfCustomer(context, orderId, userId);
     if (order === undefined) {
@@ -419,7 +390,6 @@ export class ReviewService {
     return order;
   }
 
-  /** The delivery of the order that succeeded and the assignment that carried it: the only run a customer may rate. */
   async #successfulRun(context: TransactionContext, orderId: string): Promise<{ delivery: DeliveryRow; assignmentId: string; driverId: string } | undefined> {
     for (const delivery of await this.deliveries.listByOrder(context, orderId)) {
       const executing = customerMayRateShipper(delivery, await this.deliveries.listAssignments(context, delivery.deliveryId));

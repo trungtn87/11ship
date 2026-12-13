@@ -1,6 +1,3 @@
-// HTTP client of the Administration's "Trao đổi đơn hàng" (issue #191): GET|POST /v1/admin/orders/:id/chat, GET /v1/admin/orders/:id/chat-hold,
-// POST .../chat-hold/place|release, and the same under /v1/admin/deliveries/:id for a DIRECT delivery. Cookie-only (HttpOnly session, same origin); the CSRF
-// token is passed in from memory. Every answer is parsed strictly: a body without the documented shape is "unknown", never half-shown data. Nothing is stored.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -83,7 +80,6 @@ interface SendData {
 
 function parseSend(data: Record<string, unknown>): SendData | undefined {
   const item = parseItem(data.message);
-  // The send answer carries the compact room view (type, id, open, can_send); retention is re-read with the next page.
   const room = record(data.room);
   if (item === undefined || item.type !== 'message' || room === undefined || typeof room.open !== 'boolean' || typeof room.can_send !== 'boolean' || typeof data.replayed !== 'boolean') {
     return undefined;
@@ -113,7 +109,6 @@ export function parseOverview(data: Record<string, unknown>): HoldOverview | und
   return { open: data.open, closedAt, retentionDays: data.retention_days, expiresAt, expired: data.expired, complaintHold: data.complaint_hold, manualHold: manual, canPlaceHold: data.can_place_hold, canReleaseHold: data.can_release_hold };
 }
 
-/** A room id that is not a UUID never reaches the network: the path is built from it. */
 const validRoom = (room: ChatRoomRef): boolean => UUID_RE.test(room.id);
 
 function base(room: ChatRoomRef): string {
@@ -141,7 +136,6 @@ export class AdminOrderChatApi extends ApiClient {
 
 type Rejected = Exclude<ApiResult<unknown>, { kind: 'ok' }>;
 
-/** The mapping the three write results share; undefined = nothing special, the caller decides. */
 async function common(result: Rejected, session: CsrfPort): Promise<{ kind: 'unknown' } | { kind: 'session-expired' } | { kind: 'forbidden' } | { kind: 'not-found' } | { kind: 'rate-limited'; retryAfterSec?: number } | undefined> {
   if (result.kind === 'network' || result.status >= 500) {
     return { kind: 'unknown' };
@@ -168,7 +162,6 @@ async function common(result: Rejected, session: CsrfPort): Promise<{ kind: 'unk
   }
 }
 
-/** The real OrderChatSource. It keeps nothing: no messages, no cursors, no keys. */
 export function createOrderChatSource(api: AdminOrderChatApi, session?: CsrfPort): OrderChatSource {
   return {
     async read(room, before): Promise<ChatReadResult> {

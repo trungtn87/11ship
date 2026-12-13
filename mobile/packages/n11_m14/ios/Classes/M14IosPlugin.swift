@@ -3,12 +3,6 @@ import Flutter
 import Network
 import UIKit
 
-/// The iOS counterpart of M14Plugin.kt + ShipLocationService.kt + RecorderService.kt, for 11Ship only. Same channels ("vn.eleven/m14" and the event
-/// stream "vn.eleven/m14/gps"), same snapshot keys and the same Vietnamese status words, so the Dart side is unchanged.
-///
-/// How it differs from Android (there is no foreground service on iOS): sharing starts only from the open app, then continues in the background
-/// through the system's location background mode (the blue status indicator is shown), with "While Using" permission only. If the person force-quits
-/// the app, iOS ends sharing; Android keeps it. Only the LATEST position is kept and sent, about once a minute.
 public class M14IosPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     public static func register(with registrar: FlutterPluginRegistrar) {
         let plugin = M14IosPlugin()
@@ -52,14 +46,12 @@ public class M14IosPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             M14Recorder.shared.stop("Đã dừng ghi — không tiếp tục thu thập vị trí")
             result(nil)
         case "openSettings":
-            // Opens the phone's own settings screen only; the app never turns location on or grants a permission by itself.
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 UIApplication.shared.open(url, options: [:]) { ok in result(ok ? nil : FlutterError(code: "SETTINGS", message: "Không mở được cài đặt", details: nil)) }
             } else {
                 result(FlutterError(code: "SETTINGS", message: "Không mở được cài đặt", details: nil))
             }
         case "mapPackage", "savedRoute", "calculate":
-            // The 11Ship app does not call these (route calculation and the package check are Android-only leftovers of the GPS test app).
             result(FlutterError(code: "M14", message: "Chưa hỗ trợ trên iOS", details: nil))
         default:
             result(FlutterMethodNotImplemented)
@@ -67,7 +59,6 @@ public class M14IosPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     }
 }
 
-/// One recorder per process (iOS keeps the process alive while background location is running).
 final class M14Recorder: NSObject, CLLocationManagerDelegate {
     static let shared = M14Recorder()
 
@@ -86,7 +77,6 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
     private var startedAtMs: Int64 = 0
     private var retryWork: DispatchWorkItem?
 
-    // What the Dart side reads (the keys of the Android snapshot).
     private var lat: Double?
     private var lon: Double?
     private var accuracy: Double?
@@ -109,8 +99,6 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
     }
 
     private static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
-
-    // MARK: state for Dart
 
     func snapshot() -> [String: Any] {
         let status = manager?.authorizationStatus ?? CLLocationManager().authorizationStatus
@@ -144,8 +132,6 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
         fixState = code
         onChange?()
     }
-
-    // MARK: start / stop
 
     func start(base: String?, done: @escaping (((String, String))?) -> Void) {
         guard UIApplication.shared.applicationState == .active else {
@@ -181,7 +167,6 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
         guard CLLocationManager.locationServicesEnabled() else { done(("PERMISSION", "Định vị đang tắt — bật Vị trí trên điện thoại")); return }
         guard let token = SessionLink.token() else { done(("SESSION", "Phiên đăng nhập không còn hiệu lực")); return }
         guard let base = base, ReportRules.validBase(base) else { done(("CONFIG", "Chưa có địa chỉ máy chủ hợp lệ")); return }
-        // A fresh start forgets the previous run.
         reporter.stop()
         reporter.start(base: base, fingerprint: ReportRules.fingerprint(token))
         lat = nil; lon = nil; accuracy = nil; fixTimeMs = nil; fixMonotonic = nil
@@ -195,7 +180,6 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
         m.allowsBackgroundLocationUpdates = true
         m.showsBackgroundLocationIndicator = true
         m.startUpdatingLocation()
-        // The 11Ship app waits for a first fix for up to two minutes; later a fix older than that is reported as a timeout.
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.watchdog() }
         state("Đang lấy vị trí qua GPS và mạng…", "ACQUIRING")
@@ -222,8 +206,6 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
         if last > 120 && fixState != "TIMEOUT" { state("Hết thời gian chờ vị trí mới — sẽ thử lại ở chu kỳ tiếp theo", "TIMEOUT") }
     }
 
-    // MARK: location updates
-
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard recording, let fix = locations.last, fix.horizontalAccuracy >= 0 else { return }
         let measured = Int64(fix.timestamp.timeIntervalSince1970 * 1000)
@@ -233,13 +215,11 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
         fixTimeMs = measured
         fixMonotonic = ProcessInfo.processInfo.systemUptime - max(0, -fix.timestamp.timeIntervalSinceNow)
         state("Đã lấy vị trí mới · sai số khoảng \(Int(fix.horizontalAccuracy)) m", "FIX")
-        // About once a minute, like the Android cycle; the reporter drops anything invalid or older than the last sent.
         let now = Self.nowMs()
         if now - lastSubmitMs >= 55_000 {
             var simulated = false
             if #available(iOS 15.0, *) { simulated = fix.sourceInformation?.isSimulatedBySoftware ?? false }
             let candidate = Fix(lat: fix.coordinate.latitude, lon: fix.coordinate.longitude, accuracyM: fix.horizontalAccuracy, measuredAtMs: measured, simulated: simulated)
-            // The cycle starts only when the reporter takes the fix: a rejected sample (old, inaccurate, simulated) must not delay the next good one.
             if reporter.accepts(candidate) {
                 lastSubmitMs = now
                 reporter.submit(candidate)
@@ -253,8 +233,6 @@ final class M14Recorder: NSObject, CLLocationManagerDelegate {
         if !CLLocationManager.locationServicesEnabled() { state("Định vị đang tắt — bật Vị trí trên điện thoại", "DISABLED") }
         else { state("Chưa lấy được vị trí từ GPS và mạng — sẽ thử lại") }
     }
-
-    // MARK: server answers
 
     private func handle(_ outcome: ReportOutcome) {
         switch outcome {

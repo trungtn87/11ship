@@ -3,9 +3,6 @@ import { AppError } from '../../platform/common/app-errors';
 import { TopupRequestRow, TopupRequestState } from '../wallet/topup-request-repository';
 import { TopupRequestService } from './topup-request-service';
 
-// "Xác nhận đã chuyển tiền" (report) of a Shipper's own top-up request, with the real service and fake ports. Proves: only the owner, only
-// while PENDING, a second report writes nothing, and the state and version never change (the settlement sees the same PENDING request).
-
 const OWNER_USER = '11111111-1111-4111-8111-111111111111';
 const DRIVER = '22222222-2222-4222-8222-222222222222';
 const REQUEST = '33333333-3333-4333-8333-333333333333';

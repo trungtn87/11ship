@@ -4,11 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { isBankClaimConflict } from './bank-claim';
 import { MAX_WALLET_VND } from './wallet-types';
 
-// SQL of app.wallet_withdrawals, its event trail and the OUT side of the bank registry (M04-C). Nothing here decides: the services check the rights, the
-// state and the money; every transition below is ONE conditional UPDATE (state and version in the WHERE), so a racing writer updates zero rows and gets
-// undefined. Amounts arrive as text and are parsed to bigint. The bank snapshot is copied by the database from the Shipper's own VERIFIED bank row in the
-// same statement that inserts the withdrawal: a caller never supplies bank data.
-
 export type WithdrawalState = 'PENDING' | 'PROCESSING' | 'RECONCILIATION' | 'PAID' | 'CANCELLED';
 export const WITHDRAWAL_STATES: readonly WithdrawalState[] = ['PENDING', 'PROCESSING', 'RECONCILIATION', 'PAID', 'CANCELLED'];
 export type ReconciliationReason = 'UNKNOWN_OUTCOME' | 'AMOUNT_MISMATCH' | 'DESTINATION_MISMATCH' | 'TAKEOVER_NEEDED';
@@ -163,10 +158,6 @@ const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 
 @Injectable()
 export class WithdrawalRepository {
-  /**
-   * Inserts a PENDING withdrawal at version 1 and snapshots, in the SAME statement, the Shipper's bank account — but only while it is VERIFIED. Returns
-   * undefined when there is no verified account (nothing is written). The hold row is written by the caller right after (both foreign keys are deferred).
-   */
   async insertPending(
     context: TransactionContext,
     input: { withdrawalId: string; walletId: string; driverId: string; holdId: string; amountVnd: bigint; createdByUserId: string },
@@ -241,7 +232,6 @@ export class WithdrawalRepository {
     return result.rows.map(toWithdrawal);
   }
 
-  /** True while the Shipper's bank account is STILL the exact verified one the withdrawal was snapshotted from (not edited, re-verified, rejected or missing). */
   async bankSnapshotIsCurrent(context: TransactionContext, withdrawalId: string): Promise<boolean> {
     const result = await context.query<{ current: boolean }>(
       `SELECT (b.verification_state = 'VERIFIED' AND b.updated_at = w.bank_snapshot_at AND b.verified_at = w.bank_verified_at
@@ -252,7 +242,6 @@ export class WithdrawalRepository {
     return result.rows[0]?.current === true;
   }
 
-  /** PENDING -> CANCELLED by the Shipper at the expected version. */
   async cancelByShipper(context: TransactionContext, withdrawalId: string, expectedVersion: number, actorUserId: string): Promise<WithdrawalRow | undefined> {
     return this.#update(
       context,
@@ -262,7 +251,6 @@ export class WithdrawalRepository {
     );
   }
 
-  /** PENDING -> PROCESSING: the claim (owner and attempt) is written once, here. */
   async startProcessing(context: TransactionContext, withdrawalId: string, expectedVersion: number, ownerUserId: string, attemptId: string): Promise<WithdrawalRow | undefined> {
     return this.#update(
       context,
@@ -273,7 +261,6 @@ export class WithdrawalRepository {
     );
   }
 
-  /** PROCESSING -> RECONCILIATION (the reason and the reporter are written once). */
   async reportReconciliation(
     context: TransactionContext,
     withdrawalId: string,
@@ -291,7 +278,6 @@ export class WithdrawalRepository {
     );
   }
 
-  /** RECONCILIATION -> RECONCILIATION: nothing is decided; the version moves (a concurrent reconciler conflicts) and an outgoing record may be attached once. */
   async touchReconciliation(context: TransactionContext, withdrawalId: string, expectedVersion: number, bankRecordId: string | null): Promise<WithdrawalRow | undefined> {
     return this.#update(
       context,
@@ -301,7 +287,6 @@ export class WithdrawalRepository {
     );
   }
 
-  /** PROCESSING | RECONCILIATION -> PAID. The outgoing record is the one recorded in this transaction (or earlier, in RECONCILIATION). */
   async markPaid(
     context: TransactionContext,
     withdrawalId: string,
@@ -320,7 +305,6 @@ export class WithdrawalRepository {
     );
   }
 
-  /** RECONCILIATION -> CANCELLED: certainly never sent (no outgoing record exists). */
   async resolveNotSent(context: TransactionContext, withdrawalId: string, expectedVersion: number, actorUserId: string): Promise<WithdrawalRow | undefined> {
     return this.#update(
       context,
@@ -375,10 +359,6 @@ export class WithdrawalRepository {
     }));
   }
 
-  /**
-   * Records the OUTGOING bank transaction in the shared registry. The identity (bank, system account, transaction id) is unique across the whole system, in
-   * both directions: false means somebody already recorded it (for this or any other withdrawal or topup) and nothing was written.
-   */
   async insertOutgoingRecord(
     context: TransactionContext,
     input: { bankRecordId: string; bankId: string; systemAccountId: string; canonicalTransactionId: string; amountVnd: bigint; occurredAtIso: string; withdrawalId: string },
@@ -411,7 +391,6 @@ export class WithdrawalRepository {
     return { bankRecordId: row.bank_record_id, bankId: row.bank_id, systemAccountId: row.system_account_id, amountVnd: BigInt(row.amount_vnd), occurredAtMs: safeNumber(row.occurred_ms) };
   }
 
-  /** Does any outgoing record of this withdrawal exist (a plain read; the registry is append-only)? */
   async hasOutgoingRecord(context: TransactionContext, withdrawalId: string): Promise<boolean> {
     const result = await context.query(`SELECT 1 FROM app.wallet_bank_transactions b WHERE b.withdrawal_id = $1::uuid AND b.direction = 'OUT'`, [withdrawalId]);
     return result.rowCount === 1;

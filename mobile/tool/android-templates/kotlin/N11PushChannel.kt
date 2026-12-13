@@ -20,17 +20,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * M08 push for Android (lib/src/m08/m08_push.dart), the build that carries the push provider (FCM). Chosen by tool/prepare-android.sh only when the build was
- * given the Firebase client identifiers (N11PushConfig); otherwise N11PushChannelStub replaces this file and the app says "not supported".
- *
- * - The registration token goes to Dart, which binds it to the SIGNED-IN session on the server. This class never talks to the server.
- * - deleteToken() is called by Dart on sign-out, so the next account on this phone gets a new token.
- * - A push that arrives while the app is in the background is shown by the system from the message's notification part, on the channel the server chose
- *   (sound / vibration are the account's setting); its content is generic by contract (no OTP, phone, address or bank data). Tapping it starts the app with
- *   the notification id, which Dart opens from the SERVER (right and state are re-checked there).
- * - Nothing is claimed about delivery: a displayed push is not "read" and "sent" is not "shown".
- */
 class N11PushChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val main = Handler(Looper.getMainLooper())
     private var channel: MethodChannel? = null
@@ -68,7 +57,6 @@ class N11PushChannel(private val activity: Activity) : MethodChannel.MethodCallH
         }
     }
 
-    /** granted: the system lets this app show notifications; denied: it asked before and they are off; unknown: never asked. */
     private fun permission(): String {
         val ctx = activity.applicationContext
         if (NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return "granted"
@@ -88,7 +76,6 @@ class N11PushChannel(private val activity: Activity) : MethodChannel.MethodCallH
         activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE)
     }
 
-    /** Forwarded by MainActivity.onRequestPermissionsResult. */
     fun onPermissionResult(requestCode: Int, grantResults: IntArray) {
         if (requestCode != REQUEST_CODE) return
         activity.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ASKED, true).apply()
@@ -127,14 +114,12 @@ class N11PushChannel(private val activity: Activity) : MethodChannel.MethodCallH
         private const val ASKED = "permission_asked"
         private const val REQUEST_CODE = 4712
 
-        /** Set while the Flutter engine is alive; null otherwise (a token or tap then waits for the next `state` call). */
         @Volatile
         var sink: ((String, Any?) -> Unit)? = null
 
         @Volatile
         private var launchId: String? = null
 
-        /** The notification id carried by the intent that started or resumed the activity (a tap on a system notification). */
         fun handleIntent(intent: Intent?) {
             val id = intent?.getStringExtra("notification_id") ?: return
             if (!id.matches(Regex("^[0-9a-fA-F-]{36}$"))) return
@@ -145,7 +130,6 @@ class N11PushChannel(private val activity: Activity) : MethodChannel.MethodCallH
 
         private fun takeLaunchId(): String? = launchId.also { launchId = null }
 
-        /** The provider is initialised from the build's client identifiers (not a secret: they ship in every APK of the app, as Firebase documents). */
         @Synchronized
         fun ensureFirebase(context: Context): Boolean {
             if (FirebaseApp.getApps(context).isNotEmpty()) return true
@@ -163,7 +147,6 @@ class N11PushChannel(private val activity: Activity) : MethodChannel.MethodCallH
             }
         }
 
-        /** One channel per sound / vibration choice of the account (the server names the channel in the message). Silent still shows the notification. */
         fun createChannels(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return
             val manager = context.getSystemService(NotificationManager::class.java) ?: return

@@ -8,15 +8,6 @@ import { purgeShopDisplayCodes } from './support/shop-display-fixtures';
 import { activatedAdmin, ActivatedAdmin, changeGrant, getAs, Login, permission, purgeDeliveriesOfShops, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M12 "Việc cần xử lý" — ADJUSTMENT_PENDING_FINANCE (Owner decision 2026-11-14, option B) on a REAL PostgreSQL through the real administration pipeline.
-// A finance administrator (wallet.read) keeps the row of every commission adjustment still waiting for money, so the rows and the source count do not change.
-// But the complaint code and the delivery code of such a row are shown ONLY inside the caller's complaint scope (issue #261, the same rule as the complaint list
-// and P5-7e): a complaint naming only a shop is hidden from a DRIVER-only finance administrator, and so is a complaint naming a shop AND a Shipper. SYSTEM and a
-// full-scope administrator see everything. A hidden code is null and its value appears nowhere in the response.
-// The database is shared, so every assertion concerns the rows THIS suite seeded (their ids/codes), backdated so they are the oldest of the shared database.
-// Cleanup: app.complaints, app.complaint_adjustments and app.wallet_holds reject DELETE by trigger; the suite lifts the user triggers of those tables for its own
-// rows only, in one transaction, then removes the delivery, shop, Shipper profile and owner (the pattern of m12-complaints-unhandled-scope).
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const BACKDATE = '2001-01-01T00:00:00.000Z';
@@ -45,10 +36,8 @@ describe('M12 / M11 #261 — the complaint code of a waiting commission adjustme
   beforeAll(async () => {
     admin = await startAdminApp({ activationDisabledTest: true });
     system = await systemSession(admin);
-    // wallet.read needs the DRIVER view (OD-27): the finance rows are read by DRIVER-view administrators only.
     finance = await activatedAdmin(admin, system, [permission('SHOP'), permission('DRIVER')], `Tài chính đủ scope ${tag}`);
     financeDriverOnly = await activatedAdmin(admin, system, [permission('DRIVER')], `Tài chính chỉ shipper ${tag}`);
-    // No finance right at all (OD-27: wallet.* cannot be granted without the DRIVER view, so this is the administrator outside the finance rows entirely).
     noFinance = await activatedAdmin(admin, system, [permission('SHOP')], `Không quyền tài chính ${tag}`);
     expect((await changeGrant(admin, system, 'grant', finance.userId, 'wallet.read', 0)).status).toBe(200);
     expect((await changeGrant(admin, system, 'grant', financeDriverOnly.userId, 'wallet.read', 0)).status).toBe(200);
@@ -67,7 +56,6 @@ describe('M12 / M11 #261 — the complaint code of a waiting commission adjustme
       'INSERT INTO app.driver_wallets (wallet_id, driver_id, balance_vnd, held_vnd, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, 0, 0, 1, clock_timestamp(), clock_timestamp())',
       [walletId, driverId],
     );
-    // Test-only funding (the money-in path is not under test): one ledger credit with its source gate lifted, in ONE transaction (the pattern of the M10 fixtures).
     const funded = await admin.pool.connect();
     try {
       await funded.query('BEGIN');
@@ -92,7 +80,6 @@ describe('M12 / M11 #261 — the complaint code of a waiting commission adjustme
   afterAll(async () => {
     try {
       if (ownerId !== '') {
-        // This suite's own adjustments, complaints and commission holds only (the owner is untracked), with the user triggers off for that one transaction.
         const client = await admin.pool.connect();
         try {
           await client.query('BEGIN');
@@ -103,7 +90,6 @@ describe('M12 / M11 #261 — the complaint code of a waiting commission adjustme
           await client.query('DELETE FROM app.complaint_adjustments WHERE created_by = $1::uuid', [ownerId]);
           await client.query('DELETE FROM app.complaints WHERE submitter_user_id = $1::uuid', [ownerId]);
           await client.query('DELETE FROM app.wallet_holds WHERE wallet_id = $1::uuid', [walletId]);
-          // The held amount of the removed holds goes with them; the wallet itself is removed by purgePhone below.
           await client.query('UPDATE app.driver_wallets SET held_vnd = 0 WHERE wallet_id = $1::uuid', [walletId]);
           await client.query('SET CONSTRAINTS ALL IMMEDIATE');
           for (const table of lifted) {
@@ -125,16 +111,11 @@ describe('M12 / M11 #261 — the complaint code of a waiting commission adjustme
     }
   });
 
-  /**
-   * One released commission (a delivery, its assignment and its RELEASED hold, born ACTIVE and moved by the one allowed transition, as M04 does), one resolved
-   * complaint in the given scope, and its WAITING commission adjustment. All in one transaction; the M07 invariants are checked at its commit.
-   */
   async function seedAdjustment(which: Scope, over: { shopId: string | null; driverId: string | null }): Promise<void> {
     const client = await admin.pool.connect();
     try {
       await client.query('BEGIN');
       await client.query(`SET CONSTRAINTS ${M07_INVARIANT_TRIGGERS.join(', ')} DEFERRED`);
-      // The hold gate only accepts a hold born while its assignment is ACTIVE; the held commission is then the adjustment's source (no later move is needed).
       const assignmentId = await insertCommissionSource(client, { shopId, userId: ownerId, driverId, amountVnd: AMOUNT_VND, outcome: 'ACTIVE' });
       const found = await client.query<{ delivery_id: string; code: string }>(
         'SELECT d.delivery_id::text AS delivery_id, d.code FROM app.delivery_assignments a JOIN app.deliveries d ON d.delivery_id = a.delivery_id WHERE a.assignment_id = $1::uuid',
@@ -178,7 +159,6 @@ describe('M12 / M11 #261 — the complaint code of a waiting commission adjustme
     }
   }
 
-  /** The queue as one actor sees the adjustment source: the raw response text, the source count and the items of this kind. */
   async function adjustmentSource(who: Login): Promise<{ text: string; count: number; items: Json[] }> {
     const response = await getAs(admin, who, `/overview/action-queue?kind=${KIND}`);
     expect([response.status, response.text.slice(0, 300)]).toEqual([200, response.text.slice(0, 300)]);

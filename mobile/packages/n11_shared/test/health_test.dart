@@ -78,7 +78,7 @@ void main() {
   test('200 with a wrong body, oversize body or other status is a bad response', () async {
     for (final RawHealthResponse bad in <RawHealthResponse>[
       const RawHealthResponse(status: 200, body: '<html>captive portal</html>'),
-      const RawHealthResponse(status: 200, body: '{"data":{"status":"ready"}}'), // /live expects "ok"
+      const RawHealthResponse(status: 200, body: '{"data":{"status":"ready"}}'),
       const RawHealthResponse(status: 200, body: '{"data":{"status":"ok"}}', oversize: true),
       const RawHealthResponse(status: 500, body: ''),
       const RawHealthResponse(status: 302, body: ''),
@@ -123,7 +123,7 @@ void main() {
       if (uri.path == kLivePath) {
         n++;
         if (n == 1) {
-          return slow.future; // old check, answers last with a failure
+          return slow.future;
         }
         return liveOk;
       }

@@ -8,16 +8,8 @@ import 'discovery_models.dart';
 import 'route_distance.dart';
 import 'availability_refresh.dart';
 
-// The state behind the Home discovery (M02-KP01), the filter sheet (KP03) and the search screen (KP02). Rules that matter:
-//  - GPS areas come only from configured backend coverage; manual choices remain available when location fails;
-//  - the LATEST request wins: an answer for an older term / filter / area is dropped, so results never flash back from a previous term;
-//  - data that was loaded stays on screen, marked "not up to date", when a refresh fails; a first load that fails is an error with a
-//    retry, never an empty list;
-//  - no sample shop, dish or area: only what the server returned.
-
 enum DiscoveryLoad { idle, loading, ready, failed, notConnected }
 
-/// Issue #411: the ranking pool stops after the page that reaches this many shops. Pages are 30 (server max 50), so the pool holds at most 210.
 const int kRankingPoolCap = 200;
 
 class DiscoveryController extends ChangeNotifier {
@@ -25,7 +17,6 @@ class DiscoveryController extends ChangeNotifier {
       : position = position ?? DiscoveryPosition(),
         distances = distances ?? RouteDistanceController(api: api);
 
-  /// The road distances of the shop cards of Home AND Search (one cache, so the same shop shows the same number in both).
   final RouteDistanceController distances;
 
   final DiscoveryPosition position;
@@ -36,7 +27,6 @@ class DiscoveryController extends ChangeNotifier {
   bool _gpsResolved = false;
   int _areaEpoch = 0;
 
-  /// One foreground attempt; denied/failed attempts require explicit retry, never repeated permission prompts.
   Future<void> locate({DiscoveryPosition? source, bool force = false}) async {
     final DiscoveryPosition gps = source ?? position;
     if (_disposed ||
@@ -58,7 +48,6 @@ class DiscoveryController extends ChangeNotifier {
             await api.resolveArea(fix.latitude, fix.longitude);
         if (_disposed || epoch != _areaEpoch) return;
         if (found == null && fix.approximate) {
-          // An approximate fix can cross the service boundary. Keep the browsing area and offer manual selection or retry.
           areaResolutionFailed = true;
           resolvingArea = false;
           _notify();
@@ -74,7 +63,7 @@ class DiscoveryController extends ChangeNotifier {
         if (next != areaId || found == null) {
           areaId = next;
           distances.reset();
-          _epoch++; // Invalidate an old area page, including loadMore.
+          _epoch++;
           _shops = const <ShopCardData>[];
           _shopDishes = const <String, List<DishHit>>{};
           _dishesQueryKey = null;
@@ -97,22 +86,18 @@ class DiscoveryController extends ChangeNotifier {
     }
   }
 
-  // No `invalidate`: going to the background or starting a reload says nothing about the data; `_stale` is set only by a refresh that failed.
   late final AvailabilityRefresh freshness = AvailabilityRefresh(refresh: refreshAvailability);
   Future<void> refreshAvailability() => refresh();
   final DiscoveryApi api;
 
-  // Choices
   DiscoveryLoad _choices = DiscoveryLoad.idle;
   List<AreaChoice> _areas = const <AreaChoice>[];
   List<CategoryChoice> _categories = const <CategoryChoice>[];
 
-  // Applied filters (what the list shows)
   String? areaId;
   String? categoryId;
   bool openOnly = false;
 
-  // List
   DiscoveryLoad _list = DiscoveryLoad.idle;
   List<ShopCardData> _shops = const <ShopCardData>[];
   Map<String, List<DishHit>> _shopDishes = const <String, List<DishHit>>{};
@@ -167,7 +152,6 @@ class DiscoveryController extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Opens the screen: areas and groups, then the shops of the chosen area.
   Future<void> start() async {
     if (_choices == DiscoveryLoad.loading) {
       return;
@@ -185,7 +169,6 @@ class DiscoveryController extends ChangeNotifier {
         areaId = null;
       }
       if (!_gpsResolved && areaId == null && _areas.length == 1) {
-        // One-area fallback is only for browsing; it is not a GPS-verified location.
         areaId = _areas.single.id;
         manualArea = true;
       }
@@ -205,7 +188,6 @@ class DiscoveryController extends ChangeNotifier {
     }
   }
 
-  /// Pull to refresh / "Thử lại": the first page again.
   Future<void> refresh() async {
     final String? chosen = areaId;
     if (chosen == null) {
@@ -305,8 +287,8 @@ class DiscoveryController extends ChangeNotifier {
       }
       _shopDishes = grouped;
       _notify();
+    // ignore: empty_catches
     } on Object {
-      // Dish chips are supplementary; an unwired or failing dish endpoint never blocks shop cards.
     }
   }
 
@@ -343,9 +325,7 @@ class DiscoveryController extends ChangeNotifier {
       _stale = false;
     } on FeatureNotConnected {
       freshness.failed();
-      // unchanged
     } on AuthFailure {
-      // A failed next page does not make the first page outdated.
       freshness.failed();
     }
     if (epoch == _epoch) {
@@ -354,9 +334,6 @@ class DiscoveryController extends ChangeNotifier {
     }
   }
 
-  /// Issue #411: "Quán nổi bật" and the no-GPS "Quán gần bạn" rank by the rating of the WHOLE list, so the next pages are read up to
-  /// [kRankingPoolCap] shops (a stated limit, not the whole area). Stops when the list ends, when the cap is reached, or when a page adds
-  /// nothing (failure or another load in progress), so it never loops.
   Future<void> fillRankingPool() async {
     final int epoch = _epoch;
     while (epoch == _epoch && _hasMore && _shops.length < kRankingPoolCap) {
@@ -368,7 +345,6 @@ class DiscoveryController extends ChangeNotifier {
     }
   }
 
-  /// The person picks an area (the list reloads inside it; the filters stay).
   Future<void> chooseArea(String id) async {
     if (!_areas.any((AreaChoice area) => area.id == id)) return;
     _areaEpoch++;
@@ -385,13 +361,11 @@ class DiscoveryController extends ChangeNotifier {
     await refresh();
   }
 
-  /// A category chip on the Home page (the same as the sheet's group): chosen again clears it.
   Future<void> toggleCategory(String id) async {
     categoryId = categoryId == id ? null : id;
     await refresh();
   }
 
-  /// "Áp dụng" of the filter sheet: area, group and open-only at once.
   Future<void> apply({
     required String? area,
     required String? category,
@@ -419,7 +393,6 @@ class DiscoveryController extends ChangeNotifier {
     await refresh();
   }
 
-  /// "Đặt lại": clears the group and the open-only switch and keeps the current area.
   Future<void> reset() async {
     categoryId = null;
     openOnly = false;
@@ -427,7 +400,6 @@ class DiscoveryController extends ChangeNotifier {
   }
 }
 
-/// One foreground fix, shared across Home and search; no tracking or delivery-address mutation.
 class DiscoveryPosition extends ChangeNotifier {
   DiscoveryPosition({LocationProvider? provider})
       : provider = provider ?? MethodChannelLocationProvider();
@@ -454,7 +426,6 @@ class DiscoveryPosition extends ChangeNotifier {
       if (!_disposed) fix = found;
     } on LocationException catch (error) {
       failure = error.failure;
-      // Unknown stays unknown; never substitute a saved address or map center.
     } finally {
       loading = false;
       if (!_disposed) notifyListeners();
@@ -468,7 +439,6 @@ class DiscoveryPosition extends ChangeNotifier {
   }
 }
 
-/// Both public name searches run together, independently of the Home filters.
 class DishSearchController extends ChangeNotifier {
   DishSearchController({
     required this.api,
@@ -477,7 +447,6 @@ class DishSearchController extends ChangeNotifier {
     bool openOnly = false,
     this.debounce = const Duration(milliseconds: 350),
   });
-  // No `invalidate`: see DiscoveryController; `stale` is set only by a failed first-page refresh.
   late final AvailabilityRefresh freshness = AvailabilityRefresh(refresh: refreshAvailability);
   Future<void> refreshAvailability() => run();
   final DiscoveryApi api;
@@ -570,7 +539,6 @@ class DishSearchController extends ChangeNotifier {
   Future<void> _fetch(int epoch, {required bool more}) async {
     final String? chosen = areaId;
     if (chosen == null) return;
-    // Each endpoint keeps its own raw offset: deduplicating cards must not skip pages.
     final DiscoveryQuery shopQuery = DiscoveryQuery(
       areaId: chosen,
       term: _term,
@@ -614,7 +582,6 @@ class DishSearchController extends ChangeNotifier {
       if (!more) freshness.arm(sp?.nextRefreshMs ?? dp?.nextRefreshMs);
     } on FeatureNotConnected {
       freshness.failed();
-      // A failed next page ("more") does not make the first page outdated.
       if (epoch == _epoch && !more) {
         state = DiscoveryLoad.notConnected;
       }

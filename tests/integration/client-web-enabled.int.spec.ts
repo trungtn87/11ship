@@ -17,9 +17,6 @@ import {
 import { createShopOwner, getShop } from './support/shop-management-fixtures';
 import { getMenu } from './support/menu-fixtures';
 
-// CLIENT_AUTH_WEB_ENABLED (Owner exception to the production profile). A non-loopback bind takes LOCAL_WEB away, so the WEB platform
-// below is served ONLY because of the switch. Real PostgreSQL and the real Nest pipeline, test database only.
-
 const ORIGIN = 'https://food.example.vn';
 const FOREIGN = 'https://evil.example.com';
 const REMOTE = { host: '0.0.0.0' } as const;
@@ -71,8 +68,6 @@ describe('CLIENT_AUTH_WEB_ENABLED=true (WEB on the password/OTP contract, outsid
     expect((await meOf(web, tokenOf(secondWeb))).status).toBe(200);
   });
 
-  // The one-device rule as it stands today: an ANDROID password login replaces every session of the account, WEB included. This PR
-  // does not change that rule; the test pins it so any change is deliberate.
   it('an ANDROID password login still ends the WEB sessions of the account (current one-device rule, unchanged)', async () => {
     const user = await registerUser(web, { device: WEB_FOOD });
     const webLogin = await loginUser(web, user, WEB_FOOD);
@@ -93,7 +88,6 @@ describe('CLIENT_AUTH_WEB_ENABLED=true (WEB on the password/OTP contract, outsid
     }
     expect(last?.status).toBe(429);
     expect(last === undefined ? undefined : errorCode(last)).toBe('LOGIN_RATE_LIMITED');
-    // The limiter refuses before the password is checked: the right password does not get through either.
     const correct = await loginUser(web, { phone: user.phone, password: PASSWORD }, WEB_FOOD);
     expect(errorCode(correct)).toBe('LOGIN_RATE_LIMITED');
   });
@@ -146,7 +140,6 @@ describe('CLIENT_AUTH_WEB_ENABLED=true (WEB on the password/OTP contract, outsid
       const config = await web.call('GET', '/client-auth/config');
       expect(dataOf(config).registration_verification).toBe('NOT_REQUIRED');
 
-      // ANDROID: the SYSTEM refusal of its code is unchanged.
       const androidPhone = randomPhone();
       web.track(androidPhone.normalized);
       const androidOtp = await web.call('POST', '/auth/phone-verifications', {
@@ -154,7 +147,6 @@ describe('CLIENT_AUTH_WEB_ENABLED=true (WEB on the password/OTP contract, outsid
       });
       expect(errorCode(androidOtp)).toBe('PHONE_VERIFICATION_NOT_REQUIRED');
 
-      // WEB: its code is issued while the switch is off, and the proof it yields registers the account.
       const phone = randomPhone();
       web.track(phone.normalized);
       const requested = await web.call('POST', '/auth/phone-verifications', {
@@ -168,7 +160,6 @@ describe('CLIENT_AUTH_WEB_ENABLED=true (WEB on the password/OTP contract, outsid
       expect(verified.status).toBe(200);
       const proofToken = String(dataOf(verified).verification_token);
 
-      // WEB without a proof: the no-proof branch refuses it, nothing is created.
       const noProofBody = registerBody(phone, '', { device: WEB_FOOD });
       delete noProofBody.verification_token;
       const refused = await web.call('POST', '/client-auth/register', {
@@ -177,7 +168,6 @@ describe('CLIENT_AUTH_WEB_ENABLED=true (WEB on the password/OTP contract, outsid
       });
       expect(errorCode(refused)).toBe('PHONE_VERIFICATION_REQUIRED');
 
-      // WEB with its proof registers while the switch is off.
       const created = await web.call('POST', '/client-auth/register', {
         headers: { 'idempotency-key': randomUUID() },
         body: registerBody(phone, proofToken, { device: WEB_FOOD }),

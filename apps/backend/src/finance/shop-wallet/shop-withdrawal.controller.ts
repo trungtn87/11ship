@@ -14,11 +14,6 @@ type Key = string | string[] | undefined;
 
 const requestIdOf = (request: { requestId?: string }): string => request.requestId ?? randomUUID();
 
-/**
- * The shop's bank account and withdrawals under /v1/shop/me/wallet (Owner decision 2026-12-07), behind the client session guard. Identity is the principal only: no
- * shop id, wallet id, state or verification state is read from a path, query or body (a withdrawal id in a path is resolved against the caller's OWN shop, so another
- * shop's request reads as not found). Every write takes an Idempotency-Key. Money leaves the wallet only through a request an Administrator pays by hand.
- */
 @UseGuards(SessionAuthGuard)
 @Controller('shop/me/wallet')
 export class ShopWithdrawalController {
@@ -33,21 +28,18 @@ export class ShopWithdrawalController {
     return { data: await this.service.readBank(this.#principal(request)) };
   }
 
-  /** Step 1 of a bank change: the code goes to the signed-in account's own phone, bound to the bank content in this body; takes an Idempotency-Key. */
   @Post('bank/otp')
   @HttpCode(200)
   async requestBankOtp(@Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest & OtpIpRequest) {
     return { data: await this.service.requestBankOtp(this.#principal(request), parseShopBankOtpRequest(body), key, this.clientIp.identity(request)) };
   }
 
-  /** Step 2: the code is checked once; the answer is the proof the next PUT spends. */
   @Post('bank/otp/verify')
   @HttpCode(200)
   async verifyBankOtp(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
     return { data: await this.service.verifyBankOtp(this.#principal(request), parseBankOtpVerify(body), requestIdOf(request)) };
   }
 
-  /** Step 3: the bank account is saved with the proof of step 2 for exactly this content. */
   @Put('bank')
   async saveBank(@Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
     return { data: await this.service.saveBank(this.#principal(request), parseShopBankUpdate(body), key, requestIdOf(request)) };
@@ -84,7 +76,6 @@ export class ShopWithdrawalController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

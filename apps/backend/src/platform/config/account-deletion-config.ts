@@ -1,17 +1,3 @@
-// Configuration of the public account deletion (P5-6a, Owner decision OD-26). Pure validation: nothing here reads the environment by
-// itself and only the NAMES of invalid variables are reported.
-//
-//   PUBLIC_WEB_ORIGIN                    unset | the public HTTPS origin of this backend (https://host[:port], no path / query / fragment /
-//                                        credentials; http:// only for a loopback host). Never hard-coded. OPTIONAL: when set, a
-//                                        browser POST to /v1/account-deletion/confirm must come from exactly this origin (a request with no
-//                                        Origin header, i.e. the app or a command line, still passes); when UNSET the Origin header is NOT
-//                                        compared at all. The route has no cookie or token to abuse, so this is a browser-side defence in
-//                                        depth only: PRODUCTION SHOULD DECLARE IT.
-//   ACCOUNT_DELETE_IP_LIMIT              default 20, 1..1000 attempts per window and client address
-//   ACCOUNT_DELETE_IP_WINDOW_SECONDS     default 600, 60..86400
-//   ACCOUNT_DELETE_PHONE_LIMIT           default 5, 1..100 attempts per window and phone number (the main layer)
-//   ACCOUNT_DELETE_PHONE_WINDOW_SECONDS  default 900, 60..86400
-//   ACCOUNT_DELETE_SWEEP_INTERVAL_MS     default 60000, 1000..600000 (how often pending requests are looked at)
 
 export const PUBLIC_WEB_ORIGIN_ENV = 'PUBLIC_WEB_ORIGIN';
 const IP_LIMIT_ENV = 'ACCOUNT_DELETE_IP_LIMIT';
@@ -26,7 +12,6 @@ export interface AccountDeletionQuota {
 }
 
 export interface AccountDeletionConfig {
-  /** `scheme://host[:port]`, no trailing slash; undefined = not configured. */
   readonly publicOrigin: string | undefined;
   readonly ip: AccountDeletionQuota;
   readonly phone: AccountDeletionQuota;

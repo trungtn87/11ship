@@ -35,11 +35,6 @@ export function requestView(row: TopupRequestRow): JsonObject {
   return { request_id: row.requestId, amount_vnd: number(row.amountRequestedVnd), state: row.state, version: number(row.version), transfer_code: row.transferCode, created_at: new Date(row.createdAtMs).toISOString() };
 }
 
-/**
- * The shop's own wallet routes (Owner decision 2026-12-06): the wallet overview (balance, arrears, this month's fees, the promotion left, whether new orders are
- * accepted) and top-up requests. Identity is the principal only; no shop id, wallet id or state can be sent. There is no withdrawal and no way to credit
- * oneself: money arrives only through the bank transfer that the SePay settlement matches to the request's code.
- */
 @Injectable()
 export class ShopWalletApiService {
   constructor(
@@ -54,7 +49,6 @@ export class ShopWalletApiService {
   async overview(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopWriter(context, principal);
-      // No instant is passed: the service reads the database clock once, AFTER the wallet lock, and decides the month from it.
       return overviewView(await this.wallets.overview(context, shop.shopId));
     });
   }

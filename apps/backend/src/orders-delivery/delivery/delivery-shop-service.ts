@@ -30,7 +30,6 @@ interface Pickup {
   readonly lng: number;
 }
 
-/** What an Order hands to M07 when the shop calls a Shipper for it (the Order's confirmed snapshot). */
 export interface OrderCallSpec {
   readonly orderId: string;
   readonly previousDeliveryId: string | null;
@@ -48,24 +47,11 @@ export interface OrderCallSpec {
   readonly agreedFee: { reasonCode: import('../shipping-policy/shipping-fee-agreement').AgreementReason; reasonNote: string | null; amountVnd: number } | null;
   readonly route: RouteLeg | undefined;
   readonly routeFrom: Pickup | undefined;
-  /** A distance the ORDER already carries from its checkout route, used only when no route could be measured now. */
   readonly estimatedDistanceM?: number | null;
-  /** P6-2: the Order's route snapshot; its distance is used instead of a fresh route. */
   readonly routeSnapshotId?: string | null;
   readonly requestId: string;
 }
 
-/**
- * The shop's side of M07 (11Food): call a Shipper, follow the request, cancel it before pickup, call again, answer a Shipper's fee counter-offer,
- * and settle the goods after a failed delivery. The caller is the authenticated principal only: there is no shop id, driver id, state or fee mode in
- * any path or body that a client could use to reach another shop's delivery.
- *
- * Each write is ONE transaction opened by the idempotency executor: record -> user row -> CURRENT session row -> shop (membership, shop) -> the
- * Shipper (driver) row when one holds the delivery -> the delivery row -> assignment -> wallet hold -> writes -> timeline -> audit -> outbox -> the
- * executor's record. The Shipper row is taken BEFORE the delivery row on every path (shop, Shipper, Admin, sweeper), so no two paths wait on each
- * other. A road distance is asked of M14 OUTSIDE any transaction. The transition that wins is decided by the delivery row: cancel and pickup race
- * on it and exactly one commits.
- */
 @Injectable()
 export class DeliveryShopService {
   constructor(
@@ -84,8 +70,6 @@ export class DeliveryShopService {
     private readonly routes: M14RouteClient,
     @Inject(ORDER_DELIVERY_PORT) private readonly orders: OrderDeliveryPort,
   ) {}
-
-  // ---- reads -----------------------------------------------------------------------------------------------------------------
 
   async list(principal: AuthPrincipal, query: ShopListQuery): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
@@ -107,11 +91,6 @@ export class DeliveryShopService {
     });
   }
 
-  // ---- create / recall -------------------------------------------------------------------------------------------------------
-
-  // A shop no longer creates a delivery on its own (OD-5): the former direct create is gone; a delivery is born from an order (createForOrder).
-
-  /** The three bands of the fee table in force, for a shop that calls a Shipper for an address without a map point. */
   async feeBands(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       await this.actors.shopReader(context, principal);
@@ -120,18 +99,10 @@ export class DeliveryShopService {
     });
   }
 
-  /**
-   * A call from a CONFIRMED order (M10), inside the transaction of the Order command (the caller holds the shop and the Order locked). The pickup is the
-   * shop's own position, the goods are the Order's confirmed dishes, and the delivery is linked to the Order (and to the previous call, if any).
-   */
   createForOrder(context: TransactionContext, caller: ShopCaller, spec: OrderCallSpec): Promise<DeliveryRow> {
     return this.#createDelivery(context, caller, { ...spec, source: 'ORDER', feeBand: null });
   }
 
-  /**
-   * A new delivery for the same goods after the old one stopped, was cancelled, or failed with the goods back at the shop (or dealt with). The old one
-   * stays in the history; the new one is linked to it and gets a fresh 30-minute search. While the goods are with the Shipper or unknown it is refused.
-   */
   async recall(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     const destination = await this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopReader(context, principal);
@@ -154,7 +125,6 @@ export class DeliveryShopService {
         }
         if (previous.orderId === null) throw new AppError('DELIVERY_DIRECT_CREATE_DISABLED');
         const order = await this.orders.lockForRecall(context, previous.orderId, caller.shop.shopId);
-        // A legacy order can change its point while the route is being measured.
         const route = destination?.addressLat === order.addressLat && destination.addressLng === order.addressLng ? measured : undefined;
         const incident = await this.deliveries.findIncident(context, deliveryId);
         if (!mayRecall(previous.state, incident?.status === 'OPEN')) {
@@ -195,7 +165,6 @@ export class DeliveryShopService {
     );
   }
 
-  /** Asks M14 for the road distance shop -> drop-off, outside any transaction. Undefined when there is no drop-off position, no pickup position or no route. */
   async routeFor(principal: AuthPrincipal, lat: number | null, lng: number | null): Promise<{ leg: RouteLeg; from: Pickup } | undefined> {
     const result = await this.routeForQuote(principal, lat, lng);
     return result.route;
@@ -233,10 +202,8 @@ export class DeliveryShopService {
       note: string | null;
       dropoffNote?: string | null;
       agreedFee: { reasonCode: import('../shipping-policy/shipping-fee-agreement').AgreementReason; reasonNote: string | null; amountVnd: number } | null;
-      /** One of the three bands of the fee table, chosen by the shop for an address without a map point (an estimate, not a measured distance). */
       feeBand: number | null;
       estimatedDistanceM?: number | null;
-      /** P6-2: the Order's route snapshot. When set, the distance is the snapshot's (estimatedDistanceM) and no fresh route replaces it. */
       routeSnapshotId?: string | null;
       route: RouteLeg | undefined;
       routeFrom: Pickup | undefined;
@@ -246,14 +213,10 @@ export class DeliveryShopService {
     const shop = caller.shop;
     requireActiveShop(shop);
     if (shop.pickupLat === null || shop.pickupLng === null) {
-      // The pickup is the shop's own position (M02): without it there is nowhere to pick up from.
       throw new AppError('SHOP_PROFILE_INCOMPLETE');
     }
-    // A distance measured from another position (the shop moved while the route was computed) is not used: the fee then stays unknown.
     const snapshotDistanceM = spec.routeSnapshotId ? (spec.estimatedDistanceM ?? null) : null;
     const route = !spec.routeSnapshotId && spec.route !== undefined && spec.routeFrom !== undefined && spec.routeFrom.lat === shop.pickupLat && spec.routeFrom.lng === shop.pickupLng ? spec.route : undefined;
-    // The fee is settled when the call is made: from the measured route, or from an estimate the shop chose or the Order carried, or proposed by the shop
-    // (AGREED). A call that has none of them is refused with a clear instruction instead of creating a delivery no Shipper could pick up.
     let distanceM = snapshotDistanceM ?? route?.distanceM ?? null;
     if (distanceM === null && spec.agreedFee === null) {
       if (spec.feeBand !== null) {
@@ -266,10 +229,6 @@ export class DeliveryShopService {
         distanceM = spec.estimatedDistanceM ?? null;
       }
     }
-    // A direct delivery without a map point can still be created from an
-    // explicitly selected fee band. Without a route, band, or agreed fee the
-    // actionable M07 contract remains FEE_REQUIRED; ROUTE_UNAVAILABLE is
-    // reserved for a route request that actually failed.
     if (distanceM === null && spec.agreedFee === null) {
       throw new AppError('FEE_REQUIRED');
     }
@@ -333,7 +292,6 @@ export class DeliveryShopService {
       if (fee !== undefined) {
         delivery = await this.#update(context, delivery, { feeVnd: fee });
       }
-      // 'unpriced' (no route, beyond the last band, no fee table): the fee stays NULL and the mode stays STANDARD. Nothing is guessed or swapped.
     }
     await this.recorder.record(context, {
       delivery,
@@ -348,13 +306,6 @@ export class DeliveryShopService {
     return delivery;
   }
 
-  // ---- cancel ----------------------------------------------------------------------------------------------------------------
-
-  /**
-   * "Hủy yêu cầu giao": ends the request, ends the Shipper's assignment if there is one and gives the commission back. The food order is not touched.
-   * Before pickup it works for every request. After pickup (Owner decision 2026-10-23) only the shop that CREATED the request may cancel it, which means a
-   * DIRECT call; the request of a customer's order is cancelled by that customer in 11Food, and the shop gets AFTER_PICKUP_NO_CANCEL for it.
-   */
   async cancel(principal: AuthPrincipal, deliveryId: string, input: ReasonInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
@@ -385,8 +336,6 @@ export class DeliveryShopService {
     );
   }
 
-  // ---- fee agreement (the shop's part) ---------------------------------------------------------------------------------------
-
   counterAccept(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.#feeCommand(principal, deliveryId, input, key, requestId, OPERATIONS.counterAccept, { type: 'SHOP_ACCEPT_COUNTER' }, 'fee_counter_accepted');
   }
@@ -395,17 +344,10 @@ export class DeliveryShopService {
     return this.#feeCommand(principal, deliveryId, input, key, requestId, OPERATIONS.counterReject, { type: 'SHOP_REJECT_COUNTER' }, 'fee_counter_rejected');
   }
 
-  /** A DIRECT call whose customer has no app: the shop records that the customer agreed to the amount (the log says the SHOP confirmed on their behalf). */
   customerConfirm(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.#feeCommand(principal, deliveryId, input, key, requestId, OPERATIONS.customerConfirm, { type: 'CUSTOMER_CONFIRM', approve: true }, 'fee_customer_confirmed');
   }
 
-  /**
-   * The person who PAYS answers a fee the Shipper proposed (Owner decision 2026-10-23): the shop when the shop pays; the customer, in 11Food, for an ORDER the
-   * customer pays; and for a DIRECT call the customer pays, the shop on the customer's behalf (they contact the customer outside the app; the event says so).
-   * The shop of a customer-paid ORDER is refused: the customer decides. A refusal or an expiry sends the delivery back to the search with its earlier fee;
-   * nothing else about the request or the Order changes.
-   */
   async #feeCommand(
     principal: AuthPrincipal,
     deliveryId: string,
@@ -416,8 +358,6 @@ export class DeliveryShopService {
     action: import('../shipping-policy/shipping-fee-agreement').AgreementAction,
     change: string,
   ): Promise<IdempotentOutcome> {
-    // An offer whose answer time ran out is dropped and COMMITTED first, in a transaction of its own: refusing a late answer below rolls this command back, and the
-    // expiry must not go with it.
     await this.feeAnswers.expireIfDue(deliveryId);
     return this.feeAnswers.saveExpiryIfRefused(() => this.#feeCommandRun(principal, deliveryId, input, key, requestId, operation, action, change), () => this.feeAnswers.expireIfDue(deliveryId));
   }
@@ -450,15 +390,10 @@ export class DeliveryShopService {
         if (!answerIsWaiting(agreement) && (await this.agreements.answerWasDropped(context, agreement.agreementId))) {
           throw new AppError('FEE_ANSWER_EXPIRED');
         }
-        // Expiry commits before this command and advances the delivery version; report that cause before rejecting the caller's old version.
         if (delivery.version !== input.expectedVersion) {
           throw new AppError('VERSION_CONFLICT');
         }
-        // A confirmation the shop gives for a payer who has no app: the ACTOR is the shop (the person who acted); that it stands in for the customer, and who the payer is,
-        // are stored apart (on_behalf_of, fee_payer), so the log can never read as the customer's own act.
         const onBehalf = 'SHOP_ON_BEHALF_OF_CUSTOMER';
-        // A proposal to change a FINAL fee is answered in ONE step by whoever decides (no second confirmation exists); when the payer is a customer without an app the shop answers
-        // for them and the log says so (on_behalf_of), exactly like a confirmation.
         const revisionOpen = revisionIsPending(agreement);
         const revisionBy = revisionOpen ? agreement.revisionBy : null;
         const forCustomer = action.type === 'CUSTOMER_CONFIRM' || (revisionOpen && delivery.feePayer === 'CUSTOMER' && (action.type === 'SHOP_ACCEPT_COUNTER' || action.type === 'SHOP_REJECT_COUNTER'));
@@ -474,7 +409,6 @@ export class DeliveryShopService {
           ...(forCustomer ? { eventNote: onBehalf, answeredBy: 'SHOP' as const, onBehalfOf: 'CUSTOMER' as const } : {}),
         });
         if (outcome.kind === 'ok' && action.type === 'SHOP_ACCEPT_COUNTER' && outcome.agreement.status === 'AWAITING_CUSTOMER' && delivery.feePayer === 'CUSTOMER') {
-          // The payer is a customer without an app: the shop accepting means the shop has talked to them, so the confirmation is recorded in the same step.
           outcome = await this.agreements.act(context, {
             agreementId: agreement.agreementId,
             expectedVersion: outcome.agreement.version,
@@ -497,10 +431,8 @@ export class DeliveryShopService {
         if (outcome.kind !== 'ok' && outcome.kind !== 'replayed') {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
-        // The agreed amount becomes the delivery's fee in the same commit (also when it replaces a fee that was already final); a refusal changes none.
         const finalFee = outcome.agreement.finalFeeVnd;
         let after = await this.#update(context, delivery, finalFee !== null && finalFee !== delivery.feeVnd ? { feeVnd: finalFee } : {});
-        // A refused proposal of the Shipper who already holds the delivery ends their turn: the fee stays as it was and the delivery goes back to the search.
         let turnEnded = false;
         if (action.type === 'SHOP_REJECT_COUNTER' && revisionBy !== null) {
           const ended = await this.handback.endProposerTurn(context, after, revisionBy, { status: 'CANCELLED_BY_SYSTEM', actor: 'SYSTEM', reason: FEE_NOT_AGREED_REASON, stoppedReason: 'Hết thời gian tìm shipper', nowMs });
@@ -524,12 +456,6 @@ export class DeliveryShopService {
     );
   }
 
-  // ---- goods after a failed delivery -----------------------------------------------------------------------------------------
-
-  /**
-   * The shop settles the goods of a failed delivery, or of one cancelled after pickup: they are back at the shop (a new call becomes possible) or they were dealt with and no new delivery
-   * is made (the incident is closed with a note). Until then the goods stay with whoever holds them and a new call for them is refused.
-   */
   async resolveCustody(principal: AuthPrincipal, deliveryId: string, input: CustodyInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
@@ -569,12 +495,6 @@ export class DeliveryShopService {
     );
   }
 
-  // ---- shared ----------------------------------------------------------------------------------------------------------------
-
-  /**
-   * Locks in the global order: the Shipper holding the delivery (peeked without a lock) FIRST, then the delivery. If the Shipper changed between the
-   * peek and the lock, nothing is done and the shop reloads (DELIVERY_STATE_CONFLICT).
-   */
   async lockForShop(context: TransactionContext, caller: ShopCaller, deliveryId: string): Promise<DeliveryRow> {
     const peek = await this.deliveries.findOfShop(context, deliveryId, caller.shop.shopId);
     if (peek === undefined) {
@@ -611,7 +531,6 @@ export class DeliveryShopService {
     return row;
   }
 
-  /** A replay answers only after the CURRENT session, the SHOP context and the shop are authorized again under the same locks. */
   #replay(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,

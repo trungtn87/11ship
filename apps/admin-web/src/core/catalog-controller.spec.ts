@@ -13,7 +13,6 @@ const row = (n: number, over: Partial<CategoryRow> = {}): CategoryRow => ({
   ...over,
 });
 
-/** A scripted source: reads and saves can be held open to prove ordering, and every request is recorded. */
 class FakeSource implements CatalogSource {
   readonly lists: CatalogQuery[] = [];
   readonly saves: CatalogCommand[] = [];
@@ -288,7 +287,6 @@ describe('catalog controller - a lost answer is not a failure', () => {
     controller.submit();
     await tick();
     expect(controller.screen.dialog).toMatchObject({ phase: 'unknown', message: expect.stringContaining('Chưa xác nhận') });
-    // Offline again on the retry: still unknown, still the same request.
     controller.retry();
     await tick();
     expect(controller.screen.dialog).toMatchObject({ phase: 'unknown' });
@@ -314,7 +312,6 @@ describe('catalog controller - a lost answer is not a failure', () => {
     await tick();
     expect(source.lists).toHaveLength(2);
     expect(controller.screen.dialog).toMatchObject({ phase: 'unknown', draft: { name: 'A' } });
-    // The list does not show the group: that proves nothing, so no new write is possible.
     controller.edit({ name: 'B', sortOrder: '5', status: 'ACTIVE' });
     controller.submit();
     expect(source.saves).toHaveLength(1);

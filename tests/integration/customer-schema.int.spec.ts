@@ -11,10 +11,6 @@ import { purgePhone, randomPhone, rowLockWaitersRunning } from './support/auth-f
 import { loadIntegrationConfig } from './support/test-helpers';
 import { testPool } from './support/transaction-fixtures';
 
-// M01.02 — the database enforces the customer invariants on its own (foreign keys, CHECKs, version bounds, immutable
-// consents), and the CUSTOMER participant works on the CALLER's transaction: a rollback leaves no role, profile or
-// consent behind, a repeat adds and overwrites nothing, ineligible accounts are refused before any write, and it takes
-// the root user row lock. (The clean-install / upgrade / backfill mechanics are in customer-schema-migration.int.spec.ts.)
 describe('M01.02 — customer tables and CUSTOMER participant', () => {
   const HASH = '$argon2id$v=19$m=1,t=1,p=1$c2FsdA$aGFzaA';
   const CONSENT = { termsVersion: 'terms-2026.10', privacyVersion: 'privacy_1.0', clientApp: 'FOOD' } as const;
@@ -47,7 +43,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
     return userId;
   }
 
-  /** The SQLSTATE of a failing statement, or undefined when it succeeded. Each call is its own implicit transaction. */
   async function failureCode(sql: string, values: unknown[] = []): Promise<string | undefined> {
     try {
       await pool.query(sql, values);
@@ -88,7 +83,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
     };
   }
 
-  /** One caller transaction that the TEST controls: the participant under test can only query inside it. */
   async function inTransaction<T>(
     work: (client: PoolClient, context: TransactionContext) => Promise<T>,
     end: 'COMMIT' | 'ROLLBACK' = 'COMMIT',
@@ -219,8 +213,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
 
     it('allows only the FOOD and SHIP client apps', async () => {
       const userId = await createUser();
-      // (PostgreSQL silently drops trailing SPACES that overflow a varchar(n), so 'SHIP ' is stored as 'SHIP'; the
-      // participant refuses it earlier, see its unit spec.)
       for (const bad of ['WEB', 'food', 'Ship', '']) {
         expect([bad, await insertConsent(userId, 't1', 'p1', bad)]).toEqual([bad, '23514']);
       }
@@ -261,13 +253,11 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
       const userId = await createUser();
       const result = await inTransaction(async (_client, context) => {
         const created = await participant.provision(context, userId, CONSENT);
-        // Visible to the caller before it ends the transaction...
         const inside = await context.query<{ n: number }>('SELECT count(*)::int AS n FROM app.customer_profiles WHERE user_id = $1::uuid', [userId]);
         expect(inside.rows[0]?.n).toBe(1);
         return created;
       }, 'ROLLBACK');
       expect(result).toEqual({ roleGranted: true, profileCreated: true, consentRecorded: true });
-      // ...and gone after the caller rolls back: nothing dangling.
       expect(await rowsFor(userId)).toEqual({ roles: [], profiles: 0, consents: 0 });
 
       const committed = await inTransaction((_client, context) => participant.provision(context, userId, CONSENT));
@@ -314,7 +304,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
         before.rows,
       );
 
-      // A NEW pair of versions is a new acceptance; the profile and role are still untouched.
       const changed = await inTransaction((_client, context) =>
         participant.provision(context, userId, { termsVersion: 'terms-2026.11', privacyVersion: 'privacy_1.0', clientApp: 'SHIP' }),
       );
@@ -328,7 +317,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
       const userId = randomUUID();
       await expect(
         inTransaction(async (client, context) => {
-          // A register-shaped unit: the user is created in the same transaction as its customer rows.
           await client.query(
             `INSERT INTO app.users (user_id, phone_normalized, password_hash, phone_verified_at, account_origin, status, version,
                                     created_at, updated_at)
@@ -336,7 +324,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
             [userId, phone.normalized, HASH],
           );
           await participant.provision(context, userId, CONSENT);
-          // A later step of the caller fails: the whole transaction must go.
           await client.query('SELECT 1 / 0');
         }),
       ).rejects.toMatchObject({ code: '22012' });
@@ -360,8 +347,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
         expect(await rowsFor(userId)).toEqual({ roles: [], profiles: 0, consents: 0 });
       }
 
-      // A phone-verified account that nevertheless holds a membership (an abnormal state the origin guard would refuse
-      // today): the guard is switched off inside this one transaction, which is always rolled back.
       await expect(
         inTransaction(async (client, context) => {
           await client.query('ALTER TABLE app.admin_memberships DISABLE TRIGGER admin_membership_origin_guard');
@@ -381,7 +366,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
       );
       expect(guard.rows).toEqual([{ tgenabled: 'O' }]);
 
-      // The administration accounts also got nothing in app.user_roles (CUSTOMER was never granted to them).
       const roles = await pool.query("SELECT 1 FROM app.user_roles WHERE role = 'CUSTOMER' AND user_id = ANY ($1::uuid[])", [[adminId, adminWithoutMembership]]);
       expect(roles.rowCount).toBe(0);
     });
@@ -399,7 +383,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
         ).rejects.toMatchObject({ code: '55P03' });
         await other.query('ROLLBACK');
         await holder.query('ROLLBACK');
-        // Released with the transaction.
         await other.query('BEGIN');
         await other.query('SELECT 1 FROM app.users WHERE user_id = $1::uuid FOR UPDATE NOWAIT', [userId]);
         await other.query('ROLLBACK');
@@ -418,7 +401,6 @@ describe('M01.02 — customer tables and CUSTOMER participant', () => {
         const created = await participant.provision(contextOf(first), userId, CONSENT);
         await second.query('BEGIN');
         const waiting = participant.provision(contextOf(second), userId, CONSENT);
-        // The second call is observably blocked on the participant's own FOR UPDATE, not merely "slow".
         await eventually(
           async () => (await rowLockWaitersRunning(pool, '%FOR UPDATE OF u%')) >= 1,
           'the second provisioning waits for the first one to release the user row lock',

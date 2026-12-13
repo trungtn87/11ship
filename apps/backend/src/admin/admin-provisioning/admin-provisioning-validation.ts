@@ -13,17 +13,10 @@ import {
   REASON_MAX_LENGTH,
 } from './admin-provisioning-constants';
 
-// Strict parsers of M01-D-ADMIN-1B (contract section 6.1). ONE parser per payload is shared by create-operation and the
-// business route, so both compute the same canonical payload and therefore the same fingerprint. Anything malformed,
-// any unknown key and any key the client may not send (role, account_origin, user_id, status, token, ...) is the fixed
-// 400 ADMIN_INPUT_INVALID; nothing the client sent is ever echoed.
-
 export interface CreatePayload {
   readonly fullName: string;
-  /** +84XXXXXXXXX */
   readonly phone: string;
   readonly note: string | null;
-  /** Sorted by app. */
   readonly permissions: readonly InvitationPermission[];
 }
 
@@ -31,7 +24,6 @@ export interface ReissuePayload {
   readonly invitationId: string;
   readonly expectedVersion: number;
   readonly reason: string;
-  /** null = "copy the snapshot of the old invitation" (the key was absent); otherwise a new snapshot, sorted by app. */
   readonly permissions: readonly InvitationPermission[] | null;
 }
 
@@ -60,7 +52,6 @@ export interface ListCursor {
 const APPS: readonly InvitationApp[] = ['CUSTOMER', 'SHOP', 'DRIVER'];
 const STATUSES: readonly InvitationStatus[] = ['PENDING', 'ACCEPTED', 'REVOKED', 'SUPERSEDED', 'EXPIRED', 'PHONE_CONFLICT'];
 const PERMISSION_KEYS = ['app', 'can_lock', 'can_review_profile', 'can_view'];
-/** Optional key (absent = false): the dish-group management right of the SHOP row. */
 const PERMISSION_OPTIONAL_KEYS = ['can_manage_catalog', 'can_manage_shops', 'can_cancel_orders'];
 
 function invalid(): never {
@@ -78,7 +69,6 @@ function plainObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-/** Exactly the required keys, plus only the listed optional ones. */
 function exactKeys(value: Record<string, unknown>, required: readonly string[], optional: readonly string[] = []): void {
   const keys = Object.keys(value);
   for (const key of required) {
@@ -153,7 +143,6 @@ function parsePhone(value: unknown): string {
   return normalized;
 }
 
-/** 1..3 distinct apps, all four keys, booleans; at least one VIEW; REVIEW/LOCK need VIEW; CUSTOMER has no REVIEW. */
 export function parsePermissions(value: unknown): readonly InvitationPermission[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > APPS.length) {
     invalid();
@@ -211,7 +200,6 @@ function reissuePayloadOf(invitationId: unknown, source: Record<string, unknown>
     invitationId: parseUuid(invitationId),
     expectedVersion: parseVersion(source.expected_version),
     reason: parseReason(source.reason),
-    // Absent key = copy. An explicit null or [] is NOT "copy": parsePermissions refuses it.
     permissions: Object.hasOwn(source, 'permissions') ? parsePermissions(source.permissions) : null,
   };
 }
@@ -224,7 +212,6 @@ function revokePayloadOf(invitationId: unknown, source: Record<string, unknown>)
   };
 }
 
-/** POST /admin/operations: { action, payload }. */
 export function parseOperationBody(body: unknown): OperationRequest {
   const root = plainObject(body);
   exactKeys(root, ['action', 'payload']);
@@ -244,7 +231,6 @@ export function parseOperationBody(body: unknown): OperationRequest {
   }
 }
 
-/** POST /admin/operations/:id/verify: exactly { "code": "<6 ASCII digits>" }. */
 export function parseVerifyBody(body: unknown): string {
   const root = plainObject(body);
   exactKeys(root, ['code']);
@@ -254,21 +240,18 @@ export function parseVerifyBody(body: unknown): string {
   return root.code;
 }
 
-/** POST /admin/invitations. */
 export function parseCreateInvitationBody(body: unknown): { operationId: string; payload: CreatePayload } {
   const root = plainObject(body);
   exactKeys(root, ['operation_id', 'full_name', 'phone', 'permissions'], ['note']);
   return { operationId: parseUuid(root.operation_id), payload: createPayloadOf(root) };
 }
 
-/** POST /admin/invitations/:id/reissue. Name, note and phone always come from the old invitation (Q1). */
 export function parseReissueBody(invitationId: unknown, body: unknown): { operationId: string; payload: ReissuePayload } {
   const root = plainObject(body);
   exactKeys(root, ['operation_id', 'expected_version', 'reason'], ['permissions']);
   return { operationId: parseUuid(root.operation_id), payload: reissuePayloadOf(invitationId, root) };
 }
 
-/** POST /admin/invitations/:id/revoke. */
 export function parseRevokeBody(invitationId: unknown, body: unknown): { operationId: string; payload: RevokePayload } {
   const root = plainObject(body);
   exactKeys(root, ['operation_id', 'expected_version', 'reason']);
@@ -281,18 +264,12 @@ function permissionsJson(permissions: readonly InvitationPermission[]): JsonObje
     can_view: permission.canView,
     can_review_profile: permission.canReviewProfile,
     can_lock: permission.canLock,
-    // Only when granted: the canonical form (and so every stored fingerprint) of a request without the right is unchanged.
     ...(permission.canManageCatalog === true ? { can_manage_catalog: true } : {}),
     ...(permission.canManageShops === true ? { can_manage_shops: true } : {}),
     ...(permission.canCancelOrders === true ? { can_cancel_orders: true } : {}),
   }));
 }
 
-/**
- * The canonical payload of contract section 6.3 (snake_case, permissions sorted). It is the fingerprint input of the
- * operation and part of the idempotency logical request. For a reissue `permissions` is ALWAYS present: null means
- * "copy", so "absent" and "explicitly equal to the old list" fingerprint differently.
- */
 export function canonicalPayload(request: OperationRequest): JsonObject {
   switch (request.action) {
     case 'CREATE_INVITATION':
@@ -333,7 +310,6 @@ function singleQueryValue(value: unknown): string | undefined {
     return undefined;
   }
   if (typeof value !== 'string') {
-    // A repeated parameter (an array) or a nested object is ambiguous.
     invalid();
   }
   return value;
@@ -361,14 +337,12 @@ function decodeCursor(raw: string): ListCursor {
     invalid();
   }
   const cursor = { createdAtMs, invitationId };
-  // Opaque but canonical: only what this server issued round-trips.
   if (encodeCursor(cursor) !== raw) {
     invalid();
   }
   return cursor;
 }
 
-/** GET /admin/invitations?status=&limit=&cursor= */
 export function parseListQuery(query: unknown): ListQuery {
   const root = query === undefined ? {} : plainObject(query);
   exactKeys(root, [], ['status', 'limit', 'cursor']);

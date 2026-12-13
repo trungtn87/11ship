@@ -9,21 +9,14 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { ActorType, DELIVERY_EVENT_SCHEMA, DELIVERY_RESOURCE } from './delivery-constants';
 import { DeliveryRepository, DeliveryRow } from './delivery-repository';
 
-// The three records every delivery change leaves, written in the SAME transaction as the change: the timeline event (what the shop, the Shipper and the
-// Admin read), the audit row (who did it and why) and the outbox event (what notification / monitoring modules consume after the commit). They carry
-// identifiers, the state and the version only: no phone, no address, no amount of a Shipper's wallet.
-
 export interface Change {
-  /** The delivery AFTER the change. */
   readonly delivery: DeliveryRow;
-  /** Short dotted suffix of the event, e.g. `created`, `accepted`, `picked_up`. */
   readonly type: string;
   readonly actorType: ActorType;
   readonly actorId: string | null;
   readonly assignmentId?: string | null;
   readonly driverId?: string | null;
   readonly note?: string | null;
-  /** Audit action (the operation name), request id and optional extra safe metadata. */
   readonly operation: string;
   readonly requestId: string;
   readonly metadata?: JsonObject;

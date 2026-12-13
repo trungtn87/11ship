@@ -1,14 +1,3 @@
--- 01-report-reader.sql — role CHỈ ĐỌC cho báo cáo cuối ngày (ops/report/report.mjs). Không chứa bí mật.
--- Owner chạy MỘT LẦN trên VPS, với tài khoản migration (chủ schema app), vào database ship11_staging:
---
---   psql "host=localhost port=5432 dbname=ship11_staging user=ship11_migrator sslmode=verify-full sslrootcert=<ca.crt>" \
---        -v ON_ERROR_STOP=1 -f 01-report-reader.sql
---
--- Sau đó đặt mật khẩu cho role bằng lệnh psql \password (mật khẩu không nằm trong file này):
---   \password ship11_report
---
--- Chỉ SELECT trên đúng các bảng report.sql đọc. Không INSERT/UPDATE/DELETE/TRUNCATE, không sequence, không quyền trên app.pgmigrations.
--- Nếu report.sql đổi bảng, thêm dòng GRANT SELECT tương ứng ở đây trong cùng thay đổi (tests/ops-report kiểm tra điều này).
 
 DO $$
 BEGIN
@@ -18,7 +7,6 @@ BEGIN
 END
 $$;
 
--- Mọi phiên của role này là chỉ đọc theo mặc định, có trần thời gian truy vấn.
 ALTER ROLE ship11_report SET default_transaction_read_only = on;
 ALTER ROLE ship11_report SET statement_timeout = '5s';
 

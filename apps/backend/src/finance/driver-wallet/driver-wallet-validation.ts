@@ -6,9 +6,6 @@ import { FEED_FILTERS, FeedCursor, FeedFilter } from '../wallet/wallet-read-repo
 import { WITHDRAWAL_STATES, WithdrawalCursor, WithdrawalState } from '../wallet/withdrawal-repository';
 import { decodeCursor, encodeCursor, TOPUP_LIST_DEFAULT_LIMIT, TOPUP_LIST_MAX_LIMIT } from '../wallet-topup/topup-request-validation';
 
-// Strict parsers of the Shipper wallet routes (M04-C). Every body is an exact object: no driver id, wallet id, user id, state, bank field or version can arrive
-// from a client except the ones named here. Failures never echo the offending key or value (a plain 400).
-
 function reject(): never {
   throw new BadRequestException();
 }
@@ -21,7 +18,6 @@ export function safeJsonNumber(value: bigint): number {
   return number;
 }
 
-/** POST /v1/driver/wallet/withdrawals: exact {amount_vnd}, a safe integer >= 1 (the minimum is a database parameter, checked later). */
 export function parseCreateWithdrawal(body: unknown): { readonly amountVnd: number } {
   const amount = exactObject(body, ['amount_vnd']).amount_vnd;
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) {
@@ -30,7 +26,6 @@ export function parseCreateWithdrawal(body: unknown): { readonly amountVnd: numb
   return { amountVnd: amount };
 }
 
-/** POST /v1/driver/wallet/withdrawals/:id/cancel: exact {expected_version}. */
 export function parseCancelWithdrawal(body: unknown): { readonly expectedVersion: number } {
   const version = exactObject(body, ['expected_version']).expected_version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
@@ -39,7 +34,6 @@ export function parseCancelWithdrawal(body: unknown): { readonly expectedVersion
   return { expectedVersion: version };
 }
 
-/** A path parameter that is not a canonical UUID cannot name any withdrawal: it reads as not found, like an unknown one. */
 export function parseWithdrawalIdParam(value: unknown): string {
   if (!isCanonicalUuid(value)) {
     throw new AppError('WITHDRAWAL_NOT_FOUND');
@@ -86,7 +80,6 @@ export interface WithdrawalListQuery {
   readonly after: WithdrawalCursor | undefined;
 }
 
-/** GET withdrawals: only `status`, `limit` (1..50, default 20) and `cursor`, each at most once, as plain strings. */
 export function parseWithdrawalListQuery(query: unknown): WithdrawalListQuery {
   const source = plainQuery(query, ['status', 'limit', 'cursor']);
   const status = text(source, 'status');
@@ -118,7 +111,6 @@ export function encodeFeedCursor(atMs: number, rowId: string): string {
   return Buffer.from(`${atMs}.${rowId}`, 'utf8').toString('base64url');
 }
 
-/** GET transactions: only `type` (all | topup | withdraw | commission | hold), `limit` (1..50, default 20) and `cursor`. */
 export function parseFeedQuery(query: unknown): FeedQuery {
   const source = plainQuery(query, ['type', 'limit', 'cursor']);
   const type = text(source, 'type') ?? 'all';
@@ -141,7 +133,6 @@ export function parseFeedQuery(query: unknown): FeedQuery {
   return { filter: type as FeedFilter, limit: limitOf(source), after };
 }
 
-/** GET holds: only `status` (ACTIVE | CAPTURED | RELEASED). */
 export function parseHoldsQuery(query: unknown): { readonly status: 'ACTIVE' | 'CAPTURED' | 'RELEASED' | undefined } {
   const source = plainQuery(query, ['status']);
   const status = text(source, 'status');

@@ -3,9 +3,6 @@ import { isWellFormed } from '../../accounts/auth/auth-validation';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { foldVietnamese } from '../../platform/shared/fold-vietnamese';
 
-// Strict query parsers of the public discovery routes (M02, docs/current/M02-discovery-UI-LOCKED-20261016.md). Unknown parameters,
-// repeated parameters and malformed values are the generic 400; nothing is echoed.
-
 export const DISCOVERY_DEFAULT_LIMIT = 30;
 export const DISCOVERY_MAX_LIMIT = 50;
 export const DISCOVERY_MAX_OFFSET = 10_000;
@@ -17,7 +14,6 @@ export interface DiscoveryQuery {
   readonly areaId: string;
   readonly categoryId: string | null;
   readonly openOnly: boolean;
-  /** Folded (see foldVietnamese), '' when there is no term. */
   readonly term: string;
   readonly limit: number;
   readonly offset: number;
@@ -84,7 +80,6 @@ export interface RankingQuery {
   readonly limit: number;
 }
 
-/** The day ranking: `area_id` and `limit` only (5 by default, 1 to 30). Anything else is the generic 400. */
 export function parseRankingQuery(query: unknown): RankingQuery {
   if (typeof query !== 'object' || query === null || Array.isArray(query)) {
     throw new BadRequestException();
@@ -102,7 +97,6 @@ export function parseRankingQuery(query: unknown): RankingQuery {
   return { areaId, limit: integer(single(record.limit), RANKING_DEFAULT_LIMIT, 1, RANKING_MAX_LIMIT) };
 }
 
-/** Coordinates only, no repeated, missing or unknown parameters. Never infer a region from its name. */
 export function parseAreaPosition(query: unknown): { latitude: number; longitude: number } {
   if (typeof query !== 'object' || query === null || Array.isArray(query)) throw new BadRequestException();
   const record = query as Record<string, unknown>;

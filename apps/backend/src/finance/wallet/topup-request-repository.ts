@@ -4,11 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { MAX_WALLET_VND } from './wallet-types';
 import { settlerColumns, TopupSettler } from './topup-settler';
 
-// SQL of app.wallet_topup_requests and the READ of the receiving accounts (M04-B2.1). A request asks for money; it never moves any: this
-// file has no statement on a wallet balance, the ledger, a topup or a bank record. The only writes are the INSERT of a PENDING request,
-// the conditional PENDING -> CANCELLED UPDATE and the one-time report (reported_at, state and version unchanged). Amounts arrive as text
-// and are parsed to bigint (a malformed value is an internal error).
-
 export type TopupRequestState = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
 export const TOPUP_REQUEST_STATES: readonly TopupRequestState[] = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED'];
 
@@ -21,9 +16,7 @@ export interface TopupRequestRow {
   readonly version: number;
   readonly createdAtMs: number;
   readonly resolvedAtMs: number | null;
-  /** When the Shipper reported the transfer ("Xác nhận đã chuyển tiền"); null = not reported. Set only while PENDING; it decides nothing. */
   readonly reportedAtMs: number | null;
-  /** The amount actually credited to the wallet (CONFIRMED only, from the one settlement row of the request). May differ from the amount requested. Null = nothing credited. */
   readonly creditedAmountVnd?: bigint | null;
 }
 
@@ -51,7 +44,6 @@ interface RawRequest {
   credited_vnd: string | null;
 }
 
-// wallet_topups.request_id is UNIQUE: the scalar subquery yields at most one credited amount per request (no join, no extra lock).
 const COLUMNS = `r.request_id::text AS request_id, r.wallet_id::text AS wallet_id, r.driver_id::text AS driver_id,
   r.amount_requested_vnd::text AS amount_requested_vnd, r.state, r.version::text AS version,
   (SELECT ct.actual_amount_vnd::text FROM app.wallet_topups ct WHERE ct.request_id = r.request_id) AS credited_vnd,
@@ -97,7 +89,6 @@ function parseCredited(raw: string): bigint {
 }
 
 export interface AdminTopupRow extends TopupRequestRow {
-  /** The amount the administrator recorded as received (CONFIRMED only), which may differ from the amount asked for. */
   readonly actualAmountVnd: bigint | null;
   readonly receivedAtMs: number | null;
 }
@@ -117,7 +108,6 @@ function toAdminRow(row: RawAdminRequest): AdminTopupRow {
 
 @Injectable()
 export class TopupRequestRepository {
-  /** The receiving accounts the system accepts money on today (can_receive = true), in a stable order. Read only. */
   async listReceivingAccounts(context: TransactionContext): Promise<ReceivingAccount[]> {
     const result = await context.query<{ bank_id: string; account_number: string; account_holder: string }>(
       `SELECT a.bank_id, a.account_number, a.account_holder FROM app.system_owned_bank_accounts a
@@ -126,7 +116,6 @@ export class TopupRequestRepository {
     return result.rows.map((row) => ({ bankId: row.bank_id, accountNumber: row.account_number, accountHolder: row.account_holder }));
   }
 
-  /** Inserts a PENDING request at version 1. The creator is the authenticated user; the time is the database clock. */
   async insertPending(
     context: TransactionContext,
     input: { requestId: string; walletId: string; driverId: string; amountVnd: bigint; createdByUserId: string },
@@ -148,8 +137,6 @@ export class TopupRequestRepository {
     return toRequest(row);
   }
 
-  /** The request row, locked FOR UPDATE, only when it belongs to this driver; otherwise undefined (existence is not revealed). */
-  /** True when a request (any state) already holds this transfer code. Read-only; the unique index on transfer_code_key is the final guard. */
   async transferCodeTaken(context: TransactionContext, code: string): Promise<boolean> {
     const result = await context.query('SELECT 1 FROM app.wallet_topup_requests WHERE transfer_code_key = $1 LIMIT 1', [code]);
     return result.rows.length > 0;
@@ -173,10 +160,6 @@ export class TopupRequestRepository {
     return row === undefined ? undefined : toRequest(row);
   }
 
-  /**
-   * PENDING (not yet reported) -> CANCELLED at the expected version, in ONE conditional statement, so a racing resolution (an administrator in B2.2) decides
-   * by the database: the loser updates zero rows and gets undefined. resolved_by is the cancelling user; the time is the database clock.
-   */
   async cancelPending(context: TransactionContext, requestId: string, expectedVersion: number, actorUserId: string): Promise<TopupRequestRow | undefined> {
     const result = await context.query<RawRequest>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),
@@ -194,11 +177,6 @@ export class TopupRequestRepository {
     return row === undefined ? undefined : toRequest(row);
   }
 
-  /**
-   * Ends the requests that are still PENDING, were never reported, and are older than `afterMinutes` (database clock): PENDING -> CANCELLED, resolved
-   * by the SYSTEM ('TOPUP_EXPIRY'). ONE statement: rows another transaction holds (a settlement or a report in flight) are skipped and met by the next run,
-   * so the database decides every race. Returns what it ended.
-   */
   async expireUnreported(context: TransactionContext, afterMinutes: number, limit: number): Promise<Array<{ requestId: string; version: number }>> {
     const result = await context.query<{ request_id: string; version: string }>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),
@@ -217,10 +195,6 @@ export class TopupRequestRepository {
     return result.rows.map((row) => ({ requestId: row.request_id, version: Number(row.version) }));
   }
 
-  /**
-   * The one-time report of a transfer: sets reported_at while the request is PENDING and not yet reported. State and version are NOT changed
-   * (the request guard allows exactly this), so the settlement sees the same PENDING request it always did. Undefined when not applicable.
-   */
   async reportPending(context: TransactionContext, requestId: string): Promise<TopupRequestRow | undefined> {
     const result = await context.query<RawRequest>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),
@@ -238,7 +212,6 @@ export class TopupRequestRepository {
     return row === undefined ? undefined : toRequest(row);
   }
 
-  /** Newest first (created_at, request_id), at most `limit` rows after the cursor. A plain read. */
   async listForWallet(
     context: TransactionContext,
     walletId: string,
@@ -256,9 +229,6 @@ export class TopupRequestRepository {
     return result.rows.map(toRequest);
   }
 
-  // ---- Administration (M04-B2.2b): every request of any Shipper, read and resolved by an authorised administrator ----
-
-  /** A request by id, any owner, WITHOUT a lock: used only to discover which Shipper to lock first; every decision is re-read under the locks. */
   async findById(context: TransactionContext, requestId: string): Promise<TopupRequestRow | undefined> {
     const result = await context.query<RawRequest>(`SELECT ${COLUMNS} FROM app.wallet_topup_requests r WHERE r.request_id = $1::uuid`, [requestId]);
     const row = result.rows[0];
@@ -271,10 +241,6 @@ export class TopupRequestRepository {
     return row === undefined ? undefined : toRequest(row);
   }
 
-  /**
-   * PENDING -> CONFIRMED | REJECTED at the expected version in ONE conditional statement (the loser of a race with the Shipper's cancel updates zero rows).
-   * The resolver is the administrator; the time is the database clock. CONFIRMED is only valid together with its topup (checked at COMMIT).
-   */
   async resolve(
     context: TransactionContext,
     requestId: string,
@@ -299,7 +265,6 @@ export class TopupRequestRepository {
     return row === undefined ? undefined : toRequest(row);
   }
 
-  /** Newest first, with the actual amount and the time received of a CONFIRMED request. No bank reference, no account, no phone. */
   async listForAdmin(
     context: TransactionContext,
     options: { state: TopupRequestState | undefined; limit: number; after: TopupListCursor | undefined },

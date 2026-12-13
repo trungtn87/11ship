@@ -12,12 +12,6 @@ const PURGE_BATCH = 500;
 const MAX_BATCHES_PER_RUN = 20;
 const EVERY_MS = 30 * 60_000;
 
-/**
- * Deletes the typed messages of rooms whose retention ran out (`chat.retention_days`, set by SYSTEM, default 7), counted from the closing of the WHOLE file
- * and held while a complaint about it is open. Batches, each its own transaction, so a restart loses nothing and a long backlog does not lock the table. The read
- * path never returns an expired room's content either, so a restored backup cannot serve what this job removed before the next run. Order / delivery events and
- * the audit are not touched.
- */
 @Injectable()
 export class OrderChatRetention {
   constructor(
@@ -42,7 +36,6 @@ export class OrderChatRetention {
   }
 }
 
-/** Runs the purge on a slow tick in the API process (started only where the M13 worker is, never in tests, which call `runOnce`). */
 @Injectable()
 export class OrderChatRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

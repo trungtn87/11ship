@@ -20,27 +20,15 @@ import {
 } from './test-sms-state';
 import { TestSmsStartupCode, TestSmsStartupError } from './test-sms-types';
 
-// The runtime of the test SMS inbox (M01.22): ONE inbox shared by the REGISTER and ADMIN_ACTIVATION adapters, ONE
-// private loopback listener, ONE discovery state. It exists only when TEST_INBOX was selected explicitly and the
-// configuration loader accepted it (development/test, loopback API host, local database). Nothing is created here
-// when the mode is off.
-//
-// Startup order: guard -> repository identity -> private state directory -> listener -> atomic state publish. A failure
-// at any step closes what was already opened and removes only this instance's state, then stops startup with a fixed
-// code: the backend never reports it is listening with a listener or state that is incomplete.
-
 export interface TestSmsRuntimeOptions {
   readonly config: TestInboxConfig;
   readonly appEnv: string;
   readonly host: string;
   readonly databaseUrl: string;
-  /** Repository root; defaults to the working directory the launcher starts the backend in. */
   readonly repoRoot?: string;
   readonly platform?: Platform;
   readonly inbox?: TestSmsInbox;
-  /** Seam for automated isolated tests only (main.ts never passes it). */
   readonly startListener?: typeof startTestSmsListener;
-  /** Seam for automated isolated tests only: deterministic barriers inside claim/publish/cleanup. */
   readonly stateHooks?: StateHooks;
 }
 
@@ -78,9 +66,7 @@ function databaseIsLocal(databaseUrl: string): boolean {
 
 export class TestSmsRuntime {
   readonly inbox: TestSmsInbox;
-  /** Bound as the REGISTER provider only when OTP_PROVIDER=TEST_INBOX. */
   readonly registerProvider: OtpProvider | undefined;
-  /** Bound as the activation provider only when ADMIN_ACTIVATION_OTP_MODE=TEST_INBOX. */
   readonly activationProvider: ActivationOtpProvider | undefined;
   readonly #platform: Platform;
   readonly #repoRoot: string;
@@ -93,7 +79,6 @@ export class TestSmsRuntime {
   #started = false;
 
   constructor(options: TestSmsRuntimeOptions) {
-    // Defense in depth: the configuration loader already refused every other target, before anything opened.
     if (
       (options.appEnv !== 'development' && options.appEnv !== 'test') ||
       !isLoopbackHost(options.host) ||
@@ -110,7 +95,6 @@ export class TestSmsRuntime {
     this.#hooks = options.stateHooks ?? {};
   }
 
-  /** Port of the private listener once started (never published anywhere except the private state file). */
   get listenerPort(): number | undefined {
     return this.#listener?.port;
   }
@@ -137,10 +121,6 @@ export class TestSmsRuntime {
     }
   }
 
-  /**
-   * Idempotent. Order matters: remove this instance's state, close the listener, empty the inbox, and only then give the
-   * ownership up. A runtime that never obtained the claim (it lost the race) touches NOTHING on disk.
-   */
   async stop(): Promise<void> {
     const claim = this.#claim;
     const published = this.#published;

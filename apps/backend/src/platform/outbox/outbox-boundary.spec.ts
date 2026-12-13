@@ -2,9 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../shared/source-scan.fixture';
 
-// Structural facts of M00-C1C (ADR-003 §13.6, task C1 §3/§9), proven on the code with comments removed:
-// module boundaries, "nothing starts by itself", and "no real broker". They complement the behavioural specs.
-
 function productionFiles(folder: string): string[] {
   return readdirSync(sourcePath(folder))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
@@ -70,7 +67,6 @@ describe('no real outbound system and no redrive in C1C', () => {
     for (const file of productionFiles('platform/outbox')) {
       expect(codeOf(file)).not.toMatch(/redrive|requeue|resurrect/i);
     }
-    // The store never moves a row OUT of DEAD: no WHERE/AND/OR clause selects rows by status DEAD.
     expect(codeOf('platform/outbox/outbox-dispatch-store.ts')).not.toMatch(/\b(WHERE|AND|OR)\s+(e\.)?status\s*(=|IN|<>|!=)\s*\(?\s*'DEAD'/);
   });
 
@@ -86,14 +82,10 @@ describe('no real outbound system and no redrive in C1C', () => {
     expect(codeOf('platform/outbox/fake-outbox-publisher.fixture.ts')).toContain('implements OutboxPublisher');
   });
 
-  // C1C adds no outbox table or sender. Three migrations touch outbox_events in SQL: the C1B one, and the account-anonymize one, which only
-  // replaces the personal keys inside outbox_events.payload (Owner 2026-11-22; no column, constraint or grant change). The address
-  // anonymization migration re-defines that same function, so it carries the same payload scrub and nothing else for the outbox.
   it('the only migrations that touch the outbox are the C1B one and the account-anonymize payload scrub', () => {
     const folder = sourcePath('../../../database/migrations');
     const touching = readdirSync(folder)
       .filter((name) => name.endsWith('.sql'))
-      // Only SQL statements count: a comment such as "no outbox_events" does not make a migration touch it.
       .filter((name) =>
         /outbox/i.test(
           readFileSync(`${folder}/${name}`, 'utf8')

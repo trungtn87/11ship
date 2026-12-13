@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// Reporter of the backup job and of the deploy procedure to M13 (design sections 5 and 12). It only POSTS what happened to the ingest endpoint with a
-// machine credential of the matching scope (created with `npm run ops:ctl -- ingest-key create`). It runs nothing, reads no path the caller names and never
-// touches a database or a deployment itself: M13 records and watches, the existing runbook procedure does the work.
-//
-//   OPS_INGEST_BASE        https://<host>/v1/ops/ingest
-//   OPS_INGEST_TOKEN       the credential, or OPS_INGEST_TOKEN_FILE=<file holding it> (a file is preferred: it never appears in a process list)
-//
-//   node scripts/ops-report.mjs backup --ok [--size-bytes N] | backup --fail [--code DISK_FULL]
-//   node scripts/ops-report.mjs restore-test --ok | restore-test --fail [--code X]
-//   node scripts/ops-report.mjs deploy-start --component BACKEND --to 1.2.0 [--from 1.1.0] [--db-migration] [--note "..."]     (prints the deploy id)
-//   node scripts/ops-report.mjs deploy-finish --id <deploy id> --status SUCCEEDED|FAILED|ROLLED_BACK [--health PASSED|FAILED] [--detail "..."] [--note "..."]
 
 import { readFileSync } from 'node:fs';
 
@@ -38,7 +27,6 @@ const need = (f, name) => {
   return f[name];
 };
 
-/** The request each command sends (pure: no network, no clock besides the report time). */
 export function buildRequest(argv, now = () => new Date()) {
   const [command, ...rest] = argv;
   const f = flags(rest);

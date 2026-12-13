@@ -9,10 +9,6 @@ import 'ship_online.dart';
 import 'ship_profile_hub.dart';
 import 'ship_wallet.dart';
 
-// M01 phone tabs. Home follows the approved Offline/Online reference; later-module actions remain gated.
-
-/// How an opened notification reaches its object in 11Ship: a delivery opens its detail (which loads the CURRENT state and decides the right again, so a
-/// delivery this Shipper gave back shows no contact), the offers/active lists open the Orders tab, a top-up opens the wallet, a profile result opens the profile.
 NotificationRouter shipNotificationRouter(SessionController session, AppFlows flows, ValueNotifier<bool> openOffers) => (BuildContext context, NotificationItem? item, OpenOutcome outcome, ShellActions actions) async {
       final NotificationTarget? target = outcome.target;
       if (target == null) {
@@ -47,7 +43,6 @@ NotificationRouter shipNotificationRouter(SessionController session, AppFlows fl
           navigator.popUntil((Route<dynamic> r) => r.isFirst);
           actions.goTab('orders');
         case TargetType.walletTxn:
-          // Only a live signed-in session reaches the wallet; a notification opened after logout does nothing (#295).
           if (session.status == SessionStatus.signedIn) await navigator.push(walletHomeRoute(session, buildWalletSource(session: session), driver: flows.driver));
         case TargetType.profile:
           final DriverController? driver = flows.driver;
@@ -64,7 +59,6 @@ NotificationRouter shipNotificationRouter(SessionController session, AppFlows fl
       }
     };
 
-/// M11: the complaint entry under a finished delivery. Null while the app has no M11 source.
 M07FeedbackSlot? _feedbackSlot(AppFlows? flows) => flows?.feedback == null ? null : shipperDeliveryFeedbackSlot(source: flows!.feedback!, picker: flows.picker);
 
 WidgetBuilder? _settingsBuilder(AppFlows? flows) {
@@ -74,7 +68,6 @@ WidgetBuilder? _settingsBuilder(AppFlows? flows) {
 }
 
 List<TabSpec> buildShipTabs(SessionController session, {AppFlows? flows, ValueNotifier<bool>? openOffersRequest}) {
-  // Home's offers open the Orders tab on "Có thể nhận": the tap sets this request, and the Orders hub takes it (whether mounted or built later).
   final ValueNotifier<bool> openOffers = openOffersRequest ?? ValueNotifier<bool>(false);
   return <TabSpec>[
     TabSpec(id: 'home', label: 'Trang chủ', icon: Icons.home_outlined, title: 'Trang chủ', fullBleed: true, showAppBar: false, ownsConnectionBanner: true, body: (BuildContext context, ShellActions actions) => ShipHome(session: session, driver: flows?.driver, walletSource: buildWalletSource(session: session), deliverySource: _isShipper(session) ? flows?.shipperDeliveries : null, onOpenOrders: () {
@@ -90,9 +83,6 @@ List<TabSpec> buildShipTabs(SessionController session, {AppFlows? flows, ValueNo
 
 Widget _soonChip() => const Center(child: N11Chip('Sắp có', kind: ChipKind.soon));
 
-// ---- S02: orders -----------------------------------------------------------------------------------------------------
-
-/// A signed-in account whose shipper profile is ACTIVE or CLOSING: the only accounts that see offers and deliveries.
 bool _isShipper(SessionController session) {
   final String onboarding = session.identity?.driverOnboarding ?? 'NOT_STARTED';
   return session.status == SessionStatus.signedIn && (onboarding == 'ACTIVE' || onboarding == 'CLOSING');
@@ -102,7 +92,6 @@ Widget _orders(SessionController session, AppFlows? flows, ShellActions actions,
   final ShipperDeliverySource? deliveries = flows?.shipperDeliveries;
   final bool shipper = _isShipper(session);
   if (deliveries != null && shipper) {
-    // M07: offers, my deliveries, drop-off and pickup confirmation, result and history.
     return ShipperDeliveryHub(source: deliveries, mapBuilder: shipMapBuilder(), pinPicker: shipPinPicker(), locationSlot: (BuildContext context) => ShipLocationStatusLine(online: shipOnlineFor(session, driver: flows?.driver)..attach()), feedbackSlot: _feedbackSlot(flows), openOffersRequest: openOffers);
   }
   return OrdersBody(onHome: () => actions.goTab('home'));
@@ -113,7 +102,6 @@ enum OrdersView { active, history }
 class OrdersBody extends StatefulWidget {
   const OrdersBody({super.key, this.onHome});
 
-  /// "Về trang chủ": switches to the Home tab (S01) where the receiving status is set. Null = no button.
   final VoidCallback? onHome;
 
   @override
@@ -142,25 +130,20 @@ class _OrdersBodyState extends State<OrdersBody> {
   }
 }
 
-// ---- S03: income -----------------------------------------------------------------------------------------------------
-
 Widget _income(BuildContext context, ShellActions actions, SessionController session, AppFlows? flows) {
   if (session.status != SessionStatus.signedIn) {
-    // S03 guest (Owner 14/11): only the process & benefits card and the sign-in / sign-up actions. No income figures, no wallet.
     return vstack(<Widget>[
       _processCard(),
       N11Button(key: const Key('income-guest-login'), label: 'Đăng nhập', kind: ButtonKind.secondary, onPressed: () => Navigator.of(context).push(n11Route(LoginScreen(session: session, brand: shipBrand, reset: flows?.reset)))),
       N11Button(key: const Key('income-guest-register'), label: 'Đăng ký làm shipper', onPressed: () => Navigator.of(context).push(n11Route(RegisterScreen(session: session, brand: shipBrand)))),
     ]);
   }
-  // #395: the income dashboard (period filters, daily chart, statistics, wallet entry), read from the server.
   return IncomeBody(
     source: HttpIncomeSource(session: session),
     walletEntry: WalletEntry(session: session, driver: flows?.driver),
   );
 }
 
-/// The process and benefits of a driver, for guests (S03 and S05). Text only: no new screen, no figures.
 Widget _processCard() => N11Card(
       key: const Key('driver-process-card'),
       child: Column(
@@ -182,8 +165,6 @@ const String kDriverProcessText = 'Đăng ký tài khoản, gửi hồ sơ shipp
 const String kDriverProcessSteps = 'Đăng ký · Duyệt hồ sơ · Nhận đơn';
 const String kDriverRegisterNote = 'Đăng ký tài khoản không đồng nghĩa với việc được duyệt làm tài xế.';
 
-// ---- S04: notifications (M08) ---------------------------------------------------------------------------------------------
-
 Widget _notifications(SessionController session, AppFlows? flows, ShellActions actions, ValueNotifier<bool> openOffers) {
   final NotificationController? inbox = flows?.notifications;
   if (inbox == null || session.status != SessionStatus.signedIn) {
@@ -192,11 +173,8 @@ Widget _notifications(SessionController session, AppFlows? flows, ShellActions a
   return NotificationTabBody(controller: inbox, router: shipNotificationRouter(session, flows!, openOffers), actions: actions, settingsBuilder: _settingsBuilder(flows));
 }
 
-// ---- S05: account (guest) --------------------------------------------------------------------------------------------
-
 Widget _account(SessionController session, ShellActions actions, AppFlows? flows) {
   final DriverController? driver = flows?.driver;
-  // Rebuilt whenever the session (guest / signed in / role) or the shipper profile changes, so no entry of a previous state stays on screen (#295, #396).
   return ListenableBuilder(
     listenable: Listenable.merge(<Listenable>[session, if (driver != null) driver]),
     builder: (BuildContext context, Widget? _) => AccountTab(
@@ -228,11 +206,9 @@ Widget _account(SessionController session, ShellActions actions, AppFlows? flows
           sub: 'Âm thanh, rung, nhóm thông báo và đơn có thể nhận',
           onTap: () => Navigator.of(context).push(n11Route(_settingsBuilder(flows)!(context))),
         ),
-      // M11: the Shipper's scores by source and their complaints (no new tab).
       if (flows?.feedback != null) ...m11AccountEntries(context, source: flows!.feedback!, picker: flows.picker, role: M11Role.shipper),
     ],
     entries: <Widget>[
-      // #396: ONE "Thông tin & Hồ sơ" and ONE "Ví tiền" (the wallet page holds the financial requests and stop / withdraw).
       if (session.status == SessionStatus.signedIn)
         N11ListItem(
           key: const Key('account-profile-hub'),
@@ -242,7 +218,6 @@ Widget _account(SessionController session, ShellActions actions, AppFlows? flows
           onTap: () => Navigator.of(context).push(n11Route(ShipProfileHub(session: session, driver: driver))),
         ),
       if (session.status == SessionStatus.signedIn) WalletListItem(key: const Key('account-wallet-entry'), session: session, driver: driver),
-      // S05 guest: no "Hồ sơ shipper" row; the process & benefits entry instead.
       if (session.status != SessionStatus.signedIn) ...<Widget>[
         N11ListItem(key: const Key('driver-process-entry'), icon: Icons.route_outlined, title: kDriverProcessTitle, sub: kDriverProcessSteps),
         const Padding(

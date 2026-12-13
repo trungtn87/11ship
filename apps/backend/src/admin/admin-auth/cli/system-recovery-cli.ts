@@ -17,10 +17,6 @@ import { readSystemRecoveryApplyInput, readSystemRecoveryCheckInput } from './st
 
 const PROGRAM = 'admin-auth:recover-system';
 
-/**
- * `npm run admin-auth:recover-system -- --check|--apply` (M01-RESET, local/CI only). Output is fixed codes and the version:
- * never a phone, password, hash, user id, URL or raw error. Exit 0 done, 1 refused/failed, 2 usage.
- */
 export async function runSystemRecoveryCli(io: AdminCliIo): Promise<number> {
   const fail = (message: string, code = 1): number => {
     io.err(`${PROGRAM}: ${message}`);
@@ -32,7 +28,6 @@ export async function runSystemRecoveryCli(io: AdminCliIo): Promise<number> {
     return fail('usage: exactly one of --check or --apply', 2);
   }
 
-  // Environment first: nothing is read from stdin and nothing is connected for a refused target.
   const resolved = resolveLocalRecoveryTarget(io.env);
   if (!resolved.ok) {
     return fail(resolved.problem);

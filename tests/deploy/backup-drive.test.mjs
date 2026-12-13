@@ -6,10 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
-// M12-F, Google Drive backup. These tests drive the REAL scripts (ops/backup/lib.sh, restore-fetch.sh, backup_tools.py) against a stand-in for rclone that keeps its "Drive" in a
-// local directory (tests/deploy/fixtures/fake-rclone.py). They prove the job's own rules: what counts as verified, what retention may touch, what a failure keeps, what never reaches
-// a log. They do NOT prove a real Google Drive upload or download; that is done once by the Owner's connection (runbook) and recorded separately.
-
 const root = new URL('../../', import.meta.url).pathname;
 const lib = join(root, 'ops/backup/lib.sh');
 const tools = join(root, 'ops/backup/backup_tools.py');
@@ -72,6 +68,29 @@ describe('upload and verification', () => {
     }
   });
 
+  test('a full Drive, an API rate limit and a full VPS disk are not confused with each other', () => {
+    const classify = (text) => spawnSync('python3', ['-I', tools, 'classify'], { input: text, encoding: 'utf8' }).stdout.trim();
+    for (const [text, code] of [
+      ["googleapi: Error 403: The user's Drive storage quota has been exceeded., storageQuotaExceeded", 'DRIVE_QUOTA'],
+      ["googleapi: Error 403: Quota exceeded for quota metric 'Queries' and limit 'Queries per minute' of service 'drive.googleapis.com'., rateLimitExceeded", 'DRIVE_RATE_LIMIT'],
+      ["Quota exceeded for quota metric 'Queries' and limit 'Queries per minute'", 'DRIVE_RATE_LIMIT'],
+      ['googleapi: Error 403: Rate Limit Exceeded, rateLimitExceeded', 'DRIVE_RATE_LIMIT'],
+      ["Limit 'Requests per minute' reached for this project", 'DRIVE_RATE_LIMIT'],
+      ['googleapi: Error 403: User Rate Limit Exceeded., userRateLimitExceeded', 'DRIVE_RATE_LIMIT'],
+      ['googleapi: got HTTP response code 429 with body: Too Many Requests', 'DRIVE_RATE_LIMIT'],
+      ['Failed to copy: write /var/backups/11ship/x.tar.enc: no space left on device', 'DISK_LOW'],
+    ]) {
+      assert.equal(classify(text), code, text);
+    }
+  });
+
+  test('the digits 429 inside an id or a file name are not a rate limit', () => {
+    const classify = (text) => spawnSync('python3', ['-I', tools, 'classify'], { input: text, encoding: 'utf8' }).stdout.trim();
+    for (const text of ['Failed to copy: request x429y was cut off', `Failed to copy: ${NAME('DAILY', '1001', 'ab429cde')}.tar.enc: i/o timeout`]) {
+      assert.equal(classify(text), 'UPLOAD_FAILED', text);
+    }
+  });
+
   test('a Drive without room is DRIVE_QUOTA before anything is uploaded', () => {
     const file = makeBundle(NAME('DAILY', '1001'), 'x'.repeat(1000));
     const result = sh(`bk_upload_verify "${file}" || echo "ERR=$BK_ERR"`, { FAKE_RCLONE_FAIL: 'free=100' });
@@ -111,11 +130,9 @@ describe('retention', () => {
     writeFileSync(join(drive(), name), content);
   };
   const seed = () => {
-    // 9 daily (days 10..18), 6 weekly (weeks 01..06), 3 pre-deploy; each copy = bundle + manifest.
     for (let day = 10; day <= 18; day += 1) for (const ext of ['tar.enc', 'manifest.json']) put(`${NAME('DAILY', `10${String(day)}`, `d${String(day).padStart(7, '0')}`)}.${ext}`);
     for (let week = 1; week <= 6; week += 1) for (const ext of ['tar.enc', 'manifest.json']) put(`${NAME('WEEKLY', `090${String(week)}`, `e${String(week).padStart(7, '0')}`)}.${ext}`);
     for (let n = 1; n <= 3; n += 1) for (const ext of ['tar.enc', 'manifest.json']) put(`${NAME('PRE_MIGRATION', `080${String(n)}`, `f${String(n).padStart(7, '0')}`)}.${ext}`);
-    // Things that are not ours: never listed for deletion, whatever their age or name.
     for (const foreign of ['photo.jpg', 'notes.txt', 'ship11-DAILY-bad.tar.enc', 'ship11-DAILY-20260101T000000Z-ZZZZZZZZ.tar.enc', 'ship11-OTHER-20260101T000000Z-abcdef01.tar.enc', 'my-ship11-DAILY-20260101T000000Z-abcdef01.tar.enc']) put(foreign);
     mkdirSync(join(drive(), 'subfolder'));
     put('subfolder/ship11-DAILY-20250101T000000Z-abcdef01.tar.enc');
@@ -124,7 +141,6 @@ describe('retention', () => {
 
   test('keeps 7 daily, 4 weekly and the newest pre-deploy copy; removes only OUR older files; foreign files and folders are untouched', () => {
     seed();
-    // one run per kind: a DAILY run cleans DAILY only; the weekly and pre-migration chains are cleaned by their own runs
     const result = sh('bk_remote_retention DAILY d0000018 && bk_remote_retention WEEKLY d0000018 && bk_remote_retention PRE_MIGRATION d0000018');
     assert.equal(result.status, 0, result.stderr);
     const left = names();
@@ -154,7 +170,6 @@ describe('retention', () => {
   test('the copy of the run that just verified is never removed, and an incomplete copy does not push a good one out', () => {
     for (let n = 1; n <= 8; n += 1) put(`${NAME('DAILY', `100${String(n)}`, `a${String(n).padStart(7, '0')}`)}.tar.enc`);
     for (let n = 1; n <= 8; n += 1) put(`${NAME('DAILY', `100${String(n)}`, `a${String(n).padStart(7, '0')}`)}.manifest.json`);
-    // a newer bundle whose manifest never arrived
     put(`${NAME('DAILY', '1009', 'a0000009')}.tar.enc`);
     sh('bk_remote_retention DAILY a0000009');
     const bundles = names().filter((n) => n.endsWith('.tar.enc'));
@@ -200,7 +215,7 @@ describe('the local spool, the lock and the calendar', () => {
     const middle = spoolFile(NAME('DAILY', '1002', 'a0000002'), 1_000_000, 800);
     const newest = spoolFile(NAME('DAILY', '1003', 'a0000003'), 1_000_000, 100);
     const sent = spoolFile(NAME('DAILY', '1004', 'a0000004'), 1_000_000, 700, true);
-    sh(`bk_spool_trim_unsent "${join(dir, 'spool')}" 3`); // cap 3 MB (the 4 files are 4 MB)
+    sh(`bk_spool_trim_unsent "${join(dir, 'spool')}" 3`);
     assert.deepEqual([oldest, middle, newest, sent].map((f) => existsSync(f)), [false, true, true, true]);
   });
 
@@ -219,11 +234,11 @@ describe('the local spool, the lock and the calendar', () => {
 
   test('Sunday on the Vietnam calendar, at the day edges', () => {
     const at = (iso) => sh(`bk_is_weekly_day ${Math.floor(Date.parse(iso) / 1000)} && echo yes || echo no`).stdout.trim();
-    assert.equal(at('2026-10-24T16:59:59Z'), 'no'); // Saturday 23:59:59 in Vietnam
-    assert.equal(at('2026-10-24T17:00:00Z'), 'yes'); // Sunday 00:00
-    assert.equal(at('2026-10-24T20:00:00Z'), 'yes'); // Sunday 03:00: the timer
-    assert.equal(at('2026-10-25T16:59:59Z'), 'yes'); // Sunday 23:59:59
-    assert.equal(at('2026-10-25T17:00:00Z'), 'no'); // Monday 00:00
+    assert.equal(at('2026-10-24T16:59:59Z'), 'no');
+    assert.equal(at('2026-10-24T17:00:00Z'), 'yes');
+    assert.equal(at('2026-10-24T20:00:00Z'), 'yes');
+    assert.equal(at('2026-10-25T16:59:59Z'), 'yes');
+    assert.equal(at('2026-10-25T17:00:00Z'), 'no');
   });
 });
 

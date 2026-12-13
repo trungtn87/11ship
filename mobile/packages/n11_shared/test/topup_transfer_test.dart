@@ -4,11 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-// M04 top-up transfer details: the VietQR payload, the typed-by-hand fields with their copy buttons, the PENDING and CONFIRMED states.
-
 const String _code = 'NAPA1B2C3D4E';
 
-/// A real-looking source: MB receiving account from the server, a request with the NAP code, and the status the test sets.
 class _TopupSource extends SampleWalletSource {
   _TopupSource({this.status = TopupStatus.pending, this.bankCode = 'MB', this.reported = false});
 
@@ -43,7 +40,6 @@ Future<void> mount(WidgetTester tester, Widget screen) async {
   await tester.pumpAndSettle();
 }
 
-/// Records every text the app puts on the clipboard.
 List<String> captureClipboard(WidgetTester tester) {
   final List<String> copied = <String>[];
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (MethodCall call) async {
@@ -79,9 +75,7 @@ void main() {
       expect(p, contains('01100123456789'));
       expect(p, contains('5406150000'));
       expect(p, contains('5802VN'));
-      // Additional data (62) of 16 characters: purpose (08) of length 12 holding the NAP code.
       expect(p, contains('62160812$_code'));
-      // The last four characters are the CRC of everything before them, including the "6304" tag.
       final String body = p.substring(0, p.length - 4);
       expect(p.substring(p.length - 4), crc16Ccitt(body).toRadixString(16).toUpperCase().padLeft(4, '0'));
     });
@@ -189,14 +183,12 @@ void main() {
       expect(find.text('Chờ chuyển tiền'), findsWidgets);
       expect(source.topupCalls, 1);
 
-      // Still pending after 6s: polls silently without showing loading state.
       await tester.pump(const Duration(seconds: 6));
       await tester.pump();
       expect(source.topupCalls, 2);
       expect(find.byKey(const Key('wallet-loading')), findsNothing);
       expect(find.text('Chờ chuyển tiền'), findsWidgets);
 
-      // Network error on a poll tick is silently ignored.
       source.throwOnNextPoll = true;
       await tester.pump(const Duration(seconds: 6));
       await tester.pump();
@@ -204,7 +196,6 @@ void main() {
       expect(find.byKey(const Key('wallet-failed')), findsNothing);
       expect(find.text('Chờ chuyển tiền'), findsWidgets);
 
-      // Next poll sees CONFIRMED: UI transitions automatically without user action.
       source.currentStatus = TopupStatus.confirmed;
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();

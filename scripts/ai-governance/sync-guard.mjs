@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Non-destructive local↔GitHub preflight/postflight. Node 24+; no dependencies.
-// Usage: node scripts/ai-governance/sync-guard.mjs --phase preflight --repo D:\11Ship
-//        node scripts/ai-governance/sync-guard.mjs --phase postflight --repo D:\11Ship
-//        node scripts/ai-governance/sync-guard.mjs --phase observe --repo D:\11Ship
-// --phase observe is fetch/read-only and is safe for a scheduled check. No force/reset/clean/commit.
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -19,7 +14,6 @@ export function classifySync(ahead, behind, remoteExists) {
 }
 
 export function permittedAction({ phase, branch, state, dirty, remoteVerified }) {
-  // "observe" is read-only: cannot change a worktree actively used by Claude.
   if (!remoteVerified || !branch || branch === 'HEAD') return 'REPORT_ONLY';
   if (phase === 'preflight' && state === 'REMOTE_AHEAD' && !dirty) return 'FAST_FORWARD';
   if (phase === 'postflight' && state === 'LOCAL_AHEAD' && branch !== 'main' && !dirty) return 'PUSH_FAST_FORWARD';
@@ -53,12 +47,9 @@ export function inspect(repo, fetchResult) {
   const remoteVerified = fetchResult.ok && Boolean(cachedRemoteSha);
   return {
     root, branch, localSha,
-    // A tracking ref is only current remote evidence after this run successfully fetched.
-    // Preserve a failed-fetch snapshot separately so callers cannot mistake cache for proof.
     remoteSha: remoteVerified ? cachedRemoteSha : null,
     cachedRemoteSha,
     dirty: Boolean(changes),
-    // Never publish filenames or secret-bearing contents in automatic reports.
     changeCount: changes ? changes.split('\n').length : 0,
     ahead, behind,
     countsVerified: remoteVerified,
@@ -84,7 +75,6 @@ function parseArgs(args) {
 
 export function runSync(options) {
   const { repo, phase } = options;
-  // Fetch is non-destructive to local checked-out files; an offline failure is not a blanket stop.
   const fetch = options.offline ? { ok: false } : git(repo, ['fetch', '--prune', '--no-tags', 'origin'], true);
   const report = { phase, checkedAt: new Date().toISOString(), ...inspect(repo, fetch) };
   let action = permittedAction({
@@ -98,7 +88,6 @@ export function runSync(options) {
     report.actionResult = result.ok ? 'SUCCESS' : 'FAILED_PRESERVED';
   }
   if (action === 'PUSH_FAST_FORWARD') {
-    // Pushing non-main named upstream branch only. The server rejects a non-fast-forward push.
     const result = git(repo, ['push', 'origin', 'HEAD:refs/heads/' + report.branch], true);
     report.actionResult = result.ok ? 'SUCCESS' : 'FAILED_PRESERVED';
   }
@@ -108,7 +97,6 @@ export function runSync(options) {
       localSha: checked.localSha, remoteSha: checked.remoteSha,
       ahead: checked.ahead, behind: checked.behind, state: checked.state,
     });
-    // After push, refresh the remote tracking ref without touching the worktree.
     if (action === 'PUSH_FAST_FORWARD') {
       const verified = git(repo, ['ls-remote', '--heads', 'origin', report.branch], true);
       const actual = verified.ok ? verified.value.split(/\s/)[0] : null;
@@ -141,7 +129,6 @@ function main() {
     writeFileSync(target, JSON.stringify(result, null, 2) + '\n');
   }
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
-  // Successful inspection does not assert "SYNCED". Conflict is reported, not universally fatal.
   return 0;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

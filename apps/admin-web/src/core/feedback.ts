@@ -1,8 +1,3 @@
-// Model of "Vận hành › Đánh giá" and "Vận hành › Phản ánh" (M11.03): the rating list with the hide / restore moderation, the complaint list with counters, the
-// detail drawer (content, evidence, the related order and delivery, the thread, the adjustments) and the Admin actions. PLAIN DATA plus the port the pages
-// talk to: dom/feedback-view.ts draws it, core/feedback-api.ts is the real source. The pages show only what the server said; they never decide a right or a
-// state (the buttons follow the `can` list the server returned for this Admin and this file) and there is NO field that edits the stars or the text of a
-// rating, and none that sets a status. Money is a separate right: handling complaints never includes it.
 
 import { Failure } from './accounts.js';
 
@@ -138,7 +133,6 @@ export interface ThreadLine {
 }
 
 export interface AdjustmentRecord {
-  /** The adjustment's own id: a retry of the waiting money acts on THIS record, never on a new one. */
   readonly id: string;
   readonly kind: 'DELIVERY_RESULT' | 'COMMISSION';
   readonly originalState: string;
@@ -152,7 +146,6 @@ export interface AdjustmentRecord {
   readonly successorCount: number;
   readonly reason: string;
   readonly createdAt: string;
-  /** The latest time the record changed: for money waiting for finance, the latest attempt. */
   readonly updatedAt: string;
 }
 
@@ -233,7 +226,6 @@ export interface ReviewActionRequest {
   readonly version: number;
   readonly reasonCode: ModerationReason;
   readonly reasonNote: string | null;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
@@ -259,7 +251,6 @@ export type ActionResult =
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
   | { readonly kind: 'refused'; readonly code: string }
-  /** The answer was lost: the action MAY have run. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -284,9 +275,7 @@ export interface FeedbackSource {
   listComplaints(query: ComplaintQuery): Promise<ComplaintListRead>;
   complaintDetail(id: string): Promise<ComplaintDetailRead>;
   handlers(): Promise<HandlersRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   complaintAction(request: ComplaintActionRequest): Promise<ActionResult>;
-  /** Same-origin path of an evidence picture (the browser sends the session cookie). */
   pictureUrl(complaintId: string, attachmentId: string): string;
 }
 

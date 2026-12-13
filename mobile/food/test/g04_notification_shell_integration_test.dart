@@ -229,26 +229,35 @@ OpenOutcome _order(String id) => OpenOutcome(
 
 Future<void> _crossRole(
   WidgetTester tester, {
-  required String from,
+  required String active,
+  required NotificationAudience audience,
   required Type detail,
-  required Type root,
 }) async {
-  final _Fixture f = await _fixture(from);
+  final _Fixture f = await _fixture(active);
   addTearDown(f.dispose);
-  f.source.outcomes.addAll(<OpenOutcome>[
-    const OpenOutcome(kind: OpenKind.noAccess, expired: false),
-    _order(f.orderId),
-    _order(f.orderId),
-  ]);
+  final OpenOutcome outcome = OpenOutcome(
+    kind: OpenKind.ok,
+    target: NotificationTarget(type: TargetType.order, id: f.orderId),
+    audience: audience,
+    expired: false,
+  );
+  f.source.outcomes.addAll(<OpenOutcome>[outcome, outcome]);
   await _pump(tester, f);
+  final String expectedRole = audience == NotificationAudience.shop ? 'SHOP_OWNER' : active;
   f.flows.notifications!.requestOpen('role-order');
   await tester.pumpAndSettle();
+  if (active != expectedRole) {
+    expect(f.session.identity?.activeRole, active);
+    await tester.tap(find.byKey(const Key('notice-shop-switch')));
+    await tester.pumpAndSettle();
+  }
+  expect(f.session.identity?.activeRole, expectedRole);
   expect(find.byType(detail), findsOneWidget);
   expect(find.byType(N11BottomNav), findsOneWidget);
-  expect(f.source.opens, 2);
+  expect(f.source.opens, 1);
   await tester.binding.handlePopRoute();
   await tester.pumpAndSettle();
-  expect(find.byType(root), findsOneWidget);
+  expect(find.byType(detail), findsNothing);
   f.flows.notifications!.requestOpen('role-order');
   await tester.pumpAndSettle();
   expect(find.byType(detail), findsOneWidget);
@@ -258,28 +267,29 @@ Future<void> _crossRole(
   await tester.tap(find.byKey(const Key('tab-orders')));
   await tester.pumpAndSettle();
   expect(find.byType(detail), findsNothing);
-  expect(find.byType(root), findsOneWidget);
+  expect(find.byType(ShopOrdersTab), findsOneWidget);
+  expect(f.session.identity?.activeRole, expectedRole);
 }
 
 void main() {
   callShipTabTests();
   callShipNarrowTest();
   testWidgets(
-      'A: CUSTOMER notification switches to SHOP_OWNER inside Food shell',
+      'A: a shop notification in customer mode opens after the owner agrees to switch',
       (WidgetTester tester) => _crossRole(
             tester,
-            from: 'CUSTOMER',
+            active: 'CUSTOMER',
+            audience: NotificationAudience.shop,
             detail: ShopOrderDetailScreen,
-            root: ShopOrdersTab,
           ));
 
   testWidgets(
-      'B: SHOP_OWNER notification switches to CUSTOMER inside Food shell',
+      'B: a personal notification in shop mode opens without leaving shop mode',
       (WidgetTester tester) => _crossRole(
             tester,
-            from: 'SHOP_OWNER',
+            active: 'SHOP_OWNER',
+            audience: NotificationAudience.customer,
             detail: CustomerOrderDetailScreen,
-            root: CustomerOrdersView,
           ));
 
   testWidgets('C: Android push and resume open one nested target only',
@@ -292,7 +302,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CustomerOrderDetailScreen), findsOneWidget);
     expect(f.source.opens, 1);
-    // A real Android sequence (the framework asserts on a direct paused -> resumed).
     for (final AppLifecycleState s in <AppLifecycleState>[AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
@@ -437,25 +446,26 @@ void main() {
     await _pump(tester, f);
     f.flows.notifications!.requestOpen('finance');
     await tester.pumpAndSettle();
+    expect(f.session.identity?.activeRole, 'CUSTOMER');
+    await tester.tap(find.byKey(const Key('notice-shop-switch')));
+    await tester.pumpAndSettle();
     expect(f.session.identity?.activeRole, 'SHOP_OWNER');
     expect(find.byType(FinanceRequestsScreen), findsOneWidget);
     expect(find.byType(N11BottomNav), findsOneWidget);
   });
 }
 
-// The Food shell keeps 4 destinations visible in every account mode.
 void callShipTabTests() {
   testWidgets('customer mode: four tabs in order, Gọi ship opens the call form in one tap',
       (WidgetTester tester) async {
     final _Fixture f = await _fixture('CUSTOMER');
     addTearDown(f.dispose);
     await _pump(tester, f);
-    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.label), <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'BXH', 'Tài khoản']);
+    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.label), <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'Tài khoản']);
     await tester.tap(find.byKey(const Key('tab-call')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('m07-c-pickup-addr')), findsOneWidget);
     expect(find.byType(N11BottomNav), findsOneWidget);
-    // Home is one tap away again.
     await tester.tap(find.byKey(const Key('tab-home')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('m07-c-pickup-addr')), findsNothing);
@@ -465,7 +475,7 @@ void callShipTabTests() {
     final _Fixture f = await _fixture('SHOP_OWNER');
     addTearDown(f.dispose);
     await _pump(tester, f);
-    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.id), <String>['home', 'orders', 'call', 'ranking', 'account']);
+    expect(buildFoodTabs(f.session, flows: f.flows).map((TabSpec t) => t.id), <String>['home', 'orders', 'call', 'account']);
     expect(find.byKey(const Key('tab-call')), findsOneWidget);
   });
 }

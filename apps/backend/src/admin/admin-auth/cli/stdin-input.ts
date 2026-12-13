@@ -25,11 +25,6 @@ async function readAll(stream: Readable): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/**
- * The bootstrap credentials: ONE JSON object `{"phone": "...", "password": "..."}` on standard input - never an
- * argument, never an environment variable. Exactly these two keys; the phone follows the existing phone rule, and the
- * password the existing password-creation rule (no new policy). The failure never says which part was wrong or echoes it.
- */
 export async function readBootstrapInput(stream: Readable): Promise<{ phoneNormalized: string; password: string }> {
   let parsed: unknown;
   try {
@@ -72,7 +67,6 @@ async function readExactObject(stream: Readable, keys: readonly string[]): Promi
   return parsed as Record<string, unknown>;
 }
 
-/** `--check` input: exactly {"phone"}. */
 export async function readSystemRecoveryCheckInput(stream: Readable): Promise<{ phoneNormalized: string }> {
   const { phone } = await readExactObject(stream, ['phone']);
   try {
@@ -82,7 +76,6 @@ export async function readSystemRecoveryCheckInput(stream: Readable): Promise<{ 
   }
 }
 
-/** `--apply` input: exactly {"phone","password","expected_version","confirmation"}. */
 export async function readSystemRecoveryApplyInput(
   stream: Readable,
 ): Promise<{ phoneNormalized: string; password: string; expectedVersion: number }> {

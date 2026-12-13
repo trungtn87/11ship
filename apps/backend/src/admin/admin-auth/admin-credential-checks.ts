@@ -4,7 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { AdminCrypto } from './admin-crypto';
 import { AdminMembershipRepository, MembershipRow } from './admin-membership-repository';
 
-/** What a credential (preauth step or session) was issued against. */
 export interface CredentialSnapshot {
   readonly userId: string;
   readonly passwordBinding: string;
@@ -17,13 +16,6 @@ export interface CheckedAdmin {
   readonly membership: MembershipRow;
 }
 
-/**
- * The authorization recheck that every state read and every mutation repeats UNDER LOCKS (user, then membership; the
- * factor and the credential are locked by the caller after this, which is the contract's order): the account is still
- * ACTIVE, its current password still matches the binding stored with the credential (recomputed with the key the
- * binding was stored with), and the membership is still ACTIVE at the version the credential was issued for.
- * Readers take shared locks, writers exclusive ones.
- */
 @Injectable()
 export class AdminCredentialChecks {
   constructor(

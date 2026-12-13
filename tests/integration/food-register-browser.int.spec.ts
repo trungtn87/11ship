@@ -10,13 +10,6 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { InboxAuthApp, readOtp, startInboxAuthApp } from './support/test-sms-fixtures';
 import { minimalChildEnv } from './support/test-helpers';
 
-// M01.07 — the 11Food register flow F11 -> F12 -> F01 in a REAL headless Chrome, through the REAL local https front
-// (scripts/food-web-dev.mjs, the three forwarded routes), against the REAL backend (real Nest application) and the REAL
-// PostgreSQL of the integration job (TEST database only). The OTP is read from the private test inbox the way the PC tool
-// reads it (never from a product API and never shown on screen). Nothing of the flow is mocked: the session and identity the
-// page shows come from the server's answer. Screenshots of the real pages go to .test-results/food-register-shots and, on
-// GitHub Actions, are printed as annotations like the Admin web ones.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const MOBILE = { width: 390, height: 844, mobile: true };
@@ -74,11 +67,9 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
       return `https://localhost:${String(port)}`;
     }
 
-    // The real backend with the approved test consent pair and the TEST_INBOX OTP provider (the Owner's local setup).
     inbox = await startInboxAuthApp({}, { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } });
 
     origin = await startFront(inbox.running.baseUrl);
-    // The DISABLED_TEST backend (no OTP) behind its own front: same build, same routes, only the server mode differs.
     testApp = await startAuthApp({}, { relaxTimeouts: true, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY }, clientPhoneVerificationMode: 'DISABLED_TEST' } });
     testOrigin = await startFront(testApp.running.baseUrl);
     browser = await launchChrome(spkiHash);
@@ -109,7 +100,6 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
   }
 
   async function fillForm(page: Page, phoneLocal: string): Promise<void> {
-    // F11 keeps its submit locked until the server has said how a registration is verified (GET /v1/client-auth/config).
     await page.waitFor(`document.querySelector('#register-submit')?.disabled === false`);
     await page.fill('#full-name', NAME);
     await page.fill('#phone', phoneLocal);
@@ -137,7 +127,6 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
       expect(await page.evaluate<string>('document.querySelector("main").innerText')).toMatch(/SMS mô phỏng/);
       await shot(page, 'f12-waiting-for-code');
 
-      // A wrong code first: the real backend refuses it and the page stays on the code step.
       const otp = await readOtp(inbox.harness, 'REGISTER', phone.normalized);
       await page.fill('#otp', otp === '000000' ? '111111' : '000000');
       await page.click('#otp-submit');
@@ -150,7 +139,6 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
       await page.waitFor(`location.pathname === '/' && document.body.innerText.includes(${JSON.stringify(NAME)})`);
       await shot(page, 'f01-signed-in');
 
-      // What the server holds: one CUSTOMER account, the typed name, one consent row with the approved pair.
       const user = await inbox.pool.query<{ user_id: string }>('SELECT user_id FROM app.users WHERE phone_normalized = $1', [phone.normalized]);
       expect(user.rowCount).toBe(1);
       const consent = await inbox.pool.query<{ terms_version: string; privacy_version: string; client_app: string }>(
@@ -159,18 +147,15 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
       );
       expect(consent.rows).toEqual([{ terms_version: TERMS, privacy_version: PRIVACY, client_app: 'FOOD' }]);
 
-      // One request of each kind, nothing sent again.
       expect(page.posts('/v1/auth/phone-verifications')).toBe(1);
       expect(page.requests.filter((request) => request.method === 'POST' && /\/phone-verifications\/[^/]+\/verify$/.test(new URL(request.url).pathname)).length).toBe(2);
       expect(page.posts('/v1/client-auth/register')).toBe(1);
 
-      // The account screen shows what the server reported.
       await page.click('a[href="/account"]');
       await page.waitFor(`location.pathname === '/account'`);
       expect(await page.evaluate<string>('document.querySelector("main").innerText')).toContain(NAME);
       await shot(page, 'f04-account');
 
-      // No secret in the URL, the history entry, any storage or the page.
       const leaks = await page.evaluate<string[]>(`(() => {
         const secrets = [${JSON.stringify(PASSWORD)}, ${JSON.stringify(otp)}];
         const haystack = [location.href, JSON.stringify(history.state), JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.cookie, document.documentElement.outerHTML].join('\\n');
@@ -180,7 +165,6 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
       expect(await page.evaluate<number>('localStorage.length + sessionStorage.length')).toBe(0);
       expect(page.consoleErrors).toEqual([]);
 
-      // A reload does not bring the session back.
       await page.reload();
       await page.waitFor(`document.querySelector('#app')?.children.length > 0`);
       expect(await page.evaluate<boolean>(`document.body.innerText.includes(${JSON.stringify(NAME)})`)).toBe(false);
@@ -226,7 +210,6 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
       await page.waitFor(`location.pathname === '/register/otp'`);
       await page.fill('#otp', await readOtp(inbox.harness, 'REGISTER', phone.normalized));
 
-      // Test fault injection: the backend really processes and commits the register; its answer never reaches the page.
       await page.interceptResponses('*client-auth/register*');
       await page.click('#otp-submit');
       const paused = await page.nextPausedResponse();
@@ -314,10 +297,6 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
   }, 120_000);
 });
 
-/**
- * Writes the screenshots to .test-results/food-register-shots. On GitHub Actions the CI step "Publish 11Food register
- * screenshots" prints the main ones as annotations (scripts/ci-print-shots.mjs), like the Admin web shots.
- */
 function publishShots(shots: readonly Shot[]): void {
   if (shots.length === 0) {
     return;

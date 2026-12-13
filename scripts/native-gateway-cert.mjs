@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Self-signed certificate for the LOCAL native gateway (scripts/native-gateway.mjs), in .local/native-gateway-tls (git-ignored).
-// Usage: node scripts/native-gateway-cert.mjs <lan-ip-or-host> [days]
-// The certificate names localhost, 127.0.0.1 and the address you pass (the one in the phone's API_BASE_URL). It is a CA certificate
-// on purpose: copy cert.pem to the phone and install it as a CA certificate (mobile/README.md), so the phone verifies the server
-// NORMALLY against it. Needs the openssl command. TEST PACKAGE ONLY - not a production certificate policy.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';

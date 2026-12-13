@@ -1,4 +1,6 @@
 import {
+  BankDecision,
+  ShopBankReview,
   checkEvidence,
   CommissionPolicyView,
   Destination,
@@ -45,16 +47,8 @@ import { icon, UiIconName } from './icons.js';
 import { Column, FinanceAdminHost, cell, definition, noticeBlock, outcomeText, pageHead, readPanel, sessionGone, tableCard, when } from './finance-admin-view.js';
 import { emptyPanel, skeleton } from './states.js';
 
-// DOM of the operating finance pages of the administration (M04-C): the overview, the Shipper wallets, the withdrawals (claim, record the manual transfer, reconcile),
-// the transactions, the reconciliation and the commission policy. It draws what the server answered and decides nothing: every right is read from the server and
-// asked again by it on every call. Every node is created with createElement/textContent (no innerHTML). Nothing is stored (no storage, no URL, no console): the
-// transaction code, the amount and the account live in the form for as long as the page does.
-//
-// Money safety of the browser side (the same rules as the top-up pages): ONE click is ONE request (the button is disabled and the late answer of a closed page is
-// dropped); the Idempotency-Key and the exact command of an intent are made once and kept in a closure; after an unknown outcome only "Gửi lại cùng lệnh" (the SAME key,
-// the SAME body) and "Kiểm tra trạng thái" (a read) are offered - the page never sends a different command by itself, and never a second TRANSFER: it only records one.
-
 export interface FinanceOpsHost extends Omit<FinanceAdminHost, 'source'> {
+  readonly shop?: boolean;
   readonly ops: FinanceOpsSource;
 }
 
@@ -105,8 +99,6 @@ const link = (route: Route, label: string, host: Pick<FinanceAdminHost, 'go'>): 
 };
 
 type Raw = Exclude<FinanceRead<unknown>, { kind: 'ready' }>;
-
-// ---- M04-A01: overview and the commission policy -----------------------------------------------------------------------------------
 
 export class OpsOverviewView {
   readonly #body = h('div', { class: 'results' });
@@ -205,7 +197,6 @@ export class OpsOverviewView {
     return parts;
   }
 
-  /** The commission per delivery: everybody who may read finance sees it; only SYSTEM changes it (the server decides again). */
   #commissionBlock(current: number): HTMLElement {
     const rows: (HTMLElement | undefined)[] = [
       h('h2', { class: 'subtitle' }, 'Hoa hồng mỗi đơn giao thành công'),
@@ -326,8 +317,6 @@ export class OpsOverviewView {
     return h('div', { class: 'message message-warning', role: 'alert' }, 'Chưa xác định kết quả đổi hoa hồng. "Gửi lại cùng lệnh" dùng đúng khóa và nội dung cũ nên không ghi trùng.', h('div', { class: 'detail-actions' }, check, resend));
   }
 }
-
-// ---- M04-A02: Shipper wallets ----------------------------------------------------------------------------------------------------
 
 export class WalletListView {
   readonly #results = h('div', { class: 'results' });
@@ -521,8 +510,6 @@ function ledgerSentence(row: LedgerItem): string {
   return `${base}${status}${after} · ${when(row.at)}`;
 }
 
-// ---- M04-A06: transactions ---------------------------------------------------------------------------------------------------------
-
 export class TransactionsView {
   readonly #results = h('div', { class: 'results' });
   readonly #kind = h('select', { id: 'ledger-kind', class: 'select' }, h('option', { value: 'ALL' }, 'Tất cả loại'), ...LEDGER_KINDS.map((kind) => h('option', { value: kind }, LEDGER_KIND_LABEL[kind])));
@@ -650,8 +637,6 @@ export class TransactionsView {
   }
 }
 
-// ---- M04-A06: reconciliation -------------------------------------------------------------------------------------------------------
-
 export class ReconciliationPageView {
   readonly #body = h('div', { class: 'results' });
   readonly #notice = noticeBlock('ops-reconciliation-notice', 'warning');
@@ -761,8 +746,6 @@ export class ReconciliationPageView {
   }
 }
 
-// ---- M04-A05: withdrawals ----------------------------------------------------------------------------------------------------------
-
 export class WithdrawalListView {
   readonly #results = h('div', { class: 'results' });
   #items: readonly WithdrawalItem[] = [];
@@ -781,7 +764,7 @@ export class WithdrawalListView {
       { class: 'tabs', role: 'tablist', 'aria-label': 'Trạng thái yêu cầu rút' },
       ...WITHDRAWAL_FILTERS.map((item) => {
         const tab = h('button', { type: 'button', role: 'tab', class: `tab${item === filter ? ' tab-active' : ''}`, 'aria-selected': item === filter ? 'true' : 'false' }, WITHDRAWAL_FILTER_LABEL[item]);
-        tab.addEventListener('click', () => this.host.go({ name: 'finance-withdrawals', status: item }));
+        tab.addEventListener('click', () => this.host.go({ name: this.host.shop ? 'finance-shop-withdrawals' : 'finance-withdrawals', status: item }));
         return tab;
       }),
     );
@@ -789,7 +772,7 @@ export class WithdrawalListView {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'withdrawals-title' },
-        pageHead('Rút tiền', 'Yêu cầu rút tiền của Shipper. Hệ thống không tự chuyển khoản: quản trị viên chuyển thủ công theo tài khoản đã chụp lúc tạo yêu cầu rồi ghi nhận ở đây.', 'withdrawals-title', refreshButton(() => void this.load())),
+        pageHead(host.shop ? 'Rút tiền quán' : 'Rút tiền', 'Yêu cầu rút tiền. Hệ thống không tự chuyển khoản: quản trị viên chuyển thủ công theo tài khoản đã chụp lúc tạo yêu cầu rồi ghi nhận ở đây.', 'withdrawals-title', refreshButton(() => void this.load())),
         h('div', { class: 'toolbar toolbar-filters filter-row' }, tabs),
         this.#results,
       ),
@@ -843,7 +826,7 @@ export class WithdrawalListView {
   }
 
   #draw(state: { kind: 'loading' } | { kind: 'empty' } | { kind: 'rows' } | { kind: 'read'; read: Raw }): void {
-    const columns: readonly Column[] = [{ label: 'Thời gian' }, { label: 'Mã' }, { label: 'Shipper' }, { label: 'Số tiền', end: true }, { label: 'Tài khoản nhận' }, { label: 'Trạng thái' }, { label: '', end: true }];
+    const columns: readonly Column[] = [{ label: 'Thời gian' }, { label: 'Mã' }, { label: this.host.shop ? 'Quán' : 'Shipper' }, { label: 'Số tiền', end: true }, { label: 'Tài khoản nhận' }, { label: 'Trạng thái' }, { label: '', end: true }];
     const caption = 'Yêu cầu rút tiền';
     switch (state.kind) {
       case 'loading':
@@ -862,11 +845,11 @@ export class WithdrawalListView {
             {},
             cell('Thời gian', when(item.createdAt)),
             cell('Mã', h('code', { title: item.withdrawalId }, item.requestCode)),
-            cell('Shipper', identityLabel(item.shipper)),
+            cell(this.host.shop ? 'Quán' : 'Shipper', this.host.shop ? item.shipper.nameMasked ?? item.driverId : identityLabel(item.shipper)),
             h('td', { 'data-label': 'Số tiền', class: 'cell-money' }, money(item.amountVnd)),
             cell('Tài khoản nhận', `${item.destinationBank} · ${item.destinationMasked}`),
             cell('Trạng thái', stateBadge(item.state)),
-            cell('', link({ name: 'finance-withdrawal', id: item.withdrawalId }, 'Xem', this.host)),
+            cell('', link({ name: this.host.shop ? 'finance-shop-withdrawal' : 'finance-withdrawal', id: item.withdrawalId }, 'Xem', this.host)),
           ),
         );
         const card = tableCard(caption, columns, { rows });
@@ -883,7 +866,6 @@ export class WithdrawalListView {
   }
 }
 
-/** What an intent sends, kept as a closure with its key: a retry after an unknown outcome calls the SAME one. */
 interface Pending {
   readonly label: string;
   readonly send: () => Promise<FinanceOutcome>;
@@ -931,7 +913,6 @@ export class WithdrawalDetailView {
     this.#dialog?.close();
     this.#dialog = undefined;
     this.#pending = undefined;
-    // The draft (amount, transaction code, time, account) is dropped with the page.
     for (const input of [this.#actual, this.#transaction, this.#paidAt]) {
       input.value = '';
     }
@@ -979,7 +960,7 @@ export class WithdrawalDetailView {
 
   #back(): HTMLElement {
     const back = h('button', { type: 'button', class: 'btn btn-secondary btn-inline' }, icon('arrow-left', 18), 'Danh sách');
-    back.addEventListener('click', () => this.host.go({ name: 'finance-withdrawals' }));
+    back.addEventListener('click', () => this.host.go({ name: this.host.shop ? 'finance-shop-withdrawals' : 'finance-withdrawals' }));
     return back;
   }
 
@@ -1002,11 +983,11 @@ export class WithdrawalDetailView {
         { class: 'detail-block' },
         definition([
           ['Trạng thái', stateBadge(detail.state)],
-          ['Shipper', identityLabel(detail.shipper)],
+          [this.host.shop ? 'Quán' : 'Shipper', this.host.shop ? detail.shipper.nameMasked ?? detail.driverId : identityLabel(detail.shipper)],
           ['Số tiền yêu cầu', money(detail.amountVnd)],
           ['Tạo lúc', when(detail.createdAt)],
           ['Xử lý xong lúc', when(detail.resolvedAt)],
-          ['Kết quả', detail.outcome === null ? '—' : detail.outcome === 'PAID' ? 'Đã chuyển và ghi nhận' : detail.outcome === 'CANCELLED_BY_SHIPPER' ? 'Shipper tự hủy' : 'Đối soát: chắc chắn chưa chuyển, đã giải phóng tiền'],
+          ['Kết quả', detail.outcome === null ? '—' : detail.outcome === 'PAID' ? 'Đã chuyển và ghi nhận' : detail.outcome === 'CANCELLED_BY_SHOP' ? 'Quán tự hủy, đã hoàn tiền' : detail.outcome === 'CANCELLED_BY_SHIPPER' ? 'Shipper tự hủy' : 'Đối soát: chắc chắn chưa chuyển, đã giải phóng tiền'],
         ]),
       ),
       this.#destinationBlock(detail),
@@ -1035,7 +1016,7 @@ export class WithdrawalDetailView {
           ['Chủ tài khoản', d.accountHolderMasked],
         ];
     const note = d.full
-      ? 'Đây là tài khoản đã chụp NGUYÊN VẸN lúc Shipper tạo yêu cầu (đã xác minh). Chỉ bạn, người đã nhận xử lý, thấy đầy đủ. Chuyển đúng tài khoản này, đúng số tiền, một lần.'
+      ? 'Đây là tài khoản đã chụp NGUYÊN VẸN lúc tạo yêu cầu (đã xác minh). Chỉ bạn, người đã nhận xử lý, thấy đầy đủ. Chuyển đúng tài khoản này, đúng số tiền, một lần.'
       : 'Tài khoản nhận được che. Người nhận xử lý (hoặc người đối soát khi cần đối soát) mới thấy đầy đủ.';
     return h('div', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Tài khoản nhận (đã chụp lúc tạo yêu cầu)'), definition(rows), h('p', { class: 'hint' }, note));
   }
@@ -1055,7 +1036,7 @@ export class WithdrawalDetailView {
       rows.push(['Chuyển lúc', when(detail.paidAt)]);
     }
     if (detail.state === 'PENDING' && detail.snapshotCurrent === false) {
-      rows.push(['Cảnh báo', 'Shipper đã đổi/chưa xác minh lại tài khoản ngân hàng. Không thể nhận xử lý; Shipper cần hủy và tạo yêu cầu mới.']);
+      rows.push(['Cảnh báo', 'Người yêu cầu đã đổi/chưa xác minh lại tài khoản ngân hàng. Không thể nhận xử lý; cần hủy và tạo yêu cầu mới.']);
     }
     return rows.length === 0 ? undefined : h('div', { class: 'detail-block' }, definition(rows));
   }
@@ -1118,7 +1099,7 @@ export class WithdrawalDetailView {
       'div',
       { class: 'detail-block' },
       h('h2', { class: 'subtitle' }, 'Xác nhận đã chuyển tiền (ghi nhận, không phải lệnh chuyển)'),
-      h('p', { class: 'hint' }, `Bạn chuyển khoản thủ công ${money(detail.amountVnd)} đến tài khoản nhận ở trên, rồi nhập đúng số liệu trên sao kê. Tiền ví chỉ bị trừ khi bạn xác nhận ở đây, đúng một lần.`),
+      h('p', { class: 'hint' }, `Bạn chuyển khoản thủ công ${money(detail.amountVnd)} đến tài khoản nhận ở trên, rồi nhập đúng số liệu trên sao kê. ${this.host.shop ? 'Tiền đã được trừ khi tạo yêu cầu.' : 'Tiền ví chỉ bị trừ khi bạn xác nhận ở đây, đúng một lần.'}`),
       ...this.#evidenceFields(),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-destination' }, this.#destination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận của yêu cầu'), this.#errors.destinationChecked),
       h('div', { class: 'detail-actions' }, confirm),
@@ -1133,7 +1114,7 @@ export class WithdrawalDetailView {
       'div',
       { class: 'detail-block' },
       h('h2', { class: 'subtitle' }, 'Không chắc kết quả / chuyển khác số tiền hoặc tài khoản'),
-      h('p', { class: 'hint' }, 'Tiền ví vẫn được giữ, KHÔNG chuyển khoản lại và KHÔNG giải phóng. Nếu đã có chứng từ của lệnh chuyển, nhập ở các ô phía trên để chiếm mã giao dịch (tùy chọn).'),
+      h('p', { class: 'hint' }, 'KHÔNG chuyển khoản lại và KHÔNG giải phóng. Nếu đã có chứng từ của lệnh chuyển, nhập ở các ô phía trên để chiếm mã giao dịch (tùy chọn).'),
       this.#field('Lý do', 'wd-report-reason', this.#reportReason),
       h('div', { class: 'detail-actions' }, report),
     );
@@ -1152,7 +1133,6 @@ export class WithdrawalDetailView {
       this.#field('Căn cứ', 'wd-reason-code', this.#reasonCode),
       h('p', { class: 'hint' }, detail.outgoing === null ? 'Nếu kết luận "đã chuyển": nhập chứng từ dưới đây.' : 'Đã có giao dịch chuyển đi ghi nhận ở trên; chỉ cần chọn kết luận.'),
       ...(detail.outgoing === null ? this.#evidenceFields() : []),
-      // Always asked: a transfer already on record still needs the administrator's own confirmation of the right destination (never assumed).
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-destination' }, this.#destination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận'), this.#errors.destinationChecked),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-not-sent' }, this.#notSent, ' Ngân hàng đã xác nhận lệnh chuyển CHƯA/KHÔNG được thực hiện (chỉ cho kết luận "chưa chuyển")')),
       h('div', { class: 'detail-actions' }, go),
@@ -1178,7 +1158,7 @@ export class WithdrawalDetailView {
       return;
     }
     const key = this.host.newKey();
-    this.#confirmDialog('Nhận xử lý yêu cầu rút tiền?', 'Bạn sẽ là người duy nhất được chuyển khoản thủ công và ghi nhận yêu cầu này. Số tiền vẫn đang được giữ trong ví của Shipper; chưa có khoản nào bị trừ.', [], 'Nhận xử lý', {
+    this.#confirmDialog('Nhận xử lý yêu cầu rút tiền?', this.host.shop ? 'Số tiền đã được trừ lúc quán tạo yêu cầu. Bạn sẽ nhận xử lý khoản chuyển này.' : 'Bạn sẽ là người duy nhất được chuyển khoản thủ công và ghi nhận yêu cầu này. Số tiền vẫn đang được giữ trong ví của Shipper; chưa có khoản nào bị trừ.', [], 'Nhận xử lý', {
       label: 'Nhận xử lý',
       send: () => this.host.ops.startProcessing({ key, withdrawalId: detail.withdrawalId, version: detail.version }),
     });
@@ -1202,7 +1182,7 @@ export class WithdrawalDetailView {
     const evidence = this.#evidence(ready);
     this.#confirmDialog(
       'Xác nhận đã chuyển tiền?',
-      'Kiểm tra lại với sao kê. Sau khi xác nhận, tiền được trừ khỏi ví Shipper và không thể sửa.',
+      this.host.shop ? 'Kiểm tra sao kê để ghi nhận đã chi. Tiền đã được trừ lúc tạo yêu cầu.' : 'Kiểm tra lại với sao kê. Sau khi xác nhận, tiền được trừ khỏi ví Shipper và không thể sửa.',
       [
         ['Số tiền', money(ready.actualVnd)],
         ['Mã giao dịch', ready.transactionId],
@@ -1222,7 +1202,6 @@ export class WithdrawalDetailView {
     if (!RECONCILIATION_REASONS.includes(reason)) {
       return;
     }
-    // The evidence is optional here: when ANY field is filled, all of it must be valid.
     const touched = this.#actual.value.trim() !== '' || this.#transaction.value.trim() !== '' || this.#paidAt.value !== '' || this.#account.value !== '';
     let evidence: OutgoingEvidenceInput | undefined;
     if (touched) {
@@ -1238,7 +1217,7 @@ export class WithdrawalDetailView {
     const key = this.host.newKey();
     this.#confirmDialog(
       'Chuyển sang cần đối soát?',
-      `Lý do: ${RECONCILIATION_REASON_LABEL[reason]}. Tiền vẫn được giữ; không chuyển lại và không giải phóng cho đến khi đối soát xong.`,
+      `Lý do: ${RECONCILIATION_REASON_LABEL[reason]}. Không chuyển lại và không giải phóng cho đến khi đối soát xong.`,
       evidence === undefined ? [] : [['Mã giao dịch chiếm chỗ', evidence.transactionId]],
       'Chuyển sang cần đối soát',
       { label: 'Báo cáo đối soát', send: () => this.host.ops.reportReconciliation({ key, withdrawalId: detail.withdrawalId, version: detail.version, reason, ...(evidence === undefined ? {} : { evidence }) }) },
@@ -1289,7 +1268,7 @@ export class WithdrawalDetailView {
     const key = this.host.newKey();
     this.#confirmDialog(
       'Đối soát yêu cầu rút tiền?',
-      `Kết luận: ${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền được giải phóng về khả dụng của Shipper, không ghi nợ.' : outcome === 'CONFIRMED_PAID' ? 'Tiền được trừ khỏi ví Shipper đúng một lần.' : 'Yêu cầu giữ nguyên, tiền vẫn bị giữ.'}`,
+      this.host.shop ? `${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền sẽ được hoàn về ví quán.' : 'Số dư ví giữ nguyên.'}` : `Kết luận: ${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền được giải phóng về khả dụng của Shipper, không ghi nợ.' : outcome === 'CONFIRMED_PAID' ? 'Tiền được trừ khỏi ví Shipper đúng một lần.' : 'Yêu cầu giữ nguyên, tiền vẫn bị giữ.'}`,
       evidence === undefined ? [] : [['Mã giao dịch', evidence.transactionId]],
       'Đối soát',
       { label: 'Đối soát', send: () => this.host.ops.reconcile({ key, withdrawalId: detail.withdrawalId, version: detail.version, outcome, reasonCode, destinationChecked: this.#destination.checked, ...(evidence === undefined ? {} : { evidence }) }) },
@@ -1320,7 +1299,6 @@ export class WithdrawalDetailView {
     this.#dialog = undefined;
   }
 
-  /** Sends ONE command. A second click while it runs is ignored; the answer of a page that was left is dropped. */
   async #run(pending: Pending): Promise<void> {
     if (this.#busy) {
       return;
@@ -1343,7 +1321,6 @@ export class WithdrawalDetailView {
       return;
     }
     if (outcome.kind === 'unknown') {
-      // Keep the SAME key and body. Nothing else is sent until the Admin chooses.
       this.#pending = pending;
       this.#notice.set(FINANCE_UNKNOWN_MESSAGE);
       this.#draw();
@@ -1388,5 +1365,81 @@ export class WithdrawalDetailView {
       this.#draw();
       this.#notice.set(`Yêu cầu đã ở trạng thái "${WITHDRAWAL_STATE_LABEL[after.state]}". Đối chiếu với sao kê; không chuyển khoản thêm lần nào.`);
     }
+  }
+}
+
+export class ShopBanksView {
+  readonly #results = h('div', {class: 'results'});
+  readonly #notice = noticeBlock('shop-bank-notice', 'warning');
+  #alive = true;
+  #dialog: DialogHandle | undefined;
+
+  constructor(private readonly root: HTMLElement, private readonly host: FinanceOpsHost) {
+    root.replaceChildren(h('section', {class: 'content content-wide'},
+      pageHead('Tài khoản ngân hàng quán chờ xác minh', 'Kiểm tra chủ tài khoản trước khi cho phép quán rút tiền.', 'shop-bank-title'),
+      this.#notice.element, this.#results));
+  }
+
+  dispose(): void {
+    this.#alive = false;
+    this.#dialog?.close();
+    this.root.replaceChildren();
+  }
+
+  async load(): Promise<void> {
+    this.#results.replaceChildren(skeleton());
+    const read = await this.host.ops.shopBanks();
+    if (!this.#alive || sessionGone(read, this.host)) return;
+    if (read.kind !== 'ready') {
+      this.#results.replaceChildren(readPanel(read, this.host, () => void this.load()));
+      return;
+    }
+    if (read.data.length === 0) {
+      this.#results.replaceChildren(emptyPanel('Không có tài khoản chờ xác minh', 'Các tài khoản cần kiểm tra sẽ xuất hiện ở đây.'));
+      return;
+    }
+    const columns = ['Quán', 'Ngân hàng', 'Chủ tài khoản', 'Quyết định'].map(label => ({label}));
+    const rows = read.data.map(row => h('tr', {}, cell('Quán', row.name ?? row.shopId), cell('Ngân hàng', row.bank, h('br'), row.masked),
+      cell('Chủ tài khoản', row.holder), cell('Quyết định', this.host.rights().canProcess ? this.actions(row) : 'Chỉ xem')));
+    this.#results.replaceChildren(tableCard('Tài khoản chờ xác minh', columns, {rows}));
+  }
+
+  private actions(row: ShopBankReview): HTMLElement {
+    const reason = h('input', {class: 'input', maxlength: '500', placeholder: 'Lý do từ chối', 'aria-label': 'Lý do từ chối'});
+    const verify = primary('Xác minh'), reject = secondary('Từ chối');
+    reject.disabled = true;
+    reason.addEventListener('input', () => { reject.disabled = reason.value.trim() === ''; });
+    const submit = async (command: BankDecision): Promise<void> => {
+      this.#results.inert = true;
+      const outcome = await this.host.ops.decideBank(command);
+      if (!this.#alive) return;
+      this.#results.inert = false;
+      if (outcome.kind === 'session-expired') { this.host.onSessionLost(); return; }
+      if (outcome.kind === 'forbidden') { this.host.onForbidden(); return; }
+      this.#notice.set(outcome.kind === 'ok' ? 'Đã cập nhật tài khoản ngân hàng.' : opsOutcomeText(outcome).text);
+      if (outcome.kind === 'unknown') {
+        const retry = secondary('Gửi lại cùng lệnh');
+        retry.addEventListener('click', () => void submit(command));
+        this.#results.replaceChildren(retry);
+        return;
+      }
+      await this.load();
+    };
+    const command = () => ({ shopId: row.shopId, version: row.version, key: this.host.newKey() });
+    const confirm = (decision: BankDecision): void => {
+      const label = decision.reason === undefined ? 'Xác minh' : 'Từ chối';
+      const apply = primary(label, 'button'), cancel = secondary('Quay lại');
+      const close = () => { this.#dialog?.close(); this.#dialog = undefined; };
+      this.#dialog = openDialog({
+        title: label + ' tài khoản ngân hàng quán?',
+        description: [row.name ?? row.shopId, row.bank, row.masked, row.holder, decision.reason].filter(Boolean).join(' · '),
+        body: [], actions: [cancel, apply], onDismiss: close,
+      });
+      cancel.addEventListener('click', close);
+      apply.addEventListener('click', () => { close(); void submit(decision); });
+    };
+    verify.addEventListener('click', () => confirm(command()));
+    reject.addEventListener('click', () => { if (reason.value.trim()) confirm({...command(), reason: reason.value.trim()}); });
+    return h('div', {class: 'detail-actions'}, verify, reason, reject);
   }
 }

@@ -1,12 +1,3 @@
-// Final PR #8 blocker: a review result is valid only for the EXACT head SHA that was reviewed.
-//
-//   REVIEW-SHA-01..08   head A -> B, stale labels, race between workflows, forged or mismatched
-//                       statuses. Most of them run the real writer (syncReviewStatus), the real
-//                       collector (collectSnapshot) and the real resolver against a small stateful
-//                       fake of GitHub, so the order in which things happen is part of the test.
-//
-// The invariant: whatever order the workflows run in, and whatever the commit timestamps say, a
-// head with no trusted status of its own is never READY_TO_MERGE.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,10 +15,6 @@ const PASS = 'review:pass';
 const IN_PROGRESS = 'review:in-progress';
 const CHANGES = 'review:changes-requested';
 
-// ---------------------------------------------------------------------------------------------
-// A stateful fake of the parts of GitHub the review flow touches: one PR (#6) in o/r, commit
-// statuses per SHA, check runs (always green), and a main branch with a normal head commit.
-
 function fakeRepo({ head = A, labels = [] } = {}) {
   const sim = { head, labels: [...labels], state: 'open', statuses: {}, nextId: 1, calls: [], afterPost: null };
   const json = (body) => ({ ok: true, status: 200, json: async () => body });
@@ -36,7 +23,6 @@ function fakeRepo({ head = A, labels = [] } = {}) {
   sim.postStatus = (sha, state, context = REVIEW_CONTEXT, creator = BOT) => {
     (sim.statuses[sha] ??= []).push({ id: sim.nextId++, context, state, creator });
   };
-  /** A new commit is pushed: only the head changes. Labels stay until reset-review removes them. */
   sim.push = (sha) => {
     sim.head = sha;
   };
@@ -84,18 +70,14 @@ function fakeRepo({ head = A, labels = [] } = {}) {
 
 const sync = (sim, eventHeadSha) => syncReviewStatus({ repo: 'o/r', prNumber: 6, eventHeadSha, token: 'tok', fetchImpl: sim.fetchImpl });
 
-/** What a `publish` run sees: collect from GitHub right now, then resolve. */
 async function dashboard(sim) {
   const snap = await collectSnapshot({ repo: 'o/r', mainBranch: 'main', requiredChecks: [REQUIRED], token: 'tok', fetchImpl: sim.fetchImpl });
   const result = resolveProgress(plan, { ...snap, pulls: [...history(), ...snap.pulls] });
   return { snap, result, state: stateOf(result, 'M00-C1A1'), head: taskOf(result, 'M00-C1A1').head };
 }
 
-/** Pure resolver input, for the cases that are about a crafted or forged snapshot. */
 const resolveWith = (fields) => resolveProgress(plan, snapshot([...history(), pr({ number: 6, labels: LABELS_C1A1, checks: checks.pass, head_sha: B, ...fields })]));
 const status = (over = {}) => ({ sha: B, context: REVIEW_CONTEXT, state: 'success', ...over });
-
-// ---------------------------------------------------------------------------------------------
 
 describe('REVIEW-SHA: a review result is bound to the exact head SHA', () => {
   test('REVIEW-SHA-01 head A, review:pass, trusted success status on A, CI green -> READY_TO_MERGE', async () => {
@@ -117,7 +99,7 @@ describe('REVIEW-SHA: a review result is bound to the exact head SHA', () => {
     await sync(sim, A);
     assert.equal((await dashboard(sim)).state, STATE.READY_TO_MERGE, 'precondition: A is ready');
 
-    sim.push(B); // reset-review has NOT run: review:pass is still on the PR
+    sim.push(B);
     assert.ok(sim.labels.includes(PASS));
     const d = await dashboard(sim);
     assert.equal(d.snap.pulls[0].review_status, null, 'B has no review status of its own');
@@ -132,15 +114,11 @@ describe('REVIEW-SHA: a review result is bound to the exact head SHA', () => {
     sim.push(B);
     const d = await dashboard(sim);
     assert.equal(d.state, STATE.WAITING_CHATGPT_REVIEW);
-    // The collector no longer reads label events or commit dates at all.
     assert.ok(!sim.calls.some((c) => /\/issues\/\d+\/events/.test(c.path)), 'label timestamps are never fetched');
     assert.ok(!sim.calls.some((c) => c.path === `/repos/o/r/commits/${B}` || c.path === `/repos/o/r/commits/${A}`), 'commit dates are never fetched');
 
-    // Even a snapshot that still carries old-style timestamps (B committed BEFORE the PASS was given)
-    // cannot turn the label into a review: timestamps are ignored, only the status counts.
     const r = resolveWith({ labels: [...LABELS_C1A1, PASS], head_committed_at: '2026-10-07T08:00:00Z', label_events: { [PASS]: '2026-10-07T11:00:00Z' } });
     assert.equal(stateOf(r, 'M00-C1A1'), STATE.WAITING_CHATGPT_REVIEW);
-    // and in the other direction (label newer than commit) a missing status is still not a PASS
     const r2 = resolveWith({ labels: [...LABELS_C1A1, PASS], head_committed_at: '2026-10-07T10:00:00Z', label_events: { [PASS]: '2026-10-07T12:00:00Z' } });
     assert.equal(stateOf(r2, 'M00-C1A1'), STATE.WAITING_CHATGPT_REVIEW);
   });
@@ -149,9 +127,9 @@ describe('REVIEW-SHA: a review result is bound to the exact head SHA', () => {
     const sim = fakeRepo({ head: A, labels: [...LABELS_C1A1, PASS] });
     await sync(sim, A);
     sim.push(B);
-    await resetReviewLabels({ repo: 'o/r', prNumber: 6, token: 'tok', fetchImpl: sim.fetchImpl }); // cleanup runs
+    await resetReviewLabels({ repo: 'o/r', prNumber: 6, token: 'tok', fetchImpl: sim.fetchImpl });
     assert.ok(!sim.labels.includes(PASS));
-    sim.labels.push(PASS); // ChatGPT reviews B and labels it
+    sim.labels.push(PASS);
     await sync(sim, B);
 
     const d = await dashboard(sim);
@@ -163,26 +141,24 @@ describe('REVIEW-SHA: a review result is bound to the exact head SHA', () => {
 
   test('REVIEW-SHA-05 race: head A -> B, review:pass of A still there, CI of B green, publish runs BEFORE reset-review -> WAITING_CHATGPT_REVIEW', async () => {
     const sim = fakeRepo({ head: A, labels: [...LABELS_C1A1, PASS] });
-    await sync(sim, A); // A was reviewed and passed
-    sim.push(B); // push of B; CI of B is green (the fake always serves green checks)
+    await sync(sim, A);
+    sim.push(B);
     sim.calls.length = 0;
 
-    // workflow_run "Update progress" for CI of B: reset-review was skipped in this run, publish runs now.
     const beforeReset = await dashboard(sim);
     assert.equal(beforeReset.state, STATE.WAITING_CHATGPT_REVIEW);
     assert.notEqual(beforeReset.state, STATE.READY_TO_MERGE);
     assert.ok(sim.calls.some((c) => c.path.startsWith(`/repos/o/r/commits/${B}/status`)), 'the status is read for the current head B');
     assert.ok(!sim.calls.some((c) => c.path.startsWith(`/repos/o/r/commits/${A}/status`)), 'the status of the old head A is never consulted');
 
-    // reset-review finally runs: nothing changes for the better or worse
     await resetReviewLabels({ repo: 'o/r', prNumber: 6, token: 'tok', fetchImpl: sim.fetchImpl });
     assert.equal((await dashboard(sim)).state, STATE.WAITING_CHATGPT_REVIEW);
   });
 
   test('REVIEW-SHA-05b race: the label event is for A but the head is already B when the job runs -> nothing is written, B waits', async () => {
     const sim = fakeRepo({ head: A, labels: [...LABELS_C1A1, PASS] });
-    sim.push(B); // pushed after ChatGPT labelled A, before the status job read the PR
-    const out = await sync(sim, A); // the event carries A
+    sim.push(B);
+    const out = await sync(sim, A);
     assert.equal(out.written, false);
     assert.match(out.skipped, /head changed/);
     assert.ok(!sim.calls.some((c) => c.method === 'POST'), 'no status is written for B on the strength of a review of A');
@@ -226,8 +202,6 @@ describe('REVIEW-SHA: a review result is bound to the exact head SHA', () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe('the resolver never takes a label as evidence on its own', () => {
   test('a snapshot without review_status (older format, or nothing collected) fails closed', () => {
@@ -292,8 +266,6 @@ describe('the resolver never takes a label as evidence on its own', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe('the trusted writer: label -> status on the current head', () => {
   test('each review label maps to its state with the one context and a fixed description', async () => {
     for (const label of REVIEW_LABELS) {
@@ -310,7 +282,7 @@ describe('the trusted writer: label -> status on the current head', () => {
   test('no review label, or several, writes an error status that revokes any earlier result on that head', async () => {
     const sim = fakeRepo({ head: A, labels: [...LABELS_C1A1, PASS] });
     await sync(sim, A);
-    sim.labels = sim.labels.filter((l) => l !== PASS); // a person removes the label
+    sim.labels = sim.labels.filter((l) => l !== PASS);
     const none = await sync(sim, A);
     assert.equal(none.state, 'error');
     assert.equal((await dashboard(sim)).snap.pulls[0].review_status, undefined, 'no label, so the collector does not even look');
@@ -361,7 +333,6 @@ describe('the trusted writer: label -> status on the current head', () => {
     writeFails.fetchImpl = async (url, init = {}) => (init.method === 'POST' ? { ok: false, status: 403, json: async () => ({ message: 'Resource not accessible by integration' }) } : inner(url, init));
     await assert.rejects(sync(writeFails, A), (e) => e.status === 403 && !e.message.includes('tok"'));
     await assert.rejects(syncReviewStatus({ repo: 'o/r', prNumber: 6, fetchImpl: never }), /GITHUB_TOKEN/);
-    // a PR without a usable head SHA is an error, not a guess
     await assert.rejects(syncReviewStatus({ repo: 'o/r', prNumber: 6, token: 'tok', fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ state: 'open', labels: [], head: { sha: 'not-a-sha' } }) }) }), /usable head SHA/);
   });
 
@@ -386,8 +357,6 @@ describe('the trusted writer: label -> status on the current head', () => {
     assert.ok(!JSON.stringify(sim.calls.map((c) => c.body)).includes('ignored title'), 'nothing from the PR title or body is sent');
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe('the collector keeps only the review status of the current head', () => {
   test('review_status is exactly { sha, context, state } and the sha is the one GitHub reports', async () => {
@@ -427,8 +396,8 @@ describe('the collector keeps only the review status of the current head', () =>
     assert.equal((await dashboard(noCreator)).state, STATE.WAITING_CHATGPT_REVIEW);
 
     const hidden = fakeRepo({ head: A, labels: [...LABELS_C1A1, PASS] });
-    hidden.postStatus(A, 'success'); // the real one
-    hidden.postStatus(A, 'failure', REVIEW_CONTEXT, { login: 'some-human' }); // newer, forged
+    hidden.postStatus(A, 'success');
+    hidden.postStatus(A, 'failure', REVIEW_CONTEXT, { login: 'some-human' });
     assert.equal((await dashboard(hidden)).state, STATE.WAITING_CHATGPT_REVIEW, 'fails closed, never open');
 
     const otherContext = fakeRepo({ head: A, labels: [...LABELS_C1A1, PASS] });

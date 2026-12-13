@@ -9,7 +9,6 @@ describe('gateway request validation', () => {
     expect(parseHeartbeatBody({ app_version: '0.2.0', sms_permission: true, paused: false })).toEqual({ appVersion: '0.2.0', appVersionCode: null, smsPermission: true, paused: false, telemetry: none });
     expect(parseHeartbeatBody({})).toEqual({ appVersion: null, appVersionCode: null, smsPermission: null, paused: null, telemetry: none });
     expect(parseHeartbeatBody(undefined)).toEqual({ appVersion: null, appVersionCode: null, smsPermission: null, paused: null, telemetry: none });
-    // M13: what the phone says about itself (every field optional, bounded, a fixed vocabulary).
     expect(parseHeartbeatBody({ battery_percent: 18, charging: false, sim_state: 'READY', pending_reports: 0, current_task: 'IDLE', last_error_code: 'NO_SERVICE', app_version_code: 12 })).toMatchObject({
       appVersionCode: 12,
       telemetry: { batteryPercent: 18, charging: false, simState: 'READY', pendingReports: 0, currentTask: 'IDLE', lastErrorCode: 'NO_SERVICE' },

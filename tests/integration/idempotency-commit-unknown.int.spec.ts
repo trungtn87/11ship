@@ -36,9 +36,6 @@ interface Envelope {
 
 const LEAK_MARKERS = ['SELECT ', 'INSERT ', 'app.idempotency_records', 'password', SECRET_PASSWORD, 'ECONNRESET', '55P03'];
 
-// M00-C1A1 — a COMMIT whose acknowledgement is lost (C21, integrated with the executor) and every
-// idempotency error code through the REAL Nest HTTP pipeline (C22). Only the lost acknowledgement is
-// injected, at the client boundary of the real pool; rows, locks and commits are real PostgreSQL.
 describe('M00-C1A1 — COMMIT outcome unknown and HTTP error mapping', () => {
   let h: IdempotencyHarness;
 
@@ -68,8 +65,8 @@ describe('M00-C1A1 — COMMIT outcome unknown and HTTP error mapping', () => {
       );
       expect(appCodeOf(error)).toBe('TRANSACTION_OUTCOME_UNKNOWN');
       expect((error as AppError).status).toBe(503);
-      expect(calls.n).toBe(1); // never run a second time by the executor or the manager
-      expect(await countItems(h, scopeId)).toBe(1); // it really did commit
+      expect(calls.n).toBe(1);
+      expect(await countItems(h, scopeId)).toBe(1);
       expect(await recordsOf(h, scopeId, key)).toHaveLength(1);
 
       const retry = await h.executor().execute(requestOf({ harness: h, scopeId, key }), createItemWork(h, scopeId, calls));
@@ -97,7 +94,6 @@ describe('M00-C1A1 — COMMIT outcome unknown and HTTP error mapping', () => {
       expect(calls.n).toBe(1);
 
       await expectPoolRecovered(h.pool);
-      // The lost COMMIT left the server to roll the abandoned session back.
       await h.pool.query('SELECT 1');
       const retry = await h.executor().execute(requestOf({ harness: h, scopeId, key }), createItemWork(h, scopeId, calls));
       expect(retry.replayed).toBe(false);
@@ -216,8 +212,6 @@ describe('M00-C1A1 — COMMIT outcome unknown and HTTP error mapping', () => {
       try {
         await holder.advisory(lockPairOf(h.scopeType, scope, 'harness.create.v1', key));
         const result = await post('normal', scope, key);
-        // Diagnostics for a failure: the response code and this request's own server log line (no SQL, no secret).
-        // A 503 SERVICE_UNAVAILABLE here means the request failed BEFORE the advisory lock was reached.
         expect({
           status: result.status,
           code: result.json.error?.code,

@@ -2,10 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// SQL of app.shop_bank_accounts (Owner decision 2026-12-07): the one bank account a shop is paid out to, same shape and states as the Shipper's
-// (UNVERIFIED -> VERIFIED by the holder matching the owner's name or by an Administrator; REJECTED by an Administrator). Any write of the data leaves it UNVERIFIED:
-// a verification belongs to one exact set of data. The caller holds the owning shop row locked; nothing here locks on its own.
-
 export type ShopBankState = 'UNVERIFIED' | 'VERIFIED' | 'REJECTED';
 
 export interface ShopBankRow {
@@ -75,7 +71,6 @@ export class ShopBankRepository {
     return result.rows[0] === undefined ? undefined : toBank(result.rows[0]);
   }
 
-  /** Locks the row of a shop (an Administrator decides on one exact version of it). */
   async lock(context: TransactionContext, shopId: string): Promise<ShopBankRow | undefined> {
     const result = await context.query<Raw>(`SELECT ${COLUMNS} FROM app.shop_bank_accounts WHERE shop_id = $1::uuid FOR UPDATE`, [shopId]);
     return result.rows[0] === undefined ? undefined : toBank(result.rows[0]);
@@ -112,7 +107,6 @@ export class ShopBankRepository {
     return result.rows[0] === undefined ? undefined : toBank(result.rows[0]);
   }
 
-  /** The Administrator queue: accounts waiting for a decision, oldest first. */
   async listUnverified(context: TransactionContext, limit: number): Promise<ShopBankRow[]> {
     const result = await context.query<Raw>(`SELECT ${COLUMNS} FROM app.shop_bank_accounts WHERE verification_state = 'UNVERIFIED' ORDER BY updated_at, shop_id LIMIT $1::int`, [limit]);
     return result.rows.map(toBank);

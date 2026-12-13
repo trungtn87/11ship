@@ -3,9 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AuthApp, countRows, dataOf, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
 import { FixtureTrust, NativePhone } from './support/native-device-fixtures';
 
-// Issue #102: the Android apps register in REQUIRED mode (OTP + verification_token) and the OTP proof does NOT replace the native
-// device proof. FIXTURE attestation (server logic only, not a real phone); the OTP provider is the test fake of this suite.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const DEVICE = { device_id: 'android-food-0001', platform: 'ANDROID', app: 'FOOD' };
@@ -16,7 +13,6 @@ describe('ANDROID registration in REQUIRED mode (OTP proof + native device proof
 
   beforeAll(async () => {
     trust = new FixtureTrust();
-    // No clientPhoneVerificationMode: the server runs REQUIRED.
     app = await startAuthApp({}, { relaxTimeouts: true, deviceTrust: trust, configOverride: { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } } });
   });
 
@@ -76,7 +72,6 @@ describe('ANDROID registration in REQUIRED mode (OTP proof + native device proof
     expect(dataOf(replay.response).access_token).toBe(dataOf(done.response).access_token);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone.normalized])).toBe(1);
 
-    // The consumed OTP proof cannot register a second account, even with a fresh native grant.
     const again = await native.reauth('FOOD');
     const reuse = await native.authCall('FOOD', '/client-auth/register', bodyOf(phone, proof), { token: again.token, keyId: native.keys.FOOD?.keyId ?? '' }, { idempotencyKey: randomUUID() });
     expect(reuse.response.status).toBeGreaterThanOrEqual(400);

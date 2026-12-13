@@ -5,6 +5,8 @@ import {
   assertLegacyDeviceAllowed,
   isWellFormed,
   parseLoginBody,
+  parseNewPassword,
+  parsePassword,
   parseOtpRequestBody,
   parseOtpVerifyBody,
   parseVerificationId,
@@ -120,5 +122,27 @@ describe('assertLegacyDeviceAllowed', () => {
     expect(() => assertLegacyDeviceAllowed(device('ANDROID', 'SHIP'))).toThrow(AppError);
     expect(() => assertLegacyDeviceAllowed(device('IOS', 'FOOD'))).toThrow(AppError);
     expect(() => assertLegacyDeviceAllowed(device('IOS', 'SHIP'))).toThrow(AppError);
+  });
+});
+
+describe('new password strength', () => {
+  const PHONE = '+84912345678';
+
+  it('refuses common passwords whatever the letter case', () => {
+    for (const password of ['12345678', '123456789', 'PASSWORD', 'Password123', 'qwerty123', 'matkhau123', '11111111', 'AAAAAAAA']) {
+      expect(code(() => parsePassword(password))).toBe('BAD_REQUEST');
+    }
+  });
+
+  it('refuses a password containing the last eight digits or the whole phone number', () => {
+    for (const password of ['12345678xy', 'xy0912345678', '84912345678!', '+84912345678a']) {
+      expect(code(() => parseNewPassword(password, PHONE))).toBe('BAD_REQUEST');
+    }
+  });
+
+  it('accepts other passwords, including digits of the phone shorter than eight', () => {
+    for (const password of ['Correct-Horse-9', 'mua-he-1234567', 'tra-sua-dao-2026']) {
+      expect(parseNewPassword(password, PHONE)).toBe(password);
+    }
   });
 });

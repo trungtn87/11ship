@@ -1,6 +1,3 @@
-// The consent texts and versions must be the same in the app, the public legal pages (backend source), the production template for the server and the text document:
-// the app sends the pair, the server accepts only the pair it is configured with, and the document is what the Owner approved (14/11/2026).
-// The text comparison is a two-way structural equality (section count, order, titles and every paragraph) on both sides.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -18,7 +15,6 @@ const env = read('ops/vinahost/production.env.example');
 const decodeEntities = (text) =>
   text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
-// Dart: `const List<LegalPolicySection> <name> = <LegalPolicySection>[ LegalPolicySection(title: "...", paragraphs: <String>["...", ...]), ... ];`
 function parseDartSections(name) {
   const start = policyDart.indexOf(`const List<LegalPolicySection> ${name} = <LegalPolicySection>[`);
   assert.ok(start >= 0, `${name} not found`);
@@ -48,14 +44,12 @@ function parseDartSections(name) {
   return sections;
 }
 
-// Terms page: the `sections` literal of terms-page.ts is JSON-compatible (ids, titles, paragraphs).
 function parseTermsSections() {
   const match = /const sections: readonly TermsSection\[\] = (\[[\s\S]*?\n\]);/.exec(termsPage);
   assert.ok(match, 'terms sections literal not found');
   return JSON.parse(match[1]).map(({ title, paragraphs }) => ({ title, paragraphs }));
 }
 
-// Privacy page: each policy section is `<section id="..."><h2>TITLE</h2><p>...</p>...</section>` inside the HTML literal.
 function parsePrivacySections() {
   const sections = [];
   const sectionRe = /<section id="[^"]*"><h2>([^<]*)<\/h2>([\s\S]*?)<\/section>/g;
@@ -74,7 +68,6 @@ function parsePrivacySections() {
   return sections;
 }
 
-// Two-way equality: a paragraph or a title that is missing or extra on EITHER side fails.
 function assertSameSections(dart, backend, label) {
   assert.deepStrictEqual(
     backend.map((s) => ({ title: s.title, paragraphs: s.paragraphs })),

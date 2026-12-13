@@ -4,9 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { FeedbackScope, ReviewKind, Visibility } from './feedback-constants';
 import { summarize, Summary } from './feedback-rules';
 
-// SQL of app.reviews, app.review_replies, app.review_reply_history and app.review_moderations (M11 owns the four). Every method takes the caller's
-// TransactionContext: none of them begins, commits or rolls back. Times are read as epoch milliseconds and written with the database clock.
-
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
 
@@ -143,7 +140,6 @@ export interface AdminReviewFilter {
 
 @Injectable()
 export class ReviewRepository {
-  /** False when the rating already exists (the unique index of the actor and subject answered): nothing was written. */
   async insert(context: TransactionContext, r: NewReview): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.reviews (review_id, kind, reviewer_user_id, shop_id, driver_id, order_id, delivery_id, assignment_id, stars, comment, reviewer_name, shop_name, driver_name, related_code, visibility, version, created_at)
@@ -174,9 +170,6 @@ export class ReviewRepository {
     return result.rows[0] === undefined ? undefined : map(result.rows[0]);
   }
 
-  // ---- shop page ---------------------------------------------------------------------------------------------------------------
-
-  /** Customer ratings of a shop that count (VISIBLE), newest first, with the shop's reply. `stars` filters one star count. */
   async listShopReviews(context: TransactionContext, shopId: string, stars: number | null, limit: number, offset: number, includeHidden = false): Promise<ReviewWithReply[]> {
     const result = await context.query<RawReview & RawReply>(
       `SELECT ${REVIEW_COLUMNS}, ${REPLY_COLUMNS}
@@ -198,7 +191,6 @@ export class ReviewRepository {
     return row === undefined ? undefined : { ...map(row), reply: mapReply(row, row.review_id) };
   }
 
-  /** Counts per star of the ratings that COUNT: a hidden rating is in no total. */
   async shopSummary(context: TransactionContext, shopId: string): Promise<Summary> {
     const result = await context.query<{ stars: number; n: string }>(
       `SELECT stars, count(*)::text AS n FROM app.reviews WHERE shop_id = $1::uuid AND kind = 'SHOP_BY_CUSTOMER' AND visibility = 'VISIBLE' GROUP BY stars`,
@@ -207,7 +199,6 @@ export class ReviewRepository {
     return fold(result.rows);
   }
 
-  /** One bounded aggregate for discovery cards, with the same public visibility rule as shopSummary. */
   async shopSummaries(context: TransactionContext, shopIds: readonly string[]): Promise<Map<string, { count: number; average: number | null }>> {
     if (shopIds.length === 0) return new Map();
     const result = await context.query<{ shop_id: string; n: string; average: string }>(
@@ -216,7 +207,6 @@ export class ReviewRepository {
     return new Map(result.rows.map((row) => [row.shop_id, { count: safe(row.n), average: Number(row.average) }]));
   }
 
-  /** The Shipper's score, split by who wrote it (CUSTOMER / SHOP) and combined, over the visible ratings only. */
   async shipperSummary(context: TransactionContext, driverId: string): Promise<{ readonly customer: Summary; readonly shop: Summary; readonly all: Summary }> {
     const result = await context.query<{ kind: ReviewKind; stars: number; n: string }>(
       `SELECT kind, stars, count(*)::text AS n FROM app.reviews WHERE driver_id = $1::uuid AND visibility = 'VISIBLE' GROUP BY kind, stars`,
@@ -229,7 +219,6 @@ export class ReviewRepository {
     };
   }
 
-  /** The ratings about a Shipper (visible ones only), newest first. Nothing identifies the writer: no user id, name or order link leaves through the view. */
   async listShipperReviews(context: TransactionContext, driverId: string, source: 'CUSTOMER' | 'SHOP' | null, stars: number | null, limit: number, offset: number): Promise<ReviewRow[]> {
     const kind = source === null ? null : source === 'CUSTOMER' ? 'SHIPPER_BY_CUSTOMER' : 'SHIPPER_BY_SHOP';
     const result = await context.query<RawReview>(
@@ -240,8 +229,6 @@ export class ReviewRepository {
     );
     return result.rows.map(map);
   }
-
-  // ---- reply -------------------------------------------------------------------------------------------------------------------
 
   async lockReply(context: TransactionContext, reviewId: string): Promise<ReplyRow | undefined> {
     const result = await context.query<RawReply>(`SELECT ${REPLY_COLUMNS} FROM app.review_replies p WHERE p.review_id = $1::uuid FOR UPDATE`, [reviewId]);
@@ -282,9 +269,6 @@ export class ReviewRepository {
     return result.rows.map((row) => ({ version: safe(row.version), body: row.body, writtenAtMs: safe(row.written_ms) }));
   }
 
-  // ---- moderation --------------------------------------------------------------------------------------------------------------
-
-  /** False when the version moved (another Administrator got there first). */
   async setVisibility(context: TransactionContext, reviewId: string, expectedVersion: number, visibility: Visibility): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.reviews SET visibility = $3, moderated_at = ${CLOCK}, version = version + 1 WHERE review_id = $1::uuid AND version = $2::bigint`,
@@ -307,8 +291,6 @@ export class ReviewRepository {
     );
     return result.rows.map((r) => ({ action: r.action, reasonCode: r.reason_code, reasonNote: r.reason_note, actorUserId: r.actor_user_id, atMs: safe(r.at_ms) }));
   }
-
-  // ---- administration ----------------------------------------------------------------------------------------------------------
 
   async listForAdmin(context: TransactionContext, f: AdminReviewFilter, page: { limit: number; offset: number }, scope: FeedbackScope): Promise<{ rows: ReviewWithReply[]; total: number }> {
     const where = `($1::text IS NULL OR r.kind = $1::text) AND ($2::int IS NULL OR r.stars = $2::int) AND ($3::text IS NULL OR r.visibility = $3::text)
@@ -336,7 +318,6 @@ export class ReviewRepository {
   }
 }
 
-/** The caller's scope as two boolean parameters (shop part, driver part): a review of a shop is the shop part, a review of a Shipper the driver part. */
 const reviewScopeSql = (shopParam: number, driverParam: number): string => `((r.kind = 'SHOP_BY_CUSTOMER' AND $${String(shopParam)}::boolean) OR (r.kind <> 'SHOP_BY_CUSTOMER' AND $${String(driverParam)}::boolean))`;
 
 export function escapeLike(value: string): string {

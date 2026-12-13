@@ -22,11 +22,6 @@ import { authTestConfig, purgePhone, randomPhone } from './auth-fixtures';
 import { loadIntegrationConfig, RunningApp, startApp } from './test-helpers';
 import { testPool } from './transaction-fixtures';
 
-// Shared fixtures of the M01-D-LOGIN administration suites. They talk to the REAL PostgreSQL test database through the
-// REAL Nest pipeline. SYSTEM accounts are created the only supported way - the operator bootstrap command, run in
-// process against the guarded test database. ADMIN-role members have no public path at all, so a fixture inserts the
-// membership directly (test database only). Rate-limit state is test-owned and is cleared between cases.
-
 export const ADMIN_ORIGIN = 'https://admin.example.test';
 export const ADMIN_PASSWORD = 'Correct-Horse-Battery-9';
 export const ADMIN_DEVICE = Object.freeze({ device_id: 'admin-web-0001', platform: 'WEB', app: 'ADMIN_WEB' });
@@ -78,7 +73,6 @@ export interface AdminResponse {
   readonly status: number;
   readonly requestId: string;
   readonly text: string;
-  /** The answer's bytes as received (a downloaded file is not text). */
   readonly bytes: Buffer;
   readonly headers: http.IncomingHttpHeaders;
   readonly setCookie: string[];
@@ -91,12 +85,9 @@ export interface AdminResponse {
 export interface AdminCallOptions {
   readonly body?: unknown;
   readonly rawBody?: string;
-  /** Extra request headers; a header set to undefined is not sent. */
   readonly headers?: Record<string, string | undefined>;
   readonly cookies?: Readonly<Record<string, string>>;
-  /** Default: the allowed origin for POST, none for GET. null = send no Origin at all. */
   readonly origin?: string | null;
-  /** Default '/v1/admin-auth'. M01-D-ADMIN-1B routes live under '/v1/admin'. */
   readonly basePath?: string;
   readonly csrf?: string;
   readonly contentType?: string | null;
@@ -152,7 +143,6 @@ export function adminCall(
           try {
             body = JSON.parse(text) as AdminResponse['body'];
           } catch {
-            // empty or not JSON
           }
           const raw = response.headers['set-cookie'];
           resolve({
@@ -186,7 +176,6 @@ export function adminData(response: AdminResponse): Record<string, unknown> {
   return response.body.data;
 }
 
-/** The value of one cookie from a response's Set-Cookie list ('' when it was cleared), or undefined when not set. */
 export function cookieFrom(response: AdminResponse, name: string): string | undefined {
   for (const line of response.setCookie) {
     if (line.startsWith(`${name}=`)) {
@@ -200,10 +189,8 @@ export interface AdminApp {
   readonly running: RunningApp;
   readonly config: AppConfig;
   readonly pool: Pool;
-  /** The OTP provider the application was started with, when the test supplied one (M11: client accounts register in the same application). */
   readonly provider?: FakeOtpProvider;
   call(method: 'GET' | 'POST', path: string, options?: AdminCallOptions): Promise<AdminResponse>;
-  /** Registers a normalized phone whose Auth and administration rows are removed on close. */
   track(normalizedPhone: string): void;
   clearLimits(): Promise<void>;
   close(): Promise<void>;
@@ -212,46 +199,26 @@ export interface AdminApp {
 export interface StartAdminOptions {
   readonly trustedProxyIps?: readonly string[];
   readonly activeKeyId?: string;
-  /** A complete keyring instead of the two fixture keys (for example one that no longer holds a historical key). */
   readonly keyring?: Keyring;
-  /** Do not clear the rate-limit state at start (a restart keeps its locks). */
   readonly keepLimits?: boolean;
-  /** M01-D-ADMIN-1B: lock_timeout of business row locks (executor and 1B transactions). Default 10 s for barrier tests. */
   readonly businessLockTimeoutMs?: number;
-  /** M01-D-ADMIN-1B: lifetime of a new invitation. Default 72 hours. */
   readonly invitationTtlSeconds?: number;
-  /** M01-D-ADMIN-1C: enables the activation routes with this (fake) provider. Omitted: the routes are not wired. */
   readonly activationProvider?: ActivationOtpProvider;
-  /**
-   * Local test contract (2026-10-13): wires the activation with ADMIN_ACTIVATION_PHONE_VERIFICATION_MODE=DISABLED_TEST. There is
-   * no OTP step and therefore NO provider; combining it with `activationProvider` is a mistake the application refuses.
-   */
   readonly activationDisabledTest?: boolean;
   readonly activationConfig?: Partial<AdminActivationConfig>;
-  /** Exact HTTPS origins accepted on POST (default: ADMIN_ORIGIN). The browser test passes its local HTTPS front. */
   readonly allowedOrigins?: readonly string[];
-  /** Origin the invitation link is built on (default: ADMIN_ORIGIN). The browser test passes its local HTTPS front. */
   readonly activationOrigin?: string;
-  /** M01-ADMIN lock / unlock (D15): opens ADMIN_USER_ACCOUNT_MUTATIONS_ENABLED for this local test application. Default: closed. */
   readonly userAccountMutations?: boolean;
-  /** M01-RESET: ACCOUNT_RECOVERY_MODE=DISABLED_TEST for this local test application. Default: closed (UNAVAILABLE). */
   readonly accountRecovery?: boolean;
-  /** Issue #102: the SMS gateway configuration (the real queue adapter is bound) and ACCOUNT_RECOVERY_MODE=SMS_OTP. Default: absent. */
   readonly smsGateway?: SmsGatewayConfig;
-  /** Owner decision 2026-10-14: ADMIN_ACTIVATION_OTP_MODE=SMS through the SMS gateway queue (needs `smsGateway`). */
   readonly activationSms?: boolean;
-  /** Issue #49: runs after configureApp and before init, where main.ts installs the Admin web hosting. */
   readonly beforeListen?: (app: INestApplication) => void;
-  /** Configuration fields laid over everything above (for example clientAuth, so the client registration can run in the same application). */
   readonly configOverride?: Partial<AppConfig>;
-  /** M03: provider overrides (the wallet port, until M04 provides one). */
   readonly overrides?: ReadonlyArray<{ readonly provide: unknown; readonly useValue: unknown }>;
-  /** M11: the fake OTP provider to bind (so the test can read the codes of client registrations). Default: a private one. */
   readonly otpProvider?: FakeOtpProvider;
 }
 
 export async function startAdminApp(options: StartAdminOptions = {}): Promise<AdminApp> {
-  // The operator command runs BEFORE the application starts, exactly as in a real deployment.
   const init = await initLimitConfig();
   if (init.code !== 0) {
     throw new Error(`init-limit-config failed: ${init.err.join(' | ')}`);
@@ -270,7 +237,6 @@ export async function startAdminApp(options: StartAdminOptions = {}): Promise<Ad
   };
   const config: AppConfig = {
     ...loaded,
-    // Roomier than the production defaults: Argon2 and several lock waits happen in one test.
     database: { ...loaded.database, queryTimeoutMs: 20_000, statementTimeoutMs: 15_000 },
     transaction: { timeoutMs: 25_000, idleInTransactionTimeoutMs: 10_000 },
     idempotency: { ...loaded.idempotency, businessLockTimeoutMs: options.businessLockTimeoutMs ?? 10_000 },
@@ -343,7 +309,6 @@ export interface SystemAccount {
   readonly userId: string;
 }
 
-/** Removes any SYSTEM account first (there can be only one), then bootstraps a fresh one through the operator command. */
 export async function createSystem(app: AdminApp, password: string = ADMIN_PASSWORD): Promise<SystemAccount> {
   await purgeSystem(app.pool);
   const phone = randomPhone();
@@ -369,7 +334,6 @@ export async function purgeSystem(pool: Pool): Promise<void> {
   }
 }
 
-/** A non-SYSTEM member. There is no public path that creates one, so the fixture writes the membership directly. */
 export async function createAdminMember(app: AdminApp, password: string = ADMIN_PASSWORD): Promise<SystemAccount> {
   const phone = randomPhone();
   app.track(phone.normalized);
@@ -419,7 +383,6 @@ export function preauthCookies(preauth: Preauth): Record<string, string> {
   return { [ADMIN_PREAUTH_COOKIE]: preauth.cookie };
 }
 
-/** The TOTP code for a Base32 secret at the current (or an offset) 30-second step. */
 export function totpNow(secretBase32: string, stepOffset = 0): string {
   const secret = base32Decode(secretBase32);
   if (secret === undefined) {
@@ -428,7 +391,6 @@ export function totpNow(secretBase32: string, stepOffset = 0): string {
   return hotp(secret, stepAt(Math.floor(Date.now() / 1000)) + stepOffset);
 }
 
-/** A six-digit code that is NOT valid for the previous, the current or the next step of the secret. */
 export function wrongCode(secretBase32: string): string {
   const valid = new Set([totpNow(secretBase32, -1), totpNow(secretBase32, 0), totpNow(secretBase32, 1)]);
   const free = ['000000', '111111', '222222', '333333'].find((candidate) => !valid.has(candidate));
@@ -438,10 +400,6 @@ export function wrongCode(secretBase32: string): string {
   return free;
 }
 
-/**
- * Test database only: moves the factor's last accepted step back, so the CURRENT step's code counts as a first use
- * again. It stands in for "a later 30-second step", which a test cannot wait for on every case.
- */
 export async function rewindAcceptedStep(app: AdminApp, userId: string, steps = 10): Promise<void> {
   await app.pool.query(
     'UPDATE app.admin_totp_factors SET last_accepted_step = last_accepted_step - $2::int WHERE user_id = $1::uuid',
@@ -456,7 +414,6 @@ export interface SessionLogin {
   readonly response: AdminResponse;
 }
 
-/** Full first login: password, enrollment, first code. Returns the session cookie and the TOTP secret for later logins. */
 export async function enrollAndLogin(app: AdminApp, account: SystemAccount, ip?: string): Promise<SessionLogin> {
   const headers = ip === undefined ? {} : { headers: { 'x-forwarded-for': ip } };
   const preauth = await loginStep(app, account, ip);

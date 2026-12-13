@@ -1,17 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 import { BatchInput, BatchOrder, BatchVerdict, evaluateBatch } from './shipping-batching';
 
-// A line world: a point is a position x on one road and travel time = |a - b| minutes. The matrix is built like the service does it:
-// [driver, ...stops] in the order batchStops() lists them (old orders in order, pickup before drop-off, then the candidate's pickup, drop-off).
 const P = (x: number) => ({ lat: 22 + x / 1000, lng: 106 });
 const at = (h: number, m: number, s = 0) => Date.UTC(2026, 9, 17, h, m, s);
 const NOW = at(18, 20);
 const PARAMS = { maxDelaySeconds: 300, pickupServiceSeconds: 0, handoffServiceSeconds: 0 };
 const minutes = (xs: number[]): number[][] => xs.map((a) => xs.map((b) => Math.abs(a - b) * 60));
 
-/** A on board, drop-off 10 min away, original ETA 18:30 (so alone it arrives exactly on time). */
 const A = (eta = at(18, 30)): BatchOrder => ({ orderId: 'A', originalEtaMs: eta, pickedUp: true, pickup: null, dropoff: P(10) });
-/** B on board, drop-off 1.5 min behind the driver. */
 const B = (eta = at(18, 21, 30)): BatchOrder => ({ orderId: 'B', originalEtaMs: eta, pickedUp: true, pickup: null, dropoff: P(-1.5) });
 
 function run(over: Partial<BatchInput> & { open: BatchOrder[]; candidate: BatchInput['candidate']; xs: number[] }): BatchVerdict {
@@ -31,7 +27,6 @@ describe('M06-C evaluateBatch', () => {
   });
 
   it('A (original ETA 18:30) + B: the fastest plan delays A by 3 minutes, which is inside the 5-minute limit', () => {
-    // [Bp, Bd, A] finishes in 13 min and A arrives 18:33; [A, Bp, Bd] would finish in 23.5 min, so the forecast is the first.
     const verdict = run({ open: [A()], candidate: { orderId: 'B', pickup: P(-1.5), dropoff: P(-1.5) }, xs: [10, -1.5, -1.5] });
     expect(verdict).toMatchObject({ feasible: true, applicable: true, delaysSeconds: { A: 180 } });
     expect(verdict.feasible && verdict.sequence).toEqual(['PICKUP:B', 'DROPOFF:B', 'DROPOFF:A']);
@@ -49,7 +44,6 @@ describe('M06-C evaluateBatch', () => {
 
   it('the limit is inclusive: exactly 300 s passes, 301 s does not', () => {
     const candidate = { orderId: 'N', pickup: P(-2.5), dropoff: P(-2.5) };
-    // [Np, Nd, A]: A arrives after 2.5 + 12.5 = 15 min -> 18:35 -> exactly +300 s against 18:30.
     expect(run({ open: [A()], candidate, xs: [10, -2.5, -2.5] })).toMatchObject({ feasible: true, delaysSeconds: { A: 300 } });
     expect(reason(run({ open: [A(at(18, 29, 59))], candidate, xs: [10, -2.5, -2.5] }))).toBe('BATCH_DELAY_EXCEEDED');
   });
@@ -57,13 +51,11 @@ describe('M06-C evaluateBatch', () => {
   it('counts the time to take and hand over the goods', () => {
     const candidate = { orderId: 'B', pickup: P(-1.5), dropoff: P(-1.5) };
     const slow = run({ open: [A()], candidate, xs: [10, -1.5, -1.5], params: { maxDelaySeconds: 300, pickupServiceSeconds: 120, handoffServiceSeconds: 60 } });
-    // pickup 2 min + hand-over 1 min added before A: +180 s becomes +360 s
     expect(slow).toEqual({ feasible: false, reason: 'BATCH_DELAY_EXCEEDED' });
     expect(run({ open: [A()], candidate, xs: [10, -1.5, -1.5], params: { maxDelaySeconds: 600, pickupServiceSeconds: 120, handoffServiceSeconds: 60 } })).toMatchObject({ feasible: true, delaysSeconds: { A: 360 + 60 } });
   });
 
   it('always visits a pickup before its own drop-off, even when the drop-off is nearer', () => {
-    // The candidate's drop-off (x=1) is right next to the driver but its pickup is at x=-4: the plan must still go to the pickup first.
     const verdict = run({ open: [A(at(18, 59))], candidate: { orderId: 'N', pickup: P(-4), dropoff: P(1) }, xs: [10, -4, 1] });
     expect(verdict.feasible).toBe(true);
     if (verdict.feasible) {
@@ -104,7 +96,6 @@ describe('M06-C evaluateBatch', () => {
     const open = [A(), B()];
     const candidate = { orderId: 'C', pickup: P(-3.5), dropoff: P(-3.5) };
     expect(reason(run({ open, candidate, xs: [10, -1.5, -3.5, -3.5], budget: 2 }))).toBe('BATCH_BUDGET_EXCEEDED');
-    // A PLATFORM Shipper with many open deliveries is still evaluated (no order-count cap) when the budget allows it.
     const many: BatchOrder[] = Array.from({ length: 6 }, (_, i) => ({ orderId: `O${String(i)}`, originalEtaMs: at(20, 0), pickedUp: true, pickup: null, dropoff: P(i + 1) }));
     const verdict = run({ open: many, candidate: { orderId: 'N', pickup: P(0.5), dropoff: P(7) }, xs: [1, 2, 3, 4, 5, 6, 0.5, 7] });
     expect(verdict).toMatchObject({ feasible: true, applicable: true });

@@ -13,15 +13,6 @@ import {
 } from './test-sms-private-fs';
 import { TEST_SMS_LOOPBACK_HOST, TEST_SMS_PROTOCOL_VERSION } from './test-sms-types';
 
-// The discovery state file of the test SMS inbox (M01.22): where the operator tool finds the private listener.
-//
-//   <repo>/.11ship-local/test-sms/state.json     (not tracked by Git; private to the current OS user)
-//
-// It holds the loopback port, the read token and the identity of the backend instance that published it: PID and
-// start time, repository identity, OS user, protocol version. It is published atomically only after the listener is
-// ready. Cleanup removes only the state of the SAME instance (id + PID + start time match), so an old process can
-// never delete the state of a newer backend, and nothing here kills or signals any process.
-
 export type StateFailure =
   | 'REPO_UNRESOLVED'
   | 'NOT_PRIVATE'
@@ -61,7 +52,6 @@ export interface DiscoveryState {
   readonly createdAtMs: number;
 }
 
-/** Repository identity: sha256 of the real path of the repository root (lower-cased on Windows). */
 export function repoIdentityOf(platform: NodeJS.Platform, repoRealPath: string): string {
   const normalized = platform === 'win32' ? repoRealPath.toLowerCase() : repoRealPath;
   return createHash('sha256').update(normalized, 'utf8').digest('hex');
@@ -72,7 +62,6 @@ export interface ResolvedRepo {
   readonly identity: string;
 }
 
-/** The repository root must contain a package.json named "11ship": nothing else is accepted as "the repo". */
 export async function resolveRepo(platform: Platform, repoRoot: string): Promise<ResolvedRepo> {
   let real: string;
   try {
@@ -96,7 +85,6 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
   return actual.length === keys.length && [...keys].sort().every((key, index) => key === actual[index]);
 }
 
-/** Strict parser: exact keys, exact types and grammars. Anything else is MALFORMED (never partially trusted). */
 export function parseStateFile(text: string): DiscoveryState | undefined {
   let raw: unknown;
   try {
@@ -164,7 +152,6 @@ function mapPrivacy(error: unknown): StateError {
   return new StateError('NOT_PRIVATE');
 }
 
-/** Opens the state file without following a link and reads at most MAX_STATE_BYTES. Same file as the lstat just done. */
 async function readStateText(location: StateLocation): Promise<string> {
   const before = await lstat(location.file);
   const handle = await open(location.file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
@@ -196,38 +183,14 @@ async function fileExists(location: StateLocation): Promise<boolean> {
   }
 }
 
-
-// ===== Cross-process ownership (F1) ==========================================================================================
-//
-// Only ONE backend instance of a repository may own the discovery state at a time, and ownership covers the whole
-// lifetime: claim -> publish -> cleanup. A "check, then rename" is not enough (two starters both pass the check), so
-// ownership is an append-only chain of generation files in the private directory:
-//
-//   owner.<n>.lock   created ATOMICALLY and COMPLETE (written to a temp file, then link()ed to its final name: link fails
-//                    with EEXIST when the name exists, so exactly one racer creates generation n, and a reader never sees
-//                    a half-written file). Nothing ever overwrites or deletes the highest generation of someone else.
-//
-// The owner is the holder of the HIGHEST generation, if its record is live (PID + start time still match) and not released.
-// To take over (nothing, released, malformed or stale-by-PID/start-time) a starter creates generation highest+1; if two
-// starters race for it, link() lets one win and the other re-evaluates and sees a live owner -> refused (IN_USE). Release
-// is a "released" tombstone at generation n+1 (never an empty directory, so a late racer cannot re-create a lower number).
-// Every mutation of state.json (publish, remove) re-checks that this instance still holds the highest generation. A loser
-// never holds a claim, so it can neither publish nor remove anything of the winner. Fail closed: if liveness cannot be
-// determined the owner is assumed live.
-
 const LOCK_NAME = /^owner\.([0-9]{1,12})\.lock$/;
 const MAX_LOCK_BYTES = 1024;
 const MAX_CLAIM_ATTEMPTS = 6;
 
-/** Test seams: deterministic barriers at the exact points where processes can interleave. Never set by main.ts. */
 export interface StateHooks {
-  /** After the owner of generation n was judged absent/stale/released, immediately before generation n+1 is created. */
   beforeClaimCreate?(): Promise<void>;
-  /** After the new state was written to its temp file, immediately before it is renamed into place. */
   beforePublishRename?(): Promise<void>;
-  /** Immediately before cleanup removes state.json. */
   beforeRemoveState?(): Promise<void>;
-  /** After cleanup, immediately before the released tombstone is written. */
   beforeRelease?(): Promise<void>;
 }
 
@@ -259,7 +222,6 @@ function serializeLock(record: LockRecord): string {
   })}\n`;
 }
 
-/** Strict parse; undefined = malformed (treated as a broken, hence stale, claim: it can never be a live owner). */
 function parseLock(text: string): LockRecord | undefined {
   let raw: unknown;
   try {
@@ -300,7 +262,6 @@ async function listGenerations(location: StateLocation): Promise<number[]> {
   return generations.sort((a, b) => b - a);
 }
 
-/** Reads one generation. 'GONE' = no such file; undefined = malformed/oversized. A link or non-file is refused. */
 async function readLock(location: StateLocation, generation: number): Promise<LockRecord | undefined | 'GONE'> {
   const file = path.join(location.dir, lockFileName(generation));
   try {
@@ -330,7 +291,6 @@ async function readLock(location: StateLocation, generation: number): Promise<Lo
   }
 }
 
-/** Atomically creates generation `generation` with COMPLETE content. false = somebody else created it first. */
 async function createLock(location: StateLocation, generation: number, record: LockRecord): Promise<boolean> {
   const temp = path.join(location.dir, `owner.${generation}.${randomUUID()}.tmp`);
   try {
@@ -361,7 +321,6 @@ async function pruneBelow(location: StateLocation, generation: number): Promise<
   }
 }
 
-/** True when the record names a process that is (or might be) alive with the recorded start time. Unknowable = alive. */
 async function ownerIsLive(platform: Platform, record: LockRecord): Promise<boolean> {
   let startedAt: number | undefined;
   try {
@@ -372,7 +331,6 @@ async function ownerIsLive(platform: Platform, record: LockRecord): Promise<bool
   return startedAt !== undefined && startedAt === record.startedAtMs;
 }
 
-/** Throws unless this claim still holds the highest generation (and it is not released). */
 async function assertStillOwner(repo: ResolvedRepo, claim: OwnerClaim): Promise<void> {
   const generations = await listGenerations(repo.location);
   if (generations[0] !== claim.generation) {
@@ -384,11 +342,6 @@ async function assertStillOwner(repo: ResolvedRepo, claim: OwnerClaim): Promise<
   }
 }
 
-/**
- * Backend side, before the listener opens: creates/verifies the private directory and CLAIMS ownership of the state
- * (see the chain above). Refuses with IN_USE while another live instance of this repository owns it, whatever the
- * interleaving. A state file that is not private (or a link) is never touched: the claim is released and it is refused.
- */
 export async function claimOwnership(platform: Platform, repo: ResolvedRepo, hooks: StateHooks = {}): Promise<OwnerClaim> {
   try {
     await ensureStateDir(platform, repo.location);
@@ -413,7 +366,7 @@ export async function claimOwnership(platform: Platform, repo: ResolvedRepo, hoo
     }
     await hooks.beforeClaimCreate?.();
     if (!(await createLock(repo.location, highest + 1, record))) {
-      continue; // somebody else created generation highest+1 first: look again (a live owner now -> IN_USE)
+      continue;
     }
     const claim: OwnerClaim = { instanceId, generation: highest + 1, backendPid: platform.pid, backendStartedAtMs: startedAtMs };
     await pruneBelow(repo.location, claim.generation);
@@ -430,7 +383,6 @@ export async function claimOwnership(platform: Platform, repo: ResolvedRepo, hoo
   throw new StateError('IN_USE');
 }
 
-/** Publishes the state atomically (temp file, fsync, rename) while holding the claim. Call after the listener is ready. */
 export async function publishState(
   platform: Platform,
   repo: ResolvedRepo,
@@ -473,7 +425,6 @@ export async function publishState(
   }
 }
 
-/** Removes state.json only while this claim still owns it AND the file carries this instance id. Returns whether it did. */
 export async function removeOwnState(platform: Platform, repo: ResolvedRepo, claim: OwnerClaim, hooks: StateHooks = {}): Promise<boolean> {
   try {
     await hooks.beforeRemoveState?.();
@@ -495,7 +446,6 @@ export async function removeOwnState(platform: Platform, repo: ResolvedRepo, cla
   }
 }
 
-/** Gives ownership up: a "released" tombstone at generation+1 (EEXIST = somebody already took over: nothing to do). */
 export async function releaseOwnership(_platform: Platform, repo: ResolvedRepo, claim: OwnerClaim, hooks: StateHooks = {}): Promise<void> {
   try {
     await hooks.beforeRelease?.();
@@ -504,7 +454,6 @@ export async function releaseOwnership(_platform: Platform, repo: ResolvedRepo, 
       await unlink(path.join(repo.location.dir, lockFileName(claim.generation))).catch(() => undefined);
     }
   } catch {
-    // Best effort: if the tombstone cannot be written the claim simply goes stale when this process exits.
   }
 }
 
@@ -515,11 +464,6 @@ export interface VerifiedState {
   readonly token: string;
 }
 
-/**
- * Operator tool side. Returns the connection data ONLY after the whole ownership chain checked out: private location,
- * strict content, this repository, this OS user, and a live backend process whose start time equals the recorded one.
- * Stale, malformed, foreign or unowned state is never used to connect and the token is never sent anywhere before.
- */
 export async function readVerifiedState(platform: Platform, repo: ResolvedRepo): Promise<VerifiedState> {
   try {
     await verifyStateDir(platform, repo.location);

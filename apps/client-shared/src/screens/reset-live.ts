@@ -8,11 +8,6 @@ import { isValidPassword, isValidPhone } from '../validation.js';
 import { failureBanner } from './feedback.js';
 import { appPage, guardForm } from './layout.js';
 
-// F13 / S15 of the real no-OTP test password reset (M01-RESET, Owner decision 2026-10-13): ONE form - phone, new password,
-// confirmation - and no code step (F14/F15 and S16/S17 are never opened). The server's mode (GET /v1/account-recovery/config)
-// decides: until a valid answer arrives, and whenever it is not DISABLED_TEST, the submit stays locked. The confirmation is checked
-// here only and is never sent. The answer is the same for every phone, so the screen says only that the request was processed.
-
 export const RESET_TEST_NOTICE = 'Bản test: đặt lại mật khẩu chưa yêu cầu OTP';
 export const RESET_ACK_COPY = 'Yêu cầu đã xử lý. Hãy đăng nhập bằng mật khẩu mới nếu tài khoản thuộc phạm vi bản test.';
 export const RESET_UNAVAILABLE_COPY = 'Đặt lại mật khẩu chưa khả dụng trong phiên bản này.';
@@ -71,12 +66,10 @@ export function liveResetScreen(env: ScreenEnv, recovery: RecoveryController): H
       );
       return;
     }
-    // An unknown answer keeps the key and body: pressing the button again re-sends the SAME request.
     feedback.replaceChildren(failureBanner(step.code, { retryAfterSeconds: step.retryAfterSeconds, ...(step.unresolved ? { onRetry: () => void run() } : {}) }));
   };
 
   const form = h('form', { class: 'c-stack', novalidate: true }, phone.root, next.root, confirm.root, modeStatus, modeNote, banner({ kind: 'warn', text: 'Sau khi đặt lại mật khẩu, tất cả các phiên đăng nhập trên thiết bị khác sẽ bị đăng xuất.' }), feedback, submit);
-  // Leaving drops the typed password and what the controller kept (key + body), and makes an answer on its way stale.
   const guard = guardForm(env, form, { onWipe: () => recovery.cancel() });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -94,7 +87,6 @@ export function liveResetScreen(env: ScreenEnv, recovery: RecoveryController): H
   live(next, () => (isValidPassword(next.input.value) ? undefined : STATE_COPY.passwordRule));
   live(confirm, () => (confirm.input.value === next.input.value ? undefined : STATE_COPY.passwordMismatch));
 
-  // The server's mode decides; locked until a valid answer. A failed answer shows the error with "Thử lại" and keeps the form locked.
   const applyMode = (): void => {
     submit.disabled = true;
     modeNote.hidden = true;

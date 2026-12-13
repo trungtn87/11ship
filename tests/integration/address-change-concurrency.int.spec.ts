@@ -9,7 +9,6 @@ import { createCategory } from './support/menu-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
 
-// PR #232 / Issues #218, #217 — Real PostgreSQL 17 concurrency, lock ordering & expiry resolution tests.
 describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #232)', () => {
   let pool: Pool;
   const phones: string[] = [];
@@ -156,7 +155,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     const orderId = await createOrder(customerUserId, shopId);
     const changeRequestId = randomUUID();
 
-    // Insert an initial pending request
     await manager().withTransaction(async (ctx) => {
       await repo.insert(ctx, {
         changeRequestId,
@@ -190,10 +188,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       });
     });
 
-    // Two concurrent transactions locking the same order then address_change_request:
-    // Both must complete cleanly without 40P01 deadlock because both follow the strict order:
-    // 1. app.orders
-    // 2. app.address_change_requests
     const results = await Promise.allSettled([
       manager().withTransaction(async (ctx) => {
         await ctx.query('SELECT order_id FROM app.orders WHERE order_id = $1::uuid FOR UPDATE', [orderId]);
@@ -220,7 +214,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     const expiredRequestId = randomUUID();
     const now = Date.now();
 
-    // Insert an expired pending request
     await manager().withTransaction(async (ctx) => {
       await repo.insert(ctx, {
         changeRequestId: expiredRequestId,
@@ -261,7 +254,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       );
     });
 
-    // Resolving to EXPIRED commits cleanly without throwing or rolling back
     const resolved = await manager().withTransaction(async (ctx) => {
       const locked = await repo.lockActiveByOrderId(ctx, orderId);
       expect(locked).toBeDefined();
@@ -269,14 +261,11 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     });
     expect(resolved).toBe(true);
 
-    // Verify row in database is truly committed as EXPIRED
     const afterResolve = await manager().withTransaction(async (ctx) => repo.findById(ctx, expiredRequestId));
     expect(afterResolve).toBeDefined();
     expect(afterResolve?.status).toBe('EXPIRED');
     expect(afterResolve?.rejectReason).toBe('Hết hạn phản hồi');
 
-    // Partial unique index `address_change_active_order_uq` WHERE status = 'PENDING' is now free!
-    // A new pending request on the same orderId can be inserted without unique constraint error
     const newRequestId = randomUUID();
     await manager().withTransaction(async (ctx) => {
       await repo.insert(ctx, {
@@ -320,7 +309,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     const deliveryId = await insertDeliveryRow(pool, { shopId, userId: customerUserId });
     const assignmentId = randomUUID();
 
-    // Create an active assignment for driver 1
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -380,13 +368,10 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       });
     });
 
-    // Verify that active request is linked to current driver 1
     const req = await manager().withTransaction(async (ctx) => repo.lockActiveByDeliveryId(ctx, deliveryId));
     expect(req?.targetDriverId).toBe(driverId1);
 
-    // If driver 2 (who does not hold the assignment) tries to resolve, compare-and-set or version check rejects:
     const wrongDriverAttempt = await manager().withTransaction(async (ctx) => {
-      // Driver 2 is not the active assignment driver
       const activeAssign = (await ctx.query<{ driver_id: string }>(
         `SELECT driver_id FROM app.delivery_assignments WHERE delivery_id = $1::uuid AND status = 'ACTIVE'`,
         [deliveryId],
@@ -398,7 +383,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     });
     expect(wrongDriverAttempt).toBe('REJECTED_NOT_PERMITTED');
 
-    // Only active driver 1 is permitted
     const activeDriverAttempt = await manager().withTransaction(async (ctx) => {
       const activeAssign = (await ctx.query<{ driver_id: string }>(
         `SELECT driver_id FROM app.delivery_assignments WHERE delivery_id = $1::uuid AND status = 'ACTIVE'`,
@@ -422,7 +406,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     const newFee = 35000;
     const newDistance = 4800;
 
-    // Insert pending change with new priced route and fee
     await manager().withTransaction(async (ctx) => {
       await repo.insert(ctx, {
         changeRequestId,
@@ -456,7 +439,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       });
     });
 
-    // Accept change: simulate atomic update on app.orders with guard set
     await manager().withTransaction(async (ctx) => {
       await repo.resolve(ctx, changeRequestId, 'ACCEPTED', shopOwnerUserId, null, 1);
       await ctx.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
@@ -471,7 +453,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       );
     });
 
-    // Verify atomic update in app.orders
     const updatedOrder = (await pool.query<{
       recipient_name: string;
       address_text: string;
@@ -493,7 +474,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     const expiredRequestId = randomUUID();
     const unauthorizedStrangerUserId = await createUser();
 
-    // Insert expired request
     await manager().withTransaction(async (ctx) => {
       await repo.insert(ctx, {
         changeRequestId: expiredRequestId,
@@ -534,7 +514,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       );
     });
 
-    // Verify that checking decider permission rejects stranger
     const checkPermissionOutcome = await manager().withTransaction(async (ctx) => {
       const order = (await ctx.query<{ shop_id: string }>(
         `SELECT shop_id FROM app.orders WHERE order_id = $1::uuid`,
@@ -650,18 +629,13 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       });
     });
 
-    // Shipper accepts via delivery decide: atomic update to both app.deliveries and app.orders,
-    // preserving existing fee (25000) while updating address, coords and distance (5500) per Item 1
     await manager().withTransaction(async (ctx) => {
-      // 1. Lock in consistent order: order -> delivery -> address_change_requests
       await ctx.query(`SELECT 1 FROM app.orders WHERE order_id = $1::uuid FOR UPDATE`, [orderId]);
       await ctx.query(`SELECT 1 FROM app.deliveries WHERE delivery_id = $1::uuid FOR UPDATE`, [deliveryId]);
       const req = (await repo.lockActiveByDeliveryId(ctx, deliveryId))!;
 
-      // 2. Resolve request
       await repo.resolve(ctx, req.changeRequestId, 'ACCEPTED', driverUserId1, null, req.version);
 
-      // 3. Set guard config and update deliveries without changing fee_vnd
       await ctx.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
       await ctx.query(
         `UPDATE app.deliveries
@@ -672,7 +646,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
         [req.newRecipientName, req.newRecipientPhone, req.newAddressText, req.newLat, req.newLng, req.newDistanceM, deliveryId],
       );
 
-      // 4. Simultaneously update orders without changing fee_estimate_vnd
       await ctx.query(
         `UPDATE app.orders
          SET recipient_name = $1, recipient_phone = $2, address_text = $3,
@@ -683,7 +656,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       );
     });
 
-    // Verify app.deliveries: fee is preserved (25000), distance updated (5500)
     const delivery = (await pool.query<{ recipient_name: string; dropoff_address_text: string; fee_vnd: string; route_distance_m: number }>(
       `SELECT recipient_name, dropoff_address_text, fee_vnd, route_distance_m FROM app.deliveries WHERE delivery_id = $1::uuid`,
       [deliveryId],
@@ -693,7 +665,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
     expect(Number(delivery.fee_vnd)).toBe(25000);
     expect(delivery.route_distance_m).toBe(5500);
 
-    // Verify app.orders: fee is preserved (25000), distance updated (5500)
     const order = (await pool.query<{ recipient_name: string; address_text: string; fee_estimate_vnd: string; fee_estimate_distance_m: number }>(
       `SELECT recipient_name, address_text, fee_estimate_vnd, fee_estimate_distance_m FROM app.orders WHERE order_id = $1::uuid`,
       [orderId],
@@ -741,7 +712,6 @@ describe('Address Change Concurrency & PostgreSQL 17 Invariants (#218, #217, #23
       });
     });
 
-    // Auto-expire when status changes (e.g. shipper accepts or cancel occurs)
     const count = await manager().withTransaction(async (ctx) => {
       return repo.expirePendingForDelivery(ctx, null, orderId, 'Shipper mới nhận đơn');
     });

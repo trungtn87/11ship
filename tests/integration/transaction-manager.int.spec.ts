@@ -16,10 +16,6 @@ import {
 } from './support/transaction-fixtures';
 import { loadIntegrationConfig, startApp } from './support/test-helpers';
 
-// C01 and C21-A0 against a REAL PostgreSQL server. Only the few faults a healthy server cannot
-// produce on demand (lost COMMIT acknowledgement, refused BEGIN, failing ROLLBACK) are injected, and
-// only at the client boundary of the real pool; the tests say so explicitly. Everything else (rows,
-// commit, rollback, deadlock, backend termination, idle-in-transaction timeout) is real.
 describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
   const config = loadIntegrationConfig();
   const schema = `tx_${randomBytes(6).toString('hex')}`;
@@ -61,7 +57,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
   });
 
   afterAll(async () => {
-    // Only the random schema created by this test is removed.
     if (/^tx_[0-9a-f]{12}$/.test(schema)) {
       await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
     }
@@ -80,7 +75,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
         const inside = await context.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM ${items}`,
         );
-        // Another connection must not see uncommitted work.
         const outsideBeforeCommit = await countItems();
         const observer = await pool.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
         return {
@@ -142,7 +136,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
         }),
       );
 
-      // PostgreSQL answers COMMIT of an aborted transaction with the ROLLBACK command tag.
       expect(error).toBeInstanceOf(TransactionError);
       expect((error as TransactionError).reason).toBe('COMMIT_REJECTED');
       expect(await countItems()).toBe(0);
@@ -166,7 +159,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
     it('lets a repository use the context it was handed, on the same backend, without a new transaction', async () => {
       const manager = managerFor(poolClientSource(pool));
 
-      // A participant: it can only be given a context. It has no manager and no pool.
       async function insertItem(context: TransactionContext, id: number): Promise<number> {
         await context.query(`INSERT INTO ${items} (id, note) VALUES ($1, 'repo')`, [id]);
         return backendPid(context);
@@ -235,7 +227,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
           }),
         );
         expect(['CONTROL_STATEMENT', 'INVALID_STATEMENT']).toContain((refused as TransactionError).reason);
-        // Refused before PostgreSQL saw it: the INSERT before it was rolled back by the manager.
         expect(await countItems()).toBe(0);
       }
 
@@ -273,7 +264,7 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
       const error = await failureOf(() =>
         manager.withTransaction(async (context) => {
           await context.query(`INSERT INTO ${items} (id, note) VALUES (1, 'before deadline')`);
-          await gate.promise; // slow callback, not a slow query
+          await gate.promise;
           late.resolve(
             await context.query(`INSERT INTO ${items} (id, note) VALUES (99, 'late')`).then(
               () => 'late statement executed',
@@ -286,7 +277,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
       expect((error as TransactionError).reason).toBe('DEADLINE_EXCEEDED');
       expect(await itemIds()).toEqual([]);
 
-      // Another transaction now owns that pooled connection; the old context must not reach it.
       const next = managerFor(poolClientSource(pool));
       await next.withTransaction(async (context) => {
         await context.query(`INSERT INTO ${items} (id, note) VALUES (2, 'next')`);
@@ -300,7 +290,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
     });
 
     it('enforces the deadline while a query is running: connection destroyed, statement stopped by the server', async () => {
-      // Server statement timeout of 2 s bounds how long the abandoned statement can still run.
       const slowPool = testPool(config.database, { statementTimeoutMs: 2000, queryTimeoutMs: 6000 });
       try {
         const manager = managerFor(poolClientSource(slowPool), { timeoutMs: 300 });
@@ -316,10 +305,8 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
 
         expect((error as TransactionError).reason).toBe('DEADLINE_EXCEEDED');
         expect(Date.now() - started).toBeLessThan(2000);
-        // The connection was destroyed, not returned to the pool.
         expect(slowPool.totalCount).toBe(0);
         expect(pid).toBeGreaterThan(0);
-        // PostgreSQL ends the orphaned backend once its statement is cancelled by statement_timeout.
         await eventually(() => backendIsGone(pool, pid), 'abandoned backend is gone', 10_000);
         await expectPoolRecovered(slowPool);
       } finally {
@@ -337,7 +324,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
         manager.withTransaction(async (context) => {
           const pid = await backendPid(context);
           await context.query(`INSERT INTO ${items} (id, note) VALUES (1, 'idle')`);
-          // Wait (bounded) for PostgreSQL itself to terminate the idle transaction.
           await eventually(() => backendIsGone(pool, pid), 'idle-in-transaction backend is gone');
           await context.query(`INSERT INTO ${items} (id, note) VALUES (2, 'after kill')`);
         }),
@@ -345,7 +331,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
 
       expect((error as TransactionError).reason).toBe('CONNECTION_LOST');
       expect(await countItems()).toBe(0);
-      // The dead connection was not reused: a new transaction works.
       const manager2 = managerFor(poolClientSource(pool));
       await manager2.withTransaction((context) => context.query('SELECT 1'));
     });
@@ -410,7 +395,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
     });
 
     it('bounds a hung ROLLBACK by the same deadline: client destroyed, original error kept, the server ends the transaction (injected)', async () => {
-      // Only ROLLBACK is intercepted and never answers; the INSERT and everything else is real PostgreSQL.
       const source = faultySource(pool, (text) =>
         text === 'ROLLBACK' ? new Promise<QueryRows>(() => undefined) : undefined,
       );
@@ -427,7 +411,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
       );
 
       expect(error).toBe(boom);
-      // The one 300 ms deadline bounds the rollback; an unbounded await would never return.
       expect(Date.now() - started).toBeLessThan(1500);
       expect(source.released).toEqual([true]);
       await eventually(() => backendIsGone(pool, pid), 'destroyed backend is gone');
@@ -454,10 +437,9 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
       expect(error).toBeInstanceOf(AppError);
       expect((error as AppError).code).toBe('TRANSACTION_OUTCOME_UNKNOWN');
       expect((error as AppError).status).toBe(503);
-      expect(calls).toBe(1); // never retried
+      expect(calls).toBe(1);
       expect(source.acquired()).toBe(1);
       expect(source.released).toEqual([true]);
-      // Proof from ANOTHER connection that the transaction really is committed.
       expect(await itemIds()).toEqual([1]);
     });
 
@@ -492,7 +474,7 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
         text === 'COMMIT'
           ? real.query('COMMIT').then(async (answer) => {
               serverAnswered = true;
-              await release.promise; // the acknowledgement is stuck on the network
+              await release.promise;
               return answer;
             })
           : undefined,
@@ -512,7 +494,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
       expect(source.acquired()).toBe(1);
       expect(source.released).toEqual([true]);
       expect(serverAnswered).toBe(true);
-      // The server did commit; only another connection can tell. The caller was told "unknown".
       expect(await itemIds()).toEqual([1]);
       release.resolve();
     });
@@ -523,7 +504,7 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
       const error = await failureOf(() =>
         managerFor(source).withTransaction(async (context) => {
           await context.query(`INSERT INTO ${deferredItems} (id) VALUES (1)`);
-          await context.query(`INSERT INTO ${deferredItems} (id) VALUES (1)`); // fails at COMMIT
+          await context.query(`INSERT INTO ${deferredItems} (id) VALUES (1)`);
         }),
       );
 
@@ -532,7 +513,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
       expect((error as TransactionError).sqlState).toBe('23505');
       const rows = await pool.query(`SELECT 1 FROM ${deferredItems}`);
       expect(rows.rowCount).toBe(0);
-      // The server answered, so the connection is intact and was returned to the pool.
       expect(source.released).toEqual([false]);
     });
 
@@ -550,7 +530,7 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
         await context.query(`SELECT id FROM ${locks} WHERE id = 1 FOR UPDATE`);
         aHoldsRow1.resolve();
         await bHoldsRow2.promise;
-        await context.query(`SELECT id FROM ${locks} WHERE id = 2 FOR UPDATE`); // waits for B
+        await context.query(`SELECT id FROM ${locks} WHERE id = 2 FOR UPDATE`);
         return 'A';
       });
 
@@ -559,7 +539,6 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
         await context.query(`SELECT id FROM ${locks} WHERE id = 2 FOR UPDATE`);
         bHoldsRow2.resolve();
         await aHoldsRow1.promise;
-        // Request row 1 only once A is really blocked waiting for row 2.
         const pidOfA = await aPid.promise;
         await eventually(async () => {
           const waiting = await pool.query<{ wait_event_type: string | null }>(
@@ -568,7 +547,7 @@ describe('M00-C1A0 — TransactionManager on real PostgreSQL', () => {
           );
           return waiting.rows[0]?.wait_event_type === 'Lock';
         }, 'transaction A is blocked on a row lock');
-        await context.query(`SELECT id FROM ${locks} WHERE id = 1 FOR UPDATE`); // closes the cycle
+        await context.query(`SELECT id FROM ${locks} WHERE id = 1 FOR UPDATE`);
         return 'B';
       });
 

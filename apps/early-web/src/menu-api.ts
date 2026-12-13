@@ -45,7 +45,6 @@ function dish(value: unknown): value is Dish {
 }
 
 export function createMenuApi(origin: string, session: SessionStore, fetcher: typeof fetch, resolveImage = (id: string) => origin + '/v1/menu-images/' + encodeURIComponent(id)) {
-  // A full owner menu can exceed the small response bound used for authentication.
   const transport = createTransport({ fetch: fetcher, baseUrl: origin, maxResponseChars: 16 * 1024 * 1024 });
   const intents = new Map<string, { body: string; key: string }>();
   let generation = session.ticket().generation;

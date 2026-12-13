@@ -4,9 +4,6 @@ import 'package:n11_shared/n11_shared.dart';
 import 'package:ship/ship_home.dart';
 import 'package:ship/ship_home_offers.dart';
 
-// #392 "Đơn có thể nhận" on Home: only server-eligible offers, at most three, real data only; offline and blocked states never look ready; a figure
-// (fee, distance) appears only when the server gave one; a failed load can be retried.
-
 OfferView _offer(String id, {bool eligible = true, int? feeVnd, int? distance}) {
   final DateTime now = DateTime.utc(2026, 11, 18, 9);
   return OfferView(
@@ -32,7 +29,6 @@ class _Offers extends SampleShipperSource {
   int failTimes;
   int calls = 0;
 
-  /// Set to true to make every later load fail (a list that loaded fine before).
   bool failing = false;
 
   @override
@@ -203,7 +199,6 @@ void main() {
   });
 }
 
-// #392/#396 device smoke: the one Online control is a real button whose semantics say whether a tap would act.
 void _onlineSemanticsTests() {
   testWidgets('the round Online control exposes a disabled button label while the state is unknown (guest)', (WidgetTester tester) async {
     await _mount(tester, ShipActivityPanel(online: null, reason: 'x', onToggle: null, paused: false, busy: false));

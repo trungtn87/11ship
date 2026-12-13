@@ -1,15 +1,12 @@
 import { CryptoError } from '../crypto/crypto-error';
 
-/** The exact logical identity of an idempotency record (ADR-003 section 3.1). */
 export interface IdempotencyTuple {
   readonly scopeType: string;
   readonly scopeId: string;
   readonly operationId: string;
-  /** Canonical lowercase UUID. */
   readonly idempotencyKey: string;
 }
 
-/** One row of app.idempotency_records as the executor sees it. Expiry instants are epoch milliseconds. */
 export interface IdempotencyRecord extends IdempotencyTuple {
   readonly recordId: string;
   readonly requestFingerprint: string;
@@ -33,7 +30,6 @@ function text(value: unknown): string {
 }
 
 function integer(value: unknown): number {
-  // pg returns smallint as a number and bigint as a decimal string.
   const parsed = typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : value;
   if (typeof parsed !== 'number' || !Number.isSafeInteger(parsed)) {
     throw new CryptoError('invalid_envelope');
@@ -51,10 +47,6 @@ function bytes(value: unknown): Buffer | null {
   return value;
 }
 
-/**
- * Converts a raw driver row into an IdempotencyRecord. Any value of an unexpected type means the row
- * is not what this code wrote, so it fails closed with a fixed reason (never the value itself).
- */
 export function parseRecordRow(raw: Record<string, unknown>): IdempotencyRecord {
   return {
     recordId: text(raw.record_id),

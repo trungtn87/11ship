@@ -22,11 +22,6 @@ interface StatusResponse {
   status(code: number): unknown;
 }
 
-/**
- * GET / POST /v1/admin/system-settings/phone-verification (SYSTEM only). The SESSION cookie is the only credential, the actor comes from
- * the session, never from the request. Same transport order as every administration write: exact Origin, JSON, ingress quota,
- * strict parser, cookie/CSRF precheck, then the service that re-authorizes under locks. No-store comes from the module.
- */
 @Controller('admin/system-settings')
 export class SystemSettingsController {
   readonly #origins: ReadonlySet<string>;
@@ -55,7 +50,6 @@ export class SystemSettingsController {
     return { data: await this.settings.readPhoneVerification(token) };
   }
 
-  // POST (the administration transport carries GET and POST only): an idempotent, version-checked update of the group.
   @Post('phone-verification')
   @HttpCode(200)
   async update(

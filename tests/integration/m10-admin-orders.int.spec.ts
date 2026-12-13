@@ -14,9 +14,6 @@ import { cleanupOrders, Customer, Dish, Json, newCustomer, newDish, openAllWeek,
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// M10.05 Administration web on a REAL pipeline and PostgreSQL: the list and the detail by right (view on SHOP or DRIVER), the two exception actions with their own
-// rights (lock / review on DRIVER), a mandatory reason, the version check, the same-key replay, and the audit row. There is no route that sets a status.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const permission = (app: string, view: boolean, review: boolean, lock: boolean, cancelOrders = false): Record<string, unknown> => ({ app, can_view: view, can_review_profile: review, can_lock: lock, ...(cancelOrders ? { can_cancel_orders: true } : {}) });
 
@@ -40,7 +37,6 @@ describe('M10.05 — Admin orders', () => {
   let pho: Dish;
   let viewer: AdminLogin;
   let locker: AdminLogin;
-  /** OD-12: the DRIVER lock right WITHOUT the separate order-cancel right (what cancelling used to need), and the order-cancel right alone. */
   let driverLocker: AdminLogin;
   let cancelOnly: AdminLogin;
   let outsider: AdminLogin;
@@ -77,10 +73,7 @@ describe('M10.05 — Admin orders', () => {
   });
 
   afterAll(async () => {
-    // Whatever the outbox still holds from this suite is consumed first, so it neither lands in an inbox after the accounts are gone nor sits in the queue for
-    // the next suite.
     for (let pass = 0; pass < 200 && (await app.running.app.get(NotificationRuntime).dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
     await cleanupOrders(app, { shopIds: [shop.shopId], customerIds: [customer.userId], drivers: [], userIds: [customer.userId, shop.userId], policyAdded: addedPolicy });
     await app.close();
@@ -164,7 +157,6 @@ describe('M10.05 — Admin orders', () => {
     expect(row).toMatchObject({ status: 'CANCELLED_BY_SHOP', end_reason: 'Quán đóng cửa' });
     const replay = await adminPost(locker, path, { expected_version: order.version, reason: 'Quán đóng cửa' }, { key });
     expect(replay.status).toBe(200);
-    // Ended: another action is not allowed, and there is no route that sets a status.
     expect(codeOf(await adminPost(locker, path, { expected_version: Number(order.version) + 1, reason: 'again' })).status).toBe(409);
     expect((await adminPost(locker, `/orders/${id}/actions/set-status`, { expected_version: 1, reason: 'x' })).status).toBeGreaterThanOrEqual(400);
     expect((await app.pool.query(`SELECT 1 FROM app.order_events WHERE order_id = $1::uuid AND type = 'order.cancelled_by_admin'`, [id])).rowCount).toBe(1);
@@ -180,10 +172,8 @@ describe('M10.05 — Admin orders', () => {
     expect(JSON.stringify(adminJson(await adminGet(cancelOnly, `/orders/${id}`)))).toContain('cancel-order');
     expect(await offered(viewer)).not.toContain('cancel-order');
     expect((await app.pool.query('SELECT status FROM app.orders WHERE order_id = $1::uuid', [id])).rows[0]).toMatchObject({ status: 'PREPARING' });
-    // VIEW + the new right on DRIVER cancels, without review or lock; the audit row names it.
     expect((await adminPost(cancelOnly, path, { expected_version: order.version, reason: 'Quán đóng cửa' })).status).toBe(200);
     expect((await app.pool.query('SELECT status FROM app.orders WHERE order_id = $1::uuid', [id])).rows[0]).toMatchObject({ status: 'CANCELLED_BY_SHOP' });
-    // Close-not-completed is unchanged: it stays behind the DRIVER review right, which the new right does not give.
     const next = await confirmedOrder();
     const close = `/orders/${String(next.order_id)}/actions/close-not-completed`;
     expect(codeOf(await adminPost(cancelOnly, close, { expected_version: next.version, reason: 'x' }))).toMatchObject({ status: 403, code: 'ADMIN_FORBIDDEN' });
@@ -196,7 +186,6 @@ describe('M10.05 — Admin orders', () => {
     const rightOf = async (userId: string): Promise<Record<string, boolean>> =>
       Object.fromEntries((await admin.pool.query<{ app: string; can_cancel_orders: boolean }>('SELECT app, can_cancel_orders FROM app.admin_app_permissions WHERE user_id = $1::uuid', [userId])).rows.map((row) => [row.app, row.can_cancel_orders]));
     expect(await rightOf(granted.userId)).toEqual({ DRIVER: true });
-    // can_lock (SHOP and DRIVER) gives nothing: the new right is never copied from it.
     expect(await rightOf(plain.userId)).toEqual({ SHOP: false, DRIVER: false });
     await expect(admin.pool.query("UPDATE app.admin_app_permissions SET can_cancel_orders = true WHERE user_id = $1::uuid AND app = 'SHOP'", [plain.userId])).rejects.toMatchObject({ code: '23514' });
     await expect(admin.pool.query("UPDATE app.admin_app_permissions SET can_view = false WHERE user_id = $1::uuid AND app = 'DRIVER'", [granted.userId])).rejects.toMatchObject({ code: '23514' });
@@ -210,8 +199,6 @@ describe('M10.05 — Admin orders', () => {
     expect(refused.status).toBeGreaterThanOrEqual(400);
     expect((await app.pool.query('SELECT status FROM app.orders WHERE order_id = $1::uuid', [order.order_id])).rows[0]).toMatchObject({ status: 'PREPARING' });
   });
-
-  // ---- #191: the conversation of an order, seen from the Administration -------------------------------------------------------
 
   const chatAsCustomer = (id: string, method: 'GET' | 'POST', body?: unknown): Promise<ApiResponse> => asCustomer(method, `/customers/me/orders/${id}/chat`, body);
   const backdate = async (table: 'orders' | 'order_chat_holds', column: string, key: string, id: string, days: number): Promise<void> => {
@@ -241,7 +228,6 @@ describe('M10.05 — Admin orders', () => {
     expect((await adminGet(undefined, `/orders/${id}/chat`)).status).toBe(401);
     expect(codeOf(await adminGet(viewer, `/orders/${randomUUID()}/chat`))).toMatchObject({ status: 404, code: 'ORDER_NOT_FOUND' });
     expect(codeOf(await adminPost(outsider, `/orders/${id}/chat`, { body: 'xin chào' }))).toMatchObject({ status: 403, code: 'ADMIN_FORBIDDEN' });
-    // A write with the right: stored with the staff label, the customer reads it, a retry with the same key writes nothing.
     const key = randomUUID();
     expect((await adminPost(viewer, `/orders/${id}/chat`, { body: 'Bộ phận hỗ trợ đang xem đơn' }, { key })).status).toBe(201);
     expect((await adminPost(viewer, `/orders/${id}/chat`, { body: 'Bộ phận hỗ trợ đang xem đơn' }, { key })).status).toBe(201);
@@ -249,7 +235,6 @@ describe('M10.05 — Admin orders', () => {
     const asCustomerView = dataOf(await chatAsCustomer(id, 'GET')) as Json;
     const staff = (asCustomerView.items as Json[]).filter((i) => i.type === 'message' && ['ADMIN', 'SYSTEM'].includes(String((i.sender as Json).role)));
     expect(staff.map((i) => [(i.sender as Json).role, (i.sender as Json).name, i.body])).toEqual([['ADMIN', 'Quản trị', 'Bộ phận hỗ trợ đang xem đơn'], ['SYSTEM', 'Hệ thống', 'Hệ thống ghi nhận']]);
-    // The file ends: staff read, and cannot write any more.
     expect((await adminPost(locker, `/orders/${id}/actions/cancel-order`, { expected_version: order.version, reason: 'Quán đóng cửa' })).status).toBe(200);
     expect(codeOf(await adminPost(viewer, `/orders/${id}/chat`, { body: 'quá muộn' }))).toMatchObject({ status: 409, code: 'ORDER_CHAT_CLOSED' });
     const closed = adminJson(await adminGet(viewer, `/orders/${id}/chat`));
@@ -262,7 +247,6 @@ describe('M10.05 — Admin orders', () => {
     const id = String(order.order_id);
     expect((await chatAsCustomer(id, 'POST', { body: 'Bằng chứng cần giữ' })).status).toBe(201);
     expect((await adminPost(locker, `/orders/${id}/actions/cancel-order`, { expected_version: order.version, reason: 'Khiếu nại' })).status).toBe(200);
-    // Who may: not a viewer, not an outsider; a reason is required; nothing else is accepted.
     expect(codeOf(await adminPost(viewer, `/orders/${id}/chat-hold/place`, { reason: 'Giữ chứng cứ' }))).toMatchObject({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(codeOf(await adminPost(outsider, `/orders/${id}/chat-hold/place`, { reason: 'Giữ chứng cứ' })).status).toBe(403);
     expect((await adminPost(locker, `/orders/${id}/chat-hold/place`, {})).status).toBe(400);
@@ -278,7 +262,6 @@ describe('M10.05 — Admin orders', () => {
     expect(adminJson(await adminGet(viewer, `/orders/${id}/chat-hold`))).toMatchObject({ manual_hold: { reason: 'Giữ chứng cứ khiếu nại' }, expires_at: null, can_place_hold: false, can_release_hold: false });
     expect(adminJson(await adminGet(locker, `/orders/${id}/chat-hold`))).toMatchObject({ can_place_hold: false, can_release_hold: true });
     expect(await auditCount('admin.order_chat.hold.v1', id)).toBe(1);
-    // Ten days after the close the conversation is still served and the job leaves it alone.
     await backdate('orders', 'ended_at', 'order_id', id, 10);
     const retention = app.running.app.get(OrderChatRetention);
     await retention.runOnce();
@@ -286,7 +269,6 @@ describe('M10.05 — Admin orders', () => {
     const held = dataOf(await chatAsCustomer(id, 'GET')) as Json;
     expect(held.room).toMatchObject({ expired: false, expires_at: null });
     expect((held.items as Json[]).filter((i) => i.type === 'message')).toHaveLength(1);
-    // Released: the 7 days run from the release, not from the old close.
     expect(codeOf(await adminPost(viewer, `/orders/${id}/chat-hold/release`, { reason: 'Đã giải quyết' })).status).toBe(403);
     expect(adminJson(await adminPost(system.login, `/orders/${id}/chat-hold/release`, { reason: 'Đã giải quyết xong' }))).toMatchObject({ held: false });
     expect(codeOf(await adminPost(system.login, `/orders/${id}/chat-hold/release`, { reason: 'Lần hai' })).status).toBe(409);
@@ -298,7 +280,6 @@ describe('M10.05 — Admin orders', () => {
     expect(((dataOf(await chatAsCustomer(id, 'GET')) as Json).room as Json).expired).toBe(true);
     await retention.runOnce();
     expect(await storedMessages(id)).toBe(0);
-    // The hold rows and the audit stay. Once the history expired a new hold brings nothing back: refused.
     expect((await app.pool.query('SELECT 1 FROM app.order_chat_holds WHERE order_id = $1::uuid', [id])).rowCount).toBe(1);
     expect(codeOf(await adminPost(system.login, `/orders/${id}/chat-hold/place`, { reason: 'Giữ muộn' }))).toMatchObject({ status: 409, code: 'ORDER_CHAT_EXPIRED' });
     expect(adminJson(await adminGet(locker, `/orders/${id}/chat-hold`))).toMatchObject({ expired: true, can_place_hold: false });

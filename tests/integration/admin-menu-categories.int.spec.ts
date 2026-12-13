@@ -21,11 +21,6 @@ import { ADMIN_SESSION_COOKIE } from '../../apps/backend/src/admin/admin-auth/ad
 import { grantRole, installFault, Phone, randomPhone, removeFault } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M02 dish-group management on the Administration web (API) against the real Nest pipeline and PostgreSQL: the catalog right
-// (SYSTEM, an ADMIN with VIEW + catalog on SHOP, nobody else), the name rule (case, spaces and composition never make a second group;
-// Vietnamese marks do), the version check, the audit trail, the outbox, the atomic write and its safe retry, and that a group is
-// never deleted nor takes a dish away.
-
 const BASE = '/v1/admin';
 const PATH = '/menu-categories';
 const tag = randomBytes(3).toString('hex').toUpperCase();
@@ -95,7 +90,6 @@ describe('admin dish groups (API)', () => {
     body: unknown,
     options: { key?: string | null; csrf?: string | null; origin?: string | null; contentType?: string | null } = {},
   ): Promise<AdminResponse> => {
-    // The ingress quota (30 POST per minute per address, shared with login) is not under test here.
     await app.clearLimits();
     const key = options.key === undefined ? randomUUID() : options.key;
     return app.call('POST', path, {
@@ -140,7 +134,6 @@ describe('admin dish groups (API)', () => {
     catalogAdmin = await login(catalogAdminUser);
     shopOnlyAdmin = await login(await activatedAdmin([row('SHOP', true)], `Quản trị Quán ${tag}`));
     customerAdmin = await login(await activatedAdmin([row('CUSTOMER', true)], `Quản trị Khách ${tag}`));
-    // A real shop to hold dishes (its owner is a plain account; the shop is created the way the other suites do).
     const owner = randomPhone();
     app.track(owner.normalized);
     const hash = await new Argon2idPasswordHasher().hash(ADMIN_PASSWORD);
@@ -168,12 +161,10 @@ describe('admin dish groups (API)', () => {
     expect(codeOf(await read(shopOnlyAdmin))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(codeOf(await read(customerAdmin))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(codeOf(await read(undefined))).toEqual({ status: 401, code: 'ADMIN_SESSION_INVALID' });
-    // Every write is refused too, and nothing is written.
     for (const who of [shopOnlyAdmin, customerAdmin]) {
       expect(codeOf(await create(who, { name: name('Cấm') }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
     expect(await taggedGroups()).toBe(0);
-    // Transport rules of every administration write.
     expect(codeOf(await create(catalogAdmin, { name: name('CSRF') }, { csrf: null }))).toEqual({ status: 403, code: 'ADMIN_CSRF_INVALID' });
     expect(codeOf(await create(catalogAdmin, { name: name('Origin') }, { origin: 'https://evil.example' }))).toEqual({ status: 403, code: 'ADMIN_CSRF_INVALID' });
     expect((await create(catalogAdmin, { name: name('Type') }, { contentType: 'text/plain' })).status).toBe(400);
@@ -196,7 +187,6 @@ describe('admin dish groups (API)', () => {
     expect(JSON.stringify(me.body)).toContain('"can_manage_catalog":true');
     const none = await app.call('GET', '/permissions', { basePath: '/v1/admin-auth', cookies: sessionCookies(shopOnlyAdmin) });
     expect(JSON.stringify(none.body)).toContain('"can_manage_catalog":false');
-    // The stored rows obey the constraints.
     const stored = await app.pool.query<{ app: string; can_manage_catalog: boolean }>(
       'SELECT app, can_manage_catalog FROM app.admin_app_permissions WHERE user_id = $1::uuid',
       [catalogAdminUser.userId],
@@ -220,16 +210,13 @@ describe('admin dish groups (API)', () => {
       [id, CREATE_ACTION],
     );
     expect(audit.rows[0]).toMatchObject({ actor_type: 'ADMIN', actor_id: catalogAdminUser.userId, metadata: { to_name: first.name, to_status: 'ACTIVE', version: 1 } });
-    // Same key, same body: the stored answer; no second group, audit row or event.
     const replay = await create(catalogAdmin, { name: `  ${name('Ốc')}   hương  ` }, { key });
     expect(replay.status).toBe(201);
     expect(adminData(replay)).toEqual(first);
     expect(await audits(id, CREATE_ACTION)).toBe(1);
     expect(await events(id)).toBe(1);
     expect(await taggedGroups()).toBe(1);
-    // The same key with another body is a different request.
     expect(codeOf(await create(catalogAdmin, { name: name('Khác') }, { key }))).toEqual({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
-    // SYSTEM may create too, with an explicit order and status.
     const explicit = await made(await create(systemLogin(), { name: name('Hệ thống'), sort_order: 7, status: 'INACTIVE' }));
     expect(explicit).toMatchObject({ sort_order: 7, status: 'INACTIVE' });
   });
@@ -239,14 +226,11 @@ describe('admin dish groups (API)', () => {
     for (const typed of [name('hải sản'), name('HẢI SẢN'), `  ${name('Hải')}     sản `, name('Hải sản').normalize('NFD')]) {
       expect(codeOf(await create(catalogAdmin, { name: typed }))).toEqual({ status: 409, code: 'MENU_CATEGORY_NAME_TAKEN' });
     }
-    // Without the marks it is another group.
     const plain = await made(await create(catalogAdmin, { name: name('Hai san') }));
     expect(plain.category_id).not.toBe(base.category_id);
-    // An inactive group still owns its name.
     const off = await update(catalogAdmin, String(base.category_id), { expected_version: 1, name: String(base.name), sort_order: Number(base.sort_order), status: 'INACTIVE' });
     expect(off.status).toBe(200);
     expect(codeOf(await create(catalogAdmin, { name: name('hải sản') }))).toEqual({ status: 409, code: 'MENU_CATEGORY_NAME_TAKEN_INACTIVE' });
-    // A rename onto another group's name is refused the same way.
     expect(codeOf(await update(catalogAdmin, String(plain.category_id), { expected_version: 1, name: name('HẢI SẢN'), sort_order: 0, status: 'ACTIVE' }))).toEqual({
       status: 409,
       code: 'MENU_CATEGORY_NAME_TAKEN_INACTIVE',
@@ -315,18 +299,15 @@ describe('admin dish groups (API)', () => {
       },
     });
     expect(await events(id)).toBe(2);
-    // A stale version is a conflict and writes nothing.
     expect(codeOf(await update(systemLogin(), id, { expected_version: 1, name: name('Muộn'), sort_order: 0, status: 'ACTIVE' }))).toEqual({
       status: 409,
       code: 'MENU_CATEGORY_VERSION_CONFLICT',
     });
     expect(await groupRow(id)).toMatchObject({ name: name('Sửa lại'), version: 2 });
-    // Nothing to change: the current group, no new version, no audit row.
     const noop = await update(catalogAdmin, id, { expected_version: 2, name: `  ${name('Sửa')}  lại `, sort_order: 41, status: 'INACTIVE' });
     expect(noop.status).toBe(200);
     expect(adminData(noop)).toMatchObject({ version: 2 });
     expect(await audits(id, UPDATE_ACTION)).toBe(1);
-    // Unknown and malformed ids.
     expect(codeOf(await update(catalogAdmin, randomUUID(), { expected_version: 1, name: name('Không có'), sort_order: 0, status: 'ACTIVE' }))).toEqual({
       status: 404,
       code: 'MENU_CATEGORY_NOT_FOUND',
@@ -338,7 +319,6 @@ describe('admin dish groups (API)', () => {
     for (const body of [{ name: name('x'), sort_order: 0, status: 'ACTIVE' }, { expected_version: 0, name: name('x'), sort_order: 0, status: 'ACTIVE' }, { expected_version: 2, name: name('x'), status: 'ACTIVE' }]) {
       expect(codeOf(await update(catalogAdmin, id, body))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     }
-    // Reactivating brings it back; there is no delete route.
     expect((await update(catalogAdmin, id, { expected_version: 2, name: name('Sửa lại'), sort_order: 41, status: 'ACTIVE' })).status).toBe(200);
     expect((await app.call('POST', `${PATH}/${id}/delete`, { basePath: BASE, cookies: sessionCookies(systemLogin()), csrf: systemLogin().csrf, body: {} })).status).toBeGreaterThanOrEqual(400);
     expect(await groupRow(id)).toMatchObject({ status: 'ACTIVE', version: 3 });
@@ -352,7 +332,6 @@ describe('admin dish groups (API)', () => {
     const idA = await mk('Ăn vặt', 5, 'ACTIVE');
     const idFirst = await mk('Đầu tiên', 1, 'ACTIVE');
     const idOff = await mk('Ngừng', 0, 'INACTIVE');
-    // Dishes: visible, hidden and deleted count as 2 (not deleted).
     for (const [state, deleted] of [['VISIBLE', false], ['HIDDEN', false], ['DELETED', true]] as const) {
       await app.pool.query(
         `INSERT INTO app.menu_items (item_id, shop_id, category_id, name, price_vnd, status, version, created_at, updated_at, deleted_at)
@@ -366,14 +345,11 @@ describe('admin dish groups (API)', () => {
     expect(items.find((item) => item.category_id === idFirst)).toMatchObject({ item_count: 2, status: 'ACTIVE' });
     expect(listed).toMatchObject({ total: 4, limit: 50, offset: 0, status: 'ALL', q: stamp });
     expect(typeof listed.next_sort_order).toBe('number');
-    // Search: case and marks do not matter for finding.
     expect((adminData(await read(catalogAdmin, `?q=${encodeURIComponent(`${stamp.toLowerCase()} AN VAT`)}`)).items as unknown[]).length).toBe(1);
     expect((adminData(await read(catalogAdmin, `?q=${encodeURIComponent(`  ${stamp}   BANH `)}`)).items as unknown[]).length).toBe(1);
-    // Status filters.
     expect(((adminData(await read(catalogAdmin, `?q=${stamp}&status=INACTIVE`)).items as Record<string, unknown>[]).map((item) => item.category_id))).toEqual([idOff]);
     expect(((adminData(await read(catalogAdmin, `?q=${stamp}&status=ACTIVE`)).items as unknown[]).length)).toBe(3);
     expect(adminData(await read(catalogAdmin, `?q=${stamp}&status=ALL`)).total).toBe(4);
-    // Pages never overlap and the total is the whole.
     const page1 = adminData(await read(catalogAdmin, `?q=${stamp}&limit=3&offset=0`));
     const page2 = adminData(await read(catalogAdmin, `?q=${stamp}&limit=3&offset=3`));
     expect((page1.items as unknown[]).length).toBe(3);
@@ -381,7 +357,6 @@ describe('admin dish groups (API)', () => {
     expect([page1.total, page2.total]).toEqual([4, 4]);
     expect((adminData(await read(catalogAdmin, `?q=${stamp}&offset=100`)).items as unknown[]).length).toBe(0);
     expect(adminData(await read(catalogAdmin, `?q=khong-co-${tag}`))).toMatchObject({ total: 0, items: [] });
-    // A strict query: nothing unknown, repeated or out of range is guessed.
     for (const query of ['?limit=0', '?limit=51', '?offset=-1', '?status=DELETED', '?status=active', '?foo=1', '?q=a&q=b', '?limit=1.5']) {
       expect(codeOf(await read(catalogAdmin, query))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     }
@@ -403,7 +378,6 @@ describe('admin dish groups (API)', () => {
     expect(found).toMatchObject({ category_id: legacy, version: 1, sort_order: 9, item_count: 1 });
     const off = await update(catalogAdmin, legacy, { expected_version: 1, name: name('Có sẵn đổi tên'), sort_order: 2, status: 'INACTIVE' });
     expect(off.status).toBe(200);
-    // The dish is untouched and shows the NEW name of its group through the link; switching on again restores the choice.
     const dish = await app.pool.query<{ status: string; category_id: string; group_name: string; group_status: string }>(
       'SELECT i.status, i.category_id, c.name AS group_name, c.status AS group_status FROM app.menu_items i JOIN app.menu_categories c ON c.category_id = i.category_id WHERE i.item_id = $1::uuid',
       [item],
@@ -425,7 +399,6 @@ describe('admin dish groups (API)', () => {
       await removeFault(app.pool, 'fault_menu_cat_audit', 'app.audit_logs');
     }
     const retried = await made(await create(catalogAdmin, { name: wanted }, { key }));
-    // A retry of the SAME key after the outcome was determined adds nothing: no duplicate, the same answer.
     const again = await create(catalogAdmin, { name: wanted }, { key });
     expect(adminData(again)).toEqual(retried);
     expect(await count(app.pool, 'SELECT 1 FROM app.menu_categories WHERE name = $1', [wanted])).toBe(1);
@@ -433,7 +406,6 @@ describe('admin dish groups (API)', () => {
   });
 
   it('the dish side obeys the group state: an inactive group cannot be chosen for a new dish, keeps its old dishes, and the order is the same everywhere', async () => {
-    // The owner-facing rules are proven end to end in menu.int.spec; here the stored facts they rely on.
     const ordered = await app.pool.query<{ name: string }>(
       `SELECT name FROM app.menu_categories WHERE name LIKE $1 AND status = 'ACTIVE' ORDER BY sort_order, app.fold_vi(name) COLLATE "C", name COLLATE "C", category_id`,
       [`%${tag}%`],

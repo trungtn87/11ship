@@ -2,8 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { CLOCK, ms, num, numOrNull } from './ops-sql';
 
-// SQL of what the gateway phone reports besides its heartbeat (M13). Kept apart so the SMS gateway module can record it without importing the rest of M13.
-
 export interface TelemetryRow {
   readonly deviceId: string;
   readonly reportedAtMs: number;
@@ -29,10 +27,6 @@ export interface TelemetryInput {
 
 @Injectable()
 export class OpsTelemetryRepository {
-  /**
-   * Stores what the phone reported. A field the phone did not send keeps its previous value (a null input never erases a known fact), except that a CHANGE of the
-   * charging state restarts the unplugged clock: power_changed_at moves only when the reported charging value differs from the stored one.
-   */
   async recordTelemetry(context: TransactionContext, deviceId: string, t: TelemetryInput): Promise<void> {
     await context.query(
       `INSERT INTO app.ops_gateway_telemetry (device_id, reported_at, battery_percent, charging, power_changed_at, sim_state, pending_reports, current_task, last_error_code, last_error_at)
@@ -85,7 +79,6 @@ export class OpsTelemetryRepository {
     }));
   }
 
-  /** SYSTEM writes the last SIM top-up date by hand (Android cannot read the balance). Creates the telemetry row if the phone has not reported yet. */
   async setTopupNote(context: TransactionContext, deviceId: string, date: string | null, userId: string): Promise<boolean> {
     const exists = await context.query(`SELECT 1 FROM app.sms_gateway_devices WHERE device_id = $1::uuid`, [deviceId]);
     if (exists.rowCount !== 1) {

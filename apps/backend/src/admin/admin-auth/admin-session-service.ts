@@ -35,12 +35,6 @@ export interface AdminMe {
   readonly csrfToken: string;
 }
 
-/**
- * Reads and ends administration sessions. A session is accepted on EVERY request only if, under shared locks taken in the
- * contract's order (user, membership, factor, session), the account is ACTIVE, the current password still matches the
- * stored binding, the membership is ACTIVE at the issued version and the factor is the ACTIVE one the session was issued
- * for. Reads write nothing: the CSRF token is derived again from the stored nonce.
- */
 @Injectable()
 export class AdminSessionService {
   constructor(
@@ -54,7 +48,6 @@ export class AdminSessionService {
     private readonly audit: AuditWriter,
   ) {}
 
-  /** GET /me: only a fully authenticated session. */
   async me(sessionToken: string | undefined): Promise<AdminMe> {
     if (sessionToken === undefined) {
       throw new AppError('ADMIN_SESSION_INVALID');
@@ -69,7 +62,6 @@ export class AdminSessionService {
     });
   }
 
-  /** GET /state: the session if there is a valid one, otherwise the preauth step. */
   async state(sessionToken: string | undefined, preauthToken: string | undefined): Promise<AdminState> {
     return this.transactions.withTransaction(async (context): Promise<AdminState> => {
       if (sessionToken !== undefined) {
@@ -91,7 +83,6 @@ export class AdminSessionService {
 
   async #readSession(context: TransactionContext, digest: string): Promise<AdminMe | undefined> {
     const known = await this.sessions.findByDigest(context, digest);
-    // The unlocked lookup only filters early; the decision is taken again under the locks below.
     if (known === undefined || known.revoked || known.expiredAtLookup) {
       return undefined;
     }
@@ -109,8 +100,6 @@ export class AdminSessionService {
       return undefined;
     }
     const session = await this.sessions.lockShared(context, known.sessionId);
-    // The database clock is read only now, after the last lock was granted: a session that expired while this request
-    // waited for a lock is not accepted.
     const nowMs = await freshClockMs(context);
     if (session === undefined || session.revoked || isExpiredAt(session.expiresAtMs, nowMs)) {
       return undefined;
@@ -133,7 +122,6 @@ export class AdminSessionService {
     digest: string,
   ): Promise<{ nextStep: 'ENROLL_TOTP' | 'VERIFY_TOTP'; expiresAtMs: number; csrfToken: string } | undefined> {
     const known = await this.challenges.findByDigest(context, digest);
-    // The unlocked lookup only filters early; the decision is taken again under the locks below.
     if (known === undefined || known.consumed || known.expiredAtLookup) {
       return undefined;
     }
@@ -143,8 +131,6 @@ export class AdminSessionService {
     }
     const factor = await this.factors.lockShared(context, known.userId);
     const challenge = await this.challenges.lockShared(context, known.challengeId);
-    // The database clock is read only now, after the last lock was granted: a step that expired while this request
-    // waited for a lock is not reported as a live preauth state.
     const nowMs = await freshClockMs(context);
     if (challenge === undefined || challenge.consumed || isExpiredAt(challenge.expiresAtMs, nowMs)) {
       return undefined;
@@ -156,7 +142,6 @@ export class AdminSessionService {
       }
       nextStep = 'VERIFY_TOTP';
     } else {
-      // Enrollment is still to be done: the step may not claim a factor that is not its own pending one.
       if (factor === undefined ? challenge.factorId !== null : factor.pendingChallengeId !== challenge.challengeId) {
         return undefined;
       }
@@ -174,10 +159,6 @@ export class AdminSessionService {
     };
   }
 
-  /**
-   * POST /logout. A missing, expired or revoked session is a no-op (the controller still answers 204 and clears the
-   * cookies); a live one needs a valid CSRF token, and is revoked together with its audit row.
-   */
   async logout(
     sessionToken: string | undefined,
     csrfHeader: unknown,
@@ -199,8 +180,6 @@ export class AdminSessionService {
       throw new AppError('ADMIN_CSRF_INVALID');
     }
     await this.transactions.withTransaction(async (context) => {
-      // Ending a session only ever reduces access, so it does not re-run the full recheck; it takes the user lock
-      // first so it keeps the same order as every other writer.
       const identity = await this.identities.lockById(context, known.userId);
       if (identity === undefined) {
         return;

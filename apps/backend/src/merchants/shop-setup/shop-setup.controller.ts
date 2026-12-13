@@ -5,7 +5,6 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { AppError } from '../../platform/common/app-errors';
 import { ShopSetupQueryService } from './shop-setup-query-service';
 
-/** HTTP adapter of the setup checklist. The user comes only from the authenticated session; the answer is the owner's own shop or null. */
 @Controller('onboarding/shop')
 @UseGuards(SessionAuthGuard)
 export class ShopSetupController {

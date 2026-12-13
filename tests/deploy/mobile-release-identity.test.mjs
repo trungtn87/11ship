@@ -1,5 +1,3 @@
-// Regression guard for the official Android identity (Owner decision 13/11/2026): one version source per app, official applicationIds,
-// and no CI sequence that could contradict the pubspec. Reads files only; no device, no signing key, no network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

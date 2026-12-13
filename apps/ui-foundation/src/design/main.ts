@@ -7,9 +7,6 @@ import { ScreenDef } from '../../../client-shared/src/screen.js';
 import { authScreens } from '../../../client-shared/src/screens/auth.js';
 import { appPage } from '../../../client-shared/src/screens/layout.js';
 
-// Design preview of the shared UI foundation (tokens, components, shared Auth screens, common states). Design-only app: it
-// has no live entry. The two real apps (11Food, 11Ship) add their own screens on top of this.
-
 const home: ScreenDef = {
   id: 'home',
   code: '—',

@@ -7,14 +7,12 @@ import '../m02/shop_contact.dart';
 import '../tokens.dart';
 import '../widgets/components.dart';
 
-// "Góp ý": the customer messages 11 on Messenger or Zalo in the other app. These are fixed public contacts of 11, not server data.
 const String kContactFacebookUrl = 'https://www.facebook.com/11foodship';
 const String kContactFacebookName = '11 | Food & Ship';
 const String kContactMessengerUrl = 'https://m.me/11foodship';
 const String kContactZaloUrl = 'https://zalo.me/84819111247';
 const String kContactZaloDisplay = '0819 111 247';
 
-/// The "Góp ý" row of an Account tab, shown right under "Trợ giúp" for guests and signed-in users alike.
 N11ListItem contactUsEntry(BuildContext context, {ContactLauncher launcher = const MethodChannelContactLauncher()}) {
   return N11ListItem(
     key: const Key('open-contact-us'),
@@ -25,7 +23,6 @@ N11ListItem contactUsEntry(BuildContext context, {ContactLauncher launcher = con
   );
 }
 
-/// Invites feedback or a bug report, with one card per channel. Opening a link that no app can handle copies the link instead.
 class ContactUsScreen extends StatelessWidget {
   const ContactUsScreen({super.key, required this.launcher});
 

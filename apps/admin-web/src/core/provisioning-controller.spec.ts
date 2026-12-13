@@ -25,9 +25,6 @@ import {
   settle,
 } from './test-support';
 
-// Unit tests of the SYSTEM invitation flow against a SCRIPTED server. Not integration tests: the real backend and a real
-// browser are exercised by tests/integration/admin-web-browser.int.spec.ts.
-
 function setup(server: FakeServer, csrf: string | undefined = 'csrf-s', newKey: () => string = () => KEY_1) {
   const clock = new FakeClock();
   const calls = { lost: 0, refresh: 0 };
@@ -127,7 +124,6 @@ describe('create invitation (step-up)', () => {
     expect(verify).toMatchObject({ path: `/operations/${OPERATION_ID}/verify`, body: { code: '012345' } });
     expect(business).toMatchObject({ path: '/invitations', idempotencyKey: KEY_1, body: { operation_id: OPERATION_ID, full_name: 'Nguyễn Văn A', phone: '0912345678' } });
     expect((op?.body as { payload: unknown }).payload).toEqual({ full_name: 'Nguyễn Văn A', phone: '0912345678', permissions: [{ app: 'SHOP', can_view: true, can_review_profile: false, can_lock: false }] });
-    // the code is not kept anywhere in the screen
     expect(JSON.stringify(controller.screen)).not.toContain('012345');
   });
 
@@ -191,16 +187,14 @@ describe('create invitation (step-up)', () => {
     const server = new FakeServer().on('POST', '/operations', 'network', operationCreated());
     const { controller } = setup(server, 'csrf-s', () => keys.shift() as string);
     await controller.openCompose('create');
-    // first send: the answer is lost; the form stays and says so
     expect(await controller.submitForm(validDraft)).toBe('sent');
     expect(compose(controller)).toMatchObject({ phase: 'form', pending: false, formError: ADMIN_COPY.connectionLost });
-    // the person sends the same request again: the SAME key goes, so the server returns the operation it already opened
     expect(await controller.submitForm(validDraft)).toBe('sent');
     expect(compose(controller).phase).toBe('code');
     const creates = server.requests.filter((request) => request.path === '/operations');
     expect(creates.map((request) => request.idempotencyKey)).toEqual([KEY_1, KEY_1]);
     expect(creates[0]?.body).toEqual(creates[1]?.body);
-    expect(keys).toEqual([KEY_2]); // the key factory was asked once for this action
+    expect(keys).toEqual([KEY_2]);
   });
 
   it.each([
@@ -226,13 +220,11 @@ describe('create invitation (step-up)', () => {
     const server = new FakeServer().on('POST', '/operations', 'network', 'network', fail(409, 'ADMIN_PHONE_CONFLICT'), operationCreated());
     const { controller } = setup(server, 'csrf-s', () => keys.shift() as string);
     await controller.openCompose('create');
-    await controller.submitForm(validDraft); // lost -> KEY_1
-    // another request (another phone) is another action: a new key
-    await controller.submitForm({ ...validDraft, phone: '0987654321' }); // lost -> KEY_2
-    // the business refusal ends that action; the next send of the same request starts a new action
-    await controller.submitForm({ ...validDraft, phone: '0987654321' }); // KEY_2 again, answered 409 phone conflict
+    await controller.submitForm(validDraft);
+    await controller.submitForm({ ...validDraft, phone: '0987654321' });
+    await controller.submitForm({ ...validDraft, phone: '0987654321' });
     expect(compose(controller).phase).toBe('form');
-    await controller.submitForm({ ...validDraft, phone: '0987654321' }); // new action -> KEY_3
+    await controller.submitForm({ ...validDraft, phone: '0987654321' });
     const sent = server.requests.filter((request) => request.path === '/operations').map((request) => request.idempotencyKey);
     expect(sent).toEqual([KEY_1, KEY_2, KEY_2, KEY_3]);
   });
@@ -243,7 +235,7 @@ describe('create invitation (step-up)', () => {
     await controller.submitCode('123456');
     expect(compose(controller)).toMatchObject({ phase: 'retry', pending: false, formError: ADMIN_COPY.outcomeUnknown });
     await settle();
-    expect(server.count('POST', '/invitations')).toBe(1); // nothing was repeated by itself
+    expect(server.count('POST', '/invitations')).toBe(1);
     await controller.retryBusiness();
     expect(compose(controller).phase).toBe('done');
     const posts = server.requests.filter((request) => request.path === '/invitations');
@@ -260,12 +252,12 @@ describe('create invitation (step-up)', () => {
     const { controller, clock } = await toCodeStep(server);
     await controller.submitCode('123456');
     expect(compose(controller)).toMatchObject({ phase: 'retry', pending: false });
-    await controller.retryBusiness(); // 429 with Retry-After: 20
+    await controller.retryBusiness();
     expect(compose(controller)).toMatchObject({ phase: 'retry', pending: false });
     expect(controller.lockRemainingSeconds()).toBe(20);
     expect(server.count('POST', '/invitations')).toBe(2);
 
-    await controller.retryBusiness(); // still locked: ignored
+    await controller.retryBusiness();
     clock.advance(10_000);
     await controller.retryBusiness();
     await settle();
@@ -273,7 +265,7 @@ describe('create invitation (step-up)', () => {
     expect(controller.lockRemainingSeconds()).toBe(10);
     expect(compose(controller).phase).toBe('retry');
 
-    clock.advance(11_000); // the wait is over: the button opens, nothing is sent by itself
+    clock.advance(11_000);
     await settle();
     expect(controller.lockRemainingSeconds()).toBe(0);
     expect(compose(controller).lockUntilMs).toBeUndefined();

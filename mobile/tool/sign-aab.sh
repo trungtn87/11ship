@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Used only by .github/workflows/mobile-aab-release.yml (manual, main only, protected environment android-release).
-# Signs an Android App Bundle for Google Play with the UPLOAD key only.
-# Flutter's release bundle carries the debug key's signature; that signature is removed first (signature files only, the
-# rest of META-INF stays), then the bundle is signed once with the upload key. The result is verified to carry exactly one
-# signer whose certificate is the upload keystore's, and that certificate must differ from the APK's app-signing certificate.
-# Usage: mobile/tool/sign-aab.sh <unsigned.aab> <signed-out.aab> <apk-signer-sha256>
-# Env (secrets, never printed): ANDROID_UPLOAD_KEYSTORE_BASE64, ANDROID_UPLOAD_KEYSTORE_PASSWORD, ANDROID_UPLOAD_KEY_ALIAS,
-#   ANDROID_UPLOAD_KEY_PASSWORD. Optional public pins: ANDROID_APP_SIGNER_PIN, ANDROID_UPLOAD_CERT_PIN (lowercase hex SHA-256).
 set -euo pipefail
 
 src="${1:-}"; out="${2:-}"; apk_fp="${3:-}"
@@ -20,7 +12,6 @@ printf '%s' "$apk_fp" | grep -Eq '^[0-9a-f]{64}$' || { echo "::error title=apk f
 work="$(mktemp -d)"; chmod 700 "$work"
 trap 'rm -rf "$work"' EXIT
 
-# 1. Remove the existing signature (META-INF signature files and manifest only). Everything else is copied byte-for-byte.
 python3 - "$src" "$work/unsigned-clean.aab" <<'PY'
 import re, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
@@ -32,13 +23,11 @@ with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED
         zout.writestr(info, zin.read(info.filename), compress_type=info.compress_type)
 PY
 
-# 2. Sign once with the upload key.
 printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$work/upload.jks"
 cp "$work/unsigned-clean.aab" "$out"
 jarsigner -keystore "$work/upload.jks" -storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD \
   -sigalg SHA256withRSA -digestalg SHA-256 "$out" "$ANDROID_UPLOAD_KEY_ALIAS" >/dev/null
 
-# 3. Verify: the signature is valid, there is exactly one signature block and exactly one signer, and that signer is the upload certificate.
 verify="$(jarsigner -verify "$out" 2>&1)" || { echo "::error title=aab verify failed::jarsigner rejected the bundle" >&2; exit 1; }
 printf '%s\n' "$verify" | grep -q 'jar verified' || { echo "::error title=aab verify failed::bundle not verified" >&2; exit 1; }
 blocks="$(unzip -Z1 "$out" | grep -cE '^META-INF/[^/]+\.(RSA|DSA|EC)$' || true)"
@@ -49,7 +38,6 @@ aab_fp="$(keytool -printcert -jarfile "$out" 2>/dev/null | grep 'SHA256:' | head
 up_fp="$(keytool -exportcert -keystore "$work/upload.jks" -alias "$ANDROID_UPLOAD_KEY_ALIAS" -storepass:env ANDROID_UPLOAD_KEYSTORE_PASSWORD 2>/dev/null | sha256sum | cut -d' ' -f1)"
 rm -f "$work/upload.jks"
 [ "$aab_fp" = "$up_fp" ] || { echo "::error title=aab signer mismatch::the bundle is not signed with the upload keystore certificate" >&2; exit 1; }
-# The upload key must differ from the APK's app-signing key (Play App Signing), and both pins are checked when the Owner has set them.
 [ "$aab_fp" != "$apk_fp" ] || { echo "::error title=upload key equals app-signing key::use a separate upload key" >&2; exit 1; }
 if [ -n "${ANDROID_APP_SIGNER_PIN:-}" ] && [ "$aab_fp" = "$ANDROID_APP_SIGNER_PIN" ]; then
   echo "::error title=upload key equals app-signing key::use a separate upload key" >&2; exit 1

@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-// Builds the Ubuntu 24.04 (linux x64) release artifact of the 11Ship staging service (M00-VPS-01, gói B).
-//
-//   node scripts/deploy/build-ubuntu-artifact.mjs --out <dir> [--sha <40-hex>] [--skip-build]
-//
-// Precondition: `npm ci` has already run (lockfile-pinned node_modules). The script then
-//   1. runs `npm run build`, `npm run build:admin-web` and `npm run build:early-web` (unless --skip-build);
-//   2. assembles ONE tree: compiled backend, built Admin and early registration sites, migrations, operator scripts, ops templates, and ONLY the
-//      production dependency closure plus the migration tool (node-pg-migrate) — no TypeScript, Jest, ESLint, no sources
-//      of the apps, no source maps, no .env file;
-//   3. refuses to continue when a secret-looking value, a private key, a source map or a design-preview file is present;
-//   4. writes RELEASE.json (source SHA, Node version, platform) and MANIFEST.sha256 (every file);
-//   5. creates a deterministic 11ship-<sha>-ubuntu24-amd64.tar.gz and its .sha256 next to it.
-// It never reads, writes or prints a secret, and never contacts a database or a server.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -21,10 +8,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export const ARTIFACT_PLATFORM = 'ubuntu24-amd64';
-/** Operator tool that must be runnable from the release: it is a devDependency of the repository. */
 export const OPERATOR_TOOLS = ['node-pg-migrate'];
 
-/** Files and folders copied verbatim from the repository (relative paths). */
 export const COPY_ENTRIES = [
   ['apps/backend/dist', 'apps/backend/dist'],
   ['apps/admin-web/dist', 'apps/admin-web/dist'],
@@ -40,7 +25,7 @@ export const COPY_ENTRIES = [
   ['scripts/android-attestation-refresh.mjs', 'scripts/android-attestation-refresh.mjs'],
   ['scripts/deploy/android-readiness.cjs', 'scripts/deploy/android-readiness.cjs'],
   ['scripts/deploy/vps-update.py', 'scripts/deploy/vps-update.py'],
-  ['ops/m14/gateway-gate.sh', 'ops/m14/gateway-gate.sh'], // M14 gateway gate: run by vps-update.py before a backend release is changed (P6-1 round 2)
+  ['ops/m14/gateway-gate.sh', 'ops/m14/gateway-gate.sh'],
   ['scripts/deploy/vps-diagnose.py', 'scripts/deploy/vps-diagnose.py'],
   ['ops/selfhosted', 'ops/selfhosted'],
   ['ops/vinahost', 'ops/vinahost'],
@@ -54,9 +39,7 @@ export const COPY_ENTRIES = [
   ['.node-version', '.node-version'],
 ];
 
-/** Anything that must never be in the artifact. Checked on file NAMES. */
 const FORBIDDEN_NAMES = [/\.map$/, /(^|\/)\.env($|\.)/, /\.(pem|key|p12|jks|keystore)$/i, /(^|\/)design(\.html|\.css)?$/, /id_rsa|id_ed25519/];
-/** ... and on the CONTENT of our own files (not third-party node_modules). */
 const FORBIDDEN_CONTENT = [
   /-----BEGIN (RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/,
   /\bpostgres(ql)?:\/\/[^\s:@/]+:(?!<)[^\s@/]{3,}@/i,
@@ -104,7 +87,6 @@ function sha256File(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
-/** Directory of package `name` as Node would resolve it from `fromDir`, or undefined. */
 function resolvePackageDir(name, fromDir) {
   let dir = fromDir;
   for (;;) {
@@ -120,7 +102,6 @@ function resolvePackageDir(name, fromDir) {
   }
 }
 
-/** The set of package directories needed at run time: dependencies, optionalDependencies and peers, transitively. */
 export function dependencyClosure(rootNames, fromDir = root) {
   const seen = new Map();
   const queue = rootNames.map((name) => ({ name, from: fromDir, required: true }));
@@ -164,7 +145,6 @@ function copyPackageDirs(closure, stage) {
     cpSync(dir, join(stage, rel), {
       recursive: true,
       dereference: true,
-      // A nested node_modules of a package is copied only when the closure names it on its own.
       filter: (source) => {
         const inside = relative(dir, source).split(sep);
         return !inside.includes('node_modules') && !source.endsWith('.map');
@@ -206,7 +186,6 @@ export function runtimePackageJson(sha) {
   };
 }
 
-/** Throws when the tree holds anything that must not ship. Returns the number of files checked. */
 export function assertCleanTree(stage) {
   const problems = [];
   const files = walk(stage);
@@ -233,8 +212,6 @@ export function assertCleanTree(stage) {
   return files.length;
 }
 
-// A retry for one source SHA must not change the immutable release bytes.
-// Keep interactive web builds timestamped normally; normalize only the packaged copies.
 export function normalizeWebBuildTimes(stage, epoch) {
   const builtAt = new Date(epoch * 1000).toISOString();
   for (const app of ['admin-web', 'early-web']) {

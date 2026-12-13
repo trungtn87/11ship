@@ -90,7 +90,6 @@ describe('DiscoveryRouteService', () => {
       available: true,
       route: async (from: { lat: number; lng: number }, to: { lat: number; lng: number }) => {
         legs.push({ from, to });
-        // Asymmetric fake: leaving the pickup point is 5200 m, arriving at it is 3100 m.
         const geometry = 'oqjfj@_dntiEoe`@nkX';
         return from.lat === pickup.lat && from.lng === pickup.lng
           ? { distanceM: 5200, seconds: 900, geometry, routeVersion: 'test' }

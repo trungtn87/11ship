@@ -1,8 +1,5 @@
 name: Mobile iOS
 
-# Builds the two iOS apps for the SIMULATOR without signing (compile check of the Flutter app and the n11_native_ios plugin). Run it by hand: macOS minutes
-# cost ten times Linux minutes; a pull request runs it only when an iOS file changes. It makes no IPA, uses no secret and publishes nothing; signing and TestFlight are a later, separate step.
-
 on:
   workflow_dispatch:
     inputs:
@@ -80,7 +77,6 @@ jobs:
             (cd "$d" && flutter pub get)
           done
 
-      # Placeholder (not real) Firebase identifiers: this build only proves that the push code, the entitlement and the pods compile and link. It is never installed.
       - name: Prepare the iOS project
         env:
           FCM_PROJECT_ID: ci-placeholder-project
@@ -103,8 +99,6 @@ jobs:
             --dart-define=SIGNING_MODE="unsigned" \
             --dart-define=DEVICE_ENVIRONMENT="$DEVICE_ENVIRONMENT"
 
-      # The Cao Bang offline map is a CocoaPods resource of the n11_m14_map plugin (a framework in Flutter's Podfile). If it is missing from the built app,
-      # the map shows "no package" on a device. Found anywhere in the app (framework or app bundle); the paths found are printed to the log.
       - name: Cao Bang map package is inside the built app
         run: |
           set -euo pipefail
@@ -116,11 +110,6 @@ jobs:
             echo "$rel found at: $found"
           done
 
-      # App Store privacy manifests (PrivacyInfo.xcprivacy). Our two plugins that use required-reason APIs (n11_native_ios: UserDefaults; n11_m14:
-      # systemUptime) ship their manifest in a resource bundle named by the podspec; it must be inside the built app. Missing or not a valid plist = FAIL.
-      # Which bundles are required depends on the plugins the app links (matrix.privacy_bundles): 11Food does not depend on n11_m14 (only n11_m14_map,
-      # which calls no required-reason API and has no manifest), so it requires only n11_native_ios_privacy.
-      # Third-party SDK manifests (Flutter, MapLibre, Firebase*) are only LISTED here, for comparison with App Store Connect; they are not enforced.
       - name: Privacy manifests are inside the built app
         run: |
           set -euo pipefail

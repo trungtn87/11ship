@@ -3,10 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../m13/m13_ops.dart' show OpsClient;
 
-// One real position fix, taken only when the person presses the button at the shop (foreground, one shot, no tracking). The native
-// side (mobile/tool/android-templates/kotlin/N11LocationChannel.kt) asks for the minimal foreground location permission, refuses a
-// mock provider, and never keeps listening. There is no default position and no way to type coordinates to pass the gate.
-
 enum LocationFailure { denied, disabled, timeout, unavailable }
 
 class LocationException implements Exception {
@@ -26,18 +22,14 @@ class LocationFix {
   final double longitude;
   final double? accuracyMeters;
   final DateTime takenAt;
-  /// True for an Android fix obtained with approximate permission.
   final bool approximate;
 }
 
 abstract class LocationProvider {
-  /// Asks for permission when needed and takes ONE fix. Throws [LocationException].
   Future<LocationFix> currentFix();
 }
 
 class MethodChannelLocationProvider implements LocationProvider {
-  /// [reportFaults] false for a flow that must not write to the server (for example the Ship guest home): the fix and the refusal still reach the
-  /// caller; only the ops report of a phone fault is skipped.
   MethodChannelLocationProvider({MethodChannel? channel, this.reportFaults = true}) : _channel = channel ?? const MethodChannel('vn.eleven.n11/location');
 
   final MethodChannel _channel;
@@ -48,7 +40,6 @@ class MethodChannelLocationProvider implements LocationProvider {
     try {
       return await _currentFix();
     } on LocationException catch (error) {
-      // A refusal of the person (permission denied, GPS switched off) is their choice; a timeout or a phone that cannot give a fix is a fault worth knowing.
       if (reportFaults && (error.failure == LocationFailure.unavailable || error.failure == LocationFailure.timeout)) {
         OpsClient.report(kind: 'MAP_ERROR', code: 'LOCATION_${error.failure.name.toUpperCase()}', message: 'One-shot location failed');
       }

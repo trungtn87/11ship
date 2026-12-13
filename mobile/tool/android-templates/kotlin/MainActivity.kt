@@ -10,7 +10,6 @@ import vn.eleven.n11.N11LocationChannel
 import vn.eleven.n11.N11PushChannel
 import vn.eleven.n11.N11UpdateChannel
 
-// The device bridge plus the M08 push channel (a stub on a build without a push provider).
 class MainActivity : FlutterActivity() {
     private var location: N11LocationChannel? = null
     private var push: N11PushChannel? = null

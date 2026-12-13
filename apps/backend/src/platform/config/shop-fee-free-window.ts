@@ -1,10 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from './app-config';
 
-/**
- * Answers "is the shop platform fee free at this instant?" from SHOP_FEE_FREE_UNTIL. The window is open while `now < untilMs`, judged by the server clock at
- * the moment of the decision. Without the variable it is never open.
- */
 @Injectable()
 export class ShopFeeFreeWindow {
   readonly #untilMs: number | undefined;

@@ -22,7 +22,6 @@ function objectWithOnly(value: unknown, allowed: readonly string[]): Record<stri
   return value as Record<string, unknown>;
 }
 
-/** What a phone may tell about itself besides the OTP work (M13). Every field is optional: a field the phone does not send is "not reported", never guessed. */
 export interface HeartbeatTelemetry {
   readonly batteryPercent: number | null;
   readonly charging: boolean | null;
@@ -34,7 +33,6 @@ export interface HeartbeatTelemetry {
 
 export interface HeartbeatInput {
   readonly appVersion: string | null;
-  /** The installed versionCode, when the phone sends it (the update offer compares it). */
   readonly appVersionCode: number | null;
   readonly smsPermission: boolean | null;
   readonly paused: boolean | null;

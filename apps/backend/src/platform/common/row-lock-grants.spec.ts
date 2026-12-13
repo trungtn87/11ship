@@ -2,14 +2,6 @@ import { describe, expect, it } from '@jest/globals';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-// Static guard (narrow): every table that backend SQL locks with FOR UPDATE / FOR NO KEY UPDATE / FOR SHARE / FOR KEY SHARE must be granted
-// UPDATE to the runtime role ship11_app in ops/selfhosted/02-runtime-grants.sql. PostgreSQL requires UPDATE privilege for all four lock modes;
-// the CI test role owns the tables and therefore never hits that check, so only a static comparison catches a missing grant before the VPS does.
-//
-// Limits (deliberately narrow): it reads SQL string literals of non-spec .ts files under apps/backend/src, strips comments, expands same-file
-// `const X = \`...\`` interpolations and resolves `FOR ... OF alias` through the aliases declared in the same file. Anything it cannot resolve
-// fails the test (it is never silently skipped). It does not analyse dynamic SQL built outside a literal, nor other services under apps/.
-
 const REPO_ROOT = process.cwd();
 const SOURCE_ROOT = path.join(REPO_ROOT, 'apps', 'backend', 'src');
 const GRANTS_FILE = path.join(REPO_ROOT, 'ops', 'selfhosted', '02-runtime-grants.sql');
@@ -17,9 +9,6 @@ const GRANTS_FILE = path.join(REPO_ROOT, 'ops', 'selfhosted', '02-runtime-grants
 const LOCK = /\bFOR\s+(?:NO\s+KEY\s+UPDATE|KEY\s+SHARE|UPDATE|SHARE)\b/;
 const NOT_ALIAS = new Set(['where', 'on', 'left', 'right', 'inner', 'outer', 'join', 'order', 'group', 'limit', 'set', 'for', 'lateral', 'cross', 'using', 'as', 'natural', 'and', 'or', 'union', 'having', 'returning']);
 
-/** Accepted, reviewed exceptions: a table that is locked but not granted UPDATE. Each entry must still be a real gap (the test fails when it is fixed, so the entry is removed). */
-// Empty: wallet_commission_policies was fixed by migration 1798070400000 (advisory lock, no row lock, no LOCK TABLE) and
-// CommissionPolicyRepository.lockCurrent (PR #427). Add an entry only with a documented, owner-approved gap.
 const KNOWN_GAPS: ReadonlyArray<{ readonly table: string; readonly file: string; readonly reason: string }> = [];
 
 function sourceFiles(dir: string): string[] {
@@ -69,7 +58,6 @@ function grantedUpdateTables(): Set<string> {
   return granted;
 }
 
-/** One FOR-lock clause in a SQL literal with the relations of its own query block (same parenthesis depth). */
 function lockBlocks(text: string): Array<{ readonly of: string[]; readonly blockTables: string[] }> {
   type Event = { readonly kind: 'lock'; readonly depth: number; readonly of: string[] } | { readonly kind: 'table'; readonly depth: number; readonly table: string };
   const events: Event[] = [];
@@ -103,7 +91,6 @@ function findLocks(): LockFinding[] {
     const relative = path.relative(REPO_ROOT, file).split(path.sep).join('/');
     const source = stripComments(readFileSync(file, 'utf8'));
     const consts = constantsOf(source);
-    // Alias -> table, from every FROM/JOIN app.<table> <alias> in this file (a table without alias maps to itself).
     const aliases = new Map<string, string>();
     const literals = literalsOf(source).map((text) => expand(text, consts));
     for (const text of literals) {
@@ -119,10 +106,8 @@ function findLocks(): LockFinding[] {
       for (const lock of lockBlocks(text)) {
         let targets: string[];
         if (lock.of.length > 0) {
-          // FOR UPDATE OF alias: only the named relations are locked.
           targets = lock.of.map((alias) => aliases.get(alias) ?? `UNRESOLVED_ALIAS:${alias}`);
         } else {
-          // Without OF: every relation of the query block that holds this FOR clause (same parenthesis depth; subqueries are other blocks).
           targets = lock.blockTables;
         }
         if (targets.length === 0) {

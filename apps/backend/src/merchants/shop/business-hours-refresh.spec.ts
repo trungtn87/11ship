@@ -4,9 +4,9 @@ import { businessHoursRefreshMs } from './business-hours-refresh';
 const hours = Array.from({ length: 7 }, (_, i) => ({ weekday: i + 1, startMinute: 900, endMinute: 1320, endDayOffset: 0 }));
 describe('server-relative schedule refresh (#204)', () => {
   it.each([
-    ['2026-10-25T14:59:59Z', 1000], // Sunday 21:59:59 -> close
-    ['2026-10-25T15:00:00Z', 17 * 3600000], // Sunday 22:00 -> Monday 15:00
-    ['2026-10-26T07:59:59Z', 1000], // Monday 14:59:59 -> open
+    ['2026-10-25T14:59:59Z', 1000],
+    ['2026-10-25T15:00:00Z', 17 * 3600000],
+    ['2026-10-26T07:59:59Z', 1000],
     ['2026-10-26T08:00:00Z', 7 * 3600000],
   ])('%s refreshes at next boundary', (at, expected) => {
     expect(businessHoursRefreshMs(hours, at)).toBe(expected);

@@ -78,7 +78,6 @@ Future<void> registrationDetails(WidgetTester tester) async {
 }
 
 void main() {
-  // OD-28: "Voucher của tôi" is not offered (VoucherScreen itself stays, unreachable from the menu).
   testWidgets('food account: no voucher-entry for guest or signedIn', (WidgetTester tester) async {
     final SessionController session = await pump(tester, healthy());
     await openTab(tester, 'account');
@@ -127,13 +126,12 @@ void main() {
     expect(find.byType(N11BottomNav), findsOneWidget);
   });
 
-  testWidgets('five tabs for a guest in the agreed order (BXH before Tài khoản), ready banner shown', (WidgetTester tester) async {
+  testWidgets('four tabs for a guest in the agreed order, ready banner shown', (WidgetTester tester) async {
     await pump(tester, healthy());
-    for (final String label in <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'BXH', 'Tài khoản']) {
+    for (final String label in <String>['Trang chủ', 'Đơn hàng', 'Gọi ship', 'Tài khoản']) {
       expect(find.descendant(of: find.byType(N11BottomNav), matching: find.text(label)), findsOneWidget, reason: label);
     }
     expect(find.byKey(const Key('tab-shop')), findsNothing);
-    // Ready is quiet: no banner is shown when the server is fine (the diagnostics screen shows the details).
     expect(find.byKey(const Key('connection-banner')), findsNothing);
   });
 
@@ -156,7 +154,7 @@ void main() {
     await tester.tap(find.byKey(const Key('register-next')));
     await tester.pumpAndSettle();
     expect(tester.widget<ListTile>(find.byKey(const Key('purpose-owner'))).selected, isTrue);
-    expect(buildFoodTabs(session).map((TabSpec tab) => tab.id), <String>['home', 'orders', 'call', 'ranking', 'account']);
+    expect(buildFoodTabs(session).map((TabSpec tab) => tab.id), <String>['home', 'orders', 'call', 'account']);
     expect(api.to('POST', '/v1/client-auth/register'), isEmpty);
   });
 
@@ -167,10 +165,10 @@ void main() {
     final SessionController session = createSessionController(ClientApp.food, config, transport: api, bridge: FakeDeviceBridge());
     await session.start();
     await session.login(phone: '0901234567', password: 'Correct-Horse-9');
-    expect(buildFoodTabs(session).map((TabSpec tab) => tab.id), <String>['home', 'orders', 'call', 'ranking', 'account']);
+    expect(buildFoodTabs(session).map((TabSpec tab) => tab.id), <String>['home', 'orders', 'call', 'account']);
     server.owner = true;
     await session.refreshIdentity();
-    expect(buildFoodTabs(session).map((TabSpec tab) => tab.id), <String>['home', 'orders', 'call', 'ranking', 'account']);
+    expect(buildFoodTabs(session).map((TabSpec tab) => tab.id), <String>['home', 'orders', 'call', 'account']);
     expect(server.contexts, isEmpty);
   });
 
@@ -191,7 +189,6 @@ void main() {
     expect(tester.widget<N11Button>(login).onPressed, isNotNull);
     expect(tester.widget<N11Button>(register).onPressed, isNotNull);
     expect(find.text('Quản lý cửa hàng'), findsNothing);
-    // Trợ giúp is the one tool row a guest sees (it opens before sign-in).
     expect(find.byKey(const Key('open-help-center')), findsOneWidget);
     expect(find.text('Chẩn đoán kết nối'), findsNothing);
     expect(find.textContaining('chờ backend'), findsNothing, reason: texts(tester));
@@ -209,7 +206,6 @@ void main() {
     expect(find.byKey(const Key('help-article-order-food')), findsOneWidget, reason: 'guests may read how to order');
     expect(find.byKey(const Key('help-article-view-cancel-order')), findsNothing, reason: 'signed-in customers only');
     expect(find.byKey(const Key('help-article-shipper-top-up')), findsNothing, reason: 'shipper article');
-    // Open one article: its steps are numbered.
     await tester.tap(find.byKey(const Key('help-article-register')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('help-step-number-1')), findsOneWidget);
@@ -325,7 +321,6 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('otp-waiting')), findsOneWidget, reason: 'queued, not sent yet');
     expect(find.byKey(const Key('otp-code')), findsNothing);
-    // The first poll (3 s) still says PENDING_DELIVERY, the second one SENT.
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
     expect(find.byKey(const Key('otp-code')), findsNothing);
@@ -345,7 +340,6 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('otp-change-phone')));
     await tester.tap(find.byKey(const Key('otp-change-phone')));
     await tester.pump();
-    // Editing the phone drops the proof and closes the submit again.
     await tester.enterText(find.byKey(const Key('register-phone')), '0909999999');
     await tester.pump();
     expect(find.byKey(const Key('otp-verified')), findsNothing);
@@ -408,7 +402,6 @@ void main() {
     await tester.pumpWidget(N11App(brand: foodBrand, tabs: buildFoodTabs(session, flows: flows), config: config, transport: healthy(), pollInterval: Duration.zero));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('tab-search')), findsNothing);
-    // Issue #411: a featured shop is shown in the "Quán nổi bật" row and again in "Quán gần bạn".
     expect(find.text('Ốc 11'), findsWidgets);
     await tester.tap(find.byKey(const Key('home-search')));
     await tester.pumpAndSettle();

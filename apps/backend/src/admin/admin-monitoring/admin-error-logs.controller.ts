@@ -74,7 +74,6 @@ function parseQuery(value: unknown): ErrorLogQuery {
   };
 }
 
-/** M13 / issue #155. Read-only diagnostic endpoint, never executes journalctl or reads arbitrary paths. */
 @Controller('admin/monitoring')
 export class AdminErrorLogsController {
   readonly #origins: ReadonlySet<string>;
@@ -93,7 +92,6 @@ export class AdminErrorLogsController {
     if (origin !== undefined && (typeof origin !== 'string' || !this.#origins.has(origin))) {
       throw new AppError('ADMIN_CSRF_INVALID');
     }
-    // Check live session AND role on the server, on every call. ADMIN is never grantable.
     const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
     const actor = await this.sessions.me(token);
     if (actor.adminRole !== 'SYSTEM') throw new AppError('ADMIN_FORBIDDEN');

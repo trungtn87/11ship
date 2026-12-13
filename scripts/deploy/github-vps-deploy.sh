@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Manual main-only workflow. No password, env upload, unreviewed migration or host-key bypass.
 set -euo pipefail
 [[ ${SOURCE_SHA:-} =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid source SHA' >&2; exit 1; }
 test -n "${VPS_SSH_PRIVATE_KEY:-}" && test -n "${VPS_KNOWN_HOSTS:-}" || {

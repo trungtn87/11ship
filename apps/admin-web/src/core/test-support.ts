@@ -1,5 +1,3 @@
-// Unit-test helpers for the admin web core (compiled only by tsconfig.test.json; never shipped to the browser build,
-// which excludes nothing but *.spec.ts - this file has no DOM or Node dependency and is harmless if bundled).
 import { AdminActivationApi } from './activation-api.js';
 import { AdminAuthApi, Transport, TransportRequest, TransportResponse } from './api.js';
 import { Clock } from './controller.js';
@@ -13,10 +11,6 @@ export interface Scripted {
 
 type Step = Scripted | 'network' | Promise<Scripted | 'network'>;
 
-/**
- * A scripted transport: each call takes the next answer queued for "METHOD /path". Every request is recorded. A path
- * without a queued answer fails the test loudly.
- */
 export class FakeServer {
   readonly requests: TransportRequest[] = [];
   readonly #queues = new Map<string, Step[]>();
@@ -87,7 +81,6 @@ export const enrollmentOk = () =>
   ok({ secret: SECRET, otpauth_uri: `otpauth://totp/11Ship%20Admin:%2B84912345678?secret=${SECRET}&issuer=11Ship%20Admin`, expires_at: FUTURE });
 export const noSession = () => fail(401, 'ADMIN_SESSION_INVALID');
 
-/** A manual clock: timers run only when the test advances time. */
 export class FakeClock implements Clock {
   #now = Date.parse('2026-10-09T09:00:00.000Z');
   #timers: { at: number; callback: () => void; id: number }[] = [];
@@ -107,7 +100,6 @@ export class FakeClock implements Clock {
     this.#timers = this.#timers.filter((timer) => timer.id !== handle);
   }
 
-  /** Number of timers still scheduled (a finished request must leave none behind). */
   pending(): number {
     return this.#timers.length;
   }
@@ -127,14 +119,12 @@ export class FakeClock implements Clock {
   }
 }
 
-/** Lets pending promise continuations run. */
 export async function settle(): Promise<void> {
   for (let index = 0; index < 20; index += 1) {
     await Promise.resolve();
   }
 }
 
-/** A promise the test resolves by hand (to look at the screen while a request is in flight). */
 export function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -142,8 +132,6 @@ export function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => voi
   });
   return { promise, resolve };
 }
-
-// ---- 1B (invitations) fixtures ----
 
 export const INVITATION_ID = '11111111-1111-4111-8111-111111111111';
 export const OPERATION_ID = '22222222-2222-4222-8222-222222222222';
@@ -204,8 +192,6 @@ export const issuedReissued = (): Scripted => ({
 });
 export const revokedOk = (): Scripted => ok({ invitation: invitationWire({ status: 'REVOKED', version: 2, terminal_at: '2026-10-09T09:01:00.000Z' }) });
 export const listOk = (items: unknown[] = [invitationWire()], next: string | null = null) => ok({ items, next_cursor: next });
-
-// ---- 1C (activation) fixtures ----
 
 export const startedFresh = (): Scripted => ({ status: 201, body: { data: { state: 'STARTED', csrf_token: 'csrf-act-1', expires_at: FUTURE } } });
 export const actState = (state: string, extra: Record<string, unknown> = {}): Scripted =>

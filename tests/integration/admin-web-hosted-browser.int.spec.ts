@@ -11,16 +11,6 @@ import { ADMIN_ORIGIN, AdminApp, count, createSystem, enrollAndLogin, rewindAcce
 import { freePort, repoRoot, runScript } from './support/admin-web-harness';
 import { Browser, CdpCookie, launchChrome, Page } from './support/cdp';
 
-// Issue #49 (F2) — the BUILT administration web served by the NEW hosting (installAdminWebHosting, with its own CSP and
-// headers) from the SAME Nest process as the API, in a real headless Chrome, against the real Admin backend and
-// PostgreSQL. This is the evidence for the new hosting middleware. It deliberately does NOT use scripts/admin-web-dev.mjs
-// (the old local front proxy): the only thing between Chrome and Nest here is a TLS terminator that copies bytes without
-// understanding HTTP, so no header, status or body is added, removed or rewritten on the way. Chrome needs HTTPS because
-// the administration cookies are __Host-* cookies; Render terminates HTTPS in the same way in staging.
-//
-// No fake OTP is involved: the activation API is not enabled in this suite (staging has no OTP adapter). The activation
-// flow on the hosted page is therefore NOT accepted by this suite; see docs/evidence/M00-D2-reconcile-49.md.
-
 describe('issue #49 — hosted admin web (new hosting, same origin as the API) in a real browser', () => {
   let app: AdminApp;
   let browser: Browser;
@@ -61,7 +51,6 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
     });
     await new Promise<void>((resolve) => terminator.listen(port, '127.0.0.1', resolve));
     browser = await launchChrome(spkiHash);
-    // The CSP the hosting really sends (read from the running process, not copied into the test).
     hostingCsp = (await (await fetch(`${app.running.baseUrl}/`)).headers.get('content-security-policy')) ?? '';
   }, 120_000);
 
@@ -83,7 +72,6 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
     readonly failed: string[];
   }
 
-  /** A fresh page that records every CSP violation (in-page event + the network layer's `blockedReason`). */
   async function watchedPage(): Promise<Watched> {
     const page = await browser.newPage();
     await page.viewport(1280, 800, false);
@@ -94,7 +82,6 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
       source: `window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));`,
     });
     page.on('Network.loadingFailed', (params) => {
-      // A fetch cancelled by the test's own navigation (goto/reload) is not a failure; a blocked or failed load is.
       if (params.canceled !== true) {
         failed.push(JSON.stringify(params).slice(0, 300));
       }
@@ -144,7 +131,6 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
     await page.goto(`${origin}/`);
     await page.waitFor(`document.querySelector('#login-title')`);
 
-    // The document and the API are the SAME origin; the CSP the browser enforces is the hosting's.
     expect(hostingCsp).toContain("default-src 'none'");
     const served = await page.evaluate<{ csp: string | null; cache: string | null; type: string | null }>(
       `fetch(location.href).then((r) => ({ csp: r.headers.get('content-security-policy'), cache: r.headers.get('cache-control'), type: r.headers.get('x-content-type-options') }))`,
@@ -161,7 +147,6 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
     await page.waitFor(`document.querySelector('#shell-title')`);
     expect(await page.text('.lead .role-badge')).toBe('SYSTEM');
 
-    // The shell was built from GET /me on the same origin.
     expect(page.requests.some((request) => request.method === 'GET' && request.url === `${origin}/v1/admin-auth/me`)).toBe(true);
     const session = await ourCookies(page);
     expectHostCookie(session.get(ADMIN_SESSION_COOKIE));
@@ -171,7 +156,6 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
     expect(lifetime).toBeLessThanOrEqual(8 * 3600 + 5);
     await expectNothingStored(page, [first.secret, system.password]);
 
-    // Deep links: a reload of an application route opens the application (served by the hosting), and keeps the session.
     await page.goto(`${origin}/invitations`);
     await page.waitFor(`document.querySelector('#invitations-new')`);
     await page.reload();
@@ -183,26 +167,22 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
     expect(await count(app.pool, 'SELECT 1 FROM app.admin_sessions WHERE user_id = $1::uuid AND revoked_at IS NULL', [system.userId])).toBe(1);
     await expectNothingStored(page, [first.secret, system.password]);
 
-    // Logout through the shell (back on /): 204, cookies gone, the session revoked, a reload stays on login.
     await page.goto(`${origin}/`);
     await page.waitFor(`document.querySelector('#shell-title')`);
-    // The logout item lives in the account menu of the sidebar footer (D03): open the menu, then choose "Đăng xuất".
     await page.click('.side-more');
     await page.waitFor(`document.querySelector('#account-menu') && !document.querySelector('#account-menu').hidden`);
     await page.click('#account-menu .menu-item-danger');
     await page.waitFor(`document.querySelector('#login-title')`);
     expect((await ourCookies(page)).size).toBe(0);
-    expect(await count(app.pool, 'SELECT 1 FROM app.admin_sessions WHERE user_id = $1::uuid AND revoked_at IS NOT NULL', [system.userId])).toBe(2); // the API-prepared session (replaced by the browser login) + the browser session (logout)
+    expect(await count(app.pool, 'SELECT 1 FROM app.admin_sessions WHERE user_id = $1::uuid AND revoked_at IS NOT NULL', [system.userId])).toBe(2);
     await page.reload();
     await page.waitFor(`document.querySelector('#login-title')`);
 
-    // Nothing was blocked by the CSP, nothing left the origin, nothing failed, no console error.
     expect(await violationsOf(page)).toEqual([]);
     expect(blocked).toEqual([]);
     expect(failed).toEqual([]);
     expect(page.consoleErrors).toEqual([]);
     expect(page.requests.filter((request) => !request.url.startsWith(`${origin}/`) && !request.url.startsWith('data:'))).toEqual([]);
-    // The page really loaded its assets from the hosting (script, style, font), not from anywhere else.
     const paths = page.requests.map((request) => new URL(request.url).pathname);
     expect(paths).toContain('/js/dom/main.js');
     expect(paths).toContain('/styles.css');
@@ -220,7 +200,6 @@ describe('issue #49 — hosted admin web (new hosting, same origin as the API) i
       `fetch('/nothing-here').then(async (r) => ({ status: r.status, csp: r.headers.get('content-security-policy'), body: await r.text() }))`,
     );
     expect(unknown).toEqual({ status: 404, csp: hostingCsp, body: '' });
-    // The API under /v1 is never answered by the hosting.
     const api = await page.evaluate<{ status: number; type: string | null }>(
       `fetch('/v1/admin-auth/me').then((r) => ({ status: r.status, type: r.headers.get('content-type') }))`,
     );

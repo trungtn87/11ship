@@ -21,13 +21,6 @@ export interface PushRunResult {
 
 type Decision = { readonly kind: 'SEND'; readonly sound: boolean; readonly vibrate: boolean } | { readonly kind: 'SKIP'; readonly reason: string } | { readonly kind: 'EXPIRE' };
 
-/**
- * Sends the pending pushes (M08.02). Every attempt decides AGAIN, from the database clock and the rows as they are now: the push's own deadline, whether the
- * token and its session are still alive (a logout, a replacement or a revocation ends the link), the Administration's channel switch, the account's own
- * setting, whether the fact is still current (an offer that was taken or expired is not announced; an older fact never follows a newer one) and whether the
- * provider is configured. Attempts are bounded; a retry waits base * 2^(n-1) seconds and never beyond the push's deadline. SENT only means the provider
- * accepted the message.
- */
 @Injectable()
 export class PushDispatcher {
   constructor(
@@ -74,7 +67,6 @@ export class PushDispatcher {
           await this.#finish(job, { kind: 'FAILED', code: result.code, evidence: result.evidence });
           counts.failed += 1;
         } else if (Date.now() + delayMs >= job.expiresAtMs) {
-          // The retry could only happen after the push is no longer worth sending: it ends here, with the evidence of the last attempt.
           await this.#finish(job, { kind: 'FAILED', code: result.code, evidence: result.evidence });
           counts.failed += 1;
         } else {
@@ -128,7 +120,6 @@ export class PushDispatcher {
     return { kind: 'SEND', sound: settings.sound, vibrate: settings.vibrate };
   }
 
-  /** The push key of a new-offer push is `offer:<delivery>:<round>`: the delivery must still be in THAT round and open. */
   async #offerStillOpen(context: Parameters<Parameters<TransactionManager['withTransaction']>[0]>[0], job: PushJob): Promise<boolean> {
     const key = await context.query<{ push_key: string }>(`SELECT push_key FROM app.notification_pushes WHERE push_id = $1::uuid`, [job.pushId]);
     const match = /^offer:([0-9a-f-]{36}):(\d+)$/.exec(key.rows[0]?.push_key ?? '');

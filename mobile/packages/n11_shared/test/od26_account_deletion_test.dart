@@ -5,15 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// OD-26 (Owner order 2026-11-23): the owner's own account deletion from the Account tab, from the signed-in app only. Covers: a pre-check that
-// blocks (nothing is sent), a balance below the minimum withdrawal that must be agreed before a code is sent, a successful code and
-// confirmation (this device signs out), and a wrong code (the form stays).
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 typedef _Env = ({SessionController session, FakeApiTransport api, FakeDeviceBridge bridge});
 
-/// A signed-in session (the customer identity from the account routes).
 Future<_Env> _signedIn() async {
   final FakeApiTransport api = FakeApiTransport();
   installAccountRoutes(api);
@@ -53,7 +48,6 @@ Future<void> _openScreen(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// The pre-check answer: READY (with the amounts) or BLOCKED (with the reasons).
 ApiResponse _precheck({bool ready = true, int balance = 0, List<Map<String, Object?>> blockers = const <Map<String, Object?>>[]}) => json(200, <String, Object?>{
       'data': <String, Object?>{
         'status': ready ? 'READY' : 'BLOCKED',

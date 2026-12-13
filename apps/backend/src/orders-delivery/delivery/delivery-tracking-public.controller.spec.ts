@@ -31,7 +31,6 @@ it('moves the live marker without making the third-party basemap follow the driv
 
 const res = { setHeader: (): void => undefined };
 const request = (remote: string, forwardedFor?: string) => ({
-  // Express `ip` stays the socket address (trust proxy is off); the controller must not read it.
   ip: remote,
   headers: forwardedFor === undefined ? {} : { 'x-forwarded-for': forwardedFor },
   socket: { remoteAddress: remote },
@@ -56,7 +55,6 @@ async function exhaust(c: DeliveryTrackingPublicController, make: () => ReturnTy
 describe('public tracking limiter identity (P5-7b)', () => {
   it('an untrusted source cannot pick its bucket with X-Forwarded-For', async () => {
     const c = controller();
-    // Same socket, a new forged address on each request: still one bucket, so it is limited.
     let seq = 0;
     await exhaust(c, () => request('198.51.100.7', `203.0.113.${(seq += 1)}`));
   });
@@ -64,7 +62,6 @@ describe('public tracking limiter identity (P5-7b)', () => {
   it('an untrusted source cannot spend another client\'s bucket by forging its address', async () => {
     const c = controller();
     await exhaust(c, () => request('198.51.100.8', '203.0.113.99'));
-    // The forged victim address was never charged.
     expect(await hit(c, request('198.51.100.9'))).toBe(200);
     expect(await hit(c, request(PROXY, '203.0.113.99'))).toBe(200);
   });
@@ -92,7 +89,7 @@ describe('public tracking limiter memory bound (P5-7b, overflow bucket)', () => 
       expect(await hit(c, request(`203.0.${Math.floor(i / 250)}.${i % 250}`))).toBe(200);
     }
     expect(await hit(c, request('203.0.200.1'))).toBe(429);
-    expect(await hit(c, request('203.0.200.2'))).toBe(429); // a different new source is in the same spent bucket
+    expect(await hit(c, request('203.0.200.2'))).toBe(429);
   });
 
   it('(b) a source already in the table keeps its own 60/min quota while the overflow bucket is spent', async () => {
@@ -104,7 +101,6 @@ describe('public tracking limiter memory bound (P5-7b, overflow bucket)', () => 
       await hit(c, request(`203.0.${Math.floor(i / 250)}.${i % 250}`));
     }
     expect(await hit(c, request('203.0.200.3'))).toBe(429);
-    // Resident source 198.18.0.0 used 1 of 60 above; it still has its own quota.
     for (let i = 0; i < LIMIT - 1; i += 1) expect(await hit(c, request('198.18.0.0'))).toBe(200);
     expect(await hit(c, request('198.18.0.0'))).toBe(429);
   });
@@ -119,7 +115,7 @@ describe('public tracking limiter memory bound (P5-7b, overflow bucket)', () => 
       for (let i = 0; i < LIMIT * 10; i += 1) {
         await hit(c, request(`203.0.${Math.floor(i / 250)}.${i % 250}`));
       }
-      jest.setSystemTime(15_000); // 15 s into the overflow window: 45 s left
+      jest.setSystemTime(15_000);
       const error = await c.getStatus(TOKEN, request('203.0.200.4'), res).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(PublicRateLimitedError);
       expect((error as PublicRateLimitedError).getStatus()).toBe(429);
@@ -142,7 +138,7 @@ describe('public tracking 429 carries Retry-After seconds (P5-7b)', () => {
   it('the refusal is a PublicRateLimitedError (still an HttpException 429) with the seconds left in the window', async () => {
     const c = controller();
     for (let i = 0; i < LIMIT; i += 1) expect(await hit(c, request('198.51.100.60'))).toBe(200);
-    jest.setSystemTime(10_000); // 10 s into the window: 50 s left
+    jest.setSystemTime(10_000);
     const error = await c.getStatus(TOKEN, request('198.51.100.60'), res).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PublicRateLimitedError);
     expect(error).toBeInstanceOf(HttpException);

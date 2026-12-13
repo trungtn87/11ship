@@ -5,16 +5,7 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { FOLD_FROM, FOLD_TO } from './admin-account-read-validation';
 
-// READ-ONLY projections for the administration web (M01-ADMIN account read). No INSERT, UPDATE, DELETE or lock clause here:
-// the actor's locks are taken by the service before any of these runs, and a read changes nothing. Every value reaches the
-// statement as a parameter; the text of a statement never contains anything the client sent.
-//
-// This file reads columns that other modules own (users, user_roles, customer_profiles, shops/shop_members, drivers). It is
-// the one place allowed to do so; the owners' boundary specs name it explicitly. No password, hash, OTP, proof, TOTP, token,
-// bank or GPS column is ever selected.
-
 export type AdminApp = 'CUSTOMER' | 'SHOP' | 'DRIVER';
-/** Storage names of user_roles. The public name of SHOP is SHOP_OWNER (mapped by the service). */
 export type StorageRole = 'CUSTOMER' | 'SHOP' | 'DRIVER';
 
 export interface PermissionRow {
@@ -22,14 +13,11 @@ export interface PermissionRow {
   readonly canView: boolean;
   readonly canReviewProfile: boolean;
   readonly canLock: boolean;
-  /** Dish-group management (SHOP only). Absent = false. */
   readonly canManageCatalog?: boolean;
-  /** Shop activity management: disable / enable a shop (SHOP only). Absent = false. */
   readonly canManageShops?: boolean;
   readonly canCancelOrders?: boolean;
 }
 
-/** What the actor may read, derived once from the CURRENT permission rows (SYSTEM: everything). */
 export interface ReadScope {
   readonly system: boolean;
   readonly customer: boolean;
@@ -42,13 +30,11 @@ export interface UserSummaryRow {
   readonly phoneNormalized: string;
   readonly status: 'ACTIVE' | 'DISABLED';
   readonly createdAtMs: number;
-  /** created_at with microseconds, for the keyset cursor (a millisecond cursor would skip or repeat rows). */
   readonly createdAtUs: string;
   readonly roles: readonly StorageRole[];
   readonly displayName: string | null;
 }
 
-/** One recorded acceptance of a (terms, privacy) pair (app.user_consents is append-only; the time is the database time). */
 export interface ConsentHistoryRow {
   readonly termsVersion: string;
   readonly privacyVersion: string;
@@ -62,18 +48,14 @@ export interface UserDetailRow extends UserSummaryRow {
   readonly customer: { readonly fullName: string | null } | undefined;
   readonly shop: { readonly name: string; readonly status: string } | undefined;
   readonly driver: { readonly status: string } | undefined;
-  /** Facts for the lock hint only (never sent): the origin/shape of the account and ALL its roles, not the projection in `roles`. */
   readonly lock: {
     readonly accountOrigin: AccountOrigin;
     readonly phoneVerified: boolean;
-    /** anonymized_at is set (Owner 2026-11-22): the account can never be unlocked again. */
     readonly anonymized: boolean;
     readonly allRoles: readonly string[];
   };
-  /** Why the account is locked (DISABLED rows only) and since when; older locks carry no reason (read as not self-recoverable). */
   readonly lockReason: 'DELETE_REQUEST' | 'VIOLATION' | 'SECURITY' | null;
   readonly lockedAtMs: number | null;
-  /** The owner confirmed the deletion of the account and its running work is being finished (DELETE_REQUEST_PENDING, P5-6a); read-only for the administration. */
   readonly deleteRequestedAtMs?: number | null;
 }
 
@@ -87,9 +69,7 @@ export interface AdministratorRow {
 }
 
 export interface SearchParams {
-  /** Folded, LIKE-escaped (`!`) search text, or null. */
   readonly pattern: string | null;
-  /** Digits after "+", or null. */
   readonly phoneDigits: string | null;
 }
 
@@ -116,7 +96,6 @@ const SHOP_OWNER_JOIN = `LEFT JOIN LATERAL (
           WHERE m.user_id = u.user_id AND m.member_role = 'OWNER' ORDER BY s.created_at, s.shop_id LIMIT 1
        ) sh ON true`;
 
-/** USER = not provisioned by an administrator and not an administrator (even a DISABLED one). One row per user. */
 const USER_BASE = `FROM app.users u
        LEFT JOIN app.customer_profiles cp ON cp.user_id = u.user_id
        ${SHOP_OWNER_JOIN}
@@ -124,7 +103,6 @@ const USER_BASE = `FROM app.users u
       WHERE u.account_scope = 'APP_USER'
         AND NOT EXISTS (SELECT 1 FROM app.admin_memberships am WHERE am.user_id = u.user_id)`;
 
-/** Roles the actor can see (storage names). ADMIN without view of an app never sees that app's roles. */
 export function visibleStorageRoles(scope: ReadScope): StorageRole[] {
   const roles: StorageRole[] = [];
   if (scope.customer) {
@@ -171,7 +149,6 @@ function toSummary(row: RawUser): UserSummaryRow {
 
 @Injectable()
 export class AdminAccountReadRepository {
-  /** The CURRENT permission rows of an ADMIN, sorted by app. Read under the actor's shared membership lock. */
   async permissions(context: TransactionContext, userId: string): Promise<PermissionRow[]> {
     const result = await context.query<{ app: AdminApp; can_view: boolean; can_review_profile: boolean; can_lock: boolean; can_manage_catalog: boolean; can_manage_shops: boolean; can_cancel_orders: boolean }>(
       `SELECT app, can_view, can_review_profile, can_lock, can_manage_catalog, can_manage_shops, can_cancel_orders FROM app.admin_app_permissions WHERE user_id = $1::uuid ORDER BY app`,
@@ -224,7 +201,6 @@ export class AdminAccountReadRepository {
     return result.rows.map(toSummary);
   }
 
-  /** One USER inside the actor's scope; undefined for an id that does not exist AND for one outside the scope. */
   async userDetail(context: TransactionContext, scope: ReadScope, userId: string): Promise<UserDetailRow | undefined> {
     const result = await context.query<
       RawUser & {
@@ -281,7 +257,6 @@ export class AdminAccountReadRepository {
     };
   }
 
-  /** The acceptances of the account, newest first (M01-POLICY-01: which version was accepted, when, in which app). At most 20 rows. */
   async consentHistory(context: TransactionContext, userId: string): Promise<ConsentHistoryRow[]> {
     const result = await context.query<{ terms_version: string; privacy_version: string; accepted_ms: string; client_app: string }>(
       `SELECT terms_version, privacy_version, ${epochMs('accepted_at')} AS accepted_ms, client_app
@@ -291,7 +266,6 @@ export class AdminAccountReadRepository {
     return result.rows.map((row) => ({ termsVersion: row.terms_version, privacyVersion: row.privacy_version, acceptedAtMs: toSafeInteger(row.accepted_ms), clientApp: row.client_app }));
   }
 
-  /** Activated ADMINs only (membership + profile). Never SYSTEM, never an invitation. */
   async listAdministrators(context: TransactionContext, params: AdministratorListParams): Promise<AdministratorRow[]> {
     const { search } = params;
     const result = await context.query<{
@@ -338,7 +312,6 @@ export class AdminAccountReadRepository {
     }));
   }
 
-  /** The permission rows of the given administrators, grouped by user. */
   async permissionsOf(context: TransactionContext, userIds: readonly string[]): Promise<Map<string, PermissionRow[]>> {
     const grouped = new Map<string, PermissionRow[]>();
     if (userIds.length === 0) {

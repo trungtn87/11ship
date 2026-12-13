@@ -186,7 +186,6 @@ void main() {
       expect(find.textContaining('Tọa độ: 20.9900, 105.8400'), findsOneWidget);
       expect(find.text('Sửa vị trí'), findsOneWidget);
 
-      // Test clearing pin to submit text-only address (#218)
       await tester.tap(find.byTooltip('Bỏ ghim tọa độ'));
       await tester.pumpAndSettle();
 
@@ -216,12 +215,10 @@ void main() {
         ),
       );
 
-      // Verify guidance does NOT tell shipper to self-fail or cite 3 calls/15 mins
       expect(find.textContaining('chọn "Giao thất bại"'), findsNothing);
       expect(find.textContaining('Báo giao thất bại'), findsNothing);
       expect(find.textContaining('3 cuộc'), findsNothing);
 
-      // Verify guidance directs contacting shop/customer and returning custody
       expect(find.textContaining('liên hệ quán hoặc trung tâm hỗ trợ'), findsOneWidget);
       expect(find.textContaining('mang trả lại quán'), findsOneWidget);
     });
@@ -240,10 +237,8 @@ void main() {
       );
 
       expect(find.text('Hướng dẫn xử lý sự cố'), findsOneWidget);
-      // Collapsed initially
       expect(find.text('Không liên lạc được đối tác/khách'), findsNothing);
 
-      // Tap to expand
       await tester.tap(find.text('Hướng dẫn xử lý sự cố'));
       await tester.pumpAndSettle();
 

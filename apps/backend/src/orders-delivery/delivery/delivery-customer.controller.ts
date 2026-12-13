@@ -28,7 +28,6 @@ export function canonicalBaseUrl(request: AuthenticatedRequest): string {
     const proto = isLocal ? 'http' : 'https';
     return `${proto}://${host}`;
   }
-  // No configured origin and no trusted host: return a relative link (/t/<token>) rather than guessing a domain.
   return '';
 }
 

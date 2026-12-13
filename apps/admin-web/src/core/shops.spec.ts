@@ -50,7 +50,6 @@ describe('admin web shops - the disable / enable flow', () => {
     expect(flow.locked).toBe(true);
     expect(flow.canDismiss).toBe(false);
     expect(flow.dismiss()).toBe(false);
-    // Typing is ignored while the result is unknown: the payload cannot drift away from what may already be executed.
     flow.typed('Lý do khác');
     await flow.submit();
     expect(flow.view.phase).toBe('unknown');
@@ -87,7 +86,6 @@ describe('admin web shops - the disable / enable flow', () => {
     expect(flow.view.phase).toBe('conflict');
     expect(flow.reason).toBe('Vi phạm');
     expect(flow.canDismiss).toBe(true);
-    // Confirming without reading the new state sends nothing.
     expect(await flow.submit()).toBeUndefined();
     expect(sent).toHaveLength(1);
     flow.refreshed(9);

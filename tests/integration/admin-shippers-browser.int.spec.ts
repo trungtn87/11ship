@@ -13,11 +13,6 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { grantRole, Phone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M03 on the Administration web in a REAL Chrome against the real front, backend and PostgreSQL: the Shipper list (search, filter), the
-// detail (profile, bank, readiness, classification, history), the review commands with their popups (reason required, one request,
-// the answer read back), the bank verification, the classification, and the SYSTEM-only wallet parameters page. Screenshots of the real
-// pages go to .test-results/admin-shipper-shots.
-
 const tag = randomBytes(2).toString('hex').toUpperCase();
 const NAME_A = `Nguyễn Văn Duyệt ${tag}`;
 const NAME_B = `Trần Thị Từ Chối ${tag}`;
@@ -32,7 +27,6 @@ interface Person {
   readonly secret: string;
 }
 
-/** The M04 wallet as this browser test needs it: funded for the activation review, not ready for orders (what the page says). The real funding gate is tested in m04-withdrawals. */
 const walletPort: DriverWalletPort = {
   fundingForActivation: () => Promise.resolve({ funded: true }),
   readinessForOrders: () => Promise.resolve({ ready: false, reason: 'WALLET_NOT_AVAILABLE' }),
@@ -66,7 +60,6 @@ describe('admin Shippers (real browser)', () => {
     return { phone, userId: (found.rows[0] as { user_id: string }).user_id, secret };
   }
 
-  /** Current M03: an active Shipper without a profile-review gate; bank details are optional and used for closure refunds. */
   async function seedShipper(fullName: string, holder: string): Promise<string> {
     const phone = randomPhone();
     app.track(phone.normalized);
@@ -104,11 +97,6 @@ describe('admin Shippers (real browser)', () => {
     await page.waitFor(`document.querySelector('#shell-title')`);
   }
 
-  /**
-   * The shell shows its landing page (#shell-title) BEFORE the admin's CURRENT permissions have been read (GET permissions, asynchronous);
-   * the menu is redrawn when they arrive. A check of the menu therefore waits for the entry it expects instead of reading it right after
-   * the sign-in, which on a slow runner is a race and not a permission fault.
-   */
   const waitMenu = (page: Page, expression: string): Promise<void> => page.waitFor(expression);
 
   const shot = async (page: Page, name: string): Promise<void> => {
@@ -141,7 +129,6 @@ describe('admin Shippers (real browser)', () => {
     browser = await launchChrome(spkiHash);
     hash = await new Argon2idPasswordHasher().hash(ADMIN_PASSWORD);
     system = await systemSession(app);
-    // The administrators exist before any browser login: a SYSTEM login in the page ends the earlier SYSTEM session.
     driverAdmin = await activatedAdmin([{ app: 'DRIVER', can_view: true, can_review_profile: true, can_lock: false }], `Quản trị Shipper ${tag}`);
     shopAdmin = await activatedAdmin([{ app: 'SHOP', can_view: true, can_review_profile: false, can_lock: false }], `Quản trị Quán ${tag}`);
     idA = await seedShipper(NAME_A, `NGUYEN VAN DUYET ${tag}`);
@@ -157,7 +144,6 @@ describe('admin Shippers (real browser)', () => {
     await browser?.close();
     front?.kill('SIGTERM');
     if (app !== undefined) {
-      // Shippers (and their bank accounts / history) go with their accounts; then what points at the administrators.
       for (const table of ['driver_events', 'driver_bank_accounts']) {
         await app.pool.query(`DELETE FROM ${'app.' + table} WHERE driver_id = ANY($1::uuid[])`, [[idA, idB]]);
       }
@@ -177,7 +163,6 @@ describe('admin Shippers (real browser)', () => {
     await page.send('Network.clearBrowserCookies');
     await signIn(page, { phone: system.account.phone, password: system.account.password, userId: system.account.userId, secret: system.login.secret });
 
-    // The menu entry and the list.
     expect(await page.evaluate<boolean>(`!!document.querySelector('a[href="/operations/shippers"]')`)).toBe(true);
     await page.goto(`${origin}/operations/shippers`);
     await page.waitFor(`document.querySelector('#shipper-title') && document.querySelectorAll('.table tbody tr').length >= 2`);
@@ -186,7 +171,6 @@ describe('admin Shippers (real browser)', () => {
     const listed = await rowsText(page);
     expect(listed.some((row) => row.includes(NAME_A) && row.includes('Đã duyệt · hoạt động') && row.includes('EXTERNAL') && row.includes('Chờ xác minh'))).toBe(true);
     await shot(page, 'shippers-list-desktop');
-    // Names are found without marks, like the dish groups.
     await page.fill('#shipper-search', `nguyen van duyet ${tag.toLowerCase()}`);
     await waitRows(page, `rows.length === 1 && rows[0].includes(${JSON.stringify(NAME_A)})`);
     await page.fill('#shipper-search', 'khong-co-shipper-nay');
@@ -198,7 +182,6 @@ describe('admin Shippers (real browser)', () => {
     await page.evaluate(`(() => { const s = document.querySelector('#shipper-status'); s.value = 'ACTIVE'; s.dispatchEvent(new Event('change')); return true; })()`);
     await waitRows(page, `rows.length === 2`);
 
-    // Detail of A: profile, bank (with the number to check), readiness, classification, history.
     await page.goto(`${origin}/operations/shippers/${idA}`);
     await page.waitFor(`document.querySelector('#shipper-detail-title') && document.body.innerText.includes('Lịch sử thao tác')`);
     const text = await page.evaluate<string>(`document.body.innerText`);
@@ -209,27 +192,23 @@ describe('admin Shippers (real browser)', () => {
     await page.waitFor(`document.querySelector('#shipper-detail-title') && document.body.innerText.includes('Lịch sử thao tác')`);
     await shot(page, 'shipper-detail-pending-desktop');
 
-    // Automatic activation: neither profile approval nor rejection is offered or required.
     expect(await press(page, 'Duyệt hồ sơ')).toBe(false);
     expect(await press(page, 'Từ chối')).toBe(false);
     expect(await driverRow(idA)).toMatchObject({ status: 'ACTIVE', review_state: 'APPROVED', accepting_deliveries: false });
     expect(await count(app.pool, "SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = 'admin.shipper.approve.v1'", [idA])).toBe(0);
 
-    // Bank verification.
     expect(await press(page, 'Xác minh ngân hàng')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
     expect(await press(page, 'Xác minh', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã xác minh')`);
     expect((await app.pool.query('SELECT verification_state FROM app.driver_bank_accounts WHERE driver_id = $1::uuid', [idA])).rows[0]).toEqual({ verification_state: 'VERIFIED' });
 
-    // Classification: only here.
     expect(await press(page, 'Chuyển sang PLATFORM')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
     expect(await press(page, 'Đổi phân loại', 'document.querySelector(".dialog")')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('PLATFORM · Shipper của nền tảng')`);
     expect((await driverRow(idA)).driver_type).toBe('PLATFORM');
 
-    // The readiness still says what is missing (the wallet belongs to M04), and the history names the three actions.
     const after = await page.evaluate<string>(`document.body.innerText`);
     expect(after).toContain('Ví chưa sẵn sàng');
     for (const label of ['Admin xác minh ngân hàng', 'Admin đổi phân loại nội bộ']) {
@@ -237,7 +216,6 @@ describe('admin Shippers (real browser)', () => {
     }
     await shot(page, 'shipper-detail-approved-desktop');
 
-    // Lock needs a reason: empty is refused on the page, nothing is sent.
     expect(await press(page, 'Khóa hoạt động')).toBe(true);
     await page.waitFor(`document.querySelector('.dialog')`);
     const before = await driverRow(idA);
@@ -254,7 +232,6 @@ describe('admin Shippers (real browser)', () => {
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã duyệt · hoạt động')`);
     expect((await driverRow(idA)).status).toBe('ACTIVE');
 
-    // Reject B's bank for a refund: this does not revoke automatic activation.
     await page.goto(`${origin}/operations/shippers/${idB}`);
     await page.waitFor(`document.querySelector('#shipper-detail-title') && document.body.innerText.includes(${JSON.stringify(NAME_B)})`);
     expect(await press(page, 'Từ chối ngân hàng')).toBe(true);
@@ -266,7 +243,6 @@ describe('admin Shippers (real browser)', () => {
     expect(await driverRow(idB)).toMatchObject({ status: 'ACTIVE', review_state: 'APPROVED' });
     expect((await app.pool.query('SELECT verification_state, rejection_reason FROM app.driver_bank_accounts WHERE driver_id = $1::uuid', [idB])).rows[0]).toEqual({ verification_state: 'REJECTED', rejection_reason: 'Tên chủ tài khoản chưa rõ' });
 
-    // A phone-sized layout keeps the page usable and does not scroll sideways.
     await page.viewport(390, 844, true);
     await page.goto(`${origin}/operations/shippers/${idA}`);
     await page.waitFor(`document.querySelector('#shipper-detail-title')`);
@@ -279,19 +255,16 @@ describe('admin Shippers (real browser)', () => {
     const page: Page = await (browser as Browser).newPage();
     await page.viewport(1280, 900, false);
     await page.send('Network.clearBrowserCookies');
-    // The earlier test's page ended the SYSTEM login's session; sign in again through the page.
     await signIn(page, { phone: system.account.phone, password: system.account.password, userId: system.account.userId, secret: system.login.secret });
     expect(await page.evaluate<boolean>(`!!document.querySelector('a[href="/system/parameters/shipper-wallet"]')`)).toBe(true);
     await page.goto(`${origin}/system/parameters/shipper-wallet`);
     await page.waitFor(`document.querySelector('#wallet-topup') && document.querySelector('#wallet-topup').value === '100000'`);
     expect(await page.evaluate<string>(`document.querySelector('#wallet-withdraw').value`)).toBe('10000');
-    // SYSTEM edits: there is a Save button and the fields are not read-only. A direct reload of the route is served.
     expect(await page.evaluate<boolean>(`!document.querySelector('#wallet-topup').readOnly && !document.querySelector('#wallet-readonly')`)).toBe(true);
     await page.reload();
     await page.waitFor(`document.querySelector('#wallet-topup') && document.querySelector('#wallet-topup').value === '100000'`);
     await shot(page, 'wallet-parameters-desktop');
 
-    // Nothing but a whole positive VND is sent.
     await page.fill('#wallet-topup', '0');
     expect(await press(page, 'Lưu')).toBe(true);
     await page.waitFor(`document.querySelector('#wallet-topup-error').textContent.includes('số nguyên VND dương')`);
@@ -310,7 +283,6 @@ describe('admin Shippers (real browser)', () => {
     ]);
     expect(await count(app.pool, 'SELECT 1 FROM app.shipper_wallet_parameter_changes')).toBe(2);
     await shot(page, 'wallet-parameters-saved-desktop');
-    // Back to the defaults.
     await page.fill('#wallet-topup', '100000');
     await page.fill('#wallet-withdraw', '10000');
     expect(await press(page, 'Lưu')).toBe(true);

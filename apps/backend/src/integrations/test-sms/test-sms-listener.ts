@@ -15,23 +15,8 @@ import {
   isTestSmsPurpose,
 } from './test-sms-types';
 
-// The private listener of the test SMS inbox (M01.22). It is NOT the product API: its own server, bound to
-// 127.0.0.1 on an OS-assigned random port, with its own random read token. It exposes exactly two read-only routes
-// and has no CORS, no redirects, no mutation, no body.
-//
-//   GET /messages               list metadata, newest first (never the code, never the unmasked phone)
-//   GET /messages/:message_id   one message including the code, for the operator tool to show on purpose
-//
-// Order of checks (so nothing about a resource is revealed before the caller proved the token):
-//   1. a request carrying an Origin header (a browser, including "null") -> 403, whatever it sends otherwise;
-//   2. missing or wrong token -> 401, counted against a bounded unauthenticated budget (then 429);
-//   3. the read quota of the token (capacity 10, +1/second = 60 per minute with a burst of 10) -> 429 + Retry-After;
-//   4. method (only GET), body (none), size, route and query -> 405 / 400 / 404.
-// Every response is no-store and closes the connection. Nothing is logged: no token, code, phone or Authorization.
-
 export interface TestSmsListenerOptions {
   readonly inbox: TestSmsInbox;
-  /** 256-bit random read token, base64url (43 characters). */
   readonly token: string;
   readonly now?: () => number;
 }
@@ -69,7 +54,6 @@ function digestOf(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
 }
 
-/** "+84901234567" -> "*********567": only the last three characters stay visible. */
 export function maskPhone(phoneNormalized: string): string {
   const visible = phoneNormalized.slice(-3);
   return `${'*'.repeat(Math.max(0, phoneNormalized.length - 3))}${visible}`;
@@ -108,7 +92,6 @@ interface ListQuery {
   readonly limit: number;
 }
 
-/** Strict parser: known keys only, no duplicates, no empty pairs, exact value grammars. Undefined = 400. */
 function parseListQuery(rawQuery: string): ListQuery | undefined {
   let purpose: TestSmsPurpose | undefined;
   let phoneNormalized: string | undefined;
@@ -189,8 +172,6 @@ export function createTestSmsRequestHandler(
   const now = options.now ?? Date.now;
   const tokenDigest = digestOf(options.token);
   const readQuota = new TokenBucket(TEST_SMS_BUCKET_CAPACITY, TEST_SMS_BUCKET_REFILL_PER_SECOND, now);
-  // Requests without a valid token never reach the quota above; they spend this separate, equally small budget so
-  // an unauthenticated flood is answered with 429 instead of unlimited work.
   const unauthenticatedBudget = new TokenBucket(TEST_SMS_BUCKET_CAPACITY, TEST_SMS_BUCKET_REFILL_PER_SECOND, now);
 
   const tokenMatches = (header: string | undefined): boolean => {
@@ -255,7 +236,6 @@ export function createTestSmsRequestHandler(
 
   return (req, res) => {
     try {
-      // 1. A browser request (any Origin, including "null") is refused whatever the token is.
       const hasOrigin = req.headers.origin !== undefined;
       if (hasOrigin || !tokenMatches(req.headers.authorization)) {
         const budget = unauthenticatedBudget.take();
@@ -266,13 +246,11 @@ export function createTestSmsRequestHandler(
         sendError(res, hasOrigin ? ERRORS.forbidden : ERRORS.unauthorized);
         return;
       }
-      // 3. The read quota of the valid token.
       const quota = readQuota.take();
       if (!quota.ok) {
         sendRateLimited(res, quota.retryAfterSeconds);
         return;
       }
-      // 4. Only GET.
       if (req.method !== 'GET') {
         sendError(res, ERRORS.methodNotAllowed, { Allow: 'GET' });
         return;
@@ -288,7 +266,6 @@ export function createTestSmsRequestHandler(
   };
 }
 
-/** Starts the listener on 127.0.0.1 with an OS-assigned port. Rejects (and closes) if it did not bind to loopback. */
 export async function startTestSmsListener(options: TestSmsListenerOptions): Promise<RunningTestSmsListener> {
   const server: Server = createServer(
     {
@@ -327,7 +304,6 @@ export async function startTestSmsListener(options: TestSmsListenerOptions): Pro
     await closeServer();
     throw new Error('the test SMS listener did not bind to loopback');
   }
-  // After startup an unexpected socket error must not crash the backend.
   server.on('error', () => undefined);
   return { host: TEST_SMS_LOOPBACK_HOST, port: (address as AddressInfo).port, stop: closeServer };
 }

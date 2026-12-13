@@ -1,6 +1,3 @@
-// Paths of the administration web. The server decides what a path may show (role, session); this only parses the URL.
-// The activation page lives at /activate and the invitation token is in the URL FRAGMENT (#t=...), never in the path
-// or the query, so it is not sent to any server by the browser and is removed from the address bar right after reading.
 
 import { DELIVERY_GROUPS } from './deliveries.js';
 import { TOPUP_TABS, TopupTab, WITHDRAWAL_TABS, WithdrawalTab } from './finance.js';
@@ -24,22 +21,19 @@ export type Route =
   | { readonly name: 'administrators' }
   | { readonly name: 'access' }
   | { readonly name: 'categories' }
-  // M02 shop management: the list (initial filters from the address) and one shop (optionally on a tab).
   | { readonly name: 'shops'; readonly q?: string; readonly area?: string; readonly profile?: ProfileFilter; readonly schedule?: ScheduleFilter }
   | { readonly name: 'shop'; readonly id: string; readonly tab?: ShopTab }
   | { readonly name: 'shippers'; readonly status?: ShipperFilter }
   | { readonly name: 'shipper'; readonly id: string }
   | { readonly name: 'deliveries'; readonly filter?: DeliveryRouteFilter }
   | { readonly name: 'overview' }
-  | { readonly name: 'orders' }
+  | { readonly name: 'orders'; readonly id?: string }
   | { readonly name: 'notifications' }
-  // M11.03: ratings and complaints.
   | { readonly name: 'reviews' }
   | { readonly name: 'complaints' }
   | { readonly name: 'wallet-fees' }
   | { readonly name: 'wallet-parameters' }
   | { readonly name: 'otp-policy' }
-  // Issue #253: Hệ thống › Vùng hoạt động (the list and one area).
   | { readonly name: 'zones' }
   | { readonly name: 'zone'; readonly id: string }
   | { readonly name: 'shipping-policy' }
@@ -50,10 +44,12 @@ export type Route =
   | { readonly name: 'backups' }
   | { readonly name: 'order-timeouts' }
   | { readonly name: 'monitoring-errors' }
-  // M04 (UI phase): "Tài chính" and the wallet parameters ("Cài đặt › Tham số hệ thống › Ví Shipper").
   | { readonly name: 'finance' }
   | { readonly name: 'finance-wallets' }
   | { readonly name: 'finance-topups'; readonly tab?: TopupTab; readonly status?: TopupFilter }
+  | { readonly name: 'finance-shop-banks' }
+  | { readonly name: 'finance-shop-withdrawals'; readonly status?: WithdrawalFilterOps }
+  | { readonly name: 'finance-shop-withdrawal'; readonly id: string }
   | { readonly name: 'finance-bank-accounts' }
   | { readonly name: 'finance-topup'; readonly id: string }
   | { readonly name: 'finance-withdrawals'; readonly tab?: WithdrawalTab; readonly status?: WithdrawalFilterOps }
@@ -61,7 +57,6 @@ export type Route =
   | { readonly name: 'finance-transactions'; readonly shipper?: string }
   | { readonly name: 'finance-reconciliation' }
   | { readonly name: 'wallet-params' }
-  // M13 "Vận hành hệ thống": overview, incidents (list and one), SMS Gateway, log, versions & updates, configuration & maintenance.
   | { readonly name: 'ops' }
   | { readonly name: 'ops-vps' }
   | { readonly name: 'ops-incidents' }
@@ -71,12 +66,10 @@ export type Route =
   | { readonly name: 'ops-releases' }
   | { readonly name: 'ops-config' };
 
-/** What a link (the overview tiles) opens the delivery list with. Every field is checked against the closed sets below; anything else is dropped. */
 export interface DeliveryRouteFilter {
   readonly group?: (typeof DELIVERY_GROUPS)[number];
   readonly state?: (typeof DELIVERY_ROUTE_STATES)[number];
   readonly basis?: 'created' | 'ended';
-  /** `YYYY-MM-DD` days of the Vietnam calendar. */
   readonly from?: string;
   readonly to?: string;
 }
@@ -110,7 +103,6 @@ function deliveryFilter(search: string): DeliveryRouteFilter | undefined {
   return Object.keys(filter).length === 0 ? undefined : filter;
 }
 
-/** The only status filter with its own menu entry ("Đang khóa"); any other value of ?status= is ignored. */
 export type UserStatusFilter = 'LOCKED';
 
 export function parseRoute(pathname: string, search = ''): Route {
@@ -164,7 +156,8 @@ export function parseRoute(pathname: string, search = ''): Route {
     return { name: 'overview' };
   }
   if (path === '/operations/orders') {
-    return { name: 'orders' };
+    const id = new URLSearchParams(search).get('id');
+    return id !== null && isUuid(id) ? { name: 'orders', id } : { name: 'orders' };
   }
   if (path === '/operations/deliveries') {
     const filter = deliveryFilter(search);
@@ -255,7 +248,6 @@ export function parseRoute(pathname: string, search = ''): Route {
   return { name: 'home' };
 }
 
-/** A SC-013 style incident code or a canonical uuid (the server decides what exists). */
 const INCIDENT_REF = /^(?:SC-\d{1,9}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 function parseOpsRoute(path: string): Route | undefined {
@@ -293,10 +285,16 @@ function parseFinanceRoute(path: string, search: string): Route | undefined {
       return { name: 'finance-reconciliation' };
     case '/system/parameters/wallet':
       return { name: 'wallet-params' };
+    case '/finance/shop-bank-accounts':
+      return { name: 'finance-shop-banks' };
+    case '/finance/shop-withdrawals': {
+      const status = new URLSearchParams(search).get('status');
+      return status !== null && (WITHDRAWAL_FILTERS as readonly string[]).includes(status)
+        ? { name: 'finance-shop-withdrawals', status: status as WithdrawalFilterOps } : { name: 'finance-shop-withdrawals' };
+    }
     case '/finance/bank-accounts':
       return { name: 'finance-bank-accounts' };
     case '/finance/topups': {
-      // B3a: the server's own states, one per call (?status=PENDING|CONFIRMED|REJECTED|CANCELLED|ALL). The old ?tab= of the mock is still read.
       const status = new URLSearchParams(search).get('status');
       if (status !== null && (TOPUP_FILTERS as readonly string[]).includes(status)) {
         return { name: 'finance-topups', status: status as TopupFilter };
@@ -314,6 +312,8 @@ function parseFinanceRoute(path: string, search: string): Route | undefined {
       return tab !== null && (WITHDRAWAL_TABS as readonly string[]).includes(tab) ? { name: 'finance-withdrawals', tab: tab as WithdrawalTab } : { name: 'finance-withdrawals' };
     }
   }
+  const shopWithdrawal = /^\/finance\/shop-withdrawals\/([^/]+)$/.exec(path);
+  if (shopWithdrawal !== null && isUuid(shopWithdrawal[1])) return { name: 'finance-shop-withdrawal', id: shopWithdrawal[1] };
   const topup = /^\/finance\/topups\/([^/]+)$/.exec(path);
   if (topup !== null && isUuid(topup[1])) {
     return { name: 'finance-topup', id: topup[1] };
@@ -325,10 +325,6 @@ function parseFinanceRoute(path: string, search: string): Route | undefined {
   return undefined;
 }
 
-/**
- * Where a figure of the overview leads: only the closed set of areas the server may name, and each filter is re-checked by the route parser (an unknown
- * or malformed value is dropped, never passed on). The list the link opens answers with the same filter the number was counted with.
- */
 export function routeOfLink(area: 'deliveries' | 'shippers' | 'finance-topups' | 'finance-withdrawals' | 'orders' | 'complaints', query: Readonly<Record<string, string>>): Route {
   const search = new URLSearchParams(query as Record<string, string>).toString();
   const suffix = search === '' ? '' : `?${search}`;
@@ -414,7 +410,7 @@ export function formatRoute(route: Route): string {
       return entries.length === 0 ? '/operations/deliveries' : `/operations/deliveries?${new URLSearchParams(entries).toString()}`;
     }
     case 'orders':
-      return '/operations/orders';
+      return route.id === undefined ? '/operations/orders' : `/operations/orders?id=${route.id}`;
     case 'notifications':
       return '/operations/notifications';
     case 'reviews':
@@ -427,6 +423,12 @@ export function formatRoute(route: Route): string {
       return '/finance/wallets';
     case 'finance-topups':
       return route.status !== undefined ? `/finance/topups?status=${route.status}` : route.tab === undefined ? '/finance/topups' : `/finance/topups?tab=${route.tab}`;
+    case 'finance-shop-banks':
+      return '/finance/shop-bank-accounts';
+    case 'finance-shop-withdrawals':
+      return '/finance/shop-withdrawals' + (route.status === undefined ? '' : '?status=' + route.status);
+    case 'finance-shop-withdrawal':
+      return '/finance/shop-withdrawals/' + route.id;
     case 'finance-bank-accounts':
       return '/finance/bank-accounts';
     case 'finance-topup':
@@ -470,7 +472,6 @@ export function formatRoute(route: Route): string {
   }
 }
 
-/** `#t=<43 base64url chars>` -> the token, or undefined for anything else (the backend answers one code either way). */
 export function tokenFromFragment(hash: string): string | undefined {
   const match = /^#t=([A-Za-z0-9_-]{43})$/.exec(hash);
   return match === null ? undefined : match[1];

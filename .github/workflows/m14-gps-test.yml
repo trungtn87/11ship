@@ -97,8 +97,6 @@ jobs:
           retention-days: 90
 
   routing-smoke:
-    # The public Render test service no longer exists (404, no-server). The gateway image is built here and run with the limits ops/m14/vps.sh gives the VPS
-    # (600 routes/minute, 4 in parallel, 512 MB, 0.5 CPU, read-only, loopback port), so the Dockerfile, the graph, the gateway and its limits are all exercised.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

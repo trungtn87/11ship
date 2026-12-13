@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Opens the design preview of the phone/web UIs on this computer only.
-//
-//   node scripts/ui-preview.mjs [--open] [--no-build] [--port 8460] [--apps ui-foundation,food-web,ship-web]
-//
-// Builds the design bundles (apps/<app>/dist-design) and serves each on 127.0.0.1. The preview creates no session, calls no
-// backend (CSP connect-src 'none') and shows only labelled sample data. Only GET/HEAD are served.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -60,7 +54,6 @@ function openBrowser(url) {
   try {
     spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
   } catch {
-    // The address is printed anyway.
   }
 }
 

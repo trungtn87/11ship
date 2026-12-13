@@ -99,7 +99,6 @@ describe('Vietnamese-insensitive search', () => {
     expect(FOLD_TO).toMatch(/^[a-z]+$/);
     expect(foldSearchText('Nguyễn Văn Đạt')).toBe('nguyen van dat');
     expect(foldSearchText('ĐẶNG THỊ Ánh')).toBe('dang thi anh');
-    // A decomposed query (letter + combining mark) meets the same stored text.
     expect(foldSearchText('Nguyễn')).toBe('nguyen');
   });
 

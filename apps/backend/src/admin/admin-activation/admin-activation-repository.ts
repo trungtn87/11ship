@@ -6,16 +6,8 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { ActivationPhoneVerificationMode } from '../../platform/config/admin-activation-config';
 import { AttemptStatus, ChallengeStatus, InvalidatedReason, LIVE_ATTEMPT_STATUSES } from './admin-activation-constants';
 
-// SQL of M01-D-ADMIN-1C for app.admin_activation_attempts, app.admin_activation_otp_challenges, app.admin_profiles and
-// app.admin_app_permissions. Every method receives the caller's TransactionContext; none opens, commits or rolls back a
-// transaction and none takes a lock "backwards" - the lock ORDER is the coordinator's (service), the lock MODE of each
-// read is in its name (lock* = FOR UPDATE, peek*/read* = no lock). Every time that takes part in a decision is read as
-// integer epoch milliseconds from PostgreSQL; every time written is the single database-clock value `T` the coordinator
-// read after its last lock, passed in as epoch milliseconds (never an application clock).
-
 const LIVE_LIST = LIVE_ATTEMPT_STATUSES.map((status) => `'${status}'`).join(', ');
 
-/** A timestamptz from an epoch-millisecond parameter, exact (no floating point). */
 const ts = (parameter: string): string => `(timestamptz 'epoch' + (${parameter}::bigint * interval '1 millisecond'))`;
 
 export interface AttemptRow {
@@ -28,7 +20,6 @@ export interface AttemptRow {
   readonly csrfNonce: Buffer;
   readonly csrfKeyId: string;
   readonly status: AttemptStatus;
-  /** Recorded when the attempt is created, from the server configuration; immutable (a trigger refuses a change). */
   readonly phoneVerificationMode: ActivationPhoneVerificationMode;
   readonly invalidatedReason: InvalidatedReason | null;
   readonly otpVerifiedAtMs: number | null;
@@ -84,12 +75,10 @@ export interface NewChallenge {
   readonly resendNotBeforeMs: number;
 }
 
-/** What the read-only state / replay classification sees: one consistent snapshot of one statement. */
 export interface AttemptSnapshot {
   readonly attempt: AttemptRow;
   readonly newestChallenge: ChallengeRow | undefined;
   readonly invitation: { readonly status: string; readonly expiresAtMs: number; readonly acceptedUserId: string | null };
-  /** clock_timestamp() of the same statement, in epoch milliseconds. */
   readonly nowMs: number;
 }
 
@@ -203,9 +192,7 @@ const CHALLENGE_COLUMNS = challengeColumns('c', '');
 
 @Injectable()
 export class AdminActivationRepository {
-  // ----- reads without a lock ------------------------------------------------------------------------------------
 
-  /** The invitation behind a token digest: only the IMMUTABLE facts that choose which locks to take (a hint). */
   async peekInvitationByTokenDigest(context: TransactionContext, tokenDigest: string): Promise<InvitationHint | undefined> {
     const result = await context.query<{ invitation_id: string; phone_normalized: string }>(
       'SELECT invitation_id, phone_normalized FROM app.admin_invitations WHERE token_digest = $1',
@@ -215,7 +202,6 @@ export class AdminActivationRepository {
     return row === undefined ? undefined : { invitationId: row.invitation_id, phoneNormalized: row.phone_normalized };
   }
 
-  /** The IMMUTABLE phone of an invitation (a hint for L3). */
   async peekInvitationPhone(context: TransactionContext, invitationId: string): Promise<string | undefined> {
     const result = await context.query<{ phone_normalized: string }>(
       'SELECT phone_normalized FROM app.admin_invitations WHERE invitation_id = $1::uuid',
@@ -224,7 +210,6 @@ export class AdminActivationRepository {
     return result.rows[0]?.phone_normalized;
   }
 
-  /** The attempt of a cookie digest, plain read: only the IMMUTABLE columns of it are trusted by the caller (R0). */
   async peekAttemptByDigest(context: TransactionContext, tokenDigest: string): Promise<AttemptRow | undefined> {
     const result = await context.query<Raw>(`SELECT ${ATTEMPT_COLUMNS} FROM app.admin_activation_attempts a WHERE a.token_digest = $1`, [
       tokenDigest,
@@ -233,15 +218,10 @@ export class AdminActivationRepository {
     return row === undefined ? undefined : toAttempt(row);
   }
 
-  /**
-   * ONE statement, one snapshot: the attempt of a cookie digest, its newest challenge (any status), its invitation and
-   * the database clock of that statement. Read only: no lock, no write. Used by GET state and by the read-only TX-P.
-   */
   readSnapshot(context: TransactionContext, tokenDigest: string): Promise<AttemptSnapshot | undefined> {
     return this.#snapshot(context, 'a.token_digest = $1', tokenDigest);
   }
 
-  /** The same snapshot by attempt id (an attempt the caller already holds locked). */
   readSnapshotById(context: TransactionContext, attemptId: string): Promise<AttemptSnapshot | undefined> {
     return this.#snapshot(context, 'a.attempt_id = $1::uuid', attemptId);
   }
@@ -276,7 +256,6 @@ export class AdminActivationRepository {
     };
   }
 
-  /** Plain read of the newest challenge (any status), no lock: the view of a row set the caller already holds locked. */
   async peekNewestChallenge(context: TransactionContext, attemptId: string): Promise<ChallengeRow | undefined> {
     const result = await context.query<Raw>(
       `SELECT ${CHALLENGE_COLUMNS} FROM app.admin_activation_otp_challenges c
@@ -287,13 +266,6 @@ export class AdminActivationRepository {
     return row === undefined ? undefined : toChallenge(row);
   }
 
-  // ----- attempt locks (L9a) -------------------------------------------------------------------------------------
-
-  /**
-   * L9a: the attempt of the cookie (if any) and the live attempt of the invitation (if any), FOR UPDATE, in ascending
-   * attempt_id order (one global order, so two transactions needing the same rows cannot deadlock). The caller already
-   * holds L8 on the invitation; with L8 in X mode the set of live attempts of the invitation cannot change under it.
-   */
   async lockAttempts(
     context: TransactionContext,
     input: { invitationId: string; cookieAttemptId: string | undefined },
@@ -308,7 +280,6 @@ export class AdminActivationRepository {
     return result.rows.map((row) => toAttempt(row));
   }
 
-  /** L9a for the routes that act on exactly the cookie's attempt (verify, password, enrollment, otp-request, complete). */
   async lockAttempt(context: TransactionContext, attemptId: string): Promise<AttemptRow | undefined> {
     const result = await context.query<Raw>(
       `SELECT ${ATTEMPT_COLUMNS} FROM app.admin_activation_attempts a WHERE a.attempt_id = $1::uuid FOR UPDATE`,
@@ -318,7 +289,6 @@ export class AdminActivationRepository {
     return row === undefined ? undefined : toAttempt(row);
   }
 
-  /** The live attempt of an invitation, FOR UPDATE (the 1B hook, after L8 X). */
   async lockLiveAttempt(context: TransactionContext, invitationId: string): Promise<AttemptRow | undefined> {
     const result = await context.query<Raw>(
       `SELECT ${ATTEMPT_COLUMNS} FROM app.admin_activation_attempts a
@@ -328,8 +298,6 @@ export class AdminActivationRepository {
     const row = result.rows[0];
     return row === undefined ? undefined : toAttempt(row);
   }
-
-  // ----- attempt writes (all compare-and-set on the expected status) ---------------------------------------------
 
   async insertAttempt(context: TransactionContext, input: NewAttempt): Promise<void> {
     const result = await context.query(
@@ -345,7 +313,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Attempt was not written');
   }
 
-  /** Any live status -> INVALIDATED; the password hash and the sealed TOTP secret are removed in the same UPDATE. */
   async invalidateAttempt(
     context: TransactionContext,
     input: { attemptId: string; reason: Exclude<InvalidatedReason, 'ATTEMPTS_EXHAUSTED'>; atMs: number },
@@ -369,10 +336,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Attempt was not advanced');
   }
 
-  /**
-   * REQUIRED attempts go OTP_VERIFIED -> PASSWORD_SET. DISABLED_TEST attempts (no OTP step, otp_verified_at stays NULL) go
-   * STARTED -> PASSWORD_SET directly; the condition names the mode, so a REQUIRED attempt can never skip its OTP here.
-   */
   async markPasswordSet(
     context: TransactionContext,
     input: { attemptId: string; passwordHash: string; atMs: number; from: 'OTP_VERIFIED' | 'STARTED' },
@@ -400,10 +363,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Attempt was not advanced');
   }
 
-  /**
-   * One wrong authenticator code: totp_attempt_count + 1; the fifth ends the attempt (ATTEMPTS_EXHAUSTED) in the SAME
-   * UPDATE and removes the password hash and the sealed secret. Returns the new count and whether the attempt ended.
-   */
   async recordWrongTotp(
     context: TransactionContext,
     input: { attemptId: string; atMs: number; limit: number },
@@ -442,9 +401,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Attempt was not completed');
   }
 
-  // ----- challenges (L9b) ----------------------------------------------------------------------------------------
-
-  /** L9b: the NEWEST challenge of an attempt in ANY status (never "the live one"), FOR UPDATE. */
   async lockNewestChallenge(context: TransactionContext, attemptId: string): Promise<ChallengeRow | undefined> {
     const result = await context.query<Raw>(
       `SELECT ${CHALLENGE_COLUMNS} FROM app.admin_activation_otp_challenges c
@@ -455,7 +411,6 @@ export class AdminActivationRepository {
     return row === undefined ? undefined : toChallenge(row);
   }
 
-  /** The delivered / being-delivered challenge of an attempt (at most one by the unique index), FOR UPDATE. */
   async lockLiveChallenge(context: TransactionContext, attemptId: string): Promise<ChallengeRow | undefined> {
     const result = await context.query<Raw>(
       `SELECT ${CHALLENGE_COLUMNS} FROM app.admin_activation_otp_challenges c
@@ -489,7 +444,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Challenge was not written');
   }
 
-  /** PENDING_DELIVERY | PENDING -> INVALIDATED (a resend, a new attempt, a closed invitation). */
   async invalidateChallenge(context: TransactionContext, input: { challengeId: string; atMs: number }): Promise<void> {
     const result = await context.query(
       `UPDATE app.admin_activation_otp_challenges SET status = 'INVALIDATED', ended_at = ${ts('$2')}
@@ -499,7 +453,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Challenge was not invalidated');
   }
 
-  /** PENDING_DELIVERY -> PENDING. False when the row is no longer PENDING_DELIVERY (the caller ignores it). */
   async promoteChallenge(context: TransactionContext, challengeId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_activation_otp_challenges SET status = 'PENDING'
@@ -509,7 +462,6 @@ export class AdminActivationRepository {
     return result.rowCount === 1;
   }
 
-  /** PENDING_DELIVERY -> DELIVERY_FAILED. False when the row is no longer PENDING_DELIVERY. */
   async failDelivery(context: TransactionContext, input: { challengeId: string; atMs: number }): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_activation_otp_challenges SET status = 'DELIVERY_FAILED', ended_at = ${ts('$2')}
@@ -519,7 +471,6 @@ export class AdminActivationRepository {
     return result.rowCount === 1;
   }
 
-  /** One wrong code on a PENDING challenge: +1; the fifth LOCKS it in the same UPDATE. Returns the new state. */
   async recordWrongOtp(
     context: TransactionContext,
     input: { challengeId: string; atMs: number; limit: number },
@@ -549,8 +500,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Challenge was not verified');
   }
 
-  // ----- the administrator created by complete -------------------------------------------------------------------
-
   async insertMembership(context: TransactionContext, input: { userId: string; atMs: number }): Promise<void> {
     const result = await context.query(
       `INSERT INTO app.admin_memberships (user_id, admin_role, status, version, created_at, updated_at)
@@ -560,7 +509,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Membership was not written');
   }
 
-  /** The profile copies the invitation's name and note; phone_verified_at is the OTP verification of the attempt (OD-3). */
   async insertProfile(
     context: TransactionContext,
     input: { userId: string; invitationId: string; phoneVerifiedAtMs: number | null; atMs: number },
@@ -574,7 +522,6 @@ export class AdminActivationRepository {
     this.#one(result.rowCount, 'Profile was not written');
   }
 
-  /** Copies the sealed, immutable permission snapshot of the invitation. At least one row is required. */
   async copyPermissions(context: TransactionContext, input: { userId: string; invitationId: string }): Promise<void> {
     const result = await context.query(
       `INSERT INTO app.admin_app_permissions (user_id, app, can_view, can_review_profile, can_lock, can_manage_catalog, can_manage_shops, can_cancel_orders)
@@ -587,11 +534,6 @@ export class AdminActivationRepository {
     }
   }
 
-  /**
-   * The ACTIVE authenticator of the new administrator: the SEALED secret of the attempt is copied verbatim (its
-   * associated data is the pre-allocated user_id / factor_id, version 1), and the step that matched becomes the
-   * last accepted step so the same code cannot be used again.
-   */
   async insertActiveFactor(
     context: TransactionContext,
     input: { userId: string; factorId: string; keyId: string; envelope: ReplayEnvelope; step: number; atMs: number },

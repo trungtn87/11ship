@@ -5,29 +5,17 @@ import '../account/session_controller.dart' show SessionController;
 import '../m10/order_chat_models.dart' show OrderChatApi;
 import 'm07_models.dart';
 
-// The data seam of the M07 screens. A screen asks a source and draws whatever comes back; it never invents a value.
-//
-// Real builds use the HTTP sources (m07_http.dart) over the signed session. [SampleShopSource]/[SampleShipperSource] (m07_sample.dart) feed the
-// preview build (--dart-define=M07_UI_PREVIEW=true) and the tests only, always labelled "Dữ liệu minh họa". A source throws [M07Failure] on a
-// refusal or a lost answer; the screen shows it, keeps the person's input and lets them retry with the SAME operation key.
-
 enum M07FailureKind {
-  /// No complete answer (offline, timeout): the outcome of a write is UNKNOWN until the person retries with the same key.
   offline,
 
-  /// The record moved on (VERSION_CONFLICT, *_STATE_CONFLICT): reload and decide again.
   conflict,
 
-  /// The server refused with a business code.
   refused,
 
-  /// A module the action depends on is not connected (for example the Order module).
   notReady,
 
-  /// The session ended or lost its role.
   sessionEnded,
 
-  /// The server could not answer now.
   server,
 }
 
@@ -44,7 +32,6 @@ class M07Failure implements Exception {
   String toString() => 'M07Failure($kind, $code)';
 }
 
-/// The sentence the person reads. It never shows a lookup code, a request id or any identifier: those stay in the server log.
 String m07FailureText(M07Failure failure) => _m07FailureText(failure);
 
 String _m07FailureText(M07Failure failure) {
@@ -120,20 +107,15 @@ String _m07FailureText(M07Failure failure) {
   };
 }
 
-/// The shop side (11Food).
 abstract class ShopDeliverySource {
   const ShopDeliverySource();
 
-  /// The chat of a direct call (no order around it); null in a build whose source has none.
   OrderChatApi? get chat => null;
 
-  /// True only for illustrative data: every screen then carries the sample banner.
   bool get isSample;
 
   Future<List<DeliveryView>> list({required bool history, String query = ''});
 
-  /// Live HTTP sources filter on the server. Sample sources use this fallback
-  /// so previews can display both active and ended requests under 'Tất cả'.
   Future<List<DeliveryView>> listFiltered({String filter = 'all', String query = '', DateTime? from, DateTime? to, int offset = 0}) async {
     final List<DeliveryView> active = await list(history: false, query: query);
     final List<DeliveryView> ended = await list(history: true, query: query);
@@ -151,27 +133,20 @@ abstract class ShopDeliverySource {
   Future<DeliveryView> create(NewDeliveryInput input, {required String key});
   Future<DeliveryView> cancel(String id, {required String reason, required int expectedVersion, required String key});
 
-  /// A new delivery for the same goods; the old one stays in the history.
   Future<DeliveryView> recall(String id, {required String key});
 
-  /// The shop answers a Shipper's counter-offer on the fee. Rejecting keeps the original proposal and the search clock.
   Future<DeliveryView> answerCounter(String id, {required bool accept, required int expectedVersion, required String key});
 
-  /// The shop records that the customer agreed to the fee (the customer has no app yet).
   Future<DeliveryView> confirmCustomerFee(String id, {required int expectedVersion, required String key});
 
-  /// The three bands of the fee table (index 0..2) for an address with no map point; empty when no table is in force.
   Future<List<FeeBand>> feeBands();
 
-  /// After a failed delivery: GOODS_RETURNED (back at the shop, may be called again) or HANDLED_NO_RETURN (dealt with, close the incident).
   Future<DeliveryView> resolveCustody(String id, {required String resolution, String? note, required String key});
 }
 
-/// The Shipper side (11Ship).
 abstract class ShipperDeliverySource {
   const ShipperDeliverySource();
 
-  /// The chat of the delivery the Shipper holds; null in a build whose source has none.
   OrderChatApi? get chat => null;
 
   bool get isSample;
@@ -182,12 +157,10 @@ abstract class ShipperDeliverySource {
   Future<DeliveryView> accept(String id, {required String key});
   Future<DeliveryView> release(String id, {required String reason, required int expectedVersion, required String key});
 
-  /// M06 fee agreement before accepting: agree to the proposed amount, skip the order, or propose another amount.
   Future<OfferView> feeAgree(String id, {required String key});
   Future<void> feeSkip(String id, {required String key});
   Future<OfferView> feeCounter(String id, {required int amountVnd, required String key});
 
-  /// Only when the server says `can.confirm_fee` (a call that was never priced): the amount agreed with the payer. No map point is needed.
   Future<DeliveryView> confirmFee(String id, {required int feeVnd, required int expectedVersion, required String key});
   Future<DeliveryView> pickup(String id, {required int expectedVersion, required String key});
   Future<DeliveryView> complete(String id, {required int expectedVersion, required String key});
@@ -284,14 +257,11 @@ class NewCustomerDeliveryInput {
   final AgreedFeeInput? agreedFee;
 }
 
-/// The customer side (11Food): call a shipper directly, track, cancel, decide fee, and share tracking link.
 abstract class CustomerDeliverySource {
   late final CustomerCallAttempt callAttempt = CustomerCallAttempt(this);
 
-  /// The chat of a customer delivery; null in a build whose source has none.
   OrderChatApi? get chat => null;
 
-  /// The active user session if available.
   SessionController? get session => null;
 
   bool get isSample;
@@ -325,7 +295,6 @@ abstract class CustomerDeliverySource {
   }) => throw UnimplementedError();
 }
 
-/// One pending call for both Food entry points, scoped to the current session.
 class CustomerCallAttempt extends ChangeNotifier {
   CustomerCallAttempt(this._source);
 
@@ -336,7 +305,6 @@ class CustomerCallAttempt extends ChangeNotifier {
   bool get hasPending => _pending != null && _pending!.epoch == _source.session?.sessionEpoch;
   bool get sending => hasPending && _sending;
 
-  /// A retry sends precisely what the customer originally confirmed.
   Future<DeliveryView?> send({NewCustomerDeliveryInput? input}) async {
     if (sending || (input == null ? !hasPending : hasPending)) return null;
     final attempt = input == null

@@ -4,9 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { ChatRole, ChatRoomType } from './order-chat-constants';
 import { FeedCursor } from './order-chat-validation';
 
-// The SQL of app.order_chat_messages, and the two row locks that make "send" and "close" mutually exclusive. Times are stored at millisecond precision, so the
-// order of the feed (time, then id) is the same in the database and in memory.
-
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
 
 function safe(raw: unknown): number {
@@ -59,10 +56,6 @@ export interface NewMessage {
 
 @Injectable()
 export class OrderChatRepository {
-  /**
-   * Takes a SHARED lock on the order and returns its status AFTER the lock. Every command that ends an order updates the same row, so it waits for the sends
-   * already holding this lock and a send that arrives after it committed reads the final status: exactly one of "message first" / "close first" happens.
-   */
   async lockOrderStatus(context: TransactionContext, orderId: string): Promise<string | undefined> {
     const result = await context.query<{ status: string }>('SELECT status FROM app.orders WHERE order_id = $1::uuid FOR SHARE', [orderId]);
     return result.rows[0]?.status;
@@ -79,13 +72,11 @@ export class OrderChatRepository {
     return row === undefined ? undefined : toMessage(row);
   }
 
-  /** How many messages this sender wrote in the last `windowMs` (database clock), over all rooms. */
   async countRecent(context: TransactionContext, senderUserId: string, windowMs: number): Promise<number> {
     const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.order_chat_messages WHERE sender_user_id = $1::uuid AND created_at > clock_timestamp() - ($2::bigint * interval '1 millisecond')`, [senderUserId, windowMs]);
     return safe(result.rows[0]?.n ?? '0');
   }
 
-  /** Writes the message, or returns undefined when this sender already used this key (the caller then reads the stored message). */
   async insert(context: TransactionContext, m: NewMessage): Promise<ChatMessageRow | undefined> {
     const result = await context.query<RawMessage>(
       `INSERT INTO app.order_chat_messages (message_id, room_type, order_id, delivery_id, sender_user_id, sender_role, sender_name, body, client_key, created_at)
@@ -98,10 +89,6 @@ export class OrderChatRepository {
     return row === undefined ? undefined : toMessage(row);
   }
 
-  /**
-   * The messages of a room strictly OLDER than the cursor in the feed order (time, milestones before messages, id), newest first. A cursor on a milestone
-   * excludes the messages of its own millisecond, because they sort after it.
-   */
   async listOlder(context: TransactionContext, roomType: ChatRoomType, roomId: string, before: FeedCursor | null, limit: number): Promise<ChatMessageRow[]> {
     const column = roomType === 'ORDER' ? 'm.order_id' : 'm.delivery_id';
     const result = await context.query<RawMessage>(
@@ -114,10 +101,6 @@ export class OrderChatRepository {
     return result.rows.map(toMessage);
   }
 
-  /**
-   * When the room's file closed and whether something keeps it open: the order's (or the direct delivery's) end time, the end of its latest closed complaint,
-   * and the number of complaints still open. Retention counts from the LATER of the first two; an open complaint holds the deletion.
-   */
   async retentionOf(context: TransactionContext, roomType: ChatRoomType, roomId: string): Promise<{ endedAtMs: number | null; complaintClosedAtMs: number | null; openComplaints: number; openHolds: number }> {
     const subject = roomType === 'ORDER' ? 'o.ended_at' : 'd.ended_at';
     const from = roomType === 'ORDER' ? 'app.orders o' : 'app.deliveries d';
@@ -143,10 +126,6 @@ export class OrderChatRepository {
     return { endedAtMs: row?.ended_ms == null ? null : safe(row.ended_ms), complaintClosedAtMs: row?.complaint_ms == null ? null : safe(row.complaint_ms), openComplaints: row === undefined ? 0 : safe(row.open_count), openHolds: row === undefined ? 0 : safe(row.hold_count) };
   }
 
-  /**
-   * Deletes, in batches, the messages of rooms whose retention ran out: closed for `days` (counted from the later of the file's end and its last closed
-   * complaint, on the database clock) with no complaint still open. Only the typed messages go; order / delivery events and the audit are never touched.
-   */
   async purgeExpired(context: TransactionContext, days: number, limit: number): Promise<number> {
     const due = (kind: 'ORDER' | 'DIRECT'): string => {
       const alias = kind === 'ORDER' ? 'o' : 'd';
@@ -173,7 +152,6 @@ export class OrderChatRepository {
     return result.rowCount ?? 0;
   }
 
-  /** The open hold on a file, if any (at most one: unique index). */
   async openHold(context: TransactionContext, roomType: ChatRoomType, roomId: string): Promise<{ holdId: string; reason: string; placedAtMs: number } | undefined> {
     const column = roomType === 'ORDER' ? 'order_id' : 'delivery_id';
     const result = await context.query<{ hold_id: string; reason: string; placed_ms: string }>(

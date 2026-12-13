@@ -1,12 +1,5 @@
 name: Mobile iOS release (TestFlight)
 
-# G3 (iOS). Builds ONE iOS app from the commit that is main at dispatch time, signs it with Apple's cloud-managed automatic signing and uploads it to
-# TestFlight (App Store Connect). Nothing is submitted for App Review, released to the store, deployed or tagged here.
-#
-# Only manual dispatch, only from refs/heads/main, only inside the protected environment ios-release (required reviewers). The App Store Connect API
-# key secret exists ONLY in that environment and ONLY on the upload step; no other workflow may name it (tests/deploy guard). Key id, issuer id and team
-# id are public identifiers (repository variables). The release script is pinned by SHA-256 in mobile/release/script-pins.sha256.
-
 on:
   workflow_dispatch:
     inputs:
@@ -44,7 +37,7 @@ jobs:
           fi
 
       - name: Check out the exact source commit
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -95,7 +88,7 @@ jobs:
           echo "API_BASE_URL=$api" >> "$GITHUB_ENV"
           echo "DEVICE_ENVIRONMENT=$device" >> "$GITHUB_ENV"
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: '3.47.9'
           channel: stable
@@ -120,7 +113,6 @@ jobs:
           bash mobile/tool/prepare-ios.sh "${{ inputs.app }}" | tee "$RUNNER_TEMP/prepare.log"
           grep -q 'push=on' "$RUNNER_TEMP/prepare.log" || { echo "::error title=push off::a TestFlight build must carry push; the Firebase iOS identifiers of this app are missing"; exit 1; }
 
-      # The only step with the App Store Connect API key. The script writes it to a temporary file, signs through Apple's cloud signing, uploads, and deletes it.
       - name: Build, sign and upload to TestFlight (the only step with the API key)
         env:
           IOS_ASC_KEY_P8_BASE64: ${{ secrets.IOS_ASC_KEY_P8_BASE64 }}

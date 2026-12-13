@@ -1,8 +1,5 @@
 name: Deploy M14 Gateway
 
-# Upgrades (or inspects) ONLY the M14 routing gateway on the VPS. Run it BEFORE "Deploy VPS" when that run stops with
-# "gateway routeVersion is missing or malformed" (the gateway is older than the backend). It never changes the backend,
-# its env file or its service, and ops/m14/gateway-gate.sh is not weakened: the gateway must really report ready + routeVersion.
 on:
   workflow_dispatch:
     inputs:

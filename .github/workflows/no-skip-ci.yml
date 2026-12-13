@@ -1,8 +1,5 @@
 name: No skip-ci markers
 
-# Read-only guard for pull requests. Plain `pull_request` (the privileged variant is deliberately not used), so PR code never
-# runs with a write token; the token below can only read. PR title and body reach the script as
-# environment variables (data), never interpolated into a shell command.
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited, ready_for_review]

@@ -29,7 +29,6 @@ function toMembership(row: RawMembership): MembershipRow {
   };
 }
 
-/** SQL for app.admin_memberships. The membership - never the account origin - decides who is an administrator. */
 @Injectable()
 export class AdminMembershipRepository {
   async find(context: TransactionContext, userId: string): Promise<MembershipRow | undefined> {
@@ -59,11 +58,6 @@ export class AdminMembershipRepository {
     return row === undefined ? undefined : toMembership(row);
   }
 
-  /**
-   * The user id of the one SYSTEM membership (whatever its status), read WITHOUT a lock. The serialized bootstrap uses
-   * it only to learn WHICH account to lock; it then locks the user, then that membership, and re-checks the role under
-   * the lock, so the administration lock order (user, then membership) is never inverted.
-   */
   async findSystemUserId(context: TransactionContext): Promise<string | undefined> {
     const result = await context.query<{ user_id: string }>(
       `SELECT user_id FROM app.admin_memberships WHERE admin_role = 'SYSTEM'`,
@@ -83,10 +77,6 @@ export class AdminMembershipRepository {
     }
   }
 
-  /**
-   * ACTIVE <-> DISABLED of an ADMIN membership, version + 1. The version is part of every session's binding, so any session issued for the old version stops working
-   * with this change (M12-C); the caller holds the membership FOR UPDATE and passes the version it read.
-   */
   async setStatus(context: TransactionContext, userId: string, expectedVersion: number, status: MembershipStatus): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.admin_memberships SET status = $3, version = version + 1, updated_at = date_trunc('milliseconds', clock_timestamp())

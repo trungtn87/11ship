@@ -17,7 +17,6 @@ export interface ReplayEnvelope {
   readonly ciphertext: Buffer;
 }
 
-/** Constant-time comparison of two lowercase-hex fingerprints (fixed-length decoded bytes). */
 export function fingerprintsEqual(a: string, b: string): boolean {
   if (typeof a !== 'string' || typeof b !== 'string') {
     return false;
@@ -28,21 +27,14 @@ export function fingerprintsEqual(a: string, b: string): boolean {
   return timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 }
 
-/** Credential kinds a CSRF token is derived for. ACTIVATION (M01-D-ADMIN-1C) is new; the derivations of the others are unchanged. */
 export type AdminCsrfType = 'PREAUTH' | 'SESSION' | 'ACTIVATION';
 
-/** What a sealed TOTP secret is bound to (associated data). */
 export interface AdminTotpBinding {
   readonly userId: string;
   readonly factorId: string;
   readonly factorVersion: number;
 }
 
-/**
- * One key version: HMAC subkey + AES-256-GCM subkey, both kept in private fields. Instances are
- * created only by Keyring. Output of decrypt is returned only after GCM verification succeeded.
- * No method logs anything, and every failure is a CryptoError with a fixed reason (fail closed).
- */
 export class KeyVersion {
   readonly id: string;
   readonly #hmacKey: Buffer;
@@ -71,10 +63,6 @@ export class KeyVersion {
     Object.freeze(this);
   }
 
-  /**
-   * HMAC-SHA-256 over the Canonical JSON v1 of the logical request, lowercase hex. The logical
-   * request may legitimately contain a password or proof, so key names are not scanned here.
-   */
   fingerprint(logicalRequest: unknown): string {
     const { canonical } = validateJson(logicalRequest, LOGICAL_REQUEST_POLICY);
     return createHmac('sha256', this.#hmacKey).update(canonical, 'utf8').digest('hex');
@@ -84,7 +72,6 @@ export class KeyVersion {
     const aad = buildReplayAad(this.id, fields);
     const plaintext = Buffer.from(validateJson(payload, REPLAY_PAYLOAD_POLICY).canonical, 'utf8');
 
-    // A fresh random IV for every encryption, including a re-encryption after a rolled-back attempt.
     let iv: Buffer;
     try {
       iv = this.#random(IV_BYTES);
@@ -136,7 +123,6 @@ export class KeyVersion {
       decipher.setAAD(aad);
       decipher.setAuthTag(tag);
       const chunk = decipher.update(ciphertext);
-      // final() verifies the tag. Nothing derived from `chunk` is used before it returns.
       plaintext = Buffer.concat([chunk, decipher.final()]);
     } catch {
       throw new CryptoError('authentication_failed');
@@ -149,11 +135,6 @@ export class KeyVersion {
     }
   }
 
-  /**
-   * Administration password binding (M01-D-LOGIN): lowercase-hex HMAC-SHA-256 over the canonical tuple
-   * (user_id, current password hash) under the password-binding purpose key. The password hash itself is never
-   * stored next to a credential; only this keyed digest is, so a changed password invalidates the credential.
-   */
   adminPasswordBinding(userId: string, passwordHash: string): string {
     if (typeof userId !== 'string' || typeof passwordHash !== 'string') {
       throw new CryptoError('invalid_input');
@@ -163,11 +144,6 @@ export class KeyVersion {
       .digest('hex');
   }
 
-  /**
-   * Administration CSRF token: base64url (no padding) of HMAC-SHA-256 over the canonical tuple
-   * (credential type, credential id, csrf nonce) under the CSRF purpose key. Deterministic, so /state and /me can
-   * derive the same token again without writing anything.
-   */
   adminCsrfToken(credentialType: AdminCsrfType, credentialId: string, nonce: Buffer): string {
     if (
       (credentialType !== 'PREAUTH' && credentialType !== 'SESSION' && credentialType !== 'ACTIVATION') ||
@@ -182,7 +158,6 @@ export class KeyVersion {
       .digest('base64url');
   }
 
-  /** AES-256-GCM seal of a TOTP secret; the associated data binds key id, user, factor and factor version. */
   sealAdminTotpSecret(binding: AdminTotpBinding, secret: Buffer): ReplayEnvelope {
     const aad = this.#adminTotpAad(binding);
     let iv: Buffer;
@@ -204,7 +179,6 @@ export class KeyVersion {
     }
   }
 
-  /** Opens a sealed TOTP secret. Anything wrong (tag, AAD, key, shape) is a CryptoError; nothing is returned early. */
   openAdminTotpSecret(binding: AdminTotpBinding, envelope: ReplayEnvelope): Buffer {
     const { iv, tag, ciphertext } = envelope;
     if (
@@ -229,11 +203,6 @@ export class KeyVersion {
     }
   }
 
-  /**
-   * Step-up operation fingerprint (M01-D-ADMIN-1B): lowercase-hex HMAC-SHA-256 over the Canonical JSON v1 of
-   * ["admin-operation.v1", action, canonical payload] under the operation purpose key. The payload is already
-   * normalized by the caller; it is never stored, only this digest is.
-   */
   adminOperationFingerprint(action: string, canonicalPayload: unknown): string {
     if (typeof action !== 'string' || action.length === 0) {
       throw new CryptoError('invalid_input');
@@ -247,11 +216,6 @@ export class KeyVersion {
     return createHmac('sha256', this.#adminOperationKey).update(canonical, 'utf8').digest('hex');
   }
 
-  /**
-   * Activation OTP digest (M01-D-ADMIN-1C): lowercase-hex HMAC-SHA-256 over the canonical JSON array
-   * ["11ship.admin-activation.otp.v1", challenge_id, phone_normalized, "ADMIN_ACTIVATION", otp] under the activation
-   * OTP purpose key. Binding the challenge, phone and purpose means a digest cannot be moved to another challenge.
-   */
   adminActivationOtpDigest(challengeId: string, phoneNormalized: string, otp: string): string {
     if (typeof challengeId !== 'string' || typeof phoneNormalized !== 'string' || typeof otp !== 'string') {
       throw new CryptoError('invalid_input');
@@ -261,10 +225,6 @@ export class KeyVersion {
       .digest('hex');
   }
 
-  /**
-   * AES-256-GCM seal of a queued SMS (issue #102). The associated data binds the key id, the job id and the purpose, so an
-   * envelope cannot be moved to another job. The plaintext is the exact bytes of the recipient + text JSON.
-   */
   sealSmsPayload(jobId: string, plaintext: Buffer): ReplayEnvelope {
     let iv: Buffer;
     try {
@@ -285,7 +245,6 @@ export class KeyVersion {
     }
   }
 
-  /** Opens a sealed SMS. Anything wrong (tag, AAD, key, shape) is a CryptoError; nothing is returned early. */
   openSmsPayload(jobId: string, envelope: ReplayEnvelope): Buffer {
     const { iv, tag, ciphertext } = envelope;
     if (
@@ -309,10 +268,6 @@ export class KeyVersion {
     }
   }
 
-  /**
-   * Seals one operations secret (the Discord webhook, M13). `label` (for example 'discord-webhook') is bound as associated data together with the key id, so the
-   * envelope cannot be read back as another secret. At most 512 bytes of plaintext.
-   */
   sealOpsSecret(label: string, plaintext: Buffer): ReplayEnvelope {
     let iv: Buffer;
     try {

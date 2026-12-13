@@ -24,17 +24,16 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 ORIG = ROOT / 'docs' / 'brand' / 'originals'
 WEB_BRAND = ROOT / 'apps' / 'client-shared' / 'public' / 'brand'
-# The admin console is served through an explicit allowlist (apps/backend/src/platform/http/admin-web-hosting.ts): PNGs only at the site root.
 ADMIN_BRAND = ROOT / 'apps' / 'admin-web' / 'public'
 FLUTTER_BRAND = ROOT / 'mobile' / 'packages' / 'n11_shared' / 'assets' / 'brand'
 MANIFEST = ROOT / 'docs' / 'brand' / 'brand-assets.json'
 
-LOGOS = {'logo-11': 480, 'logo-11food': 720, 'logo-11ship': 720}  # name -> UI width in px
+LOGOS = {'logo-11': 480, 'logo-11food': 720, 'logo-11ship': 720}
 ICONS = {'food': 'icon-11food', 'ship': 'icon-11ship'}
 DENSITY = {'mdpi': 1.0, 'hdpi': 1.5, 'xhdpi': 2.0, 'xxhdpi': 3.0, 'xxxhdpi': 4.0}
-ALPHA_VISIBLE = 16  # alpha below this is invisible haze: ignored when measuring the logo's real extent
-CROP_PAD = 0.03  # transparent breathing room kept around the cropped logo, as a share of its longest side
-SAFE_RADIUS_DP = 32.0  # logo half-diagonal must fit this radius inside the 108dp adaptive canvas (platform safe zone is 33dp)
+ALPHA_VISIBLE = 16
+CROP_PAD = 0.03
+SAFE_RADIUS_DP = 32.0
 SPLASH_CONTENT_WIDTH_DP = 150.0
 
 
@@ -79,7 +78,7 @@ def save_png(img: Image.Image, path: Path) -> None:
 def ui_logo(name: str, width: int) -> Image.Image:
     cropped = crop_logo(Image.open(ORIG / f'{name}.png'))
     height = int(round(cropped.height * width / cropped.width))
-    return cropped.resize((width, height), Image.LANCZOS)  # Pillow resamples RGBA premultiplied: no dark fringes
+    return cropped.resize((width, height), Image.LANCZOS)
 
 
 def border_color(rgb: np.ndarray, ring: int = 10) -> tuple[int, int, int]:

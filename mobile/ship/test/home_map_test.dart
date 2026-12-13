@@ -57,7 +57,6 @@ void main() {
       expect(map.pins.single['lat'], 22.67);
       expect(map.radiusCircle, containsPair('radius_m', 3000.0));
       expect(map.radiusCircle, containsPair('lat', 22.67));
-      // #392: the chip is short; the full meaning sits behind its (i) and is not shown by default.
       expect(find.text(kShipRadiusLabel), findsOneWidget);
       expect(find.text(kShipRadiusHelp), findsNothing);
       await tester.tap(find.byKey(const Key('home-radius-info')));
@@ -65,7 +64,6 @@ void main() {
       expect(find.text(kShipRadiusHelp), findsOneWidget);
       expect(find.text('Chờ vị trí để hiện bán kính'), findsNothing);
       expect(map.centerRequest, 0);
-      // The honest label is longer and wraps, so the map starts lower; bring the button into view like a person scrolling would.
       await tester.ensureVisible(find.byKey(const Key('home-recenter')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('home-recenter')));
@@ -99,7 +97,6 @@ void main() {
     skip: !kM14MapEnabled,
   );
 
-  // #294 item 6: inside the 3 km ring the map keeps its own colours, outside is greyed, and a position the ring cannot honestly be drawn around draws nothing.
   Future<M14OfflineMap> homeMap(
     WidgetTester tester, {
     Map<String, dynamic>? position,

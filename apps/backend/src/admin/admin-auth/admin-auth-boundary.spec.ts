@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of M01-D-LOGIN, proven on the code with comments removed.
-
 function filesOf(directory: string): string[] {
   return readdirSync(sourcePath(directory))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
@@ -48,7 +46,6 @@ describe('Administration authentication boundary (M01-D-LOGIN)', () => {
       'admin-session-revocation-participant',
       'auth-db',
       'auth-validation',
-      // Issue #117: the SMS OTP limits are a SYSTEM parameter group; the admin module wires the repository that owns that table.
       'otp-policy-repository',
       'password-hasher',
       'phone',
@@ -66,7 +63,6 @@ describe('Administration authentication boundary (M01-D-LOGIN)', () => {
     for (const file of sqlFiles) {
       expect(file).toMatch(/repository\.ts$|admin-auth-cli\.ts$|admin-bootstrap-service\.ts$|system-recovery-cli\.ts$/);
     }
-    // The local recovery CLI issues exactly one statement: the connected database/role identity check.
     expect(codeOf('admin/admin-auth/cli/system-recovery-cli.ts').match(/\b(SELECT|INSERT INTO|UPDATE|DELETE FROM)\b/g)).toEqual(['SELECT']);
   });
 

@@ -5,22 +5,16 @@ import '../config.dart';
 import '../tokens.dart';
 import 'session_controller.dart';
 
-// The public privacy and terms pages of the server (apps/backend/src/platform/legal: PRIVACY_PAGE_PATH and TERMS_PAGE_PATH). The iOS launch channel accepts
-// exactly these two paths (N11NativePlugin.swift, Launch.legalPaths); change them together.
 const String kPrivacyPagePath = '/chinh-sach-quyen-rieng-tu';
 const String kTermsPagePath = '/dieu-khoan-su-dung';
 
-/// The server origin this build talks to, or null when the build has no valid HTTPS address (the links are then hidden, never guessed).
 Uri? legalOriginOf(SessionController session) {
   final String? base = session.apiBaseUrl;
   return base == null ? null : parseApiBaseUrl(base);
 }
 
-/// Address of one public legal page on [origin]; null without an origin.
 Uri? legalPageUri(Uri? origin, String path) => origin?.replace(path: path);
 
-/// Opens a public legal page in the system browser through the iOS launch channel (`browse`). Answers false, never throws, when nothing
-/// does it: Android has no such method yet, so there the caller copies the link instead.
 class LegalPageLauncher {
   const LegalPageLauncher({MethodChannel? channel}) : _channel = channel;
 
@@ -39,7 +33,6 @@ class LegalPageLauncher {
   }
 }
 
-/// Two tappable links to the privacy and terms pages. Used by the registration policy popup and the Account policy page.
 class LegalPageLinks extends StatelessWidget {
   const LegalPageLinks({super.key, required this.origin, this.launcher = const LegalPageLauncher()});
 

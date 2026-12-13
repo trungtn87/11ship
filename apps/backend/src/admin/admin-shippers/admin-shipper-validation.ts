@@ -6,9 +6,6 @@ import { DRIVER_TYPES, DriverType } from '../../orders-delivery/driver/driver-ty
 import { foldVietnamese, likeContains } from '../../platform/shared/fold-vietnamese';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 
-// Strict parsers of the Shipper management routes of the administration web (M03). The actor comes from the session and the target from
-// the path; a body never names an actor, a role or a status. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID.
-
 export const LIST_DEFAULT_LIMIT = 20;
 export const LIST_MAX_LIMIT = 50;
 export const LIST_MAX_OFFSET = 100000;
@@ -77,7 +74,6 @@ function integerParam(raw: string | undefined, fallback: number, min: number, ma
 
 export interface ShipperListQuery {
   readonly filter: ShipperListFilter;
-  /** The search text as typed, trimmed (echoed back so the screen keeps it). */
   readonly q: string | null;
   readonly limit: number;
   readonly offset: number;
@@ -96,7 +92,6 @@ export function parseShipperListQuery(query: unknown): ShipperListQuery {
     }
     if (trimmed.length > 0) {
       q = trimmed;
-      // A phone-like text also searches the number: digits only, without the leading 0 / +, so "0912..." finds "+84912...".
       const digits = /^[+0-9][0-9 .+-]*$/u.test(trimmed) ? trimmed.replace(/\D/gu, '').replace(/^0+/u, '') : '';
       pattern = { name: likeContains(foldVietnamese(trimmed)), code: likeContains(trimmed), phone: digits.length >= 3 ? likeContains(digits) : null };
     }
@@ -140,7 +135,6 @@ function reason(value: unknown): string {
   return trimmed;
 }
 
-/** Commands that only name the version they were decided on. */
 export interface VersionBody {
   readonly expectedVersion: number;
 }
@@ -150,7 +144,6 @@ export function parseVersionBody(body: unknown): VersionBody {
   return { expectedVersion: expectedVersion(source.expected_version) };
 }
 
-/** Commands that need a reason (reject, lock, bank reject, closure reject). */
 export interface ReasonBody extends VersionBody {
   readonly reason: string;
 }
@@ -174,18 +167,12 @@ export function parseClassifyBody(body: unknown): ClassifyBody {
 
 export interface WalletFeeParametersBody {
   readonly expectedVersion: number;
-  /** Every key the client sent. `shop_withdrawal_min_vnd` (added 2026-12-07) is optional: a client that only knows the first six keeps the current value of the seventh. */
   readonly values: Readonly<Partial<Record<WalletFeeParameterKey, number>>>;
   readonly reason: string | null;
 }
 
-/** The keys a client written before the shop withdrawal minimum existed still sends. */
 const OPTIONAL_FEE_KEYS: readonly WalletFeeParameterKey[] = ['shop_withdrawal_min_vnd'];
 
-/**
- * Whole numbers: VND up to one billion (0 is a valid fee or promotion, the default); the shop top-up minimum and the refund's order count are at least 1;
- * the refund percentage is 0 to 100. Any other value or an extra key is refused.
- */
 export function parseWalletFeeParametersBody(body: unknown): WalletFeeParametersBody {
   const source = plainObject(body);
   onlyKeys(source, ['expected_version', ...WALLET_FEE_PARAMETER_KEYS.filter((key) => !OPTIONAL_FEE_KEYS.includes(key))], ['reason', ...OPTIONAL_FEE_KEYS]);
@@ -213,11 +200,9 @@ export interface WalletParametersBody {
   readonly expectedVersion: number;
   readonly topupMinVnd: number;
   readonly withdrawMinVnd: number;
-  /** M12-D: why the parameter changes, written to the audit row. Optional so the older screen keeps working. */
   readonly reason: string | null;
 }
 
-/** Whole VND, positive, at most one billion: anything else (a decimal, a string, zero, a negative, an extra key) is refused. */
 export function parseWalletParametersBody(body: unknown, max: number): WalletParametersBody {
   const source = plainObject(body);
   onlyKeys(source, ['expected_version', 'topup_min_vnd', 'withdraw_min_vnd'], ['reason']);

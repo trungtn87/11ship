@@ -1,7 +1,5 @@
 'use strict';
 
-// `npm run sms-gateway:ctl -- pair --label <name> | list | revoke --device-id <uuid> | enable | disable` — operator tool of the SMS
-// gateway (issue #102). A thin launcher: all rules live in the compiled application. Needs `npm run build` first.
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 

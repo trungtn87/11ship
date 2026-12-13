@@ -11,25 +11,12 @@ export type RouteDistanceStatus = 'ROUTE' | 'UNAVAILABLE';
 export interface RouteDistanceEntry {
   readonly shop_id: string;
   readonly status: RouteDistanceStatus;
-  /** Road distance in whole metres from the shop's pickup point to the customer's current position; null unless status is ROUTE. */
   readonly distance_m: number | null;
 }
 
-/** Routes asked of the routing service at once, for ALL requests together (the service allows few requests per minute; the rest waits for a slot). */
 export const MAX_CONCURRENT_ROUTES = 4;
-/** Requests that may be waiting for a slot; beyond this a shop is answered UNAVAILABLE at once instead of queueing without limit. */
 export const MAX_QUEUED_ROUTES = 60;
 
-/**
- * Road distance for the shop cards of Home and Search (issue #190, section 6; direction fixed by P6-4 / #294): from the PICKUP POINT of each shop to the
- * customer's CURRENT position (GPS), by the M14 routing service. Roads are one-way, so the reverse leg may differ and is never used. It is NOT the leg
- * shop -> delivery address that M06 prices an order with and never uses a saved delivery address; the two never share a value.
- *
- * Only shops customers may see are routed (the same gate as the shop page), and the pickup point comes from the server's own row, never from the
- * request. No route, no routing service, a point without a road, a timeout or too much load is UNAVAILABLE: no straight line and no invented number
- * ever stands in for it (the client may show its own straight line, labelled as such). The routing client keeps a short cache of recent legs; this
- * service bounds how many legs are in flight and how many wait. The position and the legs are not stored or logged.
- */
 @Injectable()
 export class DiscoveryRouteService {
   #inFlight = 0;

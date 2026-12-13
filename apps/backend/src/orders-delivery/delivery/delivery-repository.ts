@@ -3,10 +3,6 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ActorType, AssignmentStatus, Custody, DeliveryState, FeeMode, FeePayer, GoodsCondition, FailReasonCode, MAX_PICKUP_REMINDERS } from './delivery-constants';
 
-// SQL of app.deliveries, app.delivery_assignments, app.delivery_events and app.delivery_incidents (M07 owns the four). Every method takes the
-// caller's TransactionContext: none of them begins, commits or rolls back. Times are read as epoch milliseconds and written with the database clock;
-// money is a whole number of VND (the tables bound it to the safe-integer range). A malformed value from the database is an internal error.
-
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
 
@@ -64,7 +60,6 @@ export interface DeliveryRow {
   readonly feePayer: FeePayer;
   readonly feeVnd: number | null;
   readonly routeDistanceM: number | null;
-  /** P6-2: the route snapshot of the Order this delivery was called for (null for direct and pre-P6-2 deliveries). */
   readonly routeSnapshotId: string | null;
   readonly searchStartedAtMs: number;
   readonly searchExpiresAtMs: number;
@@ -210,11 +205,9 @@ export interface NewDelivery {
   readonly feePayer: FeePayer;
   readonly feeVnd: number | null;
   readonly routeDistanceM: number | null;
-  /** P6-2: the Order's route snapshot; null when the delivery is not called for an Order that has one. */
   readonly routeSnapshotId?: string | null;
 }
 
-/** The columns a state change may write. Anything else is fixed at creation. A key set to null clears the column. */
 export interface DeliveryPatch {
   readonly state?: DeliveryState;
   readonly dropoffLat?: number;
@@ -252,7 +245,6 @@ export interface AssignmentRow {
   readonly version: number;
 }
 
-/** The event the sweeper records for each pickup reminder (the recorder prefixes the type with `delivery.`). */
 const PICKUP_REMINDER_EVENT = 'delivery.pickup_reminder';
 
 interface RawAssignment {
@@ -372,9 +364,7 @@ const ACTIVE_LIST_STATES = `('waiting_driver', 'accepted', 'location_confirmed',
 
 @Injectable()
 export class DeliveryRepository {
-  // ---- deliveries ------------------------------------------------------------------------------------------------------------
 
-  /** Inserts a delivery in `waiting_driver` with the search window starting NOW (database clock). A code collision returns false (the caller picks another code). */
   async insert(context: TransactionContext, d: NewDelivery): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.deliveries (
@@ -401,23 +391,17 @@ export class DeliveryRepository {
     return row === undefined ? undefined : toDelivery(row);
   }
 
-  /** Locks the row and returns it as it is AFTER the lock. */
   async lockById(context: TransactionContext, deliveryId: string): Promise<DeliveryRow | undefined> {
     const result = await context.query<RawDelivery>(`SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d WHERE d.delivery_id = $1::uuid FOR UPDATE`, [deliveryId]);
     const row = result.rows[0];
     return row === undefined ? undefined : toDelivery(row);
   }
 
-  /** Every delivery that was made for an order, oldest first (M11 reads it: the customer rates the Shipper of the one that succeeded). */
   async listByOrder(context: TransactionContext, orderId: string): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(`SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d WHERE d.order_id = $1::uuid ORDER BY d.created_at, d.delivery_id`, [orderId]);
     return result.rows.map(toDelivery);
   }
 
-  /**
-   * The whole chain a delivery belongs to (the first call, every "call again" after it), oldest first: M11 reads it before it applies a conclusion
-   * to a result, because a later delivery may have changed the facts.
-   */
   async listChain(context: TransactionContext, deliveryId: string): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `WITH RECURSIVE up(delivery_id, previous_delivery_id) AS (
@@ -435,17 +419,11 @@ export class DeliveryRepository {
     return result.rows.map(toDelivery);
   }
 
-  /** The delivery a Shop owns, or undefined (the same answer for a stranger's and a missing one). */
   async findOfShop(context: TransactionContext, deliveryId: string, shopId: string): Promise<DeliveryRow | undefined> {
     const found = await this.findById(context, deliveryId);
     return found !== undefined && found.shopId === shopId ? found : undefined;
   }
 
-  /**
-   * The shop's list of CALLS FOR A SHIPPER MADE DIRECTLY ("Giao hàng"). A delivery that belongs to an Order is not a row of its own: it is read inside the Order, active
-   * or past, so it is excluded here in the query itself (paging, search, filters and counts all see the same rows). "active" is what the shop still has to look at: running or searching deliveries, a stopped search (call again / cancel) and a failed
-   * delivery whose goods are not settled. "history" is every other one, newest first.
-   */
   async listForShop(
     context: TransactionContext,
     shopId: string,
@@ -479,17 +457,11 @@ export class DeliveryRepository {
     return result.rows.map(toDelivery);
   }
 
-  /** Every delivery of an Order (M10), oldest first: the history of its calls. */
   async listOfOrder(context: TransactionContext, orderId: string): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(`SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d WHERE d.order_id = $1::uuid ORDER BY d.created_at, d.delivery_id`, [orderId]);
     return result.rows.map(toDelivery);
   }
 
-  /**
-   * The deliveries on offer: searching, not expired, no active assignment. The caller filters by distance and eligibility.
-   * Keyset paging: `after` is the delivery_id of the last row of the previous page; the page is the rows strictly after it in
-   * (created_at, delivery_id). An OFFSET would shift when another Shipper takes or a delivery returns to search between two reads.
-   */
   async listOpenOffers(context: TransactionContext, limit: number, after?: string): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS}
@@ -503,7 +475,6 @@ export class DeliveryRepository {
     return result.rows.map(toDelivery);
   }
 
-  /** Applies a patch to a row the caller holds locked. The version is checked in the statement and advanced by it; undefined when no row matched. */
   async update(context: TransactionContext, deliveryId: string, expectedVersion: number, patch: DeliveryPatch): Promise<DeliveryRow | undefined> {
     const params: unknown[] = [deliveryId, expectedVersion];
     const sets: string[] = ['version = version + 1', `updated_at = ${CLOCK}`];
@@ -561,7 +532,6 @@ export class DeliveryRepository {
     return row === undefined ? undefined : toDelivery(row);
   }
 
-  /** Waiting deliveries whose window has closed, oldest first; locked (skipping rows another sweeper holds) so two sweepers never take the same one. */
   async claimExpired(context: TransactionContext, limit: number): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
@@ -572,7 +542,6 @@ export class DeliveryRepository {
     return result.rows.map(toDelivery);
   }
 
-  /** Waiting deliveries that may owe a 5 or 15 minute reminder (not expired, a mark reached and not yet sent). The caller re-checks under the lock. */
   async listReminderCandidates(context: TransactionContext, limit: number): Promise<DeliveryRow[]> {
     const result = await context.query<RawDelivery>(
       `SELECT ${DELIVERY_COLUMNS} FROM app.deliveries d
@@ -585,13 +554,10 @@ export class DeliveryRepository {
     return result.rows.map(toDelivery);
   }
 
-  // ---- assignments -----------------------------------------------------------------------------------------------------------
-
   async insertAssignment(
     context: TransactionContext,
     a: { assignmentId: string; deliveryId: string; driverId: string; originalEtaAtMs: number | null; commissionVnd: bigint; commissionPolicy: string; destinationConfirmed: boolean; acceptedAtMs: number },
   ): Promise<void> {
-    // accepted_at uses the instant of the acceptance decision (passed in), not a second clock read: one instant for the balance rule, the commission snapshot and the timestamp.
     await context.query(
       `INSERT INTO app.delivery_assignments (assignment_id, delivery_id, driver_id, status, accepted_at, original_eta_at, commission_vnd, commission_policy,
                                              destination_confirmed_at, version, created_at, updated_at)
@@ -614,18 +580,15 @@ export class DeliveryRepository {
     return row === undefined ? undefined : toAssignment(row);
   }
 
-  /** The delivery row must be locked by the caller until the replay is returned. */
   async mayReplayAssignment(context: TransactionContext, deliveryId: string, driverId: string, assignmentId: unknown): Promise<boolean> {
     const current = await this.findActiveAssignment(context, deliveryId);
     if (current?.driverId !== driverId) return false;
     if (assignmentId !== undefined) return current.assignmentId === assignmentId;
 
-    // Older records did not store the assignment. Allow them only if this driver has never held another assignment on this delivery.
     const assignments = await this.listAssignments(context, deliveryId);
     return assignments.filter((a) => a.driverId === driverId).length === 1;
   }
 
-  /** The run that actually ended the delivery. Cancelled/released holders are never returned. */
   async findExecutingAssignment(context: TransactionContext, deliveryId: string): Promise<AssignmentRow | undefined> {
     const result = await context.query<RawAssignment>(
       `SELECT ${A_COLUMNS} FROM app.delivery_assignments a
@@ -643,8 +606,6 @@ export class DeliveryRepository {
     return row === undefined ? undefined : toAssignment(row);
   }
 
-  /** Every assignment of a delivery, oldest first (the history). */
-  /** The delivery a recall created after this one (its `previous_delivery_id` points here), if any: the other end of the link M12 shows. */
   async findRecallOf(context: TransactionContext, deliveryId: string): Promise<{ deliveryId: string; code: string } | undefined> {
     const result = await context.query<{ delivery_id: string; code: string }>(
       `SELECT delivery_id::text AS delivery_id, code FROM app.deliveries WHERE previous_delivery_id = $1::uuid ORDER BY created_at LIMIT 1`,
@@ -659,13 +620,11 @@ export class DeliveryRepository {
     return result.rows.map(toAssignment);
   }
 
-  /** The open assignments of a Shipper, in the order they were accepted. */
   async listActiveOfDriver(context: TransactionContext, driverId: string): Promise<AssignmentRow[]> {
     const result = await context.query<RawAssignment>(`SELECT ${A_COLUMNS} FROM app.delivery_assignments a WHERE a.driver_id = $1::uuid AND a.status = 'ACTIVE' ORDER BY a.accepted_at, a.assignment_id`, [driverId]);
     return result.rows.map(toAssignment);
   }
 
-  /** The assignments of a Shipper that ended, newest first (their history). */
   async listEndedOfDriver(context: TransactionContext, driverId: string, limit: number): Promise<AssignmentRow[]> {
     const result = await context.query<RawAssignment>(`SELECT ${A_COLUMNS} FROM app.delivery_assignments a WHERE a.driver_id = $1::uuid AND a.status <> 'ACTIVE' ORDER BY a.ended_at DESC, a.assignment_id LIMIT $2`, [driverId, limit]);
     return result.rows.map(toAssignment);
@@ -676,7 +635,6 @@ export class DeliveryRepository {
     return safe(result.rows[0]?.n);
   }
 
-  /** Ends an active assignment (the version is checked). Returns false when it was not ACTIVE at that version. */
   async endAssignment(context: TransactionContext, assignmentId: string, expectedVersion: number, status: Exclude<AssignmentStatus, 'ACTIVE'>, actor: ActorType, reason: string | null): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.delivery_assignments SET status = $3::varchar, ended_at = ${CLOCK}, end_actor = $4::varchar, end_reason = $5::varchar, version = version + 1, updated_at = ${CLOCK}
@@ -686,7 +644,6 @@ export class DeliveryRepository {
     return result.rowCount === 1;
   }
 
-  /** Marks the destination confirmed / the goods picked up / a reminder sent on an active assignment. */
   async touchAssignment(context: TransactionContext, assignmentId: string, expectedVersion: number, what: 'destination' | 'pickup' | 'reminder'): Promise<boolean> {
     const column = what === 'destination' ? 'destination_confirmed_at' : what === 'pickup' ? 'picked_up_at' : 'last_pickup_reminder_at';
     const result = await context.query(
@@ -697,7 +654,6 @@ export class DeliveryRepository {
     return result.rowCount === 1;
   }
 
-  /** How many pickup reminders this assignment has already had (OD-10): the recorded events are the count, so no column or backfill is needed. Filtered by delivery_id first so the (delivery_id, seq) index bounds the scan to one delivery's events. */
   async countPickupReminders(context: TransactionContext, deliveryId: string, assignmentId: string): Promise<number> {
     const result = await context.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM app.delivery_events WHERE delivery_id = $1::uuid AND assignment_id = $2::uuid AND event_type = '${PICKUP_REMINDER_EVENT}'`,
@@ -706,7 +662,6 @@ export class DeliveryRepository {
     return Number(result.rows[0]?.n ?? '0');
   }
 
-  /** Active assignments that are accepted, not picked up and owe a reminder (the sweeper re-checks under the delivery lock). */
   async listPickupReminderCandidates(context: TransactionContext, limit: number): Promise<AssignmentRow[]> {
     const result = await context.query<RawAssignment>(
       `SELECT ${A_COLUMNS} FROM app.delivery_assignments a
@@ -719,9 +674,6 @@ export class DeliveryRepository {
     return result.rows.map(toAssignment);
   }
 
-  // ---- events ----------------------------------------------------------------------------------------------------------------
-
-  /** Appends an event with the next sequence number. The caller holds the delivery row lock, so the sequence cannot collide. */
   async appendEvent(context: TransactionContext, e: { eventId: string; deliveryId: string; type: string; actorType: ActorType; actorId: string | null; assignmentId: string | null; note: string | null }): Promise<void> {
     await context.query(
       `INSERT INTO app.delivery_events (event_id, delivery_id, seq, event_type, actor_type, actor_id, assignment_id, note, created_at)
@@ -739,8 +691,6 @@ export class DeliveryRepository {
     );
     return result.rows.map((row) => ({ seq: row.seq, type: row.event_type, actorType: row.actor_type, actorId: row.actor_id, assignmentId: row.assignment_id, note: row.note, atMs: safe(row.at_ms) }));
   }
-
-  // ---- incidents -------------------------------------------------------------------------------------------------------------
 
   async insertIncident(
     context: TransactionContext,
@@ -765,7 +715,6 @@ export class DeliveryRepository {
     return row === undefined ? undefined : toIncident(row);
   }
 
-  /** Settles the goods: SHOP (back at the shop) or HANDLED (dealt with, no new delivery). The version is checked; false when it did not match. */
   async closeIncident(context: TransactionContext, incidentId: string, expectedVersion: number, custody: 'SHOP' | 'HANDLED', closedBy: string, note: string | null): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.delivery_incidents SET status = 'CLOSED', custody = $3::varchar, closed_at = ${CLOCK}, closed_by = $4::uuid, close_note = $5::varchar, version = version + 1, updated_at = ${CLOCK}
@@ -775,7 +724,6 @@ export class DeliveryRepository {
     return result.rowCount === 1;
   }
 
-  /** Records that the incident was passed on to the complaints module (M11). */
   async markReferred(context: TransactionContext, incidentId: string, expectedVersion: number, referredBy: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.delivery_incidents SET m11_referred_at = ${CLOCK}, m11_referred_by = $3::uuid, version = version + 1, updated_at = ${CLOCK}
@@ -785,13 +733,10 @@ export class DeliveryRepository {
     return result.rowCount === 1;
   }
 
-  /** The open goods-custody incidents of a Shipper: the responsibility guard for closing or settling an account. */
   async countOpenIncidentsOfDriver(context: TransactionContext, driverId: string): Promise<number> {
     const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.delivery_incidents WHERE driver_id = $1::uuid AND status = 'OPEN'`, [driverId]);
     return safe(result.rows[0]?.n);
   }
-
-  // ---- admin reads -----------------------------------------------------------------------------------------------------------
 
   async listForAdmin(
     context: TransactionContext,
@@ -824,14 +769,12 @@ export class DeliveryRepository {
     };
   }
 
-  /** The number the list would report as `total` for this filter: the ONE definition M12 overview and the list share, so a tile and the list it opens always agree. */
   async countForAdmin(context: TransactionContext, filter: AdminDeliveryFilter): Promise<number> {
     const { where, params } = adminDeliveryWhere(filter);
     const total = await context.query<{ n: string }>(`SELECT count(*)::text AS n ${ADMIN_DELIVERY_FROM} WHERE ${where}`, params);
     return safe(total.rows[0]?.n);
   }
 
-  /** The four counters of the Admin list (all deliveries, not the filtered page). */
   async counters(context: TransactionContext): Promise<{ searching: number; waitingPickup: number; delivering: number; needsAttention: number }> {
     const result = await context.query<{ searching: string; waiting: string; delivering: string; attention: string }>(
       `SELECT count(*) FILTER (WHERE state = 'waiting_driver')::text AS searching,
@@ -965,12 +908,10 @@ export class DeliveryRepository {
   }
 }
 
-/** Filter of the Administration delivery list (M07.07, extended by M12-B). Every field is optional-by-null; the SQL below is the only place that reads it. */
 export interface AdminDeliveryFilter {
   readonly q: string;
   readonly state: string | null;
   readonly goods: 'OPEN' | 'CLOSED' | null;
-  /** `created`: d.created_at; `ended`: d.ended_at (the moment a delivery completed, failed, was cancelled or its search stopped). */
   readonly basis: 'created' | 'ended';
   readonly fromMs: number | null;
   readonly toMs: number | null;
@@ -978,7 +919,6 @@ export interface AdminDeliveryFilter {
   readonly shopId: string | null;
   readonly driverIds: readonly string[] | null;
   readonly source: 'DIRECT' | 'ORDER' | null;
-  /** Named groups of states and flags (the tiles of the overview open the list with one of them). */
   readonly group: AdminDeliveryGroup | null;
 }
 
@@ -989,7 +929,6 @@ const ADMIN_DELIVERY_FROM = `FROM app.deliveries d
          LEFT JOIN app.delivery_incidents i ON i.delivery_id = d.delivery_id
          LEFT JOIN app.delivery_assignments a ON a.delivery_id = d.delivery_id AND a.status = 'ACTIVE'`;
 
-// "Stopped" means a search that ended with nobody and that nobody has called again (a recall creates a NEW delivery pointing back with previous_delivery_id).
 const STOPPED_UNHANDLED = `(d.state = 'search_stopped' AND NOT EXISTS (SELECT 1 FROM app.deliveries n WHERE n.previous_delivery_id = d.delivery_id))`;
 const CUSTODY_OPEN = `(i.incident_id IS NOT NULL AND i.status = 'OPEN')`;
 

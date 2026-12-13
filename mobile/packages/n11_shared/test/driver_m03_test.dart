@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -52,13 +53,11 @@ void main() {
       final t = await start(profile: baseProfile());
       await t.driver.loadBanks();
       expect(t.driver.banks.map((BankOption o) => o.code), <String>['VCB', 'TCB']);
-      // A wrong code is refused and nothing is saved.
       final BankOtpChallenge? challenge = await t.driver.requestBankOtp(bankCode: 'VCB', accountNumber: '0123 4567-89', accountHolder: ' Nguyễn Văn Tài ');
       expect(challenge?.verificationId, 'bank-otp-1');
       expect(await t.driver.verifyBankOtp(verificationId: 'bank-otp-1', otp: '000000'), isNull);
       expect(t.driver.failure?.code, 'OTP_INVALID');
       expect(t.server.commands, isEmpty);
-      // The right code gives the proof; the save sends it with the exact body.
       final String? token = await t.driver.verifyBankOtp(verificationId: 'bank-otp-1', otp: '123456');
       expect(token, 'BANK-PROOF-TOKEN');
       expect(await t.driver.saveBank(bankCode: 'VCB', accountNumber: '0123 4567-89', accountHolder: ' Nguyễn Văn Tài ', verificationToken: token!), isTrue);
@@ -74,7 +73,6 @@ void main() {
       expect(await t.driver.submitForReview(), isTrue);
       expect(t.driver.profile!.submitted, isTrue);
       expect(t.driver.profile!.canSubmit, isFalse);
-      // A second send is refused by the server and the profile is read again.
       expect(await t.driver.submitForReview(), isFalse);
       expect(t.driver.failure!.code, 'DRIVER_STATE_CONFLICT');
       expect(driverRefusalMessage(t.driver.failure!), isNotNull);
@@ -141,6 +139,29 @@ void main() {
       expect(t.driver.profile!.status, 'ACTIVE');
       expect(t.driver.profile!.closure, isNull);
     });
+
+    for (final bool refused in <bool>[false, true]) {
+      test('a background load that answers after a ${refused ? 'refused' : 'successful'} command is dropped', () async {
+        final t = await start(profile: baseProfile(status: 'ACTIVE', review: 'APPROVED'), walletReady: !refused);
+        t.server.bank = <String, Object?>{'bank_code': 'VCB', 'bank_name': 'Vietcombank', 'account_number': '0123456789', 'account_holder': 'Nguyễn Văn Tài', 'verification_state': 'VERIFIED', 'rejection_reason': null};
+        await t.driver.load();
+        final FakeHandler read = t.api.routes['GET /v1/driver/me']!;
+        final Completer<void> gate = Completer<void>();
+        t.api.routes['GET /v1/driver/me'] = (String m, String p, Map<String, String> h, String b) async {
+          final ApiResponse old = await read(m, p, h, b);
+          await gate.future;
+          return old;
+        };
+        final Future<void> background = t.driver.load();
+        await Future<void>.delayed(Duration.zero);
+        expect(await t.driver.setAccepting(true), !refused);
+        gate.complete();
+        await background;
+        expect(t.driver.profile!.acceptingDeliveries, !refused);
+        expect(t.driver.loadState, DriverLoad.ready);
+        expect(t.driver.failure?.code, refused ? 'DRIVER_WALLET_NOT_READY' : null);
+      });
+    }
 
     test('logout clears the profile and the banks', () async {
       final t = await start(profile: baseProfile());

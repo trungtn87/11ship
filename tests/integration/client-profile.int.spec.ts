@@ -22,17 +22,11 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// M01.05 — GET/PUT /v1/customer/me/profile and GET /v1/driver/me on the REAL Nest pipeline and a REAL PostgreSQL (TEST
-// database only): own-profile reads, null states, identity only from the principal, name and version rules, replay under
-// the current session and role, independence of the customer name from the driver profile, and all-or-nothing commits.
-// Contract: docs/evidence/M01-05.md with contract10 sections 1-3 and contract11 sections 1-3.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_FOOD = { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' };
 const WEB_SHIP = { device_id: 'web-ship-0001', platform: 'WEB', app: 'SHIP' };
 const PROFILE_KEYS = ['user_id', 'full_name', 'version'];
-// M03: the owner's view of the Shipper profile. The internal classification (driver_type) is NOT part of it.
 const DRIVER_KEYS = [
   'accepting_deliveries',
   'bank',
@@ -57,7 +51,6 @@ const DRIVER_KEYS = [
 ];
 const MAX_VERSION = 9007199254740991;
 const AUDIT_ACTION = 'customer.profile.update.v1';
-// Written with escapes so that the NFC form of the expected values cannot depend on how an editor stores this file.
 const NAME_AN = 'Nguyễn Văn An';
 const NAME_BINH = 'Nguyễn Văn Bình';
 const NAME_BINH_UNNORMALIZED = '  Nguyễn 　Văn \t Bình\n';
@@ -79,9 +72,6 @@ describe('M01.05 — own profile read model', () => {
     await app.close();
   });
 
-  // ---------------------------------------------------------------------------------------------------- helpers
-
-  /** A real CUSTOMER account created through the client registration (profile name NAME_AN, version 1). */
   async function newCustomer(): Promise<Account> {
     const phone = randomPhone();
     const proof = await obtainProof(app, phone);
@@ -100,7 +90,6 @@ describe('M01.05 — own profile read model', () => {
     return { phone, password: PASSWORD, userId: String(dataOf(response).user_id) };
   }
 
-  /** A legacy account: ordinary and verified, with no CUSTOMER role and no profile row. */
   async function legacyAccount(): Promise<Account> {
     const legacy = await registerLegacyUser(app);
     return { phone: legacy.phone, password: legacy.password, userId: legacy.userId };
@@ -129,7 +118,6 @@ describe('M01.05 — own profile read model', () => {
 
   const change = (version: number, name: string) => ({ full_name: name, expected_version: version });
 
-  /** A GET that carries a body (fetch refuses to build one), to prove the route refuses it. */
   function getWithBody(path: string, token: string, body: string): Promise<{ status: number; code: string | undefined }> {
     const url = new URL(`${app.running.baseUrl}/v1${path}`);
     return new Promise((resolve, reject) => {
@@ -195,8 +183,6 @@ describe('M01.05 — own profile read model', () => {
     countRows(app.pool, "SELECT 1 FROM app.idempotency_records WHERE scope_type = 'customer_profile' AND scope_id = $1", [userId]);
   const outboxCount = (userId: string) => countRows(app.pool, 'SELECT 1 FROM app.outbox_events WHERE resource_id = $1', [userId]);
 
-  // ------------------------------------------------------------------------------------------ A — customer GET
-
   describe('A — GET /customer/me/profile', () => {
     it('returns the own profile in the exact shape, no-store, from either app, without choosing a context', async () => {
       const user = await newCustomer();
@@ -208,7 +194,6 @@ describe('M01.05 — own profile read model', () => {
       expect(Object.keys(dataOf(response))).toEqual(PROFILE_KEYS);
       expect(dataOf(response)).toEqual({ user_id: user.userId, full_name: NAME_AN, version: 1 });
 
-      // A SHIP session whose active context is DRIVER reads and keeps that context: the read changes nothing.
       await grantRole(app.pool, user.userId, 'DRIVER');
       const ship = await clientLogin(user, { ...WEB_SHIP });
       const sessionId = await sessionIdOfToken(app.pool, ship);
@@ -298,8 +283,6 @@ describe('M01.05 — own profile read model', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------------------------- B — customer PUT
-
   describe('B — PUT /customer/me/profile: name, version, authorization', () => {
     it('normalizes the name, raises the version by exactly 1 and leaves one safe audit row and no outbox event', async () => {
       const user = await newCustomer();
@@ -333,7 +316,6 @@ describe('M01.05 — own profile read model', () => {
       expect(await recordCount(user.userId)).toBe(1);
       expect(await outboxCount(user.userId)).toBe(outbox);
 
-      // The next change raises it by 1 again.
       const second = await putProfile(token, change(2, NAME_AN));
       expect(dataOf(second)).toEqual({ user_id: user.userId, full_name: NAME_AN, version: 3 });
     });
@@ -386,7 +368,6 @@ describe('M01.05 — own profile read model', () => {
       expect(await profileRow(user.userId)).toEqual(before);
       expect(await auditCount(user.userId)).toBe(0);
       expect(await recordCount(user.userId)).toBe(0);
-      // The same key later succeeds with the right version: nothing was consumed.
       expect((await putProfile(token, change(1, 'Ten Moi'), key)).status).toBe(200);
     });
 
@@ -456,8 +437,6 @@ describe('M01.05 — own profile read model', () => {
     });
   });
 
-  // ---------------------------------------------------------------------------------------------- C — replay
-
   describe('C — PUT replay', () => {
     it('replays the stored result without writing again, never moves the profile back, and refuses another body', async () => {
       const user = await newCustomer();
@@ -474,7 +453,6 @@ describe('M01.05 — own profile read model', () => {
       expect(await auditCount(user.userId)).toBe(1);
       expect(await recordCount(user.userId)).toBe(1);
 
-      // Another change happens; the replay still answers with the stored result and restores nothing.
       expect((await putProfile(token, change(2, 'Ten Khac'))).status).toBe(200);
       const later = await profileRow(user.userId);
       const again = await putProfile(token, change(1, NAME_BINH), key);
@@ -496,26 +474,22 @@ describe('M01.05 — own profile read model', () => {
       expect(first.status).toBe(200);
       const committed = await profileRow(user.userId);
 
-      // A different valid session of the same user (the other app) replays.
       const ship = await clientLogin(user, { ...WEB_SHIP });
       const viaShip = await putProfile(ship, change(1, NAME_BINH), key);
       expect(viaShip.status).toBe(200);
       expect(dataOf(viaShip)).toEqual(dataOf(first));
 
-      // The role is gone: no stored result is returned.
       await app.pool.query("DELETE FROM app.user_roles WHERE user_id = $1::uuid AND role = 'CUSTOMER'", [user.userId]);
       const noRole = await putProfile(food, change(1, NAME_BINH), key);
       expect([noRole.status, errorCode(noRole)]).toEqual([403, 'ROLE_NOT_AVAILABLE']);
       expect(noRole.text).not.toContain(NAME_BINH);
       await grantStrayRole(app.pool, user.userId, 'CUSTOMER');
 
-      // The account is disabled: no stored result either.
       await setUserStatus(app.pool, user.userId, 'DISABLED');
       const disabled = await putProfile(food, change(1, NAME_BINH), key);
       expect([disabled.status, errorCode(disabled)]).toEqual([403, 'ACCOUNT_DISABLED']);
       await setUserStatus(app.pool, user.userId, 'ACTIVE');
 
-      // A revoked session cannot replay.
       expect((await logout(ship)).status).toBe(204);
       const revoked = await putProfile(ship, change(1, NAME_BINH), key);
       expect([revoked.status, errorCode(revoked)]).toEqual([401, 'SESSION_REVOKED']);
@@ -524,8 +498,6 @@ describe('M01.05 — own profile read model', () => {
       expect(await auditCount(user.userId)).toBe(1);
     });
   });
-
-  // ------------------------------------------------------------------------------ D — customer edit vs driver
 
   describe('D — a customer edit does not touch the driver profile', () => {
     it('leaves the driver row, the roles and the consents unchanged, and GET /driver/me still shows the driver name', async () => {
@@ -548,8 +520,6 @@ describe('M01.05 — own profile read model', () => {
       expect(dataOf(await getProfile(token)).full_name).toBe(NAME_BINH);
     });
   });
-
-  // ------------------------------------------------------------------------------------------------- E — rollback
 
   describe('E — all-or-nothing commit', () => {
     const faults = [
@@ -581,15 +551,12 @@ describe('M01.05 — own profile read model', () => {
           await removeFault(app.pool, fault.name, fault.table);
         }
 
-        // Nothing was consumed: the same key and body now commit once.
         const retry = await putProfile(token, change(1, NAME_BINH), key);
         expect(dataOf(retry)).toEqual({ user_id: user.userId, full_name: NAME_BINH, version: 2 });
         expect(await auditCount(user.userId)).toBe(1);
       });
     }
   });
-
-  // ---------------------------------------------------------------------------------------- F — GET /driver/me
 
   describe('F — GET /driver/me', () => {
     it('is { data: null } for a user without a driver profile', async () => {
@@ -643,9 +610,7 @@ describe('M01.05 — own profile read model', () => {
         accepting_deliveries: true,
         version: 1,
       });
-      // Even a PLATFORM Shipper never learns it: the classification is not in any client response.
       expect(response.text).not.toMatch(/PLATFORM|EXTERNAL|driver_type/);
-      // The customer profile of that account stays a separate thing: no CUSTOMER role, no customer profile.
       expect(errorCode(await getProfile(await clientLogin(user)))).toBe('ROLE_NOT_AVAILABLE');
     });
 

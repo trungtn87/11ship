@@ -5,9 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #102: the OTP steps of the registration (REQUIRED mode) and of the password reset (SMS_OTP mode). The server doubles are in
-// testing.dart; the real server is covered by the backend integration tests.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));

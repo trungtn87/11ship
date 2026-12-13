@@ -11,16 +11,9 @@ import { createTestPki, TestPki } from './test-tls.fixture';
 const pki = createTestPki();
 const PASSWORD = 'SECRET_MARKER_POOL_TLS_91ac';
 
-// ---------------------------------------------------------------------------------------------------------
-// A PostgreSQL-shaped server that speaks only the part the TLS decision depends on: the SSLRequest. Either it
-// accepts TLS ('S') with a real TLS server, or it refuses ('N') and records whether the client then sent
-// anything in plaintext. No database is involved, so these run in the plain unit suite.
-
 interface FakePostgres {
   readonly port: number;
-  /** TLS handshakes that completed on the server side (i.e. the client accepted the certificate). */
   handshakes(): number;
-  /** Bytes the client sent after the server refused SSL (a plaintext fallback would show up here). */
   bytesAfterRefusal(): number;
   stop(): Promise<void>;
 }
@@ -33,7 +26,6 @@ async function startFakePostgres(mode: 'tls' | 'refuse-ssl', material: TestPki):
   const tlsServer = createTlsServer({ key: material.serverKeyPem, cert: material.serverCertPem });
   tlsServer.on('secureConnection', (socket: TLSSocket) => {
     handshakes += 1;
-    // The test only needs to know the handshake completed; the client then sees a dropped connection.
     socket.destroy();
   });
   tlsServer.on('tlsClientError', () => undefined);
@@ -50,7 +42,6 @@ async function startFakePostgres(mode: 'tls' | 'refuse-ssl', material: TestPki):
       }
       if (mode === 'tls') {
         socket.write('S');
-        // Hand the raw socket to the TLS server: the same upgrade a real PostgreSQL performs after 'S'.
         tlsServer.emit('connection', socket);
       } else {
         socket.on('data', (rest) => {
@@ -86,7 +77,6 @@ async function fakePostgres(mode: 'tls' | 'refuse-ssl'): Promise<FakePostgres> {
   return fake;
 }
 
-/** The staging configuration exactly as startup builds it: loadConfig, then buildPoolOptions. */
 function stagingPoolOptions(databaseUrl: string, ca: string): PoolConfig {
   const result = loadConfig({
     APP_ENV: 'staging',
@@ -112,12 +102,9 @@ async function attemptConnect(options: PoolConfig): Promise<Error | undefined> {
 }
 
 function effectiveSsl(options: PoolConfig): unknown {
-  // The merged result node-postgres will really use (explicit options + URL query).
   return (new Client(options) as unknown as { connectionParameters: { ssl: unknown } })
     .connectionParameters.ssl;
 }
-
-// ---------------------------------------------------------------------------------------------------------
 
 const BASE_URL = `postgres://ship11_app.projref:${PASSWORD}@pooler.example.test:5432/postgres`;
 
@@ -171,8 +158,6 @@ describe('buildPoolOptions', () => {
 
 describe('why the URL query is refused: node-postgres lets it override explicit ssl (canary)', () => {
   it('replaces a verified ssl object when the URL carries sslmode=no-verify', () => {
-    // If this ever stops being true (a node-postgres change), the query-string rule can be revisited on
-    // purpose. Until then it is the reason loadConfig and buildPoolOptions refuse any URL query.
     const unsafe = effectiveSsl({
       connectionString: `${BASE_URL}?sslmode=no-verify`,
       ssl: { ca: pki.caPem, rejectUnauthorized: true },
@@ -194,8 +179,6 @@ describe('a real TLS handshake with the staging pool options', () => {
     const error = await attemptConnect(
       stagingPoolOptions(`postgres://u:${PASSWORD}@localhost:${fake.port}/postgres`, pki.caPem),
     );
-    // The fake server drops the connection after the handshake, so connect() itself ends in an error; what
-    // matters is that the TLS handshake completed, i.e. the client accepted the certificate.
     expect(fake.handshakes()).toBe(1);
     expect(String(error?.message ?? '')).not.toContain(PASSWORD);
   });
@@ -207,14 +190,12 @@ describe('a real TLS handshake with the staging pool options', () => {
     );
     expect(error).toBeDefined();
     expect((error as { code?: string }).code).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE');
-    // Readiness logs only safeErrorCode(error): the failure stays diagnosable without leaking anything.
     expect(safeErrorCode(error)).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE');
     expect(fake.handshakes()).toBe(0);
   });
 
   it('refuses a certificate that is valid for another host name even though the CA is right', async () => {
     const fake = await fakePostgres('tls');
-    // The test certificate is valid for DNS:localhost only. Reaching the same server as 127.0.0.1 must fail.
     const error = await attemptConnect(
       stagingPoolOptions(`postgres://u:${PASSWORD}@127.0.0.1:${fake.port}/postgres`, pki.caPem),
     );

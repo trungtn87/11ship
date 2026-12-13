@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// UI accessibility pack (screen reader / keyboard / touch target). Semantics are read through tester.getSemantics.
-
 Future<void> _mount(WidgetTester tester, Widget home, {double textScale = 1.0}) async {
   tester.view.physicalSize = const Size(390 * 3, 900 * 3);
   tester.view.devicePixelRatio = 3;
@@ -23,14 +21,12 @@ Future<void> _mount(WidgetTester tester, Widget home, {double textScale = 1.0}) 
 
 Finder _key(String k) => find.byKey(Key(k));
 
-/// What a screen reader gets for an IconButton: its label and its tooltip.
 String _spoken(WidgetTester tester, String k) {
   final SemanticsNode node = tester.getSemantics(_key(k));
   return '${node.label} ${node.tooltip}';
 }
 
 void main() {
-  // The real app font, so 200% text wraps like on a device (the default test font has wide square glyphs).
   setUpAll(() async {
     final FontLoader loader = FontLoader('packages/n11_shared/PlusJakartaSans');
     for (final String w in <String>['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
@@ -155,7 +151,6 @@ void main() {
       await tester.tap(_key('open'));
       await tester.pumpAndSettle();
       expect(_spoken(tester, 'sheet-plus'), contains('Tăng số lượng Phở bò'));
-      // "−" is disabled at 1 but still named.
       expect(_spoken(tester, 'sheet-minus'), contains('Giảm số lượng Phở bò'));
       handle.dispose();
     });
@@ -236,5 +231,4 @@ void main() {
       handle.dispose();
     });
   });
-  // The locate pill (30 high, touch area >= 44) is covered in issue385_antigravity_fixes_test.dart.
 }

@@ -1,6 +1,3 @@
-// Redaction of everything M13 stores, logs or sends (design sections 2, 8, 11): no OTP, password, token, webhook or secret key ever reaches the
-// operations log, an incident, an audit entry or a Discord message, and a phone number is masked. The functions are total (never throw), bounded, and
-// applied by the repository BEFORE the INSERT, so a producer that forgets cannot leak.
 
 const MAX_TEXT = 300;
 const MAX_STRING_IN_DETAIL = 200;
@@ -18,10 +15,8 @@ const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g;
 const SMS_OTP_TEXT = /11(?:Food&)?Ship:\s*Ma\s.{0,60}?\bla\s+\d{4,8}\b[^"]{0,80}/gi;
 const OTP_CONTEXT = /\b(?:otp|ma\s+xac\s+thuc|mã\s+xác\s+thực|verification\s+code)\b[^0-9\n]{0,16}\d{4,8}\b/gi;
 const SECRET_PAIR = /\b(password|passwd|pwd|secret|token|otp|authorization|api[_-]?key|webhook|cookie|credential|mật\s*khẩu|mat\s*khau)\s*[=:]\s*\S+/gi;
-// Vietnamese mobile number in any usual spelling: 0912345678, +84 912 345 678, 84.912.345.678.
 const PHONE = /(?<![\dA-Za-z])(?:\+?84|0)[\s.-]?[1-9](?:[\s.-]?\d){8}(?![\d])/g;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// '/' is not part of the class: a URL path (an Admin link) is not a secret, a 32-character token is.
 const LONG_TOKEN = /[A-Za-z0-9_+=-]{32,}/g;
 
 const SENSITIVE_KEY = /(otp|pass(word|wd)?|pwd|token|secret|webhook|authorization|cookie|credential|api[_-]?key|private|signature|digest|sealed|ciphertext|session|csrf)/i;
@@ -32,7 +27,6 @@ export function maskPhone(raw: string): string {
   return digits.length >= 3 ? `+84••••••${digits.slice(-3)}` : '+84•••';
 }
 
-/** Text safe to store and show: secrets removed, phone numbers masked, length bounded. */
 export function redactText(input: unknown, maxLength: number = MAX_TEXT): string {
   let text = typeof input === 'string' ? input : input === undefined || input === null ? '' : String(input);
   text = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
@@ -82,7 +76,6 @@ function redactValue(value: unknown, key: string, depth: number): unknown {
   return null;
 }
 
-/** A JSON object safe to store as detail: keys that name a secret are blanked, strings are redacted, depth/size are bounded. */
 export function redactDetail(input: unknown): Record<string, unknown> {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     return {};
@@ -92,7 +85,6 @@ export function redactDetail(input: unknown): Record<string, unknown> {
   if (json.length <= MAX_DETAIL_BYTES) {
     return out;
   }
-  // Too big: keep the first keys that fit (never a partial value).
   const kept: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(out)) {
     kept[k] = v;
@@ -105,5 +97,4 @@ export function redactDetail(input: unknown): Record<string, unknown> {
   return { ...kept, truncated: true };
 }
 
-/** Free text a person typed (an incident note, a maintenance reason): redacted and bounded like a log line. */
 export const redactNote = (input: unknown, maxLength = 500): string => redactText(input, maxLength);

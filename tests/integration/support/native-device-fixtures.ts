@@ -5,12 +5,6 @@ import { authMessage, registerKeyMessage, requestMessage, sha256Hex, JOIN_KEY_PR
 import { RevocationSnapshot } from '../../../apps/backend/src/platform/config/client-device-config';
 import { ApiResponse, AuthApp } from './auth-fixtures';
 
-// FIXTURE attestation for the native device tests. The roots and chains below are generated here, by this file, and are injected
-// into the application through the test dependency injection (AuthModuleOptions.deviceTrust). They are NOT Google's attestation
-// roots and they prove NOTHING about a real phone: the real hardware proof is the Owner's phone test.
-
-// ---- a tiny DER writer (the tests only) -----------------------------------------------------------------------------------------
-
 function len(n: number): Buffer {
   if (n < 0x80) {
     return Buffer.from([n]);
@@ -36,7 +30,6 @@ const bool = (value: boolean): Buffer => tlv(0x01, Buffer.from([value ? 0xff : 0
 const enumerated = (value: number): Buffer => tlv(0x0a, Buffer.from([value]));
 function integer(value: number | Buffer): Buffer {
   if (Buffer.isBuffer(value)) {
-    // Minimal DER: no leading zero octets (a random serial would otherwise be rejected now and then).
     let start = 0;
     while (start < value.length - 1 && value[start] === 0) {
       start += 1;
@@ -94,8 +87,6 @@ function utcTime(date: Date): Buffer {
 }
 const name = (common: string): Buffer => seq(set(seq(oid('2.5.4.3'), utf8(common))));
 const ECDSA_SHA256 = seq(oid('1.2.840.10045.4.3.2'));
-
-// ---- certificates ---------------------------------------------------------------------------------------------------------------
 
 export interface FixtureCa {
   readonly commonName: string;
@@ -190,12 +181,10 @@ function keyDescription(options: AttestationOptions): Buffer {
 export interface FixtureKey {
   readonly privateKey: KeyObject;
   readonly spki: Buffer;
-  /** DER certificates, leaf first, up to and including the root. */
   readonly chain: Buffer[];
   readonly leafSerial: string;
 }
 
-/** An attested key as a phone would hand it over: a leaf certified by the fixture intermediate, chained to the fixture root. */
 export function attestKey(ca: FixtureChainAuthority, options: AttestationOptions, existing?: { privateKey: KeyObject; spki: Buffer }): FixtureKey {
   const pair = existing === undefined ? generateKeyPairSync('ec', { namedCurve: 'prime256v1' }) : undefined;
   const privateKey = existing?.privateKey ?? (pair as { privateKey: KeyObject }).privateKey;
@@ -230,8 +219,6 @@ export function createAuthority(): FixtureChainAuthority {
   return { root, intermediate: createCa(`Fixture Attestation Intermediate ${randomUUID()}`, root) };
 }
 
-// ---- trust ----------------------------------------------------------------------------------------------------------------------
-
 export class FixtureTrust implements ClientDeviceTrust {
   readonly environment = 'fixture-env';
   readonly signers = {
@@ -260,8 +247,6 @@ export class FixtureTrust implements ClientDeviceTrust {
   }
 }
 
-// ---- a simulated phone ----------------------------------------------------------------------------------------------------------
-
 export interface AppKey {
   readonly app: ClientApp;
   keyId: string | undefined;
@@ -280,7 +265,6 @@ export interface SignedResult {
   readonly sent: { headers: Record<string, string>; rawBody: string | undefined; path: string };
 }
 
-/** The Android side of the protocol, in the test: keys, challenge/registration calls and every signature. */
 export class NativePhone {
   readonly keys: Partial<Record<ClientApp, AppKey>> = {};
   bindingId: string | undefined;
@@ -294,7 +278,6 @@ export class NativePhone {
     return this.trust.environment;
   }
 
-  /** A fresh attested key for an app (what Keystore does at first start, or after a clear). */
   newKey(app: ClientApp, challenge: Buffer = Buffer.alloc(32), options: Partial<AttestationOptions> = {}): AppKey {
     const key = attestKey(this.trust.authority, { app, challenge, ...options });
     const entry: AppKey = { app, keyId: undefined, key };
@@ -306,7 +289,6 @@ export class NativePhone {
     return this.app.call('POST', '/client-auth/device/challenges', { body: { app, purpose, key_id: keyId } });
   }
 
-  /** ENROLL: the key is generated with the server challenge as attestation challenge, then registered. */
   async enroll(app: ClientApp, options: Partial<AttestationOptions> = {}): Promise<{ token: string; keyId: string; response: ApiResponse }> {
     const created = await this.challenge(app, 'ENROLL');
     const data = created.body.data as { challenge_id: string; nonce: string };
@@ -321,7 +303,6 @@ export class NativePhone {
     return { token: result.device_registration_token, keyId: result.key_id, response };
   }
 
-  /** AUTH: the registered key signs a fresh challenge, presenting the stored chain. */
   async reauth(app: ClientApp): Promise<{ token: string; response: ApiResponse }> {
     const entry = this.keys[app];
     if (entry === undefined || entry.keyId === undefined) {
@@ -334,7 +315,6 @@ export class NativePhone {
     return { token: result?.device_registration_token ?? '', response };
   }
 
-  /** JOIN: the other app endorses (signs) the new key's challenge for the current binding. */
   async join(app: ClientApp, bindingId: string, authorizer: AppKey): Promise<{ token: string; keyId: string; response: ApiResponse }> {
     const created = await this.challenge(app, 'JOIN');
     const data = created.body.data as { challenge_id: string; nonce: string };
@@ -387,7 +367,6 @@ export class NativePhone {
     });
   }
 
-  /** login / register (public): signed with the registration token's key. */
   async authCall(
     app: ClientApp,
     path: '/client-auth/login' | '/client-auth/register',
@@ -426,7 +405,6 @@ export class NativePhone {
     return { response, sent: { headers, rawBody: sentBody, path } };
   }
 
-  /** An authenticated request of a registered app. */
   async signedCall(
     app: ClientApp,
     method: 'GET' | 'POST' | 'PUT',

@@ -56,7 +56,6 @@ describe('parseDriverOnboardingBody (A03-26, A03-27, A03-28, A03-29)', () => {
       ['cccd', '012345678901'],
       ['vehicle_type', 'MOTORBIKE'],
       ['version', 1],
-      // Superseded by the Owner revision (task section 22): no area input, valid or not, is accepted.
       ['service_area_ids', ['123e4567-e89b-42d3-a456-426614174001']],
       ['service_area_ids', []],
       ['service_area_ids', null],
@@ -86,7 +85,6 @@ describe('parseDriverOnboardingBody (A03-26, A03-27, A03-28, A03-29)', () => {
   it('full_name: trimmed, not blank, at most 120 characters, text only', () => {
     expect(outcome(valid({ full_name: 'x'.repeat(120) }))).toBe('OK');
     expect(outcome(valid({ full_name: 'x'.repeat(121) }))).toBe('BAD_REQUEST');
-    // Counted in characters, not UTF-16 units.
     expect(outcome(valid({ full_name: '😀'.repeat(120) }))).toBe('OK');
     expect(outcome(valid({ full_name: '😀'.repeat(121) }))).toBe('BAD_REQUEST');
     for (const bad of ['', '   ', '\t\n', null, undefined, 7, true, ['x'], { a: 1 }, 'a\u0000b', 'a\uD800b']) {

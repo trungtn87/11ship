@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { NodeSystemProbe } from './ops-system-probe';
 
-// The read-only host probe (#247) against a scripted /proc. Nothing real is read except the portable node:os values.
-
 function stat(pid: number, comm: string, utime: number, stime: number, rssPages: number): string {
   const f = ['S', '1', '1', '1', '0', '-1', '0', '0', '0', '0', '0', String(utime), String(stime), '0', '0', '20', '0', '1', '0', '100', '1000000', String(rssPages)];
   return `${pid} (${comm}) ${f.join(' ')} 0 0`;
@@ -67,7 +65,6 @@ describe('NodeSystemProbe.hostSnapshot reads /proc only, never a command line or
     const { probe, reads } = build(files);
     probe.hostSnapshot([]);
     now += 10_000;
-    // 7 busiest = 700 ticks in 10 s = 70 %; process 2 = 200 ticks = 20 %.
     for (let pid = 1; pid <= 7; pid += 1) files[`/proc/${pid}/stat`] = stat(pid, pid === 3 ? 'we ird) (name' + 'x'.repeat(40) : `proc${pid}`, pid * 100, 0, pid * 10);
     const s = probe.hostSnapshot([]);
     expect(s.processesByCpu).toHaveLength(5);

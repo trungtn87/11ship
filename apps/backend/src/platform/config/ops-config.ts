@@ -1,15 +1,3 @@
-// Configuration of M13 (operations, alerts and updates). Pure validation: nothing here reads the environment by itself, touches a file or reports a value;
-// only the NAMES of invalid variables are reported. Every variable is optional: with none of them the collector still samples the process, the database and
-// the machine (it needs no outside input), and the things that need an outside input (a public URL to check HTTPS, an artifact directory, a Discord webhook)
-// simply report "not configured" instead of a made-up status.
-//
-//   OPS_PUBLIC_BASE_URL   https URL the apps use (for example https://103.9.78.67.sslip.io): the HTTPS certificate expiry is read from it
-//   OPS_ADMIN_BASE_URL    https URL of the Administration web: the incident link of a Discord message (default: the first allowed Admin origin, else no link)
-//   OPS_ARTIFACT_DIR      absolute directory that holds the release files (APK) SYSTEM registers; nothing outside it is ever served
-//   OPS_DISK_PATHS        `label=/path` pairs separated by `;` (default `root=/`): the file systems whose usage is checked
-//   OPS_M14_HEALTH_URL    URL of the M14 service health endpoint (optional; absent = "Chưa có dữ liệu" for M14)
-//   OPS_BACKEND_VERSION   the version this process reports as itself (default: the package version, else "unknown")
-//   OPS_COLLECTOR         `on` | `off` (default on; always off when APP_ENV=test: tests call the same methods directly)
 
 export interface OpsConfig {
   readonly publicBaseUrl?: string;
@@ -111,5 +99,4 @@ export function parseOpsConfig(input: { readonly env: Readonly<Record<string, st
   };
 }
 
-/** What the M13 code uses when the AppConfig carries no `ops` (a unit harness): the same as an empty environment outside tests. */
 export const DEFAULT_OPS_CONFIG: OpsConfig = { diskPaths: [{ label: 'root', path: '/' }], backendVersion: 'unknown', collectorEnabled: false };

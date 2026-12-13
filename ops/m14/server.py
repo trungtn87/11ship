@@ -14,12 +14,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BOUNDS = (106.0, 22.43, 106.52, 22.91)
 ENGINE = 'http://127.0.0.1:8002'
-ENGINE_NAME = 'valhalla-3.9.1'  # the image is pinned by digest in the Dockerfile
-DATA_VERSION_FILE = '/opt/m14/data.version'  # written by the Dockerfile from the PBF the graph was built from
-# Same rule as the backend (apps/backend/src/orders-delivery/delivery/m14-route-client.ts ROUTE_VERSION_PATTERN): a version that does not match is never served.
+ENGINE_NAME = 'valhalla-3.9.1'
+DATA_VERSION_FILE = '/opt/m14/data.version'
 ROUTE_VERSION_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/+:-]{0,127}')
 DATA_VERSION_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/+:-]{0,63}')
-# The motorcycle profile actually sent to the engine. Every value here is part of the profile digest in route_version().
 USE_HIGHWAYS = 0.3
 USE_TOLLS = 0.0
 USE_FERRY = 0.0
@@ -32,9 +30,6 @@ def env_int(name, default, low, high):
         return default
     return int(raw)
 
-
-# Defaults suit the public test service. On the VPS the backend is ONE client address (the container gateway), so its per-address ceiling and the
-# parallel routes it may run are raised through the environment (ops/m14/vps.sh); the routing port is never published beyond 127.0.0.1.
 RATE_PER_MINUTE = env_int('M14_RATE_PER_MIN', 20, 1, 6000)
 MAX_CONCURRENT = env_int('M14_MAX_CONCURRENT', 2, 1, 8)
 CAPACITY = threading.BoundedSemaphore(MAX_CONCURRENT)
@@ -123,7 +118,7 @@ def validated_request(data):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
-        pass  # Coordinates must not be retained in logs.
+        pass
 
     def setup(self):
         super().setup()
@@ -144,7 +139,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {'message': 'Không có chức năng này'})
         version = route_version()
         if version is None:
-            # Not ready: the backend preflight (ops/m14/vps.sh) and any load balancer must not send traffic here.
             return self.reply(503, {'ready': False, 'message': 'Cấu hình phiên bản tuyến không hợp lệ'})
         try:
             with urllib.request.urlopen(ENGINE+'/status', timeout=3) as r:
@@ -159,11 +153,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {'message': 'Không có chức năng này'})
         version = route_version()
         if version is None:
-            # Refused BEFORE the engine is asked: an answer without a valid version would be unusable to the backend.
             return self.reply(503, {'message': 'Chưa xác định được phiên bản dữ liệu tuyến'})
         now = time.monotonic()
         with LOCK:
-            # Fixed ceiling on in-memory rate-limit bookkeeping; no persistent IP logs.
             for k in list(REQUESTS):
                 if REQUESTS[k][0] < now-60:
                     del REQUESTS[k]
@@ -188,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
                     body = json.load(r)
                 if 'trip' not in body:
                     raise ValueError('Không tìm được tuyến')
-                body['route_version'] = version  # the shape (trip.legs[0].shape, polyline6) is already part of the engine answer
+                body['route_version'] = version
                 return self.reply(200, body)
             except urllib.error.HTTPError as error:
                 if error.code < 500:
@@ -213,7 +205,7 @@ def main():
     signal.signal(signal.SIGINT, stop)
     def watch():
         engine.wait()
-        os._exit(1)  # Let Render restart a failed engine instead of serving a false healthy state.
+        os._exit(1)
     threading.Thread(target=watch, daemon=True).start()
     print('M14 routing gateway listening; request-body logging disabled', flush=True)
     try:

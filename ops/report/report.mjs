@@ -1,26 +1,4 @@
 #!/usr/bin/env node
-// 11Ship — báo cáo KINH DOANH cuối ngày gửi MỘT tin vào Discord (timer 22:00 Asia/Ho_Chi_Minh).
-// Chỉ nói về đơn, doanh thu, hoa hồng, nạp/rút tiền, quán, shipper, tài khoản mới. Mọi thứ hệ thống (incident, SMS Gateway, OTP, sao lưu, deploy)
-// do M13/Web Admin tự báo Discord nên KHÔNG có trong báo cáo này.
-//
-// Số liệu do SQL tính (report.sql). File này chỉ: đọc JSON số liệu, áp luật bất thường bằng ngưỡng hằng số, dựng tin và gửi.
-// AI (Claude Haiku) chỉ viết tối đa 4 dòng nhận xét, và chỉ khi có cảnh báo kinh doanh; TẮT mặc định (REPORT_AI_ENABLED=true và có khóa mới bật).
-//
-// Cấu hình bằng biến môi trường. File bí mật được đọc từ đường dẫn và KHÔNG bao giờ in ra:
-//   REPORT_DB_URL_FILE            chuỗi kết nối postgres của role chỉ đọc ship11_report (xem 01-report-reader.sql)
-//   REPORT_DISCORD_WEBHOOK_FILE   webhook Discord RIÊNG của báo cáo (không phải BUSINESS_DISCORD_WEBHOOK_URL, không phải webhook M13)
-//   REPORT_ANTHROPIC_KEY_FILE     (tùy chọn) file chứa ANTHROPIC_API_KEY
-//   REPORT_AI_ENABLED             true | false (mặc định false)
-//   REPORT_STATE_DIR              thư mục trạng thái (systemd StateDirectory; mặc định $STATE_DIRECTORY)
-//   REPORT_PSQL                   đường dẫn psql (mặc định psql)
-//
-// Cờ:
-//   --dry-run   in tin và đầu vào AI ra stdout. Không gọi Discord, không gọi AI, không ghi trạng thái.
-//               Dùng DB nếu đã cấu hình (chỉ đọc), không thì dùng dữ liệu mẫu.
-//   --sample    luôn dùng dữ liệu mẫu (ops/report/sample-data.json), không chạm DB.
-//
-// Chống chạy trùng: report-state.json ghi ngày đã gửi; cùng ngày thì bỏ qua (exit 0). report.lock ngăn hai tiến trình chạy cùng lúc (exit 75).
-// Webhook lỗi → exit 1 để systemd ghi lỗi. Không bao giờ báo "đã gửi" khi Discord không nhận.
 
 import { execFile } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
@@ -40,14 +18,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const SQL_FILE = join(HERE, 'report.sql');
 export const SAMPLE_FILE = join(HERE, 'sample-data.json');
 
-// Ngưỡng bất thường. Đổi số ở đây và chạy tests/ops-report.
 export const THRESHOLDS = Object.freeze({
-  ORDER_DROP_RATIO: 0.6,          // đơn hôm nay < 60% trung vị 7 ngày (giảm > 40%) → CẢNH BÁO; hôm nay = 0 → NGHIÊM TRỌNG
-  ORDER_DROP_MIN_BASELINE: 5,     // trung vị dưới 5 đơn/ngày thì không so sánh (quá ít để kết luận)
-  CANCEL_RATIO: 2,                // tỉ lệ huỷ hôm nay ≥ 2 lần trung vị 7 ngày → CẢNH BÁO
-  CANCEL_MIN_COUNT: 3,            // và có ít nhất 3 đơn huỷ
-  TOPUP_ERROR_CRITICAL: 3,        // ≥ 1 giao dịch nạp lỗi → CẢNH BÁO; ≥ 3 → NGHIÊM TRỌNG
-  // Biến cho report.sql (cột gateway_ready vẫn được SQL trả về nhưng báo cáo không dùng). Khớp SMS_GATEWAY_ONLINE_WINDOW_SECONDS.
+  ORDER_DROP_RATIO: 0.6,
+  ORDER_DROP_MIN_BASELINE: 5,
+  CANCEL_RATIO: 2,
+  CANCEL_MIN_COUNT: 3,
+  TOPUP_ERROR_CRITICAL: 3,
   GATEWAY_WINDOW_SECONDS: 90,
 });
 
@@ -59,7 +35,6 @@ const MAX_FIELDS_ANOMALY = 5;
 
 export class ReportError extends Error {}
 
-// ---------- Discord webhook: cùng luật với apps/backend/src/platform/config/business-discord-config.ts (bản sao, không import) ----------
 export function isDiscordWebhook(raw) {
   if (typeof raw !== 'string' || raw.length < 40 || raw.length > 220) return false;
   try {
@@ -79,7 +54,6 @@ export function isDiscordWebhook(raw) {
   }
 }
 
-// ---------- Tiện ích ----------
 export function median(values) {
   const xs = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
   if (xs.length === 0) return null;
@@ -87,16 +61,14 @@ export function median(values) {
   return xs.length % 2 ? xs[mid] : (xs[mid - 1] + xs[mid]) / 2;
 }
 
-/** YYYY-MM-DD theo giờ Việt Nam (UTC+7, không có giờ mùa hè). */
 export function vnDay(date) {
   return new Date(date + 7 * 3600_000).toISOString().slice(0, 10);
 }
 
-/** "HH:mm dd/mm" theo giờ Việt Nam. */
 export function vnTime(iso) {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return NA;
-  const s = new Date(ms + 7 * 3600_000).toISOString(); // YYYY-MM-DDTHH:mm...
+  const s = new Date(ms + 7 * 3600_000).toISOString();
   return `${s.slice(11, 16)} ${s.slice(8, 10)}/${s.slice(5, 7)}`;
 }
 
@@ -106,8 +78,6 @@ export function fmtInt(n) {
 export const fmtVnd = (n) => `${fmtInt(n)} đ`;
 export const fmtPct = (r) => `${(r * 100).toFixed(1).replace('.', ',')}%`;
 
-// ---------- Luật bất thường (SỐ LIỆU ĐÃ TÍNH SẴN; không dùng AI) ----------
-// days: 8 ngày, phần tử cuối là hôm nay; 7 ngày trước đó là nền so sánh.
 export function evaluate(data) {
   const T = THRESHOLDS;
   const days = data.daily;
@@ -117,7 +87,6 @@ export function evaluate(data) {
   const anomalies = [];
   const add = (code, severity, text) => anomalies.push({ code, severity, text });
 
-  // Đơn giảm so với trung vị 7 ngày.
   const baseOrders = median(prior.map((d) => d.orders));
   if (baseOrders !== null && baseOrders >= T.ORDER_DROP_MIN_BASELINE && today.orders < baseOrders * T.ORDER_DROP_RATIO) {
     add(
@@ -127,7 +96,6 @@ export function evaluate(data) {
     );
   }
 
-  // Tỉ lệ huỷ tăng gấp đôi so với trung vị 7 ngày.
   const baseRate = median(prior.filter((d) => d.orders > 0).map((d) => d.cancelled / d.orders));
   if (today.orders > 0 && baseRate !== null && today.cancelled >= T.CANCEL_MIN_COUNT) {
     const rate = today.cancelled / today.orders;
@@ -136,7 +104,6 @@ export function evaluate(data) {
     }
   }
 
-  // Nạp tiền lỗi (giao dịch SePay cần admin xử lý).
   if (today.topup_error >= 1) {
     add('TOPUP_ERROR', today.topup_error >= T.TOPUP_ERROR_CRITICAL ? 'CRITICAL' : 'WARNING', `${today.topup_error} giao dịch nạp tiền cần admin xử lý`);
   }
@@ -151,11 +118,9 @@ export function evaluate(data) {
   };
 }
 
-// ---------- Tin Discord ----------
 const LEVEL_EMOJI = { OK: '🟢', WARNING: '🟡', CRITICAL: '🔴' };
 const has = (x) => x !== null && x !== undefined && !Number.isNaN(x);
 
-/** Dựng tin kinh doanh. Mỗi dòng là một nhóm chỉ số; thành phần nào không có dữ liệu thật thì ẩn đi (không in "chưa có dữ liệu"). */
 export function buildPayload({ data, evaluation, ai, nowMs }) {
   const t = data.daily[data.daily.length - 1];
   const [y, m, d] = data.today.split('-');
@@ -187,7 +152,6 @@ export function buildPayload({ data, evaluation, ai, nowMs }) {
     const more = evaluation.anomalies.length - shown.length;
     const body = shown.map((a) => `• [${SEVERITY_LABEL[a.severity]}] ${a.text}`).join('\n') + (more > 0 ? `\n… và ${more} mục khác` : '');
     fields.push({ name: '⚠️ Cần chú ý', value: body.slice(0, 1000), inline: false });
-    // Mục AI chỉ hiện khi AI được gọi (bật và có cảnh báo). Ngày bình thường không có mục này.
     if (ai) {
       const aiText = ai.text ? ai.text : `không có (${ai.reason})`;
       fields.push({ name: '🤖 Nhận xét AI', value: aiText.slice(0, 1000), inline: false });
@@ -202,11 +166,9 @@ export function buildPayload({ data, evaluation, ai, nowMs }) {
     footer: { text: 'Số liệu do SQL tính. Ngày theo giờ Việt Nam.' },
     timestamp: new Date(nowMs).toISOString(),
   };
-  // allowed_mentions rỗng: tin không bao giờ ping ai.
   return { allowed_mentions: { parse: [] }, embeds: [embed] };
 }
 
-// ---------- AI: đầu vào chỉ có số tổng hợp và nhãn bất thường (không tên, SĐT, địa chỉ, id, token, nội dung chat) ----------
 export function buildAiInput(data, evaluation) {
   const pick = (d) => ({
     don: d.orders,
@@ -249,7 +211,6 @@ const AI_SYSTEM = [
   'Thứ tự khi có bất thường: (1) điều gì đang xảy ra theo số liệu; (2) so với hôm qua và trung vị 7 ngày; (3) việc nên làm ngay, chỉ dựa trên mục trong "bat_thuong".',
 ].join('\n');
 
-/** Mã ngắn từ API (stop_reason, type khối) để đưa vào lý do: chỉ chữ thường và gạch dưới, tối đa 40 ký tự. */
 export function safeToken(value) {
   if (typeof value !== 'string') return 'unknown';
   const clean = value.replace(/[^a-z_]/g, '').slice(0, 40);
@@ -263,7 +224,6 @@ export function aiErrorReason(status) {
   return `HTTP ${status}`;
 }
 
-/** Trả { text, reason }. Không bao giờ ném lỗi: mọi lỗi thành lý do ngắn để báo cáo vẫn được gửi. */
 export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
   if (!enabled) return { text: null, reason: 'AI tắt' };
   if (!apiKey) return { text: null, reason: 'chưa có khóa API' };
@@ -275,7 +235,6 @@ export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
       body: JSON.stringify({
         model: AI_MODEL,
         max_tokens: AI_MAX_TOKENS,
-        // Haiku 5.5 bật suy luận mặc định: khi tắt, toàn bộ ngân sách token dành cho câu trả lời.
         thinking: { type: 'disabled' },
         system: AI_SYSTEM,
         messages: [{ role: 'user', content: `Số liệu (JSON):\n${JSON.stringify(input)}` }],
@@ -292,7 +251,6 @@ export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
     const blocks = Array.isArray(body.content) ? body.content : [];
     const text = blocks.filter((b) => b && b.type === 'text').map((b) => b.text).join('\n').trim();
     if (!text) {
-      // Chỉ ghi stop_reason và loại khối, KHÔNG ghi nội dung (có thể là suy luận hoặc dữ liệu nhạy cảm).
       const stop = safeToken(body.stop_reason);
       const types = blocks.map((b) => safeToken(b && b.type)).join(',') || 'none';
       return { text: null, reason: `phản hồi rỗng (stop=${stop}, blocks=${types})` };
@@ -303,7 +261,6 @@ export async function requestAiComment({ enabled, apiKey, input, fetchImpl }) {
   }
 }
 
-// ---------- Discord ----------
 export async function postDiscord({ fetchImpl, webhookUrl, payload }) {
   let res;
   try {
@@ -314,14 +271,11 @@ export async function postDiscord({ fetchImpl, webhookUrl, payload }) {
       signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
     });
   } catch (err) {
-    // Không đưa URL hay thông điệp gốc (có thể chứa URL) vào lỗi.
     throw new ReportError('Không gửi được tới Discord (lỗi kết nối hoặc quá thời gian)');
   }
   if (!res.ok) throw new ReportError(`Discord từ chối tin (HTTP ${res.status})`);
 }
 
-// ---------- Cơ sở dữ liệu ----------
-/** Chuỗi kết nối postgres → biến môi trường cho psql (mật khẩu đi qua env, KHÔNG qua dòng lệnh). */
 export function parseDbUrl(raw) {
   let url;
   try {
@@ -360,7 +314,6 @@ export function runReportSql({ psql = 'psql', dbEnv, day, gatewayWindowSeconds =
       args,
       { env: { ...process.env, ...dbEnv, PGCONNECT_TIMEOUT: '10' }, timeout: DB_TIMEOUT_MS, maxBuffer: 1024 * 1024, windowsHide: true },
       (err, stdout) => {
-        // stderr của psql không đưa ra: có thể chứa chi tiết kết nối.
         if (err) return reject(new ReportError(`Truy vấn báo cáo thất bại${err.code ? ` (mã ${err.code})` : ''}`));
         try {
           const line = String(stdout).trim().split('\n').filter(Boolean).pop();
@@ -373,7 +326,6 @@ export function runReportSql({ psql = 'psql', dbEnv, day, gatewayWindowSeconds =
   });
 }
 
-// ---------- Trạng thái, khóa, bí mật ----------
 export function readState(file) {
   if (!existsSync(file)) return {};
   try {
@@ -389,7 +341,6 @@ export function writeState(file, state) {
   renameSync(tmp, file);
 }
 
-/** Trả hàm giải phóng khóa, hoặc null nếu đang có tiến trình khác giữ khóa (khóa cũ hơn 1 giờ được coi là treo). */
 export function acquireLock(file, nowMs) {
   try {
     const fd = openSync(file, 'wx');
@@ -399,7 +350,6 @@ export function acquireLock(file, nowMs) {
       try {
         unlinkSync(file);
       } catch {
-        // đã mất: không sao
       }
     };
   } catch (err) {
@@ -443,13 +393,10 @@ export function parseArgs(argv) {
     else if (a === '--help' || a === '-h') out.help = true;
     else throw new ReportError(`Tham số không hợp lệ. ${USAGE}`);
   }
-  // Dữ liệu mẫu không bao giờ được gửi lên Discord: --sample chỉ đi cùng --dry-run.
   if (out.sample && !out.dryRun) throw new ReportError(`--sample chỉ dùng cùng --dry-run. ${USAGE}`);
   return out;
 }
 
-// ---------- Luồng chính ----------
-/** Trả mã thoát. deps (tùy chọn, dùng cho test): fetch, runSql, now, log, out. */
 export async function main(argv, env = process.env, deps = {}) {
   const log = deps.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
   const out = deps.out ?? ((s) => process.stdout.write(s));
@@ -487,7 +434,6 @@ export async function main(argv, env = process.env, deps = {}) {
       if (!isDiscordWebhook(webhookUrl)) throw new ReportError('Webhook Discord của báo cáo không hợp lệ (REPORT_DISCORD_WEBHOOK_FILE)');
     }
 
-    // Dữ liệu: mẫu (--sample, hoặc --dry-run chưa có DB), hoặc SQL chỉ đọc.
     const useSample = args.sample || (args.dryRun && !env.REPORT_DB_URL_FILE && !deps.runSql);
     let data;
     if (useSample) {
@@ -500,13 +446,11 @@ export async function main(argv, env = process.env, deps = {}) {
       }));
       data = await runSql(today);
     }
-    // Ngày báo cáo: của dữ liệu mẫu khi dùng mẫu, còn lại là hôm nay.
     const day = useSample ? data.today : today;
     const clock = useSample ? Date.parse(data.generated_at) : now;
 
     const evaluation = evaluate(data);
 
-    // AI chỉ được gọi khi AI bật VÀ có cảnh báo kinh doanh. Ngày bình thường: không gọi, không có mục AI (ai = null).
     const aiOn = env.REPORT_AI_ENABLED === 'true';
     let ai = null;
     if (aiOn && evaluation.anomalies.length > 0) {
@@ -557,7 +501,6 @@ if (isEntry) {
       process.exitCode = code;
     },
     (err) => {
-      // Chỉ in thông điệp đã kiểm soát hoặc tên lỗi; không in thông điệp gốc có thể chứa đường dẫn/URL.
       const msg = err instanceof ReportError ? err.message : `lỗi không xác định (${err && (err.code || err.name)})`;
       console.error(`${new Date().toISOString()} LỖI báo cáo: ${msg}`);
       process.exitCode = 1;

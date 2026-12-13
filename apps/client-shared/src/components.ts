@@ -3,10 +3,6 @@ import { icon, IconName } from './icons.js';
 import { extractOtp, OTP_LENGTH } from './validation.js';
 import { STATE_COPY } from './states.js';
 
-// Display components of the phone apps. Pure presentation: they hold no business rule and call no backend.
-
-// ---- Buttons ------------------------------------------------------------------------------------------------------
-
 export type ButtonKind = 'primary' | 'secondary' | 'danger' | 'danger-outline';
 
 export interface ButtonOptions {
@@ -45,7 +41,6 @@ export function setButtonLabel(element: HTMLButtonElement, label: string): void 
   }
 }
 
-/** Busy state of a submit: spinner, aria-busy and no second submit while the request runs. */
 export function setBusy(element: HTMLButtonElement, busy: boolean, idleLabel: string, busyLabel: string): void {
   element.setAttribute('aria-busy', String(busy));
   element.toggleAttribute('data-busy', busy);
@@ -65,16 +60,10 @@ export function textLink(label: string, onClick: () => void, href?: string): HTM
   return element;
 }
 
-/** The visible reason a business action is not available yet (C10). It is text next to the control, not a tooltip. */
 export function reasonNote(text: string, id?: string): HTMLElement {
   return h('p', { class: 'c-reason', id }, icon('info', 16), h('span', {}, text));
 }
 
-/**
- * Makes `target` unavailable WITHOUT removing it from the keyboard order: aria-disabled (not `disabled`) so a screen reader
- * still reaches it and reads the reason through aria-describedby. A click never runs the action (`onBlocked` may validate the
- * form). Returns the control and its reason.
- */
 export function gate(target: HTMLButtonElement, reason: string, onBlocked?: () => void): HTMLElement {
   const id = `reason-${Math.random().toString(36).slice(2, 10)}`;
   target.setAttribute('aria-disabled', 'true');
@@ -85,15 +74,12 @@ export function gate(target: HTMLButtonElement, reason: string, onBlocked?: () =
     (event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
-      // The action itself never runs; the screen may still check the form so the person sees what is wrong.
       onBlocked?.();
     },
     { capture: true },
   );
   return h('div', { class: 'c-stack c-stack--tight' }, target, reasonNote(reason, id));
 }
-
-// ---- Fields -------------------------------------------------------------------------------------------------------
 
 export interface FieldOptions {
   readonly id: string;
@@ -115,7 +101,6 @@ export interface FieldOptions {
 export interface FieldHandle {
   readonly root: HTMLElement;
   readonly input: HTMLInputElement;
-  /** Shows (or clears, with undefined) the message under the field and marks the field invalid for assistive tech. */
   setError(text: string | undefined): void;
   error(): string | undefined;
 }
@@ -165,7 +150,6 @@ export function textField(options: FieldOptions): FieldHandle {
 
 export function passwordField(options: Omit<FieldOptions, 'type' | 'trailing' | 'icon'> & { readonly autocomplete: 'current-password' | 'new-password' }): FieldHandle {
   const toggle = h('button', { type: 'button', class: 'c-iconbtn c-iconbtn--tap', 'aria-label': 'Hiện mật khẩu', 'aria-pressed': 'false', 'aria-controls': options.id }, icon('eye', 20));
-  // The value is whatever was typed, byte for byte: no trim, no normalization, no length cap here (the form checks the length).
   const field = textField({ ...options, type: 'password', icon: 'lock', trailing: toggle, autocapitalize: 'off' });
   toggle.addEventListener('click', () => {
     const show = field.input.type === 'password';
@@ -186,12 +170,6 @@ export interface OtpHandle {
   focus(): void;
 }
 
-/**
- * Six digits. ONE real input carries the value (keyboard, paste, SMS autofill, screen reader); six decorative cells only
- * show the digits. Anything that is not an ASCII digit is dropped, leading zeros are kept (the value is a string). A pasted or
- * autofilled whole message ("11Ship: 012345 ...") yields the standalone six-digit code in it, not the digits of its first words,
- * and the input has no maxlength so a long message is not cut before the code.
- */
 export function otpField(options: { readonly id: string; readonly label: string; readonly onChange?: (value: string) => void }): OtpHandle {
   const errorId = `${options.id}-error`;
   const input = h('input', {
@@ -236,7 +214,6 @@ export function otpField(options: { readonly id: string; readonly label: string;
       return;
     }
     event.preventDefault();
-    // A pasted code is the whole code. A short paste (a few digits) continues what is already typed.
     const whole = extractOtp(pasted);
     apply(whole.length === OTP_LENGTH ? whole : extractOtp(`${input.value}${whole}`));
   });
@@ -283,8 +260,6 @@ export function checkbox(options: { readonly id: string; readonly label: Child; 
     },
   };
 }
-
-// ---- Feedback -----------------------------------------------------------------------------------------------------
 
 export type BannerKind = 'info' | 'warn' | 'error' | 'success' | 'test';
 
@@ -345,15 +320,12 @@ export function emptyState(options: EmptyOptions): HTMLElement {
   return root;
 }
 
-// ---- Lists --------------------------------------------------------------------------------------------------------
-
 export interface ListItemOptions {
   readonly icon: IconName;
   readonly title: string;
   readonly sub?: string;
   readonly href?: string;
   readonly onClick?: () => void;
-  /** Not available yet: not clickable, shows the "Sắp có" chip unless `trailing` is given. */
   readonly soon?: boolean;
   readonly trailing?: HTMLElement;
   readonly tone?: 'danger';
@@ -387,14 +359,11 @@ export function list(items: readonly HTMLElement[]): HTMLElement {
   return h('ul', { class: 'c-list' }, ...items);
 }
 
-// ---- App chrome ---------------------------------------------------------------------------------------------------
-
 export interface AppBarOptions {
   readonly title?: string;
   readonly onBack?: () => void;
   readonly variant?: 'plain' | 'yellow';
   readonly right?: HTMLElement;
-  /** Brand logo slot on the left (home screens); replaces the back button and the centred title. */
   readonly logo?: HTMLElement;
 }
 
@@ -444,8 +413,6 @@ export function bottomNav(tabs: readonly TabDef[], active: string, onSelect: (id
   );
 }
 
-// ---- Dialog and toast ---------------------------------------------------------------------------------------------
-
 export interface DialogAction {
   readonly label: string;
   readonly kind?: ButtonKind;
@@ -457,10 +424,8 @@ export interface DialogOptions {
   readonly text?: Child;
   readonly icon?: IconName;
   readonly tone?: 'danger' | 'neutral';
-  /** Cancel first (left), the consequential action last (right). */
   readonly actions: readonly DialogAction[];
   readonly onClose?: () => void;
-  /** Mount point. Default: the page body. The design preview passes its phone frame so the dialog stays inside it. */
   readonly host?: HTMLElement;
 }
 
@@ -471,7 +436,6 @@ export interface DialogHandle {
 
 const openDialogs = new Set<() => void>();
 
-/** Closes every open dialog (the design preview calls it before showing another screen so no focus trap is left behind). */
 export function closeAllDialogs(): void {
   for (const close of Array.from(openDialogs)) {
     close();
@@ -480,7 +444,6 @@ export function closeAllDialogs(): void {
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
-/** Modal dialog: focus moves in and is trapped, Esc and Cancel close it, focus returns to where it was. */
 export function openDialog(options: DialogOptions): DialogHandle {
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
   const titleId = `dlg-${Math.random().toString(36).slice(2, 8)}`;
@@ -553,8 +516,6 @@ export function toast(text: string, milliseconds = 4000, host?: HTMLElement): vo
   toastTimer = window.setTimeout(() => element.remove(), milliseconds);
 }
 
-// ---- Countdown ----------------------------------------------------------------------------------------------------
-
 export interface Ticker {
   setInterval(callback: () => void, milliseconds: number): number;
   clearInterval(handle: number): void;
@@ -565,14 +526,12 @@ export const WINDOW_TICKER: Ticker = {
   clearInterval: (handle) => window.clearInterval(handle),
 };
 
-/** Wall clock in epoch ms: it keeps counting while a tab sleeps, which is what "the server's deadline passed" means. */
 export interface Clock {
   now(): number;
 }
 
 export const WALL_CLOCK: Clock = { now: () => Date.now() };
 
-/** Tells a countdown that the page is back (tab visible again, page restored from the back/forward cache, window focused). */
 export interface ResumeSource {
   subscribe(callback: () => void): () => void;
 }
@@ -604,22 +563,13 @@ export interface CountdownOptions {
   readonly resume?: ResumeSource;
 }
 
-/** Polling step. The shown number is always recomputed from the deadline, so a late or skipped step never drifts it. */
 const COUNTDOWN_STEP_MS = 250;
 
-/**
- * Counts down to `deadlineMs` (epoch ms, from a server value). The remaining whole seconds are RECOMPUTED from the clock on every
- * step and whenever the page resumes, never decremented, so a throttled background tab or a sleeping phone shows the true time
- * when it comes back. `onTick(remaining)` runs immediately and whenever the number changes; `onDone` runs once at zero.
- * It never sends anything and never starts another countdown: what happens at zero (for example enabling "send again") is the
- * caller's decision.
- */
 export function countdownUntil(deadlineMs: number, onTick: (remaining: number) => void, onDone: () => void, options: CountdownOptions = {}): { stop(): void } {
   const ticker = options.ticker ?? WINDOW_TICKER;
   const clock = options.clock ?? WALL_CLOCK;
   const resume = options.resume ?? WINDOW_RESUME;
   const startedAt = clock.now();
-  // A clock moved backwards must not make the time left grow past what was asked for.
   const ceiling = Math.max(0, Math.ceil((deadlineMs - startedAt) / 1000));
   let shown = -1;
   let finished = false;
@@ -658,7 +608,6 @@ export function countdownUntil(deadlineMs: number, onTick: (remaining: number) =
   return { stop };
 }
 
-/** Counts down `seconds` from now. Same behaviour as `countdownUntil` with the deadline taken at the call. */
 export function countdown(seconds: number, onTick: (remaining: number) => void, onDone: () => void, ticker: Ticker = WINDOW_TICKER, options: Omit<CountdownOptions, 'ticker'> = {}): { stop(): void } {
   const clock = options.clock ?? WALL_CLOCK;
   const whole = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));

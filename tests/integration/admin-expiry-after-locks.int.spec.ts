@@ -18,17 +18,6 @@ import {
 } from './support/admin-fixtures';
 import { holdRowLock, waitForBlockedBackends, waitUntilDbClockPast } from './support/lock-fixtures';
 
-// M01-D-LOGIN review finding: "expired" must be decided against a FRESH database clock read AFTER every lock of the
-// request was granted (enrollment, verify, GET /state, GET /me), never from a value computed before a lock wait ended.
-//
-// Method: the TEST holds a row lock (without modifying the row), sends a request while the credential is still valid,
-// waits until the request is really blocked on PostgreSQL, lets the credential expire (database clock), and only then
-// releases the lock. The request must be refused: no factor is activated, no secret handed out, no session created.
-//
-// Two places the wait can happen are covered. Holding the CREDENTIAL ROW itself is the case a flag computed inside the
-// locking SELECT gets wrong. Holding the USER ROW is the contract's own first lock; it passes before and after the fix
-// and guards the lock order.
-
 const EXPIRES_IN_SECONDS = 4;
 
 describe('M01-D-LOGIN - credential expiry is decided after the locks are held', () => {
@@ -51,7 +40,6 @@ describe('M01-D-LOGIN - credential expiry is decided after the locks are held', 
   interface Held {
     readonly lockSql: string;
     readonly lockValues: unknown[];
-    /** Scalar timestamptz query: the instant after which the credential under test is expired. */
     readonly expirySql: string;
     readonly expiryValues: unknown[];
   }
@@ -81,7 +69,6 @@ describe('M01-D-LOGIN - credential expiry is decided after the locks are held', 
     return row.session_id;
   }
 
-  /** Makes the challenge expire a few seconds from now on the DATABASE clock (test database only). */
   async function expireChallengeSoon(challengeId: string): Promise<void> {
     await app.pool.query(
       `UPDATE app.admin_auth_challenges
@@ -114,7 +101,6 @@ describe('M01-D-LOGIN - credential expiry is decided after the locks are held', 
     expiryValues: [sessionId],
   });
 
-  /** The contract's FIRST lock of every administration request: the account row. */
   const userHeldForChallenge = (challengeId: string): Held => ({
     lockSql: 'SELECT user_id FROM app.users WHERE user_id = $1::uuid FOR UPDATE',
     lockValues: [system.userId],
@@ -129,14 +115,9 @@ describe('M01-D-LOGIN - credential expiry is decided after the locks are held', 
     expiryValues: [sessionId],
   });
 
-  /**
-   * Hold the lock, send the request while the credential is still valid, wait until it is blocked, wait until the
-   * database clock has passed the expiry, then release. Returns the response of the request that waited.
-   */
   async function sendWhileLockedUntilExpired(held: Held, send: () => Promise<AdminResponse>): Promise<AdminResponse> {
     const lock = await holdRowLock(app.pool, held.lockSql, held.lockValues);
     const pending = send();
-    // A failing wait below must not leave this promise as an unhandled rejection.
     pending.catch(() => undefined);
     try {
       await waitForBlockedBackends(app.pool);
@@ -204,7 +185,6 @@ describe('M01-D-LOGIN - credential expiry is decided after the locks are held', 
 
     it('POST /totp/verify: a correct code is refused; the older session stays, the accepted step does not move', async () => {
       const first = await enrollAndLogin(app, system);
-      // The enrollment used the current step; moving the stored step back lets the current code be a valid first use.
       await app.pool.query(
         'UPDATE app.admin_totp_factors SET last_accepted_step = last_accepted_step - 10 WHERE user_id = $1::uuid',
         [system.userId],

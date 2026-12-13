@@ -14,10 +14,6 @@ import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { purgeShopDisplayCodes } from './support/shop-display-fixtures';
 
-// Issues #241 / #242 on a REAL PostgreSQL: the operations analytics (four questions, Vietnam days, denominators, "chưa đủ dữ liệu" is null and never 0, the supply count
-// every 15 minutes, drill-downs without personal data) and the anomaly SIGNALS (one case per rule and subject, no duplicate on a second run, system / shop / search outcomes
-// are never blamed on the person, evidence kept, read / manage rights apart, SYSTEM settings with a version, and NOTHING ever changes an account, an order or a wallet).
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const vietnamDay = (ms: number): string => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
 
@@ -49,7 +45,6 @@ describe('issues #241/#242 — operations analytics and anomaly signals', () => 
     expect([response.status, response.text.slice(0, 200)]).toEqual([status, response.text.slice(0, 200)]);
     return dataOf(response) as Json;
   };
-  /** A customer sends an Order and (optionally) cancels it before the shop confirms, the way the app does. */
   async function placeOrder(c: Customer): Promise<Json> {
     const lines = [{ item_id: pho.itemId, quantity: 1, unit_price_vnd: pho.price }];
     const draft = { shop_id: shop.shopId, lines, recipient_name: 'Người nhận', recipient_phone: '0912345678', address: { address_text: '12 Phố Huế, Hà Nội', lat: 21.0, lng: 105.82 } };
@@ -116,8 +111,6 @@ describe('issues #241/#242 — operations analytics and anomaly signals', () => 
     }
   });
 
-  // ---- #241 ---------------------------------------------------------------------------------------------------------------------
-
   it('#241 rights: no session 401; no report.read 403; SHOP-only gets the shop block and FORBIDDEN delivery blocks (never the system total); SHOP+DRIVER and SYSTEM get all; bad input is 400', async () => {
     expect((await get(undefined, `/ops-analytics?${range()}`)).status).toBe(401);
     expect([(await get(none, `/ops-analytics?${range()}`)).status, adminErrorCode(await get(none, `/ops-analytics?${range()}`))]).toEqual([403, 'ADMIN_FORBIDDEN']);
@@ -176,14 +169,12 @@ describe('issues #241/#242 — operations analytics and anomaly signals', () => 
     const analytics = admin.running.app.get(OpsAnalyticsService);
     const now = Date.now();
     expect(await analytics.recordOnlineSnapshot(now)).toBe(true);
-    expect(await analytics.recordOnlineSnapshot(now + 1000)).toBe(false); // the same 15-minute slot
+    expect(await analytics.recordOnlineSnapshot(now + 1000)).toBe(false);
     const columns = await admin.pool.query<{ column_name: string }>("SELECT column_name FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'ops_online_snapshots' ORDER BY column_name");
     expect(columns.rows.map((r) => r.column_name)).toEqual(['created_at', 'online_count', 'ready_count', 'slot_at']);
     const after = body(await get(reader, `/ops-analytics?${range()}`));
     expect((after.supply_demand as Json).supply_available).toBe(true);
   });
-
-  // ---- #242 ---------------------------------------------------------------------------------------------------------------------
 
   it('#242 settings: the Owner defaults (7 days, 5 samples, 40 %, 3 a day) are readable; only SYSTEM changes them, with a reason and the version; a stale version or a bound violation is refused', async () => {
     const read = body(await get(reader, '/ops-anomalies'));
@@ -221,7 +212,6 @@ describe('issues #241/#242 — operations analytics and anomaly signals', () => 
     expect(cases[0]).toMatchObject({ subject_id: a.userId, occurrences: 2, sample: 2, status: 'NEW' });
     expect(cases[0]?.evidence).toHaveLength(2);
     expect(cases[0]?.evidence[0]).toMatchObject({ stage: 'BEFORE_SHOP_CONFIRM', reason: 'UNKNOWN' });
-    // A flag is information: no account, order or wallet moved, and the person was told nothing.
     expect((await admin.pool.query('SELECT status, version::text FROM app.users WHERE user_id = ANY($1::uuid[]) ORDER BY user_id', [[a.userId, b.userId, c.userId]])).rows).toEqual(accountBefore);
     expect((await admin.pool.query('SELECT order_id, status, version::text FROM app.orders WHERE customer_user_id = ANY($1::uuid[]) ORDER BY order_id', [[a.userId, b.userId, c.userId]])).rows).toEqual(ordersBefore);
     expect((await admin.pool.query("SELECT 1 FROM app.notifications WHERE recipient_user_id = ANY($1::uuid[]) AND kind LIKE '%ANOMALY%'", [[a.userId, b.userId, c.userId]])).rowCount).toBe(0);
@@ -234,28 +224,26 @@ describe('issues #241/#242 — operations analytics and anomaly signals', () => 
     const id = String(item.case_id);
     const noApp = await activatedAdmin(admin, system, [permission('DRIVER')], `Chỉ shipper ${tag}`);
     expect((await changeGrant(admin, system, 'grant', noApp.userId, 'report.read', 0)).status).toBe(200);
-    expect((await get(noApp, `/ops-anomalies/${id}`)).status).toBe(404); // outside the rules it may read: as if it did not exist
+    expect((await get(noApp, `/ops-anomalies/${id}`)).status).toBe(404);
     expect(((body(await get(noApp, '/ops-anomalies')).items) as Json[]).some((i) => i.case_id === id)).toBe(false);
-    expect((await get(none, '/ops-anomalies')).status).toBe(403); // no report.read at all
+    expect((await get(none, '/ops-anomalies')).status).toBe(403);
     expect(body(await get(shopOnly, `/ops-anomalies/${id}`)).evidence).toHaveLength(2);
 
     const act = (who: ActivatedAdmin, payload: Json) => postAs(admin, who.login, `/ops-anomalies/${id}/action`, payload);
-    expect((await act(shopOnly, { action: 'review', expected_version: 1 })).status).toBe(403); // sees, may not close
+    expect((await act(shopOnly, { action: 'review', expected_version: 1 })).status).toBe(403);
     const managed = body(await get(manager, `/ops-anomalies/${id}`));
     expect(managed.can).toEqual(['review', 'check', 'dismiss', 'note']);
-    expect((await act(manager, { action: 'dismiss', expected_version: 1 })).status).toBe(400); // a reason is required
+    expect((await act(manager, { action: 'dismiss', expected_version: 1 })).status).toBe(400);
     expect(body(await act(manager, { action: 'review', expected_version: 1 }))).toMatchObject({ status: 'REVIEWING', version: 2 });
-    expect((await act(manager, { action: 'review', expected_version: 1 })).status).toBe(409); // stale
+    expect((await act(manager, { action: 'review', expected_version: 1 })).status).toBe(409);
     const dismissed = body(await act(manager, { action: 'dismiss', expected_version: 2, note: 'Khách thử nghiệm, đã gọi hỏi' }));
     expect(dismissed).toMatchObject({ status: 'DISMISSED', note: 'Khách thử nghiệm, đã gọi hỏi' });
     expect((dismissed.history as Json[]).map((h) => [h.action, h.to])).toEqual([['review', 'REVIEWING'], ['dismiss', 'DISMISSED']]);
     expect((await admin.pool.query("SELECT 1 FROM app.audit_logs WHERE action = 'ops.anomaly.action.v1' AND resource_id = $1", [id])).rowCount).toBe(2);
 
-    // The same old facts do not open a new case after a person looked at it.
     const anomalies = admin.running.app.get(OpsAnomalyService);
     expect((await anomalies.detect(Date.now())).opened).toBe(0);
     expect((await admin.pool.query("SELECT 1 FROM app.ops_anomaly_cases WHERE rule_kind = 'CUSTOMER_ORDER_CANCELS' AND status IN ('NEW', 'REVIEWING')")).rowCount).toBe(0);
-    // It can be re-opened by a person, once.
     expect(body(await act(manager, { action: 'reopen', expected_version: 3 }))).toMatchObject({ status: 'REVIEWING' });
     expect((await act(manager, { action: 'reopen', expected_version: 4 })).status).toBe(409);
   });

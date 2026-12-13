@@ -4,13 +4,10 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { AddressLabel } from './customers-constants';
 import { AddressFields } from './customers-validation';
 
-/** The customer record joined with what M01 owns: the account phone and the profile name (read only here). */
 export interface CustomerRow {
   readonly customerId: string;
   readonly userId: string;
-  /** Normalized E.164 account phone (app.users). The account is never changed by M05. */
   readonly accountPhone: string;
-  /** The M01 profile name, or null when none was ever set. */
   readonly fullName: string | null;
   readonly createdAt: string;
 }
@@ -53,7 +50,6 @@ interface RawAddress {
   updated_at: string;
 }
 
-// Timestamps are formatted by the database (UTC, millisecond precision) so that no driver type parser decides the wire format.
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 const ADDRESS_COLUMNS = `id::text AS id, customer_id::text AS customer_id, label, display_name, recipient_name, contact_phone, address_description,
        latitude, longitude, delivery_note, is_default, is_pickup_default, is_delivery_default, version::text AS version,
@@ -85,15 +81,8 @@ function addressOf(row: RawAddress): AddressRow {
   };
 }
 
-/**
- * SQL for app.customers and app.customer_addresses (M05). Every method receives the caller's TransactionContext; none opens,
- * commits or rolls back a transaction. Nothing here decides WHO may use the address book (CustomersService does) and nothing
- * deletes a row: a deleted address only becomes inactive. Every address statement is scoped by customer_id, so an id of another
- * customer matches nothing.
- */
 @Injectable()
 export class CustomersRepository {
-  /** The customer of a user, or undefined when none exists yet. Pure read; the caller holds the user lock. */
   async findCustomer(context: TransactionContext, userId: string): Promise<CustomerRow | undefined> {
     const result = await context.query<{
       customer_id: string;
@@ -117,10 +106,6 @@ export class CustomersRepository {
     return { customerId: row.customer_id, userId: row.user_id, accountPhone: row.account_phone, fullName: row.full_name, createdAt: row.created_at };
   }
 
-  /**
-   * Creates the customer of a user unless one exists (user_id is unique): once per account, never a second row. True when this
-   * call created it.
-   */
   async insertCustomerIfAbsent(context: TransactionContext, customerId: string, userId: string): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.customers (id, user_id) VALUES ($1::uuid, $2::uuid) ON CONFLICT (user_id) DO NOTHING`,
@@ -129,17 +114,11 @@ export class CustomersRepository {
     return result.rowCount === 1;
   }
 
-  /**
-   * The id of the customer of a user, locked FOR UPDATE, or undefined. It is the serialization point of every address write:
-   * two devices changing the same book (two defaults at once) wait for each other here. The caller already holds the user and
-   * session locks, so this is the last lock of the order idempotency, user, session, customer, address.
-   */
   async lockCustomer(context: TransactionContext, userId: string): Promise<string | undefined> {
     const result = await context.query<{ id: string }>(`SELECT id::text AS id FROM app.customers WHERE user_id = $1::uuid FOR UPDATE`, [userId]);
     return result.rows[0]?.id;
   }
 
-  /** An ACTIVE address of the customer of this user, or undefined (another customer's address and a deleted one read the same). Read only. */
   async findActiveAddressOfUser(context: TransactionContext, userId: string, addressId: string): Promise<AddressRow | undefined> {
     const result = await context.query<RawAddress>(
       `SELECT ${ADDRESS_COLUMNS}
@@ -151,7 +130,6 @@ export class CustomersRepository {
     return row === undefined ? undefined : addressOf(row);
   }
 
-  /** The checkout snapshot, locked against edits/deletion until the Order transaction commits. */
   async lockActiveAddressOfUserShared(context: TransactionContext, userId: string, addressId: string): Promise<AddressRow | undefined> {
     const result = await context.query<RawAddress>(
       `SELECT ${ADDRESS_COLUMNS}
@@ -164,7 +142,6 @@ export class CustomersRepository {
     return row === undefined ? undefined : addressOf(row);
   }
 
-  /** Active addresses, default first, then the most recently updated. */
   async listActive(context: TransactionContext, customerId: string): Promise<AddressRow[]> {
     const result = await context.query<RawAddress>(
       `SELECT ${ADDRESS_COLUMNS}
@@ -184,7 +161,6 @@ export class CustomersRepository {
     return Number(result.rows[0]?.n ?? '0');
   }
 
-  /** One ACTIVE address of this customer FOR UPDATE, or undefined (unknown id, another customer's id and a deleted one are alike). */
   async lockActiveAddress(context: TransactionContext, customerId: string, addressId: string): Promise<AddressRow | undefined> {
     const result = await context.query<RawAddress>(
       `SELECT ${ADDRESS_COLUMNS}
@@ -229,11 +205,6 @@ export class CustomersRepository {
     return addressOf(this.#one(result.rows));
   }
 
-  /**
-   * Replaces the editable fields of an address and raises its version by exactly 1, only while the stored version is still
-   * `expectedVersion`. updated_at never goes below created_at (the table CHECK). Returns the address after the change, or
-   * undefined when no row matched (the caller treats it as a version conflict). is_default is not touched here.
-   */
   async updateFields(
     context: TransactionContext,
     customerId: string,
@@ -267,18 +238,12 @@ export class CustomersRepository {
     return row === undefined ? undefined : addressOf(row);
   }
 
-  /** Takes the default away from the customer's active default address, if there is one. Content version and updated_at stay. */
   async clearDefault(context: TransactionContext, customerId: string, kind: 'pickup' | 'delivery'): Promise<void> {
     const column = kind === 'pickup' ? 'is_pickup_default' : 'is_delivery_default';
     const legacy = kind === 'delivery' ? ', is_default = false' : '';
     await context.query(`UPDATE app.customer_addresses SET ${column} = false${legacy} WHERE customer_id = $1::uuid AND ${column} AND is_active`, [customerId]);
   }
 
-  /**
-   * Makes one ACTIVE address the default. The caller cleared the previous default first (the partial unique index would refuse two).
-   * Only the flag changes: a default switch is not an edit of the address, so version and updated_at stay (the "most recently
-   * updated" rule of a delete is about the content of an address).
-   */
   async markDefault(context: TransactionContext, customerId: string, addressId: string, kind: 'pickup' | 'delivery'): Promise<void> {
     const column = kind === 'pickup' ? 'is_pickup_default' : 'is_delivery_default';
     const legacy = kind === 'delivery' ? ', is_default = true' : '';
@@ -287,7 +252,6 @@ export class CustomersRepository {
       [addressId, customerId],
     );
     if (result.rowCount !== 1) {
-      // Unreachable under the customer and address locks; fail closed rather than report a default that was not set.
       throw new TechnicalError('internal', 'Default address was not set');
     }
   }
@@ -301,7 +265,6 @@ export class CustomersRepository {
     );
   }
 
-  /** Soft delete: inactive and never default. Returns the id when a row changed. */
   async softDelete(context: TransactionContext, customerId: string, addressId: string): Promise<boolean> {
     const result = await context.query(
       `UPDATE app.customer_addresses
@@ -313,7 +276,6 @@ export class CustomersRepository {
     return result.rowCount === 1;
   }
 
-  /** The active address updated most recently (the next default after the default was deleted), or undefined when none is left. */
   async newestActiveId(context: TransactionContext, customerId: string): Promise<string | undefined> {
     const result = await context.query<{ id: string }>(
       `SELECT id::text AS id FROM app.customer_addresses
@@ -325,7 +287,6 @@ export class CustomersRepository {
     return result.rows[0]?.id;
   }
 
-  /** Re-reads one active address of this customer (after a default switch changed its flag). */
   async findActiveAddress(context: TransactionContext, customerId: string, addressId: string): Promise<AddressRow | undefined> {
     const result = await context.query<RawAddress>(
       `SELECT ${ADDRESS_COLUMNS} FROM app.customer_addresses WHERE id = $1::uuid AND customer_id = $2::uuid AND is_active`,

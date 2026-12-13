@@ -18,8 +18,10 @@ import {
   SMS_ACK_RESULTS,
   SMS_ERROR_CODE_PATTERN,
   SMS_MIN_REMAINING_SECONDS,
+  SMS_REGISTER_QUOTA_WARN_RATIO,
   SmsAckResult,
   SmsPurpose,
+  SmsQuotaLane,
 } from './sms-gateway-constants';
 import { ClaimedJob, JobOwner, SmsGatewayRepository } from './sms-gateway-repository';
 import { OpsTelemetryRepository } from '../../admin/ops/ops-telemetry-repository';
@@ -39,11 +41,9 @@ export interface ActivationSmsDelivery {
 }
 
 export interface Readiness {
-  /** False when the recipient policy (allowlist) excludes the number: the caller must not queue anything. */
   readonly deliverable: boolean;
 }
 
-/** What the gateway receives for one claimed job. The only place where the plaintext message leaves the server. */
 export interface ClaimedMessage {
   readonly jobId: string;
   readonly attemptId: string;
@@ -53,7 +53,6 @@ export interface ClaimedMessage {
   readonly expiresAt: string;
 }
 
-/** Holder so the keyring (optional in AppConfig) is resolved once and failure is explicit. */
 @Injectable()
 export class SmsKeyringHolder {
   readonly keyring: Keyring;
@@ -68,7 +67,6 @@ export class SmsKeyringHolder {
 
 const DAY_SECONDS = 86_400;
 
-/** The refusals of the readiness gate, by the fixed text of the error, as fixed log causes. */
 const GATE_CAUSES: ReadonlyMap<string, string> = new Map([
   ['SMS sending is disabled', 'SENDING_DISABLED'],
   ['No SMS gateway is online', 'NO_GATEWAY_ONLINE'],
@@ -76,12 +74,6 @@ const GATE_CAUSES: ReadonlyMap<string, string> = new Map([
   ['OTP challenge is no longer waiting for delivery', 'NOT_WAITING_FOR_DELIVERY'],
 ]);
 
-/**
- * The OTP queue (issue #102). The backend is the only place that creates an OTP and the only place that composes the SMS: the
- * gateway can neither choose the text nor the recipient. A job is handed out at most ONCE (no automatic retry): whatever
- * happens after a claim is reported as SENT, FAILED or UNKNOWN, and a challenge whose SMS may or may not have left stays
- * usable (UNKNOWN) instead of being resent. The sealed message is erased from the row the moment the job is final.
- */
 @Injectable()
 export class SmsQueueService {
   private readonly config: SmsGatewayConfig;
@@ -95,7 +87,6 @@ export class SmsQueueService {
     private readonly updates: OpsGatewayUpdate,
     @Inject(APP_CONFIG) appConfig: AppConfig,
     private readonly keyring: SmsKeyringHolder,
-    // Operational log only (no phone, no code): why a registration OTP was refused before it was written.
     @Optional() @Inject(APP_LOGGER) private readonly logger?: JsonLogger,
   ) {
     if (appConfig.smsGateway === undefined) {
@@ -108,16 +99,10 @@ export class SmsQueueService {
     return this.config;
   }
 
-  /**
-   * Checks that a message could be queued right now, WITHOUT looking at any account, so that the answer is identical for a
-   * registered and an unregistered number: kill switch, a ready gateway and the whole-gateway daily cap. The per-phone and per-IP
-   * quotas are NOT checked here: they are reserved atomically with the challenge row (VerificationService). Throws 503 (not ready)
-   * or 429 (the cap).
-   */
-  async assertReady(phoneNormalized: string): Promise<Readiness> {
+  async assertReady(phoneNormalized: string, lane: SmsQuotaLane): Promise<Readiness> {
     try {
       const readiness = await this.transactions.withTransaction(async (context) => {
-        await this.#gate(context);
+        await this.#gate(context, lane);
         return { deliverable: this.#recipientAllowed(phoneNormalized) };
       });
       if (!readiness.deliverable) {
@@ -130,10 +115,6 @@ export class SmsQueueService {
     }
   }
 
-  /**
-   * Bounded operational log of a refusal: a fixed stage and a fixed cause from the closed table below (or a transaction reason);
-   * never the phone, the code, a message or any provider text.
-   */
   #logRefusal(stage: 'READINESS' | 'RECIPIENT' | 'ENQUEUE', error?: unknown): void {
     const cause =
       error === undefined
@@ -150,7 +131,6 @@ export class SmsQueueService {
     });
   }
 
-  /** Queues the fixed OTP message for an already committed PENDING_DELIVERY challenge. */
   async enqueue(phoneNormalized: string, otp: string, delivery: SmsDelivery): Promise<void> {
     if (!this.#recipientAllowed(phoneNormalized)) {
       const refusal = new TechnicalError('unavailable', 'Recipient is not allowed');
@@ -170,33 +150,31 @@ export class SmsQueueService {
     try {
       inserted = await this.transactions.withTransaction(async (context) => {
         await this.repository.lockEnqueue(context);
-        // Re-checked under the lock: the global cap and the kill switch cannot be raced past by concurrent requests.
-        await this.#gate(context);
-        return this.repository.insertJob(context, {
+        const lane = await this.repository.quotaLaneOf(context, delivery.verificationId);
+        const usage = await this.#gate(context, lane);
+        const done = await this.repository.insertJob(context, {
           jobId,
           verificationId: delivery.verificationId,
           purpose: delivery.purpose,
           phoneNormalized,
           sealed: { ...sealed, keyId: version.id },
         });
+        if (done && lane === 'REGISTER') {
+          this.#warnRegisterQuota(usage.used + 1, usage.limit);
+        }
+        return done;
       });
     } catch (error) {
       this.#logRefusal('ENQUEUE', error);
       throw error;
     }
     if (!inserted) {
-      // The challenge was superseded or already queued: nothing was written, so nothing may be reported as accepted.
       const refusal = new TechnicalError('unavailable', 'OTP challenge is no longer waiting for delivery');
       this.#logRefusal('ENQUEUE', refusal);
       throw refusal;
     }
   }
 
-  /**
-   * Queues the fixed ADMIN_ACTIVATION message for an already committed PENDING_DELIVERY activation challenge. Same kill switch,
-   * online gateway, global cap and recipient policy as the account OTPs; the per-phone caps belong to the activation's own
-   * limiter (per invitation). Any refusal throws BEFORE anything is stored, so the caller knows nothing was queued.
-   */
   async enqueueActivation(phoneNormalized: string, otp: string, delivery: ActivationSmsDelivery): Promise<void> {
     if (!this.#recipientAllowed(phoneNormalized)) {
       throw new TechnicalError('unavailable', 'Recipient is not allowed');
@@ -211,7 +189,7 @@ export class SmsQueueService {
     plaintext.fill(0);
     const inserted = await this.transactions.withTransaction(async (context) => {
       await this.repository.lockEnqueue(context);
-      await this.#gate(context);
+      await this.#gate(context, 'ACCOUNT');
       return this.repository.insertActivationJob(context, {
         jobId,
         challengeId: delivery.challengeId,
@@ -240,21 +218,28 @@ export class SmsQueueService {
     }
   }
 
-  /**
-   * Kill switch, a ready gateway and the SYSTEM-configured whole-gateway daily cap (rolling 24 hours, counting EVERY queued SMS:
-   * account OTPs and the administrators' activation SMS alike). The queue methods call it under the enqueue lock, so concurrent
-   * requests of any purpose cannot pass the cap together.
-   */
-  async #gate(context: TransactionContext): Promise<void> {
+  async #gate(context: TransactionContext, lane: SmsQuotaLane): Promise<{ readonly used: number; readonly limit: number }> {
     if (!(await this.repository.sendingEnabled(context))) {
       throw new TechnicalError('unavailable', 'SMS sending is disabled');
     }
     if ((await this.repository.countReadyDevices(context, this.config.onlineWindowSeconds)) < 1) {
       throw new TechnicalError('unavailable', 'No SMS gateway is online');
     }
-    const limit = (await this.policies.read(context)).values.global_per_day;
-    if ((await this.repository.countJobsSince(context, DAY_SECONDS)) >= limit) {
+    const policy = await this.policies.read(context);
+    const limit = lane === 'REGISTER' ? policy.values.global_per_day : policy.quotas.account_per_day;
+    const used = await this.repository.countQuotaJobsSince(context, lane, DAY_SECONDS);
+    if (used >= limit) {
+      if (lane === 'REGISTER') {
+        this.#warnRegisterQuota(used, limit);
+      }
       throw new OtpRefusalError('OTP_RATE_LIMITED', { reason: 'GLOBAL_DAY' });
+    }
+    return { used, limit };
+  }
+
+  #warnRegisterQuota(used: number, limit: number): void {
+    if (used >= Math.ceil(limit * SMS_REGISTER_QUOTA_WARN_RATIO)) {
+      this.logger?.log('warn', 'sms_register_quota_high', { stage: 'REGISTER', cause: `${used}/${limit}` });
     }
   }
 
@@ -262,9 +247,6 @@ export class SmsQueueService {
     return this.config.recipientMode === 'OPEN' || this.config.allowlist.has(phoneNormalized);
   }
 
-  // --- gateway side ----------------------------------------------------------------------------------------------
-
-  /** Heartbeat of a paired device; the answer tells it whether sending is enabled at all (the kill switch). */
   async heartbeat(
     deviceId: string,
     input: { appVersion: string | null; appVersionCode?: number | null; smsPermission: boolean | null; paused: boolean | null; telemetry?: HeartbeatTelemetry },
@@ -274,17 +256,14 @@ export class SmsQueueService {
       if (!(await this.repository.recordHeartbeat(context, { deviceId, ...device }))) {
         throw new AppError('GATEWAY_UNAUTHORIZED');
       }
-      // M13: what the phone says about itself (battery, charging, SIM, results waiting). Only what was sent is stored; nothing is inferred.
       if (telemetry !== undefined) {
         await this.telemetry.recordTelemetry(context, deviceId, telemetry);
       }
-      // M13: a newer GATEWAY release, offered with the server's own reading of whether this phone may take it now (idle, nothing unreported). Never offered mid-task.
       const update = await this.updates.offer(context, deviceId, appVersionCode ?? null, input.paused);
       return { sendingEnabled: await this.repository.sendingEnabled(context), pollSeconds: this.config.pollSeconds, update };
     });
   }
 
-  /** Hands out at most one job. Expired work is closed first so that no stale OTP is ever delivered. */
   async claim(deviceId: string, device: ClaimInput): Promise<{ sendingEnabled: boolean; message: ClaimedMessage | undefined }> {
     const attemptId = device.claimRequestId ?? randomUUID();
     return this.transactions.withTransaction(async (context) => {
@@ -314,7 +293,6 @@ export class SmsQueueService {
               leaseExpiresAtMs: existing.leaseExpiresAtMs,
             };
           } else {
-            // Attempt concluded or lease expired: no active message for this attempt.
             return { sendingEnabled, message: undefined };
           }
         }
@@ -356,11 +334,6 @@ export class SmsQueueService {
     });
   }
 
-  /**
-   * Closes work that can no longer be sent, WITHOUT any gateway polling (review finding B2): QUEUED jobs whose OTP is (almost) gone
-   * become EXPIRED and CLAIMED jobs whose lease ran out become UNKNOWN; in both cases the sealed message is erased and nothing is
-   * ever resent. Idempotent and safe to run from several processes at once: each row is closed by one conditional UPDATE.
-   */
   async sweep(): Promise<{ readonly closed: number }> {
     return this.transactions.withTransaction((context) => this.#closeExpired(context));
   }
@@ -377,10 +350,6 @@ export class SmsQueueService {
     return { closed: expired.length + unknown.length };
   }
 
-  /**
-   * Idempotent acknowledgement. The same result twice is a no-op; UNKNOWN may be refined to SENT or FAILED; a contradictory final
-   * result is a 409. The challenge follows the job: SENT/UNKNOWN make it verifiable, FAILED closes it.
-   */
   async acknowledge(
     deviceId: string,
     jobId: string,

@@ -3,11 +3,6 @@ import { generateToken } from '../../apps/backend/src/accounts/auth/tokens';
 import { adminErrorCode, AdminResponse } from './support/admin-fixtures';
 import { act, ActivationApp, bucketRows, startActivationApp } from './support/activation-fixtures';
 
-// M01-D-ADMIN-1C - transport gate, through the REAL pipeline (the AppModule with configureApp, the one main.ts uses) and raw
-// HTTP requests. A JSON syntax error and a body over the JSON parser limit are answered by the framework's body parser
-// BEFORE any route or module middleware runs; the response must still carry the activation transport headers, must not
-// carry a validator, and nothing of the request body may come back in the response or reach a log line.
-
 const SECRET = 'SECRET-TOKEN-0123456789abcdef';
 const PASSWORD = 'P@ssw0rd-SECRET-zzz';
 const POST_ROUTES = ['/start', '/restart', '/otp/request', '/otp/verify', '/password', '/totp/enrollment', '/complete'] as const;

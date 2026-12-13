@@ -1,9 +1,5 @@
 import { NotificationApp, PUSH_TTL_MS } from './notification-constants';
 
-// M11 -> M08. Pure: a complaint change becomes zero or more notification drafts. The wording is safe for a lock screen: the complaint CODE is the only
-// identifier shown, never the text of a complaint, a conclusion, a name, a phone, an address or a picture. Only the Administration's steps tell someone
-// (the person who acted is never told about their own action).
-
 export interface ComplaintChangePayload {
   readonly complaintId: string;
   readonly code: string;
@@ -27,7 +23,6 @@ export interface ComplaintDraft {
   readonly pushTtlMs: number;
 }
 
-/** The app a recipient reads the notification in: the Shipper in 11Ship, everyone else in 11Food. */
 export const appOfAudience = (audience: ComplaintAudience, submitterRole: ComplaintChangePayload['submitterRole']): NotificationApp =>
   audience === 'SHIPPER' || (audience === 'SUBMITTER' && submitterRole === 'SHIPPER') ? 'SHIP' : 'FOOD';
 
@@ -54,7 +49,6 @@ export function composeComplaintChange(p: ComplaintChangePayload): ComplaintDraf
     }
     case 'concluded': {
       const out = [draft('SUBMITTER', 'Phản ánh đã có kết quả', `Phản ánh ${code} đã có kết luận. Mở ứng dụng để xem.`)];
-      // The related parties are told too (they may read the conclusion): never the one who is the submitter.
       if (p.submitterRole !== 'SHOP') {
         out.push(draft('SHOP', 'Phản ánh liên quan đã có kết luận', `Phản ánh ${code} liên quan đến quán của bạn đã có kết luận.`));
       }

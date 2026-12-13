@@ -10,11 +10,6 @@ import 'package:ship/ship_home.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Writes PNG screenshots of the main 11Ship M01 screens, built from the same widgets as the app on the fake server. It is skipped
-// unless N11_SCREENSHOTS names an output directory:
-//   N11_SCREENSHOTS=/tmp/ship-shots flutter test test/screenshots_test.dart
-// The shots show fixture data of the fakes (names, numbers); nothing here talks to a server.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 HealthTransport healthy() => (Uri uri, Duration t) async => RawHealthResponse(status: 200, body: uri.path == kLivePath ? '{"data":{"status":"ok"}}' : '{"data":{"status":"ready"}}');
@@ -61,7 +56,6 @@ void main() {
   }
 
   testWidgets('screenshots', skip: out == null, (WidgetTester tester) async {
-    // Native GPS is not present in widget renders; model the stopped M14 recorder.
     final TestDefaultBinaryMessenger messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(const MethodChannel('vn.eleven/m14/gps'), (MethodCall call) async => null);
     messenger.setMockMethodCallHandler(const MethodChannel('vn.eleven/m14'), (MethodCall call) async => <String, dynamic>{'recording': false});
@@ -122,7 +116,6 @@ void main() {
     await tester.tap(find.byKey(const Key('shipper-profile-entry')));
     await tester.pumpAndSettle();
     await shot(tester, '05-driver-form');
-    // Full Online layout under fixture rendering only; not an online session.
     final List<TabSpec> tabs = buildShipTabs(session, flows: flows);
     await tester.pumpWidget(RepaintBoundary(
       key: boundary,

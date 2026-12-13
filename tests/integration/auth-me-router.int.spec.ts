@@ -18,13 +18,6 @@ import {
 } from './support/auth-fixtures';
 import { LockHolder } from './support/idempotency-fixtures';
 
-// Post-merge repair, section 3 (moved to /client-auth/me by OD-1) — /client-auth/me reads the CURRENT session under shared locks, and the router
-// projection reports the EFFECTIVE active role.
-//
-// Barriers: SessionAuthGuard uses a plain SELECT, which never waits for a row lock, so a held uncommitted change
-// on app.users / app.sessions lets the guard pass and stalls only the business transaction of /me. The wait is
-// observed on that transaction's own FOR SHARE statement (pg_locks + pg_stat_activity), never by sleeping.
-
 const USER_SHARE = '%FROM app.users WHERE user_id = $1::uuid FOR SHARE%';
 const SESSION_SHARE = '%FROM app.sessions WHERE session_id = $1::uuid FOR SHARE%';
 
@@ -42,12 +35,10 @@ describe('M00/M01 repair §3 — /client-auth/me under shared locks and the effe
   const me = (token: string): Promise<ApiResponse> => meOf(app, token);
   const select = (token: string, role: string): Promise<ApiResponse> =>
     selectContext(app, token, role === 'SHOP' ? 'SHOP_OWNER' : role);
-  /** A SHIP web session of the user (DRIVER is only selectable there; SHOP_OWNER only on the FOOD session). */
   const shipSession = async (user: Registered): Promise<string> => String(dataOf(await loginUser(app, user, { ...SHIP_DEVICE })).access_token);
   const waiterOn = (pattern: string) => async (): Promise<boolean> =>
     (await rowLockWaitersRunning(app.pool, pattern)) >= 1;
 
-  /** A test-only lifecycle transition: like production writers it takes the user root lock first. */
   async function lifecycle(userId: string, sql: string): Promise<void> {
     const holder = await LockHolder.begin(app.pool);
     try {
@@ -204,7 +195,6 @@ describe('M00/M01 repair §3 — /client-auth/me under shared locks and the effe
     it('a still-valid active role stays selected, and the registration session keeps its default CUSTOMER context', async () => {
       const user = await registerUser(app);
       await grantRole(app.pool, user.userId, 'DRIVER');
-      // The FOOD registration session wears CUSTOMER from the start; granting DRIVER changes what is available, not the context.
       expect(projection(await me(user.accessToken))).toEqual({
         active_role: 'CUSTOMER',
         available_roles: ['CUSTOMER', 'DRIVER'],

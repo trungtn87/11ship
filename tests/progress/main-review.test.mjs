@@ -1,8 +1,3 @@
-// Regression tests for the two PR #8 blockers:
-//   MAIN-CI-01..04    main CI is judged on the real head; only a verified progress-bot commit is skipped.
-//   reset-review      cleanup of review:* labels when the head changes (defense in depth only).
-// The exact-SHA review binding itself (REVIEW-SHA-01..08) is tested in review-sha.test.mjs.
-// Plus the manifest role validation and static checks of the workflow that enforces the binding.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,9 +9,6 @@ import { resolveProgress, validatePlan, mainStatus, STATE, CI } from '../../scri
 import { buildMarkdown } from '../../scripts/generate-progress.mjs';
 import { LEGACY_PROGRESS_COMMIT_MESSAGE, PROGRESS_BOT, PROGRESS_COMMIT_MESSAGE, REVIEW_LABELS } from '../../scripts/progress/constants.mjs';
 import { plan, livePlan, REQUIRED, checks, history, merged, snapshot, LABELS_C1A1, stateOf, root } from './helpers.mjs';
-
-// ---------------------------------------------------------------------------------------------
-// A tiny fake of the GitHub REST API. The longest matching route wins; unknown paths are 404.
 
 function fakeGitHub(routes) {
   const calls = [];
@@ -43,7 +35,6 @@ const identity = (who) => ({ name: who.name, email: who.email, date: '2026-10-07
 const BOT_META = { author: identity(PROGRESS_BOT), committer: identity(PROGRESS_BOT) };
 const HUMAN = { name: 'Dev', email: 'dev@example.com' };
 
-/** A list entry of GET /commits. */
 const entry = (sha, parent, { message = 'feat: code', meta = { author: identity(HUMAN), committer: identity(HUMAN) }, login = 'dev' } = {}) => ({
   sha,
   parents: parent ? [{ sha: parent }] : [],
@@ -54,7 +45,6 @@ const entry = (sha, parent, { message = 'feat: code', meta = { author: identity(
 
 const progressEntry = (sha, parent, over = {}) => entry(sha, parent, { message: PROGRESS_COMMIT_MESSAGE, meta: BOT_META, login: PROGRESS_BOT.login, ...over });
 
-/** Routes for one main branch: `commits` newest first, `runs` by sha, `files` by sha (detail endpoint). */
 function mainRoutes({ commits, runs = {}, files = {} }) {
   const routes = {
     '/repos/o/r/pulls?': [],
@@ -74,13 +64,11 @@ async function mainFor(spec) {
   return { snap, result, calls };
 }
 
-// ---------------------------------------------------------------------------------------------
-
 describe('main CI is judged on the real head (blocker 1)', () => {
   test('MAIN-CI-01 a new code commit without a required check never inherits the green of the previous commit', async () => {
     const { snap, result, calls } = await mainFor({
       commits: [entry('head1', 'old1'), entry('old1', 'old0'), entry('old0', null)],
-      runs: { old1: green, old0: green }, // older commits are green; head has no check at all yet
+      runs: { old1: green, old0: green },
     });
     assert.equal(snap.main.head_sha, 'head1');
     assert.equal(snap.main.ci_sha, 'head1', 'CI is looked up on the head and nowhere else');
@@ -145,7 +133,6 @@ describe('main CI is judged on the real head (blocker 1)', () => {
     assert.ok(!PROGRESS_COMMIT_MESSAGE.includes('['), 'the message the workflow creates carries no marker');
   });
 
-  // Anything that merely looks like a progress commit must be treated as a normal commit.
   const lookalikes = {
     'wrong message': () => progressEntry('x1', 'code1', { message: 'chore(progress): refresh the dashboard' }),
     'extra message body': () => progressEntry('x1', 'code1', { message: `${PROGRESS_COMMIT_MESSAGE}\n\nand also some code` }),
@@ -262,17 +249,13 @@ describe('main CI is judged on the real head (blocker 1)', () => {
     const mdBot = buildMarkdown(plan, { ...bot.snap, pulls: [] });
     assert.match(mdBot, /Dữ liệu theo mã main `ccccccc` \(HEAD là commit progress-bot chỉ sửa tài liệu; CI được đọc từ commit mã này\)/);
     assert.ok(!mdBot.includes('ddddddd'), 'the bot SHA changes with every dashboard commit, so it is not printed');
-    // Regenerating after the dashboard's own commit must not produce yet another change.
     assert.equal(buildMarkdown(plan, { ...bot.snap, pulls: [] }), mdBot);
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe('reset-review: cleanup of review labels when the head changes (defense in depth)', () => {
   const REVIEW_ALL = ['review:pass', 'review:in-progress', 'review:changes-requested'];
 
-  /** An in-memory PR plus a fake GitHub that serves its labels. */
   function livePr(labels) {
     const state = { labels: [...labels] };
     const { fetchImpl, calls } = fakeGitHub({
@@ -347,8 +330,6 @@ describe('reset-review: cleanup of review labels when the head changes (defense 
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-
 describe('workflow wiring (static checks)', () => {
   const text = readFileSync(resolve(root, '.github/workflows/update-progress.yml'), 'utf8').replaceAll('\r\n', '\n');
   const jobBlock = (name) => {
@@ -381,7 +362,6 @@ describe('workflow wiring (static checks)', () => {
     assert.match(block, /EVENT_HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
     assert.match(block, /run: node scripts\/sync-review-status\.mjs/);
     assert.match(block, /concurrency:\n\s+group: review-status-\$\{\{ github\.event\.pull_request\.number \}\}/);
-    // the PR head is only ever a value handed to the script as data; the code that runs is the default branch's
     assert.ok(!/ref: .*pull_request/.test(block), 'the PR head is never checked out');
   });
 
@@ -409,7 +389,6 @@ describe('workflow wiring (static checks)', () => {
     assert.match(block, /needs\.reset-review\.result == 'success' \|\| needs\.reset-review\.result == 'skipped'/);
     assert.match(block, /needs\.review-status\.result == 'success' \|\| needs\.review-status\.result == 'skipped'/);
     assert.match(block, /github\.event_name != 'pull_request'/);
-    // S-02: the generator job holds no write token; only commit-progress does.
     assert.match(block, /permissions:\n\s+contents: read\n/);
     assert.ok(!/: write/.test(block), 'publish (generator) has no write permission');
     assert.ok(!/git (push|commit)/.test(block), 'publish does not commit or push');
@@ -425,7 +404,7 @@ describe('workflow wiring (static checks)', () => {
   });
 
   test('only the review-status job may write commit statuses; the jobs that read them can read them', () => {
-    const code = text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n'); // comments may mention it
+    const code = text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
     assert.equal((code.match(/statuses: write/g) ?? []).length, 1, 'one job has statuses: write');
     for (const name of ['preview', 'publish']) assert.match(jobBlock(name), /statuses: read/, `${name} reads statuses`);
     assert.ok(!/statuses: write/.test(jobBlock('publish')) && !/statuses: write/.test(jobBlock('preview')) && !/statuses: write/.test(jobBlock('reset-review')));
@@ -438,8 +417,6 @@ describe('workflow wiring (static checks)', () => {
     assert.match(jobBlock('commit-progress'), /git diff --quiet -- docs\/PROGRESS\.md/);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 describe('manifest roles are fixed in schema v1 (finding)', () => {
   const withTask = (patch) => {

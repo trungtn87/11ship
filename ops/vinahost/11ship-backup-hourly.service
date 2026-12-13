@@ -2,8 +2,6 @@
 Description=11Ship hourly backup (PostgreSQL -> encrypted -> Google Drive, verified; keeps 24 hourly copies)
 After=network-online.target postgresql.service
 Wants=network-online.target
-# Same job and same checks as the daily run (ops/vinahost/11ship-backup.service); only the kind (HOURLY) and the schedule differ. The daily 03:00 timer is not changed.
-# backup.sh takes the same lock, so an hourly run never overlaps the daily run, a manual run or the Web Admin job: the later one exits 75 and creates nothing.
 
 [Service]
 Type=oneshot
@@ -16,7 +14,7 @@ Environment=BACKUP_INGEST_KEY_FILE=%d/ops-ingest-key
 Environment=BACKUP_KIND=HOURLY
 Environment=BACKUP_TRIGGER=TIMER
 ExecStart=/opt/11ship/tools/backup/backup.sh
-# A run that hangs (a stuck upload) is stopped after one hour; the next hour retries. Shorter than the daily 4 hours on purpose.
+
 TimeoutStartSec=1h
 Nice=10
 IOSchedulingClass=idle

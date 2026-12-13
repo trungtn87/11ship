@@ -262,7 +262,6 @@ void main() {
       await setRange(tester, 1, '23:00', '23:30');
       await tapKey(tester, 'editor-add');
       expect(find.byKey(const Key('range-0-error')), findsOneWidget);
-      // The keyboard opens: the footer is still reachable (not covered) and the fields scroll.
       tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
       await tester.pumpAndSettle();
       final Rect done = tester.getRect(find.byKey(const Key('editor-done')));

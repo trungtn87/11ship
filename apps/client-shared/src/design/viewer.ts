@@ -3,11 +3,6 @@ import { SAMPLE } from './samples.js';
 import { DEFAULT_VARIANT, ScreenDef, ScreenEnv, VariantDef } from '../screen.js';
 import { closeAllDialogs, toast } from '../components.js';
 
-// The design preview: lets the Owner open every designed screen and its states without a backend, a session or an
-// error being caused for real. It is a SEPARATE page (design.html), only built for preview builds (see the build script),
-// and it can do nothing the real app cannot protect: it creates no session, grants no right, calls no endpoint and stores
-// nothing (no localStorage, no cookie, no URL secret). Every screen it shows is labelled "Dữ liệu minh họa".
-
 export interface PreviewContext {
   readonly host: HTMLElement;
   go(id: string, variant?: string): void;
@@ -23,9 +18,7 @@ export interface DesignConfig {
   readonly frame: 'phone' | 'desktop';
   readonly screens: readonly ScreenDef[];
   readonly defaultScreen: string;
-  /** Builds the environment a screen runs in for this preview render. */
   readonly makeEnv: (context: PreviewContext) => ScreenEnv;
-  /** Optional extra controls (for example the role switch of the admin preview). Returned node is placed in the toolbar. */
   readonly toolbar?: (rerender: () => void) => HTMLElement;
 }
 

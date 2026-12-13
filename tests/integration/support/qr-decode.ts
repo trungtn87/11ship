@@ -1,23 +1,15 @@
-// A small, independent QR (model 2) reader for the browser test. It exists so the test can prove that what the page
-// DRAWS is a real, valid QR symbol whose text is the otpauth URI, instead of trusting the generator that drew it.
-// It reads a pristine module matrix (no camera noise): format information, mask, zigzag data modules, de-interleaving
-// of the blocks, a Reed-Solomon check of every block (a valid symbol), and the byte-mode text. It does not correct errors.
-// Layout rules are from ISO/IEC 18004; the error-correction block table is the Medium row (the page encodes with ECC M).
 
 const ECC_PER_BLOCK_M = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
 const BLOCKS_M = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
 
 export interface DecodedQr {
   readonly version: number;
-  /** 'M' is the only level the page uses; any other value fails the test. */
   readonly level: 'L' | 'M' | 'Q' | 'H';
   readonly mask: number;
   readonly text: string;
-  /** Every block's Reed-Solomon remainder matched the ECC modules read from the symbol. */
   readonly eccValid: boolean;
 }
 
-/** Rebuilds the module matrix from the page's SVG path ("M{x} {y}h{n}v1h-{n}z" runs, offset by the quiet zone). */
 export function matrixFromPath(d: string, size: number, quiet: number): boolean[][] {
   const dark = Array.from({ length: size }, () => Array.from({ length: size }, () => false));
   const run = /M(\d+) (\d+)h(\d+)v1h-\d+z/g;
@@ -171,7 +163,6 @@ export function decodeQrMatrix(dark: readonly (readonly boolean[])[]): DecodedQr
   }
   const at = (x: number, y: number): boolean => dark[y]?.[x] === true;
 
-  // Format information (first copy), XOR 0x5412: 2 bits of level, 3 bits of mask, 10 bits of BCH.
   let format = 0;
   const formatPositions: [number, number][] = [];
   for (let i = 0; i <= 5; i += 1) formatPositions.push([8, i]);
@@ -214,7 +205,6 @@ export function decodeQrMatrix(dark: readonly (readonly boolean[])[]): DecodedQr
     codewords.push(byte);
   }
 
-  // De-interleave into blocks of (data + ecc) and check every block's Reed-Solomon remainder.
   const numBlocks = BLOCKS_M[version] ?? 0;
   const eccLength = ECC_PER_BLOCK_M[version] ?? 0;
   const shortBlocks = numBlocks - (raw % numBlocks);
@@ -241,7 +231,6 @@ export function decodeQrMatrix(dark: readonly (readonly boolean[])[]): DecodedQr
     data.push(...body);
   }
 
-  // Byte-mode segment: 0100, 8 (versions 1-9) or 16 bits of length, then the bytes (UTF-8).
   const stream = data.flatMap((byte) => Array.from({ length: 8 }, (_unused, b) => ((byte >>> (7 - b)) & 1) === 1));
   let cursor = 0;
   const take = (count: number): number => {

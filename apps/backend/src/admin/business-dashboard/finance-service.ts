@@ -83,7 +83,6 @@ export class BusinessFinanceService {
       const row=await this.room(c,who,id,true);
       if(!await this.canHandle(c,who,row.kind))throw new AppError('ADMIN_FORBIDDEN');
       if(row.state!=='PENDING')throw new AppError('BUSINESS_REQUEST_CLOSED');
-      // One sender-wide mutex, not one quota per room. Replays never consume the allowance.
       await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,['finance-message|'+a.userId]);
       const limit=(await this.entitlements.policy(c)).messages_per_minute;
       const n=Number((await c.query<{n:string}>(`SELECT count(*)::text AS n FROM app.business_finance_messages WHERE sender_user_id=$1 AND event_kind='MESSAGE' AND created_at>clock_timestamp()-interval '1 minute'`,[a.userId])).rows[0]!.n);

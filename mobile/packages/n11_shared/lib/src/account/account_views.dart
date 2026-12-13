@@ -27,11 +27,6 @@ import 'registration_consent.dart';
 import 'legal_links.dart';
 import 'legal_policy_draft.dart';
 
-// Account screens of both phone apps, laid out like the approved web screens (docs/ui/m01-food-web.md F04/F10/F11/F16/F17/F18 and
-// docs/ui/m01-ship-web.md S05/S10/S11): guest, login, register, signed-in account, own profile and the logout dialog. They reuse
-// the shell, the components and the tokens; nothing here knows a role as an authority, every value comes from [SessionController].
-
-/// A refusal in words (Vietnamese, fixed): never the server's text.
 String failureMessage(AuthFailure failure) => withRequestTrace(_failureMessage(failure), failure.requestId);
 
 String _failureMessage(AuthFailure failure) {
@@ -100,7 +95,6 @@ String _failureMessage(AuthFailure failure) {
   }
 }
 
-/// A send refusal in words (issue #117). The numbers are the server's: the app shows them and never invents a limit.
 String rateLimitMessage(AuthFailure failure) {
   final int? wait = failure.retryAfterSeconds;
   final String when = wait == null ? 'một lát' : formatWait(wait);
@@ -118,7 +112,6 @@ String rateLimitMessage(AuthFailure failure) {
   }
 }
 
-/// 45 giây, 3 phút, 2 giờ: a wait in the unit a person reads.
 String formatWait(int seconds) {
   if (seconds < 90) {
     return '$seconds giây';
@@ -134,7 +127,6 @@ bool canRetryFailure(AuthFailure? failure) =>
 
 Route<void> n11Route(Widget screen) => MaterialPageRoute<void>(builder: (BuildContext context) => screen);
 
-/// Guest login prompt card centered optically between the app bar and bottom navigation.
 class AuthRequiredCard extends StatelessWidget {
   const AuthRequiredCard({
     super.key,
@@ -306,8 +298,6 @@ class AuthRequiredCard extends StatelessWidget {
   }
 }
 
-/// The guest prompt of Home / Orders: sends the person to the real login screen (guests open Home first, signing in is chosen in
-/// Tài khoản or here).
 class GuestPrompt extends StatelessWidget {
   const GuestPrompt({super.key, required this.session, required this.brand, required this.text, this.reset, this.shop});
 
@@ -338,8 +328,6 @@ class GuestPrompt extends StatelessWidget {
   }
 }
 
-/// Tài khoản: guest, checking, unverified and signed-in states of one app. [entries] are that app's own rows (shop / driver entry,
-/// help, policy), shown for guests and signed-in people alike and kept locked with their reason.
 class AccountTab extends StatelessWidget {
   const AccountTab({
     super.key,
@@ -363,16 +351,12 @@ class AccountTab extends StatelessWidget {
     this.guestEntries = const <Widget>[],
   });
 
-  /// The built-in "Thông tin cá nhân" row. The shipper app passes false and offers its own "Thông tin & Hồ sơ" entry (#396).
   final bool showProfileEntry;
 
-  /// Rows shown to a guest under the sign-in actions (the 11Food guest view has no other tool rows). Empty for the shipper app.
   final List<Widget> guestEntries;
 
-  /// Look of the guest register action (the shipper app uses [ButtonKind.outline]). Only the button look; the form is unchanged.
   final ButtonKind registerKind;
 
-  /// Rows placed last on the screen (after "Kiểm tra cập nhật"), for guests and signed-in people alike.
   final List<Widget> footerEntries;
 
   final SessionController session;
@@ -381,10 +365,8 @@ class AccountTab extends StatelessWidget {
   final VoidCallback? onOpenShopManage;
   final VoidCallback? onOpenShopRegister;
 
-  /// Rows shown only while signed in (the shop / driver entry), before [entries].
   final List<Widget> signedInEntries;
 
-  /// Heading of the [signedInEntries] group.
   final String signedInTitle;
   final AppBrand brand;
   final ShellActions actions;
@@ -462,7 +444,6 @@ class AccountTab extends StatelessWidget {
     );
   }
 
-  /// The welcome block of the design (f-welcome / s-welcome): big logo and the approved slogan.
   Widget _hero() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, N11Space.gap4, 0, N11Space.gap2),
@@ -627,7 +608,6 @@ class AccountTab extends StatelessWidget {
     );
   }
 
-  /// "Kiểm tra cập nhật": the manual retry of the M13 check (the same one the app makes at start), shown only when this build checks at all.
   Widget _updateRow(BuildContext context) {
     final AppUpdateController? updates = AppUpdateScope.maybeOf(context);
     if (updates == null) {
@@ -660,7 +640,6 @@ class AccountTab extends StatelessWidget {
     final bool ended = session.sessionEndedNotice;
     final List<Widget> coreChildren = <Widget>[
       if (ended)
-        // Session ended: the "Phiên hết hạn / thiết bị khác" state of the design, then the same sign-in actions.
         const N11StateBlock(
           key: Key('session-ended'),
           kind: StateKind.warn,
@@ -669,7 +648,6 @@ class AccountTab extends StatelessWidget {
         )
       else
         _hero(),
-      // OD-26: the account was deleted (or locked for deletion) from this device; the sign-in actions below stay available for other accounts.
       if (session.accountDeletedNotice)
         N11Banner(
           key: const Key('account-deleted'),
@@ -679,7 +657,6 @@ class AccountTab extends StatelessWidget {
               ? 'Tài khoản đã được khóa và phiên đăng nhập trên máy này đã kết thúc. Bạn vẫn đăng nhập lại 11Ship được, chỉ để rút toàn bộ số dư ví.'
               : 'Tài khoản đã bị khóa và phiên đăng nhập trên máy này đã kết thúc. Bạn không đăng nhập lại được bằng tài khoản này. Dữ liệu được xử lý theo quy định của pháp luật.',
         ),
-      // A confirmed logout shows nothing; only an unconfirmed revoke keeps a short warning.
       if (session.loggedOutNotice && session.logoutUnconfirmed)
         const N11Banner(
           key: Key('logged-out'),
@@ -757,7 +734,6 @@ class AccountTab extends StatelessWidget {
           if (roles.contains('DRIVER')) const N11Chip('Shipper', kind: ChipKind.dark),
         ],
       ),
-      // 11Food: a shop owner switches between the customer and shop hats here too (the server decides; the app only asks).
       if (brand.id == AppId.food && roles.contains('SHOP_OWNER')) _AccountRoleSwitch(session: session),
       if (brand.id == AppId.food &&
           !locked &&
@@ -766,14 +742,10 @@ class AccountTab extends StatelessWidget {
           context,
           isOwner: roles.contains('SHOP_OWNER'),
         ),
-      // Only what the phone knows: a live, server-checked session. It does not claim a verified phone number (an account registered while
-      // SYSTEM had the registration OTP off has an unverified one).
       if (locked)
-        // A locked driver keeps the wallet and nothing else (Owner decision 2026-10-14): no new orders, no other function.
         N11Banner(
           key: const Key('locked-wallet-only'),
           kind: BannerKind.warn,
-          // OD-31: an account locked because its owner asked for deletion says so; every other lock keeps the general sentence.
           title: 'Tài khoản đã khóa',
           text: deletionLocked
               ? 'Tài khoản đang trong quá trình xóa. Bạn chỉ có thể rút toàn bộ số dư ví; sau đó tài khoản sẽ được đóng.'
@@ -784,11 +756,7 @@ class AccountTab extends StatelessWidget {
           N11ListItem(icon: Icons.check, title: 'Trạng thái tài khoản', sub: 'Phiên đăng nhập đang hoạt động trên máy này', trailing: N11Chip('Hoạt động', kind: ChipKind.ok)),
         ]),
       if (signedInEntries.isNotEmpty && !locked) N11List(title: signedInTitle, children: signedInEntries),
-      // OD-28: the "Voucher của tôi" entry is hidden (VoucherScreen stays in the package) until the screen is complete; a menu must not
-      // lead to an unfinished screen.
       _tools(context, signedIn: true),
-      // OD-26: the owner's own deletion comes before logout. Hidden while the account is already locked (a wallet-only lock), since its
-      // session cannot start a new deletion.
       if (!locked)
         N11List(title: null, children: <Widget>[
           N11ListItem(
@@ -799,14 +767,11 @@ class AccountTab extends StatelessWidget {
             onTap: () => Navigator.of(context).push(n11Route(DeleteAccountScreen(session: session))),
           ),
         ]),
-      // Logout is the LAST element of the page (below delete account); the scroll padding keeps it reachable above the bottom bar.
       N11Button(key: const Key('open-logout'), label: 'Đăng xuất', kind: ButtonKind.secondary, onPressed: () => confirmLogout(context, session)),
     ]);
     return brand.id == AppId.food ? _foodScrollable(body) : body;
   }
 }
-
-// ---- Logout (F18) ----------------------------------------------------------------------------------------------------
 
 Future<void> confirmLogout(BuildContext context, SessionController session) async {
   final bool? yes = await showDialog<bool>(
@@ -825,8 +790,6 @@ Future<void> confirmLogout(BuildContext context, SessionController session) asyn
   }
 }
 
-/// 11Food "Khách hàng | Chủ quán" switch under the account card; shown only when the server lists SHOP_OWNER. It asks the server for the
-/// context (`selectContext`); the server decides and the screen follows the identity it answers.
 class _AccountRoleSwitch extends StatefulWidget {
   const _AccountRoleSwitch({required this.session});
 
@@ -897,8 +860,6 @@ class _AccountRoleSwitchState extends State<_AccountRoleSwitch> {
   }
 }
 
-// ---- Forms -----------------------------------------------------------------------------------------------------------
-
 class N11FormScaffold extends StatelessWidget {
   const N11FormScaffold({
     super.key,
@@ -957,7 +918,6 @@ class N11FormScaffold extends StatelessWidget {
   }
 }
 
-/// Banner for the last failure of a form, with "Thử lại" when the outcome of the write is unknown.
 Widget _failureBanner(SessionController session) {
   final AuthFailure? failure = session.lastFailure;
   if (failure == null) {
@@ -978,7 +938,6 @@ Widget _failureBanner(SessionController session) {
   );
 }
 
-/// Shown at the first step after the server closed the OTP challenge for too many wrong codes (issue #117).
 Widget _otpLockedBanner(bool locked) => locked
     ? const N11Banner(
         key: Key('otp-locked'),
@@ -994,7 +953,6 @@ class LoginScreen extends StatefulWidget {
   final SessionController session;
   final AppBrand brand;
 
-  /// The forgotten-password flow (public, no proof). Null = not wired in this build.
   final ResetController? reset;
   final ShopController? shop;
 
@@ -1087,7 +1045,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 prefix: 'Chưa có tài khoản? ',
                 key: const Key('to-register'),
                 onPressed: busy ? null : () {
-                  // The login form's refusal must not show on the register form.
                   session.dismissNotices();
                   Navigator.of(context).pushReplacement(n11Route(RegisterScreen(session: session, brand: widget.brand, shop: widget.shop)));
                 },
@@ -1100,12 +1057,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-// The Account policy page and registration popup share the same official text.
 const String kTermsTitle = 'Điều khoản sử dụng';
 const String kPrivacyTitle = 'Chính sách quyền riêng tư';
 const String kConsentLabel = 'Tôi đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư.';
 
-/// Official policy content, available to users without registration.
 class PolicyScreen extends StatelessWidget {
   const PolicyScreen({super.key, required this.session});
 
@@ -1192,9 +1147,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  /// The server closed the challenge (too many wrong codes): back to the FIRST step with the temporary data of this flow wiped (code,
-  /// password, name, purpose, consent). The number stays typed and the cooldown stays (the controller and the server keep it). No
-  /// existing account is touched: nothing here reads or changes one.
   void _otpChanged() {
     if (_otp.lockedOut && !_lockHandled) {
       _lockHandled = true;
@@ -1226,7 +1178,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  /// The proof belongs to ONE number: editing the phone drops the challenge and the proof.
   void _phoneEdited() {
     final String? requestedFor = _otp.phone;
     if (requestedFor != null && requestedFor != _phone.text.trim()) {
@@ -1307,7 +1258,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     ];
   }
 
-  /// The recovery flow: its own controller and wording, the same public routes family; OTP is always required.
   void _openRecovery(BuildContext context) {
     final ResetController recovery = ResetController(transport: widget.session.api.transport, session: widget.session, endpoints: ResetEndpoints.recover);
     Navigator.of(context).push(n11Route(ResetScreen(controller: recovery, brand: widget.brand, recovery: true)));
@@ -1421,10 +1371,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       builder: (BuildContext context, Widget? child) {
         final bool busy = session.busy;
         final RegistrationMode mode = session.registrationMode;
-        // With the SMS proof the submit needs the verified code; when SYSTEM turned the registration OTP off there is no code step.
         final bool open = session.ready && ((mode == RegistrationMode.required && _otp.token != null) || mode == RegistrationMode.notRequired);
         final bool taken = session.lastFailure?.kind == AuthFailureKind.phoneRegistered;
-        // A phone that belongs to an account locked at its owner's request is recovered, never registered again.
         final bool recoverable = session.lastFailure?.kind == AuthFailureKind.accountRecoverable || _otp.failure?.kind == AuthFailureKind.accountRecoverable;
         final bool food = widget.brand.id == AppId.food;
         if (_ship && _otpPage) {
@@ -1617,8 +1565,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   }
 }
 
-// ---- Account deletion (OD-26, Owner order 2026-11-23) ----------------------------------------------------------------------------------------------
-
 String _vndText(int amount) {
   final String digits = amount.toString();
   final StringBuffer out = StringBuffer();
@@ -1646,8 +1592,6 @@ String _blockerText(ErasureBlocker blocker) {
   }
 }
 
-/// The owner's own deletion of this account, started in the app: the pre-check (what blocks it), the forfeit of a small balance that the owner
-/// must agree to, a one-time code by SMS, and the confirmation. The answer is the lock (this device signs out) or a failure that keeps the form.
 class DeleteAccountScreen extends StatefulWidget {
   const DeleteAccountScreen({super.key, required this.session});
   final SessionController session;
@@ -1675,7 +1619,6 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   }
 
   void _sessionChanged() {
-    // The session is gone (the deletion was confirmed, or a sign-out elsewhere): back to the Account tab, which shows the guest state.
     if (mounted && widget.session.status != SessionStatus.signedIn) {
       Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
     }
@@ -1825,8 +1768,6 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   }
 }
 
-// ---- Own profile (F17) -----------------------------------------------------------------------------------------------
-
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.session});
 
@@ -1841,7 +1782,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _message;
   bool _messageOk = false;
   bool _loading = true;
-  /// The profile version this editor opened on. Saves send this, so a version the background refresh moved meanwhile gives VERSION_CONFLICT.
   int? _baseVersion;
 
   @override
@@ -1947,7 +1887,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-/// Empty by design: no voucher API, storage or redemption is implied.
 class VoucherScreen extends StatelessWidget {
   const VoucherScreen({super.key, required this.session});
   final SessionController session;

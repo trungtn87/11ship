@@ -29,12 +29,6 @@ import { api, ApiResponse, grantRole, grantStrayRole, installFault, Phone, rando
 import { Browser, launchChrome, Page } from './support/cdp';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M01-ADMIN lock / unlock of an ordinary USER account (D15, 2026-10-13) against the real Nest pipeline and PostgreSQL, then ONE
-// real-Chrome smoke through the local HTTPS front. SYSTEM locks any ordinary account; an ADMIN needs view + lock on EVERY domain of
-// the target; a lock revokes every Food/Ship session in the same transaction, an unlock revives nothing. Accounts of the
-// administration (ADMIN, SYSTEM) are never targets. The gate ADMIN_USER_ACCOUNT_MUTATIONS_ENABLED is open only for the first
-// application and closed (the default) for the second.
-
 const ADMIN_BASE = '/v1/admin';
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const LOCK_ACTION = 'admin.user.lock.v1';
@@ -57,7 +51,7 @@ interface ActivatedAdmin {
   readonly fullName: string;
 }
 
-type Right = readonly ['CUSTOMER' | 'SHOP' | 'DRIVER', boolean, boolean]; // app, can_view, can_lock
+type Right = readonly ['CUSTOMER' | 'SHOP' | 'DRIVER', boolean, boolean];
 
 const rights = (...items: Right[]): Record<string, unknown>[] =>
   items.map(([app, view, lock]) => ({ app, can_view: view, can_review_profile: false, can_lock: lock }));
@@ -71,9 +65,9 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
   let tlsDir = '';
   let hash = '';
 
-  let adminFull: ActivatedAdmin; // CUSTOMER + DRIVER view and lock
-  let adminPartial: ActivatedAdmin; // CUSTOMER view + lock, DRIVER view only
-  let adminShop: ActivatedAdmin; // SHOP view + lock only
+  let adminFull: ActivatedAdmin;
+  let adminPartial: ActivatedAdmin;
+  let adminShop: ActivatedAdmin;
   let fullLogin: AdminLogin;
   let partialLogin: AdminLogin;
   let shopLogin: AdminLogin;
@@ -138,7 +132,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     body: unknown,
     options: { key?: string | null; csrf?: string | null; origin?: string | null; contentType?: string | null } = {},
   ): Promise<AdminResponse> => {
-    // The ingress quota (30 POST per minute per address, shared with login) is not under test here.
     await app.clearLimits();
     const key = options.key === undefined ? randomUUID() : options.key;
     return app.call('POST', `/users/${userId}/${kind}`, {
@@ -173,7 +166,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     await liveSessions(userId),
   ];
 
-  /** A real Food (WEB), Ship (WEB) and legacy session of the account, as the apps would get them. */
   async function appSessions(user: Seeded, withShip: boolean): Promise<string[]> {
     const tokens: string[] = [];
     const devices: Array<Record<string, unknown>> = [{ device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' }];
@@ -256,7 +248,7 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
 
     expect(await userRow(target.id)).toEqual({ status: 'DISABLED', version: 2 });
     expect(await liveSessions(target.id)).toBe(0);
-    expect(await allSessions(target.id)).toBe(2); // history and TTL stay
+    expect(await allSessions(target.id)).toBe(2);
     expect(await clientMe(food)).toBe(401);
     expect(await clientMe(ship)).toBe(401);
     expect((await clientLogin(target, { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' })).status).not.toBe(200);
@@ -283,26 +275,22 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(JSON.stringify(outbox.rows)).not.toContain(target.phone.local);
     expect(await count(app.pool, "SELECT 1 FROM app.idempotency_records WHERE scope_type = 'admin_user' AND scope_id = $1 AND operation_id = 'admin.user.lock.v1'", [system.account.userId])).toBeGreaterThanOrEqual(1);
 
-    // Replay: same key and body is the original acknowledgement; nothing is updated, revoked, audited or published twice.
     const before = await sideEffects(target.id);
     const replay = await change('lock', target.id, systemLogin(), body(1, '  Vi phạm điều khoản  '), { key });
     expect(replay.status).toBe(200);
     expect(adminData(replay)).toEqual(ack);
     expect(await sideEffects(target.id)).toEqual(before);
     expect(await userRow(target.id)).toEqual({ status: 'DISABLED', version: 2 });
-    // The same key with another body, and another user with the same key, are different requests.
     const reused = await change('lock', target.id, systemLogin(), body(1, 'lý do khác'), { key });
     expect(codeOf(reused)).toEqual({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
     const hintLocked = adminData(await detail(target.id, systemLogin()));
     expect(hintLocked).toMatchObject({ account_status: 'DISABLED', version: 2, allowed_actions: ['UNLOCK', 'DELETE'] });
 
-    // Version first, then state.
     expect(codeOf(await change('lock', target.id, systemLogin(), body(1)))).toEqual({ status: 409, code: 'USER_ACCOUNT_VERSION_CONFLICT' });
     expect(codeOf(await change('lock', target.id, systemLogin(), body(2)))).toEqual({ status: 409, code: 'USER_ACCOUNT_ALREADY_IN_STATE' });
     expect(codeOf(await change('unlock', target.id, systemLogin(), body(1)))).toEqual({ status: 409, code: 'USER_ACCOUNT_VERSION_CONFLICT' });
     expect(await sideEffects(target.id)).toEqual(before);
 
-    // Unlock: ACTIVE again, version + 1, the old sessions stay dead, roles and profiles are untouched, a fresh login works.
     const unlockKey = randomUUID();
     const unlocked = await change('unlock', target.id, systemLogin(), body(2, 'Đã làm rõ'), { key: unlockKey });
     expect(unlocked.status).toBe(200);
@@ -334,7 +322,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     const sweep = (): Promise<unknown> => app.running.app.get(AccountDeletionSweeper).sweep();
     const requestDeletion = (userId: string): Promise<unknown> => app.pool.query('UPDATE app.users SET delete_requested_at = clock_timestamp(), version = version + 1 WHERE user_id = $1::uuid', [userId]);
 
-    // 1. PENDING -> administrative lock: the request is KEPT (one extra audit entry), then the sweeper keeps the VIOLATION lock, never purges.
     const locked = await seedUser({ roles: ['CUSTOMER'], name: `Khách Xóa Khóa ${tag}` });
     await requestDeletion(locked.id);
     const lockResponse = await change('lock', locked.id, systemLogin(), body(2));
@@ -342,14 +329,11 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(await state(locked.id)).toEqual({ status: 'DISABLED', reason: 'VIOLATION', pending: true });
     expect(await auditRows(locked.id, 'account.lock.on_delete_request.v1')).toBe(1);
     expect(await auditRows(locked.id, 'admin.user.lock.v1')).toBe(1);
-    // The sweeper erases only a DELETE_REQUEST lock with a valid one-time request: a VIOLATION lock is never erased, whatever the legacy flag says.
     await sweep();
     expect(await state(locked.id)).toEqual({ status: 'DISABLED', reason: 'VIOLATION', pending: true });
     expect(await liveSessions(locked.id)).toBe(0);
     expect(await auditRows(locked.id, 'account.delete.finalized.v1')).toBe(0);
 
-    // 2. PENDING -> lock -> unlock: the account does NOT come back as an ordinary ACTIVE one; it is "deletion pending" again (one audit entry
-    //    for each step) and the sweeper carries the request out (this customer has nothing to keep: it is anonymized).
     const toggled = await seedUser({ roles: ['CUSTOMER'] });
     await requestDeletion(toggled.id);
     expect((await change('lock', toggled.id, systemLogin(), body(2))).status).toBe(200);
@@ -372,7 +356,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     const lockedFor = (userId: string, reason: 'DELETE_REQUEST' | 'VIOLATION'): Promise<unknown> =>
       app.pool.query(`UPDATE app.users SET status = 'DISABLED', lock_reason = $2, locked_at = now(), version = version + 1 WHERE user_id = $1::uuid`, [userId, reason]);
 
-    // The owner's OWN lock (DELETE_REQUEST) is the end of the request. The administrator's unlock is the existing recovery: ACTIVE again, no request.
     const recovered = await seedUser({ roles: ['CUSTOMER'] });
     await lockedFor(recovered.id, 'DELETE_REQUEST');
     const key = randomUUID();
@@ -382,20 +365,16 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(await auditRows(recovered.id, RESTORED)).toBe(1);
     expect(await eventRows(recovered.id, 'user.account.delete_request_restored.v1')).toBe(1);
     expect(await auditRows(recovered.id, 'admin.user.unlock.v1')).toBe(1);
-    // What the entry carries: the actor, the account, the reason; no phone number and no secret.
     const entry = (await app.pool.query<{ actor_type: string; metadata: Record<string, unknown> }>('SELECT actor_type, metadata FROM app.audit_logs WHERE action = $1 AND resource_id = $2', [RESTORED, recovered.id])).rows[0];
     expect(entry?.metadata).toEqual({ target_user_id: recovered.id, version: 3, reason: 'Chủ tài khoản nhờ khôi phục', previous_lock_reason: 'DELETE_REQUEST' });
     expect(JSON.stringify(entry)).not.toContain(recovered.phone.normalized);
-    // The same key again answers from the stored acknowledgement: nothing is written twice.
     const replay = await change('unlock', recovered.id, systemLogin(), body(2, '  Chủ tài khoản nhờ khôi phục  '), { key });
     expect(replay.status).toBe(200);
     expect(await auditRows(recovered.id, RESTORED)).toBe(1);
     expect(await eventRows(recovered.id, 'user.account.delete_request_restored.v1')).toBe(1);
-    // A retry with a new key finds the account already ACTIVE: refused, still one entry.
     expect((await change('unlock', recovered.id, systemLogin(), body(3))).status).toBeGreaterThanOrEqual(400);
     expect(await auditRows(recovered.id, RESTORED)).toBe(1);
 
-    // Any other lock reason: the ordinary unlock only, no restoration entry.
     const violation = await seedUser({ roles: ['CUSTOMER'] });
     await lockedFor(violation.id, 'VIOLATION');
     expect((await change('unlock', violation.id, systemLogin(), body(2))).status).toBe(200);
@@ -403,7 +382,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(await auditRows(violation.id, RESTORED)).toBe(0);
     expect(await auditRows(violation.id, 'admin.user.unlock.v1')).toBe(1);
 
-    // A pending request unlocked after an administrative lock keeps its request (PENDING) and is not a restoration.
     const pending = await seedUser({ roles: ['CUSTOMER'] });
     await app.pool.query('UPDATE app.users SET delete_requested_at = clock_timestamp(), version = version + 1 WHERE user_id = $1::uuid', [pending.id]);
     expect((await change('lock', pending.id, systemLogin(), body(2))).status).toBe(200);
@@ -449,14 +427,10 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     const customerOnly = await seedUser({ roles: ['CUSTOMER'], name: `Khách Một Vai ${tag}` });
     const [multiFood, multiShip] = (await appSessions(multi, true)) as [string, string];
 
-    // One scope short (DRIVER view without lock): visible, hint empty, refused, nothing changed.
     expect(adminData(await detail(multi.id, partialLogin)).allowed_actions).toEqual([]);
     expect(codeOf(await change('lock', multi.id, partialLogin, body(1)))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
-    // The role selected in a session is irrelevant: the full set decides.
     expect(adminData(await detail(multi.id, fullLogin)).allowed_actions).toEqual(['LOCK', 'DELETE']);
-    // The same admin may lock an account that only has the covered domain.
     expect(adminData(await detail(customerOnly.id, partialLogin)).allowed_actions).toEqual(['LOCK', 'DELETE']);
-    // An admin without any view of the target's domains cannot even read it.
     expect(codeOf(await detail(customerOnly.id, shopLogin))).toEqual({ status: 404, code: 'USER_NOT_AVAILABLE' });
     expect(codeOf(await change('lock', customerOnly.id, shopLogin, body(1)))).toEqual({ status: 404, code: 'USER_NOT_AVAILABLE' });
     expect(codeOf(await change('lock', multi.id, shopLogin, body(1)))).toEqual({ status: 404, code: 'USER_NOT_AVAILABLE' });
@@ -464,7 +438,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(await liveSessions(multi.id)).toBe(2);
     expect(await sideEffects(multi.id)).toEqual([0, 0, 0, 2]);
 
-    // A covered ADMIN locks: audit names the ADMIN, both sessions die.
     const key = randomUUID();
     const locked = await change('lock', multi.id, fullLogin, body(1, 'Gian lận'), { key });
     expect(locked.status).toBe(200);
@@ -473,7 +446,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     const audit = await app.pool.query<{ actor_type: string; actor_id: string }>('SELECT actor_type, actor_id FROM app.audit_logs WHERE resource_id = $1 AND action = $2', [multi.id, LOCK_ACTION]);
     expect(audit.rows).toEqual([{ actor_type: 'ADMIN', actor_id: adminFull.userId }]);
 
-    // The replay is authorized AGAIN with the CURRENT rights: take the DRIVER lock right away and the same key is refused.
     const before = await sideEffects(multi.id);
     expect(adminData(await change('lock', multi.id, fullLogin, body(1, 'Gian lận'), { key })).version).toBe(2);
     await app.pool.query("UPDATE app.admin_app_permissions SET can_lock = false WHERE user_id = $1::uuid AND app = 'DRIVER'", [adminFull.userId]);
@@ -485,14 +457,12 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
       await app.pool.query("UPDATE app.admin_app_permissions SET can_lock = true WHERE user_id = $1::uuid AND app = 'DRIVER'", [adminFull.userId]);
     }
     expect(await sideEffects(multi.id)).toEqual(before);
-    // A new role the ADMIN does not cover also stops the replay (the full role set is read again).
     await grantStrayRole(app.pool, multi.id, 'SHOP');
     try {
       expect(codeOf(await change('lock', multi.id, fullLogin, body(1, 'Gian lận'), { key }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     } finally {
       await app.pool.query("DELETE FROM app.user_roles WHERE user_id = $1::uuid AND role = 'SHOP'", [multi.id]);
     }
-    // SYSTEM is not limited by scopes.
     expect((await change('unlock', multi.id, systemLogin(), body(2), { key: randomUUID() })).status).toBe(200);
   });
 
@@ -518,7 +488,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(await userRow(unverified.id)).toEqual({ status: 'ACTIVE', version: 1 });
     expect(await count(app.pool, "SELECT 1 FROM app.audit_logs WHERE action IN ('admin.user.lock.v1','admin.user.unlock.v1') AND resource_id = ANY($1::text[])", [[adminShop.userId, system.account.userId, unverified.id]])).toBe(0);
 
-    // A user without a role: not readable by an ADMIN, lockable by SYSTEM.
     expect(codeOf(await change('lock', legacy.id, fullLogin, body(1)))).toEqual({ status: 404, code: 'USER_NOT_AVAILABLE' });
     expect(adminData(await detail(legacy.id, systemLogin())).allowed_actions).toEqual(['LOCK', 'DELETE']);
     expect((await change('lock', legacy.id, systemLogin(), body(1))).status).toBe(200);
@@ -558,7 +527,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     const dialogConfirm = (text: string): Promise<boolean> =>
       page.evaluate<boolean>(`(() => { const b = [...document.querySelectorAll('.dialog-actions button')].find((x) => (x.textContent ?? '').trim() === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
 
-    // SYSTEM signs in and opens the user.
     await app.clearLimits();
     await page.goto(`${origin}/`);
     await page.waitFor(`document.querySelector('#login-title')`);
@@ -573,7 +541,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     await page.goto(`${origin}/accounts/users/${target.id}`);
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(`Khách Trình Duyệt ${tag}`)}) && [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Khóa tài khoản')`);
 
-    // The dialog needs a reason; Enter never confirms; nothing is sent until the red button is pressed.
     expect(await pressButton('Khóa tài khoản')).toBe(true);
     await page.waitFor(`document.querySelector('#lock-reason')`);
     expect(await dialogConfirm('Khóa')).toBe(true);
@@ -589,7 +556,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(await clientMe(ship)).toBe(401);
     expect(await auditCount(target.id, LOCK_ACTION)).toBe(1);
 
-    // Unlock: a new reason, the account is ACTIVE again, the old tokens stay dead, a new login works.
     expect(await pressButton('Mở khóa')).toBe(true);
     await page.waitFor(`document.querySelector('#lock-reason')`);
     await page.fill('#lock-reason', 'Đã xác minh xong');
@@ -600,7 +566,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect((await clientLogin(target, { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' })).status).toBe(200);
     expect(await auditCount(target.id, UNLOCK_ACTION)).toBe(1);
 
-    // A stale page: another admin changed the account meanwhile -> the dialog says so and nothing is changed.
     expect(await pressButton('Khóa tài khoản')).toBe(true);
     await page.waitFor(`document.querySelector('#lock-reason')`);
     await app.pool.query("UPDATE app.users SET version = version + 1, updated_at = clock_timestamp() WHERE user_id = $1::uuid", [target.id]);
@@ -611,7 +576,6 @@ describe('admin account lock / unlock (API + one real browser smoke)', () => {
     expect(await dialogConfirm('Tải lại chi tiết')).toBe(true);
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('4')`);
 
-    // The ADMIN short of the DRIVER lock right sees the account but gets no action; the server refuses a direct call too.
     await page.evaluate('fetch("/v1/admin-auth/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(() => true)').catch(() => undefined);
     await app.pool.query('UPDATE app.admin_sessions SET revoked_at = clock_timestamp() WHERE user_id = $1::uuid AND revoked_at IS NULL', [system.account.userId]);
     await app.clearLimits();

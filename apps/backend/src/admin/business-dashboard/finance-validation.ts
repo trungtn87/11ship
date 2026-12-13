@@ -22,7 +22,6 @@ export function page(query: unknown): { before: string | null; state: string | n
   if (q.state !== undefined && (typeof q.state !== 'string' || !['PENDING','CONFIRMED','REJECTED','CANCELLED'].includes(q.state))) return invalid();
   return { before: q.before === undefined ? null : isCanonicalUuid(q.before) ? q.before : sequence(q.before), state: typeof q.state === 'string' ? q.state : null };
 }
-// Endpoints are sent by the browser but called by the server. Only real Web Push providers are allowed (SSRF boundary).
 export const PUSH_HOSTS = new Set(['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com']);
 export function subscription(value: unknown): { endpoint: string; p256dh: string; auth: string } {
   const b = object(value, ['endpoint','keys']); const keys = object(b.keys, ['p256dh','auth']);

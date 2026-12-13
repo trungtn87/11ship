@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Internal only. Uses the application's own parsers, trust provider and freshness guard.
 const { readFileSync, realpathSync } = require('node:fs');
 const { resolve, isAbsolute } = require('node:path');
 
@@ -25,7 +24,6 @@ async function checkAndroid(env = process.env, root = process.env.SHIP11_DIAGNOS
   if (env.SHIP11_EXPECT_REVOCATION && realpathSync(result.config.revocationFile) !== realpathSync(env.SHIP11_EXPECT_REVOCATION)) throw new DiagnosticError('refresh target differs from runtime snapshot');
   const trust = trustFromConfig(result.config);
   trust.nowMs = () => now;
-  // Same guard used BEFORE certificate verification; no synthetic device certificate is accepted.
   let snapshot;
   if (currentSnapshot) {
     try { snapshot = await currentSnapshot(trust); }
@@ -71,7 +69,6 @@ async function main() {
 }
 module.exports = { checkAndroid };
 if (require.main === module) main().catch(error => {
-  // Never forward arbitrary I/O/DB errors, which can contain connection strings or file contents.
   console.error(error instanceof DiagnosticError ? `11ship-readiness: ${error.message}` : '11ship-readiness: FAILED (configuration/file read/DB); no secrets logged');
   process.exitCode = 1;
 });

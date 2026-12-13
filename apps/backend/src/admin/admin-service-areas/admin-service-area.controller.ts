@@ -23,11 +23,6 @@ interface StatusResponse {
 
 type Header = string | string[] | undefined;
 
-/**
- * /v1/admin/service-areas (issue #253, "Hệ thống -> Vùng hoạt động"): GET list / detail / impact preview (any live ADMIN), POST create / update /
- * status (SYSTEM only, decided by the service under locks). The SESSION cookie is the only credential. Same order as every administration write:
- * exact Origin, JSON, ingress quota, strict parser, cookie/CSRF precheck, then the service authorizes again under locks. No-store comes from the module.
- */
 @Controller('admin/service-areas')
 export class AdminServiceAreaController {
   readonly #origins: ReadonlySet<string>;
@@ -95,7 +90,6 @@ export class AdminServiceAreaController {
     if (origin !== undefined && (typeof origin !== 'string' || !this.#origins.has(origin))) throw new AppError('ADMIN_CSRF_INVALID');
   }
 
-  /** Transport, then the ingress quota (its own short transaction, committed, never given back). Returns the SESSION cookie token. */
   async #ingress(request: AdminRequest): Promise<string | undefined> {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) throw new AppError('ADMIN_CSRF_INVALID');

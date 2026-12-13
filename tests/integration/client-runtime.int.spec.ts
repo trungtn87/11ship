@@ -7,12 +7,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { configWithDatabaseUrl, loadIntegrationConfig, minimalChildEnv, REPO_ROOT, RunningApp, startApp } from './support/test-helpers';
 
-// M00.05 — the local HTTPS front of 11Food (scripts/food-web-dev.mjs, the very script the launcher runs) against the REAL
-// backend: the real Nest application on a real HTTP listener with the real PostgreSQL of the integration job. Nothing about the
-// backend is faked: these are the answers /v1/health/live and /v1/health/ready really give, carried through the front over
-// real TLS (a real certificate; the client verifies the chain against it, nothing is switched off). Controlled failures
-// (silent or malformed backend, bad certificates, foreign ports) are in tests/client-shell/runtime.test.mjs.
-
 const FRONT_START_MS = 15_000;
 let work: string;
 let dist: string;
@@ -64,7 +58,6 @@ async function stopFront(front: Front): Promise<void> {
   await ended;
 }
 
-/** HTTPS GET that verifies the chain against the test certificate. */
 function get(port: number, path: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const request = https.request(
@@ -80,7 +73,6 @@ function get(port: number, path: string): Promise<{ status: number; body: string
   });
 }
 
-// Asynchronous on purpose: the real backend runs inside THIS process, so a blocking spawnSync would freeze the very server the front asks.
 function probe(port: number, identity: Front['identity']): Promise<{ ok: boolean; code: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -164,7 +156,6 @@ describe('M00.05 — HTTPS front against the real backend, PostgreSQL unreachabl
   let front: Front;
 
   beforeAll(async () => {
-    // Port 1 is closed, so database connections are refused; the HTTP server still starts (liveness never touches the database).
     running = await startApp(configWithDatabaseUrl(loadIntegrationConfig(), `postgres://ship11_test:${SECRET}@127.0.0.1:1/ship11_test`));
     front = await startFront(running.baseUrl);
   }, 60_000);

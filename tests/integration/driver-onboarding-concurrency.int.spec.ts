@@ -24,15 +24,11 @@ import {
 } from './support/auth-fixtures';
 import { LockHolder } from './support/idempotency-fixtures';
 
-// M01-A2D — deterministic race proofs. No sleeps: every overlap is forced with a PostgreSQL barrier (a held row
-// lock or a held advisory lock behind a test-only trigger) and observed in pg_locks before it is released, so
-// "the requests really overlapped" is a fact of the server, not a hope about timing.
 describe('M01-A2D — Driver onboarding concurrency', () => {
   let app: AuthApp;
   const STALL_KEY = [910_301, 910_302] as const;
 
   beforeAll(async () => {
-    // Tests hold locks on purpose: roomier lock budgets than the production defaults.
     app = await startAuthApp({}, { relaxTimeouts: true });
   });
 
@@ -69,7 +65,6 @@ describe('M01-A2D — Driver onboarding concurrency', () => {
     try {
       const first = create(user.accessToken, driverBody({ full_name: 'First' }));
       const second = create(user.accessToken, driverBody({ full_name: 'Second' }));
-      // Both requests are inside their transactions and blocked behind the user row: a real overlap.
       await eventually(waiters(2), 'two creates blocked on the user row lock');
       await holder.commit();
       released = true;
@@ -156,13 +151,11 @@ describe('M01-A2D — Driver onboarding concurrency', () => {
   });
 
   describe('/auth/me is one coherent snapshot against a concurrent Driver creation', () => {
-    // The statement /auth/me blocks on: the shared lock of the user row.
     const ME_SHARE_LOCK = '%FROM app.users WHERE user_id = $1::uuid FOR SHARE%';
     const meWaiters = (): Promise<number> => rowLockWaitersRunning(app.pool, ME_SHARE_LOCK);
 
     it('/auth/me started while the create holds the user row WAITS for it, then reports DRIVER available and ACTIVE', async () => {
       const user: Registered = await registerUser(app);
-      // The driver hint (onboarding_required) belongs to the SHIP app, so the snapshot is read on a SHIP session.
       const ship = String(dataOf(await loginUser(app, user, { ...SHIP_DEVICE })).access_token);
       expect(dataOf(await me(ship))).toMatchObject({
         available_roles: ['CUSTOMER'],
@@ -177,8 +170,6 @@ describe('M01-A2D — Driver onboarding concurrency', () => {
       try {
         await gate.advisory({ first: STALL_KEY[0], second: STALL_KEY[1] });
         const creation = create(user.accessToken, driverBody());
-        // Stalled on the Driver INSERT, BEFORE the role grant and before COMMIT: the create holds the user row
-        // FOR UPDATE and nothing it did is visible to anyone else yet.
         await eventually(() => advisoryWaiterExists(app.pool, STALL_KEY), 'the create stalled inside its write transaction');
         expect(await meWaiters()).toBe(0);
         expect(await roleCount(user.userId, 'DRIVER')).toBe(0);
@@ -197,7 +188,6 @@ describe('M01-A2D — Driver onboarding concurrency', () => {
         expect(created.status).toBe(201);
         expect(response.status).toBe(200);
 
-        // The coherent final projection: never "profile exists but role not listed" or the reverse.
         const data = dataOf(response);
         expect(data.available_roles).toEqual(['CUSTOMER', 'DRIVER']);
         expect(data.onboarding).toEqual({ shop: 'NOT_STARTED', driver: 'ACTIVE' });

@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:ship/ship_home.dart';
 
-// Fixture renders are opt-in; interaction/layout assertions always run.
 void main() {
   final String? out = Platform.environment['N11_SHIP_V4_SCREENSHOTS'];
   final GlobalKey boundary = GlobalKey();

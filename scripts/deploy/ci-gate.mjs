@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Fail-closed deploy gate: the deploy SHA must have a successful "CI" (ci.yml) push run on main.
-// A bot `chore(progress):` commit has no CI run (it is not built); it is accepted only when it
-// differs from its last non-bot ancestor, which DID pass CI, by docs/PROGRESS.md or docs/progress/* only.
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,7 +15,6 @@ export const hasCiSuccess = (runs, sha) => (Array.isArray(runs) ? runs : []).som
   && run.head_branch === 'main' && String(run.head_sha || '').toLowerCase() === sha
   && String(run.path || '').endsWith('/' + CI_WORKFLOW_FILE));
 
-// deps: { listCiRuns(sha) -> runs[], subject(sha) -> string, parent(sha) -> sha|null, changedFiles(from, to) -> string[] }
 export async function evaluateGate(deploySha, deps) {
   const sha = String(deploySha || '').toLowerCase();
   if (!SHA.test(sha)) return { ok: false, reason: 'Deploy SHA is missing or not a full 40-character SHA: ' + deploySha };

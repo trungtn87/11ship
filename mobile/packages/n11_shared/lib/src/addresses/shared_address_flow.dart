@@ -12,15 +12,6 @@ import 'address_views.dart';
 import 'place_index.dart';
 import 'place_search.dart';
 
-// The one address flow shared by Đặt món (delivery point) and Gọi ship (pickup and drop-off), modelled on ShopeeFood:
-//   A  the confirm block (AddressLocationField with "Chỉnh sửa") opens B, never the map;
-//   B  SavedAddressListScreen: "Tìm vị trí", the map icon, the address in use (with "Sửa"), saved addresses (a tap picks it at once),
-//      "Thêm địa chỉ mới";
-//   C  AddressLocationPicker: the map with a centre pin, typed text (a description only), suggestions from the built-in offline index,
-//      "Vị trí hiện tại", one "Lưu địa chỉ". Only B's "Sửa", "Thêm địa chỉ mới", the map icon, or a search result open C.
-// Coordinates are what routing and fees use; the text is only the description. Nothing here calls an external geocoder.
-
-/// What the person chose: a saved address of the book (its own id is sent by the caller) or a typed text with an optional pin.
 class SharedAddressSelection {
   const SharedAddressSelection.saved(DeliveryAddress address)
       : saved = address,
@@ -33,7 +24,6 @@ class SharedAddressSelection {
   final AddressLocation? location;
 }
 
-/// Opens the shared flow. [mapOnly] skips B and opens C directly (the "Địa chỉ khác" action). Null = the person went back.
 Future<SharedAddressSelection?> pickSharedAddress(
   BuildContext context, {
   required AddressLocation initial,
@@ -75,7 +65,6 @@ class SharedAddressDeps {
   final PlaceSearchApi? searchApi;
 }
 
-/// C, with the shared rules (no pin required, a pin must stay inside the covered area).
 Future<SharedAddressSelection?> _openMap(BuildContext context,
     SharedAddressDeps deps, AddressLocation initial) async {
   final AddressLocation? picked = await Navigator.of(context)
@@ -104,7 +93,6 @@ String savedAddressTitle(DeliveryAddress a) {
   };
 }
 
-/// B. Pops with a [SharedAddressSelection]; a saved tap pops at once, without the map.
 class SavedAddressListScreen extends StatefulWidget {
   const SavedAddressListScreen(
       {super.key, required this.deps, required this.initial, this.selectedId});
@@ -185,8 +173,32 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
             IconButton(
                 key: const Key('pick-open-map'),
                 tooltip: 'Mở bản đồ',
-                icon: const Icon(Icons.map_outlined),
+                style: IconButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size.square(48),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12))),
+                icon: Ink(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: N11Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: const Color(0xFFE6B800), width: 1.2),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1)),
+                    ],
+                  ),
+                  child: const Center(
+                      child: Icon(Icons.edit_location_alt_rounded,
+                          size: 21, color: Color(0xFF191919))),
+                ),
                 onPressed: () => _openMapFrom(widget.initial)),
+            const SizedBox(width: 8),
           ],
         ),
         body: SafeArea(
@@ -228,7 +240,10 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
               ] else ...<Widget>[
                 const Text('Đang dùng', style: N11Text.label),
                 const SizedBox(height: 6),
-                N11Card(
+                InkWell(
+                  key: const Key('pick-current-card'),
+                  onTap: widget.initial.text.trim().isEmpty ? () => _openMapFrom(widget.initial) : null,
+                  child: N11Card(
                   child: Row(children: <Widget>[
                     const Icon(Icons.location_on_outlined),
                     const SizedBox(width: 8),
@@ -252,8 +267,9 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
                     TextButton(
                         key: const Key('pick-edit-current'),
                         onPressed: () => _openMapFrom(widget.initial),
-                        child: const Text('Sửa')),
+                        child: const Text('Chọn trên bản đồ')),
                   ]),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 if (book != null) _savedSection(context, book!),
@@ -318,7 +334,6 @@ class _SavedAddressListScreenState extends State<SavedAddressListScreen> {
             ));
           }
         }
-        // Nhà and Công ty are offered when the book has none of them yet.
         final bool hasHome = b.addresses
             .any((DeliveryAddress a) => a.label == AddressLabel.home);
         final bool hasOffice = b.addresses

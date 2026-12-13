@@ -10,25 +10,19 @@ import 'menu_models.dart';
 import 'shop_ops_controller.dart';
 import 'shop_setup_controller.dart';
 
-/// Everything the M02 screens of 11Food need, built once per app. The menu, picture and public-shop ports default to the "not
-/// connected" ones until the server side exists; the shop profile and schedule are connected to the existing /v1/shop/me contract.
 class M02Flows {
   M02Flows({required this.ops, required this.menu, required this.publicApi, required this.discovery, required this.setup, this.onboarding, this.cropper, this.feedback});
 
-  /// M11 source for "Đánh giá của khách" in the shop profile (Quán -> Hồ sơ quán). Null when the app has no M11 source.
   final M11Source? feedback;
 
   final ShopOpsController ops;
 
-  /// Issue #190: the setup checklist (x/4) the server computes.
   final ShopSetupController setup;
   final MenuListController menu;
   final PublicShopApi publicApi;
 
-  /// Home discovery (areas, groups, shops, filters) of the customer side.
   final DiscoveryController discovery;
 
-  /// The M01 profile flow, for "Hoàn tất hồ sơ" (an INCOMPLETE shop is finished there, not here).
   final ShopController? onboarding;
   final DishImageCropperPort? cropper;
 

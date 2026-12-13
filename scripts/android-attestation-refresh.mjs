@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// Refreshes the Android attestation REVOCATION snapshot the service reads (CLIENT_DEVICE_ATTESTATION_REVOCATION_FILE).
-//
-//   node scripts/android-attestation-refresh.mjs <output-file>
-//
-// It downloads the official Android attestation status list over verified HTTPS (the OS trust store; there is no option to turn the
-// verification off), validates its shape, and writes {fetched_at, entries} ATOMICALLY (temp file + rename) with mode 0640. Any failure
-// (network, status, size, shape) exits non-zero and leaves the previous file untouched: the server then treats a snapshot older than
-// 24 hours as "not ready" (503) instead of trusting a stale list, which is the honest outcome. The service re-reads the file when it
-// changes, so no restart is needed. Writes no log of the list; the only output is one line per run.
 import { chmodSync, closeSync, fsyncSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,7 +7,6 @@ export const STATUS_URL = 'https://android.googleapis.com/attestation/status';
 const MAX_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 
-/** Returns the {fetched_at, entries} document for an official status body, or throws a fixed message. */
 export function toSnapshot(body, nowMs) {
   let parsed;
   try {
@@ -95,7 +85,7 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
       let age = 'unreadable';
       try {
         age = `${Math.floor((Date.now() - Date.parse(JSON.parse(readFileSync(output, 'utf8')).fetched_at)) / 3600000)}h`;
-      } catch { /* keep fixed unreadable label */ }
+      } catch {  }
       console.error(`android-attestation-refresh: failed; last snapshot age=${age}; inspect network, permissions and timer. No stale fallback.`);
       process.exit(1);
     },

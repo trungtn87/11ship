@@ -7,10 +7,6 @@ import { begin, ok, post } from './support/activation-fixtures';
 import { countRows, createDriverFor, Phone, purgePhone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M04-B2.2b on a REAL Nest administration pipeline and PostgreSQL: the Admin reconciles a Shipper top-up request against the bank statement and the
-// ACTUAL amount is posted (bank record + topup + ledger credit + balance + request CONFIRMED) in ONE transaction. The Shipper is never activated and no
-// other ledger kind exists. The receiving accounts are created and switched on through the real SYSTEM routes. Committed rows are removed in afterAll.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const READ = 'wallet.read';
 const RECORD = 'wallet.topup.record';
@@ -69,7 +65,7 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
   afterAll(async () => {
     try {
       for (const shipper of shippers) {
-        await purgePhone(admin.pool, shipper.phone.normalized); // wallets, ledger, topups, bank records, requests, driver, user
+        await purgePhone(admin.pool, shipper.phone.normalized);
       }
       const client = await admin.pool.connect();
       try {
@@ -92,7 +88,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     }
   });
 
-  // ------------------------------------------------------------------------------------------------ helpers
   async function activatedAdmin(permissions: Record<string, unknown>[], fullName: string): Promise<ActivatedAdmin> {
     const phone = randomPhone();
     admin.track(phone.normalized);
@@ -121,7 +116,7 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
   const get = (who: Login | undefined, path: string): Promise<AdminResponse> => admin.call('GET', path, { basePath: '/v1/admin', ...(who === undefined ? {} : { cookies: sessionCookies(who) }) });
 
   async function send(who: Login, path: string, body: unknown, key: string = randomUUID()): Promise<AdminResponse> {
-    await admin.clearLimits(); // the ingress quota is not under test
+    await admin.clearLimits();
     return admin.call('POST', path, { basePath: '/v1/admin', body, cookies: sessionCookies(who), csrf: who.csrf, headers: { 'idempotency-key': key } });
   }
   const changeGrant = (command: 'grant' | 'revoke', target: string, key: string, version: number): Promise<AdminResponse> =>
@@ -140,7 +135,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     return { id, number };
   }
 
-  /** A Shipper (PENDING profile) with a zero wallet and one PENDING request of the amount, written as the product would have left them. */
   async function newShipper(amount = 100_000, status = 'PENDING'): Promise<Shipper & { requestId: string }> {
     const phone = randomPhone();
     admin.track(phone.normalized);
@@ -188,7 +182,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
   const auditCount = (id: string, action: string): Promise<number> => countRows(admin.pool, 'SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = $2', [id, action]);
   const bankRows = (canonical: string): Promise<number> => countRows(admin.pool, 'SELECT 1 FROM app.wallet_bank_transactions WHERE canonical_transaction_id = $1', [canonical]);
 
-  /** Nothing of money exists for this Shipper: zero balance at version 1, no ledger, no topup. */
   async function expectUntouched(s: { walletId: string; requestId: string }): Promise<void> {
     expect(await walletOf(s.walletId)).toEqual({ balance: '0', version: '1' });
     expect(await ledgerOf(s.walletId)).toEqual([]);
@@ -196,7 +189,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     expect(await stateOf(s.requestId)).toEqual({ state: 'PENDING', version: '1' });
   }
 
-  // ------------------------------------------------------------------------------------------------ tests
   it('1. permissions: no right, read only and record only each get exactly their own routes; SYSTEM has both; a revoked right is gone at once; no session is 401', async () => {
     const s = await newShipper();
     const path = `/finance/topup-requests/${s.requestId}`;
@@ -204,19 +196,15 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     for (const response of [await get(bareLogin, '/finance/topup-requests'), await get(bareLogin, path), await confirm(bareLogin, s.requestId), await reject(bareLogin, s.requestId)]) {
       expect(code(response)).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
-    // Read only: sees, cannot decide.
     expect((await get(readerLogin, '/finance/topup-requests')).status).toBe(200);
     expect((await get(readerLogin, path)).status).toBe(200);
     expect(code(await confirm(readerLogin, s.requestId))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(code(await reject(readerLogin, s.requestId))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
-    // Record only: decides, but cannot read the list.
     expect(code(await get(recorderLogin, '/finance/topup-requests'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
-    // The receiving switch is SYSTEM only, whatever the finance rights.
     for (const who of [bareLogin, readerLogin, recorderLogin]) {
       expect(code(await send(who, `/finance/bank-accounts/${account.id}/receiving`, { expected_version: 2, can_receive: false }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
     await expectUntouched(s);
-    // A revoked right stops working at once (the session stays valid).
     expect((await changeGrant('revoke', recorder.userId, RECORD, 1)).status).toBe(200);
     expect(code(await reject(recorderLogin, s.requestId))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect((await changeGrant('grant', recorder.userId, RECORD, 2)).status).toBe(200);
@@ -239,7 +227,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     expect(topup).toEqual([{ a: '60000', by: recorder.userId, r: s.requestId }]);
     expect(await bankRows(canonical)).toBe(1);
     expect((await admin.pool.query('SELECT status, accepting_deliveries FROM app.drivers WHERE driver_id = $1::uuid', [s.driverId])).rows[0]).toEqual({ status: 'PENDING', accepting_deliveries: false });
-    // Audit and event carry identifiers, state and amounts only: no account number, holder, bank transaction code.
     expect(await auditCount(s.requestId, 'admin.wallet_topup.confirm.v1')).toBe(1);
     const evidence = JSON.stringify([
       (await admin.pool.query('SELECT metadata FROM app.audit_logs WHERE resource_id = $1', [s.requestId])).rows,
@@ -248,15 +235,12 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     for (const secret of [canonical, account.number, SECRET_HOLDER]) {
       expect(evidence).not.toContain(secret);
     }
-    // Replay: same key and body -> the same answer, nothing more written; same key with another body is refused.
     expect((await confirm(recorderLogin, s.requestId, body, key)).status).toBe(200);
     expect(adminErrorCode(await confirm(recorderLogin, s.requestId, confirmBody(), key))).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(await ledgerOf(s.walletId)).toHaveLength(1);
     expect(await auditCount(s.requestId, 'admin.wallet_topup.confirm.v1')).toBe(1);
-    // A new key on the resolved request is a state conflict, and a reject of it too.
     expect(code(await confirm(recorderLogin, s.requestId, confirmBody({ expected_version: 2 })))).toEqual({ status: 409, code: 'TOPUP_REQUEST_STATE_CONFLICT' });
     expect(code(await reject(recorderLogin, s.requestId, { expected_version: 2, reason_code: 'OTHER' }))).toEqual({ status: 409, code: 'TOPUP_REQUEST_STATE_CONFLICT' });
-    // A second top-up of the same Shipper continues the chain.
     const again = await newShipper(1);
     void again;
     expect(await ledgerOf(s.walletId)).toHaveLength(1);
@@ -271,7 +255,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     expect(code(loser)).toEqual({ status: 409, code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
     await expectUntouched(second);
     expect(await bankRows(code1)).toBe(1);
-    // The same code on ANOTHER account is another bank transaction (the registry key is bank + account + code).
     const other = await newAccount(true);
     expect((await confirm(recorderLogin, second.requestId, confirmBody({ canonical_transaction_id: code1, system_owned_account_id: other.id }))).status).toBe(200);
   });
@@ -282,7 +265,7 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(code(results.find((r) => r.status === 409) as AdminResponse).code).toBe('TOPUP_REQUEST_STATE_CONFLICT');
     expect(await ledgerOf(one.walletId)).toHaveLength(1);
-    expect(await walletOf(one.walletId)).toEqual({ balance: '100000', version: '2' }); // credited exactly once
+    expect(await walletOf(one.walletId)).toEqual({ balance: '100000', version: '2' });
     expect(await countRows(admin.pool, 'SELECT 1 FROM app.wallet_topups WHERE wallet_id = $1::uuid', [one.walletId])).toBe(1);
 
     const two = await newShipper();
@@ -316,7 +299,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     await expectUntouched(s);
     expect(await bankRows(canonical)).toBe(0);
     expect(await auditCount(s.requestId, 'admin.wallet_topup.confirm.v1')).toBe(0);
-    // The same code is free again and the request can still be confirmed.
     expect((await confirm(recorderLogin, s.requestId, confirmBody({ canonical_transaction_id: canonical }))).status).toBe(200);
   });
 
@@ -342,7 +324,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     expect(code(await confirm(recorderLogin, s.requestId, confirmBody({ system_owned_account_id: randomUUID() })))).toMatchObject({ status: 409 });
     expect(code(await confirm(recorderLogin, randomUUID()))).toEqual({ status: 404, code: 'TOPUP_REQUEST_NOT_FOUND' });
     await expectUntouched(s);
-    // The wallet limit: a credit that would pass the maximum balance is refused and writes nothing.
     const rich = await newShipper(100_000);
     expect((await confirm(recorderLogin, rich.requestId, confirmBody({ actual_amount_vnd: 9_007_199_254_740_000 }))).status).toBe(200);
     const extra = randomUUID();
@@ -354,7 +335,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     expect(code(await confirm(recorderLogin, extra, confirmBody({ actual_amount_vnd: 2000 })))).toEqual({ status: 409, code: 'TOPUP_WALLET_LIMIT_EXCEEDED' });
     expect(await stateOf(extra)).toEqual({ state: 'PENDING', version: '1' });
     expect((await ledgerOf(rich.walletId)).length).toBe(1);
-    // A closed profile gets no money, but its request can be rejected.
     const closed = await newShipper(100_000, 'CLOSED');
     expect(code(await confirm(recorderLogin, closed.requestId))).toEqual({ status: 409, code: 'DRIVER_STATE_CONFLICT' });
     await expectUntouched(closed);
@@ -368,8 +348,8 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     const first = await confirm(recorderLogin, confirmed.requestId, decision, key);
     expect(first.status).toBe(200);
     expect(adminData(first)).toMatchObject({ state: 'CONFIRMED', actual_amount_vnd: 80_000 });
-    expect((await confirm(recorderLogin, confirmed.requestId, decision, key)).status).toBe(200); // replay of the same decision
-    expect(code(await confirm(recorderLogin, confirmed.requestId, confirmBody({ actual_amount_vnd: 80_000 })))).toMatchObject({ status: 409 }); // a second decision
+    expect((await confirm(recorderLogin, confirmed.requestId, decision, key)).status).toBe(200);
+    expect(code(await confirm(recorderLogin, confirmed.requestId, confirmBody({ actual_amount_vnd: 80_000 })))).toMatchObject({ status: 409 });
     expect((await walletOf(confirmed.walletId)).balance).toBe('80000');
     expect((await ledgerOf(confirmed.walletId)).length).toBe(1);
     const rejected = await newShipper(100_000, 'CLOSING');
@@ -405,10 +385,9 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     const key = randomUUID();
     const on = await send(systemLogin(), path, { expected_version: 1, can_receive: true }, key);
     expect(adminData(on)).toMatchObject({ can_receive: true, version: 2 });
-    expect((await send(systemLogin(), path, { expected_version: 1, can_receive: true }, key)).status).toBe(200); // replay
+    expect((await send(systemLogin(), path, { expected_version: 1, can_receive: true }, key)).status).toBe(200);
     expect(await auditCount(fresh.id, 'admin.system_bank_account.receiving.v1')).toBe(1);
     expect((await confirm(recorderLogin, s.requestId, confirmBody({ system_owned_account_id: fresh.id }))).status).toBe(200);
-    // Switched off again: recorded money stays, new money for the account is refused (fail closed) until SYSTEM switches it on.
     expect(adminData(await send(systemLogin(), path, { expected_version: 2, can_receive: false }))).toMatchObject({ can_receive: false, version: 3 });
     const late = await newShipper();
     expect(code(await confirm(recorderLogin, late.requestId, confirmBody({ system_owned_account_id: fresh.id })))).toEqual({ status: 409, code: 'TOPUP_ACCOUNT_NOT_RECEIVING' });
@@ -456,7 +435,6 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     expect(adminData(replay)).toMatchObject({ state: 'CONFIRMED', actual_amount_vnd: 70_000 });
     expect(await ledgerOf(s.walletId)).toHaveLength(1);
     expect(await walletOf(s.walletId)).toEqual({ balance: '70000', version: '2' });
-    // Another administrator cannot replay this administrator's key (the scope is the actor).
     expect(adminErrorCode(await confirm(recorderLogin, s.requestId, body, key))).not.toBe(undefined);
     expect(await ledgerOf(s.walletId)).toHaveLength(1);
   });
@@ -465,7 +443,7 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     const path = '/finance/topup-receiving-accounts';
     expect((await get(undefined, path)).status).toBe(401);
     for (const who of [bareLogin, readerLogin]) {
-      expect(code(await get(who, path))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' }); // not even the read right opens it
+      expect(code(await get(who, path))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     }
     expect(code(await get(recorderLogin, `${path}?x=1`))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     const before = await countRows(admin.pool, 'SELECT 1 FROM app.audit_logs');
@@ -481,15 +459,12 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
       expect(response.text).not.toContain(account.number);
       expect(response.text).not.toContain(SECRET_HOLDER);
     }
-    expect(await countRows(admin.pool, 'SELECT 1 FROM app.audit_logs')).toBe(before); // a read writes nothing
-    // Revoked right: gone at once.
+    expect(await countRows(admin.pool, 'SELECT 1 FROM app.audit_logs')).toBe(before);
     expect((await changeGrant('revoke', recorder.userId, RECORD, 3)).status).toBe(200);
     expect(code(await get(recorderLogin, path))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect((await changeGrant('grant', recorder.userId, RECORD, 4)).status).toBe(200);
   });
 
-  // M04 SePay (Codex 2026-11-22, finding 2): the Administrator's queue of held transfer evidence. Read needs wallet.read; closing an item needs
-  // wallet.topup.record. The item is a committed NEEDS_ADMIN row with a random id (the inbox keeps history and never deletes it).
   it('12. SePay queue: listed for the read right, closed once for the record right with a fixed reason, never deleted; no other right reaches it', async () => {
     const inboxId = randomUUID();
     await admin.pool.query(

@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Contract (additive): forShipper may send commission_vnd = the commission this Shipper's assignment locked. Missing = null (older server).
-// On a completed delivery: 0 says the trip was free of commission; >0 or null keeps the old sentence.
-
 const String _freeText = 'Chuyến này miễn hoa hồng';
 const String _oldText = 'Hoa hồng đã được thu theo quy định ví';
 

@@ -35,7 +35,6 @@ function areaView(area: AreaRecord, counts: AreaCounts): JsonObject {
     status: area.status,
     version: area.version,
     coverage: coverageView(area.coverage),
-    // "Chưa cấu hình GPS": the area has no circle, so a pin cannot be proved to belong to it (and GPS resolve never picks it).
     gps_configured: area.coverage !== null,
     shops_total: counts.shopsTotal,
     shops_public: counts.shopsPublic,
@@ -61,13 +60,6 @@ function impactView(impact: AreaImpact, requiresConfirmation: boolean): JsonObje
 const sameCoverage = (a: Coverage | null, b: Coverage | undefined): boolean =>
   b === undefined || (a !== null && a.latitude === b.latitude && a.longitude === b.longitude && a.radiusMeters === b.radiusMeters);
 
-/**
- * Administration "Hệ thống -> Vùng hoạt động" (issue #253). SYSTEM creates, edits and switches areas; any live ADMIN reads and previews (the rule of
- * every system parameter; `can_manage_shops` / `can_lock` give nothing here). One transaction per write: record -> actor locks -> the area row FOR
- * UPDATE (shops, which hold it FOR SHARE while they save a pin, wait or are waited for) -> version check -> impact recount -> write -> audit with the
- * reason -> outbox. Nothing here touches a shop, an order, a delivery or a fee: orders keep the pickup and fee they were created with; a shop
- * whose pin leaves the circle is simply not listed any more (the public rules decide from the stored pin) until its owner re-pins.
- */
 @Injectable()
 export class AdminServiceAreaService {
   readonly #lockTimeoutMs: number;
@@ -168,7 +160,6 @@ export class AdminServiceAreaService {
         const locked = await this.#lockActor(context, known, 'write');
         const area = await this.#lockArea(context, areaId, body.expectedVersion);
         if (area.status === body.status) {
-          // Already in the wanted state: nothing to change and nothing to log (a retry with a fresh key, a double tap).
           return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: await this.#detail(context, areaId) };
         }
         const impact = await this.areas.impact(context, area, null);
@@ -180,7 +171,6 @@ export class AdminServiceAreaService {
     );
   }
 
-  /** Switching an ACTIVE area off, or moving its circle so that public shops fall outside, must be confirmed once the figures were seen. */
   #needsConfirmation(area: AreaRecord, nextStatus: 'ACTIVE' | 'INACTIVE', proposed: Coverage | null, impact: AreaImpact): boolean {
     const switchOff = area.status === 'ACTIVE' && nextStatus === 'INACTIVE' && (impact.shopsPublic > 0 || impact.ordersOpen > 0 || impact.activeDeliveries > 0);
     const geometry = proposed !== null && !sameCoverage(area.coverage, proposed) && impact.publicShopsNewlyOutside > 0;

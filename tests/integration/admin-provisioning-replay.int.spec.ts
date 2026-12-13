@@ -27,12 +27,6 @@ import {
 } from './support/provisioning-fixtures';
 import { faultySource } from './support/transaction-fixtures';
 
-// M01-D-ADMIN-1B idempotency and replay (contract section 9, F2). Replay window 900 s, dedupe 86400 s. A replay never
-// consumes an operation and never needs a new code; it is authorized under shared locks BEFORE anything is decrypted:
-// the current session must be a live SYSTEM session of the same actor and, for create/reissue, the invitation behind the
-// stored link must still be PENDING and before its expires_at. Corrupting the stored ciphertext proves the order: a
-// refused replay answers with the authorization error, never with a crypto failure.
-
 describe('M01-D-ADMIN-1B - idempotency, replay before decryption, unknown COMMIT and fail-closed keys', () => {
   let app: AdminApp;
   let system: SystemSession;
@@ -142,8 +136,6 @@ describe('M01-D-ADMIN-1B - idempotency, replay before decryption, unknown COMMIT
 
   it('create: a replay whose invitation is PENDING but past expires_at is NOT_REPLAYABLE before decryption', async () => {
     const { key, body } = await createdWithKey();
-    // expires_at is immutable, so the stored guard is pointed at a PENDING invitation that is already expired. The
-    // guard is part of the encryption's associated data: had the payload been decrypted, this would be a crypto failure.
     const expired = await insertRawInvitation(app.pool, { createdBy: system.account.userId, phoneNormalized: randomPhone().normalized, expired: true });
     await app.pool.query(
       `UPDATE app.idempotency_records SET replay_guard = jsonb_set(replay_guard, '{invitation_id}', to_jsonb($2::text))
@@ -226,7 +218,6 @@ describe('M01-D-ADMIN-1B - idempotency, replay before decryption, unknown COMMIT
           return undefined;
         }
         commits += 1;
-        // The server commits, the acknowledgement is lost.
         return real.query('COMMIT').then(() => Promise.reject(Object.assign(new Error('injected: ack lost'), { code: 'ECONNRESET' })));
       }),
     });
@@ -259,7 +250,6 @@ describe('M01-D-ADMIN-1B - idempotency, replay before decryption, unknown COMMIT
     expect(await count(app.pool, 'SELECT 1 FROM app.admin_invitations')).toBe(0);
     expect((await operationRow(app.pool, operationId))?.status).toBe('VERIFIED');
     expect(await count(app.pool, 'SELECT 1 FROM app.idempotency_records WHERE idempotency_key = $1', [key])).toBe(0);
-    // The same key then executes normally.
     const ok = await postCreate(system, { operation_id: operationId, ...payload }, key);
     expect(ok.status).toBe(201);
   });
@@ -276,7 +266,6 @@ describe('M01-D-ADMIN-1B - idempotency, replay before decryption, unknown COMMIT
 
   it('an operation fingerprinted with a key that is no longer in the keyring fails closed (503), never the active key', async () => {
     const payload = createPayload();
-    // The operation is created while k2 is active (fingerprint_key_id = k2); the session itself was issued under k1.
     const k2Active = directServices(app, poolClientSource(app.pool), { keyring: fixtureKeyring('k2') });
     const request = { action: 'CREATE_INVITATION' as const, payload: parseCreateInvitationBody({ operation_id: randomUUID(), ...payload }).payload };
     const createdOutcome = await k2Active.operations.createOperation(system.login.cookie, system.login.csrf, request, randomUUID(), { requestId: randomUUID() });

@@ -5,8 +5,6 @@ import '../tokens.dart';
 import 'legal_links.dart';
 import 'legal_policy_draft.dart';
 
-/// One consent checkbox for both 11Food and 11Ship. The highlighted policy spans
-/// open a read-only dialog; tapping them must not toggle consent.
 class RegistrationConsentCheckbox extends StatefulWidget {
   const RegistrationConsentCheckbox({
     super.key,
@@ -83,9 +81,6 @@ class _RegistrationConsentCheckboxState
   }
 }
 
-/// Open the two Owner-approved policies. Viewing does not toggle the checkbox
-/// or change any of the user's partially completed registration inputs.
-/// [origin] is the server the build talks to; it gives the links to the public pages (none when null).
 Future<void> showRegistrationPoliciesPopup(BuildContext context, {Uri? origin}) {
   return showDialog<void>(
     context: context,
@@ -129,7 +124,6 @@ Future<void> showRegistrationPoliciesPopup(BuildContext context, {Uri? origin}) 
   );
 }
 
-/// Content shared by the registration popup and the Account policy page.
 class LegalPolicyContent extends StatelessWidget {
   const LegalPolicyContent({super.key, required this.sections});
 

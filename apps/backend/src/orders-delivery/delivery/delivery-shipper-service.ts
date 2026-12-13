@@ -27,28 +27,14 @@ import { M14RouteClient } from './m14-route-client';
 import { ShipperSettlementReader } from '../../finance/shipper-settlement/shipper-settlement-reader';
 import { ShipperLocationRepository, shouldShareLocation } from './shipper-location';
 
-/** Reports arriving within this long after the switch went OFF (or the account changed) are not stored as a live position. */
 const LATE_UPLOAD_AFTER_OFF_MS = 20_000;
 import { AddressChangeRepository } from '../address-change/address-change-repository';
 
 const OFFER_LIMIT = 30;
-/** Pages of OFFER_LIMIT open deliveries one offers() call may read: bounds the work when most open orders are far from the Shipper. */
 const OFFER_SCAN_PAGES = 10;
 const HISTORY_LIMIT = 50;
-/** Offers the rules cannot place near the Shipper are not listed at all (no city-wide list of other shops' orders). */
 const HIDDEN_REASONS = ['OUT_OF_SEARCH_RADIUS', 'LOCATION_UNAVAILABLE', 'LOCATION_STALE', 'SHOP_LOCATION_MISSING', 'DELIVERY_NOT_AVAILABLE', 'DELIVERY_SEARCH_EXPIRED'];
 
-/**
- * The Shipper's side of M07 (11Ship): what may be taken, accepting (one winner, commission set aside in the same commit), giving the delivery back,
- * the fee, the pickup, and the only way a Shipper ends a delivery (completing it). The caller is the authenticated principal only.
- *
- * Each write is ONE transaction opened by the idempotency executor: record -> user row -> CURRENT session row -> the Shipper (driver) row FOR UPDATE
- * (the root of every assignment and money path) -> the delivery row -> assignment -> wallet hold -> writes -> timeline -> audit -> outbox -> the
- * executor's record. The conditions M03/M04/M06 set (status, bank, GPS, radius, count, wallet, ETA protection) are decided AGAIN inside that
- * transaction by M06's `confirm`, under the driver lock, so two simultaneous accepts of one Shipper cannot exceed the count or the balance and two
- * Shippers racing for one delivery produce exactly one winner (the other waits on the delivery row, then finds it taken and holds nothing). Roads are
- * asked of M14 OUTSIDE any transaction.
- */
 @Injectable()
 export class DeliveryShipperService {
   constructor(
@@ -72,12 +58,7 @@ export class DeliveryShipperService {
     private readonly free: ShipperFreeWindow,
   ) {}
 
-  // ---- reads -----------------------------------------------------------------------------------------------------------------
-
-  /** The deliveries on offer near the Shipper, with whether they may take each and why not. Rules only; accepting decides again. */
   async offers(principal: AuthPrincipal): Promise<JsonObject> {
-    // Open deliveries are read a page at a time (keyset: the next page starts after the last row read, so rows taken or returned to search
-    // between reads cannot shift it) and filtered by distance and eligibility per page, so far-away orders cannot hide nearby ones.
     const out: JsonObject[] = [];
     const seen = new Set<string>();
     let after: string | undefined;
@@ -86,7 +67,6 @@ export class DeliveryShipperService {
         const caller = await this.actors.shipperReader(context, principal);
         const nowMs = await freshClockMs(context);
         const rows: DeliveryRow[] = [];
-        // P5-6a: a Shipper whose account deletion is pending is offered nothing new.
         try {
           await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
         } catch (error) {
@@ -97,12 +77,10 @@ export class DeliveryShipperService {
         }
         const fetched = await this.deliveries.listOpenOffers(context, OFFER_LIMIT, after);
         for (const row of fetched) {
-          // Defensive: a delivery already seen on an earlier page is never offered twice.
           if (seen.has(row.deliveryId)) {
             continue;
           }
           const agreement = await this.agreements.readByDelivery(context, row.deliveryId);
-          // A fee already settled with ANOTHER Shipper is not offered to this one.
           if (agreement !== undefined && !feeOpenTo(agreement, caller.driver.driverId)) {
             continue;
           }
@@ -110,7 +88,6 @@ export class DeliveryShipperService {
         }
         return { driverId: caller.driver.driverId, nowMs, rows, fetched: fetched.length, last: fetched[fetched.length - 1] };
       });
-      // The cursor is the last row READ, before distance/eligibility filtering, so filtered-out rows are not read again.
       if (prep.last !== undefined) {
         after = prep.last.deliveryId;
       }
@@ -133,7 +110,6 @@ export class DeliveryShipperService {
         });
         out.push(...visible);
       }
-      // A short page means the open deliveries are exhausted.
       if (prep.fetched < OFFER_LIMIT) {
         break;
       }
@@ -150,7 +126,6 @@ export class DeliveryShipperService {
       for (const assignment of assignments) {
         const delivery = await this.deliveries.findById(context, assignment.deliveryId);
         if (delivery !== undefined) {
-          // P6-3: a list carries no route; the detail view does.
           out.push(await this.views.forShipper(context, delivery, assignment, nowMs, false));
         }
       }
@@ -165,20 +140,15 @@ export class DeliveryShipperService {
       const latest = mine[mine.length - 1];
       const delivery = latest === undefined ? undefined : await this.deliveries.findById(context, deliveryId);
       if (latest === undefined || delivery === undefined) {
-        // A delivery this Shipper never held is not readable: the same answer as one that does not exist.
         throw new AppError('DELIVERY_NOT_FOUND');
       }
       return this.views.forShipper(context, delivery, latest, await freshClockMs(context));
     });
   }
 
-  /** Keeps ONLY the latest position of the Shipper (M14). Not a business command: it overwrites, so it needs no Idempotency-Key. */
   async reportLocation(principal: AuthPrincipal, input: LocationInput): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.actors.shipperReader(context, principal);
-      // Issue #265 (Owner 2026-10-31): a report that reaches the server just after the Shipper switched Online OFF is a late upload: it must not become a live position. The mark of a
-      // late upload is that the Shipper was still sharing a moment ago: the row changed within seconds AND the last stored position is just as fresh. The first fix of a turn-on (a Shipper
-      // just activated, or with no recent position) is kept, as the turn-on needs it. The answer says "stop" either way.
       let lateAfterOff = false;
       if (!shouldShareLocation(caller.driver) && (await freshClockMs(context)) - caller.driver.updatedAtMs < LATE_UPLOAD_AFTER_OFF_MS) {
         const last = await this.locations.find(context, caller.driver.driverId);
@@ -187,13 +157,10 @@ export class DeliveryShipperService {
       if (!lateAfterOff) {
         await this.locations.upsert(context, caller.driver.driverId, input.lat, input.lng, input.accuracyM);
       }
-      // The answer tells the app whether it must keep sharing: a Shipper who is off and has no work left lets it stop by itself.
       const activeWork = await this.settlement.hasActiveWork(context, caller.driver.driverId);
       return { ok: true, intent_online: caller.driver.acceptingDeliveries, has_active_work: activeWork, should_share_location: shouldShareLocation(caller.driver) };
     });
   }
-
-  // ---- accept ----------------------------------------------------------------------------------------------------------------
 
   async accept(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     const pre = await this.transactions.withTransaction(async (context) => {
@@ -207,7 +174,6 @@ export class DeliveryShipperService {
     if (pre.delivery === undefined) {
       throw new AppError('DELIVERY_NOT_FOUND');
     }
-    // Roads and the batching route are asked OUTSIDE the transaction (M14). A Shipper who already holds this delivery needs none: the retry answers.
     let preview: Awaited<ReturnType<ShippingEligibilityService['preview']>> | undefined;
     let etaMs: number | null = null;
     if (!pre.mine) {
@@ -226,12 +192,10 @@ export class DeliveryShipperService {
         const held = await this.deliveries.findActiveAssignment(context, deliveryId);
         if (held !== undefined) {
           if (held.driverId === driverId) {
-            // This very Shipper already holds it (a retry under a new key): the same answer, nothing is taken twice.
             return { status: 200, replayGuard: { user_id: caller.actor.userId, assignment_id: held.assignmentId }, payload: await this.views.forShipper(context, delivery, held, await freshClockMs(context)) };
           }
           throw new AppError('DELIVERY_ALREADY_TAKEN');
         }
-        // P5-6a: nothing NEW is taken while the owner's account deletion is pending (a delivery already held is answered above).
         await this.actors.assertNewWorkAllowed(context, caller.actor.userId);
         const nowMs = await freshClockMs(context);
         if (delivery.state !== 'waiting_driver') {
@@ -267,12 +231,9 @@ export class DeliveryShipperService {
         const openCount = await this.deliveries.countActiveOfDriver(context, driverId);
         const complete = current.dropoffLat !== null && current.feeVnd !== null;
         if (openCount > 0 && !complete) {
-          // A delivery without a drop-off point or a settled fee goes only to a Shipper with nothing else to do: it cannot be protected or batched.
           throw new AppError('DELIVERY_NOT_ELIGIBLE');
         }
         const assignmentId = randomUUID();
-        // The commission policy in force NOW is snapshotted on this assignment (amount and label); a later change never reaches it (M04-C).
-        // Commission-free window (SHIPPER_FREE_UNTIL): the assignment carries 0 and no hold is taken. Otherwise the policy in force is snapshotted as before.
         const policy = this.free.isFreeAt(nowMs) ? undefined : await this.policies.current(context);
         const commissionVnd = policy?.amountVnd ?? 0n;
         await this.deliveries.insertAssignment(context, {
@@ -300,12 +261,6 @@ export class DeliveryShipperService {
     );
   }
 
-  // ---- give the delivery back ------------------------------------------------------------------------------------------------
-
-  /**
-   * "Hủy nhận đơn": ends this Shipper's assignment and gives the commission back. While the ORIGINAL search window is still open the delivery goes back
-   * to the search for someone else; after it the search stops. The window never restarts. Not possible once the goods are picked up.
-   */
   async release(principal: AuthPrincipal, deliveryId: string, input: ReasonInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     const outcome = await this.executor.execute(
       {
@@ -325,8 +280,6 @@ export class DeliveryShipperService {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
         const nowMs = await freshClockMs(context);
-        // One place ends a Shipper's turn: the assignment, the commission (released once), the fee only this Shipper had agreed (back to the original) and the delivery itself
-        // (back to the search while the ORIGINAL window is open, otherwise the search stops).
         const { delivery: after, next } = await this.handback.endTurn(context, delivery, assignment, {
           status: 'CANCELLED_BY_SHIPPER',
           actor: 'SHIPPER',
@@ -354,8 +307,6 @@ export class DeliveryShipperService {
     return redactEndedReplay(outcome);
   }
 
-  // ---- fee agreement (the Shipper's part) ------------------------------------------------------------------------------------
-
   feeAgree(principal: AuthPrincipal, deliveryId: string, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.#feeAct(principal, deliveryId, key, requestId, OPERATIONS.feeAgree, (driverId) => ({ type: 'DRIVER_ACCEPT', driverId }), 'fee_agreed', {});
   }
@@ -364,11 +315,6 @@ export class DeliveryShipperService {
     return this.#feeAct(principal, deliveryId, key, requestId, OPERATIONS.feeSkip, (driverId) => ({ type: 'DRIVER_SKIP', driverId }), 'fee_skipped', {});
   }
 
-  /**
-   * The Shipper proposes another fee (Owner decision 2026-10-24): for an agreed fee still being settled, for a FINAL fee (the bands' fee of STANDARD, or an agreed amount) before taking the
-   * delivery, and for the Shipper who HOLDS it, until they pick the goods up. The fee in force does not change here: the payer answers (see ShippingFeeAgreement), and until then the goods
-   * cannot be picked up. The answer time is fixed by this request and never moved by a repeat of it; it is never later than the search deadline. After "Đã nhận hàng" the fee is locked.
-   */
   feeCounter(principal: AuthPrincipal, deliveryId: string, amountVnd: number, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.#executeOffer(
       principal, deliveryId, key, OPERATIONS.feeCounter, { amount_vnd: amountVnd },
@@ -388,7 +334,6 @@ export class DeliveryShipperService {
         if (holding) {
           held = await this.deliveries.lockActiveAssignment(context, deliveryId);
           if (held === undefined || held.driverId !== driverId) {
-            // A delivery this Shipper does not hold is not theirs to talk about.
             throw new AppError('DELIVERY_NOT_FOUND');
           }
         } else if (delivery.state !== 'waiting_driver') {
@@ -396,7 +341,6 @@ export class DeliveryShipperService {
         } else if (caller.driver.status !== 'ACTIVE') {
           throw new AppError('ROLE_NOT_AVAILABLE');
         }
-        // The answer time never passes the search window, so a proposal made when that window is over would be dead on arrival.
         if (searchExpired(nowMs, delivery.searchExpiresAtMs)) {
           throw new AppError('DELIVERY_SEARCH_EXPIRED');
         }
@@ -418,11 +362,9 @@ export class DeliveryShipperService {
         if (outcome.kind !== 'ok' && outcome.kind !== 'replayed') {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
-        // A proposal about a FINAL fee moves the delivery's version (the people who answer it work from the version they last saw, and the notice of each proposal is its own).
         const synced = await this.#syncFee(context, delivery, outcome.agreement);
         const after = outcome.agreement.status === 'ACCEPTED' ? await this.#update(context, synced, {}) : synced;
         await this.recorder.record(context, { delivery: after, type: 'fee_countered', actorType: 'SHIPPER', actorId: caller.actor.userId, assignmentId: held?.assignmentId ?? null, driverId, operation: OPERATIONS.feeCounter, requestId, metadata: { agreement_status: outcome.agreement.status, amount_vnd: amountVnd, held: holding } });
-        // The answer is the offer-shaped view whether or not the Shipper holds the delivery already (it carries no contact or address); a holder's screen reloads the delivery itself.
         return { status: 200, replayGuard: { user_id: caller.actor.userId }, payload: await this.views.offer(context, after, nowMs, { eligible: true, reasons: [], distanceToShopM: null }, driverId, held !== undefined) };
       },
     );
@@ -497,7 +439,6 @@ export class DeliveryShipperService {
       logicalRequest: { delivery_id: deliveryId, ...extra },
       replay,
     }, run);
-    // Saved offers can predate the area privacy policy or the end of this assignment.
     if (!outcome.replayed) return outcome;
     const payload = outcome.payload as JsonObject;
     const savedShop = payload.shop;
@@ -507,14 +448,6 @@ export class DeliveryShipperService {
     return { ...outcome, payload: { ...payload, shop, dropoff_area_text: dropoffArea } };
   }
 
-  // ---- fee confirmation (and the optional drop-off pin) ----------------------------------------------------------------------
-
-  /**
-   * Before pickup, ONLY when the fee is still empty (a legacy call that was never priced): the Shipper enters the fee agreed with the payer. Whenever the
-   * fee is already set nothing is asked again: the same amount (or none) is an idempotent no-op. The drop-off pin is optional (an address is enough to
-   * deliver: Owner decision 2026-10-23); a Shipper who wants to may pin a point that does not exist yet, they never move one that is fixed. A fee of the
-   * bands or of an agreement is set by M06, never typed in by the Shipper. After pickup the fee and the point are locked.
-   */
   async confirmDestination(principal: AuthPrincipal, deliveryId: string, input: DestinationInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
@@ -537,7 +470,6 @@ export class DeliveryShipperService {
             patch.dropoffLng = input.lng;
             patch.dropoffPinnedBy = caller.driver.driverId;
           } else if (Math.abs(delivery.dropoffLat - input.lat) > 1e-6 || Math.abs(delivery.dropoffLng - input.lng) > 1e-6) {
-            // The point is already fixed (the shop pinned it): the Shipper may confirm it, they do not move it.
             throw new AppError('DELIVERY_INPUT_INVALID');
           }
         }
@@ -546,19 +478,15 @@ export class DeliveryShipperService {
             throw new AppError('FEE_LOCKED');
           }
         } else if (delivery.feeMode !== 'AGREED') {
-          // STANDARD that was never priced and PICKUP_AGREEMENT: the amount the Shipper and the payer agreed (audited as entered by the Shipper).
           if (input.feeVnd === null) {
             throw new AppError('FEE_NOT_CONFIRMED');
           }
-          // The same approval rights as an agreed fee (Owner decision 2026-10-24): when the CUSTOMER decides the fee (an order they pay), the Shipper's typed amount is
-          // only a proposal and never becomes the fee by itself, whether the delivery is a legacy STANDARD one or not. The payer's approval is the only way in.
           if (feeDeciderOf(delivery) === 'CUSTOMER') {
             throw new AppError('FEE_NOT_CONFIRMED');
           }
           patch.feeVnd = input.feeVnd;
           patch.feeConfirmedBy = caller.driver.driverId;
         } else {
-          // AGREED but not final yet: the payer settles it through the agreement, never the Shipper.
           throw new AppError('FEE_NOT_CONFIRMED');
         }
         if (delivery.state === 'accepted') {
@@ -584,13 +512,6 @@ export class DeliveryShipperService {
     );
   }
 
-  // ---- pickup ----------------------------------------------------------------------------------------------------------------
-
-  /**
-   * "Đã nhận hàng": ONE command records the pickup and moves the delivery to `delivering` (there is no separate "start delivery"). It needs this Shipper's
-   * live assignment and a settled fee (no drop-off point: the address is enough); it locks the fee and the delivery information. After it the Shipper can
-   * no longer cancel or fail it; only the creator of the request can cancel (see DeliveryCancel.cancelAfterPickup).
-   */
   async pickup(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.pickup, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion }, replay: this.#replay(principal, false, { deliveryId, kind: 'assignment' }) },
@@ -602,7 +523,6 @@ export class DeliveryShipperService {
         const agreement = await this.agreements.readByDelivery(context, deliveryId);
         let current = delivery;
         if (agreement !== undefined) {
-          // A fee still waiting for the payer's answer is not the fee: the goods are not picked up at an amount nobody agreed to.
           if ((agreement.status !== 'ACCEPTED' && agreement.status !== 'LOCKED') || revisionIsPending(agreement)) {
             throw new AppError('FEE_NOT_CONFIRMED');
           }
@@ -635,12 +555,6 @@ export class DeliveryShipperService {
     );
   }
 
-  // ---- the two ways a delivery ends ------------------------------------------------------------------------------------------
-
-  /**
-   * "Giao thành công": the assignment and the delivery end, the commission set aside is TAKEN (once), the current Order (if any) is completed and the
-   * Shipper's tracking right ends, all in one commit. A repeat answers the same result; a concurrent "failed" cannot also win.
-   */
   async complete(principal: AuthPrincipal, deliveryId: string, input: VersionInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     const outcome = await this.executor.execute(
       { scopeType: DELIVERY_SCOPE_TYPE, scopeId: principal.userId, operationId: OPERATIONS.complete, idempotencyKey: key, logicalRequest: { delivery_id: deliveryId, expected_version: input.expectedVersion }, replay: this.#replay(principal, true) },
@@ -675,18 +589,10 @@ export class DeliveryShipperService {
     return redactEndedReplay(outcome);
   }
 
-  /**
-   * "Giao thất bại" does not exist for the Shipper any more (Owner decision 2026-10-23): once the goods are picked up the Shipper can only complete the
-   * delivery; if it cannot be delivered they call the shop and the creator of the request decides (cancel after pickup). Refused for every state, so a
-   * direct API call cannot go around the app. Nothing is read or written.
-   */
   fail(): never {
     throw new AppError('SHIPPER_FAIL_NOT_ALLOWED');
   }
 
-  // ---- shared ----------------------------------------------------------------------------------------------------------------
-
-  /** The Shipper (driver row FOR UPDATE), then the delivery, and this Shipper's ACTIVE assignment on it. Anything else: not found. */
   async #mine(context: TransactionContext, principal: AuthPrincipal, deliveryId: string, expectedVersion: number, holder = false): Promise<{ caller: ShipperCaller; delivery: DeliveryRow; assignment: AssignmentRow }> {
     const caller = holder ? await this.actors.shipperHolderWriter(context, principal) : await this.actors.shipperWriter(context, principal, { acceptNew: false });
     const delivery = await this.deliveries.lockById(context, deliveryId);
@@ -728,7 +634,6 @@ export class DeliveryShipperService {
     return updated;
   }
 
-  /** The fee of the delivery follows the agreement once it is final (and only then): the delivery never shows an amount nobody settled. */
   async #syncFee(context: TransactionContext, delivery: DeliveryRow, agreement: Agreement): Promise<DeliveryRow> {
     if (agreement.finalFeeVnd !== null && delivery.feeVnd !== agreement.finalFeeVnd) {
       return this.#update(context, delivery, { feeVnd: agreement.finalFeeVnd });
@@ -736,7 +641,6 @@ export class DeliveryShipperService {
     return delivery;
   }
 
-  /** The original ETA of the hand-over (Shipper -> shop -> drop-off, plus service times), from M14, stored once on the assignment. Null if any leg is unknown. */
   async #originalEta(delivery: DeliveryRow, location: { lat: number; lng: number } | undefined, nowMs: number, pickupServiceSeconds: number, handoffServiceSeconds: number): Promise<number | null> {
     if (location === undefined || delivery.dropoffLat === null || delivery.dropoffLng === null || delivery.pickupLat === null || delivery.pickupLng === null) {
       return null;
@@ -754,7 +658,6 @@ export class DeliveryShipperService {
     }
   }
 
-  /** A replay answers only after the CURRENT session, the 11Ship DRIVER context and the Shipper profile are authorized again under the same locks. */
   #replay(principal: AuthPrincipal, holder: boolean, resource?:
     | { deliveryId: string; kind: 'assignment' }
     | { deliveryId: string; kind: 'offer'; setPickupArea: (area: string | null) => void; setDropoffArea: (area: string | null) => void }
@@ -795,7 +698,6 @@ function offerVisible(reasons: readonly string[]): boolean {
   return !reasons.some((reason) => HIDDEN_REASONS.includes(reason));
 }
 
-/** Older release/completion acknowledgements can still contain full address change details. */
 function redactEndedReplay(outcome: IdempotentOutcome): IdempotentOutcome {
   const payload = outcome.payload as JsonObject;
   const change = payload.address_change_request;
@@ -803,10 +705,8 @@ function redactEndedReplay(outcome: IdempotentOutcome): IdempotentOutcome {
   return { ...outcome, payload: { ...payload, address_change_request: { status: (change as JsonObject).status } } };
 }
 
-/** Whether this Shipper may even see the offer: a fee still being settled, one that is theirs, or one that anyone can take. */
 export function feeOpenTo(agreement: Agreement, driverId: string): boolean {
   if (revisionIsPending(agreement)) {
-    // A proposal for a final fee is waiting for the payer: the delivery is held for the Shipper who made it until it is answered or runs out.
     return agreement.revisionBy === driverId;
   }
   if (agreement.status === 'ACCEPTED' || agreement.status === 'LOCKED') {

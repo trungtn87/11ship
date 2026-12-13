@@ -1,6 +1,3 @@
-// HTTP client of the finance routes of the administration (M04-B3a): /v1/admin/finance/{access,topup-requests,topup-receiving-accounts,bank-accounts}.
-// Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a body that does not have the
-// documented shape is "no usable answer", never half-shown data. Nothing is stored here: no row, no version, no key, no account number.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -57,7 +54,6 @@ export function parseRights(data: Record<string, unknown>): FinanceRights | unde
     }
     held.add(entry);
   }
-  // SYSTEM has every right implicitly; an ADMIN only the ones listed. Unknown keys are ignored: they open nothing.
   const every = data.role === 'SYSTEM' && data.implicit;
   return {
     role: data.role,
@@ -107,7 +103,6 @@ export function parseTopupPage(data: Record<string, unknown>): TopupPage | undef
   return { items, nextCursor: next };
 }
 
-/** A string as sent (empty included), or null. A missing key or any other type is a malformed row, never a blank value. */
 const stringOrNull = (value: unknown): string | null | undefined => (value === null ? null : typeof value === 'string' ? value : undefined);
 
 export function parseSepayQueue(data: Record<string, unknown>): readonly SepayHold[] | undefined {
@@ -202,7 +197,6 @@ export function parseAdminAccess(data: Record<string, unknown>): AdminFinanceAcc
   return { userId, permissions };
 }
 
-/** Anything the server answers with a body we only need to know arrived (the page reads the state again afterwards). */
 const anyData = (data: Record<string, unknown>): Record<string, unknown> => data;
 
 const query = (values: Record<string, string | undefined>): string => {
@@ -231,7 +225,6 @@ export class AdminFinanceApi extends ApiClient {
   receivingAccounts(): Promise<ApiResult<readonly ReceivingAccount[]>> {
     return this.call({ method: 'GET', path: '/admin/finance/topup-receiving-accounts' }, parseReceivingAccounts);
   }
-  /** One request; the caller owns the key and never repeats the call with another one. */
   confirm(csrf: string, command: ConfirmCommand): Promise<ApiResult<unknown>> {
     return this.call(
       {
@@ -284,7 +277,6 @@ export class AdminFinanceApi extends ApiClient {
   }
 }
 
-/** Codes that mean "the server looked at it and said the state is not what you saw": nothing changed, the page reloads and says so. */
 const CONFLICTS: readonly string[] = [
   'VERSION_CONFLICT',
   'TOPUP_REQUEST_STATE_CONFLICT',
@@ -305,7 +297,6 @@ export async function outcomeOf(result: ApiResult<unknown>, session: CsrfPort): 
   if (result.kind === 'ok') {
     return { kind: 'ok' };
   }
-  // No usable answer, or a server fault (503 TRANSACTION_OUTCOME_UNKNOWN included): the command may have been executed.
   if (result.kind === 'network' || result.status >= 500) {
     return { kind: 'unknown' };
   }
@@ -314,7 +305,6 @@ export async function outcomeOf(result: ApiResult<unknown>, session: CsrfPort): 
   }
   switch (result.code) {
     case 'ADMIN_CSRF_INVALID':
-      // Refused before anything ran; a fresh token is read and the Admin sends the SAME command again with the SAME key.
       await session.refresh();
       return { kind: 'unknown' };
     case 'IDEMPOTENCY_BUSY':
@@ -340,7 +330,6 @@ export function readOf<T>(result: ApiResult<T>): FinanceRead<T> {
   return failureOf(result);
 }
 
-/** The real FinanceAdminSource. It keeps nothing: no rows, no versions, no keys, no account numbers. */
 export function createFinanceAdminSource(api: AdminFinanceApi, session: CsrfPort): FinanceAdminSource {
   const send = async (call: (csrf: string) => Promise<ApiResult<unknown>>): Promise<FinanceOutcome> => {
     const csrf = session.csrf();

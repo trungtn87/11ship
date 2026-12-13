@@ -1,15 +1,8 @@
 'use strict';
 
-// `npm run db:migrate` — applies all pending SQL migrations (up) with node-pg-migrate.
-// - Never runs automatically on server start.
-// - Keeps the tool's migration lock enabled (no --no-lock).
-// - Names missing variables only; never prints the DATABASE_URL value.
-// - Must be started through npm so node_modules/.bin is on PATH.
 const { existsSync } = require('node:fs');
 const { spawnSync } = require('node:child_process');
 
-// Developer convenience: read .env, but never for APP_ENV=test so dev credentials
-// cannot leak into a test run. Variables already set in the environment are not overridden.
 if (process.env.APP_ENV !== 'test' && existsSync('.env')) {
   try {
     process.loadEnvFile('.env');
@@ -18,8 +11,6 @@ if (process.env.APP_ENV !== 'test' && existsSync('.env')) {
   }
 }
 
-// Remote databases have their own explicit path (strict TLS, separate migration credential, target confirmation).
-// This local command refuses to touch them even if DATABASE_URL points somewhere remote.
 if (process.env.APP_ENV === 'staging' || process.env.APP_ENV === 'production') {
   console.error('db:migrate: refused for APP_ENV=staging|production. Use "npm run db:migrate:remote" for remote databases.');
   process.exit(1);

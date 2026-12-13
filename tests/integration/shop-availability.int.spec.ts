@@ -23,9 +23,6 @@ import {
 } from './support/shop-management-fixtures';
 import { managerFor } from './support/transaction-fixtures';
 
-// M02-A acceptance A06, A08 and A18 — availability is decided by ONE PostgreSQL statement. The statement under
-// test is the production one, built around a fixed instant instead of clock_timestamp() (the only difference), so
-// the boundaries are exact. The reference model in business-hours.ts is an independent oracle.
 describe('M02-A — availability on PostgreSQL', () => {
   let app: AuthApp;
   let owner: ShopOwner;
@@ -79,7 +76,6 @@ describe('M02-A — availability on PostgreSQL', () => {
 
     it('Monday 08:00-17:00', async () => {
       await setSchedule(owner.shopId, [interval(1, 480, 1020)]);
-      // 2026-10-05 is a Monday.
       expect(await online('2026-10-05T07:59:59.999+07:00')).toBe(false);
       expect(await online('2026-10-05T08:00:00.000+07:00')).toBe(true);
       expect(await online('2026-10-05T08:00:00.001+07:00')).toBe(true);
@@ -98,7 +94,6 @@ describe('M02-A — availability on PostgreSQL', () => {
 
     it('the instant is read as Vietnam wall time whatever UTC says and whatever the session time zone is', async () => {
       await setSchedule(owner.shopId, [interval(1, 0, 60)]);
-      // Monday 00:30 in Vietnam is Sunday 17:30 UTC.
       const instant = '2026-10-04T17:30:00.000Z';
       for (const zone of [undefined, 'UTC', 'America/Los_Angeles', 'Asia/Tokyo', 'Pacific/Kiritimati']) {
         expect([zone, await online(instant, zone)]).toEqual([zone, true]);
@@ -115,7 +110,7 @@ describe('M02-A — availability on PostgreSQL', () => {
   describe('A18 — midnight, 24 hours, the week wrap and one instant', () => {
     it('00:00 belongs to the day that opens at it; 24:00 is the next day, exclusive', async () => {
       await setSchedule(owner.shopId, [interval(1, 0, 1440)]);
-      expect(await online('2026-10-04T23:59:59.999+07:00')).toBe(false); // Sunday
+      expect(await online('2026-10-04T23:59:59.999+07:00')).toBe(false);
       expect(await online('2026-10-05T00:00:00.000+07:00')).toBe(true);
       expect(await online('2026-10-05T23:59:59.999+07:00')).toBe(true);
       expect(await online('2026-10-06T00:00:00.000+07:00')).toBe(false);
@@ -134,7 +129,7 @@ describe('M02-A — availability on PostgreSQL', () => {
       expect(await online('2026-10-11T21:59:59.999+07:00')).toBe(false);
       expect(await online('2026-10-11T22:00:00.000+07:00')).toBe(true);
       expect(await online('2026-10-11T23:59:59.999+07:00')).toBe(true);
-      expect(await online('2026-10-12T00:00:00.000+07:00')).toBe(true); // the next Monday
+      expect(await online('2026-10-12T00:00:00.000+07:00')).toBe(true);
       expect(await online('2026-10-12T01:59:59.999+07:00')).toBe(true);
       expect(await online('2026-10-12T02:00:00.000+07:00')).toBe(false);
     });
@@ -180,7 +175,6 @@ describe('M02-A — availability on PostgreSQL', () => {
           expect([round, instant, await online(instant)]).toEqual([round, instant, isOpenAt(accepted, instantMs)]);
           compared += 1;
         }
-        // And the persisted rows read back as the same intervals.
         const snapshot = await at('2026-10-05T12:00:00.000+07:00');
         expect(snapshot.hours).toEqual(accepted.map((i) => fromWire({ weekday: i.weekday, start_minute: i.startMinute, end_minute: i.endMinute, end_day_offset: i.endDayOffset })));
       }
@@ -250,7 +244,6 @@ describe('M02-A — availability on PostgreSQL', () => {
       const shop = await freshOpenShop();
       const reader = new ShopAvailabilityReader();
       const manager = managerFor(poolClientSource(app.pool));
-      // Revoke every session of the owner: the port is a pure read of shop state and the database clock.
       await app.pool.query(`UPDATE app.sessions SET revoked_at = date_trunc('milliseconds', clock_timestamp()),
                               updated_at = date_trunc('milliseconds', clock_timestamp())
           WHERE user_id = $1::uuid`, [shop.userId]);

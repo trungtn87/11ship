@@ -7,11 +7,6 @@ import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from '.
 import { ActivatedAdmin, activatedAdmin, changeGrant, getAs, Login, permission, postAs, purgeDeliveriesOfShops, purgeGrants, seedDelivery, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M12 "Việc cần xử lý" (#216) on a REAL PostgreSQL and the real administration pipeline. The database is shared with other suites, so every figure is checked
-// through the rows THIS suite seeded (their codes / ids), never through global totals. What is proved: each file appears once and the same file read twice is
-// the same row, it leaves the queue when its owner finishes it (money confirmed, entitlement granted), a source the actor may not see is FORBIDDEN and not an
-// empty list, a view-only actor is offered "VIEW" and no handling, a revoked right stops at the very next call, and the query is strict.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const HOUR = 3_600_000;
@@ -117,7 +112,6 @@ describe('M12 — Việc cần xử lý (action queue)', () => {
   });
 
   it('3. a stopped search is ONE file, the same on every read; a search that was called again is not in the queue; viewing the delivery list is not handling', async () => {
-    // seedDelivery stops the search 30 minutes after creation, so created 2.5 h ago means waiting since 2 h ago.
     const stopped = await seedDelivery(admin.pool, { shopId, userId: system.account.userId, state: 'search_stopped', createdAtIso: new Date(Date.now() - 2.5 * HOUR).toISOString() });
     const recalled = await seedDelivery(admin.pool, { shopId, userId: system.account.userId, state: 'search_stopped' });
     await seedDelivery(admin.pool, { shopId, userId: system.account.userId, previousDeliveryId: recalled });
@@ -141,7 +135,6 @@ describe('M12 — Việc cần xử lý (action queue)', () => {
     expect(mineBefore).toHaveLength(1);
     expect(mineBefore[0]).toMatchObject({ key: `SHOP_PAYMENT_PENDING|shop-payment:${pending}`, status: 'PENDING', overdue: true, link: { area: 'business-finance', query: { request: pending } } });
 
-    // The money is confirmed (three payments for the same shop): the pending file leaves, ONE "waiting for the grant" file for the shop appears.
     await admin.pool.query(`UPDATE app.business_finance_requests SET state = 'CONFIRMED', actual_amount_vnd = 200000, resolved_at = created_at + interval '1 minute', resolved_by = $2::uuid, version = version + 1 WHERE request_id = $1::uuid`, [pending, system.account.userId]);
     const firstConfirmed = await insertPayment('CONFIRMED', 5 * HOUR);
     const secondConfirmed = await insertPayment('CONFIRMED', 1 * HOUR);
@@ -153,7 +146,6 @@ describe('M12 — Việc cần xử lý (action queue)', () => {
     expect(firstConfirmed).not.toBe(secondConfirmed);
     expect(itemsOf(await data(systemLoginOf(system), 'kind=SHOP_PAYMENT_PENDING'), 'SHOP_PAYMENT_PENDING').filter((item) => item.code === name)).toHaveLength(0);
 
-    // View-only: shop.payment.read shows the file but offers no handling; shop.entitlement.manage adds it; revoking it stops at the very next call.
     const reader = await activatedAdmin(admin, system, [permission('SHOP')], `Đọc thanh toán ${tag}`);
     expect(sourceOf(await data(reader.login), 'SHOP_PAYMENT_AWAITING_GRANT')).toEqual({ kind: 'SHOP_PAYMENT_AWAITING_GRANT', status: 'FORBIDDEN' });
     expect((await changeGrant(admin, system, 'grant', reader.userId, 'shop.payment.read', 0)).status).toBe(200);
@@ -165,11 +157,9 @@ describe('M12 — Việc cần xử lý (action queue)', () => {
     expect((await changeGrant(admin, system, 'revoke', reader.userId, 'shop.entitlement.manage', 1)).status).toBe(200);
     expect(sourceOf(await data(reader.login), 'SHOP_PAYMENT_AWAITING_GRANT')).toEqual({ kind: 'SHOP_PAYMENT_AWAITING_GRANT', status: 'FORBIDDEN' });
 
-    // The entitlement is granted after the confirmation: the file leaves; history stays in the payment room.
     await admin.pool.query(`INSERT INTO app.shop_entitlement_grants (grant_id, shop_id, entitlement, action, reason, actor_user_id, created_at) VALUES ($1::uuid, $2::uuid, 'MENU_EXPANDED', 'GRANT', 'Đã nhận tiền', $3::uuid, clock_timestamp())`, [randomUUID(), shopId, system.account.userId]);
     const done = await data(systemLoginOf(system), 'kind=SHOP_PAYMENT_AWAITING_GRANT');
     expect(itemsOf(done, 'SHOP_PAYMENT_AWAITING_GRANT').filter((item) => item.code === name)).toHaveLength(0);
-    // A later REVOKE is an administrator's decision, not an unanswered payment.
     await admin.pool.query(`INSERT INTO app.shop_entitlement_grants (grant_id, shop_id, entitlement, action, reason, actor_user_id, created_at) VALUES ($1::uuid, $2::uuid, 'MENU_EXPANDED', 'REVOKE', 'Thu hồi', $3::uuid, clock_timestamp())`, [randomUUID(), shopId, system.account.userId]);
     expect(itemsOf(await data(systemLoginOf(system), 'kind=SHOP_PAYMENT_AWAITING_GRANT'), 'SHOP_PAYMENT_AWAITING_GRANT').filter((item) => item.code === name)).toHaveLength(0);
   });
@@ -216,7 +206,7 @@ describe('M12 — Việc cần xử lý (action queue)', () => {
     const viewOnly = await open(reader.login);
     expect(viewOnly).toHaveLength(1);
     expect(viewOnly[0]).toMatchObject({ status: 'PENDING', action: 'VIEW', link: { area: 'finance-topup', query: { id: requestId } } });
-    expect(await open(reader.login)).toHaveLength(1); // the same file on a second read, not a second file
+    expect(await open(reader.login)).toHaveLength(1);
     expect((await open(system$))[0]?.action).toBe('HANDLE');
 
     const confirmed = await postAs(admin, system$, `/finance/topup-requests/${requestId}/confirm`, {

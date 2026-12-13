@@ -15,6 +15,7 @@ import { OrderCustomerDeliveryService } from './order-customer-delivery-service'
 import { OrderCustomerService } from './order-customer-service';
 import { OrderShopController } from './order-shop.controller';
 import { OrderShopService } from './order-shop-service';
+import { DispatchReminderSweeper } from './dispatch-reminder-sweeper';
 import { OrderSweeper, OrderSweeperRunner } from './order-sweeper';
 import { RouteSnapshotJanitor, RouteSnapshotJanitorRuntime } from './route-snapshot-janitor';
 import { OrderViews } from './order-views';
@@ -24,12 +25,6 @@ import { ShopWalletApiService } from '../../finance/shop-wallet/shop-wallet-api-
 import { ShopWalletController } from '../../finance/shop-wallet/shop-wallet.controller';
 import { WalletModule } from '../../finance/wallet/wallet.module';
 
-/**
- * M10, food orders: the customer's routes under /v1/customers/me (cart, checkout, orders) and the shop's under /v1/shop/me/orders, plus the schedule reminder.
- * It sits ABOVE Auth, the Delivery module (which it uses to call, cancel and follow deliveries) and the owners it reads through their participants (Menu, Shop,
- * Customers, the M06 fee agreements, the M14 route client). `auth` and `delivery` must be the very same objects AppModule passes to its own imports. The
- * Administration routes are wired with the other Admin routes (AdminAuthModule).
- */
 @Module({})
 export class OrdersModule {
   static register(auth: DynamicModule, delivery: DynamicModule): DynamicModule {
@@ -37,7 +32,7 @@ export class OrdersModule {
       module: OrdersModule,
       imports: [DriverModule, ShopWalletModule, WalletModule, auth, delivery, DeliveryCoreModule.register(auth), OrdersCoreModule, MenuModule.register(auth), CustomersModule.register(auth), ShopModule, ShopSetupCoreModule, M14RoutingModule, TransactionModule, IdempotencyModule, AddressChangeModule.register(auth)],
       controllers: [OrderCustomerController, OrderShopController, ShopWalletController],
-      providers: [ShopWalletApiService, OrderTimeoutSweeper, OrderCustomerService, OrderCustomerDeliveryService, OrderShopService, OrderViews, OrderSweeper, OrderSweeperRunner, RouteSnapshotJanitor, RouteSnapshotJanitorRuntime],
+      providers: [ShopWalletApiService, OrderTimeoutSweeper, OrderCustomerService, OrderCustomerDeliveryService, OrderShopService, OrderViews, DispatchReminderSweeper, OrderSweeper, OrderSweeperRunner, RouteSnapshotJanitor, RouteSnapshotJanitorRuntime],
       exports: [OrderSweeper],
     };
   }

@@ -38,7 +38,6 @@ describe('TokenBucket (capacity 10, refill 1 per second = 60/min with a burst of
       }
       now += 1000;
     }
-    // 10 from the initial burst + 1 per second afterwards (59 refills at the last attempt).
     expect(allowed).toBeLessThanOrEqual(70);
     expect(allowed).toBeGreaterThanOrEqual(60);
   });

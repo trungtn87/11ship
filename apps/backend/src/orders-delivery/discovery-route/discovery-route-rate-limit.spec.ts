@@ -23,7 +23,6 @@ const request = (remote: string, forwardedFor?: string) => ({
   socket: { remoteAddress: remote },
 });
 
-/** The HTTP status the call would produce: 200, the HttpException status, or 500 for anything else. */
 async function hit(c: DiscoveryRouteController, req: ReturnType<typeof request>): Promise<number> {
   try {
     await c.distances(BODY, req, res);
@@ -63,7 +62,7 @@ describe('route-distances per-address limit (P5-7c)', () => {
     expect(error).toBeInstanceOf(HttpException);
     expect((error as HttpException).getStatus()).toBe(429);
     expect((error as HttpException).message).toBe('Too Many Requests');
-    expect((error as PublicRateLimitedError).retryAfterSeconds).toBe(60); // window just started at fake t=0
+    expect((error as PublicRateLimitedError).retryAfterSeconds).toBe(60);
   });
 
   it('a different address is not affected by an exhausted one', async () => {

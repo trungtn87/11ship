@@ -1,9 +1,6 @@
 import { IconName } from '../core/menu.js';
 import { svg } from './dom.js';
 
-// The icons of the administration web: 24x24 grid, stroke 2, round caps (the brand icon grid, same as the eye icon of the
-// login). Drawn here as plain paths so nothing is fetched and the CSP stays `img-src 'self'`.
-
 export type UiIconName =
   | IconName
   | 'chevron-down'

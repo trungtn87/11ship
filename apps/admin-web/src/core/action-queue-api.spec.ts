@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { ageText, QUEUE_KINDS, queueTarget, sourceProblemText } from './action-queue';
+import { ageText, QUEUE_KIND_LABEL, QUEUE_KINDS, QUEUE_STATUS_LABEL, queueTarget, sourceProblemText } from './action-queue';
 import { Transport, TransportRequest, TransportResponse } from './api';
 import { NOT_WIRED_OVERVIEW } from './overview';
 import { AdminOverviewApi, createOverviewSource, parseActionQueue } from './overview-api';
@@ -81,8 +81,8 @@ describe('Việc cần xử lý - parser', () => {
   it('refuses a half-valid answer instead of showing part of it', () => {
     const bad: Array<Record<string, unknown>> = [
       body({ generated_at: 'today' }),
-      body({ total: 2 }), // the count must be the rows sent
-      body({ items: [item(), item()], total: 2 }), // the same file twice is not two files
+      body({ total: 2 }),
+      body({ items: [item(), item()], total: 2 }),
       body({ items: [item({ kind: 'CHAT_MESSAGE' })] }),
       body({ items: [item({ link: { area: 'elsewhere', query: {} } })] }),
       body({ items: [item({ link: { area: 'shipper', query: { id: 3 } } })] }),
@@ -90,8 +90,8 @@ describe('Việc cần xử lý - parser', () => {
       body({ items: [item({ overdue: 'yes' })] }),
       body({ items: [item({ age_seconds: -1 })] }),
       body({ items: [item({ detail: { nested: { a: 1 } } })] }),
-      body({ sources: sources().slice(1) }), // a kind is missing: the page would not know its state
-      body({ sources: [...sources().slice(1), { kind: 'COMPLAINT', status: 'OK', count: 1, truncated: false }, ...sources().slice(0, 1)] }), // a kind twice
+      body({ sources: sources().slice(1) }),
+      body({ sources: [...sources().slice(1), { kind: 'COMPLAINT', status: 'OK', count: 1, truncated: false }, ...sources().slice(0, 1)] }),
       body({ sources: sources({ COMPLAINT: { kind: 'COMPLAINT', status: 'OK', count: '3', truncated: false } }) }),
       body({ sources: sources({ COMPLAINT: { kind: 'COMPLAINT', status: 'OK', count: 3 } }) }),
     ];
@@ -119,6 +119,12 @@ describe('Việc cần xử lý - client and source', () => {
 });
 
 describe('Việc cần xử lý - what a row shows and opens', () => {
+  it('names the confirmed orders still waiting for a shipper call and opens that order', () => {
+    expect(QUEUE_KIND_LABEL.ORDER_AWAITING_DISPATCH).toBe('Đơn chưa gọi shipper');
+    expect(QUEUE_STATUS_LABEL.PREPARING).toBe('Đang chuẩn bị');
+    expect(queueTarget({ area: 'orders', query: { id: ID } })).toEqual({ kind: 'route', area: 'orders', query: { id: ID } });
+  });
+
   it('prints the wait as its two largest units', () => {
     expect(ageText(0)).toBe('0 giây');
     expect(ageText(45)).toBe('45 giây');

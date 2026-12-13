@@ -6,6 +6,9 @@ import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gatewa
 import { SmsGatewayConfig } from '../../apps/backend/src/platform/config/sms-gateway-config';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { digestToken } from '../../apps/backend/src/accounts/auth/tokens';
+import { VerificationService } from '../../apps/backend/src/accounts/auth/verification-service';
+import { OTP_REGISTER_SUBNET_HMAC_DOMAIN } from '../../apps/backend/src/accounts/auth/auth-constants';
+import { registerSubnetOf } from '../../apps/backend/src/accounts/auth/otp-client-ip';
 import {
   AdminApp,
   adminTestEnv,
@@ -21,12 +24,7 @@ import { api, ApiResponse, dataOf, CONSENT, errorCode, grantRole, PASSWORD, Phon
 import { logContainsClearOtp, rowsContainClearOtp, TECHNICAL_COLUMNS, TECHNICAL_ID_COLUMNS, TECHNICAL_JSON_KEYS, tableContainsClearOtp } from './support/otp-scan';
 import { loadIntegrationConfig, setOtpPolicy } from './support/test-helpers';
 
-// Issue #102 on the REAL Nest pipeline and a REAL PostgreSQL (TEST database only): the SMS gateway queue, the gateway API, the
-// REGISTER delivery states and the RESET_PASSWORD (SMS_OTP) flow. The "phone" is played by calls to /v1/sms-gateway with the
-// credential the pairing tool printed; the OTP is read from the claim response, exactly where a real phone gets it.
-
 const NEW_PASSWORD = 'Brand-New-Passw0rd-7';
-// OD-1: accounts are created through /client-auth, which needs the consent pair configured in this application.
 const CLIENT_AUTH_ON = { clientAuth: { termsVersion: CONSENT.terms_version, privacyVersion: CONSENT.privacy_version } };
 
 const OPEN: SmsGatewayConfig = {
@@ -205,7 +203,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(message.text).toMatch(/^11Food&Ship: Ma OTP cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
       const otp = otpOf(message.text);
 
-      // Handed to the phone but not reported: still no way to verify, even with the right code.
       const early = await verifyRegister(id, otp);
       expect([early.status, errorCode(early)]).toEqual([400, 'OTP_INVALID']);
       expect((await challenge(id))?.attempt_count).toBe(0);
@@ -225,9 +222,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const again = await verifyRegister(id, otp);
       expect([again.status, errorCode(again)]).toEqual([409, 'OTP_ALREADY_USED']);
 
-      // Nowhere at rest or in the logs: the sealed envelope is gone and the code was never written in clear. The scan reads the data by structure (see support/otp-scan.ts):
-      // only uuid, timestamp, counter and sealed-byte columns are left out; every other column, every metadata/payload object and every log field is searched for the code as a
-      // plain substring, so a code glued to letters or signs (`code123456`, `otp-123456`) would still be found.
       for (const table of ['sms_jobs', 'audit_logs', 'outbox_events'] as const) {
         expect([table, await tableContainsClearOtp(app.pool, table, otp)]).toEqual([table, false]);
       }
@@ -270,7 +264,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect([contradict.status, errorCode(contradict)]).toEqual([409, 'GATEWAY_ACK_CONFLICT']);
       expect((await jobOf(id))?.status).toBe('SENT');
       expect((await challenge(id))?.status).toBe('PENDING');
-      // The delivery receipt is recorded once SENT is known.
       expect((await ack(job, 'DELIVERED')).status).toBe(200);
       expect(await count(app.pool, 'SELECT 1 FROM app.sms_jobs WHERE verification_id = $1::uuid AND delivered_at IS NOT NULL', [id])).toBe(1);
     });
@@ -303,13 +296,11 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const otp = otpOf(job.text);
       await app.pool.query(`UPDATE app.sms_jobs SET lease_expires_at = now() - interval '1 second' WHERE verification_id = $1::uuid`, [id]);
 
-      // The next poll closes the expired lease and does NOT hand the same job out again.
       expect(await claim()).toBeNull();
       const unknown = await jobOf(id);
       expect([unknown?.status, unknown?.has_payload, unknown?.result_code]).toEqual(['UNKNOWN', false, 'LEASE_EXPIRED']);
       expect(await claim()).toBeNull();
       expect(await deliveryOf(id)).toBe('UNCERTAIN');
-      // The SMS may have arrived: the code can still be used (it was never shown to anybody else).
       expect((await challenge(id))?.status).toBe('PENDING');
 
       expect((await ack(job, 'SENT')).status).toBe(200);
@@ -340,7 +331,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(second.status).toBe(201);
       const retry = (await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>;
       await ack(retry, 'SENT');
-      // A second request while the first is live is refused by the existing 60 s cooldown.
       const tooSoon = await requestRegisterOtp(phone);
       expect([tooSoon.status, errorCode(tooSoon)]).toEqual([429, 'OTP_RATE_LIMITED']);
     });
@@ -429,7 +419,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     });
 
     it('never excuses a value because it LOOKS like a uuid or a timestamp: only the declared column / top-level key does', async () => {
-      // A content column, an undeclared key, a nested key, a list, a key with the declared name but a different place or a longer value: all content.
       expect(await rows({ body: LOOKALIKE_ID })).toBe(true);
       expect(await rows({ body: `2026-10-24T02:03:04.${OTP}Z` })).toBe(true);
       expect(await rows({ metadata: { id: LOOKALIKE_ID } })).toBe(true);
@@ -443,13 +432,11 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(await rows({ metadata: { session_id: ID, note: `${LOOKALIKE_ID}` } })).toBe(true);
       expect(await rows({ actorId: `${LOOKALIKE_ID} ` })).toBe(true);
       expect(await rows({ actorId: `code${OTP}` })).toBe(true);
-      // Text that contains an id or a time next to the code is content too.
       expect(await rows({ body: `${LOOKALIKE_ID} ` })).toBe(true);
       expect(await rows({ metadata: { id: `${LOOKALIKE_ID} ` } })).toBe(true);
       expect(await rows({ metadata: { note: `${LOOKALIKE_ID} ${OTP}` } })).toBe(true);
       expect(await rows({ metadata: { ids: [LOOKALIKE_ID, `otp-${OTP}`] } })).toBe(true);
       expect(await rows({ metadata: { [`otp${OTP}`]: true } })).toBe(true);
-      // The production rules: the same shape is excused only under the declared names.
       const declared = (metadata: unknown): Promise<boolean> =>
         rowsContainClearOtp(app.pool, 'SELECT $5::jsonb AS metadata', [JSON.stringify(metadata)], { columns: [], jsonKeys: TECHNICAL_JSON_KEYS }, OTP);
       expect(await declared({ session_id: LOOKALIKE_ID, user_id: LOOKALIKE_ID })).toBe(false);
@@ -467,7 +454,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       for (const raw of [`plain text ${OTP}`, `{"event":"cut off code${OTP}`, `[${OTP}]`, JSON.stringify([OTP]), JSON.stringify(OTP)]) {
         expect([raw, logContainsClearOtp([raw], OTP)]).toEqual([raw, true]);
       }
-      // The technical fields are the TOP-LEVEL ones; a field of the same name inside the content of the line is content.
       for (const over of [{ ctx: { request_id: LOOKALIKE_ID } }, { ctx: { time: `2026-10-24T02:03:04.${OTP}Z` } }, { detail: [{ request_id: LOOKALIKE_ID }] }, { message: LOOKALIKE_ID }, { path: `2026-10-24T02:03:04.${OTP}Z` }, { request_id: `${LOOKALIKE_ID}x` }, { time: `${LOOKALIKE_ID}` }]) {
         expect([JSON.stringify(over), logContainsClearOtp([line(over)], OTP)]).toEqual([JSON.stringify(over), true]);
       }
@@ -495,7 +481,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       await app.pool.query(`UPDATE app.phone_verifications SET expires_at = created_at + interval '1 millisecond' WHERE verification_id = $1::uuid`, [id]);
       expect(await sealedOf(id)).toBe('1');
 
-      // No claim, no heartbeat: only the sweep runs.
       const result = await app.running.app.get(SmsQueueService).sweep();
       expect(result.closed).toBeGreaterThanOrEqual(1);
       const job = await jobOf(id);
@@ -503,7 +488,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(await sealedOf(id)).toBe('0');
       expect((await challenge(id))?.status).toBe('DELIVERY_FAILED');
       expect(await deliveryOf(id)).toBe('EXPIRED');
-      // Idempotent: a second sweep changes nothing, and the dead job is never claimable.
       expect((await app.running.app.get(SmsQueueService).sweep()).closed).toBe(0);
       expect(await claim()).toBeNull();
     });
@@ -523,7 +507,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(await claim()).toBeNull();
       expect((await challenge(id))?.status).toBe('PENDING');
       expect(await deliveryOf(id)).toBe('UNCERTAIN');
-      // A late report from the (returning) phone still refines it, as before.
       expect((await ack(job, 'SENT')).status).toBe(200);
       expect((await verifyRegister(id, otp)).status).toBe(200);
     });
@@ -535,7 +518,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       app.track(phoneB.normalized);
       const queued = String(dataOf(await requestRegisterOtp(phoneA)).verification_id);
       const claimedId = String(dataOf(await requestRegisterOtp(phoneB)).verification_id);
-      // The oldest QUEUED job is handed out first; make sure it is the second one by claiming twice and keeping the 2nd.
       const first = (await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>;
       await app.running.app.get(SmsQueueService).sweep();
       for (const id of [queued, claimedId]) {
@@ -584,7 +566,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const killed = await requestRegisterOtp(phone);
       expect(killed.status).toBe(503);
       expect(await noChallenge()).toBe(0);
-      // The phone is told too: the heartbeat answer carries the switch and a claim hands nothing out.
       expect(dataOf(await heartbeat()).sending_enabled).toBe(false);
       expect(dataOf(await gw(device.token, '/jobs/claim', { sms_permission: true, paused: false })).job).toBeNull();
       expect((await ctl('enable')).code).toBe(0);
@@ -629,7 +610,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
         expect(capped.body.error?.details).toMatchObject({ reason: 'PHONE_HOUR' });
         expect(Number((capped.body.error?.details as { retry_after_seconds: number }).retry_after_seconds)).toBeGreaterThan(0);
         expect(capped.headers.get('retry-after')).not.toBeNull();
-        // Raising the limit takes effect on the next request, without a restart.
         await setOtpPolicy(loadIntegrationConfig().database.url, { phone_per_hour: 4 });
         expect((await requestRegisterOtp(phone)).status).toBe(201);
         const job = (await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>;
@@ -655,7 +635,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
         const outside = await requestRegisterOtp(blocked, strict);
         expect([outside.status]).toEqual([503]);
         expect(await count(strict.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [blocked.normalized])).toBe(0);
-        // Two jobs allowed by the daily cap of this application, the third is refused.
         for (let i = 0; i < 2; i += 1) {
           const response = await requestRegisterOtp(allowed, strict);
           expect(response.status).toBe(201);
@@ -671,6 +650,110 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       }
     });
 
+    it('a REGISTER flood that spends global_per_day never spends the account quota: reset and bank codes still go out, each lane has its own cap', async () => {
+      const url = loadIntegrationConfig().database.url;
+      await wipeQueue();
+      try {
+        await setOtpPolicy(url, { global_per_day: 2, account_per_day: 2 });
+        for (let i = 0; i < 2; i += 1) {
+          const phone = randomPhone();
+          app.track(phone.normalized);
+          expect((await requestRegisterOtp(phone)).status).toBe(201);
+          await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+        }
+        expect(app.running.logs.some((line) => line.includes('sms_register_quota_high') && line.includes('2/2'))).toBe(true);
+        const flood = randomPhone();
+        app.track(flood.normalized);
+        const capped = await requestRegisterOtp(flood);
+        expect([capped.status, errorCode(capped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(capped.body.error?.details).toMatchObject({ reason: 'GLOBAL_DAY' });
+
+        const user = await seedUser();
+        expect((await requestResetOtp(user.phone.local)).status).toBe(200);
+        const resetJob = await claim();
+        expect(resetJob?.to).toBe(user.phone.normalized);
+        await ack(resetJob as NonNullable<typeof resetJob>, 'FAILED');
+
+        const banker = randomPhone();
+        app.track(banker.normalized);
+        const verification = app.running.app.get(VerificationService);
+        const bank = await verification.requestBankOtp(banker.normalized, '198.51.100.9', verification.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A'), 'DRIVER');
+        expect(bank.delivery_status).toBe('PENDING_DELIVERY');
+        const bankJob = await claim();
+        expect(bankJob?.to).toBe(banker.normalized);
+        await ack(bankJob as NonNullable<typeof bankJob>, 'FAILED');
+
+        const other = await seedUser();
+        const accountCapped = await requestResetOtp(other.phone.local);
+        expect([accountCapped.status, errorCode(accountCapped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(await claim()).toBeNull();
+        await setOtpPolicy(url, { global_per_day: 3, account_per_day: 2 });
+        const next = randomPhone();
+        app.track(next.normalized);
+        expect((await requestRegisterOtp(next)).status).toBe(201);
+        await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+      } finally {
+        await setOtpPolicy(url);
+        await wipeQueue();
+      }
+    });
+
+    it('counts every address of one /24 together for REGISTER and keeps another /24 apart (forwarded by a trusted proxy)', async () => {
+      const url = loadIntegrationConfig().database.url;
+      const proxied = await startAdminApp({ smsGateway: OPEN, configOverride: CLIENT_AUTH_ON, trustedProxyIps: ['127.0.0.1'] });
+      await wipeQueue();
+      const from = (address: string) => {
+        const phone = randomPhone();
+        app.track(phone.normalized);
+        return api(proxied.running.baseUrl, 'POST', '/auth/phone-verifications', {
+          body: { phone: phone.local, purpose: 'REGISTER' },
+          headers: { 'x-forwarded-for': address },
+        });
+      };
+      try {
+        await setOtpPolicy(url, { register_subnet_per_hour: 2 });
+        for (const address of ['10.20.30.1', '10.20.30.2']) {
+          expect((await from(address)).status).toBe(201);
+          await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+        }
+        const capped = await from('10.20.30.3');
+        expect([capped.status, errorCode(capped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(capped.body.error?.details).toMatchObject({ reason: 'IP_HOUR' });
+        expect((await from('10.20.31.1')).status).toBe(201);
+        await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+      } finally {
+        await setOtpPolicy(url);
+        await wipeQueue();
+        await proxied.close();
+      }
+    });
+
+    it('caps REGISTER per /24 address range from the policy, apart from the per-address limit', async () => {
+      const url = loadIntegrationConfig().database.url;
+      await wipeQueue();
+      try {
+        await setOtpPolicy(url, { register_subnet_per_hour: 2 });
+        for (let i = 0; i < 2; i += 1) {
+          const phone = randomPhone();
+          app.track(phone.normalized);
+          expect((await requestRegisterOtp(phone)).status).toBe(201);
+          await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+        }
+        const third = randomPhone();
+        app.track(third.normalized);
+        const capped = await requestRegisterOtp(third);
+        expect([capped.status, errorCode(capped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(capped.body.error?.details).toMatchObject({ reason: 'IP_HOUR' });
+        expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [third.normalized])).toBe(0);
+        const user = await seedUser();
+        expect((await requestResetOtp(user.phone.local)).status).toBe(200);
+        await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+      } finally {
+        await setOtpPolicy(url);
+        await wipeQueue();
+      }
+    });
+
     it('a default application (flag off) has no gateway routes and no SMS_OTP recovery; DISABLED_TEST stays closed here', async () => {
       const off = await api(closed.running.baseUrl, 'POST', '/sms-gateway/heartbeat', { bearer: device.token, body: {} });
       expect(off.status).toBe(404);
@@ -680,7 +763,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const config = await api(closed.running.baseUrl, 'GET', '/account-recovery/config');
       expect(config.body).toEqual({ data: { mode: 'UNAVAILABLE' } });
 
-      // The SMS application: its mode is SMS_OTP and the no-OTP test reset is NOT reachable (no bypass of the OTP).
       const on = await api(app.running.baseUrl, 'GET', '/account-recovery/config');
       expect(on.body).toEqual({ data: { mode: 'SMS_OTP' } });
       const bypass = await api(app.running.baseUrl, 'POST', '/account-recovery/reset-test', {
@@ -719,7 +801,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(text).toMatch(/^11Food&Ship: Ma OTP cua ban la [0-9]{6}\. Hieu luc 5 phut\. Khong chia se ma nay\.$/);
       expect((await jobOf(id))?.purpose).toBe('RESET_PASSWORD');
 
-      // A REGISTER verify route does not accept a RESET challenge, and the other way round.
       expect(errorCode(await verifyRegister(id, otp))).toBe('OTP_INVALID');
       expect((await challenge(id))?.attempt_count).toBe(0);
       const verified = await verifyReset(id, otp);
@@ -727,18 +808,23 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(dataOf(verified).purpose).toBe('RESET_PASSWORD');
       const proof = String(dataOf(verified).verification_token);
 
-      // The reset proof is useless for registration.
       const asRegister = await api(app.running.baseUrl, 'POST', '/client-auth/register', {
         headers: { 'idempotency-key': randomUUID() },
         body: { phone: user.phone.local, password: NEW_PASSWORD, verification_token: proof, device: { device_id: 'dev-register-0002', platform: 'WEB', app: 'FOOD' }, full_name: 'Người dùng thử', consent: { ...CONSENT } },
       });
       expect(asRegister.status).toBeGreaterThanOrEqual(400);
 
+      for (const weak of ['12345678', 'Iloveyou1', `${user.phone.local.slice(-8)}xyz`, `x${user.phone.normalized}`]) {
+        const refused = await resetPassword(proof, weak);
+        expect([refused.status, errorCode(refused)]).toEqual([400, 'BAD_REQUEST']);
+      }
+      expect(await count(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE token_digest = $1 AND consumed_at IS NULL', [digestToken(proof)])).toBe(1);
+      expect((await loginWith(PASSWORD)).status).toBe(200);
+
       const key = randomUUID();
       const done = await resetPassword(proof, NEW_PASSWORD, key);
       expect([done.status, done.body]).toEqual([200, { data: { next: 'LOGIN' } }]);
       expect(done.text).not.toContain(NEW_PASSWORD);
-      // Nothing logged the user in.
       expect(done.body.data).not.toHaveProperty('access_token');
 
       const me = await api(app.running.baseUrl, 'GET', '/client-auth/me', { bearer: oldToken });
@@ -747,7 +833,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect((await loginWith(NEW_PASSWORD)).status).toBe(200);
       expect(await count(app.pool, `SELECT 1 FROM app.user_roles WHERE user_id = $1::uuid AND role = 'CUSTOMER'`, [user.userId])).toBe(1);
 
-      // Exact replay answers the same; a different request with a consumed proof is refused; the old OTP is spent.
       const replay = await resetPassword(proof, NEW_PASSWORD, key);
       expect([replay.status, replay.body]).toEqual([200, { data: { next: 'LOGIN' } }]);
       const second = await resetPassword(proof, 'Another-Passw0rd-Entirely');
@@ -786,7 +871,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(job.to).toBe(known.phone.normalized);
       await ack(job, 'SENT');
 
-      // Same cooldown answer for every number, and a phone that was never sent anything can never be verified.
       for (const phone of [known.phone.local, unknown.local, system.phone.local]) {
         const again = await requestResetOtp(phone);
         expect([again.status, errorCode(again)]).toEqual([429, 'OTP_RATE_LIMITED']);
@@ -802,7 +886,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     it('never resets SYSTEM, even with a perfectly valid RESET_PASSWORD proof for its number', async () => {
       const system = await createSystem(app);
       const before = await app.pool.query('SELECT password_hash, version FROM app.users WHERE user_id = $1::uuid', [system.userId]);
-      // Manufacture the strongest possible attack: a verified challenge and an unexpired proof row for the SYSTEM phone.
       const verificationId = randomUUID();
       const proofToken = 'S'.repeat(43);
       await app.pool.query(
@@ -867,7 +950,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect((await app.call('POST', '/login', { body: loginBody(admin) })).status).toBe(401);
       const fresh = await app.call('POST', '/login', { body: loginBody(admin, { password: NEW_PASSWORD }) });
       expect(fresh.status).toBe(200);
-      // The TOTP is still required and unchanged: the password alone never gives a session.
       expect(String(fresh.body.data?.next_step)).toBe('VERIFY_TOTP');
       expect((await app.pool.query('SELECT factor_id, state FROM app.admin_totp_factors WHERE user_id = $1::uuid', [admin.userId])).rows).toEqual(factorBefore.rows);
       const audit = await app.pool.query<{ metadata: Record<string, unknown> }>(
@@ -895,7 +977,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     });
   });
 
-  // Issue #117: ONE shared, atomic set of OTP limits (cooldown, phone hour/day, client address hour) read from PostgreSQL on every request.
   describe('issue #117 shared OTP limits', () => {
     const url = (): string => loadIntegrationConfig().database.url;
     let trusted: AdminApp;
@@ -912,7 +993,10 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     };
     const accepted = (response: ApiResponse): boolean => response.status === 200 || response.status === 201;
     const reasonOf = (response: ApiResponse): unknown => (response.body.error?.details as { reason?: string } | undefined)?.reason;
-    const ipRows = async (): Promise<number> => count(app.pool, 'SELECT 1 FROM app.otp_ip_requests');
+    const loopbackSubnetHmac = (): string =>
+      app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify([OTP_REGISTER_SUBNET_HMAC_DOMAIN, registerSubnetOf('127.0.0.1')]));
+    const ipRows = async (): Promise<number> => count(app.pool, 'SELECT 1 FROM app.otp_ip_requests WHERE ip_hmac <> $1', [loopbackSubnetHmac()]);
+    const subnetRows = async (): Promise<number> => count(app.pool, 'SELECT 1 FROM app.otp_ip_requests WHERE ip_hmac = $1', [loopbackSubnetHmac()]);
 
     beforeAll(async () => {
       trusted = await startAdminApp({ smsGateway: OPEN, trustedProxyIps: ['127.0.0.1'] });
@@ -929,7 +1013,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     it('REGISTER, RESET_PASSWORD, the admin reset and the account recovery share ONE cooldown per phone, whatever the app or the flow', async () => {
       const user = await seedUser();
       const first = await requestOn(app, 'register', user.phone.local);
-      // The number is registered: the registration flow says so, and that is NOT a quota use; the reset flows then take the cooldown.
       expect(first.status).toBe(409);
       expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [user.phone.normalized])).toBe(0);
 
@@ -946,7 +1029,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       }
       expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [unknown.normalized])).toBe(1);
 
-      // The cooldown is the CURRENT policy value counted from the challenge: shortening it applies to the next request, without a restart.
       await app.pool.query(`UPDATE app.phone_verifications SET created_at = created_at - interval '20 seconds', expires_at = expires_at - interval '20 seconds', resend_not_before = resend_not_before - interval '20 seconds' WHERE phone_normalized = $1`, [unknown.normalized]);
       expect((await requestOn(app, 'reset', unknown.local)).status).toBe(429);
       await setOtpPolicy(url(), { cooldown_seconds: 15 });
@@ -967,13 +1049,10 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       }
       expect(seen).toEqual([['OTP_INVALID', 2], ['OTP_INVALID', 1], ['OTP_LOCKED', 0]]);
       expect((await challenge(id))?.status).toBe('LOCKED');
-      // The app goes back to step 1 and asks again at once: the server still holds the cooldown.
       const again = await requestOn(app, 'register', phone.local);
       expect([again.status, errorCode(again), reasonOf(again)]).toEqual([429, 'OTP_RATE_LIMITED', 'COOLDOWN']);
-      // A different flow or app does not get a fresh budget either.
       expect(reasonOf(await requestOn(app, 'reset', phone.local))).toBe('COOLDOWN');
 
-      // An existing account whose reset challenge is locked is untouched: same user, still ACTIVE, still able to sign in.
       const user = await seedUser();
       const before = (await app.pool.query('SELECT status, version, password_hash FROM app.users WHERE user_id = $1::uuid', [user.userId])).rows[0];
       const resetId = String(dataOf(await requestOn(app, 'reset', user.phone.local)).verification_id);
@@ -1019,10 +1098,8 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const retry = (hour.body.error?.details as { retry_after_seconds: number }).retry_after_seconds;
       expect(retry).toBeGreaterThan(3000);
       expect(retry).toBeLessThanOrEqual(3600);
-      // The oldest challenge leaves the 1 hour window (still inside the day): one more fits.
       await age(3545);
       expect((await requestOn(app, 'recover', phone.local)).status).toBe(200);
-      // Three challenges are inside the day (limit 3) although none is inside the hour any more: the day limit holds.
       await age(3700);
       const day = await requestOn(app, 'reset', phone.local);
       expect([day.status, reasonOf(day)]).toEqual([429, 'PHONE_DAY']);
@@ -1042,15 +1119,17 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const refused = await requestOn(app, 'register', randomPhone().local);
       expect([refused.status, reasonOf(refused)]).toEqual([429, 'IP_HOUR']);
       expect(await ipRows()).toBe(3);
+      expect(await subnetRows()).toBe(1);
       const stored = (await app.pool.query<{ ip_hmac: string }>('SELECT ip_hmac FROM app.otp_ip_requests')).rows;
       for (const row of stored) {
         expect(row.ip_hmac).toMatch(/^[0-9a-f]{64}$/);
         expect(row.ip_hmac).not.toContain('127');
       }
-      // A refused request leaves nothing behind (no challenge, no queue row, no counter row).
-      expect(await count(app.pool, 'SELECT 1 FROM app.sms_jobs')).toBe(1); // only the first REGISTER queued an SMS (the two resets are for unknown numbers)
-      // Sliding window: the oldest request leaves the hour and one more fits.
-      await app.pool.query(`UPDATE app.otp_ip_requests SET created_at = created_at - interval '61 minutes' WHERE request_id = (SELECT request_id FROM app.otp_ip_requests ORDER BY created_at LIMIT 1)`);
+      expect(await count(app.pool, 'SELECT 1 FROM app.sms_jobs')).toBe(1);
+      await app.pool.query(
+        `UPDATE app.otp_ip_requests SET created_at = created_at - interval '61 minutes' WHERE request_id = (SELECT request_id FROM app.otp_ip_requests WHERE ip_hmac <> $1 ORDER BY created_at LIMIT 1)`,
+        [loopbackSubnetHmac()],
+      );
       expect((await requestOn(app, 'register', randomPhone().local)).status).toBe(201);
     });
 
@@ -1062,6 +1141,7 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(results.filter(accepted)).toHaveLength(4);
       expect(results.filter((r) => !accepted(r)).every((r) => r.status === 429 && reasonOf(r) === 'IP_HOUR')).toBe(true);
       expect(await ipRows()).toBe(4);
+      expect(await subnetRows()).toBe(results.filter((r, index) => index % 2 === 0 && accepted(r)).length);
     });
 
     it('does not believe X-Forwarded-For from an untrusted peer: rotating the header gives no new budget', async () => {
@@ -1082,11 +1162,8 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
         trusted.track(phone.normalized);
         return (await requestOn(trusted, 'register', phone.local, forwarded === undefined ? {} : { 'x-forwarded-for': forwarded })).status;
       };
-      // Two clients behind the same public address (NAT) share 2 requests; a third client has its own.
       expect([await call('203.0.113.10'), await call('203.0.113.10'), await call('203.0.113.10'), await call('203.0.113.11')]).toEqual([201, 201, 429, 201]);
-      // IPv6: two addresses of one /64 share, another /64 does not.
       expect([await call('2001:db8:aa:1::1'), await call('2001:db8:aa:1:ffff:ffff:ffff:ffff'), await call('2001:db8:aa:1::77'), await call('2001:db8:aa:2::1')]).toEqual([201, 201, 429, 201]);
-      // A trusted proxy that sends no forwarded address, or several, is refused instead of being limited under a wrong identity.
       expect(await call(undefined)).toBe(400);
       expect(await call('203.0.113.12, 198.51.100.9')).toBe(400);
     });
@@ -1120,7 +1197,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(Object.keys(dataOf(a)).sort()).toEqual(Object.keys(dataOf(b)).sort());
       const [a2, b2] = [await requestOn(app, 'reset', known.phone.local), await requestOn(app, 'reset', unknown.local)];
       expect([a2.status, errorCode(a2), reasonOf(a2)]).toEqual([b2.status, errorCode(b2), reasonOf(b2)]);
-      // Only the registered number queued an SMS; the unknown one is indistinguishable from outside.
       expect(await count(app.pool, 'SELECT 1 FROM app.sms_jobs')).toBe(1);
       expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = ANY($1::text[])', [[known.phone.normalized, unknown.normalized]])).toBe(2);
       expect(await ipRows()).toBe(2);
@@ -1154,7 +1230,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const j2Before = await jobOf(id2);
       expect(j2Before?.status).toBe('QUEUED');
 
-      // Retry with the exact same claim_request_id (simulating lost response)
       const retryRes = await gw(device.token, '/jobs/claim', {
         claim_request_id: claimReqId,
         sms_permission: true,
@@ -1167,7 +1242,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(retryJob.attempt_id).toBe(claimReqId);
       expect(retryJob.text).toBe(job1.text);
 
-      // Verify job2 was NOT claimed by the retry
       const j2After = await jobOf(id2);
       expect(j2After?.status).toBe('QUEUED');
 
@@ -1190,7 +1264,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(firstRes.status).toBe(200);
       const job = dataOf(firstRes).job as { job_id: string; attempt_id: string };
 
-      // Pair a second device
       const otherDevice = await pair('Second phone for conflict test');
       const conflictRes = await gw(otherDevice.token, '/jobs/claim', {
         claim_request_id: claimReqId,
@@ -1200,7 +1273,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(conflictRes.status).toBe(409);
       expect(errorCode(conflictRes)).toBe('GATEWAY_CLAIM_CONFLICT');
 
-      // Retry with paused = true or sms_permission = false returns no job
       const pausedRes = await gw(device.token, '/jobs/claim', {
         claim_request_id: claimReqId,
         sms_permission: true,
@@ -1265,7 +1337,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(firstRes.status).toBe(200);
       expect(dataOf(firstRes).job).not.toBeNull();
 
-      // Expire the lease in the database and run sweep
       await app.pool.query(
         `UPDATE app.sms_jobs SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE attempt_id = $1::uuid`,
         [expiredReqId],
@@ -1276,7 +1347,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(closed?.status).toBe('UNKNOWN');
       expect(closed?.result_code).toBe('LEASE_EXPIRED');
 
-      // Retry with the expired request ID
       const retryRes = await gw(device.token, '/jobs/claim', {
         claim_request_id: expiredReqId,
         sms_permission: true,
@@ -1319,8 +1389,6 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const job = dataOf(claimRes).job as { job_id: string; attempt_id: string; text: string };
       const otp = otpOf(job.text);
 
-      // Dò toàn bộ bảng app.idempotency_records qua t::text (mọi cột của row)
-      // và kiểm tra tường minh các cột văn bản / JSONB (scope_id, operation_id, idempotency_key, replay_guard)
       const recordsCount = await count(
         app.pool,
         `SELECT 1 FROM app.idempotency_records t

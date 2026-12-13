@@ -7,10 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// PNG renders of "one page per order": the two lists (Đơn món / Giao hàng), the unified order page and its Diễn biến. Skipped unless N11_SCREENSHOTS names an
-// output directory:  N11_SCREENSHOTS=/tmp/shots flutter test test/one_page_order_screenshots_test.dart
-// Widget renders on fixtures (the story lines are the ones the server writes); nothing here talks to a server and none of it is device acceptance.
-
 Map<String, Object?> _delivery({required String state, bool incident = false, Map<String, Object?>? result}) => <String, Object?>{
       'delivery_id': 'd2',
       'code': 'G-2',
@@ -140,7 +136,6 @@ void main() {
     final SampleShopSource direct = SampleShopSource();
     OrderRuntime runtimeOf(ShopOrderSource shop) => OrderRuntime(customer: SampleCustomerOrders(store), shop: shop, cart: CartController(source: SampleCustomerOrders(store)));
 
-    // 1-2. The two lists of "Đơn hàng": orders on one side, direct calls on the other.
     final Widget tab = Scaffold(appBar: AppBar(title: const Text('Đơn hàng')), body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: ShopOrdersTab(runtime: runtimeOf(SampleShopOrders(store)), deliveries: direct)));
     await pumpScreen(tester, tab, height: 900);
     await shot(tester, '01-don-mon');
@@ -150,7 +145,6 @@ void main() {
     }
     await shot(tester, '02-giao-hang');
 
-    // 3. A call that failed: the order page holds the goods handling and tells the story once.
     final Map<String, Object?> failed = _delivery(state: 'failed', incident: true, result: <String, Object?>{'outcome': 'failed', 'at': '2026-10-20T11:20:00Z', 'reason': 'Không liên lạc được người nhận: Gọi ba lần không được', 'goods_condition': 'WITH_SHIPPER'});
     final Map<String, Object?> failedOrder = _order(
       delivery: failed,
@@ -168,7 +162,6 @@ void main() {
     await pumpScreen(tester, ShopOrderDetailScreen(runtime: runtimeOf(_Orders(store, failedOrder)), orderId: 'o1', deliveries: _Deliveries(failed)), height: 2400);
     await shot(tester, '03-chi-tiet-don-giao-that-bai');
 
-    // 4. The late-pickup order of the Owner's example: the call is cancelled, the order is not.
     final Map<String, Object?> late = _delivery(state: 'cancelled_by_system', result: <String, Object?>{'outcome': 'search_stopped', 'at': '2026-10-20T12:25:00Z', 'reason': 'Shipper chưa lấy hàng quá thời gian quy định', 'goods_condition': null});
     final Map<String, Object?> lateOrder = _order(
       delivery: late,

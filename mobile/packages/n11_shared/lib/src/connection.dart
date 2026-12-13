@@ -3,10 +3,6 @@ import 'config.dart';
 import 'errors.dart';
 import 'health.dart';
 
-// The text behind "Sao chép thông tin lỗi": what a support person needs, and nothing that could be a secret. Every line is built
-// from the closed vocabulary of errors.dart or from public build facts; the only free-text value (the server address) goes
-// through sanitizeDiagnosticText. The source commit is public and is added after sanitizing.
-
 String formatStamp(DateTime moment) {
   String two(int value) => value.toString().padLeft(2, '0');
   return '${two(moment.day)}/${two(moment.month)}/${moment.year} ${two(moment.hour)}:${two(moment.minute)}:${two(moment.second)}';

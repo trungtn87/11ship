@@ -21,12 +21,6 @@ interface StatusResponse {
   status(code: number): unknown;
 }
 
-/**
- * POST /v1/admin/users/:user_id/lock and /unlock (M01-ADMIN, D15). Same order as every administration POST: transport (exact
- * Origin, JSON) -> ingress quota -> strict parser -> unlocked cookie/CSRF precheck -> the coordinator. The SESSION cookie is
- * the only credential; the target comes from the path and the actor from the session, never from the body. No-store comes
- * from the module. Nothing here logs a body, a header or a cookie.
- */
 @Controller('admin')
 export class AdminAccountLockController {
   readonly #origins: ReadonlySet<string>;
@@ -67,7 +61,6 @@ export class AdminAccountLockController {
     return this.#change('unlock', userId, body, request, response, csrf, idempotencyKey);
   }
 
-  /** Delete (Owner decision 2026-10-14): permanent when the account has no business data, otherwise a lock at the owner's request. */
   @Post('users/:user_id/delete')
   @HttpCode(200)
   delete(
@@ -99,7 +92,6 @@ export class AdminAccountLockController {
     return { data: outcome.payload };
   }
 
-  /** Transport, then the ingress quota (its own short transaction, committed, never given back). */
   async #ingress(request: AdminRequest): Promise<void> {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) {

@@ -1,21 +1,10 @@
-/**
- * A verified SePay transfer, from either source (docs: developer.sepay.vn tich-hop-webhook and sepay-api/v2/giao-dich/danh-sach, 19-20/11/2026).
- * The webhook path sets webhookEventId; the reconciliation path sets sepayTransactionUuid. The two identifiers are different and are never
- * compared with each other: the bank identity (account, reference, amount, time) is what makes one transfer one transfer.
- * Only the fields the decision and the evidence need are kept; the description and the running balance are not stored (data minimisation).
- */
 export interface SepayTransferEvent {
-  /** SePay's integer webhook id (identical across retries and replays). Null for an event that came from the transactions API. */
   readonly webhookEventId: number | null;
-  /** SePay's transaction UUID from the transactions API. Null for a webhook event. */
   readonly sepayTransactionUuid: string | null;
   readonly gateway: string;
-  /** SePay sends Vietnam time without a zone; it is stored as a timestamp with +07:00. */
   readonly transactionAtIso: string;
-  /** The text as SePay sent it ("YYYY-MM-DD HH:mm:ss"); part of the bank identity so two transfers at the same second stay distinct. */
   readonly transactionDateText: string;
   readonly accountNumber: string;
-  /** Null when SePay extracted no code. Null and empty are different facts; both mean "no code" to the decision. */
   readonly code: string | null;
   readonly content: string;
   readonly transferType: 'in' | 'out';
@@ -35,7 +24,6 @@ function instantOf(iso: string): boolean {
   return !Number.isNaN(Date.parse(iso));
 }
 
-/** Returns the event, or undefined when any field is missing or has the wrong type or shape. Never throws. */
 export function parseSepayEvent(body: unknown): SepayTransferEvent | undefined {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return undefined;
@@ -71,11 +59,6 @@ export function parseSepayEvent(body: unknown): SepayTransferEvent | undefined {
   };
 }
 
-/**
- * One item of GET /v2/transactions (requested with timestamp_format=iso8601, so the time carries +07:00). Returns the same event shape as
- * the webhook, with the bank identity built from the same text, so a transfer seen by both paths has the same key. Undefined when anything
- * is not exactly as documented: the caller then stops the run instead of guessing.
- */
 export function parseSepayApiTransaction(item: unknown): SepayTransferEvent | undefined {
   if (typeof item !== 'object' || item === null || Array.isArray(item)) {
     return undefined;

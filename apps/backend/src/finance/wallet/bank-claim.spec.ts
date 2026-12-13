@@ -7,9 +7,6 @@ import { BANK_CLAIM_CONFLICT_MESSAGE, BANK_RECORD_RECOVERY, isBankClaimConflict 
 import { TopupSettlementRepository } from './topup-settlement-repository';
 import { WithdrawalRepository } from './withdrawal-repository';
 
-// One bank transaction, one owner: the claim function raises a unique violation without a constraint name when the identity belongs to the other kind of wallet owner.
-// Every path that writes a bank record reads it as a valid duplicate (BANK_TRANSACTION_ALREADY_RECORDED / "bank_record_exists"), never as an internal error.
-
 const claimError = Object.assign(new Error(`${BANK_CLAIM_CONFLICT_MESSAGE}: this bank transaction already belongs to another wallet owner`), { code: '23505' });
 
 type Call = { text: string; options: unknown };

@@ -1,10 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-// What this build is and where it talks to. Everything comes from --dart-define at build time (CI passes them); a build without
-// API_BASE_URL has no server address and says so, it never guesses one.
-
-/// Which key signed the APK. `stable` = the key stored in the GitHub Secrets (updates install over older builds);
-/// `ephemeral` = a throw-away CI key (an older build must be uninstalled first); `unknown` = a local/dev build.
 enum SigningMode {
   stable,
   ephemeral,
@@ -33,8 +28,6 @@ enum SigningMode {
   }
 }
 
-/// `https://host[:port]` from a build define, or null when it is missing or not a plain HTTPS origin. A path, query, fragment,
-/// user-info or any other scheme makes it invalid: health checks are only ever sent over HTTPS.
 Uri? parseApiBaseUrl(String raw) {
   final String text = raw.trim();
   if (text.isEmpty) {
@@ -91,18 +84,14 @@ class AppConfig {
   final SigningMode signing;
   final String flutterVersion;
 
-  /// The non-secret environment identifier signed into every device proof (the server pins the same value). Empty = this build
-  /// cannot sign in.
   final String deviceEnvironment;
 
-  /// The validated server origin, or null (then no request is made and the screens say the address is missing).
   Uri? get apiUri => parseApiBaseUrl(apiBaseUrl);
 
   static final RegExp _sha = RegExp(r'^[0-9a-f]{40}$');
 
   bool get hasKnownSource => _sha.hasMatch(sourceSha);
 
-  /// First 12 characters of the source commit, or a plain "unknown" (never an invented value).
   String get sourceShaShort => hasKnownSource ? sourceSha.substring(0, 12) : 'Không rõ';
 
   String get versionLabel => buildNumber == '0' ? versionName : '$versionName (bản dựng $buildNumber)';

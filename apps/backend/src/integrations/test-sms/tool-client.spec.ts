@@ -5,8 +5,6 @@ import { TestSmsInbox } from './test-sms-inbox';
 import { startTestSmsListener, RunningTestSmsListener } from './test-sms-listener';
 import { ToolClientError, ToolClientErrorKind, createToolClient } from './tool-client';
 
-// TS05/TS07 (tool client): talks to the REAL listener; also checks fail-closed behaviour against hostile servers.
-
 const TOKEN = 'T'.repeat(43);
 const PHONE = '+84901234567';
 const stoppers: (() => Promise<void>)[] = [];

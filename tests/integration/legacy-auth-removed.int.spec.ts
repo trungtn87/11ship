@@ -1,10 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AuthApp, startAuthApp } from './support/auth-fixtures';
 
-// OD-1 — the four legacy /v1/auth account routes are gone (the replacement is /v1/client-auth/*). Each answers 404 whatever
-// the method, body or credentials, and no duplicate route answers instead. The phone-verification routes of the same
-// controller stay (Phase 3) and are covered by their own suites.
-
 describe('OD-1 — legacy /auth account routes are removed', () => {
   let app: AuthApp;
 

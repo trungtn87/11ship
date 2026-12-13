@@ -10,10 +10,6 @@ import { OpsAnomalyService } from './ops-anomaly-service';
 const SNAPSHOT_EVERY_MS = 15 * 60_000;
 const DETECT_EVERY_MS = 60 * 60_000;
 
-/**
- * Two slow ticks in the API process (started only where the M13 worker is, never in tests, which call the services): the 15-minute count of Shippers who are Online
- * (counts only) and the hourly anomaly detector (idempotent; it only opens or refreshes cases for people to review).
- */
 @Injectable()
 export class OpsAnalyticsRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   #timers: ReturnType<typeof setInterval>[] = [];

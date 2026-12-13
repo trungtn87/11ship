@@ -27,12 +27,6 @@ interface StatusResponse {
 
 type Header = string | string[] | undefined;
 
-/**
- * /v1/admin/shipping-fee-policy (M06-A, Administration web): GET the state (table in force, draft, version history), POST draft, POST apply,
- * POST preview. SYSTEM changes, any ADMIN reads and previews. The SESSION cookie is the only credential. Same order as every administration
- * write: exact Origin, JSON, ingress quota, strict parser, cookie/CSRF precheck, then the service authorizes again under locks. No-store
- * comes from the module.
- */
 @Controller('admin/shipping-fee-policy')
 export class ShippingFeePolicyController {
   readonly #origins: ReadonlySet<string>;
@@ -86,7 +80,6 @@ export class ShippingFeePolicyController {
     return { data: await this.policy.preview(token, csrf, parsePreviewBody(body)) };
   }
 
-  /** Transport, then the ingress quota (its own short transaction, committed, never given back). Returns the SESSION cookie token. */
   async #ingress(request: AdminRequest): Promise<string | undefined> {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) {
@@ -100,10 +93,6 @@ export class ShippingFeePolicyController {
   }
 }
 
-/**
- * /v1/admin/shipping-eligibility-policy (M06-B/C, Administration web): GET the limits and their change history, POST a change (SYSTEM only; any
- * ADMIN reads). Same transport order as the fee-policy routes. No-store comes from the module.
- */
 @Controller('admin/shipping-eligibility-policy')
 export class ShippingEligibilityPolicyController {
   readonly #origins: ReadonlySet<string>;
@@ -148,7 +137,6 @@ export class ShippingEligibilityPolicyController {
   }
 }
 
-/** /v1/admin/system-settings/order-parameters (SYSTEM changes, any ADMIN reads): "Thời gian trả lời đề xuất phí" in minutes. Same transport order as the eligibility policy. */
 @Controller('admin/system-settings/order-parameters')
 export class OrderParametersController {
   readonly #origins: ReadonlySet<string>;

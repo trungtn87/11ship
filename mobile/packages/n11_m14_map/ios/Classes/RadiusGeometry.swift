@@ -1,6 +1,5 @@
 import Foundation
 
-/// Pure geometry for the receiving-area circle: the same sphere and the same maths as RadiusGeometry.kt and the backend rule.
 enum RadiusGeometry {
     static let earthRadiusM = 6_371_008.8
     static let ringSteps = 360
@@ -14,14 +13,12 @@ enum RadiusGeometry {
         return (lat2 * 180 / .pi, lon2 * 180 / .pi)
     }
 
-    /// A closed ring (first point repeated last) of (lat, lon), starting north and going clockwise.
     static func ring(lat: Double, lon: Double, radiusM: Double) -> [(Double, Double)] {
         (0...ringSteps).map { destination(lat: lat, lon: lon, distanceM: radiusM, bearingRad: 2.0 * .pi * Double($0 % ringSteps) / Double(ringSteps)) }
     }
 
     static let worldRing: [(Double, Double)] = [(-85, -180), (85, -180), (85, 180), (-85, 180), (-85, -180)]
 
-    /// [south, west, north, east] of the smallest lat/lon box holding the circle.
     static func bounds(lat: Double, lon: Double, radiusM: Double) -> (Double, Double, Double, Double) {
         let angular = radiusM / earthRadiusM
         let latDelta = angular * 180 / .pi

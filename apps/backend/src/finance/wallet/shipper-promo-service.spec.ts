@@ -3,8 +3,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { FeeParameters, WalletFeeParametersRepository } from './wallet-fee-parameters-repository';
 import { ShipperPromoService } from './shipper-promo-service';
 
-// The Shipper's monthly bucket is fixed at the first capture of the month, a level of zero included.
-
 const DRIVER = 'driver-1';
 const NOW = Date.UTC(2026, 11, 10, 5, 0, 0);
 
@@ -58,7 +56,6 @@ describe('Shipper monthly promotion bucket', () => {
     await expect(use('a2', 1_000n)).resolves.toBe(0n);
     expect(state.usages).toEqual([]);
     expect(state.buckets.get('2026-12-01')).toMatchObject({ granted: 0n });
-    // The next month takes the level configured then.
     await expect(use('a3', 1_000n, Date.UTC(2027, 0, 5))).resolves.toBe(1_000n);
     expect(state.buckets.get('2027-01-01')).toMatchObject({ granted: 50_000n, used: 1_000n });
   });

@@ -1,10 +1,6 @@
 import { request as httpRequest } from 'node:http';
 import { TEST_SMS_LOOPBACK_HOST, TestSmsPurpose, isTestSmsPurpose } from './test-sms-types';
 
-// HTTP client of the operator tool (M01.22). READ-ONLY by construction: it can only issue GET to the two routes of the
-// private listener on 127.0.0.1. It follows no redirect, caps the time and the size of a response, validates the shape
-// of every answer and never puts the token or a code anywhere except the Authorization header / the caller's screen.
-
 export type ToolClientErrorKind =
   | 'UNREACHABLE'
   | 'TIMEOUT'

@@ -6,8 +6,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { DeliveryOfferReader } from './delivery-ports';
 import { DeliveryRepository } from './delivery-repository';
 
-// The hold a delivery needs is judged at the instant the caller gives (the acceptance's database-clock instant), never at a second reading of the clock.
-// The window ends at 2026-12-28T23:59:59.999+07:00. Its end is exclusive: AT that instant the old rule (1.000 VND) applies again.
 const UNTIL = Date.UTC(2026, 11, 28, 16, 59, 59, 999);
 const context = {} as TransactionContext;
 

@@ -30,23 +30,15 @@ import { formatDateTime, h, message, primary, secondary, setMessage } from './do
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Shipper" (list and detail) and "Hệ thống › Tham số hệ thống › Ví Shipper" (M03). It draws what the server said and
-// sends one request per click: the page decides no right and no state (the buttons shown follow the state the server returned, and the
-// server refuses again whatever is sent). Every node is created with createElement/textContent (no innerHTML). While a command runs its
-// popup is locked, so it cannot be sent twice; after an unknown outcome only "Thử lại" (the same Idempotency-Key) is offered.
-
 export interface ShipperHost {
   readonly source: ShipperSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly go: (route: Route) => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** SYSTEM may change the system parameters; every other administrator only reads them. The server refuses a write from anyone else. */
   readonly canEditParameters?: boolean;
-  /** Where popups are mounted (the page body by default). */
   readonly dialogHost?: HTMLElement;
 }
 
@@ -64,7 +56,6 @@ function maskedNumber(value: string): string {
   return value.length <= 4 ? value : `${'•'.repeat(value.length - 4)}${value.slice(-4)}`;
 }
 
-/** The sentence for a command result that did not succeed (the dialog keeps it in its status area). */
 function failureText(result: ShipperCommandResult): string | undefined {
   switch (result.kind) {
     case 'conflict':
@@ -83,8 +74,6 @@ function failureText(result: ShipperCommandResult): string | undefined {
       return undefined;
   }
 }
-
-// ---- list ------------------------------------------------------------------------------------------------------------------
 
 export class ShipperListView {
   readonly #search: HTMLInputElement;
@@ -215,15 +204,12 @@ export class ShipperListView {
   }
 }
 
-// ---- detail ----------------------------------------------------------------------------------------------------------------
-
 interface CommandSpec {
   readonly name: ShipperCommandName;
   readonly title: string;
   readonly text: string;
   readonly confirm: string;
   readonly danger?: boolean;
-  /** The reason is required (reject, lock, ...). */
   readonly reason?: boolean;
   readonly driverType?: DriverType;
 }
@@ -461,7 +447,6 @@ export class ShipperDetailView {
     return button;
   }
 
-  /** The confirmation popup of one command. One request in flight; an unknown outcome offers only the same request again. */
   #ask(spec: CommandSpec): void {
     const shipper = this.#shipper;
     if (shipper === undefined) {
@@ -556,14 +541,11 @@ export class ShipperDetailView {
   }
 }
 
-// ---- wallet parameters -----------------------------------------------------------------------------------------------------
-
 export class WalletParametersView {
   readonly #body: HTMLElement;
   readonly #headMeta = h('div', { class: 'content-head-meta' });
   #latest = 0;
   #disposed = false;
-  /** The unanswered save, kept so "Thử lại" sends exactly the same request. */
   #pending: { readonly version: number; readonly topup: number; readonly withdraw: number; readonly key: string } | undefined;
 
   constructor(
@@ -616,7 +598,6 @@ export class WalletParametersView {
     topup.value = canEdit ? String(p.topupMinVnd) : formatVnd(p.topupMinVnd);
     withdraw.value = canEdit ? String(p.withdrawMinVnd) : formatVnd(p.withdrawMinVnd);
     if (!canEdit) {
-      // Read-only for every administrator but SYSTEM: the values are shown, there is nothing to type or save (the server refuses a write anyway).
       topup.readOnly = true;
       withdraw.readOnly = true;
     }

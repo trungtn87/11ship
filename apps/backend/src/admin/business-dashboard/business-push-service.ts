@@ -23,7 +23,6 @@ export class BusinessPushService implements OnApplicationBootstrap,OnApplication
     if(!this.config.businessPush)throw new AppError('BUSINESS_PUSH_NOT_CONFIGURED');
     return this.finance.command(who,'push.subscribe',{endpoint:s.endpoint,p256dh:s.p256dh,auth:s.auth},key,requestId,async(c,a)=>{
       if(who.kind!=='admin')throw new AppError('ADMIN_FORBIDDEN');
-      // Another user's active session cannot be displaced. Ended bindings may be rebound after a new login.
       const result=await c.query(`INSERT INTO app.business_push_subscriptions(subscription_id,user_id,session_id,endpoint,p256dh,auth)
         VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(endpoint) DO UPDATE SET active=true,user_id=EXCLUDED.user_id,session_id=EXCLUDED.session_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth
         WHERE business_push_subscriptions.user_id=EXCLUDED.user_id OR NOT business_push_subscriptions.active
@@ -43,7 +42,6 @@ export class BusinessPushService implements OnApplicationBootstrap,OnApplication
   async tick():Promise<void> {
     if(this.running)return;this.running=true;
     try{
-      // Durable one-time reminder even when push is disabled, permissions denied or a provider is down.
       await this.tx.withTransaction(async c=>{
         const rows=(await c.query<{request_id:string}>(`UPDATE app.business_finance_requests SET reminded_at=clock_timestamp()
           WHERE request_id IN (SELECT request_id FROM app.business_finance_requests WHERE state='PENDING' AND reminded_at IS NULL AND created_at<clock_timestamp()-interval '30 minutes' ORDER BY created_at LIMIT 50 FOR UPDATE SKIP LOCKED)
@@ -52,7 +50,6 @@ export class BusinessPushService implements OnApplicationBootstrap,OnApplication
       });
       if(this.config.businessPush)for(let n=0;n<20;n++)if(!await this.sendOne())break;
     }catch{this.log.warn('business_push_tick_failed');}finally{this.running=false;}
-    // Discord notice: its own guard, released before the push guard is needed again, so a slow Discord run never blocks the next Web Push/OVERDUE tick.
     await this.runDiscord();
   }
   private async runDiscord():Promise<void> {
@@ -67,7 +64,6 @@ export class BusinessPushService implements OnApplicationBootstrap,OnApplication
         WHERE (message_sequence,subscription_id) IN (SELECT message_sequence,subscription_id FROM app.business_push_jobs WHERE state='PENDING' AND next_at<=clock_timestamp() ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING message_sequence::text,subscription_id,attempts`,[lease])).rows[0];
       if(!r)return undefined;
-      // Check the bound session, user, factor and finance right AGAIN before every send. No payload has financial information.
       let sub: {endpoint:string;p256dh:string;auth:string;request_id:string;token_digest:string}|undefined=(await c.query<{endpoint:string;p256dh:string;auth:string;request_id:string;token_digest:string}>(`SELECT p.endpoint,p.p256dh,p.auth,msg.request_id,s.token_digest FROM app.business_push_subscriptions p
         JOIN app.admin_sessions s ON s.session_id=p.session_id AND s.user_id=p.user_id
         JOIN app.business_finance_messages msg ON msg.sequence_no=$2::bigint

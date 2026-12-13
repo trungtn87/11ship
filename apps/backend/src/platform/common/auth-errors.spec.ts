@@ -2,8 +2,6 @@ import { describe, expect, it } from '@jest/globals';
 import { APP_ERROR_DEFINITIONS, AppError } from './app-errors';
 import { buildErrorBody, classifyException } from '../http/error-envelope';
 
-// M01-A1 task section 15: the fixed typed errors, their statuses and the guarantee that a message can never
-// carry client input or reveal whether an account exists.
 const AUTH_ERRORS: ReadonlyArray<readonly [string, number]> = [
   ['INVALID_PHONE', 400],
   ['OTP_INVALID', 400],
@@ -22,7 +20,6 @@ const AUTH_ERRORS: ReadonlyArray<readonly [string, number]> = [
   ['SESSION_EXPIRED', 401],
 ];
 
-// M01-A2S (handoff section 10): the four Shop onboarding codes.
 const SHOP_ONBOARDING_ERRORS: ReadonlyArray<readonly [string, number]> = [
   ['SHOP_ONBOARDING_EXISTS', 409],
   ['SHOP_PROFILE_INCOMPLETE', 409],
@@ -30,15 +27,11 @@ const SHOP_ONBOARDING_ERRORS: ReadonlyArray<readonly [string, number]> = [
   ['VERSION_CONFLICT', 409],
 ];
 
-// M01-A2D (task section 14): the two codes Driver onboarding adds. INVALID_SERVICE_AREA (400) and
-// VERSION_CONFLICT (409) are the A2S codes and are reused, not redefined.
 const DRIVER_ONBOARDING_ERRORS: ReadonlyArray<readonly [string, number]> = [
   ['DRIVER_PROFILE_EXISTS', 409],
   ['DRIVER_PENDING_APPROVAL', 403],
 ];
 
-// M02-A (task section 7): the four codes Shop management adds. SESSION_*, ACCOUNT_DISABLED, INVALID_SERVICE_AREA,
-// SHOP_PROFILE_INCOMPLETE and VERSION_CONFLICT are reused, not redefined.
 const SHOP_MANAGEMENT_ERRORS: ReadonlyArray<readonly [string, number]> = [
   ['SHOP_NOT_FOUND', 404],
   ['SHOP_ROLE_REQUIRED', 403],

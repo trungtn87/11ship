@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// APK–backend compatibility preflight (issue #193).
-//
-// The minimum client versionCode a backend demands lives in apps/backend/src/admin/ops/app-compatibility.json and is deployed WITH the backend. Raising it is a
-// breaking change: phones below it are told to update, so a PUBLISHED, downloadable APK at or above the new minimum must already exist, and the old API
-// must stay alive until phones moved. This script refuses a promote that would break that, and prints the compatibility matrix for the deploy report.
-//
-//   node scripts/deploy/check-app-compat.mjs --static                 schema check only (CI, no network)
-//   node scripts/deploy/check-app-compat.mjs --live <https origin>    before promote: new matrix vs what production serves and has published
-//   node scripts/deploy/check-app-compat.mjs --live <origin> --after  after deploy: production now serves the matrix and a phone below the minimum is never told "up to date"
-//
-// Exit 0 = allowed, 1 = refused (reasons on stderr), 2 = usage. Nothing here loosens a rule; there is no override flag.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +8,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 export const MATRIX_PATH = path.join(root, 'apps/backend/src/admin/ops/app-compatibility.json');
 export const COMPONENTS = ['FOOD', 'SHIP'];
 
-/** Validates the matrix file shape; returns { revision, mins } or throws. */
 export function parseMatrix(raw) {
   if (raw === null || typeof raw !== 'object' || raw.schema !== 1 || !Number.isInteger(raw.contract_revision) || raw.contract_revision < 1) {
     throw new Error('app-compatibility.json: schema/contract_revision invalid');
@@ -41,11 +29,6 @@ export function parseMatrix(raw) {
   return { revision: raw.contract_revision, mins };
 }
 
-/**
- * Pure decision. `live` is what production answers on /v1/app-updates/compatibility (null = it could not be read; `notFound` = an older backend without it,
- * which implicitly demands versionCode 1 and tells nothing about published builds).
- * Returns { ok, errors, warnings, rows }.
- */
 export function evaluatePreflight({ matrix, live }) {
   const errors = [];
   const warnings = [];
@@ -80,7 +63,6 @@ export function evaluatePreflight({ matrix, live }) {
   return { ok: errors.length === 0, errors, warnings, rows };
 }
 
-/** After the deploy: production serves the same contract, and the check never calls a below-minimum phone "up to date". */
 export function evaluateAfter({ matrix, live, checks }) {
   const errors = [];
   if (live === null || live.notFound === true) {

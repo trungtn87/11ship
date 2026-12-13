@@ -26,7 +26,6 @@ import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 import { AdminActionQueueReader, QueueRecord } from './admin-action-queue-reader';
 import { ActionQueueQuery, QUEUE_KINDS, QueueKind } from './admin-overview-validation';
 
-/** Records read per source. One more is read to learn whether the source holds more than is shown: the figure is then flagged, never silently cut. */
 const SOURCE_LIMIT = 100;
 
 type Link = { readonly area: string; readonly query: Readonly<Record<string, string>> };
@@ -34,7 +33,6 @@ type Link = { readonly area: string; readonly query: Readonly<Record<string, str
 interface Item {
   readonly kind: QueueKind;
   readonly key: string;
-  /** null = the caller may not see this file's code (out of its complaint scope); never a guessed value. */
   readonly code: string | null;
   readonly status: string;
   readonly reason: string;
@@ -44,7 +42,6 @@ interface Item {
   readonly link: Link;
   readonly canHandle: boolean;
   readonly detail: JsonObject;
-  /** The Order behind the file, when it has one: an Order and its Delivery are one file in the order flow. */
   readonly orderId: string | null;
 }
 
@@ -59,6 +56,7 @@ const GOODS_TEXT: Record<string, string> = {
 
 const REASON_TEXT: Record<string, string> = {
   ORDER_AWAITING_SHOP: 'Quán chưa xác nhận đơn',
+  ORDER_AWAITING_DISPATCH: 'Quán đã xác nhận nhưng chưa gọi shipper',
   DELIVERY_STOPPED: 'Ngừng tìm shipper, chưa ai gọi lại',
   SHIPPER_SUBMITTED: 'Hồ sơ shipper đã nộp, chờ duyệt',
   COMPLAINT_OPEN: 'Phản ánh chưa xử lý',
@@ -77,17 +75,6 @@ const REASON_TEXT: Record<string, string> = {
   SHOP_PAYMENT_AWAITING_GRANT: 'Đã xác nhận tiền, chờ cấp quyền mở rộng thực đơn',
 };
 
-/**
- * M12 "Việc cần xử lý": the files that still wait, from the module that OWNS each of them, with why they wait, since when and where to open them. It is READ-ONLY: it
- * writes no money, fee, entitlement or order result; every button on the page reaches the owning endpoint, which checks the right and the version again.
- *
- * Rules kept here:
- *  - One row per file. The same file read twice is the same row (its key is its identity), a chat message or event is never a row, and an Order together with
- *    the Delivery made for it is ONE file of the order flow.
- *  - A source the administrator may not see is FORBIDDEN, one that failed is ERROR; neither is ever turned into an empty list or a 0.
- *  - A file is called late ONLY by a rule the system already has (today: the 30-minute reminder of a shop payment); no threshold is guessed.
- *  - What may be done is decided from the CURRENT rights read under the actor's locks: with the view right alone a row only offers "Xem chi tiết".
- */
 @Injectable()
 export class AdminActionQueueService {
   readonly #log = new Logger(AdminActionQueueService.name);
@@ -119,7 +106,6 @@ export class AdminActionQueueService {
       sources.set(kind, await this.#source(kind, rights));
     }
 
-    // An Order and its Delivery are one file: the Delivery (the later step) wins, the Order row of the same Order is dropped.
     const delivered = new Set<string>();
     for (const source of sources.values()) {
       if (source.status === 'OK') {
@@ -168,7 +154,6 @@ export class AdminActionQueueService {
     };
   }
 
-  /** Reads one source in its own transaction: FORBIDDEN before any read, ERROR when the read fails. Never an empty list standing for either. */
   async #source(kind: QueueKind, rights: AdminRights): Promise<Source> {
     if (!this.#mayView(kind, rights)) {
       return { status: 'FORBIDDEN' };
@@ -185,7 +170,6 @@ export class AdminActionQueueService {
     }
   }
 
-  /** The shop's name comes from M02, not from a join here. A shop without a readable name is still listed, by a neutral label. */
   async #withShopNames(context: TransactionContext, records: QueueRecord[]): Promise<QueueRecord[]> {
     const names = await this.shops.namesOf(context, records.flatMap((record) => (record.subject?.kind === 'shop' ? [record.subject.id] : [])));
     return records.map((record) => ({ ...record, code: record.subject === null ? record.code : (names.get(record.subject.id) ?? 'Quán') }));
@@ -195,6 +179,7 @@ export class AdminActionQueueService {
     switch (kind) {
       case 'DELIVERY_STOPPED':
       case 'ORDER_AWAITING_CONFIRMATION':
+      case 'ORDER_AWAITING_DISPATCH':
       case 'GOODS_OPEN':
       case 'COMPLAINT':
         return rights.canViewDeliveries;
@@ -233,6 +218,10 @@ export class AdminActionQueueService {
         const records = await this.reader.ordersAwaitingConfirmation(context, limit);
         return records.map((record) => of(record, { area: 'orders', query: {} }, false, { waitingOn: 'SHOP', orderId: String(record.detail.order_id) }));
       }
+      case 'ORDER_AWAITING_DISPATCH': {
+        const records = await this.reader.ordersAwaitingDispatch(context, limit);
+        return records.map((record) => of(record, { area: 'orders', query: { id: String(record.detail.order_id) } }, false, { waitingOn: 'SHOP', orderId: String(record.detail.order_id) }));
+      }
       case 'DELIVERY_STOPPED': {
         const page = await this.deliveries.listForAdmin(context, emptyFilter('stopped'), { limit, offset: 0 });
         const codes = await this.reader.orderCodes(context, page.rows.flatMap((row) => (row.delivery.orderId === null ? [] : [row.delivery.orderId])));
@@ -252,7 +241,7 @@ export class AdminActionQueueService {
         for (const row of page.rows) {
           const incident = incidents.get(row.delivery.deliveryId);
           if (incident === undefined) {
-            continue; // closed between the two reads: it has left the queue
+            continue;
           }
           const orderCode = row.delivery.orderId === null ? undefined : codes.get(row.delivery.orderId);
           const deliveryCode = row.delivery.displayCode ?? row.delivery.code;

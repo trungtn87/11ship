@@ -17,16 +17,6 @@ import {
   requestOf,
 } from './support/idempotency-fixtures';
 
-// M00-C1B — C28: the four effects of one idempotent business operation — the business row, the audit row,
-// the outbox event and the idempotency record — are ONE atomic unit, using the REAL TransactionManager,
-// IdempotencyExecutor, AuditWriter and OutboxWriter on a REAL PostgreSQL.
-//
-// Fault matrix (each row: which participant fails, and how):
-//   audit writer    : writer-level (unsafe metadata)            | real PostgreSQL (duplicate audit_id, 23505)
-//   outbox writer   : writer-level (unsafe payload)             | real PostgreSQL (duplicate event_id, 23505)
-//   idempotency     : real PostgreSQL (a test-installed trigger raises XX001 on the record INSERT)
-//   business step   : the callback throws after all three participants succeeded
-// Expected for every fault: 0 business rows, 0 audit rows, 0 outbox events, 0 idempotency records.
 describe('M00-C1B C28 — audit + outbox + idempotency + business: all or nothing', () => {
   let h: IdempotencyHarness;
 
@@ -149,7 +139,6 @@ describe('M00-C1B C28 — audit + outbox + idempotency + business: all or nothin
       const suffix = randomBytes(5).toString('hex');
       const fn = `app.c1b_fault_${suffix}`;
       const trigger = `c1b_fault_${suffix}`;
-      // Test-installed fault, scoped to THIS harness's random scope_type, removed in `finally`.
       await h.pool.query(
         `CREATE FUNCTION ${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected persist failure' USING ERRCODE = 'XX001'; END; $$`,
       );
@@ -160,7 +149,7 @@ describe('M00-C1B C28 — audit + outbox + idempotency + business: all or nothin
         const s = scenario();
         const error = await errorOf(() => run(s));
         expect(error).toBeInstanceOf(Error);
-        expect(s.calls.n).toBe(1); // the callback ran: its effects existed inside the transaction and were undone
+        expect(s.calls.n).toBe(1);
         expect(await effectsOf(s)).toEqual(NOTHING);
       } finally {
         await h.pool.query(`DROP TRIGGER ${trigger} ON app.idempotency_records`);

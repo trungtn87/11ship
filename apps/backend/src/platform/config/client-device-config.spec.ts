@@ -3,7 +3,6 @@ import { createTestPki } from '../database/test-tls.fixture';
 import { loadConfig } from './app-config';
 import { parseClientDevice, parseRevocationSnapshot } from './client-device-config';
 
-// M01-ANDROID: the native gate is local/test only, fail-closed, and only variable NAMES are ever reported.
 const SIGNER = 'ab'.repeat(32);
 const SIGNERS = JSON.stringify({
   FOOD: { package_name: 'vn.eleven.food', signer_sha256: SIGNER },
@@ -11,7 +10,6 @@ const SIGNERS = JSON.stringify({
 });
 const REVOCATION = JSON.stringify({ fetched_at: '2026-10-13T00:00:00Z', entries: { '1a2b': { status: 'REVOKED', reason: 'KEY_COMPROMISE' } } });
 
-// parseCaBundle needs a real X.509 PEM; the unit-test PKI (generated in memory on every run) provides one.
 const rootPem = (): string => createTestPki().caPem;
 
 const files = (extra: Record<string, string> = {}): ((path: string) => string) => {
@@ -75,7 +73,6 @@ describe('parseClientDevice', () => {
       ok: false,
       invalid: ['CLIENT_AUTH_ANDROID_ENABLED'],
     });
-    // Production on loopback: every trust input is still required (no signer file, no roots, no revocation snapshot => refused).
     const prod = parseClientDevice({ appEnv: 'production', host: '127.0.0.1', env: env(), readFile: files() });
     expect(prod.ok && prod.enabled).toBe(true);
     expect(parseClientDevice({ appEnv: 'production', host: '127.0.0.1', env: env({ CLIENT_DEVICE_ALLOWED_SIGNERS_FILE: undefined }), readFile: files() })).toEqual({ ok: false, invalid: ['CLIENT_DEVICE_ALLOWED_SIGNERS_FILE'] });

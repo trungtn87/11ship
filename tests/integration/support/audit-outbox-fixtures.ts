@@ -4,10 +4,6 @@ import { AuditEntry, StandaloneAuditEntry } from '../../../apps/backend/src/plat
 import { OutboxEventInput } from '../../../apps/backend/src/platform/outbox/outbox-event';
 import { JsonLogger } from '../../../apps/backend/src/platform/logging/json-logger';
 
-// Shared fixtures of the M00-C1B integration suites (real PostgreSQL). app.audit_logs is append-only, so
-// tests can never delete their rows: every test isolates itself with a random request id (audit) or a
-// random resource id (outbox) instead, and asserts only on its own rows.
-
 export const SECRET_MARKER = 'SECRET_MARKER_C1B_4f9a';
 
 export function newRequestId(): string {
@@ -117,7 +113,6 @@ export async function outboxRowsOf(pool: Pool, resourceId: string): Promise<Outb
   return result.rows;
 }
 
-/** Database clock window around an operation: the row's occurred_at must fall inside it. */
 export async function dbClockMs(pool: Pool): Promise<number> {
   const result = await pool.query<{ ms: string }>(
     'SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS ms',
@@ -130,7 +125,6 @@ export interface CapturedLogs {
   readonly lines: string[];
 }
 
-/** A REAL JsonLogger writing into an array, so the whitelist/sanitization is part of what is proven. */
 export function captureLogs(): CapturedLogs {
   const lines: string[] = [];
   return {

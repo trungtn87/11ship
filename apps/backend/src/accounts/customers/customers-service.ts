@@ -25,7 +25,6 @@ import {
 import { AddressRow, CustomerRow, CustomersRepository } from './customers-repository';
 import { AddressCreateInput, AddressDefaultKind, AddressFields, AddressUpdateInput } from './customers-validation';
 
-/** The `data` of GET /v1/customers/me. The account phone is the M01 login number: it only pre-fills a new address. */
 export type CustomerView = {
   customer_id: string;
   user_id: string;
@@ -62,23 +61,6 @@ export interface AddressOutcome<T> {
 
 type Key = string | readonly string[] | undefined;
 
-/**
- * Customer record and delivery address book (M05).
- *
- * The caller is the authenticated principal and nothing else: no user id, customer id or role comes from the request. Every
- * authorization that counts runs INSIDE the transaction through ClientSessionAuthority (user row, the CURRENT session row, fresh
- * database clock, client-session and platform gates, ordinary account), then the account must hold the CUSTOMER role. Either app
- * (FOOD or SHIP) may use it; no active context is required and none is changed. A locked, disabled or revoked account fails the
- * authority before anything is read or written.
- *
- * Lock order of every write, after the executor's own advisory and record locks: user row, session row, customer row, the one
- * address row. The customer row serializes the whole book of a customer, so two devices changing the default at once wait for
- * each other and the database keeps exactly one default (the partial unique index is the last line of defence).
- *
- * The customer row is created lazily, once per user (user_id is unique), by the first read of the profile or the first address.
- * Writes go through the idempotency executor: a replay of a committed change does not apply it again, it returns the stored
- * result after re-checking the session and the role under the same locks.
- */
 @Injectable()
 export class CustomersService {
   constructor(
@@ -90,12 +72,6 @@ export class CustomersService {
     private readonly audit: AuditWriter,
   ) {}
 
-  // ------------------------------------------------------------------------------------------------------------- reads
-
-  /**
-   * GET /v1/customers/me. A read transaction first (user FOR SHARE, session FOR SHARE, role, customer). Only when the customer
-   * row does not exist yet a second, writing transaction creates it (once; a concurrent creation resolves through user_id UNIQUE).
-   */
   async readCustomer(principal: AuthPrincipal, requestId: string): Promise<CustomerView> {
     const existing = await this.transactions.withTransaction(async (context) => {
       const actor = await this.authority.lock(context, principal, 'share');
@@ -111,7 +87,6 @@ export class CustomersService {
       await this.#ensureCustomer(context, actor, requestId);
       const row = await this.customers.findCustomer(context, actor.userId);
       if (row === undefined) {
-        // Unreachable: the row was just inserted or already existed under the user lock.
         throw new TechnicalError('internal', 'Customer row is missing after creation');
       }
       return row;
@@ -119,7 +94,6 @@ export class CustomersService {
     return customerView(created);
   }
 
-  /** GET /v1/customers/me/addresses: the ACTIVE addresses, default first. A customer with no row yet has an empty book; nothing is created. */
   async listAddresses(principal: AuthPrincipal): Promise<AddressListView> {
     return this.transactions.withTransaction(async (context) => {
       const actor = await this.authority.lock(context, principal, 'share');
@@ -133,22 +107,14 @@ export class CustomersService {
     });
   }
 
-  /**
-   * The ACTIVE address of this account for checkout (M10), read inside the caller's transaction (the caller holds the user and session locks). The Order
-   * keeps its own copy: a later change or deletion of the address does not touch it. Undefined for a missing, deleted or foreign address.
-   */
   findAddressForOrder(context: TransactionContext, userId: string, addressId: string): Promise<AddressRow | undefined> {
     return this.customers.findActiveAddressOfUser(context, userId, addressId);
   }
 
-  /** The address copied into a new Order; prevents a concurrent edit after checkout validation. */
   lockAddressForOrder(context: TransactionContext, userId: string, addressId: string): Promise<AddressRow | undefined> {
     return this.customers.lockActiveAddressOfUserShared(context, userId, addressId);
   }
 
-  // ------------------------------------------------------------------------------------------------------------ writes
-
-  /** POST /v1/customers/me/addresses. Defaults are optional and independent; the first address is not assigned implicitly. */
   async createAddress(
     principal: AuthPrincipal,
     input: AddressCreateInput,
@@ -193,10 +159,6 @@ export class CustomersService {
     return { status: outcome.status, payload: outcome.payload as AddressView };
   }
 
-  /**
-   * PATCH /v1/customers/me/addresses/:id. A partial change at an exact version. A stale version is VERSION_CONFLICT. The default
-   * switch (is_default: true) is part of the same commit.
-   */
   async updateAddress(
     principal: AuthPrincipal,
     addressId: string,
@@ -221,7 +183,6 @@ export class CustomersService {
         if (current === undefined) {
           throw new AppError('CUSTOMER_ADDRESS_NOT_FOUND');
         }
-        // A wrong version, and a version that cannot be raised within the schema bound, are the same conflict.
         if (current.version !== input.expectedVersion || current.version >= ADDRESS_MAX_VERSION) {
           throw new AppError('VERSION_CONFLICT');
         }
@@ -241,7 +202,6 @@ export class CustomersService {
         if (changesContent) {
           const changed = await this.customers.updateFields(context, customerId, addressId, merged, current.version);
           if (changed === undefined) {
-            // Unreachable under the address lock; fail closed rather than report a change that did not happen.
             throw new AppError('VERSION_CONFLICT');
           }
           updated = changed;
@@ -272,10 +232,6 @@ export class CustomersService {
     return { status: outcome.status, payload: outcome.payload as AddressView };
   }
 
-  /**
-   * DELETE /v1/customers/me/addresses/:id. A soft delete. When the default was deleted, the active address updated most recently
-   * becomes the default; with none left there is no default. Orders already placed keep their own snapshot (not touched here).
-   */
   async deleteAddress(principal: AuthPrincipal, addressId: string, idempotencyKey: Key, requestId: string): Promise<AddressOutcome<AddressDeletedView>> {
     const outcome = await this.executor.execute(
       {
@@ -295,7 +251,6 @@ export class CustomersService {
           throw new AppError('CUSTOMER_ADDRESS_NOT_FOUND');
         }
         if (!(await this.customers.softDelete(context, customerId, addressId))) {
-          // Unreachable under the address lock.
           throw new AppError('CUSTOMER_ADDRESS_NOT_FOUND');
         }
         await this.audit.append(context, {
@@ -316,7 +271,6 @@ export class CustomersService {
     return { status: outcome.status, payload: outcome.payload as AddressDeletedView };
   }
 
-  /** Legacy Food endpoint: delivery default. */
   async setDefaultAddress(principal: AuthPrincipal, addressId: string, idempotencyKey: Key, requestId: string): Promise<AddressOutcome<AddressView>> {
     return this.setAddressDefault(principal, addressId, 'delivery', true, idempotencyKey, requestId, CUSTOMER_ADDRESS_DEFAULT_OPERATION_ID);
   }
@@ -365,18 +319,14 @@ export class CustomersService {
     return { status: outcome.status, payload: outcome.payload as AddressView };
   }
 
-  // ----------------------------------------------------------------------------------------------------------- helpers
-
   #replayPolicy(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,
       authorize: async (context: TransactionContext, guard: JsonObject): Promise<true> => {
         const { user_id: userId } = guard;
         if (!isCanonicalUuid(userId) || userId !== principal.userId) {
-          // A guard we did not write, or one that is not this caller's: fail closed, nothing is decrypted.
           throw new TechnicalError('internal', 'Invalid replay guard');
         }
-        // Same locks and order as the first execution, session and role only. Read-only.
         const actor = await this.authority.lock(context, principal, 'update');
         await this.#requireCustomerRole(context, actor.userId);
         return true;
@@ -390,7 +340,6 @@ export class CustomersService {
     }
   }
 
-  /** Creates the customer once if absent, then locks it. Returns its id. The caller already holds the user and session locks. */
   async #ensureCustomer(context: TransactionContext, actor: ClientActor, requestId: string): Promise<string> {
     const created = await this.customers.insertCustomerIfAbsent(context, randomUUID(), actor.userId);
     const customerId = await this.customers.lockCustomer(context, actor.userId);
@@ -412,7 +361,6 @@ export class CustomersService {
     return customerId;
   }
 
-  /** Locks the customer of a write that needs an existing book. No customer row means no address of this caller exists. */
   async #lockCustomerId(context: TransactionContext, userId: string): Promise<string> {
     const customerId = await this.customers.lockCustomer(context, userId);
     if (customerId === undefined) {
@@ -475,7 +423,6 @@ function addressView(row: AddressRow): AddressView {
   };
 }
 
-/** The normalized logical request of a PATCH: only the keys that were sent, so "sent" and "not sent" are different requests. */
 function logicalPatch(addressId: string, input: AddressUpdateInput): JsonObject {
   const patch = input.patch;
   const logical: JsonObject = { address_id: addressId, expected_version: input.expectedVersion };

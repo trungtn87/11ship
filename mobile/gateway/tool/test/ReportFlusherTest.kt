@@ -9,9 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** Regression tests for review finding B1 (issue #102): an unreported result must never be lost or overwritten. */
 class ReportFlusherTest {
-    /** Survives "restarts": a new flusher over the same store sees the same slot, like SharedPreferences does. */
     private class MemoryStore : PendingStore {
         var slot: PendingReport? = null
         override fun pending() = slot
@@ -51,7 +49,6 @@ class ReportFlusherTest {
             flusher.record(report("job-2", "FAILED"))
             fail("the pending slot of job-1 was overwritten")
         } catch (e: IllegalStateException) {
-            // expected
         }
         assertEquals("job-1", store.slot?.jobId)
         assertEquals("SENT", store.slot?.result)
@@ -73,7 +70,6 @@ class ReportFlusherTest {
         first.record(report("job-1", "SENT"))
         assertFalse(first.flush())
 
-        // The process dies; a new service instance starts over the same durable slot, with the network back.
         val delivered = ArrayList<PendingReport>()
         val second = ReportFlusher(store, { delivered.add(it) }, { true })
         assertTrue(second.mayClaim())
@@ -125,12 +121,10 @@ class ReportFlusherTest {
         assertEquals("job-1", store.slot?.jobId)
         assertEquals("ACK_HTTP_429", slow.lastFailureCode)
 
-        // The process restarts while the server is still throttling: nothing is lost and nothing new is claimed.
         val stillThrottled = ReportFlusher(store, { throw AckHttpError(429) }, { true })
         assertFalse(stillThrottled.mayClaim())
         assertEquals("SENT", store.slot?.result)
 
-        // Server recovered.
         val delivered = ArrayList<PendingReport>()
         val recovered = ReportFlusher(store, { delivered.add(it) }, { true })
         assertTrue(recovered.mayClaim())

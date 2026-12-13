@@ -33,28 +33,16 @@ import { icon } from './icons.js';
 import { OrderChatPanel } from './order-chat-panel.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Vận hành › Giao hàng" (M07.07): counters, filters, the list and a detail drawer with the timeline, the assignments, the goods
-// custody and the few Admin actions. It draws what the server said and sends one request per click: the page decides no right and no state
-// (the buttons follow the `can` list the server returned for this Admin and this delivery; the server refuses again whatever is sent).
-// There is no free status field. Every node is created with createElement/textContent (no innerHTML). While an action runs its popup is
-// locked, so it cannot be sent twice; after an unknown outcome only "Thử lại" (the same Idempotency-Key) is offered. Popups close with
-// "Quay lại", never with a bare "Hủy".
-
 export interface DeliveryHost {
   readonly source: DeliverySource;
-  /** "Trao đổi đơn hàng" (issue #191) in the detail drawer; without it the drawer shows no chat. */
   readonly chat?: OrderChatSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** Where popups are mounted (the page body by default). */
   readonly dialogHost?: HTMLElement;
-  /** M12-B: opens a Shipper's own page (Vận hành › Shipper). Absent when the page is not available to this Admin. */
   readonly openShipper?: (driverId: string) => void;
-  /** M12: the filter a link of the overview opened the page with. The page shows it and lets the administrator drop it. */
   readonly initial?: { readonly group?: DeliveryGroup; readonly state?: DeliveryStateFilter; readonly basis?: 'created' | 'ended'; readonly from?: string; readonly to?: string };
 }
 
@@ -87,7 +75,6 @@ const ACTOR_LABEL: Record<string, string> = { SHIPPER: 'shipper', SHOP: 'quán',
 
 const fee = (value: number | null): string => (value === null ? FEE_UNKNOWN_TEXT : formatVnd(value));
 
-/** "45 giây", "12 phút", "1 giờ 5 phút", "2 ngày 3 giờ": how long something has been waiting. Never negative. */
 export function waitText(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   if (total < 60) {
@@ -110,10 +97,6 @@ interface DiagramPoint {
   readonly tone: 'pickup' | 'dropoff' | 'live' | 'stale';
 }
 
-/**
- * A schematic of the real coordinates the server gave (pickup, drop-off when the Admin may see it, the Shipper's latest position), scaled to fit and
- * drawn with plain SVG. It is NOT a map: there is no basemap, no route and no movement, only where the points lie relative to each other.
- */
 export function positionDiagram(points: readonly DiagramPoint[]): SVGElement {
   const width = 420;
   const height = 220;
@@ -157,7 +140,6 @@ const ACTION_TEXT: Record<DeliveryActionName, string> = {
   'release-assignment': 'Dùng khi tài khoản shipper bị khóa hoặc thiết bị hỏng và đơn chưa lấy hàng: kết thúc lần nhận, giải phóng hoa hồng, tìm shipper khác trong thời hạn còn lại. Không tự suy ra giao xong.',
 };
 
-/** The sentence for an action result that did not succeed. */
 function failureText(result: DeliveryActionResult): string | undefined {
   switch (result.kind) {
     case 'conflict':
@@ -314,7 +296,6 @@ export class DeliveryListView {
     this.#results.replaceChildren(h('div', {}, this.#card({ rows: read.rows.map((row) => this.#row(row)) }), this.#pager(read.total, pages)));
   }
 
-  /** The filter that came from the overview, in words, with a way to drop it. Gone as soon as the administrator drops it. */
   #renderLinked(): void {
     if (this.#group === undefined && this.#basis === 'created') {
       this.#linked.hidden = true;
@@ -399,8 +380,6 @@ export class DeliveryListView {
     );
   }
 
-  // ---- drawer ----------------------------------------------------------------------------------------------------------------
-
   async #open(id: string, note?: string): Promise<void> {
     this.#openId = id;
     this.#dropChat();
@@ -432,7 +411,6 @@ export class DeliveryListView {
     this.#chat?.start();
   }
 
-  /** Pickup and drop-off. The drop-off address and point are the customer's: filled only for an Admin who may see the contact. */
   #places(d: DeliveryDetail): HTMLElement {
     const point = (p: { readonly lat: number | null; readonly lng: number | null }): string => (p.lat === null || p.lng === null ? '—' : `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`);
     return h(
@@ -449,11 +427,6 @@ export class DeliveryListView {
     );
   }
 
-  /**
-   * The position of the Shipper. The cases are told apart: nobody holds the delivery, the delivery is not on the way, the phone never sent a position,
-   * the position is old or lost, and the position is fresh. Web Admin has no basemap component (the M14 map lives in the Android app), so the block says so
-   * and draws a schematic of the real coordinates; it never animates or invents a position, and a missing map never hides the list.
-   */
   #mapBlock(d: DeliveryDetail): HTMLElement {
     const notes: Record<DeliveryDetail['locationState'], string> = {
       NO_SHIPPER: 'Chưa có shipper giữ đơn nên chưa theo dõi vị trí.',
@@ -462,7 +435,6 @@ export class DeliveryListView {
       AVAILABLE: '',
     };
     const block = h('section', { class: 'detail-block', id: 'delivery-map' }, h('h3', { class: 'subtitle' }, 'Vị trí shipper'));
-    // A customer-created delivery has no pickup point: the diagram only shows the points that exist.
     const points: DiagramPoint[] = d.pickup.lat === null || d.pickup.lng === null ? [] : [{ label: 'Quán', point: { lat: d.pickup.lat, lng: d.pickup.lng }, tone: 'pickup' }];
     if (d.dropoff.point !== null) {
       points.push({ label: 'Điểm giao', point: d.dropoff.point, tone: 'dropoff' });
@@ -487,7 +459,6 @@ export class DeliveryListView {
     return block;
   }
 
-  /** The other records of the delivery. A link is a button only where this Admin has the page; the Order and the shop have no page of their own yet. */
   #links(d: DeliveryDetail): HTMLElement {
     const items: Array<readonly [string, string | HTMLElement]> = [['Quán', d.shopName]];
     if (d.links.shipperDriverId !== null) {
@@ -516,7 +487,6 @@ export class DeliveryListView {
     return h('section', { class: 'detail-block' }, h('h3', { class: 'subtitle' }, 'Liên kết'), definition(items));
   }
 
-  /** The commission hold and ledger row of each assignment, from M04. Not derived from the delivery state; hidden entirely without wallet.read. */
   #money(d: DeliveryDetail): HTMLElement {
     const block = h('section', { class: 'detail-block' }, h('h3', { class: 'subtitle' }, 'Giao dịch liên quan'));
     if (d.money.status === 'FORBIDDEN') {
@@ -557,7 +527,6 @@ export class DeliveryListView {
     return h('header', { class: 'drawer-head' }, h('h2', { class: 'subtitle' }, title), close);
   }
 
-  /** An ORDER delivery talks in the room of its Order, a DIRECT one in the room of the delivery itself: one room per file, never a second one. */
   #chatBlock(d: DeliveryDetail): HTMLElement[] {
     if (this.host.chat === undefined) {
       return [];
@@ -701,7 +670,6 @@ export class DeliveryListView {
     return blocks;
   }
 
-  /** The popup of one action. One request in flight; an unknown outcome offers only the same request again. */
   #ask(d: DeliveryDetail, name: DeliveryActionName): void {
     let intent: DeliveryActionRequest | undefined;
     const reasonInput = h('textarea', { id: 'delivery-reason', class: 'textarea', rows: '3', maxlength: String(REASON_MAX), 'aria-describedby': 'delivery-reason-error', 'aria-label': 'Lý do' });

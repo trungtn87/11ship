@@ -15,21 +15,10 @@ import 'm07_models.dart';
 import 'm07_source.dart';
 import 'm07_widgets.dart';
 
-// 11Food, the shop's side of M07 (screens Q01-Q08 of docs/current/M07-implementation-20261018.md):
-//   Q01 ShopDeliveryHub        list: "Đang xử lý" / "Lịch sử", search by code or recipient (historical DIRECT)
-//   Q03-Q08 ShopDeliveryDetailScreen   one screen that shows the state the server reports:
-//        Q03 searching (server timer, 5/15/30 marks, cancel)   Q04 accepted (Shipper, cancel)   Q05 delivering (status; cancel only for the creator)
-//        Q06 search stopped (call again / cancel)   Q07 result and timeline (read only)   Q08 goods handling after a cancelled-after-pickup request
-// Owner decision 2026-10-23: a DIRECT call has a described address only (no map point, no tracking of the Shipper's route); its fee comes from a band
-// of the fee table the shop chose (an estimate) or from an agreed amount. After pickup ONLY the creator can cancel: here the shop of a DIRECT call;
-// the shop of a customer's order never can (the customer does, in 11Food). Cancelling a delivery never cancels the food order.
-
 const String kCancelExplain = 'Yêu cầu giao sẽ kết thúc, shipper (nếu đã nhận) được giải phóng và hệ thống ngừng tìm. Không tự hủy đơn món.';
 const String kCancelAfterPickupExplain = 'Shipper đã lấy hàng. Hủy bây giờ thì yêu cầu giao kết thúc, hoa hồng của shipper không bị thu, và hàng vẫn ở shipper cho tới khi bạn xác nhận đã nhận lại hoặc đã xử lý.';
 
 String _short(String text, int max) => text.length <= max ? text : '${text.substring(0, max - 1)}…';
-
-// ---- Q01: list -------------------------------------------------------------------------------------------------------
 
 class ShopDeliveryHub extends StatefulWidget {
   const ShopDeliveryHub({super.key, required this.source, this.mapBuilder, this.pinPicker, this.feedbackSlot});
@@ -207,30 +196,21 @@ class _DeliveryCard extends StatelessWidget {
   }
 }
 
-// ---- the delivery part of a page: shipper, fee talks, goods handling -------------------------------------------------
-
-/// What the shop does about ONE delivery, as a part of a page: the search clock, the fee agreement (answer a Shipper's other price, confirm for the customer),
-/// the Shipper, the position, the goods handling after a failed delivery, and (when [allowCancel]) ending only the request. The direct delivery page and the
-/// food order page both draw it, so a delivery has one set of actions wherever it is read. The server decides what is allowed (`can`); nothing here does.
 class ShopDeliveryPanel extends StatefulWidget {
   const ShopDeliveryPanel({super.key, required this.source, required this.delivery, required this.onChanged, this.mapBuilder, this.feedbackSlot, this.allowCancel = false, this.showLocation = true, this.compact = false, this.callCount = 1});
 
   final ShopDeliverySource source;
   final DeliveryView delivery;
 
-  /// Called after an action succeeded (or hit a conflict): the page reloads and gives a fresh [delivery].
   final Future<void> Function() onChanged;
   final M07MapBuilder? mapBuilder;
   final M07FeedbackSlot? feedbackSlot;
   final bool allowCancel;
 
-  /// False when the page draws the map and the position itself (the food order page).
   final bool showLocation;
 
-  /// True inside a customer's order page: no "waiting for the Shipper" status card (the Shipper card says it), and "Hủy yêu cầu giao" sits right under the Shipper card.
   final bool compact;
 
-  /// How many Shippers were called for the order; a second or later call is named on the Shipper card. Direct deliveries keep the default 1.
   final int callCount;
 
   @override
@@ -289,7 +269,6 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
     final bool ended = d.state == DeliveryState.completed || d.state == DeliveryState.failed || d.state == DeliveryState.cancelledByMerchant;
     final List<Widget> cards = <Widget>[for (final Widget w in _byState(d)) Padding(padding: const EdgeInsets.only(bottom: N11Space.gap3), child: w)];
     final Widget? cancel = widget.allowCancel && d.allows('cancel') ? Padding(padding: const EdgeInsets.only(bottom: N11Space.gap3), child: DangerButton(key: const Key('m07-cancel'), label: 'Hủy yêu cầu giao', onPressed: busy ? null : () => _cancel(d))) : null;
-    // Compact: the Shipper card comes first in these states, and the cancel button goes straight under it.
     final bool shipperFirst = d.state == DeliveryState.accepted || d.state == DeliveryState.locationConfirmed || d.state == DeliveryState.pickedUp || d.state == DeliveryState.delivering;
     final bool cancelUnderShipper = widget.compact && cancel != null && shipperFirst && cards.isNotEmpty;
     return Column(
@@ -313,9 +292,7 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
       case DeliveryState.delivering:
         return <Widget>[
           _shipperCard(d),
-          // A DIRECT call is followed by its status only; the Shipper's route is shown for a customer's order.
           if (widget.showLocation && d.source == 'ORDER') LocationCard(location: d.location, mapBuilder: widget.mapBuilder, route: d.route?.points ?? const <List<double>>[]),
-          // The order page (compact) leaves this explanation out: the Shipper card shows the state and the cancel rule is in the buttons' own dialogs.
           if (!widget.compact)
             ReasonNote(d.allows('cancel_after_pickup')
                 ? 'Shipper đã lấy hàng. Bạn là người tạo yêu cầu nên có thể hủy nếu không giao nữa; phí không sửa được. Nếu shipper báo không giao được, hãy gọi để thống nhất.'
@@ -333,8 +310,6 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
     }
   }
 
-  /// A Shipper asks for another fee than the one in force (the fee table's, or an agreed one), also after taking the delivery: the payer answers. Who that is comes from the
-  /// server (`can.decide_fee` = the shop, for a payer without an app in the log as "thay khách"; `can.wait_customer_fee` = the customer in 11Food).
   List<Widget> _feeNegotiationCards(DeliveryView d) {
     final FeeNegotiation? n = d.fee.negotiation;
     if (n == null) {
@@ -389,7 +364,6 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
               ('Lý do', _reasonText(a.reasonCode)),
               ('Trạng thái', _agreementText(a.state)),
             ]),
-            // Who answers is the server's call: for an order the customer pays, the customer decides in 11Food and the shop only waits.
             if (d.allows('wait_customer_fee') && (a.state == 'COUNTERED' || a.state == 'AWAITING_CUSTOMER')) ...<Widget>[
               const SizedBox(height: N11Space.gap2),
               const ReasonNote('Khách là người trả phí nên khách quyết định mức này trong 11Food. Bạn chỉ cần chờ.', key: Key('m07-wait-customer-fee')),
@@ -424,15 +398,12 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
     if (a == null) {
       return const SizedBox.shrink();
     }
-    // The Shipper who holds the delivery: name, state and the number with "Gọi" stay visible when the card is closed (the server sends the phone only while the
-    // assignment is active, so a released Shipper never shows up here).
     return OrderSection(
       id: 'shipper',
       title: 'Shipper',
       summary: '${a.shipperName} · ${d.state.label}${widget.callCount > 1 ? ' · Lần gọi shipper thứ ${widget.callCount}' : ''}',
       initiallyExpanded: true,
       trailing: QuickCall(phone: a.shipperPhone, who: 'shipper'),
-      // On the shop's order page the pickup explanation sits behind this card's ⓘ (on the direct page it stays a note under the status).
       info: widget.compact && (d.state == DeliveryState.pickedUp || d.state == DeliveryState.delivering)
           ? InfoHint(
               buttonKey: const Key('m07-pickup-info'),
@@ -459,7 +430,6 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
     );
   }
 
-  /// Only the direct delivery page shows this hourglass card; the order page (compact) has the Shipper card instead.
   Widget _statusCard(DeliveryView d) => N11Card(
         child: Row(
           children: <Widget>[
@@ -493,8 +463,6 @@ class _ShopDeliveryPanelState extends State<ShopDeliveryPanel> with M07Actions<S
   }
 }
 
-// ---- Q03-Q08: detail -------------------------------------------------------------------------------------------------
-
 class ShopDeliveryDetailScreen extends StatefulWidget {
   const ShopDeliveryDetailScreen({super.key, required this.source, required this.deliveryId, this.mapBuilder, this.pinPicker, this.feedbackSlot});
 
@@ -511,7 +479,6 @@ class ShopDeliveryDetailScreen extends StatefulWidget {
 class _ShopDeliveryDetailScreenState extends State<ShopDeliveryDetailScreen> with M07Actions<ShopDeliveryDetailScreen> {
   final GlobalKey<M07DetailPageState<DeliveryView>> _page = GlobalKey<M07DetailPageState<DeliveryView>>();
 
-  /// "Trao đổi đơn hàng" of a direct call: the delivery itself is the file (no order is made). Created on the first read, kept above the collapsible card.
   OrderChatController? _chat;
 
   OrderChatController? _chatFor(DeliveryView d) {
@@ -597,7 +564,6 @@ class _ShopDeliveryDetailScreenState extends State<ShopDeliveryDetailScreen> wit
     return M07PageParts(body, bottom: _bottom(d));
   }
 
-  /// The recipient of the call, with "Gọi" next to the name while the request is running (the shop typed this number itself).
   Widget _recipientCard(DeliveryView d) => OrderSection(
         id: 'recipient',
         title: 'Người nhận',

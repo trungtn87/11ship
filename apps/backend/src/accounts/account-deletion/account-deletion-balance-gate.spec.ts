@@ -1,8 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { AccountDeletionService, mayRequestDeletion } from './account-deletion-service';
 
-// Regression: a Shipper with money left in the wallet and no verified bank account must not be locked for deletion (the money would have no way out).
-
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const DRIVER_ID = '22222222-2222-4222-8222-222222222222';
 const WALLET_ID = '44444444-4444-4444-8444-444444444444';
@@ -16,7 +14,6 @@ const SHOP_SETTLED: ShopOpen = { balanceVnd: 0n, arrearsVnd: 0n, unsettledFees: 
 
 function service(options: { balanceVnd: bigint; bank?: { verificationState: string }; hasDriver?: boolean; shop?: Partial<ShopOpen> }) {
   const disable = jest.fn(async () => ({ version: 2, revokedSessions: 0 }));
-  // The order in which the gate takes its locks and reads: the driver row, the wallet row, then the bank account (ADR-004).
   const order: string[] = [];
   const user = { userId: USER_ID, phone: PHONE, passwordHash: 'hash', accountOrigin: 'PHONE_VERIFIED', status: 'ACTIVE' };
   const deps = {

@@ -12,6 +12,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { CommissionHoldService } from '../../finance/wallet/commission-hold-service';
 import { BEFORE_PICKUP_STATES, DELIVERY_SCOPE_TYPE, OPERATIONS, RUNNING_STATES } from './delivery-constants';
+import { DeliveryActors } from './delivery-actors';
 import { DeliveryCancel } from './delivery-cancel';
 import { FeeAnswerExpiry } from './fee-answer-expiry';
 import { DeliveryHandback, FEE_NOT_AGREED_REASON } from './delivery-handback';
@@ -60,36 +61,37 @@ export class DeliveryCustomerService {
     private readonly routes: M14RouteClient,
     private readonly locations: ShipperLocationRepository,
     private readonly sessionAuth: SessionAuthorizationParticipant,
+    private readonly actors: DeliveryActors,
   ) {}
 
   #replay(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,
-      authorize: async (_context: TransactionContext, guard: JsonObject): Promise<true> => {
+      authorize: async (context: TransactionContext, guard: JsonObject): Promise<true> => {
         if (guard.user_id !== principal.userId) {
           throw new TechnicalError('internal', 'Invalid replay guard');
         }
+        await this.actors.customer(context, principal, 'update');
         return true;
       },
     };
   }
 
-  // ---- reads -----------------------------------------------------------------------------------------------------------------
-
   async list(principal: AuthPrincipal, query: { scope?: 'active' | 'history' | 'all'; limit?: number }): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
+      await this.actors.customer(context, principal, 'share');
       const nowMs = await freshClockMs(context);
       const limit = query.limit ?? 50;
       const activeRows = query.scope === 'history' ? [] : await this.deliveries.listActiveOfCustomer(context, principal.userId);
       const endedRows = query.scope === 'active' ? [] : await this.deliveries.listEndedOfCustomer(context, principal.userId, limit);
       const rows = query.scope === 'history' ? endedRows : query.scope === 'active' ? activeRows : [...activeRows, ...endedRows];
-      // P6-3: a list carries no route (no geometry, no per-row snapshot read); the detail view does.
       return { deliveries: await Promise.all(rows.map((row) => this.views.forCustomer(context, row, nowMs, false))) };
     });
   }
 
   async read(principal: AuthPrincipal, deliveryId: string): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
+      await this.actors.customer(context, principal, 'share');
       const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
       if (delivery === undefined) {
         throw new AppError('DELIVERY_NOT_FOUND');
@@ -97,8 +99,6 @@ export class DeliveryCustomerService {
       return this.views.forCustomer(context, delivery, await freshClockMs(context));
     });
   }
-
-  // ---- create ----------------------------------------------------------------------------------------------------------------
 
   async create(principal: AuthPrincipal, input: CreateCustomerDeliveryInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     const hasBothPins = input.pickupLat !== null && input.pickupLng !== null && input.dropoffLat !== null && input.dropoffLng !== null;
@@ -131,7 +131,7 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
-        // P5-6a: no NEW delivery while the owner's account deletion is pending. The user row is read FOR SHARE, so a confirmation in flight is waited for.
+        await this.actors.customer(context, principal, 'update');
         await this.sessionAuth.assertNewWorkAllowed(context, principal.userId);
         const distanceM = route?.distanceM ?? null;
         let standardFeeVnd: number | null = null;
@@ -247,8 +247,6 @@ export class DeliveryCustomerService {
     );
   }
 
-  // ---- cancel ----------------------------------------------------------------------------------------------------------------
-
   async cancel(principal: AuthPrincipal, deliveryId: string, input: ReasonInput, key: string | readonly string[] | undefined, requestId: string): Promise<IdempotentOutcome> {
     return this.executor.execute(
       {
@@ -260,7 +258,9 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
-        const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
+        await this.actors.customer(context, principal, 'update');
+        if ((await this.deliveries.findOfCustomer(context, deliveryId, principal.userId)) === undefined) throw new AppError('DELIVERY_NOT_FOUND');
+        const delivery = await this.deliveries.lockById(context, deliveryId);
         if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
         if (delivery.version !== input.expectedVersion) throw new AppError('VERSION_CONFLICT');
 
@@ -293,6 +293,7 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
         if (delivery === undefined) throw new AppError('DELIVERY_NOT_FOUND');
         if (delivery.version !== input.expectedVersion) throw new AppError('VERSION_CONFLICT');
@@ -313,8 +314,6 @@ export class DeliveryCustomerService {
       },
     );
   }
-
-  // ---- fee decisions ---------------------------------------------------------------------------------------------------------
 
   async #lockForFeeDecision(context: TransactionContext, userId: string, deliveryId: string): Promise<DeliveryRow> {
     if ((await this.deliveries.findOfCustomer(context, deliveryId, userId)) === undefined) {
@@ -346,6 +345,7 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const delivery = await this.#lockForFeeDecision(context, principal.userId, deliveryId);
 
         const agreement = await this.agreements.readByDelivery(context, delivery.deliveryId);
@@ -421,6 +421,7 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const delivery = await this.#lockForFeeDecision(context, principal.userId, deliveryId);
 
         const agreement = await this.agreements.readByDelivery(context, delivery.deliveryId);
@@ -476,13 +477,6 @@ export class DeliveryCustomerService {
     );
   }
 
-  // ---- tracking link management ----------------------------------------------------------------------------------------------
-
-  /**
-   * OD-2: one Idempotency-Key per user action. A retry returns the link issued the first time (the replay store is encrypted and
-   * expires with its TTL; the payload carries the token URL, like the first answer did) and revokes nothing; a NEW key is a deliberate
-   * new link and revokes the previous one as before.
-   */
   async createTrackingLink(
     principal: AuthPrincipal,
     deliveryId: string,
@@ -499,13 +493,12 @@ export class DeliveryCustomerService {
         replay: this.#replay(principal),
       },
       async (context) => {
+      await this.actors.customer(context, principal, 'update');
       const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
       if (delivery === undefined) {
         throw new AppError('DELIVERY_NOT_FOUND');
       }
 
-      // Two requests with DIFFERENT keys for one delivery must not both leave a live link: serialize them on the delivery row
-      // before anything is read, revoked or inserted, and read the state as it is after the lock.
       const locked = await this.deliveries.lockById(context, deliveryId);
       if (locked === undefined) {
         throw new AppError('DELIVERY_NOT_FOUND');
@@ -549,6 +542,7 @@ export class DeliveryCustomerService {
 
   async getTrackingLinkStatus(principal: AuthPrincipal, deliveryId: string): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
+      await this.actors.customer(context, principal, 'share');
       const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
       if (delivery === undefined) {
         throw new AppError('DELIVERY_NOT_FOUND');
@@ -565,6 +559,7 @@ export class DeliveryCustomerService {
 
   async toggleTrackingLocation(principal: AuthPrincipal, deliveryId: string, shareLocation: boolean): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
+      await this.actors.customer(context, principal, 'update');
       const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
       if (delivery === undefined) {
         throw new AppError('DELIVERY_NOT_FOUND');
@@ -586,6 +581,7 @@ export class DeliveryCustomerService {
 
   async revokeTrackingLink(principal: AuthPrincipal, deliveryId: string): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
+      await this.actors.customer(context, principal, 'update');
       const delivery = await this.deliveries.findOfCustomer(context, deliveryId, principal.userId);
       if (delivery === undefined) {
         throw new AppError('DELIVERY_NOT_FOUND');
@@ -599,8 +595,6 @@ export class DeliveryCustomerService {
       return { revoked: true };
     });
   }
-
-  // ---- public tracking read --------------------------------------------------------------------------------------------------
 
   async publicTrack(token: string): Promise<PublicTrackResult> {
     return this.transactions.withTransaction(async (context) => {

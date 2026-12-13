@@ -28,11 +28,6 @@ import {
   verifyOperation,
 } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1B over the REAL Nest pipeline and PostgreSQL: authorization (AZ), parser (contract 6.1), operation state
-// (ST, F5), create (CR), reissue/revoke (RI, F4), reads, audit (AU) and the ingress quota (LM). Concurrency, replay,
-// step-up counters and the migration have their own suites. The web is for ADMIN/SYSTEM only: the routes are refused to
-// an ADMIN-role session and to anything that is not an administration cookie (Customer/Shop/Driver use their apps).
-
 const LINK = /^https:\/\/admin\.example\.test\/activate#t=([A-Za-z0-9_-]{43})$/;
 
 describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
@@ -59,8 +54,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
   async function operationCount(): Promise<number> {
     return count(app.pool, 'SELECT 1 FROM app.admin_sensitive_operations');
   }
-
-  // ----- AZ ---------------------------------------------------------------------------------------------------------
 
   describe('authorization (AZ)', () => {
     it('refuses an ADMIN-role session on every route with ADMIN_FORBIDDEN and changes nothing', async () => {
@@ -110,7 +103,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
       const noCookie = await api(app, 'POST', '/operations', { body: { action: 'CREATE_INVITATION', payload: createPayload() } });
       expect(noCookie.status).toBe(401);
       expect(adminErrorCode(noCookie)).toBe('ADMIN_SESSION_INVALID');
-      // A Customer/Shop/Driver bearer token is not an administration cookie at all.
       const bearer = await api(app, 'GET', '/invitations', { headers: { authorization: `Bearer ${'A'.repeat(43)}` } });
       expect(bearer.status).toBe(401);
       const unknownToken = await api(app, 'GET', '/invitations', { cookies: { '__Host-11admin': 'B'.repeat(43) } });
@@ -163,8 +155,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
       expect(await operationCount()).toBe(0);
     });
   });
-
-  // ----- finding on ad9b092: authorization before the target lookup of reissue/revoke -----------------------------
 
   describe('reissue/revoke authorize the session BEFORE looking the target up (finding, review of ad9b092)', () => {
     async function snapshot(invitationId: string): Promise<unknown> {
@@ -231,8 +221,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
     });
   });
 
-  // ----- parser -----------------------------------------------------------------------------------------------------
-
   describe('strict parser (contract 6.1)', () => {
     const good = (): Record<string, unknown> => createPayload();
     it.each([
@@ -274,8 +262,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
       expect((await operationRow(app.pool, operationId))?.attempt_count).toBe(0);
     });
   });
-
-  // ----- ST (F5) ------------------------------------------------------------------------------------------------------
 
   describe('operation state (ST, F5)', () => {
     it('create -> GET PENDING/verifiable -> verify -> GET VERIFIED/usable; a second verify is refused before any code is compared', async () => {
@@ -345,8 +331,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
     });
   });
 
-  // ----- CR -----------------------------------------------------------------------------------------------------------
-
   describe('create (CR)', () => {
     it('creates the PENDING invitation with its sealed snapshot; only a digest is stored; one audit; the operation is CONSUMED', async () => {
       const phone = randomPhone();
@@ -384,7 +368,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
       expect(await count(app.pool, "SELECT 1 FROM app.audit_logs WHERE action = 'admin_invitation.created.v1' AND resource_id = $1 AND actor_type = 'SYSTEM'", [String(invitation.invitation_id)])).toBe(1);
       expect(await count(app.pool, "SELECT 1 FROM app.idempotency_records WHERE scope_type = 'admin_user' AND idempotency_key = $1", [key])).toBe(1);
 
-      // The token and the link exist only in the response (and in its encrypted replay): not in any table text or log.
       const leaks = await app.pool.query<{ n: string }>(
         `SELECT count(*)::text AS n FROM app.audit_logs WHERE metadata::text LIKE '%' || $1 || '%' OR metadata::text LIKE '%' || $2 || '%'`,
         [token, phone.normalized],
@@ -480,8 +463,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
       expect(adminErrorCode(response)).toBe('IDEMPOTENCY_KEY_REQUIRED');
     });
   });
-
-  // ----- RI (F4) ------------------------------------------------------------------------------------------------------
 
   describe('reissue and revoke (RI, F4)', () => {
     async function reissue(invitationId: string, payload: Record<string, unknown>, operationPayload = payload) {
@@ -626,8 +607,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
     });
   });
 
-  // ----- reads ----------------------------------------------------------------------------------------------------------
-
   describe('reads (6.7, 6.9)', () => {
     it('GET one invitation: masked phone, permissions, expired flag from the database clock, never a token or link', async () => {
       const created = await createInvitation(app, system);
@@ -680,8 +659,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
     });
   });
 
-  // ----- LM -------------------------------------------------------------------------------------------------------------
-
   describe('ingress quota (LM)', () => {
     it('shares the existing POST quota per address: at most 30 per minute, then 429 with Retry-After', async () => {
       await app.clearLimits();
@@ -696,7 +673,6 @@ describe('M01-D-ADMIN-1B - SYSTEM invitations over HTTP', () => {
       expect(limited).toBeDefined();
       expect(adminErrorCode(limited as Awaited<ReturnType<typeof api>>)).toBe('ADMIN_AUTH_RATE_LIMITED');
       expect(Number((limited as Awaited<ReturnType<typeof api>>).headers['retry-after'])).toBeGreaterThanOrEqual(1);
-      // At most ONE live operation per SYSTEM, whatever the number of create-operations.
       expect(await count(app.pool, "SELECT 1 FROM app.admin_sensitive_operations WHERE status IN ('PENDING','VERIFIED')")).toBe(1);
     });
   });

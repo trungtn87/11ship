@@ -3,9 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// P5-6c: the shell asks the session to read `me` again when the app returns to the foreground and when the Account tab opens.
-// The throttle lives in the session (identity_refresh_test.dart); here only the triggers are checked.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 Future<RawHealthResponse> healthy(Uri uri, Duration timeout) async => const RawHealthResponse(status: 200, body: '{"data":{"status":"ok"}}');

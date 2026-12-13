@@ -46,7 +46,6 @@ interface Authorized {
   readonly userId: string;
   readonly role: AdminRole;
   readonly membershipVersion: number;
-  /** The CURRENT permission rows, fixed order. SYSTEM: the three scopes with every right true (the system role's rights). */
   readonly permissions: readonly PermissionRow[];
   readonly scope: ReadScope;
 }
@@ -59,17 +58,10 @@ function permissionView(row: PermissionRow): JsonObject {
   return { app: row.app, can_view: row.canView, can_review_profile: row.canReviewProfile, can_lock: row.canLock, can_manage_catalog: row.canManageCatalog === true, can_manage_shops: row.canManageShops === true, can_cancel_orders: row.canCancelOrders === true };
 }
 
-/**
- * Read side of the administration accounts: the actor's own permissions, the USER list/detail inside the actor's scope and
- * the list of activated ADMINs (SYSTEM only). Every read re-authorizes under the actor's shared locks in the module order
- * (user -> membership -> factor -> session), reads the permissions and the database clock after the last lock, and writes
- * nothing: no audit, no outbox, no idempotency record. Scope is applied in SQL; nothing is fetched and then hidden.
- */
 @Injectable()
 export class AdminAccountReadService {
   readonly #lockTimeoutMs: number;
   readonly #lockGateOpen: boolean;
-  /** The (terms, privacy) pair the server accepts for a registration now, or undefined when none is configured. */
   readonly #currentConsent: { readonly termsVersion: string; readonly privacyVersion: string } | undefined;
 
   constructor(
@@ -142,12 +134,9 @@ export class AdminAccountReadService {
       if (row.driver !== undefined) {
         profiles.driver = { status: row.driver.status };
       }
-      // The lifecycle facts the screen shows (Owner decision 2026-10-14): is the phone proven, why is the account locked, which business data
-      // it has (names only), which orders/deliveries are still being processed, what a delete would do and what blocks a lock or a delete.
       const relatedData = await this.activity.relatedData(context, userId);
       const activeWork = await this.activity.activeWork(context, userId);
       const lockBlocked = row.status === 'DISABLED' ? 'ALREADY_LOCKED' : activeWork.length > 0 ? 'ACTIVE_WORK' : null;
-      // Owner decision 2026-11-22: every deletion anonymizes (related data no longer decides the effect); a locked account is already done.
       const deleteBlocked = row.status === 'DISABLED' ? 'ALREADY_LOCKED' : activeWork.length > 0 ? 'ACTIVE_WORK' : null;
       return {
         ...userSummaryView(row),
@@ -159,26 +148,18 @@ export class AdminAccountReadService {
         lifecycle: {
           lock_reason: row.lockReason,
           locked_at: row.lockedAtMs === null ? null : iso(row.lockedAtMs),
-          // P5-6a (OD-26): set while the owner's deletion waits for the running work to end; the administration only reads it (no approve / cancel).
           delete_requested_at: row.deleteRequestedAtMs === undefined || row.deleteRequestedAtMs === null ? null : iso(row.deleteRequestedAtMs),
           related_data: relatedData,
           active_work: activeWork,
-          // The admin screen's vocabulary is kept (DELETE_PERMANENTLY); the server anonymizes the account (see the delete command).
           delete_effect: 'DELETE_PERMANENTLY',
           lock_blocked_reason: lockBlocked,
           delete_blocked_reason: deleteBlocked,
         },
-        // A hint for the screen: the mutation re-checks everything under locks. It follows D15 (full-domain view + lock for an
-        // ADMIN, ordinary accounts only) and the local gate; anything missing means no action.
         allowed_actions: detailAllowedActions({ policy: this.originPolicy, actor: auth, row, gateOpen: this.#lockGateOpen }),
       };
     });
   }
 
-  /**
-   * Which versions the account accepted and when, and whether it accepted the CURRENT pair (null when no pair is configured). Matching is by
-   * the exact pair: a changed text under a new version is a new pair, so an older acceptance never counts as the new one.
-   */
   async #consentView(context: TransactionContext, userId: string): Promise<JsonObject> {
     const history = await this.reader.consentHistory(context, userId);
     const current = this.#currentConsent;
@@ -223,8 +204,6 @@ export class AdminAccountReadService {
     });
   }
 
-  // ----- shared steps ---------------------------------------------------------------------------------------------
-
   async #read<T>(sessionToken: string | undefined, work: (auth: Authorized, context: TransactionContext) => Promise<T>): Promise<T> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context): Promise<T> => {
@@ -232,7 +211,6 @@ export class AdminAccountReadService {
       const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
       const role = locked.checked.membership.adminRole;
       const rows = role === 'ADMIN' ? await this.reader.permissions(context, known.userId) : [];
-      // The database clock is read only now, after the last lock was granted.
       const nowMs = await freshClockMs(context);
       this.actor.assertSessionLive(locked, nowMs);
       const permissions =
@@ -255,7 +233,6 @@ export class AdminAccountReadService {
     });
   }
 
-  /** The payload the cursor is bound to: endpoint, filter, actor, membership version and the CURRENT permission fingerprint. */
   #bindingPayload(endpoint: string, auth: Authorized, filter: object): object {
     return {
       endpoint,
@@ -271,7 +248,6 @@ export class AdminAccountReadService {
     return encodeCursor({ createdAtUs: last.createdAtUs, userId: last.userId, keyId: bound.keyId, binding: bound.fingerprint });
   }
 
-  /** A cursor issued for another endpoint, filter, actor, membership version or permission set is refused, never reinterpreted. */
   #verifiedCursor(
     raw: RawCursor | null,
     endpoint: string,

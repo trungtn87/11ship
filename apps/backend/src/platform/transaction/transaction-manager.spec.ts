@@ -11,10 +11,6 @@ import {
   TransactionOptions,
 } from './transaction-manager';
 
-// These tests pin the lifecycle rules with a scripted client so each branch (including faults that a
-// real server rarely produces) is deterministic. The same rules are proven against a real
-// PostgreSQL server in tests/integration/transaction-manager.int.spec.ts.
-
 type Handler = (text: string, values?: readonly unknown[]) => Promise<QueryRows> | QueryRows;
 
 function rows(text: string): QueryRows {
@@ -426,7 +422,7 @@ describe('TransactionManager — deadline', () => {
     const error = await failureOf(() =>
       manager.withTransaction(async (context) => {
         await context.query('INSERT INTO t VALUES (1)');
-        await gate.promise; // not a query: the callback is simply slow
+        await gate.promise;
         lateResult.resolve(
           await context.query('INSERT INTO t VALUES (2)').then(
             () => 'executed',
@@ -437,8 +433,6 @@ describe('TransactionManager — deadline', () => {
     );
 
     expect((error as TransactionError).reason).toBe('DEADLINE_EXCEEDED');
-    // The one budget is spent: no ROLLBACK is sent (the server rolls back when the session ends) and the
-    // connection is destroyed exactly once instead of going back to the pool (post-merge repair, section 2).
     expect(client.log).not.toContain('ROLLBACK');
     expect(client.released).toEqual([true]);
     const logged = [...client.log];
@@ -465,7 +459,6 @@ describe('TransactionManager — deadline', () => {
     expect(client.log).not.toContain('COMMIT');
     expect(client.released).toEqual([true]);
 
-    // The abandoned query settling later must not release or touch anything again.
     hang.reject(new Error('Connection terminated'));
     await Promise.resolve();
     expect(client.released).toEqual([true]);
@@ -522,9 +515,8 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
 
     expect((error as TransactionError).reason).toBe('DEADLINE_EXCEEDED');
     expect(calls).toBe(1);
-    // A fresh 150 ms allowance for the callback would end near 250 ms; the shared budget ends near 150.
     expect(elapsed).toBeLessThan(230);
-    expect(client.log).not.toContain('ROLLBACK'); // the budget was spent: destroyed, not rolled back
+    expect(client.log).not.toContain('ROLLBACK');
     expect(client.released).toEqual([true]);
   });
 
@@ -545,7 +537,6 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
     expect(calls).toBe(0);
     expect(client.released).toEqual([true]);
 
-    // The late BEGIN answer must not go on to issue setup on a client that was already destroyed.
     heldBegin.resolve(rows('BEGIN'));
     await sleep(5);
     expect(client.log).toEqual(['BEGIN']);
@@ -578,7 +569,6 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
       expect(client.log).not.toContain('ROLLBACK');
       expect(client.released).toEqual([true]);
 
-      // Late settlement of the abandoned COMMIT: no second release, no reuse, no unhandled rejection.
       heldCommit.reject(Object.assign(new Error('Connection terminated SECRET'), { code: 'ECONNRESET' }));
       await sleep(5);
       await sleep(5);
@@ -611,7 +601,7 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
   it('never succeeds after the total deadline: callback time plus COMMIT time is what counts', async () => {
     const client = new ScriptedClient(async (text) => {
       if (text === 'COMMIT') {
-        await sleep(150); // alone well inside the budget; together with the callback it is not
+        await sleep(150);
       }
       return rows(text);
     });
@@ -636,10 +626,8 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
 
     const error = await failureOf(() =>
       manager.withTransaction(() => {
-        // Synchronous work: the deadline timer cannot run, only the monotonic clock sees the overrun.
         const until = performance.now() + 45;
         while (performance.now() < until) {
-          // busy
         }
         return Promise.resolve('too late');
       }),
@@ -654,10 +642,8 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
   it('does not start the callback when BEGIN/setup used up the budget while the event loop was blocked', async () => {
     const client = new ScriptedClient((text) => {
       if (text.startsWith('SELECT set_config')) {
-        // Synchronous block: the deadline timer cannot be dispatched, only the monotonic clock knows.
         const until = performance.now() + 45;
         while (performance.now() < until) {
-          // busy
         }
       }
       return rows(text);
@@ -675,7 +661,7 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
     expect((error as TransactionError).reason).toBe('DEADLINE_EXCEEDED');
     expect(calls).toBe(0);
     expect(client.log).not.toContain('COMMIT');
-    expect(client.log).not.toContain('ROLLBACK'); // nothing was written and the budget is spent: destroy only
+    expect(client.log).not.toContain('ROLLBACK');
     expect(client.released).toEqual([true]);
   });
 
@@ -684,7 +670,6 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
       if (text.startsWith('SELECT set_config')) {
         const until = performance.now() + 45;
         while (performance.now() < until) {
-          // busy
         }
         client.emitError(new Error('Connection terminated SECRET'));
       }
@@ -713,7 +698,6 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
         if (text === 'COMMIT') {
           const until = performance.now() + 45;
           while (performance.now() < until) {
-            // busy: the deadline timer cannot run before the rejection is observed
           }
           throw serverError(sqlState);
         }
@@ -742,7 +726,7 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
         expect(client.log.filter((text) => text === 'COMMIT')).toHaveLength(1);
         expect(client.log).not.toContain('ROLLBACK');
         expect(client.released).toHaveLength(1);
-        await sleep(40); // let the (now cleared) deadline and any late settlement pass
+        await sleep(40);
         expect(client.released).toHaveLength(1);
         expect(unhandled).toEqual([]);
       } finally {
@@ -756,7 +740,6 @@ describe('TransactionManager — total deadline from BEGIN to COMMIT', () => {
       if (text === 'COMMIT') {
         const until = performance.now() + 45;
         while (performance.now() < until) {
-          // busy
         }
         throw Object.assign(new Error('read ECONNRESET SECRET'), { code: 'ECONNRESET' });
       }
@@ -820,14 +803,10 @@ describe('TransactionManager — rollback and disposition share the transaction 
       const elapsed = performance.now() - startedAt;
 
       expect(error).toBe(original);
-      // The ONE deadline (120 ms) bounds the rollback. A fresh allowance for it would end near 240 ms, and an
-      // unbounded await would never end at all.
       expect(elapsed).toBeLessThan(230);
       expect(rollbacks(client)).toHaveLength(1);
       expect(client.released).toEqual([true]);
 
-      // The abandoned ROLLBACK answers late: nothing is reused, released again or left unhandled, and the
-      // closed context still refuses a late query before it can touch the client.
       const logged = [...client.log];
       hung.resolve(rows('ROLLBACK'));
       await sleep(10);
@@ -892,7 +871,7 @@ describe('TransactionManager — rollback and disposition share the transaction 
     expect(error).toBe(original);
     expect(performance.now() - startedAt).toBeLessThan(200);
     expect(client.released).toEqual([true]);
-    await sleep(260); // the slow answer lands now
+    await sleep(260);
     expect(client.released).toEqual([true]);
     expect(rollbacks(client)).toHaveLength(1);
   });
@@ -916,16 +895,13 @@ describe('TransactionManager — rollback and disposition share the transaction 
 
     const error = await failureOf(() =>
       manager.withTransaction(async () => {
-        // Synchronous work: the deadline timer cannot run, only the monotonic clock sees the overrun.
         const until = performance.now() + 45;
         while (performance.now() < until) {
-          // busy
         }
         throw original;
       }),
     );
 
-    // The cause was the business failure, not the deadline, so that is what the caller sees.
     expect(error).toBe(original);
     expect(client.log).not.toContain('ROLLBACK');
     expect(client.released).toEqual([true]);
@@ -1025,7 +1001,6 @@ describe('TransactionManager — participant boundary', () => {
     const error = await failureOf(() => manager.withTransaction((context) => context.query(text)));
 
     expect(['CONTROL_STATEMENT', 'INVALID_STATEMENT']).toContain((error as TransactionError).reason);
-    // Only the manager's own BEGIN and setup precede the rollback; the statement never went out.
     expect(client.log.slice(2)).toEqual(['ROLLBACK']);
   });
 

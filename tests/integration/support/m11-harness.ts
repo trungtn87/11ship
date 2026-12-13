@@ -22,10 +22,6 @@ import { NotificationRuntime } from '../../../apps/backend/src/notifications/not
 import { createLegacyDirectDelivery } from './legacy-direct-delivery';
 import { createShopOwner, ShopOwner } from './shop-management-fixtures';
 
-// The world M11 is tested in: a REAL Nest pipeline and PostgreSQL, a real local M14 routing server, one shop, Shippers and customers that go through
-// the real registration / login, and deliveries that go through the REAL M07 routes (accept, destination, pickup, complete; a failed one is old data). The ONE stand-in is the
-// M10 order adapter (M10 is not built): a port bound in memory that answers like M10 will (an order belongs to the account that placed it).
-
 export const TERMS = 'terms-20261114-v3';
 export const PRIVACY = 'privacy-20261114-v3';
 const WEB_SHIP = { device_id: 'web-ship-0011', platform: 'WEB', app: 'SHIP' };
@@ -49,7 +45,6 @@ export interface StubOrder extends OrderFact {
   customerUserId: string;
 }
 
-/** A stand-in for the Orders port used by the suites that only need an Order to exist (the real M10 is exercised in m11-orders-real.int.spec.ts). */
 export class StubOrders implements FeedbackOrderPort {
   readonly orders = new Map<string, StubOrder>();
 
@@ -65,7 +60,6 @@ export interface AdminLogin {
   readonly userId: string;
 }
 
-/** The M04 stand-in an Admin test binds when it needs to see what M11 does with each answer of the wallet package. */
 export class StubFinance implements CommissionAdjustmentPort {
   integrated = true;
   answer: CommissionAdjustmentResult = { kind: 'POSTED' };
@@ -93,7 +87,6 @@ export class M11World {
     readonly shop: ShopOwner,
   ) {}
 
-  /** With `admin`, the SAME application also serves the Administration web (a SYSTEM session is ready) and binds a controllable M04 stand-in. */
   static async start(options: { admin?: boolean; realFinance?: boolean } = {}): Promise<M11World> {
     const router = http.createServer((request, response) => {
       request.resume();
@@ -153,7 +146,6 @@ export class M11World {
     }
   }
 
-  /** Removes exactly the rows this suite created, in one transaction with the user triggers of those tables lifted (the application never deletes them). */
   private async cleanup(): Promise<void> {
     const client = await this.app.pool.connect();
     const m11 = ['complaint_adjustments', 'complaint_reconsiderations', 'complaint_attachments', 'complaint_messages', 'complaints', 'review_reply_history', 'review_replies', 'review_moderations', 'reviews'];
@@ -170,7 +162,6 @@ export class M11World {
         const by = table === 'notification_reminders' || table === 'notification_offer_rounds' ? `delivery_id IN (${mine})` : `${table === 'notification_settings' || table === 'notification_push_tokens' ? 'user_id' : 'recipient_user_id'} = ANY($1::uuid[])`;
         await client.query(`DELETE FROM app.${table} WHERE ${by}`, by.includes('ANY') ? [this.userIds] : [shopId]);
       }
-      // The test database holds only this suite's rows of these tables (other suites never write M11 rows): they are removed whole, children first.
       for (const table of ['complaint_adjustments', 'complaint_reconsiderations', 'complaint_attachments', 'complaint_messages', 'complaints', 'review_reply_history', 'review_replies', 'review_moderations', 'reviews']) {
         await client.query(`DELETE FROM app.${table}`);
       }
@@ -203,14 +194,11 @@ export class M11World {
     }
   }
 
-  // ---- the Administration (only when started with `admin`) ------------------------------------------------------------------------
-
   systemLogin(): AdminLogin {
     const system = this.system as SystemSession;
     return { cookie: system.login.cookie, csrf: system.login.csrf, userId: system.account.userId };
   }
 
-  /** A new ADMIN with exactly these rights on the SHOP app, the DRIVER app or BOTH (view, review, lock), logged in. */
   async adminWith(app: 'DRIVER' | 'SHOP' | 'BOTH', rights: { review: boolean; lock?: boolean }): Promise<AdminLogin> {
     const admin = this.admin as AdminApp;
     const phone = randomPhone();
@@ -247,9 +235,6 @@ export class M11World {
     return admin.call('POST', path, { basePath: '/v1/admin', body, cookies: sessionCookies(who), csrf: who.csrf, headers: { 'idempotency-key': key } });
   }
 
-  /** Drain the real M08 consumer, without silently stopping while earlier test events are still queued.
-   * This is only a test harness: production dispatch limits and notification behavior stay unchanged.
-   */
   async dispatch(): Promise<void> {
     const runtime = this.app.running.app.get(NotificationRuntime);
     for (let i = 0; i < 200; i += 1) {
@@ -274,7 +259,6 @@ export class M11World {
 
   #shopFood: string | undefined;
 
-  /** The shop owner in the 11Food app (a client session with the SHOP hat): the inbox and the notification routes are client routes. */
   async shopFoodToken(): Promise<string> {
     if (this.#shopFood === undefined) {
       const loggedIn = await this.app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: this.shop.user.phone.local, password: PASSWORD, device: { ...WEB_FOOD } } });
@@ -293,18 +277,13 @@ export class M11World {
     return ((dataOf(response) as Json).items as Json[]) ?? [];
   };
 
-  // ---- calls -----------------------------------------------------------------------------------------------------------------
-
   as(token: string, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key: string = randomUUID()): Promise<ApiResponse> {
     return this.app.call(method, path, { bearer: token, ...(method !== 'GET' ? { headers: { 'idempotency-key': key } } : {}), ...(body === undefined ? {} : { body }) });
   }
 
-  /** The shop owner's session: the legacy one it was created with, or the 11Food session once the inbox needed it (a new login ends the older session). */
   asShop = (method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key?: string): Promise<ApiResponse> => this.as(this.#shopFood ?? this.shop.token, method, path, body, key);
   asShipper = (s: Shipper, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key?: string): Promise<ApiResponse> => this.as(s.token, method, path, body, key);
   asCustomer = (c: Customer, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, key?: string): Promise<ApiResponse> => this.as(c.token, method, path, body, key);
-
-  // ---- people ----------------------------------------------------------------------------------------------------------------
 
   private async register(device: Json, fullName: string): Promise<{ userId: string; phone: ReturnType<typeof randomPhone> }> {
     const phone = randomPhone();
@@ -327,7 +306,6 @@ export class M11World {
     return { userId, token: String(dataOf(loggedIn).access_token) };
   }
 
-  /** An ACTIVE, accepting Shipper with a wallet, a ledger credit and a fresh position near the shop. */
   async newShipper(funds = 50_000): Promise<Shipper> {
     const { userId, phone } = await this.register(WEB_FOOD, `Shipper ${tag}`);
     const loggedIn = await this.app.call('POST', '/client-auth/login', { headers: { 'idempotency-key': randomUUID() }, body: { phone: phone.local, password: PASSWORD, device: { ...WEB_SHIP } } });
@@ -352,14 +330,12 @@ export class M11World {
     return shipper;
   }
 
-  /** Test-only funding: the money-in path is not under test here, so the Shipper gets one adjustment credit (the gate stays on) in ONE transaction. */
   private async fund(driverId: string, amount: number): Promise<string> {
     const client = await this.app.pool.connect();
     try {
       await client.query('BEGIN');
       const walletId = (await client.query<{ wallet_id: string }>('SELECT wallet_id::text FROM app.driver_wallets WHERE driver_id = $1::uuid', [driverId])).rows[0]?.wallet_id as string;
       await client.query('UPDATE app.drivers SET initial_funding_required = false WHERE driver_id = $1::uuid', [driverId]);
-      // The funds come in through the adjustment gate itself (a REFUND with its own record), so no gate is lifted and the ledger rows stay real.
       const adjustmentId = randomUUID();
       await client.query(
         `INSERT INTO app.wallet_adjustments (adjustment_id, wallet_id, source_type, source_id, direction, amount_vnd, posted_by, created_at) VALUES ($1::uuid, $2::uuid, 'COMPLAINT', $3::uuid, 'REFUND_TO_SHIPPER', $4, $5::uuid, now())`,
@@ -377,7 +353,6 @@ export class M11World {
     }
   }
 
-  /** Test-only top-up of an existing wallet: one more adjustment credit through the same gate as the first funding, in ONE transaction (money-in itself is not under test). */
   async topUp(s: Shipper, amount: number): Promise<void> {
     const client = await this.app.pool.connect();
     try {
@@ -408,10 +383,7 @@ export class M11World {
 
   ledgerCount = (s: Shipper): Promise<number> => countRows(this.app.pool, 'SELECT 1 FROM app.wallet_ledger_entries WHERE wallet_id = $1::uuid', [s.walletId]);
 
-  // ---- deliveries (the real M07 routes) --------------------------------------------------------------------------------------
-
   async newDelivery(over: Json = {}): Promise<Json> {
-    // POST /shop/me/deliveries is closed (OD-5): the DIRECT delivery is built by the fixture.
     const id = await createLegacyDirectDelivery(this.app, this.shop, {
       recipient_name: 'Khách nhận',
       recipient_phone: '0912345678',
@@ -424,13 +396,11 @@ export class M11World {
       fee_payer: 'CUSTOMER',
       ...over,
     });
-    // Read through the shop's current session (this.asShop), not the token the world was created with.
     const read = await this.asShop('GET', `/shop/me/deliveries/${id}`);
     expect([read.status, read.text.slice(0, 200)]).toEqual([200, read.text.slice(0, 200)]);
     return dataOf(read) as Json;
   }
 
-  /** Accepts and picks up, leaving the delivery `delivering`. Returns the delivery id and its current version. */
   async deliver(s: Shipper, over: Json = {}): Promise<{ id: string; version: number }> {
     const delivery = await this.newDelivery(over);
     const accepted = await this.asShipper(s, 'POST', `/driver/deliveries/${delivery.delivery_id}/accept`, {});
@@ -454,10 +424,6 @@ export class M11World {
     return run.id;
   }
 
-  /**
-   * A FAILED delivery. Since 2026-10-23 a Shipper can no longer report one (the route answers 403), so this reproduces data that already exists in the
-   * database, with the very same primitives the removed command used: the assignment ends FAILED, the commission is given back, the goods incident opens.
-   */
   async failed(s: Shipper, over: Json = {}): Promise<string> {
     const run = await this.deliver(s, over);
     const refused = await this.asShipper(s, 'POST', `/driver/deliveries/${run.id}/fail`, { expected_version: run.version, reason_code: 'RECIPIENT_UNREACHABLE', goods_condition: 'WITH_SHIPPER', note: 'Không liên lạc được' });
@@ -483,7 +449,6 @@ export class M11World {
     return run.id;
   }
 
-  /** A delivery the Shipper accepted and gave back before pickup (assignment CANCELLED_BY_SHIPPER; the delivery searches again). */
   async givenBack(s: Shipper): Promise<string> {
     const delivery = await this.newDelivery();
     const accepted = await this.asShipper(s, 'POST', `/driver/deliveries/${delivery.delivery_id}/accept`, {});
@@ -495,20 +460,17 @@ export class M11World {
 
   private dishId: string | undefined;
 
-  /** One dish of the shop, made through the product's own route, for the lines of the Order rows written by [linkToOrder]. */
   private async dish(): Promise<string> {
     this.dishId ??= (await newDish(this.app, this.shop.token, 'Món thử', 50_000)).itemId;
     return this.dishId;
   }
 
-  /** Test-only: makes a finished DIRECT delivery the delivery of a stub order (M10 will create the link itself). */
   async linkToOrder(deliveryId: string, customer: Customer, over: Partial<StubOrder> = {}): Promise<StubOrder> {
     const orderId = randomUUID();
     let finishedOrder = true;
     const client = await this.app.pool.connect();
     try {
       await client.query('BEGIN');
-      // M10 owns the Orders: a delivery of an Order points at a real row (FK). It is written here as the finished Order it stands for.
       const dish = await this.dish();
       finishedOrder = (await client.query<{ state: string }>('SELECT state FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0]?.state === 'completed';
       const finished = finishedOrder;
@@ -544,7 +506,6 @@ export class M11World {
     return order;
   }
 
-  /** A stub order with no delivery (a food order the customer finished, or not). */
   newOrder(customer: Customer, over: Partial<StubOrder> = {}): StubOrder {
     const orderId = randomUUID();
     const order: StubOrder = { orderId, code: `#${tag}${orderId.slice(0, 4)}`, shopId: this.shop.shopId, shopName: 'Quán thử', completed: true, customerUserId: customer.userId, ...over };
@@ -555,5 +516,4 @@ export class M11World {
   count = (sql: string, values: unknown[] = []): Promise<number> => countRows(this.app.pool, sql, values);
 }
 
-/** A 1x1 PNG: a real picture the signature check accepts. */
 export const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

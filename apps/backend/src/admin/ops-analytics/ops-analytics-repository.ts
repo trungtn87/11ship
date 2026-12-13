@@ -1,17 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-// SQL of "Bảng phân tích vận hành" (issue #241). Read only. Every figure comes from the rows the modules own (orders, deliveries, assignments, the 15-minute Online
-// counts); nothing is stored here but those counts. Times are PostgreSQL clock values; the day / hour buckets are Vietnam time (Asia/Ho_Chi_Minh). A figure whose
-// denominator is 0 is returned as null by the service ("chưa đủ dữ liệu"), never as 0.
-
 export type SourceFilter = 'ALL' | 'ORDER' | 'DIRECT';
 
 const VN = `'Asia/Ho_Chi_Minh'`;
 const num = (v: string | number | null | undefined): number => (v === null || v === undefined ? 0 : Number(v));
 const nullableNum = (v: string | number | null | undefined): number | null => (v === null || v === undefined ? null : Number(v));
 
-/** The delivery source filter as SQL (the delivery table says ORDER for the dish orders; every other source is a direct call). */
 const SOURCE_SQL = `($3::text = 'ALL' OR ($3::text = 'ORDER' AND d.source = 'ORDER') OR ($3::text = 'DIRECT' AND d.source <> 'ORDER'))`;
 
 export interface SearchSummary {
@@ -112,7 +107,6 @@ export class OpsAnalyticsRepository {
     };
   }
 
-  /** ORDER only: the wait for the shop. "Slow" = confirmed after the first reminder time the Order itself carries (its own timeout snapshot, never a second SLA). */
   async confirmSummary(context: TransactionContext, fromMs: number, toMs: number): Promise<{ summary: ConfirmSummary; shops: ShopConfirmRow[] }> {
     const base = `FROM app.orders o WHERE o.created_at >= to_timestamp($1::bigint / 1000.0) AND o.created_at < to_timestamp($2::bigint / 1000.0) AND o.scheduled_for IS NULL`;
     const slow = `(o.confirmed_at IS NOT NULL AND o.timeout_snapshot IS NOT NULL AND o.confirmed_at > (o.timeout_snapshot->>'warning_at')::timestamptz)`;
@@ -154,7 +148,6 @@ export class OpsAnalyticsRepository {
     };
   }
 
-  /** Demand by Vietnam weekday (1 = Monday ... 7 = Sunday) and hour, with the Online counts of the same cell when the 15-minute snapshots exist. */
   async heatmap(context: TransactionContext, fromMs: number, toMs: number, source: SourceFilter): Promise<{ cells: HeatCell[]; snapshotsInPeriod: number }> {
     const demand = await context.query<Record<string, string | null>>(
       `WITH s AS (
@@ -193,10 +186,6 @@ export class OpsAnalyticsRepository {
     return { cells, snapshotsInPeriod: slots };
   }
 
-  /**
-   * The last step of every Order that ended without being delivered, and how many Orders ENTERED each step (the denominator). Steps: AWAITING_SHOP -> CONFIRMED (no
-   * delivery yet) -> SEARCHING -> ASSIGNED (a Shipper holds it, not picked up) -> PICKED_UP -> COMPLETED. An Order still running is counted apart, not as cancelled.
-   */
   async orderFunnel(context: TransactionContext, fromMs: number, toMs: number): Promise<FunnelCohort> {
     const result = await context.query<{ step: string; actor: string | null; n: string; kind: string }>(
       `WITH o2 AS (
@@ -235,7 +224,6 @@ export class OpsAnalyticsRepository {
     return { entered, cancelledAt, completed, inProgress };
   }
 
-  /** Direct calls (no dish order): the same steps from SEARCHING on; the confirmation steps do not exist for them. */
   async directFunnel(context: TransactionContext, fromMs: number, toMs: number): Promise<FunnelCohort> {
     const result = await context.query<{ kind: string; step: string; actor: string | null; n: string }>(
       `WITH t AS (
@@ -266,7 +254,6 @@ export class OpsAnalyticsRepository {
     return { entered, cancelledAt, completed, inProgress };
   }
 
-  /** One page of the records behind a figure (code, shop, state, time): no phone, no address, no amount. */
   async drilldown(context: TransactionContext, kind: 'search_failed' | 'slow_confirm' | 'expired_confirm' | 'cancelled_at_step', fromMs: number, toMs: number, source: SourceFilter, step: string | null, limit: number, offset: number): Promise<{ rows: DrillRow[]; total: number }> {
     if (kind === 'search_failed') {
       const where = `d.state = 'search_stopped' AND d.created_at >= to_timestamp($1::bigint / 1000.0) AND d.created_at < to_timestamp($2::bigint / 1000.0) AND ${SOURCE_SQL}`;
@@ -300,9 +287,6 @@ export class OpsAnalyticsRepository {
     return { total: num(total.rows[0]?.n), rows: rows.rows.map((r) => ({ code: r.code, kind: 'ORDER', shopName: r.shop_name, state: r.status, atMs: num(r.at), detail: r.end_reason })) };
   }
 
-  // ---- the 15-minute Online counts --------------------------------------------------------------------------------------------
-
-  /** Records the slot ONCE (a second tick of the same slot changes nothing). Counts only. */
   async recordSnapshot(context: TransactionContext, slotMs: number, onlineCount: number, readyCount: number): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.ops_online_snapshots (slot_at, online_count, ready_count) VALUES (to_timestamp($1::bigint / 1000.0), $2::int, $3::int) ON CONFLICT (slot_at) DO NOTHING`,

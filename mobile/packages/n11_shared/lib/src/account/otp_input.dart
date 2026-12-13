@@ -3,8 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../tokens.dart';
 
-/// One accessible/autofillable input, drawn as six cells. Paste and SMS autofill
-/// remain a single edit; no separate focus or backspace rules for each digit.
 class RegistrationOtpInput extends StatefulWidget {
   const RegistrationOtpInput({super.key, required this.controller, required this.enabled, required this.onChanged});
 

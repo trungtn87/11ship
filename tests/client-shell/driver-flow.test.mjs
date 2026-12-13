@@ -6,10 +6,6 @@ import { after, before, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M01 (11Ship driver profile) — the shared client side: the driver wire of the auth adapter and the in-memory driver controller, with a
-// CONTROLLED fetch. The same wire against the real backend and PostgreSQL, through a real Chrome, is
-// tests/integration/ship-driver-profile-browser.int.spec.ts (CI).
-
 let out;
 let lib;
 const load = (name) => import(pathToFileURL(join(lib, name)).href);
@@ -72,7 +68,6 @@ async function make(routes) {
   return { auth, driver, calls: http.calls };
 }
 
-/** A tiny in-memory server for one driver: what the real backend does, as far as the client can tell. */
 function fakeServer(initial = null) {
   const state = { driver: initial, submits: [] };
   const handler = (call) => {
@@ -152,7 +147,7 @@ describe('driver controller', () => {
     const { driver, calls } = await make((call) => {
       if (call.method === 'POST' && call.path === '/v1/onboarding/driver' && first) {
         first = false;
-        server.state.driver = driverRow(); // the server did it, the answer was lost
+        server.state.driver = driverRow();
         server.state.submits.push({ body: JSON.parse(call.body), key: call.headers['idempotency-key'] });
         return new Error('connection dropped');
       }
@@ -163,7 +158,6 @@ describe('driver controller', () => {
     assert.equal(a.unresolved, true);
     assert.equal(a.code, 'OFFLINE');
     assert.equal(calls.filter((c) => c.path === '/v1/onboarding/driver').length, 1, 'no automatic retry');
-    // The retry reaches the server with the same key and body (the real backend replays the stored 201).
     server.state.driver = null;
     const b = await driver.submit({ fullName: 'Nguyễn Văn An', plateNumber: null });
     assert.equal(b.kind, 'ok');
@@ -215,11 +209,10 @@ describe('driver controller', () => {
     });
     await driver.load();
     const pending = driver.submit({ fullName: 'Nguyễn Văn An', plateNumber: null });
-    driver.discard(); // the person left the screens
+    driver.discard();
     release();
     assert.deepEqual(await pending, { kind: 'stale' }, 'the late answer is dropped');
     assert.deepEqual(driver.state(), { loaded: false, profile: null });
-    // Signing out drops everything.
     await driver.load({ force: true });
     assert.equal(driver.state().loaded, true);
     await auth.logout();

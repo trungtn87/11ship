@@ -43,34 +43,20 @@ import { h, message, primary, secondary, setMessage } from './dom.js';
 import { icon, UiIconName } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton, statePanel } from './states.js';
 
-// DOM of the REAL finance pages of the administration (M04-B3a): the top-up list and detail with the Admin's decision, the receiving accounts of the
-// system (SYSTEM) and the finance rights dialog (SYSTEM). It draws what the server answered and decides nothing: every right is read from the
-// server and asked again by it on every call. Every node is created with createElement/textContent (no innerHTML). Nothing is stored (no storage, no
-// URL, no console): the transaction code, the amount and the account live in the form for as long as the page does.
-//
-// Money safety of the browser side: ONE click is ONE request (the button is disabled and the late answer of a closed page is dropped); the
-// Idempotency-Key and the exact command of an intent are made once and kept in a closure; after an unknown outcome only "Gửi lại cùng lệnh" (the
-// SAME key, the SAME body) and "Kiểm tra trạng thái" (a read) are offered - the page never sends a different command by itself.
-
 export interface FinanceAdminHost {
   readonly source: FinanceAdminSource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly go: (route: Route) => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** The rights of the calling session as the server last said them (access/me). */
   readonly rights: () => FinanceRights;
   readonly now: () => number;
   readonly dialogHost?: HTMLElement;
 }
 
-/** What the shared pieces need from a page host (the top-up pages and the operating pages both provide it). */
 export type SessionHost = Pick<FinanceAdminHost, 'home' | 'login' | 'onSessionLost' | 'onForbidden'>;
-
-// ---- small pieces -------------------------------------------------------------------------------------------------------------
 
 export interface Column {
   readonly label: string;
@@ -107,7 +93,6 @@ export function definition(items: ReadonlyArray<readonly [string, string | HTMLE
 
 export const when = (iso: string | null): string => (iso === null ? '—' : formatDateTimeVn(iso));
 
-/** The sentence of a failed command; `reload` says whether the data on screen is now stale. */
 export function outcomeText(outcome: FinanceOutcome): { readonly text: string; readonly reload: boolean } {
   switch (outcome.kind) {
     case 'conflict':
@@ -127,7 +112,6 @@ export function outcomeText(outcome: FinanceOutcome): { readonly text: string; r
   }
 }
 
-/** Shared by the pages: a read that did not give data, drawn as a state panel (never an empty area). */
 export function readPanel(read: Exclude<FinanceRead<unknown>, { kind: 'ready' }>, host: SessionHost, retry: () => void): HTMLElement {
   switch (read.kind) {
     case 'not-wired':
@@ -139,7 +123,6 @@ export function readPanel(read: Exclude<FinanceRead<unknown>, { kind: 'ready' }>
   }
 }
 
-/** Handles the two outcomes every page treats the same way. Returns true when the page must stop (the session is gone). */
 export function sessionGone(outcome: FinanceOutcome | FinanceRead<unknown>, host: SessionHost): boolean {
   if (outcome.kind === 'session-expired' || (outcome.kind === 'failed' && outcome.failure === 'session-expired')) {
     host.onSessionLost();
@@ -155,8 +138,6 @@ export function noticeBlock(id: string, kind: 'error' | 'notice' | 'warning'): {
   const element = message(kind, id);
   return { element, set: (text) => setMessage(element, text) };
 }
-
-// ---- M04-A03: the list ----------------------------------------------------------------------------------------------------------
 
 export class TopupListView {
   readonly #results: HTMLElement;
@@ -209,7 +190,6 @@ export class TopupListView {
     this.root.replaceChildren();
   }
 
-  /** Transfers the SePay automation held for an Administrator, with the reason in plain words. Shown above the list; absent when there is none. */
   async #loadHolds(token: number): Promise<void> {
     const read = await this.host.source.sepayQueue();
     if (!this.#alive || token !== this.#latest || sessionGone(read, this.host)) {
@@ -307,7 +287,6 @@ export class TopupListView {
       this.#draw({ kind: 'read', read });
       return;
     } else {
-      // A cursor the server no longer accepts (rights or data changed): start again from page 1 instead of showing a half list.
       void this.load();
       return;
     }
@@ -363,9 +342,6 @@ export class TopupListView {
   }
 }
 
-// ---- M04-A04: detail and decision ---------------------------------------------------------------------------------------------------
-
-/** What an intent sends, kept as a closure with its key: a retry after an unknown outcome calls the SAME one. */
 interface Pending {
   readonly label: string;
   readonly send: () => Promise<FinanceOutcome>;
@@ -410,7 +386,6 @@ export class TopupDetailView {
     this.#dialog?.close();
     this.#dialog = undefined;
     this.#pending = undefined;
-    // The draft (amount, transaction code, time, account) is dropped with the page.
     for (const input of [this.#actual, this.#transaction, this.#receivedAt]) {
       input.value = '';
     }
@@ -642,7 +617,6 @@ export class TopupDetailView {
     this.#dialog = undefined;
   }
 
-  /** Sends ONE command. A second click while it runs is ignored; the answer of a page that was left is dropped. */
   async #run(pending: Pending): Promise<void> {
     if (this.#busy) {
       return;
@@ -665,7 +639,6 @@ export class TopupDetailView {
       return;
     }
     if (outcome.kind === 'unknown') {
-      // Keep the SAME key and body. Nothing else is sent until the Admin chooses.
       this.#pending = pending;
       this.#notice.set(FINANCE_UNKNOWN_MESSAGE);
       this.#draw();
@@ -712,8 +685,6 @@ export class TopupDetailView {
     }
   }
 }
-
-// ---- receiving accounts (SYSTEM) ------------------------------------------------------------------------------------------------------------
 
 export class BankAccountsView {
   readonly #results: HTMLElement;
@@ -929,9 +900,6 @@ export class BankAccountsView {
   }
 }
 
-// ---- finance rights of one administrator (SYSTEM) ----------------------------------------------------------------------------------------
-
-/** The dialog opened from the administrators list. Both rights start OFF; a toggle is one command with its own key. */
 export function openFinanceAccessDialog(host: FinanceAdminHost, admin: { readonly id: string; readonly fullName: string }): { close(): void } {
   let alive = true;
   let busy = false;

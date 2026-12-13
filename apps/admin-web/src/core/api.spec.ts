@@ -102,7 +102,6 @@ describe('admin web API client', () => {
       body: '{}',
       headers: { accept: 'application/json', 'content-type': 'application/json', 'x-csrf-token': 'csrf-1' },
     });
-    // No Origin, no Authorization: the browser sets Origin, and there is no bearer token.
     const headers = calls[0]?.init.headers as Record<string, string>;
     expect(Object.keys(headers).map((name) => name.toLowerCase())).not.toContain('origin');
     expect(Object.keys(headers).map((name) => name.toLowerCase())).not.toContain('authorization');

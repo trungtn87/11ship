@@ -9,10 +9,6 @@ import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 import { createClientWebServer } from '../../scripts/client-web-dev.mjs';
 import { launchChrome, OVERFLOW, SMALL_TARGETS, spkiHash } from './support/chrome.mjs';
 
-// M01 (11Ship driver profile), real browser: S12 -> S13 in headless Chromium over the REAL local https front (createClientWebServer,
-// ship-web). The backend behind it is a controlled stand-in (one stateful driver). The real backend + PostgreSQL version of the same
-// journey is tests/integration/ship-driver-profile-browser.int.spec.ts (CI). Set SHOT_DIR to write a JPEG of each screen.
-
 const shots = process.env.SHOT_DIR === undefined || process.env.SHOT_DIR === '' ? undefined : process.env.SHOT_DIR;
 const USER = '11111111-1111-4111-8111-111111111111';
 const DRIVER = '77777777-7777-4777-8777-777777777777';
@@ -78,7 +74,6 @@ async function startBackend() {
         }
         state.driver = { driver_id: DRIVER, user_id: USER, full_name: sent.full_name, plate_number: sent.plate_number, status: 'PENDING', accepting_deliveries: false, version: 1 };
         if (state.dropNextSubmit) {
-          // The work is done, the answer is lost: the person sees an unknown outcome and presses "Thử lại".
           state.dropNextSubmit = false;
           response.socket.destroy();
           return;
@@ -225,7 +220,6 @@ describe('the driver profile journey (stand-in backend)', () => {
       assert.equal(await page.evaluate(`location.pathname`), '/driver/onboarding');
       await page.shot(shots, 's12-outcome-unknown');
       await page.click('form .c-banner button');
-      // The stand-in answers 409 to the second POST (the work was done): the page reads the profile and shows S13.
       await page.waitFor(`location.pathname === '/driver/status'`, 'S13').catch(async (e) => { console.log('DBG', backend.state.seen.map((x) => x.method + ' ' + x.url).join(' ; '), JSON.stringify(page.problems)); throw e; });
       await statusReady(page);
       const posts = backend.calls('POST', '/v1/onboarding/driver');
@@ -249,12 +243,10 @@ describe('the driver profile journey (stand-in backend)', () => {
       assert.equal(await page.evaluate(`document.querySelector('#driver-type')`), null, 'even a server that sent a classification would not show it');
       assert.equal(await page.evaluate(`document.body.innerText.includes('PLATFORM')`), false);
       assert.equal(await page.evaluate(`document.querySelector('#driver-submit')`), null, 'no create or edit button on S13');
-      // S12 opened directly (here through the router) goes to S13: the profile is read, not created again.
       await page.evaluate(`(() => { history.pushState(null, '', '/driver/onboarding'); window.dispatchEvent(new PopStateEvent('popstate')); })()`);
       await statusReady(page);
       assert.equal(backend.calls('POST', '/v1/onboarding/driver').length, 0);
       await page.shot(shots, 's13-suspended');
-      // A status change on the server shows after "Tải lại".
       backend.state.driver = { ...backend.state.driver, status: 'ACTIVE', version: 5 };
       await page.click('#driver-reload');
       await page.waitFor(`document.querySelector('#driver-status-card')?.dataset.status === 'ACTIVE'`, 'ACTIVE shown');

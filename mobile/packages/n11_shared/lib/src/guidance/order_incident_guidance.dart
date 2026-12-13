@@ -3,7 +3,6 @@ import '../tokens.dart';
 import '../widgets/components.dart';
 import '../m07/m07_models.dart';
 
-/// Hướng dẫn xử lý sự cố trong đơn theo trạng thái thực tế (#217).
 class OrderIncidentGuidance extends StatefulWidget {
   const OrderIncidentGuidance({
     super.key,
@@ -26,7 +25,6 @@ class OrderIncidentGuidance extends StatefulWidget {
     this.initiallyExpanded = false,
   });
 
-  /// 'CUSTOMER' | 'SHOP' | 'SHIPPER'
   final String role;
   final String? orderStatus;
   final String? deliveryState;
@@ -89,20 +87,16 @@ class _OrderIncidentGuidanceState extends State<OrderIncidentGuidance> {
             const Divider(height: 1, thickness: 1, color: N11Colors.line),
             const SizedBox(height: N11Space.gap3),
 
-            // 1. Không liên lạc được
             _buildContactSection(),
 
             const SizedBox(height: N11Space.gap3),
 
-            // 2. Sai địa chỉ
             _buildAddressSection(),
 
             const SizedBox(height: N11Space.gap3),
 
-            // 3. Không giao được hàng / Hàng đang giữ (Custody)
             _buildDeliveryIssueSection(),
 
-            // 4. Chờ duyệt phí
             if (widget.feePending) ...<Widget>[
               const SizedBox(height: N11Space.gap3),
               _buildFeeSection(),
@@ -122,7 +116,6 @@ class _OrderIncidentGuidanceState extends State<OrderIncidentGuidance> {
     } else if (widget.role == 'SHOP') {
       text = 'Khi không liên lạc được khách để chốt đơn hoặc giao hàng, hãy gọi qua số điện thoại đơn hàng hoặc nhắn tin chat trong đơn. Nếu khách không phản hồi trước khi làm món, quán có thể từ chối đơn.';
     } else {
-      // SHIPPER
       text = 'Khi đến điểm giao mà không liên lạc được khách: Gọi điện thoại và gửi tin nhắn chat trong đơn. Nếu vẫn không nhận hàng, liên hệ quán hoặc trung tâm hỗ trợ để phối hợp xử lý, không tự ý hủy đơn.';
     }
 
@@ -270,7 +263,6 @@ class _GuidanceBlock extends StatelessWidget {
   }
 }
 
-/// Hướng dẫn cho Shipper khi gặp trở ngại Online, Rút tiền hoặc Đóng hoạt động (#217).
 class ShipperOperationalGuidanceSheet extends StatelessWidget {
   const ShipperOperationalGuidanceSheet({super.key});
 

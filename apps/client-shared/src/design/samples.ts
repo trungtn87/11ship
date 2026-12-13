@@ -2,7 +2,6 @@ import type { ConnectionState } from '../connection.js';
 import type { HealthSnapshot } from '../health.js';
 import type { SampleData } from '../screen.js';
 
-// The only place sample people and shops live. Design preview only (the real build deletes this folder).
 export const SAMPLE: SampleData = {
   label: 'Dữ liệu minh họa',
   person: { fullName: 'Nguyễn Văn A', phoneMasked: '098 •••• 123' },
@@ -10,8 +9,6 @@ export const SAMPLE: SampleData = {
   location: { accuracy: '± 8 m (mẫu)', measured: 'vừa xong (mẫu)' },
 };
 
-// Fixed examples of the connection states for the preview (F05/F06/S06). They are NOT measurements: the preview calls no
-// server. The time, commit and fingerprint below are obviously sample values.
 const SAMPLE_CHECKED_AT = Date.UTC(2026, 9, 12, 1, 30, 0);
 const SAMPLE_SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 const SAMPLE_FINGERPRINT = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';

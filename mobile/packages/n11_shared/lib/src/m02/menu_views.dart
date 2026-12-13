@@ -14,9 +14,6 @@ import 'menu_controller.dart';
 import 'shop_ops_controller.dart';
 import 'menu_models.dart';
 
-// Q05 (Thực đơn) and Q06 (Thêm / Sửa món). The dish list, the dish form, the picture and hide / show / delete over [MenuApi]. In a build
-// where the menu is not connected to the server these screens say so; they never show a dish the server did not return.
-
 mixin _LeaveWhenSignedOut<T extends StatefulWidget> on State<T> {
   SessionController get _session;
 
@@ -65,7 +62,6 @@ class _MenuListScreenState extends State<MenuListScreen> with _LeaveWhenSignedOu
     menu.load();
   }
 
-  /// The menu follows the shop's status: nothing is writable until the shop is known to be ACTIVE.
   void _syncReadOnly() => menu.readOnly = widget.flows.ops.readOnly;
 
   @override
@@ -229,7 +225,6 @@ class _MenuListScreenState extends State<MenuListScreen> with _LeaveWhenSignedOu
   }
 }
 
-/// Q06-A (new) and Q06-B (edit). The form lives in the controller; this screen only shows it.
 class DishFormScreen extends StatefulWidget {
   const DishFormScreen({super.key, required this.flows, this.cropper});
 
@@ -294,7 +289,6 @@ class _DishFormScreenState extends State<DishFormScreen> with _LeaveWhenSignedOu
       if (menu.notice != null && mounted) {
         m02Toast(context, menu.notice!);
         if (menu.form == null && mounted && Navigator.of(context).canPop()) {
-          // Saved or deleted: back to the list.
           Navigator.of(context).pop();
         }
       }

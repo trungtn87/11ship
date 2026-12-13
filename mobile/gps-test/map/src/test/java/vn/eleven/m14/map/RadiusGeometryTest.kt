@@ -6,18 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/** #294 item 6: the ring on the Shipper's home map against the backend rule `haversineMeters(shop, shipper) > SHIPPER_SEARCH_RADIUS_M`. */
 class RadiusGeometryTest {
     private val cLat = 22.665
     private val cLon = 106.257
 
     private class Row(val dir: String, val asked: Double, val lat: Double, val lon: Double, val backendM: Double, val backendInside: Boolean)
 
-    /**
-     * Points 2999 / 3000 / 3001 m from (22.665, 106.257) in the four directions, with the distance and verdict produced by the REAL backend function
-     * (apps/backend shipping-eligibility haversineMeters + SHIPPER_SEARCH_RADIUS_M, run on exactly these coordinates).
-     * Verdict true = inside (distance <= 3000).
-     */
     private val backend = listOf(
         Row("N", 2999.0, 22.691970617708, 106.257000000000, 2999.000000, true),
         Row("N", 3000.0, 22.691979610912, 106.257000000000, 3000.000000, false),
@@ -46,7 +40,6 @@ class RadiusGeometryTest {
         }
     }
 
-    /** At exactly 3000.000 m the verdict is decided by the last bit of a double on both sides, so only the distance is asserted; the server decides. */
     @Test fun atExactlyThreeThousandBothSidesMeasureTheSameDistance() {
         for (r in backend.filter { it.asked == 3000.0 }) {
             assertEquals(3000.0, RadiusGeometry.haversineMeters(cLat, cLon, r.lat, r.lon), 1e-5)
@@ -56,12 +49,10 @@ class RadiusGeometryTest {
     @Test fun ringVerticesLieOnTheBackendCircleInAllFourDirections() {
         val ring = RadiusGeometry.ring(cLat, cLon, 3000.0)
         assertEquals(RadiusGeometry.RING_STEPS + 1, ring.size)
-        // North, east, south, west are every quarter of the ring.
         for ((name, index) in listOf("N" to 0, "E" to 90, "S" to 180, "W" to 270)) {
             val p = ring[index]
             assertEquals(name, 3000.0, RadiusGeometry.haversineMeters(cLat, cLon, p[0], p[1]), 1e-6)
         }
-        // North/south keep the longitude. A great circle leaving due east/west bends toward the equator (~0.3 m at 3 km, 2.65e-6 deg, as in the backend rows above).
         assertEquals(cLon, ring[0][1], 1e-9)
         assertEquals(cLon, ring[180][1], 1e-9)
         assertEquals(22.664997347409, ring[90][0], 2e-9)
@@ -76,7 +67,6 @@ class RadiusGeometryTest {
         assertEquals(ring.first()[1], ring.last()[1], 0.0)
     }
 
-    /** A chord between two vertices lies inside the true circle; the gap must stay far below GPS precision so a point at 2999 m never looks outside. */
     @Test fun chordSagittaStaysBelowTwentyCentimetres() {
         val ring = RadiusGeometry.ring(cLat, cLon, 3000.0)
         var worst = 0.0
@@ -97,7 +87,6 @@ class RadiusGeometryTest {
         }
         assertEquals("south is 3 km from the centre", 3000.0, RadiusGeometry.haversineMeters(cLat, cLon, b[0], cLon), 1e-6)
         assertEquals("north is 3 km from the centre", 3000.0, RadiusGeometry.haversineMeters(cLat, cLon, b[2], cLon), 1e-6)
-        // The east/west extreme of a circle lies off the centre latitude; the box is still the tightest one.
         assertEquals(ring.maxOf { it[1] }, b[3], 2e-5)
         assertEquals(ring.minOf { it[1] }, b[1], 2e-5)
     }

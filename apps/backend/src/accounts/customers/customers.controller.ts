@@ -10,13 +10,6 @@ import { parsePlaceQuery, PlaceSearchService } from './place-search';
 type Key = string | string[] | undefined;
 type StatusSetter = { status(code: number): unknown };
 
-/**
- * HTTP adapter of M05: GET /v1/customers/me and the address book under /v1/customers/me/addresses. It parses strictly, calls one
- * service and wraps the result in { data }. The caller is the authenticated principal only: no path parameter, query or body
- * field names a user or a customer (the only path parameter is an address id, which the service scopes to the caller's own
- * customer). Transport headers (Cache-Control: no-store ...) come from clientAuthTransportMiddleware, installed in front of the body
- * parser by configureApp. No business rule lives here and nothing here logs a body.
- */
 @Controller('customers/me')
 @UseGuards(SessionAuthGuard)
 export class CustomersController {
@@ -94,7 +87,6 @@ export class CustomersController {
   @Get('places')
   async searchPlaces(@Req() request: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
     if (Object.keys(query).some((key) => key !== 'query')) throw new BadRequestException();
-    // The guard has authenticated the user; no GPS permission or device location is read here.
     return { data: { places: await this.places.search(parsePlaceQuery(query.query)) } };
   }
 
@@ -130,7 +122,6 @@ export class CustomersController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

@@ -30,7 +30,6 @@ const EVENT_STATE_CHANGED = 'driver.state_changed.v1';
 const HISTORY_LIMIT = 50;
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/** One administration command on a Shipper. The right it needs is part of its definition. */
 export type ShipperCommand =
   | 'approve'
   | 'reject'
@@ -84,18 +83,6 @@ export interface CommandInput {
   readonly driverType?: 'EXTERNAL' | 'PLATFORM';
 }
 
-/**
- * Shipper management for the administration web (M03): the list, the detail and the review / activity commands. SYSTEM, or an ADMIN
- * whose CURRENT permission row for the DRIVER app has VIEW (read) and the right the command needs (review: approve, reject, bank,
- * classification, closure; lock: suspend and reopen). The backend decides on every read and write under the actor's locks after the
- * database clock was read; the screen only hides what it cannot use.
- *
- * A command is ONE transaction opened by the idempotency executor: record -> actor locks -> permission -> driver row FOR UPDATE ->
- * version and state checks -> write -> per-driver history -> audit -> outbox -> the executor's record. Two administrators racing on
- * the same Shipper serialize on the row; the second one finds a changed version / state and is refused. An administrator can never
- * act on their own Shipper profile. Nothing here touches roles, wallet balances or orders: suspending or closing only stops NEW
- * orders; orders in progress and the wallet are left exactly as they are.
- */
 @Injectable()
 export class AdminShipperService {
   readonly #lockTimeoutMs: number;
@@ -179,7 +166,6 @@ export class AdminShipperService {
         scopeId: known.userId,
         operationId: OPERATION[command],
         idempotencyKey,
-        // Everything that decides the effect; the executor only fingerprints it (a reason is never stored in the record).
         logicalRequest: { driver_id: driverId, expected_version: input.expectedVersion, reason: input.reason ?? null, driver_type: input.driverType ?? null },
         replay: { kind: 'sensitive', authorize: (context, guard) => this.#authorizeReplay(context, guard, known, command) },
       },
@@ -208,18 +194,13 @@ export class AdminShipperService {
   async #apply(context: TransactionContext, command: ShipperCommand, auth: Authorized, driver: DriverRow, input: CommandInput): Promise<Applied | undefined> {
     switch (command) {
       case 'approve': {
-        // The profile must have been sent for review, with a bank account of the Shipper's own name. Nothing else is required.
         if (driver.status !== 'PENDING' || driver.reviewState !== 'SUBMITTED') {
           throw new AppError('DRIVER_STATE_CONFLICT');
         }
         const bank = await this.banks.find(context, driver.driverId);
-        // The holder is not compared here: an account whose holder differs is verified (bank_verify) or rejected by the Administrator, and it
-        // cannot withdraw until verified. The approval needs a name and a bank account on file.
         if (driver.fullName.trim() === '' || bank === undefined) {
           throw new AppError('DRIVER_PROFILE_INCOMPLETE');
         }
-        // The first activation needs real money already RECORDED by an administrator (M04 top-up confirmation): at least 100.000 VND confirmed and available. Approving
-        // credits nothing and a Shipper's own "I have transferred" request never activates anybody (ADR-004 6).
         if (!(await this.wallet.fundingForActivation(context, driver.driverId)).funded) {
           throw new AppError('DRIVER_FUNDING_REQUIRED');
         }
@@ -237,7 +218,6 @@ export class AdminShipperService {
           throw new AppError('DRIVER_STATE_CONFLICT');
         }
         const reason = this.#reason(input);
-        // The switch goes off; orders already taken and the wallet stay exactly as they are.
         return {
           driver: await this.#write(context, driver, { status: 'SUSPENDED', suspensionReason: reason, suspendedAt: NOW, acceptingDeliveries: false }),
           change: 'suspended',
@@ -262,7 +242,6 @@ export class AdminShipperService {
         if (type === driver.driverType) {
           return undefined;
         }
-        // The classification is a label on the Shipper. It grants no role and no administration right: roles are not touched here.
         return { driver: await this.#write(context, driver, { driverType: type }), change: 'classified', detail: { from_type: driver.driverType, to_type: type } };
       }
       case 'bank_verify': {
@@ -270,7 +249,6 @@ export class AdminShipperService {
         if (bank.verificationState === 'VERIFIED') {
           return undefined;
         }
-        // The Administrator verifies by hand, whatever the holder is: the administrator is responsible for this decision (it is audited as before).
         await this.banks.markVerified(context, driver.driverId, auth.actorId);
         return { driver: await this.#write(context, driver, {}), change: 'bank_verified', detail: { bank_code: bank.bankCode } };
       }
@@ -278,7 +256,6 @@ export class AdminShipperService {
         const bank = await this.#requireBank(context, driver);
         const reason = this.#reason(input);
         await this.banks.markRejected(context, driver.driverId, reason);
-        // An account that is not verified cannot back new orders.
         return {
           driver: await this.#write(context, driver, {}),
           change: 'bank_rejected',
@@ -301,7 +278,6 @@ export class AdminShipperService {
         if (driver.status !== 'CLOSING') {
           throw new AppError('DRIVER_STATE_CONFLICT');
         }
-        // Deliveries in progress must be finished first, and the wallet settled with the Shipper: the balance is never lost.
         if ((await this.activity.activeWork(context, driver.userId, ['WALLET'])).length > 0) {
           throw new AppError('DRIVER_HAS_ACTIVE_WORK');
         }
@@ -353,7 +329,6 @@ export class AdminShipperService {
       resourceType: RESOURCE,
       resourceId: after.driverId,
       resourceVersion: after.version,
-      // No classification, no reason, no bank data: only what a monitor needs to know the state moved.
       payload: { driver_id: after.driverId, change: applied.change, status: after.status, review_state: after.reviewState, accepting_deliveries: after.acceptingDeliveries, version: after.version },
     });
   }
@@ -384,7 +359,6 @@ export class AdminShipperService {
     return updated;
   }
 
-  /** A plain read of the target for the detail screen. The administrator's own Shipper profile is readable (it is the same data). */
   async #shared(context: TransactionContext, driverId: string): Promise<DriverRow> {
     const result = await this.drivers.findById(context, driverId);
     if (result === undefined) {
@@ -398,7 +372,6 @@ export class AdminShipperService {
     const history = await this.events.list(context, driver.driverId, HISTORY_LIMIT);
     return {
       ...owner,
-      // The internal classification exists ONLY in the administration views.
       driver_type: driver.driverType,
       review: { reviewed_at: iso(driver.reviewedAtMs), reviewed_by: driver.reviewedBy },
       created_at: iso(driver.createdAtMs),
@@ -419,10 +392,6 @@ export class AdminShipperService {
     };
   }
 
-  /**
-   * Actor locks in the module order, the CURRENT permission rows (ADMIN), the database clock after the last lock, then the right:
-   * SYSTEM, or an ADMIN with VIEW and (for a command) the review or lock right on DRIVER. Nothing from the client decides it.
-   */
   async #authorize(context: TransactionContext, known: SessionLookup, right: Right): Promise<Authorized> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = locked.checked.membership.adminRole;

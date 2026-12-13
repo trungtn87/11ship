@@ -16,7 +16,6 @@ describe('lockEligibility (D15)', () => {
     const both = admin(row('CUSTOMER', true, true), row('DRIVER', true, true));
     expect(lockEligibility(both, ['CUSTOMER', 'DRIVER'])).toBe('OK');
     expect(lockEligibility(both, ['CUSTOMER'])).toBe('OK');
-    // One scope short: the account is visible, so it is FORBIDDEN, never "not available".
     expect(lockEligibility(admin(row('CUSTOMER', true, true), row('DRIVER', true, false)), ['CUSTOMER', 'DRIVER'])).toBe('FORBIDDEN');
     expect(lockEligibility(admin(row('CUSTOMER', true, true)), ['CUSTOMER', 'DRIVER'])).toBe('FORBIDDEN');
     expect(lockEligibility(admin(row('CUSTOMER', true, true), row('DRIVER', false, true)), ['CUSTOMER', 'DRIVER'])).toBe('FORBIDDEN');

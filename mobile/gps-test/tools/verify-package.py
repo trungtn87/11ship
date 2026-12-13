@@ -13,7 +13,7 @@ assert all((root / 'fonts/NotoSansRegular' / f'{i}-{i+255}.pbf').exists() for i 
 style = json.loads((root / 'style.json').read_text())
 assert style['glyphs'].startswith('asset://')
 assert all(s['data'].startswith('asset://') for s in style['sources'].values())
-assert 'sprite' not in style  # Pins are generated locally with Android Canvas; no sprite endpoint.
+assert 'sprite' not in style
 data = json.loads((root / 'map.geojson').read_text())
 assert any(f['properties'].get('name') == 'Cao Bằng' for f in data['features']), 'Cao Bang place missing'
 print('Offline package verified:', m['version'], m['feature_count'], 'features')

@@ -6,11 +6,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
-/**
- * M13 (issue #280): the native half of the app's version check (lib/src/m13/m13_update.dart). The app only compares versions and tells the person
- * that a newer build exists, so this class has one job left: the folder where the offline error queue lives. Nothing is downloaded, no installer
- * is opened and no install permission is requested.
- */
 class N11UpdateChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, CHANNEL).setMethodCallHandler(this)

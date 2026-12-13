@@ -2,10 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Issue #393: the customer's delivery map draws the STORED road the server gave the customer (its geometry is sent to the customer), and when there is no
-// road it keeps the pins and says in words that there is no road yet. It never draws a straight line between the two points.
-
-// Standard polyline encoding at precision 6, only to build the stored geometry for the test.
 String _encode6(List<List<double>> points) {
   final StringBuffer out = StringBuffer();
   int prevLat = 0;
@@ -76,7 +72,6 @@ Future<void> mount(WidgetTester tester, Widget screen) async {
   }
 }
 
-/// Opens the customer's delivery detail and returns what its map was given (null when no map was built).
 Future<({List<M07MapPin>? pins, List<List<double>>? road})> _mapOf(WidgetTester tester, DeliveryView view) async {
   List<M07MapPin>? pins;
   List<List<double>>? road;

@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Generates the Vietnam mobile prefix tables used by the backend (TypeScript) and both phone apps (Dart) from the ONE data file
-// config/vn-mobile-prefixes.json, so the OTP phone rule cannot drift between them. `--check` writes nothing and fails when a
-// generated file is stale (the backend unit tests run it).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

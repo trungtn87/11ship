@@ -5,10 +5,6 @@ import { brand, h, message } from './dom.js';
 import { icon } from './icons.js';
 import { renderMenu } from './sidebar.js';
 
-// The frame of every signed-in page: sidebar (240 px, or a 64 px rail, or a drawer on a narrow screen), top bar with the
-// breadcrumb, and the content area. It draws no business content. The real app and the design preview use this same
-// function, so the Owner reviews the real frame.
-
 const COLLAPSE_KEY = '11admin.sidebar';
 
 export interface KeyValueStore {
@@ -17,13 +13,9 @@ export interface KeyValueStore {
 }
 
 export interface ShellOptions {
-  /** Called when "Đăng xuất" is chosen. */
   readonly onLogout: () => void;
-  /** Where the collapsed/expanded choice is remembered. Omitted (design preview) = remembered nowhere. */
   readonly store?: KeyValueStore;
-  /** Preview only: start collapsed or with the drawer open. */
   readonly initial?: { readonly collapsed?: boolean; readonly drawerOpen?: boolean; readonly accountMenuOpen?: boolean };
-  /** Tells whether the window is narrow (drawer mode). Default: the browser's `matchMedia(DRAWER_QUERY)`. */
   readonly viewport?: DrawerViewport;
 }
 
@@ -42,16 +34,14 @@ export interface ShellState {
 
 export interface ShellLayout {
   readonly root: HTMLElement;
-  /** Where the page content goes. Focused after a route change. */
   readonly content: HTMLElement;
   readonly notice: HTMLElement;
   readonly error: HTMLElement;
   readonly logout: HTMLButtonElement;
-  /** The text inside the logout item (changes to "Đang đăng xuất…" while the request runs). */
   readonly logoutLabel: HTMLElement;
   render(state: ShellState): void;
+  renderExecutive(role: AdminRole, title: string, links: HTMLElement[]): void;
   setDrawer(open: boolean): void;
-  /** Removes the listener this frame put on the document. */
   dispose(): void;
 }
 
@@ -67,7 +57,6 @@ function writeCollapsed(store: KeyValueStore | undefined, collapsed: boolean): v
   try {
     store?.setItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
   } catch {
-    // Not kept (storage blocked): the choice still holds for this page.
   }
 }
 
@@ -83,7 +72,6 @@ export function buildShell(options: ShellOptions): ShellLayout {
   let lastActive: string | undefined;
   let last: ShellState | undefined;
   const viewport: DrawerViewport | undefined = options.viewport ?? (typeof window.matchMedia === 'function' ? window.matchMedia(DRAWER_QUERY) : undefined);
-  // The rail (collapsed) is a desktop-only mode; in drawer mode the menu is always shown in full.
   const compact = (): boolean => compactSidebar(collapsed, viewport?.matches === true);
 
   const root = h('div', { class: 'shell' });
@@ -110,7 +98,10 @@ export function buildShell(options: ShellOptions): ShellLayout {
     accountButton,
     menu,
   );
-  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'side-head' }, brand(), toggle), nav, foot);
+  const identity = brand();
+  const workspaceLink = h('a', { class: 'workspace-switch', href: '/dieu-hanh/' }, 'Trang điều hành →');
+  const closeDrawer = h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Đóng menu' }, icon('x', 20));
+  const sidebar = h('aside', { class: 'sidebar' }, h('div', { class: 'side-head' }, identity, toggle, closeDrawer), nav, foot);
   const scrim = h('button', { type: 'button', class: 'shell-scrim', tabindex: '-1', 'aria-label': 'Đóng menu' });
   const hamburger = h('button', { type: 'button', class: 'shellbar-menu', 'aria-label': 'Mở menu', 'aria-controls': 'side-nav', 'aria-expanded': 'false' }, icon('menu', 24));
   const crumbs = h('ol', { class: 'crumbs' });
@@ -121,13 +112,15 @@ export function buildShell(options: ShellOptions): ShellLayout {
     { class: 'shellbar' },
     hamburger,
     h('nav', { class: 'crumbs-nav', 'aria-label': 'Vị trí hiện tại' }, crumbs),
+    workspaceLink,
     help,
     h('span', { class: 'shellbar-account' }, h('span', { class: 'avatar avatar-small', 'aria-hidden': 'true' }, icon('user', 16)), roleChip),
   );
   const notice = message('notice', 'shell-notice');
   const error = message('error', 'shell-error');
   const content = h('div', { class: 'content-area', id: 'content', tabindex: '-1' });
-  root.append(sidebar, scrim, h('div', { class: 'shell-body' }, bar, h('main', { class: 'shell-main' }, notice, error, content)));
+  const body = h('div', { class: 'shell-body' }, bar, h('main', { class: 'shell-main' }, notice, error, content));
+  root.append(sidebar, scrim, body);
 
   const closeAccountMenu = (): void => {
     accountOpen = false;
@@ -143,6 +136,8 @@ export function buildShell(options: ShellOptions): ShellLayout {
     toggle.replaceChildren(icon(collapsed ? 'chevrons-right' : 'chevrons-left'));
     hamburger.setAttribute('aria-expanded', String(drawerOpen));
     scrim.hidden = !drawerOpen;
+    sidebar.inert = viewport?.matches === true && !drawerOpen;
+    body.inert = viewport?.matches === true && drawerOpen;
     menu.hidden = !accountOpen;
     accountButton.setAttribute('aria-expanded', String(accountOpen));
   };
@@ -187,11 +182,13 @@ export function buildShell(options: ShellOptions): ShellLayout {
       nav.querySelector<HTMLElement>('a, button')?.focus();
     }
   });
-  scrim.addEventListener('click', () => {
+  const dismissDrawer = (): void => {
     drawerOpen = false;
     apply();
     hamburger.focus();
-  });
+  };
+  scrim.addEventListener('click', dismissDrawer);
+  closeDrawer.addEventListener('click', dismissDrawer);
   accountButton.addEventListener('click', () => {
     accountOpen = !accountOpen;
     apply();
@@ -222,10 +219,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
     }
   };
   document.addEventListener('click', outside);
-  // Crossing the breakpoint switches mode: the drawer starts closed on the way in and out, and the saved rail choice is kept.
   const onViewport = (): void => {
-    // No slide animation while the mode changes: a sidebar that is still sliding away (or kept visible by the delayed
-    // visibility transition) would sit on top of the menu button for a moment and swallow the first tap.
     root.classList.add('shell-instant');
     drawerOpen = false;
     closeAccountMenu();
@@ -234,13 +228,18 @@ export function buildShell(options: ShellOptions): ShellLayout {
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => root.classList.remove('shell-instant')));
   };
   viewport?.addEventListener('change', onViewport);
-  // Actions that are only announced never run.
   root.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('[aria-disabled="true"]') !== null) {
       event.preventDefault();
     }
   });
 
+  const setAccount = (role: AdminRole) => {
+    const account = accountOf(role);
+    accountName.textContent = account.name;
+    accountCaption.textContent = account.caption;
+    roleChip.textContent = account.name;
+  };
   apply();
   return {
     root,
@@ -257,9 +256,17 @@ export function buildShell(options: ShellOptions): ShellLayout {
       document.removeEventListener('click', outside);
       viewport?.removeEventListener('change', onViewport);
     },
+    renderExecutive: (role, title, links) => {
+      identity.replaceChildren(...brand('11 Điều hành', 'Báo cáo').childNodes);
+      workspaceLink.href = '/';
+      workspaceLink.textContent = 'Admin Web →';
+      nav.setAttribute('aria-label', 'Báo cáo điều hành');
+      nav.replaceChildren(...links);
+      crumbs.replaceChildren(h('li', {}, 'Trang điều hành'), h('li', { 'aria-current': 'page' }, title));
+      setAccount(role);
+    },
     render: (state) => {
       last = state;
-      // Opening a page (a bookmark, a reload) shows its own menu entry: the parent of the current page opens once per page.
       const activeId = activeMenuId(state.route);
       if (activeId !== lastActive) {
         lastActive = activeId;
@@ -271,14 +278,10 @@ export function buildShell(options: ShellOptions): ShellLayout {
           }
         }
       }
-      const account = accountOf(state.role);
-      accountName.textContent = account.name;
-      accountCaption.textContent = account.caption;
-      roleChip.textContent = account.name;
+      setAccount(state.role);
       crumbs.replaceChildren(
         ...breadcrumb(state.route).map((text, index, all) => h('li', index === all.length - 1 ? { 'aria-current': 'page' } : {}, text)),
       );
-      // ADMIN resets a forgotten password through the public page; SYSTEM recovers through the server tools (design D08/D09).
       resetEntry.replaceChildren(
         state.role === 'SYSTEM'
           ? h('button', { type: 'button', class: 'menu-item', role: 'menuitem', 'aria-disabled': 'true', title: 'SYSTEM khôi phục bằng công cụ trên máy chủ' }, icon('key', 18), h('span', {}, 'Đặt lại mật khẩu'), h('span', { class: 'side-badge' }, 'Máy chủ'))

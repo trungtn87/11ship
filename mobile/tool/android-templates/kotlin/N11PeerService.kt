@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
 
-/** Where the transaction codes and the interface token live, shared by the service and its client. */
 object N11PeerProtocol {
     const val DESCRIPTOR = "vn.eleven.n11.PeerEndorsement"
     const val SERVICE_CLASS = "vn.eleven.n11.N11PeerService"
@@ -23,7 +22,6 @@ object N11PeerProtocol {
         null
     }
 
-    /** SHA-256 hex of every signing certificate of a package (the CURRENT signers). Null when they cannot be read. */
     fun signersOf(pm: PackageManager, packageName: String): Set<String>? = try {
         val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             @Suppress("WrongConstant")
@@ -39,21 +37,10 @@ object N11PeerProtocol {
     }
 }
 
-/**
- * The only door between the two apps. Bound by explicit component, protected by a signature-level permission (only an app signed
- * with the same certificate can even bind), and every transaction checks the caller again by UID -> package -> signer BEFORE doing
- * anything else (and before any clearCallingIdentity, which this class never calls).
- *
- *   STATE   -> this app's current binding id and registered key id (public identifiers, no secret)
- *   ENDORSE -> a signature over the fixed JOIN message for the OTHER app's new key (see N11PeerPolicy)
- *
- * It exposes no token, no password, no private key, no generic signing.
- */
 class N11PeerService : Service() {
     private val binder = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
             if (reply == null) return false
-            // 1. WHO is calling: decided first, from the kernel-supplied UID.
             val callingUid = Binder.getCallingUid()
             val ownPackage = packageName
             val callerPackages = packageManager.getPackagesForUid(callingUid)

@@ -18,7 +18,6 @@ function copyId(id: string): HTMLElement {
   return h('span', {}, h('code', {}, id), ' ', copy);
 }
 
-/** SYSTEM-only server API. Text nodes only, including diagnostics and correlation IDs. */
 export class ErrorLogView {
   readonly root: HTMLElement;
   readonly #rows = h('div', { class: 'table-wrap', style: 'overflow-x:auto' });
@@ -41,7 +40,6 @@ export class ErrorLogView {
   #selected: string | undefined;
 
   constructor(private readonly onSessionLost: () => void) {
-    // datetime-local controls use device time, while every log timestamp is explicitly Vietnam time.
     const localInput = (date: Date): string => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     this.#from.value = localInput(new Date(Date.now() - 86400000));
     const find = secondary('Tra cứu');
@@ -58,7 +56,6 @@ export class ErrorLogView {
       h('p', { class: 'lead' }, 'Chỉ SYSTEM được xem. Thời gian nhật ký theo giờ Việt Nam. Lỗi giống nhau được gộp trong khoảng đang lọc.'),
       form, this.#note, this.#rows, this.#pager, this.#detail);
     void this.load();
-    // Keep an open detail stable for reading/copying; resume on closing it.
     this.#timer = window.setInterval(() => {
       if (this.#auto.checked && !this.#selected && document.visibilityState === 'visible') void this.load();
     }, 30000);

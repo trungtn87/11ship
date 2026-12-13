@@ -7,19 +7,8 @@ import { isCompleteOtp, maskPhone } from '../validation.js';
 import { failureBanner } from './feedback.js';
 import { appPage, guardForm } from './layout.js';
 
-// F12 of the real register flow (M01.07): the code step and what follows it. Everything it shows comes from the server's answers
-// held by the RegisterController (verification_id, the expiry and "send again" instants the server gave): there is no demo timer.
-//
-// * "Gửi lại mã" becomes available at the server's instant and not before; it is never pressed by a timer.
-// * A wrong code, an expired code and a locked challenge are different messages (states.ts), never the server's text.
-// * After the code is right, the account is created by the same press. If that answer is lost or unknown the screen offers
-//   "Thử lại", which re-sends the SAME request (same Idempotency-Key, same body, same proof); it never goes back to the code.
-// * Leaving the screen (after the usual "Bỏ thay đổi?" question) drops the password, the proof and the code: the controller's cancel().
-
 export interface LiveRegisterOtpOptions {
-  /** Screen id of F11 ("Đổi số điện thoại", Back). */
   readonly back: string;
-  /** Where a created account goes (F01). */
   readonly onDone: (env: ScreenEnv) => void;
 }
 
@@ -46,7 +35,6 @@ export function liveRegisterOtp(env: ScreenEnv, reg: RegisterController, options
     stopResend = undefined;
   };
 
-  /** (Re)starts both countdowns from the instants the controller holds - the server's, never a number made up here. */
   const startTimers = (): void => {
     stopTimers();
     const view = reg.view();
@@ -79,7 +67,6 @@ export function liveRegisterOtp(env: ScreenEnv, reg: RegisterController, options
     resend.disabled = on;
   };
 
-  // ---- after the code: the account step --------------------------------------------------------------------------
   const showRegisterState = (last?: { readonly code: FailureCode; readonly retryAfterSeconds?: number }): void => {
     const view = reg.view();
     stopTimers();
@@ -120,7 +107,6 @@ export function liveRegisterOtp(env: ScreenEnv, reg: RegisterController, options
     );
   };
 
-  /** What to show after verify / retry answered. */
   const settle = (step: RegisterStepResult): void => {
     if (step.kind === 'stale') {
       return;
@@ -179,7 +165,6 @@ export function liveRegisterOtp(env: ScreenEnv, reg: RegisterController, options
         return;
       }
       setWorking(false);
-      // Ok: a NEW challenge replaced the old one (new id, new deadlines). Failure: the timers pick up a Retry-After the server gave.
       startTimers();
       if (result.kind === 'ok') {
         otp.clear();
@@ -193,7 +178,6 @@ export function liveRegisterOtp(env: ScreenEnv, reg: RegisterController, options
   });
 
   const form = h('form', { class: 'c-stack', novalidate: true }, otp.root, status, feedback, verify);
-  // C08: the typed code is asked about before leaving; a verified phone proof held in memory counts as something to lose too.
   const guard = guardForm(env, form, { flows: [REGISTER_FLOW], extraDirty: () => reg.view()?.stage === 'register', onWipe: () => reg.cancel() });
   form.addEventListener('submit', (event) => {
     event.preventDefault();

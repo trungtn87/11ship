@@ -1,12 +1,6 @@
 import '../address_change/address_change_models.dart';
 import '../m10/m10_models.dart' show OrderRoute;
-// M07 (delivery flow) data the phone screens draw. Wire contract: docs/current/M07-implementation-20261018.md section 5.
-//
-// PRIVACY BY TYPE. [OfferView] (what a Shipper sees BEFORE accepting) has no field for a customer phone, a detailed address or a drop-off
-// coordinate, so no screen built on it can show one. Money is whole VND; a fee that is not known is `null` (shown "Chưa xác định phí"),
-// never 0. A position always carries the time it was recorded; a stale one is never drawn as live.
 
-/// The states of a delivery (docs section 3). `pickedUp` is a milestone: the server moves straight to `delivering`.
 enum DeliveryState { waitingDriver, accepted, locationConfirmed, pickedUp, delivering, completed, failed, cancelledByMerchant, cancelledBySystem, searchStopped }
 
 DeliveryState deliveryStateOf(String wire) => switch (wire) {
@@ -29,7 +23,6 @@ extension DeliveryStateText on DeliveryState {
         _ => false,
       };
 
-  /// Before the goods are picked up: cancelling is still allowed.
   bool get beforePickup => switch (this) {
         DeliveryState.waitingDriver || DeliveryState.accepted || DeliveryState.locationConfirmed || DeliveryState.searchStopped => true,
         _ => false,
@@ -48,7 +41,6 @@ extension DeliveryStateText on DeliveryState {
       };
 }
 
-/// Where the latest position stands. `lost` and `stale` are never drawn as live.
 enum Freshness { live, stale, lost }
 
 Freshness freshnessOf(String wire) => switch (wire) {
@@ -57,8 +49,6 @@ Freshness freshnessOf(String wire) => switch (wire) {
       'LOST' => Freshness.lost,
       _ => throw FormatException('freshness $wire'),
     };
-
-// ---- parsing helpers -------------------------------------------------------------------------------------------------
 
 Map<String, Object?> _obj(Object? v) => v is Map<String, Object?> ? v : throw const FormatException('object');
 List<Object?> _list(Object? v) => v is List<Object?> ? v : throw const FormatException('list');
@@ -72,10 +62,6 @@ double? _numOrNull(Object? v) => v == null ? null : _num(v);
 DateTime _time(Object? v) => DateTime.parse(_str(v));
 DateTime? _timeOrNull(Object? v) => v == null ? null : _time(v);
 
-// ---- delivery --------------------------------------------------------------------------------------------------------
-
-/// One band of the fee table in force. The shop picks one for an address with no map point; the amount is that band's own fee and the
-/// distance is an estimate the app says so about, never a measured route.
 class FeeBand {
   const FeeBand({required this.index, required this.fromM, required this.toM, required this.feeVnd});
 
@@ -89,7 +75,6 @@ class FeeBand {
   final int toM;
   final int feeVnd;
 
-  /// "Dưới 3 km", "3 – 6 km"...
   String get rangeText {
     String km(int m) => m % 1000 == 0 ? '${m ~/ 1000}' : (m / 1000).toStringAsFixed(1).replaceAll('.', ',');
     return fromM == 0 ? 'Dưới ${km(toM)} km' : '${km(fromM)} – ${km(toM)} km';
@@ -111,7 +96,6 @@ class AgreementSummary {
     );
   }
 
-  /// PROPOSED, COUNTERED, AWAITING_CUSTOMER, ACCEPTED, DECLINED, EXPIRED or LOCKED (M06).
   final String state;
   final int proposedVnd;
   final int? counterVnd;
@@ -120,8 +104,6 @@ class AgreementSummary {
   final DateTime expiresAt;
 }
 
-/// A Shipper's proposal to change a FINAL fee (the fee table's amount or an agreed one), waiting for whoever pays. The fee in force stays [currentVnd] until the payer
-/// agrees; until then the goods are not picked up.
 class FeeNegotiation {
   const FeeNegotiation({required this.currentVnd, required this.offeredVnd, required this.decider, required this.byMe, this.answerExpiresAt});
 
@@ -139,10 +121,8 @@ class FeeNegotiation {
   final int currentVnd;
   final int offeredVnd;
 
-  /// CUSTOMER or SHOP: who answers.
   final String decider;
 
-  /// The reader is the Shipper who proposed it.
   final bool byMe;
   final DateTime? answerExpiresAt;
 
@@ -171,28 +151,20 @@ class FeeView {
     );
   }
 
-  /// A Shipper's proposal about the final fee that waits for the payer (null when none). Null from an older server.
   final FeeNegotiation? negotiation;
 
-  /// Who answers a fee the Shipper proposes: CUSTOMER (an order the customer pays, answered in 11Food) or SHOP (the shop pays, or a DIRECT call
-  /// where the shop answers for a customer without an app). Null from an older server.
   final String? decider;
 
-  /// How the amount was found: ROUTE (measured), ESTIMATED_BAND (a band the shop chose for an address with no map point: an estimate) or null.
   final String? basis;
 
   bool get estimated => basis == 'ESTIMATED_BAND';
 
-  /// STANDARD, AGREED or PICKUP_AGREEMENT.
   final String mode;
 
-  /// CUSTOMER or SHOP.
   final String payer;
 
-  /// FINAL, UNKNOWN, PENDING_AGREEMENT or AWAITING_CUSTOMER.
   final String status;
 
-  /// null = not determined: shown "Chưa xác định phí", never 0đ.
   final int? amountVnd;
   final int? distanceM;
   final AgreementSummary? agreement;
@@ -272,11 +244,9 @@ class SearchView {
   final DateTime startedAt;
   final DateTime expiresAt;
 
-  /// The server clock when the answer was made: the countdown is drawn from it, never from the phone clock.
   final DateTime serverNow;
   final DateTime? stoppedAt;
 
-  /// Whole minutes the search has been running at [serverNow].
   int get elapsedMinutes => serverNow.difference(startedAt).inMinutes;
 
   Duration get remaining {
@@ -340,7 +310,6 @@ class ResultView {
   final String? goodsCondition;
 }
 
-/// Who holds the goods after a failed delivery. Responsibility is not tied to the terminal state.
 class IncidentView {
   const IncidentView({required this.incidentId, required this.status, required this.custody, required this.reason, required this.openedAt});
 
@@ -351,10 +320,8 @@ class IncidentView {
 
   final String incidentId;
 
-  /// OPEN or CLOSED.
   final String status;
 
-  /// SHIPPER (still with the Shipper or unknown), SHOP (back at the shop) or HANDLED (dealt with, no new delivery).
   final String custody;
   final String reason;
   final DateTime openedAt;
@@ -382,7 +349,6 @@ class TimelineEntry {
   final String? note;
 }
 
-/// One milestone of "Diễn biến", already put in plain words by the server (no event key, no internal code). The order chat draws the same milestones as lines of its feed.
 class StoryEntry {
   const StoryEntry({required this.at, required this.text});
 
@@ -397,8 +363,6 @@ class StoryEntry {
 
 List<StoryEntry> storyOf(Object? raw) => <StoryEntry>[for (final Object? t in _list(raw ?? <Object?>[])) StoryEntry.fromJson(t)];
 
-/// One delivery as the shop (full) or the assigned Shipper (after accepting) sees it. The server decides which fields are filled;
-/// a field the caller may not see is null.
 class DeliveryView {
   const DeliveryView({
     required this.deliveryId,
@@ -434,7 +398,6 @@ class DeliveryView {
     final Map<String, Object?> m = _obj(raw);
     final Map<String, Object?> can = _obj(m['can'] ?? <String, Object?>{});
     final Object? assignment = m['assignment'];
-    // Older customer responses used a placeholder assignment for the fee proposer.
     final bool proposalOnly = m['source'] == 'CUSTOMER' && assignment is Map && assignment['assignment_id'] == null;
     return DeliveryView(
       deliveryId: _str(m['delivery_id']),
@@ -463,7 +426,6 @@ class DeliveryView {
       incident: m['incident'] == null ? null : IncidentView.fromJson(m['incident']),
       route: OrderRoute.fromJson(m['route']),
       legacyReferenceOnly: m['legacy_reference_only'] == true,
-      // Optional (additive contract): missing from an older server = null, never an error.
       commissionVnd: _intOrNull(m['commission_vnd']),
       can: <String>{for (final MapEntry<String, Object?> e in can.entries) if (_bool(e.value)) e.key},
       timeline: <TimelineEntry>[for (final Object? t in _list(m['timeline'] ?? <Object?>[])) TimelineEntry.fromJson(t)],
@@ -475,14 +437,11 @@ class DeliveryView {
   final String deliveryId;
   final String code;
 
-  /// DIRECT (the shop called a Shipper for an outside order) or ORDER (from a confirmed M10 order).
   final String source;
   final String? orderId;
   final String? previousDeliveryId;
   final DeliveryState state;
 
-  /// Only in the Shipper's own history, when the delivery ended without this Shipper finishing it: `released` (they gave it back), `released_by_admin`
-  /// or `cancelled_by_shop`. The delivery's own state is then what happened to the delivery, not to this Shipper.
   final String? ownOutcome;
   final int version;
   final PickupView pickup;
@@ -498,26 +457,20 @@ class DeliveryView {
   final ResultView? result;
   final IncidentView? incident;
 
-  /// Actions the server allows now (`cancel`, `recall`, `resolve_custody`, `release`, `confirm_destination`, `pickup`, `complete`, `fail`...).
   final Set<String> can;
   final List<TimelineEntry> timeline;
 
-  /// The milestones for the screen (plain words); [timeline] is the raw log and is never drawn.
   final List<StoryEntry> story;
   final AddressChangeView? addressChange;
 
-  /// The stored road (P6-3): its geometry is sent only while this Shipper holds the delivery. Null = no route (a DIRECT call or none sent).
   final OrderRoute? route;
 
-  /// A delivery created before route snapshots: no road; its stored distance and fee stay as they were.
   final bool legacyReferenceOnly;
 
-  /// The commission this Shipper's assignment locked when they accepted THIS delivery (VND). 0 = a free-commission delivery. Null from an older server.
   final int? commissionVnd;
 
   bool allows(String action) => can.contains(action);
 
-  /// A copy with some parts replaced (used by the sample source and by tests). `clear*` drop an optional part.
   DeliveryView copyWith({
     DeliveryState? state,
     int? version,
@@ -566,12 +519,9 @@ class DeliveryView {
         commissionVnd: commissionVnd,
       );
 
-  /// The fee was never settled and the server lets the Shipper enter the agreed amount (`can.confirm_fee`). A missing map point never blocks anything:
-  /// a delivery is made to the described address.
   bool get needsFee => allows('confirm_fee') || allows('confirm_destination');
 }
 
-/// What a Shipper sees BEFORE accepting.
 class OfferView {
   const OfferView({
     required this.deliveryId,
@@ -631,22 +581,16 @@ class OfferView {
     );
   }
 
-  /// The server's word on whether this Shipper may propose another fee now (a table fee, an agreed fee still open, or one that is theirs). Null from an older
-  /// server: then only an agreed proposal still PROPOSED can be countered, as before.
   final bool? feeCounterAllowed;
 
-  /// This Shipper's own proposal, waiting for the payer (null when none).
   final FeeNegotiation? negotiation;
 
   bool get canCounter => feeCounterAllowed ?? agreement?.state == 'PROPOSED';
 
-  /// ORDER (from the customer's order) or DIRECT (called by the shop). Null from an older server.
   final String? source;
 
-  /// Who answers a fee counter-offer: CUSTOMER or SHOP. Null from an older server.
   final String? feeDecider;
 
-  /// Who is asked about the fee the Shipper proposes, in words.
   String get deciderText => feeDecider == 'CUSTOMER' ? 'khách' : 'quán';
 
   final String deliveryId;
@@ -654,7 +598,6 @@ class OfferView {
   final String shopName;
   final String? shopAreaText;
   final int? distanceToShopM;
-  /// Shop → drop-off route length in metres. Null when the server has no route yet, or an older server that does not send it: the card then hides the line.
   final int? routeDistanceM;
   final String? dropoffAreaText;
   final bool destinationKnown;
@@ -677,9 +620,6 @@ class OfferView {
   }
 }
 
-// ---- inputs ----------------------------------------------------------------------------------------------------------
-
-/// Where the goods are after a delivery ended unsuccessfully. Closed list (the shop settles them).
 const List<(String, String)> kGoodsConditions = <(String, String)>[
   ('WITH_SHIPPER', 'Hàng còn ở shipper'),
   ('RETURNED_TO_SHOP', 'Đã trả về quán'),
@@ -714,16 +654,13 @@ class NewDeliveryInput {
   final int goodsValueVnd;
   final int paidVnd;
 
-  /// CUSTOMER or SHOP.
   final String feePayer;
   final String? note;
 
-  /// Set only when the shop chose "Thỏa thuận" (M06 AGREED): the reason code, an optional note and the proposed amount.
   final String? agreedReasonCode;
   final String? agreedReasonNote;
   final int? agreedAmountVnd;
 
-  /// 0..2: the band of the fee table the shop chose for an address with no map point (an ESTIMATE the app says so about). Not sent with a map point or an agreed fee.
   final int? feeBand;
 
   bool get agreed => agreedAmountVnd != null;

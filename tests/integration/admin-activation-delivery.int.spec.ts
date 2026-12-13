@@ -21,9 +21,6 @@ import {
 import { waitUntilDbClockPast } from './support/lock-fixtures';
 import { SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1C - K18 (a verify that promotes a PENDING_DELIVERY challenge races the late delivery outcome of the SAME
-// challenge, both orders, decided by barriers) and K27 (the whole table "newest challenge in any status" for verify).
-
 const META = { requestId: randomUUID(), ip: '127.0.0.1' };
 const STEP_INVALID = 'ADMIN_ACTIVATION_STEP_INVALID';
 const PROMOTED = 'admin_activation.otp_delivery_promoted.v1';
@@ -77,7 +74,6 @@ describe('M01-D-ADMIN-1C - K18 promote vs late delivery outcome (grace 1 s), bot
         (value) => ({ ok: true as const, value }),
         (error: unknown) => ({ ok: false as const, error }),
       );
-      // The first transaction committed and the request waits INSIDE provider.send (the barrier).
       await eventually(async () => Promise.resolve(ctx.provider.sendStarted() >= 1 && (await challengesOf(ctx.pool, attemptId)).length === 1), 'the delivery parked at the provider');
       expect((await challengesOf(ctx.pool, attemptId))[0]?.status).toBe('PENDING_DELIVERY');
       await pastGrace(attemptId);
@@ -94,7 +90,6 @@ describe('M01-D-ADMIN-1C - K18 promote vs late delivery outcome (grace 1 s), bot
       unhold();
       const late = await delivery;
       expect(late.ok).toBe(true);
-      // The late outcome did not overwrite anything: still PENDING with the counted wrong code; one anomaly is recorded.
       const [after] = await challengesOf(ctx.pool, attemptId);
       expect(after).toMatchObject({ status: 'PENDING', attempt_count: 1 });
       expect(await auditOf(ANOMALY, String(challenge?.challenge_id))).toBe(1);
@@ -109,14 +104,12 @@ describe('M01-D-ADMIN-1C - K18 promote vs late delivery outcome (grace 1 s), bot
     const session = await begin(ctx.app, invite);
     const [attempt] = await attemptsOf(ctx.pool, invite.invitationId);
     const attemptId = String(attempt?.attempt_id);
-    // Park txn2 of the delivery right after it locked ITS challenge by id (L9b); not the newest-challenge lock of txn1.
     const run = await schedule(
       ctx,
       /c\.challenge_id = \$1::uuid FOR UPDATE/,
       (gated) => svc(gated).requestOtp(session.cookie, session.csrf, META),
       (plain) => svc(plain).verifyOtp(session.cookie, session.csrf, WRONG, META),
     );
-    // The verify is blocked on the same row; the DB clock passes the grace while both are parked (no sleep orders anything).
     await pastGrace(attemptId);
     run.release();
     expect((await run.first).ok).toBe(true);

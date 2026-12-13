@@ -5,8 +5,6 @@ import { AuthApp, countRows, dataOf, registerUser, startAuthApp } from './suppor
 import { createCategory, createItem, createItemWithPicture, discoveryShops, itemAction, publicShop, purgeCategories, uploadImage, jpegBase64 } from './support/menu-fixtures';
 import { createShopOwner, getShop, hoursBody, interval, putHours } from './support/shop-management-fixtures';
 
-// Issue #190 — the shop setup checklist (x/4) and the automatic activation, through the REAL Nest pipeline on a REAL PostgreSQL.
-// The server decides from real rows: account, shop info + schedule, a pickup point, a first sellable dish (VISIBLE, price > 0). Pictures are optional.
 describe('issue #190 — shop setup checklist and automatic activation', () => {
   let app: AuthApp;
   let group: string;
@@ -78,10 +76,8 @@ describe('issue #190 — shop setup checklist and automatic activation', () => {
   it('completes setup with a dish WITHOUT a picture; a photo added later does not trigger a second activation', async () => {
     const owner = await createShopOwner(app);
     const version = await versionOf(owner.shopId);
-    // Step "schedule": the owner can set the schedule although the setup is not complete (the conditions never block editing).
     expect((await putHours(app, owner.token, hoursBody(everyDay(), version))).status).toBe(200);
     expect(await setupOf(owner.token)).toMatchObject({ completed_steps: 3, missing: ['SELLABLE_ITEM'], public: false });
-    // The first VISIBLE dish with a positive price is sufficient, even when image_id is NULL.
     const bare = await createItem(app, owner.token, dish({ image_id: null }));
     expect(bare.status).toBe(201);
     expect(await activations(owner.shopId)).toBe(1);
@@ -92,20 +88,16 @@ describe('issue #190 — shop setup checklist and automatic activation', () => {
     expect(await activations(owner.shopId)).toBe(1);
     expect(await activationEvents(owner.shopId)).toBe(1);
     expect(await app.pool.query(`SELECT actor_type, actor_id, outcome FROM app.audit_logs WHERE resource_id = $1 AND action = 'shop.auto_activated.v1'`, [owner.shopId]).then((r) => r.rows[0])).toEqual({ actor_type: 'SYSTEM', actor_id: null, outcome: 'SUCCESS' });
-    // The activation does not advance the profile version (an open edit form stays valid) and nothing asked an administrator.
     expect(await versionOf(owner.shopId)).toBe(version + 1);
-    // Customers see it at once: the direct link, the shop list and the contact.
     expect((await publicShop(app, owner.shopId)).status).toBe(200);
     expect(dataOf(await publicShop(app, owner.shopId)).contact).toMatchObject({ phone: '+84900000001' });
     const listed = dataOf(await discoveryShops(app, { area_id: owner.areaId })).shops as { shop_id: string }[];
     expect(listed.map((shop) => shop.shop_id)).toContain(owner.shopId);
-    // Reading it again, from anywhere, changes and logs nothing.
     for (let index = 0; index < 3; index += 1) {
       expect(await setupOf(owner.token)).toMatchObject({ state: 'ACTIVATED' });
     }
     expect(dataOf(await getShop(app, owner.token)).availability).toMatchObject({ reason: 'ONLINE', online: true });
     expect(await activations(owner.shopId)).toBe(1);
-    // Adding an optional picture afterwards changes only the dish, not the activation record.
     const upload = await uploadImage(app, owner.token, { content_type: 'image/jpeg', data_base64: jpegBase64() });
     const imageId = String(dataOf(upload).image_id);
     const item = dataOf(bare).item as Json;
@@ -115,7 +107,6 @@ describe('issue #190 — shop setup checklist and automatic activation', () => {
       body: { expected_version: item.version, ...dish({ image_id: imageId }) },
     });
     expect(updated.status).toBe(200);
-    // Removing it through the owner API also leaves readiness and activation unchanged.
     const removed = await app.call('PUT', `/shop/me/menu/items/${String(item.item_id)}`, {
       bearer: owner.token,
       headers: { 'idempotency-key': randomUUID() },
@@ -149,7 +140,6 @@ describe('issue #190 — shop setup checklist and automatic activation', () => {
     const item = dataOf(created).item as Json;
     expect(await setupOf(owner.token)).toMatchObject({ state: 'ACTIVATED' });
     expect(await isPublic(owner.shopId)).toBe(true);
-    // No dish on sale any more.
     expect((await itemAction(app, owner.token, String(item.item_id), 'hide', Number(item.version))).status).toBe(200);
     expect(await setupOf(owner.token)).toMatchObject({ state: 'NEEDS_REVIEW', completed_steps: 3, missing: ['SELLABLE_ITEM'], public: false, activated: true });
     expect(await isPublic(owner.shopId)).toBe(false);
@@ -158,7 +148,6 @@ describe('issue #190 — shop setup checklist and automatic activation', () => {
     expect((await fetch(`${app.running.baseUrl}/v1/shops/${owner.shopId}/logo`)).status).toBe(404);
     const listed = dataOf(await discoveryShops(app, { area_id: owner.areaId })).shops as { shop_id: string }[];
     expect(listed.map((shop) => shop.shop_id)).not.toContain(owner.shopId);
-    // Showing it again restores it with NO second activation row.
     expect((await itemAction(app, owner.token, String(item.item_id), 'show', Number(item.version) + 1)).status).toBe(200);
     expect(await setupOf(owner.token)).toMatchObject({ state: 'ACTIVATED' });
     expect(await isPublic(owner.shopId)).toBe(true);
@@ -172,7 +161,7 @@ describe('issue #190 — shop setup checklist and automatic activation', () => {
       `INSERT INTO app.menu_items (item_id, shop_id, category_id, name, price_vnd, status, image_id, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, $3::uuid, 'Món cũ', 25000, 'VISIBLE', NULL, 1, clock_timestamp(), clock_timestamp())`,
       [randomUUID(), owner.shopId, group],
     );
-    expect(await isPublic(owner.shopId)).toBe(true); // public by the real data, whatever the record says
+    expect(await isPublic(owner.shopId)).toBe(true);
     expect(await activations(owner.shopId)).toBe(0);
     const reads = await Promise.all([setupOf(owner.token), setupOf(owner.token), setupOf(owner.token)]);
     for (const view of reads) {
@@ -193,7 +182,6 @@ describe('issue #190 — shop setup checklist and automatic activation', () => {
     expect(await isPublic(owner.shopId)).toBe(false);
     await app.pool.query(`UPDATE app.shops SET status = 'ACTIVE' WHERE shop_id = $1::uuid`, [owner.shopId]);
     await app.pool.query(`UPDATE app.users SET status = 'DISABLED' WHERE user_id = $1::uuid`, [owner.userId]);
-    // The owner's own session is refused with a locked account; what customers see is the same "not available".
     expect((await app.call('GET', '/onboarding/shop/setup', { bearer: owner.token })).status).toBeGreaterThanOrEqual(400);
     expect(await isPublic(owner.shopId)).toBe(false);
   });

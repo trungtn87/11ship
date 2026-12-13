@@ -41,7 +41,6 @@ const OPERATION: Readonly<Record<Command, string>> = {
 };
 const RESOURCE = 'wallet_withdrawal';
 const EVENT_CHANGED = 'wallet.withdrawal.changed.v1';
-/** A bank time later than the database clock by more than this is a typing error, not a transfer. */
 const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -52,18 +51,6 @@ interface Rights {
   readonly reconcile: boolean;
 }
 
-/**
- * Administration of the Shipper withdrawals (M04-C): list and read them (`wallet.read`), claim a PENDING one for the manual transfer (`wallet.withdrawal.process`),
- * record that transfer as PAID (`wallet.withdrawal.confirm`, only the administrator who claimed it) and report or settle an unknown outcome
- * (`wallet.withdrawal.reconcile`). SYSTEM has every right implicitly; an ADMIN only the ones SYSTEM granted, asked again UNDER the locks of every call and again on a
- * replay. The system NEVER moves money at a bank: PAID only RECORDS what an administrator did by hand, with the outgoing bank transaction identity (unique across the
- * whole system, in both directions) as evidence.
- *
- * Every write is ONE transaction opened by the idempotency executor, in the lock order of ADR-004 3.1: idempotency record -> the administrator (user, membership, factor,
- * session) -> the finance right(s) FOR SHARE -> the Shipper root (drivers FOR UPDATE) -> the wallet FOR UPDATE -> the withdrawal FOR UPDATE (state, version and owner read
- * again) -> bank record (OUT) -> hold / ledger / balance -> withdrawal state -> event -> audit -> outbox -> the executor's record. Anything unknown (a lost reply, a different
- * amount, a different destination) goes to RECONCILIATION with the hold still ACTIVE: nothing is ever sent twice or released on a guess.
- */
 @Injectable()
 export class AdminWithdrawalService {
   readonly #lockTimeoutMs: number;
@@ -110,7 +97,6 @@ export class AdminWithdrawalService {
     });
   }
 
-  /** The accounts OF THE SYSTEM a transfer can be recorded from (masked), for the administrators who record transfers. */
   async sourceAccounts(sessionToken: string | undefined): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: false });
     return this.transactions.withTransaction(async (context) => {
@@ -131,7 +117,6 @@ export class AdminWithdrawalService {
         throw new AppError('WITHDRAWAL_STATE_CONFLICT');
       }
       this.#expectVersion(ctx.current, body.expectedVersion);
-      // The destination is the snapshot of the moment of the request; a Shipper who changed the bank account since must request again (cancel + new request).
       if (!(await this.withdrawals.bankSnapshotIsCurrent(ctx.context, ctx.current.withdrawalId))) {
         throw new AppError('BANK_SNAPSHOT_STALE');
       }
@@ -152,7 +137,6 @@ export class AdminWithdrawalService {
         throw new AppError('WITHDRAWAL_NOT_OWNER');
       }
       this.#assertNotFuture(e, ctx.nowMs);
-      // A different amount is not a PAID withdrawal: it is reported for reconciliation (the request is never rewritten to match what was sent).
       if (BigInt(e.actualAmountVnd) !== ctx.current.amountVnd) {
         throw new AppError('WITHDRAWAL_EVIDENCE_MISMATCH');
       }
@@ -165,7 +149,6 @@ export class AdminWithdrawalService {
 
   reportReconciliation(sessionToken: string | undefined, csrf: unknown, withdrawalId: string, body: ReportBody, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
     const logical = { withdrawal_id: withdrawalId, expected_version: body.expectedVersion, reason_code: body.reason, evidence: body.evidence === undefined ? null : evidenceJson(body.evidence) };
-    // The owner (process right) or a reconciler may report; the right to transfer again is never part of it.
     return this.#command('report', sessionToken, csrf, withdrawalId, logical, key, meta, [FINANCE_PERMISSION_WITHDRAWAL_PROCESS, FINANCE_PERMISSION_WITHDRAWAL_RECONCILE], async (ctx) => {
       if (ctx.current.state !== 'PROCESSING') {
         throw new AppError('WITHDRAWAL_STATE_CONFLICT');
@@ -203,7 +186,6 @@ export class AdminWithdrawalService {
         return { after: this.#changed(after), event: { kind: 'RECONCILIATION_UNKNOWN', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { outcome: 'UNKNOWN' } };
       }
       if (body.outcome === 'CONFIRMED_NOT_SENT_FINAL') {
-        // Only when NO outgoing record exists (a record of a transfer that did go out can never be released), and the bank confirmed it was not sent.
         if (ctx.current.bankRecordId !== null || (await this.withdrawals.hasOutgoingRecord(ctx.context, ctx.current.withdrawalId))) {
           throw new AppError('WITHDRAWAL_STATE_CONFLICT');
         }
@@ -211,7 +193,6 @@ export class AdminWithdrawalService {
         const after = await this.withdrawals.resolveNotSent(ctx.context, ctx.current.withdrawalId, body.expectedVersion, ctx.locked.known.userId);
         return { after: this.#changed(after), event: { kind: 'RECONCILED_NOT_SENT', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { outcome: 'CONFIRMED_NOT_SENT_FINAL', amount_vnd: safeJsonNumber(ctx.current.amountVnd) } };
       }
-      // CONFIRMED_PAID: the outgoing record must exist (attached earlier, or recorded now from the evidence) and be EXACTLY the amount and the snapshot's transfer.
       let recordId = ctx.current.bankRecordId;
       let amount: bigint;
       let paidAtIso: string;
@@ -238,7 +219,6 @@ export class AdminWithdrawalService {
         recordId = await this.#recordOutgoing(ctx.context, ctx.current, body.evidence);
       }
       if (amount !== ctx.current.amountVnd) {
-        // The recorded transfer is not the requested amount: no PAID, no release. This stays an open case until the Owner decides how a partial payout is handled.
         throw new AppError('WITHDRAWAL_EVIDENCE_MISMATCH');
       }
       await this.money.capture(ctx.context, ctx.current);
@@ -246,8 +226,6 @@ export class AdminWithdrawalService {
       return { after: this.#changed(after), event: { kind: 'RECONCILED_PAID', from: 'RECONCILIATION', reason: body.reasonCode }, detail: { outcome: 'CONFIRMED_PAID', amount_vnd: safeJsonNumber(ctx.current.amountVnd) } };
     });
   }
-
-  // ---- shell ---------------------------------------------------------------------------------------------------------------------------------------------
 
   #expectVersion(current: WithdrawalRow, expected: number): void {
     if (current.version !== expected) {
@@ -263,13 +241,11 @@ export class AdminWithdrawalService {
 
   #changed(row: WithdrawalRow | undefined): WithdrawalRow {
     if (row === undefined) {
-      // Locked and checked just above: unreachable. Never guess; the whole transaction rolls back.
       throw new AppError('WITHDRAWAL_STATE_CONFLICT');
     }
     return row;
   }
 
-  /** Records the outgoing bank transaction once for the whole system; a transaction already recorded by anyone rolls the whole command back. */
   async #recordOutgoing(context: TransactionContext, withdrawal: WithdrawalRow, evidence: OutgoingEvidence): Promise<string> {
     const account = await this.accounts.find(context, evidence.systemAccountId);
     if (account === undefined || account.bankId !== evidence.bankId) {
@@ -323,7 +299,6 @@ export class AdminWithdrawalService {
         },
         async (context) => {
           const { locked, nowMs, rights } = await this.#requireAny(context, known, needed);
-          // Discovery only: which Shipper to lock first. Every decision below is made again under the locks.
           const found = await this.withdrawals.findById(context, withdrawalId);
           if (found === undefined) {
             throw new AppError('WITHDRAWAL_NOT_FOUND');
@@ -331,7 +306,6 @@ export class AdminWithdrawalService {
           if ((await this.drivers.lockById(context, found.driverId)) === undefined) {
             throw new AppError('DRIVER_NOT_FOUND');
           }
-          // ADR-004 3.1: Shipper root -> WALLET root -> the withdrawal (the source row). Nothing below is decided before it is read again.
           await this.money.lockWalletOfDriver(context, found.driverId);
           const current = await this.withdrawals.lockById(context, withdrawalId);
           if (current === undefined || current.driverId !== found.driverId || current.walletId !== found.walletId) {
@@ -366,7 +340,6 @@ export class AdminWithdrawalService {
       resourceId: row.withdrawalId,
       resourceVersion: row.version,
       outcome: 'SUCCESS',
-      // Identifiers, state, amount and a reason CODE only: never the bank, the account number, the holder, the transaction id or a note.
       metadata: { state: row.state, ...applied.detail },
     });
     await this.outbox.append(context, {
@@ -386,7 +359,6 @@ export class AdminWithdrawalService {
     return { locked, nowMs };
   }
 
-  /** The administrator under the module's locks, the clock after them, then AT LEAST ONE of the needed rights (each asked FOR SHARE). */
   async #requireAny(context: TransactionContext, known: SessionLookup, needed: readonly FinancePermissionKey[]): Promise<{ locked: LockedActor; nowMs: number; rights: Rights }> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const nowMs = await freshClockMs(context);
@@ -429,7 +401,6 @@ export class AdminWithdrawalService {
     const events = await this.withdrawals.listEvents(context, withdrawalId);
     const me = locked.known.userId;
     const isOwner = row.processingOwnerUserId === me;
-    // The whole destination only while the transfer is the actor's to make or to settle: the owner of a PROCESSING claim, or a reconciler of a RECONCILIATION one.
     const showFull = (row.state === 'PROCESSING' && isOwner && (rights.process || rights.confirm)) || (row.state === 'RECONCILIATION' && (rights.reconcile || (isOwner && rights.process)));
     const outgoing = row.bankRecordId === null ? undefined : await this.withdrawals.findOutgoingRecord(context, row.bankRecordId);
     return {

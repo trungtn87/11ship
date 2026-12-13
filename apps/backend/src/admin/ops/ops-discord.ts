@@ -9,15 +9,10 @@ import { OpsEngine } from './ops-engine';
 import { OpsIncidentRepository, NotificationRow } from './ops-incident-repository';
 import { OpsSettingsService, isValidDiscordWebhook } from './ops-settings-service';
 
-// Discord delivery (M13, design section 8). The message is built from the stored `content` of a row (never from anything a request supplied at send time),
-// carries no OTP, password, token or customer detail, and disables every mention. "Sent" means Discord answered 2xx; every other outcome is recorded as it
-// happened (retry with a limit, rate limit, rejected webhook), so a message that did not reach the channel is never reported as delivered.
-
 export type DiscordResult =
   | { readonly ok: true; readonly status: number }
   | { readonly ok: false; readonly status: number | null; readonly code: string; readonly retryAfterSeconds?: number; readonly permanent: boolean };
 
-/** The body shape other Discord senders in this backend still use (business notices): fields and a timestamp. Unchanged. */
 export interface DiscordEmbed {
   readonly title: string;
   readonly description: string;
@@ -33,7 +28,6 @@ export interface DiscordBody {
   readonly embeds: readonly DiscordEmbed[];
 }
 
-/** The compact ops message (M13): one embed, icon and identifier in the title, 1-3 lines of body, Vietnam time once in the footer. No fields, no timestamp. */
 export interface CompactEmbed {
   readonly title: string;
   readonly description: string;
@@ -51,17 +45,11 @@ export interface DiscordClient {
   post(url: string, body: DiscordBody | CompactBody): Promise<DiscordResult>;
 }
 
-/** Injection token: tests bind a mock, production binds FetchDiscordClient. */
 export const OPS_DISCORD_CLIENT = Symbol('OPS_DISCORD_CLIENT');
 
-/**
- * Colour and icon show the tone: SUCCESS (recovery, verified backup, successful deploy) is green; CRITICAL is red; WARNING orange; INFO blue. A notice's business
- * severity is unchanged: a BACKUP_OK stays INFO in storage and only its presentation is green.
- */
 type Tone = 'SUCCESS' | DiscordSeverity;
 const COLOR: Readonly<Record<Tone, number>> = { SUCCESS: 0x12b76a, CRITICAL: 0xd92d20, WARNING: 0xf79009, INFO: 0x3b82f6 };
 const ICON: Readonly<Record<Tone, string>> = { SUCCESS: '✅', CRITICAL: '🚨', WARNING: '⚠️', INFO: 'ℹ️' };
-/** What kind of notice this is, in one phrase (reminder, escalation, snooze end ...). Severity is carried by colour and icon, not repeated here. */
 const KIND_LABEL: Readonly<Record<NotificationKind, string>> = {
   OPEN: 'Sự cố mới',
   REMINDER: 'Nhắc: chưa nhận xử lý',
@@ -73,7 +61,6 @@ const KIND_LABEL: Readonly<Record<NotificationKind, string>> = {
   MAINTENANCE: 'Bảo trì',
   BACKUP_OK: 'Sao lưu thành công',
 };
-/** Title of a verified off-VPS backup by run kind (BACKUP_RUN_KINDS). A missing or unknown kind gets the generic title. */
 const BACKUP_OK_TITLE: ReadonlyMap<string, string> = new Map([
   ['DAILY', 'Sao lưu hằng ngày thành công'],
   ['WEEKLY', 'Sao lưu hằng tuần thành công'],
@@ -90,7 +77,6 @@ const clip = (v: unknown, max: number): string => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
 
-/** "13:50 18/10/2026" in Vietnam time, from an ISO instant. */
 export function vnTime(iso: unknown): string {
   const d = typeof iso === 'string' ? new Date(iso) : new Date(Number.NaN);
   if (Number.isNaN(d.getTime())) {
@@ -101,10 +87,6 @@ export function vnTime(iso: unknown): string {
   return `${get('hour')}:${get('minute')} ${get('day')}/${get('month')}/${get('year')}`;
 }
 
-/**
- * Run kind, size and verification of a success notice. Content written since the compact format carries them as fields; a notice stored before it (no
- * `backup_kind` key) carries them only in its text, which is read here so old rows still render (no migration).
- */
 function backupFacts(c: Record<string, unknown>): { readonly kind: string | null; readonly size: string | null; readonly verified: boolean } {
   if ('backup_kind' in c) {
     return {
@@ -119,10 +101,6 @@ function backupFacts(c: Record<string, unknown>): { readonly kind: string | null
   return { kind: /^Sao lưu ([A-Z_]+) thành công$/.exec(title)?.[1] ?? null, size: size === null || size === 'không rõ' ? null : size, verified: detail.includes('đã kiểm tra') };
 }
 
-/**
- * The Discord body of one stored notification. Pure: same row, same message. Every field comes from the row's already redacted `content`. The footer carries the
- * environment and the event time in Vietnam time (shown once); a time that is missing or invalid is left out, never guessed.
- */
 export function buildDiscordBody(n: Pick<NotificationRow, 'kind' | 'severity' | 'content'>, environment: string): CompactBody {
   const c = n.content;
   const tone: Tone = n.kind === 'RECOVERY' || n.kind === 'BACKUP_OK' || (n.kind === 'DEPLOY' && n.severity === 'INFO') ? 'SUCCESS' : n.severity;
@@ -160,12 +138,10 @@ export function buildDiscordBody(n: Pick<NotificationRow, 'kind' | 'severity' | 
 }
 
 export interface FetchDiscordOptions {
-  /** Tests and local rehearsal only: allow an http://127.0.0.1 stand-in instead of Discord. */
   readonly allowLoopbackHttp?: boolean;
   readonly timeoutMs?: number;
 }
 
-/** The real client: one HTTPS POST, a timeout, no redirect. It cannot be pointed at any host but Discord's (a stand-in is allowed only when the option says so). */
 export class FetchDiscordClient implements DiscordClient {
   readonly #loopback: boolean;
   readonly #timeoutMs: number;
@@ -201,7 +177,6 @@ export class FetchDiscordClient implements DiscordClient {
       if (response.status >= 500) {
         return { ok: false, status: response.status, code: `HTTP_${response.status}`, permanent: false };
       }
-      // 4xx other than 429: the webhook was deleted, revoked or the request refused: retrying cannot help.
       return { ok: false, status: response.status, code: `HTTP_${response.status}`, permanent: true };
     } catch {
       return { ok: false, status: null, code: controller.signal.aborted ? 'TIMEOUT' : 'NETWORK', permanent: false };
@@ -221,14 +196,8 @@ export interface DispatchSummary {
 }
 
 const LEASE_SECONDS = 90;
-/** A reminder older than this when its turn comes is dropped (the channel gets the current state, not a backlog); the row stays, marked STALE. */
 const STALE_AFTER_MS: Readonly<Partial<Record<NotificationKind, number>>> = { REMINDER: 2 * 3_600_000, SNOOZE_END: 6 * 3_600_000, MAINTENANCE: 6 * 3_600_000 };
 
-/**
- * Sends the due Discord messages, a bounded number per run (anti-flood after an outage), highest severity first. One message at a time; a rate limit stops the
- * run; a transient failure schedules a retry with back-off up to the configured limit; a permanent failure ends the message as FAILED. Nothing is sent when the
- * channel is off or has no webhook: the rows are then closed as SKIPPED with the reason, never as sent.
- */
 @Injectable()
 export class OpsDiscordDispatcher {
   constructor(
@@ -286,7 +255,6 @@ export class OpsDiscordDispatcher {
         continue;
       }
       if (result.code === 'RATE_LIMITED') {
-        // Discord asked us to wait: the message keeps its place, the attempt is not counted, and the run ends so the rest is not thrown at the same limit.
         await this.transactions.withTransaction((context) =>
           this.incidents.markAttemptFailed(context, row.notificationId, { errorCode: 'RATE_LIMITED', httpStatus: 429, giveUp: false, delaySeconds: (result.retryAfterSeconds ?? 30) + 1, countAttempt: false }),
         );
@@ -309,7 +277,6 @@ export class OpsDiscordDispatcher {
         summary.retried += 1;
       }
     }
-    // What the channel itself is doing, as a check: a failed message ends as FAILED, a delivered one clears it. Silence (nothing sent) changes nothing.
     if (summary.failed > 0 || summary.sent > 0) {
       await this.transactions.withTransaction((context) =>
         this.engine.observe(context, {

@@ -2,12 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AuthResult, createAuthClient } from '../../apps/client-shared/src/auth/client';
 import { AuthApp, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
 
-// M01.06 — smoke of the shared client-auth adapter (apps/client-shared/src/auth) against the REAL backend: the real Nest
-// application on a real HTTP listener and the real PostgreSQL of the integration job (TEST database only). It proves the wire
-// shapes the adapter sends and parses are the ones the backend really speaks (OTP -> proof -> register -> me -> context ->
-// logout -> login). Client-side races (stale answers, lost responses, timeouts) need controlled answers and live in
-// tests/client-shell/auth-client.test.mjs.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 

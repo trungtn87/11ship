@@ -21,13 +21,6 @@ const RESOURCE = 'otp_policy';
 const HISTORY_LIMIT = 20;
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/**
- * Hệ thống › Tham số › SMS & OTP (issue #117): the six limits of the OTP SMS flow. Same rule as every system parameter: SYSTEM changes
- * them, any administrator reads them (an ADMIN write is ADMIN_FORBIDDEN, decided under the actor's locks on every call). The values
- * live in PostgreSQL and are read by every OTP request, so a save is in force for the next request without a restart. One transaction
- * opened by the idempotency executor: record -> actor locks -> policy row FOR UPDATE -> version check -> write -> history (before,
- * after, actor, reason) -> audit -> COMMIT. A second session that saved in between is a version conflict, never a silent overwrite.
- */
 @Injectable()
 export class OtpPolicyService {
   readonly #lockTimeoutMs: number;

@@ -10,10 +10,6 @@ import { failureBanner } from '../screens/feedback.js';
 import { appPage, designOnly, guardForm } from '../screens/layout.js';
 import { connectionFixture, SAMPLE } from './samples.js';
 
-// "Trạng thái chung" (C01-C10 of the design catalog) and a gallery of the shared components. These screens exist so every
-// state can be reviewed without causing a real failure. In the real app the same banners/pages are produced by the
-// screens when a call fails; here they are shown directly.
-
 const v = (id: string, label: string): VariantDef => ({ id, label });
 
 function statePage(env: ScreenEnv, children: readonly (Node | undefined)[], title?: string): HTMLElement {
@@ -72,7 +68,6 @@ export function stateScreens(brand: AppBrand): readonly ScreenDef[] {
       access: 'public',
       variants: [v('default', 'Sẵn sàng (không có banner)'), v('checking', 'Đang kiểm tra'), v('backend-not-ready', 'Backend chưa ready'), v('offline', 'Offline'), v('timeout', 'Quá thời gian chờ'), v('bad-response', 'Phản hồi sai nội dung')],
       render(env, variant) {
-        // The banner follows a fixed example here; in the real app it follows real health checks (health.ts).
         const shown = createConnectionBanner(staticConnection(connectionFixture(variant, food ? 'food-web' : 'ship-web')));
         const draft = textField({ id: 'sample-draft', label: 'Nội dung đang soạn', icon: 'user', value: 'Nguyễn Văn A' });
         return appPage({
@@ -95,7 +90,6 @@ export function stateScreens(brand: AppBrand): readonly ScreenDef[] {
         const password = passwordField({ id: 'sample-password', label: 'Mật khẩu', autocomplete: 'current-password', placeholder: 'Nhập mật khẩu' });
         const message = failureMessage('SESSION_EXPIRED');
         const submit = button({ label: 'Đăng nhập', kind: 'primary' });
-        // In the real app the sign-in button stays unavailable (with its reason) until the login backend exists.
         const cta = env.mode === 'live' && !env.isWired('auth.login') ? gate(submit, env.featureReason('auth.login')) : submit;
         return appPage({
           bodyClass: 'c-stack c-stack--loose',
@@ -164,7 +158,6 @@ export function stateScreens(brand: AppBrand): readonly ScreenDef[] {
         const password = passwordField({ id: 'sample-password', label: 'Mật khẩu', autocomplete: 'new-password' });
         const otp = otpField({ id: 'sample-code', label: 'Mã OTP 6 số' });
         const form = h('form', { class: 'c-stack', novalidate: true }, phone.root, password.root, otp.root);
-        // The guard is registered while the form is still empty, so what is typed below counts as "đang nhập".
         guardForm(env, form, { flows: ['sample-flow'] });
         phone.input.value = '0981234123';
         password.input.value = 'mat-khau-dang-nhap';

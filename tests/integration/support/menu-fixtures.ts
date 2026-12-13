@@ -2,10 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { ApiResponse, AuthApp } from './auth-fixtures';
 
-// M02-MON fixtures: the system groups (provisioned by SQL as the operator would), the owner's menu calls and tiny valid pictures.
-
 export async function createCategory(pool: Pool, name: string, status: 'ACTIVE' | 'INACTIVE' = 'ACTIVE', sortOrder = 0): Promise<string> {
-  // Group names are unique ignoring case and marks, and a run may leave a group behind: reuse it, set to what the test wants.
   const existing = await pool.query<{ category_id: string }>(`SELECT category_id FROM app.menu_categories WHERE app.fold_vi(name) = app.fold_vi($1)`, [name]);
   const found = existing.rows[0];
   if (found !== undefined) {
@@ -21,7 +18,6 @@ export async function createCategory(pool: Pool, name: string, status: 'ACTIVE' 
   return id;
 }
 
-/** Removes every group and dish of the test run's shops is done by purgePhone; groups are removed here once nothing references them. */
 export async function purgeCategories(pool: Pool): Promise<void> {
   await pool.query(
     `DELETE FROM app.menu_categories c WHERE NOT EXISTS (SELECT 1 FROM app.menu_items i WHERE i.category_id = c.category_id)`,
@@ -51,10 +47,6 @@ export const uploadImage = (app: AuthApp, token: string | undefined, body: unkno
 export const createItem = (app: AuthApp, token: string | undefined, body: unknown, key: string | null = randomUUID()): Promise<ApiResponse> =>
   call(app, 'POST', '/shop/me/menu/items', token, body, key);
 
-/**
- * A dish WITH a picture, for image/menu integration tests. The setup requirement is only VISIBLE + price > 0;
- * `createItem` with `image_id: null` is equally eligible for shop activation.
- */
 export async function createItemWithPicture(app: AuthApp, token: string | undefined, body: Record<string, unknown>, key: string | null = randomUUID()): Promise<ApiResponse> {
   const upload = await uploadImage(app, token, { content_type: 'image/jpeg', data_base64: jpegBase64() });
   const imageId = (upload.body.data as { image_id?: unknown } | undefined)?.image_id;

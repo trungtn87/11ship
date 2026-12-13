@@ -58,7 +58,6 @@ for item in fails:
     if cmd == command and kind in ('quota', 'auth', 'net'):
         fail(kind)
 
-# deletefile:second fails ONLY the second deletefile call of the run (the log holds one line per call, counted including this one).
 if command == 'deletefile' and 'deletefile:second' in fails:
     with open(os.environ.get('FAKE_RCLONE_LOG', os.devnull)) as log_read:
         if sum(1 for line in log_read if line.startswith('deletefile')) == 2:

@@ -59,7 +59,6 @@ void main() {
     expect(c.stale, isTrue);
     expect(c.snapshot!.items, hasLength(3));
     expect(c.loadFailure, isNotNull);
-    // Still failing: the retry is not blocked and stays stale.
     await c.load();
     expect(c.loadState, MenuLoad.ready);
     expect(c.stale, isTrue);
@@ -146,7 +145,6 @@ void main() {
     );
     final MenuListController c = await ready(api);
     expect(c.snapshot!.activeCategories.map((MenuCategory g) => g.name), <String>['Ốc', 'Hải sản', 'Đồ uống']);
-    // The admin renames c3, moves it first and switches c2 off.
     api.categories = <MenuCategory>[const MenuCategory(id: 'c3', name: 'Nước giải khát', active: true), const MenuCategory(id: 'c1', name: 'Ốc', active: true), const MenuCategory(id: 'c2', name: 'Hải sản', active: false)];
     await c.load();
     expect(c.snapshot!.activeCategories.map((MenuCategory g) => g.name), <String>['Nước giải khát', 'Ốc'], reason: 'server order is kept; the switched-off group is not offered');
@@ -156,7 +154,6 @@ void main() {
     c.setCategory('c2');
     expect(c.form!.categoryId, isNot('c2'), reason: 'a switched-off group cannot be chosen for a new dish');
     c.closeForm();
-    // Switched on again: it is offered again, in its place.
     api.categories = <MenuCategory>[const MenuCategory(id: 'c3', name: 'Nước giải khát', active: true), const MenuCategory(id: 'c1', name: 'Ốc', active: true), const MenuCategory(id: 'c2', name: 'Hải sản', active: true)];
     await c.load();
     expect(c.snapshot!.activeCategories.map((MenuCategory g) => g.id), <String>['c3', 'c1', 'c2']);
@@ -320,7 +317,6 @@ void main() {
     c.startEdit('a');
     expect(c.form!.imageRef, 'p1');
 
-    // Pick with cropper that cancels
     await c.pickImage(customCropper: (PickedImage raw) async {
       cropperCalled = true;
       return null;
@@ -329,7 +325,6 @@ void main() {
     expect(c.form!.imageRef, 'p1', reason: 'cancelled crop retains old image');
     expect(c.form!.imageStage, ImageStage.existing);
 
-    // Pick with cropper that applies
     await c.pickImage(customCropper: (PickedImage raw) async {
       return croppedResult;
     });
@@ -338,7 +333,6 @@ void main() {
     expect(c.form!.imageRef, 'img1');
     expect(c.form!.rawPickedBytes, picker.next!.bytes);
 
-    // applyCroppedImage directly
     final PickedImage direct = PickedImage(bytes: Uint8List.fromList(<int>[4, 5, 6]), contentType: 'image/jpeg');
     await c.applyCroppedImage(direct, rawBytes: Uint8List.fromList(<int>[7, 8]));
     expect(c.form!.picked, direct);

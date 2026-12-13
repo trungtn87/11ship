@@ -15,18 +15,12 @@ import {
   startAuthApp,
 } from './support/auth-fixtures';
 
-// M01 (11Food shop onboarding connection) — GET /v1/onboarding/shop/service-areas on the REAL Nest pipeline and a REAL
-// PostgreSQL (TEST database only): the ACTIVE areas a client may pick for a shop draft. Only ACTIVE rows, ordered by name and
-// then by identifier, exactly {service_area_id, name}, no-store, read-only (no audit, outbox or idempotency row), no query and
-// no body, and the caller must be an ordinary enabled CUSTOMER with a valid CLIENT session.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_FOOD = { device_id: 'web-food-areas-1', platform: 'WEB', app: 'FOOD' };
 
 describe('M01 — shop onboarding service-area list', () => {
   let app: AuthApp;
-  // Names made of upper-case letters and digits only, so the order does not depend on the database collation.
   const run = randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
 
   beforeAll(async () => {
@@ -37,7 +31,6 @@ describe('M01 — shop onboarding service-area list', () => {
     await app.close();
   });
 
-  /** A fixture area with a given name. Its ZT- code lets purgeTestServiceAreas remove it when the app closes. */
   async function area(name: string, status: 'ACTIVE' | 'INACTIVE' = 'ACTIVE'): Promise<string> {
     const id = randomUUID();
     await app.pool.query(
@@ -48,7 +41,6 @@ describe('M01 — shop onboarding service-area list', () => {
     return id;
   }
 
-  /** A real CUSTOMER created through the client registration, with a client session on 11Food. */
   async function customer(): Promise<{ userId: string; token: string }> {
     const phone = randomPhone();
     const proof = await obtainProof(app, phone);
@@ -75,7 +67,6 @@ describe('M01 — shop onboarding service-area list', () => {
     return (response.body.data as unknown as Array<{ service_area_id: string }>).map((row) => row.service_area_id);
   }
 
-  /** A GET that carries a body (fetch refuses to build one), to prove the route refuses it. */
   function getWithBody(token: string, body: string): Promise<{ status: number; code: string | undefined }> {
     const url = new URL(`${app.running.baseUrl}/v1/onboarding/shop/service-areas`);
     return new Promise((resolve, reject) => {
@@ -123,7 +114,6 @@ describe('M01 — shop onboarding service-area list', () => {
     }
     const mine = ids(response).filter((id) => [first, second, inactive].includes(id));
     expect(mine).toEqual([first, second]);
-    // Every row is ACTIVE in the database.
     expect(await countRows(app.pool, "SELECT 1 FROM app.service_areas WHERE service_area_id = ANY($1::uuid[]) AND status <> 'ACTIVE'", [ids(response)])).toBe(0);
   });
 
@@ -173,7 +163,6 @@ describe('M01 — shop onboarding service-area list', () => {
   });
 
   it('an account without the CUSTOMER role is ROLE_NOT_AVAILABLE', async () => {
-    // A legacy account: ordinary and verified, with no CUSTOMER role and no profile row.
     const legacy = await registerLegacyUser(app);
     const login = await app.call('POST', '/client-auth/login', {
       headers: { 'idempotency-key': randomUUID() },

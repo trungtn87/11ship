@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// 11Ship — independent external probe (M13.E, design section 6).
-//
-// It checks the PUBLIC API every 60 seconds from a machine that is NOT the VPS being watched, tells Discord DIRECTLY (it does not use the backend, the database or
-// M08), and reports the outage to M13 afterwards, when the VPS answers again. Defaults of the approved design: 3 failures in a row = incident, 2 successes in a row =
-// recovery. Pure Node (>= 20), no dependency, no shell, no file outside its own state file. It is NOT activated by being in the repository: it runs only where the
-// operator installs it (see ops/runbooks/m13-external-probe-20261023.md). Placing it on the same VPS would not be independent monitoring.
-//
-// What it says is only what it measured: "the public API could not be reached from outside". It never claims the VPS is down.
 
 import { randomBytes } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -23,7 +15,6 @@ export class ConfigError extends Error {
   }
 }
 
-/** Validates the configuration. Only the NAMES of bad settings are ever reported; secrets come from files or the environment, never from the JSON. */
 export function loadConfig(raw, { readFile = (p) => readFileSync(p, 'utf8'), env = process.env, testMode = false } = {}) {
   const bad = [];
   const cfg = { ...DEFAULTS, ...(raw ?? {}) };
@@ -57,7 +48,6 @@ export function loadConfig(raw, { readFile = (p) => readFileSync(p, 'utf8'), env
         const text = readFile(file).trim();
         if (text !== '') return text;
       } catch {
-        // reported below
       }
     }
     bad.push(field);
@@ -72,7 +62,6 @@ export function loadConfig(raw, { readFile = (p) => readFileSync(p, 'utf8'), env
       bad.push('discord_webhook');
     }
   }
-  // The M13 link is optional (the probe works and alerts without it); both settings must be given together.
   const hasIngest = (cfg.m13_ingest_url ?? '') !== '';
   const token = hasIngest ? secret('m13_ingest_token', 'PROBE_INGEST_TOKEN', 'm13_ingest_token_file') : undefined;
   if (bad.length > 0) throw new ConfigError([...new Set(bad)]);
@@ -111,9 +100,6 @@ export function alertBody(kind, o) {
 
 const emptyState = () => ({ status: 'UP', failures: 0, successes: 0, streakStartedAt: null, episode: null, outbox: [], lastHeartbeatAt: 0 });
 
-/**
- * The probe. Every effect is injected (fetch, clock, file access, log) so the tests drive it without a network, a real clock or a real Discord.
- */
 export class Probe {
   #state;
   constructor(config, { fetchFn = fetch, now = () => Date.now(), readFile = (p) => readFileSync(p, 'utf8'), writeFile = writeAtomic, log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`) } = {}) {
@@ -127,7 +113,6 @@ export class Probe {
       const saved = JSON.parse(readFile(config.state_file));
       if (saved && typeof saved === 'object' && (saved.status === 'UP' || saved.status === 'DOWN') && Array.isArray(saved.outbox)) this.#state = { ...emptyState(), ...saved };
     } catch {
-      // first start, or an unreadable file: start clean (a probe that cannot trust its state must not invent an outage)
     }
   }
 
@@ -149,7 +134,6 @@ export class Probe {
     }
   }
 
-  /** One check of the public API. Only HTTP 200 is success: a timeout, a refused connection, a 3xx, a 4xx and a 5xx are all "not reachable as expected". */
   async check() {
     try {
       const response = await this.#request(this.config.target_url, { method: 'GET' });
@@ -207,7 +191,6 @@ export class Probe {
       } else if (s.status === 'DOWN' && s.episode !== null) {
         s.episode.failures = s.failures;
         s.episode.code = result.code;
-        // One message per outage: if the first one did not reach Discord, it is tried again (no other message is ever added).
         if (!s.episode.notified) s.episode.notified = await this.#discord('DOWN', s.episode, at);
       }
     }
@@ -223,12 +206,10 @@ export class Probe {
     s.outbox.push({ ...episode });
   }
 
-  /** Tells M13 about finished (and the running) outage when the VPS answers; a failed sync is normal while the VPS is down and is simply tried again. */
   async #sync(reachable, at) {
     const c = this.config;
     if (!c.m13_ingest_url) return;
     const s = this.#state;
-    // The running outage is refreshed in the outbox so a sync after a long outage carries the latest count.
     if (s.episode !== null) this.#queue(s.episode);
     const due = at - s.lastHeartbeatAt >= c.heartbeat_seconds * 1000;
     if (s.outbox.length === 0 && !(reachable && due)) return;
@@ -240,14 +221,12 @@ export class Probe {
       const response = await this.#request(c.m13_ingest_url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${c.m13_ingest_token}` }, body: JSON.stringify(body) });
       if (response.status === 200) {
         s.lastHeartbeatAt = at;
-        // Finished outages are now in M13; the running one stays until it recovers.
         s.outbox = s.outbox.filter((e) => e.recoveredAt === null);
         this.log({ event: 'synced', reports: body.reports.length });
       } else {
         this.log({ event: 'sync_refused', status: response.status });
       }
     } catch {
-      // expected while the VPS is down
     }
   }
 }

@@ -32,7 +32,7 @@ def tap_text(root, text):
 
 
 try:
-    adb('root')  # Disposable AOSP emulator only; app itself never requires root.
+    adb('root')
     adb('wait-for-device')
     adb('install', '-r', '11Ship-GPS-Test.apk')
     adb('shell', 'settings', 'put', 'global', 'airplane_mode_on', '1')
@@ -55,10 +55,8 @@ try:
     im=Image.open(out/'offline-main.png').convert('RGB')
     crop=im.crop((0,int(im.height*.16),im.width,int(im.height*.56)))
     colors=crop.getcolors(crop.width*crop.height)
-    # Real OSM water fill is distinctive; a blank mock/background cannot satisfy this check.
     water=sum(n for n,c in colors if abs(c[0]-157)<5 and abs(c[1]-207)<5 and abs(c[2]-226)<5)
     assert water>100, ('No OSM river rendered',water)
-    # Project real OSM road vertices into the known initial MapLibre camera.
     def bounds(n):
         return tuple(map(int,re.findall(r'\d+',n.get('bounds'))))
     gps_node=next(n for n in root.iter('node') if 'Chưa lấy được vị trí' in n.get('text',''))
@@ -82,7 +80,6 @@ try:
     time.sleep(2)
     root=ui('offline-route-request')
     assert any('Cần mạng để tính tuyến mới' in n.get('text','') for n in root.iter('node'))
-    # Exercise the Android HTTPS client against the real isolated Render service.
     adb('shell','settings','put','global','airplane_mode_on','0')
     adb('shell','am','broadcast','-a','android.intent.action.AIRPLANE_MODE','--ez','state','false')
     adb('shell','svc','wifi','enable')
@@ -113,7 +110,6 @@ try:
     root=ui('offline-cached-route')
     assert any(n.get('text','').startswith('Tuyến dự tính đã lưu:') for n in root.iter('node'))
     (out/'offline-cached-route.png').write_bytes(adb('exec-out','screencap','-p'))
-    # Install the newer build over the old one with the same persistent signer.
     adb('install','-r','updated-apk/11Ship-GPS-Test.apk')
     adb('shell','am','start','-W','-n','vn.eleven.ship.gpstest/vn.eleven.gpstest.MainActivity')
     time.sleep(10)
@@ -174,7 +170,6 @@ try:
         print(json.dumps(report,ensure_ascii=False))
         sys.exit(0)
     tap_text(root,'Đóng')
-    # Foreground lifecycle with GPS explicitly OFF: never treat virtual GPS as a real fix.
     adb('shell','pm','grant','vn.eleven.ship.gpstest','android.permission.ACCESS_COARSE_LOCATION')
     adb('shell','pm','grant','vn.eleven.ship.gpstest','android.permission.ACCESS_FINE_LOCATION')
     adb('shell','settings','put','secure','location_mode','0')
@@ -201,7 +196,6 @@ try:
     assert 'RecorderService' not in services, services
     prefs=adb('shell','cat','/data/data/vn.eleven.ship.gpstest/shared_prefs/m14-gps.xml').decode()
     assert 'name="lat"' not in prefs, prefs
-    # Exercise SQLite expiry with explicit test fixtures, not with a mock GPS provider.
     adb('shell','am','force-stop','vn.eleven.ship.gpstest')
     adb('pull','/data/data/vn.eleven.ship.gpstest/databases/m14-history.db',str(out/'retention-fixture.db'))
     fixture=out/'retention-fixture.db'

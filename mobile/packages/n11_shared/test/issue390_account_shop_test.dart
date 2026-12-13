@@ -3,11 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #390: "Đánh giá của khách" lives in Quán -> Hồ sơ quán (read-only profile), not in the Account list; the finance entry is hidden.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
-/// Only the shop reviews screen is reached from these tests; every other M11 call fails loudly if it is ever made.
 class _NoReviewsM11 extends M11Source {
   const _NoReviewsM11();
   @override

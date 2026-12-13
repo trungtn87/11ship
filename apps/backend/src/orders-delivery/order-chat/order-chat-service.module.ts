@@ -8,10 +8,6 @@ import { OrderChatCoreModule } from './order-chat-core.module';
 import { OrderChatRetention, OrderChatRuntime } from './order-chat-retention';
 import { OrderChatService } from './order-chat-service';
 
-/**
- * The order chat's service (read / send for the apps AND for the Administration web) and its retention worker. It sits above Auth (the very same object
- * AppModule passes to its imports) and is imported by the app routes (OrderChatModule) and by the Administration routes (AdminAuthModule): one instance each.
- */
 @Module({})
 export class OrderChatServiceModule {
   static register(auth: DynamicModule): DynamicModule {

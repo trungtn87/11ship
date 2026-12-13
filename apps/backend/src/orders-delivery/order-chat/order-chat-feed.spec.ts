@@ -21,7 +21,6 @@ describe('order chat feed', () => {
   it('the room story keeps the milestones (fee steps included, no amount) with a stable source id each, and drops reminders', () => {
     expect(story.map((s) => s.text)).toEqual(['Đã đặt đơn', 'Quán đã xác nhận', 'Đang tìm shipper', 'Shipper đề xuất phí giao khác, đang chờ quyết định', 'Phí giao đã được chấp nhận']);
     expect(story.map((s) => s.sourceId)).toEqual(['o:e1', 'o:e2', 'd:d1:1', 'd:d1:2', 'd:d1:3']);
-    // The other readers' stories do not gain the fee lines.
     expect(buildOrderStory([], [{ deliveryId: 'd1', source: 'ORDER', previousDeliveryId: null, failText: null, events: [{ seq: 2, atMs: at(30), type: 'delivery.fee_countered', actorType: 'SHIPPER', note: null }] }], 'customer')).toEqual([]);
   });
 

@@ -1,7 +1,5 @@
 import { assertTestTarget, TestTargetError } from './assert-test-target';
 
-// Runs before Jest in `npm run test:integration`. It only issues a SELECT, so a wrong target
-// fails here before any DDL, migration or test touches a database.
 async function main(): Promise<void> {
   try {
     await assertTestTarget(process.env);

@@ -1,5 +1,3 @@
-// Static checks of the nginx rate limits (P5-7d) against the template and the backend routes/constants they mirror.
-// Nothing here starts nginx or touches a server. A real `nginx -t` and a request-level run were done separately, see the runbook.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +9,6 @@ const nginx = read('ops/vinahost/nginx-11ship-staging.conf');
 const runbook = read('ops/runbooks/nginx-trust-proxy-OD30-20261109.md');
 const backendSource = (relative) => read(`apps/backend/src/${relative}`);
 
-/** Zone name -> rate in requests per minute, from the top-level limit_req_zone lines. */
 function zones(text) {
   const map = new Map();
   for (const [, name, rate] of text.matchAll(/^limit_req_zone \$binary_remote_addr zone=(\w+):\w+\s+rate=(\d+)r\/m;$/gm)) {
@@ -20,7 +17,6 @@ function zones(text) {
   return map;
 }
 
-/** Each `location` block of the file, as { header, body }. */
 function locations(text) {
   const out = [];
   const re = /^    location ([^{]+)\{\n([\s\S]*?)^    \}$/gm;
@@ -30,11 +26,6 @@ function locations(text) {
   return out;
 }
 
-/**
- * The path matcher nginx would use for a location header: `~*` (case-insensitive regex), `~` (case-sensitive regex),
- * `=` (exact). The backend's Express routing is case-insensitive and tolerates a trailing slash, so the matchers here
- * must accept those variants too.
- */
 function matcherOf(header) {
   if (header.startsWith('~* ')) return new RegExp(header.slice(3), 'i');
   if (header.startsWith('~ ')) return new RegExp(header.slice(2));
@@ -42,7 +33,6 @@ function matcherOf(header) {
   throw new Error(`unsupported location header: ${header}`);
 }
 
-/** The one limited location that uses a zone. */
 function locationOf(zone) {
   const found = locations(nginx).filter((l) => new RegExp(`limit_req zone=${zone} `).test(l.body));
   assert.equal(found.length, 1, `exactly one location must use ${zone}`);
@@ -141,7 +131,6 @@ describe('limited locations', () => {
 
   test('the non-limited routes are unchanged: the menu image route and the catch-all still set the same headers', () => {
     const all = locations(nginx);
-    // Two `location /` exist: the port-80 redirect comes first, the HTTPS catch-all is the last one.
     const catchAll = all.filter((l) => l.header === '/').pop();
     assert.ok(catchAll, 'catch-all location must exist');
     for (const header of PROXY_HEADERS) {
@@ -154,18 +143,15 @@ describe('limited locations', () => {
 describe('routes and numbers match the backend', () => {
   test('tracking: every public tracking path the backend answers goes through the tracking zone (aliases included)', () => {
     const matches = matcherOf(locationOf('ship11_tracking').header);
-    // The canonical paths, from the controller decorators, under the /v1 prefix.
     const controller = backendSource('orders-delivery/delivery/delivery-tracking-public.controller.ts');
     const canonical = [...controller.matchAll(/'((?:public\/tracking|track|t)\/:token)'/g)].map((m) => `/v1/${m[1].replace(':token', 'tok-abc')}`);
     assert.equal(canonical.length, 3, 'the controller must expose the public tracking, short (/t/) and legacy (/track/) paths');
-    // The root aliases, from the rewrite (req.url.startsWith('/track/') ... in app.setup.ts, or isPublicTrackingPath in delivery-share-link.ts).
     const setup = backendSource('app.setup.ts') + backendSource('orders-delivery/delivery/delivery-share-link.ts');
     const aliases = [...setup.matchAll(/(?:req\.)?url\.startsWith\('(\/[^']+)'\)/g)].map((m) => `${m[1]}tok-abc`);
     assert.ok(aliases.length >= 2, 'the backend rewrites the root tracking aliases');
     for (const path of [...canonical, ...aliases]) {
       assert.match(path, matches, `${path} must be limited by the tracking zone`);
     }
-    // Case and trailing-slash variants reach the same handler in Express, so they must be limited here too.
     for (const path of ['/V1/Track/tok-abc', '/v1/track/tok-abc/', '/Public/Tracking/tok-abc', '/TRACK/tok-abc/']) {
       assert.match(path, matches, `${path} must be limited`);
     }
@@ -202,7 +188,10 @@ describe('routes and numbers match the backend', () => {
     const matches = matcherOf(locationOf('ship11_client_login').header);
     assert.match(backendSource('accounts/client-auth/client-auth.controller.ts'), /@Controller\('client-auth'\)/);
     assert.match(backendSource('accounts/client-auth/client-auth.controller.ts'), /@Post\('login'\)/);
-    assert.match(backendSource('accounts/client-auth/client-login-limiter.ts'), /30 attempts\/minute per normalized phone/);
+    const limiter = backendSource('accounts/client-auth/client-login-limiter.ts');
+    assert.match(limiter, /JSON\.stringify\(\['11ship\.client-login\.v1', phoneNormalized\]\)/);
+    assert.match(limiter, /window_started_at \+ interval '1 minute'/);
+    assert.match(limiter, /return \(result\.rows\[0\]\?\.attempts \?\? 31\) <= 30/);
     for (const path of ['/v1/client-auth/login', '/v1/client-auth/login/']) {
       assert.match(path, matches, `${path} must be limited`);
     }
@@ -288,7 +277,6 @@ describe('429 answer has the backend error envelope (JSON)', () => {
   test('the request id is the same value in the body and the X-Request-ID header, shaped as a UUID', () => {
     assert.match(block, /add_header X-Request-ID \$ship11_request_uuid always;/);
     assert.match(body, /"request_id":"\$ship11_request_uuid"/);
-    // Quoted on purpose: an unquoted `{8}` is read as a block opener and nginx -t fails.
     assert.ok(nginx.includes('"~^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$" "$1-$2-$3-$4-$5";'));
   });
 

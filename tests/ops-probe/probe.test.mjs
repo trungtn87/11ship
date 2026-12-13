@@ -6,9 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConfigError, Probe, alertBody, loadConfig } from '../../ops/external-probe/probe.mjs';
 
-// M13.E — the independent probe. Everything runs on loopback stand-ins (the monitored API, Discord, the M13 ingest endpoint) that can be switched on and off, so
-// "the API / database / backend are down" is a scripted state, never a real outage. The probe needs none of the backend to alert.
-
 const SECRET_WEBHOOK = 'WEBHOOK-SECRET-VALUE-9f8e7d';
 const SECRET_TOKEN = 'INGEST-TOKEN-SECRET-VALUE-1a2b3c';
 
@@ -18,7 +15,7 @@ function stub(handler) {
     request.on('data', (c) => (body += c));
     request.on('end', () => {
       const out = handler(request, body);
-      if (typeof out?.then === 'function') return; // a stand-in that never answers
+      if (typeof out?.then === 'function') return;
       response.writeHead(out.status, out.headers);
       response.end('{}');
     });
@@ -118,7 +115,6 @@ describe('external probe', () => {
     assert.equal(calls.discord.length, 1, 'Discord needs nothing from the backend');
     assert.equal(probe.state.outbox.length, 1, 'the outage waits to be reported to M13');
     assert.equal(calls.m13.length, 0);
-    // The VPS is back (same probe, same state file): it answers, then M13 is told.
     const config = loadConfig({ target_url: `${api.url}/v1/health/ready`, state_file: probe.config.state_file, m13_ingest_url: `${m13.url}/v1/ops/ingest/probe`, timeout_seconds: 2 }, { env: { PROBE_DISCORD_WEBHOOK: `${discord.url}/api/webhooks/1/${SECRET_WEBHOOK}`, PROBE_INGEST_TOKEN: SECRET_TOKEN }, testMode: true });
     const revived = new Probe(config, { now: () => (clock += 60_000), log: () => undefined });
     await revived.tick();

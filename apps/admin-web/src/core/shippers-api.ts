@@ -1,6 +1,3 @@
-// HTTP client of Shipper management (M03): GET /v1/admin/shippers (list), GET /v1/admin/shippers/:id (detail), one POST per command and
-// the SYSTEM-only wallet parameters. Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is
-// parsed strictly: a body that does not have the documented shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -26,7 +23,6 @@ import {
   WalletSaveCommand,
 } from './shippers.js';
 
-/** The transport's base: this client's paths start with /admin. */
 export const SHIPPERS_BASE = '/v1';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -209,7 +205,6 @@ export class AdminShipperApi extends ApiClient {
     return this.call({ method: 'GET', path: `/admin/shippers/${encodeURIComponent(id)}` }, parseDetail);
   }
 
-  /** One request; the caller owns the key and never repeats the call by itself. */
   command(csrf: string, request: ShipperCommandRequest): Promise<ApiResult<ShipperDetail>> {
     const body: Record<string, unknown> = { expected_version: request.version };
     if (request.reason !== undefined) {
@@ -239,7 +234,6 @@ export class AdminShipperApi extends ApiClient {
   }
 }
 
-/** Codes that mean "the server looked at it and said no": nothing changed, the page shows a sentence. */
 const REFUSALS: readonly string[] = [
   'DRIVER_NOT_FOUND',
   'DRIVER_STATE_CONFLICT',
@@ -255,7 +249,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort, conflictC
   if (result.kind === 'ok') {
     return { kind: 'ok' };
   }
-  // No usable answer, or a server fault (503 TRANSACTION_OUTCOME_UNKNOWN included): the command may have been executed.
   if (result.kind === 'network' || result.status >= 500) {
     return { kind: 'unknown' };
   }
@@ -264,7 +257,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort, conflictC
   }
   switch (result.code) {
     case 'ADMIN_CSRF_INVALID':
-      // Refused before anything ran; a fresh token is read and the admin retries with the SAME key.
       await session.refresh();
       return { kind: 'unknown' };
     case 'ADMIN_SESSION_INVALID':
@@ -280,7 +272,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort, conflictC
   }
 }
 
-/** The real ShipperSource. It keeps nothing: no rows, no versions, no keys. */
 export function createShipperSource(api: AdminShipperApi, session?: CsrfPort): ShipperSource {
   return {
     async list(filter): Promise<ShipperListRead> {

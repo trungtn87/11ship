@@ -5,11 +5,6 @@ interface StatusSettableResponse {
   status(code: number): unknown;
 }
 
-/**
- * HTTP adapter of the native device protocol (contract11 section 7): POST /v1/client-auth/device/challenges and
- * /v1/client-auth/device/registrations. Public: no Bearer token, no user, nothing about an account in any answer. Transport
- * headers (Cache-Control: no-store ...) come from clientAuthTransportMiddleware, installed for the whole /v1/client-auth prefix.
- */
 @Controller('client-auth/device')
 export class ClientDeviceController {
   constructor(private readonly devices: ClientDeviceService) {}

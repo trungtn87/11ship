@@ -3,9 +3,6 @@ import { customRangeError, vietnamToday } from '../core/overview.js';
 import { formatDateTime, h, primary, secondary } from './dom.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Hệ thống › Nhật ký" (M12-F). READ ONLY: no row has an edit or a delete control, and the page has no write at all. The server already redacts secret-looking keys; every
-// value is still shown as text (never as HTML). A filter change starts a new list; "Tải thêm" continues the SAME filter with the server's cursor.
-
 export interface AuditHost {
   readonly source: OperationsSource;
   readonly onSessionLost: () => void;
@@ -127,7 +124,6 @@ export class AuditView {
       this.#body.setAttribute('aria-busy', 'true');
       this.#body.replaceChildren(skeleton(5));
     }
-    // "Hôm nay"/"Hôm qua" are sent as the same day twice; the server's default window (7 days) is used for "7 ngày".
     const query = this.#query(cursor);
     const wire = this.#wireRange(query);
     const read = await this.host.source.readAudit(wire);
@@ -163,7 +159,6 @@ export class AuditView {
     }
   }
 
-  /** today / yesterday are custom days on the wire (the server's named ranges for the audit are the default 7 days and custom). */
   #wireRange(query: AuditQuery): AuditQuery {
     if (query.range === 'today' || query.range === 'yesterday') {
       const today = vietnamToday((this.host.now ?? Date.now)());

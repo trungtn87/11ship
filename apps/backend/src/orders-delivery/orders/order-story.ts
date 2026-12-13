@@ -1,14 +1,8 @@
 import { humanDeliveryReason, systemCancelSentence } from '../delivery/delivery-reason-text';
 
-// "Diễn biến" of an order or of a direct delivery as the shop and the customer read it: only the milestones that happened, in plain words, in time order.
-// Pure (no I/O, no clock). The full event log stays in the database, in the audit and in the SYSTEM/ADMIN views; nothing here is written back. Reminders,
-// warnings, repeated notices and technical steps are dropped, and an event this file does not know says nothing (no event key ever reaches a screen).
-
 export interface StoryOrderEvent {
-  /** The stored event's id, when the reader has it (the chat uses it as the milestone's stable identity). */
   readonly eventId?: string;
   readonly atMs: number;
-  /** Stored as `order.<change>`. */
   readonly type: string;
   readonly actorType: string;
   readonly note: string | null;
@@ -16,10 +10,8 @@ export interface StoryOrderEvent {
 }
 
 export interface StoryDeliveryEvent {
-  /** The stored event's sequence inside its delivery, when the reader has it. */
   readonly seq?: number;
   readonly atMs: number;
-  /** Stored as `delivery.<change>`. */
   readonly type: string;
   readonly actorType: string;
   readonly note: string | null;
@@ -30,24 +22,17 @@ export interface StoryDelivery {
   readonly source: 'DIRECT' | 'ORDER' | 'CUSTOMER';
   readonly previousDeliveryId: string | null;
   readonly events: readonly StoryDeliveryEvent[];
-  /** The failure of this call as a sentence (from its incident), when it failed. */
   readonly failText: string | null;
 }
 
 export interface StoryEntry {
   readonly at: string;
   readonly text: string;
-  /** Stable identity of the source event (`o:<event id>` / `d:<delivery id>:<seq>`); null when the reader did not give the ids. */
   readonly sourceId: string | null;
 }
 
-/**
- * `shop`: the shop's owner. `customer`: the person who ordered (no goods handling, no Shipper's private reasons). `room`: the milestones of the order chat (#191),
- * one wording for everybody allowed in the room: the customer's, plus the steps of a delivery-fee proposal (without any amount).
- */
 export type StoryAudience = 'shop' | 'customer' | 'room';
 
-/** A call cancelled in the same moment as the order it belongs to is one milestone, told by the order. */
 const SAME_MOMENT_MS = 3000;
 
 const withReason = (head: string, reason: string | null): string => (reason === null ? head : `${head} — ${reason}`);
@@ -84,7 +69,6 @@ function orderLine(e: StoryOrderEvent): string | null {
       return withReason('Quán đã đóng đơn, không hoàn tất', reason);
     case 'not_completed_by_admin':
       return withReason('Quản trị đã đóng đơn, không hoàn tất', reason);
-    // The delivery tells these: "Đang tìm shipper", "Giao thành công". Reminders and payment notes are not milestones.
     default:
       return null;
   }
@@ -113,7 +97,6 @@ function deliveryLine(e: StoryDeliveryEvent, d: StoryDelivery, audience: StoryAu
       return 'Chưa có shipper nhận, đã dừng tìm';
     case 'cancelled_by_shop':
     case 'cancelled_after_pickup':
-      // After pickup only the creator may cancel: the actor says who (the customer of an order, the shop of a direct call).
       return withReason(e.actorType === 'CUSTOMER' ? 'Khách đã hủy yêu cầu giao' : e.actorType === 'ADMIN' ? 'Quản trị đã hủy yêu cầu giao' : 'Quán đã hủy yêu cầu giao', reason);
     case 'cancelled_by_system':
       return systemCancelSentence(e.note);
@@ -124,7 +107,6 @@ function deliveryLine(e: StoryDeliveryEvent, d: StoryDelivery, audience: StoryAu
     case 'goods_returned_by_admin':
     case 'goods_handled_by_admin':
       return audience === 'shop' ? 'Quản trị đã xử lý hàng' : null;
-    // The chat room tells the steps of a fee proposal (never the amount); the other readers' stories do not.
     case 'fee_countered':
       return audience === 'room' ? 'Shipper đề xuất phí giao khác, đang chờ quyết định' : null;
     case 'fee_agreed':
@@ -134,7 +116,6 @@ function deliveryLine(e: StoryDeliveryEvent, d: StoryDelivery, audience: StoryAu
       return audience === 'room' ? 'Phí giao đã được chấp nhận' : null;
     case 'fee_counter_rejected':
       return audience === 'room' ? 'Đề xuất phí giao đã bị từ chối' : null;
-    // Fee talks, pickup/search reminders, timeout warnings, a pinned destination, referrals and adjustments are not milestones.
     default:
       return null;
   }
@@ -143,7 +124,6 @@ function deliveryLine(e: StoryDeliveryEvent, d: StoryDelivery, audience: StoryAu
 const ENDING_ORDER_EVENTS = new Set(['cancelled_by_shop', 'cancelled_by_admin', 'cancelled_by_customer', 'cancelled_by_customer_after_pickup', 'delivery_timeout', 'confirmation_timeout']);
 const CANCEL_DELIVERY_EVENTS = new Set(['cancelled_by_shop', 'cancelled_after_pickup', 'cancelled_by_system']);
 
-/** The story of an order: its own milestones and those of every call for a Shipper, oldest first. */
 export function buildOrderStory(orderEvents: readonly StoryOrderEvent[], deliveries: readonly StoryDelivery[], audience: StoryAudience): StoryEntry[] {
   const endings = orderEvents.filter((e) => ENDING_ORDER_EVENTS.has(bare(e.type, 'order.'))).map((e) => e.atMs);
   const rows: { atMs: number; rank: number; seq: number; text: string; sourceId: string | null }[] = [];
@@ -168,7 +148,6 @@ export function buildOrderStory(orderEvents: readonly StoryOrderEvent[], deliver
   return rows.sort((a, b) => a.atMs - b.atMs || a.rank - b.rank || a.seq - b.seq).map((r) => ({ at: new Date(r.atMs).toISOString(), text: r.text, sourceId: r.sourceId }));
 }
 
-/** The story of one direct delivery (no order around it). */
 export function buildDeliveryStory(delivery: StoryDelivery, audience: StoryAudience): StoryEntry[] {
   return buildOrderStory([], [delivery], audience);
 }

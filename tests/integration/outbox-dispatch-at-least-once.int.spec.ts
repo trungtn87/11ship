@@ -16,9 +16,6 @@ import {
   testOutboxConfig,
 } from './support/outbox-dispatch-fixtures';
 
-// M00-C1C — C15: AT-LEAST-ONCE, not exactly-once. When the publisher succeeded but the acknowledgement was lost
-// (the process died before the ack), the lease goes stale, the event is claimed again and published AGAIN with
-// the SAME event_id. A future consumer must therefore dedupe by event_id. Real PostgreSQL throughout.
 describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event published again', () => {
   let h: DispatchHarness;
 
@@ -45,8 +42,8 @@ describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event publ
     const publisher = new FakeOutboxPublisher('resolve');
     const summary = await crashBeforeAckDispatcher(publisher).dispatchOnce();
 
-    expect(publisher.eventIds).toEqual([id]); // delivered once so far
-    expect(summary.published).toBe(0); // but never acknowledged
+    expect(publisher.eventIds).toEqual([id]);
+    expect(summary.published).toBe(0);
     expect(summary.transitionErrors).toBe(1);
     const row = await rowOf(h, id as string);
     expect(row.status).toBe('PROCESSING');
@@ -67,7 +64,6 @@ describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event publ
     expect(second.claimed).toBe(1);
     expect(second.published).toBe(1);
 
-    // The same event reached the publisher twice: at-least-once, and visibly not exactly-once.
     expect(publisher.eventIds).toEqual([id, id]);
     expect(publisher.calls.map((call) => call.event.attemptCount)).toEqual([1, 2]);
     expect(publisher.calls[0]?.event.payload).toEqual(publisher.calls[1]?.event.payload);
@@ -76,7 +72,7 @@ describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event publ
     expect(row.status).toBe('PUBLISHED');
     expect(row.attempt_count).toBe(2);
     expect(row.lock_token).toBeNull();
-    expect(lostToken).not.toBeNull(); // the first claim's token is gone with the second claim and the ack
+    expect(lostToken).not.toBeNull();
   });
 
   it('keeps delivering the same event_id for as long as acks keep getting lost, each time with a higher attempt number', async () => {
@@ -100,7 +96,6 @@ describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event publ
     const [id] = await seedEvents(h, 1);
     const envelope = await envelopeOf(h, id as string);
     const publisher = new FakeOutboxPublisher('resolve');
-    // 2101 ms is the shortest lease the configuration allows (> publish timeout 100 ms + 2000 ms).
     const config = { publishTimeoutMs: 100, leaseMs: 2101 };
     const dispatcherB = h.dispatcher({ publisher, config });
 
@@ -108,7 +103,6 @@ describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event publ
     await crashBeforeAckDispatcher(publisher, config).dispatchOnce();
     expect(publisher.eventIds).toEqual([id]);
 
-    // While the lease is active nobody else gets the event.
     const early = await dispatcherB.dispatchOnce();
     expect(early.claimed).toBe(0);
     expect(publisher.eventIds).toEqual([id]);
@@ -135,13 +129,12 @@ describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event publ
     const row = await rowOf(h, id as string);
     expect(row.status).toBe('PUBLISHED');
     expect(row.attempt_count).toBe(2);
-    expect(await envelopeOf(h, id as string)).toBe(envelope); // the envelope is identical in both deliveries
+    expect(await envelopeOf(h, id as string)).toBe(envelope);
   });
 
   it('is only a retry of the SAME event: other events are delivered once and are not repeated', async () => {
     const ids = await seedEvents(h, 2);
     const publisher = new FakeOutboxPublisher('resolve');
-    // Only the first ack is lost.
     const cfg = testOutboxConfig();
     const real = new OutboxDispatchStore(h.manager, cfg);
     let acks = 0;
@@ -170,7 +163,7 @@ describe('M00-C1C C15 — at-least-once: publish succeeded, ack lost, event publ
       counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     expect(counts.size).toBe(2);
-    expect([...counts.values()].sort()).toEqual([1, 2]); // one event delivered twice, the other once
+    expect([...counts.values()].sort()).toEqual([1, 2]);
     expect((await statusCounts(h))).toEqual({ PUBLISHED: 2 });
   });
 });

@@ -4,10 +4,6 @@ import { CompactBody, DiscordClient, DiscordResult } from './ops-discord';
 import { defaultSettings } from './ops-settings';
 import { OpsSystemProbe } from './ops-system-probe';
 
-// The database outage path of the collector (design section 5: "DB lỗi không báo thành công giả"). The database is a scripted stand-in that can be switched off;
-// no real outage is ever created. While it is off nothing can be recorded, so the outage lives in memory, the channel is told DIRECTLY once the configured
-// number of consecutive failures is reached, and the whole outage is written as ONE incident with its real start when the database answers again.
-
 const HOOK = 'https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
 
 function build(o: { enabled?: boolean; url?: string | undefined; maintenance?: { scopes: string[]; endsAtMs: number }[] } = {}) {
@@ -118,7 +114,6 @@ describe('collector: a database outage is never shown as healthy and is recorded
     expect(t.recorded[0]).toMatchObject({ checkKey: 'database', source: 'DATABASE', detectedBy: 'INTERNAL', notifiedBy: 'DIRECT', failures: 4, evidenceCode: 'DB_UNREACHABLE' });
     expect(Math.abs((t.recorded[0]!.firstFailedAtMs as number) - started)).toBeLessThan(2000);
     expect(String(t.recorded[0]!.episodeId)).toMatch(/^db-\d+$/);
-    // The check reports OK only after the database answered, never during the outage.
     expect(t.observed).toContain('database');
   });
 

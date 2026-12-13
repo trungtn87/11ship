@@ -23,21 +23,7 @@ import {
   operationPayload,
 } from './provisioning-api.js';
 
-// SYSTEM invitation management as a DOM-free state machine (unit tested in Node).
-//
-// Rules:
-//  * Every mutation is: createOperation (server fingerprints the payload, 120 s) -> verifyOperation (a fresh Authenticator
-//    code) -> the business POST with ONE Idempotency-Key and the operation id.
-//  * Nothing is sent twice by itself. A lost answer to the code step is read with GET /operations/:id; a lost answer to
-//    the business POST leaves the screen in "retry" and only a click sends it again, with the SAME key and operation, so
-//    the server replays instead of creating a second invitation. The Authenticator code is never sent twice by this class.
-//  * The activation link (a secret) exists only in the screen object of the result page and is dropped when the user
-//    leaves it. It is never written to storage, the URL or a log.
-//  * A 401 means the session is gone (back to login); a 403 ADMIN_FORBIDDEN shows the "no permission" screen. The page
-//    never decides who may do what: it only hides what the server would refuse.
-
 export interface SessionPort {
-  /** The SESSION CSRF token of the shell, or undefined when there is no session. */
   csrf(): string | undefined;
   lost(): void;
   refresh(): Promise<boolean>;
@@ -54,7 +40,6 @@ export interface ComposeDraft {
   readonly note: string;
   readonly permissions: PermissionsDraft;
   readonly reason: string;
-  /** Reissue only: keep the old permissions (key absent) or replace them with `permissions`. */
   readonly keepPermissions: boolean;
 }
 
@@ -91,7 +76,6 @@ export type ProvisioningScreen =
   | {
       readonly name: 'compose';
       readonly kind: ComposeKind;
-      /** The invitation being reissued/revoked (reissue and revoke only). */
       readonly target?: InvitationDetail;
       readonly targetError?: string;
       readonly loadingTarget: boolean;
@@ -101,7 +85,6 @@ export type ProvisioningScreen =
       readonly formError?: string;
       readonly notice?: string;
       readonly codeError?: CodeError;
-      /** Bumped whenever the code field must be emptied. */
       readonly codeReset: number;
       readonly pending: boolean;
       readonly operationExpiresAtMs?: number;
@@ -124,7 +107,6 @@ export const EMPTY_DRAFT: ComposeDraft = {
   keepPermissions: true,
 };
 
-/** The permissions the form sends: only apps with VIEW, in the wire shape. */
 export function permissionsOfDraft(draft: PermissionsDraft): Permission[] {
   const apps: InvitationApp[] = ['CUSTOMER', 'SHOP', 'DRIVER'];
   return apps.flatMap((app) => {
@@ -150,7 +132,6 @@ export function draftOfPermissions(permissions: readonly Permission[]): Permissi
   return draft;
 }
 
-/** Operation in flight: what was fingerprinted by the server, the key of the business request, and the operation id. */
 interface Flow {
   readonly request: OperationRequest;
   readonly key: string;
@@ -162,14 +143,6 @@ export class ProvisioningController {
   #listeners = new Set<Listener>();
   #generation = 0;
   #flow: Flow | undefined;
-  /**
-   * OD-2: the Idempotency-Key of the create-operation request of the user's CURRENT action. It is made once per action and kept
-   * through every repeat of the same request (a lost answer, a network error, a timeout, any 5xx such as 503
-   * TRANSACTION_OUTCOME_UNKNOWN or SERVICE_UNAVAILABLE, a rate limit), so the server returns the operation it already opened
-   * instead of opening a second one. It is dropped when the action ends clearly (a definite business refusal, the flow ending,
-   * or a CSRF refusal: that one is rejected before anything ran, the form is reset with a fresh token and the next send is a new
-   * action) and replaced when the person changes the request.
-   */
   #createKey: { readonly signature: string; readonly key: string } | undefined;
   #timer: unknown;
   #lockTimer: unknown;
@@ -190,7 +163,6 @@ export class ProvisioningController {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Seconds left of a rate limit, 0 when none. */
   lockRemainingSeconds(): number {
     const screen = this.#screen;
     if (screen.name !== 'compose' || screen.lockUntilMs === undefined) {
@@ -198,8 +170,6 @@ export class ProvisioningController {
     }
     return Math.max(0, Math.ceil((screen.lockUntilMs - this.clock.now()) / 1000));
   }
-
-  // ---- reads ----
 
   async openList(filter: FilterStatus): Promise<void> {
     const generation = this.#reset();
@@ -262,9 +232,6 @@ export class ProvisioningController {
     this.#set({ name: 'detail', id, loading: false, notFound: false, error: 'unavailable' });
   }
 
-  // ---- compose (create / reissue / revoke) ----
-
-  /** Opens the form. Reissue and revoke first read the invitation, so version and permissions are the server's. */
   async openCompose(kind: ComposeKind, invitationId?: string): Promise<void> {
     const generation = this.#reset();
     const base = {
@@ -307,7 +274,6 @@ export class ProvisioningController {
     });
   }
 
-  /** Step 1: validate, then ask the server to open an operation for exactly this payload. */
   async submitForm(draft: ComposeDraft): Promise<'sent' | 'invalid' | 'ignored'> {
     const screen = this.#screen;
     if (screen.name !== 'compose' || screen.phase !== 'form' || screen.pending || screen.loadingTarget) {
@@ -327,7 +293,6 @@ export class ProvisioningController {
     }
     const generation = this.#advance();
     this.#set({ ...screen, draft, fieldErrors: {}, formError: undefined, notice: undefined, pending: true });
-    // One idempotency key per action: made once, kept through every repeat of the same request (create AND business POST).
     const signature = JSON.stringify([built.request.action, operationPayload(built.request)]);
     const key = this.#createKey?.signature === signature ? this.#createKey.key : this.newKey();
     this.#createKey = { signature, key };
@@ -356,7 +321,6 @@ export class ProvisioningController {
     return 'sent';
   }
 
-  /** Step 2: the fresh Authenticator code, then (once verified) the business request. */
   async submitCode(code: string): Promise<'sent' | 'incomplete' | 'ignored'> {
     const screen = this.#screen;
     const flow = this.#flow;
@@ -385,7 +349,6 @@ export class ProvisioningController {
       return 'sent';
     }
     if (verified.kind === 'network' || verified.status >= 500) {
-      // The code may have been consumed. Read the operation; never send the code again.
       await this.#afterLostVerify(generation, flow.operationId);
       return 'sent';
     }
@@ -412,17 +375,11 @@ export class ProvisioningController {
     return 'sent';
   }
 
-  /**
-   * "Kiểm tra lại" after a lost/unclear business answer: the SAME request, key and operation id again. The server replays
-   * the stored answer, so no second invitation and no second Authenticator code are involved.
-   */
   async retryBusiness(): Promise<void> {
     const screen = this.#screen;
     if (screen.name !== 'compose' || screen.phase !== 'retry' || screen.pending || this.#flow?.operationId === undefined) {
       return;
     }
-    // Retry-After is respected: nothing is sent while the wait runs (the button is disabled too). Key, operation id and
-    // payload stay those of the flow.
     if (this.#locked(screen)) {
       return;
     }
@@ -431,7 +388,6 @@ export class ProvisioningController {
     await this.#runBusiness(generation);
   }
 
-  /** Back from the code step to the form (the operation is abandoned; the next submit opens a new one). */
   backToForm(): void {
     const screen = this.#screen;
     if (screen.name === 'compose' && (screen.phase === 'code' || screen.phase === 'retry') && !screen.pending) {
@@ -439,14 +395,10 @@ export class ProvisioningController {
     }
   }
 
-  /** The user leaves the result page: the link and the flow are dropped. */
   clear(): void {
     this.#reset();
-    // No emit: nobody is looking. The result (with the link) must not stay in memory after the page is left.
     this.#screen = { name: 'list', filter: 'ALL', items: [], nextCursor: null, loading: false, loadingMore: false };
   }
-
-  // ---- internals ----
 
   #query(filter: FilterStatus, cursor: string | undefined) {
     return { limit: LIST_LIMIT, ...(filter === 'ALL' ? {} : { status: filter }), ...(cursor === undefined ? {} : { cursor }) };
@@ -553,7 +505,6 @@ export class ProvisioningController {
       return;
     }
     if (result.kind === 'network' || result.status >= 500) {
-      // 503 TRANSACTION_OUTCOME_UNKNOWN and any lost answer: the server may have committed. Same key on the next click.
       this.#set({ ...current, phase: 'retry', pending: false, formError: ADMIN_COPY.outcomeUnknown });
       return;
     }
@@ -562,14 +513,12 @@ export class ProvisioningController {
     }
     switch (result.code) {
       case 'ADMIN_CSRF_INVALID':
-        // Rejected before anything ran; a fresh token is read and the user clicks again with the same key.
         await this.session.refresh();
         if (generation === this.#generation && this.#screen.name === 'compose') {
           this.#set({ ...this.#screen, phase: 'retry', pending: false, formError: ADMIN_COPY.outcomeUnknown });
         }
         return;
       case 'ADMIN_STEP_UP_REQUIRED':
-        // Consumed or expired. If an earlier try executed, the replay would have answered; say the outcome is unclear.
         this.#set({ ...current, phase: 'retry', pending: false, formError: ADMIN_COPY.outcomeUnknownFinal });
         this.#flow = undefined;
         this.#createKey = undefined;
@@ -582,7 +531,6 @@ export class ProvisioningController {
     }
   }
 
-  /** The business code of a failed operation/business call -> back to the form with an explanation. */
   async #formFailure(current: Extract<ProvisioningScreen, { name: 'compose' }>, result: ApiResult<unknown>): Promise<void> {
     if (result.kind !== 'error') {
       this.#set({ ...current, phase: 'form', pending: false, formError: ADMIN_COPY.connectionLost });
@@ -600,8 +548,6 @@ export class ProvisioningController {
       return;
     }
     if (result.status >= 500) {
-      // 5xx (503 TRANSACTION_OUTCOME_UNKNOWN, SERVICE_UNAVAILABLE...): the server may have committed. Keep the SAME key so the
-      // next send of the same request returns that operation instead of opening a second one.
       this.#set({ ...current, phase: 'form', pending: false, formError: ADMIN_COPY.connectionLost });
       return;
     }
@@ -660,7 +606,6 @@ export class ProvisioningController {
     const current = this.#screen;
     if (read.kind === 'ok') {
       if (read.data.usable) {
-        // The code was accepted: carry on with the business request. This is the user's single confirmation.
         await this.#runBusiness(generation);
         return;
       }
@@ -696,7 +641,6 @@ export class ProvisioningController {
     });
   }
 
-  /** 401 -> login; 403 ADMIN_FORBIDDEN -> no-permission screen. Returns true when it handled the result. */
   #handleAccess(result: ApiResult<unknown>): boolean {
     if (result.kind !== 'error') {
       return false;
@@ -726,7 +670,6 @@ export class ProvisioningController {
     return screen.lockUntilMs !== undefined && screen.lockUntilMs > this.clock.now();
   }
 
-  /** At the operation's expiry the form comes back (no request): the next submit opens a new operation. */
   #armOperationTimer(expiresMs: number): void {
     this.#clearTimer();
     if (!Number.isFinite(expiresMs)) {
@@ -759,7 +702,6 @@ export class ProvisioningController {
     return this.#generation;
   }
 
-  /** Leaving a screen: older answers are ignored, the flow (key, operation, link) is dropped. */
   #reset(): number {
     this.#flow = undefined;
     this.#createKey = undefined;
@@ -778,7 +720,6 @@ export class ProvisioningController {
       this.#lockTimer = this.clock.setTimeout(() => {
         this.#lockTimer = undefined;
         if (this.#screen === screen) {
-          // The wait is over: the button is usable again. Nothing is sent by itself.
           this.#set({ ...screen, lockUntilMs: undefined });
         }
       }, delay);

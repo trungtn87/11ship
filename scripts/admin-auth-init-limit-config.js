@@ -1,8 +1,5 @@
 'use strict';
 
-// `npm run admin-auth:init-limit-config` — writes the administration limiter configuration row (key id + keyed check
-// value) ONCE, before the application starts with ADMIN_AUTH_ENABLED=true. A thin launcher: all rules live in the
-// compiled application (apps/backend/dist), so nothing is duplicated here. Needs `npm run build` first.
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 

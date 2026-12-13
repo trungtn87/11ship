@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# M14 gateway gate, shared by ops/m14/vps.sh (check, connect, rollback) and scripts/deploy/vps-update.py (before a backend release is
-# migrated, restarted or rolled back). Read-only. Exit 0 only when the gateway at the origin answers /health with ready:true and a routeVersion
-# that the backend accepts (same pattern as apps/backend/src/orders-delivery/delivery/m14-route-client.ts ROUTE_VERSION_PATTERN).
-#
-#   bash ops/m14/gateway-gate.sh [origin]     standalone: exit 0 = gate green, 1 = red (messages on stderr)
-#   sourced: gateway_preflight [origin]       sets GATEWAY_ROUTE_VERSION on success
-#
-# Rollout order: upgrade the gateway, pass this gate, then the backend. Never roll the gateway back alone while a backend that expects routeVersion runs.
 GATEWAY_ROUTE_VERSION=''
 gate_say() { printf '== %s\n' "$*"; }
 gate_die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }

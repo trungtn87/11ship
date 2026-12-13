@@ -19,62 +19,36 @@ import { AccountView, FlowStore, ScreenDef, ScreenEnv } from './screen.js';
 import { STATE_COPY } from './states.js';
 import { maskPhone } from './validation.js';
 
-// Wires the screens to the real app: router, real paths, no session, ports that answer "not wired". The design preview
-// (design/start.ts) is a separate module that the live build removes.
-
-/** How often a running app asks the server again while the page is visible (and no check was asked for sooner). */
 export const HEALTH_POLL_MS = 30_000;
 
 export interface AppDefinition {
   readonly brand: AppBrand;
   readonly screens: readonly ScreenDef[];
-  /** Id of the guest home. */
   readonly homeId: string;
-  /** Where an unknown path goes. */
   readonly fallbackPath: string;
   readonly loginPath: string;
-  /** Flow name -> path of the screen that starts it (a flow screen opened directly goes back there). */
   readonly flowStart: Readonly<Record<string, string>>;
-  /** Test build: OTP screens show the "SMS mô phỏng" notice. */
   readonly testSmsNotice: boolean;
-  /**
-   * Present = this app has a register flow connected to the server (M01.07: 11Food, and 11Ship with the same flow). It is switched
-   * on only on a local https runtime (`isLocalHttpsRuntime`); everywhere else the register screens stay in their "chưa nối máy chủ" state.
-   */
   readonly register?: { readonly consent: ConsentOffer };
-  /** Present = this app connects the shop onboarding (11Food only; 11Ship never does). Same local-https-only rule as the account features. */
   readonly shopOnboarding?: true;
-  /** Present = this app connects the driver profile (S12 submit, S13 status): 11Ship only. Same local-https-only rule. */
   readonly driverProfile?: true;
 }
 
-/** The features the register flow connects when it is on. Nothing else becomes wired by it. */
 const REGISTER_FEATURES: ReadonlySet<FeatureId> = new Set<FeatureId>(['auth.register', 'auth.registerOtp']);
-/** The account features (login, logout, own profile) connected by the same client authentication on a local https runtime. */
 const ACCOUNT_FEATURES: ReadonlySet<FeatureId> = new Set<FeatureId>(['auth.resetRequest', 'auth.login', 'auth.logout', 'customer.profileSave', 'account.read']);
-/** The shop onboarding features, connected by the shop controller (11Food, local https runtime). */
 const SHOP_FEATURES: ReadonlySet<FeatureId> = new Set<FeatureId>(['shop.draftSave', 'shop.location', 'shop.complete']);
 
-/** The driver profile features, connected by the driver controller (11Ship, local https runtime). */
 const DRIVER_FEATURES: ReadonlySet<FeatureId> = new Set<FeatureId>(['driver.submit', 'driver.statusRead']);
 
-/** Longest delay setTimeout takes. */
 const MAX_TIMER_MS = 2_147_483_647;
 
-/**
- * The page is served by the local https runtime of this machine (https://localhost:<port>): the only place the front forwards the
- * three register routes. A page from any other origin (a deployed test server, a plain http preview) never turns the flow on.
- */
 export function isLocalHttpsRuntime(location: { readonly protocol: string; readonly hostname: string }): boolean {
   return location.protocol === 'https:' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '[::1]');
 }
 
-/** What the server says about the signed-in person, as a screen shows it. Roles are the server's list: the client grants nothing. */
 export function accountOf(identity: AuthIdentity): AccountView {
-  // Only what the server reports: the stored driver state, one to one (none is made up).
   const driverStates = { NOT_STARTED: 'NONE', PENDING_APPROVAL: 'PENDING', ACTIVE: 'ACTIVE', SUSPENDED: 'SUSPENDED', CLOSING: 'CLOSING', CLOSED: 'CLOSED' } as const;
   const driverStatus = driverStates[identity.onboarding.driver];
-  // The shop state the server reports for this person (never a made-up shop); its name is read from the profile when F23 opens.
   const shopState = identity.onboarding.shop === 'COMPLETED' ? 'COMPLETE' : identity.onboarding.shop === 'INCOMPLETE' ? 'DRAFT' : 'NONE';
   return {
     fullName: identity.profile.fullName,
@@ -112,11 +86,6 @@ function stampOf(state: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;
 }
 
-/**
- * History of the real app with C08: each entry carries its position (`{ ui: n }`, no content), so a browser Back/Forward that
- * would leave a dirty form can be undone exactly (history.go back to where the person was) while the confirmation is open.
- * "Ở lại" leaves everything as it was; "Thoát" wipes the form and repeats the jump. Only a position number is stored.
- */
 export function guardedHistory(leave: LeaveController): HistoryPort {
   let index = stampOf(window.history.state) ?? 0;
   window.history.replaceState({ ui: index } satisfies Stamp, '', window.location.pathname + window.location.search);
@@ -157,7 +126,6 @@ export function guardedHistory(leave: LeaveController): HistoryPort {
           });
           return;
         }
-        // The entry has no known position: put the current page back on top, then go one step back if the person leaves.
         index += 1;
         window.history.pushState({ ui: index } satisfies Stamp, '', window.location.pathname + window.location.search);
         leave.request(() => {
@@ -174,17 +142,14 @@ export function guardedHistory(leave: LeaveController): HistoryPort {
 export function startLive(root: HTMLElement, definition: AppDefinition): Router {
   const flows = new FlowStore();
   const table = routeTable(definition);
-  // The screens' `go` is needed before the router exists (it is built from the same table), so it reads the router through this holder.
   const routerRef: { current: Router | undefined } = { current: undefined };
   const leave = new LeaveController();
-  // Health of the server: real requests, same origin, no cache, no credentials (see health.ts). Nothing but reachability.
   const monitor = new HealthMonitor({
     fetch: (input, init) => window.fetch(input, init),
     intervalMs: HEALTH_POLL_MS,
     shouldPoll: () => document.visibilityState !== 'hidden',
   });
   const connection = liveConnection(monitor, window.location.origin);
-  // The client authentication (register M01.07, login/profile/logout), only on a local https runtime. Session in memory only: a reload starts signed out.
   const auth =
     isLocalHttpsRuntime(window.location)
       ? createAuthClient({ fetch: (input, init) => window.fetch(input, init), app: definition.brand.id === 'FOOD' ? 'FOOD' : 'SHIP' })
@@ -193,7 +158,6 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
   const recovery = auth === undefined ? undefined : createRecoveryController({ auth });
   const shop = auth === undefined || definition.shopOnboarding !== true ? undefined : createShopController({ auth, geo: browserGeolocation(window.navigator) });
   const driver = auth === undefined || definition.driverProfile !== true ? undefined : createDriverController({ auth });
-  // Signing out on purpose is not "the session ended": the person asked, so no "sign in again" notice follows it.
   let signingOut = false;
   const signOut = async (): Promise<LogoutResult> => {
     if (auth === undefined) {
@@ -201,7 +165,7 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
     }
     signingOut = true;
     const pending = auth.logout();
-    signingOut = false; // the local sign-out (and its notification) happens synchronously inside logout()
+    signingOut = false;
     const result = await pending;
     return result.kind === 'ok' ? result.value : { hadSession: true, serverRevoked: false };
   };
@@ -210,7 +174,6 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
     brand: definition.brand,
     ports: NOT_WIRED_PORTS,
     flows,
-    // Only a session the server established (register) gives an account; the login screens are still not connected.
     get account(): AccountView | undefined {
       const identity = auth?.session.identity();
       return identity === undefined ? undefined : accountOf(identity);
@@ -220,7 +183,6 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
     ...(auth === undefined ? {} : { auth, signOut }),
     ...(shop === undefined ? {} : { shop }),
     ...(driver === undefined ? {} : { driver }),
-    // C08: every in-app navigation first asks about a form that is being filled.
     go: (id) => leave.request(() => routerRef.current?.go(id)),
     back: () =>
       leave.request(() => {
@@ -254,11 +216,9 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
       if (screen === undefined) {
         return;
       }
-      // The previous screen is gone: whatever it still held (password, OTP) is wiped before the next one is drawn.
       leave.clear();
       const content = screen.render(env, 'default');
       root.replaceChildren(content);
-      // The connection banner sits under the app bar of every screen that does not show the connection state itself.
       connectionBanner?.dispose();
       connectionBanner = undefined;
       if (screen.hideConnectionBanner !== true) {
@@ -279,8 +239,6 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
     },
   });
   routerRef.current = router;
-  // The session ended without the person asking (the server said invalid/revoked/expired, or its absolute expiry passed): everything
-  // personal is dropped (forms, flows, the account) and the person is taken to the login screen with a notice.
   if (auth !== undefined) {
     let wasSignedIn = auth.session.state().kind === 'authenticated';
     let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -291,7 +249,6 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
       }
       if (state.kind === 'authenticated') {
         wasSignedIn = true;
-        // Reading the state past the expiry signs out (and notifies), so the screen does not keep a dead session.
         expiryTimer = setTimeout(() => void auth.session.state(), Math.min(Math.max(state.expiresAtMs - Date.now(), 0) + 50, MAX_TIMER_MS));
         return;
       }
@@ -308,7 +265,6 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
     };
     auth.session.subscribe(watch);
   }
-  // Closing or reloading the page with a form being filled asks the browser's own confirmation.
   window.addEventListener('beforeunload', (event) => {
     if (leave.dirty()) {
       event.preventDefault();
@@ -316,8 +272,6 @@ export function startLive(root: HTMLElement, definition: AppDefinition): Router 
     }
   });
   router.start();
-  // Connection state: ask now; ask again when the network returns or the page becomes visible; show "offline" at once when
-  // the browser says the network is gone (no waiting for a timeout). A stale answer can never overwrite a newer check.
   window.addEventListener('offline', () => monitor.markOffline());
   window.addEventListener('online', () => void monitor.check());
   document.addEventListener('visibilitychange', () => {

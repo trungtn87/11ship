@@ -25,8 +25,6 @@ import {
 } from './support/auth-fixtures';
 import { LockHolder } from './support/idempotency-fixtures';
 
-// M01-A1 (moved to /v1/client-auth by OD-1) — bearer sessions, /me and context selection (including the SHOP single-active-session
-// invariant), through the REAL Nest pipeline on a REAL PostgreSQL. SHOP_OWNER needs a FOOD session, DRIVER a SHIP session.
 describe('M01-A1 — bearer sessions, /me and context selection', () => {
   let app: AuthApp;
 
@@ -46,7 +44,6 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
     return selectContext(target, token, role === 'SHOP' ? 'SHOP_OWNER' : String(role));
   }
 
-  /** A second device: a new login of the same user. */
   async function loginOn(user: Registered, deviceId: string, target: AuthApp = app, ship = false): Promise<string> {
     const response = await loginUser(target, user, { ...(ship ? SHIP_DEVICE : DEVICE), device_id: deviceId });
     if (response.status !== 200) {
@@ -106,7 +103,6 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
       await setUserStatus(app.pool, disabled.userId, 'DISABLED');
       const disabledResponse = await me(disabled.accessToken);
       expect([disabledResponse.status, errorCode(disabledResponse)]).toEqual([403, 'ACCOUNT_DISABLED']);
-      // The same checks guard role selection.
       const select = await selectRole(disabled.accessToken, 'SHOP');
       expect([select.status, errorCode(select)]).toEqual([403, 'ACCOUNT_DISABLED']);
     });
@@ -170,7 +166,6 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
       expect(dataOf(first).active_role).toBe('SHOP_OWNER');
       expect(await unrevokedShopSessions(user.userId)).toBe(1);
 
-      // The user moves SHOP to device B: A is revoked from its next request on.
       const second = await selectRole(deviceB, 'SHOP');
       expect(second.status).toBe(200);
       expect(await unrevokedShopSessions(user.userId)).toBe(1);
@@ -180,16 +175,13 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
       const newShop = await me(deviceB);
       expect(newShop.status).toBe(200);
       expect(dataOf(newShop).active_role).toBe('SHOP_OWNER');
-      // DRIVER on another device is untouched by the SHOP move.
       const driver = await me(driverDevice);
       expect(driver.status).toBe(200);
       expect(dataOf(driver).active_role).toBe('DRIVER');
 
-      // A revoked session can neither act nor select again.
       const again = await selectRole(deviceA, 'SHOP');
       expect([again.status, errorCode(again)]).toEqual([401, 'SESSION_REVOKED']);
 
-      // Audit: the role selection and the replacement/revocation are recorded in the same transaction.
       const audit = await app.pool.query<{ action: string; resource_type: string; outcome: string }>(
         `SELECT action, resource_type, outcome FROM app.audit_logs WHERE request_id = $1::uuid ORDER BY action`,
         [second.requestId],
@@ -219,7 +211,7 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
       expect(await unrevokedShopSessions(user.userId)).toBe(0);
       expect((await selectRole(other, 'SHOP')).status).toBe(200);
       expect(await unrevokedShopSessions(user.userId)).toBe(1);
-      expect((await me(user.accessToken)).status).toBe(200); // the CUSTOMER session was not revoked
+      expect((await me(user.accessToken)).status).toBe(200);
     });
 
     describe('concurrent SHOP selection', () => {
@@ -244,10 +236,6 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
         const sessionD = await loginOn(user, 'device-race-d', slow, true);
         expect((await selectRole(sessionD, 'DRIVER', slow)).status).toBe(200);
 
-        // Deterministic barrier, no sleeps. A test-only trigger makes the statement that moves a session into
-        // SHOP wait for a fixed advisory lock that the test holds. A selection reaches that statement only after
-        // it has locked the user row and its own session row, so "A is an advisory waiter" PROVES that A is
-        // inside its transaction holding the user lock. B must then block behind A's row lock: real overlap.
         await removeRoleSelectShopStall(slow.pool);
         await installRoleSelectShopStall(slow.pool, STALL_KEY);
         const holder = await LockHolder.begin(slow.pool);
@@ -269,7 +257,6 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
           const blockedBefore = await rowLockWaiters(slow.pool);
           const pendingB = selectRole(sessionB, 'SHOP', slow);
           await eventually(async () => (await rowLockWaiters(slow.pool)) > blockedBefore, 'selection B is blocked on the row lock A holds');
-          // A is still stalled while B is blocked: the two transactions genuinely overlap.
           expect(await advisoryWaiterExists(slow.pool, STALL_KEY)).toBe(true);
 
           await release();
@@ -279,7 +266,6 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
           await removeRoleSelectShopStall(slow.pool);
         }
 
-        // Sequential success: A went first (it held the lock), B followed and replaced it.
         expect([resultA.status, resultB.status]).toEqual([200, 200]);
         expect(await unrevokedShopSessions(user.userId)).toBe(1);
 
@@ -291,8 +277,8 @@ describe('M01-A1 — bearer sessions, /me and context selection', () => {
         const rowA = byId.get(await sessionIdOfToken(slow.pool, sessionA));
         const rowB = byId.get(await sessionIdOfToken(slow.pool, sessionB));
         const rowD = byId.get(await sessionIdOfToken(slow.pool, sessionD));
-        expect([rowA?.active_role, rowA?.revoked]).toEqual(['SHOP', true]); // the earlier SHOP session is revoked
-        expect([rowB?.active_role, rowB?.revoked]).toEqual(['SHOP', false]); // the later one is the single live SHOP session
+        expect([rowA?.active_role, rowA?.revoked]).toEqual(['SHOP', true]);
+        expect([rowB?.active_role, rowB?.revoked]).toEqual(['SHOP', false]);
         expect([rowD?.active_role, rowD?.revoked]).toEqual(['DRIVER', false]);
 
         const afterA = await slow.call('GET', '/client-auth/me', { bearer: sessionA });

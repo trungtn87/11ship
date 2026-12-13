@@ -1,17 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-// Issue #190, B: the quick contact on the shop page. The SERVER already sends only validated values (phone, Zalo link, Messenger link, Facebook
-// link); this file checks them AGAIN before anything is shown or opened, so a wrong or hostile value from any source can only ever mean "no button".
-// Nothing is inferred from a string that is not exactly a recognised shape, and nothing here makes a call: dialing only opens the phone app.
-
 final RegExp _phone = RegExp(r'^\+84[0-9]{9}$');
 const Set<String> _zaloHosts = <String>{'zalo.me'};
 const Set<String> _messengerHosts = <String>{'m.me'};
 const Set<String> _facebookHosts = <String>{'www.facebook.com'};
 final RegExp _pathPart = RegExp(r'^[A-Za-z0-9._-]{1,64}$');
 
-/// An https link on exactly one of [hosts] with one clean path part (and, for Facebook profiles, nothing but `profile.php?id=<digits>`), or null.
 String? safeContactLink(Object? raw, Set<String> hosts) {
   if (raw is! String || raw.isEmpty || raw.length > 200 || raw.trim() != raw) return null;
   final Uri? uri = Uri.tryParse(raw);
@@ -30,7 +25,6 @@ class ShopContact {
 
   static const ShopContact none = ShopContact();
 
-  /// +84XXXXXXXXX, the shop's OWN contact phone (never the login phone).
   final String? phone;
   final String? zaloUrl;
   final String? messengerUrl;
@@ -38,7 +32,6 @@ class ShopContact {
 
   bool get isEmpty => phone == null && zaloUrl == null && messengerUrl == null;
 
-  /// Never throws: a missing or malformed object is [none]; a wrong member is dropped on its own.
   factory ShopContact.fromWire(Object? raw) {
     if (raw is! Map<String, Object?>) return none;
     final Object? phone = raw['phone'];
@@ -50,7 +43,6 @@ class ShopContact {
     );
   }
 
-  /// 0912 345 678 for reading.
   String? get phoneText {
     final String? p = phone;
     if (p == null) return null;
@@ -59,12 +51,9 @@ class ShopContact {
   }
 }
 
-/// What only the phone can do. Both methods answer `false` (never throw) when nothing can handle the request, so the caller falls back to copying.
 abstract class ContactLauncher {
-  /// Opens the dialer with the number filled in. It does NOT place the call.
   Future<bool> dial(String phone);
 
-  /// Opens an https link in the app that owns it (Zalo, Messenger) or the browser.
   Future<bool> openUrl(String url);
 }
 

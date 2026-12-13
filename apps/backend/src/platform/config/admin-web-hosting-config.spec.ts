@@ -51,7 +51,6 @@ describe('parseAdminWebHosting (ADMIN_WEB_STAGING_ENABLED)', () => {
   });
 });
 
-// The same rules through loadConfig, so the variable really is read, validated in every environment, and never echoed.
 describe('loadConfig and ADMIN_WEB_STAGING_ENABLED', () => {
   const SECRET = 'SECRET_MARKER_HOSTING_CFG_52';
   const TEST_CA = createTestPki().caPem;

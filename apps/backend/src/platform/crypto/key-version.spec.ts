@@ -297,12 +297,12 @@ describe('AES-256-GCM replay envelope (C25)', () => {
 
 describe('key rotation across separate keyring instances (C25)', () => {
   it('decrypts and fingerprints an old record with its own key after the active key moved', () => {
-    const writer = fixtureKeyring('k1'); // process that wrote the record
+    const writer = fixtureKeyring('k1');
     const oldVersion = writer.active();
     const fingerprint = oldVersion.fingerprint(LOGICAL_REQUEST);
     const envelope = oldVersion.encryptReplay(fields({ requestFingerprint: fingerprint }), PAYLOAD);
 
-    const reader = fixtureKeyring('k2'); // after rotation: k2 is active, k1 is historical
+    const reader = fixtureKeyring('k2');
     expect(reader.activeKeyId).toBe('k2');
     const historical = reader.version('k1');
     expect(historical).toBeDefined();
@@ -311,7 +311,6 @@ describe('key rotation across separate keyring instances (C25)', () => {
       PAYLOAD,
     );
 
-    // The active key is NOT the right one for the old record.
     expect(reader.active().fingerprint(LOGICAL_REQUEST)).not.toBe(fingerprint);
   });
 

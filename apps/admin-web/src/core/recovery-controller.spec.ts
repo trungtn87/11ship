@@ -3,8 +3,6 @@ import { RecoveryController, RecoveryScreen } from './recovery-controller';
 import { fail, FakeServer, ok } from './test-support';
 import { AdminRecoveryApi } from './recovery-api';
 
-// M01-RESET, ADMIN page (issue #102): the server's mode decides; phone -> SMS code -> new password; one reset intent = one key.
-
 const PHONE = '0987654321';
 const PASSWORD = 'Mật khẩu mới 12345';
 const ID = '44444444-4444-4444-8444-444444444444';

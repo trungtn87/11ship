@@ -5,8 +5,6 @@ import { ShopFeeFreeWindow } from './shop-fee-free-window';
 
 @Module({})
 export class ConfigModule {
-  // The configuration is validated once by the caller (main.ts or a test) and injected,
-  // so the module itself never reads process.env.
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: ConfigModule,

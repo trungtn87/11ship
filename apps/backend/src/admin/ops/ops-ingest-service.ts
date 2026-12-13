@@ -34,7 +34,6 @@ export interface BackupReport {
   backupKind: BackupRunKind | null;
 }
 
-/** "1,5 MB"-style size for the Discord notice (Vietnamese decimal comma). */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   let value = bytes / 1024;
@@ -47,10 +46,6 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(1).replace('.', ',')} ${units[unit]}`;
 }
 
-/**
- * The content of the success notice: time, run kind and size (when reported). Only called for a verified run (`ok`), so `verified` is true. No path, no secret,
- * no customer data. The Discord formatter renders it; a missing size is left out of the message, never shown as "unknown".
- */
 export function backupNoticeContent(b: { finishedAtMs: number; sizeBytes: number | null; backupKind: BackupRunKind | null }): Record<string, unknown> {
   return {
     title: backupOkTitle(b.backupKind),
@@ -69,7 +64,6 @@ const KIND_SOURCE: Readonly<Record<ClientLogKind, (app: 'FOOD' | 'SHIP') => OpsS
   GPS_STALE: () => 'M14',
   PUSH_ERROR: () => 'NOTIFICATIONS',
 };
-/** One account may add this many log lines per hour (a runaway app cannot fill the log; what is over the limit is counted and dropped, not queued). */
 const CLIENT_LOGS_PER_HOUR = 300;
 const PROBE_PUBLIC_API_TITLE = 'Không truy cập được hệ thống từ bên ngoài';
 const PROBE_IMPACT = 'App 11Food, 11Ship và Web Admin có thể không dùng được từ Internet. Chưa chứng minh VPS đã ngừng (chỉ biết API công khai không truy cập được).';
@@ -83,11 +77,6 @@ export interface ArtifactStream {
 
 const DEPLOY_START_REPLAY_MS = 30 * 60_000;
 
-/**
- * Everything that is reported TO M13 rather than read from it: the independent probe, the backup job, the deploy pipeline (each with its own hashed machine
- * credential, one scope each), the apps' log batches and version reports (the client session), and the release files devices download. Nothing here changes an
- * order, wallet, fee or delivery, runs a command, or opens a path the request chose.
- */
 @Injectable()
 export class OpsIngestService {
   readonly #artifactDir: string | undefined;
@@ -112,9 +101,6 @@ export class OpsIngestService {
     this.#version = ops.backendVersion;
   }
 
-  // ---- machine credentials ----
-
-  /** A new reporting credential: 256 random bits shown once (to the operator tool), only its SHA-256 stored. */
   async createKey(label: string, scope: IngestKeyScope): Promise<{ keyId: string; secret: string }> {
     const secret = randomBytes(32).toString('base64url');
     const keyId = randomUUID();
@@ -138,14 +124,11 @@ export class OpsIngestService {
       }
       return key;
     });
-    // The same answer for "unknown", "revoked" and "wrong scope": a credential of one reporter never opens another reporter's door.
     if (found === undefined || found.scope !== scope) {
       throw new AppError('OPS_INGEST_UNAUTHORIZED');
     }
     return found.keyId;
   }
-
-  // ---- independent probe ----
 
   async probe(body: ProbeBody): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
@@ -168,8 +151,6 @@ export class OpsIngestService {
         if (out.created) created += 1;
         if (r.recoveredAtMs === null) open = true;
       }
-      // The check mirrors what the probe last said; the probe's own clock is only recorded, the server's clock decides freshness.
-      // Only the check row is written here: the outage incident itself is recorded above (one per episode), so this must not open a second one.
       await this.repo.observe(context, {
         checkKey: CHECK_PUBLIC_API,
         source: 'EXTERNAL_PROBE',
@@ -192,16 +173,12 @@ export class OpsIngestService {
     });
   }
 
-  // ---- backup ----
-
   async backup(b: BackupReport): Promise<JsonObject> {
     const reportId = randomUUID();
-    // 1. The report and its event are committed on their own. Nothing later can take them back: a verified run stays recorded in M13 even if a follow-up step fails.
     await this.transactions.withTransaction(async (context) => {
       await this.releases.insertBackupReport(context, { reportId, kind: b.kind, ok: b.ok, finishedAtMs: b.finishedAtMs, sizeBytes: b.sizeBytes, detailCode: b.detailCode });
       await this.repo.insertEvent(context, { category: 'TECHNICAL', level: b.ok ? 'INFO' : 'ERROR', source: 'BACKUP', environment: this.#environment, appVersion: this.#version, code: b.ok ? `${b.kind}_OK` : `${b.kind}_FAILED`, kind: b.kind, message: b.ok ? `${b.kind === 'BACKUP' ? 'Sao lưu' : 'Thử khôi phục'} thành công` : `${b.kind === 'BACKUP' ? 'Sao lưu' : 'Thử khôi phục'} thất bại`, detail: { size_bytes: b.sizeBytes, detail_code: b.detailCode } }, randomUUID());
     });
-    // 2. Monitor: its own transaction. Evaluated now (not at the next minute) so the overview and a failure incident follow the report at once; a failure here is logged and does not undo step 1.
     await this.#afterReportStep('monitor', async () =>
       this.transactions.withTransaction(async (context) => {
         const eff = await this.settings.load(context);
@@ -214,8 +191,6 @@ export class OpsIngestService {
         }
       }),
     );
-    // 3. A verified off-VPS copy is announced once per run (the run id; a report without one is keyed by its own id). A failure keeps the incident path above. Own transaction, same rule.
-    // Hourly copies (24 a day) are NOT announced one by one: they still count as a success for the 26-hour freshness check, and a failed hourly run still raises its incident.
     if (b.kind === 'BACKUP' && b.ok && b.backupKind !== 'HOURLY') {
       await this.#afterReportStep('notice', async () =>
         this.transactions.withTransaction(async (context) => {
@@ -226,7 +201,6 @@ export class OpsIngestService {
     return { recorded: true, check: b.kind === 'BACKUP' ? CHECK_BACKUP : CHECK_RESTORE_TEST };
   }
 
-  /** A follow-up step of a report that is already stored: a failure is logged with its class only (no message, no SQL) and never reaches the caller. */
   async #afterReportStep(stage: 'monitor' | 'notice', work: () => Promise<void>): Promise<void> {
     try {
       await work();
@@ -235,13 +209,10 @@ export class OpsIngestService {
     }
   }
 
-  // ---- deploy pipeline ----
-
   async deploy(b: DeployBody): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       if (b.action === 'start') {
         const latest = await this.releases.latestDeploy(context, b.component);
-        // A CI retry of the same start (same component and target, still RUNNING, recent) returns the open record instead of a duplicate.
         if (latest !== undefined && latest.status === 'RUNNING' && latest.toVersion === b.toVersion && Date.now() - latest.startedAtMs <= DEPLOY_START_REPLAY_MS) {
           return { deploy_id: latest.deployId, status: latest.status };
         }
@@ -260,7 +231,6 @@ export class OpsIngestService {
       }
       const failed = b.status !== 'SUCCEEDED' || b.healthResult === 'FAILED';
       await this.repo.insertEvent(context, { category: 'TECHNICAL', level: failed ? 'ERROR' : 'INFO', source: 'DEPLOY', environment: this.#environment, code: failed ? 'DEPLOY_FAILED' : 'DEPLOY_SUCCEEDED', kind: 'DEPLOY', message: `Triển khai ${done.component} ${done.toVersion}: ${b.status}${b.healthResult === null ? '' : `, health check ${b.healthResult}`}`, detail: { deploy_id: done.deployId, has_db_migration: done.hasDbMigration } }, randomUUID());
-      // The result goes to Discord once (dedupe per deploy). A failed deploy says nothing about an automatic database rollback: there is none.
       await this.engine.enqueueFreeNotice(
         context,
         'DEPLOY',
@@ -277,9 +247,6 @@ export class OpsIngestService {
     });
   }
 
-  // ---- apps ----
-
-  /** A batch of log lines from the signed-in app. At most 300 lines per account per hour are kept; duplicates (a retried batch) are dropped; text is redacted when stored. */
   async clientLogs(principal: AuthPrincipal, entries: readonly ClientLogEntry[]): Promise<JsonObject> {
     const app = principal.app === 'FOOD' || principal.app === 'SHIP' ? principal.app : null;
     if (app === null) {
@@ -318,11 +285,6 @@ export class OpsIngestService {
     return { recorded: true };
   }
 
-  /**
-   * What a phone is told at start-up and while it runs. Only a PUBLISHED release whose file is really in the artifact directory is ever offered; a
-   * withdrawn, draft or missing-file release is not. When the deployed contract (app-compatibility.json) demands a build that cannot be downloaded the answer is
-   * UPDATE_REQUIRED_UNAVAILABLE, never "up to date"; the operations check `app_compat.*` raises the same fault for SYSTEM.
-   */
   async updateCheck(component: 'FOOD' | 'SHIP', versionCode: number | null): Promise<JsonObject> {
     const latest = await this.transactions.withTransaction((context) => this.releases.latestPublished(context, component));
     const d = decideCompat(component, this.#compat, versionCode, { release: latest, artifactReady: artifactReady(this.#artifactDir, latest) });
@@ -340,7 +302,6 @@ export class OpsIngestService {
     };
   }
 
-  /** What the deploy preflight reads: the contract minimum and the newest downloadable build of each app, no phone involved. */
   async compatibilityView(): Promise<JsonObject> {
     const components: JsonObject = {};
     for (const component of APP_COMPONENTS) {
@@ -372,7 +333,6 @@ export class OpsIngestService {
     };
   }
 
-  /** Gateway: the update the heartbeat offers (null when none). `ready` is the server's own reading of "no work in flight". */
   async gatewayOffer(context: Parameters<OpsReleaseRepository['latestPublished']>[0], deviceVersionCode: number | null, ready: boolean): Promise<JsonObject | null> {
     const latest = await this.releases.latestPublished(context, 'GATEWAY');
     if (latest === undefined || latest.versionCode === null || latest.artifactName === null || (deviceVersionCode !== null && latest.versionCode <= deviceVersionCode)) {
@@ -381,7 +341,6 @@ export class OpsIngestService {
     return { ...this.#publicRelease(latest), download_path: `/v1/sms-gateway/update/${latest.releaseId}`, priority: latest.priority, ready };
   }
 
-  /** Opens a published release file. The name comes from the release row (never the request), must be a plain file directly inside the artifact directory, and must still have the registered size. */
   async openArtifact(releaseId: string, components: readonly ReleaseComponent[]): Promise<ArtifactStream> {
     if (this.#artifactDir === undefined) {
       throw new AppError('OPS_ARTIFACT_UNAVAILABLE');

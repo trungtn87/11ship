@@ -23,11 +23,6 @@ function describe(row: LimitConfigRow | undefined, limiter: AdminLimiterConfig):
   return idEqual && checkEqual ? 'MATCHES' : 'MISMATCH';
 }
 
-/**
- * The limiter configuration lifecycle. The row is created ONLY by initialize() (the operator command), under an
- * advisory lock, and is never updated: a different key or key id is refused, so counters and locks can never be
- * silently moved into a new namespace. The running application only ever calls check().
- */
 @Injectable()
 export class AdminLimitConfigService {
   constructor(
@@ -35,7 +30,6 @@ export class AdminLimitConfigService {
     private readonly repository: AdminLimitConfigRepository,
   ) {}
 
-  /** Read-only comparison, inside the caller's transaction. */
   async checkIn(context: TransactionContext, limiter: AdminLimiterConfig): Promise<LimitConfigState> {
     return describe(await this.repository.read(context), limiter);
   }
@@ -44,7 +38,6 @@ export class AdminLimitConfigService {
     return this.transactions.withTransaction((context) => this.checkIn(context, limiter));
   }
 
-  /** CREATED, UNCHANGED for the same configuration, or an AdminCliError for a different one. Never an UPDATE. */
   async initialize(limiter: AdminLimiterConfig): Promise<'CREATED' | 'UNCHANGED'> {
     return this.transactions.withTransaction(async (context) => {
       await this.repository.lockInitialization(context);

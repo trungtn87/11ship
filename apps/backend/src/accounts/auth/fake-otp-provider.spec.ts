@@ -31,7 +31,7 @@ describe('FakeOtpProvider', () => {
     }
     await provider.sendRegisterOtp('+84900000001', '444444');
     expect(provider.lastOtpFor('+84900000001')).toBe('444444');
-    expect(provider.sentCount()).toBe(1); // failed sends are not recorded as delivered
+    expect(provider.sentCount()).toBe(1);
   });
 
   it('holds sends at a barrier until released', async () => {

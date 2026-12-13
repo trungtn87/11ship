@@ -11,9 +11,6 @@ import { AdminApp, adminData, adminErrorCode, AdminResponse, sessionCookies, sta
 import { api, dataOf } from './support/auth-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// #193 on a REAL PostgreSQL and the real administration pipeline: the backend demands SHIP >= 30 (FOOD has no raised minimum). What a phone is told, what the
-// deploy preflight reads, what the operations check says and what SYSTEM may withdraw all come from the same matrix. Discord and the host probes are stand-ins.
-
 const MATRIX: CompatMatrix = {
   contractRevision: 7,
   components: { FOOD: { minClientVersionCode: 1, reason: null }, SHIP: { minClientVersionCode: 30, reason: 'Cần bản mới để nhận đơn đúng cách' } },
@@ -102,7 +99,6 @@ describe('#193 — APK–backend compatibility', () => {
   it('the backend demands a build nobody can download: the phone is told so (never "up to date") and SYSTEM gets a critical incident', async () => {
     const ship = dataOf(await check('SHIP', 20));
     expect(ship).toMatchObject({ status: 'UPDATE_REQUIRED_UNAVAILABLE', compatible: false, required: true, update_available: false, release: null, min_supported_version_code: 30, contract_revision: 7, reason: 'Cần bản mới để nhận đơn đúng cách' });
-    // FOOD is independent: its own minimum is untouched.
     expect(dataOf(await check('FOOD', 5))).toMatchObject({ status: 'COMPATIBLE', required: false, update_available: false });
     expect(dataOf(await check('SHIP', 35))).toMatchObject({ status: 'COMPATIBLE', required: false });
     const view = dataOf(await api(admin.running.baseUrl, 'GET', '/app-updates/compatibility')) as Json;
@@ -122,7 +118,6 @@ describe('#193 — APK–backend compatibility', () => {
     await publish({});
     const required = dataOf(await check('SHIP', 20));
     expect(required).toMatchObject({ status: 'UPDATE_REQUIRED', required: true, update_available: true, latest_version_code: 40, release: { version_code: 40, sha256: sha, size_bytes: 9 } });
-    // At or above the minimum a newer build is only advice.
     expect(dataOf(await check('SHIP', 35))).toMatchObject({ status: 'UPDATE_OPTIONAL', required: false, update_available: true });
     expect(dataOf(await check('SHIP', 40))).toMatchObject({ status: 'COMPATIBLE', update_available: false });
     const dl = await fetch(`${admin.running.baseUrl}${(required.release as Json).download_path}`);
@@ -159,7 +154,6 @@ describe('#193 — APK–backend compatibility', () => {
     const ok = await apost(`/releases/${only.release_id}/withdraw`, { expected_version: only.version });
     expect(ok.status).toBe(200);
     expect(dataOf(await check('SHIP', 20))).toMatchObject({ status: 'UPDATE_REQUIRED', latest_version_code: 41 });
-    // A below-minimum draft (code 25) may still be withdrawn: it never satisfied the contract.
     const low = (await admin.pool.query(`SELECT release_id, version::int AS version FROM app.ops_releases WHERE component = 'SHIP' AND version_code = 25`)).rows[0] as Json;
     expect((await apost(`/releases/${low.release_id}/withdraw`, { expected_version: low.version })).status).toBe(200);
   });

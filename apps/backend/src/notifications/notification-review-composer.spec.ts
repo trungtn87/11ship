@@ -1,8 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { composeReviewChange, ReviewChangePayload } from './notification-review-composer';
 
-// M11 -> M08: a new rating is told to the shop's owner (a customer rated the shop) or to the Shipper (rated by the customer or by the shop). Only the star
-// count is written; hide, restore and a shop's reply tell nobody; the rater is never told about their own rating.
 const REVIEW = '88888888-8888-4888-8888-888888888888';
 const SHOP = '22222222-2222-4222-8222-222222222222';
 const DRIVER = '33333333-3333-4333-8333-333333333333';

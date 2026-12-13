@@ -22,17 +22,11 @@ import {
   wrongCode,
 } from './support/admin-fixtures';
 
-// M01-D-LOGIN - concurrent requests on ONE limiter bucket (and on one step) through the real pipeline.
-// Every request in a burst is released together; the statuses are counted, never ordered:
-//  * no budget overrun (exactly the limit of failures is ever charged),
-//  * no lost counter (the stored count equals the number of charged failures),
-//  * no lock extension (requests refused by the lock do not touch the row).
 describe('M01-D-LOGIN - concurrency on one bucket and one step', () => {
   let app: AdminApp;
   let system: SystemAccount;
 
   beforeAll(async () => {
-    // Each request names its own client address, so the per-address request quota never decides the outcome.
     app = await startAdminApp({ trustedProxyIps: ['127.0.0.1'] });
   });
 
@@ -92,12 +86,10 @@ describe('M01-D-LOGIN - concurrency on one bucket and one step', () => {
     expect(phone).toHaveLength(1);
     expect(phone[0]?.failure_count).toBe(PASSWORD_FAILURE_LIMIT);
     expect(phone[0]?.locked_until).not.toBeNull();
-    // Each of the 14 addresses failed at most once; none of them reached its own threshold.
     for (const row of await bucket('LOGIN_IP')) {
       expect(row.failure_count).toBeLessThanOrEqual(1);
     }
 
-    // A second burst against the locked bucket leaves the row byte-for-byte as it was: no extension, no count.
     const locked = await bucket('LOGIN_PHONE');
     const again = await Promise.all(
       Array.from({ length: 8 }, (_unused, index) =>
@@ -131,8 +123,6 @@ describe('M01-D-LOGIN - concurrency on one bucket and one step', () => {
     expect(totp).toHaveLength(1);
     expect(totp[0]?.failure_count).toBe(TOTP_FAILURE_LIMIT);
     expect(totp[0]?.locked_until).not.toBeNull();
-    // The burst's own step (the newest challenge of the user, whatever its consumed state) was charged exactly the
-    // attempt limit: no overrun and no lost increment. Asserted on that one row, never on a possibly empty set.
     const burstStep = await app.pool.query<{ attempt_count: number }>(
       `SELECT attempt_count FROM app.admin_auth_challenges
         WHERE user_id = $1::uuid ORDER BY created_at DESC, challenge_id DESC LIMIT 1`,
@@ -141,8 +131,6 @@ describe('M01-D-LOGIN - concurrency on one bucket and one step', () => {
     expect(burstStep.rows).toHaveLength(1);
     expect(burstStep.rows[0]?.attempt_count).toBe(CHALLENGE_ATTEMPT_LIMIT);
 
-    // The burst used the step up (five failed attempts end it). A new login still hands out a step (decision Q1) and the
-    // lock then decides at verify, for every concurrent request, without touching the row.
     const locked = await bucket('TOTP_USER');
     const nextStep = await loginStep(app, system, address(29));
     expect(await bucket('TOTP_USER')).toEqual(locked);
@@ -186,7 +174,6 @@ describe('M01-D-LOGIN - concurrency on one bucket and one step', () => {
       [system.userId],
     );
     expect(sessions.rows.map((row) => row.revoked)).toEqual([true, false]);
-    // Nothing was charged: the losers were refused as an already consumed step, not as wrong codes.
     for (const row of await bucket('TOTP_USER')) {
       expect(row.failure_count).toBe(0);
       expect(row.locked_until).toBeNull();

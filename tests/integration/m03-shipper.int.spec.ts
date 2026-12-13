@@ -32,18 +32,12 @@ import {
 } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M03 — Shipper management on a REAL Nest pipeline and PostgreSQL: the Shipper's own profile / bank / submit / accepting / closure
-// commands (Bearer client session), the administration web commands and reads (cookie + CSRF), the wallet parameters, the safe
-// blocks that wait for M04, and the privacy of the internal classification. Two applications share the one test database: the
-// "client" one (with a controllable stand-in for the M04 wallet port, the only provider replaced) and the administration one.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_SHIP = { device_id: 'web-ship-0001', platform: 'WEB', app: 'SHIP' };
 const WEB_FOOD = { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' };
 const tag = randomBytes(3).toString('hex').toUpperCase();
 
-/** The M04 wallet as a test can control it: nothing is real, the flags only say what M04 would answer. */
 const wallet = { ready: false, settled: false };
 const walletPort: DriverWalletPort = {
   fundingForActivation: (): Promise<WalletFunding> => Promise.resolve({ funded: true }),
@@ -96,15 +90,11 @@ describe('M03 — Shipper management', () => {
   });
 
   afterAll(async () => {
-    // Order matters for the foreign keys: the Shippers (and their bank accounts / history) go with their own accounts first, then
-    // whatever points at the administrators (the parameter change log) is removed, and only then the administrators themselves.
     await client.close();
     await admin.pool.query('DELETE FROM app.shipper_wallet_parameter_changes');
     await admin.pool.query('UPDATE app.shipper_wallet_parameters SET updated_by = NULL');
     await admin.close();
   });
-
-  // ------------------------------------------------------------------------------------------------ helpers (admin)
 
   async function activatedAdmin(permissions: Record<string, unknown>[], fullName: string): Promise<ActivatedAdmin> {
     const phone = randomPhone();
@@ -135,7 +125,6 @@ describe('M03 — Shipper management', () => {
     admin.call('GET', path, { basePath: '/v1/admin', ...(who === undefined ? {} : { cookies: sessionCookies(who) }) });
 
   async function adminPost(who: AdminLogin, path: string, body: unknown, options: { key?: string; csrf?: string | null } = {}): Promise<AdminResponse> {
-    // The ingress quota (30 POST per minute per address, shared with login) is not under test here.
     await admin.clearLimits();
     return admin.call('POST', path, {
       basePath: '/v1/admin',
@@ -149,8 +138,6 @@ describe('M03 — Shipper management', () => {
   const codeOf = (response: AdminResponse): { status: number; code: string | undefined } => ({ status: response.status, code: adminErrorCode(response) });
   const command = (who: AdminLogin, driverId: string, name: string, body: unknown, options: { key?: string } = {}): Promise<AdminResponse> =>
     adminPost(who, `/shippers/${driverId}/${name}`, body, options);
-
-  // ------------------------------------------------------------------------------------------------ helpers (Shipper)
 
   async function newShipper(name = `Nguyễn Văn Shipper ${tag}`): Promise<Shipper> {
     const phone = randomPhone();
@@ -197,7 +184,6 @@ describe('M03 — Shipper management', () => {
     account_holder: holder,
     ...overrides,
   });
-  /** The bank code for this content, sent to the Shipper's own phone. The cooldown is 60 seconds per phone, so older codes of the test are aged first. */
   async function requestBankCode(s: Shipper, body: Record<string, unknown>): Promise<ApiResponse> {
     await admin.pool.query(
       `UPDATE app.phone_verifications SET created_at = created_at - interval '5 minutes', resend_not_before = resend_not_before - interval '5 minutes' WHERE phone_normalized = $1`,
@@ -205,7 +191,6 @@ describe('M03 — Shipper management', () => {
     );
     return send(s, '/driver/me/bank/otp', { bank_code: body.bank_code, account_number: body.account_number, account_holder: body.account_holder });
   }
-  /** Requests, reads the code from the test inbox and checks it: the one-time proof the bank save spends. */
   async function bankToken(s: Shipper, body: Record<string, unknown>): Promise<string> {
     const requested = await requestBankCode(s, body);
     expect(requested.status).toBe(200);
@@ -220,7 +205,6 @@ describe('M03 — Shipper management', () => {
   const submit = async (s: Shipper): Promise<ApiResponse> => send(s, '/driver/me/submit', { expected_version: await versionOf(s) });
   const setAccepting = async (s: Shipper, accepting: boolean): Promise<ApiResponse> => send(s, '/driver/me/accepting', { expected_version: await versionOf(s), accepting });
 
-  /** The Shipper's latest position as M14 keeps it (one row), `ageSeconds` old on the database clock. Switching on needs a fresh one. */
   const locate = async (s: Shipper, ageSeconds = 0, accuracyM = 20): Promise<void> => {
     await admin.pool.query(
       `INSERT INTO app.shipper_latest_locations (driver_id, lat, lng, accuracy_m, recorded_at)
@@ -231,7 +215,6 @@ describe('M03 — Shipper management', () => {
   };
   const presence = async (s: Shipper): Promise<Record<string, unknown>> => (await mine(s)).presence as Record<string, unknown>;
 
-  /** A Shipper with a bank account that has been submitted, and the version the administrator will see. */
   async function submitted(): Promise<Shipper> {
     const s = await newShipper();
     expect((await saveBank(s)).status).toBe(200);
@@ -254,8 +237,6 @@ describe('M03 — Shipper management', () => {
     (await admin.pool.query('SELECT * FROM app.driver_bank_accounts WHERE driver_id = $1::uuid', [driverId])).rows[0] as Record<string, unknown> | undefined;
   const audits = (driverId: string, action: string): Promise<number> => countRows(admin.pool, 'SELECT 1 FROM app.audit_logs WHERE resource_id = $1 AND action = $2', [driverId, action]);
   const history = (driverId: string, type: string): Promise<number> => countRows(admin.pool, 'SELECT 1 FROM app.driver_events WHERE driver_id = $1::uuid AND event_type = $2', [driverId, type]);
-
-  // ------------------------------------------------------------------------------------------------ M03-A
 
   describe('M03-A — profile and bank account', () => {
     it('shows the name and phone of the account, a Shipper code and no internal classification', async () => {
@@ -313,12 +294,10 @@ describe('M03 — Shipper management', () => {
       expect(verifiedAt).not.toBe('null');
       expect(await versionOf(s)).toBe(before + 1);
       expect(await history(s.driverId, 'driver.bank_changed')).toBe(eventsBefore + 1);
-      // The same key and body again: the stored answer comes back, nothing is written a second time.
       const replay = await put(s, '/driver/me/bank', { ...body, verification_token: token }, key);
       expect(replay.status).toBe(200);
       expect(String((await bankRow(s.driverId))?.verified_at)).toBe(verifiedAt);
       expect(await versionOf(s)).toBe(before + 1);
-      // A new request with the same details on an already VERIFIED account: kept as it is.
       const again = await put(s, '/driver/me/bank', { ...bankBody(await versionOf(s)), verification_token: await bankToken(s, bankBody(await versionOf(s))) });
       expect(again.status).toBe(200);
       expect(String((await bankRow(s.driverId))?.verified_at)).toBe(verifiedAt);
@@ -345,10 +324,8 @@ describe('M03 — Shipper management', () => {
       const checked = await send(s, '/driver/me/bank/otp/verify', { verification_id: verificationId, otp: real });
       expect(checked.status).toBe(200);
       const token = String(dataOf(checked).verification_token);
-      // The account changed after the code: the proof does not cover it, and nothing is saved.
       expect(errorCode(await put(s, '/driver/me/bank', { ...body, account_holder: 'TRAN THI KHAC', verification_token: token }))).toBe('BANK_OTP_MISMATCH');
       expect(await bankRow(s.driverId)).toBeUndefined();
-      // The same content with the proof saves once; the proof cannot be spent again.
       expect((await put(s, '/driver/me/bank', { ...body, verification_token: token })).status).toBe(200);
       expect(errorCode(await put(s, '/driver/me/bank', { ...bankBody(await versionOf(s)), verification_token: token }))).toBe('OTP_ALREADY_USED');
     });
@@ -417,8 +394,6 @@ describe('M03 — Shipper management', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------------ admin review
-
   describe('Web Admin — list, detail, review', () => {
     it('lists Shippers and finds them by name (without marks), phone and code; filters by state; shows the classification only here', async () => {
       const s = await submitted();
@@ -446,7 +421,6 @@ describe('M03 — Shipper management', () => {
     it('does not approve a profile that was not sent, and one without a bank account', async () => {
       const draft = await newShipper();
       expect(codeOf(await command(reviewer, draft.driverId, 'approve', { expected_version: await versionOf(draft) }))).toEqual({ status: 409, code: 'DRIVER_STATE_CONFLICT' });
-      // A profile sent for review whose bank account vanished (older data) is incomplete, never approved.
       const odd = await submitted();
       await admin.pool.query('DELETE FROM app.driver_bank_accounts WHERE driver_id = $1::uuid', [odd.driverId]);
       expect(codeOf(await command(reviewer, odd.driverId, 'approve', { expected_version: await versionOf(odd) }))).toEqual({ status: 409, code: 'DRIVER_PROFILE_INCOMPLETE' });
@@ -478,7 +452,6 @@ describe('M03 — Shipper management', () => {
       expect(codeOf(await command(reviewer, s.driverId, 'reject', { expected_version: v, reason: '   ' }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
       expect((await command(reviewer, s.driverId, 'reject', { expected_version: v, reason: 'Tên chủ tài khoản chưa rõ' })).status).toBe(200);
       expect(await mine(s)).toMatchObject({ status: 'PENDING', review_state: 'REJECTED', rejection_reason: 'Tên chủ tài khoản chưa rõ', can_edit_profile: true });
-      // Fix the bank account and send again.
       expect((await saveBank(s, { account_number: '9876543210' })).status).toBe(200);
       expect((await submit(s)).status).toBe(200);
       expect(await mine(s)).toMatchObject({ review_state: 'SUBMITTED', rejection_reason: null });
@@ -493,7 +466,6 @@ describe('M03 — Shipper management', () => {
         expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
         await locate(s);
         expect((await setAccepting(s, true)).status).toBe(200);
-        // A new account whose holder is not the Shipper's name is saved UNVERIFIED and waits for the Administrator.
         const changed = await saveBank(s, { bank_code: 'TCB', account_number: '1112223334' }, 'TRAN THI KHAC');
         expect(changed.status).toBe(200);
         expect(dataOf(changed)).toMatchObject({ accepting_deliveries: true, bank: { bank_code: 'TCB', verification_state: 'UNVERIFIED' } });
@@ -516,8 +488,6 @@ describe('M03 — Shipper management', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------------ M03-B
-
   describe('M03-B — receiving orders', () => {
     it('refuses to switch on until the profile is approved, the bank verified and the wallet ready — decided by the server', async () => {
       const draft = await newShipper();
@@ -525,7 +495,6 @@ describe('M03 — Shipper management', () => {
       const s = await approved(false);
       expect(errorCode(await setAccepting(s, true))).toBe('DRIVER_WALLET_NOT_READY');
       await command(reviewer, s.driverId, 'bank/verify', { expected_version: await versionOf(s) });
-      // M04 has not provided a wallet: blocked, with a clear reason, and nothing is invented.
       expect(errorCode(await setAccepting(s, true))).toBe('DRIVER_WALLET_NOT_READY');
       expect((await row(s.driverId)).accepting_deliveries).toBe(false);
       const readiness = (await mine(s)).readiness as Record<string, unknown>;
@@ -543,7 +512,6 @@ describe('M03 — Shipper management', () => {
         expect(dataOf(on).accepting_deliveries).toBe(true);
         const off = await setAccepting(s, false);
         expect(dataOf(off)).toMatchObject({ accepting_deliveries: false, status: 'ACTIVE' });
-        // Already off: the same answer, no new version, no history.
         const v = await versionOf(s);
         expect((await setAccepting(s, false)).status).toBe(200);
         expect(await versionOf(s)).toBe(v);
@@ -587,7 +555,6 @@ describe('M03 — Shipper management', () => {
         await locate(s);
         expect(await presence(s)).toMatchObject({ intent_online: true, can_receive_orders: true, paused_reason: null });
         expect(await versionOf(s)).toBe(v);
-        // The Shipper switches off on purpose: a fresh position afterwards never switches it back on.
         expect((await setAccepting(s, false)).status).toBe(200);
         await locate(s);
         expect(await presence(s)).toMatchObject({ intent_online: false, can_receive_orders: false, paused_reason: null, should_share_location: false });
@@ -610,13 +577,11 @@ describe('M03 — Shipper management', () => {
         expect(adminData(locked)).toMatchObject({ status: 'SUSPENDED', accepting_deliveries: false, suspension_reason: 'Khiếu nại giao hàng' });
         expect(await mine(s)).toMatchObject({ status: 'SUSPENDED', suspension_reason: 'Khiếu nại giao hàng' });
         expect(errorCode(await setAccepting(s, true))).toBe('DRIVER_NOT_ACTIVE');
-        // The bank account and the profile are untouched by the suspension.
         expect((await bankRow(s.driverId))?.verification_state).toBe('VERIFIED');
         expect(await history(s.driverId, 'driver.suspended')).toBe(1);
 
         const reopened = await command(lockOnly, s.driverId, 'unlock', { expected_version: await versionOf(s) });
         expect(adminData(reopened)).toMatchObject({ status: 'ACTIVE', accepting_deliveries: false, suspension_reason: null });
-        // Reopening does not switch receiving back on by itself.
         await locate(s);
         expect((await setAccepting(s, true)).status).toBe(200);
       } finally {
@@ -656,7 +621,6 @@ describe('M03 — Shipper management', () => {
     it('is closed by an administrator only once the wallet is settled; until then it stays CLOSING and nothing is lost', async () => {
       const s = await approved();
       await send(s, '/driver/me/closure-request', { expected_version: await versionOf(s), note: null });
-      // M04 absent / balance remaining: blocked, nothing changes.
       expect(codeOf(await command(reviewer, s.driverId, 'closure/finalize', { expected_version: await versionOf(s) }))).toEqual({ status: 409, code: 'DRIVER_WALLET_NOT_SETTLED' });
       expect((await row(s.driverId)).status).toBe('CLOSING');
       wallet.settled = true;
@@ -693,7 +657,6 @@ describe('M03 — Shipper management', () => {
       const during = await row(s.driverId);
       expect([during.status, during.status_before_closing, during.suspension_reason]).toEqual(['CLOSING', 'SUSPENDED', 'Khiếu nại giao hàng']);
       expect(during.suspended_at).toEqual(before.suspended_at);
-      // Closing is not a way out of the lock: the administrator's unlock does not apply and receiving stays off.
       expect(codeOf(await command(lockOnly, s.driverId, 'unlock', { expected_version: await versionOf(s) }))).toEqual({ status: 409, code: 'DRIVER_STATE_CONFLICT' });
       expect(errorCode(await setAccepting(s, true))).toBe('DRIVER_NOT_ACTIVE');
       const cancelled = await send(s, '/driver/me/closure-cancel', { expected_version: await versionOf(s) });
@@ -732,7 +695,6 @@ describe('M03 — Shipper management', () => {
         command(lockOnly, s.driverId, 'lock', { expected_version: v, reason: 'Khiếu nại giao hàng' }),
         send(s, '/driver/me/closure-request', { expected_version: v, note: null }),
       ]);
-      // Same expected version: exactly one wins; the loser is refused, never a half state.
       expect([lock.status, close.status].sort()).toEqual([200, 409]);
       const final = await row(s.driverId);
       expect(['SUSPENDED', 'CLOSING']).toContain(final.status);
@@ -745,8 +707,6 @@ describe('M03 — Shipper management', () => {
     });
   });
 
-  // ------------------------------------------------------------------------------------------------ classification
-
   describe('internal classification (PLATFORM / EXTERNAL)', () => {
     it('is set only by an administrator with the review right, shown only on the web admin and never reaches a client or a role', async () => {
       const s = await approved();
@@ -756,14 +716,11 @@ describe('M03 — Shipper management', () => {
       const set = await command(reviewer, s.driverId, 'classification', { expected_version: await versionOf(s), driver_type: 'PLATFORM' });
       expect(adminData(set)).toMatchObject({ driver_type: 'PLATFORM' });
       expect(await history(s.driverId, 'driver.classified')).toBe(1);
-      // The Shipper learns nothing: not from the profile, not from a command answer.
       expect(JSON.stringify(await mine(s))).not.toMatch(/PLATFORM|driver_type/);
       const touched = await saveBank(s, { account_number: '2223334445' });
       expect(JSON.stringify(dataOf(touched))).not.toMatch(/PLATFORM|driver_type/);
-      // No administration right comes with it.
       expect((await admin.pool.query('SELECT role FROM app.user_roles WHERE user_id = $1::uuid ORDER BY role', [s.userId])).rows).toEqual(rolesBefore);
       expect(await countRows(admin.pool, 'SELECT 1 FROM app.admin_memberships WHERE user_id = $1::uuid', [s.userId])).toBe(0);
-      // Setting the same value again changes nothing.
       const v = await versionOf(s);
       await command(reviewer, s.driverId, 'classification', { expected_version: v, driver_type: 'PLATFORM' });
       expect(await versionOf(s)).toBe(v);
@@ -782,8 +739,6 @@ describe('M03 — Shipper management', () => {
       expect((await row(driverId)).driver_type).toBe('EXTERNAL');
     });
   });
-
-  // ------------------------------------------------------------------------------------------------ authorization
 
   describe('server-side authorization', () => {
     it('a Shipper session cannot reach any administration function', async () => {
@@ -820,8 +775,6 @@ describe('M03 — Shipper management', () => {
       expect((await row(s.driverId)).review_state).toBe('SUBMITTED');
     });
   });
-
-  // ------------------------------------------------------------------------------------------------ wallet parameters
 
   describe('Cài đặt → Ví Shipper', () => {
     const read = (who: AdminLogin): Promise<AdminResponse> => adminGet(who, '/system-settings/shipper-wallet');
@@ -879,18 +832,13 @@ describe('M03 — Shipper management', () => {
       const log = (await admin.pool.query('SELECT param_key, old_value::int AS old_value, new_value::int AS new_value, changed_by FROM app.shipper_wallet_parameter_changes ORDER BY changed_at DESC, param_key LIMIT 2')).rows;
       expect(log).toEqual(expect.arrayContaining([expect.objectContaining({ param_key: 'topup_min_vnd', old_value: 100000, new_value: 150000 }), expect.objectContaining({ param_key: 'withdraw_min_vnd', old_value: 10000, new_value: 20000 })]));
       expect(await countRows(admin.pool, "SELECT 1 FROM app.audit_logs WHERE action = 'admin.shipper_wallet_parameters.update.v1'")).toBeGreaterThanOrEqual(2);
-      // The reader every other module uses sees the new values; the Shipper hint too.
       const s = await newShipper();
       expect(dataOf(await client.call('GET', '/driver/wallet-limits', { bearer: s.token }))).toEqual({ topup_min_vnd: 150000, withdraw_min_vnd: 20000 });
-      // A stale screen cannot overwrite the newer values.
       expect(codeOf(await write(systemLogin(), { expected_version: version, topup_min_vnd: 300000, withdraw_min_vnd: 30000 }))).toEqual({ status: 409, code: 'WALLET_PARAMETER_VERSION_CONFLICT' });
-      // Back to the defaults (the minimum for a new request is not the balance needed to take orders: nothing here reads a balance).
       const back = adminData(await read(systemLogin()));
       expect((await write(systemLogin(), { expected_version: Number(back.version), topup_min_vnd: 100000, withdraw_min_vnd: 10000 })).status).toBe(200);
     });
   });
-
-  // ------------------------------------------------------------------------------------------------ privacy
 
   it('the Shipper app has no settings or parameter route of any kind', async () => {
     const s = await newShipper();

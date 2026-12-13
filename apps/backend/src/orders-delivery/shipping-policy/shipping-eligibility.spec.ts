@@ -2,9 +2,8 @@ import { describe, expect, it } from '@jest/globals';
 import { EligibilityFacts, evaluateEligibility, haversineMeters, SHIPPER_SEARCH_RADIUS_M } from './shipping-eligibility';
 
 const SHOP = { lat: 22.665, lng: 106.257 };
-const NEAR = { lat: 22.67, lng: 106.257 }; // ~556 m
-const FAR = { lat: 22.72, lng: 106.257 }; // ~6.1 km
-/** A point `metres` north of the shop on the same meridian (great-circle distance = metres, to well under a millimetre). */
+const NEAR = { lat: 22.67, lng: 106.257 };
+const FAR = { lat: 22.72, lng: 106.257 };
 const northOf = (metres: number) => ({ lat: SHOP.lat + (metres / 6_371_008.8) * (180 / Math.PI), lng: SHOP.lng });
 
 const base = (over: Partial<EligibilityFacts> = {}): EligibilityFacts => ({
@@ -32,7 +31,7 @@ describe('M06-B evaluateEligibility', () => {
     expect(haversineMeters(SHOP, northOf(3000))).toBeCloseTo(3000, 3);
     expect(reasons(base({ location: { point: northOf(2999.99), fresh: true, valid: true } }))).toEqual([]);
     expect(reasons(base({ location: { point: northOf(3000.01), fresh: true, valid: true } }))).toEqual(['OUT_OF_SEARCH_RADIUS']);
-    expect(reasons(base({ location: { point: northOf(4000), fresh: true, valid: true } }))).toEqual(['OUT_OF_SEARCH_RADIUS']); // the old 5 km radius no longer applies
+    expect(reasons(base({ location: { point: northOf(4000), fresh: true, valid: true } }))).toEqual(['OUT_OF_SEARCH_RADIUS']);
     expect(haversineMeters(SHOP, FAR)).toBeGreaterThan(5000);
     expect(reasons(base({ location: { point: FAR, fresh: true, valid: true } }))).toEqual(['OUT_OF_SEARCH_RADIUS']);
   });
@@ -41,7 +40,6 @@ describe('M06-B evaluateEligibility', () => {
     const platform = { status: 'ACTIVE', acceptingDeliveries: true, driverType: 'PLATFORM' as const, bankVerified: true };
     expect(reasons(base({ driver: platform, location: { point: FAR, fresh: true, valid: true }, activeCount: 50 }))).toEqual([]);
     expect(reasons(base({ driver: platform, location: undefined }))).toEqual(['LOCATION_UNAVAILABLE']);
-    // PLATFORM skips only the radius: a missing shop position is still a missing fact for the check.
     expect(reasons(base({ driver: platform, delivery: { searching: true, hasShipper: false, searchExpiresAtMs: 2_000_000, shop: null, requiredHoldVnd: 0n } }))).toEqual(['SHOP_LOCATION_MISSING']);
     expect(reasons(base({ driver: platform, location: { point: NEAR, fresh: false, valid: true } }))).toEqual(['LOCATION_STALE']);
     expect(reasons(base({ driver: platform, availableVnd: 1n }))).toEqual(['BALANCE_TOO_LOW']);

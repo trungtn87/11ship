@@ -21,12 +21,6 @@ interface StatusResponse {
   status(code: number): unknown;
 }
 
-/**
- * /v1/admin/menu-categories (M02 dish groups, Administration web). GET lists; POST creates; POST /:category_id changes name, order
- * and status together (the administration transport carries GET and POST only). There is no delete. The SESSION cookie is the only
- * credential; the actor comes from the session. Same order as every administration write: exact Origin, JSON, ingress quota, strict
- * parser, cookie/CSRF precheck, then the service that authorizes again under locks. No-store comes from the module.
- */
 @Controller('admin/menu-categories')
 export class AdminMenuCategoryController {
   readonly #origins: ReadonlySet<string>;
@@ -88,7 +82,6 @@ export class AdminMenuCategoryController {
     return { data: outcome.payload };
   }
 
-  /** Transport, then the ingress quota (its own short transaction, committed, never given back). */
   async #ingress(request: AdminRequest): Promise<void> {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) {

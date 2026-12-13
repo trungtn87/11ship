@@ -7,10 +7,6 @@ import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { AdminConfigService } from './admin-config-service';
 import { CONFIG_GROUP_KEYS, ConfigGroupKey } from './admin-config-repository';
 
-/**
- * GET /v1/admin/config/groups and /v1/admin/config/history (M12-D). Read-only: the values are edited only through the owners' own commands. Any live administration
- * session may read (Owner decision 2026-10-17); the SESSION cookie is the only credential.
- */
 @Controller('admin/config')
 export class AdminConfigController {
   readonly #transport: AdminTransport;

@@ -9,11 +9,6 @@ import { ScreenDef, ScreenEnv } from '../screen.js';
 import { STATE_COPY } from '../states.js';
 import { appPage, designOnly } from './layout.js';
 
-// Diagnostics (catalog F05 for 11Food, S06 for 11Ship): which app and build this is, and whether the server answers
-// /v1/health/live and /v1/health/ready. A technical panel kept apart from the product screens; it shows no business data.
-// Every value comes from the ConnectionView (real checks in the app, a fixed example in the design preview); the fixed
-// wording of failures comes from errors.ts, so no raw exception, address of a database or token can appear here.
-
 export const DIAGNOSTICS_ID = 'diagnostics';
 export const DIAGNOSTICS_PATH = '/diagnostics';
 const RECHECK_LABEL = 'Kiểm tra lại';
@@ -21,9 +16,7 @@ const COPY_LABEL = 'Sao chép thông tin lỗi';
 
 export interface DiagnosticsConfig {
   readonly brand: AppBrand;
-  /** Screen code in the catalog (F05 / S06). */
   readonly code: string;
-  /** Bottom navigation of the app, with the account tab active (diagnostics is opened from the account screen). */
   readonly nav: (env: ScreenEnv) => HTMLElement;
 }
 
@@ -49,7 +42,6 @@ function statusBanner(state: ConnectionState): HTMLElement {
   const copy = HEALTH_COPY[phase];
   const kind = phase === 'ready' ? 'success' : phase === 'checking' ? 'info' : phase === 'backend_not_ready' ? 'warn' : 'error';
   const node = banner({ kind, title: copy.title, text: copy.text });
-  // The surrounding region is the live region; a second role=alert inside it would announce the same text twice.
   node.removeAttribute('role');
   return node;
 }
@@ -118,7 +110,6 @@ export function diagnosticsScreen(config: DiagnosticsConfig): ScreenDef {
               report.hidden = true;
               env.toast('Đã sao chép thông tin chẩn đoán.');
             } catch {
-              // No clipboard permission or not a secure page: show the text so it can be selected by hand.
               report.textContent = text;
               report.hidden = false;
               env.toast('Chưa sao chép được. Hãy chọn và sao chép nội dung hiển thị bên dưới.');
@@ -133,7 +124,6 @@ export function diagnosticsScreen(config: DiagnosticsConfig): ScreenDef {
         serverList.replaceChildren(...serverRows(state));
         const checking = state.health.phase === 'checking';
         setButtonLabel(recheck, checking ? CHECKING_LABEL : RECHECK_LABEL);
-        // aria-disabled (not `disabled`): the button stays focusable, so the focus survives the state change.
         recheck.setAttribute('aria-disabled', String(checking));
         recheck.setAttribute('aria-busy', String(checking));
         root.setAttribute('data-connection', state.health.phase);
@@ -155,7 +145,6 @@ export function diagnosticsScreen(config: DiagnosticsConfig): ScreenDef {
       });
       update(state0);
 
-      // The screen is rebuilt on every visit, so a listener of a screen that has left the page removes itself.
       const off = view.subscribe((state) => {
         if (!root.isConnected) {
           off();

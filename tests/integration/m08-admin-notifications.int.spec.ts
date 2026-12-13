@@ -6,10 +6,6 @@ import { begin, ok, post } from './support/activation-fixtures';
 import { countRows, Phone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M08.06 on a REAL PostgreSQL and the real administration pipeline: who sees which notifications (SYSTEM both apps, an ADMIN only the apps it may VIEW),
-// the search filters, the detail with its push attempts and the evidence, the settings (SYSTEM writes, an ADMIN reads, versions, bounds, audit), and the
-// announcement previews and sends. Existing event-producer rows are seeded here (M07/M04 producers are covered by m08-notifications).
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 interface AdminLogin {
   readonly cookie: string;
@@ -127,7 +123,6 @@ describe('M08.06 — notification administration', () => {
     expect(failed.note).toContain('không có nghĩa');
     const skipped = adminData(await get(systemLogin(), `/notifications/${ids.ship}`)) as Json;
     expect(skipped.channels[1]).toMatchObject({ status: 'SKIPPED', skip_reason: 'NO_TOKEN', reason_text: 'Tài khoản chưa có thiết bị nhận thông báo đẩy' });
-    // No reason is ever invented from the absence of a push: a SENT row has none.
     const sent = adminData(await get(systemLogin(), `/notifications/${ids.food}`)) as Json;
     expect(sent.channels[1]).toMatchObject({ status: 'SENT', reason_text: null, last_error_code: null });
   });
@@ -140,8 +135,6 @@ describe('M08.06 — notification administration', () => {
     expect((shopOnly.failures as Json[]).some((f) => f.notification_id === ids.failed)).toBe(false);
     expect(all.push_provider_configured).toBe(false);
 
-    // Issue #259: the COUNTERS follow the same scope as the lists. The seeded FAILED push and the NO_TOKEN skip belong to SHIP; the Food-only viewer counts neither,
-    // the Shipper-only viewer counts them, and neither single-app viewer is given the system-wide dead-event or goods-case figures.
     const counters = (r: Json): Json => r.counters as Json;
     expect(counters(shopOnly).failed_pushes).toBe(0);
     expect(counters(shopOnly).no_device).toBe(0);
@@ -179,7 +172,6 @@ describe('M08.06 — notification administration', () => {
     const written = await putConfig(systemLogin(), '/notifications/config', body);
     expect([written.status, written.text.slice(0, 200)]).toEqual([200, written.text.slice(0, 200)]);
     expect(adminData(written)).toMatchObject({ version: 1, default_sound: false, visible_days: 60, purge_days: 300, retry_max_attempts: 4 });
-    // A stale version is refused; a bound is refused; the timers are not accepted as settings.
     expect((await putConfig(systemLogin(), '/notifications/config', body)).status).toBe(409);
     for (const bad of [{ ...body, expected_version: 1, visible_days: 6 }, { ...body, expected_version: 1, purge_days: 30 }, { ...body, expected_version: 1, retry_max_attempts: 11 }, { ...body, expected_version: 1, search_stop_minutes: 10 }]) {
       expect((await putConfig(systemLogin(), '/notifications/config', bad)).status).toBe(400);

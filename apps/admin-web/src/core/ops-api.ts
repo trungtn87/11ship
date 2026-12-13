@@ -1,6 +1,3 @@
-// HTTP client of "Vận hành hệ thống" (M13): GET/POST /v1/admin/ops/*. Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every
-// answer is parsed strictly: a body without the documented shape is "unknown", never half-shown data. Nothing is stored here. There is no call that deploys a
-// server, runs a command, takes a path or a URL, or edits a log line; the Discord webhook is only ever SENT (typed once by SYSTEM) and never read back.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -48,7 +45,6 @@ import {
   VpsSummary,
 } from './ops.js';
 
-/** The transport's base: this client's paths start with /admin. */
 export const OPS_BASE = '/v1';
 
 const STATES: readonly string[] = ['OK', 'WARNING', 'CRITICAL', 'NO_DATA', 'STALE'];
@@ -612,7 +608,6 @@ const readOf = <T>(result: ApiResult<T>): OpsRead<T> => {
   return failureOf(result);
 };
 
-/** The real OpsSource. It keeps nothing: no rows, no versions, no keys, no webhook. */
 export function createOpsSource(api: AdminOpsApi, session?: CsrfPort): OpsSource {
   const write = async <T>(call: (csrf: string) => Promise<ApiResult<Record<string, unknown>>>, map: (d: Record<string, unknown>) => T | undefined): Promise<OpsWrite<T>> => {
     if (session === undefined) return { kind: 'not-wired' };
@@ -628,7 +623,6 @@ export function createOpsSource(api: AdminOpsApi, session?: CsrfPort): OpsSource
   return {
     async me() {
       const r = await api.me();
-      // An administrator without a grant is answered 403 on the pages; "me" turns that into NONE so the menu can simply hide the section.
       return r.kind === 'ok' ? { kind: 'ready', data: r.data } : readOf(r);
     },
     async overview() {
@@ -662,7 +656,6 @@ export function createOpsSource(api: AdminOpsApi, session?: CsrfPort): OpsSource
     async saveConfig(request) {
       const r = await write((csrf) => api.saveConfig(csrf, request), () => true as const);
       if (r.kind !== 'ok') return r;
-      // The answer of a save is the next state: it is read again (one GET) so the page never shows a body it did not parse strictly.
       const next = await api.config();
       return next.kind === 'ok' ? { kind: 'ok', data: next.data } : { kind: 'unknown' };
     },

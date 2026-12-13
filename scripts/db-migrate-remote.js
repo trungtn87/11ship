@@ -1,25 +1,5 @@
 'use strict';
 
-// `npm run db:migrate:remote [-- --apply]` — the ONLY supported way to migrate a remote (staging/production)
-// database. It is a dedicated, explicit path (M00-D1):
-//   - never runs at build or start; the Render service does not even hold the credential it uses;
-//   - uses MIGRATION_DATABASE_URL (the migration role), which must differ from the runtime DATABASE_URL role;
-//   - applies the same strict TLS as the application (same compiled module: CA from DB_SSL_CA / DB_SSL_CA_FILE,
-//     certificate chain and host name verified, no query string, no NODE_TLS_REJECT_UNAUTHORIZED=0);
-//   - needs the operator to type the target (host:port/database/project ref) in MIGRATION_CONFIRM_TARGET;
-//   - accepts only the Supabase SESSION pooler (port 5432) and checks that runtime and migration URLs name the same
-//     host, port, database and project ref (a shared pooler host serves many projects) with different roles;
-//   - DB_REMOTE_TARGET=SELF_HOSTED (M00-VPS-01) selects the one self-hosted staging PostgreSQL instead: localhost:5432/
-//     ship11_staging, roles ship11_migrator / ship11_app, APP_ENV=staging only, MIGRATION_CONFIRM_TARGET=
-//     localhost:5432/ship11_staging, and the connected database/role/TLS are verified from the server before anything
-//     is read or changed (rules in scripts/db-remote-target.js). Not set means SUPABASE; any other value is refused;
-//   - defaults to a read-only CHECK (server version, role, pending migrations); only "--apply" changes anything;
-//   - keeps node-pg-migrate's own lock enabled, so two operators cannot migrate at once;
-//   - keeps the migration history in app.pgmigrations and never creates anything in Supabase's public schema;
-//   - does not read .env, and prints only names, counts and migration file names, never a URL, password or CA.
-// Needs the compiled application (`npm run build`), because the TLS rules live in apps/backend/src and are not
-// duplicated here. Local and CI databases keep using `npm run db:migrate`.
-
 const { existsSync, readdirSync } = require('node:fs');
 const path = require('node:path');
 const {
@@ -34,18 +14,13 @@ const {
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MIGRATIONS_DIR = path.join(REPO_ROOT, 'database', 'migrations');
 const MIGRATIONS_TABLE = 'pgmigrations';
-// The history table lives in the application schema, NOT in "public": public belongs to Supabase (its Data API
-// exposes it), and this project must not create objects there. Local and CI databases keep node-pg-migrate's
-// default (public.pgmigrations) because they use `npm run db:migrate`, which this command never touches.
 const MIGRATIONS_SCHEMA = 'app';
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
-const MIN_SERVER_VERSION_NUM = 170000; // PostgreSQL 17
+const MIN_SERVER_VERSION_NUM = 170000;
 const REMOTE_APP_ENVS = new Set(['staging', 'production']);
 const PROGRAM = 'db:migrate:remote';
 
 const SESSION_POOLER_PORT = 5432;
-// Supabase pooler user names have the form <role>.<project ref>. The project ref is how a shared pooler host tells
-// projects apart, so it is part of the target identity. Refs are 20 lowercase alphanumeric characters.
 const POOLER_USERNAME = /^([A-Za-z_][A-Za-z0-9_]*)\.([a-z0-9]{20})$/;
 
 function parseDatabaseUrl(raw) {
@@ -70,10 +45,6 @@ function parseDatabaseUrl(raw) {
   }
 }
 
-/**
- * Gate for one URL of the Supabase path: usable URL, SESSION pooler port, pooler user name <role>.<project ref>.
- * Returns { target } or { problem } where the problem names the variable and the rule, never a value.
- */
 function checkSessionPoolerTarget(raw, variable) {
   const target = raw === undefined ? undefined : parseDatabaseUrl(raw);
   if (target === undefined) {
@@ -90,14 +61,6 @@ function checkSessionPoolerTarget(raw, variable) {
   return { target };
 }
 
-/**
- * The shared target gates of every remote operator command (db:migrate:remote). The operator
- * picks the target with DB_REMOTE_TARGET (see ./db-remote-target.js): SELF_HOSTED goes to its own gates; SUPABASE, or the
- * variable not set at all, keeps the Supabase path below exactly as it was; any other value fails here, before anything
- * connects. Pure; names only, never a value.
- * Returns { problem } or { kind, target, runtime, rawUrl, confirmTarget }, where confirmTarget is the exact text the
- * operator must type in MIGRATION_CONFIRM_TARGET.
- */
 function checkRemoteTargets(env) {
   const selected = resolveRemoteTargetSelector(env);
   if (selected.problem !== undefined) {
@@ -109,11 +72,6 @@ function checkRemoteTargets(env) {
   return checkSupabaseTargets(env);
 }
 
-/**
- * The Supabase path (M00-D1): both URLs are the Supabase SESSION pooler on port 5432 with <role>.<project ref> user
- * names; the runtime DATABASE_URL is REQUIRED and must name the same host, port, database and project as
- * MIGRATION_DATABASE_URL, with a different role.
- */
 function checkSupabaseTargets(env) {
   const rawUrl = env.MIGRATION_DATABASE_URL;
   const migration = checkSessionPoolerTarget(rawUrl, 'MIGRATION_DATABASE_URL');
@@ -122,8 +80,6 @@ function checkSupabaseTargets(env) {
   }
   const target = migration.target;
 
-  // The runtime URL is REQUIRED and must describe the same database as the migration URL, with a different role.
-  // Without it the role split (and the project check) could not be proven, so the command stops.
   const runtimeCheck = checkSessionPoolerTarget(env.DATABASE_URL, 'DATABASE_URL');
   if (runtimeCheck.target === undefined) {
     return { problem: runtimeCheck.problem };
@@ -139,16 +95,11 @@ function checkSupabaseTargets(env) {
   return { kind: 'SUPABASE', target, runtime, rawUrl, confirmTarget: `${target.host}:${target.port}/${target.database}/${target.projectRef}` };
 }
 
-/**
- * SELF_HOSTED only: after connecting (over verified TLS) the SERVER's own answer must be the operator target — database,
- * role, port, TLS in use, no elevated role attribute. Read-only. Returns a fixed problem sentence or undefined.
- */
 async function checkConnectedIdentity(client) {
   const result = await client.query(SELF_HOSTED_IDENTITY_SQL);
   return selfHostedIdentityProblem(result.rows[0]);
 }
 
-/** SELF_HOSTED only: schema app must be owned by the connected migration role (read-only). */
 async function schemaOwnedByCurrentUser(client, schema = MIGRATIONS_SCHEMA) {
   assertIdentifier(schema);
   const result = await client.query('SELECT pg_get_userbyid(nspowner) = current_user AS owned FROM pg_namespace WHERE nspname = $1', [schema]);
@@ -174,7 +125,6 @@ async function schemaExists(client, schema = MIGRATIONS_SCHEMA) {
   return result.rows[0].present === true;
 }
 
-/** Applied vs pending migrations. Read-only. Schema and table are constants (the schema is validated), never user input. */
 async function readMigrationState(client, dir = MIGRATIONS_DIR, schema = MIGRATIONS_SCHEMA) {
   assertIdentifier(schema);
   const files = listMigrationFiles(dir);
@@ -193,7 +143,6 @@ async function readMigrationState(client, dir = MIGRATIONS_DIR, schema = MIGRATI
   };
 }
 
-/** node-pg-migrate runs on OUR already-connected, TLS-verified client, so it cannot use any other TLS setting. */
 async function defaultRunMigrations({ client, dir, log, schema = MIGRATIONS_SCHEMA }) {
   assertIdentifier(schema);
   const { runner } = await import('node-pg-migrate');
@@ -202,11 +151,9 @@ async function defaultRunMigrations({ client, dir, log, schema = MIGRATIONS_SCHE
     dir,
     direction: 'up',
     migrationsTable: MIGRATIONS_TABLE,
-    // The schema must already exist (created by the operator, owned by the migration role); the tool never creates it.
     migrationsSchema: schema,
     createMigrationsSchema: false,
     checkOrder: true,
-    // The tool's advisory lock stays on: there is deliberately no noLock here.
     log,
     logger: { debug: () => undefined, info: log, warn: log, error: log },
   });
@@ -229,7 +176,6 @@ function loadDefaultDeps() {
   };
 }
 
-/** Returns the process exit code. All I/O goes through `out`/`err` and `deps`, so it can be tested without a database. */
 async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, err = console.error }) {
   const fail = (message) => {
     err(`${PROGRAM}: ${message}`);
@@ -281,8 +227,6 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
     await client.connect();
 
     if (selfHosted) {
-      // The URL is only a claim. Before the version check, the history read or any migration, the server itself must
-      // say it is ship11_staging, as ship11_migrator, on port 5432, over TLS, with no elevated role attribute.
       stage = 'identity';
       const identityProblem = await checkConnectedIdentity(client);
       if (identityProblem !== undefined) {

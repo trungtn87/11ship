@@ -39,19 +39,12 @@ interface CookieResponse {
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/** The no-store headers for everything this controller answers, errors included (see AdminAuthModule.configure). */
 export function noStoreMiddleware(_request: unknown, response: CookieResponse, next: () => void): void {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('Pragma', 'no-cache');
   next();
 }
 
-/**
- * HTTP adapter of the administration authentication, under /v1/admin-auth. It checks the transport rules (exact
- * Origin, JSON content type, CSRF header is passed to the services), parses strictly, calls ONE service and sets or
- * clears the cookies. No token or secret is ever put into a JSON body except the TOTP enrollment secret, and nothing
- * here logs a body, a header or a cookie.
- */
 @Controller('admin-auth')
 export class AdminAuthController {
   readonly #origins: ReadonlySet<string>;
@@ -191,7 +184,6 @@ export class AdminAuthController {
     };
   }
 
-  /** Every administration POST: the Origin must be exactly one of the configured origins, and the body must be JSON. */
   #assertPostTransport(request: AdminRequest): void {
     const origin = request.headers.origin;
     if (typeof origin !== 'string' || !this.#origins.has(origin)) {

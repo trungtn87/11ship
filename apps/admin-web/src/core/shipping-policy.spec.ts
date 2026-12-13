@@ -46,7 +46,7 @@ describe('M06-A admin web - typing', () => {
     expect(parseKm('5.5')).toBe(5500);
     expect(parseKm('5,5')).toBe(5500);
     expect(parseKm('0.125')).toBe(125);
-    expect(parseKm('1.9999')).toBeUndefined(); // a fourth decimal would need rounding: refused
+    expect(parseKm('1.9999')).toBeUndefined();
     for (const bad of ['', '-1', '1e3', 'abc', '1.', '.5', '10000']) {
       expect(parseKm(bad)).toBeUndefined();
     }
@@ -72,13 +72,13 @@ describe('M06-A admin web - validateEditing (three fixed bands, same rules as th
   it('accepts three increasing bounds and returns three continuous bands in metres', () => {
     expect(validateEditing(model(['3', '6', '10'])).table).toEqual(TABLE);
     expect(validateEditing(toEditing(TABLE)).table).toEqual(TABLE);
-    expect(validateEditing(model(['3', '6', '14'])).table?.tiers[2]).toEqual({ fromM: 6000, toM: 14000, feeVnd: 20000 }); // about 10 km is not a hard limit
+    expect(validateEditing(model(['3', '6', '14'])).table?.tiers[2]).toEqual({ fromM: 6000, toM: 14000, feeVnd: 20000 });
   });
 
   it('always has exactly three bands (the model cannot hold a fourth) and starts empty when nothing is applied', () => {
     expect(toEditing(null).bounds).toHaveLength(3);
     expect(toEditing(null).fees).toHaveLength(3);
-    expect(toEditing({ tiers: TABLE.tiers.slice(0, 2) }).bounds).toEqual(['', '', '']); // not a v1.1 table: not shown as one
+    expect(toEditing({ tiers: TABLE.tiers.slice(0, 2) }).bounds).toEqual(['', '', '']);
     expect(validateEditing(toEditing(null)).table).toBeUndefined();
   });
 
@@ -116,8 +116,8 @@ describe('M06-A admin web - api', () => {
     for (const bad of [
       { ...state, history: 'x' },
       { ...state, active: { ...version, version_no: 0 } },
-      { ...state, active: { ...version, legacy: false, tiers: wire.tiers.slice(0, 2) } }, // a current version with two bands
-      { ...state, active: { ...version, tail: { base_fee_vnd: 1, step_m: 1, step_fee_vnd: 1 } } }, // a current version with a tail
+      { ...state, active: { ...version, legacy: false, tiers: wire.tiers.slice(0, 2) } },
+      { ...state, active: { ...version, tail: { base_fee_vnd: 1, step_m: 1, step_fee_vnd: 1 } } },
       { ...state, active: { ...version, tiers: [{ from_m: 0.5, to_m: 1, fee_vnd: 1 }, ...wire.tiers.slice(1)] } },
       { ...state, draft: { ...state.draft, tiers: wire.tiers.slice(0, 2) } },
     ]) {

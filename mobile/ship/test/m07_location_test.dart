@@ -6,10 +6,6 @@ import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 import 'package:ship/ship_m07.dart';
 
-// Sharing the Shipper's position (M07.06 / M14). The Android service is the ONLY sender; the app starts and stops it and reads what it reports:
-// observing never starts GPS, the app never sends a position itself, a start waits until the server has accepted a position of this start,
-// the server's words (keep sharing or not) reach the caller, and stopping really stops.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 class _Feed extends LocationFeed {
@@ -35,7 +31,6 @@ class _Feed extends LocationFeed {
   Future<void> stop() async => stops++;
 }
 
-/// A snapshot as the service reports it: the position, and (when the service has sent one) what the server accepted.
 Map<String, dynamic> fix({bool fresh = true, double lat = 22.66, double lon = 106.25, int time = 1792314000000, int? uploadedAt, String? uploadState, bool? shouldShare, bool? intentOnline, bool recording = true}) => <String, dynamic>{
       'recording': recording, 'lat': lat, 'lon': lon, 'accuracy': 12.0, 'fresh': fresh, 'time': time,
       if (uploadedAt != null) 'uploadedAt': uploadedAt,
@@ -105,6 +100,44 @@ void main() {
     t.reporter.onAck = acks.add;
     await t.reporter.onSnapshot(fix(recording: false, uploadedAt: ms(t.clock.last), uploadState: 'OK', shouldShare: false));
     expect(acks, isEmpty);
+    expect(t.reporter.serverHasPosition, isFalse);
+  });
+
+  test('reattaching to a running service keeps the first accepted report', () async {
+    final t = await build();
+    final List<LocationAck> acks = <LocationAck>[];
+    t.reporter.onAck = acks.add;
+    final int at = ms(t.clock.last);
+    await t.reporter.onSnapshot(fix(time: at, uploadedAt: at, uploadState: 'OK', shouldShare: true, intentOnline: true));
+    expect(t.reporter.sharing, isTrue);
+    expect(acks.length, 1);
+    expect(t.reporter.serverHasPosition, isTrue);
+  });
+
+  test('an accepted report older than the fresh window is not an answer', () async {
+    final t = await build();
+    final List<LocationAck> acks = <LocationAck>[];
+    t.reporter.onAck = acks.add;
+    final Future<bool> pending = t.reporter.acquire();
+    await Future<void>.delayed(Duration.zero);
+    final int now = ms(t.clock.last);
+    await t.reporter.onSnapshot(fix(time: now, uploadedAt: now - ShipLocationReporter.freshAck.inMilliseconds, uploadState: 'OK', shouldShare: true, intentOnline: true));
+    expect(await pending, isFalse);
+    expect(acks, isEmpty);
+    expect(t.reporter.lastUpload, isNull);
+  });
+
+  test('an accepted report that is already old goes stale after only the time it has left', () async {
+    final t = await build();
+    await t.reporter.start();
+    final int now = ms(t.clock.last);
+    await t.reporter.onSnapshot(fix(time: now, uploadedAt: now - ShipLocationReporter.freshAck.inMilliseconds + 50, uploadState: 'OK'));
+    expect(t.reporter.serverHasPosition, isTrue);
+    int notified = 0;
+    t.reporter.addListener(() => notified++);
+    t.clock.add(t.clock.last.add(const Duration(milliseconds: 100)));
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(notified, 1);
     expect(t.reporter.serverHasPosition, isFalse);
   });
 
@@ -190,7 +223,7 @@ void main() {
     for (final (String, Map<String, dynamic>) state in <(String, Map<String, dynamic>)>[
       ('Đã có vị trí mới', fix(time: ms(t.clock.last))),
       ('GPS đang tắt', {'gpsEnabled': false}),
-      ('Đang lấy vị trí', {'gpsEnabled': true, 'fixState': 'DISABLED'}), // provider re-enabled before the next recorder cycle
+      ('Đang lấy vị trí', {'gpsEnabled': true, 'fixState': 'DISABLED'}),
       ('Chưa cấp quyền vị trí', {'permissionGranted': false}),
       ('Hết thời gian chờ định vị', {'fixState': 'TIMEOUT'}),
       ('Không lấy được vị trí', {'fixState': 'UNAVAILABLE'}),

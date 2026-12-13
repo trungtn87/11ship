@@ -9,16 +9,12 @@ import 'package:ship/ship_home.dart';
 import 'package:ship/ship_m07.dart';
 import 'package:ship/ship_online.dart';
 
-// S01 "Bật định vị ngay": one local fix for drawing the receiving area. It asks for the location permission only, never starts sharing, never sends a
-// position and never changes the online switch, for a guest and for a signed-in shipper alike.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 const String _denied = 'Bạn chưa cho 11Ship dùng vị trí nên chưa vẽ được khu vực nhận đơn quanh bạn.';
 const String _disabled = 'Định vị của điện thoại đang tắt. Bật định vị để xem khu vực nhận đơn.';
 const String _failed = 'Chưa lấy được vị trí. Hãy ra nơi thoáng hơn rồi thử lại.';
 
-/// The phone's location feed: records what the app asks of the service. Nothing here is a server call.
 class _Feed extends LocationFeed {
   int starts = 0;
   int stops = 0;
@@ -37,7 +33,6 @@ class _Feed extends LocationFeed {
   Future<void> openSettings(String kind) async => settings.add(kind);
 }
 
-/// The one-shot fix source behind the button: returns [next] (a fix or a refusal) and counts the asks.
 class _Locator implements LocationProvider {
   Object next = LocationFix(latitude: 22.67, longitude: 106.26, accuracyMeters: 12, takenAt: DateTime.utc(2026, 11, 14, 8));
   int calls = 0;
@@ -73,7 +68,6 @@ class _Home {
   final _Feed feed;
   final DriverController? driver;
 
-  /// Requests that change something on the server (anything but a read).
   List<RecordedRequest> get writes => api.requests.where((RecordedRequest r) => r.method != 'GET').toList();
 }
 
@@ -109,7 +103,6 @@ Future<void> _pumpHome(WidgetTester tester, _Home h) async {
   await tester.pump();
 }
 
-/// The app's own font, so text wraps as on a phone (the test default, Ahem, draws every glyph as a full em box and changes the line count).
 Future<void> _loadAppFonts() async {
   final FontLoader loader = FontLoader('packages/n11_shared/PlusJakartaSans');
   for (final String w in <String>['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
@@ -137,9 +130,7 @@ void main() {
               child: ShipHomeLayout(
                 reason: kOnlineReason,
                 onNotifications: () {},
-                // The CI run had the "Không có kết nối mạng" alert (about 148 px) above the receiving area; the same height is used here.
                 alert: const SizedBox(key: Key('ci-offline-alert'), width: double.infinity, height: 148),
-                // The guest footer seen in the same CI screenshot ("Đăng nhập tài khoản shipper").
                 footer: N11Link('Đăng nhập tài khoản shipper', onPressed: () {}),
                 onLocate: () {},
               ),
@@ -156,11 +147,9 @@ void main() {
     final Rect panel = tester.getRect(find.byKey(const Key('home-v5-map-panel')));
     final Rect button = tester.getRect(find.byKey(const Key('home-locate-cta')));
     expect(find.byKey(const Key('home-radius-pending')), findsOneWidget);
-    // The button is laid over the map's top-right corner: inside the map panel, above the navigation, and not moving the map.
     expect(panel.contains(button.topLeft) && panel.contains(button.bottomRight), isTrue);
     expect(button.center.dy, lessThan(730));
     expect(button.bottom, lessThan(navTop));
-    // The map frame starts above the navigation and its label band (top 56 px) is on the first screen.
     expect(panel.top + 56, lessThan(navTop), reason: 'the map label band must be visible above the navigation');
     expect(tester.takeException(), isNull);
   });

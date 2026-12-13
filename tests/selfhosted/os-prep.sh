@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# CI only (GitHub Actions, Ubuntu 24.04, disposable runner): the runbook's OS-level preparation on a real PostgreSQL 17 cluster
-# with two real OS users (root, postgres), the real directory/file modes, peer authentication, TLS 1.3 and SCRAM over TCP
-# (review F1 and F3 of PR #70). Run as:  sudo -E bash tests/selfhosted/os-prep.sh   from the repository root.
-# It refuses to run anywhere else: it installs certificates, replaces pg_hba.conf and creates roles.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = "true" ] || { echo "refused: this test only runs in GitHub Actions" >&2; exit 1; }
 [ "${SELFHOSTED_OS_PREP_CONFIRM:-}" = "disposable-ci-runner" ] || { echo "refused: set SELFHOSTED_OS_PREP_CONFIRM=disposable-ci-runner" >&2; exit 1; }
@@ -17,7 +13,7 @@ ok() { pass=$((pass + 1)); echo "ok - $*"; }
 die() { echo "NOT OK - $*" >&2; exit 1; }
 pg() { runuser -u postgres -- psql -X -Atq -d postgres -c "$1"; }
 roles_count() { pg "select count(*) from pg_roles where rolname like 'ship11\_%'"; }
-expect_fail_clean() { # description, then command...; the command must fail and create nothing
+expect_fail_clean() {
   local what="$1"; shift
   if "$@" >/tmp/os-prep.out 2>&1; then die "$what: expected a refusal"; fi
   [ "$(roles_count)" = "0" ] || die "$what: a role exists after a refusal"
@@ -58,7 +54,6 @@ install -d -m 700 "$secrets"
 step "negative control: the OLD procedure cannot work (postgres cannot read root's secrets)"
 if runuser -u postgres -- cat "$secrets/app.pw" >/dev/null 2>&1; then die "postgres can read the root-only secret file"; fi
 ok "the postgres OS user cannot read $secrets (so a backtick inside psql could not either)"
-# The SQL file used directly, without the variables, must refuse with a non-zero exit before creating anything.
 expect_fail_clean "SQL run without the variables is refused (non-zero) and creates nothing" \
   runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d postgres -f "$sel/01-roles-database.sql"
 expect_fail_clean "an EMPTY variable is refused (non-zero) and creates nothing" \
@@ -93,11 +88,10 @@ if grep -rqF -e "$(cat "$secrets/app.pw")" /var/log/postgresql/ 2>/dev/null; the
 ok "second run refused at CREATE ROLE and the failing statement is not logged"
 
 step "TCP + TLS 1.3 + SCRAM with the passwords from the ORIGINAL files, for both roles"
-login() { # role, file, db, trust
+login() {
   PGSSLROOTCERT="$4" PGPASSWORD="$(cat "$2")" psql -X -Atq "host=localhost port=5432 dbname=$3 user=$1 sslmode=verify-full" -c "select current_user || ' tls=' || (select ssl from pg_stat_ssl where pid=pg_backend_pid())"
 }
-# On a failure show psql's own message (it never contains the password) before stopping.
-expect_login() { # role, file, trust, expected output
+expect_login() {
   local got
   got="$(login "$1" "$2" ship11_staging "$3" 2>/tmp/os-prep.login.err)" || { cat /tmp/os-prep.login.err >&2; die "login of $1 failed"; }
   [ "$got" = "$4" ] || die "login of $1 returned an unexpected identity"
@@ -125,7 +119,6 @@ step "F3 on the real server: CA rotation: a new CA's certificate is refused unti
 "$sel/make-pki.sh" new /root/ship11-pki-rotated >/dev/null
 old_ca=/etc/11ship/db-ca.crt
 cp "$old_ca" /root/old-ca.crt
-# switch the server to the NEW CA's certificate while clients still trust only the OLD CA -> must be refused
 install -o postgres -g postgres -m 644 /root/ship11-pki-rotated/server.crt /etc/postgresql/17/main/tls/server.crt
 install -o postgres -g postgres -m 600 /root/ship11-pki-rotated/server.key /etc/postgresql/17/main/tls/server.key
 systemctl reload postgresql@17-main; sleep 2

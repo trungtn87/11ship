@@ -13,13 +13,6 @@ export interface ReminderRunResult {
   readonly invalid: number;
 }
 
-/**
- * Turns the reminders M07 decided on (stored when the event was consumed) into notifications (M08.04). M07 owns the timers (5 and 15 minutes of a search, the
- * stop at 30, a pickup reminder every 5 minutes from the acceptance); M08 never starts or moves a timer. Before anything is sent EVERY reminder is checked
- * again against the rows as they are now (state, assignment, owner, deadline): a delivery that was picked up, taken back, cancelled or stopped silences its
- * reminder, and a reminder that waited past its own window is dropped, never sent late. Several deliveries due together for the same person and kind become
- * ONE notification ("Bạn còn 2 đơn chưa lấy hàng"). All state is in the table, so a restart neither resets a time nor replays old marks.
- */
 @Injectable()
 export class ReminderBatcher {
   constructor(
@@ -38,7 +31,6 @@ export class ReminderBatcher {
       const nowMs = Number(clock.rows[0]?.now_ms ?? '0');
 
       const groups = new Map<string, { head: ReminderRow; valid: { row: ReminderRow; code: string }[] }>();
-      // For one assignment only the LATEST pickup reminder counts: an older one in the same backlog is dropped, not added.
       const latestPickup = new Map<string, number>();
       for (const r of due) {
         if (r.kind === 'PICKUP' && r.assignmentId !== null) {

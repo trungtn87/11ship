@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// M02 "Top món mua trong ngày": the HTTP port reads the server's ranking as the dish rows it is, with the day's count and the shop.
 
 final Uri base = Uri.parse('https://api.example.test');
 
@@ -12,6 +11,7 @@ void main() {
     final HttpDiscoveryApi api = HttpDiscoveryApi(transport: transport, base: base);
     transport.routes['GET /v1/discovery/rankings?area_id=a1&limit=5'] = (_, __, ___, ____) async => json(200, <String, Object?>{
           'data': <String, Object?>{
+            'enabled': true,
             'dishes': <Object?>[
               <String, Object?>{
                 'item_id': 'd2',
@@ -33,7 +33,9 @@ void main() {
             'next_refresh_ms': 60000,
           },
         });
-    final List<DishHit> dishes = await api.rankings(areaId: 'a1');
+    final DayRanking ranking = await api.rankings(areaId: 'a1');
+    expect(ranking.enabled, isTrue);
+    final List<DishHit> dishes = ranking.dishes;
     expect(dishes, hasLength(1));
     expect(dishes.single.itemId, 'd2');
     expect(dishes.single.soldToday, 7);
@@ -49,6 +51,17 @@ void main() {
     transport.routes['GET /v1/discovery/rankings?area_id=a1&limit=30'] = (_, __, ___, ____) async => json(200, <String, Object?>{
           'data': <String, Object?>{'dishes': <Object?>[], 'next_refresh_ms': null},
         });
-    expect(await api.rankings(areaId: 'a1', limit: 30), isEmpty);
+    expect((await api.rankings(areaId: 'a1', limit: 30)).dishes, isEmpty);
+  });
+
+  test('the ranking is enabled only when the server says so', () async {
+    for (final Object? enabled in <Object?>[null, false, 'true', 1]) {
+      final FakeApiTransport transport = FakeApiTransport();
+      final HttpDiscoveryApi api = HttpDiscoveryApi(transport: transport, base: base);
+      transport.routes['GET /v1/discovery/rankings?area_id=a1&limit=1'] = (_, __, ___, ____) async => json(200, <String, Object?>{
+            'data': <String, Object?>{if (enabled != null) 'enabled': enabled, 'dishes': <Object?>[]},
+          });
+      expect((await api.rankings(areaId: 'a1', limit: 1)).enabled, isFalse, reason: '$enabled');
+    }
   });
 }

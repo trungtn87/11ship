@@ -1,27 +1,12 @@
 'use strict';
 
-// Go-live data purge (issue #439), the engine. No connection logic and no argument parsing here (see scripts/golive-purge.js): it takes an
-// already connected pg client of the OWNER role (ship11_migrator) so that the tests can run exactly the same code on a CI database.
-//
-// What it guarantees:
-//   - fail closed: it refuses when a table of schema app is not classified in golive-purge-policy.js, when there is not exactly one SYSTEM
-//     account (ACTIVE, with a password and an ACTIVE TOTP factor), or when the classification cannot be applied through the foreign keys;
-//   - dry run (the default) reads inside a READ ONLY transaction that is rolled back, so it cannot write;
-//   - execute is ONE transaction under an advisory lock with lock_timeout; the append-only / no-delete triggers are disabled by NAME only
-//     on the tables the purge touches, and the original enable state of every trigger is restored and verified before COMMIT;
-//   - any failed post-condition (a row left in a wiped table, a PARTIAL table not equal to the plan, a KEEP table that changed size, an
-//     orphan foreign key, a trigger left in another state, not exactly one SYSTEM) throws, and the transaction is rolled back.
-// It never drops anything, never changes a sequence (identity continues), never disables internal FK triggers and never touches roles or grants.
-
 const { SCHEMA, KEEP, PARTIAL, WIPE, SOFT_ATTRIBUTION, TRIGGER_EXCEPTIONS, classify } = require('./golive-purge-policy.js');
 
-// Fixed key of the advisory lock: a second purge (or any other holder of this key) waits at most lock_timeout and then gives up.
 const ADVISORY_LOCK_KEY = 4390439439;
 const LOCK_TIMEOUT = '15s';
 const STATEMENT_TIMEOUT = '10min';
 
 class PurgeError extends Error {
-  /** outcome: 'REFUSED' / 'ROLLED_BACK' (nothing changed) or 'UNKNOWN' (the connection was lost while COMMIT was in flight). */
   constructor(message, details, outcome = 'ROLLED_BACK') {
     super(message);
     this.name = 'PurgeError';
@@ -69,14 +54,8 @@ async function loadTriggers(client) {
   ).rows.map((r) => ({ table: r.table_name, name: r.name, enabled: r.enabled, type: r.type }));
 }
 
-// pg_trigger.tgtype event bits.
 const TRIGGER_EVENT = { DELETE: 8, UPDATE: 16, TRUNCATE: 32 };
 
-/**
- * The user triggers that would FIRE on an operation this purge performs (TRUNCATE of a closed wipe set, DELETE of the other wipe/partial tables,
- * UPDATE of the attribution columns). A trigger that is DISABLED ('D') or REPLICA-only ('R') does not fire in this session, so it is not a conflict.
- * Each conflict must be approved by name in TRIGGER_EXCEPTIONS; an unapproved one stops the purge (it is left ENABLED, never switched off).
- */
 function triggerConflicts(triggers, truncate, deleteOrder, attribution) {
   const operations = new Map();
   const add = (table, op) => operations.set(table, new Set([...(operations.get(table) ?? []), op]));
@@ -86,7 +65,6 @@ function triggerConflicts(triggers, truncate, deleteOrder, attribution) {
   return triggers.filter((t) => (t.enabled === 'O' || t.enabled === 'A') && [...(operations.get(t.table) ?? [])].some((op) => (t.type & TRIGGER_EVENT[op]) !== 0));
 }
 
-/** Exactly one SYSTEM, ACTIVE, able to sign in (password + ACTIVE TOTP factor). Throws PurgeError otherwise. */
 async function findSystem(client) {
   const rows = (
     await client.query(
@@ -107,7 +85,6 @@ async function findSystem(client) {
   return { userId: system.user_id };
 }
 
-/** Split of the WIPE tables: TRUNCATE (closed set, nothing outside it points at it) or DELETE (a kept table still references it). */
 function partition(present, fks) {
   const wipe = new Set(WIPE.filter((t) => present.has(t)));
   const truncate = new Set(wipe);
@@ -123,9 +100,8 @@ function partition(present, fks) {
   }
   const deleteTables = [...wipe].filter((t) => !truncate.has(t));
   const partials = Object.keys(PARTIAL).filter((t) => present.has(t));
-  // Delete order: a table is deleted BEFORE the tables it references (children first). Self references are one statement, so ignored.
   const nodes = new Set([...deleteTables, ...partials]);
-  const indegree = new Map([...nodes].map((n) => [n, 0])); // number of nodes that still have to be deleted before n
+  const indegree = new Map([...nodes].map((n) => [n, 0]));
   const children = new Map([...nodes].map((n) => [n, []]));
   for (const fk of fks) {
     if (fk.child !== fk.parent && nodes.has(fk.child) && nodes.has(fk.parent)) {
@@ -156,7 +132,7 @@ function attributionColumns(present, fks) {
     const kind = classify(fk.child);
     if (kind !== 'KEEP' && kind !== 'PARTIAL') continue;
     const column = fk.childCols[0];
-    if (kind === 'PARTIAL' && PARTIAL[fk.child].rowOwnerColumn === column) continue; // that column decides which rows stay (they are SYSTEM's)
+    if (kind === 'PARTIAL' && PARTIAL[fk.child].rowOwnerColumn === column) continue;
     cols.push({ table: fk.child, column, kind: 'FK' });
   }
   for (const soft of SOFT_ATTRIBUTION) {
@@ -171,7 +147,6 @@ async function countTable(client, table, systemId) {
   return { total: row.total, keep: row.keep };
 }
 
-/** Everything the purge is going to do, computed from the live catalog. Read-only. */
 async function buildPlan(client) {
   const catalog = await loadCatalog(client);
   const present = new Set(catalog.tables);
@@ -267,11 +242,6 @@ async function setTriggerState(client, entry, enabled) {
   await client.query(`ALTER TABLE ${target} ${clause} ${name}`);
 }
 
-/**
- * Content fingerprint of the rows that must survive, per KEEP / PARTIAL table: md5 over every kept row as jsonb, WITHOUT the attribution columns
- * that move to SYSTEM on purpose. It covers the SYSTEM credential (password hash), membership, TOTP ciphertext / iv / tag / state, the kept
- * configuration and the migration history, so a changed value fails the check even when the row count is the same.
- */
 async function fingerprints(client, plan, { allRows }) {
   const out = new Map();
   for (const t of plan.tables) {
@@ -309,7 +279,6 @@ async function assertPostconditions(client, plan, before) {
     const expected = t.policy === 'KEEP' ? t.total : t.policy === 'WIPE' ? 0 : t.keep;
     if (now.total !== expected) problems.push(`${t.table}: ${now.total} row(s) remain, expected ${expected}`);
   }
-  // Content, not only counts: every kept row (SYSTEM credential and TOTP, configuration, migration history) is unchanged apart from attribution.
   const after = await fingerprints(client, plan, { allRows: true });
   for (const [table, fingerprint] of before) {
     if (after.get(table) !== fingerprint) problems.push(`${table}: the content of the kept rows changed during the purge`);
@@ -332,20 +301,11 @@ async function assertPostconditions(client, plan, before) {
   if (problems.length > 0) throw new PurgeError(`post-condition check failed; the transaction is rolled back:\n  - ${problems.join('\n  - ')}`, problems);
 }
 
-// Evidence that the server REFUSED the COMMIT: an ordinary ERROR (severity ERROR, e.g. 40001 or 23xxx) that is not a connection exception (class 08).
-// FATAL / PANIC (the session or the server is going away, e.g. 57P01), a dropped connection and a timeout prove nothing about whether the
-// transaction committed, so they are never reported as a rollback.
 const isCommitRejection = (error) =>
   error !== null && typeof error === 'object' && error.severity === 'ERROR' && !(typeof error.code === 'string' && error.code.startsWith('08'));
 const UNKNOWN_MESSAGE =
   'OUTCOME UNKNOWN: the connection or the server session was lost while COMMIT was in flight. The purge MAY have been applied. Run the dry run (no --execute) to see the actual state before doing anything else.';
 
-/**
- * Dry run (execute=false) or the real purge (execute=true, confirmed=true). Returns { mode, plan, summary, committed }.
- * Execute needs what the operator approved: `backup` (evidence from checkBackupFreshness) and `systemUserId` (the full SYSTEM user id they
- * confirmed). Both are checked AGAIN here, under the advisory lock, immediately before the first write.
- * Errors are PurgeError with `outcome`: REFUSED / ROLLED_BACK = nothing changed; UNKNOWN = the connection was lost while COMMIT was in flight.
- */
 async function purge(client, { execute = false, confirmed = false, backup, systemUserId, maxBackupAgeMinutes = 60, now, log = () => undefined } = {}) {
   if (execute && confirmed !== true) throw new PurgeError('REFUSED: --execute needs the typed confirmation. Nothing was changed.', undefined, 'REFUSED');
   if (execute && !(backup && backup.ok === true && typeof backup.backupId === 'string')) {
@@ -368,7 +328,6 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
       return { mode: 'dry-run', plan, summary: summarize(plan), committed: false };
     }
 
-    // What the operator approved must still be true now, under the lock, before anything is written.
     if (plan.system.userId !== systemUserId) {
       throw new PurgeError('REFUSED: the SYSTEM account is not the one that was confirmed (it changed since the prompt). Nothing was changed.', undefined, 'REFUSED');
     }
@@ -386,7 +345,6 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
     for (const entry of plan.toDisable) await setTriggerState(client, entry, 'D');
     await client.query('SET CONSTRAINTS ALL DEFERRED');
 
-    // 1. Attribution moves to SYSTEM before any account is deleted (the foreign keys of the kept configuration).
     for (const a of plan.attribution) {
       if (a.rows === 0) continue;
       await client.query(
@@ -394,9 +352,7 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
         [sys],
       );
     }
-    // 2. The closed set of wipe tables in one TRUNCATE ... RESTRICT (CONTINUE IDENTITY is the default and is not overridden).
     if (plan.truncate.length > 0) await client.query(`TRUNCATE TABLE ${plan.truncate.map(rel).join(', ')} RESTRICT`);
-    // 3. Everything else by DELETE, children before the tables they reference; PARTIAL tables only lose the rows outside their keep predicate.
     for (const table of plan.deleteOrder) {
       const kind = classify(table);
       if (kind === 'WIPE') await client.query(`DELETE FROM ${rel(table)}`);
@@ -415,7 +371,6 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
     await client.query('COMMIT');
   } catch (error) {
     if (isCommitRejection(error)) {
-      // Only now is a rollback claimed, and only if the ROLLBACK itself is acknowledged; its failure is never swallowed.
       try {
         await client.query('ROLLBACK');
       } catch {
@@ -423,7 +378,6 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
       }
       throw new PurgeError('COMMIT was rejected by the server; the transaction is rolled back. Nothing was changed.', undefined, 'ROLLED_BACK');
     }
-    // FATAL / PANIC, a lost connection or a timeout: the server may or may not have committed. Claim neither.
     throw new PurgeError(
       UNKNOWN_MESSAGE,
       undefined,
@@ -433,10 +387,6 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
   return { mode: 'execute', plan, summary: summarize(plan), committed: true };
 }
 
-/**
- * The state after a commit, read on its own transaction: rows left per table, a structural check of the SYSTEM account, and the sessions left.
- * It does NOT prove a sign-in works: that needs the password and a TOTP code, so a person must try it.
- */
 async function finalReport(client) {
   const catalog = await loadCatalog(client);
   const system = await findSystem(client);
@@ -457,14 +407,6 @@ async function finalReport(client) {
   };
 }
 
-/**
- * Backup gate. The evidence is the verified backup record of M12 in THIS database (app.backup_records: state SUCCEEDED, which the table's CHECK
- * ties to an encrypted, restore-verified copy) of the CURRENT schema (schema_version = the newest migration in app.pgmigrations, the same value
- * ops/backup/backup.sh stores). Its age is measured from started_at, never finished_at: the snapshot is taken after the run started, and a retry
- * of an upload updates finished_at of an old snapshot. A start time in the future is refused. The comparison is exact (milliseconds).
- * A file in the spool folder is NOT evidence: a manifest without its bundle, or a bundle still being written, proves nothing.
- * `now` (ms since epoch) is for tests; otherwise the database clock is used.
- */
 async function checkBackupFreshness(client, { maxAgeMinutes = 60, now } = {}) {
   let row;
   try {

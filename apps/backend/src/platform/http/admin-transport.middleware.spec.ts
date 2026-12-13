@@ -14,7 +14,6 @@ describe('adminTransportMiddleware', () => {
       'X-Content-Type-Options': 'nosniff',
     });
     expect(next).toHaveBeenCalledTimes(1);
-    // Origin, cookies and method (the Auth/Origin/CSRF inputs) are left exactly as received.
     expect(request).toEqual({ headers: { origin: 'https://x', cookie: 'a=b' }, method: 'POST' });
   });
 });

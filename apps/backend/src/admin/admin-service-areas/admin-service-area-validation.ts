@@ -2,8 +2,6 @@ import { parseReason } from '../admin-access/admin-access-validation';
 import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 
-// Strict parsers of the Administration "Vùng hoạt động" routes (issue #253). The bounds are the database's own CHECKs; nothing is defaulted.
-
 const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };
@@ -66,7 +64,6 @@ export function parseCreateAreaBody(body: unknown): CreateAreaBody {
   };
 }
 
-/** `coverage` absent keeps the circle as it is; present replaces all three values. A circle is never cleared (a pin could then no longer be checked). */
 export interface UpdateAreaBody { readonly expectedVersion: number; readonly name: string; readonly coverage: Coverage | undefined; readonly reason: string; readonly confirmImpact: boolean }
 export function parseUpdateAreaBody(body: unknown): UpdateAreaBody {
   const source = plain(body, ['expected_version', 'name', 'coverage', 'reason', 'confirm_impact'], ['expected_version', 'name', 'reason']);
@@ -86,7 +83,6 @@ export function parseStatusAreaBody(body: unknown): StatusAreaBody {
 }
 
 export interface ImpactQuery { readonly status: AreaStatusValue | null; readonly coverage: Coverage | null }
-/** GET .../impact?status=INACTIVE or ?lat=&lng=&radius_m= : what a change WOULD do; nothing is written. */
 export function parseImpactQuery(query: unknown): ImpactQuery {
   if (typeof query !== 'object' || query === null || Array.isArray(query)) return invalid();
   const source = query as Record<string, unknown>;

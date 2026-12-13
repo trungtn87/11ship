@@ -11,10 +11,6 @@ import { freePort, repoRoot, runScript, startFront as startAdminFront } from './
 import { api, dataOf } from './support/auth-fixtures';
 import { Browser, launchChrome } from './support/cdp';
 
-// Web Admin /reset in a REAL headless Chrome against the REAL backend (ACCOUNT_RECOVERY_MODE=SMS_OTP) and PostgreSQL (TEST database
-// only): phone -> the SMS code -> new password. The "phone" is played by calls to /v1/sms-gateway with the pairing credential; the code
-// is read from the claimed job exactly where a real phone gets it. The old password dies, the new one works, TOTP is still required.
-
 const NEW_PASSWORD = 'Mật khẩu mới 67890 ü';
 const OPEN: SmsGatewayConfig = { recipientMode: 'OPEN', allowlist: new Set(), limitPhonePerHour: 3, limitPhonePerDay: 5, limitGlobalPerDay: 1000, onlineWindowSeconds: 90, leaseSeconds: 60, pollSeconds: 5 };
 

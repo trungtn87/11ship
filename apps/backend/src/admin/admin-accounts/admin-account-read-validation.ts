@@ -1,9 +1,6 @@
 import { AppError } from '../../platform/common/app-errors';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 
-// Strict parsers of the three account-read queries (M01-ADMIN account read). Anything that is not exactly the documented
-// shape is ADMIN_INPUT_INVALID: a repeated parameter, an unknown key, a padded number, a control character.
-
 export const PUBLIC_ROLES = ['CUSTOMER', 'SHOP_OWNER', 'DRIVER'] as const;
 export type PublicRole = (typeof PUBLIC_ROLES)[number];
 
@@ -14,7 +11,6 @@ export const LIST_DEFAULT_LIMIT = 20;
 export const LIST_MAX_LIMIT = 50;
 export const SEARCH_MAX_CODEPOINTS = 120;
 
-/** The opaque cursor as the client sent it: timestamp (microseconds), id, key id and the HMAC binding. Verified by the service. */
 export interface RawCursor {
   readonly createdAtUs: string;
   readonly userId: string;
@@ -80,7 +76,6 @@ function parseLimit(raw: string | undefined): number {
   return Number(raw);
 }
 
-/** Trimmed, at most 120 code points, no control characters. Empty after trimming means "no search". */
 export function parseSearch(raw: string | undefined): string | null {
   if (raw === undefined) {
     return null;
@@ -108,7 +103,6 @@ export function encodeCursor(cursor: RawCursor): string {
   return Buffer.from(JSON.stringify([cursor.createdAtUs, cursor.userId, cursor.keyId, cursor.binding]), 'utf8').toString('base64url');
 }
 
-/** Structure only; whether the server issued it for THIS endpoint, filter and actor is the service's check (HMAC binding). */
 export function decodeCursor(raw: string): RawCursor {
   if (!/^[A-Za-z0-9_-]{1,600}$/.test(raw)) {
     invalid();
@@ -170,7 +164,6 @@ export function parseAdministratorListQuery(query: unknown): AdministratorListQu
   };
 }
 
-/** GET /admin-auth/permissions and GET /admin/users/:id take no query. */
 export function parseNoQuery(query: unknown): void {
   if (query === undefined) {
     return;
@@ -187,19 +180,15 @@ export function parseUserId(value: unknown): string {
   return value;
 }
 
-// ----- Vietnamese-insensitive search ------------------------------------------------------------------------------------
-
 const VIETNAMESE_LOWER = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
 
 function baseLetter(char: string): string {
   return char === 'đ' ? 'd' : (char.normalize('NFD')[0] as string);
 }
 
-/** Both strings for SQL translate(): every accented letter, lower and upper case, to its base ASCII letter. Same length by construction. */
 export const FOLD_FROM = VIETNAMESE_LOWER + VIETNAMESE_LOWER.toUpperCase();
 export const FOLD_TO = [...VIETNAMESE_LOWER].map(baseLetter).join('') + [...VIETNAMESE_LOWER].map(baseLetter).join('');
 
-/** The same folding in JavaScript, then lower case: what the SQL side computes for a stored name. */
 export function foldSearchText(text: string): string {
   let out = '';
   for (const char of text.normalize('NFC')) {
@@ -209,12 +198,10 @@ export function foldSearchText(text: string): string {
   return out.toLowerCase();
 }
 
-/** A LIKE pattern body with `!` as the escape character: %, _ and ! are literal. */
 export function escapeLike(text: string): string {
   return text.replace(/[!%_]/g, (match) => `!${match}`);
 }
 
-/** National or international digits of a phone-looking search, as the part after "+": 0912.. -> 84912.. ; null when it is not one. */
 export function phoneSearchDigits(q: string): string | null {
   const compact = q.replace(/[\s.\-()]/g, '');
   if (!/^\+?[0-9]{3,15}$/.test(compact)) {

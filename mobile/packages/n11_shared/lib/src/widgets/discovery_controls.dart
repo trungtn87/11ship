@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 
-/// Presentation only: caller owns the query, debounce, results and retry policy.
 class N11SearchField extends StatelessWidget {
   const N11SearchField({
     super.key,
@@ -61,7 +60,6 @@ class N11SearchField extends StatelessWidget {
   );
 }
 
-/// Use in a horizontal scrolling list for categories; no category policy here.
 class CategoryChip extends StatelessWidget {
   const CategoryChip({super.key, required this.label, required this.selected, this.onSelected});
 
@@ -86,7 +84,6 @@ class CategoryChip extends StatelessWidget {
   );
 }
 
-/// Visual count only. NotificationBell keeps its controller and routing rules.
 class NotificationBadge extends StatelessWidget {
   const NotificationBadge({super.key, required this.count});
 

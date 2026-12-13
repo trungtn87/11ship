@@ -21,7 +21,6 @@ const OPERATION = 'admin.notification_config.update.v1';
 const RESOURCE = 'notification_config';
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/** Why a push was not sent, in words an operator can act on. Only what the row itself proves; nothing is inferred about the phone or its network. */
 const SKIP_TEXT: Readonly<Record<string, string>> = {
   NO_TOKEN: 'Tài khoản chưa có thiết bị nhận thông báo đẩy',
   TOKEN_ENDED: 'Phiên đăng nhập của thiết bị đã kết thúc',
@@ -71,16 +70,10 @@ async function configView(context:TransactionContext,c: NotificationConfig, prov
     retry_base_seconds: c.retryBaseSeconds,
     updated_at: iso(c.updatedAtMs),
     provider_configured: providerConfigured,
-    // The business timers belong to M07 and are only displayed (read-only).
     timers: { shop_reminder_minutes: [...DISPLAYED_TIMERS.shop_reminder_minutes], search_stop_minutes: policy.parameters.search_stop, pickup_reminder_minutes: DISPLAYED_TIMERS.pickup_reminder_minutes },
   };
 }
 
-/**
- * Notification administration (M08.06): the work queue, the search, the detail of one notification with every push attempt, and the settings. SYSTEM sees
- * everything; an ADMIN sees what its CURRENT permission rows give VIEW on (DRIVER -> the Shipper app, SHOP -> the Food app) and never changes settings.
- * A failure is shown only with the evidence the row holds.
- */
 @Injectable()
 export class AdminNotificationService {
   readonly #lockTimeoutMs: number;
@@ -105,13 +98,11 @@ export class AdminNotificationService {
       const rights = await this.#rights(context, known);
       const counts = await this.repo.workQueue(context, rights.apps);
       const failures = await this.repo.recentFailures(context, 30);
-      // A goods case joins a shop (FOOD) to a Shipper's delivery (SHIP): shown, and counted, only to a caller who may see both apps (issue #259).
       const cases = rights.apps.length === 2 ? await this.repo.openGoodsCases(context, 30) : [];
       return {
         counters: { failed_pushes: counts.failed, late_pushes: counts.stuck, no_device: counts.skippedNoToken, dead_events: counts.deadOutbox, late_reminders: counts.pendingReminders, goods_cases: cases.length },
         push_provider_configured: this.provider.configured,
         failures: failures.filter((f) => rights.apps.includes(f.app)).map((f) => ({ notification_id: f.notificationId, kind: f.kind, app: f.app, status: f.status, error_code: f.code, evidence: f.evidence, at: iso(f.atMs) })),
-        // Business cases an Administration with the right must handle (goods of a failed delivery). Opening one goes to the delivery screen, which decides again.
         goods_cases: cases.map((c) => ({ delivery_id: c.deliveryId, code: c.code, shop_name: c.shopName, opened_at: iso(c.openedAtMs) })),
       };
     });
@@ -172,7 +163,6 @@ export class AdminNotificationService {
         delete_after: iso(n.purgeAfterMs),
         target: { type: n.targetType, id: n.targetId, code: code ?? null },
         channels: [{ channel: 'APP', status: 'STORED', at: iso(n.createdAtMs) }, ...pushes.map(pushView)],
-        // "Sent" means the provider accepted it: nothing here says the phone showed it or that the user read it.
         note: 'Đã gửi nghĩa là dịch vụ đẩy đã nhận; không có nghĩa thiết bị đã hiển thị hoặc người dùng đã đọc.',
       };
     });
@@ -260,7 +250,6 @@ export class AdminNotificationService {
     return locked;
   }
 
-  /** SYSTEM: both apps. ADMIN: the apps its CURRENT permission rows allow it to view; none = forbidden. */
   async #rights(context: TransactionContext, known: SessionLookup): Promise<Rights> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = locked.checked.membership.adminRole;

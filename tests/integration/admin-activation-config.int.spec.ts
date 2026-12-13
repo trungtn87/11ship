@@ -19,9 +19,6 @@ import {
 import { waitUntilDbClockPast } from './support/lock-fixtures';
 import { SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1C - the section 7 values are configuration (section 16): each configured value really drives the
-// behaviour. Defaults equal section 7 and are covered by the unit tests of the loader and by every other suite.
-
 describe('M01-D-ADMIN-1C - configured TTLs and thresholds drive the behaviour', () => {
   let ctx: ActivationApp;
   let system: SystemSession;
@@ -78,7 +75,6 @@ describe('M01-D-ADMIN-1C - configured TTLs and thresholds drive the behaviour', 
     await waitUntilDbClockPast(ctx.pool, 'SELECT expires_at FROM app.admin_activation_otp_challenges WHERE challenge_id = $1::uuid', [challenge?.challenge_id]);
     const late = await post(ctx.app, '/otp/verify', session, { code: otp });
     expect(adminErrorCode(late)).toBe('OTP_EXPIRED');
-    // the cooldown is long over: a resend is accepted at once
     await sendOtp(deps(), invite, session);
   });
 

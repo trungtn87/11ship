@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_m14_map/n11_m14_map.dart';
 
-// The standard encoding (Google polyline algorithm) written here only to build inputs for the decoder; the decoder under test is the one in the package.
 String _encode(List<List<double>> points, {int factor = 1000000}) {
   final StringBuffer out = StringBuffer();
   int prevLat = 0;

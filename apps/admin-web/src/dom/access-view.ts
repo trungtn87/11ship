@@ -4,11 +4,6 @@ import { DialogHandle, openDialog } from './dialog.js';
 import { formatDateTime, h, primary, secondary } from './dom.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Tài khoản › Phân quyền" (M12-C). SYSTEM only (the server decides again on every call). A matrix of the administrators, and an editor for one: each switch is its
-// own right and none opens another (a "process" switch needs its "view" switch, as the server also requires, and nothing else). Saving asks for a reason, shows what will change
-// and sends the commands one after another; a command whose answer was lost is retried only with its own Idempotency-Key. Money and configuration rights are never implied
-// by an application right. Every node is created with createElement/textContent.
-
 export interface AccessHost {
   readonly source: AccessSource;
   readonly newKey: () => string;
@@ -127,7 +122,6 @@ export class AccessView {
         read.matrix.truncated ? h('p', { class: 'hint' }, 'Chỉ hiển thị 200 quản trị viên mới nhất.') : undefined,
       ),
     );
-    // The editor shows the CURRENT stored state: a reload drops any unsaved draft rather than mixing it with new data.
     const current = this.#selected === undefined ? undefined : read.matrix.items.find((admin) => admin.userId === this.#selected);
     if (current === undefined) {
       this.#selected = undefined;
@@ -158,8 +152,6 @@ export class AccessView {
       h('td', { 'data-label': 'Thao tác', class: 'cell-end' }, h('span', { class: 'table-actions' }, open)),
     );
   }
-
-  // ---- editor --------------------------------------------------------------------------------------------------------------------
 
   #openEditor(admin: AdministratorAccess): void {
     this.#selected = admin.userId;
@@ -272,9 +264,6 @@ export class AccessView {
     return [toggle, revoke];
   }
 
-  // ---- commands ------------------------------------------------------------------------------------------------------------------
-
-  /** A single command with a reason (lock, unlock, revoke sessions): one request, locked while it runs, "Thử lại" with the same key after a lost answer. */
   #reasonDialog(title: string, text: string, confirmLabel: string, build: (reason: string, key: string) => AccessCommand): void {
     const reason = h('textarea', { class: 'textarea', rows: '3', maxlength: '500', 'aria-label': 'Lý do', placeholder: 'Lý do (bắt buộc, ghi vào nhật ký)' });
     const error = h('p', { class: 'message message-error', role: 'alert', hidden: true });
@@ -290,7 +279,6 @@ export class AccessView {
         error.hidden = false;
         return;
       }
-      // The same intent keeps the same key: a retry after an unknown outcome is the SAME command.
       command ??= build(value, this.host.newKey());
       confirm.disabled = true;
       back.disabled = true;
@@ -329,7 +317,6 @@ export class AccessView {
     error.hidden = false;
   }
 
-  /** The save of the editor: what will change, a reason, then the commands one after another (the application permissions first, then each right). */
   #confirm(admin: AdministratorAccess, draft: Draft): void {
     const steps: Array<{ label: string; command: AccessCommand }> = [];
     const rights = this.#rightChanges(admin, draft);

@@ -7,16 +7,12 @@ import '../widgets/components.dart';
 import 'm02_flows.dart';
 import 'shop_manage_views.dart';
 
-/// The body of the "Quán" tab of 11Food. It grants nothing: the tab is shown by the account's own roles / onboarding state (the
-/// shell decides), and the management screens need the shop context the SERVER holds for this session. The person enters that mode
-/// with their own tap (`POST /v1/client-auth/context`, refused by the server when not allowed); nothing here switches it for them.
 class ShopTab extends StatelessWidget {
   const ShopTab({super.key, required this.session, required this.flows, this.openOrder});
 
   final SessionController session;
   final M02Flows flows;
 
-  /// Opens an order's detail from the revenue screen (the app supplies it; null = rows not tappable).
   final Future<void> Function(String orderId)? openOrder;
 
   @override
@@ -32,7 +28,6 @@ class ShopTab extends StatelessWidget {
           return const SizedBox.shrink();
         }
         if (!owner) {
-          // A profile that exists but is not an active shop yet (the M01 onboarding finishes it).
           return vstack(<Widget>[
             const N11StateBlock(
               kind: StateKind.warn,

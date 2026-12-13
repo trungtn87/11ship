@@ -38,9 +38,6 @@ import {
 } from './support/activation-fixtures';
 import { sessionOf, SystemSession, systemSession } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1C: the eight activation routes through the real Nest pipeline and the real PostgreSQL. The only fake is
-// the SMS provider, bound explicitly by the test. No sleeps decide anything.
-
 describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix', () => {
   let ctx: ActivationApp;
   let system: SystemSession;
@@ -60,8 +57,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     ctx.provider.clear();
   });
 
-  // ----- the whole flow and the atomic account creation -----------------------------------------------------------
-
   it('activates an invitation atomically: no account before the last step, then login with password + TOTP, no session issued', async () => {
     const { app, pool } = ctx;
     const invite = await newInvite(app, system);
@@ -73,7 +68,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     await verifyOtp(deps(), invite, session);
     await setPassword(deps(), session);
     const secret = await issueSecret(deps(), session);
-    // Every step before COMPLETED leaves no user, membership, profile, permission or factor behind.
     expect(await users()).toBe(0);
     const [attempt] = await liveAttempts(pool, invite.invitationId);
     expect(attempt?.status).toBe('TOTP_ISSUED');
@@ -82,7 +76,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
 
     const completed = ok(await post(app, '/complete', session, { code: totpNow(secret) }));
     expect(adminData(completed)).toEqual({ state: 'COMPLETED', next: 'LOGIN' });
-    // The user, membership, profile, permissions and the ACTIVE factor exist together, with the pre-allocated ids.
     const account = await pool.query<{ user_id: string; status: string; account_origin: string; phone_verified_at: Date | null }>(
       'SELECT user_id, status, account_origin, phone_verified_at FROM app.users WHERE phone_normalized = $1',
       [invite.phone.normalized],
@@ -101,23 +94,18 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     expect(factor.rows).toEqual([{ state: 'ACTIVE', user_id: attempt?.user_id }]);
     expect(await invitationStatus(pool, invite.invitationId)).toBe('ACCEPTED');
     expect((await attemptsOf(pool, invite.invitationId)).map((row) => row.status)).toEqual(['COMPLETED']);
-    // The secret and the password hash are gone from the attempt once it is COMPLETED.
     const stored = await pool.query<{ password_hash: string | null; totp_ciphertext: Buffer | null }>(
       'SELECT password_hash, totp_ciphertext FROM app.admin_activation_attempts WHERE attempt_id = $1::uuid',
       [attempt?.attempt_id],
     );
     expect(stored.rows[0]).toEqual({ password_hash: null, totp_ciphertext: null });
-    // No admin session was issued by the activation.
     expect(completed.setCookie.some((line) => line.startsWith(`${ADMIN_SESSION_COOKIE}=`))).toBe(false);
     expect(Number((await pool.query<{ n: string }>('SELECT count(*)::text AS n FROM app.admin_sessions WHERE user_id = $1::uuid', [attempt?.user_id])).rows[0]?.n)).toBe(0);
 
-    // GET state of a COMPLETED attempt: the same safe answer, never a CSRF token.
     const state = ok(await getState(app, session));
     expect(adminData(state)).toEqual({ state: 'COMPLETED', next: 'LOGIN' });
-    // The activated administrator signs in with the chosen password, then the TOTP of the secret shown at enrollment.
     const account2 = { phone: invite.phone, password: ADMIN_PASSWORD, userId: String(attempt?.user_id) };
     const preauth = await loginStep(app, account2);
-    // The completion consumed this 30-second step; a later step is simulated like every login suite does.
     await rewindAcceptedStep(app, String(attempt?.user_id));
     const verified = await app.call('POST', '/totp/verify', { body: { code: totpNow(secret) }, cookies: preauthCookies(preauth), csrf: preauth.csrf });
     expect(verified.status).toBe(200);
@@ -139,8 +127,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     expect(rows.rows.map((row) => row.action)).toEqual(expect.arrayContaining(['admin_activation.attempt_started.v1', 'admin_activation.completed.v1']));
   });
 
-  // ----- start --------------------------------------------------------------------------------------------------
-
   it('start: a wrong, malformed, closed or expired token is one uniform 404 and never sets a cookie', async () => {
     const { app } = ctx;
     const invite = await newInvite(app, system);
@@ -149,7 +135,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     expect(wrong.status).toBe(404);
     expect(adminErrorCode(wrong)).toBe('ADMIN_ACTIVATION_LINK_INVALID');
     expect(wrong.setCookie).toEqual([]);
-    // A malformed token is rejected as input (400) before any lookup, or as the uniform link error: never a hint of existence.
     expect([400, 404]).toContain(malformed.status);
     const first = await begin(app, invite);
     expect(first.cookie).toHaveLength(43);
@@ -170,14 +155,11 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
       ['INVALIDATED', 'SUPERSEDED'],
       ['STARTED', null],
     ]);
-    // The old cookie still names its (now SUPERSEDED) attempt: the state says so, with no CSRF token.
     const stale = await getState(app, first);
     expect(stale.status).toBe(200);
     expect(adminData(stale).state).toBe('INVALIDATED');
     expect(adminData(stale).csrf_token).toBeUndefined();
   });
-
-  // ----- transport: headers, cookie attributes, Origin, content type, size, CSRF ----------------------------------
 
   it('every response carries no-store / no-referrer / nosniff and never an ETag, even errors and 401', async () => {
     const { app } = ctx;
@@ -198,7 +180,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
       expect(response.headers['etag']).toBeUndefined();
       expect(response.headers['access-control-allow-origin']).toBeUndefined();
     }
-    // A conditional request is never answered 304.
     const conditional = await getState(app, session, { headers: { 'if-none-match': '*', 'if-modified-since': 'Wed, 21 Oct 2037 07:28:00 GMT' } });
     expect(conditional.status).toBe(200);
   });
@@ -340,8 +321,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     expect(adminErrorCode(locked)).toBe('ADMIN_AUTH_RATE_LIMITED');
   });
 
-  // ----- OTP ----------------------------------------------------------------------------------------------------
-
   it('OTP: request needs STARTED; resend inside 60 s is refused; a wrong code counts; five wrong codes lock the challenge', async () => {
     const { app, pool } = ctx;
     const invite = await newInvite(app, system);
@@ -362,7 +341,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     const [attempt] = await liveAttempts(pool, invite.invitationId);
     const [challenge] = await challengesOf(pool, String(attempt?.attempt_id));
     expect(challenge).toMatchObject({ status: 'LOCKED', attempt_count: 5 });
-    // K27: a sixth verify (even with the right code) changes nothing - no counter, no audit, same row version.
     const audits = await auditCount(pool);
     const sixth = await post(app, '/otp/verify', session, { code: otp });
     expect(adminErrorCode(sixth)).toBe('OTP_RATE_LIMITED');
@@ -402,10 +380,8 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     ok(await post(app, '/otp/request', session), 202);
     expect(provider.sendStarted()).toBe(2);
     expect((await challengesOf(pool, String(attempt?.attempt_id))).map((row) => row.status)).toEqual(['DELIVERY_FAILED', 'PENDING']);
-    // The "unknown" SMS did reach the (fake) phone, so its code verifies.
     const code = provider.lastOtpFor(invite.phone.normalized) as string;
     ok(await post(app, '/otp/verify', session, { code }));
-    // A provider exception is UNKNOWN too, never a second call.
     const invite2 = await newInvite(app, system);
     const session2 = await begin(app, invite2);
     provider.script('THROW');
@@ -414,8 +390,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     expect(thrown.status).toBe(202);
     expect(provider.sendStarted()).toBe(before + 1);
   });
-
-  // ----- steps in order -----------------------------------------------------------------------------------------
 
   it('steps cannot be skipped or repeated: a wrong-state call is 409 ADMIN_ACTIVATION_STEP_INVALID with the safe state', async () => {
     const { app } = ctx;
@@ -457,8 +431,6 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     ok(await post(app, '/complete', session, { code: totpNow(String(secret)) }));
   });
 
-  // ----- K28: five wrong TOTP codes, reload, restart ------------------------------------------------------------
-
   it('K28: five wrong TOTP codes invalidate the attempt; the reloaded state allows restart with a fresh OTP, and a locked TOTP bucket is not reset', async () => {
     const { app, pool } = ctx;
     const invite = await newInvite(app, system);
@@ -468,11 +440,9 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     for (let index = 0; index < 5; index += 1) {
       statuses.push((await post(app, '/complete', session, { code: wrongCode })).status);
     }
-    // The fifth wrong code commits the invalidation and the bucket lock, and is answered as the rate limit.
     expect(statuses).toEqual([400, 400, 400, 400, 429]);
     const [attempt] = await attemptsOf(pool, invite.invitationId);
     expect(attempt).toMatchObject({ status: 'INVALIDATED', invalidated_reason: 'ATTEMPTS_EXHAUSTED', totp_attempt_count: 5 });
-    // The page is reloaded: only the cookie is left. GET state still gives the recovery CSRF token.
     const reloaded = adminData(ok(await getState(app, { cookie: session.cookie, csrf: '' })));
     expect(reloaded).toMatchObject({ state: 'INVALIDATED', reason: 'ATTEMPTS_EXHAUSTED', can_restart: true });
     expect(typeof reloaded.csrf_token).toBe('string');
@@ -483,18 +453,15 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     expect(fresh.cookie).not.toBe(session.cookie);
     const bucketAfter = await pool.query("SELECT * FROM app.admin_auth_limits WHERE kind = 'ACTIVATION_TOTP' ORDER BY bucket_key");
     expect(bucketAfter.rows).toEqual(bucketBefore.rows);
-    // The new attempt starts at OTP again (nothing inherited).
     const passwordTooEarly = await post(app, '/password', fresh, { password: ADMIN_PASSWORD });
     expect(passwordTooEarly.status).toBe(409);
     await verifyOtp(deps(), invite, fresh);
     await setPassword(deps(), fresh);
     const secret2 = await issueSecret(deps(), fresh);
-    // The TOTP bucket is still locked: the correct code is refused with 429, not applied.
     const locked = await post(app, '/complete', fresh, { code: totpNow(secret2) });
     expect(locked.status).toBe(429);
     expect(adminErrorCode(locked)).toBe('ADMIN_AUTH_RATE_LIMITED');
     expect(await invitationStatus(pool, invite.invitationId)).toBe('PENDING');
-    // The lock ends: the same correct code now completes the activation.
     await pool.query("UPDATE app.admin_auth_limits SET locked_until = now() - interval '1 second' WHERE kind = 'ACTIVATION_TOTP'");
     ok(await post(app, '/complete', fresh, { code: totpNow(secret2) }));
     expect(await invitationStatus(pool, invite.invitationId)).toBe('ACCEPTED');
@@ -514,13 +481,10 @@ describe('M01-D-ADMIN-1C - activation flow, transport and the CSRF/state matrix'
     seen.TOTP_ISSUED = typeof adminData(ok(await getState(app, start))).csrf_token === 'string';
     ok(await post(app, '/complete', start, { code: totpNow(secret) }));
     seen.COMPLETED = typeof adminData(ok(await getState(app, start))).csrf_token === 'string';
-    // INVALIDATED(SUPERSEDED): the first cookie after a new start.
     const second = await newInvite(app, system);
     const old = await begin(app, second);
     await begin(app, second);
     seen.SUPERSEDED = typeof adminData(ok(await getState(app, old))).csrf_token === 'string';
-    // INVALIDATED(INVITATION_CLOSED): the invitation is revoked through 1B hook -> simulated by closing the row state is
-    // covered by the 1B hook tests; here the reason is checked through a direct attempt insert.
     const third = await newInvite(app, system);
     const closed = await insertAttempt(pool, {
       invitationId: third.invitationId,

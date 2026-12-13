@@ -2,10 +2,6 @@ import { createSign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PushConfig } from '../platform/config/push-config';
 
-// The outbound edge of M08 for Android. A push is "SENT" only when the provider ACCEPTED the message (HTTP 200 with a message name); that says nothing about
-// the phone showing it or the user reading it. Nothing here logs or returns the token, the credential or a provider response body: errors are reduced to a fixed
-// code and a short, token-free evidence string the Administration can show.
-
 export interface PushMessage {
   readonly token: string;
   readonly title: string;
@@ -28,14 +24,12 @@ export type PushResult =
   | { readonly kind: 'REJECTED'; readonly code: string; readonly evidence: string };
 
 export interface PushProvider {
-  /** False when the operator has not supplied the provider configuration: every push is then recorded as skipped, never as sent. */
   readonly configured: boolean;
   send(message: PushMessage, signal: AbortSignal): Promise<PushResult>;
 }
 
 export const PUSH_PROVIDER = Symbol('PUSH_PROVIDER');
 
-/** What the operator's configuration check found. Fixed codes only: never a token, a key, a project secret or a provider response body. */
 export type PushCheckResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: 'CREDENTIAL_UNAVAILABLE' | 'PROVIDER_AUTH' | 'PROJECT_NOT_FOUND' | 'PERMISSION_DENIED' | 'NETWORK' | 'REJECTED'; readonly evidence: string };
@@ -47,7 +41,6 @@ export class UnconfiguredPushProvider implements PushProvider {
   }
 }
 
-/** The Android notification channel the app creates for each sound/vibration choice (see the Android app). Sound off never stops the notification. */
 export function channelId(sound: boolean, vibrate: boolean): string {
   return `n11_${sound ? 's' : 'q'}${vibrate ? 'v' : 'n'}`;
 }
@@ -85,10 +78,6 @@ export class FcmPushProvider implements PushProvider {
     return result === 'UNAUTHENTICATED' ? { kind: 'RETRYABLE', code: 'PROVIDER_AUTH', evidence: 'Dịch vụ đẩy thông báo từ chối xác thực' } : result;
   }
 
-  /**
-   * Operator check (`npm run push:check`): signs in with the service account and asks FCM to VALIDATE a message (validate_only: nothing is delivered to anybody).
-   * It proves the credential file, the project id and the FCM API permission together; it cannot prove that a phone will receive anything.
-   */
   async check(signal: AbortSignal): Promise<PushCheckResult> {
     let account: ServiceAccount;
     try {
@@ -187,7 +176,6 @@ export class FcmPushProvider implements PushProvider {
               ...(message.collapseKey === null ? {} : { collapse_key: message.collapseKey }),
               notification: { channel_id: channelId(message.sound, message.vibrate) },
             },
-            // iOS (APNs through FCM): same priority, lifetime and collapse as the Android block; sound only when the user keeps it on. Ignored for Android tokens.
             apns: {
               headers: {
                 'apns-priority': message.highPriority ? '10' : '5',
@@ -211,7 +199,6 @@ export class FcmPushProvider implements PushProvider {
         return { kind: 'INVALID_TOKEN' };
       }
       if (response.status === 400 && detail === 'INVALID_ARGUMENT') {
-        // A malformed token is a dead token; a malformed message would be our bug and is reported as such by the evidence.
         return { kind: 'INVALID_TOKEN' };
       }
       if (response.status === 429 || response.status >= 500) {
@@ -227,7 +214,6 @@ export class FcmPushProvider implements PushProvider {
   }
 }
 
-/** The provider's error status word (for example UNREGISTERED), restricted to capital letters and underscores; anything else reads as empty. Never the message. */
 async function errorStatus(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as { error?: { status?: unknown; details?: { errorCode?: unknown }[] } };

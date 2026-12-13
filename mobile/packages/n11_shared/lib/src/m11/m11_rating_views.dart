@@ -9,16 +9,11 @@ import 'm11_models.dart';
 import 'm11_source.dart';
 import 'm11_widgets.dart';
 
-// Rating screens of M11.01. A rating is sent once and cannot be edited or deleted, so the screen asks for a confirmation first; the operation
-// key is kept while the outcome is unknown so a retry never rates twice. Nothing here shows a default star.
-
-/// One rating form: stars, an optional comment, a confirmation, then the submit. Pops `true` when the server accepted it.
 class RateScreen extends StatefulWidget {
   const RateScreen({super.key, required this.title, required this.subject, required this.submit, this.shipper});
 
   final String title;
 
-  /// The shop or Shipper being rated, as the person sees it.
   final String subject;
   final RatedShipper? shipper;
   final Future<void> Function(int stars, String? comment, String key) submit;
@@ -87,7 +82,6 @@ class _RateScreenState extends State<RateScreen> with M07Actions<RateScreen> {
   }
 }
 
-/// A card that shows what the person rated, or the button to rate, or why they cannot.
 class _RateTarget extends StatelessWidget {
   const _RateTarget({required this.keyPrefix, required this.title, required this.subtitle, required this.review, required this.canReview, required this.whyNot, required this.onRate});
 
@@ -123,8 +117,6 @@ class _RateTarget extends StatelessWidget {
   }
 }
 
-/// Customer: rate the shop and the Shipper of one finished order. The screen is reached from the order (a reminder or the order detail); nothing
-/// pops up by itself.
 class CustomerOrderRatingScreen extends StatelessWidget {
   const CustomerOrderRatingScreen({super.key, required this.source, required this.orderId, required this.picker});
 
@@ -180,7 +172,6 @@ class CustomerOrderRatingScreen extends StatelessWidget {
   }
 }
 
-/// Shop: rate the Shipper of one finished (done or failed) delivery.
 class ShopDeliveryRatingScreen extends StatelessWidget {
   const ShopDeliveryRatingScreen({super.key, required this.source, required this.deliveryId, required this.picker});
 
@@ -228,7 +219,6 @@ class ShopDeliveryRatingScreen extends StatelessWidget {
   }
 }
 
-/// Customer: rate the Shipper of one finished customer delivery.
 class CustomerDeliveryRatingScreen extends StatelessWidget {
   const CustomerDeliveryRatingScreen({super.key, required this.source, required this.deliveryId, required this.picker});
 
@@ -281,13 +271,11 @@ class CustomerDeliveryRatingScreen extends StatelessWidget {
   }
 }
 
-/// One shop review card (public page and the shop's own page).
 class ShopReviewCard extends StatelessWidget {
   const ShopReviewCard({super.key, required this.review, this.onReply});
 
   final ShopReview review;
 
-  /// Only the shop's own page passes this.
   final VoidCallback? onReply;
 
   @override
@@ -332,13 +320,11 @@ class ShopReviewCard extends StatelessWidget {
   }
 }
 
-/// The ratings of a shop: the public page (any signed-in person) or, with [own], the shop's page with the reply button.
 class ShopReviewsScreen extends StatefulWidget {
   const ShopReviewsScreen({super.key, required this.source, this.shopId, this.title = 'Đánh giá quán'});
 
   final M11Source source;
 
-  /// Null = the signed-in shop's own reviews (with replies).
   final String? shopId;
   final String title;
 
@@ -381,7 +367,6 @@ class _ShopReviewsScreenState extends State<ShopReviewsScreen> {
   }
 }
 
-/// The shop writes or updates its one reply to a rating (earlier texts are kept by the server as history).
 class ReplyScreen extends StatefulWidget {
   const ReplyScreen({super.key, required this.source, required this.review});
 
@@ -429,7 +414,6 @@ class _ReplyScreenState extends State<ReplyScreen> with M07Actions<ReplyScreen> 
   }
 }
 
-/// Shipper: the scores about them by source (customers / shops), their comments and the button to file a complaint about a rating.
 class ShipperReviewsScreen extends StatefulWidget {
   const ShipperReviewsScreen({super.key, required this.source, required this.picker});
 

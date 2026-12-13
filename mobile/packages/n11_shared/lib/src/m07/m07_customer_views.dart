@@ -19,24 +19,17 @@ import 'm07_models.dart';
 import 'm07_source.dart';
 import 'm07_widgets.dart';
 
-// ---- Customer Call Screen ----------------------------------------------------------------------------------------------------
-
 class CustomerCallScreen extends StatefulWidget {
   const CustomerCallScreen({super.key, required this.source, this.pinPicker, this.mapBuilder, this.feedbackSlot, this.initialSenderName, this.initialSenderPhone, this.embedded = false, this.onCreated, this.addresses, this.addressMapBuilder, this.location});
 
-  /// The customer's address book (#413): saved addresses appear in the shared picker. Null = no saved list.
   final AddressBookController? addresses;
 
-  /// Map of the shared address picker; null = the app's offline Cao Bằng map. Tests inject their own.
   final AddressMapBuilder? addressMapBuilder;
 
-  /// One-shot GPS for "Vị trí hiện tại"; null = the device provider.
   final LocationProvider? location;
 
-  /// True when the form is the root of the "Gọi ship" tab: the shell draws the title bar, so this screen draws none.
   final bool embedded;
 
-  /// Called with the created delivery instead of replacing this screen by its detail (the tab opens the detail and clears the form afterwards).
   final Future<void> Function(DeliveryView created)? onCreated;
 
   final CustomerDeliverySource source;
@@ -74,7 +67,7 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
   final TextEditingController _codAmount = TextEditingController(text: '0');
   bool _enableCod = false;
 
-  String _feePayer = 'SENDER'; // 'SENDER' or 'RECIPIENT'
+  String _feePayer = 'SENDER';
 
   bool _customFee = false;
   final TextEditingController _feeAmount = TextEditingController();
@@ -125,14 +118,12 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
     if (_feePayer == 'SENDER') {
       return cod > 0 ? '${m07Vnd(cod)} (Người gửi trả tiền ship)' : '0 đ (Người gửi trả tiền ship)';
     }
-    // RECIPIENT pays fee
     if (_proposedFee != null) {
       return '${m07Vnd(cod + _proposedFee!)} (${m07Vnd(cod)} COD + ${m07Vnd(_proposedFee!)} ship)';
     }
     return cod > 0 ? '${m07Vnd(cod)} COD + Cước ship thỏa thuận' : 'Cước ship thỏa thuận';
   }
 
-  /// Pickup or drop-off through the shared address flow (#413): block -> saved list (B) -> map (C). Text is required; the pin is optional.
   Future<void> _editPoint({required bool pickup}) async {
     final TextEditingController text = pickup ? _pickupAddress : _dropoffAddress;
     final String note = pickup ? _pickupNote : _dropoffNote;
@@ -176,7 +167,6 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
     });
   }
 
-  /// The address as sent: the typed or picked text, then the optional description (after a comma) when there is one.
   static String _joinAddress(String text, String note) => note.trim().isEmpty ? text.trim() : '${text.trim()}, ${note.trim()}';
 
   String get _senderSummary {
@@ -483,7 +473,6 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // 1. LỘ TRÌNH GIAO HÀNG
               N11Card(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -641,7 +630,6 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
               ),
               const SizedBox(height: N11Space.gap3),
 
-              // 2. CHI TIẾT ĐƠN
               N11Card(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -973,8 +961,6 @@ class _FeePayerSegment extends StatelessWidget {
   }
 }
 
-// ---- Customer Delivery Detail Screen -----------------------------------------------------------------------------------------
-
 class CustomerDeliveryDetailScreen extends StatefulWidget {
   const CustomerDeliveryDetailScreen({super.key, required this.source, required this.deliveryId, this.mapBuilder, this.feedbackSlot});
 
@@ -1026,7 +1012,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
   }
 
   Future<void> _createLink() async {
-    // OD-2: one Idempotency-Key per tap, kept by act() while the outcome is unknown, so a retry returns the same link.
     await act('tracking-link', (String key) async {
       final TrackingLinkResult res = await widget.source.createTrackingLink(widget.deliveryId, key: key);
       if (mounted) {
@@ -1174,7 +1159,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                // STATUS HEADER
                 N11Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1215,7 +1199,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                   isAfterPickup: d.state == DeliveryState.delivering || d.state == DeliveryState.pickedUp,
                 ),
                 const SizedBox(height: N11Space.gap3),
-                // MAP SECTION (only when both pins exist)
                 if (hasBothPins && widget.mapBuilder != null && isActive) ...<Widget>[
                   SizedBox(
                     height: 220,
@@ -1229,7 +1212,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                           if (d.location != null)
                             M07MapPin(lat: d.location!.lat, lng: d.location!.lng, label: 'Shipper', color: 0xFF2A2A2E),
                         ],
-                        // The stored road the server sent to the customer (issue #393): drawn as saved, never recomputed.
                         d.route?.points ?? const <List<double>>[],
                       ),
                     ),
@@ -1253,7 +1235,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                   const SizedBox(height: N11Space.gap3),
                 ],
 
-                // FEE COUNTER PROPOSAL
                 if (isFeeCountered && d.allows('decide_fee')) ...<Widget>[
                   N11Card(
                     child: Column(
@@ -1281,7 +1262,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                   const SizedBox(height: N11Space.gap3),
                 ],
 
-                // SHIPPER CARD
                 if (d.assignment != null) ...<Widget>[
                   N11Card(
                     child: Column(
@@ -1298,7 +1278,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                   const SizedBox(height: N11Space.gap3),
                 ],
 
-                // PACKAGE & MONEY
                 N11Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1324,7 +1303,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                 ),
                 const SizedBox(height: N11Space.gap3),
 
-                // POINTS
                 N11Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1340,7 +1318,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                 ),
                 const SizedBox(height: N11Space.gap3),
 
-                // PUBLIC TRACKING SHARING (Requirement C)
                 N11Card(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1421,7 +1398,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                 ),
                 const SizedBox(height: N11Space.gap3),
 
-                // CHAT SECTION
                 if (_chatFor(d) case final OrderChatController chat) ...<Widget>[
                   AnimatedBuilder(
                     animation: chat,
@@ -1436,13 +1412,11 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
                   const SizedBox(height: N11Space.gap3),
                 ],
 
-                // FEEDBACK (REVIEWS & COMPLAINTS)
                 if (widget.feedbackSlot != null && (d.state == DeliveryState.completed || d.state == DeliveryState.failed || d.state == DeliveryState.cancelledByMerchant || d.state == DeliveryState.cancelledBySystem)) ...<Widget>[
                   widget.feedbackSlot!(context, d),
                   const SizedBox(height: N11Space.gap3),
                 ],
 
-                // ACTIONS
                 if (d.can.contains('cancel') && d.state.beforePickup)
                   N11Button(
                     key: const Key('m07-c-btn-cancel'),
@@ -1476,10 +1450,6 @@ class _CustomerDeliveryDetailScreenState extends State<CustomerDeliveryDetailScr
   }
 }
 
-// ---- Customer "Gọi ship" tab -------------------------------------------------------------------------------------------------
-
-/// The root of the 11Food "Gọi ship" tab: the same call form as the one under Đơn hàng → Giao hàng, one tap from the bottom bar. After a trip is
-/// created its detail opens on top; coming back shows an empty form again (the trip itself is under Đơn hàng → Giao hàng).
 class CustomerCallTab extends StatefulWidget {
   const CustomerCallTab({super.key, required this.source, this.pinPicker, this.mapBuilder, this.feedbackSlot, this.addresses});
 
@@ -1516,8 +1486,6 @@ class _CustomerCallTabState extends State<CustomerCallTab> {
     );
   }
 }
-
-// ---- Customer Delivery Hub ---------------------------------------------------------------------------------------------------
 
 class CustomerDeliveryHub extends StatefulWidget {
   const CustomerDeliveryHub({super.key, required this.source, this.mapBuilder, this.pinPicker, this.feedbackSlot, this.addresses});

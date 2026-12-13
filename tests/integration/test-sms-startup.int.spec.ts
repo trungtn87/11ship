@@ -5,9 +5,6 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from '@jest/globals';
 import { COMPILED_MAIN, minimalChildEnv } from './support/test-helpers';
 
-// M01.22 (TS05) — the REAL compiled entry point refuses a TEST_INBOX selection outside a local development/test target
-// BEFORE it opens anything: exit 1, only variable names are printed, no listener, no discovery state. Every case here is
-// invalid, so the server never starts and never touches the database.
 const SECRET = 'SECRET_MARKER_M0122_7d1e';
 const LOCAL_DB = `postgres://ship11_test:${SECRET}@127.0.0.1:5433/ship11_test`;
 const cwd = mkdtempSync(path.join(os.tmpdir(), 'tsms-startup-'));

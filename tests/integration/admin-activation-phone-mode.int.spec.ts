@@ -34,10 +34,6 @@ import {
 } from './support/activation-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// Local test contract (2026-10-13): ADMIN_ACTIVATION_PHONE_VERIFICATION_MODE=DISABLED_TEST. No OTP, no provider, no fake
-// verification fact; password, TOTP and the ADMIN login stay real. REQUIRED keeps the OTP step and a mode mismatch never
-// bypasses it. The real Nest pipeline and the real PostgreSQL; no sleeps decide anything.
-
 const STEP = 'ADMIN_ACTIVATION_STEP_INVALID';
 const SESSION = 'ADMIN_ACTIVATION_SESSION_INVALID';
 
@@ -83,7 +79,6 @@ describe('admin activation - phone verification mode', () => {
     expect(typeof state.password_deadline).toBe('string');
     expect(state.restart_required).toBe(false);
 
-    // The OTP routes are refused with the safe state and leave no challenge, no delivery, no proof.
     const [attempt] = await attemptsOf(pool, invite.invitationId);
     for (const [path, body] of [['/otp/request', {}], ['/otp/verify', { code: '123456' }]] as const) {
       const refused = await post(app, path, session, body);
@@ -92,7 +87,6 @@ describe('admin activation - phone verification mode', () => {
     }
     expect(await challengesOf(pool, String(attempt?.attempt_id))).toEqual([]);
 
-    // The password comes straight from STARTED; no OTP fact is invented.
     ok(await post(app, '/password', session, { password: ADMIN_PASSWORD }));
     const row = await pool.query<{ status: string; otp_verified_at: Date | null; phone_verification_mode: string }>(
       'SELECT status, otp_verified_at, phone_verification_mode FROM app.admin_activation_attempts WHERE attempt_id = $1::uuid',
@@ -105,7 +99,6 @@ describe('admin activation - phone verification mode', () => {
     );
     expect(audit.rows[0]?.metadata.from_state).toBe('STARTED');
 
-    // Completion needs the real TOTP of the issued secret.
     const secret = await issueSecret({ app, provider: required.provider }, session);
     const wrong = await post(app, '/complete', session, { code: wrongCode(secret) });
     expect(wrong.status).not.toBe(200);
@@ -129,10 +122,8 @@ describe('admin activation - phone verification mode', () => {
     const profile = await pool.query<{ phone_verified_at: Date | null }>('SELECT phone_verified_at FROM app.admin_profiles WHERE user_id = $1::uuid', [userId]);
     expect(profile.rows).toEqual([{ phone_verified_at: null }]);
     expect(await auditCount(pool)).toBeGreaterThan(before);
-    // The terminal answer keeps its shape.
     expect(adminData(ok(await getState(app, session)))).toEqual({ state: 'COMPLETED', next: 'LOGIN' });
 
-    // Login ADMIN: password, then the TOTP (a later step is simulated like every login suite does).
     const preauth = await loginStep(app, { phone: invite.phone, password: ADMIN_PASSWORD, userId });
     await rewindAcceptedStep(app, userId);
     const verified = await app.call('POST', '/totp/verify', { body: { code: totpNow(secret) }, cookies: preauthCookies(preauth), csrf: preauth.csrf });
@@ -161,7 +152,6 @@ describe('admin activation - phone verification mode', () => {
       invitationId: invite.invitationId,
       status: 'STARTED',
       phoneVerificationMode: 'DISABLED_TEST',
-      // The attempt lifetime is capped at one hour (DDL), so the window is closed by being older than it, not by a long life.
       createdAgoSeconds: DEFAULT_ACTIVATION_LIMITS.passwordDeadlineSeconds + 60,
       expiresInSeconds: 600,
     });
@@ -195,7 +185,6 @@ describe('admin activation - phone verification mode', () => {
     const started = await act(app, 'POST', '/start', { body: { token: invite.token } });
     expect(started.status).toBe(201);
     expect(adminData(started).phone_verification_mode).toBe('REQUIRED');
-    // The 201 carries no otp block; GET state does.
     const session = await begin(app, invite);
     expect(adminData(ok(await getState(app, session))).otp).toEqual({ status: 'NONE' });
     const skip = await post(app, '/password', session, { password: ADMIN_PASSWORD });
@@ -208,7 +197,6 @@ describe('admin activation - phone verification mode', () => {
   it('a mode mismatch never continues an attempt, in either direction, and the reopened link takes the current mode', async () => {
     const invite = await newInvite(local.app, system);
 
-    // DISABLED_TEST attempt, process back to REQUIRED: the attempt is not served (no OTP bypass).
     const disabled = await begin(local.app, invite);
     const [first] = await attemptsOf(local.pool, invite.invitationId);
     expect(await modeOf(String(first?.attempt_id))).toBe('DISABLED_TEST');
@@ -218,13 +206,11 @@ describe('admin activation - phone verification mode', () => {
     const passwordUnderRequired = await post(required.app, '/password', disabled, { password: ADMIN_PASSWORD });
     expect(passwordUnderRequired.status).toBe(401);
 
-    // Opening the link under REQUIRED supersedes it with a REQUIRED attempt.
     const upgraded = await begin(required.app, invite, disabled);
     const attempts = await attemptsOf(local.pool, invite.invitationId);
     expect(attempts.map((row) => row.status)).toEqual(['INVALIDATED', 'STARTED']);
     expect(await modeOf(String(attempts[1]?.attempt_id))).toBe('REQUIRED');
 
-    // REQUIRED attempt, process switched to DISABLED_TEST: it cannot take a password without its OTP.
     const underLocal = await post(local.app, '/password', upgraded, { password: ADMIN_PASSWORD });
     expect(underLocal.status).toBe(401);
     expect(adminErrorCode(underLocal)).toBe(SESSION);

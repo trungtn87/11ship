@@ -1,17 +1,8 @@
-// Configuration of the M14 routing service the delivery flow asks for road distance and travel time (M07: fee distance, ETA, batching). Pure
-// validation: nothing here reads the environment by itself and only the NAMES of invalid variables are reported.
-//
-//   M14_ROUTING_ORIGIN       unset (default: routing is NOT available, a fee that needs a route stays unknown) | an HTTPS origin such as
-//                            https://routing.example.vn (no path, query, fragment or credentials). `http://` is accepted ONLY for a loopback
-//                            host (localhost, 127.0.0.1, [::1]) in every environment, production included: the routing container on the same VPS
-//                            publishes its port on 127.0.0.1 only, so that traffic never leaves the machine. Any other host must be https.
-//   M14_ROUTING_TIMEOUT_MS   default 8000, 500..20000. A route that takes longer is "unavailable": never replaced by a straight line.
 
 export const M14_ROUTING_ORIGIN_ENV = 'M14_ROUTING_ORIGIN';
 export const M14_ROUTING_TIMEOUT_ENV = 'M14_ROUTING_TIMEOUT_MS';
 
 export interface M14RoutingConfig {
-  /** `scheme://host[:port]`, no trailing slash. */
   readonly origin: string;
   readonly timeoutMs: number;
 }

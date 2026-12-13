@@ -14,9 +14,6 @@ import {
 } from './support/auth-fixtures';
 import { createShopOwner, getShop, hoursBody, hoursOf, interval, localSlot, profileBody, putHours, putProfile, ShopOwner, shopState, Wire, completeSetup } from './support/shop-management-fixtures';
 
-// M02-A — Shop management through the REAL Nest pipeline on a REAL PostgreSQL: acceptance A01-A05, A07, A09, A16.
-// Races, faults and replay authorization live in sibling suites; the availability boundaries in
-// shop-availability.int.spec.ts.
 describe('M02-A — Shop management', () => {
   let app: AuthApp;
 
@@ -83,7 +80,6 @@ describe('M02-A — Shop management', () => {
       const r = await getShop(app, roleless.accessToken);
       expect([r.status, errorCode(r)]).toEqual([403, 'SHOP_ROLE_REQUIRED']);
 
-      // A user with both roles whose current context is DRIVER.
       const both = await createShopOwner(app);
       await grantRole(app.pool, both.userId, 'DRIVER');
       const shipToken = String(dataOf(await loginUser(app, both.user, { ...SHIP_DEVICE })).access_token);
@@ -96,7 +92,6 @@ describe('M02-A — Shop management', () => {
         expect([response.status, errorCode(response)]).toEqual([403, 'SHOP_ROLE_REQUIRED']);
       }
 
-      // A SHOP session without an OWNER membership (the membership was removed).
       const orphan = await createShopOwner(app);
       await app.pool.query('DELETE FROM app.shop_members WHERE user_id = $1::uuid', [orphan.userId]);
       const o = await getShop(app, orphan.token);
@@ -299,10 +294,10 @@ describe('M02-A — Shop management', () => {
     it('overnight and Sunday -> Monday intervals are legal; adjacency is legal and not merged', async () => {
       const owner = await createShopOwner(app);
       const schedule = [
-        interval(1, 120, 600), // Monday after the Sunday overnight tail ends at 02:00
-        interval(1, 600, 720), // adjacent: closes exactly when the next opens
-        interval(3, 1080, 120, 1), // Wednesday 18:00 -> Thursday 02:00
-        interval(7, 1320, 120, 1), // Sunday 22:00 -> Monday 02:00
+        interval(1, 120, 600),
+        interval(1, 600, 720),
+        interval(3, 1080, 120, 1),
+        interval(7, 1320, 120, 1),
       ];
       const put = await putHours(app, owner.token, hoursBody(schedule));
       expect(put.status).toBe(200);
@@ -389,7 +384,6 @@ describe('M02-A — Shop management', () => {
       const owner = await createShopOwner(app);
       await completeSetup(app, owner, { hours: false });
       const ago = await localSlot(app.pool, -30);
-      // start = end with +1 day is exactly 24 hours from `ago`, so now is inside it whatever the weekday.
       const covering = interval(ago.weekday, ago.minute, ago.minute, 1);
       expect((await putHours(app, owner.token, hoursBody([covering]))).status).toBe(200);
       expect(dataOf(await getShop(app, owner.token)).availability).toMatchObject({ online: true, reason: 'ONLINE' });

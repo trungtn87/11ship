@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -128,6 +129,126 @@ class _ShopLogoFieldState extends State<ShopLogoField> {
       );
 }
 
+class ShopBannerField extends StatefulWidget {
+  const ShopBannerField({
+    super.key,
+    required this.value,
+    required this.picker,
+    required this.session,
+    required this.onChanged,
+    this.enabled = true,
+  });
+  final ShopLogoData? value;
+  final ImagePickerPort picker;
+  final SessionController session;
+  final ValueChanged<ShopLogoData?> onChanged;
+  final bool enabled;
+  @override
+  State<ShopBannerField> createState() => _ShopBannerFieldState();
+}
+
+class _ShopBannerFieldState extends State<ShopBannerField> {
+  bool _picking = false;
+  String? _error;
+
+  Future<void> _pick() async {
+    if (_picking || !widget.enabled) return;
+    final int epoch = widget.session.sessionEpoch;
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      final PickedImage? picked = await widget.picker.pick();
+      if (!mounted ||
+          picked == null ||
+          !widget.enabled ||
+          widget.session.sessionEpoch != epoch) {
+        return;
+      }
+      final PickedImage encoded = await encodeShopBanner(picked);
+      if (!mounted ||
+          !widget.enabled ||
+          widget.session.sessionEpoch != epoch) {
+        return;
+      }
+      final ShopLogoData? banner = ShopLogoData.tryParse(<String, Object?>{
+        'content_type': encoded.contentType,
+        'data_base64': base64Encode(encoded.bytes),
+      });
+      if (banner == null) {
+        setState(
+          () => _error = 'Chọn ảnh JPG, PNG hoặc WebP không quá 1 MB.',
+        );
+        return;
+      }
+      widget.onChanged(banner);
+    } on ShopLogoException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Không đọc được ảnh này. Vui lòng chọn ảnh khác.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const N11FieldLabel('Banner quán', optional: true),
+          const SizedBox(height: N11Space.labelGap),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: widget.value == null
+                  ? const ColoredBox(
+                      color: N11Colors.yellowSoft,
+                      child: Icon(Icons.image_outlined, size: 36),
+                    )
+                  : Image.memory(
+                      widget.value!.bytes,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.broken_image_outlined),
+                    ),
+            ),
+          ),
+          const SizedBox(height: N11Space.gap3),
+          N11Button(
+            key: const Key('shop-banner-pick'),
+            label: _picking
+                ? 'Đang chọn ảnh…'
+                : widget.value == null
+                    ? 'Chọn banner'
+                    : 'Thay banner',
+            kind: ButtonKind.secondary,
+            compact: true,
+            onPressed: !widget.enabled || _picking ? null : _pick,
+          ),
+          if (widget.value != null)
+            TextButton(
+              key: const Key('shop-banner-remove'),
+              onPressed: !widget.enabled || _picking
+                  ? null
+                  : () => widget.onChanged(null),
+              child: const Text('Gỡ banner'),
+            ),
+          if (_error != null)
+            Text(
+              _error!,
+              key: const Key('shop-banner-error'),
+              style: const TextStyle(color: N11Colors.errorInk),
+            ),
+        ],
+      );
+}
+
 class _LogoCropScreen extends StatefulWidget {
   const _LogoCropScreen({required this.picker});
   final ImagePickerPort picker;
@@ -187,7 +308,6 @@ class _LogoCropScreenState extends State<_LogoCropScreen> {
       }
       buffer = await ui.ImmutableBuffer.fromUint8List(picked.bytes);
       descriptor = await ui.ImageDescriptor.encoded(buffer);
-      // Read dimensions first and decode only a sampled image, never the full camera bitmap.
       final int longest = descriptor.width > descriptor.height
           ? descriptor.width
           : descriptor.height;

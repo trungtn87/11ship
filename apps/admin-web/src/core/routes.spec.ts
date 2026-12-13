@@ -1,8 +1,17 @@
 import { describe, expect, it } from '@jest/globals';
-import { formatRoute, parseRoute, tokenFromFragment } from './routes';
+import { formatRoute, parseRoute, routeOfLink, tokenFromFragment } from './routes';
 import { INVITATION_ID, TOKEN } from './test-support';
 
 describe('admin web routes', () => {
+  it('opens one order by id and ignores an id that is not a uuid', () => {
+    expect(parseRoute('/operations/orders')).toEqual({ name: 'orders' });
+    expect(parseRoute('/operations/orders', `?id=${INVITATION_ID}`)).toEqual({ name: 'orders', id: INVITATION_ID });
+    expect(parseRoute('/operations/orders', '?id=not-a-uuid')).toEqual({ name: 'orders' });
+    expect(formatRoute({ name: 'orders', id: INVITATION_ID })).toBe(`/operations/orders?id=${INVITATION_ID}`);
+    expect(formatRoute({ name: 'orders' })).toBe('/operations/orders');
+    expect(routeOfLink('orders', { id: INVITATION_ID })).toEqual({ name: 'orders', id: INVITATION_ID });
+  });
+
   it('parses and formats every route', () => {
     expect(parseRoute('/')).toEqual({ name: 'home' });
     expect(parseRoute('/activate')).toEqual({ name: 'activate' });

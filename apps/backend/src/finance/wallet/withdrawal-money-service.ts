@@ -4,17 +4,6 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { WithdrawalRepository, WithdrawalRow } from './withdrawal-repository';
 
-// M04-C: the money side of a withdrawal, in four steps that follow its life (ADR-004 4.1 and 7). Each takes the caller's TransactionContext and commits nothing:
-// it runs in the transaction that also moves the withdrawal, the event, the audit row and the idempotency record, so they change together or not at all (the database
-// proves their agreement again at COMMIT: wallet_withdrawal_assert). The caller already holds, in ADR-004 order, the idempotency record, the actor, the Shipper root
-// (drivers FOR UPDATE) and, for the administration, the withdrawal's wallet; this class locks the wallet FOR UPDATE (a no-op when already held), then the hold.
-//
-//   reserve        create:                 available >= amount  ->  a WITHDRAWAL hold ACTIVE, held += amount                  (no ledger row, balance unchanged)
-//   release        cancel / not sent:      hold ACTIVE          ->  RELEASED, held -= amount                                  (no ledger row, balance unchanged)
-//   capture        PAID:                   hold ACTIVE          ->  CAPTURED, one WITHDRAWAL_DEBIT, balance -= amount, held -= amount
-//
-// Amounts are bigint end to end. Nothing here calls a bank: PAID only RECORDS a transfer an administrator made by hand.
-
 interface LockedWallet {
   readonly walletId: string;
   readonly balanceVnd: bigint;
@@ -35,7 +24,6 @@ function bigintOf(raw: unknown): bigint {
 export class WithdrawalMoneyService {
   constructor(private readonly withdrawals: WithdrawalRepository) {}
 
-  /** The wallet of a Shipper FOR UPDATE, or undefined when there is none (no wallet means no money). */
   async lockWalletOfDriver(context: TransactionContext, driverId: string): Promise<LockedWallet | undefined> {
     const result = await context.query<{ wallet_id: string; balance_vnd: string; held_vnd: string; version: string }>(
       `SELECT wallet_id::text AS wallet_id, balance_vnd::text AS balance_vnd, held_vnd::text AS held_vnd, version::text AS version FROM app.driver_wallets WHERE driver_id = $1::uuid FOR UPDATE`,
@@ -57,10 +45,6 @@ export class WithdrawalMoneyService {
     return { walletId: row.wallet_id, balanceVnd: bigintOf(row.balance_vnd), heldVnd: bigintOf(row.held_vnd), version: row.version };
   }
 
-  /**
-   * Creates the withdrawal and sets its amount aside, in this transaction. The wallet is locked FOR UPDATE by the caller first (lockWalletOfDriver). Throws
-   * WITHDRAWAL_INSUFFICIENT_AVAILABLE (nothing written) when balance - held < amount, WITHDRAWAL_BANK_NOT_VERIFIED when the Shipper has no verified bank account.
-   */
   async reserve(context: TransactionContext, wallet: LockedWallet, input: { driverId: string; amountVnd: bigint; createdByUserId: string }): Promise<WithdrawalRow> {
     if (input.amountVnd <= 0n) {
       throw new TechnicalError('internal', 'A withdrawal needs a positive amount');
@@ -83,7 +67,6 @@ export class WithdrawalMoneyService {
     return withdrawal;
   }
 
-  /** Gives the amount back (held -= amount). The hold goes ACTIVE -> RELEASED once; the ledger and the balance are untouched. */
   async release(context: TransactionContext, withdrawal: WithdrawalRow): Promise<void> {
     const wallet = await this.#lockWallet(context, withdrawal.walletId);
     const hold = await this.#lockHold(context, withdrawal);
@@ -94,10 +77,6 @@ export class WithdrawalMoneyService {
     await this.#moveWallet(context, wallet, 0n, -hold.amountVnd);
   }
 
-  /**
-   * Takes the amount that was set aside: the hold goes ACTIVE -> CAPTURED, ONE WITHDRAWAL_DEBIT of exactly that amount is appended and the balance and the held
-   * amount both fall by it. The caller then moves the withdrawal to PAID in the same transaction. Never debits what is not held.
-   */
   async capture(context: TransactionContext, withdrawal: WithdrawalRow): Promise<{ readonly sequenceNo: number; readonly balanceAfterVnd: bigint }> {
     const wallet = await this.#lockWallet(context, withdrawal.walletId);
     const hold = await this.#lockHold(context, withdrawal);
@@ -110,7 +89,6 @@ export class WithdrawalMoneyService {
     );
     const lastRow = last.rows[0];
     if ((lastRow === undefined ? 0n : bigintOf(lastRow.balance_after_vnd)) !== wallet.balanceVnd) {
-      // The ledger and the balance disagree before this debit: never post on top of a drift.
       throw new TechnicalError('internal', 'Wallet balance differs from its ledger');
     }
     const sequenceNo = (lastRow === undefined ? 0 : Number(bigintOf(lastRow.sequence_no))) + 1;
@@ -133,7 +111,6 @@ export class WithdrawalMoneyService {
     );
     const row = result.rows[0];
     if (row === undefined || row.status !== 'ACTIVE' || bigintOf(row.amount_vnd) !== withdrawal.amountVnd) {
-      // An open withdrawal always has its ACTIVE hold of its own amount: anything else is drift, never repaired here.
       throw new TechnicalError('internal', 'Withdrawal hold is missing or not active');
     }
     return { holdId: row.hold_id, amountVnd: bigintOf(row.amount_vnd), version: row.version };

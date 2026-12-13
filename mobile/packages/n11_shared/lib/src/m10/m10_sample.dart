@@ -7,11 +7,6 @@ import 'm10_source.dart';
 import 'order_chat_models.dart';
 import 'order_chat_sample.dart';
 
-// ILLUSTRATIVE data for the tests and the design preview (--dart-define=M10_UI_PREVIEW=true). It is a small in-memory stand-in for the server: one store
-// shared by a customer source and a shop source, so a flow (send -> the shop confirms -> the customer sees it) can be walked through. It builds the very
-// JSON the server sends and parses it with the production models, so the wire contract is exercised too. It is NEVER wired into a real build and every
-// screen fed by it shows "Dữ liệu minh họa". Names, prices and addresses here are made up.
-
 const bool kM10UiPreview = bool.fromEnvironment('M10_UI_PREVIEW');
 
 const String kSampleShopId = '00000000-0000-4000-8000-0000000000a1';
@@ -68,7 +63,6 @@ class _Order {
   String? endActor;
   String? deliveryState;
 
-  /// A Shipper's other fee waiting for the customer's answer (the customer pays), or null.
   int? feeCounter;
   int deliveries = 0;
   String recipientName = 'Người nhận';
@@ -80,47 +74,35 @@ class _Order {
   final List<(String, String, String?)> events = <(String, String, String?)>[];
 }
 
-/// The shared stand-in for the server.
 class SampleOrderStore {
-  /// The chat of the sample orders: one in-memory room, shared by the customer and the shop source.
   late final SampleOrderChat chat = SampleOrderChat(milestonesOf: _milestonesOf, openOf: _isOpen);
   final List<_Order> _orders = <_Order>[];
   List<DraftLine> _cart = <DraftLine>[];
   String? _cartShop;
   int _next = 1;
 
-  /// The code of an Order (the shop reads it; the customer never does), for assertions in tests.
   String codeOf(String id) => _find(id).code;
 
-  /// Orders the sample "server" holds, for assertions in tests.
   int get orderCount => _orders.length;
 
-  /// The drop-off point the newest Order was sent with (null = no pin), for assertions in tests.
   (double?, double?) get lastPin => _orders.isEmpty ? (null, null) : (_orders.last.lat, _orders.last.lng);
   String? get lastOrderId => _orders.isEmpty ? null : _orders.last.id;
   String? get lastOrderClientRef => _orders.isEmpty ? null : _orders.last.clientRef;
   String? get lastOrderRecipientName => _orders.isEmpty ? null : _orders.last.recipientName;
   int placeAttempts = 0;
 
-  /// A test can pause `place` before completing to verify behavior while POST is pending.
   Completer<void>? pendingPlaceCompleter;
 
-  /// A test can make the next `place` fail offline BEFORE creating the Order on the server.
   bool failNextPlaceOffline = false;
 
-  /// A test can make the next `lookup` fail offline to verify behavior when lookup cannot reach server.
   bool failNextLookupOffline = false;
 
-  /// A test can make the NEXT `place` lose its answer after the server stored the Order.
   bool dropNextPlaceAnswer = false;
 
-  /// A test can make the fee table unable to price the next call (the server answers FEE_REQUIRED until the shop proposes a fee).
   bool feeNeedsProposal = false;
 
-  /// The fee the shop proposed in its last call, for assertions in tests.
   AgreedFeeProposal? lastProposal;
 
-  /// The shop changes a price after the customer saw it (for the "price changed" case).
   void changePrice(String dishId, int priceVnd) {
     _priceOverride[dishId] = priceVnd;
   }
@@ -254,7 +236,6 @@ class SampleOrderStore {
     };
   }
 
-  /// The sample's own plain-words version of an event (the real server writes the story; this only keeps previews and tests readable).
   static String? _storyText((String, String, String?) e) {
     final String? reason = e.$3 == null || e.$3!.isEmpty ? null : e.$3;
     String withReason(String head) => reason == null ? head : '$head — $reason';
@@ -281,7 +262,6 @@ class SampleOrderStore {
     return null;
   }
 
-  /// The chat's milestones are the order's events in plain words (the server projects the same from the real events); the room closes with the order.
   List<ChatMilestone> _milestonesOf(String id) {
     final _Order? o = _findOrNull(id);
     if (o == null) {
@@ -303,7 +283,6 @@ class SampleOrderStore {
     return o != null && !const <String>{'COMPLETED', 'CANCELLED_BY_CUSTOMER', 'CANCELLED_BY_SHOP', 'CANCELLED_BY_SYSTEM', 'REJECTED_BY_SHOP', 'NOT_COMPLETED'}.contains(o.status);
   }
 
-  /// Seeds one Order in a given state (for the screenshots and the list tests).
   String seed({String status = 'PENDING_CONFIRMATION', String? deliveryState, int? feeCounter, DateTime? scheduledFor, String name = 'Nguyễn Văn An', bool pin = true, int tipVnd = 0, int paidVnd = 0}) {
     final _Order o = _create(<DraftLine>[DraftLine(itemId: kSampleDishes[0].id, name: kSampleDishes[0].name, quantity: 2, priceVnd: 45000), DraftLine(itemId: kSampleDishes[2].id, name: kSampleDishes[2].name, quantity: 1, priceVnd: 5000, note: 'Ít đá')], 'seed-$_next');
     o.status = status;
@@ -496,7 +475,6 @@ class SampleCustomerOrders extends CustomerOrderSource {
   @override
   Future<OrderView> editOrder(String id, CheckoutDraft draft, {required CheckoutPreview preview, required int expectedVersion, required String key}) async {
     final _Order o = store._find(id);
-    // The shop confirmed first: nothing is written and the customer is told to contact the shop.
     if (o.status != 'PENDING_CONFIRMATION') {
       throw const M07Failure(M07FailureKind.conflict, code: 'ORDER_EDIT_LOCKED');
     }
@@ -515,7 +493,6 @@ class SampleCustomerOrders extends CustomerOrderSource {
       ..changeReason = null
       ..customerEdits += 1
       ..version += 1;
-    // Like the server: the fee is the quote (10.000đ here) plus the tip the draft carries; a draft without the order's tip would drop it.
     o
       ..feeEstimate = 10000 + draft.tipVnd
       ..customerProposedFee = draft.tipVnd > 0;

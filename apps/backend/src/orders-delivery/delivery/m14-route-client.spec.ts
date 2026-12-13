@@ -5,7 +5,6 @@ const from = { lat: 22.665, lng: 106.258 };
 const to = { lat: 22.682, lng: 106.245 };
 const VERSION = 'valhalla-3.9.1/motorcycle-shortest/abc123def456';
 const SHAPE = encodePolyline6([from, { lat: 22.67, lng: 106.25 }, to]);
-/** An M14 answer as ops/m14/server.py sends it: the engine trip with one leg shape, plus the service's route_version. */
 const answer = (length: number, time: number, extra: { shape?: unknown; legs?: unknown; routeVersion?: unknown } = {}) => ({
   trip: { summary: { length, time }, legs: 'legs' in extra ? extra.legs : [{ shape: 'shape' in extra ? extra.shape : SHAPE }] },
   ...('routeVersion' in extra ? (extra.routeVersion === undefined ? {} : { route_version: extra.routeVersion }) : { route_version: VERSION }),
@@ -247,29 +246,25 @@ describe('M14 request race (P6-1 review round 2, SỬA-5)', () => {
     const waiting: Array<(value: Reply) => void> = [];
     const client = new M14RouteClient(config, () => new Promise<Reply>((resolve) => { waiting.push(resolve); }));
 
-    const earlier = client.routeResult(p1, p2, 1000); // sent first, answered last
-    const newer = client.routeResult(p3, p4, 1000); // sent second, answered first
+    const earlier = client.routeResult(p1, p2, 1000);
+    const newer = client.routeResult(p3, p4, 1000);
     expect(waiting).toHaveLength(2);
 
     waiting[1]?.(reply(OTHER_VERSION));
     await expect(newer).resolves.toMatchObject({ status: 'ROUTE', leg: { routeVersion: OTHER_VERSION } });
 
     waiting[0]?.(reply(VERSION));
-    // The late caller still gets the leg it asked for (its own answer), so nothing is lost for that caller.
     await expect(earlier).resolves.toMatchObject({ status: 'ROUTE', leg: { routeVersion: VERSION } });
 
-    // Not cached: the older pair is asked again, not served from the late answer.
     const again = client.routeResult(p1, p2, 1500);
     expect(waiting).toHaveLength(3);
     waiting[2]?.(reply(OTHER_VERSION));
     await expect(again).resolves.toMatchObject({ status: 'ROUTE', leg: { routeVersion: OTHER_VERSION } });
 
-    // The newer generation was not cleared by the late answer: its pair is still a cache hit (no request).
     const hit = client.routeResult(p3, p4, 1600);
     expect(waiting).toHaveLength(3);
     await expect(hit).resolves.toMatchObject({ status: 'ROUTE', leg: { routeVersion: OTHER_VERSION } });
 
-    // A matrix after the race is built from the newer version only, never mixed with the old one.
     const matrix = client.durations([p1, p2]);
     expect(waiting).toHaveLength(5);
     waiting[3]?.(reply(OTHER_VERSION));
@@ -294,7 +289,6 @@ describe('M14 cache epoch: completion order never decides the served version (P6
   const reply = (routeVersion: string): Reply => ({ ok: true, status: 200, json: async () => answer(6.2, 600, { routeVersion }) });
   const timeout = (): Error => Object.assign(new Error('timeout'), { name: 'TimeoutError' });
 
-  /** Each request waits until the test answers it: a Reply resolves it, an Error rejects it. */
   function controlled() {
     const waiting: Array<(value: Reply | Error) => void> = [];
     const fetcher = () => new Promise<Reply>((resolve, reject) => {
@@ -303,7 +297,6 @@ describe('M14 cache epoch: completion order never decides the served version (P6
     return { waiting, client: new M14RouteClient(config, fetcher) };
   }
 
-  /** A client whose served version is OLD, with the pair p1 -> p2 cached. */
   async function primed() {
     const fixture = controlled();
     const first = fixture.client.routeResult(p1, p2, 1000);
@@ -314,17 +307,15 @@ describe('M14 cache epoch: completion order never decides the served version (P6
 
   it('new answer first, old answer last: the old one neither replaces the served version nor enters the cache (completion new -> old)', async () => {
     const { waiting, client } = await primed();
-    const older = client.routeResult(p3, p4, 1000); // sent first, answered last, with the OLD version
-    const newer = client.routeResult(p5, p6, 1000); // sent second, answered first, with the NEW version
+    const older = client.routeResult(p3, p4, 1000);
+    const newer = client.routeResult(p5, p6, 1000);
     expect(waiting).toHaveLength(3);
 
     waiting[2]?.(reply(NEW));
     await expect(newer).resolves.toMatchObject({ status: 'ROUTE', leg: { routeVersion: NEW } });
     waiting[1]?.(reply(OLD));
-    // The late caller still gets its own leg.
     await expect(older).resolves.toMatchObject({ status: 'ROUTE', leg: { routeVersion: OLD } });
 
-    // The new pair is a cache hit (no request); the late pair was not cached and is asked again.
     await expect(client.routeResult(p5, p6, 1500)).resolves.toMatchObject({ leg: { routeVersion: NEW } });
     expect(waiting).toHaveLength(3);
     const again = client.routeResult(p3, p4, 1500);
@@ -335,19 +326,17 @@ describe('M14 cache epoch: completion order never decides the served version (P6
 
   it('old answer first, new answer last: the old version is still the served one until the new answer, which then clears the old cache (completion old -> new)', async () => {
     const { waiting, client } = await primed();
-    const newer = client.routeResult(p3, p4, 1000); // sent first, answered last, with the NEW version
-    const older = client.routeResult(p5, p6, 1000); // sent second, answered first, with the OLD version
+    const newer = client.routeResult(p3, p4, 1000);
+    const older = client.routeResult(p5, p6, 1000);
     expect(waiting).toHaveLength(3);
 
     waiting[2]?.(reply(OLD));
     await expect(older).resolves.toMatchObject({ leg: { routeVersion: OLD } });
-    // Same version as served: no epoch change, the primed pair is still a hit (no request).
     await expect(client.routeResult(p1, p2, 1100)).resolves.toMatchObject({ leg: { routeVersion: OLD } });
     expect(waiting).toHaveLength(3);
 
     waiting[1]?.(reply(NEW));
     await expect(newer).resolves.toMatchObject({ leg: { routeVersion: NEW } });
-    // The new answer cleared every OLD leg: the primed pair is asked again, and the new pair is a hit.
     const primedAgain = client.routeResult(p1, p2, 1200);
     expect(waiting).toHaveLength(4);
     waiting[3]?.(reply(NEW));
@@ -360,12 +349,11 @@ describe('M14 cache epoch: completion order never decides the served version (P6
     const { waiting, client } = await primed();
     const failing = client.routeResult(p7, p8, 1000);
     const newer = client.routeResult(p3, p4, 1000);
-    const older = client.routeResult(p5, p6, 1000); // sent in the same epoch as the newer one
+    const older = client.routeResult(p5, p6, 1000);
     expect(waiting).toHaveLength(4);
 
     waiting[1]?.(timeout());
     await expect(failing).resolves.toEqual({ status: 'UNAVAILABLE', reason: 'ROUTE_TIMEOUT' });
-    // The error changed nothing: the primed pair is still a hit with the OLD version.
     await expect(client.routeResult(p1, p2, 1100)).resolves.toMatchObject({ leg: { routeVersion: OLD } });
     expect(waiting).toHaveLength(4);
 
@@ -373,7 +361,6 @@ describe('M14 cache epoch: completion order never decides the served version (P6
     await expect(newer).resolves.toMatchObject({ leg: { routeVersion: NEW } });
     waiting[3]?.(reply(OLD));
     await expect(older).resolves.toMatchObject({ leg: { routeVersion: OLD } });
-    // NEW is served; the late OLD answer was not cached, so the late pair is asked again.
     await expect(client.routeResult(p3, p4, 1200)).resolves.toMatchObject({ leg: { routeVersion: NEW } });
     expect(waiting).toHaveLength(4);
     const late = client.routeResult(p5, p6, 1200);
@@ -384,14 +371,13 @@ describe('M14 cache epoch: completion order never decides the served version (P6
 
   it('a running matrix with the NEW leg answered first and the OLD leg last fails closed (mixed versions) and leaves the NEW version served and cached', async () => {
     const { waiting, client } = await primed();
-    const matrix = client.durations([p3, p4]); // legs p3 -> p4 and p4 -> p3, sent in the same epoch
+    const matrix = client.durations([p3, p4]);
     expect(waiting).toHaveLength(3);
 
     waiting[2]?.(reply(NEW));
     waiting[1]?.(reply(OLD));
     await expect(matrix).resolves.toEqual({ kind: 'unavailable' });
 
-    // The NEW leg (answered first) is the served version and is cached; the OLD leg was not cached.
     await expect(client.routeResult(p4, p3, 1100)).resolves.toMatchObject({ leg: { routeVersion: NEW } });
     expect(waiting).toHaveLength(3);
     const oldPair = client.routeResult(p3, p4, 1100);

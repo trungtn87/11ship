@@ -7,14 +7,8 @@ import { extname, join, normalize, sep } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 
-// M00.06, real browser: the 11Food guest shell (live build) in headless Chromium, served like the PC runtime serves it - the
-// page for every extension-less path, health answered, EVERY OTHER request recorded. What is checked: the four tabs, Back,
-// deep links and reload; the search box keeping what was typed without producing a result; the "Quản lý cửa hàng" entry that
-// cannot be used before login; no business request at all. Set SHOT_DIR to write a JPEG of each screen (evidence images).
-
 const CHROME_CANDIDATES = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'];
 
-/** CHROME_BIN, or the first known install path. Like the Admin browser test: never skipped, it fails when no Chrome exists. */
 function findChrome() {
   const configured = process.env.CHROME_BIN;
   if (configured !== undefined && configured !== '') {
@@ -35,8 +29,6 @@ function findChrome() {
   }
   return found;
 }
-
-// ---- minimal Chrome DevTools Protocol client (no dependency) -----------------------------------------------------------
 
 class Cdp {
   constructor(socket) {
@@ -72,7 +64,6 @@ class Cdp {
   send(method, params = {}, sessionId = undefined, timeoutMs = 15_000) {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
-      // A command whose answer is lost (page navigating away, browser gone) must end as an error, not wait forever.
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`${method}: no answer from the browser within ${timeoutMs} ms`));
@@ -107,8 +98,6 @@ class Page {
       } else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
         this.problems.push(`console.error: ${message.params.args.map((arg) => arg.value ?? arg.description).join(' ')}`);
       } else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error' && message.params.entry.source !== 'network') {
-        // Chrome logs every non-2xx / dropped request as a "network" error. The tests provoke those on purpose (503, 500,
-        // a dropped connection), so only the other sources count: security (CSP), javascript, rendering, violation.
         this.problems.push(`log: ${message.params.entry.text} ${message.params.entry.url ?? ''}`);
       }
     });
@@ -163,7 +152,6 @@ class Page {
   async press(key) {
     const code = key === 'Tab' ? 9 : 13;
     const base = { key, code: key === 'Tab' ? 'Tab' : 'Enter', windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
-    // `keyDown` with text is what produces the key press that activates a focused button; `rawKeyDown` would not.
     await this.send('Input.dispatchKeyEvent', key === 'Enter' ? { type: 'keyDown', ...base, text: '\r' } : { type: 'rawKeyDown', ...base });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   }
@@ -214,8 +202,6 @@ async function newPage() {
 async function closePage(page) {
   await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => undefined);
 }
-
-// ---- server: the built app; health answered, everything else recorded ------------------------------------------------------
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2' };
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -282,7 +268,6 @@ before(async () => {
 after(async () => {
   cdp?.close();
   chrome?.kill('SIGKILL');
-  // Browser helper processes can outlive the main one and keep its stderr pipe open; release it so this process can end.
   chrome?.stderr?.destroy();
   chrome?.unref();
   await site?.close();
@@ -310,7 +295,6 @@ const type = async (page, text) => {
   await page.send('Input.insertText', { text });
 };
 const APP_ROUTES = new Set(['/', '/search', '/orders', '/account', '/diagnostics', '/login']);
-/** Requests that are neither the app itself (its page, files, manifest) nor the two health reads: there must be none. */
 const nothingBusiness = () =>
   site.requests.filter((entry) => {
     const [method, target] = entry.split(' ');
@@ -345,7 +329,6 @@ describe('11Food guest shell in a browser (M00.06)', { timeout: 240_000 }, () =>
       }
       await page.goto(`${site.base}/no-such-screen`);
       await page.waitFor(`${here} === '/' && ${heading} === 'Trang chủ'`, 'unknown path goes home');
-      // A route that needs a session is not reachable as a guest: it goes to the login screen, never to an owner view.
       await page.goto(`${site.base}/shop/home`);
       await page.waitFor(`${here} === '/login'`, 'shop home as guest goes to login');
     });
@@ -366,14 +349,12 @@ describe('11Food guest shell in a browser (M00.06)', { timeout: 240_000 }, () =>
       assert.match(text, /chưa gửi tới máy chủ/);
       assert.equal(await page.evaluate(`document.querySelectorAll('main ul li, main .c-card, main a[href]').length`), 0, 'no shop, dish or offer is shown');
       await page.shot(shots, 'food-390-search-typed');
-      // Enter submits nothing: same page, same URL, no new request.
       const before = site.requests.length;
       await page.press('Enter');
       await sleep(150);
       assert.equal(await page.evaluate(here), '/search');
       assert.equal(await page.evaluate(`location.search`), '');
       assert.equal(site.requests.length, before, 'Enter made no request');
-      // Away and back by tab, then away and back by the browser's Back: the text and scope are still there.
       await page.evaluate(tab('Đơn hàng'));
       await page.waitFor(`${here} === '/orders'`, 'orders');
       await page.evaluate(`history.back()`);
@@ -385,13 +366,11 @@ describe('11Food guest shell in a browser (M00.06)', { timeout: 240_000 }, () =>
       await page.evaluate(tab('Tìm kiếm'));
       await page.waitFor(`${here} === '/search' && document.querySelector('#search') !== null`, 'search tab again');
       assert.equal(await page.evaluate(`document.querySelector('#search').value`), 'bún bò Huế');
-      // Clear empties the box, hides itself and returns the focus to the box.
       await page.evaluate(`document.querySelector('#search-clear').click()`);
       assert.equal(await page.evaluate(`document.querySelector('#search').value`), '');
       assert.equal(await page.evaluate(`document.activeElement?.id`), 'search');
       assert.equal(await page.evaluate(`document.querySelector('#search-clear').hidden`), true);
       assert.match(await page.evaluate(`document.querySelector('main').innerText`), /Chưa có kết quả/);
-      // The way home is a real link-like control.
       await page.evaluate(`[...document.querySelectorAll('main button, main a')].find((e) => e.textContent.trim() === 'Về trang chủ').click()`);
       await page.waitFor(`${here} === '/'`, 'Về trang chủ');
       assert.deepEqual(nothingBusiness(), [], 'only the app, the manifest and health were requested');

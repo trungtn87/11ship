@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Shared controls for the shop's food-order and delivery lists.
-/// A filter is local to its tab and starts at "Tất cả / Mọi ngày".
 class ShopOrderFilters {
   const ShopOrderFilters({this.status = 'all', this.dates});
 
@@ -20,7 +18,6 @@ typedef ShopOrderFilterChoice = ({String value, String label});
 
 String _dateLabel(DateTime date) => '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
-/// One menu beside the search field; no status chips or calendar outside it.
 Future<ShopOrderFilters?> showShopOrderFilters(
   BuildContext context, {
   required ShopOrderFilters current,

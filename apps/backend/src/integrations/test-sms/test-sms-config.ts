@@ -1,19 +1,8 @@
-// M01.22 configuration of the test SMS inbox. Pure validation: nothing here reads the environment by itself. Only the
-// NAMES of invalid variables are ever reported, never their values.
-//
-// TEST_INBOX is selected EXPLICITLY, per channel:
-//   OTP_PROVIDER=TEST_INBOX               REGISTER (Auth Core). A NEW variable: before M01.22 "OTP_PROVIDER" was only the
-//                                         name printed when staging/production had no provider. Unset keeps the previous
-//                                         behaviour (in-memory fake in development/test, refusal elsewhere).
-//   ADMIN_ACTIVATION_OTP_MODE=TEST_INBOX  ADMIN_ACTIVATION (needs ADMIN_ACTIVATION_ENABLED=true). Other modes unchanged.
-// Selecting it outside development/test, or without a loopback target, stops startup. There is no fallback.
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
 
 export interface TestInboxConfig {
-  /** OTP_PROVIDER=TEST_INBOX: Auth Core REGISTER delivers into the inbox. */
   readonly register: boolean;
-  /** ADMIN_ACTIVATION_OTP_MODE=TEST_INBOX with the activation enabled: the activation delivers into the inbox. */
   readonly activation: boolean;
 }
 
@@ -43,14 +32,9 @@ export interface TestInboxConfigInput {
   readonly appEnv: string | undefined;
   readonly host: string;
   readonly databaseUrl: string | undefined;
-  /** True only when ADMIN_ACTIVATION_ENABLED=true resolved to a valid activation configuration. */
   readonly activationEnabled: boolean;
 }
 
-/**
- * Returns the config only when TEST_INBOX is really in use (a REGISTER or an activation selection that has an adapter to
- * feed it). The listener exists only then: APP_ENV alone never opens it.
- */
 export function loadTestInboxConfig(input: TestInboxConfigInput): TestInboxConfigResult {
   const invalid: string[] = [];
   const rawProvider = input.env.OTP_PROVIDER;
@@ -70,7 +54,6 @@ export function loadTestInboxConfig(input: TestInboxConfigInput): TestInboxConfi
 
   const localEnvironment = input.appEnv === 'development' || input.appEnv === 'test';
   if (!localEnvironment) {
-    // Staging, production (and an invalid APP_ENV, already reported by its own name): refuse every selection.
     if (input.appEnv !== undefined) {
       if (register) {
         invalid.push('OTP_PROVIDER');
@@ -85,11 +68,9 @@ export function loadTestInboxConfig(input: TestInboxConfigInput): TestInboxConfi
   const activationActive = activationSelected && input.activationEnabled;
   const active = register || activationActive;
   if (!active) {
-    // Selected for the activation but the activation is disabled: nothing would feed the inbox, so nothing opens.
     return invalid.length > 0 ? { ok: false, invalid } : { ok: true, config: undefined };
   }
 
-  // The "local target" guard: the API binds to loopback and the database is on this machine.
   if (!isLoopbackHost(input.host)) {
     invalid.push('HOST');
   }
@@ -97,7 +78,6 @@ export function loadTestInboxConfig(input: TestInboxConfigInput): TestInboxConfi
     invalid.push('DATABASE_URL');
   }
   if (invalid.length > 0) {
-    // Name the selection too, so the operator sees that TEST_INBOX is what the target guard refused.
     if (register) {
       invalid.push('OTP_PROVIDER');
     }

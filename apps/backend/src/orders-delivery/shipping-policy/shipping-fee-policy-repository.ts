@@ -4,7 +4,6 @@ import { toSafeInteger } from '../driver/driver-db';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { FeePolicy } from './shipping-fee-policy';
 
-/** The v1.0 "after the last band" formula. Kept ONLY to show an old version in the history; no pricing code reads it. */
 export interface LegacyTail {
   readonly baseFeeVnd: number;
   readonly stepM: number;
@@ -14,7 +13,6 @@ export interface LegacyTail {
 export interface PolicyVersion {
   readonly versionId: string;
   readonly versionNo: number;
-  /** 2 = v1.1 (exactly three bands). 1 = a v1.0 version (any number of bands + a tail): history only, never used to price. */
   readonly schemaVersion: 1 | 2;
   readonly policy: FeePolicy;
   readonly legacyTail: LegacyTail | null;
@@ -25,7 +23,6 @@ export interface PolicyVersion {
 
 export interface PolicyDraft {
   readonly version: number;
-  /** Null while the draft is empty (nothing saved since the last "apply") or holds only a v1.0 draft (ignored: the next save replaces it). */
   readonly policy: FeePolicy | null;
   readonly updatedBy: string | null;
   readonly updatedAtMs: number;
@@ -90,16 +87,13 @@ function toDraft(row: RawDraft): PolicyDraft {
 const DRAFT_COLUMNS = `version::text AS version, schema_version, tiers, tail_base_fee_vnd::text AS tail_base_fee_vnd, tail_step_m::text AS tail_step_m,
   tail_step_fee_vnd::text AS tail_step_fee_vnd, updated_by::text AS updated_by, (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_ms`;
 
-/** SQL for the M06-A fee policy tables. The policy in force is the version with the highest number. */
 @Injectable()
 export class ShippingFeePolicyRepository {
-  /** The policy in force, or undefined when no version was ever applied (then nothing can be priced). */
   async active(context: TransactionContext): Promise<PolicyVersion | undefined> {
     const result = await context.query<RawVersion>(`SELECT ${VERSION_COLUMNS} FROM app.shipping_fee_policy_versions ORDER BY version_no DESC LIMIT 1`);
     return result.rows[0] === undefined ? undefined : toVersion(result.rows[0]);
   }
 
-  /** Newest first. */
   async history(context: TransactionContext, limit: number): Promise<PolicyVersion[]> {
     const result = await context.query<RawVersion>(`SELECT ${VERSION_COLUMNS} FROM app.shipping_fee_policy_versions ORDER BY version_no DESC LIMIT $1::int`, [limit]);
     return result.rows.map(toVersion);
@@ -115,7 +109,6 @@ export class ShippingFeePolicyRepository {
     return toDraft(requireRow(result.rows[0]));
   }
 
-  /** Writes (or, with null, empties) the draft and advances its version by one. The draft row must be locked by the caller. */
   async writeDraft(context: TransactionContext, policy: FeePolicy | null, actorUserId: string): Promise<void> {
     await context.query(
       `UPDATE app.shipping_fee_policy_drafts
@@ -125,7 +118,6 @@ export class ShippingFeePolicyRepository {
     );
   }
 
-  /** Appends the next version. The draft row must be locked: that lock serializes every apply, so numbers have no gap. */
   async insertVersion(context: TransactionContext, input: { versionId: string; policy: FeePolicy; note: string | null; actorUserId: string; requestId: string | undefined }): Promise<PolicyVersion> {
     const result = await context.query<RawVersion>(
       `INSERT INTO app.shipping_fee_policy_versions (version_id, version_no, schema_version, tiers, note, applied_by, applied_at, request_id)
@@ -145,15 +137,10 @@ function requireRow<T>(row: T | undefined): T {
   return row;
 }
 
-/**
- * The in-process API other modules (M06-B/D quote, M07) use: the policy in force, read from the database on every call (no cache), inside
- * the transaction that prices the order. A change reaches the NEXT quote only; a quote already stored keeps its own snapshot.
- */
 @Injectable()
 export class ShippingFeePolicyReader {
   constructor(private readonly policies: ShippingFeePolicyRepository) {}
 
-  /** The policy in force for PRICING: null when none was applied, or when the latest is a v1.0 version (never used to price: apply a v1.1 table). */
   async active(context: TransactionContext): Promise<{ versionNo: number; policy: FeePolicy } | null> {
     const version = await this.policies.active(context);
     return version === undefined || version.schemaVersion !== 2 ? null : { versionNo: version.versionNo, policy: version.policy };

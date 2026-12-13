@@ -2,10 +2,6 @@ import { fetchTransport } from '../core/api.js';
 import { fitSketch, MapShipper, OpsMap, OpsMapApi, SKETCH_SIZE } from '../core/ops-map.js';
 import { h, svg } from './dom.js';
 
-// "Bản đồ vận hành" on the Điều hành page (issue #262, IV): an internal SVG sketch on the WGS84 plane. No map tiles, no third-party host, no absolute URL, no CSP change:
-// it draws the service-area circles, the pins of the active shops and the latest position of the Online Shippers, exactly what the server sent for this actor. A stale
-// position is drawn hollow and labelled as old; a Shipper without a usable position is only counted. It is not a route planner and shows no distance between two points.
-
 export interface OpsMapHost {
   readonly onSessionLost: () => void;
 }
@@ -75,7 +71,6 @@ export function renderOpsMap(map: OpsMap): HTMLElement {
   return section;
 }
 
-/** Loads and draws the map into `target`. A refusal or a failure says so in words; it never leaves a blank or a stale picture. */
 export async function loadOpsMap(target: HTMLElement, host: OpsMapHost, api = new OpsMapApi(fetchTransport(window.fetch.bind(window), { base: '/v1' }))): Promise<void> {
   const result = await api.read();
   if (!target.isConnected && target.parentNode === null) return;

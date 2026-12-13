@@ -2,9 +2,6 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from '@jest/globals';
 import { COMPILED_MAIN, minimalChildEnv } from './support/test-helpers';
 
-// M00-C1C — C16 (configuration): the real compiled entry point must refuse invalid outbox configuration with a
-// nonzero exit, name ONLY the offending variables and never print a value. Every case here is invalid, so the
-// server never starts or hangs.
 function startMain(env: Record<string, string | undefined>) {
   return spawnSync(process.execPath, [COMPILED_MAIN], {
     env: minimalChildEnv(env),

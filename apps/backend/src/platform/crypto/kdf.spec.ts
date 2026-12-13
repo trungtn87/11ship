@@ -49,7 +49,6 @@ describe('HKDF-SHA-256 subkey derivation — known answers (C25)', () => {
     expect(subkeys.adminOperation.toString('hex')).toBe(
       '0eeb10368925f909014ff4f40a2c702adb662e3f5b44ec4c96cc08400021fb19',
     );
-    // The earlier vectors above are asserted unchanged in the same file; repeated here for the reviewer.
     expect(subkeys.requestHmac.toString('hex')).toBe('691ebe6c1637bb0f16920fdacb2ea52a65ae17227bbfa66075dfa7325a625a14');
     expect(subkeys.adminTotpEncryption.toString('hex')).toBe(
       'f4d5dc4a1e6f9d12cdecd6458b85f917952a967389d612297d4053e92d54f152',

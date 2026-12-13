@@ -12,7 +12,6 @@ test('documented push:check command starts from a standalone release and refuses
   const release = mkdtempSync(join(tmpdir(), '11ship-push-release-'));
   try {
     writeFileSync(join(release, 'package.json'), JSON.stringify(runtimePackageJson('a'.repeat(40))));
-    // Use exactly the operator files selected by the artifact builder; no access to the source checkout from the child.
     for (const [from, to] of COPY_ENTRIES.filter(([, to]) => to === 'scripts/push-check.js')) {
       mkdirSync(dirname(join(release, to)), { recursive: true });
       cpSync(join(root, from), join(release, to));
@@ -20,7 +19,6 @@ test('documented push:check command starts from a standalone release and refuses
     const dist = join(release, 'apps', 'backend', 'dist');
     mkdirSync(join(dist, 'platform', 'config'), { recursive: true });
     mkdirSync(join(dist, 'notifications'), { recursive: true });
-    // The packaged CLI should stop before touching the provider when no FCM configuration exists.
     writeFileSync(join(dist, 'platform', 'config', 'push-config.js'), 'exports.parsePushConfig = () => ({ ok: true, config: undefined });');
     writeFileSync(join(dist, 'notifications', 'push-provider.js'), 'exports.FcmPushProvider = class { constructor() { throw new Error("provider must not start"); } };');
     const result = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', '--silent', 'push:check'], {

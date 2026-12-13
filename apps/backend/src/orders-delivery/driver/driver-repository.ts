@@ -12,7 +12,6 @@ export interface DriverRow {
   readonly status: DriverStatus;
   readonly acceptingDeliveries: boolean;
   readonly version: number;
-  /** M03 */
   readonly shipperCode: string;
   readonly reviewState: DriverReviewState;
   readonly initialFundingRequired?: boolean;
@@ -29,7 +28,6 @@ export interface DriverRow {
   readonly updatedAtMs: number;
 }
 
-/** The fields self-onboarding writes, already validated and normalized by the caller. */
 export interface NewDriverFields {
   readonly driverId: string;
   readonly userId: string;
@@ -64,7 +62,6 @@ export interface RawDriver {
 
 const ms = (column: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text`;
 
-/** Every column of a driver row as the repository reads it (the table alias is `d` where a query joins). */
 export const DRIVER_COLUMNS = `d.driver_id, d.user_id, d.full_name, d.plate_number, d.driver_type, d.status, d.accepting_deliveries, d.version,
   d.shipper_code, d.review_state, d.initial_funding_required, ${ms('d.submitted_at')} AS submitted_ms, ${ms('d.reviewed_at')} AS reviewed_ms, d.reviewed_by::text AS reviewed_by,
   d.rejection_reason, d.suspension_reason, ${ms('d.suspended_at')} AS suspended_ms, d.status_before_closing,
@@ -99,14 +96,9 @@ export function toDriver(row: RawDriver): DriverRow {
   };
 }
 
-/** Marker for "the database clock of this statement" in a DriverPatch. */
 export const NOW = Symbol('now');
 type PatchValue = string | boolean | null | typeof NOW;
 
-/**
- * The columns a lifecycle transition may change. A closed whitelist: the SQL is built from these keys only, never from a client
- * value. `version` and `updated_at` are always advanced by the statement itself.
- */
 export interface DriverPatch {
   readonly fullName?: string;
   readonly plateNumber?: string | null;
@@ -143,9 +135,6 @@ const PATCH_COLUMNS: Readonly<Record<keyof DriverPatch, { column: string; cast?:
   closureNote: { column: 'closure_note' },
 };
 
-/**
- * SQL for app.drivers. M03 owns the table; no other module issues SQL against it. Every method takes the caller's TransactionContext: none of them begins, commits or rolls back anything.
- */
 @Injectable()
 export class DriverRepository {
   async codesForUsers(context:TransactionContext,ids:readonly string[]):Promise<ReadonlyMap<string,string>> {
@@ -159,12 +148,6 @@ export class DriverRepository {
     return {total,acceptingIds:r.accepting_ids??[]};
   }
 
-  /**
-   * Locks the user's Driver row (if any) and returns it as it is AFTER the lock. This is the "existing owner
-   * aggregate" step of the A2 lock order, taken after the caller's user-row lock. Returns undefined when the
-   * user has no Driver; in that case nothing was locked, and the caller's user-row lock is what serializes
-   * concurrent creators.
-   */
   async lockByUserId(context: TransactionContext, userId: string): Promise<DriverRow | undefined> {
     const result = await context.query<RawDriver>(
       `SELECT ${DRIVER_COLUMNS}
@@ -177,11 +160,6 @@ export class DriverRepository {
     return row === undefined ? undefined : toDriver(row);
   }
 
-  /**
-   * The user's own Driver row exactly as stored, or undefined (M01.05 GET /driver/me). A plain read that takes no lock: the
-   * caller holds the user row lock (every writer of a driver takes it first, as the eligibility port relies on) and never
-   * changes anything here. Status and type are returned as stored, never translated.
-   */
   async findByUserId(context: TransactionContext, userId: string): Promise<DriverRow | undefined> {
     const result = await context.query<RawDriver>(
       `SELECT ${DRIVER_COLUMNS}
@@ -193,13 +171,6 @@ export class DriverRepository {
     return row === undefined ? undefined : toDriver(row);
   }
 
-  /**
-   * Inserts the one shape self-onboarding may create: EXTERNAL, ACTIVE, not accepting deliveries, version 1.
-   * The four fixed values are literals in the statement, not parameters: nothing a caller passes can change
-   * them. Returns false when the user already has a Driver (the UNIQUE(user_id) rule decided, which only a
-   * caller that skipped the user lock could reach): ON CONFLICT DO NOTHING lets the database decide and never
-   * raises a raw unique violation, so the caller maps `false` to DRIVER_PROFILE_EXISTS.
-   */
   async insertPending(context: TransactionContext, driver: NewDriverFields): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.drivers (
@@ -214,8 +185,6 @@ export class DriverRepository {
     return result.rowCount === 1;
   }
 
-  /** A plain read by id (the administration detail). */
-  /** Of the given Shippers, those that are ACTIVE and have deliveries switched on, with their account. A cheap prefilter for "who may be told about a new delivery". */
   async listAcceptingAmong(context: TransactionContext, driverIds: readonly string[]): Promise<{ driverId: string; userId: string }[]> {
     if (driverIds.length === 0) {
       return [];
@@ -227,7 +196,6 @@ export class DriverRepository {
     return result.rows.map((r) => ({ driverId: r.driver_id, userId: r.user_id }));
   }
 
-  /** The ACTIVE Shippers that have deliveries switched on (M12 overview), at most `limit` + 1 so a caller can tell the list was cut. */
   async listAcceptingIds(context: TransactionContext, limit: number): Promise<string[]> {
     const result = await context.query<{ driver_id: string }>(
       `SELECT driver_id::text AS driver_id FROM app.drivers WHERE status = 'ACTIVE' AND accepting_deliveries ORDER BY driver_id LIMIT $1`,
@@ -236,7 +204,6 @@ export class DriverRepository {
     return result.rows.map((row) => row.driver_id);
   }
 
-  /** The code and the name of each Shipper (M12 reports: the name is shown only to an administrator who may review Shippers). */
   async identitiesOf(context: TransactionContext, driverIds: readonly string[]): Promise<Map<string, { shipperCode: string; fullName: string }>> {
     const result = await context.query<{ driver_id: string; shipper_code: string; full_name: string }>(
       `SELECT driver_id::text AS driver_id, shipper_code, full_name FROM app.drivers WHERE driver_id = ANY($1::uuid[])`,
@@ -251,7 +218,6 @@ export class DriverRepository {
     return row === undefined ? undefined : toDriver(row);
   }
 
-  /** Claims an available driver root lock for background work; skips a row held by another transaction. */
   async tryLockById(context: TransactionContext, driverId: string): Promise<DriverRow | undefined> {
     const result = await context.query<RawDriver>(
       `SELECT ${DRIVER_COLUMNS} FROM app.drivers d WHERE d.driver_id = $1::uuid FOR UPDATE SKIP LOCKED`,
@@ -261,7 +227,6 @@ export class DriverRepository {
     return row === undefined ? undefined : toDriver(row);
   }
 
-  /** Locks a driver row by id (the administration commands; the target comes from the path). */
   async lockById(context: TransactionContext, driverId: string): Promise<DriverRow | undefined> {
     const result = await context.query<RawDriver>(
       `SELECT ${DRIVER_COLUMNS}
@@ -274,11 +239,6 @@ export class DriverRepository {
     return row === undefined ? undefined : toDriver(row);
   }
 
-  /**
-   * Applies a patch to a row the caller holds locked and read in this transaction. The version is checked in the statement
-   * (optimistic) and advanced by it; the database clock stamps updated_at and every NOW column with one value. Returns the row as
-   * stored, or undefined when no row had that id and version (the caller maps it to VERSION_CONFLICT).
-   */
   async update(context: TransactionContext, driverId: string, expectedVersion: number, patch: DriverPatch): Promise<DriverRow | undefined> {
     const params: unknown[] = [driverId, expectedVersion];
     const sets: string[] = [];

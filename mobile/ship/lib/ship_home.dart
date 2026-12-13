@@ -12,36 +12,25 @@ import 'ship_online.dart';
 const String kOnlineReason =
     'Chưa có dữ liệu trạng thái hoạt động. Chưa thể bật online.';
 
-/// The receiving radius: straight line (Haversine) from the shop to the shipper's GPS. Mirrors SHIPPER_SEARCH_RADIUS_M in
-/// apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility.ts; a display value only, the server decides.
 const double kShipSearchRadiusM = 3000.0;
 
-/// The short chip on the map (#392). The full meaning is behind its (i), so the first screen stays uncluttered.
 const String kShipRadiusLabel = 'Bán kính 3 km';
 
-/// What the (i) says about the chip: a straight line, not the road distance that fees are computed from.
 const String kShipRadiusHelp =
     'Vòng 3 km quanh vị trí của bạn, tính theo đường thẳng. Quãng đường đi thực tế có thể dài hơn.';
 
-/// Short chip when the server says the account is not limited by the radius (PLATFORM); the ring is only a reference.
 const String kShipRadiusExemptLabel = 'Bán kính 3 km · tham khảo';
 
-/// What the (i) says for an exempt account.
 const String kShipRadiusExemptHelp =
     'Tài khoản của bạn không bị giới hạn bán kính nhận đơn; vòng 3 km chỉ để tham khảo (đường thẳng).';
 
-/// Outside the radius: a neutral grey with a medium alpha, so names and roads stay readable. Inside keeps the map's own colours.
 const int kShipRadiusOutsideColor = 0x66757575;
 const int kShipRadiusBorderColor = 0xFF1565C0;
 
-/// Height the Home keeps for everything that is NOT the map (header, status card, map title, the offers block). The map gets the rest of the
-/// visible area, clamped to the V5 min/max, so on a 390x844 phone the map is large and the offers start near the bottom of the first screen.
 const double kShipHomeReservedHeight = 464;
 
-/// Diameter of the one round Online/Offline button (20/11 Owner update: about 56 dp, allowed 52-64). The tap area stays >= 48 dp.
 const double kShipOnlineButtonSize = 56;
 
-/// A GPS position the ring may be drawn around: numbers, finite, in range and not the (0, 0) "no fix" placeholder.
 bool shipRadiusCentreUsable(Map<String, dynamic>? position) {
   final Object? lat = position?['lat'];
   final Object? lon = position?['lon'];
@@ -77,32 +66,25 @@ class ShipHome extends StatefulWidget {
   final SessionController session;
   final DriverController? driver;
 
-  /// Kept for the wallet tests and the account routes; the Home no longer shows a wallet button (#392).
   final WalletSource? walletSource;
 
-  /// The same offer source as the Orders tab (#392 "Đơn có thể nhận"). Null = no offers block.
   final ShipperDeliverySource? deliverySource;
 
-  /// Opens the Orders tab ("Xem tất cả" and a tap on an offer).
   final VoidCallback? onOpenOrders;
   final ResetController? reset;
   final VoidCallback onNotifications;
   final NotificationController? notifications;
 
-  /// For tests: the online controller to use instead of the session's own.
   final ShipOnline? onlineOverride;
 
-  /// For tests: the phone's one-shot position source behind "Bật định vị ngay" (default: the shared channel, without an ops report).
   final LocationProvider? locationProvider;
 
-  /// How often the home re-reads the phone's own GPS/network state and re-evaluates what is live while the shipper wants to share (a local read, no request).
   final Duration liveTick;
 
   @override
   State<ShipHome> createState() => _ShipHomeState();
 }
 
-/// The state of the S01 "Bật định vị ngay" button. It is local only: it never starts sharing, never reaches the server and never changes the online switch.
 enum ShipLocateState { idle, busy, denied, disabled, failed }
 
 class _ShipHomeState extends State<ShipHome> {
@@ -114,12 +96,9 @@ class _ShipHomeState extends State<ShipHome> {
   late final LocationProvider _locator = widget.locationProvider ??
       MethodChannelLocationProvider(reportFaults: false);
 
-  /// One fix taken by "Bật định vị ngay" on this phone, used to draw the receiving area while the shared position cannot be drawn.
   Map<String, dynamic>? _localFix;
   ShipLocateState _locate = ShipLocateState.idle;
 
-  /// Asks the phone for the location permission only when it is missing, then takes ONE fix. That is the whole flow: no sharing, no upload, no online
-  /// change, for a guest and for a signed-in shipper alike.
   Future<void> _locateOnce() async {
     if (_locate == ShipLocateState.busy) return;
     setState(() => _locate = ShipLocateState.busy);
@@ -149,15 +128,12 @@ class _ShipHomeState extends State<ShipHome> {
     super.initState();
     _tick = Timer.periodic(widget.liveTick, (Timer _) {
       if (!mounted) return;
-      // Only while the shipper wants to share: re-read the phone (a local call) so a GPS/network change shows without a tap, and let "live" age out.
       if (online.intent || online.hasActiveWork) unawaited(reporter.refresh());
       setState(() {});
     });
-    // The online state lives with the session, not with this screen: this only makes sure it is watching.
     online = (widget.onlineOverride ??
         shipOnlineFor(widget.session, driver: widget.driver))
       ..attach();
-    // The one reporter online already uses: the same GPS source feeds the button, the alert, the label and the map.
     reporter = online.reporter;
     widget.session.addListener(_readDriver);
     _readDriver();
@@ -195,7 +171,6 @@ class _ShipHomeState extends State<ShipHome> {
     );
   }
 
-  /// The position the map draws: the shared one as before, unless it cannot draw the area and this phone has its own fix from "Bật định vị ngay".
   Map<String, dynamic>? _mapPosition(ShipLocationView? view) {
     final Map<String, dynamic>? shared =
         view != null && !view.showPin ? null : reporter.position;
@@ -203,7 +178,6 @@ class _ShipHomeState extends State<ShipHome> {
     return _localFix;
   }
 
-  /// Why the offers block shows no offers (plain Vietnamese, never a promise that an order exists).
   static String _notReceivingText(
       bool? onlineNow, bool paused, LocationProblem problem) {
     if (onlineNow == null) return 'Chưa xác định trạng thái nên chưa hiện đơn.';
@@ -287,8 +261,6 @@ class _ShipHomeState extends State<ShipHome> {
       paused: online.paused,
       busy: online.busy,
       message: online.message,
-      // One alert replaces the three separate notices (connection banner, GPS line, problem note): the alert when there is a cause, else the normal
-      // connection banner, else nothing.
       alert: alert == null
           ? null
           : ShipAlertBanner(
@@ -317,7 +289,6 @@ class _ShipHomeState extends State<ShipHome> {
               controller: widget.notifications!,
               onPressed: widget.onNotifications,
             ),
-      // #392: no wallet button and no secondary links on Home. Wallet, profile and "cập nhật điều kiện" live under Tài khoản.
       footer: widget.session.status == SessionStatus.guest
           ? N11Link(
               'Đăng nhập tài khoản shipper',
@@ -366,15 +337,11 @@ class ShipHomeLayout extends StatelessWidget {
   });
   final bool? online;
 
-  /// True only when the server states the account is exempt from the receiving radius (PLATFORM). The app is not given the driver type today, so
-  /// the home leaves it false; the label and the grey mask then never claim an exemption they cannot know.
   final bool radiusExempt;
 
-  /// "Bật định vị ngay" in the receiving-area card: shown only while the area cannot be drawn yet. Null = no button. Local only (see the home).
   final VoidCallback? onLocate;
   final ShipLocateState locateState;
 
-  /// Opens the phone's own settings screen for 'app' or 'location' (used after a refusal).
   final void Function(String kind)? onOpenSettings;
   final String reason;
   final VoidCallback onNotifications;
@@ -382,10 +349,8 @@ class ShipHomeLayout extends StatelessWidget {
   final Widget? bell;
   final Widget? footer;
 
-  /// The "Đơn có thể nhận" block under the map (#392), or null. Built by the home from the same offer source as the Orders tab.
   final Widget? offers;
 
-  /// The one small status line (null: nothing to say). Comes from the same state as the online button.
   final String? gpsStatus;
   final Map<String, dynamic>? position;
   final bool paused;
@@ -393,15 +358,11 @@ class ShipHomeLayout extends StatelessWidget {
   final String? message;
   final Widget? problem;
 
-  /// The single alert above the map (#194), or null. [connection] is the normal connection banner, shown only when there is no alert.
   final Widget? alert;
   final Widget? connection;
 
-  /// The map label and its explanation; when given it replaces the small [gpsStatus] line.
   final ShipLocationView? locationView;
 
-  /// The short plain-language line under the card after a refusal (no technical wording), with the one action that fixes it. Null when there is
-  /// nothing to explain (the area can be drawn, or nothing has been tried yet).
   Widget? _locateHelp() {
     if (onLocate == null || shipRadiusCentreUsable(position)) return null;
     final ({String text, String action, VoidCallback? run})? help =
@@ -452,7 +413,6 @@ class ShipHomeLayout extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                // #392 one header row: the title on the left, the bell on the right. No large logo, no placeholder band.
                 Container(
                   key: const Key('ship-home-header'),
                   decoration:
@@ -531,8 +491,6 @@ class ShipHomeLayout extends StatelessWidget {
                       ],
                       ClipRRect(
                         borderRadius: BorderRadius.circular(N11V5.inputRadius),
-                        // The locate button is laid over the map's top-right corner, never in the text flow: the map keeps its height and its place
-                        // on the first screen (a line added above it pushed it under the bottom navigation on 390x844).
                         child: Stack(
                           children: <Widget>[
                             locationView == null
@@ -583,7 +541,6 @@ class ShipHomeLayout extends StatelessWidget {
       );
 }
 
-/// The title of the receiving-area card, the short radius chip and its (i). The explanation opens right under the row, on this screen.
 class _RadiusHeader extends StatefulWidget {
   const _RadiusHeader({required this.ready, required this.exempt});
   final bool ready;
@@ -647,7 +604,6 @@ class _RadiusHeaderState extends State<_RadiusHeader> {
   }
 }
 
-/// The map with the location label laid over its top-left corner; the (i) opens the explanation right under the map, in the same screen (no dialog).
 class _MapWithLocation extends StatefulWidget {
   const _MapWithLocation({
     required this.height,
@@ -711,7 +667,6 @@ class _HomeMap extends StatefulWidget {
   final double height;
   final bool radiusExempt;
 
-  /// Space kept free at the top for the location label laid over the map.
   final double topInset;
   final Map<String, dynamic>? position;
   @override
@@ -787,7 +742,6 @@ class _HomeMapState extends State<_HomeMap> {
         ),
       );
     }
-    // A position the ring cannot honestly be drawn around ((0,0), NaN, out of range) is treated as no position at all.
     final Map<String, dynamic>? position =
         shipRadiusCentreUsable(widget.position) ? widget.position : null;
     return Semantics(
@@ -821,7 +775,6 @@ class _HomeMapState extends State<_HomeMap> {
                       'lon': position['lon'],
                       'radius_m': kShipSearchRadiusM,
                       'color': kShipRadiusBorderColor,
-                      // No tint inside; outside is greyed (not for an exempt account, whose ring is only a reference).
                       if (!widget.radiusExempt)
                         'outside_color': kShipRadiusOutsideColor,
                     },
@@ -851,8 +804,6 @@ class _HomeMapState extends State<_HomeMap> {
   }
 }
 
-/// The online status block (#392): ONE round power button, the Online/Offline label with its colour dot, and the (i) for the detail. Warnings that
-/// matter (GPS, background location, blocked) and a server refusal stay visible; the long explanation and the disclosure sit behind the (i).
 class ShipActivityPanel extends StatefulWidget {
   const ShipActivityPanel({
     super.key,
@@ -866,7 +817,6 @@ class ShipActivityPanel extends StatefulWidget {
     this.problem,
   });
 
-  /// The switch ([online]) is on. Receiving orders also needs [paused] to be false: the server holds a current position.
   final bool? online;
   final String reason;
   final VoidCallback? onToggle;
@@ -874,10 +824,8 @@ class ShipActivityPanel extends StatefulWidget {
   final bool paused;
   final bool busy;
 
-  /// A plain sentence when the server refused turning on (never a code or an id).
   final String? message;
 
-  /// The short instruction and button of a location problem; shown only when there is one.
   final Widget? problem;
 
   @override
@@ -906,7 +854,6 @@ class _ShipActivityPanelState extends State<ShipActivityPanel> {
         : online && widget.paused
             ? 'Tạm dừng nhận đơn'
             : null;
-    // 20/11 Owner update: the round button is about 56 dp (hit target >= 48), and the card is slimmer (vertical padding gap2, not gap4).
     return Container(
       key: const Key('home-activity-panel'),
       padding: const EdgeInsets.symmetric(
@@ -928,7 +875,6 @@ class _ShipActivityPanelState extends State<ShipActivityPanel> {
           Row(
             children: <Widget>[
               Semantics(
-                // The one online control for TalkBack and the device smoke: it is a button, and only enabled when a tap would act.
                 label: online == true ? 'Tắt online' : 'Bật online',
                 button: true,
                 enabled: online != null && !widget.busy && widget.onToggle != null,
@@ -990,7 +936,6 @@ class _ShipActivityPanelState extends State<ShipActivityPanel> {
                             key: const Key('home-activity-sub'),
                             style: N11Text.caption),
                       ),
-                    // Badge while the server does not yet allow turning online (the button is disabled): visible, not hidden behind the (i).
                     if (widget.onToggle == null && online != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),

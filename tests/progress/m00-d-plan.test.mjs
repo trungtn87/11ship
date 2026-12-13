@@ -1,6 +1,3 @@
-// M00-D (Render Free + Supabase staging) on the dashboard. The rule under test: a merged D1 (configuration, tests,
-// runbook) must never read as "deployed" or "Owner-tested". Those are separate leaves (D4, D5) that only their own
-// merged evidence PRs can finish. Nothing here marks anything done by hand.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -67,7 +64,6 @@ describe('once the design is merged', () => {
   test('a merged, green D1 is DONE, but it does NOT make the backend deployed or Owner-tested', () => {
     const r = resolve([...baseHistory(), designMerged(), merged(23, 'e', { labels: d1Labels })]);
     assert.equal(stateOf(r, 'M00-D1'), STATE.DONE);
-    // Remote deployment (D4) and Owner acceptance (D5) are untouched, and so is the group.
     assert.notEqual(stateOf(r, 'M00-D4'), STATE.DONE);
     assert.notEqual(stateOf(r, 'M00-D5'), STATE.DONE);
     assert.equal(stateOf(r, 'M00-D5'), STATE.BLOCKED_BY_DEPENDENCY);

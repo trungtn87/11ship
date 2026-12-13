@@ -16,9 +16,7 @@ export interface ShopSetupView {
   readonly total_steps: number;
   readonly steps: { key: string; done: boolean; missing: string[] }[];
   readonly missing: string[];
-  /** Customers can see the shop and its menu now. */
   readonly public: boolean;
-  /** The system has activated the shop (it met every condition at least once). */
   readonly activated: boolean;
   readonly activated_at: string | null;
   readonly request: { note: string; requested_at: string } | null;
@@ -45,12 +43,6 @@ function viewOf(snapshot: ShopSnapshot, gate: ShopGateResult): ShopSetupView {
   };
 }
 
-/**
- * GET /v1/onboarding/shop/setup (issue #190): the owner's "Hoàn tất thiết lập cửa hàng" checklist, x/4, computed by the SERVER from the real rows on
- * every call (reload, a new device and a lost response all read the same truth; nothing the app remembers counts). It needs no SHOP role: a profile that
- * is not finished yet reads it too. It is read-only except for one idempotent backstop: if every condition holds but the activation was never
- * recorded (data that became complete by a path that does not reconcile), this call records it, exactly once, under the shop row lock.
- */
 @Injectable()
 export class ShopSetupQueryService {
   constructor(
@@ -73,7 +65,6 @@ export class ShopSetupQueryService {
       if (snapshot.status === 'ACTIVE' && (snapshot.activatedAt === null || snapshot.setupRequest !== null) && gate.setup.complete && !snapshot.ownerLocked) {
         await this.shops.lockOwnedShop(context, actor.userId);
         const activatedNow = await this.activation.reconcile(context, snapshot.shopId, requestId, 'owner_read');
-        // An already activated shop only gets its administrator request withdrawn (issue #252): re-read so this response already shows it.
         if (activatedNow || snapshot.activatedAt !== null) {
           const again = await this.reader.snapshotOfOwner(context, actor.userId);
           if (again !== undefined) {

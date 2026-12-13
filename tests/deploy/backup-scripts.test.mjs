@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 
-// M12-F: the backup and restore-rehearsal scripts. These checks need no database: syntax, and that the restore script refuses every target that is not a brand-new scratch
-// database BEFORE it connects anywhere. The real dump/restore rehearsal is recorded in docs/evidence/m12/restore-rehearsal-20261023.txt.
-
 const script = (name) => fileURLToPath(new URL(`../../ops/backup/${name}`, import.meta.url));
 
 describe('ops/backup scripts', () => {
@@ -27,7 +24,6 @@ describe('ops/backup scripts', () => {
       writeFileSync(pass, 'x');
       chmodSync(pass, 0o600);
       for (const name of ['ship11_staging', 'ship11_dev', 'ship11_test', 'postgres', 'ship11_restore_', 'ship11_restore_UPPER', 'ship11_restore_x; DROP DATABASE ship11_staging', 'ship11_verify_' + 'a'.repeat(40)]) {
-        // The URL points nowhere: a refusal must happen first, so no connection is attempted.
         const result = spawnSync('bash', [script('restore-rehearsal.sh'), file, pass, 'postgres://nobody@127.0.0.1:1/postgres', name], { encoding: 'utf8' });
         assert.equal(result.status, 64, `${name}: ${result.stderr}`);
         assert.match(result.stderr, /not a scratch database name/);
@@ -50,7 +46,6 @@ describe('ops/backup scripts', () => {
     try {
       const manifest = join(dir, 'RELEASE.json');
       const sha = 'ab'.repeat(20);
-      // Capture the first INSERT, then stop backup.sh before it can start a dump.
       writeFileSync(join(dir, 'psql'), '#!/bin/sh\nprintf "%s\\n" "$@"\nexit 42\n', { mode: 0o700 });
       const env = { PATH: dir + ':' + process.env.PATH, BACKUP_RELEASE_FILE: manifest,
         BACKUP_SOURCE_URL: 'unused', BACKUP_SCRATCH_URL: 'unused', BACKUP_DIR: dir };
@@ -71,7 +66,6 @@ describe('ops/backup scripts', () => {
   });
 
   test('the schema version comes from app.pgmigrations when present, else public.pgmigrations, else NONE (never a psql error)', () => {
-    // A stand-in for psql: answers the questions bk_schema_version asks and refuses anything else. No database is needed.
     const code = `
       source "${script('lib.sh')}"
       sql() {
@@ -106,7 +100,6 @@ describe('ops/backup scripts', () => {
       const key = join(dir, 'key');
       writeFileSync(key, 'not-a-real-key');
       const capture = join(dir, 'body.json');
-      // A stand-in for curl: records the JSON sent with --data and returns FAKE_CURL_RC.
       const code = `
         source "${script('lib.sh')}"
         curl() { local prev=""; for a in "$@"; do if [[ "$prev" == --data ]]; then printf '%s' "$a" > "$CAPTURE"; fi; prev="$a"; done; cat >/dev/null; return "\${FAKE_CURL_RC:-0}"; }
@@ -140,7 +133,6 @@ describe('ops/backup scripts', () => {
       writeFileSync(key, 'k');
       const capture = join(dir, 'capture.txt');
       const realPython = process.env.REAL_PYTHON3 ?? spawnSync('bash', ['-c', 'command -v python3'], { encoding: 'utf8' }).stdout.trim();
-      // A python3 stand-in (a bash function, so it works on every platform): it fails only while building the report of the EARLIER run (its JSON step).
       const code = `
         set -euo pipefail
         source "${script('lib.sh')}"
@@ -152,7 +144,6 @@ describe('ops/backup scripts', () => {
         echo CURRENT_SENT
       `;
       const base = { PATH: process.env.PATH, REAL_PYTHON3: realPython, CAPTURE: capture, CUR_RUN: '00000000-0000-4000-8000-000000000002', OLD_RUN: '00000000-0000-4000-8000-000000000001', FAIL_RUN: '00000000-0000-4000-8000-000000000001', BACKUP_OPS_URL: 'https://ops.invalid/x', BACKUP_INGEST_KEY_FILE: key };
-      // (a) the JSON step of the earlier report fails
       const jsonFail = spawnSync('bash', ['-c', code], { env: { ...base, OLD: good }, encoding: 'utf8' });
       assert.equal(jsonFail.status, 0, jsonFail.stderr);
       assert.match(jsonFail.stdout, /STILL_RUNNING[\s\S]*CURRENT_SENT/);
@@ -161,7 +152,6 @@ describe('ops/backup scripts', () => {
       assert.match(sentJson, new RegExp(base.CUR_RUN));
       assert.doesNotMatch(sentJson, new RegExp(base.OLD_RUN));
       rmSync(capture, { force: true });
-      // (b) stat fails: the earlier copy is not on disk any more (no python failure here)
       const statFail = spawnSync('bash', ['-c', code], { env: { ...base, FAIL_RUN: 'never-matches', OLD: join(dir, 'missing.tar.enc') }, encoding: 'utf8' });
       assert.equal(statFail.status, 0, statFail.stderr);
       assert.match(statFail.stdout, /CURRENT_SENT/);

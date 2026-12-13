@@ -7,7 +7,6 @@ import 'package:n11_shared/testing.dart';
 
 void main() {
   addressPickerUxTests();
-  // #299: typing (and the keyboard resizing the viewport) must not rebuild, dispose or re-create the map; the old lazy ListView did.
   testWidgets('typing for a long time and locating repeatedly never rebuilds or recreates the map', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(400, 760);
     tester.view.devicePixelRatio = 1;
@@ -26,7 +25,6 @@ void main() {
       await tester.enterText(find.byKey(const Key('location-address-text')), text);
       await tester.pump(const Duration(milliseconds: 500));
       if (i % 40 == 0) {
-        // The keyboard opens and closes: the body shrinks and grows again.
         tester.view.viewInsets = const FakeViewPadding(bottom: 260);
         await tester.pump();
         tester.view.viewInsets = FakeViewPadding.zero;
@@ -39,7 +37,6 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(gps.calls, 10);
-    // Each locate moves the pin, so the map is told once per new point, never because of the text.
     expect(created, 1);
     expect(disposed, 0);
   });
@@ -70,8 +67,6 @@ void main() {
     expect(find.text('Kết quả cũ'), findsNothing);
   });
 
-  // #413: the typed text is only a description. Editing it never asks "Giữ ghim / Bỏ ghim" and never blocks Save; the pin stays until
-  // the person drags it, taps the map, uses "Vị trí hiện tại" or clears it.
   testWidgets('editing the text keeps the pin with no keep/clear dialog and no red confirmation', (WidgetTester tester) async {
     AddressLocation? saved;
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (BuildContext context) => TextButton(
@@ -107,7 +102,6 @@ void main() {
     ))));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    // Empty description is fine.
     await tester.tap(find.byKey(const Key('location-save')));
     await tester.pumpAndSettle();
     expect(saved?.text, 'Tổ 3');
@@ -120,7 +114,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved?.text, 'Tổ 3');
     expect(saved?.note, 'Nhà số 12, tầng 2, cổng xanh');
-    // Over the limit the field refuses more characters (the same 200 as the delivery note).
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('location-extra-note')), 'x' * (kAddressNoteMaxLength + 30));
@@ -170,7 +163,6 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(gps.calls, 0);
-    // #194: the screen says the pinned point is fixed and that opening it shares nothing.
     expect(find.byKey(const Key('location-picker-fixed-note'), skipOffstage: false), findsOneWidget);
     expect(find.textContaining('Điểm giao đã chọn là vị trí cố định; di chuyển của bạn không tự đổi điểm này.', skipOffstage: false), findsOneWidget);
     await tester.enterText(
@@ -358,7 +350,6 @@ class _PendingSearch implements PlaceSearchApi {
   }
 }
 
-// Issue #283 (UX): suggestions are optional help; typed text and Save always work.
 class _FixedSearch implements PlaceSearchApi {
   _FixedSearch(this.results, {this.fail = false});
   final List<PlaceSearchResult> results;

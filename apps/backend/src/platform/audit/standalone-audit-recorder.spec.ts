@@ -28,7 +28,6 @@ const DENIED: StandaloneAuditEntry = {
 
 interface FakeClient extends TransactionClient {
   readonly statements: string[];
-  /** One entry per release: true when the connection was destroyed instead of returned. */
   readonly released: boolean[];
 }
 
@@ -82,7 +81,6 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve };
 }
 
-/** Lets already-queued promise continuations run (a late acquisition settling, a release). */
 function flush(): Promise<void> {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
@@ -232,14 +230,14 @@ describe('StandaloneAuditRecorder — pool acquisition is part of the budget (C2
     const { logger } = recordingLogger();
     const recorder = new StandaloneAuditRecorder({ acquire: () => late.promise }, writer, logger, { budgetMs: 25 });
 
-    await recorder.recordBestEffort(DENIED); // the caller has been released: its budget is spent
+    await recorder.recordBestEffort(DENIED);
 
     const client = fakeClient();
-    late.resolve(client); // the queued acquisition finally yields a client
+    late.resolve(client);
     await flush();
 
-    expect(client.released).toEqual([false]); // returned to the pool right away
-    expect(client.statements).toEqual([]); // not a single statement: nothing was written late
+    expect(client.released).toEqual([false]);
+    expect(client.statements).toEqual([]);
     expect(appended).toHaveLength(0);
   });
 
@@ -248,7 +246,7 @@ describe('StandaloneAuditRecorder — pool acquisition is part of the budget (C2
     const client = fakeClient();
     const source: TransactionClientSource = {
       acquire: () => {
-        clock = 10_000; // the budget is long gone by the time the acquisition resolves
+        clock = 10_000;
         return Promise.resolve(client);
       },
     };
@@ -297,8 +295,6 @@ describe('StandaloneAuditRecorder — one budget for acquire + BEGIN + INSERT + 
     };
     const { writer } = recordingWriter();
     const { logger, lines } = recordingLogger();
-    // budget 300: acquisition takes ~200, so the transaction may only use ~100. A recorder that handed the
-    // manager a fresh 300 would finish at ~500.
     const recorder = new StandaloneAuditRecorder(source, writer, logger, { budgetMs: 300 });
 
     const started = Date.now();
@@ -308,7 +304,7 @@ describe('StandaloneAuditRecorder — one budget for acquire + BEGIN + INSERT + 
     expect(elapsed).toBeGreaterThanOrEqual(270);
     expect(elapsed).toBeLessThan(420);
     expect(codes(lines)).toEqual(['AUDIT_WRITE_TIMEOUT']);
-    expect(client.released).toEqual([true]); // the hung connection is destroyed, never returned to the pool
+    expect(client.released).toEqual([true]);
   });
 
   it('a hanging INSERT ends the call at the budget with AUDIT_WRITE_TIMEOUT and no COMMIT', async () => {
@@ -358,7 +354,6 @@ describe('StandaloneAuditRecorder — every failure is swallowed after a fixed-c
     const recorder = new StandaloneAuditRecorder(sourceOf(client), writer, logger, { budgetMs: 60 });
     const denial = new AppError('INVALID_CREDENTIALS');
 
-    // The protected operation was denied and records that denial on its way out, exactly as a caller does.
     const protectedOperation = async (): Promise<never> => {
       try {
         throw denial;
@@ -371,12 +366,10 @@ describe('StandaloneAuditRecorder — every failure is swallowed after a fixed-c
     const error = await protectedOperation().catch((caught: unknown) => caught);
     const elapsed = Date.now() - started;
 
-    expect(error).toBe(denial); // the original denial is unchanged
-    // The whole write (acquisition, BEGIN, INSERT and the failed-write cleanup) ends within the budget: a rollback
-    // with a fresh allowance, or an unbounded await, would not.
+    expect(error).toBe(denial);
     expect(elapsed).toBeLessThan(250);
     expect(client.statements).toContain('ROLLBACK');
-    expect(client.released).toEqual([true]); // the hung connection is destroyed, never left checked out
+    expect(client.released).toEqual([true]);
     expect(codes(lines)).toEqual(['AUDIT_WRITE_FAILED']);
     expect(JSON.stringify(lines)).not.toContain(MARKER);
   });
@@ -437,8 +430,8 @@ describe('StandaloneAuditRecorder — only after the business transaction is ove
 
     expect(appended).toHaveLength(0);
     expect(innerClient.statements).toEqual([]);
-    expect(innerClient.released).toEqual([false]); // handed back, not leaked
+    expect(innerClient.released).toEqual([false]);
     expect(codes(lines)).toEqual(['AUDIT_WRITE_FAILED']);
-    expect(outerClient.statements[outerClient.statements.length - 1]).toBe('COMMIT'); // the business transaction is untouched
+    expect(outerClient.statements[outerClient.statements.length - 1]).toBe('COMMIT');
   });
 });

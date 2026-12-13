@@ -6,7 +6,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications';
 export const CONFIG_GROUP_KEYS: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications'];
 
-/** The audit action each owner writes when it changes its configuration, and the group the change belongs to. The owners' own rows are the history; M12 stores none. */
 export const CONFIG_AUDIT_ACTIONS: Readonly<Record<string, ConfigGroupKey>> = {
   'admin.system_setting.update.v1': 'security',
   'admin.otp_policy.update.v1': 'security',

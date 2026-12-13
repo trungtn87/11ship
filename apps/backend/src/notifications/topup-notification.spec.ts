@@ -200,7 +200,6 @@ describe('M08 top-up credit notifications (SePay and Admin branches)', () => {
       nowSeconds: NOW,
       env: { SEPAY_WEBHOOK_SECRET: SECRET, SEPAY_API_KEY: API_KEY, SEPAY_AUTO_TOPUP_ENABLED: 'true' } as NodeJS.ProcessEnv,
     });
-    // A held transfer tells the Shipper it was received, never that the wallet was credited.
     expect(heldStore.outboxEvents.map((event) => event.eventType)).toEqual(['wallet.topup_request.held.v1']);
 
     const failStore = freshStore({ requestAmount: 100000n, creditError: new Error('db failure') });

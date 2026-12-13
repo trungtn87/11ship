@@ -17,11 +17,6 @@ import { randomPhone } from './support/auth-fixtures';
 import { Browser, CdpCookie, launchChrome, Page } from './support/cdp';
 import { decodeQrMatrix, matrixFromPath } from './support/qr-decode';
 
-// M01-D-ADMIN-WEB - the BUILT administration web (SYSTEM invitations + ADMIN activation) in a REAL headless Chrome,
-// against the REAL backend (M01-D-ADMIN-1A/1B/1C) and PostgreSQL, through the local HTTPS front Owner uses. Only the SMS
-// provider is the backend's explicit TEST_DISPLAY one (it hands the code back to the page; no SMS exists in this stage).
-// Faults (a lost answer) are injected by the browser's DevTools AFTER the backend committed, as in the login UI spec.
-
 interface Shot {
   readonly name: string;
   readonly data: Buffer;
@@ -83,12 +78,9 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     system = await createSystem(app);
   });
 
-  // ---- helpers ----
-
   async function openAt(url: string, size: Size = DESKTOP): Promise<Page> {
     const page = await browser.newPage();
     await page.viewport(size.width, size.height, size.mobile);
-    // One cookie jar for the whole browser: every test starts without the cookies of the previous one.
     await page.send('Network.clearBrowserCookies');
     await page.goto(url);
     return page;
@@ -104,7 +96,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     return new Map(cookies.filter((cookie) => cookie.name.startsWith('__Host-11admin')).map((cookie) => [cookie.name, cookie]));
   }
 
-  /** Nothing of a credential is in page storage or readable by script. */
   async function expectNothingStored(page: Page, secrets: string[]): Promise<void> {
     const storage = await page.evaluate<{ local: Record<string, string>; session: Record<string, string>; cookie: string }>(
       '({ local: { ...localStorage }, session: { ...sessionStorage }, cookie: document.cookie })',
@@ -124,7 +115,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(text)})`);
   }
 
-  /** Full login of an account that already has an ACTIVE factor (made through the API). */
   async function uiLogin(page: Page, account: SystemAccount, secret: string): Promise<void> {
     await page.goto(`${origin}/`);
     await page.waitFor(`document.querySelector('#login-title')`);
@@ -138,7 +128,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.waitFor(`document.querySelector('#shell-title')`);
   }
 
-  /** Fresh SYSTEM session in the browser. */
   async function systemPage(size: Size = DESKTOP, path = '/'): Promise<{ page: Page; secret: string }> {
     const api = await enrollAndLogin(app, system);
     const page = await openAt(`${origin}/`, size);
@@ -149,7 +138,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     return { page, secret: api.secret };
   }
 
-  /** Types the current Authenticator code of the SYSTEM on the step-up field and submits. */
   async function stepUpCode(page: Page, secret: string): Promise<void> {
     await rewindAcceptedStep(app, system.userId);
     await page.fill('#step-code', totpNow(secret));
@@ -182,10 +170,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
   const invitationsOf = (normalizedPhone: string): Promise<number> =>
     count(app.pool, 'SELECT 1 FROM app.admin_invitations WHERE phone_normalized = $1', [normalizedPhone]);
 
-  // =====================================================================================================================
-  // B. SYSTEM: invitations
-  // =====================================================================================================================
-
   it('SYSTEM creates an invitation: wrong then right Authenticator code, link shown once and dropped, nothing stored; list, filter, detail', async () => {
     const { page, secret } = await systemPage();
     const phone = randomPhone();
@@ -196,7 +180,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
 
     await page.click('#invitations-new');
     await page.waitFor(`document.querySelector('#compose-form') && !document.querySelector('#compose-form').hidden`);
-    // Nothing is sent for an invalid form.
     await page.click('#compose-submit');
     await page.waitFor(`document.querySelector('#f-name-error') && !document.querySelector('#f-name-error').hidden`);
     expect(page.posts('/v1/admin/operations')).toBe(0);
@@ -212,7 +195,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await shot(page, '12-step-up-desktop');
     expect(page.posts('/v1/admin/operations')).toBe(1);
 
-    // A wrong code: the approved message, the field is emptied, the operation stays usable.
     await page.fill('#step-code', wrongCode(secret));
     await page.pressEnter();
     await page.waitFor(`document.querySelector('#compose-code-error') && !document.querySelector('#compose-code-error').hidden`);
@@ -220,7 +202,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     expect(await page.evaluate<string>(`document.querySelector('#step-code').value`)).toBe('');
     expect(await invitationsOf(phone.normalized)).toBe(0);
 
-    // The right code (a pasted one with a space keeps its digits).
     await rewindAcceptedStep(app, system.userId);
     const code = totpNow(secret);
     await page.fill('#step-code', `${code.slice(0, 3)} ${code.slice(3)}`);
@@ -235,13 +216,11 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     expect(page.posts('/v1/admin/operations')).toBe(1);
     expect(page.posts('/v1/admin/invitations')).toBe(1);
 
-    // The link and the code are in no storage, and they leave the page with the screen.
     await expectNothingStored(page, [link.split('#t=')[1] as string, code, secret]);
     await page.click('.done .actions a');
     await page.waitFor(`document.querySelector('.rows .row')`);
     expect(await page.evaluate<boolean>(`document.querySelector('#issued-link') === null && !document.body.innerHTML.includes(${JSON.stringify(link.split('#t=')[1])})`)).toBe(true);
 
-    // The list shows the row (masked phone, status), the filter narrows it, the detail has the permissions.
     expect(await page.text('.rows .row-name')).toBe('Nguyễn Văn Quản Trị');
     expect(await page.text('.rows .status')).toBe('Chờ kích hoạt');
     expect(await bodyText(page)).not.toContain(phone.local);
@@ -257,14 +236,12 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.waitFor(`document.querySelector('.perm-table tbody tr')`);
     expect(page.consoleErrors).toEqual([]);
 
-    // The same phone cannot be invited twice while a PENDING one exists: the page says so, nothing new is created.
     await page.goto(`${origin}/invitations/new`);
     await page.waitFor(`document.querySelector('#compose-form') && !document.querySelector('#compose-form').hidden`);
     await page.fill('#f-name', 'Người Thứ Hai');
     await page.fill('#f-phone', phone.local);
     await page.click('#p-SHOP-canView');
     await page.click('#compose-submit');
-    // The backend may refuse the duplicate at the operation or at the business request: either way the page says so.
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(ADMIN_COPY.pendingExists)}) || (document.querySelector('#step-code') && document.querySelector('#step-code').offsetParent !== null)`);
     if (await page.visible('#step-code')) {
       await stepUpCode(page, secret);
@@ -286,7 +263,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.click('#compose-submit');
     await page.waitFor(`document.querySelector('#step-code') && document.querySelector('#step-code').offsetParent !== null`);
 
-    // The business request is processed and COMMITTED by the real backend; its answer never reaches the page.
     await page.interceptResponses('*/v1/admin/invitations');
     await stepUpCode(page, secret);
     const paused = await page.nextPausedResponse();
@@ -297,13 +273,11 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
 
     await page.waitFor(`document.querySelector('#retry-business') && document.querySelector('#retry-business').offsetParent !== null`);
     await shot(page, '15-create-answer-lost-desktop');
-    // Only reads or the page's own explicit retry may follow; nothing was re-sent by itself.
     expect(page.posts('/v1/admin/invitations')).toBe(1);
     expect(page.posts('/v1/admin/operations')).toBe(1);
     const verifies = page.requests.filter((request) => request.method === 'POST' && /^\/v1\/admin\/operations\/[^/]+\/verify$/.test(new URL(request.url).pathname)).length;
     expect(verifies).toBe(1);
 
-    // The user repeats on purpose: the same Idempotency-Key and operation, so the backend replays the committed result.
     await page.click('#retry-business');
     await page.waitFor(`document.querySelector('#issued-link') && document.querySelector('#issued-link').value !== ''`);
     expect(await page.evaluate<string>(`document.querySelector('#issued-link').value`)).toMatch(LINK_PATTERN);
@@ -322,7 +296,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     const first = await createUi(page, secret, { name: 'Phạm Cấp Lại', phone: phone.local });
     const firstId = await pendingIdOf(phone.normalized);
 
-    // Reissue with the same permissions.
     await page.goto(`${origin}/invitations/${firstId}/reissue`);
     await page.waitFor(`document.querySelector('#compose-form') && !document.querySelector('#compose-form').hidden`);
     await page.fill('#f-reason', 'Người được mời làm mất liên kết');
@@ -338,7 +311,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     const statuses = await app.pool.query<{ status: string }>('SELECT status FROM app.admin_invitations WHERE phone_normalized = $1 ORDER BY created_at', [phone.normalized]);
     expect(statuses.rows.map((row) => row.status)).toEqual(['SUPERSEDED', 'PENDING']);
 
-    // Revoke the new PENDING one.
     const secondId = await pendingIdOf(phone.normalized);
     await page.goto(`${origin}/invitations/${secondId}/revoke`);
     await page.waitFor(`document.querySelector('#compose-form') && !document.querySelector('#compose-form').hidden`);
@@ -349,7 +321,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await expectText(page, 'Đã thu hồi lời mời');
     expect(await count(app.pool, `SELECT 1 FROM app.admin_invitations WHERE invitation_id = $1::uuid AND status = 'REVOKED'`, [secondId])).toBe(1);
 
-    // An invitation already past its expiry is still PENDING in the database: the list says so and it can be revoked.
     const expiredPhone = randomPhone();
     app.track(expiredPhone.normalized);
     const expiredId = await insertRawInvitation(app.pool, { createdBy: system.userId, phoneNormalized: expiredPhone.normalized, expired: true });
@@ -386,10 +357,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.close();
   }, 120_000);
 
-  // =====================================================================================================================
-  // C. ADMIN activation
-  // =====================================================================================================================
-
   async function inviteForBrowser(): Promise<{ link: string; token: string; phone: ReturnType<typeof randomPhone>; invitationId: string }> {
     const session = await systemSession(app);
     const phone = randomPhone();
@@ -399,7 +366,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     return { link: created.link, token: created.link.split('#t=')[1] as string, phone, invitationId: created.invitationId };
   }
 
-  /** From the OTP screen to the enrollment screen, in the page: send, read the shown code, verify, password. */
   async function walkToEnroll(page: Page): Promise<{ otp: string }> {
     await page.waitFor(`document.querySelector('#act-send')`);
     await page.click('#act-send');
@@ -430,14 +396,12 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     const invite = await inviteForBrowser();
     const page = await openAt(invite.link);
     await page.waitFor(`document.querySelector('#act-send')`);
-    // The token left the address bar before anything was sent, and it is in no request URL.
     expect(await page.evaluate<string>('location.pathname + location.hash')).toBe('/activate');
     expect(page.requests.every((request) => !request.url.includes(invite.token))).toBe(true);
     expect(await page.text('#act-otp-title')).toBe(ADMIN_COPY.activateTitle);
     expect(page.posts('/v1/admin-activation/start')).toBe(1);
     await shot(page, '20-activate-otp-desktop');
 
-    // F5 right after start: the attempt is read back (no token needed, no new start, no SMS).
     await page.reload();
     await page.waitFor(`document.querySelector('#act-send')`);
     expect(page.posts('/v1/admin-activation/start')).toBe(1);
@@ -450,22 +414,18 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await shot(page, '21-activate-code-sent-desktop');
     expect(page.posts('/v1/admin-activation/otp/request')).toBe(1);
 
-    // F5 after the code was requested: the form is back from the server state; nothing is sent again, the shown code is gone.
     await page.reload();
     await page.waitFor(`document.querySelector('#act-otp-code') && document.querySelector('#act-otp-code').offsetParent !== null`);
     expect(page.posts('/v1/admin-activation/otp/request')).toBe(1);
     expect(await page.evaluate<boolean>(`!document.body.innerText.includes(${JSON.stringify(otp)})`)).toBe(true);
 
-    // A pasted code with a space keeps its digits.
     await page.fill('#act-otp-code', `${otp.slice(0, 3)} ${otp.slice(3)}`);
     expect(await page.evaluate<string>(`document.querySelector('#act-otp-code').value`)).toBe(otp);
     await page.pressEnter();
     await page.waitFor(`document.querySelector('#act-pw')`);
 
-    // F5 after the phone is verified: the password step.
     await page.reload();
     await page.waitFor(`document.querySelector('#act-pw')`);
-    // Too short and mismatching passwords are refused in the page, nothing is sent.
     await page.fill('#act-pw', 'short');
     await page.fill('#act-pw2', 'short');
     await page.pressEnter();
@@ -481,11 +441,8 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.pressEnter();
     await page.waitFor(`document.querySelector('.qr svg path')`);
     expect(page.posts('/v1/admin-activation/password')).toBe(1);
-    // The password fields were emptied as soon as the request had them (the screen was replaced).
     expect(await page.evaluate<boolean>(`document.querySelector('#act-pw') === null`)).toBe(true);
 
-    // The QR is a real symbol: an independent reader finds a valid Reed-Solomon code at level M whose text is the
-    // otpauth URI, and its secret is the manual key.
     const drawn = await page.evaluate<{ d: string; box: number }>(
       `(() => { const svg = document.querySelector('.qr svg'); return { d: svg.querySelector('path').getAttribute('d'), box: Number(svg.getAttribute('viewBox').split(' ')[2]) }; })()`,
     );
@@ -498,15 +455,12 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     expect(new URL(decoded.text).searchParams.get('secret')).toBe(secret);
     await shot(page, '23-activate-authenticator-desktop');
 
-    // F5 on the enrollment step returns the same secret (replayable) and the same drawing.
     await page.reload();
     await page.waitFor(`document.querySelector('.qr svg path')`);
     expect(await page.evaluate<string>(`document.querySelector('.qr svg path').getAttribute('d')`)).toBe(drawn.d);
     expect(await revealActivationKey(page)).toBe(secret);
-    // The account does not exist yet: it is created only when the Authenticator code is confirmed.
     expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE phone_normalized = $1', [invite.phone.normalized])).toBe(0);
 
-    // A wrong code keeps the step and empties the field; the right one completes.
     await page.fill('#act-en-code', wrongCode(secret));
     await page.pressEnter();
     await page.waitFor(`document.querySelector('#act-en-code-error') && !document.querySelector('#act-en-code-error').hidden`);
@@ -522,11 +476,9 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     expect(await count(app.pool, 'SELECT 1 FROM app.users WHERE phone_normalized = $1', [invite.phone.normalized])).toBe(1);
     expect(await count(app.pool, `SELECT 1 FROM app.admin_invitations WHERE invitation_id = $1::uuid AND status = 'ACCEPTED'`, [invite.invitationId])).toBe(1);
 
-    // Activation does NOT sign in: no administration session, nothing of the flow in storage.
     expect((await ourCookies(page)).has(ADMIN_SESSION_COOKIE)).toBe(false);
     await expectNothingStored(page, [invite.token, otp, secret, goodCode, NEW_PASSWORD]);
 
-    // Back to the login page: password + the new Authenticator open the shell as ADMIN.
     await page.click('#act-login');
     await page.waitFor(`document.querySelector('#login-title')`);
     const created = await app.pool.query<{ user_id: string }>('SELECT user_id FROM app.users WHERE phone_normalized = $1', [invite.phone.normalized]);
@@ -560,10 +512,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.close();
   }, 120_000);
 
-  // =====================================================================================================================
-  // D. Recovery screens, from real error codes
-  // =====================================================================================================================
-
   it('an unknown link, a malformed link and a missing session each get their own screen; the malformed one sends nothing', async () => {
     const unknown = await openAt(`${origin}/activate#t=${'A'.repeat(43)}`);
     await expectText(unknown, ADMIN_COPY.linkInvalid);
@@ -576,7 +524,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     expect(malformed.posts('/v1/admin-activation/start')).toBe(0);
     await malformed.close();
 
-    // No fragment and no cookie: the session cannot be read.
     const none = await openAt(`${origin}/activate`);
     await expectText(none, ADMIN_COPY.sessionInvalid);
     await shot(none, '41-activate-session-expired-desktop');
@@ -590,7 +537,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     await page.send('Network.clearBrowserCookies');
     await page.reload();
     await expectText(page, ADMIN_COPY.sessionInvalid);
-    // Only the first load started the attempt; the reload sent no new start (there is no token to send).
     expect(page.posts('/v1/admin-activation/start')).toBe(1);
     await page.close();
   }, 60_000);
@@ -599,8 +545,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     const invite = await inviteForBrowser();
     const page = await openAt(invite.link);
     await page.waitFor(`document.querySelector('#act-send')`);
-    // Another client opens the same link: the backend supersedes the first attempt.
-    // (The activation routes accept the Origin of ADMIN_ACTIVATION_ORIGIN only: this test's front.)
     const other = await act(app, 'POST', '/start', { body: { token: invite.token }, origin });
     expect([200, 201]).toContain(other.status);
     await page.reload();
@@ -615,7 +559,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     const page = await openAt(invite.link);
     await walkToEnroll(page);
     const secret = await revealActivationKey(page);
-    // Someone else registers this phone while the invitee is on the last step.
     const hash = await new Argon2idPasswordHasher().hash(NEW_PASSWORD);
     await app.pool.query(
       `INSERT INTO app.users (user_id, phone_normalized, password_hash, phone_verified_at, account_origin, status, version, created_at, updated_at)
@@ -658,8 +601,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
   }, 180_000);
 
   it('too many wrong links lock the address: the page shows the wait taken from Retry-After and sends nothing more', async () => {
-    // Every attempt goes through the local front, so they all count against the same address bucket. The tokens are
-    // canonical base64url of 32 bytes (the last character of 43 must be one of these), unknown to the backend: a counted failure.
     let page: Page | undefined;
     for (let index = 0; index <= LINK_FAILURE_LIMIT + 1; index += 1) {
       await page?.close();
@@ -678,10 +619,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     expect(page.posts('/v1/admin-activation/start')).toBe(1);
     await page.close();
   }, 90_000);
-
-  // =====================================================================================================================
-  // E. Responsive, keyboard, forms
-  // =====================================================================================================================
 
   it('on a phone: the SYSTEM screens fit, fields have labels and errors are linked, and the form works with the keyboard', async () => {
     const { page } = await systemPage(MOBILE);
@@ -702,8 +639,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
     );
     expect(unnamed).toEqual([]);
 
-    // Keyboard only: Tab moves from the name to the phone; Enter on the empty form focuses the first invalid field, whose
-    // error is linked with aria-describedby and read as an alert.
     await page.evaluate(`document.querySelector('#f-name').focus()`);
     await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
@@ -718,10 +653,6 @@ describe('M01-D-ADMIN-WEB - SYSTEM invitations and ADMIN activation in a real br
   }, 180_000);
 });
 
-/**
- * Writes the screenshots to .test-results/admin-web-admin-shots. On GitHub Actions the desktop shots are also printed as
- * base64 annotation parts (same mechanism as the login UI spec), because job artifacts cannot always be downloaded.
- */
 function publishShots(shots: readonly Shot[]): void {
   const directory = join(repoRoot(), '.test-results', 'admin-web-admin-shots');
   mkdirSync(directory, { recursive: true });

@@ -6,10 +6,6 @@ import { MAX_FEE_VND } from '../shipping-policy/shipping-fee-policy';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { MAX_CART_LINES, MAX_ITEM_NOTE, MAX_LINE_QUANTITY, MAX_ORDER_NOTE, MAX_REASON } from './order-constants';
 
-// Strict parsers of the M10 requests. Every body is an exact object (required keys plus the few optional ones named): no key may be added, so no customer id,
-// shop id (other than the shop of a cart), status, price total, version of another record or actor can arrive from a client. Failures never echo the offending
-// key or value: a plain 400. Pure: no I/O.
-
 function reject(): never {
   throw new BadRequestException();
 }
@@ -51,7 +47,6 @@ function coordinate(value: unknown, limit: number): number {
   return value;
 }
 
-/** An ISO instant WITH an explicit offset or Z (never a local time guessed from the phone). */
 function instant(value: unknown): number {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/u.test(value)) {
     return reject();
@@ -64,7 +59,6 @@ export interface LineInput {
   readonly itemId: string;
   readonly quantity: number;
   readonly note: string | null;
-  /** The unit price the customer saw (placing an order only). */
   readonly expectedPriceVnd: number | null;
 }
 
@@ -89,14 +83,12 @@ export interface CartInput {
   readonly note: string | null;
 }
 
-/** PUT /v1/customers/me/cart : the whole cart (one shop). */
 export function parseCartBody(body: unknown): CartInput {
   const b = shaped(body, ['shop_id', 'lines'], ['note']);
   return { shopId: uuid(b.shop_id), lines: lines(b.lines, false), note: optionalText(b.note, MAX_ORDER_NOTE) };
 }
 
 export interface AddressInput {
-  /** An address of the M05 address book (the server reads its CURRENT text and pin), or a typed one. */
   readonly addressId: string | null;
   readonly addressText: string | null;
   readonly lat: number | null;
@@ -112,7 +104,6 @@ export interface CheckoutInput {
   readonly recipientPhone: string;
   readonly address: AddressInput;
   readonly scheduledForMs: number | null;
-  /** Voluntary amount added to the single proposed delivery fee. It is never a separate payment. */
   readonly tipVnd: number;
 }
 
@@ -147,19 +138,16 @@ function checkout(b: Record<string, unknown>, withPrice: boolean): CheckoutInput
   };
 }
 
-/** POST /v1/customers/me/orders/preview : what the checkout shows before sending (no prices from the client). */
 export function parsePreviewBody(body: unknown): CheckoutInput {
   return checkout(shaped(body, ['shop_id', 'lines', 'recipient_name', 'recipient_phone', 'address'], ['note', 'delivery_note', 'scheduled_for', 'tip_vnd']), false);
 }
 
 export interface PlaceInput extends CheckoutInput {
   readonly clientRef: string;
-  /** The total the customer saw: a changed price or dish is refused so they check and send again. */
   readonly expectedItemsTotalVnd: number;
   readonly expectedQuote: { readonly status: 'PRICED' | 'UNAVAILABLE'; readonly distanceM: number | null; readonly feeVnd: number | null; readonly reason: string | null; readonly policyVersion: number | null; readonly snapshot: string; readonly complete: boolean; readonly routeSnapshotId: string | null } | null;
 }
 
-/** POST /v1/customers/me/orders : the checkout with the prices and the total the customer saw. */
 export function parsePlaceBody(body: unknown): PlaceInput {
   const b = shaped(body, ['client_ref', 'shop_id', 'lines', 'recipient_name', 'recipient_phone', 'address', 'items_total_vnd'], ['note', 'delivery_note', 'scheduled_for', 'expected_quote', 'tip_vnd']);
   let expectedQuote: PlaceInput['expectedQuote'] = null;
@@ -178,7 +166,6 @@ export function parsePlaceBody(body: unknown): PlaceInput {
       policyVersion: q.policy_version === undefined ? null : nullableWhole(q.policy_version),
       snapshot: text(q.snapshot, 1, 300),
       complete: Object.prototype.hasOwnProperty.call(q, 'reason') && Object.prototype.hasOwnProperty.call(q, 'policy_version'),
-      // P6-2: the snapshot the customer saw in the preview. Absent or null = a client from before route snapshots (the place then snapshots the fresh leg).
       routeSnapshotId: q.route_snapshot_id === undefined || q.route_snapshot_id === null ? null : uuid(q.route_snapshot_id),
     };
   }
@@ -186,7 +173,6 @@ export function parsePlaceBody(body: unknown): PlaceInput {
 }
 
 export interface CustomerEditInput extends CheckoutInput {
-  /** The Order version the customer's screen showed: a change since (the shop acted, another phone edited) is refused. */
   readonly expectedVersion: number;
   readonly expectedItemsTotalVnd: number;
   readonly expectedQuote: PlaceInput['expectedQuote'];
@@ -194,10 +180,6 @@ export interface CustomerEditInput extends CheckoutInput {
 
 const NO_SHOP = '00000000-0000-4000-8000-000000000000';
 
-/**
- * POST /v1/customers/me/orders/:id/edit (issue #238): the new content of the Order the customer sent. The shop and the wanted time are the Order's own (never sent), the
- * prices and the quote are the ones the customer saw (the server prices again and refuses a difference).
- */
 export function parseCustomerEditBody(body: unknown): CustomerEditInput {
   const b = shaped(body, ['expected_version', 'lines', 'recipient_name', 'recipient_phone', 'address', 'items_total_vnd', 'expected_quote'], ['note', 'delivery_note', 'tip_vnd']);
   const { expected_version: version, ...content } = b;
@@ -214,7 +196,6 @@ export interface CancelInput {
   readonly reason: string | null;
 }
 
-/** POST /v1/customers/me/orders/:id/cancel : the customer's reason is optional. */
 export function parseCustomerCancelBody(body: unknown): CancelInput {
   const b = shaped(body, ['expected_version'], ['reason']);
   return { expectedVersion: versionOf(b.expected_version), reason: optionalText(b.reason, MAX_REASON) };
@@ -293,7 +274,6 @@ export interface EditInput {
   readonly changes: readonly { readonly lineId: string; readonly quantity: number | null; readonly unitPriceVnd: number | null; readonly remove: boolean }[];
 }
 
-/** POST /v1/shop/me/orders/:id/edit : per line a new quantity, a new unit price, or removal. Only before confirmation. */
 export function parseEditBody(body: unknown): EditInput {
   const b = shaped(body, ['expected_version', 'changes']);
   if (!Array.isArray(b.changes) || b.changes.length < 1 || b.changes.length > MAX_CART_LINES) {
@@ -339,7 +319,6 @@ export interface ReasonInput {
   readonly reason: string;
 }
 
-/** A command that needs a reason (reject, cancel the dish order, close as not completed). */
 export function parseReasonBody(body: unknown): ReasonInput {
   const b = shaped(body, ['expected_version', 'reason']);
   return { expectedVersion: versionOf(b.expected_version), reason: text(b.reason, 1, MAX_REASON) };
@@ -347,11 +326,9 @@ export function parseReasonBody(body: unknown): ReasonInput {
 
 export interface FeeDecisionInput {
   readonly accept: boolean;
-  /** The VERSION OF THE DELIVERY the customer saw (`delivery.version` of the order). */
   readonly expectedVersion: number;
 }
 
-/** POST /v1/customers/me/orders/:id/delivery/fee : the payer answers the fee the Shipper proposed. */
 export function parseFeeDecisionBody(body: unknown): FeeDecisionInput {
   const b = shaped(body, ['decision', 'expected_version']);
   if (b.decision !== 'ACCEPT' && b.decision !== 'REJECT') {
@@ -384,7 +361,6 @@ export interface CallInput {
   readonly agreedFee: { readonly reasonCode: AgreementReason; readonly reasonNote: string | null; readonly amountVnd: number } | null;
 }
 
-/** POST /v1/shop/me/orders/:id/call-shipper : who pays the fee (the customer by default) and, for a fee outside the table, the agreed amount. */
 export function parseCallBody(body: unknown): CallInput {
   const b = shaped(body, ['expected_version'], ['fee_payer', 'agreed_fee']);
   if (b.fee_payer !== undefined && b.fee_payer !== 'CUSTOMER' && b.fee_payer !== 'SHOP') {

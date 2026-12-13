@@ -11,9 +11,6 @@ import '../widgets/components.dart';
 import '../widgets/form_feedback.dart';
 import 'reset_controller.dart';
 
-// F13 / S15: forgotten password, test build. One form: phone, new password, confirmation (the confirmation is checked on the phone
-// only and never sent). The submit stays closed until the SERVER says DISABLED_TEST; any other answer closes it with its reason.
-
 const String kResetOtpSentTitle = 'Đã xử lý yêu cầu';
 const String kResetOtpSentText = 'Nếu số điện thoại đã đăng ký, bạn sẽ nhận tin nhắn SMS chứa mã xác minh trong ít phút. Nhập mã vào ô bên dưới.';
 const String kResetDoneTitle = 'Yêu cầu đã xử lý';
@@ -27,7 +24,6 @@ class ResetScreen extends StatefulWidget {
   final ResetController controller;
   final AppBrand brand;
 
-  /// true = the recovery of an account locked at its owner's request (same form, its own wording); false = the forgotten password.
   final bool recovery;
 
   @override
@@ -53,11 +49,8 @@ class _ResetScreenState extends State<ResetScreen> {
     widget.controller.addListener(_changed);
   }
 
-  /// A timer exists only while "send again" is locked, so an idle screen schedules nothing.
   void _changed() {
     final ResetController controller = widget.controller;
-    // The server closed the challenge (too many wrong codes): the flow is back at its first step and the temporary data is wiped
-    // (code, new password, confirmation). The number stays typed and the cooldown stays; no account is touched.
     if (controller.lockedOut && !_lockHandled) {
       _lockHandled = true;
       _code.clear();
@@ -115,7 +108,6 @@ class _ResetScreenState extends State<ResetScreen> {
         final bool busy = controller.busy;
         final AuthFailure? failure = controller.failure;
         final bool sms = controller.mode == ResetMode.smsOtp;
-        // In SMS_OTP mode the password is asked only after the code was verified.
         final bool passwordStep = !sms || controller.otpVerified;
         final bool open = sms && controller.otpVerified;
         return N11FormScaffold(

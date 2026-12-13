@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #190, section 6: the distance on a shop card is the ROAD distance from the customer's current position to the shop's pickup point.
-
 final LocationFix here = LocationFix(latitude: 10.0123, longitude: 106.0456, accuracyMeters: 10, takenAt: DateTime.utc(2026, 10, 25));
 
 ShopCardData card(String id, {double? lat = 10.02, double? lng = 106.05}) => ShopCardData(shopId: id, name: 'Quán $id', address: 'x', reason: 'ONLINE', latitude: lat, longitude: lng);
@@ -31,7 +29,6 @@ void main() {
       final RouteDistance known = routes.of(card('s1'), here);
       expect(known.kind, RouteDistanceKind.route);
       expect(known.meters, 3400);
-      // The fixture's straight line is about 1 km: the number shown is the road, never Haversine.
       expect(card('s1').straightLineKm(here), lessThan(1.5));
       expect(distanceLine(card('s1'), known, here), 'Quãng đường từ quán đến vị trí hiện tại: ≈ 3,4 km');
       expect(api.routeRequests.single.shopIds, <String>['s1']);
@@ -47,10 +44,9 @@ void main() {
         expect(routes.of(card(id), here).kind, RouteDistanceKind.unavailable);
       }
       expect(routes.of(card('c', lat: null, lng: null), here).kind, RouteDistanceKind.unavailable);
-      expect(api.routeRequests.single.shopIds, <String>['a', 'b']); // the shop without a point was never asked
+      expect(api.routeRequests.single.shopIds, <String>['a', 'b']);
       expect(distanceLine(card('a'), RouteDistance.unavailable, here), endsWith('chưa xác định'));
       expect(distanceLine(card('a'), RouteDistance.unavailable, here), isNot(contains('đường chim bay')));
-      // Asking again inside the back-off window makes no request; after it, one.
       await routes.want(<ShopCardData>[card('a'), card('b')], here);
       expect(api.routeRequests, hasLength(1));
       now = now.add(const Duration(minutes: 2));
@@ -58,7 +54,6 @@ void main() {
       await routes.want(<ShopCardData>[card('a'), card('b')], here);
       expect(api.routeRequests, hasLength(2));
       expect(routes.of(card('a'), here).meters, 1200);
-      // A routing outage is the same: unavailable, and the list around it is untouched.
       final FakeDiscoveryApi down = FakeDiscoveryApi()..routeOffline = true;
       final RouteDistanceController offline = RouteDistanceController(api: down);
       await offline.want(<ShopCardData>[card('z')], here);
@@ -78,7 +73,7 @@ void main() {
       final RouteDistanceController routes = RouteDistanceController(api: api);
       final List<ShopCardData> shops = <ShopCardData>[for (int i = 0; i < 100; i++) card('s$i')];
       final Future<void> first = routes.want(shops, here);
-      final Future<void> again = routes.want(shops, here); // while the first is on its way: nothing new to ask
+      final Future<void> again = routes.want(shops, here);
       await Future.wait<void>(<Future<void>>[first, again]);
       expect(api.routeRequests.map((r) => r.shopIds.length).toList(), <int>[20, 20, 20]);
       expect(api.routeRequests.expand((r) => r.shopIds).toSet(), hasLength(60));
@@ -92,17 +87,13 @@ void main() {
       final RouteDistanceController routes = RouteDistanceController(api: api);
       await routes.want(<ShopCardData>[card('s1')], here);
       expect(routes.of(card('s1'), here).meters, 3400);
-      // GPS jitter inside ~110 m: same answer, no request.
       final LocationFix jitter = LocationFix(latitude: 10.0124, longitude: 106.0457, accuracyMeters: 10, takenAt: DateTime.utc(2026, 10, 25));
       expect(routes.of(card('s1'), jitter).meters, 3400);
       await routes.want(<ShopCardData>[card('s1')], jitter);
       expect(api.routeRequests, hasLength(1));
-      // A real move: the old number is not shown for the new place.
       final LocationFix moved = LocationFix(latitude: 10.0323, longitude: 106.0456, accuracyMeters: 10, takenAt: DateTime.utc(2026, 10, 25));
       expect(routes.of(card('s1'), moved).kind, RouteDistanceKind.loading);
-      // The shop moved its pickup point: same story.
       expect(routes.of(card('s1', lat: 10.03), here).kind, RouteDistanceKind.loading);
-      // An answer that is still on its way when the area changes (reset) is dropped.
       final Completer<void> hold = Completer<void>();
       api.routeGate = () => hold.future;
       api.roads = <String, int?>{'s2': 999};
@@ -112,7 +103,7 @@ void main() {
       hold.complete();
       await pending;
       expect(routes.of(card('s2'), here).kind, RouteDistanceKind.loading);
-      expect(routes.of(card('s1'), here).kind, RouteDistanceKind.loading); // reset forgets everything
+      expect(routes.of(card('s1'), here).kind, RouteDistanceKind.loading);
     });
 
     test('entries expire after the TTL', () async {
@@ -150,7 +141,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('search-field')), 'Quán');
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(find.byKey(const Key('shop-distance-s1'))).data, 'Quãng đường từ quán đến vị trí hiện tại: ≈ 3,4 km');
-      expect(api.routeRequests, hasLength(1)); // Search reuses Home's answer
+      expect(api.routeRequests, hasLength(1));
     });
 
     testWidgets('the list is not held back by the routes: cards appear at once with "Đang tính…", then the numbers', (WidgetTester tester) async {

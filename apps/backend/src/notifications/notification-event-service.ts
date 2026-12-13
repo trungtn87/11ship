@@ -39,7 +39,6 @@ import { AuditWriter } from '../platform/audit/audit-writer';
 import { OpsRepository } from '../admin/ops/ops-repository';
 import { isHighPriorityKind, isTimeBound, STALE_AUDIT_ACTION, STALE_METRIC } from './notification-stale';
 
-/** At most this many Shippers are asked about per search round (nearest first). */
 const CANDIDATE_LIMIT = 100;
 
 function parseDeliveryPayload(payload: Readonly<Record<string, unknown>>): DeliveryChangePayload | undefined {
@@ -93,12 +92,6 @@ function parseComplaintPayload(payload: Readonly<Record<string, unknown>>): Comp
   };
 }
 
-/**
- * M08's consumer of the outbox (M08.02). The outbox is at-least-once, so the event id is recorded in the SAME transaction as the rows an event produces:
- * a redelivery finds the record and does nothing, and a crash in between leaves neither. One business fact = one inbox row per recipient (unique on the
- * dedupe key); the push is a child of that row. Events of modules that do not exist yet (Orders, withdrawals) are recorded as "not integrated", never
- * invented. Who is told is decided from the identifiers on the event and re-read from the owners' tables: never from a typed phone number.
- */
 @Injectable()
 export class NotificationEventService {
   constructor(
@@ -112,7 +105,6 @@ export class NotificationEventService {
     private readonly audit: AuditWriter,
   ) {}
 
-  /** Resolves when the event is fully handled or recognized as not ours; rejects (so the outbox retries) when it could not be persisted. */
   async consume(event: OutboxPublishEvent): Promise<void> {
     switch (event.eventType) {
       case 'business.finance.updated.v1':
@@ -137,30 +129,21 @@ export class NotificationEventService {
         return this.#chatMessage(event);
       default:
         if (event.eventType.startsWith(OUTBOX_ORDER_PREFIX) || event.eventType.startsWith(OUTBOX_WITHDRAWAL_PREFIX)) {
-          // Any other order.* type and M04-C (withdrawal) have no consumer yet: the event is acknowledged as "not integrated" and nothing is made up.
           await this.transactions.withTransaction((context) => this.repo.claimEvent(context, event.eventId, event.eventType.slice(0, 80), 'NOT_INTEGRATED'));
         }
     }
   }
 
-  /** How long ago the event was written (its own time, taken from the database clock when it was stored). */
   #ageOf(event: OutboxPublishEvent): number {
     const at = Date.parse(event.occurredAt);
     return Number.isFinite(at) ? Math.max(0, Date.now() - at) : 0;
   }
 
-  /** The push deadline of a collapsed card runs from the fact only for a LATE event (> 24 h); a younger event keeps its existing behaviour. */
   #lateAge(event: OutboxPublishEvent): { ageMs?: number } {
     const age = this.#ageOf(event);
     return age > MAX_EVENT_AGE_MS ? { ageMs: age } : {};
   }
 
-  /**
-   * M08-R-09 (P6-9). Decides whether ONE draft of an old event (> 24 h) is told to its recipient. A young event is always admitted and nothing is recorded.
-   * A TIME_BOUND draft is dropped. Any other draft is delivered late: the inbox keeps the time of the event and the push obeys its TTL. Either way the
-   * audit row and the metric point are written in the same transaction as the event's rows, so a redelivery (claimEvent) repeats none of them.
-   * Whether the recipient already holds a notice of the same family is recorded as evidence only (`newer_notice_exists`); it never drops anything.
-   */
   async #admit(
     context: TransactionContext,
     event: OutboxPublishEvent,
@@ -195,8 +178,6 @@ export class NotificationEventService {
     return !timeBound;
   }
 
-  // ---- delivery --------------------------------------------------------------------------------------------------------------
-
   async #delivery(event: OutboxPublishEvent): Promise<void> {
     const p = parseDeliveryPayload(event.payload);
     if (p === undefined) {
@@ -208,7 +189,6 @@ export class NotificationEventService {
       await this.transactions.withTransaction((context) => this.repo.claimEvent(context, event.eventId, event.eventType, 'NO_NOTIFICATION'));
       return;
     }
-    // M06 asks its own questions in its own transactions: the audience of a new round is decided BEFORE ours opens.
     const wantsOffer = drafts.some((d) => d.type === 'OFFER_ROUND');
     const audience = wantsOffer ? await this.#eligibleUsers(p.deliveryId, p.change === 'released_by_shipper' || p.change === 'released_by_admin' ? p.driverId : null) : [];
 
@@ -255,7 +235,6 @@ export class NotificationEventService {
     }
     if (d.audience === 'CUSTOMER') {
       if (p.orderId === null || p.orderId === undefined) {
-        // A CUSTOMER courier call: its requester (the account that placed it), re-read from the delivery row.
         return p.source === 'CUSTOMER' ? this.recipients.deliveryRequester(context, p.deliveryId) : undefined;
       }
       return this.recipients.orderCustomer(context, p.orderId);
@@ -266,7 +245,6 @@ export class NotificationEventService {
     return this.recipients.agreementDriverUser(context, p.deliveryId);
   }
 
-  /** Who M06 says may take the delivery right now, nearest first. Excludes the Shipper who just gave it back. */
   async #eligibleUsers(deliveryId: string, excludeDriverId: string | null): Promise<string[]> {
     const prep = await this.transactions.withTransaction(async (context) => {
       const facts = await this.recipients.deliveryOfferFacts(context, deliveryId);
@@ -293,10 +271,8 @@ export class NotificationEventService {
     return users;
   }
 
-  /** One push per Shipper, delivery and round; ONE collapsed card per Shipper; the delivery's own deadline is read, never written. */
   async #offerRound(context: TransactionContext, config: NotificationConfig, deliveryId: string, roundVersion: number, users: readonly string[], eventId: string): Promise<void> {
     const facts = await this.recipients.deliveryOfferFacts(context, deliveryId);
-    // The round is current only while the delivery still is the version this event opened: anything later (accepted, cancelled, expired) makes it stale.
     if (facts === undefined || facts.state !== 'waiting_driver' || facts.version !== roundVersion || facts.remainingMs <= 0) {
       return;
     }
@@ -324,13 +300,6 @@ export class NotificationEventService {
     }
   }
 
-  // ---- complaints (M11) ------------------------------------------------------------------------------------------------------
-
-  /**
-   * The Administration's steps on a complaint tell the people concerned. The recipients are accounts read back from the owners' tables (the submitter named on
-   * the event, the shop's owner, the Shipper's account): never a typed phone. A line a person wrote themselves tells nobody. The deep link opens the complaint
-   * and the server checks the right again at that moment.
-   */
   async #complaint(event: OutboxPublishEvent): Promise<void> {
     const p = parseComplaintPayload(event.payload);
     const drafts = p === undefined ? [] : composeComplaintChange(p);
@@ -358,9 +327,6 @@ export class NotificationEventService {
     });
   }
 
-  // ---- rating (M11) -----------------------------------------------------------------------------------------------------------
-
-  /** A new rating: the shop's owner (a customer rated the shop) or the Shipper (rated by the customer or by the shop). Hide, restore and replies tell nobody. */
   async #review(event: OutboxPublishEvent): Promise<void> {
     const p = parseReviewPayload(event.payload);
     const drafts = p === undefined ? [] : composeReviewChange(p);
@@ -382,12 +348,6 @@ export class NotificationEventService {
     });
   }
 
-  // ---- order chat (#191) -----------------------------------------------------------------------------------------------------
-
-  /**
-   * A message was written in an order chat room. Whoever may write in the room NOW (re-read from the owners' tables) and is not the sender gets ONE collapsed card
-   * per room that opens the chat; the text of the message is never in the notification. Business milestones are not pushed here: M10/M07 already tell them.
-   */
   async #chatMessage(event: OutboxPublishEvent): Promise<void> {
     const { room_type: roomType, room_id: roomId, sender_user_id: senderUserId } = event.payload;
     const valid = (roomType === 'ORDER' || roomType === 'DIRECT') && isCanonicalUuid(roomId) && isCanonicalUuid(senderUserId);
@@ -414,7 +374,7 @@ export class NotificationEventService {
           body: 'Mở Trao đổi đơn hàng để xem tin nhắn mới.',
           targetType: r.targetType,
           targetId: r.targetId,
-          targetVersion: 0, // Chat messages have no order or delivery state version.
+          targetVersion: 0,
           dedupeKey: `chat:${roomType}:${roomId}`,
           sourceEventId: event.eventId,
           validForMs: null,
@@ -441,9 +401,6 @@ export class NotificationEventService {
     });
   }
 
-  // ---- food orders (M10) -----------------------------------------------------------------------------------------------------
-
-  /** An Order step: the shop owner and/or the ordering account are told. Both are resolved from the identifiers on the event and re-read from the owners' tables. */
   async #order(event: OutboxPublishEvent): Promise<void> {
     const p = parseOrderPayload(event.payload);
     if (p === undefined) {
@@ -468,8 +425,6 @@ export class NotificationEventService {
     });
   }
 
-  // ---- wallet and profile -----------------------------------------------------------------------------------------------------
-
   async #topup(event: OutboxPublishEvent): Promise<void> {
     const { request_id: requestId, state, version, actual_amount_vnd: rawAmount } = event.payload;
     await this.transactions.withTransaction(async (context) => {
@@ -485,14 +440,12 @@ export class NotificationEventService {
         return;
       }
       const payloadAmount = typeof rawAmount === 'number' && Number.isSafeInteger(rawAmount) && rawAmount > 0 && BigInt(rawAmount) <= MAX_WALLET_VND ? BigInt(rawAmount) : null;
-      // Prefer the authoritative credited amount stored in app.wallet_topups; fall back to the event payload only when absent (e.g. synthetic rows).
       const amount = state === 'CONFIRMED' ? (target.actualAmountVnd ?? payloadAmount) : null;
       const copy = composeTopupCopy(state, amount);
       await this.#notify(context, config, { audience: 'DRIVER', app: 'SHIP', kind: copy.kind, title: copy.title, body: copy.body, targetType: 'WALLET_TXN', targetId: requestId, targetVersion: version, dedupeKey: `topup:${requestId}:${state}:${String(version)}`, validForMs: null, pushTtlMs: PUSH_TTL_MS.account }, target.userId, event);
     });
   }
 
-  /** A transfer for this request is held for the Administration: one inbox entry per held bank event (the dedupe key carries the inbox row). */
   async #topupHeld(event: OutboxPublishEvent): Promise<void> {
     const { request_id: requestId, inbox_id: inboxId } = event.payload;
     await this.transactions.withTransaction(async (context) => {
@@ -512,7 +465,6 @@ export class NotificationEventService {
     });
   }
 
-  /** Issue #259: one inbox entry per (withdrawal, state, version); the owner comes from the withdrawal row, not from the payload. */
   async #withdrawal(event: OutboxPublishEvent): Promise<void> {
     const { withdrawal_id: withdrawalId, state, version } = event.payload;
     await this.transactions.withTransaction(async (context) => {
@@ -550,8 +502,6 @@ export class NotificationEventService {
       await this.#notify(context, config, { audience: 'DRIVER', app: 'SHIP', kind: copy.kind, title: copy.title, body: copy.body, targetType: 'PROFILE', targetId: null, targetVersion: version, dedupeKey: `driver:${driverId}:${String(change)}:${String(version)}`, validForMs: null, pushTtlMs: PUSH_TTL_MS.account }, userId, event);
     });
   }
-
-  // ---- shared ----------------------------------------------------------------------------------------------------------------
 
   async #notify(context: TransactionContext, config: NotificationConfig, d: DraftBase, userId: string, event: OutboxPublishEvent): Promise<void> {
     const eventId = event.eventId;

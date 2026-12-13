@@ -4,10 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// P5-6d (Codex round 4 on #337; round 1 on #347): (a)/(b) a late PUT answer must not write back an older profile or refill a profile after
-// session end. (c)-(f) the platform token store is slow: a write lands when its future completes, so a late store/clear of an older attempt
-// must never overwrite or delete the token of a newer attempt, and the token that protectedCall sends is the one left in the store.
-
 const AppConfig config = AppConfig(
     apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
@@ -17,8 +13,6 @@ Map<String, Object?> identityWith(String name, int version) =>
       'account_status': 'ACTIVE'
     };
 
-/// A slow platform keystore: each call is counted when it starts; a gate (by call number) holds it; the value lands only when the call
-/// completes, so a held older call that completes late really does write after a newer one.
 class SlowTokenBridge extends FakeDeviceBridge {
   final Map<int, Completer<void>> storeGates = <int, Completer<void>>{};
   final Map<int, Completer<void>> clearGates = <int, Completer<void>>{};
@@ -53,7 +47,6 @@ Future<void> until(bool Function() condition) async {
   expect(condition(), isTrue, reason: 'the awaited step never happened');
 }
 
-/// Lets already-scheduled microtasks and platform calls run (no gate is released by it).
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
 void main() {
@@ -83,8 +76,6 @@ void main() {
     clock = clock.add(const Duration(minutes: 5));
   }
 
-  /// A fresh session on a slow bridge, with login answers that carry token-1, token-2, ... in order.
-  /// [failAt] (1-based call number) answers 401 instead, so that attempt fails before it stores anything.
   SlowTokenBridge slowLoginBridge({int? failAt}) {
     final SlowTokenBridge bridge = SlowTokenBridge();
     api = FakeApiTransport();

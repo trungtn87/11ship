@@ -10,10 +10,6 @@ import { freePort, runScript, startFront } from './support/admin-web-harness';
 import { randomPhone } from './support/auth-fixtures';
 import { Browser, launchChrome, Page } from './support/cdp';
 
-// Local test contract (2026-10-13), the one real smoke: SYSTEM invitation (in the page) -> link -> password (no OTP) ->
-// Authenticator -> completion -> ADMIN login, in a real headless Chrome through the local HTTPS front, against the real backend
-// and PostgreSQL with ADMIN_ACTIVATION_PHONE_VERIFICATION_MODE=DISABLED_TEST. No SMS provider exists in this app.
-
 const NEW_PASSWORD = 'Correct-Horse-Battery-9';
 
 describe('M01 admin activation without phone verification (DISABLED_TEST) in a real browser', () => {
@@ -57,7 +53,6 @@ describe('M01 admin activation without phone verification (DISABLED_TEST) in a r
     await page.viewport(1280, 800, false);
     await page.send('Network.clearBrowserCookies');
 
-    // SYSTEM signs in and creates the invitation in the page.
     await page.goto(`${origin}/`);
     await page.waitFor(`document.querySelector('#login-title')`);
     await page.fill('#phone', system.phone.local);
@@ -86,12 +81,10 @@ describe('M01 admin activation without phone verification (DISABLED_TEST) in a r
     expect(link).toMatch(/^https:\/\/localhost:\d+\/activate#t=[A-Za-z0-9_-]{43}$/);
     await page.close();
 
-    // The invited person opens the link in a clean browser state.
     const guest = await browser.newPage();
     await guest.viewport(1280, 800, false);
     await guest.send('Network.clearBrowserCookies');
     await guest.goto(link);
-    // No OTP screen: the first step is the password. The page says nothing about an expired link.
     await guest.waitFor(`document.querySelector('#act-pw')`);
     expect(await guest.evaluate<boolean>(`document.querySelector('#act-send') === null && document.querySelector('#act-otp-code') === null`)).toBe(true);
     expect(await guest.evaluate<string>('location.pathname + location.hash')).toBe('/activate');
@@ -117,7 +110,6 @@ describe('M01 admin activation without phone verification (DISABLED_TEST) in a r
     const cookies = await guest.cookies(`${origin}/`);
     expect(cookies.some((cookie) => cookie.name === ADMIN_SESSION_COOKIE || cookie.name.endsWith(ADMIN_SESSION_COOKIE))).toBe(false);
 
-    // ADMIN login with the new password and the new Authenticator.
     await guest.click('#act-login');
     await guest.waitFor(`document.querySelector('#login-title')`);
     const created = await app.pool.query<{ user_id: string }>('SELECT user_id FROM app.users WHERE phone_normalized = $1', [phone.normalized]);

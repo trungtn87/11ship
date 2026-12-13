@@ -17,7 +17,6 @@ import { ShopWithdrawalService } from '../../apps/backend/src/finance/shop-walle
 import { TopupAutoLookupRepository } from '../../apps/backend/src/finance/wallet/topup-auto-lookup-repository';
 import { SystemBankAccountRepository } from '../../apps/backend/src/finance/wallet/system-bank-account-repository';
 import { WalletFeeParametersRepository } from '../../apps/backend/src/finance/wallet/wallet-fee-parameters-repository';
-// The module object itself is needed (not a namespace copy) so the clock the services read can be simulated.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import idempotencyClock = require('../../apps/backend/src/platform/idempotency/idempotency-repository');
 import { monthKeyOf, nextMonthKey, previousMonthKey } from '../../apps/backend/src/finance/wallet/wallet-month';
@@ -35,10 +34,6 @@ import { TransactionManager } from '../../apps/backend/src/platform/transaction/
 import { createActiveShopFor, purgePhone, randomPhone } from './support/auth-fixtures';
 import { loadIntegrationConfig } from './support/test-helpers';
 import { managerFor, testPool } from './support/transaction-fixtures';
-
-// The shop wallet withdrawal (Owner decision 2026-12-07) on a REAL PostgreSQL (the test database only). The shop services run for real (the real transaction manager,
-// repositories, ledger, audit and outbox writers); the HTTP guard, the session and the idempotency record are replaced by pass-through fakes, because none of them is
-// what is new. The OTP spend is a stand-in with the same refusals (wrong, spent, changed content); its real class is covered by verification-service.spec.ts.
 
 const VERIFIED_HOLDER = 'NGUYEN VAN QUAN';
 const OWNER_NAME = 'Nguyễn Văn Quán';
@@ -62,7 +57,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
   const tx = <T>(work: (context: TransactionContext) => Promise<T>): Promise<T> => manager().withTransaction(work);
   const contextOf = (client: PoolClient): TransactionContext => ({ isActive: true, query: (text, values) => client.query(text, values as unknown[] | undefined) });
 
-  // ---- fakes of what is not under test ----------------------------------------------------------------------------------------
   const executor = {
     execute: async (_request: unknown, work: (context: TransactionContext) => Promise<{ status: number; payload: unknown }>) => {
       const result = await tx(work);
@@ -87,7 +81,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     },
   } as unknown as DeliveryActors;
 
-  // The proofs the stand-in OTP has issued: token -> the phone and the digest it was issued for, and whether it is spent.
   const proofs = new Map<string, { phone: string; digest: string; spent: boolean }>();
   const verification = {
     bankBindingDigest: (code: string, number: string, holder: string, scope: 'DRIVER' | 'SHOP' = 'DRIVER') => JSON.stringify([scope, code, number, holder]),
@@ -106,11 +99,9 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     },
   } as unknown as VerificationService;
 
-  // The pool exists only after beforeAll: the manager is resolved on every call.
   const lazyManager = { withTransaction: <T>(work: (context: TransactionContext) => Promise<T>) => tx(work) } as unknown as TransactionManager;
   const service = new ShopWithdrawalService(lazyManager, executor, actors, wallets, banks, withdrawals, parameters, verification, new CustomerProfileRepository(), new AuditWriter(), new OutboxWriter());
 
-  // The administration: the actor and the finance rights are mutable fakes; everything below them is real.
   let adminUser = '';
   let adminRights = new Set<string>();
   const adminActor = {
@@ -143,7 +134,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
   const meta = () => ({ requestId: randomUUID() });
   const key = () => randomUUID();
 
-  // ---- fixtures ---------------------------------------------------------------------------------------------------------------
   async function setParams(values: { shopFee?: number; shopPromo?: number; withdrawalMin?: number }): Promise<void> {
     const map: [string, number | undefined][] = [['shop_fee_per_order_vnd', values.shopFee], ['shop_monthly_promo_vnd', values.shopPromo], ['shop_withdrawal_min_vnd', values.withdrawalMin]];
     for (const [paramKey, value] of map) {
@@ -183,7 +173,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     return { shopId, userId, phone, principal: { userId, sessionId: randomUUID(), phoneNormalized: phone } as unknown as AuthPrincipal };
   }
 
-  /** Real top-up path: request, then the bank credit. */
   async function fund(shop: Shop, amount: number): Promise<void> {
     await pool.query('UPDATE app.wallet_fee_parameters SET int_value = 1000 WHERE param_key = $1', ['shop_topup_min_vnd']);
     const nowMs = Date.now();
@@ -194,7 +183,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     expect(outcome.kind).toBe('credited');
   }
 
-  /** The OTP flow stand-in, then the real save. */
   async function saveBank(shop: Shop, holder: string, number = '0123456789'): Promise<Record<string, unknown>> {
     const token = `tok-${randomUUID()}`;
     proofs.set(token, { phone: shop.phone, digest: verification.bankBindingDigest('VCB', number, holder, 'SHOP'), spent: false });
@@ -240,7 +228,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     return orderId;
   }
 
-  /** A fee debt of THIS month (accrued, not yet settled) through the real repository. */
   async function accrueThisMonth(shop: Shop, amount: number): Promise<void> {
     const orderId = await makeOrder(shop.shopId, shop.userId);
     await tx(async (context) => {
@@ -249,7 +236,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   }
 
-  /** Arrears of closed months that the wallet could not pay: the previous month's settlement exists (so the lazy rule does not offer them again) and the wallet owes. */
   async function giveArrears(shop: Shop, amount: number): Promise<void> {
     await tx(async (context) => {
       const wallet = await wallets.lockSettledWallet(context, shop.shopId, Date.now());
@@ -326,7 +312,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     await pool.end();
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('the most a shop may withdraw', () => {
     it('is the balance minus this month\'s fees and the arrears, and minus what is already requested', async () => {
       const shop = await verifiedShop(1_000_000);
@@ -334,10 +319,8 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await accrueThisMonth(shop, 150_000);
       await giveArrears(shop, 200_000);
       expect(await options(shop)).toMatchObject({ balance_vnd: 1_000_000, max_withdrawable_vnd: 650_000, min_withdrawal_vnd: 50_000, can_withdraw: true });
-      // One over the limit is refused, nothing is written.
       await expect(create(shop, 650_001)).rejects.toMatchObject({ code: 'WITHDRAWAL_INSUFFICIENT_AVAILABLE' });
       expect(await ledgerKinds(shop.shopId)).toEqual(['TOPUP:1000000']);
-      // Exactly the limit passes, and a pending request is already out of the next limit (no double use of the same money).
       const first = await create(shop, 400_000);
       expect(await options(shop)).toMatchObject({ balance_vnd: 600_000, max_withdrawable_vnd: 250_000, open_withdrawals: 1 });
       await expect(create(shop, 250_001)).rejects.toMatchObject({ code: 'WITHDRAWAL_INSUFFICIENT_AVAILABLE' });
@@ -369,7 +352,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await setParams({ shopPromo: 500_000 });
       try {
         const shop = await verifiedShop(0 + 1_000);
-        // The promotion bucket exists after the first overview of the wallet; it is not balance.
         await tx((context) => wallets.overview(context, shop.shopId, Date.now()));
         const promo = (await pool.query<{ granted_vnd: string }>('SELECT granted_vnd::text FROM app.shop_promo_buckets WHERE shop_id = $1::uuid', [shop.shopId])).rows[0];
         expect(promo?.granted_vnd).toBe('500000');
@@ -381,7 +363,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('the life of a request: balance and ledger', () => {
     it('create debits at once; the shop cancels a PENDING one and the debit is refunded', async () => {
       const shop = await verifiedShop(300_000);
@@ -400,14 +381,11 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const w = await create(shop, 200_000);
       const root = await asAdmin();
       await start(w.withdrawal_id, w.version);
-      // Taken by an Administrator: the shop's cancel is refused and nothing moves.
       await expect(service.cancel(shop.principal, w.withdrawal_id, w.version + 1, key(), randomUUID())).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
       expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
-      // Only the administrator who took it records it; another one is refused.
       const other = await asAdmin();
       await expect(paid(w.withdrawal_id, w.version + 1, `OUT${randomUUID().slice(0, 8)}`, 200_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_NOT_OWNER' });
       adminUser = root;
-      // The evidence of another amount is not a PAID withdrawal.
       await expect(paid(w.withdrawal_id, w.version + 1, `OUT${randomUUID().slice(0, 8)}`, 199_999)).rejects.toMatchObject({ code: 'WITHDRAWAL_EVIDENCE_MISMATCH' });
       await paid(w.withdrawal_id, w.version + 1, `OUT${randomUUID().slice(0, 8)}`, 200_000);
       expect(other).not.toBe(root);
@@ -415,7 +393,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
       expect(await ledgerKinds(shop.shopId)).toEqual(['TOPUP:300000', 'WITHDRAW_DEBIT:-200000']);
       expect((await pool.query('SELECT 1 FROM app.shop_wallet_withdrawal_payouts WHERE withdrawal_id = $1::uuid', [w.withdrawal_id])).rowCount).toBe(1);
-      // A paid request cannot be paid or cancelled again.
       await expect(paid(w.withdrawal_id, w.version + 2, `OUT${randomUUID().slice(0, 8)}`, 200_000)).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
     });
 
@@ -430,9 +407,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await admin.reconcile('t', 'c', a.withdrawal_id, { expectedVersion: a.version + 2, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT', evidence: undefined }, key(), meta());
       expect(await stateOf(a.withdrawal_id)).toEqual({ state: 'CANCELLED', outcome: 'CONFIRMED_NOT_SENT_FINAL' });
       expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '350000', arrears_vnd: '0' });
-      // A second settlement of the same case is refused (terminal): the refund cannot repeat.
       await expect(admin.reconcile('t', 'c', a.withdrawal_id, { expectedVersion: a.version + 3, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT', evidence: undefined }, key(), meta())).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
-      // The other one: reported with the transfer that did go out, then confirmed paid; nothing is refunded, and "not sent" is then refused.
       await start(b.withdrawal_id, b.version);
       await admin.reportReconciliation('t', 'c', b.withdrawal_id, { expectedVersion: b.version + 1, reason: 'UNKNOWN_OUTCOME', evidence: evidence(0, `OUT${randomUUID().slice(0, 8)}`, 150_000) }, key(), meta());
       await expect(admin.reconcile('t', 'c', b.withdrawal_id, { expectedVersion: b.version + 2, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT', evidence: undefined }, key(), meta())).rejects.toMatchObject({ code: 'WITHDRAWAL_STATE_CONFLICT' });
@@ -452,7 +427,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('one bank transaction, one record', () => {
     it('a transaction already recorded for a shop withdrawal, or claimed by a Shipper payout, is refused and the withdrawal stays as it was', async () => {
       const shop = await verifiedShop(500_000);
@@ -467,7 +441,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await paid(a.withdrawal_id, a.version + 1, shared, 100_000);
       await expect(paid(b.withdrawal_id, b.version + 1, shared, 100_000)).rejects.toMatchObject({ code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
       expect(await stateOf(b.withdrawal_id)).toEqual({ state: 'PROCESSING', outcome: null });
-      // The same identity as a Shipper's payout (claimed in the shared registry by the Shipper side) is refused too.
       const shipperTx = `SHP${randomUUID().slice(0, 8)}`;
       await pool.query(`SELECT app.wallet_bank_transaction_claim('SEPAY', $1::uuid, $2, 'DRIVER')`, [accountId, shipperTx]);
       await expect(paid(c.withdrawal_id, c.version + 1, shipperTx, 100_000)).rejects.toMatchObject({ code: 'BANK_TRANSACTION_ALREADY_RECORDED' });
@@ -475,7 +448,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('the shop bank account', () => {
     it('a holder that is not the owner is UNVERIFIED and cannot withdraw until an Administrator decides on the exact version', async () => {
       const shop = await makeShop();
@@ -488,7 +460,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const queue = (await admin.unverifiedBanks('t')) as { items: Array<{ shop_id: string; version_token: number }> };
       const mine = queue.items.find((item) => item.shop_id === shop.shopId);
       expect(mine).toBeDefined();
-      // A stale version is a different account.
       await expect(admin.verifyBank('t', 'c', shop.shopId, (mine as { version_token: number }).version_token + 1, key(), meta())).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
       await admin.verifyBank('t', 'c', shop.shopId, (mine as { version_token: number }).version_token, key(), meta());
       await expect(create(shop, 100_000)).resolves.toMatchObject({ state: 'PENDING' });
@@ -511,15 +482,12 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const shop = await verifiedShop(300_000);
       const w = await create(shop, 100_000);
       await expect(saveBank(shop, VERIFIED_HOLDER, '0999888777')).rejects.toMatchObject({ code: 'SHOP_WITHDRAWAL_OPEN' });
-      // The account is changed under the request (as another path would): the destination of the request is untouched.
       await pool.query(`UPDATE app.shop_bank_accounts SET account_number = '0999888777', updated_at = clock_timestamp() WHERE shop_id = $1::uuid`, [shop.shopId]);
       const snapshot = (await pool.query<{ account_number: string }>('SELECT account_number FROM app.shop_wallet_withdrawals WHERE withdrawal_id = $1::uuid', [w.withdrawal_id])).rows[0]!;
       expect(snapshot.account_number).toBe('0123456789');
       await asAdmin();
       await expect(start(w.withdrawal_id, w.version)).rejects.toMatchObject({ code: 'BANK_SNAPSHOT_STALE' });
-      // The snapshot is immutable in the database too.
       await expect(pool.query(`UPDATE app.shop_wallet_withdrawals SET account_number = '0999888777' WHERE withdrawal_id = $1::uuid`, [w.withdrawal_id])).rejects.toMatchObject({ message: expect.stringContaining('SHOP_WITHDRAWAL_IDENTITY_IMMUTABLE') });
-      // The shop cancels the stale request and may then change its account.
       await service.cancel(shop.principal, w.withdrawal_id, w.version, key(), randomUUID());
       await expect(saveBank(shop, VERIFIED_HOLDER, '0999888777')).resolves.toBeDefined();
     });
@@ -537,9 +505,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
         service.saveBank(shop.principal, { bank: { code: 'VCB', name: 'Vietcombank' }, accountNumber: number, accountHolder: holder, verificationToken: token }, key(), randomUUID());
       await expect(attempt('no-such-token')).rejects.toMatchObject({ code: 'OTP_INVALID' });
       await expect(attempt(proofFor(stranger, VERIFIED_HOLDER))).rejects.toMatchObject({ code: 'OTP_INVALID' });
-      // Issued for another content: a changed holder after the code needs a new code.
       await expect(attempt(proofFor(shop, 'AN OTHER'), VERIFIED_HOLDER)).rejects.toMatchObject({ code: 'BANK_OTP_MISMATCH' });
-      // A Shipper-scope proof cannot be spent on a shop bank account.
       await expect(attempt(proofFor(shop, VERIFIED_HOLDER, 'DRIVER'))).rejects.toMatchObject({ code: 'BANK_OTP_MISMATCH' });
       expect(((await service.readBank(shop.principal)) as { bank: unknown }).bank).toBeNull();
       const good = proofFor(shop, VERIFIED_HOLDER);
@@ -549,7 +515,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('another shop', () => {
     it('cannot read or cancel a request of this shop (it reads as not found); the list shows only its own', async () => {
       const mine = await verifiedShop(300_000);
@@ -564,7 +529,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('the database rules', () => {
     async function rejected(work: (client: PoolClient) => Promise<void>): Promise<string> {
       const client = await pool.connect();
@@ -585,14 +549,12 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       const shop = await verifiedShop(300_000);
       const w = await create(shop, 100_000);
       const walletId = (await pool.query<{ wallet_id: string }>('SELECT wallet_id::text FROM app.shop_wallets WHERE shop_id = $1::uuid', [shop.shopId])).rows[0]!.wallet_id;
-      // A refund on a PENDING request: the commit-time rule refuses it.
       expect(
         await rejected(async (client) => {
           await walletRows.insertLedger(contextOf(client), { walletId, sequenceNo: 3n, kind: 'WITHDRAW_REFUND', deltaVnd: 100_000n, balanceAfterVnd: 300_000n, topupId: null, settlementId: null, withdrawalId: w.withdrawal_id });
           await client.query('UPDATE app.shop_wallets SET balance_vnd = 300000, version = version + 1 WHERE wallet_id = $1::uuid', [walletId]);
         }),
       ).toContain('SHOP_WITHDRAWAL_INVARIANT_VIOLATION');
-      // A payout for a PENDING request.
       expect(
         await rejected(async (client) => {
           await client.query(
@@ -602,7 +564,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
           );
         }),
       ).toContain('SHOP_WITHDRAWAL_PAYOUT_REFUSED');
-      // A second debit for the same request, and a debit larger than the balance (balance_after >= 0).
       expect(
         await rejected(async (client) => {
           await walletRows.insertLedger(contextOf(client), { walletId, sequenceNo: 3n, kind: 'WITHDRAW_DEBIT', deltaVnd: -100_000n, balanceAfterVnd: 100_000n, topupId: null, settlementId: null, withdrawalId: w.withdrawal_id });
@@ -611,7 +572,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       ).toMatch(/duplicate key|SHOP_WITHDRAWAL_INVARIANT_VIOLATION/);
       expect(await rejected((client) => client.query('DELETE FROM app.shop_wallet_withdrawals WHERE withdrawal_id = $1::uuid', [w.withdrawal_id]).then(() => undefined))).toContain('never deleted');
       expect(await rejected((client) => client.query('DELETE FROM app.shop_bank_accounts WHERE shop_id = $1::uuid', [shop.shopId]).then(() => undefined))).toContain('never deleted');
-      // None of it changed the money.
       expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '200000', arrears_vnd: '0' });
     });
 
@@ -622,10 +582,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('a refund never lands before the closed months are settled', () => {
-    // Wallet 0 after a full withdrawal, last month owes 50.000, the promotion covers it, then 100.000 comes back: the shop must end with the whole 100.000 whether or
-    // not the wallet was read (which settles) before the refund.
     const cases: Array<['shop' | 'admin', boolean]> = [['shop', false], ['shop', true], ['admin', false], ['admin', true]];
     it.each(cases)('%s refund, wallet read first: %s', async (path, readFirst) => {
       await setParams({ shopPromo: 500_000 });
@@ -658,7 +615,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('the shared bank receipt registry (business_bank_receipts)', () => {
     const receiptRow = (client: Pool | PoolClient, txId: string, kind: string) =>
       client.query(
@@ -721,7 +677,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
            VALUES ($4::uuid, $1::uuid, 'SEPAY', $2::uuid, $3, 100000, now(), now())`,
           [w.id, accountId, txId, payoutId],
         );
-        // The same two statements the service runs: the payout and the PAID state commit together (the commit-time rule checks them).
         await hold.query(
           `UPDATE app.shop_wallet_withdrawals SET state = 'PAID', outcome = 'PAID', bank_record_id = $2::uuid, resolved_by_user_id = $3::uuid, resolved_at = clock_timestamp(), paid_at = now(),
                   updated_at = clock_timestamp(), version = version + 1 WHERE withdrawal_id = $1::uuid`,
@@ -738,7 +693,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('the wallet-fees contracts', () => {
     const current = async () => Object.fromEntries((await parameters.readAll({ query: (text: string, values?: unknown[]) => pool.query(text, values) } as unknown as TransactionContext)).map((row) => [row.key, row.valueVnd]));
     const groupVersion = async () => Number((await pool.query<{ v: string }>('SELECT sum(version)::text AS v FROM app.wallet_fee_parameters')).rows[0]!.v);
@@ -758,7 +712,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
         const seven = await sixKeys({ shop_withdrawal_min_vnd: 80_000 });
         expect((await feeService.update('t', 'c', parseWalletFeeParametersBody(seven), key(), meta())).status).toBe(200);
         expect(await current()).toMatchObject({ shop_fee_per_order_vnd: 12_000, shop_withdrawal_min_vnd: 80_000 });
-        // A stale version is still a conflict for both shapes.
         await expect(feeService.update('t', 'c', parseWalletFeeParametersBody({ ...six, expected_version: 1 }), key(), meta())).rejects.toMatchObject({ code: 'WALLET_FEE_PARAMETER_VERSION_CONFLICT' });
       } finally {
         await setParams({ withdrawalMin: 50_000, shopFee: 10_000 });
@@ -766,17 +719,13 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     });
   });
 
-  // -------------------------------------------------------------------------------------------------------------------------------
   describe('a command that waits for the wallet lock across 00:00 on day 1 (Vietnam time)', () => {
-    // The command starts in the last instant of a month and gets the wallet lock just after midnight: the month it settles must be the one that has just closed.
-    // The database clock the services read is simulated; the wait for the lock is real (a second connection holds the wallet).
     const nextMonthStartMs = (): number => {
       const [year, month] = nextMonthKey(monthKeyOf(Date.now())).split('-').map(Number) as [number, number];
       return Date.UTC(year, month - 1, 1, -7);
     };
     const cases: Array<['shop' | 'admin', boolean]> = [['shop', false], ['shop', true], ['admin', false], ['admin', true]];
 
-    /** Waits until a session is blocked BY THE CONNECTION THAT HOLDS THE WALLET (its pid is in pg_blocking_pids of the waiting session), not by any other lock wait. */
     async function waitUntilBlockedBy(holderPid: number): Promise<void> {
       for (let attempt = 0; attempt < 60; attempt += 1) {
         const blocked = await pool.query<{ n: string }>('SELECT count(*)::text AS n FROM pg_stat_activity WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid))', [holderPid]);
@@ -799,7 +748,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
         const orderId = await makeOrder(shop.shopId, shop.userId);
         await tx(async (context) => {
           const wallet = await walletRows.lockByShop(context, shop.shopId);
-          // The fee of the month that is about to close.
           await walletRows.insertAccrual(context, { walletId: wallet!.walletId, shopId: shop.shopId, orderId, monthKey: monthKeyOf(Date.now()), amountVnd: 50_000n });
         });
         let admin1 = '';
@@ -809,7 +757,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
           await admin.reportReconciliation('t', 'c', w.withdrawal_id, { expectedVersion: w.version + 1, reason: 'UNKNOWN_OUTCOME', evidence: undefined }, key(), meta());
         }
         if (readFirst) {
-          // The wallet is read after midnight first: that read settles the closed month under its own lock.
           spy.mockImplementation(async () => nextMonthStartMs() + 100);
           await options(shop);
         }
@@ -825,7 +772,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
               : (adminUser = admin1, admin.reconcile('t', 'c', w.withdrawal_id, { expectedVersion: w.version + 2, outcome: 'CONFIRMED_NOT_SENT_FINAL', reasonCode: 'BANK_CONFIRMED_NOT_SENT', evidence: undefined }, key(), meta()));
           const settledCommand = command.then(() => undefined, (error: unknown) => error);
           await waitUntilBlockedBy(await pidOf(hold));
-          // Midnight passes while the command waits.
           clock.now = nextMonthStartMs() + 100;
           await hold.query('COMMIT');
           const error = await settledCommand;
@@ -849,7 +795,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
         const wallet = await walletRows.lockByShop(context, shop.shopId);
         await walletRows.insertAccrual(context, { walletId: wallet!.walletId, shopId: shop.shopId, orderId, monthKey: monthKeyOf(Date.now()), amountVnd: 50_000n });
       });
-      // The first read of a command is just before midnight, every later read just after it: a command that read twice would settle with one month and bound with the next.
       const spy = jest.spyOn(idempotencyClock, 'freshClockMs');
       const midnightBetweenReads = () => {
         let reads = 0;
@@ -889,7 +834,6 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
           await waitUntilBlockedBy(await pidOf(hold));
           clock.now = nextMonthStartMs() + 100;
           await hold.query('COMMIT');
-          // After midnight the 50.000 is settled from the wallet (no promotion), so only 250.000 is left and 250.000 may be withdrawn: nothing is double counted.
           expect(await command).toBe('CREATED');
         } finally {
           hold.release();

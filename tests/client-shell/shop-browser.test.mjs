@@ -9,11 +9,6 @@ import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 import { createClientWebServer } from '../../scripts/client-web-dev.mjs';
 import { launchChrome, OVERFLOW, SMALL_TARGETS, spkiHash } from './support/chrome.mjs';
 
-// M01 (11Food shop onboarding), real browser: F20 -> F21 -> F22 -> F21 -> F23 in headless Chromium over the REAL local https front
-// (createClientWebServer). The backend behind it is a controlled stand-in (one stateful shop), and the device position is the one
-// stubbed thing (a headless Chrome has no GPS). The real backend + PostgreSQL version of the same journey is
-// tests/integration/food-shop-onboarding-browser.int.spec.ts (CI). Set SHOT_DIR to write a JPEG of each screen.
-
 const shots = process.env.SHOT_DIR === undefined || process.env.SHOT_DIR === '' ? undefined : process.env.SHOT_DIR;
 const USER = '11111111-1111-4111-8111-111111111111';
 const SHOP = '55555555-5555-4555-8555-555555555555';
@@ -220,7 +215,6 @@ describe('the shop onboarding journey (stand-in backend, stubbed device position
       await fillShop(page);
       await page.shot(shots, 'f21-filled');
 
-      // Save WITHOUT a position or an area.
       await page.click('#shop-save');
       await page.waitFor(`document.body.innerText.includes('Đã lưu hồ sơ')`, 'saved');
       const [put] = backend.calls('PUT', '/v1/onboarding/shop/profile');
@@ -229,7 +223,6 @@ describe('the shop onboarding journey (stand-in backend, stubbed device position
       assert.equal(put.headers.cookie, undefined);
       assert.equal(await geoCalls(page), 0, 'no position was asked for before the button');
 
-      // Leave and resume: the draft comes from the server.
       await page.click('header button');
       await waitPath(page, '/shop/start');
       await page.waitFor(`document.querySelector('#shop-start-cta')?.textContent.trim() === 'Tiếp tục hồ sơ'`, 'draft offered');
@@ -240,7 +233,6 @@ describe('the shop onboarding journey (stand-in backend, stubbed device position
       assert.equal(await page.evaluate(`document.querySelector('#shop-name').value`), 'Quán Cơm Thử');
       assert.equal(await page.evaluate(`document.querySelector('#shop-phone').value`), '+84912345678');
 
-      // F22: an unsaved edit survives the round trip and nothing is asked on the way; a refusal gives no position.
       await page.fill('#shop-address', '12 Đường Thử (sửa chưa lưu)');
       await page.click('#shop-gps');
       await waitPath(page, '/shop/location');
@@ -268,7 +260,6 @@ describe('the shop onboarding journey (stand-in backend, stubbed device position
       assert.equal(await page.evaluate(`document.querySelector('#location-lat').textContent`), LAT.toFixed(6));
       assert.match(await page.evaluate(`document.querySelector('#shop-complete-reason').innerText`), /chưa lưu/);
 
-      // Area from the server list, save, complete.
       await page.evaluate(`(() => { const s = document.querySelector('#shop-area'); s.value = ${JSON.stringify(AREA)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       await page.click('#shop-save');
       await page.waitFor(`document.querySelector('#shop-complete').getAttribute('aria-disabled') === 'false'`, 'completion offered');

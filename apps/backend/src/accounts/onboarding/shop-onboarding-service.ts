@@ -29,17 +29,6 @@ export interface OnboardingOutcome {
   readonly replayed: boolean;
 }
 
-/**
- * Shop onboarding coordinator (M01-A2S). One transaction per command, opened by the M00 IdempotencyExecutor.
- *
- * Lock order inside the callback (the A2 global order, after the executor's own advisory + record locks):
- *   user row FOR UPDATE -> CURRENT session row FOR UPDATE -> OWNER membership -> shop -> service_area
- *   (FOR SHARE) -> role grant -> audit/outbox -> (the executor writes the idempotency record last).
- * The authenticated user AND session come from the guard's principal; nothing about identity, session, role,
- * status or accepting_orders is read from the request body. The HTTP guard is only a precheck: the session is
- * authorized again inside this transaction, under its lock, so a revocation or expiry during a lock wait
- * refuses the command before any business effect (SessionAuthorizationParticipant).
- */
 @Injectable()
 export class ShopOnboardingService {
   constructor(
@@ -66,7 +55,6 @@ export class ShopOnboardingService {
         scopeId: userId,
         operationId: SHOP_PROFILE_SAVE_OPERATION_ID,
         idempotencyKey,
-        // The NORMALIZED request: "absent" and null are the same logical request.
         logicalRequest: {
           name: input.name,
           contact_phone: input.contactPhoneNormalized,
@@ -112,7 +100,6 @@ export class ShopOnboardingService {
     await this.sessionAuth.lockAuthorizedActor(context, actor);
     const existing = await this.shops.lockOwnedShop(context, userId);
     if (existing === undefined) {
-      // P5-6a: a new shop is not started while the owner's account deletion is pending (editing the existing draft is not new work).
       await this.sessionAuth.assertNewWorkAllowed(context, userId);
     }
 
@@ -121,11 +108,9 @@ export class ShopOnboardingService {
     }
     if (input.expectedVersion !== null) {
       if (existing === undefined) {
-        // There is no draft to be at that version.
         throw new AppError('VERSION_CONFLICT');
       }
       if (existing.status !== 'INCOMPLETE') {
-        // ACTIVE and DISABLED shops are not mutable through onboarding.
         throw new AppError('SHOP_ONBOARDING_EXISTS');
       }
       if (existing.version !== input.expectedVersion) {
@@ -210,11 +195,6 @@ export class ShopOnboardingService {
     };
   }
 
-  /**
-   * INCOMPLETE -> ACTIVE (profile finished) + the SHOP role, with its audit row and outbox event. Shared by the explicit completion and by the profile
-   * save that already carries a pickup point and an area. The caller holds user, session, membership and shop locks; the area is locked FOR SHARE here.
-   * Returns the new version. It does NOT make the shop public: that is the setup readiness (schedule, point, a sellable dish).
-   */
   async #finishProfile(context: TransactionContext, userId: string, shop: { readonly shopId: string; readonly version: number; readonly serviceAreaId: string; readonly pickupLat: number | null; readonly pickupLng: number | null }, requestId: string): Promise<number> {
     const area = await this.serviceAreas.lockShared(context, shop.serviceAreaId);
     if (area === undefined || area.status !== 'ACTIVE') {
@@ -243,18 +223,10 @@ export class ShopOnboardingService {
       payload: { shop_id: shop.shopId, user_id: userId },
     });
 
-    // Every condition may already hold (a re-registered owner with a schedule and dishes): the system activates at once, exactly once.
     await this.activation.reconcile(context, shop.shopId, requestId, 'profile_completed');
     return version;
   }
 
-  /**
-   * A stored result is replayed only while the CURRENT session is still valid for this user and the account is
-   * ACTIVE. The same authorization as a new execution runs first (user then session, both locked, fresh database
-   * clock), before anything is decrypted. The replay guard names the user only: a valid replacement session of the
-   * same user may replay, a revoked or expired one may not. The sessionId is authorization context here, never part
-   * of the logical request, the idempotency scope or the guard.
-   */
   async #authorizeReplay(context: TransactionContext, guard: JsonObject, actor: SessionActor): Promise<true> {
     const guarded = guard.user_id;
     if (!isCanonicalUuid(guarded) || guarded !== actor.userId) {

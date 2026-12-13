@@ -6,10 +6,6 @@ import { InvitationApp, InvitationDetail, InvitationStatus, InvitationSummary } 
 import { formatRoute, Route } from '../core/routes.js';
 import { codeInput, copyText, field, formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
 
-// DOM of the SYSTEM invitation screens, drawn inside the shell's content area. Built once per screen kind and patched in
-// place, so typed values and focus survive updates. No innerHTML anywhere; the activation link is only ever put in a
-// read-only field of the result page and is removed when the user leaves it.
-
 type Compose = Extract<ProvisioningScreen, { name: 'compose' }>;
 
 interface Mounted {
@@ -88,7 +84,6 @@ export class ProvisioningView {
     private readonly clock: Clock,
   ) {}
 
-  /** Removes everything drawn (and with it the link, if any). */
   dispose(): void {
     if (this.#ticker !== undefined) {
       window.clearInterval(this.#ticker);
@@ -140,8 +135,6 @@ export class ProvisioningView {
         return this.#mountForbidden(key);
     }
   }
-
-  // ---- list ----
 
   #mountList(key: string): Mounted {
     const title = h('h1', { class: 'title', tabindex: '-1' }, 'Lời mời ADMIN');
@@ -204,8 +197,6 @@ export class ProvisioningView {
     );
   }
 
-  // ---- detail ----
-
   #mountDetail(key: string): Mounted {
     const back = this.#link('← Danh sách', { name: 'invitations' });
     const title = h('h1', { class: 'title', tabindex: '-1' }, 'Chi tiết lời mời');
@@ -262,8 +253,6 @@ export class ProvisioningView {
     return [list, perms];
   }
 
-  // ---- compose ----
-
   #mountCompose(key: string, kind: ComposeKind): Mounted {
     const heading = { create: 'Tạo lời mời ADMIN', reissue: 'Cấp lại liên kết', revoke: 'Thu hồi lời mời' }[kind];
     const title = h('h1', { class: 'title', tabindex: '-1', id: 'compose-title' }, heading);
@@ -274,7 +263,6 @@ export class ProvisioningView {
     const notice = message('notice', 'compose-notice');
     const formError = message('error', 'compose-form-error');
 
-    // --- form part ---
     const fullName = h('input', { id: 'f-name', name: 'full_name', type: 'text', autocomplete: 'off', 'aria-describedby': 'f-name-error', maxlength: '400' });
     const fullNameError = message('error', 'f-name-error');
     const phone = h('input', { id: 'f-phone', name: 'phone', type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: 'Nhập số điện thoại', 'aria-describedby': 'f-phone-error' });
@@ -303,7 +291,6 @@ export class ProvisioningView {
         boxes.set(`${app}.${right}`, box);
         row.append(h('td', {}, box));
       }
-      // Dish-group management (M02) is a right of the SHOP app only; the other rows have no such box.
       if (app === 'SHOP') {
         const box = h('input', { type: 'checkbox', id: 'p-SHOP-canManageCatalog', 'aria-label': `${APP_LABEL[app]} · Nhóm món` });
         box.addEventListener('change', () => {
@@ -397,7 +384,6 @@ export class ProvisioningView {
       });
     });
 
-    // --- code (step-up) part ---
     const codeTitle = h('h2', { class: 'subtitle', tabindex: '-1' }, ADMIN_COPY.stepUpTitle);
     const codeHelp = h('p', { class: 'lead' }, ADMIN_COPY.stepUpHelp);
     const countdown = h('p', { class: 'hint', role: 'timer' });
@@ -427,7 +413,6 @@ export class ProvisioningView {
     });
     const codePart = h('div', { class: 'step-up', hidden: true }, codeTitle, codeHelp, countdown, codeForm);
 
-    // --- working / retry / done parts ---
     const working = h('p', { class: 'muted', role: 'status', hidden: true }, 'Đang xử lý…');
     const retryText = h('p', { class: 'message message-warning', role: 'alert' });
     const retryButton = primary('Kiểm tra lại', 'button');
@@ -560,7 +545,6 @@ export class ProvisioningView {
     errors.reason.setAttribute('aria-invalid', String(fe.reason !== undefined));
     submit.disabled = s.pending || s.loadingTarget || (s.kind !== 'create' && s.target?.status !== 'PENDING');
     submit.textContent = s.pending ? 'Đang xử lý…' : 'Tiếp tục';
-    // step-up
     const remaining = s.operationExpiresAtMs === undefined ? undefined : Math.max(0, Math.ceil((s.operationExpiresAtMs - this.clock.now()) / 1000));
     countdown.textContent = remaining === undefined ? '' : `Phiên xác nhận còn ${formatCountdown(remaining)}.`;
     const codeMessages = { totp: COPY.totpInvalid, unavailable: ADMIN_COPY.connectionLost };
@@ -569,7 +553,6 @@ export class ProvisioningView {
     code.readOnly = s.pending;
     const lockSeconds = this.controller.lockRemainingSeconds();
     setMessage(lockMessage, lockSeconds > 0 ? COPY.rateLimited(formatCountdown(lockSeconds)) : undefined);
-    // result
     if (s.result === undefined) {
       linkInput.value = '';
       linkBlock.hidden = true;

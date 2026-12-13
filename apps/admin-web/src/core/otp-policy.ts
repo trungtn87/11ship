@@ -1,5 +1,3 @@
-// Model of "Hệ thống › Tham số hệ thống › SMS & OTP" (issue #117): the six limits of the OTP SMS flow. PLAIN DATA, the strict parser of the server's
-// answer, the validation (the server and PostgreSQL check again) and the HTTP client. The page holds no value of its own: every number is the server's.
 
 import { ApiClient, ApiResult, record, str } from './api.js';
 
@@ -101,7 +99,6 @@ export function parseOtpPolicy(data: Record<string, unknown>): OtpPolicyState | 
   return { version: data.version, values, defaults, bounds: bounds as OtpPolicyBounds, editable: data.editable, updatedAt, history };
 }
 
-/** Why the draft is refused before anything is sent (undefined = acceptable). The first problem only; the server and the database repeat every rule. */
 export function validateOtpPolicy(draft: Readonly<Record<OtpPolicyKey, unknown>>, bounds: OtpPolicyBounds): string | undefined {
   for (const field of OTP_POLICY_FIELDS) {
     const value = draft[field.key];
@@ -118,7 +115,6 @@ export function validateOtpPolicy(draft: Readonly<Record<OtpPolicyKey, unknown>>
 
 export type OtpPolicyRefusal = 'forbidden' | 'conflict' | 'invalid' | 'session' | 'unknown';
 
-/** What a failed save means for the person: the code of the server decides, never its text. */
 export function refusalOf(result: Exclude<ApiResult<unknown>, { kind: 'ok' }>): OtpPolicyRefusal {
   if (result.kind === 'network') {
     return 'unknown';
@@ -158,7 +154,6 @@ export class OtpPolicyApi extends ApiClient {
     return this.call({ method: 'GET', path: OTP_POLICY_PATH }, parseOtpPolicy);
   }
 
-  /** Sends exactly one request per call; the caller keeps the Idempotency-Key of one intent, so an unknown outcome is retried with the same key. */
   save(csrf: string, save: OtpPolicySave, key: string): Promise<ApiResult<OtpPolicyState>> {
     const reason = save.reason.trim();
     return this.call(

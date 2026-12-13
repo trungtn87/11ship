@@ -6,9 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// Home full shop card (HomeShopFullCard): name, then address, then one info row (star score | separator | open/closed/stale + distance).
-// The rating is no longer a badge over the image. Only the card's own layout is checked here.
-
 Future<void> _pump(WidgetTester tester, ShopCardData shop, {double width = 390, double textScale = 1.0, RouteDistance distance = RouteDistance.noPosition}) async {
   tester.view.physicalSize = Size(width * 3, 900 * 3);
   tester.view.devicePixelRatio = 3;
@@ -39,7 +36,6 @@ const ShopCardData _rated = ShopCardData(
 );
 
 void main() {
-  // Load the app font so text widths (and the one-line / two-line decision) match a real device, not the test default font.
   setUpAll(() async {
     final FontLoader loader = FontLoader('packages/n11_shared/PlusJakartaSans');
     for (final String w in <String>['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
@@ -57,7 +53,6 @@ void main() {
     expect(address.maxLines, 2);
     expect(address.overflow, TextOverflow.ellipsis);
     expect(address.style?.color, N11Colors.ink3);
-    // Order top to bottom: name, address, info row (rating).
     expect(tester.getTopLeft(find.byKey(const Key('shop-address-s1'))).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('shop-name-s1'))).dy));
     expect(tester.getTopLeft(find.byKey(const Key('shop-rating-s1'))).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('shop-address-s1'))).dy));
   });
@@ -90,9 +85,7 @@ void main() {
     expect(find.byKey(const Key('shop-rating-s1')), findsOneWidget);
     expect(find.text('4.5'), findsOneWidget);
     expect(find.byIcon(Icons.star_rounded), findsOneWidget);
-    // No rating badge is drawn over the image frame any more.
     expect(find.descendant(of: find.byKey(const Key('shop-image-frame-s1')), matching: find.byKey(const Key('shop-rating-s1'))), findsNothing);
-    // The score sits on the same line as the status text.
     final double ratingY = tester.getCenter(find.byKey(const Key('shop-rating-s1'))).dy;
     final double statusY = tester.getCenter(find.byKey(const Key('shop-distance-s1'))).dy;
     expect((ratingY - statusY).abs(), lessThan(2));
@@ -131,9 +124,7 @@ void main() {
     expect(find.text('4.5'), findsOneWidget);
     expect(find.byIcon(Icons.star_rounded), findsOneWidget);
     expect(find.byKey(const Key('shop-address-s1')), findsOneWidget);
-    // The status text is not cut: its paragraph fits on one line and its right edge stays inside the card.
     final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(find.byKey(const Key('shop-distance-s1')));
-    // Measure the full text in the width the row gave it: it must fit in at most two lines, with nothing left out.
     final Text statusText = tester.widget<Text>(find.byKey(const Key('shop-distance-s1')));
     final TextPainter full = TextPainter(
       text: TextSpan(text: statusText.data, style: statusText.style),

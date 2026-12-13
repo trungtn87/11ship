@@ -4,11 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// P6-5c (#294): the checkout draws the road of its CURRENT quote (fee.route) through the map builder the app already has, fits the camera to it, and
-// shows the quote's own distance and time. No road = nothing drawn, no error. A new quote (an address or tip change, or ORDER_QUOTE_CHANGED) draws the
-// new quote's road; while it is being priced the old road is not kept.
-
-// Standard polyline encoding at precision 6, only to build the stored geometry the server would send.
 String _encode6(List<List<double>> points) {
   final StringBuffer out = StringBuffer();
   int prevLat = 0;
@@ -79,7 +74,6 @@ CheckoutPreview _quote(Map<String, Object?> fee, {int tip = 0}) =>
       'fee': fee,
     });
 
-/// Answers each preview from [quotes] in order (the last one repeats). While [hold] is on, a preview waits in [pending] until the test answers it.
 class _QuoteSource extends SampleCustomerOrders {
   _QuoteSource(super.store, this.quotes);
 
@@ -90,23 +84,17 @@ class _QuoteSource extends SampleCustomerOrders {
   int previews = 0;
   int places = 0;
 
-  /// The first place call is refused as a changed quote (the server has a newer one); the screen then re-quotes.
   bool refuseFirstPlace = false;
 
-  /// The code of that refusal: ORDER_QUOTE_CHANGED, or ORDER_CART_CHANGED (the screen then reloads the cart).
   String refusal = 'ORDER_QUOTE_CHANGED';
 
-  /// While [holdCart] is on, cart reads (cart.load) wait in [cartPending] until the test answers them.
   bool holdCart = false;
   final List<Completer<CartView?>> cartPending = <Completer<CartView?>>[];
 
-  /// The preview the last place call was sent with.
   CheckoutPreview? placedWith;
 
-  /// The saved cart as the store holds it now (not held).
   Future<CartView?> currentCart() => super.cart();
 
-  /// While [failCart] is on, every cart read fails as offline (the GET of the saved cart is refused).
   bool failCart = false;
 
   @override
@@ -151,7 +139,6 @@ class _QuoteSource extends SampleCustomerOrders {
   }
 }
 
-/// The runtime of the last mounted checkout (the tests drive its cart directly, e.g. a read that is pending before a refusal).
 OrderRuntime? _mountedRuntime;
 
 Future<void> settle(WidgetTester tester) async {
@@ -162,7 +149,6 @@ Future<void> settle(WidgetTester tester) async {
 
 Finder key(String value) => find.byKey(Key(value));
 
-/// Picks 5.000đ directly from the horizontal tip chip row.
 Future<void> pickTip5000(WidgetTester tester) async {
   await tester.ensureVisible(key('checkout-tip-5000'));
   await tester.tap(key('checkout-tip-5000'));
@@ -217,7 +203,6 @@ class _StaticAddressApi implements AddressApi {
 void main() {
   final SampleDish pho = kSampleDishes[0];
 
-  /// Mounts the checkout with a pinned address and one dish. [road] records the points each map build receives (null list = no map built).
   Future<(_QuoteSource, List<List<List<double>>>)> mountCheckout(
     WidgetTester tester,
     List<CheckoutPreview> quotes, {
@@ -448,9 +433,6 @@ void main() {
     },
   );
 
-  // Codex (PR #367, HIGH): after ORDER_CART_CHANGED the cart reload is still pending when the person changes the tip. The preview A of the OLD cart
-  // is then in flight; the new cart lands first and A returns afterwards. A must never show, send must stay locked until the preview of the NEW
-  // cart (B) lands, and place must receive B with B's route_snapshot_id.
   testWidgets(
     'ORDER_CART_CHANGED: a preview of the old cart that returns after the reload never shows; send waits for the new cart\'s quote B',
     (WidgetTester tester) async {
@@ -477,7 +459,6 @@ void main() {
           await mountCheckout(tester, <CheckoutPreview>[p0, a, b]);
       expect(drawn.last.length, 3);
 
-      // The send is refused as a changed cart; the screen starts reloading the cart and the reload stays pending.
       source.refusal = 'ORDER_CART_CHANGED';
       source.refuseFirstPlace = true;
       source.holdCart = true;
@@ -493,7 +474,6 @@ void main() {
       );
       expect(key('checkout-changed'), findsOneWidget);
 
-      // While the reload is pending the tip changes: preview A (of the old cart) is now in flight.
       final int drawnBeforeTip = drawn.length;
       await pickTip5000(tester);
       await tester.pump(const Duration(milliseconds: 400));
@@ -504,12 +484,10 @@ void main() {
         reason: 'preview A of the old cart is in flight',
       );
 
-      // The new cart completes first.
       source.cartPending.single.complete(newCart);
       await settle(tester);
       expect(source.places, 1);
 
-      // Preview A returns late: it must not show, and send must stay locked until the new cart is priced.
       source.pending[0].complete(a);
       await settle(tester);
       expect(
@@ -538,7 +516,6 @@ void main() {
         reason: 'send is locked while only the old quote exists',
       );
 
-      // The preview of the new cart lands: its road and its numbers show, and send places exactly B.
       source.pending[1].complete(b);
       await settle(tester);
       expect(key('checkout-route'), findsOneWidget);
@@ -557,9 +534,6 @@ void main() {
     },
   );
 
-  // Codex (PR #367, HIGH, re-review): a cart read that was ALREADY pending when the refusal came may be answered before the server changed the cart.
-  // Recovery must not trust it nor return early on it: it waits for that read, reads the cart once more, and only then prices the NEW cart. The
-  // preview A of the old cart returns BEFORE the new cart is applied: it must not show, and send must stay locked until B (of the new cart) lands.
   testWidgets(
     'ORDER_CART_CHANGED with a cart read already pending: the old quote never shows, and send waits for B of the new cart',
     (WidgetTester tester) async {
@@ -586,13 +560,11 @@ void main() {
           await mountCheckout(tester, <CheckoutPreview>[p0, a, b]);
       final CartView newCart = (await source.currentCart())!;
 
-      // A cart read starts BEFORE the refusal and stays pending.
       source.holdCart = true;
       unawaited(_mountedRuntime!.cart.load());
       await settle(tester);
       expect(source.cartPending, hasLength(1));
 
-      // The place is refused: recovery waits for the pending read and does not start its own read yet.
       source.refusal = 'ORDER_CART_CHANGED';
       source.refuseFirstPlace = true;
       await tester.ensureVisible(key('checkout-send'));
@@ -613,7 +585,6 @@ void main() {
       );
       expect(key('checkout-changed'), findsOneWidget);
 
-      // While recovery waits, the tip changes: preview A (of the old cart) is in flight.
       final int drawnBeforeTip = drawn.length;
       await pickTip5000(tester);
       await tester.pump(const Duration(milliseconds: 400));
@@ -624,7 +595,6 @@ void main() {
         reason: 'preview A of the old cart is in flight',
       );
 
-      // Preview A returns BEFORE the new cart is applied: it must not publish, and send stays locked.
       source.pending[0].complete(a);
       await settle(tester);
       expect(
@@ -649,7 +619,6 @@ void main() {
         reason: 'send is locked: no quote of the new cart exists yet',
       );
 
-      // The pending read completes with the NEW cart; recovery then reads once more and that read is answered with the new cart.
       source.cartPending[0].complete(newCart);
       await settle(tester);
       expect(
@@ -674,7 +643,6 @@ void main() {
       await settle(tester);
       expect(source.places, 1, reason: 'send stays locked until B lands');
 
-      // B lands: its road and numbers show, and send places exactly B.
       source.pending[1].complete(b);
       await settle(tester);
       expect(key('checkout-route'), findsOneWidget);
@@ -694,8 +662,6 @@ void main() {
     },
   );
 
-  // Codex (PR #367, HIGH, re-review): when the reload itself fails (the cart GET is refused), nothing of the unconfirmed cart may publish or open
-  // send. The person gets a retry of the reload; a successful retry prices the new cart and only then sends.
   testWidgets(
     'ORDER_CART_CHANGED and the cart GET fails: nothing publishes, send stays locked, a retry reloads and prices the new cart',
     (WidgetTester tester) async {
@@ -737,7 +703,6 @@ void main() {
         reason: 'send stays locked after a failed reload',
       );
 
-      // Retry: the cart reads again and the new cart is priced (B), then send places B.
       source.failCart = false;
       source.hold = false;
       await tester.ensureVisible(key('checkout-cart-retry'));
@@ -757,7 +722,6 @@ void main() {
     },
   );
 
-  // LOW (Codex): disposing the checkout while the reload is pending must not call setState after dispose.
   testWidgets(
     'leaving the checkout while the reload is pending: no setState after dispose',
     (WidgetTester tester) async {
@@ -776,7 +740,6 @@ void main() {
       await settle(tester);
       expect(source.cartPending, hasLength(1));
 
-      // The person leaves the screen; the reload then completes.
       await tester.pumpWidget(const SizedBox.shrink());
       source.cartPending[0].complete((await source.currentCart())!);
       await settle(tester);

@@ -3,9 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #384 / Figma 11Food F01 (node 2:75, GPS pending): gradient background, one-row header (area left, bell right), no banner under the
-// categories, and no overflow at 320 / 360 / 390 px and text scale 1.3.
-
 FakeDiscoveryApi _api() => FakeDiscoveryApi(
       shops: <FakeShopEntry>[
         FakeShopEntry(

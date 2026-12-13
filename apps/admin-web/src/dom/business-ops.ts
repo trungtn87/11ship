@@ -1,10 +1,6 @@
 import { BusinessApi, BusinessApiError, businessError } from '../core/business-api.js';
 import { h } from './dom.js';
 
-// "Vận hành" tab of the Mini Business (issues #241 / #242): the four operations questions and the anomaly SIGNALS. It draws what the server sent for this actor: a block the
-// actor may not read arrives as FORBIDDEN and says so; a figure without a denominator is "Chưa đủ dữ liệu" (never 0 %); a flag is for a person to review, with its evidence.
-// Everything is created with createElement/textContent; no figure is computed here. Presentation only: labels are display mappings, no business rule lives here.
-
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const DAYS = ['', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
@@ -25,7 +21,6 @@ const MISSING_NOTE = 'nghĩa là chưa đủ dữ liệu, không phải 0%.';
 const secs = (value: number | null | undefined): string => (value === null || value === undefined ? '—' : value < 90 ? `${String(value)} giây` : `${String(Math.round(value / 60))} phút`);
 const time = (iso: string): string => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 const isMissing = (rate: Json | undefined): boolean => rate === undefined || rate.pct === null;
-/** A missing figure is a small muted dash that says what it is; the explanation is written once per card, not on every line. */
 const dash = (): HTMLElement => h('span', { class: 'biz-dash', title: MISSING, 'aria-label': MISSING }, '—');
 const rate = (r: Json | undefined): HTMLElement => (isMissing(r) ? dash() : h('span', { class: 'biz-rate' }, `${String(r!.pct).replace('.', ',')}%`, h('small', { class: 'biz-denom' }, ` (${String(r!.numerator)}/${String(r!.denominator)})`)));
 const stat = (label: string, value: Node | string): HTMLElement => h('div', { class: 'biz-stat' }, h('span', { class: 'biz-stat-label' }, label), h('span', { class: 'biz-stat-value' }, value));
@@ -37,10 +32,8 @@ const btn = (label: string, run: () => void, kind = ''): HTMLButtonElement => {
   b.onclick = run;
   return b;
 };
-/** Numbered card: the order number sits in a round badge, the title carries no number. */
 const card = (title: string, opts: { badge?: string; block?: string } = {}, ...kids: (Node | string | undefined)[]): HTMLElement =>
   h('section', { class: 'business-panel biz-card', 'data-block': opts.block }, h('div', { class: 'biz-card-head' }, opts.badge === undefined ? undefined : h('span', { class: 'biz-num-badge', 'aria-hidden': 'true' }, opts.badge), h('h3', {}, title)), ...kids);
-/** Compact numeric table: first column label (left), the rest right-aligned figures. */
 const grid = (head: string[], rows: (Node | string | undefined)[][]): HTMLElement =>
   h('div', { class: 'business-table biz-table-wrap' }, h('table', { class: 'biz-grid-table' },
     h('thead', {}, h('tr', {}, ...head.map((c, i) => h('th', { scope: 'col', class: i > 0 ? 'biz-num' : '' }, c)))),
@@ -208,8 +201,6 @@ export class BusinessOps {
       this.host.fail(error);
     }
   }
-
-  // ---- anomalies ----------------------------------------------------------------------------------------------------------------
 
   #anomalies(a: Json): HTMLElement {
     const kids: (Node | string | undefined)[] = [info(String(a.note))];

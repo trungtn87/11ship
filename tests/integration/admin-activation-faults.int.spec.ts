@@ -26,10 +26,6 @@ import { eventually, failureOf } from './support/async-helpers';
 import { gatedSource, SystemSession, systemSession } from './support/provisioning-fixtures';
 import { faultySource } from './support/transaction-fixtures';
 
-// M01-D-ADMIN-1C: the lock trace of every route (contract section 9, statement by statement through the REAL service
-// over the real PostgreSQL), the lost / failed COMMIT recoveries (commit-then-throw, unknown outcome), the orphaned
-// PENDING_DELIVERY challenge, and the "nothing leaks" scans of the responses and the logs.
-
 const META = { requestId: randomUUID(), ip: '127.0.0.1' };
 
 describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
@@ -56,7 +52,6 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
     return { service: directActivation(ctx, gatedSource(ctx.pool, null, null, trace)), trace };
   }
 
-  /** Every transaction of a route obeys the order and sets lock_timeout first; returns the lock names of all of them. */
   function checkTrace(trace: string[][]): string[] {
     const names: string[] = [];
     for (const statements of trace) {
@@ -69,8 +64,6 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
     }
     return names;
   }
-
-  // ----- lock trace ------------------------------------------------------------------------------------------
 
   it('every route takes its locks in the contract order, lock_timeout first; writers hold the invitation X, readers S', async () => {
     const { app, pool, provider } = ctx;
@@ -126,12 +119,10 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
     expect(doneLocks).toContain('L3 phone advisory');
     expect(doneLocks).toContain('L8 invitation X');
     expect(doneLocks).not.toContain('L8 invitation S');
-    // No statement of the writers ever shared-locks the invitation and then updates it (G1).
     for (const statements of [started.trace, sent.trace, wrong.trace, done.trace].flat()) {
       expect(statements.some((statement) => /admin_invitations[\s\S]*FOR (SHARE|KEY SHARE)/.test(statement))).toBe(false);
     }
 
-    // The repeat is a read-only answer: no lock statement at all, no lock_timeout, no write.
     const repeat = traced();
     expect((await repeat.service.complete(cookie, csrf, totpNow(secret), META)).status).toBe(200);
     expect(checkTrace(repeat.trace)).toEqual([]);
@@ -163,9 +154,6 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
     expect(locks).not.toContain('L2 bucket');
   });
 
-  // ----- COMMIT faults ----------------------------------------------------------------------------------------
-
-  /** A source that breaks the COMMIT of the BUSINESS transaction (the one that set lock_timeout); the read-only precheck is left alone. */
   function lossyCommit(mode: 'ack-lost' | 'never-sent'): { source: ReturnType<typeof faultySource>; commits: () => number } {
     let business = false;
     let commits = 0;
@@ -178,10 +166,8 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
       }
       commits += 1;
       if (mode === 'ack-lost') {
-        // The server commits, the acknowledgement is lost.
         return real.query('COMMIT').then(() => Promise.reject(Object.assign(new Error('injected: ack lost'), { code: 'ECONNRESET' })));
       }
-      // The connection dies before COMMIT is delivered: the server rolls the transaction back.
       return real.query('ROLLBACK').then(() => Promise.reject(Object.assign(new Error('injected: connection lost'), { code: 'ECONNRESET' })));
     });
     return { source, commits: () => commits };
@@ -194,20 +180,17 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
     ok(await post(app, '/otp/request', session), 202);
     const code = provider.lastOtpFor(invite.phone.normalized) as string;
 
-    // verify: the server commits OTP_VERIFIED, the answer is lost.
     const verifyFault = lossyCommit('ack-lost');
     const lostVerify = await failureOf(() => directActivation(ctx, verifyFault.source).verifyOtp(session.cookie, session.csrf, code, META));
     expect((lostVerify as AppError).code).toBe('TRANSACTION_OUTCOME_UNKNOWN');
     expect(verifyFault.commits()).toBe(1);
     expect(adminData(ok(await getState(app, session))).state).toBe('OTP_VERIFIED');
 
-    // password: same.
     const passwordFault = lossyCommit('ack-lost');
     const lostPassword = await failureOf(() => directActivation(ctx, passwordFault.source).setPassword(session.cookie, session.csrf, ADMIN_PASSWORD, META));
     expect((lostPassword as AppError).code).toBe('TRANSACTION_OUTCOME_UNKNOWN');
     expect(adminData(ok(await getState(app, session))).state).toBe('PASSWORD_SET');
 
-    // enrollment: the secret was issued; the client reads the state and asks again, getting the SAME secret.
     const enrollFault = lossyCommit('ack-lost');
     expect(((await failureOf(() => directActivation(ctx, enrollFault.source).issueTotp(session.cookie, session.csrf, META))) as AppError).code).toBe(
       'TRANSACTION_OUTCOME_UNKNOWN',
@@ -215,7 +198,6 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
     expect(adminData(ok(await getState(app, session))).state).toBe('TOTP_ISSUED');
     const secret = String(adminData(ok(await post(app, '/totp/enrollment', session))).secret);
 
-    // complete: the account exists although the answer was lost; the retry is the COMPLETED answer, not a second account.
     const completeFault = lossyCommit('ack-lost');
     const lostComplete = await failureOf(() => directActivation(ctx, completeFault.source).complete(session.cookie, session.csrf, totpNow(secret), META));
     expect((lostComplete as AppError).code).toBe('TRANSACTION_OUTCOME_UNKNOWN');
@@ -262,8 +244,6 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
     ok(await post(app, '/complete', session, { code: totpNow(String(secret)) }));
   });
 
-  // ----- leak scans ----------------------------------------------------------------------------------------------
-
   it('no response, state or log ever carries a phone, name, id, token, cookie, CSRF, OTP, password or TOTP secret', async () => {
     const { app } = ctx;
     const invite = await newInvite(app, system);
@@ -298,7 +278,6 @@ describe('M01-D-ADMIN-1C - lock trace, COMMIT faults and leak scans', () => {
       invite.invitationId,
     ];
     for (const text of stateOnly) {
-      // The enrollment response is the only one allowed to carry the secret (it is the shown-once secret).
       for (const value of forbidden) {
         expect(text).not.toContain(value);
       }
@@ -333,7 +312,6 @@ describe('M01-D-ADMIN-1C - an orphaned PENDING_DELIVERY challenge (K17)', () => 
     const { app, pool, provider } = ctx;
     const invite = await newInvite(app, system);
     const session = await begin(app, invite);
-    // The SMS goes out, but the transaction that records the outcome never commits: the challenge stays PENDING_DELIVERY.
     let business = 0;
     let inSecondBusiness = false;
     const lossy = faultySource(pool, (text, real) => {
@@ -354,12 +332,10 @@ describe('M01-D-ADMIN-1C - an orphaned PENDING_DELIVERY challenge (K17)', () => 
     const otp = provider.lastOtpFor(invite.phone.normalized) as string;
     expect(otp).toBeDefined();
 
-    // Inside the grace: 409, nothing counted, nothing promoted (the grace is 1 s; a fresh row is far inside it).
     const early = await post(app, '/otp/verify', session, { code: otp });
     if (early.status === 409) {
       expect((await challengesOf(pool, String(attempt?.attempt_id)))[0]).toMatchObject({ status: 'PENDING_DELIVERY', attempt_count: 0 });
     }
-    // After the grace (the DATABASE clock decides): the verify promotes the challenge and the right code verifies.
     await eventually(async () => {
       const waited = await pool.query<{ ok: boolean }>(
         'SELECT clock_timestamp() > created_at + interval \'1500 milliseconds\' AS ok FROM app.admin_activation_otp_challenges WHERE challenge_id = $1::uuid',

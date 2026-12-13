@@ -8,17 +8,6 @@ import { AdminAccountReadRepository } from '../../admin/admin-accounts/admin-acc
 import { FinanceAccessRepository } from './finance-access-repository';
 import { holdsWalletScope, isWalletPermission } from './wallet-scope';
 
-/**
- * What a finance command of the administration asks BEFORE it touches money: "may this actor do this, now?". It is a participant: it opens no
- * transaction and takes no lock but the one grant row, FOR SHARE, so it must be called INSIDE the command's transaction, after the actor's locks
- * (user, membership, factor, session) and after the fresh database clock was read:
- *  - the session must still be live;
- *  - SYSTEM has every right, implicitly (no row is read);
- *  - an ADMIN has the right only when its row is GRANTED at this moment. The row lock FOR SHARE lives to the end of the transaction, so a revocation
- *    (FOR UPDATE) waits for a command that already passed, and a command that starts after the revocation is refused. No right is ever derived from
- *    the app permissions (can_view, can_review_profile) or from the Shipper review rights.
- * Anything else is ADMIN_FORBIDDEN.
- */
 @Injectable()
 export class FinanceAccessParticipant {
   constructor(
@@ -26,7 +15,6 @@ export class FinanceAccessParticipant {
     private readonly permissions: AdminAccountReadRepository,
   ) {}
 
-  /** OD-27: a `wallet.*` right needs the DRIVER view scope too (CURRENT app-permission rows), asked before the grant row is locked. */
   async #walletScope(context: TransactionContext, userId: string, permission: string): Promise<boolean> {
     return !isWalletPermission(permission) || holdsWalletScope(await this.permissions.permissions(context, userId));
   }
@@ -54,7 +42,6 @@ export class FinanceAccessParticipant {
     return (await this.grants.lockForShare(context,actor.known.userId,permission))?.state==='GRANTED';
   }
 
-  /** The rights the actor holds now (for the actor's own read). SYSTEM: all of the grantable ones, implicitly. */
   async held(context: TransactionContext, actor: LockedActor): Promise<{ readonly implicit: boolean; readonly permissions: readonly string[] }> {
     if (actor.checked.membership.adminRole === 'SYSTEM') {
       return { implicit: true, permissions: GRANTABLE_FINANCE_PERMISSIONS };

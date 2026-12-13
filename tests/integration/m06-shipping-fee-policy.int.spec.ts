@@ -10,9 +10,6 @@ import { countRows, Phone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { managerFor } from './support/transaction-fixtures';
 
-// M06-A against the REAL Nest pipeline and PostgreSQL: the flexible shipping-fee table, its draft, its immutable versions, who may change
-// it, and the guarantee that an applied change never reaches a fee that was already stored. Nothing is mocked.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 interface AdminLogin {
   readonly cookie: string;
@@ -20,7 +17,6 @@ interface AdminLogin {
 }
 
 const tiers = (rows: ReadonlyArray<readonly [number, number, number]>): Array<{ from_m: number; to_m: number; fee_vnd: number }> => rows.map(([from_m, to_m, fee_vnd]) => ({ from_m, to_m, fee_vnd }));
-// The approved v1.1 example (NOT a seeded price): 0-<3 km 10.000, 3-<6 km 15.000, 6-10 km 20.000 (10 km included). Exactly three bands, no tail.
 const TABLE_1 = { tiers: tiers([[0, 3000, 10000], [3000, 6000, 15000], [6000, 10000, 20000]]) };
 const TABLE_2 = { tiers: tiers([[0, 2500, 8000], [2500, 5000, 11000], [5000, 9000, 17000]]) };
 
@@ -31,7 +27,6 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
   const reader = (): ShippingFeePolicyReader => new ShippingFeePolicyReader(new ShippingFeePolicyRepository());
   const manager = () => managerFor(poolClientSource(admin.pool), { timeoutMs: 20_000 });
 
-  /** The versions table is immutable for every role; a test database is reset by switching its trigger off for one statement. */
   async function resetPolicy(): Promise<void> {
     const client = await admin.pool.connect();
     try {
@@ -66,7 +61,6 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
   });
 
   afterAll(async () => {
-    // The versions point at the SYSTEM administrator: they are removed (trigger off for the reset) before the accounts.
     await resetPolicy();
     await admin.close();
   });
@@ -85,7 +79,7 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
   const get = (who: AdminLogin | undefined): Promise<AdminResponse> => admin.call('GET', '/shipping-fee-policy', { basePath: '/v1/admin', ...(who === undefined ? {} : { cookies: sessionCookies(who) }) });
 
   async function write(who: AdminLogin, path: string, body: unknown, key: string = randomUUID()): Promise<AdminResponse> {
-    await admin.clearLimits(); // the ingress quota is not under test here
+    await admin.clearLimits();
     return admin.call('POST', `/shipping-fee-policy/${path}`, { basePath: '/v1/admin', body, cookies: sessionCookies(who), csrf: who.csrf, headers: { 'idempotency-key': key } });
   }
   const codeOf = (r: AdminResponse): { status: number; code: string | undefined } => ({ status: r.status, code: adminErrorCode(r) });
@@ -128,15 +122,15 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
     const [a, b, c] = TABLE_1.tiers as unknown as [Json, Json, Json];
     const wrong: unknown[] = [
       { tiers: [] },
-      { tiers: [a, b] }, // two bands
-      { tiers: [a, b, c, { from_m: 10000, to_m: 12000, fee_vnd: 25000 }] }, // a fourth band
-      { tiers: [a, { ...b, from_m: 3500 }, c] }, // gap
-      { tiers: [a, { ...b, from_m: 2500 }, c] }, // overlap
-      { tiers: [{ ...a, fee_vnd: -1 }, b, c] }, // negative fee
-      { tiers: [{ ...a, from_m: 100 }, b, c] }, // does not start at 0
-      { tiers: [{ ...a, to_m: 0 }, b, c] }, // empty band
-      { tiers: [a, { ...b, to_m: 3000 }, { ...c, from_m: 3000 }] }, // b1 = b2
-      { tiers: [{ ...a, fee_vnd: 10_000_001 }, b, c] }, // above the technical limit
+      { tiers: [a, b] },
+      { tiers: [a, b, c, { from_m: 10000, to_m: 12000, fee_vnd: 25000 }] },
+      { tiers: [a, { ...b, from_m: 3500 }, c] },
+      { tiers: [a, { ...b, from_m: 2500 }, c] },
+      { tiers: [{ ...a, fee_vnd: -1 }, b, c] },
+      { tiers: [{ ...a, from_m: 100 }, b, c] },
+      { tiers: [{ ...a, to_m: 0 }, b, c] },
+      { tiers: [a, { ...b, to_m: 3000 }, { ...c, from_m: 3000 }] },
+      { tiers: [{ ...a, fee_vnd: 10_000_001 }, b, c] },
     ];
     for (const table of wrong) {
       expect(codeOf(await write(systemLogin(), 'draft', { expected_version: v, ...(table as object) }))).toEqual({ status: 400, code: 'SHIPPING_POLICY_INVALID' });
@@ -153,7 +147,7 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
     expect((await saveDraft(TABLE_1)).status).toBe(200);
     expect(codeOf(await write(systemLogin(), 'draft', { expected_version: stale, ...TABLE_2 }))).toEqual({ status: 409, code: 'SHIPPING_DRAFT_VERSION_CONFLICT' });
     expect(codeOf(await write(systemLogin(), 'apply', { expected_version: stale }))).toEqual({ status: 409, code: 'SHIPPING_DRAFT_VERSION_CONFLICT' });
-    expect(await versionCount()).toBe(0); // a draft is not in force
+    expect(await versionCount()).toBe(0);
 
     const applied = await apply('Bảng giá đầu tiên');
     expect(applied.status).toBe(200);
@@ -163,7 +157,6 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
     expect(after.history).toBeUndefined();
     expect((await state()).history).toHaveLength(1);
 
-    // Real route distance in metres; the boundary b1 is band 2, b2 is band 3, the last bound is still band 3, beyond it there is no fee.
     const fee = async (distance_m: number): Promise<unknown> => adminData(await preview(systemLogin(), { distance_m })).fee_vnd;
     expect(await fee(0)).toBe(10000);
     expect(await fee(2999.9)).toBe(10000);
@@ -190,7 +183,6 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
   });
 
   it('a new version never changes a fee that was already stored (old orders keep their snapshot), and history is immutable', async () => {
-    // What an order stores when it closes a quote: the version number and the fee, read in the transaction that prices it.
     const stored = await manager().withTransaction(async (context) => evaluateQuote(await reader().active(context), 5500));
     expect(stored).toMatchObject({ status: 'PRICED', feeVnd: 15000, policyVersionNo: 1 });
 
@@ -198,8 +190,7 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
     expect((await apply('Giảm mốc đầu')).status).toBe(200);
 
     const now = await manager().withTransaction(async (context) => evaluateQuote(await reader().active(context), 5500));
-    expect(now).toMatchObject({ status: 'PRICED', feeVnd: 17000, policyVersionNo: 2 }); // the NEXT quote uses the new table
-    // The stored snapshot still reproduces its own fee from version 1, which is untouched.
+    expect(now).toMatchObject({ status: 'PRICED', feeVnd: 17000, policyVersionNo: 2 });
     const history = ((await state()).history as Json[]).slice().reverse();
     expect(history.map((h) => h.version_no)).toEqual([1, 2]);
     expect(history[0]).toMatchObject({ tiers: TABLE_1.tiers, tail: null });
@@ -214,7 +205,6 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
   });
 
   it('a v1.0 version in the history stays readable and valid, but is never used to price a new quote (apply a v1.1 table instead)', async () => {
-    // Written exactly as v1.0 wrote it: schema_version 1, four bands and a tail.
     await admin.pool.query(
       `INSERT INTO app.shipping_fee_policy_versions (version_id, version_no, schema_version, tiers, tail_base_fee_vnd, tail_step_m, tail_step_fee_vnd, applied_by, applied_at)
        VALUES ($1::uuid, 3, 1, $2::jsonb, 20000, 1000, 3000, $3::uuid, now())`,
@@ -225,7 +215,6 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
     expect(read[0]?.tiers).toHaveLength(4);
     expect(await manager().withTransaction(async (context) => evaluateQuote(await reader().active(context), 5500))).toEqual({ status: 'UNPRICED', feeVnd: null, reason: 'POLICY_NOT_CONFIGURED' });
     expect(adminData(await preview(systemLogin(), { distance_m: 5500 }))).toMatchObject({ status: 'UNPRICED', reason: 'POLICY_NOT_CONFIGURED' });
-    // The same numbering continues with a v1.1 apply, and that one prices again.
     expect((await saveDraft(TABLE_1)).status).toBe(200);
     expect((await apply()).status).toBe(200);
     expect(adminData(await preview(systemLogin(), { distance_m: 5500 }))).toMatchObject({ status: 'PRICED', fee_vnd: 15000, policy_version_no: 4 });
@@ -240,20 +229,20 @@ describe('M06-A — shipping fee table (policy versions, draft, API)', () => {
       );
     const good = tiers([[0, 3000, 1], [3000, 6000, 1], [6000, 10000, 1]]);
     for (const bad of [
-      tiers([[0, 3000, 1], [3000, 6000, 1]]), // two bands
-      [...good, { from_m: 10000, to_m: 12000, fee_vnd: 1 }], // four bands
-      tiers([[0, 3000, 1], [3500, 6000, 1], [6000, 10000, 1]]), // gap
-      tiers([[0, 3000, 1], [2900, 6000, 1], [6000, 10000, 1]]), // overlap
-      tiers([[0, 3000, -1], [3000, 6000, 1], [6000, 10000, 1]]), // negative fee
-      tiers([[5, 3000, 1], [3000, 6000, 1], [6000, 10000, 1]]), // not from 0
-      [{ ...good[0], extra: 1 }, good[1], good[2]], // extra key
-      [{ from_m: '0', to_m: 3000, fee_vnd: 1 }, good[1], good[2]], // a string
-      tiers([[0, 3000, 99_000_000], [3000, 6000, 1], [6000, 10000, 1]]), // above the technical limit
+      tiers([[0, 3000, 1], [3000, 6000, 1]]),
+      [...good, { from_m: 10000, to_m: 12000, fee_vnd: 1 }],
+      tiers([[0, 3000, 1], [3500, 6000, 1], [6000, 10000, 1]]),
+      tiers([[0, 3000, 1], [2900, 6000, 1], [6000, 10000, 1]]),
+      tiers([[0, 3000, -1], [3000, 6000, 1], [6000, 10000, 1]]),
+      tiers([[5, 3000, 1], [3000, 6000, 1], [6000, 10000, 1]]),
+      [{ ...good[0], extra: 1 }, good[1], good[2]],
+      [{ from_m: '0', to_m: 3000, fee_vnd: 1 }, good[1], good[2]],
+      tiers([[0, 3000, 99_000_000], [3000, 6000, 1], [6000, 10000, 1]]),
     ]) {
       await expect(insert(bad)).rejects.toMatchObject({ code: '23514' });
     }
-    await expect(insert(good, 2, [1, 1000, 1])).rejects.toMatchObject({ code: '23514' }); // a version-2 row carries no tail
-    await expect(insert(good, 1, [null, null, null])).rejects.toMatchObject({ code: '23514' }); // a version-1 row needs its tail
+    await expect(insert(good, 2, [1, 1000, 1])).rejects.toMatchObject({ code: '23514' });
+    await expect(insert(good, 1, [null, null, null])).rejects.toMatchObject({ code: '23514' });
     await expect(insert(good, 3)).rejects.toMatchObject({ code: '23514' });
     expect(await versionCount()).toBe(4);
   });

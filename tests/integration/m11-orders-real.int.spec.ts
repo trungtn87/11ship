@@ -9,10 +9,6 @@ import { ApiResponse, AuthApp, countRows, dataOf, startAuthApp } from './support
 import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, Shipper, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// M11 on the REAL Orders module (M10): no stand-in port. A customer places an Order, the shop confirms and calls a Shipper, the Shipper delivers and the Order
-// completes; only then does the customer rate the shop and the Shipper and file a complaint. Somebody else's Order, an Order that is not finished and a
-// second rating are refused, and a retry never makes a second rating.
-
 describe('M11 — ratings and complaints on real M10 orders', () => {
   let app: AuthApp;
   let router: http.Server;
@@ -50,7 +46,6 @@ describe('M11 — ratings and complaints on real M10 orders', () => {
   afterAll(async () => {
     const runtime = app.running.app.get(NotificationRuntime);
     for (let pass = 0; pass < 200 && (await runtime.dispatcher.dispatchOnce()).claimed > 0; pass += 1) {
-      // drained
     }
     const client = await app.pool.connect();
     try {
@@ -95,7 +90,6 @@ describe('M11 — ratings and complaints on real M10 orders', () => {
     return ok(await call(shop.token, 'POST', `/shop/me/orders/${placed.order_id}/confirm`, { expected_version: placed.version }));
   }
 
-  /** The Shipper takes the Order's delivery to the end ("completed"): the Order completes by itself. */
   async function deliver(s: Shipper, order: Json, finish: 'complete' | 'stop'): Promise<string> {
     const called = ok(await call(shop.token, 'POST', `/shop/me/orders/${order.order_id}/call-shipper`, { expected_version: order.version }), 201);
     const did = String((called.delivery as Json).delivery_id);
@@ -114,7 +108,6 @@ describe('M11 — ratings and complaints on real M10 orders', () => {
     const order = await placeAndConfirm(alice);
     const oid = String(order.order_id);
 
-    // Not finished: the state says so and a rating is refused.
     const early = ok(await call(alice.token, 'GET', `/customers/me/orders/${oid}/reviews`));
     expect(early.shop).toMatchObject({ can_review: false, review: null });
     expect(codeOf(await call(alice.token, 'POST', `/customers/me/orders/${oid}/reviews/shop`, { stars: 5 }))).toBe('REVIEW_NOT_ELIGIBLE');
@@ -126,7 +119,6 @@ describe('M11 — ratings and complaints on real M10 orders', () => {
     expect(state.shop).toMatchObject({ can_review: true });
     expect(state.shipper).toMatchObject({ can_review: true });
 
-    // Somebody else's Order reads like a missing one.
     expect(codeOf(await call(bob.token, 'POST', `/customers/me/orders/${oid}/reviews/shop`, { stars: 1 }))).toBe('REVIEW_TARGET_NOT_FOUND');
 
     const key = randomUUID();
@@ -138,7 +130,6 @@ describe('M11 — ratings and complaints on real M10 orders', () => {
     ok(await call(alice.token, 'POST', `/customers/me/orders/${oid}/reviews/shipper`, { stars: 5 }), 201);
     expect(await countRows(app.pool, 'SELECT 1 FROM app.reviews WHERE order_id = $1::uuid', [oid])).toBe(2);
 
-    // The public page shows the rating with the customer's display name only; the Shipper sees the SOURCE, not who wrote it.
     const page = dataOf(await app.call('GET', `/shops/${shop.shopId}/reviews`)) as Json;
     expect((page.items as Json[]).map((i) => [i.stars, i.reviewer_name])).toEqual([[4, 'Nguyễn Văn An']]);
     const mine = ok(await call(s.token, 'GET', '/driver/reviews'));
@@ -162,7 +153,6 @@ describe('M11 — ratings and complaints on real M10 orders', () => {
     expect(await countRows(app.pool, 'SELECT 1 FROM app.complaints WHERE order_id = $1::uuid', [oid])).toBe(1);
     const list = ok(await call(bob.token, 'GET', '/customers/me/complaints'));
     expect((list.items as Json[]).map((i) => i.status)).toEqual(['PENDING']);
-    // Filing never touches the Order or its delivery.
     expect((await app.pool.query('SELECT status FROM app.orders WHERE order_id = $1::uuid', [oid])).rows[0]).toEqual({ status: 'COMPLETED' });
   });
 });

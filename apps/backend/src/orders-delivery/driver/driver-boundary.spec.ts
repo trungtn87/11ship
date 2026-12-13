@@ -3,8 +3,6 @@ import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 import { DRIVER_STATUSES, DRIVER_TYPES } from './driver-types';
 
-// Structural facts of the M01-A2D module split, proven on the code with comments removed.
-
 function filesOf(directory: string): string[] {
   return readdirSync(sourcePath(directory))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
@@ -35,13 +33,11 @@ describe('Driver (M03) module boundary', () => {
   });
 
   it('has no wallet balance or transaction table, no order or delivery table and no top-up or withdrawal command (the wallet is M04)', () => {
-    // M03 owns the bank account, the history and the two wallet PARAMETERS (a minimum per request); it never holds a balance.
     expect(codeIn('orders-delivery/driver')).not.toMatch(/app\.(wallets?|driver_wallets?|wallet_\w+|wallet_transactions?|orders?|deliver\w*)\b/i);
     expect(codeIn('orders-delivery/driver')).not.toMatch(/\b(creditWallet|debitWallet|requestTopup|requestWithdraw|topupWallet|withdrawFromWallet)\b/);
   });
 
   it('interpolates nothing but fixed fragments chosen by code into SQL (the clock, the column lists, the patch whitelist, the number of a bind parameter)', () => {
-    // Never a request value: every interpolated name is a constant of the file or the column of a closed whitelist (DriverPatch).
     const fixed = /^\$\{(CLOCK_CTE|DRIVER_COLUMNS|COLUMNS|clause|sets\.join\(', '\)|ms\('[a-z_.]+'\)|alternatives\.join\(' OR '\)|params\.length( - 1)?|column|spec\.column|spec\.cast \?\? ''|parts\.join\(' AND '\))\}$/;
     for (const file of filesOf('orders-delivery/driver').filter((name) => name.endsWith('-repository.ts') || name.endsWith('shipper-wallet-parameters.ts'))) {
       const interpolations = codeOf(file).match(/\$\{[^}]*\}/g) ?? [];
@@ -58,7 +54,6 @@ describe('Driver (M03) module boundary', () => {
   it('only the Driver module issues SQL against its table', () => {
     const outside = productionFiles()
       .filter((name) => !name.startsWith('orders-delivery/driver/'))
-      // The one read-only projection of the administration web (M01-ADMIN account read), pinned by its own boundary spec.
       .filter((name) => name !== 'admin/admin-accounts/admin-account-read-repository.ts')
       .filter((name) => /app\.drivers\b/.test(codeOf(name)));
     expect(outside).toEqual([]);
@@ -67,7 +62,6 @@ describe('Driver (M03) module boundary', () => {
   it('Driver registration has no operating area anywhere in production code (Owner revision, task section 22)', () => {
     const named = productionFiles().filter((name) => /driver_service_areas|DRIVER_SERVICE_AREAS|insertServiceAreas/.test(codeOf(name)));
     expect(named).toEqual([]);
-    // Driver code and the Driver coordinator never touch M02's service areas.
     for (const file of [...filesOf('orders-delivery/driver'), 'accounts/onboarding/driver-onboarding-service.ts', 'accounts/onboarding/driver-onboarding-validation.ts']) {
       expect([file, /service_?area|ServiceArea/i.test(codeOf(file))]).toEqual([file, false]);
     }
@@ -76,7 +70,6 @@ describe('Driver (M03) module boundary', () => {
   it('the vocabulary is the contract one: EXTERNAL | PLATFORM and PENDING | ACTIVE | SUSPENDED | CLOSING | CLOSED, no SYSTEM', () => {
     expect([...DRIVER_TYPES]).toEqual(['EXTERNAL', 'PLATFORM']);
     expect([...DRIVER_STATUSES]).toEqual(['PENDING', 'ACTIVE', 'SUSPENDED', 'CLOSING', 'CLOSED']);
-    // 'SYSTEM' is the actor kind of the history rows (driver-event-repository), never a driver type or status.
     expect(codeOf('orders-delivery/driver/driver-types.ts')).not.toMatch(/'SYSTEM'/);
     expect(codeOf('orders-delivery/driver/driver-repository.ts')).not.toMatch(/'SYSTEM'/);
   });
@@ -89,7 +82,6 @@ describe('Driver (M03) module boundary', () => {
     expect(codeIn('orders-delivery/driver')).not.toMatch(/DELETE FROM/);
     const insert = repository.slice(repository.indexOf('INSERT INTO app.drivers'), repository.indexOf('ON CONFLICT (user_id) DO NOTHING'));
     expect(insert).toContain("'EXTERNAL', 'ACTIVE', false, 1");
-    // The four fixed values are literals: none of them is a bind parameter.
     expect(insert.match(/\$\d+/g)).toEqual(['$1', '$2', '$3', '$4']);
   });
 
@@ -131,9 +123,7 @@ describe('Driver onboarding coordinator boundary', () => {
       .join('\n');
     expect(code).not.toMatch(/bank|topup|withdraw|menu|business_hours/i);
     expect(code).toContain('ensureZeroWallet');
-    // Strip the directory prefix from Driver imports before checking the delivery vocabulary.
     const driverCode = code.replaceAll("from '../../orders-delivery/driver/", "from '../../driver/");
-    // The one allowed "delivery" word is the flag the contract answer reports as false.
     expect(driverCode.replace(/accepting_deliveries/g, '')).not.toMatch(/deliver/i);
   });
 

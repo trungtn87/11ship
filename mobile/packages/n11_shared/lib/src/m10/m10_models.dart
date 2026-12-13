@@ -4,17 +4,11 @@ import '../address_change/address_change_models.dart';
 import '../m02/shop_contact.dart';
 import '../m07/m07_models.dart';
 
-// M10 (food orders) data the phone screens draw. Wire contract: docs/current/M10-implementation-20261018.md. Money is whole VND and a fee that is not
-// known is `null` (shown "Chưa xác định phí"), never 0. The status the screens show is the SERVER's `display_status` (Order + latest delivery); the phone
-// clock decides nothing. The Order keeps its own snapshot of the dishes, the recipient and the address.
-
-/// The one status an Order shows (server aggregate of the Order and its latest delivery).
 enum DisplayStatus { awaitingShop, preparing, searchingShipper, shipperComing, delivering, completed, searchStopped, deliveryFailed, cancelledByCustomer, cancelledByShop, cancelledBySystem, rejected, notCompleted }
 
 DisplayStatus displayStatusOf(String wire) => switch (wire) {
       'AWAITING_SHOP' => DisplayStatus.awaitingShop,
       'PREPARING' => DisplayStatus.preparing,
-      // An older server still says READY for a dish-ready flag nobody sets any more: there is no such step (Owner decision 2026-10-23).
       'READY' => DisplayStatus.preparing,
       'SEARCHING_SHIPPER' => DisplayStatus.searchingShipper,
       'SHIPPER_COMING' => DisplayStatus.shipperComing,
@@ -71,8 +65,6 @@ class OrderShop {
     return OrderShop(shopId: _str(m['shop_id']), name: _str(m['name']), phone: _strOrNull(m['phone']), addressText: _strOrNull(m['address_text']), contact: ShopContact.fromWire(m['contact']));
   }
 
-  /// The shop's PUBLIC contact the customer's order carries (phone, Zalo, Messenger), validated again by [ShopContact]; empty when the order ended or the shop
-  /// declared none. A button exists only for a value in here.
   final ShopContact contact;
 
   final String shopId;
@@ -93,7 +85,6 @@ class OrderRecipient {
   final String phone;
   final String addressText;
 
-  /// The pin saved with the Order (a snapshot of the place); null when the customer gave none. Never invented.
   final double? lat;
   final double? lng;
 
@@ -129,7 +120,6 @@ class OrderLine {
   final int lineTotalVnd;
   final bool removed;
 
-  /// What the customer ordered, when the shop changed the line (quantity, price or removal); null when untouched.
   final int? originalQuantity;
   final int? originalPriceVnd;
 
@@ -138,14 +128,9 @@ class OrderLine {
 
 final RegExp _routeVersionPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/+:-]{0,127}$');
 
-/// The road of an Order as the server stored it with the checkout quote (P6-3, #294). Read only: the phone draws the stored geometry and never asks
-/// the routing service again. Null when the server sent no usable route (an Order before route snapshots, an Order the shop created directly, or a
-/// malformed answer): nothing is drawn and no new distance is attached to an old fee.
 class OrderRoute {
   const OrderRoute({required this.distanceM, required this.durationS, required this.routeVersion, required this.geometry});
 
-  /// Parses `route`. Never throws: anything unexpected is "no route". A missing or malformed geometry keeps the distance and time (they are the stored
-  /// numbers) but [points] is empty, so the screen draws no line.
   static OrderRoute? fromJson(Object? raw) {
     if (raw is! Map<String, Object?> || raw['status'] != 'ROUTE') return null;
     final Object? distance = raw['distance_m'];
@@ -160,10 +145,8 @@ class OrderRoute {
   final int? durationS;
   final String routeVersion;
 
-  /// The encoded road (polyline, precision 6) as stored; null when the server did not send one.
   final String? geometry;
 
-  /// The `[latitude, longitude]` points to draw; empty when the geometry is missing or malformed (nothing is drawn, no error is shown).
   List<List<double>> get points => decodePolyline6(geometry) ?? const <List<double>>[];
 }
 
@@ -177,26 +160,20 @@ class OrderFee {
 
   final String payer;
 
-  /// The fee of the delivery once it is fixed; null while not known.
   final int? amountVnd;
 
-  /// What the checkout showed (M06) before any delivery existed; null = "Chưa xác định phí".
   final int? estimateVnd;
 
-  /// FINAL / ESTIMATE / UNKNOWN.
   final String status;
   final int? distanceM;
-  /// The customer deliberately raised the checkout fee (currently the voluntary tip flow).
   final bool customerProposed;
 
-  /// The voluntary tip inside [estimateVnd] (0 when none). The edit screen sends it back unchanged.
   final int tipVnd;
   final String? reason;
   final String? snapshot;
   final int? policyVersion;
   final DateTime? quotedAt;
 
-  /// The figure to show: the fixed fee, else the estimate, else null.
   int? get shownVnd => amountVnd ?? estimateVnd;
   bool get isEstimate => amountVnd == null && estimateVnd != null;
   String get payerText => payer == 'SHOP' ? 'Quán trả phí' : 'Khách trả phí';
@@ -223,13 +200,9 @@ class OrderMoney {
   final int remainingVnd;
   final OrderFee fee;
 
-  /// Dishes + fee when nobody has to guess the fee; null otherwise (the screen must not present a total as complete).
   final int? expectedTotalVnd;
 }
 
-/// The latest delivery of the Order as the ORDERING CUSTOMER may see it: no commission, no agreement, no other shop's data. The Shipper and the position
-/// exist only while a Shipper holds the delivery; after it ends (or the Shipper gives it back) both are null.
-/// The fee question waiting for the CUSTOMER of an order they pay for: the Shipper asked for [offeredVnd] instead of [currentVnd].
 class OrderFeeDecision {
   const OrderFeeDecision({required this.state, required this.currentVnd, required this.offeredVnd, required this.expiresAt, required this.canDecline});
 
@@ -244,13 +217,11 @@ class OrderFeeDecision {
     );
   }
 
-  /// COUNTERED (the Shipper proposed another amount) or AWAITING_CUSTOMER (the amount waits for the customer's agreement).
   final String state;
   final int? currentVnd;
   final int? offeredVnd;
   final DateTime expiresAt;
 
-  /// Only a Shipper's counter-offer can be refused.
   final bool canDecline;
 }
 
@@ -288,7 +259,6 @@ class OrderDelivery {
     );
   }
 
-  /// The question the customer must answer about the delivery fee, or null.
   final OrderFeeDecision? feeDecision;
 
   final String deliveryId;
@@ -307,10 +277,8 @@ class OrderDelivery {
   final LocationView? location;
   final String? resultReason;
 
-  /// After a failed delivery: SHIPPER (still with the Shipper / unknown), SHOP (back) or HANDLED.
   final String? goodsCustody;
 
-  /// The points of the call (snapshots made when it was called). Null when the point is unknown; never invented.
   final double? pickupLat;
   final double? pickupLng;
   final double? dropoffLat;
@@ -455,14 +423,11 @@ class OrderView {
   final String status;
   final DisplayStatus display;
 
-  /// The stored road of this Order (detail views only); null when there is none to draw.
   final OrderRoute? route;
 
-  /// True for an Order created before route snapshots: its distance and fee are the old ones, and it has no road to show.
   final bool legacyReferenceOnly;
   final int version;
 
-  /// Issue #238: how many times the customer replaced the content while the Order waited for the shop (the shop is told "Khách vừa cập nhật đơn hàng").
   final int customerEditCount;
   bool get customerEdited => customerEditCount > 0;
   final OrderShop shop;
@@ -470,7 +435,6 @@ class OrderView {
   final String? note;
   final String? deliveryNote;
 
-  /// The time the customer WANTS the food (not a promise): null for "sớm nhất".
   final DateTime? scheduledFor;
   final List<OrderLine> items;
   final OrderMoney money;
@@ -483,17 +447,14 @@ class OrderView {
   final DateTime createdAt;
   final DateTime serverNow;
 
-  /// The customer's view of the latest delivery (customer reader) or the shop's full view (shop reader) — exactly one of them.
   final OrderDelivery? delivery;
   final DeliveryView? shopDelivery;
   final List<DeliveryBrief> deliveries;
 
-  /// The shop changed its hours after accepting a scheduled Order: a warning for the shop; nothing was cancelled.
   final bool scheduleConflict;
   final Map<String, bool> can;
   final List<OrderEvent> timeline;
 
-  /// "Diễn biến" in plain words, order and every call for a Shipper together (what the screen draws). [timeline] is the raw log.
   final List<StoryEntry> story;
   final AddressChangeView? addressChange;
 
@@ -561,9 +522,6 @@ class OrderList {
   final ShopOrderCounts counts;
 }
 
-// ---- cart and checkout -----------------------------------------------------------------------------------------------
-
-/// One cart line as the server prices it NOW. [priceVnd] is null when the dish is not on sale any more.
 class CartLine {
   const CartLine({required this.itemId, required this.name, required this.note, required this.quantity, required this.priceVnd, required this.available});
 
@@ -610,11 +568,9 @@ class CartView {
   final String? note;
   final int itemsVnd;
 
-  /// Provisional entry-tier rate from the active M06 table, not a final delivery fee.
   final int? feeEstimateVnd;
 }
 
-/// One dish of a cart or a checkout the phone sends: the dish, the quantity, the note and (placing) the price the customer saw.
 class DraftLine {
   const DraftLine({required this.itemId, required this.name, required this.quantity, required this.priceVnd, this.note});
 
@@ -627,7 +583,6 @@ class DraftLine {
   int get totalVnd => priceVnd * quantity;
 }
 
-/// Where the Order goes: an address of the address book (M05; the server reads its current text and pin) or a typed one (a pin is optional).
 class DraftAddress {
   const DraftAddress.book(String this.addressId, {required this.text, this.lat, this.lng})
       : typed = false,
@@ -641,7 +596,6 @@ class DraftAddress {
   final String? addressId;
   final String? addressText;
 
-  /// For display only.
   final String text;
   final double? lat;
   final double? lng;
@@ -702,21 +656,15 @@ class CheckoutPreview {
   final bool ok;
   final int? nextRefreshMs;
 
-  /// SHOP_NOT_OPEN, SCHEDULE_TOO_SOON, SCHEDULE_TOO_FAR, SCHEDULE_OUTSIDE_HOURS, ADDRESS_NOT_FOUND.
   final List<String> blockers;
   final List<PreviewLine> lines;
   final int itemsVnd;
 
-  /// M06's estimate; null = "Chưa xác định phí" (no pin, no route, no price) — never 0.
   final int? feeEstimateVnd;
   final int? feeDistanceM;
 
-  /// The id of the route snapshot this quote owns (P6-2). The place call sends it back so the Order gets exactly the road the customer saw; null when
-  /// the quote measured no route.
   final String? routeSnapshotId;
 
-  /// The road of THIS quote (P6-3b): the same snapshot the fee was measured on, so its distance equals [feeDistanceM]. Null when the server sent no usable
-  /// route; the checkout then draws nothing and shows only what the quote already says.
   final OrderRoute? route;
   final int? expectedTotalVnd;
   final int tipVnd;
@@ -761,7 +709,6 @@ class ReorderResult {
   final List<String> skipped;
 }
 
-/// A dish the customer may add while editing an Order that waits for the shop (the shop's dishes on sale now, at today's price).
 class EditDish {
   const EditDish({required this.itemId, required this.name, required this.priceVnd});
 

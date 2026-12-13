@@ -48,7 +48,6 @@ void main() {
   test(
     'actual byte limit is checked even when Base64 length is still within the old limit',
     () {
-      // 1 MiB + 1 and 1 MiB have the same Base64 length.
       final String oversized = base64Encode(Uint8List(shopLogoMaxBytes + 1));
       expect(oversized.length, 1398104);
       expect(

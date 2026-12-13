@@ -2,8 +2,6 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from '@jest/globals';
 import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 
-// Structural facts of the M01-A2S module split, proven on the code with comments removed.
-
 function filesOf(directory: string): string[] {
   return readdirSync(sourcePath(directory))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
@@ -47,11 +45,8 @@ describe('Shop (M02) module boundary', () => {
       .map((name) => name.replace(/\\/g, '/'))
       .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts') && !name.endsWith('.fixture.ts'))
       .filter((name) => !name.startsWith('merchants/shop/'))
-      // The one read-only projection of the administration web (M01-ADMIN account read), pinned by its own boundary spec.
       .filter((name) => name !== 'admin/admin-accounts/admin-account-read-repository.ts')
-      // The read-only projections of the shop-management pages (M02 "Quản lý quán"); its status change goes through ShopRepository.
       .filter((name) => name !== 'admin/admin-shops/admin-shop-read-repository.ts')
-      // Hệ thống › Vùng hoạt động (#253): the SYSTEM-only management of app.service_areas, with counts of the shops of an area; it never changes a shop.
       .filter((name) => name !== 'admin/admin-service-areas/admin-service-area-repository.ts')
       .filter((name) => /app\.(service_areas|shops|shop_members)\b/.test(codeOf(name)));
     expect(outside).toEqual([]);
@@ -71,8 +66,6 @@ describe('Onboarding coordinator boundary', () => {
     const authFiles = filesOf('accounts/auth').filter((file) => /from '\.\.\/onboarding\//.test(codeOf(file)));
     expect(authFiles).toEqual([]);
     const imports = codeIn('accounts/onboarding').match(/from '\.\.\/auth\/[^']+'/g) ?? [];
-    // Besides the guard and the participants (role grant, session authorization), the strict body parsers reuse Auth's text and phone helpers.
-    // The service-area list (read side) also asks the user repository whether the caller holds the CUSTOMER role.
     expect([...new Set(imports)].sort()).toEqual([
       "from '../auth/auth-constants'",
       "from '../auth/auth-principal'",
@@ -88,8 +81,6 @@ describe('Onboarding coordinator boundary', () => {
   it('issues no SQL itself: it composes repositories and participants inside the executor transaction', () => {
     const code = codeIn('accounts/onboarding');
     expect(code).not.toMatch(/\.query\(|DATABASE_POOL|from 'pg'|BEGIN|COMMIT|ROLLBACK/);
-    // Commands never open a transaction of their own. The exceptions are the two read sides (resume, and the list of
-    // ACTIVE service areas), which have no idempotency record to run under: only those files may name the transaction manager.
     const openers = filesOf('accounts/onboarding').filter((file) => /TransactionManager|withTransaction/.test(codeOf(file)));
     expect([...openers].sort()).toEqual(['accounts/onboarding/shop-profile-query-service.ts', 'accounts/onboarding/shop-service-area-query-service.ts']);
   });
@@ -144,9 +135,6 @@ describe('Onboarding coordinator boundary', () => {
   });
 
   it('the Shop onboarding files have no Driver, Wallet, bank, approval, order or delivery code', () => {
-    // Narrowed by M01-A2D: the onboarding directory now also holds the Driver coordinator (see
-    // orders-delivery/driver/driver-boundary.spec.ts for what that one may and may not contain). The A2S files keep the
-    // original rule unchanged.
     const shopCode = filesOf('accounts/onboarding')
       .filter((file) => file.startsWith('accounts/onboarding/shop-'))
       .map((file) => codeOf(file))
@@ -156,7 +144,6 @@ describe('Onboarding coordinator boundary', () => {
 
   it('AppModule builds Auth once and hands the same object to Onboarding', () => {
     const app = codeOf('app.module.ts');
-    // AdminAuthModule.register(auth) re-uses the same object; only ONE Auth Core is ever built.
     expect(app.match(/(?<![A-Za-z])AuthModule\.register\(/g)).toHaveLength(1);
     expect(app).toContain('OnboardingModule.register(auth)');
   });

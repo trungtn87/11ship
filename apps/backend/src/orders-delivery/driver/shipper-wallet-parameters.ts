@@ -3,9 +3,6 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { toSafeInteger } from './driver-db';
 
-// Shipper wallet parameters (M03 setting, read by M04). Minimum top-up and withdrawal per request in whole VND. The values live in
-// app.shipper_wallet_parameters; this module never carries a default of its own.
-
 export const WALLET_PARAMETER_KEYS = ['topup_min_vnd', 'withdraw_min_vnd'] as const;
 export type WalletParameterKey = (typeof WALLET_PARAMETER_KEYS)[number];
 export const WALLET_PARAMETER_MAX_VND = 1_000_000_000;
@@ -41,10 +38,8 @@ function toParameter(row: RawParameter): WalletParameter {
   return { key: row.param_key, valueVnd: toSafeInteger(row.int_value), version: toSafeInteger(row.version), updatedAtMs: toSafeInteger(row.updated_ms), updatedBy: row.updated_by };
 }
 
-/** SQL for app.shipper_wallet_parameters and its change log. Exported to M04 through the Driver module. */
 @Injectable()
 export class ShipperWalletParametersRepository {
-  /** Both parameters in key order. A missing row is a broken installation, never a guess. */
   async readAll(context: TransactionContext): Promise<WalletParameter[]> {
     const result = await context.query<RawParameter>(`SELECT ${COLUMNS} FROM app.shipper_wallet_parameters ORDER BY param_key`);
     return result.rows.map(toParameter);
@@ -75,7 +70,6 @@ export class ShipperWalletParametersRepository {
     );
   }
 
-  /** Newest first. */
   async recentChanges(context: TransactionContext, limit: number): Promise<WalletParameterChange[]> {
     const result = await context.query<{
       change_id: string;
@@ -101,16 +95,11 @@ export class ShipperWalletParametersRepository {
   }
 }
 
-/** The amounts M04 (and the Shipper app, as a hint) use for NEW requests. */
 export interface ShipperWalletLimits {
   readonly topupMinVnd: number;
   readonly withdrawMinVnd: number;
 }
 
-/**
- * The in-process API M04 uses: the current minimum top-up and withdrawal, read from the database on every call (no cache, so a change
- * is in force for the next request). Call it inside the transaction that validates the request.
- */
 @Injectable()
 export class ShipperWalletParametersReader {
   constructor(private readonly parameters: ShipperWalletParametersRepository) {}

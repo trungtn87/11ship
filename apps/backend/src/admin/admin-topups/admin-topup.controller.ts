@@ -8,11 +8,6 @@ import { parseFinanceId, parseNoFinanceQuery } from '../../finance/finance-acces
 import { AdminTopupService } from './admin-topup-service';
 import { parseAdminTopupListQuery, parseConfirmBody, parseRejectBody, parseSepayDismissBody } from './admin-topup-validation';
 
-/**
- * /v1/admin/finance/topup-requests and topup-receiving-accounts (M04-B2.2b/B3a, Administration web). The SESSION cookie is the only credential (Origin, quota, CSRF as every
- * administration write); the actor comes from the session and the request from the path, never from a body. Reading needs `wallet.read`, confirming or
- * rejecting `wallet.topup.record` (SYSTEM implicit); both are asked again under the locks in the service. No-store comes from the module.
- */
 @Controller('admin/finance')
 export class AdminTopupController {
   readonly #transport: AdminTransport;

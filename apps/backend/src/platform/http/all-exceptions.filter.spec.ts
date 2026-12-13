@@ -322,6 +322,7 @@ describe('AllExceptionsFilter', () => {
         'INVALID_MENU_IMAGE',
         'INVALID_PHONE',
         'INVALID_SERVICE_AREA',
+        'INVALID_SHOP_BANNER',
         'INVALID_SHOP_LOGO',
         'LOGIN_RATE_LIMITED',
         'MENU_CATEGORY_NAME_TAKEN',
@@ -365,6 +366,7 @@ describe('AllExceptionsFilter', () => {
         'ORDER_INPUT_INVALID',
         'ORDER_NOT_CONFIRMED',
         'ORDER_NOT_FOUND',
+        'ORDER_OWN_SHOP',
         'ORDER_PARAMETER_VERSION_CONFLICT',
         'ORDER_PAYMENT_INVALID',
         'ORDER_PAYMENT_LOCKED',
@@ -419,6 +421,7 @@ describe('AllExceptionsFilter', () => {
         'SHIPPING_POLICY_INVALID',
         'SHIPPING_POLICY_UNCHANGED',
         'SHOP_BANK_NOT_FOUND',
+        'SHOP_BANNER_TOO_LARGE',
         'SHOP_DISABLED',
         'SHOP_HAS_OPEN_WORK',
         'SHOP_LOGO_TOO_LARGE',
@@ -508,7 +511,6 @@ describe('AllExceptionsFilter', () => {
         response: { code: 'IDEMPOTENCY_KEY_REUSED', message: SECRET },
       });
       const { reply, logs } = run(impostor);
-      // `status: 409` is honoured as a plain client status, but the public code is the generic one.
       expect(reply.body.error.code).toBe('CONFLICT');
       expect(reply.body.error.message).toBe('Conflict');
       expect(reply.body.error.details).toEqual({});

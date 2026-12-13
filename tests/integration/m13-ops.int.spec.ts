@@ -20,9 +20,6 @@ import { api, dataOf, Phone, randomPhone } from './support/auth-fixtures';
 import { ADMIN_PASSWORD } from './support/admin-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M13 on a REAL PostgreSQL and the real administration pipeline. Discord is a scripted stand-in and so is every infrastructure measurement: no production
-// system is disturbed to test anything. The rows that producers of other modules would write are written by SQL or by the services themselves.
-
 const HOOK = 'https://discord.com/api/webhooks/123456789012345678/AbCdEfGhIjKlMnOpQrStUvWxYz_SECRETTOKEN01';
 const OPEN: SmsGatewayConfig = { recipientMode: 'OPEN', allowlist: new Set(), limitPhonePerHour: 3, limitPhonePerDay: 5, limitGlobalPerDay: 1000, onlineWindowSeconds: 90, leaseSeconds: 60, pollSeconds: 5 };
 const ADMIN_ORIGIN_ = 'https://admin.example.test';
@@ -77,7 +74,6 @@ describe('M13 — operations, alerts and updates', () => {
   let ingest: OpsIngestService;
   const get = <T>(token: string): T => admin.running.app.get(token as never, { strict: false }) as T;
 
-  // ---------------------------------------------------------------- helpers
   const systemLogin = (): Login => ({ cookie: system.login.cookie, csrf: system.login.csrf });
   const aget = (who: Login, p: string): Promise<AdminResponse> => admin.call('GET', `/ops${p}`, { basePath: '/v1/admin', cookies: sessionCookies(who) });
   async function apost(who: Login, p: string, body: unknown, key: string = randomUUID()): Promise<AdminResponse> {
@@ -92,7 +88,6 @@ describe('M13 — operations, alerts and updates', () => {
     try {
       await client.query(`SET app.ops_purge = 'on'`);
       await client.query('UPDATE app.ops_incidents SET reopens_incident_id = NULL');
-      // Devices left by an earlier run would change what "no gateway paired" means; jobs reference them, so both go (test database only).
       await client.query('DELETE FROM app.sms_jobs');
       await client.query('DELETE FROM app.ops_gateway_telemetry');
       await client.query('DELETE FROM app.sms_gateway_devices');
@@ -168,7 +163,6 @@ describe('M13 — operations, alerts and updates', () => {
     Object.assign(probe, { cpu: 10, memory: 20, disk: 50, cert: 100, self: { ok: true, status: 200, latencyMs: 4, code: null } });
   });
 
-  // ---------------------------------------------------------------- incidents
   describe('incidents: dedupe, escalation, recovery, reminders (design sections 8 and 9)', () => {
     it('a repeated failure is ONE incident with a count; missing data never opens, recovers or counts as healthy', async () => {
       await configureDiscord();
@@ -191,7 +185,6 @@ describe('M13 — operations, alerts and updates', () => {
       expect(summary).toMatchObject({ sent: 1, failed: 0 });
       const e = discord.calls[0]!.body.embeds[0]!;
       expect(e.title).toMatch(/\[SC-\d{3,}\] Gateway mất liên lạc/);
-      // compact: kind and source on the first line, the impact, the time once in the footer (Vietnam time), no fields
       expect(e.description.split('\n')[0]).toMatch(/^Sự cố mới · /);
       expect(e.description).toContain('Ảnh hưởng thử');
       expect(e.footer.text).toMatch(/• \d{2}:\d{2} \d{2}\/\d{2}\/\d{4}$/);
@@ -306,7 +299,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- maintenance
   describe('maintenance (design section 10)', () => {
     it('silences Discord for its scope only, keeps the incident, and the first message goes out by itself after the window', async () => {
       await configureDiscord();
@@ -340,7 +332,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- Discord
   describe('Discord delivery: retry, rate limit, no flood, no false "delivered"', () => {
     const notice = async (n = 1): Promise<void> => {
       for (let i = 0; i < n; i += 1) await tx.withTransaction((c) => engine.enqueueFreeNotice(c, 'TEST', 'INFO', { title: `thử ${i}` }, `t13:${randomUUID()}`));
@@ -368,7 +359,6 @@ describe('M13 — operations, alerts and updates', () => {
         await sql(`UPDATE app.ops_notifications SET next_attempt_at = now() - interval '1 second' WHERE status = 'PENDING'`);
       }
       expect((await rows())[0]).toMatchObject({ status: 'FAILED', attempts: 5, last_error_code: 'HTTP_503' });
-      // The channel failing is itself reported (a check and an incident): let that message go out before the next case.
       await dispatcher.runOnce();
       await q(`UPDATE app.ops_notifications SET status = 'SKIPPED', skip_reason = 'SUPERSEDED' WHERE status = 'PENDING'`).catch(() => undefined);
       discord.calls = [];
@@ -424,7 +414,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- collectors
   describe('server monitoring: no data is not green, outages are real (design section 5)', () => {
     it('API needs three consecutive failures; database/CPU/disk follow their thresholds; missing sources stay "no data"', async () => {
       await collector.collectOnce();
@@ -484,7 +473,6 @@ describe('M13 — operations, alerts and updates', () => {
       expect((await aget(systemLogin(), '/vps?range=2d')).status).toBe(400);
       expect((await aget(systemLogin(), '/vps?cmd=ls')).status).toBe(400);
       expect((await apost(systemLogin(), '/vps', {})).status).toBeGreaterThanOrEqual(400);
-      // Four minutes without a sample: the collector lost its signal; that alone is not "the VPS is down".
       await sql(`UPDATE app.ops_checks SET value = jsonb_set(value, '{sampled_at}', to_jsonb((now() - interval '4 minutes')::text)) WHERE check_key = 'vps'`);
       const stale = dataOf1(await aget(systemLogin(), '/vps'));
       expect(stale.collector).toMatchObject({ state: 'STALE', collector_stale: true });
@@ -576,19 +564,15 @@ describe('M13 — operations, alerts and updates', () => {
       const key = await ingest.createKey('Sao luu Drive', 'BACKUP');
       const send = (body: unknown) => api(admin.running.baseUrl, 'POST', '/ops/ingest/backup', { bearer: key.secret, body });
       const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
-      // Only the backup incident is counted: other checks (a queue backlog left by earlier suites in the shared database, a late probe) may speak too, and that is not under test here.
-      // Success notices (severity INFO, "Thông tin") are counted apart below; incidents and their recovery are "told".
-      // an incident or its recovery carries its source on the first line ("<kind> · Sao lưu"); a success notice does not repeat the source
       const told = (): typeof discord.calls => discord.calls.filter((c) => c.body.embeds[0]!.description.includes('· Sao lưu'));
       const successNotices = (): typeof discord.calls => discord.calls.filter((c) => c.body.embeds[0]!.title.includes('Sao lưu') && c.body.embeds[0]!.title.includes('thành công'));
       const said = (): string => JSON.stringify(told().map((c) => c.body));
 
       expect((await send({ kind: 'BACKUP', ok: true, finished_at: ago(1), size_bytes: 1000 })).status).toBe(200);
       await dispatcher.runOnce();
-      expect(told()).toHaveLength(0); // a good backup raises no incident message...
-      expect(successNotices()).toHaveLength(1); // ...and is announced once as a success (M12-F)
+      expect(told()).toHaveLength(0);
+      expect(successNotices()).toHaveLength(1);
 
-      // the same run reported twice (a retried call) is announced once
       const run = { kind: 'BACKUP', ok: true, finished_at: ago(0), size_bytes: 1500, run_id: '0b7c2f1e-5a2d-4c9e-9f10-1a2b3c4d5e6f', backup_kind: 'DAILY' };
       expect((await send(run)).status).toBe(200);
       expect((await send(run)).status).toBe(200);
@@ -602,15 +586,14 @@ describe('M13 — operations, alerts and updates', () => {
 
       for (let i = 0; i < 3; i += 1) expect((await send({ kind: 'BACKUP', ok: false, finished_at: ago(0), detail_code: 'DRIVE_QUOTA' })).status).toBe(200);
       await dispatcher.runOnce();
-      expect(told()).toHaveLength(1); // the same failure again: still one incident, no second message
+      expect(told()).toHaveLength(1);
       expect(await incidentOf('backup')).toHaveLength(1);
 
       expect((await send({ kind: 'BACKUP', ok: true, finished_at: ago(0), size_bytes: 2000 })).status).toBe(200);
       await dispatcher.runOnce();
-      expect(told()).toHaveLength(2); // one recovery message
+      expect(told()).toHaveLength(2);
       expect((await incidentOf('backup'))[0]).toMatchObject({ status: 'RECOVERED' });
 
-      // 26 hours: the last verified copy is older than the limit, so the backup is late even though nothing "failed" (the timer may be dead).
       await sql('DELETE FROM app.ops_backup_reports');
       expect((await send({ kind: 'BACKUP', ok: true, finished_at: ago(27), size_bytes: 3000 })).status).toBe(200);
       await dispatcher.runOnce();
@@ -618,7 +601,7 @@ describe('M13 — operations, alerts and updates', () => {
       expect(said()).toContain('Quá 26 giờ chưa có bản sao lưu ngoài VPS thành công');
       await collector.collectOnce();
       await dispatcher.runOnce();
-      expect(told()).toHaveLength(3); // the collector looking again does not repeat it
+      expect(told()).toHaveLength(3);
 
       expect((await send({ kind: 'BACKUP', ok: true, finished_at: ago(0), size_bytes: 4000 })).status).toBe(200);
       await dispatcher.runOnce();
@@ -645,7 +628,6 @@ describe('M13 — operations, alerts and updates', () => {
       const started = await send({ action: 'start', component: 'BACKEND', to_version: '1.2.0', from_version: '1.1.0', has_db_migration: true });
       expect(started.status).toBe(200);
       const id = String(dataOf(started).deploy_id);
-      // A CI retry of the same start returns the open record; a different target is a new record; a 12-character commit id is a valid version.
       expect(String(dataOf(await send({ action: 'start', component: 'BACKEND', to_version: '1.2.0', from_version: '1.1.0', has_db_migration: true })).deploy_id)).toBe(id);
       const other = await send({ action: 'start', component: 'BACKEND', to_version: 'abcdef012345', has_db_migration: false });
       expect(other.status).toBe(200);
@@ -662,7 +644,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- SMS gateway
   describe('SMS gateway monitoring (design sections 3 and 4)', () => {
     async function pair(label: string): Promise<{ deviceId: string; token: string }> {
       const out: string[] = [];
@@ -716,7 +697,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- apps
   describe('app logs, version reports and error bursts (design section 7)', () => {
     const principal = (userId: string, app: 'FOOD' | 'SHIP' = 'SHIP') => ({ userId, sessionId: randomUUID(), activeRole: null, phoneNormalized: '+84900000000', platform: 'ANDROID', app });
     const entry = (o: Partial<{ code: string; kind: string; message: string; at: number }> = {}) => ({ atMs: o.at ?? Date.now() - 1000, kind: (o.kind ?? 'CRASH') as 'CRASH', code: o.code ?? 'NPE', appVersion: '9.9.9', message: o.message ?? 'lỗi', context: {}, deliveryCode: null });
@@ -761,7 +741,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- releases and updates
   describe('releases and Android updates (design section 12)', () => {
     const apk = (name: string, bytes: Buffer): { sha: string } => {
       writeFileSync(path.join(artifactDir, name), bytes);
@@ -878,7 +857,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- permissions and secrets
   describe('permissions and secrets (design sections 2 and 8)', () => {
     it('an ADMIN without a grant sees nothing; VIEW reads but cannot act; HANDLE acts but cannot configure; only SYSTEM sees the admin log', async () => {
       const who = await adminWith();
@@ -945,7 +923,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- logs and retention
   describe('log: append-only, bounded retention, business data untouched (design section 11)', () => {
     it('refuses UPDATE, DELETE outside the retention pass and TRUNCATE', async () => {
       await sql(`INSERT INTO app.ops_events (event_id, occurred_at, category, level, source, environment, message, detail) VALUES ($1::uuid, now(), 'TECHNICAL', 'INFO', 'API', 'test', 'x', '{}')`, [randomUUID()]);
@@ -954,7 +931,6 @@ describe('M13 — operations, alerts and updates', () => {
       await expect(sql(`TRUNCATE app.ops_events`)).rejects.toThrow(/never truncated/);
     });
 
-    // The two old samples sit inside ONE clock hour whatever minute the test runs at (they used to straddle the hour boundary when run in its last minutes).
     it('purges by class and age with the configured days, folds metrics, and never touches business tables or the audit log', async () => {
       const ins = (category: string, level: string, days: number) =>
         sql(`INSERT INTO app.ops_events (event_id, occurred_at, category, level, source, environment, message, detail${category === 'INCIDENT' ? ', incident_id' : ''}) VALUES ($1::uuid, now() - make_interval(days => $2), $3, $4, 'API', 'test', 'm', '{}'${category === 'INCIDENT' ? ', (SELECT incident_id FROM app.ops_incidents LIMIT 1)' : ''})`, [randomUUID(), days, category, level]);
@@ -991,7 +967,6 @@ describe('M13 — operations, alerts and updates', () => {
     });
   });
 
-  // ---------------------------------------------------------------- listing
   describe('incident list and log filters', () => {
     it('filters by severity, source, status and assignee; pages; searches by code; validates input', async () => {
       await observe(report('t13.l1', 'WARNING', { source: 'API' }));

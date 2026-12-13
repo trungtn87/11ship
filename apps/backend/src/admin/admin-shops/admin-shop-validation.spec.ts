@@ -19,11 +19,9 @@ describe('admin shop validation', () => {
     expect(parseShopListQuery({})).toMatchObject({ q: null, name: null, digits: null, areaId: null, profile: null, schedule: null, limit: 20, offset: 0 });
     const parsed = parseShopListQuery({ q: '  Phở   Ngon ', area: ID, profile: 'DISABLED', schedule: 'OPEN', limit: '20', offset: '40' });
     expect(parsed).toMatchObject({ q: 'Phở Ngon', name: '%pho ngon%', areaId: ID, profile: 'DISABLED', schedule: 'OPEN', limit: 20, offset: 40 });
-    // A phone-like text also searches the numbers, without the leading 0 or +.
     expect(parseShopListQuery({ q: '0912 345 678' }).digits).toBe('%912345678%');
     expect(parseShopListQuery({ q: '+84912345678' }).digits).toBe('%84912345678%');
     expect(parseShopListQuery({ q: 'K01' }).digits).toBeNull();
-    // LIKE wildcards in the search are literal characters.
     expect(parseShopListQuery({ q: '50%_off' }).name).toBe('%50\\%\\_off%');
     expect(parseShopListQuery({ profile: 'ALL', schedule: 'ALL', area: 'ALL' })).toMatchObject({ profile: null, schedule: null, areaId: null });
   });

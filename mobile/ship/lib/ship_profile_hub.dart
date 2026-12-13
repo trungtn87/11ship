@@ -3,9 +3,6 @@ import 'package:n11_shared/n11_shared.dart';
 
 import 'ship_wallet.dart';
 
-/// #396 "Thông tin & Hồ sơ": ONE entry on Tài khoản for the personal information and the shipper profile, as two internal sections. It reuses the
-/// existing ProfileScreen (personal information) and DriverProfileScreen (shipper profile, review status, receiving conditions). It adds no second
-/// online switch: turning online stays on Home. A locked wallet-only account sees only its personal information.
 class ShipProfileHub extends StatelessWidget {
   const ShipProfileHub({super.key, required this.session, this.driver});
 
@@ -51,7 +48,6 @@ class ShipProfileHub extends StatelessWidget {
           N11List(
             title: 'Hồ sơ shipper',
             children: <Widget>[
-              // The review status (PENDING / ACTIVE / SUSPENDED / CLOSING / CLOSED or not yet registered) and its one action are on that screen.
               N11ListItem(
                 key: const Key('shipper-profile-entry'),
                 icon: Icons.badge_outlined,

@@ -1,0 +1,50 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:n11_shared/n11_shared.dart';
+
+class RankingGate extends ChangeNotifier with WidgetsBindingObserver {
+  RankingGate(this.discovery);
+
+  final DiscoveryController discovery;
+
+  bool _enabled = false;
+  bool _disposed = false;
+  int _token = 0;
+
+  bool get enabled => _enabled;
+
+  void start() {
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(refresh());
+  }
+
+  Future<void> refresh() async {
+    final int token = ++_token;
+    bool next = false;
+    try {
+      final String? area = discovery.areaId ??
+          (await discovery.api.areas()).firstOrNull?.id;
+      if (area != null) {
+        next = (await discovery.api.rankings(areaId: area, limit: 1)).enabled;
+      }
+    } on Object {
+      next = false;
+    }
+    if (_disposed || token != _token || next == _enabled) return;
+    _enabled = next;
+    notifyListeners();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(refresh());
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+}

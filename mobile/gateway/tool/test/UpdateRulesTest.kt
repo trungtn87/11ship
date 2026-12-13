@@ -10,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** The gateway updates only when idle and installs only a file whose size and SHA-256 equal what the server announced. */
 class UpdateRulesTest {
     private val bytes = ByteArray(5000) { (it % 251).toByte() }
     private val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

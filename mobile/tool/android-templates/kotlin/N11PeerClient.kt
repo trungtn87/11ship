@@ -15,11 +15,6 @@ class PeerState(val bindingId: String?, val keyId: String?)
 
 class PeerEndorsement(val bindingId: String, val authorizerKeyId: String, val signature: String)
 
-/**
- * Talks to the OTHER app's N11PeerService by explicit component. A phone without the other app, with it cleared, or signed by a
- * different key simply has no usable peer (N11PeerUnavailable): the caller then logs in on its own binding. Blocking: call it from
- * a background thread.
- */
 class N11PeerClient(private val context: Context) {
     private fun peerPackage(): String = N11PeerPolicy.peerPackageOf(context.packageName) ?: throw N11PeerUnavailable()
 
@@ -56,7 +51,6 @@ class N11PeerClient(private val context: Context) {
             try {
                 context.unbindService(connection)
             } catch (e: IllegalArgumentException) {
-                // never bound
             }
         }
     }
@@ -80,7 +74,6 @@ class N11PeerClient(private val context: Context) {
         }
     }
 
-    /** The other app's binding and key ids, or null when it is not there / not allowed to answer. */
     fun state(): PeerState? = try {
         withPeer { binder ->
             transact(binder, N11PeerProtocol.TRANSACTION_STATE, {}, { reply -> PeerState(reply.readString(), reply.readString()) })

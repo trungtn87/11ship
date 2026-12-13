@@ -28,7 +28,6 @@ import { base32Encode } from './base32';
 import { buildOtpauthUri, matchTotp } from './totp';
 
 export interface EnrollmentStarted {
-  /** Base32 secret and the otpauth URI the client builds the QR code from. Response is no-store. */
   readonly secret: string;
   readonly otpauthUri: string;
   readonly expiresAtMs: number;
@@ -49,11 +48,6 @@ type VerifyOutcome =
   | { readonly kind: 'limited'; readonly retryAfterSeconds: number }
   | { readonly kind: 'wrong'; readonly retryAfterSeconds: number };
 
-/**
- * Step 2 of the administration login: enrollment (first factor) and verification. Lock order of every path here:
- * TOTP_USER bucket -> user -> membership -> factor -> challenge -> sessions, in ONE transaction per request, with no
- * lock taken backwards and no nested transaction.
- */
 @Injectable()
 export class AdminTotpService {
   constructor(
@@ -68,11 +62,6 @@ export class AdminTotpService {
     private readonly audit: AuditWriter,
   ) {}
 
-  /**
-   * The preauth step behind a cookie and its CSRF token, or the contract's refusal. No lock: a precheck that only
-   * filters early. Whether the step is still valid is decided again under the locks, with a database clock read after
-   * the last lock was granted.
-   */
   async #precheck(preauthToken: string | undefined, csrfHeader: unknown): Promise<ChallengeLookup> {
     if (preauthToken === undefined) {
       throw new AppError('ADMIN_PREAUTH_INVALID');
@@ -94,7 +83,6 @@ export class AdminTotpService {
     return challenge;
   }
 
-  /** POST /totp/enrollment: returns the pending secret (the same one on a repeat for the same challenge). */
   async startEnrollment(preauthToken: string | undefined, csrfHeader: unknown): Promise<EnrollmentStarted> {
     const known = await this.#precheck(preauthToken, csrfHeader);
 
@@ -106,8 +94,6 @@ export class AdminTotpService {
       const userId = checked.identity.userId;
       const factor = await this.factors.lock(context, userId);
       const challenge = await this.challenges.lock(context, known.challengeId);
-      // The database clock is read only now, after every lock wait of this request. A step that expired while the
-      // request waited is refused here: no factor is created and no secret is returned for it.
       const nowMs = await freshClockMs(context);
       if (challenge === undefined || challenge.consumed || isExpiredAt(challenge.expiresAtMs, nowMs)) {
         throw new AppError('ADMIN_PREAUTH_INVALID');
@@ -116,14 +102,11 @@ export class AdminTotpService {
       let secret: Buffer;
       if (factor === undefined) {
         if (challenge.factorId !== null) {
-          // The step claims a factor that does not exist: never repaired, never reused.
           throw new AppError('ADMIN_PREAUTH_INVALID');
         }
         const factorId = randomUUID();
         secret = this.crypto.newTotpSecret();
         const sealed = this.crypto.sealTotpSecret({ userId, factorId, factorVersion: 1 }, secret);
-        // The challenge points the factor, and the factor is written before the challenge snapshot: one transaction,
-        // so nothing is visible (and the secret is not returned) until it commits.
         await this.factors.insertPending(context, {
           userId,
           factorId,
@@ -157,7 +140,6 @@ export class AdminTotpService {
     });
   }
 
-  /** POST /totp/enrollment/verify: the first correct code activates the factor and opens the session. */
   async completeEnrollment(
     preauthToken: string | undefined,
     csrfHeader: unknown,
@@ -167,7 +149,6 @@ export class AdminTotpService {
     return this.#verify('ENROLLMENT', preauthToken, csrfHeader, code, meta);
   }
 
-  /** POST /totp/verify: a correct code for the ACTIVE factor opens the session. */
   async verifyLogin(
     preauthToken: string | undefined,
     csrfHeader: unknown,
@@ -197,7 +178,6 @@ export class AdminTotpService {
     const bucket = this.limiter.totpUserBucket(known.userId);
 
     const outcome = await this.transactions.withTransaction(async (context): Promise<VerifyOutcome> => {
-      // 1. The failure bucket first. A locked user is refused before anything is decrypted or compared.
       const [state] = await this.limits.lockBuckets(context, [bucket], TOTP_FAILURE_WINDOW_SECONDS);
       if (state === undefined) {
         throw new AppError('ADMIN_PREAUTH_INVALID');
@@ -206,7 +186,6 @@ export class AdminTotpService {
         return { kind: 'limited', retryAfterSeconds: state.lockedRemainingSeconds };
       }
 
-      // 2. user -> membership (+ password binding), then factor, then the challenge.
       const checked = await this.checks.lockAndCheck(context, known, 'write');
       if (checked === undefined) {
         throw new AppError('ADMIN_PREAUTH_INVALID');
@@ -214,9 +193,6 @@ export class AdminTotpService {
       const userId = checked.identity.userId;
       const factor = await this.factors.lock(context, userId);
       const challenge = await this.challenges.lock(context, known.challengeId);
-      // The database clock is read ONCE, here, after every lock wait of this request (the bucket, the user, the
-      // membership, the factor and the challenge). It decides the expiry of the step and, below, the TOTP window, so
-      // both use the same instant. A step that expired while the request waited is refused before any secret is opened.
       const nowMs = await freshClockMs(context);
       if (
         challenge === undefined ||
@@ -244,7 +220,6 @@ export class AdminTotpService {
         throw new AppError('ADMIN_PREAUTH_INVALID');
       }
 
-      // 3. The comparison, with the database instant read AFTER every lock wait (nowMs above).
       const secret = this.crypto.openTotpSecret(
         factor.keyId,
         { userId, factorId: factor.factorId, factorVersion: factor.version },
@@ -253,8 +228,6 @@ export class AdminTotpService {
       const step = matchTotp(secret, code, nowMs / 1000, factor.lastAcceptedStep);
 
       if (step === undefined) {
-        // Wrong, outside the window or replayed: the same answer. Both counters move in THIS transaction, which
-        // commits; the refusal is thrown by the caller afterwards.
         await this.challenges.recordWrongAttempt(context, challenge.challengeId);
         const after = await this.limits.recordFailure(context, {
           bucketKey: bucket.bucketKey,
@@ -264,7 +237,6 @@ export class AdminTotpService {
         return { kind: 'wrong', retryAfterSeconds: after.lockedRemainingSeconds };
       }
 
-      // 4. Success: factor, challenge, older sessions, the new session and the audit rows - all or nothing.
       if (mode === 'ENROLLMENT') {
         await this.factors.activate(context, { factorId: factor.factorId, step });
       } else {
@@ -312,7 +284,6 @@ export class AdminTotpService {
       enrolled: boolean;
     },
   ): Promise<SessionIssued> {
-    // Revoke first (including expired-but-unrevoked rows), so the one-active-session index is never the thing that decides.
     await this.sessions.revokeAllForUser(context, input.userId);
     const token = this.crypto.randomBytes(32).toString('base64url');
     const csrf = this.crypto.newCsrf();

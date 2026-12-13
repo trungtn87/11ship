@@ -58,7 +58,6 @@ const toJob = (row: Raw): ExportJobRow => ({
   fileName: row.file_name, fileBytes: num(row.file_bytes), version: num(row.version) as number, createdAtMs: num(row.created_ms) as number, finishedAtMs: num(row.finished_ms), expiresAtMs: num(row.expires_ms),
 });
 
-/** SQL of the export jobs (M12-E). One writer path: the runner moves a job QUEUED -> RUNNING -> DONE / FAILED, and later DONE -> EXPIRED; each move is a compare-and-set on the state. */
 @Injectable()
 export class AdminReportRepository {
   async insert(context: TransactionContext, job: { jobId: string; requestedBy: string; kind: string; format: string; filter: JsonObject }): Promise<ExportJobRow> {
@@ -85,7 +84,6 @@ export class AdminReportRepository {
     return result.rows.map(toJob);
   }
 
-  /** The oldest queued job, locked and skipped by other runners, moved to RUNNING in the same statement. */
   async claim(context: TransactionContext): Promise<ExportJobRow | undefined> {
     const result = await context.query<Raw>(
       `UPDATE app.report_export_jobs SET state = 'RUNNING', started_at = date_trunc('milliseconds', clock_timestamp()), version = version + 1
@@ -94,7 +92,6 @@ export class AdminReportRepository {
     return result.rows[0] === undefined ? undefined : toJob(result.rows[0]);
   }
 
-  /** A job still RUNNING long after it started belongs to a process that died: it ends FAILED (INTERRUPTED), never silently re-run and never left "running". */
   async failInterrupted(context: TransactionContext, olderThanSeconds: number): Promise<number> {
     const result = await context.query(
       `UPDATE app.report_export_jobs SET state = 'FAILED', error_code = 'INTERRUPTED', finished_at = date_trunc('milliseconds', clock_timestamp()), version = version + 1
@@ -112,7 +109,6 @@ export class AdminReportRepository {
     return result.rowCount === 1;
   }
 
-  /** The file and the DONE state are written together or not at all (one transaction): a job is never DONE without its file. */
   async complete(context: TransactionContext, job: { jobId: string; fileName: string; content: Buffer; sha256: string; rowCount: number; keepSeconds: number }): Promise<boolean> {
     const moved = await context.query(
       `UPDATE app.report_export_jobs SET state = 'DONE', file_name = $2, file_bytes = $3::bigint, file_sha256 = $4, row_count = $5::int,
@@ -132,7 +128,6 @@ export class AdminReportRepository {
     return result.rows[0]?.content;
   }
 
-  /** DONE files past their time: the bytes are deleted and the job becomes EXPIRED (the record of who exported what stays). */
   async expireDue(context: TransactionContext): Promise<number> {
     const due = await context.query<{ job_id: string }>(`SELECT job_id::text AS job_id FROM app.report_export_jobs WHERE state = 'DONE' AND expires_at <= clock_timestamp() FOR UPDATE SKIP LOCKED LIMIT 50`);
     for (const row of due.rows) {

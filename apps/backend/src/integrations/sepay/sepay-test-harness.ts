@@ -5,10 +5,6 @@ import { SepayTransferEvent } from './sepay-event';
 import { SepaySettlementService } from './sepay-settlement-service';
 import { SepayWebhookService } from './sepay-webhook.service';
 
-// Shared in-memory store and fakes for the SePay specs. They behave like the tables they stand for: the request is PENDING until resolved,
-// a bank record is unique per (bank, account, canonical id), and every inbox key (webhook id, transactions-API UUID, bank identity) is unique.
-// The real SQL and its constraints are proven by the integration spec on a real schema; the unit specs prove the decisions and call order.
-
 export const SECRET = 'test-only-secret-not-a-real-key';
 export const API_KEY = 'test-only-api-key-not-a-real-key';
 export const NOW = 1_800_000_000;
@@ -27,14 +23,10 @@ export interface Store {
   driverStatus: string;
   accountCanReceive: boolean;
   accountExists: boolean;
-  /** Bank records by canonical id (one per bank reference on the account). */
   bankRecords: Map<string, string | null>;
   inbox: Map<number | string, { state: string; reason: string | null; topupRequestId: string | null }>;
-  /** The recorded event of each inbox row, by its natural key (what a claim settles). */
   inboxEvents: Map<number | string, SepayTransferEvent>;
-  /** The inbox row id of each natural key. */
   inboxIds: Map<number | string, string>;
-  /** Natural key of the row that holds each bank identity (account|reference|amount|time). */
   inboxBankKeys: Map<string, number | string>;
   topups: number;
   resolvedBy: unknown[];
@@ -71,9 +63,6 @@ export function freshStore(overrides: Partial<Store> = {}): Store {
 export function buildService(store: Store): { service: SepayWebhookService; transactions: { count: number }; settlement: SepaySettlementService } {
   const transactions = { count: 0 };
   const context = {} as TransactionContext;
-  // The inbox behaves like its table: unique on the webhook id, on the transactions-API UUID and on the bank identity (account, reference,
-  // amount, time; an empty reference is no key). A conflict is a duplicate: nothing is written.
-  // The inbox row id -> natural key lookup reads the store (the table), so a second service over the same store sees the same rows.
   const naturalOfInboxId = (inboxId: string): number | string | undefined => [...store.inboxIds.entries()].find(([, id]) => id === inboxId)?.[0];
   const bankKeyOf = (event: SepayTransferEvent): string | undefined =>
     event.referenceCode === '' ? undefined : `${event.accountNumber}|${event.referenceCode}|${event.transferAmountVnd}|${event.transactionAtIso}`;
@@ -150,7 +139,6 @@ export function buildService(store: Store): { service: SepayWebhookService; tran
     {
       withTransaction: async (work: (c: TransactionContext) => Promise<unknown>) => {
         transactions.count += 1;
-        // A real transaction: a throw from inside the work rolls every change of this call back, so the store is restored from a snapshot.
         const snapshot = {
           inbox: new Map(store.inbox),
           inboxEvents: new Map(store.inboxEvents),

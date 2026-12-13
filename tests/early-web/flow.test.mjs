@@ -58,8 +58,6 @@ test('OTP disabled does not start registration', async () => {
   assert.equal((await flow.send('FOOD')).code, 'REGISTRATION_UNAVAILABLE');
   assert.equal(flow.step, 'role');
 });
-// SYSTEM's switch off (NOT_REQUIRED) must not strand WEB: the web still sends its OTP and continues. Only a mode with no OTP
-// registration at all (DISABLED_TEST) stops it.
 for (const mode of ['REQUIRED', 'NOT_REQUIRED']) {
   test('WEB registration with server mode ' + mode + ' requests the OTP and reaches the code step', async () => {
     const requests = [];

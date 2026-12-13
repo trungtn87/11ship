@@ -7,17 +7,11 @@ import { AppError } from '../../platform/common/app-errors';
 
 function deviceOf(request: GatewayRequest): string {
   if (request.gatewayDeviceId === undefined) {
-    // Unreachable behind the guard; fail closed.
     throw new AppError('GATEWAY_UNAUTHORIZED');
   }
   return request.gatewayDeviceId;
 }
 
-/**
- * The gateway API (issue #102): /v1/sms-gateway/*. Every route needs the device credential. There is NO route that creates a
- * job or accepts a recipient or a text: jobs are born only inside the backend from a committed OTP challenge. Responses are
- * no-store (the claim carries the message).
- */
 @Controller('sms-gateway')
 @UseGuards(SmsGatewayAuthGuard)
 export class SmsGatewayController {
@@ -63,10 +57,6 @@ export class SmsGatewayController {
     return { data: { status: result.status } };
   }
 
-  /**
-   * The gateway's own update file (M13). Only the device credential opens it, only a PUBLISHED GATEWAY release by its id, and only while the server itself reads the
-   * phone as idle with nothing unreported (`paused=true` is sent by the phone that stopped taking work): never while a message is being sent.
-   */
   @Get('update/:releaseId')
   async update(@Param('releaseId') releaseId: string, @Query('paused') paused: string | undefined, @Req() request: GatewayRequest, @Res({ passthrough: true }) response: { setHeader(name: string, value: string | number): unknown }): Promise<StreamableFile> {
     const file = await this.updates.open(deviceOf(request), parseJobId(releaseId), paused === 'true' ? true : null);

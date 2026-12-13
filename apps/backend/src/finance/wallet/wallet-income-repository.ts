@@ -7,20 +7,14 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 export const INCOME_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 
 export interface IncomeTotalsRow {
-  /** Completed assignments of the Shipper in the period (one per assignment; a delivery completes at most once). */
   readonly completedCount: bigint;
-  /** Sum of the final fee (deliveries.fee_vnd) of those assignments. */
   readonly feeVnd: bigint;
-  /** Sum of the COMMISSION_DEBIT ledger rows of those assignments: NEGATIVE, or 0 when none. */
   readonly commissionVnd: bigint;
-  /** Completed assignments with no commission debit yet (the figure is provisional). */
   readonly provisionalCount: bigint;
-  /** Completed assignments whose debit differs from the commission snapshot of the assignment (the figure is provisional). */
   readonly mismatchCount: bigint;
 }
 
 export interface IncomeDayRow extends IncomeTotalsRow {
-  /** Vietnam calendar day, YYYY-MM-DD. Days with no completed assignment are present with zeros. */
   readonly day: string;
 }
 
@@ -46,12 +40,6 @@ function totalsOf(raw: RawTotals): IncomeTotalsRow {
   };
 }
 
-/**
- * Income of ONE Shipper over a Vietnam calendar period (issue #395). Read only: one statement, so the totals and the per-day rows are one snapshot and
- * always agree. Only COMPLETED assignments of the given driver count, dated by the moment the assignment ended (delivery_assignments.ended_at). The
- * commission is the real COMMISSION_DEBIT ledger row of each assignment (linked by commission_assignment_id, unique), never a per-order constant.
- * Money stays in integer VND; sums are done in the database.
- */
 @Injectable()
 export class WalletIncomeRepository {
   async summary(context: TransactionContext, driverId: string, period: { readonly from: string; readonly to: string }): Promise<{ totals: IncomeTotalsRow; days: IncomeDayRow[] }> {

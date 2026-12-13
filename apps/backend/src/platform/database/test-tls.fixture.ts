@@ -1,17 +1,5 @@
 import { createPublicKey, generateKeyPairSync, KeyObject, sign } from 'node:crypto';
 
-/**
- * Throwaway TLS material for unit tests (M00-D1), generated in memory on every run with Node's own crypto.
- * Nothing here is committed as a key or certificate, so there is no key material in the repository to leak or to
- * expire: a CA, a server certificate for "localhost" signed by it, and an unrelated second CA that must NOT
- * verify that server certificate.
- *
- * It is a minimal DER/X.509 v3 writer (ECDSA P-256 with SHA-256). It exists only so the tests can run a real TLS
- * handshake without a CA library or an openssl binary. Never use it outside tests.
- */
-
-// --- DER primitives --------------------------------------------------------------------------------------
-
 function derLength(length: number): Buffer {
   if (length < 0x80) {
     return Buffer.from([length]);
@@ -82,8 +70,6 @@ function extension(id: string, value: Buffer, critical: boolean): Buffer {
   return sequence(oid(id), ...(critical ? [boolTrue()] : []), octetString(value));
 }
 
-// --- Certificate -----------------------------------------------------------------------------------------
-
 interface CertificateSpec {
   readonly serial: number;
   readonly subjectCommonName: string;
@@ -91,20 +77,17 @@ interface CertificateSpec {
   readonly issuerCommonName: string;
   readonly issuerPrivateKey: KeyObject;
   readonly isCa: boolean;
-  /** DNS names for subjectAltName (leaf certificates). */
   readonly dnsNames?: readonly string[];
 }
 
 function createCertificatePem(spec: CertificateSpec): string {
   const spki = createPublicKey(spec.subjectKey).export({ type: 'spki', format: 'der' });
   const extensions: Buffer[] = [
-    // basicConstraints: CA:TRUE for the CA, an empty sequence (CA:FALSE) for the leaf.
     extension(
       OID_BASIC_CONSTRAINTS,
       sequence(...(spec.isCa ? [boolTrue()] : [])),
       true,
     ),
-    // keyUsage: keyCertSign + cRLSign (bits 5,6) for the CA; digitalSignature (bit 0) for the leaf.
     extension(
       OID_KEY_USAGE,
       spec.isCa ? bitString(Buffer.from([0x06]), 1) : bitString(Buffer.from([0x80]), 7),
@@ -118,7 +101,7 @@ function createCertificatePem(spec: CertificateSpec): string {
 
   const signatureAlgorithm = sequence(oid(OID_ECDSA_SHA256));
   const tbs = sequence(
-    der(0xa0, integer(2)), // version v3
+    der(0xa0, integer(2)),
     integer(spec.serial),
     signatureAlgorithm,
     name(spec.issuerCommonName),
@@ -135,11 +118,8 @@ function createCertificatePem(spec: CertificateSpec): string {
 }
 
 export interface TestPki {
-  /** Trusted CA (PEM). Signed the server certificate. */
   readonly caPem: string;
-  /** An unrelated CA (PEM). Must NOT verify the server certificate. */
   readonly otherCaPem: string;
-  /** Server certificate for "localhost" (SAN DNS:localhost only, no IP address), signed by caPem. */
   readonly serverCertPem: string;
   readonly serverKeyPem: string;
 }

@@ -9,7 +9,6 @@ import {
 export interface SettingState {
   readonly key: SystemSettingKey;
   readonly value: boolean;
-  /** 0 = never written (the default applies). */
   readonly version: number;
   readonly updatedAtMs: number | null;
   readonly updatedBy: string | null;
@@ -32,10 +31,8 @@ interface RawSetting {
   updated_by: string;
 }
 
-/** SQL for app.system_settings and app.system_setting_changes. Nothing else touches them. */
 @Injectable()
 export class SystemSettingsRepository {
-  /** Every key, defaults filled in for rows that were never written. Plain read, no lock. */
   async readAll(context: TransactionContext): Promise<SettingState[]> {
     const result = await context.query<RawSetting>(
       `SELECT setting_key, bool_value, version::text AS version, (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_ms, updated_by::text AS updated_by
@@ -45,15 +42,10 @@ export class SystemSettingsRepository {
     return withDefaults(result.rows);
   }
 
-  /**
-   * Serializes every writer of one settings group, and it must run BEFORE lockAll: FOR UPDATE locks only rows that exist, so
-   * while a group has no row yet (its default state) two writers would both read version 0 and both succeed.
-   */
   async lockGroup(context: TransactionContext, group: string): Promise<void> {
     await context.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [`system_settings.${group}`]);
   }
 
-  /** Same as readAll, rows locked FOR UPDATE (the writer). Keys are always taken in the fixed SYSTEM_SETTING_KEYS order. */
   async lockAll(context: TransactionContext): Promise<SettingState[]> {
     const result = await context.query<RawSetting>(
       `SELECT setting_key, bool_value, version::text AS version, (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_ms, updated_by::text AS updated_by
@@ -68,7 +60,6 @@ export class SystemSettingsRepository {
     return result.rows[0]?.bool_value ?? SYSTEM_SETTING_DEFAULTS[key];
   }
 
-  /** Writes a value that differs from the current one: version + 1 (or the first row), database time. */
   async write(context: TransactionContext, input: { key: SystemSettingKey; value: boolean; actorUserId: string }): Promise<void> {
     await context.query(
       `INSERT INTO app.system_settings (setting_key, bool_value, version, updated_by, updated_at)
@@ -91,7 +82,6 @@ export class SystemSettingsRepository {
     );
   }
 
-  /** Newest first. */
   async recentChanges(context: TransactionContext, limit: number): Promise<SettingChange[]> {
     const result = await context.query<{
       change_id: string;

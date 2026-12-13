@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { toSafeInteger } from '../../merchants/shop/shop-db';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-/** Public, lifetime quantities only. No customer/order details leave the Orders module. */
 @Injectable()
 export class OrderSalesReader {
   async quantitiesOfItems(context: TransactionContext, itemIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
@@ -18,10 +17,6 @@ export class OrderSalesReader {
     return new Map(result.rows.map((row) => [row.item_id, toSafeInteger(row.sold_count)]));
   }
 
-  /**
-   * Quantities of the dishes whose COMPLETED order ended in [fromMs, toMs) (the completion instant is `orders.ended_at`: the schema ties it to
-   * the COMPLETED status). Only dishes sold at least once come back; the Menu module decides which of them may be shown.
-   */
   async quantitiesCompletedBetween(context: TransactionContext, fromMs: number, toMs: number): Promise<ReadonlyMap<string, number>> {
     const result = await context.query<{ item_id: string; sold_count: string }>(
       `SELECT i.menu_item_id AS item_id, sum(i.quantity)::text AS sold_count

@@ -16,11 +16,6 @@ import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { Customer, newCustomer } from './support/m10-fixtures';
 import { NotificationRuntime } from '../../apps/backend/src/notifications/notification-runtime';
 
-// Issue #414 (Owner 2026-11-20): a call of a Shipper WITHOUT an Order (DIRECT, and CUSTOMER courier calls) ends by the same stage marks as an
-// ORDER's delivery: an accepted run that has not picked up up to its cancel time is cancelled by the system ONCE, through the existing cancel path
-// (assignment ended, commission hold released, audit, transition). Goods that were picked up are never cancelled by the timer. The 5-minute pickup
-// reminder stops after 3 reminders, also across a restart of the sweeper.
-
 const TERMS = 'terms-20261114-v3';
 const PRIVACY = 'privacy-20261114-v3';
 const WEB_SHIP = { device_id: 'web-ship-0414', platform: 'WEB', app: 'SHIP' };
@@ -74,7 +69,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
     await new Promise<void>((resolve) => router.close(() => resolve()));
   });
 
-  /** Removes exactly the rows this suite created (its shop's deliveries and the wallets of its Shippers). Errors are NOT swallowed. */
   async function cleanup(): Promise<void> {
     const client = await app.pool.connect();
     const tables = ['wallet_ledger_entries', 'wallet_holds', 'delivery_incidents', 'delivery_events', 'delivery_assignments', 'deliveries', 'driver_wallets', 'shipping_fee_agreement_events', 'shipping_fee_agreements', 'shipping_fee_policy_versions'];
@@ -87,7 +81,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
       const wallets = `SELECT wallet_id FROM app.driver_wallets WHERE driver_id = ANY($1::uuid[])`;
       await client.query(`DELETE FROM app.wallet_ledger_entries WHERE wallet_id IN (${wallets})`, [drivers]);
       await client.query(`DELETE FROM app.wallet_holds WHERE wallet_id IN (${wallets})`, [drivers]);
-      // The pickup reminders and offer rounds of these calls reference the delivery (ON DELETE RESTRICT); remove them first, as the M08 suite does.
       await client.query(`DELETE FROM app.notification_reminders WHERE delivery_id IN (${mine})`, [shop.shopId, customerCalls]);
       await client.query(`DELETE FROM app.notification_offer_rounds WHERE delivery_id IN (${mine})`, [shop.shopId, customerCalls]);
       await client.query(`DELETE FROM app.delivery_incidents WHERE delivery_id IN (${mine})`, [shop.shopId, customerCalls]);
@@ -114,12 +107,9 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
     }
   }
 
-  // ---- helpers -------------------------------------------------------------------------------------------------------------------
-
   const asShipper = (s: Shipper, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<ApiResponse> =>
     app.call(method, path, { bearer: s.token, ...(method !== 'GET' ? { headers: { 'idempotency-key': randomUUID() } } : {}), ...(body === undefined ? {} : { body }) });
 
-  /** An ACTIVE, accepting Shipper with a wallet and a fresh position near the shop. Same setup as the M07 suite. */
   async function newShipper(funds = 50_000): Promise<Shipper> {
     const phone = randomPhone();
     app.track(phone.normalized);
@@ -152,7 +142,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
     return shipper;
   }
 
-  /** Test-only funding (the money-in path is not part of this suite): one ledger credit, the source gate lifted in one transaction. */
   async function fund(driverId: string, amount: number): Promise<string> {
     const client = await app.pool.connect();
     try {
@@ -190,7 +179,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
     fee_payer: 'CUSTOMER',
   });
 
-  /** A DIRECT call by the shop (the Shop API's legacy fixture, as in the M07 suite) or a CUSTOMER courier call through the customer's own API (no shop). */
   async function newCall(source: 'DIRECT' | 'CUSTOMER'): Promise<string> {
     if (source === 'DIRECT') {
       return createLegacyDirectDelivery(app, shop, createBody());
@@ -223,7 +211,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
     return dataOf(accepted) as Json;
   }
 
-  /** Moves the snapshot's cancel time 1 minute into the past (test-only, the snapshot trigger is lifted for this statement). Only the ACTIVE assignment. */
   async function passCancelAt(deliveryId: string): Promise<void> {
     const client = await app.pool.connect();
     try {
@@ -246,7 +233,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
     }
   }
 
-  /** Moves the accept and the last reminder 6 minutes into the past so the next pickup reminder is due (test-only). */
   async function makeReminderDue(deliveryId: string): Promise<void> {
     const client = await app.pool.connect();
     try {
@@ -276,7 +262,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
 
   const runOrderSweep = (): Promise<unknown> => app.running.app.get(OrderSweeper).sweep();
 
-  /** Drains the outbox into the notification tables (the same dispatcher the other notification suites use). */
   async function settle(): Promise<void> {
     const runtime = app.running.app.get(NotificationRuntime);
     for (let i = 0; i < 2000; i += 1) {
@@ -285,7 +270,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
     }
   }
 
-  /** The timeout notices of one call, as {recipient, app}: the shop or the requester (FOOD) and the Shipper (SHIP). */
   const cancelNoticesOf = async (id: string): Promise<{ recipient_user_id: string; app: string }[]> =>
     (
       await app.pool.query<{ recipient_user_id: string; app: string }>(
@@ -317,7 +301,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
         expect(await eventsOf(id, 'delivery.cancelled_by_system')).toBe(1);
         expect(await timeoutTransitionsOf(id)).toBe(1);
         expect(await heldOf(s)).toBe(heldBefore);
-        // Who is told (#414): whoever placed the call (the shop of a DIRECT call, the customer of a CUSTOMER call) and the Shipper, once each.
         await settle();
         const requester = source === 'DIRECT' ? shop.userId : customer.userId;
         expect(await cancelNoticesOf(id)).toEqual([
@@ -339,7 +322,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
         expect(await stateOf(id)).toBe('cancelled_by_system');
         expect(await eventsOf(id, 'delivery.cancelled_by_system')).toBe(1);
         expect(await timeoutTransitionsOf(id)).toBe(1);
-        // The notices stay one per recipient however often the sweeper ran (dedupe by delivery and version).
         await settle();
         expect(await cancelNoticesOf(id)).toHaveLength(2);
       });
@@ -348,7 +330,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
         const s = await newShipper();
         const id = await newCall(source);
         const view = await acceptCall(s, id);
-        // The fee is already fixed for a standard call, so the destination step is not needed (as in the M07 helper): straight to the pickup.
         const picked = await asShipper(s, 'POST', `/driver/deliveries/${id}/pickup`, { expected_version: view.version });
         expect([picked.status, picked.text.slice(0, 300)]).toEqual([200, picked.text.slice(0, 300)]);
         await passCancelAt(id);
@@ -379,7 +360,6 @@ describe('Issue #414 — call without an Order: timer marks and pickup reminders
         const id = await newCall(source);
         await acceptCall(s, id);
         const sweeper = app.running.app.get(DeliverySweeper);
-        // A fresh sweeper (as after a process restart): it keeps no state, the count lives in the recorded events.
         const nest = app.running.app;
         const restarted = new DeliverySweeper(nest.get(TransactionManager, { strict: false }), nest.get(DeliveryRepository, { strict: false }), nest.get(DeliveryRecorder, { strict: false }), nest.get(FeeAnswerExpiry, { strict: false }));
 

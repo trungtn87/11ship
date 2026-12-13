@@ -4,10 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { AudienceRole, ComplaintCategory, ComplaintStatus, FeedbackScope, MessageKind, MessageVisibility, PartyRole } from './feedback-constants';
 import { escapeLike } from './review-repository';
 
-// SQL of app.complaints, app.complaint_messages, app.complaint_attachments, app.complaint_reconsiderations and app.complaint_adjustments (M11 owns the
-// five). Every method takes the caller's TransactionContext: none begins, commits or rolls back. Times are epoch milliseconds read from, and written
-// with, the database clock.
-
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 const ms = (column: string, alias: string): string => `(extract(epoch FROM ${column}) * 1000)::bigint::text AS ${alias}`;
 
@@ -199,13 +195,10 @@ const toComplaint = (r: RawComplaint): ComplaintRow => ({
 export interface StatusPatch {
   readonly status: ComplaintStatus;
   readonly awaitingFrom: 'SUBMITTER' | AudienceRole | null;
-  /** Stamp received_at (first reception only). */
   readonly receive?: boolean;
   readonly conclusion?: string | null;
   readonly closeReason?: string | null;
-  /** Entering a closed state: stamps closed_at and counts the closure. */
   readonly closing?: boolean;
-  /** Leaving a closed state: clears the closure's values (they stay in the thread). */
   readonly reopening?: boolean;
 }
 
@@ -228,7 +221,6 @@ export class ComplaintRepository {
     return result.rows[0]?.code ?? 'PA00000';
   }
 
-  /** False when an open file of the same party on the same subject and group exists (the unique index answered): nothing was written. */
   async insert(context: TransactionContext, c: NewComplaint): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.complaints (complaint_id, code, submitter_user_id, submitter_role, category, order_id, delivery_id, review_id, shop_id, driver_id, related_code, shop_name,
@@ -250,7 +242,6 @@ export class ComplaintRepository {
     return result.rows[0] === undefined ? undefined : toComplaint(result.rows[0]);
   }
 
-  /** The open file of the same issue (locked), or undefined. */
   async lockOpenIssue(context: TransactionContext, submitterUserId: string, role: PartyRole, category: ComplaintCategory, scopeKey: string): Promise<ComplaintRow | undefined> {
     const result = await context.query<RawComplaint>(
       `SELECT ${C_COLUMNS} FROM app.complaints c
@@ -261,7 +252,6 @@ export class ComplaintRepository {
     return result.rows[0] === undefined ? undefined : toComplaint(result.rows[0]);
   }
 
-  /** The newest complaint of this account about a rating (a Shipper's "Phản ánh đánh giá"). */
   async latestOfReviewBy(context: TransactionContext, reviewId: string, userId: string): Promise<{ complaintId: string; code: string; status: string } | undefined> {
     const result = await context.query<{ complaint_id: string; code: string; status: string }>(
       `SELECT complaint_id::text AS complaint_id, code, status FROM app.complaints WHERE review_id = $1::uuid AND submitter_user_id = $2::uuid ORDER BY created_at DESC LIMIT 1`,
@@ -271,7 +261,6 @@ export class ComplaintRepository {
     return row === undefined ? undefined : { complaintId: row.complaint_id, code: row.code, status: row.status };
   }
 
-  /** False when the version moved. */
   async setStatus(context: TransactionContext, complaintId: string, expectedVersion: number, p: StatusPatch): Promise<ComplaintRow | undefined> {
     const result = await context.query<RawComplaint>(
       `UPDATE app.complaints c SET
@@ -298,9 +287,6 @@ export class ComplaintRepository {
     return result.rows[0] === undefined ? undefined : toComplaint(result.rows[0]);
   }
 
-  // ---- thread ------------------------------------------------------------------------------------------------------------------
-
-  /** Under the complaint row's lock: the next number is the highest + 1. */
   async appendMessage(
     context: TransactionContext,
     m: { messageId: string; complaintId: string; kind: MessageKind; visibility: MessageVisibility; audienceRole: AudienceRole | null; authorType: MessageRow['authorType']; authorUserId: string | null; body: string | null },
@@ -322,13 +308,6 @@ export class ComplaintRepository {
     return result.rows.map((r) => ({ messageId: r.message_id, complaintId: r.complaint_id, seq: r.seq, kind: r.kind, visibility: r.visibility, audienceRole: r.audience_role, authorType: r.author_type, authorUserId: r.author_user_id, body: r.body, createdAtMs: safe(r.at_ms) }));
   }
 
-  // ---- attachments -------------------------------------------------------------------------------------------------------------
-
-  /**
-   * Issue #261 janitor: deletes up to `limit` pictures that were never attached (complaint_id IS NULL) and were uploaded more than `olderThanSeconds` ago
-   * (at least 24 hours; the caller applies the replay-aware retention). The rows are locked first and skipped when another transaction holds them (an upload
-   * being attached right now locks its rows), and the database guard refuses anything linked or younger than 24 hours.
-   */
   async purgeOrphanAttachments(context: TransactionContext, limit: number, olderThanSeconds: number): Promise<{ count: number; bytes: number }> {
     const result = await context.query<{ n: string; bytes: string | null }>(
       `WITH doomed AS (
@@ -356,7 +335,6 @@ export class ComplaintRepository {
     );
   }
 
-  /** Locks the attachments the caller uploaded and has not attached yet. Fewer rows than ids means one is somebody else's, attached already, or missing. */
   async lockUnlinkedOwned(context: TransactionContext, ids: readonly string[], uploaderUserId: string): Promise<AttachmentMeta[]> {
     if (ids.length === 0) {
       return [];
@@ -401,8 +379,6 @@ export class ComplaintRepository {
     return r === undefined ? undefined : { attachmentId: r.attachment_id, complaintId: r.complaint_id, messageId: r.message_id, uploaderUserId: r.uploader_user_id, contentType: r.content_type, byteSize: r.byte_size, data: r.data };
   }
 
-  // ---- reconsideration ---------------------------------------------------------------------------------------------------------
-
   async insertReconsideration(context: TransactionContext, r: { requestId: string; complaintId: string; closureNo: number; requestedBy: string; reason: string }): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.complaint_reconsiderations (request_id, complaint_id, closure_no, requested_by, reason, requested_at, status) VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5, ${CLOCK}, 'PENDING')
@@ -430,9 +406,6 @@ export class ComplaintRepository {
     return result.rowCount === 1;
   }
 
-  // ---- lists ---------------------------------------------------------------------------------------------------------------------
-
-  /** The complaints a party opened ("Phản ánh của tôi"), newest first. `closed` is RESOLVED + CLOSED_NO_ACTION. */
   async listOfSubmitter(context: TransactionContext, userId: string, role: PartyRole, scope: 'open' | 'closed', limit: number, offset: number): Promise<ComplaintRow[]> {
     const result = await context.query<RawComplaint>(
       `SELECT ${C_COLUMNS} FROM app.complaints c WHERE c.submitter_user_id = $1::uuid AND c.submitter_role = $2 AND (($3 = 'open') = (c.status IN ('PENDING', 'IN_PROGRESS', 'AWAITING_INFO')))
@@ -451,10 +424,6 @@ export class ComplaintRepository {
     return { open: safe(result.rows[0]?.open ?? '0'), closed: safe(result.rows[0]?.closed ?? '0') };
   }
 
-  /**
-   * Files in which this shop / Shipper is a RELATED party and something was shown to it (a request addressed to its role, or a conclusion). A party never
-   * lists a file in which nothing was disclosed to it.
-   */
   async listOfParty(context: TransactionContext, role: AudienceRole, partyId: string, scope: 'open' | 'closed', limit: number, offset: number): Promise<ComplaintRow[]> {
     const result = await context.query<RawComplaint>(
       `SELECT ${C_COLUMNS} FROM app.complaints c
@@ -474,7 +443,6 @@ export class ComplaintRepository {
     return { open: safe(result.rows[0]?.open ?? '0'), closed: safe(result.rows[0]?.closed ?? '0') };
   }
 
-  /** Is this shop / Shipper a related party of the file with something shown to it? (the read right of a non-submitter) */
   async partyMayRead(context: TransactionContext, complaintId: string, role: AudienceRole, partyId: string): Promise<boolean> {
     const result = await context.query(
       `SELECT 1 FROM app.complaints c WHERE c.complaint_id = $3::uuid AND ${partyWhere(role)}`,
@@ -482,8 +450,6 @@ export class ComplaintRepository {
     );
     return (result.rowCount ?? 0) > 0;
   }
-
-  // ---- administration ----------------------------------------------------------------------------------------------------------
 
   async listForAdmin(context: TransactionContext, f: AdminComplaintFilter, page: { limit: number; offset: number }, scope: FeedbackScope): Promise<{ rows: ComplaintRow[]; total: number }> {
     const where = `($1::text = '' OR c.code ILIKE $1::text ESCAPE '!' OR c.related_code ILIKE $1::text ESCAPE '!')
@@ -511,7 +477,6 @@ export class ComplaintRepository {
     return { pending: safe(r?.pending ?? '0'), inProgress: safe(r?.in_progress ?? '0'), awaitingInfo: safe(r?.awaiting ?? '0'), reconsiderations: safe(r?.recon ?? '0') };
   }
 
-  /** Which of these files have a reconsideration request waiting for the Administration's decision. */
   async pendingReconsiderationIds(context: TransactionContext, complaintIds: readonly string[]): Promise<Set<string>> {
     if (complaintIds.length === 0) {
       return new Set();
@@ -523,7 +488,6 @@ export class ComplaintRepository {
     return new Set(result.rows.map((r) => r.complaint_id));
   }
 
-  /** The complaints about one review that the caller's scope may see (issue #261: a file naming both parties needs both parts). */
   async complaintsOfReview(context: TransactionContext, reviewId: string, scope: FeedbackScope): Promise<{ complaintId: string; code: string; status: ComplaintStatus }[]> {
     const result = await context.query<{ complaint_id: string; code: string; status: ComplaintStatus }>(
       `SELECT c.complaint_id::text AS complaint_id, c.code, c.status FROM app.complaints c WHERE c.review_id = $1::uuid AND ${complaintScopeSql('c', 2, 3)} ORDER BY c.created_at`,
@@ -539,8 +503,6 @@ export class ComplaintRepository {
     );
     return result.rows.map((r) => ({ complaintId: r.complaint_id, code: r.code, status: r.status, category: r.category }));
   }
-
-  // ---- adjustments -------------------------------------------------------------------------------------------------------------
 
   async insertAdjustment(context: TransactionContext, a: Omit<AdjustmentRow, 'createdAtMs' | 'updatedAtMs' | 'version'>): Promise<boolean> {
     const result = await context.query(
@@ -582,7 +544,6 @@ export class ComplaintRepository {
   }
 }
 
-/** The WHERE of "files in which this party is a related party and was shown something". $1 party id, $2 role. */
 function partyWhere(role: AudienceRole): string {
   const link = role === 'SHOP' ? `c.shop_id = $1::uuid AND c.submitter_role <> 'SHOP'` : `c.driver_id = $1::uuid AND c.submitter_role <> 'SHIPPER'`;
   return `$2::text = '${role}' AND ${link}
@@ -665,6 +626,5 @@ const toAdjustment = (r: RawAdjustment): AdjustmentRow => ({
   version: safe(r.version),
 });
 
-/** The same rule as complaintInScope() in SQL (shop part, driver part as parameters): a file naming both a shop and a Shipper needs both parts. */
 export const complaintScopeSql = (alias: string, shopParam: number, driverParam: number): string =>
   `((${alias}.shop_id IS NULL OR $${String(shopParam)}::boolean) AND (${alias}.driver_id IS NULL OR $${String(driverParam)}::boolean) AND (${alias}.shop_id IS NOT NULL OR ${alias}.driver_id IS NOT NULL OR ($${String(shopParam)}::boolean AND $${String(driverParam)}::boolean)))`;

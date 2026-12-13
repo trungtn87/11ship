@@ -8,10 +8,6 @@ import { M13_DOWN_SQL, M13_UP_SQL } from './support/m13-migration-sql';
 import { SMS_GATEWAY_DOWN_SQL, SMS_GATEWAY_UP_SQL } from './support/sms-gateway-migration-sql';
 import { REPO_ROOT } from './support/test-helpers';
 
-// M01-D-ADMIN-1C - migrations A (activation tables), B (limiter kinds), C (membership origin guard). The files obey the
-// repository rules, are byte-equal to the DDL verified in docs/verification/m01-d-admin-1c-ddl, and Down -> Up works.
-// Everything that mutates the schema runs inside a transaction that is ALWAYS rolled back, on the guarded test DB only.
-
 const FILES = {
   A: '1792281600000_create-admin-activation.sql',
   B: '1792368000000_extend-admin-auth-limits-activation.sql',
@@ -56,7 +52,6 @@ describe('M01-D-ADMIN-1C - activation migrations', () => {
     expect(sql).toContain('-- Down Migration');
     expect(sql).toContain('M01-D-ADMIN-1C');
     const statements = code(sql);
-    // DDL guards only: a plpgsql condition `IF NOT EXISTS (SELECT ...)` inside a function body is ordinary logic.
     expect(statements).not.toMatch(/\b(?:CREATE|ADD)\s+(?:TABLE|INDEX|UNIQUE\s+INDEX|SCHEMA|TYPE|SEQUENCE|COLUMN|CONSTRAINT)\s+IF\s+NOT\s+EXISTS\b/i);
     expect(statements).not.toMatch(/\b(?:CREATE|DROP|ALTER)\b[^;]*\bIF\s+EXISTS\b/i);
     expect(statements).not.toMatch(/\bCASCADE\b/i);
@@ -125,9 +120,8 @@ describe('M01-D-ADMIN-1C - activation migrations', () => {
     await assertTestDatabaseTarget(client);
     await client.query('BEGIN');
     try {
-      // The SMS queue references the activation challenges (ADMIN_ACTIVATION jobs): it is newer, so it goes down first and up last.
-      await client.query(M13_DOWN_SQL); // M13 is the newest of all: down first, up last
-      await client.query(ACCOUNT_SCOPE_DOWN_SQL); // the next newest changes app.users: down first, up last
+      await client.query(M13_DOWN_SQL);
+      await client.query(ACCOUNT_SCOPE_DOWN_SQL);
       await client.query(SMS_GATEWAY_DOWN_SQL);
       await client.query(down(read(FILES.C)));
       await client.query(down(read(FILES.B)));

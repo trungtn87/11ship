@@ -9,8 +9,6 @@ import {
 import { createTestPki } from '../../apps/backend/src/platform/database/test-tls.fixture';
 import { COMPILED_MAIN, minimalChildEnv } from './support/test-helpers';
 
-// F05 — the real compiled entry point must exit nonzero on bad configuration and name only the
-// offending variables. Every case here is invalid, so the server never starts or hangs.
 function startMain(env: Record<string, string | undefined>) {
   return spawnSync(process.execPath, [COMPILED_MAIN], {
     env: minimalChildEnv(env),
@@ -59,9 +57,6 @@ describe('F05 — invalid configuration stops the process', () => {
     expect(result.stderr).toContain('DATABASE_URL');
   });
 
-  // C16-A0: the new transaction/timeout/keyring configuration is validated at startup by the same
-  // real entry point. A child process that needs a key gets the fixture keyring explicitly from the
-  // test; nothing here depends on a key in the parent environment.
   describe('M00-C1A0 configuration', () => {
     const base = { APP_ENV: 'test', DATABASE_URL: validUrl };
 
@@ -102,7 +97,6 @@ describe('F05 — invalid configuration stops the process', () => {
     it('exits nonzero for a malformed keyring, names only CRYPTO_KEYRING and prints no key material', () => {
       const result = startMain({
         ...base,
-        // Two entries with the same id: a real key value inside an invalid keyring.
         CRYPTO_KEYRING: `k1:${FIXTURE_K1_BASE64},k1:${FIXTURE_K2_BASE64}`,
         CRYPTO_ACTIVE_KEY_ID: 'k1',
       });
@@ -147,8 +141,6 @@ describe('F05 — invalid configuration stops the process', () => {
     });
   });
 
-  // C16/C23-A1: idempotency TTL and lock settings, and the keyring requirement where the executor
-  // is wired, through real child processes. Only variable NAMES are ever printed.
   describe('M00-C1A1 configuration', () => {
     const base = { APP_ENV: 'test', DATABASE_URL: validUrl };
     const WIRED_CLI = path.join(__dirname, 'support', 'wired-startup-cli.js');
@@ -217,7 +209,6 @@ describe('F05 — invalid configuration stops the process', () => {
     });
 
     it('the plain server (idempotency not wired) still starts configuration checks without requiring a keyring', () => {
-      // An invalid PORT is reported alone: the absence of a keyring is not an error for AppModule.
       const result = startMain({ ...base, PORT: 'not-a-port' });
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('PORT');
@@ -226,8 +217,6 @@ describe('F05 — invalid configuration stops the process', () => {
   });
 });
 
-// M00-D1 — the real compiled entry point fails closed on database TLS. Every case is invalid, so it exits at
-// configuration time: no database is contacted and the server never starts.
 describe('M00-D1 — database TLS stops the process and leaks nothing', () => {
   const SECRET = 'SECRET_MARKER_D1_TLS_5e92';
   const url = `postgres://ship11_app.projref:${SECRET}@pooler.example.test:5432/postgres`;
@@ -242,7 +231,6 @@ describe('M00-D1 — database TLS stops the process and leaks nothing', () => {
       expect(result.status).toBe(1);
       expect(result.stderr).toContain('DB_SSL_CA');
       expect(result.stderr).toContain('DB_SSL_CA_FILE');
-      // Fails at configuration, before the OTP gate and before anything is opened.
       expect(result.stderr).not.toContain('OTP_PROVIDER');
       expect(result.stderr).not.toContain('DATABASE_URL');
       expect(result.stderr).not.toContain(SECRET);

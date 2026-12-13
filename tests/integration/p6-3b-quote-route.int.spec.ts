@@ -7,8 +7,6 @@ import { ApiResponse, AuthApp, dataOf, startAuthApp } from './support/auth-fixtu
 import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
-// P6-3b (#294): the checkout preview (the quote) carries `fee.route` read from the immutable snapshot the quote points to (P6-2), with the same shape
-// as the P6-3 route view. The routing service is a REAL local HTTP server whose answer the test controls. No other endpoint carries a route in its fee.
 describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
   let app: AuthApp;
   let router: http.Server;
@@ -16,9 +14,7 @@ describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
   let alice: Customer;
   let pho: Dish;
   let addedPolicy = false;
-  // The fake routing answer. `fail` makes M14 answer 500 (no route for the quote).
   let answer: { km: number; version: string; shape: string; fail: boolean } = { km: 2.5, version: 'valhalla-3.9.1/motorcycle-shortest/test-p63b-a', shape: '', fail: false };
-  // Answers handed out before `answer`, one per M14 call (empty in every test but the one that counts calls), and the number of M14 calls received.
   let queued: Array<{ km: number; version: string; shape: string }> = [];
   let routerCalls = 0;
   const VERSION_A = 'valhalla-3.9.1/motorcycle-shortest/test-p63b-a';
@@ -67,8 +63,6 @@ describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
     await new Promise<void>((resolve) => router.close(() => resolve()));
   });
 
-  // ---- helpers -------------------------------------------------------------------------------------------------------------
-
   const ok = (response: ApiResponse, status = 200): Json => {
     expect([response.status, response.text.slice(0, 300)]).toEqual([status, response.text.slice(0, 300)]);
     return dataOf(response) as Json;
@@ -77,7 +71,6 @@ describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
   const asCustomer = (method: 'POST' | 'GET', path: string, body?: unknown): Promise<ApiResponse> =>
     app.call(method, path, { bearer: alice.token, ...(method === 'POST' ? { headers: { 'idempotency-key': randomUUID() } } : {}), ...(body === undefined ? {} : { body }) });
   const line = (quantity: number): Json => ({ item_id: pho.itemId, quantity, unit_price_vnd: pho.price });
-  /** A fresh address per call: each one is a new M14 leg (the route client caches legs by their exact endpoints). */
   const newAddress = (): Json => {
     addressCounter += 1;
     return { address_text: `Địa chỉ P6-3b ${addressCounter}`, lat: 21.0 + addressCounter * 0.0007, lng: 105.82 };
@@ -108,14 +101,12 @@ describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
     const id = String(quote.route_snapshot_id);
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
     const route = quote.route as Json;
-    // The same shape as the P6-3 route view: status, distance_m, duration_s, route_version, geometry.
     expect(route).toEqual({ status: 'ROUTE', distance_m: 2500, duration_s: 420, route_version: VERSION_A, geometry: SHAPE_A });
     expect(route.distance_m).toBe(quote.distance_m);
     expect(await snapshotRow(id)).toMatchObject({ route_version: route.route_version, distance_m: route.distance_m, duration_s: route.duration_s, geometry: route.geometry });
   });
 
   it('one preview asks M14 once and fee.route is the stored snapshot byte for byte, never a second answer', async () => {
-    // The first M14 answer is the road the quote stores. A second answer (a route measured again) is a different road, so it can be told apart.
     answer = { km: 2.5, version: VERSION_A, shape: SHAPE_A, fail: false };
     queued = [
       { km: 2.5, version: VERSION_A, shape: SHAPE_A },
@@ -125,11 +116,9 @@ describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
     try {
       const fee = await preview(newAddress());
       const quote = fee.fee as Json;
-      // Exactly one M14 call for the preview, as before P6-3b: fee.route adds no call, and the second answer is never asked for.
       expect(routerCalls - callsBefore).toBe(1);
       expect(queued).toHaveLength(1);
       expect(quote).toMatchObject({ status: 'PRICED', distance_m: 2500 });
-      // The route of the preview equals the stored row the quote points to, field by field, and not the second answer.
       const row = await snapshotRow(String(quote.route_snapshot_id));
       expect(row).toMatchObject({ route_version: VERSION_A, distance_m: 2500, duration_s: 420, geometry: SHAPE_A });
       expect(quote.route).toEqual({ status: 'ROUTE', distance_m: row?.distance_m, duration_s: row?.duration_s, route_version: row?.route_version, geometry: row?.geometry });
@@ -160,17 +149,14 @@ describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
     const routeX = quoteX.route as Json;
     expect(routeX).toMatchObject({ route_version: VERSION_A, geometry: SHAPE_A });
 
-    // M14 now answers with another engine version and another road. A new quote for another address gets the new road.
     answer = { km: 2.5, version: VERSION_B, shape: SHAPE_B, fail: false };
     const quoteY = (await preview(newAddress())).fee as Json;
     expect(quoteY.route).toMatchObject({ route_version: VERSION_B, geometry: SHAPE_B });
     expect(String(quoteY.route_snapshot_id)).not.toBe(idX);
 
-    // The quote issued before the change keeps its stored road, and the object the customer already holds does not change.
     expect(await snapshotRow(idX)).toMatchObject({ route_version: VERSION_A, geometry: SHAPE_A, distance_m: 2500 });
     expect(routeX).toMatchObject({ route_version: VERSION_A, geometry: SHAPE_A });
 
-    // Placing with the old quote is refused: the fresh road for that address is the new one, so the Order is not created on the old quote.
     const body = checkoutBody(addressX, quoteX, { route_snapshot_id: idX });
     expect(refused(await asCustomer('POST', '/customers/me/orders', body))).toEqual({ status: 409, code: 'ORDER_QUOTE_CHANGED' });
     await expectNoOrderFor(String(body.client_ref));
@@ -187,18 +173,15 @@ describe('P6-3b quote route: preview fee.route from the quote snapshot', () => {
     expect(placed.status).toBe(201);
     const placedData = dataOf(placed) as Json;
     const orderId = String(placedData.order_id);
-    // The place response (an Order view, which carries the P6-3 top-level route) and the Order detail: the money fee block never carries a road.
     expect(placedData).toHaveProperty('money');
     expect((placedData.money as Json).fee).toMatchObject({ distance_m: 2500 });
     expect((placedData.money as Json).fee).not.toHaveProperty('route');
     const detail = ok(await asCustomer('GET', `/customers/me/orders/${orderId}`));
     expect((detail.money as Json).fee).toMatchObject({ distance_m: 2500 });
     expect((detail.money as Json).fee).not.toHaveProperty('route');
-    // List views never carry a route at all.
     const list = await asCustomer('GET', '/customers/me/orders');
     expect(list.status).toBe(200);
     expect(list.text).not.toContain('"route"');
-    // A later preview still gets its own road: the placed Order does not change what a new quote shows.
     const again = (await preview(newAddress())).fee as Json;
     expect(again.route).toMatchObject({ status: 'ROUTE' });
   });

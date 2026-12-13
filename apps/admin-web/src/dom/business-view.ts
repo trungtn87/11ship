@@ -8,16 +8,12 @@ import { BusinessOps } from './business-ops.js';
 const BASE='/v1/admin/business';
 const stateText:Record<string,string>={PENDING:'Chờ kiểm tra',CONFIRMED:'Đã xác nhận',REJECTED:'Từ chối',CANCELLED:'Đã hủy'};
 const tabs=[['overview','Tổng quan','◫'],['finance','Tài chính','₫'],['orders','Đơn hàng','▤'],['chat','Chat','◌'],['notifications','Thông báo','♧'],['ops','Vận hành','◇']] as const;
-/** Issue #237: what each tab needs, so a 403 says WHICH grant is missing (the server decides again on every call). */
 const tabNeeds:Record<string,string>={overview:'Tổng quan cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán/Shipper tương ứng với từng báo cáo.',finance:'Tài chính cần quyền chức năng "Ví / tài chính" (wallet.read).',orders:'Đơn hàng cần quyền xem ứng dụng Quán hoặc Shipper.',chat:'Chat cần quyền chức năng "Ví / tài chính" (wallet.read).',notifications:'Thông báo cần quyền chức năng "Ví / tài chính" (wallet.read).',ops:'Vận hành cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán hoặc Shipper.'};
 const time=(s:string)=>new Date(s).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
 const money=(n:number)=>n.toLocaleString('vi-VN')+' đ';
-/** Chart axis label: ISO day (yyyy-mm-dd) -> dd/mm; anything else is shortened as-is. */
 const shortDay=(v:string|number|null|undefined)=>{const s=String(v??'');const m=/^\d{4}-(\d{2})-(\d{2})/.exec(s);return m?`${m[2]}/${m[1]}`:s.slice(0,5);};
-/** Display-only Vietnamese labels for order status codes. Unknown codes keep the raw code so nothing is hidden. */
 const ORDER_STATUS_VI:Record<string,string>={NEW:'Mới',CONFIRMED:'Đã xác nhận',SEARCHING:'Đang tìm shipper',ASSIGNED:'Shipper đã nhận',PICKED_UP:'Đã lấy hàng',DELIVERED:'Đã giao',COMPLETED:'Hoàn tất',NOT_COMPLETED:'Không hoàn tất',CANCELLED_BY_CUSTOMER:'Khách hủy',CANCELLED_BY_SHOP:'Quán hủy',CANCELLED_BY_SHIPPER:'Shipper hủy',CANCELLED_BY_SYSTEM:'Hệ thống hủy',CANCELLED_BY_ADMIN:'Quản trị hủy'};
 const orderStatusText=(code:string)=>ORDER_STATUS_VI[code]??code;
-/** Chip tone by meaning: finished = green, cancelled/not completed = pale red, anything else in progress = yellow. Text always carries the meaning too. */
 const orderTone=(status:string,code:string)=>code==='COMPLETED'||code==='DELIVERED'?'biz-st-ok':status.startsWith('CANCELLED')||code==='NOT_COMPLETED'?'biz-st-cancel':'biz-st-pending';
 const dayKey=(iso:string)=>new Date(iso).toLocaleDateString('en-CA',{timeZone:'Asia/Ho_Chi_Minh'});
 const dayLabel=(iso:string)=>{const k=dayKey(iso);if(k===dayKey(new Date().toISOString()))return 'Hôm nay';if(k===dayKey(new Date(Date.now()-86400000).toISOString()))return 'Hôm qua';return new Date(iso).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric'});};
@@ -39,7 +35,7 @@ export class BusinessDashboard implements ShellHost {
     this.isSystem=role==='SYSTEM';
     this.host=layout.root;this.host.className='business-shell';
     const heading=h('div',{},h('p',{class:'business-eyebrow'},'11SHIP BUSINESS'),h('h1',{},'Điều hành kinh doanh'));
-    const theme=button('Sáng / tối',()=>{const dark=this.host?.dataset.theme!=='dark';if(this.host)this.host.dataset.theme=dark?'dark':'light';try{localStorage.setItem('11business.theme',dark?'dark':'light');}catch{/* optional */}});
+    const theme=button('Sáng / tối',()=>{const dark=this.host?.dataset.theme!=='dark';if(this.host)this.host.dataset.theme=dark?'dark':'light';try{localStorage.setItem('11business.theme',dark?'dark':'light');}catch{ }});
     try{this.host.dataset.theme=localStorage.getItem('11business.theme')??(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}catch{this.host.dataset.theme='light';}
     const logout=button('Đăng xuất',()=>void this.logout());
     const nav=h('nav',{class:'business-nav','aria-label':'Điều hướng chính'});
@@ -58,7 +54,7 @@ export class BusinessDashboard implements ShellHost {
   private navigate(tab:string,request?:string):void{history.pushState(null,'',`/business/${tab}${request?'?request='+encodeURIComponent(request):''}`);this.detailId=undefined;this.pollRoom=undefined;void this.refresh(true);}
   private current(epoch:number):boolean{return !!this.host&&epoch===this.mountEpoch;}
   private showError(e:unknown):void{if(!this.host)return;const forbidden=e instanceof BusinessApiError&&e.status===403;if(forbidden)this.clearSensitiveView();this.error.hidden=false;this.error.textContent=businessError(e)+(forbidden?' '+(tabNeeds[this.tab()]??'')+' Các mục khác vẫn dùng bình thường.':'');}
-  private async logout():Promise<void>{try{await this.api.call(BASE+'/push/unsubscribe',{});}catch{/* session-bound subscriptions also stop on server logout */}try{const r=await navigator.serviceWorker?.getRegistration('/business/');await(await r?.pushManager.getSubscription())?.unsubscribe();}catch{/* best effort cleanup of this browser endpoint */}await this.auth.logout();}
+  private async logout():Promise<void>{try{await this.api.call(BASE+'/push/unsubscribe',{});}catch{ }try{const r=await navigator.serviceWorker?.getRegistration('/business/');await(await r?.pushManager.getSubscription())?.unsubscribe();}catch{ }await this.auth.logout();}
   private async refresh(force:boolean):Promise<void>{
     if(!this.host||this.busy||document.visibilityState==='hidden')return;
     const active=document.activeElement;
@@ -90,7 +86,6 @@ export class BusinessDashboard implements ShellHost {
   }
   private query():string{const q=new URLSearchParams({range:this.range});if(this.range==='custom'){q.set('from',this.from);q.set('to',this.to);}return q.toString();}
   private tile(label:string,value:number|string|null|undefined,kind='count',previous?:number|string|null):HTMLElement {
-    // Delta only when the value differs from the previous period: an arrow and colour (plus text) mark the direction; no "no change" line.
     let delta='';let dir:'up'|'down'|'' ='';
     if(typeof value==='number'&&typeof previous==='number'&&value!==previous){
       if(previous===0)delta='Kỳ trước: 0';
@@ -113,7 +108,6 @@ export class BusinessDashboard implements ShellHost {
     if(r.truncated)out.push(h('p',{},'Đang hiển thị 100 dòng đầu. Xem báo cáo đầy đủ trong Web Admin.'));
     return out;
   }
-  /** Finance money report: grouped tiles (balances, cash flow, pending, reconciliation). Same data as the summary; no extra frame. */
   private moneyBlock(r:Report,previous?:Report):HTMLElement{
     type S=Report['summary'][number];
     const prev=(key:string)=>previous?.summary.find(p=>p.key===key)?.value;
@@ -287,7 +281,6 @@ export class BusinessDashboard implements ShellHost {
     for(const o of d.items){const code=o.display_status??o.status;const card=h('button',{type:'button',class:'business-button business-request biz-req'},h('span',{class:'biz-req-top'},h('span',{class:'biz-req-label'},o.shop_name),h('strong',{class:'biz-req-amount'},money(o.items_total_vnd))),h('span',{class:'biz-req-meta'},h('span',{class:'biz-state '+orderTone(o.status,code)},orderStatusText(code)),o.created_at?h('small',{class:'biz-time'},time(o.created_at)):undefined));card.onclick=()=>void this.orderDetail(o.order_id).catch(e=>this.showError(e));panel.append(card);}
     if(offset+20<d.total)panel.append(button('Xem tiếp',()=>void this.orders(offset+20,true).catch(e=>this.showError(e))));if(append)this.content.append(panel);else this.content.replaceChildren(panel);
   }
-  /** Silent = the 30 s refresh of the order already open: no DOM change when nothing changed; otherwise re-render and keep the draft, scroll and focus. */
   private async orderDetail(id:string,silent=false):Promise<void>{
     const epoch=this.mountEpoch;
     const d=await this.api.call<{shop:{name:string};recipient:{name:string;address_text:string};money:{items_total_vnd:number;fee:{amount_vnd:number|null}};display_status:string;created_at:string;version:number;can?:string[];items:{name:string;quantity:number;unit_price_vnd:number}[]}>('/v1/admin/orders/'+id);if(!this.current(epoch))return;
@@ -304,7 +297,6 @@ export class BusinessDashboard implements ShellHost {
     else panel.append(h('p',{class:'business-muted'},'Chỉ xem: tài khoản này không có thao tác xử lý đơn ở trạng thái hiện tại.'));
     panel.append(h('a',{href:'/operations/orders'},'Mở quản lý đơn hàng trong Web Admin'));this.content.replaceChildren(panel);keep?.();
   }
-  /** Captures what a silent re-render must not lose: typed reasons, scroll position and the focused control (matched by label/text). */
   private keepDraft():()=>void{
     const drafts=Array.from(this.content.querySelectorAll('textarea')).map(t=>t.value);
     const active=document.activeElement;
@@ -316,7 +308,6 @@ export class BusinessDashboard implements ShellHost {
       window.scrollTo(0,y);
     };
   }
-  /** Issue #236: only the actions the SERVER put in `can` for this actor, state and right. The reason is mandatory and one key belongs to one intent (a retry reuses it). */
   private orderActions(id:string,version:number,names:('cancel-order'|'close-not-completed')[]):HTMLElement{
     const label={'cancel-order':'Hủy đơn món','close-not-completed':'Đóng "Không hoàn tất"'} as const;
     const hint={'cancel-order':'Chỉ hủy được khi shipper chưa lấy hàng. Việc này kết thúc lần giao đang chạy và được ghi vào nhật ký kiểm toán.','close-not-completed':'Chỉ đóng khi giao thất bại và hàng đã về quán hoặc đã được xử lý. Không tự bồi thường hay hoàn tiền.'} as const;
@@ -339,7 +330,7 @@ export class BusinessDashboard implements ShellHost {
   private async restorePush():Promise<void>{
     try {const registration=await this.registerWorker();if(!registration||!('Notification'in window)||Notification.permission!=='granted')return;
       const sub=await registration.pushManager.getSubscription();if(sub){const j=sub.toJSON();await this.api.call(BASE+'/push/subscribe',{endpoint:j.endpoint,keys:j.keys});}
-    }catch{/* Inbox remains authoritative when a provider or configuration is unavailable. */}
+    }catch{ }
   }
   private async enablePush():Promise<void>{
     try{

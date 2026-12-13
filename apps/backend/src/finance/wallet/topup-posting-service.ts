@@ -9,15 +9,12 @@ import { TopupSettler } from './topup-settler';
 export interface CreditTopupInput {
   readonly walletId: string;
   readonly driverId: string;
-  /** The PENDING request this money settles (locked and checked by the caller). */
   readonly requestId: string;
-  /** The identity of the bank transaction, exactly as the bank statement gives it (edges trimmed by the caller, nothing else). */
   readonly bankId: string;
   readonly systemAccountId: string;
   readonly canonicalTransactionId: string;
   readonly actualAmountVnd: bigint;
   readonly receivedAtIso: string;
-  /** Who settles this money: an Administrator, or the automatic bank-evidence path. Stored on the topup; never defaulted. */
   readonly settledBy: TopupSettler;
 }
 
@@ -27,23 +24,10 @@ export interface CreditedTopup {
   readonly balanceAfterVnd: bigint;
 }
 
-/**
- * The M04-B2.2b participant that posts money RECEIVED: the one place a wallet balance goes up. It takes the caller's TransactionContext, opens no
- * transaction, commits nothing and calls no network. The caller has already locked, in ADR-004 order, the idempotency record, the administrator
- * (and its finance right), the Shipper root and the request; this class locks the wallet FOR UPDATE, then the receiving account FOR SHARE, and
- * writes, in this order: the bank record (IN), the topup, the ledger credit (signed +actual, sequence and balance_after from the locked wallet) and
- * the wallet balance (+actual, version +1; held is untouched). The database then proves it all again at COMMIT: one credit per topup, the topup and
- * its bank record pointing at each other with the same amount, balance = SUM(ledger), a CONFIRMED request. A bank transaction already recorded by anyone,
- * on any wallet, is BANK_TRANSACTION_ALREADY_RECORDED and the caller's transaction rolls back whole.
- */
 @Injectable()
 export class TopupPostingService {
   constructor(private readonly repository: TopupSettlementRepository) {}
 
-  /**
-   * ADR-004 3.1 step 4: the wallet root FOR UPDATE, taken by the caller right after the Shipper root and BEFORE any topup source row (the request).
-   * Returns false when the wallet does not exist or is not this Shipper's. Taking it again inside creditTopup is a no-op on a lock already held.
-   */
   async lockWalletOf(context: TransactionContext, walletId: string, driverId: string): Promise<boolean> {
     const wallet = await this.repository.lockWallet(context, walletId);
     return wallet !== undefined && wallet.driverId === driverId;
@@ -67,7 +51,6 @@ export class TopupPostingService {
     }
     const last = await this.repository.lastLedger(context, input.walletId);
     if ((last?.balanceAfterVnd ?? 0n) !== wallet.balanceVnd) {
-      // The ledger and the balance disagree before this credit: never post on top of a drift.
       throw new TechnicalError('internal', 'Wallet balance differs from its ledger');
     }
     const topupId = randomUUID();

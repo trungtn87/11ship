@@ -1,26 +1,4 @@
 #!/usr/bin/env bash
-# make-pki.sh — private CA and PostgreSQL server certificate for the self-hosted staging database (M00-VPS-01).
-# The server certificate names `localhost` (SAN DNS:localhost; deliberately NO IP address entry), because the backend and the
-# operator tools connect to the host name localhost and verify the chain AND the host name.
-#
-# TWO DIFFERENT PROCEDURES — do not mix them up:
-#
-#   1. NEW CA + certificate (first install, or a deliberate CA rotation):
-#        sudo ./make-pki.sh new /root/ship11-pki            (a single argument, `./make-pki.sh /root/ship11-pki`, means the same)
-#      Writes ca.key ca.crt server.key server.crt. This is a NEW CA: every copy of db-ca.crt (service, operator) must trust it
-#      before the server presents a certificate it signed. The runbook gives the order (trust both, switch, then retire).
-#
-#   2. RENEW THE SERVER CERTIFICATE UNDER THE SAME CA (the usual renewal; db-ca.crt does not change):
-#        sudo ./make-pki.sh renew-leaf <dir holding ca.crt and ca.key> /root/ship11-pki-2
-#      Needs the CA private key, which should be offline: restore it into a root-only directory (mode 700, ca.key mode 600) for
-#      this one command, then remove it. Writes server.key server.crt (new key pair) and a copy of the public ca.crt into the NEW
-#      directory; ca.key is never copied there. Refuses unless ca.key matches ca.crt and the CA is valid for at least 30 more days.
-#
-# Files (mode 600 for keys, 644 for certificates). ca.crt is public (DB_SSL_CA_FILE). ca.key can mint certificates this database
-# is trusted under: keep it offline. server.* go to /etc/postgresql/17/main/tls/ (owner postgres, key mode 600).
-# Validity: CA 3650 days; server certificate 825 days (shortened to end before the CA when renewing late).
-# Neither procedure overwrites anything: the target directory must not exist. Prints only fingerprints and paths, never key
-# material. Needs openssl 3.
 set -euo pipefail
 umask 077
 
@@ -44,7 +22,6 @@ case "${1:-}" in
   *) mode="new" ;;
 esac
 
-# Issues server.key / server.crt, signed by ca.crt in the current directory; $1 = validity in days, $2 = CA key (default ./ca.key).
 issue_leaf() {
   local days="$1" ca_key="${2:-ca.key}"
   openssl ecparam -name prime256v1 -genkey -noout -out server.key
@@ -59,7 +36,6 @@ EXT
   rm -f server.csr server.ext ca.srl
 }
 
-# Self-check: the chain verifies against ca.crt and the host name localhost is covered; an IP address is not.
 check_leaf() {
   openssl verify -CAfile ca.crt -verify_hostname localhost server.crt >/dev/null
   if openssl verify -CAfile ca.crt -verify_ip 127.0.0.1 server.crt >/dev/null 2>&1; then
@@ -90,7 +66,6 @@ if [ "$mode" = "new" ]; then
   exit 0
 fi
 
-# renew-leaf
 ca_dir="${1:-}"
 dir="${2:-}"
 [ -n "$ca_dir" ] && [ -n "$dir" ] || usage

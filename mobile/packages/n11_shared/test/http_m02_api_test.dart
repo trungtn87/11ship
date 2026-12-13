@@ -90,7 +90,6 @@ void main() {
     final Map<String, Object?> sent = jsonDecode(t.api.to('POST', '/v1/shop/me/menu/images').single.body) as Map<String, Object?>;
     expect(sent['content_type'], 'image/jpeg');
     expect(base64Decode(sent['data_base64']! as String), <int>[0xff, 0xd8, 0xff, 1, 2, 3, 4]);
-    // OD-2: the upload carries the key of the picked picture; the same object retried keeps it, a new pick gets another.
     expect(t.api.to('POST', '/v1/shop/me/menu/images').single.headers['idempotency-key'], picked.idempotencyKey);
     expect(PickedImage(bytes: picked.bytes, contentType: picked.contentType).idempotencyKey, isNot(picked.idempotencyKey));
   });
@@ -113,6 +112,7 @@ void main() {
           'data': <String, Object?>{
             'shop_id': 's1',
             'logo_url': '/v1/shops/s1/logo?v=3',
+            'banner_url': '/v1/shops/s1/banner?v=3',
             'name': 'Ốc 11',
             'address_text': '12 Phố Kim Đồng',
             'timezone': 'Asia/Ho_Chi_Minh',
@@ -132,6 +132,7 @@ void main() {
     final HttpPublicShopApi shops = HttpPublicShopApi(transport: api, base: base);
     final ShopMenuView view = await shops.load('s1');
     expect(view.logoUrl, 'https://api.example.test/v1/shops/s1/logo?v=3');
+    expect(view.bannerUrl, 'https://api.example.test/v1/shops/s1/banner?v=3');
     expect(view.availabilityReason, 'OUTSIDE_BUSINESS_HOURS');
     expect(view.serverNow, DateTime.utc(2026, 10, 14, 11, 30));
     expect(view.hours[0].single.open, '17:00');

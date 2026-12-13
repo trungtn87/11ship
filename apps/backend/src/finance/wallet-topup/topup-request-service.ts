@@ -22,13 +22,6 @@ const RESOURCE = 'wallet_topup_request';
 const EVENT_CHANGED = 'wallet.topup_request.changed.v1';
 const OPERATION = { create: 'wallet.topup_request.create.v1', cancel: 'wallet.topup_request.cancel.v1', report: 'wallet.topup_request.report.v1' } as const;
 
-/**
- * The Shipper's own top-up REQUESTS (M04-B2.1). A request asks for money and never moves any: this service writes nothing to the wallet
- * balance, the ledger, a topup or a bank record. The caller is the authenticated principal only (no driver, wallet or user id in any
- * path, query or body). Each write is ONE transaction opened by the idempotency executor: record -> user row -> CURRENT session row ->
- * driver row FOR UPDATE -> (wallet) -> request -> audit -> outbox -> the executor's record, in the lock order of ADR-004 3.1.
- * Reads take only shared locks on the user and session, write nothing and never create a wallet.
- */
 @Injectable()
 export class TopupRequestService {
   constructor(
@@ -44,7 +37,6 @@ export class TopupRequestService {
     private readonly outbox: OutboxWriter,
   ) {}
 
-  /** The receiving accounts the system accepts money on. Empty until a SYSTEM-only package configures a real one. */
   async receivingAccounts(principal: AuthPrincipal): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       await this.#reader(context, principal);
@@ -53,11 +45,6 @@ export class TopupRequestService {
     });
   }
 
-  /**
-   * A new request id whose transfer code no request holds (any state). The code is 40 bits of the id, so a collision is rare but possible;
-   * a taken code is never reused, because the automatic bank matching (M04 SePay step 1) finds a request by its code alone. The unique
-   * index on transfer_code_key is the final guard; this loop is the normal path.
-   */
   async #freshRequestId(context: TransactionContext): Promise<string> {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const candidate = randomUUID();
@@ -108,19 +95,14 @@ export class TopupRequestService {
       },
       async (context) => {
         const { actor, driver } = await this.#writer(context, principal);
-        // P5-6a: no NEW top-up request while the owner's account deletion is pending (requests already made are finished normally).
         await this.authority.assertNewWorkAllowed(context, actor);
-        // Owner lock 2026-10-28 (#256): no NEW request once the closure is asked. Decided here, under the driver row lock, so a create racing the move to CLOSING
-        // is serialized with it. Not in #writer: a replay of a request committed before CLOSING must still answer, and a PENDING one can still be cancelled.
         if (driver.status === 'CLOSING') {
           throw new AppError('TOPUP_NOT_ALLOWED_WHEN_CLOSING');
         }
-        // The minimum is read from the database at this moment; a request made before a change keeps the amount it was made with.
         const limits = await this.limits.limits(context);
         if (amountVnd < limits.topupMinVnd) {
           throw new AppError('TOPUP_AMOUNT_BELOW_MINIMUM');
         }
-        // A request is only taken when there is a real account to pay to: otherwise the Shipper could believe an address exists.
         if ((await this.requests.listReceivingAccounts(context)).length === 0) {
           throw new AppError('TOPUP_RECEIVING_ACCOUNT_NOT_CONFIGURED');
         }
@@ -158,8 +140,6 @@ export class TopupRequestService {
         if (current.state !== 'PENDING') {
           throw new AppError('TOPUP_REQUEST_STATE_CONFLICT');
         }
-        // Owner 2026-11-27: once the Shipper has reported the transfer the request can no longer be cancelled (the money may already be on its way; the
-        // settlement or an Administrator decides it). The repository UPDATE repeats the condition, so a report racing this cancel is decided by the database.
         if (current.reportedAtMs !== null) {
           throw new AppError('TOPUP_REQUEST_STATE_CONFLICT');
         }
@@ -168,7 +148,6 @@ export class TopupRequestService {
         }
         const cancelled = await this.requests.cancelPending(context, topupRequestId, expectedVersion, actor.userId);
         if (cancelled === undefined) {
-          // The row was locked and checked just above, so this is unreachable; never guess, roll the transaction back.
           throw new TechnicalError('internal', 'Top-up request changed under its lock');
         }
         await this.#record(context, actor, requestId, OPERATION.cancel, 'cancelled', cancelled);
@@ -178,11 +157,6 @@ export class TopupRequestService {
     return outcome.payload as JsonObject;
   }
 
-  /**
-   * "Xác nhận đã chuyển tiền": the Shipper says the transfer was made. Only the owner, only while PENDING. A second report (same or another
-   * key) answers the current request and writes nothing. State and version never change: the settlement credits a PENDING request whether
-   * or not it was reported, so a report decides nothing. A request already decided is refused with a state conflict.
-   */
   async report(principal: AuthPrincipal, topupRequestId: string, key: string | readonly string[] | undefined, requestId: string): Promise<JsonObject> {
     const outcome = await this.executor.execute(
       {
@@ -203,12 +177,10 @@ export class TopupRequestService {
           throw new AppError('TOPUP_REQUEST_STATE_CONFLICT');
         }
         if (current.reportedAtMs !== null) {
-          // Reported before: the current answer, nothing written, no new audit line or event.
           return { status: 200, replayGuard: { user_id: actor.userId }, payload: view(current) };
         }
         const reported = await this.requests.reportPending(context, topupRequestId);
         if (reported === undefined) {
-          // The row was locked and checked just above, so this is unreachable; never guess, roll the transaction back.
           throw new TechnicalError('internal', 'Top-up request changed under its lock');
         }
         await this.#record(context, actor, requestId, OPERATION.report, 'reported', reported);
@@ -218,7 +190,6 @@ export class TopupRequestService {
     return outcome.payload as JsonObject;
   }
 
-  /** A replay answers only after the CURRENT session, role and profile are authorized again under the same locks. */
   #replay(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,
@@ -232,7 +203,6 @@ export class TopupRequestService {
     };
   }
 
-  /** Reader: shared locks on the user and session; the Shipper profile is read, not locked. */
   async #reader(context: TransactionContext, principal: AuthPrincipal): Promise<DriverRow> {
     const actor = await this.authority.lock(context, principal, 'share');
     await this.#assertShipDriver(context, actor);
@@ -240,7 +210,6 @@ export class TopupRequestService {
     return assertUsable(driver);
   }
 
-  /** Writer: user row, CURRENT session row, then the driver row FOR UPDATE (the guard root of everything money-related). */
   async #writer(context: TransactionContext, principal: AuthPrincipal): Promise<{ actor: ClientActor; driver: DriverRow }> {
     const actor = await this.authority.lock(context, principal, 'update');
     await this.#assertShipDriver(context, actor);
@@ -248,7 +217,6 @@ export class TopupRequestService {
     return { actor, driver };
   }
 
-  /** The 11Ship app, the DRIVER hat on the locked session AND the DRIVER role still held now (read under the user lock already taken). */
   async #assertShipDriver(context: TransactionContext, actor: ClientActor): Promise<void> {
     assertShipDriverContext(actor);
     if (!(await this.users.hasRole(context, actor.userId, 'DRIVER'))) {
@@ -268,7 +236,6 @@ export class TopupRequestService {
       outcome: 'SUCCESS',
       metadata: { change, state: row.state },
     });
-    // The event carries the identifier, the state and the version only: no amount owner, bank, phone, note or picture.
     await this.outbox.append(context, {
       eventType: EVENT_CHANGED,
       eventSchemaVersion: 1,
@@ -280,14 +247,12 @@ export class TopupRequestService {
   }
 }
 
-/** The caller must wear the Shipper hat of the 11Ship app: app SHIP and the active role DRIVER on the locked session. */
 function assertShipDriverContext(actor: ClientActor): void {
   if (actor.app !== 'SHIP' || actor.storedActiveRole !== 'DRIVER') {
     throw new AppError('ROLE_NOT_AVAILABLE');
   }
 }
 
-/** A Shipper profile must exist and not be CLOSED. PENDING is allowed: the first top-up is what lets the profile be activated. */
 function assertUsable(driver: DriverRow | undefined): DriverRow {
   if (driver === undefined) {
     throw new AppError('DRIVER_NOT_FOUND');
@@ -303,7 +268,6 @@ function view(row: TopupRequestRow): JsonObject {
     request_id: row.requestId,
     transfer_code: topupTransferCodeOf(row.requestId),
     amount_requested_vnd: Number(row.amountRequestedVnd),
-    // The amount really credited (CONFIRMED only; null otherwise). Shown next to the requested amount when the two differ.
     amount_credited_vnd: row.creditedAmountVnd === undefined || row.creditedAmountVnd === null ? null : Number(row.creditedAmountVnd),
     state: row.state,
     version: row.version,

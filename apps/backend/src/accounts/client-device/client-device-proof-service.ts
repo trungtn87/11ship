@@ -17,7 +17,6 @@ import {
   verifySignature,
 } from './device-messages';
 
-/** What the HTTP adapter hands over: the bytes and the target exactly as they arrived. */
 export interface NativeRequestEvidence {
   readonly method: string;
   readonly url: string;
@@ -25,7 +24,6 @@ export interface NativeRequestEvidence {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
 }
 
-/** A verified registration grant presented to login / register (not consumed yet: the business transaction consumes it). */
 export interface NativeAuthProof {
   readonly tokenDigest: Buffer;
   readonly keyId: string;
@@ -40,14 +38,6 @@ function header(headers: NativeRequestEvidence['headers'], name: string): string
   return typeof value === 'string' ? value : undefined;
 }
 
-/**
- * Verification of the per-request device proof (contract11 section 8) and of the registration-token proof of login / register.
- *
- * The signature is checked first (it needs the stored public key only), then the time window against the DATABASE clock, and
- * only then the nonce is inserted, in a transaction of its own: a replayed (key, nonce) is refused, the nonce survives the
- * rollback of any later business transaction, and garbage that fails the signature cannot fill the table.
- * Every failure of a proof is the one answer DEVICE_PROOF_INVALID; a request without the headers is DEVICE_PROOF_REQUIRED.
- */
 @Injectable()
 export class ClientDeviceProofService {
   constructor(
@@ -56,10 +46,6 @@ export class ClientDeviceProofService {
     @Optional() @Inject(CLIENT_DEVICE_TRUST) private readonly trust: ClientDeviceTrust | undefined,
   ) {}
 
-  /**
-   * Proof of a Bearer request of a NATIVE session. `allowDetached` is for logout only: the proof must still come from the key
-   * the session was issued to, even when its binding was replaced meanwhile (so a stale token can still be logged out).
-   */
   async verifyBearerRequest(
     evidence: NativeRequestEvidence,
     token: string,
@@ -124,12 +110,6 @@ export class ClientDeviceProofService {
     await this.#freshAndUnique(key.keyId, Number(timeHeader), nonce);
   }
 
-  /**
-   * Proof of a login / register request: the registration token from POST /device/registrations, the key behind it, and the
-   * AUTH message over environment, method, path, body, Idempotency-Key and token (plus this request's time and nonce).
-   * The grant is NOT consumed here: a replay of a committed request presents the same, already consumed, token; only the first
-   * execution consumes it, inside its own business transaction.
-   */
   async verifyAuthRequest(
     evidence: NativeRequestEvidence,
     app: ClientApp,
@@ -146,7 +126,6 @@ export class ClientDeviceProofService {
     const token = fromBase64Url(registration, 32);
     const nonce = fromBase64Url(nonceHeader, 32);
     const signature = fromBase64Url(signatureHeader, SIGNATURE_MAX_BYTES);
-    // Validate the shape (canonical UUID) but sign over the bytes exactly as sent.
     parseIdempotencyKey(idempotencyKeyHeader);
     const idempotencyKey = typeof idempotencyKeyHeader === 'string' ? idempotencyKeyHeader : '';
     if (
@@ -188,7 +167,6 @@ export class ClientDeviceProofService {
     return { tokenDigest, keyId: key.keyId };
   }
 
-  /** Window of +-60 s on the database clock, then the nonce barrier, both outside any business transaction. */
   async #freshAndUnique(keyId: string, time: number, nonce: Buffer): Promise<void> {
     const accepted = await this.transactions.withTransaction(async (context) => {
       const now = await this.devices.nowSeconds(context);

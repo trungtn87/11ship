@@ -8,11 +8,6 @@ import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from '.
 import { ActivatedAdmin, activatedAdmin, changeGrant, getAs, Login, permission, postAs, purgeDeliveriesOfShops, purgeGrants, seedDelivery, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
-// M12-A on a REAL PostgreSQL and the real administration pipeline. The database is shared with other suites, so every figure is checked as a DELTA of what
-// this suite seeded. What is proved: who sees which figure (FORBIDDEN / NOT_READY are never 0), the Vietnam day boundary, a tile and the list it opens
-// share one number, a "stopped" search that was called again is not counted, and the money figures come from the ledger (a confirmed top-up) - and a revoked right
-// stops working at the next call.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const VIETNAM_OFFSET = 7 * 3_600_000;
@@ -87,7 +82,6 @@ describe('M12-A — overview', () => {
     for (const [group, metric] of [['deliveries_period', 'created'], ['deliveries_now', 'searching'], ['partners_now', 'shops_online'], ['partners_now', 'shippers_accepting'], ['partners_now', 'shippers_eligible'], ['money_now', 'wallet_balance_vnd'], ['money_period', 'commission_vnd']]) {
       expect(asSystem.groups[group].metrics[metric].status).toBe('OK');
     }
-    // Orders (M10), withdrawals (M04-C) and complaints (M11) are built and read from their owners; only the shop review step does not exist (a shop is never "waiting for approval").
     expect(asSystem.groups.orders.metrics.created.status).toBe('OK');
     expect(asSystem.groups.orders.metrics.awaiting_confirmation.status).toBe('OK');
     expect(asSystem.groups.money_period.metrics.withdrawal_vnd.status).toBe('OK');
@@ -103,9 +97,7 @@ describe('M12-A — overview', () => {
     expect(driver.groups.money_now.metrics.wallet_balance_vnd).toEqual({ status: 'FORBIDDEN' });
     expect(driver.groups.money_period.metrics.commission_vnd).toEqual({ status: 'FORBIDDEN' });
     expect(todoOf(driver, 'topups_pending')).toEqual({ key: 'topups_pending', status: 'FORBIDDEN' });
-    // Shipper profiles waiting for review need the REVIEW right on DRIVER, not just VIEW.
     expect(todoOf(driver, 'shipper_profiles_pending')).toEqual({ key: 'shipper_profiles_pending', status: 'FORBIDDEN' });
-    // The success rate of a figure the actor may not read is a status, not 0/0.
     const shop = await data(shopViewer.login);
     expect(shop.groups.partners_now.metrics.shops_online.status).toBe('OK');
     expect(shop.groups.partners_now.metrics.shippers_accepting).toEqual({ status: 'FORBIDDEN' });
@@ -128,8 +120,8 @@ describe('M12-A — overview', () => {
     const now = Date.now();
     const today = resolvePeriod('today', now);
     const yesterdayStart = today.fromMs - DAY;
-    const lastOfYesterday = new Date(today.fromMs - 1).toISOString(); // 23:59:59.999 Vietnam
-    const firstOfToday = new Date(today.fromMs).toISOString(); // 00:00:00.000 Vietnam
+    const lastOfYesterday = new Date(today.fromMs - 1).toISOString();
+    const firstOfToday = new Date(today.fromMs).toISOString();
     const beforeYesterday = await data(systemLoginOf(system), 'range=yesterday');
     const beforeToday = await data(systemLoginOf(system), 'range=today');
     await seedDelivery(admin.pool, { shopId, userId: system.account.userId, createdAtIso: lastOfYesterday });
@@ -139,11 +131,9 @@ describe('M12-A — overview', () => {
     expect(value(afterYesterday, 'deliveries_period', 'created') - value(beforeYesterday, 'deliveries_period', 'created')).toBe(1);
     expect(value(afterToday, 'deliveries_period', 'created') - value(beforeToday, 'deliveries_period', 'created')).toBe(1);
     expect(afterYesterday.period.from_day).toBe(new Date(yesterdayStart + VIETNAM_OFFSET).toISOString().slice(0, 10));
-    // The same custom day through the explicit range answers the same number.
     const day = afterYesterday.period.from_day as string;
     const custom = await data(systemLoginOf(system), `range=custom&from=${day}&to=${day}`);
     expect(value(custom, 'deliveries_period', 'created')).toBe(value(afterYesterday, 'deliveries_period', 'created'));
-    // The tile's link opens the list with the same filter, and the list's total is the tile's number.
     const link = afterYesterday.groups.deliveries_period.metrics.created.link as Json;
     expect(link.area).toBe('deliveries');
     const list = adminData(await getAs(admin, systemLoginOf(system), `/deliveries?${new URLSearchParams(link.query).toString()}&limit=1`)) as Json;
@@ -197,7 +187,7 @@ describe('M12-A — overview', () => {
 
     const confirmed = await postAs(admin, system$, `/finance/topup-requests/${requestId}/confirm`, {
       expected_version: 1,
-      actual_amount_vnd: 60_000, // the ACTUAL amount, not the requested 100 000
+      actual_amount_vnd: 60_000,
       bank_id: 'VCB',
       system_owned_account_id: accountId,
       canonical_transaction_id: `FT${Math.floor(1e11 + Math.random() * 9e11)}`,
@@ -210,11 +200,9 @@ describe('M12-A — overview', () => {
     expect(value(after, 'money_now', 'wallet_balance_vnd') - value(before, 'money_now', 'wallet_balance_vnd')).toBe(60_000);
     expect(value(after, 'money_now', 'wallet_available_vnd') - value(before, 'money_now', 'wallet_available_vnd')).toBe(60_000);
     expect(pendingBefore - value(after, 'money_now', 'topup_pending')).toBe(1);
-    // A top-up is a deposit, not revenue: commission and adjustments did not move.
     expect(value(after, 'money_period', 'commission_vnd')).toBe(value(before, 'money_period', 'commission_vnd'));
     expect(value(after, 'money_period', 'adjustment_net_vnd')).toBe(value(before, 'money_period', 'adjustment_net_vnd'));
 
-    // Revoked: the very next call of the same session no longer shows money (FORBIDDEN, not 0).
     expect((await changeGrant(admin, system, 'revoke', reader.userId, 'wallet.read', 1)).status).toBe(200);
     const revoked = await data(reader.login);
     expect(revoked.groups.money_now.metrics.wallet_balance_vnd).toEqual({ status: 'FORBIDDEN' });

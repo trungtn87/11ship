@@ -1,8 +1,5 @@
 'use strict';
 
-// CI helper: turns the tail of a step's captured output into a GitHub error annotation, so a
-// failure can be read from the run's annotations without downloading the job log.
-// Usage: node scripts/annotate-log.js <label> <log-file> [lines]
 const { existsSync, readFileSync } = require('node:fs');
 
 const [label, file, linesArg] = process.argv.slice(2);

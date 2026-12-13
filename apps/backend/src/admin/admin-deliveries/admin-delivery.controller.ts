@@ -9,12 +9,6 @@ import { AdminOrderChatService } from '../admin-orders/admin-order-chat-service'
 import { AdminDeliveryService } from './admin-delivery-service';
 import { parseAdminAction, parseAdminActionBody, parseAdminDeliveryId, parseAdminListQuery, parseNoQuery } from '../../orders-delivery/delivery/admin-delivery-validation';
 
-/**
- * /v1/admin/deliveries (M07.07, Administration web): GET list with counters, GET detail and one POST per exception action. The SESSION cookie is the
- * only credential; the actor comes from the session and the target from the path, never from a body. Same order as every administration write:
- * transport, quota, strict parser, cookie/CSRF precheck, then the service authorizes again under locks. There is no route that sets a status, no
- * delete and no "create delivery": a delivery is created by a shop and moved by the shop and the Shipper. No-store comes from the module.
- */
 @Controller('admin/deliveries')
 export class AdminDeliveryController {
   readonly #transport: AdminTransport;
@@ -61,7 +55,6 @@ export class AdminDeliveryController {
     return { data: outcome.payload };
   }
 
-  /** The conversation of a DIRECT delivery (no order around it; #191). An ORDER delivery's conversation is the order's (`/admin/orders/:id/chat`). */
   @Get(':delivery_id/chat')
   async chatRead(@Param('delivery_id') id: string, @Query() query: unknown, @Req() request: AdminRequest) {
     const token = this.#transport.read(request);

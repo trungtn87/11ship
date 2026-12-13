@@ -5,9 +5,6 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { CommandRunner, createPlatform } from './test-sms-platform';
 import { PrivacyError, ensureStateDir, locateState, verifyStateDir, verifyStateFile } from './test-sms-private-fs';
 
-// TS07/TS09 (private state): POSIX owner and modes, symlink refusal and the Windows ACL path (driven by a fake
-// PowerShell runner here; the real Windows ACL is exercised by the windows-2022 CI job and the Owner runbook).
-
 const posix = process.platform === 'linux' || process.platform === 'darwin';
 const created: string[] = [];
 

@@ -15,11 +15,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * The shop's Orders (M10), behind the client session guard. Identity is the principal only: the only identifier in a path is the Order, resolved against the
- * caller's OWN shop, so another shop's Order reads as not found. There is no route to create an Order for a shop, set a status or a total: the shop edits lines
- * before confirming, confirms or refuses, calls a Shipper, cancels or closes. Every write takes an Idempotency-Key and the Order version.
- */
 @UseGuards(SessionAuthGuard)
 @Controller('shop/me/orders')
 export class OrderShopController {
@@ -53,7 +48,6 @@ export class OrderShopController {
     return { data: outcome.payload };
   }
 
-  /** Kept for the APK from before the "ready" step was removed; it only checks and answers the Order (see OrderShopService.readyCompat). */
   @Post(':order_id/ready')
   @HttpCode(200)
   async ready(@Param('order_id') id: string, @Body() body: unknown, @Headers('idempotency-key') key: Key, @Req() request: AuthenticatedRequest) {
@@ -116,7 +110,6 @@ export class OrderShopController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

@@ -42,11 +42,6 @@ interface MiddlewareResponse {
   writeHead: (...args: unknown[]) => unknown;
 }
 
-/**
- * Transport rules for EVERY response of /v1/admin-activation/*, errors included (contract section 6.1): never cached, no
- * referrer, no sniffing, no ETag / Last-Modified and never a 304 (the conditional request headers are dropped before the
- * framework can compare them, and a validator is stripped if one is generated anyway). CORS is not enabled anywhere.
- */
 export function activationTransportMiddleware(request: MiddlewareRequest, response: MiddlewareResponse, next: () => void): void {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('Pragma', 'no-cache');
@@ -63,12 +58,6 @@ export function activationTransportMiddleware(request: MiddlewareRequest, respon
   next();
 }
 
-/**
- * HTTP adapter of the account activation, under /v1/admin-activation. It enforces the transport rules (exact Origin,
- * JSON content type, 4 KiB), reserves the ingress quota of every POST BEFORE anything is parsed or looked up, parses
- * strictly, calls ONE service method and sets / clears the activation cookie. The invitation token appears only in the
- * body of POST /start; nothing here logs a body, a header or a cookie.
- */
 @Controller(ACTIVATION_ROUTE_PREFIX)
 export class AdminActivationController {
   readonly #origin: string;
@@ -87,7 +76,6 @@ export class AdminActivationController {
   async start(@Body() body: unknown, @Req() request: ActivationRequest, @Res() response: ActivationResponse): Promise<void> {
     await this.#post(request, response, body, async (meta) => {
       const token = parseStartBody(body);
-      // The cookie is optional here and an invalid one is ignored, never a 401.
       return this.activation.start(readCookieToken(request.headers.cookie, ACTIVATION_COOKIE), token, meta);
     });
   }
@@ -180,13 +168,6 @@ export class AdminActivationController {
     });
   }
 
-  // ----- shared ---------------------------------------------------------------------------------------------------
-
-  /**
-   * Every activation POST, in the order of contract 6.1 / 8: Origin and content type (before any database work), the
-   * ingress quota in its own committed transaction, then the strict parse and the service call. A 401 for the activation
-   * session also clears the cookie.
-   */
   async #post(
     request: ActivationRequest,
     response: ActivationResponse,

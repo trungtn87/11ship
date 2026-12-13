@@ -12,7 +12,6 @@ describe('CLIENT_AUTH_WEB_ENABLED (off by default)', () => {
   it('is off when unset or false, and then the origins variable is not read at all', () => {
     expect(parseClientWeb({})).toEqual({ ok: true, config: undefined });
     expect(parseClientWeb({ [CLIENT_AUTH_WEB_ENABLED_ENV]: 'false' })).toEqual({ ok: true, config: undefined });
-    // A broken or wildcard list is ignored while the switch is off: it cannot widen anything.
     expect(parseClientWeb({ [CLIENT_AUTH_WEB_ENABLED_ENV]: 'false', [CLIENT_AUTH_WEB_ALLOWED_ORIGINS_ENV]: '*' })).toEqual({
       ok: true,
       config: undefined,

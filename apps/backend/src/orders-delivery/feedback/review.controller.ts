@@ -13,23 +13,15 @@ const requestIdOf = (request: { requestId?: string }): string => request.request
 
 function principalOf(request: AuthenticatedRequest): AuthPrincipal {
   if (request.auth === undefined) {
-    // Unreachable behind the guard; fail closed rather than act without an identity.
     throw new AppError('SESSION_INVALID');
   }
   return request.auth;
 }
 
-/**
- * The ratings of M11.01 as the apps use them. Identity is the principal only: the only identifiers in a path are the order, the delivery or the rating,
- * resolved against what the caller really is (their account's order, their shop's delivery or rating), so another account's reads as not found.
- * Every write takes an Idempotency-Key. There is NO route that edits or deletes a rating, and none for the shop to report one.
- */
 @UseGuards(SessionAuthGuard)
 @Controller()
 export class ReviewController {
   constructor(private readonly reviews: ReviewService) {}
-
-  // ---- customer ------------------------------------------------------------------------------------------------------------------
 
   @Get('customers/me/orders/:order_id/reviews')
   async customerState(@Param('order_id') id: string, @Req() request: AuthenticatedRequest, @Query() query: unknown) {
@@ -73,8 +65,6 @@ export class ReviewController {
     return { data: outcome.payload };
   }
 
-  // ---- shop ----------------------------------------------------------------------------------------------------------------------
-
   @Get('shop/me/deliveries/:delivery_id/review')
   async shopDelivery(@Param('delivery_id') id: string, @Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectBodyAndQuery(request, query);
@@ -107,15 +97,12 @@ export class ReviewController {
     return { data: await this.reviews.replyHistory(principalOf(request), parseUuid(id)) };
   }
 
-  // ---- Shipper -------------------------------------------------------------------------------------------------------------------
-
   @Get('driver/reviews')
   async shipperReviews(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
     return { data: await this.reviews.shipperOwnReviews(principalOf(request), parseShipperReviewListQuery(query)) };
   }
 }
 
-/** What anybody may read: the public ratings of a shop (no session). Read only, never cached, nothing personal in the answer. */
 @Controller()
 export class PublicReviewController {
   constructor(private readonly reviews: ReviewService) {}

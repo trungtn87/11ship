@@ -7,23 +7,11 @@ import { AppError } from '../../platform/common/app-errors';
 import { ServiceAreaRepository } from '../../merchants/shop/service-area-repository';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 
-/** One choice of GET /v1/onboarding/shop/service-areas. Exactly these two fields: no code, no status, no geometry. */
 export interface ServiceAreaChoice {
   readonly service_area_id: string;
   readonly name: string;
 }
 
-/**
- * Read side of the area choice in Shop onboarding: the ACTIVE service areas a person can put on a shop draft, so a client
- * lists real identifiers instead of asking for one to be typed. One read transaction and nothing else: it writes no audit
- * row, no outbox event and no idempotency record, and it takes no lock on an area (a deactivation between this read and a
- * save is caught by the FOR SHARE re-check that save and complete already make).
- *
- * The caller is the authenticated principal only. The authorization that counts runs inside the transaction through the
- * client session authority (user row, CURRENT session row FOR SHARE, fresh database clock, client-session and platform gates,
- * ordinary account; the account origin policy refuses an unverified test account unless that test mode is on), and then
- * the account must hold the CUSTOMER role.
- */
 @Injectable()
 export class ShopServiceAreaQueryService {
   constructor(

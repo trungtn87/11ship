@@ -5,8 +5,6 @@ import 'package:ship/ship_alerts.dart';
 import 'package:ship/ship_home.dart';
 import 'package:ship/ship_m07.dart';
 
-// #194: which ONE alert the home shows, and the label/explanation on the map. Pure functions of state, so every combination is a table row.
-
 ShipAlert? alert({
   bool intent = true,
   bool hasWork = false,
@@ -156,7 +154,6 @@ void main() {
       expect(v.facts, contains('Vị trí lần cuối lúc ${clockText(t0)} — chưa được cập nhật'));
       expect(v.facts.where((String f) => f.startsWith('Độ chính xác')), isEmpty, reason: 'an old sample\'s accuracy is not shown as current');
       expect(v.showPin, isFalse);
-      // Just inside the window it is still live.
       expect(view(ackAt: t0, fixAt: t0, hasFix: true, now: const Duration(seconds: 99)).label, 'Đang chia sẻ vị trí');
     });
 
@@ -288,7 +285,6 @@ void main() {
   });
 }
 
-/// The home layout around a location view, as the app draws it (label over the map area, explanation under it).
 class ShipHomeLayoutProbe extends StatelessWidget {
   const ShipHomeLayoutProbe({super.key, required this.view});
 

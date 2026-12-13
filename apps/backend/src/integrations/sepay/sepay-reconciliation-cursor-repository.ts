@@ -4,18 +4,11 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 export const SEPAY_CURSOR_KEY = 'SEPAY_COMPANY';
 
 export interface ReconciliationCursor {
-  /** The id of the last transaction of the last completely committed run; null on the very first run. */
   readonly lastTransactionUuid: string | null;
-  /** The earliest time (epoch ms) the job may call SePay again after a 429; null when not backing off. */
   readonly notBeforeMs: number | null;
-  /** When the cursor last moved (epoch ms), or when it was seeded. Used to tell a quiet period from a cursor that no longer moves. */
   readonly advancedAtMs: number;
 }
 
-/**
- * The one cursor row of the reconciliation job (app.sepay_reconciliation_cursor, seeded by the migration). The runtime may read and update it,
- * never insert or delete. The cursor moves only in [record] called after a whole run committed; a failed run writes only its outcome.
- */
 @Injectable()
 export class SepayReconciliationCursorRepository {
   async read(context: TransactionContext): Promise<ReconciliationCursor> {
@@ -37,10 +30,6 @@ export class SepayReconciliationCursorRepository {
     };
   }
 
-  /**
-   * Records the outcome of a run. A null lastTransactionUuid keeps the stored cursor; a value moves it and stamps cursor_advanced_at (only after a
-   * complete run). A null notBeforeMs clears any back-off.
-   */
   async record(context: TransactionContext, input: { readonly lastTransactionUuid: string | null; readonly outcome: string; readonly notBeforeMs: number | null }): Promise<void> {
     const result = await context.query(
       `UPDATE app.sepay_reconciliation_cursor

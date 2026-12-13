@@ -1,15 +1,10 @@
 'use strict';
 
-// Dry run of the M13 Discord message formatter: prints the JSON payloads that WOULD be posted for sample notices. Nothing is sent: no HTTP client is
-// created, no webhook is read, no database is touched. Run after `npm run build:test`:
-//   node scripts/ops/ops-discord-dry-run.js            (all samples)
-//   node scripts/ops/ops-discord-dry-run.js BACKUP_OK  (samples whose name contains the text)
-
 const path = require('node:path');
 
 const { buildDiscordBody } = require(path.join(__dirname, '..', '..', '.test-dist', 'apps', 'backend', 'src', 'admin', 'ops', 'ops-discord.js'));
 
-const AT = '2026-11-30T20:00:00.000Z'; // 03:00 01/12/2026 in Vietnam time
+const AT = '2026-11-30T20:00:00.000Z';
 const SAMPLES = [
   { name: 'BACKUP_OK DAILY (new format)', kind: 'BACKUP_OK', severity: 'INFO', content: { title: 'Sao lưu hằng ngày thành công', source: 'Sao lưu', at: AT, backup_kind: 'DAILY', size_text: '8,7 MB', verified: true } },
   { name: 'BACKUP_OK PRE_MIGRATION (new format)', kind: 'BACKUP_OK', severity: 'INFO', content: { title: 'Sao lưu trước migration thành công', source: 'Sao lưu', at: '2026-11-30T02:46:00.000Z', backup_kind: 'PRE_MIGRATION', size_text: '8,7 MB', verified: true } },

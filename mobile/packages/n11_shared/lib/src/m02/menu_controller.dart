@@ -10,12 +10,6 @@ import 'm02_format.dart';
 import 'dish_image_crop.dart';
 import 'menu_models.dart';
 
-// Q05 / Q06: the owner's menu list, the dish form and the dish actions, over a [MenuApi].
-//
-// The same pending rule as the schedule (see shop_ops_controller.dart): a write whose outcome is unknown keeps the exact operation and
-// its Idempotency-Key; nothing else may be written and the form is locked until [retryPending] decides it. The operation captures
-// its inputs when it starts, so editing the form (which is locked anyway) can never change what a retry sends.
-
 enum MenuLoad { idle, loading, ready, failed, notConnected }
 
 enum ImageStage { none, existing, uploading, ready, failed }
@@ -28,14 +22,12 @@ class MenuPending {
   final MenuOpKind kind;
   final String key;
 
-  /// Sends the operation with [key] exactly as it was first captured.
   final Future<MenuItem?> Function(String key) run;
 }
 
 class ItemForm {
   ItemForm({this.itemId, this.baseVersion, this.baseHidden = false});
 
-  /// null = a new dish.
   final String? itemId;
   int? baseVersion;
   bool baseHidden;
@@ -52,7 +44,6 @@ class ItemForm {
   ImageStage imageStage = ImageStage.none;
   Map<String, String> errors = <String, String>{};
 
-  // What the form started from (for "dirty" and "Bỏ thay đổi").
   String name0 = '';
   String priceDigits0 = '';
   String? categoryId0;
@@ -80,9 +71,8 @@ class MenuListController extends ChangeNotifier {
   bool _stale = false;
   bool _reading = false;
 
-  // List view state, kept across edits.
   String query = '';
-  String filter = 'all'; // all | on | off
+  String filter = 'all';
   String categoryFilter = 'all';
 
   ItemForm? _form;
@@ -104,7 +94,6 @@ class MenuListController extends ChangeNotifier {
   MenuSnapshot? get snapshot => _snapshot;
   AuthFailure? get loadFailure => _loadFailure;
 
-  /// The last read failed but an earlier snapshot is still shown: the data may be out of date and "Thử lại" reads it again.
   bool get stale => _stale;
   ItemForm? get form => _form;
   bool get busy => _busy;
@@ -112,18 +101,15 @@ class MenuListController extends ChangeNotifier {
   AuthFailure? get writeFailure => _writeFailure;
   bool get conflict => _conflict;
 
-  /// The dish was removed elsewhere: it can be neither saved nor changed.
   bool get gone => _gone;
   bool get savedNotReloaded => _savedNotReloaded;
   String? get notice => _notice;
   int get noticeSeq => _noticeSeq;
   int get formRevision => _formRevision;
 
-  /// Nothing may be edited or written: a write runs, its outcome is unknown, or a picture is uploading.
   bool get locked => _busy || _pending != null;
   bool get uploading => _form?.imageStage == ImageStage.uploading;
 
-  /// The shop is not ACTIVE (DISABLED): everything is read-only. Set by the screen from the shop's status.
   bool get readOnly => _readOnly;
   set readOnly(bool value) {
     if (_readOnly != value) {
@@ -182,14 +168,11 @@ class MenuListController extends ChangeNotifier {
     _noticeSeq++;
   }
 
-  // ---- reading --------------------------------------------------------------------------------------------------
-
   Future<void> load() async {
     if (_reading) {
       return;
     }
     final int epoch = _epoch;
-    // With a snapshot the data stays on screen while it is read again; only a first read shows the skeleton.
     if (_snapshot == null) {
       _load = MenuLoad.loading;
     }
@@ -236,8 +219,6 @@ class MenuListController extends ChangeNotifier {
     }
   }
 
-  // ---- list -----------------------------------------------------------------------------------------------------
-
   List<MenuItem> get visibleItems {
     final MenuSnapshot? s = _snapshot;
     if (s == null) {
@@ -276,9 +257,6 @@ class MenuListController extends ChangeNotifier {
     _notify();
   }
 
-  // ---- form -----------------------------------------------------------------------------------------------------
-
-  /// A blank form for a new dish. With exactly one ACTIVE group it is chosen for the person; with none the form cannot be used.
   ItemForm startNew() {
     final ItemForm f = ItemForm();
     final List<MenuCategory> active = _snapshot?.activeCategories ?? const <MenuCategory>[];
@@ -370,7 +348,6 @@ class MenuListController extends ChangeNotifier {
     if (f == null || c == null || locked || _readOnly) {
       return;
     }
-    // An inactive group is only kept, never newly chosen.
     if (!c.active && f.categoryId0 != id) {
       return;
     }
@@ -405,9 +382,6 @@ class MenuListController extends ChangeNotifier {
     _notify();
   }
 
-  // ---- picture --------------------------------------------------------------------------------------------------
-
-  /// Choose a picture, then upload it at once (a local path is never saved). A failed upload keeps the dish's current picture.
   Future<void> pickImage({DishImageCropperPort? customCropper}) async {
     final ItemForm? f = _form;
     if (f == null || locked || _readOnly) {
@@ -438,7 +412,6 @@ class MenuListController extends ChangeNotifier {
     await _upload(f);
   }
 
-  /// Sets a previously cropped image and uploads it.
   Future<void> applyCroppedImage(PickedImage cropped, {Uint8List? rawBytes}) async {
     final ItemForm? f = _form;
     if (f == null || locked || _readOnly) {
@@ -488,7 +461,6 @@ class MenuListController extends ChangeNotifier {
     }
   }
 
-  /// "Xóa ảnh" / "Bỏ ảnh": only the draft changes; the server's picture is untouched until a save succeeds.
   void removeImage() {
     final ItemForm? f = _form;
     if (f == null || locked || _readOnly) {
@@ -503,8 +475,6 @@ class MenuListController extends ChangeNotifier {
       ..errors = (Map<String, String>.of(f.errors)..remove('image'));
     _notify();
   }
-
-  // ---- writes ---------------------------------------------------------------------------------------------------
 
   Map<String, String> validate(ItemForm f) {
     final Map<String, String> errors = <String, String>{};
@@ -522,7 +492,6 @@ class MenuListController extends ChangeNotifier {
     return errors;
   }
 
-  /// Saves the form (create or update). Returns true when the server stored it.
   Future<bool> save() async {
     final ItemForm? f = _form;
     if (f == null || locked || _readOnly || uploading || _gone) {
@@ -550,7 +519,6 @@ class MenuListController extends ChangeNotifier {
     );
   }
 
-  /// Hide / show / delete are separate writes on saved data: a dirty form must be saved or reverted first (the screen asks).
   Future<bool> setHidden(String itemId, bool hidden) async {
     final MenuItem? item = _snapshot?.item(itemId);
     if (item == null || locked || _readOnly || formDirty || _gone) {
@@ -592,7 +560,6 @@ class MenuListController extends ChangeNotifier {
         MenuOpKind.delete => 'Đã xóa món.',
       };
 
-  /// "Thử lại" for an unknown outcome: the same operation and key.
   Future<bool> retryPending() async {
     final MenuPending? p = _pending;
     if (p == null || _busy) {
@@ -615,7 +582,6 @@ class MenuListController extends ChangeNotifier {
       _pending = null;
       _busy = false;
       _say(done);
-      // A saved or deleted dish leaves its form; hide/show leave the form open on the new state.
       final ItemForm? f = _form;
       if (op.kind == MenuOpKind.save || op.kind == MenuOpKind.delete) {
         _form = null;
@@ -657,7 +623,6 @@ class MenuListController extends ChangeNotifier {
         } else if (failure.kind == AuthFailureKind.versionConflict) {
           _conflict = true;
         } else if (failure.kind == AuthFailureKind.stateConflict) {
-          // The shop moved to DISABLED / INCOMPLETE meanwhile: the screen reads the shop again and turns read-only.
         }
       }
       _notify();
@@ -665,7 +630,6 @@ class MenuListController extends ChangeNotifier {
     }
   }
 
-  /// "Đã lưu, chưa tải lại được dữ liệu" -> "Tải lại".
   Future<void> reloadAfterSave() async {
     final int epoch = _epoch;
     if (await _read(epoch) && epoch == _epoch) {
@@ -674,7 +638,6 @@ class MenuListController extends ChangeNotifier {
     }
   }
 
-  /// Conflict, confirmed by the person: the form takes the server's current dish (or the dish is gone).
   Future<bool> loadNewReplacingDraft() async {
     final ItemForm? f = _form;
     if (f == null || _busy) {

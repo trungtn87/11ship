@@ -2,9 +2,6 @@ import { COMPLAINT_CATEGORIES, COMPLAINT_STATUSES, ComplaintCategory, ComplaintS
 import { dayStart, integerParam, invalid, onlyKeys, plainObject, queryText } from '../../orders-delivery/delivery/admin-delivery-validation';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 
-// Strict parsers of the Administration's M11 routes. The actor comes from the session and the target from the path; a body never names an actor, a
-// status or a visibility: each action has its own conditions in the service. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID.
-
 const SEARCH_MAX = 80;
 const TEXT_MAX = 4000;
 
@@ -28,8 +25,6 @@ function text(value: unknown, min: number, max: number): string {
 function version(value: unknown): number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : invalid();
 }
-
-// ---- reviews ---------------------------------------------------------------------------------------------------------------------
 
 export interface AdminReviewQuery {
   readonly kind: ReviewKind | null;
@@ -77,7 +72,6 @@ export interface ModerationInput {
   readonly reasonNote: string | null;
 }
 
-/** hide / restore: a reason from the list is mandatory; OTHER also needs a written note. The rating's stars and text are never part of a body. */
 export function parseModerationBody(body: unknown): ModerationInput {
   const source = plainObject(body);
   onlyKeys(source, ['expected_version', 'reason_code'], ['reason_note']);
@@ -90,8 +84,6 @@ export function parseModerationBody(body: unknown): ModerationInput {
   }
   return { expectedVersion: version(source.expected_version), reasonCode: source.reason_code as ModerationReason, reasonNote: note };
 }
-
-// ---- complaints ------------------------------------------------------------------------------------------------------------------
 
 export interface AdminComplaintQuery {
   readonly q: string;
@@ -154,7 +146,6 @@ export interface ComplaintActionInput {
   readonly historyReviewed: boolean;
 }
 
-/** One strict body per action. Every text an action needs is mandatory (the reason is the audit); nothing here carries a status. */
 export function parseComplaintActionBody(action: ComplaintAction, body: unknown): ComplaintActionInput {
   const source = plainObject(body);
   const extras: Record<ComplaintAction, readonly string[]> = {
@@ -232,7 +223,6 @@ export function parseComplaintActionBody(action: ComplaintAction, body: unknown)
       input.historyReviewed = historyFlag(source.history_reviewed);
       break;
     case 'retry-commission':
-      // Nothing about the money is sent: direction, amount and Shipper are the ones already recorded on the adjustment.
       input.body = text(source.reason, 1, NOTE_MAX_CODEPOINTS);
       break;
     case 'receive':

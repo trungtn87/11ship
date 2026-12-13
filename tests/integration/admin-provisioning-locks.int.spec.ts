@@ -42,15 +42,6 @@ import {
   totpBucketFailures,
 } from './support/provisioning-fixtures';
 
-// M01-D-ADMIN-1B lock protocol (contract section 8). Two kinds of evidence, both on the real PostgreSQL:
-//  1. TRACE: every route's transaction is recorded statement by statement through the real services; the row and
-//     advisory locks it takes must follow the global order L1 < L2 < L3 < L4 < L5 < L6 < L7 < L8 < L9 (never downwards),
-//     and every non-executor transaction sets lock_timeout before its first lock.
-//  2. SCHEDULES S1-S11: deterministic interleavings decided by barriers (a statement is paused AFTER PostgreSQL granted
-//     its lock; the test waits until the other request is really blocked), in both orders where the order matters.
-// No sleeps and no random races decide anything here. S12 (two creates of one phone) stays at the 1A participant level
-// (admin-invitations.int.spec.ts): with one SYSTEM and at most one live operation it cannot be built at the route level.
-
 const USER_X = /FROM app\.users WHERE user_id = \$1::uuid FOR UPDATE/;
 const USER_S = /FROM app\.users WHERE user_id = \$1::uuid FOR SHARE/;
 const BUCKET = /SELECT bucket_key FROM app\.admin_auth_limits[\s\S]*FOR UPDATE/;
@@ -104,8 +95,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
   const cookie = (): string => system.login.cookie;
   const csrf = (): string => system.login.csrf;
 
-  // ----- 1. trace -----------------------------------------------------------------------------------------------------
-
   describe('trace of the lock order of every route', () => {
     function traced(): { services: DirectServices; trace: string[][] } {
       const trace: string[][] = [];
@@ -132,11 +121,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
 
     const ACTOR_WRITE = ['L4 users', 'L5 admin_memberships', 'L6 admin_totp_factors', 'L7 admin_sessions'];
 
-    /**
-     * Reissue/revoke (finding on ad9b092): a read-only authorization transaction (L4-L7 FOR SHARE, lock_timeout first)
-     * runs and ENDS before the coordinator, which then takes L1, L3 and the actor rows again in its own order. The two
-     * transactions are checked separately; no actor lock is held while L1/L3 are acquired.
-     */
     function expectAuthorizedThenMutation(trace: string[][], mutation: string[]): void {
       const transactions = lockingTransactions(trace);
       expect(transactions).toHaveLength(2);
@@ -216,7 +200,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
         randomUUID(),
         meta(),
       );
-      // M01-D-ADMIN-1C: the 1B section 8.8 hook now takes L9a (the live attempt of the invitation) after L8 and L9.
       expectAuthorizedThenMutation(reissue.trace, [...mutation, 'L9a admin_activation_attempts']);
 
       const successor = String(((reissued.payload as Record<string, unknown>).invitation as Record<string, unknown>).invitation_id);
@@ -257,8 +240,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
     });
   });
 
-  // ----- 2. schedules -----------------------------------------------------------------------------------------------
-
   describe('barrier schedules', () => {
     async function liveOperations(): Promise<number> {
       return count(app.pool, "SELECT 1 FROM app.admin_sensitive_operations WHERE status IN ('PENDING','VERIFIED')");
@@ -297,7 +278,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
     });
 
     it('S3 a new create-operation racing the consumption of the verified one: the result follows the lock order', async () => {
-      // (a) create-operation first: it replaces the verified operation; the mutation then finds it INVALIDATED.
       const payload = createPayload();
       const verified = await stepUp(app, system, 'CREATE_INVITATION', payload);
       const a = gated(USER_X);
@@ -314,7 +294,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
       expect(await operationRow(app.pool, verified)).toMatchObject({ status: 'INVALIDATED', invalidated_reason: 'REPLACED' });
       expect(await count(app.pool, 'SELECT 1 FROM app.admin_invitations')).toBe(0);
 
-      // (b) the mutation first: it consumes the operation; the create-operation then has nothing live to replace.
       await app.clearLimits();
       const payload2 = createPayload();
       const verified2 = await stepUp(app, system, 'CREATE_INVITATION', payload2);
@@ -397,7 +376,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
     });
 
     it('S7 verify x create-operation, both orders', async () => {
-      // (a) verify first: VERIFIED, then replaced by the new operation.
       const op1 = await createOperation(app, system, 'CREATE_INVITATION', createPayload());
       await rewindAcceptedStep(app, system.account.userId);
       const a = gated(USER_X);
@@ -410,7 +388,6 @@ describe('M01-D-ADMIN-1B - lock protocol: trace and barrier schedules', () => {
       expect(verified.ok && created.ok).toBe(true);
       expect(await operationRow(app.pool, op1)).toMatchObject({ status: 'INVALIDATED', invalidated_reason: 'REPLACED' });
 
-      // (b) create-operation first: the verify then finds its operation INVALIDATED and counts nothing.
       await app.clearLimits();
       const op2 = await createOperation(app, system, 'CREATE_INVITATION', createPayload());
       await rewindAcceptedStep(app, system.account.userId);

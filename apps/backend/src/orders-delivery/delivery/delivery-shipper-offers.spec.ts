@@ -2,18 +2,12 @@ import { describe, expect, it } from '@jest/globals';
 import { DeliveryShipperService } from './delivery-shipper-service';
 import { DeliveryRow } from './delivery-repository';
 
-// Regression: 30 far-away open deliveries used to fill the LIMIT, so the one nearby delivery behind them was never checked and never shown.
 const FAR_COUNT = 30;
 
 function row(deliveryId: string): DeliveryRow {
   return { deliveryId } as unknown as DeliveryRow;
 }
 
-/**
- * `order` is created order (oldest first), the ORDER BY of listOpenOffers. `open` is the set currently on offer. Like the database, a page is the
- * open rows strictly after the cursor row's position in `order`, so the cursor stays valid even when its own row has left the offer list.
- * `between(callNumber, open)` runs after each read and may change `open`, to model other Shippers taking or returning deliveries.
- */
 function serviceWith(order: DeliveryRow[], opts: { open?: string[]; between?: (callNumber: number, open: Set<string>) => void } = {}): {
   service: DeliveryShipperService;
   offeredIds: () => string[];
@@ -73,11 +67,9 @@ describe('DeliveryShipperService.offers (distance before the list limit)', () =>
     expect(listCalls).toEqual([null]);
   });
 
-  // Regression (Codex PR #530 finding): OFFSET paging shifted when the open set changed between two page reads.
   it('does not skip a nearby delivery when a far one is taken by another Shipper between two page reads', async () => {
     const far = Array.from({ length: FAR_COUNT }, (_, i) => row(`far-${String(i)}`));
     const { service, listCalls } = serviceWith([...far, row('near-1')], {
-      // After page 1 (far-0..far-29) is read, far-0 is taken by another Shipper.
       between: (callNumber, open) => {
         if (callNumber === 1) {
           open.delete('far-0');
@@ -91,12 +83,10 @@ describe('DeliveryShipperService.offers (distance before the list limit)', () =>
     expect(listCalls).toEqual([null, 'far-29']);
   });
 
-  // Regression (Codex PR #530 finding): an OFFSET after an older delivery returned to search re-read near-1 on page 2.
   it('offers each nearby delivery once when an older delivery returns to search between two page reads', async () => {
     const far = Array.from({ length: FAR_COUNT - 1 }, (_, i) => row(`far-${String(i)}`));
     const order = [row('old-0'), ...far, row('near-1'), row('near-2')];
     const { service, listCalls } = serviceWith(order, {
-      // old-0 is not on offer at first; after page 1 (far-0..far-28 and near-1) it returns to search, before everything already read.
       open: [...far.map((r) => r.deliveryId), 'near-1', 'near-2'],
       between: (callNumber, open) => {
         if (callNumber === 1) {

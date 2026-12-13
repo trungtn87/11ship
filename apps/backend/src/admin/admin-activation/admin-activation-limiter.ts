@@ -10,11 +10,6 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { AdminActivationConfig } from '../../platform/config/admin-activation-config';
 import { ADMIN_ACTIVATION_CONFIG } from './admin-activation-config.provider';
 
-/**
- * Bucket identities and the ingress quota of the activation (contract sections 7 and 8). The limiter key and the
- * bucket table are the ones of the administration login; only the four activation kinds are new. A bucket identity is an
- * address or an invitation id keyed with the limiter key - NEVER a phone number.
- */
 @Injectable()
 export class AdminActivationLimiter {
   readonly #key: AdminLimiterKey;
@@ -44,10 +39,6 @@ export class AdminActivationLimiter {
     return { bucketKey: this.#key.bucketKey(LIMIT_KINDS.activationTotp, invitationId), kind: LIMIT_KINDS.activationTotp };
   }
 
-  /**
-   * R0: the ingress quota of EVERY activation POST, in its own transaction that COMMITS before any business transaction
-   * starts. The slot is never given back (a replay, a 401 and a 409 all count): it is a request quota.
-   */
   async reserveRequest(ip: string): Promise<void> {
     const bucketKey = this.#key.bucketKey(LIMIT_KINDS.activationRequestIp, ipLimiterIdentity(ip));
     const reservation = await this.transactions.withTransaction((context: TransactionContext) =>

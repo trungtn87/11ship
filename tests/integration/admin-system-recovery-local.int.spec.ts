@@ -31,7 +31,6 @@ import {
   rewindAcceptedStep,
 } from './support/admin-fixtures';
 
-// M01-RESET - local SYSTEM recovery CLI, in process against the guarded test database.
 const NEW_PASSWORD = 'Another-Strong-Pass-77';
 const CONFIRM = 'RESET_SYSTEM_LOCAL_TEST';
 const PROGRAM = 'admin-auth:recover-system';

@@ -3,16 +3,10 @@ import { formatRoute, Route } from '../core/routes.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
 
-// Draws the menu list into the sidebar. Ready entries are real links (`<a href>`: middle-click and "open in a new tab"
-// work, and a click is routed in the page); announced entries ("Sắp có") are focusable but inert buttons with
-// `aria-disabled`, so they never lead to a blank page and a screen reader still hears what they are.
-
 export interface MenuView {
   readonly groups: readonly MenuGroup[];
   readonly route: Route;
-  /** Collapsed rail (64 px): only icons; a parent entry then goes straight to its first child. */
   readonly collapsed: boolean;
-  /** Ids of the parents whose children are shown (expanded sidebar). */
   readonly expanded: ReadonlySet<string>;
   readonly navigate: (route: Route) => void;
   readonly toggle: (id: string) => void;
@@ -104,7 +98,6 @@ export function renderMenu(nav: HTMLElement, view: MenuView): void {
     );
     return h('li', { class: 'side-item' }, parentEntry(item, childActive, view), sub);
   };
-  // Groups of one section share a single heading (ĐIỀU HÀNH / QUẢN LÝ / HỆ THỐNG), in order of first appearance. Routes, access and MENU order are unchanged.
   const bundles = new Map<string, { section: string | undefined; items: MenuItem[] }>();
   for (const group of view.groups) {
     const key = group.section ?? '';

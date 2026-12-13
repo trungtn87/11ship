@@ -6,13 +6,6 @@ import { AppError } from '../../platform/common/app-errors';
 import { DriverRepository, DriverRow } from '../../orders-delivery/driver/driver-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-/**
- * Who the caller of a Shipper wallet route is, decided INSIDE the route's transaction (M04-C). The 11Ship app, the DRIVER hat on the locked session and the
- * DRIVER role still held now are required; a LOCKED driver is served here too, wallet only (Owner decision 2026-10-14: balance, history and withdrawal
- * requests stay available). Identity is the authenticated principal only: no route takes a driver, wallet or user id from the client.
- *  - reader: shared locks on the user and session; the Shipper profile is read, not locked. A CLOSED profile can still read its own history.
- *  - writer: user row, CURRENT session row, then the driver row FOR UPDATE (the guard root of everything money-related). A CLOSED profile cannot withdraw.
- */
 @Injectable()
 export class DriverWalletAccess {
   constructor(
@@ -44,10 +37,6 @@ export class DriverWalletAccess {
     return { actor, driver };
   }
 
-  /**
-   * OD-31: the owner who asked for the account deletion (pending, or locked for that reason) keeps the WITHDRAWAL request to get the balance back, as an
-   * alternative to the CLOSING status. Any other lock gets no exception. Top-ups are not covered (they stay refused).
-   */
   async withdrawalAllowed(context: TransactionContext, actor: ClientActor, driver: DriverRow): Promise<boolean> {
     return driver.status !== 'CLOSED' && (driver.status === 'CLOSING' || await this.users.hasDeletionWalletException(context, actor.userId));
   }

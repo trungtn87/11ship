@@ -6,10 +6,6 @@ import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/src/account/vn_mobile_prefixes.g.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #117 on the phone: the Vietnamese mobile rule shared with the backend, the tries left, the closed challenge going back to the
-// first step with the cooldown kept, and the server's cooldown shown as the wait. The server counts and decides; these tests only
-// check what the apps do with its answers.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 const String registerId = '55555555-5555-4555-8555-555555555555';
 

@@ -1,6 +1,3 @@
-// Model of "Vận hành › Shipper" and "Hệ thống › Tham số hệ thống › Ví Shipper" (M03). PLAIN DATA plus the port the pages talk to:
-// dom/shippers-view.ts draws it, core/shippers-api.ts is the real source. The page shows only what the server said; it never decides a
-// right, a state change or a value. The internal classification (PLATFORM / EXTERNAL) exists only on these pages.
 
 import { Failure } from './accounts.js';
 
@@ -25,7 +22,6 @@ export type ReviewState = 'DRAFT' | 'SUBMITTED' | 'REJECTED' | 'APPROVED';
 export type BankState = 'UNVERIFIED' | 'VERIFIED' | 'REJECTED';
 export type DriverType = 'EXTERNAL' | 'PLATFORM';
 
-/** The one label of a Shipper's standing, from the stored status and review state. */
 export function standing(status: DriverStatus, reviewState: ReviewState, closureFrom: DriverStatus | null = null): { readonly label: string; readonly tone: 'ok' | 'wait' | 'lock' | 'neutral' } {
   switch (status) {
     case 'PENDING':
@@ -38,7 +34,6 @@ export function standing(status: DriverStatus, reviewState: ReviewState, closure
     case 'SUSPENDED':
       return { label: 'Tạm khóa', tone: 'lock' };
     case 'CLOSING':
-      // From a suspension the account is still locked: it is closing only to give the balance back, never unlocked.
       return closureFrom === 'SUSPENDED' ? { label: 'Đang đóng để hoàn tiền (vẫn bị khóa)', tone: 'lock' } : { label: 'Xin ngừng hoạt động', tone: 'wait' };
     case 'CLOSED':
       return { label: 'Đã ngừng hoạt động', tone: 'neutral' };
@@ -129,7 +124,6 @@ export interface ShipperDetail {
   readonly canAccept: boolean;
   readonly closureNote: string | null;
   readonly closureRequestedAt: string | null;
-  /** The status the closure was asked from (ACTIVE or SUSPENDED); null when the account is not closing. */
   readonly closureFromStatus: DriverStatus | null;
   readonly submittedAt: string | null;
   readonly createdAt: string;
@@ -159,7 +153,6 @@ export interface ShipperCommandRequest {
   readonly version: number;
   readonly reason?: string;
   readonly driverType?: DriverType;
-  /** Idempotency-Key of THIS intent. A retry after an unknown outcome sends the same one. */
   readonly key: string;
 }
 
@@ -169,9 +162,7 @@ export type ShipperCommandResult =
   | { readonly kind: 'forbidden' }
   | { readonly kind: 'session-expired' }
   | { readonly kind: 'rate-limited'; readonly retryAfterSec?: number }
-  /** The server refused for a business reason (a code the page turns into a sentence). Nothing changed. */
   | { readonly kind: 'refused'; readonly code: string }
-  /** The answer was lost: the command MAY have been executed. Retry with the same key only. */
   | { readonly kind: 'unknown' }
   | { readonly kind: 'not-wired' };
 
@@ -188,8 +179,6 @@ export const REFUSAL_MESSAGE: Record<string, string> = {
 
 export const REASON_MAX = 500;
 
-// ---- wallet parameters ---------------------------------------------------------------------------------------------------
-
 export interface WalletParameterChange {
   readonly id: string;
   readonly key: 'topup_min_vnd' | 'withdraw_min_vnd';
@@ -200,7 +189,6 @@ export interface WalletParameterChange {
 }
 
 export interface WalletParameters {
-  /** The version of the pair; sent back with a save so a stale screen cannot overwrite a newer change. */
   readonly version: number;
   readonly topupMinVnd: number;
   readonly withdrawMinVnd: number;
@@ -220,7 +208,6 @@ export interface WalletSaveCommand {
 export const WALLET_PARAMETER_LABEL = { topup_min_vnd: 'Nạp tối thiểu mỗi lần', withdraw_min_vnd: 'Rút tối thiểu (tham số lịch sử, không áp dụng)' } as const;
 export const WALLET_MAX_VND = 1_000_000_000;
 
-/** A whole, positive VND amount typed by a person ("100000", "100.000"); undefined for anything else. */
 export function parseVnd(text: string): number | undefined {
   const cleaned = text.trim().replace(/[.\s]/g, '');
   if (!/^[0-9]{1,10}$/.test(cleaned)) {
@@ -239,7 +226,6 @@ export const NOT_WIRED_SHIPPERS_REASON = 'Quản lý Shipper chưa được nố
 export interface ShipperSource {
   list(query: ShipperQuery): Promise<ShipperListRead>;
   detail(id: string): Promise<ShipperDetailRead>;
-  /** Sends exactly one request per call and never repeats it by itself. */
   command(request: ShipperCommandRequest): Promise<ShipperCommandResult>;
   walletParameters(): Promise<WalletRead>;
   saveWalletParameters(command: WalletSaveCommand): Promise<ShipperCommandResult>;

@@ -5,7 +5,7 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { ACTIVE_STATES } from '../delivery/delivery-constants';
 import { DeliveryActors } from '../delivery/delivery-actors';
 import { DeliveryRecorder } from '../delivery/delivery-recorder';
-import { DeliveryRepository } from '../delivery/delivery-repository';
+import { DeliveryRepository, DeliveryRow } from '../delivery/delivery-repository';
 import { DeliveryViews } from '../delivery/delivery-views';
 import { dropoffAreaOf } from '../delivery/delivery-rules';
 import { M14RouteClient } from '../delivery/m14-route-client';
@@ -65,16 +65,29 @@ export class AddressChangeService {
   #replay(principal: AuthPrincipal) {
     return {
       kind: 'sensitive' as const,
-      authorize: async (_context: TransactionContext, guard: JsonObject): Promise<true> => {
+      authorize: async (context: TransactionContext, guard: JsonObject): Promise<true> => {
         if (guard.user_id !== principal.userId) {
           throw new TechnicalError('internal', 'Invalid replay guard');
         }
+        await this.actors.customer(context, principal, 'update');
         return true;
       },
     };
   }
 
-  // ---- ORDER: request --------------------------------------------------------------------------------------------------------
+  async #shopDecider(context: TransactionContext, principal: AuthPrincipal) {
+    if (principal.app === 'SHIP') {
+      throw new AppError('ROLE_NOT_AVAILABLE');
+    }
+    return this.actors.shopWriter(context, principal);
+  }
+
+  async #isCustomerOfDelivery(context: TransactionContext, delivery: DeliveryRow, userId: string): Promise<boolean> {
+    if (delivery.requestedBy === userId) {
+      return true;
+    }
+    return delivery.orderId !== null && (await this.orders.findById(context, delivery.orderId))?.customerUserId === userId;
+  }
 
   async requestOrderChange(
     principal: AuthPrincipal,
@@ -93,6 +106,7 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const order = await this.orders.lockById(context, orderId);
         if (order === undefined || order.customerUserId !== principal.userId) {
           throw new AppError('ORDER_NOT_FOUND');
@@ -135,18 +149,15 @@ export class AddressChangeService {
         let newRouteSnapshotId: string | null = null;
 
         if (input.lat === null || input.lng === null) {
-          // Text-only address change: keeps existing fee, distance set to null
           newDistanceM = null;
           newFeeVnd = null;
           feeDifferenceVnd = null;
         } else if (coordsEqual(input.lat, input.lng, order.addressLat, order.addressLng)) {
-          // Same coordinates: keep existing distance and fee
           newDistanceM = originalDistanceM;
           newFeeVnd = originalFeeVnd;
           newRouteSnapshotId = order.routeSnapshotId;
           feeDifferenceVnd = 0;
         } else {
-          // Changed coordinates: recalculate route and fee
           const pickupLat = running?.pickupLat ?? (await this.shops.snapshotOfShop(context, order.shopId))?.pickupLat ?? null;
           const pickupLng = running?.pickupLng ?? (await this.shops.snapshotOfShop(context, order.shopId))?.pickupLng ?? null;
           if (pickupLat === null || pickupLng === null) {
@@ -249,8 +260,6 @@ export class AddressChangeService {
     );
   }
 
-  // ---- ORDER: decide ---------------------------------------------------------------------------------------------------------
-
   async decideOrderChange(
     principal: AuthPrincipal,
     orderId: string,
@@ -268,29 +277,19 @@ export class AddressChangeService {
         replay: {
           kind: 'sensitive',
           authorize: async (context, guard) => {
-            if (guard.user_id !== principal.userId) throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
-            if (typeof guard.delivery_id === 'string') {
-              const { driver } = await this.actors.shipperWriter(context, principal, { acceptNew: false });
-              const delivery = await this.deliveries.lockById(context, guard.delivery_id);
-              if (delivery?.orderId !== orderId ||
-                  !(await this.deliveries.mayReplayAssignment(context, guard.delivery_id, driver.driverId, guard.assignment_id))) {
-                throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
-              }
-            } else {
-              // A historical decision without an assignment binding is safe only for the order's shop.
-              const { shop } = await this.actors.shopWriter(context, principal);
-              if (!(await this.orders.findOfShop(context, orderId, shop.shopId))) throw new AppError('ORDER_NOT_FOUND');
+            if (guard.user_id !== principal.userId || typeof guard.delivery_id === 'string') {
+              throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
             }
+            const { shop } = await this.#shopDecider(context, principal);
+            if (!(await this.orders.findOfShop(context, orderId, shop.shopId))) throw new AppError('ORDER_NOT_FOUND');
             return true;
           },
         },
       },
       async (context) => {
-        const shipper = principal.app === 'SHIP'
-          ? await this.actors.shipperWriter(context, principal, { acceptNew: false })
-          : undefined;
+        const { shop } = await this.#shopDecider(context, principal);
         const order = await this.orders.lockById(context, orderId);
-        if (order === undefined) {
+        if (order === undefined || order.shopId !== shop.shopId) {
           throw new AppError('ORDER_NOT_FOUND');
         }
         if (isEnded(order.status)) {
@@ -303,26 +302,11 @@ export class AddressChangeService {
         const allDeliveries = await this.deliveries.listOfOrder(context, orderId);
         const running = allDeliveries.find((d) => ACTIVE_STATES.includes(d.state));
         const activeAssignment = running ? await this.deliveries.findActiveAssignment(context, running.deliveryId) : undefined;
-        const currentDriverId = activeAssignment !== undefined && ['accepted', 'location_confirmed'].includes(running!.state)
-          ? activeAssignment.driverId
-          : null;
-
-        // Check decider permission FIRST before accessing or resolving request data
-        if (currentDriverId !== null) {
-          if (shipper === undefined) throw new AppError('ROLE_NOT_AVAILABLE');
-          if (shipper.driver.driverId !== currentDriverId) {
-            throw new AppError('ADDRESS_CHANGE_NOT_PERMITTED');
-          }
-        } else {
-          const { shop } = await this.actors.shopWriter(context, principal);
-          if (order.shopId !== shop.shopId) {
-            throw new AppError('ORDER_NOT_FOUND');
-          }
+        if (activeAssignment !== undefined && ['accepted', 'location_confirmed'].includes(running!.state)) {
+          throw new AppError('ROLE_NOT_AVAILABLE');
         }
 
-        const replayGuard: JsonObject = currentDriverId !== null && activeAssignment !== undefined
-          ? { user_id: principal.userId, delivery_id: activeAssignment.deliveryId, assignment_id: activeAssignment.assignmentId }
-          : { user_id: principal.userId };
+        const replayGuard: JsonObject = { user_id: principal.userId };
 
         let req = await this.addressChangeRepo.lockActiveByOrderId(context, orderId);
         if (req === undefined && running !== undefined) {
@@ -406,7 +390,6 @@ export class AddressChangeService {
           };
         }
 
-        // Accept
         const resolved = await this.addressChangeRepo.resolve(context, req.changeRequestId, 'ACCEPTED', principal.userId, null, req.version);
         if (!resolved) {
           throw new AppError('VERSION_CONFLICT');
@@ -414,19 +397,9 @@ export class AddressChangeService {
 
         await context.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
 
-        // Quy tắc phí: Khi shipper duyệt, GIỮ NGUYÊN mức phí đã chốt hiện tại.
-        // Khi quán duyệt (chưa có shipper nhận), chỉ cập nhật newFeeVnd nếu không phải feeMode AGREED và có báo giá mới.
-        const isShipperDeciding = currentDriverId !== null;
-        let feeToApply: number | null = null;
-        if (!isShipperDeciding) {
-          const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
-          const isAgreed = agreement?.feeMode === 'AGREED';
-          if (!isAgreed && req.newFeeVnd !== null && req.newDistanceM !== null) {
-            feeToApply = req.newFeeVnd;
-          }
-        }
+        const agreement = running ? await this.agreements.readByDelivery(context, running.deliveryId) : undefined;
+        const feeToApply = agreement?.feeMode !== 'AGREED' && req.newFeeVnd !== null && req.newDistanceM !== null ? req.newFeeVnd : null;
 
-        // Update Order: recipient, address, coordinates, new distance, and fee (if applicable)
         await context.query(
           `UPDATE app.orders
            SET recipient_name = $1, recipient_phone = $2, address_text = $3, address_lat = $4, address_lng = $5,
@@ -506,8 +479,6 @@ export class AddressChangeService {
     );
   }
 
-  // ---- ORDER: cancel ---------------------------------------------------------------------------------------------------------
-
   async cancelOrderChange(
     principal: AuthPrincipal,
     orderId: string,
@@ -525,8 +496,9 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const order = await this.orders.lockById(context, orderId);
-        if (order === undefined) {
+        if (order === undefined || order.customerUserId !== principal.userId) {
           throw new AppError('ORDER_NOT_FOUND');
         }
 
@@ -598,8 +570,6 @@ export class AddressChangeService {
     );
   }
 
-  // ---- CUSTOMER DELIVERY: request --------------------------------------------------------------------------------------------
-
   async requestDeliveryChange(
     principal: AuthPrincipal,
     deliveryId: string,
@@ -617,6 +587,7 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const delivery = await this.deliveries.lockById(context, deliveryId);
         if (delivery === undefined || delivery.requestedBy !== principal.userId) {
           throw new AppError('DELIVERY_NOT_FOUND');
@@ -655,12 +626,10 @@ export class AddressChangeService {
         let newRouteSnapshotId: string | null = null;
 
         if (input.lat === null || input.lng === null) {
-          // Text-only address change: keeps existing fee, distance set to null
           newDistanceM = null;
           newFeeVnd = null;
           feeDifferenceVnd = null;
         } else if (coordsEqual(input.lat, input.lng, delivery.dropoffLat, delivery.dropoffLng)) {
-          // Same coordinates: keep existing distance and fee
           newDistanceM = originalDistanceM;
           newFeeVnd = originalFeeVnd;
           newRouteSnapshotId = delivery.routeSnapshotId;
@@ -696,7 +665,6 @@ export class AddressChangeService {
         const expiresAtMs = nowMs + ADDRESS_CHANGE_EXPIRY_MS;
 
         if (!hasShipper) {
-          // If no shipper has accepted yet (waiting_driver), creator applies update directly!
           const agreement = await this.agreements.readByDelivery(context, deliveryId);
           const isAgreed = agreement?.feeMode === 'AGREED';
           const feeToApply = !isAgreed && newFeeVnd !== null && newDistanceM !== null ? newFeeVnd : null;
@@ -787,7 +755,6 @@ export class AddressChangeService {
           };
         }
 
-        // Shipper holds the delivery -> target SHIPPER
         const newReq: NewAddressChangeRequest = {
           changeRequestId,
           orderId: null,
@@ -848,8 +815,6 @@ export class AddressChangeService {
     );
   }
 
-  // ---- CUSTOMER DELIVERY: decide ---------------------------------------------------------------------------------------------
-
   async decideDeliveryChange(
     principal: AuthPrincipal,
     deliveryId: string,
@@ -894,7 +859,6 @@ export class AddressChangeService {
           throw new AppError('DELIVERY_STATE_CONFLICT');
         }
 
-        // Check decider permission FIRST before accessing or resolving request data
         const activeAssignment = await this.deliveries.findActiveAssignment(context, deliveryId);
         const currentDriverId = activeAssignment !== undefined && ['accepted', 'location_confirmed'].includes(delivery.state)
           ? activeAssignment.driverId
@@ -1005,14 +969,12 @@ export class AddressChangeService {
           };
         }
 
-        // Accept
         const resolved = await this.addressChangeRepo.resolve(context, req.changeRequestId, 'ACCEPTED', principal.userId, null, req.version);
         if (!resolved) {
           throw new AppError('VERSION_CONFLICT');
         }
 
         await context.query("SELECT set_config('app.address_change_in_progress', 'on', true)");
-        // Khi Shipper duyệt: Cập nhật địa chỉ, tọa độ, khoảng cách mới nhưng GIỮ NGUYÊN mức cước hiện tại (M07 propose_fee nếu cần)
         await context.query(
           `UPDATE app.deliveries
            SET recipient_name = $1, recipient_phone = $2, dropoff_address_text = $3,
@@ -1099,8 +1061,6 @@ export class AddressChangeService {
     );
   }
 
-  // ---- CUSTOMER DELIVERY: cancel ---------------------------------------------------------------------------------------------
-
   async cancelDeliveryChange(
     principal: AuthPrincipal,
     deliveryId: string,
@@ -1118,8 +1078,9 @@ export class AddressChangeService {
         replay: this.#replay(principal),
       },
       async (context) => {
+        await this.actors.customer(context, principal, 'update');
         const delivery = await this.deliveries.lockById(context, deliveryId);
-        if (delivery === undefined) {
+        if (delivery === undefined || !(await this.#isCustomerOfDelivery(context, delivery, principal.userId))) {
           throw new AppError('DELIVERY_NOT_FOUND');
         }
 
@@ -1187,8 +1148,6 @@ export class AddressChangeService {
       },
     );
   }
-
-  // ---- read helpers ----------------------------------------------------------------------------------------------------------
 
   async getLatestForOrder(context: TransactionContext, orderId: string): Promise<AddressChangeRequestRow | undefined> {
     const list = await this.addressChangeRepo.listByOrderId(context, orderId, 1);

@@ -4,8 +4,6 @@ import { codeOf, sourcePath } from '../../platform/shared/source-scan.fixture';
 import { GRANTABLE_FINANCE_PERMISSIONS, isGrantableFinancePermission, RESERVED_FINANCE_PERMISSIONS } from './finance-access-constants';
 import { parseBankAccountBody, parseFinanceId, parseGrantBody } from './finance-access-validation';
 
-// Structural facts of M04-B2.2a (finance access and the receiving accounts of the system), proven on the code with comments removed.
-
 const files = (): string[] =>
   readdirSync(sourcePath('finance/finance-access'))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
@@ -47,24 +45,20 @@ describe('M04-B2.2a boundary', () => {
       expect(service.indexOf('this.actor.lock(context, known')).toBeLessThan(service.indexOf('assertLive'));
     }
     const access = codeOf('finance/finance-access/finance-access-service.ts');
-    // Lock order of a change: actor locks, then the target USER row, then its membership, then the right row.
     expect(access.indexOf('this.#lockSystem(context, known')).toBeLessThan(access.indexOf('this.users.lockById('));
     expect(access.indexOf('this.users.lockById(')).toBeLessThan(access.indexOf('this.memberships.lock('));
     expect(access.indexOf('this.memberships.lock(')).toBeLessThan(access.indexOf('this.grants.lockForUpdate('));
   });
 
   it('a right is never derived from the app permissions or the Shipper review rights, and SYSTEM is never given a row', () => {
-    // OD-27 narrows this rule, it does not break it: the DRIVER scope is an ADDITIONAL condition on a wallet.* grant (read only by the participant, through the
-    // wallet-scope helper) and never produces a right by itself. Everything else in this module still never looks at the app permissions.
     const participant = 'finance/finance-access/finance-access-participant.ts';
     const others = files().filter((file) => file !== participant).map((file) => codeOf(file)).join('\n');
     expect(others).not.toMatch(/can_review_profile|can_lock|admin_app_permissions|AdminAccountReadRepository|canViewDriver|permissions\(/);
     const own = codeOf(participant);
     expect(own).not.toMatch(/can_view|can_review_profile|can_lock|admin_app_permissions|canViewDriver|canReviewProfile|canLock/);
-    expect(own.match(/this\.permissions\.permissions\(/g)).toHaveLength(2); // #walletScope and held(), both only to FILTER wallet.* rights
+    expect(own.match(/this\.permissions\.permissions\(/g)).toHaveLength(2);
     expect(own).toContain('holdsWalletScope(');
     expect(own).toContain("adminRole === 'SYSTEM'");
-    // A right is still only ever a GRANTED row: the scope check can only refuse, it never returns true on its own.
     expect(own).toMatch(/lockForShare\(context,actor\.known\.userId,permission\)\)\?\.state==='GRANTED'/);
   });
 

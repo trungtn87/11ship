@@ -5,12 +5,6 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../m02/m02_format.dart' show foldVietnamese;
 import 'place_search.dart';
 
-// Offline place search for the 11Food address pickers (issue #283). The index is built once, at build time, from the same OpenStreetMap extract as the
-// offline map (scripts/places/build-search-index.mjs) and shipped as an asset. Typing never touches the network or scans map data: it filters a
-// few hundred prepared rows in memory. Every row is a real OpenStreetMap place with a real point; a house number or an address OSM does not know is
-// never given a coordinate. A road/place/river is ONE point on it, so such a result is flagged `approximate` and the person is asked to adjust the pin.
-
-/// The shared Vietnamese folding (marks removed, đ -> d, lower case) with punctuation turned into spaces: "Bệnh viện, Cao Bằng" -> "benh vien cao bang".
 String _fold(String input) => foldVietnamese(input).replaceAll(RegExp(r'[,.;:()_/\-]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class _Row {
@@ -29,7 +23,6 @@ class _Row {
 class OfflinePlaceIndex {
   OfflinePlaceIndex._(this.mapVersion, this._rows, this._labels);
 
-  /// Parses the asset text. Throws [FormatException] for a file that is not the documented index (then nothing is searched).
   factory OfflinePlaceIndex.parse(String text) {
     final Object? doc = jsonDecode(text);
     if (doc is! Map<String, Object?> || doc['version'] != 1 || doc['places'] is! List || doc['categories'] is! Map) {
@@ -42,7 +35,7 @@ class OfflinePlaceIndex {
     final List<_Row> rows = <_Row>[];
     for (final Object? raw in doc['places']! as List<Object?>) {
       if (raw is! List || raw.length < 4 || raw[0] is! String || raw[1] is! num || raw[2] is! num || raw[3] is! String) {
-        continue; // a damaged row is skipped, never guessed
+        continue;
       }
       final double lat = (raw[1]! as num).toDouble();
       final double lng = (raw[2]! as num).toDouble();
@@ -73,10 +66,8 @@ class OfflinePlaceIndex {
 
   int get length => _rows.length;
 
-  /// Categories whose single point is only somewhere on the thing (a road, a village, a river), not where a house is.
   static const Set<String> approximateCategories = <String>{'road', 'place', 'nature'};
 
-  /// Up to [limit] rows ranked: every typed word must match (whole word > start of a word > inside a word > category name > one typo).
   List<PlaceSearchResult> search(String query, {int limit = 8}) {
     final List<String> tokens = _fold(query).split(' ').where((String t) => t.isNotEmpty).toList();
     if (tokens.isEmpty) {
@@ -156,13 +147,11 @@ class OfflinePlaceIndex {
     return 0;
   }
 
-  /// True for equal strings or strings one insertion, deletion or substitution apart.
   static bool _withinOneEdit(String a, String b) {
     if ((a.length - b.length).abs() > 1) {
       return false;
     }
     if (a.length == b.length) {
-      // Two neighbouring letters swapped ("bnag" for "bang") counts as one slip.
       for (int k = 0; k + 1 < a.length; k++) {
         if (a[k] != b[k]) {
           if (a[k] == b[k + 1] && a[k + 1] == b[k] && a.substring(k + 2) == b.substring(k + 2)) {
@@ -198,11 +187,9 @@ class OfflinePlaceIndex {
   }
 }
 
-/// The picker's default search: the offline index, loaded once from the app's assets. Works with no Internet and no sign-in.
 class OfflinePlaceSearchApi implements PlaceSearchApi {
   OfflinePlaceSearchApi({Future<String> Function()? loader}) : _loader = loader ?? _bundleLoader;
 
-  /// One shared instance: the asset is read and parsed once for the whole app.
   static final OfflinePlaceSearchApi shared = OfflinePlaceSearchApi();
 
   static const String assetPath = 'packages/n11_shared/assets/places/caobang-places.json';
@@ -217,7 +204,7 @@ class OfflinePlaceSearchApi implements PlaceSearchApi {
     try {
       return (await loading).search(query);
     } on Object {
-      _index = null; // a failed load may be retried
+      _index = null;
       rethrow;
     }
   }

@@ -6,11 +6,6 @@ import { insertDeliveryRow } from './support/delivery-fixtures';
 import { createCategory, createItemWithPicture, discoveryShops, itemAction, publicShop, purgeCategories } from './support/menu-fixtures';
 import { completeSetup, createShopOwner, getShop, profileBody, putProfile, ShopOwner } from './support/shop-management-fixtures';
 
-// Issue #252 — the pickup pin against the circle the server configured for the chosen service area, the administrator's request after a shop was
-// activated, and the public rules built on the same pin test. REAL Nest pipeline on a REAL PostgreSQL; fixtures are fake areas and shops.
-//
-// Geometry used: centre (21.0000, 105.0000), radius 5000 m. One degree of latitude is 111194.9 m on the sphere the server uses, so
-// a pin `d` metres north of the centre is lat = 21 + d / 111194.9.
 const CENTRE = { lat: 21, lng: 105 };
 const RADIUS_M = 5000;
 const northOf = (metres: number): { lat: number; lng: number } => ({ lat: CENTRE.lat + metres / 111194.9266, lng: CENTRE.lng });
@@ -83,7 +78,6 @@ describe('issue #252 — pickup pin, configured service area and public consiste
     const refused = await save(owner, Number(before.version), { pickup_lat: 16.0005, pickup_lng: 108.0005, service_area_id: a });
     expect(errorCode(refused)).toBe('PICKUP_OUTSIDE_SERVICE_AREA');
     expect((await shopRow(owner.shopId)).service_area_id).toBe(a);
-    // The same pin is fine once the owner CHOOSES B: the server never picks it.
     const chosen = await save(owner, Number(before.version), { pickup_lat: 16.0005, pickup_lng: 108.0005, service_area_id: b });
     expect(chosen.status).toBe(200);
     expect((await shopRow(owner.shopId)).service_area_id).toBe(b);
@@ -117,7 +111,6 @@ describe('issue #252 — pickup pin, configured service area and public consiste
     const after = (await app.pool.query<{ pickup_lat: number; pickup_lng: number }>('SELECT pickup_lat, pickup_lng FROM app.deliveries WHERE delivery_id = $1::uuid', [deliveryId])).rows[0]!;
     expect(after).toEqual(frozen);
     expect(after.pickup_lat).not.toBe(pin.lat);
-    // The delivery has served its purpose; the invariant triggers guard updates only, so remove it with them off and leave the shop purgeable.
     const client = await app.pool.connect();
     try {
       await client.query('ALTER TABLE app.deliveries DISABLE TRIGGER USER');
@@ -154,7 +147,6 @@ describe('issue #252 — pickup pin, configured service area and public consiste
     expect(await listed(areaId)).toContain(owner.shopId);
     expect((await publicShop(app, owner.shopId)).status).toBe(200);
 
-    // SYSTEM moves the circle away (what the Admin screen does): the stored pin is now outside it.
     await app.pool.query('UPDATE app.service_areas SET coverage_lat = 16, coverage_lng = 108, version = version + 1 WHERE service_area_id = $1::uuid', [areaId]);
     expect(await setupOf(owner)).toMatchObject({ state: 'NEEDS_REVIEW', public: false, missing: ['PICKUP_OUTSIDE_AREA'] });
     expect(dataOf(await getShop(app, owner.token)).availability).toMatchObject({ online: false, reason: 'NO_PICKUP_POINT' });
@@ -200,12 +192,10 @@ describe('issue #252 — M02-ADMIN-REQUEST-01: an activated shop that lost a ste
     expect(await setup(owner)).toMatchObject({ state: 'ACTIVATED' });
     const activatedAt = (await app.pool.query<{ a: string }>('SELECT activated_at::text AS a FROM app.shops WHERE shop_id = $1::uuid', [owner.shopId])).rows[0]!.a;
 
-    // The condition is lost, the administrator asks for completion.
     expect((await itemAction(app, owner.token, item.item_id, 'hide', item.version)).status).toBe(200);
     await app.pool.query(`UPDATE app.shops SET setup_request_note = 'Bổ sung món bán', setup_request_at = clock_timestamp() WHERE shop_id = $1::uuid`, [owner.shopId]);
     expect(await setup(owner)).toMatchObject({ state: 'NEEDS_REVIEW', request: { note: 'Bổ sung món bán' } });
 
-    // The owner fixes it: the very change withdraws the request.
     expect((await itemAction(app, owner.token, item.item_id, 'show', item.version + 1)).status).toBe(200);
     expect(await setup(owner)).toMatchObject({ state: 'ACTIVATED', request: null, public: true });
     expect((await app.pool.query<{ note: string | null; a: string }>('SELECT setup_request_note AS note, activated_at::text AS a FROM app.shops WHERE shop_id = $1::uuid', [owner.shopId])).rows[0]).toEqual({ note: null, a: activatedAt });
@@ -214,7 +204,6 @@ describe('issue #252 — M02-ADMIN-REQUEST-01: an activated shop that lost a ste
     expect(await events(owner.shopId, 'shop.activated.v1')).toBe(1);
     expect(await events(owner.shopId, 'shop.setup_request_cleared.v1')).toBe(1);
 
-    // Reads and a second round of reconcile add nothing.
     await setup(owner);
     await setup(owner);
     expect(await count(owner.shopId, 'shop.setup_request_auto_cleared.v1')).toBe(1);

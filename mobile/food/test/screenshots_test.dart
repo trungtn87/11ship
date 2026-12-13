@@ -9,11 +9,6 @@ import 'package:food/food_tabs.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Writes PNG screenshots of the main 11Food M01 screens, built from the same widgets as the app on the fake server. It is skipped
-// unless N11_SCREENSHOTS names an output directory:
-//   N11_SCREENSHOTS=/tmp/food-shots flutter test test/screenshots_test.dart
-// The shots show fixture data of the fakes (names, numbers); nothing here talks to a server.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 HealthTransport healthy() =>
@@ -81,7 +76,6 @@ void main() {
     final AppFlows flows = createFlows(ClientApp.food, session, config, transport: api, location: gps);
     await session.start();
 
-    // Guest: home, welcome (account tab), login, login error, register, reset
     await pumpApp(tester, session, flows);
     await shot(tester, '01-home-guest');
     await tester.tap(find.byKey(const Key('tab-account')));
@@ -109,7 +103,6 @@ void main() {
     await tester.pumpAndSettle();
     await shot(tester, '06-register');
 
-    // Signed in: account, shop flow
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     installAccountRoutes(api);

@@ -58,7 +58,6 @@ void main() {
       expect(find.descendant(of: find.byType(N11BottomNav), matching: find.text(label)), findsOneWidget, reason: label);
     }
     final Iterable<Image> images = tester.widgetList<Image>(find.byType(Image));
-    // #392: the Home header has no large logo any more; it is one row with the title and the bell.
     expect(images.any((Image i) => i.image is AssetImage && (i.image as AssetImage).assetName == 'assets/brand/logo-11ship-ui.png'), isFalse, reason: 'no large logo on Home');
     expect(find.byKey(const Key('ship-home-title')), findsOneWidget);
     expect(find.byKey(const Key('connection-banner')), findsNothing);
@@ -69,7 +68,6 @@ void main() {
     final FilledButton button = tester.widget<FilledButton>(find.byKey(const Key('online-button')));
     expect(button.onPressed, isNull);
     expect(find.text('Chưa xác định'), findsOneWidget);
-    // The reason is behind the (i) on Home (#392).
     await tester.tap(find.byKey(const Key('home-status-info')));
     await tester.pump();
     expect(find.text(kOnlineReason), findsOneWidget);
@@ -84,7 +82,6 @@ void main() {
     await pump(tester, healthy());
     await tester.tap(find.byKey(const Key('home-notifications')));
     await tester.pumpAndSettle();
-    // A guest has no inbox: the page asks to sign in and shows no notification of anyone.
     expect(find.text('Đăng nhập để xem thông báo của bạn.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -111,7 +108,6 @@ void main() {
   testWidgets('income remains unknown and notifications introduce no fake data', (WidgetTester tester) async {
     await pump(tester, healthy());
     await openTab(tester, 'income');
-    // S03 guest (Owner 14/11): process card and sign-in actions only; no income figures, no transactions.
     expect(find.byKey(const Key('driver-process-card')), findsOneWidget);
     expect(find.text('Tổng thu nhập'), findsNothing);
     expect(find.text('Giao dịch gần đây'), findsNothing);
@@ -129,10 +125,8 @@ void main() {
     expect(find.text('Đăng ký · Duyệt hồ sơ · Nhận đơn'), findsOneWidget);
     expect(find.byKey(const Key('driver-register-note-account')), findsOneWidget);
     expect(find.text('Đăng ký làm shipper'), findsOneWidget);
-    // Outlined brand-yellow button with dark text (not a solid yellow fill).
     expect(tester.widget<N11Button>(find.byKey(const Key('open-register'))).kind, ButtonKind.outline);
     expect(find.text('Hồ sơ shipper'), findsNothing);
-    // The register action opens the account registration with the 11Ship brand (not a shipper approval).
     await tester.ensureVisible(find.byKey(const Key('open-register')));
     await tester.tap(find.byKey(const Key('open-register')));
     await tester.pumpAndSettle();
@@ -147,21 +141,17 @@ void main() {
     expect(find.text(kDriverProcessSteps), findsOneWidget);
     expect(find.text(kDriverRegisterNote), findsOneWidget);
     expect(find.textContaining('thu nhập', findRichText: true), findsWidgets);
-    // No income figures or commission/benefit amounts for guests.
     expect(find.textContaining('%'), findsNothing);
     expect(find.textContaining('₫'), findsNothing);
   });
 
   testWidgets('S01 guest without a position: "Bật định vị ngay" shows and the map still shows on the first screen; gradient header and receiving area still shown', (WidgetTester tester) async {
     await pump(tester, healthy());
-    // The button is local only (s01_locate_test.dart covers what it does); here it must not push the map out of the first screen.
     expect(find.text('Bật định vị ngay'), findsOneWidget);
-    // First screen at 390x844: the map panel starts above the bottom navigation (about y 730), so its label is on the first screen.
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     await tester.pump();
     await tester.pump();
-    // The map label band (top 56 px of the panel) must be above the real navigation bar, not just the panel's first pixel.
     final double navTop = tester.getTopLeft(find.byKey(const Key('tab-home'))).dy;
     expect(tester.getTopLeft(find.byKey(const Key('home-v5-map-panel'))).dy + 56, lessThan(navTop));
     expect(tester.getRect(find.byKey(const Key('home-locate-cta'))).bottom, lessThan(navTop));
@@ -309,7 +299,6 @@ void main() {
     await tapVisible('register-submit');
     expect(find.text('Bạn cần đồng ý với Điều khoản sử dụng và Chính sách bảo mật.'), findsOneWidget);
     expect(api.to('POST', '/v1/auth/phone-verifications'), isEmpty);
-    // No scrolling through the terms is required before consent.
     await tapVisible('register-consent');
     await tapVisible('register-submit');
     expect(find.byKey(const Key('register-otp-phone')), findsOneWidget);

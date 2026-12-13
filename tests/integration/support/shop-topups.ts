@@ -5,7 +5,6 @@ import { WalletFeeParametersRepository } from '../../../apps/backend/src/finance
 import { ShopWalletRepository } from '../../../apps/backend/src/finance/shop-wallet/shop-wallet-repository';
 import { ShopWalletService } from '../../../apps/backend/src/finance/shop-wallet/shop-wallet-service';
 
-/** The real shop top-up gateway (no free window) for tests that build a SePay settlement by hand. */
 export function realShopTopups(): ShopTopupGateway {
   const repository = new ShopWalletRepository();
   return new ShopTopupGateway(repository, new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), new WalletFeeParametersRepository(), new TopupAutoLookupRepository()));

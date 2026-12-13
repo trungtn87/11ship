@@ -1,29 +1,5 @@
 'use strict';
 
-// `npm run staging:db-upgrade-from-42 [-- --apply | --restore-snapshot]` (issue #49 follow-up).
-//
-// Moves a DISPOSABLE staging database whose migration history comes from PR #42 (it holds 1791849600000 and its own
-// 1791936000000_add-users-account-origin) onto the history and schema of the current main, keeping ONE thing: the SYSTEM
-// administrator (users row, SYSTEM membership, ACTIVE TOTP factor, limiter check row), so the same phone, password and
-// Authenticator keep working. Everything else the database holds is test data and is dropped; old sessions are not carried over.
-//
-//   - dry-run by default: it connects, checks everything and changes nothing. --apply is the only way to change anything.
-//   - the SAME target gates as db:migrate:remote (shared code): staging only, Supabase session pooler on 5432, runtime and
-//     migration URLs name the same host/port/database/project with different roles, strict TLS, MIGRATION_CONFIRM_TARGET typed.
-//   - --apply additionally needs STAGING_UPGRADE_CONFIRM (a typed phrase that says the service is suspended and the rebuild is
-//     understood), STAGING_UPGRADE_SNAPSHOT_FILE (a NEW file outside the repository) and STAGING_UPGRADE_SNAPSHOT_KEY.
-//   - the current keyring (CRYPTO_KEYRING + CRYPTO_ACTIVE_KEY_ID, the values the service uses) is REQUIRED even for the dry-run:
-//     the tool proves that the stored TOTP factor decrypts with it, before and after. Keys are never changed.
-//   - the whole rebuild is ONE transaction: drop every object of schema app (except the history table), empty the history table,
-//     execute every migration file of this checkout in order and record each in the history, restore the SYSTEM rows, restore the
-//     table grants, verify, write one audit row, COMMIT. A failure BEFORE COMMIT rolls the whole thing back (the database is as it
-//     was). A failure DURING COMMIT (lost connection or lost acknowledgement) leaves the outcome UNKNOWN: the tool says so (code
-//     COMMIT_OUTCOME_UNKNOWN, exit 2), never retries a write, and --verify (read-only) tells which state the database is in. The history is never edited to hide a difference: it is rebuilt by really executing every migration.
-//   - the SYSTEM rows are first written to an encrypted snapshot (AES-256-GCM, file mode 0600, created exclusively). The snapshot
-//     is the recovery path (--restore-snapshot) if the database is ever found migrated but without its SYSTEM administrator.
-//   - prints only counts and fixed codes: never a phone number, id, hash, ciphertext, key, URL or the snapshot path.
-// Needs the compiled application (`npm run build`).
-
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -34,12 +10,10 @@ const MIGRATIONS_DIR = path.join(REPO_ROOT, 'database', 'migrations');
 const PROGRAM = 'staging:db-upgrade-from-42';
 const MIN_SERVER_VERSION_NUM = 170000;
 const APP_SCHEMA = 'app';
-// node-pg-migrate's own advisory lock id: taking the same lock keeps the runner and this tool mutually exclusive.
 const MIGRATE_LOCK_ID = '7241865325823964';
 const CONFIRM_PHRASE = 'rebuild-keep-system-service-suspended';
 const SNAPSHOT_MAGIC = Buffer.from('SHIP11-STAGING-SNAPSHOT-V1\n', 'utf8');
 
-/** The history of a database migrated by PR #42, in application order. */
 const EXPECTED_PRE_HISTORY = Object.freeze([
   '1791244800000_create-app-schema',
   '1791331200000_create-idempotency-records',
@@ -54,7 +28,6 @@ const EXPECTED_PRE_HISTORY = Object.freeze([
 ]);
 const D2_ONLY_NAME = '1791849600000_add-users-account-origin';
 
-/** Every table of schema app in that state (the history table is added by the caller when it lives in app). */
 const EXPECTED_PRE_TABLES = Object.freeze([
   'admin_auth_challenges', 'admin_auth_limit_config', 'admin_auth_limits', 'admin_memberships', 'admin_sessions',
   'admin_totp_factors', 'audit_logs', 'drivers', 'idempotency_records', 'outbox_events', 'phone_verifications',
@@ -62,7 +35,6 @@ const EXPECTED_PRE_TABLES = Object.freeze([
 ]);
 const EXPECTED_PRE_FUNCTIONS = Object.freeze(['audit_logs_reject_mutation']);
 
-/** Fixed vocabulary of refusals: a code and a sentence, never data. */
 const PROBLEMS = {
   HISTORY_NOT_42: 'the migration history is not exactly the 10 migrations of the PR #42 history',
   HISTORY_UNKNOWN: 'the migration history is neither the PR #42 history nor this checkout\'s completed history',
@@ -93,9 +65,6 @@ function historyParts(historyTable) {
   return parts;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Read-only inspection
-
 async function readHistory(client, historyTable) {
   historyParts(historyTable);
   const present = await client.query('SELECT to_regclass($1) IS NOT NULL AS present', [historyTable]);
@@ -106,7 +75,6 @@ async function readHistory(client, historyTable) {
   return rows.rows.map((row) => row.name);
 }
 
-/** Objects of schema app that matter for the rebuild. Unowned sequences, views and types are reported, never ignored. */
 async function readInventory(client, historyTable) {
   const [, historyName] = historyParts(historyTable);
   const tables = await client.query(
@@ -134,10 +102,6 @@ async function readInventory(client, historyTable) {
   };
 }
 
-/**
- * Objects OUTSIDE schema app that depend on a table of schema app: views/rules and foreign keys of other schemas. The rebuild drops
- * tables with RESTRICT, so PostgreSQL refuses any dependency (this check only gives an early, readable answer and also covers the dry-run).
- */
 async function countExternalDependents(client) {
   const result = await client.query(
     `SELECT
@@ -154,7 +118,6 @@ async function countExternalDependents(client) {
   return result.rows[0].n;
 }
 
-/** Runs a DROP; a dependency refusal (2BP01, RESTRICT) becomes the fixed code EXTERNAL_DEPENDENCY. */
 async function dropRestrict(client, sql) {
   try {
     await client.query(sql);
@@ -177,7 +140,6 @@ const FACTOR_COLUMNS =
   'created_at::text AS created_at, activated_at::text AS activated_at';
 const LIMIT_COLUMNS = 'singleton_id::text AS singleton_id, limiter_key_id, key_check, created_at::text AS created_at';
 
-/** Reads the SYSTEM identity exactly (timestamps and numbers as text, bytea as Buffer). Returns { problems, identity }. */
 async function readSystemIdentity(client) {
   const problems = [];
   const users = await client.query(`SELECT ${USER_COLUMNS} FROM app.users WHERE account_origin = 'ADMIN_PROVISIONED'`);
@@ -216,7 +178,6 @@ async function readSystemIdentity(client) {
   return { problems, identity: problems.length > 0 ? undefined : { user, membership, factor, limitConfig: limits.rows[0] ?? null } };
 }
 
-/** Proves the factor decrypts with the keyring (the secret never leaves this function). */
 function checkFactorDecrypts(keyring, identity) {
   const { factor } = identity;
   const version = keyring.version(factor.key_id);
@@ -237,10 +198,6 @@ function checkFactorDecrypts(keyring, identity) {
 
 const sameList = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
 
-/**
- * Classifies the database without changing it. state: 'PRE' (the PR #42 history, ready for the rebuild), 'DONE' (the history of
- * this checkout is already complete) or 'STOP'. `problems` are codes of PROBLEMS.
- */
 async function inspect(client, { files, historyTable = `${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE}`, keyring }) {
   const problems = [];
   const info = await client.query("SELECT current_setting('server_version_num')::int AS version_num, to_regnamespace($1) IS NOT NULL AS schema_present", [APP_SCHEMA]);
@@ -311,9 +268,6 @@ async function inspect(client, { files, historyTable = `${MIGRATIONS_SCHEMA}.${M
   return { state: problems.length === 0 ? 'PRE' : 'STOP', problems, history, inventory, counts, identity: found.identity };
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Snapshot: AES-256-GCM, exclusive 0600 file, outside the repository
-
 function parseSnapshotKey(raw) {
   if (typeof raw !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(raw)) {
     return undefined;
@@ -322,7 +276,6 @@ function parseSnapshotKey(raw) {
   return key.length === 32 && key.toString('base64') === raw ? key : undefined;
 }
 
-/** A path the snapshot may be created at: absolute, its folder exists, not inside the repository, not existing yet. */
 function checkSnapshotPath(file, { mustExist = false } = {}) {
   if (typeof file !== 'string' || !path.isAbsolute(file)) {
     return 'SNAPSHOT_PATH';
@@ -366,7 +319,6 @@ function decryptSnapshot(buffer, key) {
   return fromWire(Buffer.concat([decipher.update(buffer.subarray(head + 28)), decipher.final()]).toString('utf8'));
 }
 
-/** Created exclusively (wx) with mode 0600, flushed, then read back and compared. */
 function writeSnapshotFile(file, identity, key) {
   const data = encryptSnapshot(identity, key);
   const fd = fs.openSync(file, 'wx', 0o600);
@@ -381,9 +333,6 @@ function writeSnapshotFile(file, identity, key) {
     throw new Error('snapshot verification failed');
   }
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The rebuild (ONE transaction)
 
 function upSection(sql) {
   const lines = sql.split('\n');
@@ -452,10 +401,6 @@ async function restoreGrants(client, grants) {
 
 const identityDigest = (identity) => crypto.createHash('sha256').update(toWire(identity)).digest('hex');
 
-/**
- * The atomic rebuild. Throws on ANY problem after ROLLBACK; the database is then exactly as before. Returns safe counts.
- * `identity` is what the snapshot holds: the identity read under the locks must be identical, or nothing is changed.
- */
 async function rebuild(client, { identity, files, dir = MIGRATIONS_DIR, historyTable = `${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE}`, keyring, audit, requestId = crypto.randomUUID() }) {
   const [historySchema, historyName] = historyParts(historyTable);
   let open = false;
@@ -473,7 +418,6 @@ async function rebuild(client, { identity, files, dir = MIGRATIONS_DIR, historyT
     if (before.other.length > 0 || before.functions.some((name) => !EXPECTED_PRE_FUNCTIONS.includes(name)) || before.tables.some((name) => !EXPECTED_PRE_TABLES.includes(name))) {
       throw new RebuildError('UNEXPECTED_OBJECTS');
     }
-    // Nobody else can touch the tables from here on; a long-running transaction makes this fail after 10 s instead of waiting.
     if (before.tables.length > 0) {
       await client.query(`LOCK TABLE ${before.tables.map((name) => `app.${quoteIdent(name)}`).join(', ')} IN ACCESS EXCLUSIVE MODE`);
     }
@@ -490,12 +434,9 @@ async function rebuild(client, { identity, files, dir = MIGRATIONS_DIR, historyT
     }
     const grants = await captureGrants(client, historyTable);
 
-    // Drop everything of schema app except the history table (no CASCADE).
     if ((await countExternalDependents(client)) > 0) {
       throw new RebuildError('EXTERNAL_DEPENDENCY');
     }
-    // ONE statement, RESTRICT: PostgreSQL resolves the dependencies between the tables of the list and REFUSES any dependency from
-    // outside the list (a view, a foreign key or a function body in another schema). Nothing outside schema app is ever dropped.
     if (before.tables.length > 0) {
       await dropRestrict(client, `DROP TABLE ${before.tables.map((name) => `app.${quoteIdent(name)}`).join(', ')} RESTRICT`);
     }
@@ -507,7 +448,6 @@ async function rebuild(client, { identity, files, dir = MIGRATIONS_DIR, historyT
       throw new RebuildError('DROP_INCOMPLETE');
     }
 
-    // Rebuild the history by REALLY executing every migration of this checkout, in order.
     await client.query(`TRUNCATE ${quoteIdent(historySchema)}.${quoteIdent(historyName)} RESTART IDENTITY`);
     for (const name of files) {
       await client.query(upSection(fs.readFileSync(path.join(dir, `${name}.sql`), 'utf8')));
@@ -517,7 +457,6 @@ async function rebuild(client, { identity, files, dir = MIGRATIONS_DIR, historyT
     await insertIdentity(client, identity);
     const granted = await restoreGrants(client, grants);
 
-    // Verification before COMMIT.
     if (!sameList(await readHistory(client, historyTable), files)) {
       throw new RebuildError('HISTORY_MISMATCH');
     }
@@ -566,10 +505,6 @@ async function rebuild(client, { identity, files, dir = MIGRATIONS_DIR, historyT
   }
 }
 
-/**
- * COMMIT is the only statement whose failure does not say what happened: the server may have committed and the acknowledgement may
- * have been lost. No ROLLBACK is sent and nothing is retried; the caller gets COMMIT_OUTCOME_UNKNOWN and the read-only --verify decides.
- */
 async function commitOrUnknown(client, markClosed) {
   markClosed();
   try {
@@ -587,7 +522,6 @@ class RebuildError extends Error {
   }
 }
 
-/** Recovery: puts the SYSTEM identity of a snapshot into a database that is fully migrated but has no administrator. */
 async function restoreFromSnapshot(client, { identity, files, historyTable = `${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE}`, keyring }) {
   let open = false;
   try {
@@ -603,7 +537,6 @@ async function restoreFromSnapshot(client, { identity, files, historyTable = `${
     if (r.users !== 0 || r.memberships !== 0 || r.factors !== 0) {
       throw new RebuildError('TARGET_NOT_EMPTY');
     }
-    // A limiter configuration that already exists must be the same one (the limiter key is not ours to change); never duplicated.
     const limits = await client.query(`SELECT ${LIMIT_COLUMNS} FROM app.admin_auth_limit_config`);
     const wanted = identity.limitConfig;
     if (limits.rows.length > 1 || (limits.rows.length === 1 && wanted !== null && wanted !== undefined &&
@@ -628,17 +561,6 @@ async function restoreFromSnapshot(client, { identity, files, historyTable = `${
   }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Read-only verification after an unknown outcome
-
-/**
- * Tells which state the database is in, comparing the SYSTEM identity with the snapshot (a complete history alone proves nothing
- * about the identity). One REPEATABLE READ READ ONLY transaction: it cannot change anything.
- *   PRE_UNCHANGED            the PR #42 history, SYSTEM identical to the snapshot: the earlier run did not commit
- *   UPGRADED_OK              the history of this checkout, exactly one SYSTEM identical to the snapshot, factor decrypts, no sessions
- *   MIGRATED_WITHOUT_SYSTEM  the history of this checkout and no administrator at all: --restore-snapshot is the next step
- *   ABNORMAL                 anything else: stop
- */
 async function verify(client, { files, historyTable = `${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE}`, keyring, snapshot }) {
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   try {
@@ -677,9 +599,6 @@ async function verify(client, { files, historyTable = `${MIGRATIONS_SCHEMA}.${MI
   }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Command
-
 function loadDefaultDeps() {
   const dist = path.join(REPO_ROOT, 'apps', 'backend', 'dist');
   const wanted = {
@@ -703,7 +622,6 @@ function loadDefaultDeps() {
   };
 }
 
-/** Returns the process exit code. All I/O goes through `out`/`err`/`deps`, so it can be tested. */
 async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, err = console.error }) {
   const fail = (message) => {
     err(`${PROGRAM}: ${message}`);
@@ -738,7 +656,6 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
     return fail(`confirm the target by setting MIGRATION_CONFIRM_TARGET=${expectedTarget}`);
   }
 
-  // The keyring the service uses: needed to PROVE the stored factor still decrypts. Values are never printed.
   if (env.CRYPTO_KEYRING === undefined || env.CRYPTO_ACTIVE_KEY_ID === undefined) {
     return fail('invalid or missing configuration. Check environment variable(s): CRYPTO_KEYRING, CRYPTO_ACTIVE_KEY_ID');
   }
@@ -764,7 +681,6 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
   }
 
   const files = listMigrationFiles(deps.migrationsDir);
-  // The history table is app.pgmigrations on the remote; a test may point at its own (injected) table.
   const historyTable = deps.historyTable ?? `${MIGRATIONS_SCHEMA}.${MIGRATIONS_TABLE}`;
   const client = deps.createClient({ connectionString: rawUrl, ssl: { ca: tls.tls.ca, rejectUnauthorized: true }, connectionTimeoutMillis: 10_000 });
   client.on('error', () => undefined);
@@ -824,7 +740,6 @@ async function main({ argv, env, deps = loadDefaultDeps(), out = console.log, er
     }
 
     stage = 'snapshot';
-    // A consistent read of the identity, then the encrypted snapshot, BEFORE anything is changed.
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     let identity;
     try {

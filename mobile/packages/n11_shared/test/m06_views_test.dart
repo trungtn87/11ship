@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// M06 UI phase tests: the real (not ready) state shows no fee/offer/evaluation and no enabled action; sample data is always labelled; an unknown
-// fee is never 0đ; nothing a Shipper must not see before accepting is on the offer screen; M07's actions are never simulated.
-
 class _Failing implements ShippingFeeSource {
   @override
   bool get isSample => false;
@@ -25,7 +22,6 @@ Future<void> mount(WidgetTester tester, Widget screen) async {
 
 Finder text(String value) => find.text(value);
 Finder containing(String value) => find.textContaining(value);
-// An amount on its own ("15.000đ"), not a sentence that mentions one.
 Finder money() => find.byWidgetPredicate((Widget w) =>
     w is Text && RegExp(r'^\d+(\.\d{3})*đ$').hasMatch(w.data ?? ''));
 Finder button(String label) => find.widgetWithText(N11Button, label);
@@ -89,7 +85,7 @@ void main() {
       expect(find.byKey(const Key('m06-fee-amount')), findsNothing);
       expect(find.byKey(const Key('m06-sample-banner')), findsNothing);
       expect(button('Tiếp tục'),
-          findsNothing); // the not-ready state replaces the whole body
+          findsNothing);
     });
 
     testWidgets('offer screen shows no order, no money and cannot accept',
@@ -150,7 +146,7 @@ void main() {
           'Chưa có');
       expect(money(), findsNothing);
       expect(containing('0đ'),
-          findsOneWidget); // only the sentence "không tự coi là 0đ"
+          findsOneWidget);
       expect(find.byKey(const Key('m06-fee-unknown-note')), findsOneWidget);
     });
 
@@ -191,7 +187,7 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('m06-fee-submit')));
       await tester.tap(find.byKey(const Key('m06-fee-submit')));
       await tester.pumpAndSettle();
-      expect(actions.calls, isEmpty); // OTHER without a note
+      expect(actions.calls, isEmpty);
       expect(find.text('Lý do Khác cần có ghi chú.'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('m06-agreed-note')), 'Gọi 0912345678 nhé');
       await tester.pump();
@@ -203,7 +199,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('m06-agreed-note')), 'Hàng nặng');
       await tester.pump();
       expect(disabled(tester, 'Gửi đề xuất phí'), isFalse);
-      await tester.enterText(find.byKey(const Key('m06-agreed-amount')), '12000000'); // above the cap: refused, not clamped
+      await tester.enterText(find.byKey(const Key('m06-agreed-amount')), '12000000');
       await tester.pump();
       await tester.ensureVisible(find.byKey(const Key('m06-fee-submit')));
       await tester.tap(find.byKey(const Key('m06-fee-submit')));
@@ -224,7 +220,7 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('m06-fee-amount'))).data, kOutOfRangeText);
       expect(find.byKey(const Key('m06-fee-out-of-range-note')), findsOneWidget);
       expect(money(), findsNothing);
-      expect(find.byKey(const Key('m06-reason-outsideTable')), findsOneWidget); // agreed mode is forced
+      expect(find.byKey(const Key('m06-reason-outsideTable')), findsOneWidget);
     });
 
     testWidgets('a failed send shows "Chưa gửi được" and lets the shop try again', (WidgetTester tester) async {
@@ -292,7 +288,6 @@ void main() {
           '180.000đ');
       expect(tester.widget<Text>(find.byKey(const Key('m06-offer-fee'))).data,
           '15.000đ');
-      // Nothing that looks like a phone number, a street address or a map.
       final Iterable<String> texts = tester
           .widgetList<Text>(find.byType(Text))
           .map((Text t) => t.data ?? '');
@@ -370,7 +365,7 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('m06-agreement-reason'))).data, 'Thời tiết xấu');
       final Iterable<String> texts = tester.widgetList<Text>(find.byType(Text)).map((Text t) => t.data ?? '');
       expect(texts.any((String s) => RegExp(r'(\+84|\b0\d{9}\b)').hasMatch(s)), isFalse);
-      expect(button('Nhận đơn'), findsNothing); // cannot accept before the fee is final
+      expect(button('Nhận đơn'), findsNothing);
       await tester.tap(find.byKey(const Key('m06-fee-agree')));
       await tester.pump();
       await tester.pump();

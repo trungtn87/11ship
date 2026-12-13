@@ -7,12 +7,6 @@ import { pathToFileURL } from 'node:url';
 import { buildClientWeb } from '../../scripts/client-web-build.mjs';
 import { readOfficialLegal } from '../../scripts/legal/official-legal.mjs';
 
-// M01.07 — the register flow controller (apps/client-shared/src/register-flow.ts) on top of the REAL adapter (createAuthClient)
-// with a controlled fetch. What is proved: the form typed in F11 reaches the final register unchanged while the code step
-// happens; one intent = one key and one body across a lost answer; leaving drops everything and makes late answers stale;
-// no second request on a double press; resend replaces the challenge; a 429 invents no wait. The same flow in a real browser is
-// register-browser.test.mjs; against the real backend and PostgreSQL it is tests/integration/food-register-browser.int.spec.ts.
-
 let out;
 let lib;
 const load = (name) => import(pathToFileURL(join(lib, name)).href);
@@ -50,7 +44,6 @@ const verified = () => ({ data: { verification_token: PROOF, purpose: 'REGISTER'
 const errorBody = (code) => ({ error: { code, message: 'RAW_SERVER_TEXT_MARKER', request_id: 'r', details: {} } });
 const reply = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
 
-/** `handler(call, index)` answers; an Error returned is a dropped connection; a promise may be returned to delay. */
 function stub(handler) {
   const calls = [];
   const fn = async (url, init) => {
@@ -135,7 +128,6 @@ describe('register flow: the form survives the code step and is sent unchanged',
       full_name: 'Nguyễn Văn An',
       consent: { terms_version: consent.termsVersion, privacy_version: consent.privacyVersion },
     });
-    // Session and identity come from the server's answer; the flow data is gone, the session stays.
     assert.equal(auth.session.state().kind, 'authenticated');
     assert.equal(auth.session.identity().userId, USER);
     assert.equal(auth.session.identity().profile.fullName, 'Nguyễn Văn An');
@@ -430,7 +422,6 @@ describe('where the real register flow is switched on', () => {
   });
 });
 
-// ---- DISABLED_TEST: registration without OTP (docs/tasks/M01-food-register-disabled-test-handoff-20261012.md) ----
 const isConfig = (call) => call.url.endsWith('/v1/client-auth/config');
 const config = (mode) => reply(200, { data: { registration_verification: mode } }, { 'cache-control': 'no-store' });
 const direct = (call) => (isConfig(call) ? config('DISABLED_TEST') : reply(201, signIn()));

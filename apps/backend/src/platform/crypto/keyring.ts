@@ -3,30 +3,19 @@ import { CryptoError } from './crypto-error';
 import { deriveSubkeys, MASTER_KEY_BYTES } from './kdf';
 import { KeyVersion, RandomBytesFn } from './key-version';
 
-// key_id: ASCII [A-Za-z0-9_-]{1,64}. A key id maps to ONE 32-byte master for the lifetime of the
-// deployment: an id must never be re-assigned to different material (ADR-003 §13.3).
 export const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 export const MAX_KEYRING_SIZE = 16;
-// 32 bytes -> 43 base64 characters + one "=" pad. Anything else is not canonical.
 const MASTER_BASE64 = /^[A-Za-z0-9+/]{43}=$/;
 
 export interface KeyringEntry {
   readonly id: string;
-  /** 32 random bytes. The Keyring derives its subkeys at construction and does not retain this. */
   readonly master: Buffer;
 }
 
 export interface KeyringOptions {
-  /** Replaceable only so tests can inject a failing or fixed RNG. */
   readonly randomBytes?: RandomBytesFn;
 }
 
-/**
- * Immutable keyring for the lifetime of the process (no hot reload). Master keys are used only to
- * derive HKDF subkeys; afterwards only the subkeys, held in private fields of each KeyVersion, remain.
- * New records capture ONE KeyVersion (active()) for both HMAC and encryption; an existing record is
- * always handled with version(record.crypto_key_id), never with the current active key.
- */
 export class Keyring {
   readonly activeKeyId: string;
   readonly #versions: ReadonlyMap<string, KeyVersion>;
@@ -65,7 +54,6 @@ export class Keyring {
     return version;
   }
 
-  /** The historical or current version for a stored crypto_key_id, or undefined if it was removed. */
   version(keyId: string): KeyVersion | undefined {
     return this.#versions.get(keyId);
   }
@@ -85,10 +73,6 @@ export type KeyringConfigResult =
   | { readonly ok: true; readonly keyring: Keyring }
   | { readonly ok: false; readonly invalid: readonly KeyringConfigIssue[] };
 
-/**
- * Parses CRYPTO_KEYRING ("id:base64,id:base64", canonical standard base64 of exactly 32 bytes) and
- * CRYPTO_ACTIVE_KEY_ID. On failure only the NAMES of the variables are returned, never any value.
- */
 export function parseKeyringConfig(
   rawKeyring: string,
   activeKeyId: string,
@@ -106,7 +90,6 @@ export function parseKeyringConfig(
       return { ok: false, invalid: ['CRYPTO_KEYRING'] };
     }
     const master = Buffer.from(encoded, 'base64');
-    // Re-encoding must give the same text: rejects non-canonical trailing bits.
     if (master.length !== MASTER_KEY_BYTES || master.toString('base64') !== encoded) {
       return { ok: false, invalid: ['CRYPTO_KEYRING'] };
     }

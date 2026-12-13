@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// The Shipper's offer card ("Có thể nhận"): the route with both distances, the fee and its payer, and the two actions. Only what the server
-// sends is shown; a missing distance hides its line, and nothing here ever shows a pinned drop-off point.
-
 Future<void> mountCard(WidgetTester tester, Widget card) async {
   tester.view.physicalSize = const Size(1080, 7200);
   tester.view.devicePixelRatio = 3;
@@ -85,7 +82,6 @@ void main() {
     test('is null from an older server that does not send the field at all', () {
       final OfferView offer = OfferView.fromJson(_offerJson());
       expect(offer.routeDistanceM, isNull);
-      // The rest of the offer still parses as before.
       expect(offer.distanceToShopM, 800);
       expect(offer.dropoffAreaText, 'Hai Bà Trưng, Hà Nội');
     });
@@ -145,7 +141,6 @@ void main() {
         await mountCard(tester, _card(_offer(feePayer: e.key)));
         expect(find.byKey(const Key('m07-offer-fee-payer')), findsOneWidget);
         expect(find.text(e.value), findsOneWidget);
-        // The separate "Người trả phí" row is gone.
         expect(find.text('Người trả phí'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       });
@@ -153,7 +148,6 @@ void main() {
   });
 
   group('OfferCard money of a shop order whose fee is not settled', () {
-    // The server sends no total (recipient_pays_vnd null) while the customer's fee is unsettled: the card shows only the remaining goods + fee wording.
     OfferView shopOffer({required String? source, required int? recipientPaysVnd}) => OfferView(
           deliveryId: 'd-1',
           code: 'G-OFFER1',

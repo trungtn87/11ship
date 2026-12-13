@@ -58,7 +58,6 @@ export class BusinessFinanceRepository {
     await this.outbox.append(c,{eventType:'business.finance.updated.v1',eventSchemaVersion:1,resourceType:'business_finance_request',resourceId:id,resourceVersion:Number(seq),payload:{request_id:id,sequence:seq}});
   }
   async seen(c: TransactionContext,userId:string,requestId:string,seq:string):Promise<void> {
-    // Only acknowledge messages that actually belong to this room, never a future watermark.
     await c.query(`INSERT INTO app.business_finance_reads(user_id,request_id,sequence_no)
       SELECT $1::uuid,$2::uuid,COALESCE(max(sequence_no),0) FROM app.business_finance_messages WHERE request_id=$2::uuid AND sequence_no<=$3::bigint
       ON CONFLICT(user_id,request_id) DO UPDATE SET sequence_no=GREATEST(business_finance_reads.sequence_no,EXCLUDED.sequence_no)`,[userId,requestId,seq]);

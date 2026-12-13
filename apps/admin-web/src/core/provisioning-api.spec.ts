@@ -36,7 +36,7 @@ describe('admin web 1B client - wire shapes', () => {
     const first = await api.createOperation('csrf-s', create, 'key-1');
     expect(first).toEqual({ kind: 'ok', data: { operationId: OPERATION_ID, action: 'CREATE_INVITATION', expiresAt: '2026-10-09T09:02:00.000Z' } });
     expect(server.requests[0]).toEqual({ method: 'POST', path: '/operations', csrf: 'csrf-s', idempotencyKey: 'key-1', body: { action: 'CREATE_INVITATION', payload: operationPayload(create) } });
-    expect((await api.createOperation('csrf-s', create, 'key-1')).kind).toBe('network'); // 200 is not the documented success
+    expect((await api.createOperation('csrf-s', create, 'key-1')).kind).toBe('network');
   });
 
   it('createInvitation sends the Idempotency-Key and operation_id; the link must be a real activation link', async () => {

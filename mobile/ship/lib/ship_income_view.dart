@@ -3,10 +3,6 @@ import 'package:n11_shared/n11_shared.dart';
 
 import 'ship_income_data.dart';
 
-// Thu nhập tab body (issue #395). Layout from the Owner-approved mockup (reference only): 4 period filters, the "Tổng thu nhập" card, a daily column
-// chart, the statistics and "Ví của tôi" (the entry to the wallet history). Every number comes from the server; nothing here is a sample.
-// Money labels say "ước tính": the fee is received outside the app.
-
 const String kIncomeBarHint = 'Chạm một cột để xem số của ngày đó.';
 const String kIncomeWhatIsCounted = 'Tổng thu nhập là phí giao (gồm tip) của các đơn bạn đã hoàn tất trong kỳ, ước tính và nhận ngoài app. '
     'Phí giao khách trả tiền mặt vẫn được tính. Tiền hàng khách trả ngoài ứng dụng (COD) không được tính. '
@@ -24,10 +20,8 @@ class IncomeBody extends StatefulWidget {
 
   final IncomeSource source;
 
-  /// The "Ví của tôi" row (the app passes [WalletEntry]); it opens the wallet history.
   final Widget? walletEntry;
 
-  /// Test hook for the clock; the app uses the device clock (in UTC).
   final DateTime Function()? now;
 
   @override
@@ -66,7 +60,6 @@ class _IncomeBodyState extends State<IncomeBody> {
     } on Object {
       result = const IncomeFailed('Chưa tải được thu nhập. Kiểm tra mạng rồi thử lại.');
     }
-    // A slower answer of an older filter never overwrites the newer one.
     if (!mounted || mine != _request) {
       return;
     }
@@ -196,7 +189,6 @@ class _IncomeBodyState extends State<IncomeBody> {
   Widget _line(String label, String value, String key, {String? tag}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: N11Space.gap1),
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: <Widget>[
-          // The label and the figure share the row; at large text scales the label wraps and the figure (with its tag) may wrap too, never overflow.
           Expanded(flex: 3, child: Text(label, style: N11Text.body)),
           const SizedBox(width: N11Space.gap2),
           Flexible(
@@ -276,7 +268,6 @@ class _IncomeBodyState extends State<IncomeBody> {
   }
 }
 
-/// Daily columns. A day with no income still has its column (height 0) and its tooltip says 0 đ.
 class _DailyBars extends StatelessWidget {
   const _DailyBars({required this.days, required this.selected, required this.onSelect});
 

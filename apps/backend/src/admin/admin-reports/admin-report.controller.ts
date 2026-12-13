@@ -12,10 +12,6 @@ interface FileResponse extends StatusResponse {
   end(body: Buffer): void;
 }
 
-/**
- * /v1/admin/reports (M12-E). Reading a report needs the report right; an export is created by POST (never a GET that streams everything), runs in the background and is downloaded
- * by its creator only, each step checking the CURRENT rights. The file answer is no-store and an attachment; its name is built by the server, never taken from the request.
- */
 @Controller('admin/reports')
 export class AdminReportController {
   readonly #transport: AdminTransport;
@@ -28,7 +24,6 @@ export class AdminReportController {
     this.#transport = new AdminTransport(limiter, config);
   }
 
-  // The fixed paths come before ':kind' so "exports" is never read as a report kind.
   @Get('exports')
   async list(@Query() query: unknown, @Req() request: AdminRequest) {
     const token = this.#transport.read(request);
@@ -51,7 +46,6 @@ export class AdminReportController {
     parseNoQuery(query);
     const file = await this.reports.download(token, parseExportId(id), { requestId: request.requestId ?? randomUUID() });
     response.setHeader('content-type', file.contentType);
-    // The name is server-made from [a-z0-9_.-] only.
     response.setHeader('content-disposition', `attachment; filename="${file.fileName.replace(/[^A-Za-z0-9_.-]/g, '_')}"`);
     response.setHeader('cache-control', 'no-store');
     response.setHeader('x-content-type-options', 'nosniff');

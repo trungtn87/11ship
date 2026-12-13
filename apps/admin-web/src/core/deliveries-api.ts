@@ -1,6 +1,3 @@
-// HTTP client of Delivery management (M07.07): GET /v1/admin/deliveries (list + counters), GET /v1/admin/deliveries/:id (detail) and one POST per
-// Admin action. Cookie-only (HttpOnly session, same origin); the CSRF token is passed in from memory. Every answer is parsed strictly: a body
-// that does not have the documented shape is "unknown", never half-shown data. Nothing is stored here.
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str, TransportRequest } from './api.js';
@@ -37,7 +34,6 @@ import {
   TimelineRecord,
 } from './deliveries.js';
 
-/** The transport's base: this client's paths start with /admin. */
 export const DELIVERIES_BASE = '/v1';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,9 +48,7 @@ const iso = (value: unknown): string | undefined => {
 const nullableStr = (value: unknown): string | null | undefined => (value === null ? null : str(value));
 const nullableIso = (value: unknown): string | null | undefined => (value === null ? null : iso(value));
 const nullableWhole = (value: unknown): number | null | undefined => (value === null ? null : whole(value) ? value : undefined);
-/** The origin of a delivery: DIRECT, ORDER or CUSTOMER (a customer's own "gọi ship"). Anything else is undefined. */
 const origin = (value: unknown): DeliveryOrigin | undefined => (typeof value === 'string' && (DELIVERY_SOURCES as readonly string[]).includes(value) ? (value as DeliveryOrigin) : undefined);
-/** Who pays the fee, as the database allows it (CUSTOMER, SHOP, SENDER, RECIPIENT). */
 const FEE_PAYERS: readonly string[] = ['CUSTOMER', 'SHOP', 'SENDER', 'RECIPIENT'];
 const payerOf = (value: unknown): DeliveryDetail['feePayer'] | undefined => (typeof value === 'string' && FEE_PAYERS.includes(value) ? (value as DeliveryDetail['feePayer']) : undefined);
 
@@ -236,7 +230,6 @@ export function parseDetail(data: Record<string, unknown>): DeliveryDetail | und
   const linksRaw = record(root.links);
   const money = parseMoney(root.money);
   const dropPoint = dropRaw === undefined ? undefined : parsePoint(dropRaw.lat, dropRaw.lng);
-  // A customer-created delivery has no pickup point: both null is valid, one without the other is not.
   const pickupPoint = pickupRaw === undefined ? undefined : parsePoint(pickupRaw.lat, pickupRaw.lng);
   const source = origin(root.source);
   const payer = payerOf(fee?.payer);
@@ -327,13 +320,11 @@ function query(params: Readonly<Record<string, string | undefined>>): string {
   return parts.length === 0 ? '' : `?${parts.join('&')}`;
 }
 
-/** The server answered 200 but the body is not the documented shape: not a network problem, so it must not read as "offline". */
 export interface UnreadableAnswer {
   readonly kind: 'unreadable';
 }
 
 export class AdminDeliveryApi extends ApiClient {
-  /** Like `call`, but a 200 whose body `parse` refuses is `unreadable`: `call` alone reports that case as `network`. */
   protected async readBody<T>(request: TransportRequest, parse: (data: Record<string, unknown>) => T | undefined): Promise<ApiResult<T> | UnreadableAnswer> {
     let refused = false;
     const result = await this.call(request, (data) => {
@@ -366,7 +357,6 @@ export class AdminDeliveryApi extends ApiClient {
     return this.readBody({ method: 'GET', path: `/admin/deliveries/${encodeURIComponent(id)}` }, parseDetail);
   }
 
-  /** One request; the caller owns the key and never repeats the call by itself. */
   action(csrf: string, request: DeliveryActionRequest): Promise<ApiResult<DeliveryDetail>> {
     const body: Record<string, unknown> = { expected_version: request.version, reason: request.reason };
     if (request.resolution !== undefined) {
@@ -411,7 +401,6 @@ async function resultOf(result: ApiResult<unknown>, session: CsrfPort): Promise<
   }
 }
 
-/** The real DeliverySource. It keeps nothing: no rows, no versions, no keys. */
 export function createDeliverySource(api: AdminDeliveryApi, session?: CsrfPort): DeliverySource {
   return {
     async list(filter): Promise<DeliveryListRead> {

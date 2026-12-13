@@ -6,7 +6,6 @@ import {
   loadAdminActivationConfig,
 } from './admin-activation-config';
 
-// The tests give the host explicitly: a loopback bind unless the case is about it.
 const load = (env: Record<string, string | undefined>, appEnv: string | undefined, adminAuthEnabled: boolean, host = '127.0.0.1') =>
   loadAdminActivationConfig(env, appEnv, adminAuthEnabled, host);
 

@@ -19,10 +19,6 @@ import {
 } from './support/admin-fixtures';
 import { api, ApiResponse, dataOf, errorCode, grantRole, PASSWORD, Phone, randomPhone, setUserStatus } from './support/auth-fixtures';
 
-// M01-RESET (docs/tasks/M01-reset-disabled-test-handoff-20261013.md) on the REAL Nest pipeline and a REAL PostgreSQL (TEST
-// database only). No OTP, no proof: ACCOUNT_RECOVERY_MODE=DISABLED_TEST resets by phone. USER and ADMIN are reset, SYSTEM and
-// unknown phones are not, and the answer never tells them apart.
-
 const NEW_PASSWORD = 'Brand-New-Passw0rd-7';
 const WEB_FOOD = { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' };
 const WEB_SHIP = { device_id: 'web-ship-0001', platform: 'WEB', app: 'SHIP' };
@@ -95,7 +91,6 @@ describe('M01-RESET no-OTP test password reset', () => {
     expect(response.text).not.toContain(NEW_PASSWORD);
     expect(await userRow(user.userId)).toEqual(before);
     expect(await count(app.pool, `SELECT 1 FROM app.audit_logs WHERE action = $1 AND resource_id = $2`, [ACTION, user.userId])).toBe(0);
-    // Not even the shape of the body is looked at.
     expect((await reset('', '', null, { junk: true }, closed)).status).toBe(503);
   });
 
@@ -128,7 +123,6 @@ describe('M01-RESET no-OTP test password reset', () => {
     expect(after.password_hash).not.toBe(before.password_hash);
     expect(await count(app.pool, `SELECT 1 FROM app.user_roles WHERE user_id = $1::uuid AND role = 'CUSTOMER'`, [user.userId])).toBe(1);
 
-    // Audit: IDs and the no-verification marker only; never the phone or a password.
     const audit = await app.pool.query<{ actor_type: string; metadata: Record<string, unknown> }>(
       `SELECT actor_type, metadata FROM app.audit_logs WHERE action = $1 AND resource_id = $2`,
       [ACTION, user.userId],
@@ -141,7 +135,6 @@ describe('M01-RESET no-OTP test password reset', () => {
     expect(text).not.toContain(user.phone.normalized);
     expect(text).not.toContain(user.phone.local);
 
-    // Idempotency: the same key and body replay the acknowledgement without another hash, revocation or audit row; another body is refused.
     const hashAfter = after.password_hash;
     const replay = await reset(user.phone.local, NEW_PASSWORD, key);
     expect([replay.status, replay.body]).toEqual([200, ACK]);
@@ -161,7 +154,6 @@ describe('M01-RESET no-OTP test password reset', () => {
     expect(await hasher.verify(row.password_hash, NEW_PASSWORD)).toBe(true);
 
     const unverified = await seedUser('TEST_UNVERIFIED');
-    // TEST_UNVERIFIED is ordinary only where the process serves it (the no-proof registration mode); this app does not.
     const beforeU = await userRow(unverified.userId);
     expect((await reset(unverified.phone.local, NEW_PASSWORD)).body).toEqual(ACK);
     expect((await userRow(unverified.userId)).password_hash).toBe(beforeU.password_hash);
@@ -183,7 +175,6 @@ describe('M01-RESET no-OTP test password reset', () => {
     const afterS = await app.pool.query('SELECT password_hash, version, status FROM app.users WHERE user_id = $1::uuid', [system.userId]);
     expect(afterS.rows).toEqual(beforeS.rows);
     expect(await count(app.pool, `SELECT 1 FROM app.audit_logs WHERE action = $1 AND resource_id = $2`, [ACTION, system.userId])).toBe(0);
-    // SYSTEM still logs in with its own password.
     const login = await app.call('POST', '/login', { body: loginBody(system) });
     expect(login.status).toBe(200);
   });
@@ -193,7 +184,6 @@ describe('M01-RESET no-OTP test password reset', () => {
     const first = await enrollAndLogin(app, admin);
     const factorBefore = await app.pool.query('SELECT factor_id, state FROM app.admin_totp_factors WHERE user_id = $1::uuid', [admin.userId]);
     expect(factorBefore.rows).toHaveLength(1);
-    // A preauth step created before the reset (password right, code not yet given).
     const stale = await app.call('POST', '/login', { body: loginBody(admin) });
     const stalePre = { cookie: String(cookieFrom(stale, ADMIN_PREAUTH_COOKIE)), csrf: String(adminData(stale).csrf_token) };
     expect((await app.call('GET', '/me', { cookies: sessionCookies(first) })).status).toBe(200);

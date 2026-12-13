@@ -18,23 +18,10 @@ import 'm07_models.dart';
 import 'm07_source.dart';
 import 'm07_widgets.dart';
 
-// 11Ship, the Shipper's side of M07 (Owner decision 2026-10-23: docs/current/M07-owner-delivery-flow-20261023.md):
-//   S01 offers            what a Shipper may see BEFORE accepting (no customer phone, no detailed address, no drop-off map)
-//   S02 my deliveries     in the order they were accepted; the Shipper chooses the delivery order
-//   S03 / S06 detail      before pickup: contacts, "Hủy nhận đơn" / "Đã nhận hàng" (ONE step when the fee is settled);
-//                         after pickup: "Giao thành công" and calling the shop. No cancel, no "Giao thất bại": if the goods cannot be delivered the
-//                         Shipper calls the shop and the creator of the request decides.
-//   S04 confirm fee       only for a call whose fee was never settled (`can.confirm_fee`): the amount agreed with the payer. No map point is needed.
-//   S05 pickup pop-up     "Quay lại" / "Xác nhận đã nhận hàng"
-//   S08 result / history  limited projection once the delivery ended
-// The screens follow what the server ALLOWS (`can`), never a null amount or a missing map point.
-
 const String kReleaseExplain = 'Bạn sẽ không còn giữ đơn này. Hệ thống tìm shipper khác theo thời hạn còn lại.';
 
-/// Lets the app say what it does with the Shipper's position while a delivery is open (11Ship plugs in the M14 core).
 typedef M07LocationSlot = Widget Function(BuildContext context);
 
-/// The pop-up where a Shipper types the fee they want instead (before taking the delivery, or after taking it and before the pickup). Null when they go back.
 Future<int?> askFeeProposal(BuildContext context, {int? currentFeeVnd, int? proposedFeeVnd, String? deciderText}) =>
     showDialog<int>(
       context: context,
@@ -57,7 +44,6 @@ class _FeeProposalDialog extends StatefulWidget {
 }
 
 class _FeeProposalDialogState extends State<_FeeProposalDialog> {
-  // The dialog owns its field: the controller is disposed with the dialog, after its closing animation, never while it is still drawn.
   final TextEditingController _amount = TextEditingController();
   final GlobalKey<FormState> _form = GlobalKey<FormState>();
 
@@ -130,8 +116,6 @@ class _FeeProposalDialogState extends State<_FeeProposalDialog> {
   }
 }
 
-// ---- S01 / S02: hub ----------------------------------------------------------------------------------------------------
-
 enum _ShipView { mine, offers, history }
 
 class ShipperDeliveryHub extends StatefulWidget {
@@ -139,12 +123,9 @@ class ShipperDeliveryHub extends StatefulWidget {
 
   final ShipperDeliverySource source;
   final M07MapBuilder? mapBuilder;
-  /// Kept so callers need not change: the Shipper no longer pins a drop-off point (a delivery is made to the described address).
   final M07PinPickerBuilder? pinPicker;
   final M07LocationSlot? locationSlot;
   final M07FeedbackSlot? feedbackSlot;
-  /// Set to true to ask the hub to show "Có thể nhận" (offers), whether it is already mounted or is built later. The hub resets it to false once
-  /// it has shown offers, so one request opens offers once and the hub's own segment taps are never overridden.
   final ValueNotifier<bool>? openOffersRequest;
 
   @override
@@ -163,7 +144,6 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
   void initState() {
     super.initState();
     widget.openOffersRequest?.addListener(_onOpenOffersRequest);
-    // A request made before this hub was built (its tab is built on first use) is taken here.
     _takeOffersRequest();
   }
 
@@ -184,7 +164,6 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
     super.dispose();
   }
 
-  /// Consumes a pending request: switches to offers and clears the flag. Returns whether there was one.
   bool _takeOffersRequest() {
     final ValueNotifier<bool>? request = widget.openOffersRequest;
     if (request == null || !request.value) {
@@ -363,8 +342,6 @@ class _ShipperDeliveryHubState extends State<ShipperDeliveryHub> with M07Actions
   }
 }
 
-/// The three list filters of the Orders tab on ONE row (#394). Each segment takes width in proportion to its label; when the text is too large for one
-/// row the row scrolls sideways instead of wrapping or shrinking the text.
 class _ShipViewSegments extends StatelessWidget {
   const _ShipViewSegments({required this.selected, required this.onSelect});
   final _ShipView selected;
@@ -454,7 +431,6 @@ class _ShipViewSegments extends StatelessWidget {
   }
 }
 
-/// S01: one offer. Only what the rules allow before accepting.
 class OfferCard extends StatelessWidget {
   const OfferCard({
     super.key,
@@ -485,14 +461,11 @@ class OfferCard extends StatelessWidget {
     final AgreementSummary? a = offer.agreement;
     final bool pendingFee = offer.feeStatus == 'PENDING_AGREEMENT' || offer.feeStatus == 'AWAITING_CUSTOMER';
     final FeeNegotiation? n = offer.negotiation;
-    // A proposal of this Shipper that waits for the payer: the delivery is held for it, so it cannot be taken at either fee until it is answered or runs out.
     final bool canAccept = offer.eligible && !pendingFee && n == null;
-    // The counter button sits with the actions below; a PROPOSED agreement carries its own counter button in the agreement block.
     final bool counterBelow = n == null && offer.canCounter && a?.state != 'PROPOSED';
     final bool hasPickupLine = offer.distanceToShopM != null;
     final bool hasDropoffLine = offer.dropoffAreaText != null || offer.routeDistanceM != null;
     final bool hasRoute = hasPickupLine || hasDropoffLine;
-    // Only what the server sent: COD, then goods value for a Shop order, then the recipient's total when known.
     final List<(String, String)> money = <(String, String)>[
       if (offer.codVnd != null && offer.codVnd! > 0)
         ('Thu hộ (COD)', m07Vnd(offer.codVnd!))
@@ -500,7 +473,6 @@ class OfferCard extends StatelessWidget {
         ('Tiền hàng', m07Vnd(offer.goodsValueVnd)),
       if (offer.recipientPaysVnd != null)
         ('Người nhận trả', m07Vnd(offer.recipientPaysVnd!))
-      // A shop order whose fee the customer pays and is not settled yet: no total (the server sends none), only what is known for sure.
       else if (offer.source != 'CUSTOMER' && offer.feePayer == 'CUSTOMER')
         ('Tiền hàng còn lại + phí giao chưa chốt', m07Vnd(offer.unpaidVnd)),
     ];
@@ -509,7 +481,6 @@ class OfferCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // 1. Code on the left, countdown on the right.
           Row(
             children: <Widget>[
               Expanded(child: Text(offer.code, style: N11Text.bodyStrong, overflow: TextOverflow.ellipsis)),
@@ -518,11 +489,9 @@ class OfferCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: N11Space.gap2),
-          // 2. The shop, and the area it is in.
           Text(offer.shopName, style: N11Text.h2),
           if (offer.shopAreaText != null) Text(offer.shopAreaText!, style: N11Text.caption),
           const SizedBox(height: N11Space.gap3),
-          // 3. The fee, with who pays it.
           Container(
             padding: const EdgeInsets.all(N11Space.gap3),
             decoration: BoxDecoration(color: N11Colors.yellowSoft, borderRadius: BorderRadius.circular(kRadiusControl)),
@@ -539,12 +508,10 @@ class OfferCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: N11Space.gap2),
-                // Flexible: at large text the label wraps inside its share of the row instead of overflowing the card.
                 Flexible(child: Align(alignment: Alignment.topRight, child: N11Chip(_feePayerText(offer.feePayer), key: const Key('m07-offer-fee-payer')))),
               ],
             ),
           ),
-          // 4. The route: pickup, then drop-off. A line the server did not give is left out.
           if (hasRoute) ...<Widget>[
             const SizedBox(height: N11Space.gap3),
             Column(
@@ -574,7 +541,6 @@ class OfferCard extends StatelessWidget {
               padding: EdgeInsets.only(top: N11Space.gap2),
               child: ReasonNote('Giao theo địa chỉ mô tả, không cần ghim. Chỉ shipper chưa có đơn khác nhận được.'),
             ),
-          // 5. Money the Shipper handles.
           if (money.isNotEmpty) ...<Widget>[
             const SizedBox(height: N11Space.gap3),
             KeyValueRows(money, responsive: true),
@@ -641,7 +607,6 @@ class OfferCard extends StatelessWidget {
               padding: EdgeInsets.only(top: N11Space.gap2),
               child: ReasonNote('Phí chưa chốt nên chưa nhận đơn được. Hãy đồng ý mức phí hoặc đề xuất mức khác.'),
             ),
-          // 6. Actions: counter (secondary), then accept (primary, full width).
           const SizedBox(height: N11Space.gap3),
           if (counterBelow) ...<Widget>[
             N11Button(
@@ -653,7 +618,6 @@ class OfferCard extends StatelessWidget {
             const SizedBox(height: N11Space.gap2),
           ],
           N11Button(key: Key('m07-accept-${offer.deliveryId}'), label: 'Nhận đơn', onPressed: busy || !canAccept ? null : onAccept),
-          // 7. Lock note: short, and says what happens when the Shipper accepts.
           if (offer.eligible && !pendingFee)
             const Padding(
               key: Key('m07-prescreen-note'),
@@ -666,7 +630,6 @@ class OfferCard extends StatelessWidget {
   }
 }
 
-/// One stop of the route on the offer card: an icon, a title and an optional detail line.
 class _RouteStop extends StatelessWidget {
   const _RouteStop({super.key, required this.icon, required this.title, this.detail});
 
@@ -733,7 +696,6 @@ class _MineCard extends StatelessWidget {
   }
 }
 
-/// What happened to THIS Shipper's part when the delivery ended without them finishing it (null: show the delivery's own state).
 ({String label, ChipKind kind})? _ownChip(DeliveryView d) {
   switch (d.ownOutcome) {
     case 'released':
@@ -750,9 +712,6 @@ class _MineCard extends StatelessWidget {
   return null;
 }
 
-// ---- S03 / S06 / S08: detail -----------------------------------------------------------------------------------------
-
-/// "Đường đi đã lưu: ≈ 3,2 km · khoảng 12 phút" for the stored road; the minutes only when the server gave a positive duration.
 String _shipRouteText(OrderRoute route) {
   final int? seconds = route.durationS;
   final String minutes = seconds == null || seconds <= 0 ? '' : ' · khoảng ${(seconds / 60).ceil()} phút';
@@ -776,7 +735,6 @@ class ShipperDeliveryDetailScreen extends StatefulWidget {
 class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScreen> with M07Actions<ShipperDeliveryDetailScreen> {
   final GlobalKey<M07DetailPageState<DeliveryView>> _page = GlobalKey<M07DetailPageState<DeliveryView>>();
 
-  /// "Trao đổi đơn hàng" of the delivery this Shipper holds (the room of its order, or of the direct call). Held above the collapsible card.
   OrderChatController? _chat;
 
   OrderChatController? _chatFor(DeliveryView d) {
@@ -833,7 +791,6 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
     }
   }
 
-  /// Before the pickup (also after taking the delivery) the Shipper may ask for another fee; the payer answers, and the pickup waits for the answer.
   Future<void> _propose(DeliveryView d) async {
     final int? value = await askFeeProposal(context, currentFeeVnd: d.fee.amountVnd, deciderText: d.fee.payer == 'CUSTOMER' || d.fee.payer == 'RECIPIENT' ? 'khách' : 'quán');
     if (value == null || !mounted) {
@@ -887,8 +844,6 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
       if (d.pickup.lat != null && d.pickup.lng != null) M07MapPin(lat: d.pickup.lat!, lng: d.pickup.lng!, label: 'Quán'),
       if (d.recipient.hasPoint) M07MapPin(lat: d.recipient.lat!, lng: d.recipient.lng!, label: 'Giao', color: 0xFFC0392B),
     ];
-    // The stored road is drawn as it was saved (never recomputed), and only while this Shipper holds the delivery: the server sends its geometry only then.
-    // Otherwise the road is empty and nothing is drawn.
     final List<List<double>> road = active ? (d.route?.points ?? const <List<double>>[]) : const <List<double>>[];
     final List<Widget> body = <Widget>[
       Wrap(spacing: N11Space.gap2, runSpacing: N11Space.gap2, children: <Widget>[Text(d.code, key: const Key('m07-ship-code'), style: N11Text.title), N11Chip(chip.label, kind: chip.kind)]),
@@ -929,7 +884,6 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
           text: 'Chỉ cần bấm "Giao thành công" khi đã giao xong. Nếu không giao được, hãy gọi quán để thống nhất; chỉ người tạo đơn mới hủy được.',
           icon: Icons.phone_in_talk_outlined,
         ),
-      // #191 (18/11): thẻ 1 "Người gửi & nhận" — mỗi bên một lần tên, một lần số, một nút Gọi ngay cạnh bên đó.
       if (active)
         OrderSection(
           id: 'ship-parties',
@@ -947,7 +901,6 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
             ],
           ),
         ),
-      // #191 (18/11): thẻ 2 "Thông tin đơn" — hàng, ghi chú, tiền/phí, rồi bản đồ (mở rộng được) và quãng đường đã lưu.
       OrderSection(
         id: 'ship-order-info',
         title: 'Thông tin đơn',
@@ -962,11 +915,8 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
             const SizedBox(height: N11Space.gap3),
             if (active && widget.mapBuilder != null && pins.isNotEmpty)
               OrderSection(id: 'ship-map', title: 'Bản đồ giao hàng', summary: 'Chạm để xem bản đồ', builder: (BuildContext context) => SizedBox(key: const Key('m07-ship-map'), height: 220, child: ClipRRect(borderRadius: BorderRadius.circular(kRadiusCard), child: widget.mapBuilder!(context, pins, road)))),
-            // Issue #393: two pins but no stored road: no line, and the screen says so (a legacy record already has its own note below).
             if (active && widget.mapBuilder != null && pins.isNotEmpty && road.isEmpty && !d.legacyReferenceOnly)
               const ReasonNote('Chưa có tuyến đường đi.', key: Key('m07-ship-route-missing'), icon: Icons.route_outlined),
-            // The stored road's distance and time, shown only together with the road itself. A delivery without one (DIRECT call, released or waiting for a
-            // Shipper, or an old record) says nothing about distance, so no new figure is attached to the fee in force.
             if (road.isNotEmpty && d.route != null) Text(_shipRouteText(d.route!), key: const Key('m07-ship-route'), style: N11Text.body),
           ],
         ),
@@ -978,7 +928,6 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
             builder: (BuildContext context, Widget? _) => OrderSection(id: 'chat', title: 'Trao đổi đơn hàng', summary: chat.summary, initiallyExpanded: true, builder: (BuildContext _) => OrderChatPanel(controller: chat)),
           ),
       if (!active) _result(d),
-      // #191 (18/11): "Xử lý sự cố" là trợ giúp phụ cuối nội dung, đóng mặc định; không có nút "Gọi Khách" (đã có Gọi ở thẻ Người nhận).
       OrderIncidentGuidance(
         role: 'SHIPPER',
         deliveryState: d.state.name,
@@ -1077,10 +1026,6 @@ String _goodsText(String code) {
   return code;
 }
 
-// ---- S04: confirm the fee --------------------------------------------------------------------------------------------
-
-/// Only for a call whose fee was never settled (`can.confirm_fee`): the Shipper enters the amount agreed with whoever pays. Nothing else is asked:
-/// no map point, no second confirmation of data the server already holds.
 class ConfirmFeeScreen extends StatefulWidget {
   const ConfirmFeeScreen({super.key, required this.source, required this.delivery});
 

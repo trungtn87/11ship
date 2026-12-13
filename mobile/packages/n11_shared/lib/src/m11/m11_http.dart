@@ -9,9 +9,6 @@ import '../m07/m07_source.dart';
 import 'm11_models.dart';
 import 'm11_source.dart';
 
-// The HTTP side of M11 over the signed session. Answers are parsed strictly (a body that is not the contract is a server failure); a lost
-// answer is `offline`, and the screen retries with the SAME Idempotency-Key so a write is never doubled.
-
 M07Failure _failureOf(Object error) {
   if (error is M07Failure) {
     return error;
@@ -79,8 +76,6 @@ class HttpM11Source extends M11Source {
 
   Map<String, Object?> _rating(int stars, String? comment) => <String, Object?>{'stars': stars, if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim()};
 
-  // ---- ratings ---------------------------------------------------------------------------------------------------------
-
   @override
   Future<CustomerOrderReviewState> customerOrder(String orderId) async => _parse(await _call('GET', '/v1/customers/me/orders/$orderId/reviews'), CustomerOrderReviewState.fromJson);
 
@@ -127,8 +122,6 @@ class HttpM11Source extends M11Source {
   @override
   Future<ShopReviewPage> publicShopReviews(String shopId, {int? stars}) async =>
       _parse(await _call('GET', '/v1/shops/$shopId/reviews${_query(<String, String?>{'stars': stars?.toString()})}'), ShopReviewPage.fromJson);
-
-  // ---- complaints ------------------------------------------------------------------------------------------------------
 
   String _family(M11Role role) => '/v1/${role.prefix}/complaints';
 

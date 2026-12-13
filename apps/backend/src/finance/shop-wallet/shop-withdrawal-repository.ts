@@ -4,10 +4,6 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { isBankClaimConflict } from '../wallet/bank-claim';
 import { MAX_WALLET_VND } from '../wallet/wallet-types';
 
-// SQL of app.shop_wallet_withdrawals, its event trail and its outgoing payouts (Owner decision 2026-12-07). Same discipline as the Shipper's WithdrawalRepository:
-// nothing here decides; every transition is ONE conditional UPDATE (state and version in the WHERE), so a racing writer updates zero rows and gets undefined. The bank
-// snapshot is copied by the database from the shop's own VERIFIED bank row in the same statement that inserts the withdrawal.
-
 export type ShopWithdrawalState = 'PENDING' | 'PROCESSING' | 'RECONCILIATION' | 'PAID' | 'CANCELLED';
 export const SHOP_WITHDRAWAL_STATES: readonly ShopWithdrawalState[] = ['PENDING', 'PROCESSING', 'RECONCILIATION', 'PAID', 'CANCELLED'];
 export type ShopReconciliationReason = 'UNKNOWN_OUTCOME' | 'AMOUNT_MISMATCH' | 'DESTINATION_MISMATCH' | 'TAKEOVER_NEEDED';
@@ -142,10 +138,6 @@ const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
 
 @Injectable()
 export class ShopWithdrawalRepository {
-  /**
-   * Inserts a PENDING withdrawal at version 1 and snapshots, in the SAME statement, the shop's bank account, but only while it is VERIFIED. Returns undefined
-   * when there is no verified account (nothing is written). The ledger debit is written by the caller right after (its foreign key is deferred).
-   */
   async insertPending(context: TransactionContext, input: { withdrawalId: string; walletId: string; shopId: string; amountVnd: bigint; createdByUserId: string }): Promise<ShopWithdrawalRow | undefined> {
     const result = await context.query<Raw>(
       `WITH inserted AS (
@@ -204,13 +196,11 @@ export class ShopWithdrawalRepository {
     return result.rows.map(toWithdrawal);
   }
 
-  /** How many withdrawals of the shop are not finished (PENDING, PROCESSING, RECONCILIATION). */
   async openCount(context: TransactionContext, shopId: string): Promise<number> {
     const result = await context.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.shop_wallet_withdrawals WHERE shop_id = $1::uuid AND state IN ('PENDING', 'PROCESSING', 'RECONCILIATION')`, [shopId]);
     return safeNumber(result.rows[0]?.n);
   }
 
-  /** True while the shop's bank account is STILL the exact verified one the withdrawal was snapshotted from (not edited, re-verified, rejected or missing). */
   async bankSnapshotIsCurrent(context: TransactionContext, withdrawalId: string): Promise<boolean> {
     const result = await context.query<{ current: boolean }>(
       `SELECT (b.verification_state = 'VERIFIED' AND b.updated_at = w.bank_snapshot_at AND b.verified_at = w.bank_verified_at
@@ -299,10 +289,6 @@ export class ShopWithdrawalRepository {
     return result.rows.map((row) => ({ kind: row.kind as ShopWithdrawalEventKind, fromState: row.from_state as ShopWithdrawalState | null, toState: row.to_state as ShopWithdrawalState, actorUserId: row.actor_user_id, reasonCode: row.reason_code, createdAtMs: safeNumber(row.created_ms) }));
   }
 
-  /**
-   * Records the outgoing payout. Its identity is claimed in the shared registry (wallet_bank_transaction_claims): a transaction already recorded by anyone, a
-   * Shipper payout included, is refused with BANK_TRANSACTION_ALREADY_RECORDED and nothing is written. False: this very identity is already one of our payouts.
-   */
   async insertPayout(context: TransactionContext, input: { payoutId: string; withdrawalId: string; bankId: string; systemAccountId: string; canonicalTransactionId: string; amountVnd: bigint; occurredAtIso: string }): Promise<boolean> {
     try {
       const result = await context.query(
@@ -312,7 +298,6 @@ export class ShopWithdrawalRepository {
       );
       return result.rowCount === 1;
     } catch (error) {
-      // The claim of a transaction that already belongs to someone else raises unique_violation; the caller's whole command rolls back with this refusal.
       if (isBankClaimConflict(error) || (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505')) {
         throw new AppError('BANK_TRANSACTION_ALREADY_RECORDED');
       }

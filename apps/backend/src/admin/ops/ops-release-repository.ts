@@ -4,8 +4,6 @@ import { DeployStatus, IngestKeyScope, ReleaseComponent, ReleasePriority, Releas
 import { redactText } from './ops-redact';
 import { CLOCK, fromMs, ms, num, numOrNull } from './ops-sql';
 
-// SQL of releases, what devices reported running, deploys as reported by the pipeline, backup reports, ingest credentials and the gateway telemetry.
-
 export interface ReleaseRow {
   readonly releaseId: string;
   readonly component: ReleaseComponent;
@@ -155,7 +153,6 @@ const deployOf = (r: DeployDbRow): DeployRow => ({
 
 @Injectable()
 export class OpsReleaseRepository {
-  // ---- releases ----
 
   async insertRelease(context: TransactionContext, r: NewRelease): Promise<ReleaseRow | undefined> {
     const result = await context.query<ReleaseDbRow>(
@@ -205,7 +202,6 @@ export class OpsReleaseRepository {
     return { rows: rows.rows.map(releaseOf), total: num(total.rows[0]?.n ?? '0') };
   }
 
-  /** The newest PUBLISHED release of a component (highest version code for Android, newest date otherwise). */
   async latestPublished(context: TransactionContext, component: ReleaseComponent): Promise<ReleaseRow | undefined> {
     const result = await context.query<ReleaseDbRow>(
       `SELECT ${RELEASE_COLUMNS} FROM app.ops_releases WHERE component = $1 AND status = 'PUBLISHED' ORDER BY version_code DESC NULLS LAST, released_at DESC LIMIT 1`,
@@ -223,8 +219,6 @@ export class OpsReleaseRepository {
     return result.rows[0] === undefined ? undefined : releaseOf(result.rows[0]);
   }
 
-  // ---- what devices run ----
-
   async recordVersionReport(context: TransactionContext, r: { component: ReleaseComponent; reporterRef: string; versionName: string; versionCode: number | null }): Promise<void> {
     await context.query(
       `INSERT INTO app.ops_version_reports (component, reporter_ref, version_name, version_code, reported_at) VALUES ($1, $2, $3, $4, ${CLOCK})
@@ -233,7 +227,6 @@ export class OpsReleaseRepository {
     );
   }
 
-  /** Reporters per component and version (reports newer than `sinceDays`; a device that has not reported for long is not "running" anything we know of). */
   async versionCounts(context: TransactionContext, sinceDays: number): Promise<VersionCount[]> {
     const result = await context.query<{ component: ReleaseComponent; version_name: string; version_code: number | null; reporters: string; last_ms: string }>(
       `SELECT component, version_name, max(version_code) AS version_code, count(*)::text AS reporters, (extract(epoch FROM max(reported_at)) * 1000)::bigint::text AS last_ms
@@ -242,8 +235,6 @@ export class OpsReleaseRepository {
     );
     return result.rows.map((r) => ({ component: r.component, versionName: r.version_name, versionCode: r.version_code, reporters: num(r.reporters), lastReportedAtMs: num(r.last_ms) }));
   }
-
-  // ---- deploys ----
 
   async insertDeploy(context: TransactionContext, d: { deployId: string; component: string; fromVersion: string | null; toVersion: string; releaseId: string | null; hasDbMigration: boolean; note: string | null }): Promise<DeployRow> {
     const result = await context.query<DeployDbRow>(
@@ -279,8 +270,6 @@ export class OpsReleaseRepository {
     return result.rows[0] === undefined ? undefined : deployOf(result.rows[0]);
   }
 
-  // ---- backups ----
-
   async insertBackupReport(context: TransactionContext, r: { reportId: string; kind: 'BACKUP' | 'RESTORE_TEST'; ok: boolean; finishedAtMs: number; sizeBytes: number | null; detailCode: string | null }): Promise<void> {
     await context.query(
       `INSERT INTO app.ops_backup_reports (report_id, kind, ok, finished_at, size_bytes, detail_code, reported_at) VALUES ($1::uuid, $2, $3, ${fromMs('$4')}, $5, $6, ${CLOCK})`,
@@ -288,7 +277,6 @@ export class OpsReleaseRepository {
     );
   }
 
-  /** Latest result of a kind, and the latest SUCCESSFUL one (the age that matters). */
   async backupSummary(context: TransactionContext, kind: 'BACKUP' | 'RESTORE_TEST'): Promise<{ latest: { ok: boolean; finishedAtMs: number; detailCode: string | null } | null; lastOkAtMs: number | null; lastOkSizeBytes: number | null }> {
     const latest = await context.query<{ ok: boolean; finished_ms: string; detail_code: string | null }>(
       `SELECT ok, ${ms('finished_at', 'finished_ms')}, detail_code FROM app.ops_backup_reports WHERE kind = $1 ORDER BY finished_at DESC LIMIT 1`,
@@ -305,8 +293,6 @@ export class OpsReleaseRepository {
       lastOkSizeBytes: ok.rows[0] === undefined ? null : numOrNull(ok.rows[0].size),
     };
   }
-
-  // ---- ingest credentials ----
 
   async insertIngestKey(context: TransactionContext, k: { keyId: string; label: string; scope: IngestKeyScope; digest: string }): Promise<void> {
     await context.query(`INSERT INTO app.ops_ingest_keys (key_id, label, scope, credential_digest, status, created_at) VALUES ($1::uuid, $2, $3, $4, 'ACTIVE', ${CLOCK})`, [k.keyId, k.label, k.scope, k.digest]);

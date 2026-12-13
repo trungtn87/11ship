@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# run-roles-database.sh — runs 01-roles-database.sql as the PostgreSQL superuser with the two role passwords read from root-owned
-# secret files (M00-VPS-01). The only supported way to run the preparation on the VPS.
-#
-#   sudo ./run-roles-database.sh [secrets-dir]       # default /root/ship11-secrets (root:root 700; migrator.pw, app.pw: root:root 600)
-#
-# Root reads and validates the files; the values travel to `psql` (OS user postgres, peer authentication) through a pipe built
-# with shell builtins only. They are never in argv, a file, the shell history or a log, and this script prints no value.
-# Any refusal happens before psql starts; psql errors are non-zero too (ON_ERROR_STOP), and nothing is created before the SQL
-# has validated both passwords. Exit status: 0 done, 1 refused here, other = psql's own (3 = an SQL error such as "already exists").
 set -euo pipefail
 umask 077
 
@@ -44,7 +35,6 @@ app="$secret"
 secret=""
 [ "$migrator" != "$app" ] || refuse "migrator.pw and app.pw must differ"
 
-# printf is a builtin: the values do not appear in any process's argument list. The pipe ends when psql ends.
 {
   printf '\\set ON_ERROR_STOP on\n'
   printf '\\set migrator_password %s\n' "'$migrator'"

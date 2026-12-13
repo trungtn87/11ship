@@ -1,4 +1,3 @@
-/** Fixed Vietnamese descriptions only. No raw server exception is shown. */
 export interface ErrorEntry {
   readonly time: string;
   readonly level: 'warn' | 'error';

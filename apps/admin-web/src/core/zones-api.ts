@@ -1,8 +1,5 @@
 import { ApiClient, ApiResult, record, str } from './api.js';
 
-// Hệ thống -> Vùng hoạt động (issue #253). Strict parsers of /v1/admin/service-areas: an answer that does not have the documented shape is "network"
-// (never half-shown). SYSTEM writes, every administrator reads; the server decides again on every call.
-
 export interface ZoneCoverage {
   readonly lat: number;
   readonly lng: number;
@@ -15,13 +12,11 @@ export interface Zone {
   readonly name: string;
   readonly status: 'ACTIVE' | 'INACTIVE';
   readonly version: number;
-  /** null = "Chưa cấu hình GPS". */
   readonly coverage: ZoneCoverage | null;
   readonly shopsTotal: number;
   readonly shopsPublic: number;
   readonly pinsOutside: number;
   readonly updatedAt: string;
-  /** Only the detail answer carries them. */
   readonly ordersOpen: number | null;
   readonly activeDeliveries: number | null;
 }
@@ -80,7 +75,6 @@ export interface CoverageInput {
   readonly radius_m: number;
 }
 
-/** Client-side check with the SAME bounds as the server and the database (WGS84, radius 1..100000 m); the server refuses anything else anyway. */
 export function validateCoverage(lat: number, lng: number, radiusM: number): string | undefined {
   if (!Number.isFinite(lat) || lat < -90 || lat > 90) return 'Vĩ độ phải từ -90 đến 90.';
   if (!Number.isFinite(lng) || lng < -180 || lng > 180) return 'Kinh độ phải từ -180 đến 180.';

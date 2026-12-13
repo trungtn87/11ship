@@ -6,11 +6,6 @@ import { createTestPki } from '../database/test-tls.fixture';
 import { loadConfig } from './app-config';
 import { EnvSource } from './admin-auth-config';
 
-// The real operating build (Owner decision 2026-10-14): APP_ENV=production on the VPS, loopback bind behind nginx. These tests
-// load the COMPLETE production variable set through loadConfig and prove (1) it is accepted and every production feature is
-// really switched on, and (2) each guard still refuses the wrong shape — a missing trust input, a non-loopback bind, a test or
-// fixture mode, a missing gateway — naming only variables, never a value.
-
 const SECRET = 'SECRET_MARKER_PRODUCTION_PROFILE_91';
 const SIGNER = 'ab'.repeat(32);
 
@@ -86,7 +81,7 @@ describe('production profile (APP_ENV=production, loopback bind)', () => {
     expect(config.smsGateway?.recipientMode).toBe('ALLOWLIST');
     expect(config.accountRecoveryMode).toBe('SMS_OTP');
     expect(config.clientAuth).toEqual({ termsVersion: '2026-10-14', privacyVersion: '2026-10-14' });
-    expect(config.clientPhoneVerificationMode).toBeUndefined(); // absent = REQUIRED (no DISABLED_TEST)
+    expect(config.clientPhoneVerificationMode).toBeUndefined();
     expect(config.clientAndroid?.signers.FOOD.signerSha256).toBe(SIGNER);
     expect(config.clientAndroid?.attestationRoots.length).toBeGreaterThan(0);
     expect(config.testInbox).toBeUndefined();

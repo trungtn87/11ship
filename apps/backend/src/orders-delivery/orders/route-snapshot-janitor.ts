@@ -6,13 +6,11 @@ import { APP_LOGGER } from '../../platform/logging/logging.module';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { RouteSnapshotRepository } from './route-snapshot-repository';
 
-// P6-2 review round 2 (D6-3, Codex MEDIUM-1): a quote's snapshot that nothing references is kept for this long, then removed. Lead to confirm the value.
 export const ROUTE_SNAPSHOT_RETENTION = '7 days';
 const BATCH = 200;
 const MAX_BATCHES_PER_RUN = 25;
 const EVERY_MS = 60 * 60_000;
 
-/** Removes unreferenced route snapshots in batches (each batch its own transaction). The database refuses to delete a referenced one. */
 @Injectable()
 export class RouteSnapshotJanitor {
   constructor(
@@ -33,7 +31,6 @@ export class RouteSnapshotJanitor {
   }
 }
 
-/** Runs the janitor on a slow tick in the API process; never in tests (they call `runOnce`). Same shape as OrderSweeperRunner. */
 @Injectable()
 export class RouteSnapshotJanitorRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

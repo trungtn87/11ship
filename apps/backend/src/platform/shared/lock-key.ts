@@ -1,12 +1,6 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson } from './json/safe-json';
 
-// Deterministic derivation of the two int32 arguments of PostgreSQL's pg_advisory_xact_lock(int, int).
-// Two signed 32-bit integers are used instead of one bigint so no JavaScript Number ever has to
-// hold an arbitrary 64-bit value. A hash collision only serializes two unrelated tuples; it can
-// never make them share a result (that is guaranteed by the exact-key UNIQUE constraint, not here).
-// This module only derives the keys; it takes no lock itself.
-
 export const IDEMPOTENCY_LOCK_DOMAIN = '11ship.idempotency.lock.v1';
 
 export type LockKey = readonly [number, number];

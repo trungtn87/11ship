@@ -36,7 +36,6 @@ function view(p: EligibilityParameters, history: readonly EligibilityChange[]): 
     ...valuesView(p),
     updated_by: p.updatedBy,
     updated_at: iso(p.updatedAtMs),
-    // Fixed rules of the approved design, shown but never editable: the radius is not a setting, PLATFORM has no count limit.
     fixed: { search_radius_m: SHIPPER_SEARCH_RADIUS_M, platform_unlimited: true },
     history: history.map((c) => ({ version_after: c.versionAfter, old: valuesView(c.oldValues), new: valuesView(c.newValues), changed_by: c.changedBy, changed_at: iso(c.changedAtMs) })),
   };
@@ -45,12 +44,6 @@ function view(p: EligibilityParameters, history: readonly EligibilityChange[]): 
 const same = (a: EligibilityValues, b: EligibilityValues): boolean =>
   a.externalMaxDeliveries === b.externalMaxDeliveries && a.batchMaxDelaySeconds === b.batchMaxDelaySeconds && a.pickupServiceSeconds === b.pickupServiceSeconds && a.handoffServiceSeconds === b.handoffServiceSeconds;
 
-/**
- * Cài đặt → Phí & điều kiện giao → Điều kiện nhận & ghép (M06-B/C). The rule of every system parameter: SYSTEM changes, any live ADMIN reads
- * (decided here under the actor's locks, never by the screen). One transaction: record -> actor locks -> the one row FOR UPDATE -> version
- * check -> write -> change log (old, new, actor, time) -> audit -> outbox. A change applies to the NEXT check; it never touches a delivery
- * already accepted (their ETA is M07's and immutable).
- */
 @Injectable()
 export class ShippingEligibilityPolicyService {
   readonly #lockTimeoutMs: number;

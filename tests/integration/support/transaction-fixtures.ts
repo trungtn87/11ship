@@ -39,16 +39,10 @@ export function managerFor(
 export type Fault = (text: string, real: TransactionClient) => Promise<QueryRows> | undefined;
 
 export interface FaultySource extends TransactionClientSource {
-  /** One entry per released connection: true when it was destroyed instead of returned. */
   readonly released: boolean[];
   readonly acquired: () => number;
 }
 
-/**
- * Wraps the REAL pool. Only the statement named by `fault` is intercepted (to model an
- * acknowledgement lost on the network, a refused BEGIN or a failing ROLLBACK, which a healthy server
- * does not produce on demand). Everything else still goes to PostgreSQL.
- */
 export function faultySource(pool: Pool, fault: Fault): FaultySource {
   const inner = poolClientSource(pool);
   const released: boolean[] = [];
@@ -76,7 +70,6 @@ export async function backendIsGone(pool: Pool, pid: number): Promise<boolean> {
   return result.rowCount === 0;
 }
 
-/** Nothing checked out, nobody waiting, and the pool still answers queries. */
 export async function expectPoolRecovered(pool: Pool): Promise<void> {
   await eventually(
     () => Promise.resolve(pool.totalCount - pool.idleCount === 0 && pool.waitingCount === 0),

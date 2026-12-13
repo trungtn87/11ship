@@ -4,11 +4,6 @@ import { CATEGORY_ORDER_MAX, normalizeCategoryName } from '../../merchants/menu/
 import { foldVietnamese, likeContains } from '../../platform/shared/fold-vietnamese';
 import { CategoryStatus } from '../../merchants/menu/menu-category-admin-repository';
 
-// Strict parsers of the dish-group management routes (M02, Administration web). The actor comes from the session and the target
-// from the path; the body never names an actor, a role or a version of anything but the group itself. Anything that is not exactly
-// the documented shape is ADMIN_INPUT_INVALID. Nothing is repaired: a name is normalised (white space, composition) and checked, an
-// order or a status that is not valid is refused.
-
 export const LIST_DEFAULT_LIMIT = 10;
 export const LIST_MAX_LIMIT = 50;
 export const LIST_MAX_OFFSET = 100000;
@@ -18,7 +13,6 @@ export type StatusFilter = CategoryStatus | null;
 
 export interface CategoryListQuery {
   readonly pattern: string | null;
-  /** The search text as typed, trimmed (echoed back so the screen keeps it). */
   readonly q: string | null;
   readonly status: StatusFilter;
   readonly limit: number;
@@ -27,7 +21,6 @@ export interface CategoryListQuery {
 
 export interface CreateCategoryBody {
   readonly name: string;
-  /** null = the default: after the last group. */
   readonly sortOrder: number | null;
   readonly status: CategoryStatus;
 }
@@ -101,7 +94,6 @@ function queryValue(source: Record<string, unknown>, key: string): string | unde
     return undefined;
   }
   const value = source[key];
-  // A repeated parameter arrives as an array: refused, never joined.
   if (typeof value !== 'string') {
     invalid();
   }

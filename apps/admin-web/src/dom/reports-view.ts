@@ -6,10 +6,6 @@ import { formatDay, formatVietnamTime } from './overview-view.js';
 import { formatDateTime, h, primary, secondary } from './dom.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Báo cáo" (M12-E). A report states the moment it counts at, a rate shows its numerator and denominator, a figure that does not exist is a dash with its note, and a number
-// that is a count of deliveries opens the delivery list with the same filter. An export is asked for with the report's own filter, runs in the background and is downloaded from the
-// list below when it is DONE. Every node is created with createElement/textContent.
-
 export interface ReportsHost {
   readonly source: ReportSource;
   readonly newKey: () => string;
@@ -17,7 +13,6 @@ export interface ReportsHost {
   readonly onForbidden: () => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** Opens the delivery list with a filter the report's number was counted with. */
   readonly openDeliveries: (query: Readonly<Record<string, string>>) => void;
   readonly now?: () => number;
   readonly pollMs?: number;
@@ -63,7 +58,6 @@ export class ReportsView {
   #latest = 0;
   #disposed = false;
   #poll: ReturnType<typeof setTimeout> | undefined;
-  /** The key of the export intent in flight: a retry after an unknown answer sends the SAME key; a new filter or format starts a new intent. */
   #pending: { signature: string; key: string } | undefined;
 
   constructor(
@@ -172,7 +166,6 @@ export class ReportsView {
     return this.#range === 'custom' ? { kind: this.#kind, range: 'custom', from: this.#from.value, to: this.#to.value, basis } : { kind: this.#kind, range: this.#range, basis };
   }
 
-  /** The basis switch only means something for the delivery and shop reports; the others have one fixed moment. */
   #syncBasis(): void {
     const used = this.#kind === 'deliveries' || this.#kind === 'shops';
     this.#basis.disabled = !used;
@@ -243,8 +236,6 @@ export class ReportsView {
     return parts.filter((node): node is HTMLElement => node !== undefined);
   }
 
-  // ---- exports -------------------------------------------------------------------------------------------------------------------
-
   async #export(format: 'csv' | 'xlsx'): Promise<void> {
     const query = this.#query();
     if (query.range === 'custom') {
@@ -255,7 +246,6 @@ export class ReportsView {
         return;
       }
     }
-    // The same filter and format is the SAME intent: pressing again after a lost answer sends the same Idempotency-Key and can create no second job.
     const signature = JSON.stringify([query, format]);
     if (this.#pending === undefined || this.#pending.signature !== signature) {
       this.#pending = { signature, key: this.host.newKey() };

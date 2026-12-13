@@ -29,7 +29,6 @@ const policyView = (policy: FeePolicy): JsonObject => ({
   tiers: policy.tiers.map((t) => ({ from_m: t.fromM, to_m: t.toM, fee_vnd: t.feeVnd })),
 });
 
-/** `legacy` = a v1.0 version (history only; its `tail` formula is shown but never used to price). */
 const versionView = (v: PolicyVersion): JsonObject => ({
   version_no: v.versionNo,
   legacy: v.schemaVersion !== 2,
@@ -47,7 +46,6 @@ const draftView = (d: PolicyDraft): JsonObject => ({
   updated_at: iso(d.updatedAtMs),
 });
 
-/** `history` is left out of a write's answer (its stored replay is capped at 64 KB); the screen reads the whole state again. */
 function state(active: PolicyVersion | undefined, draft: PolicyDraft, history: readonly PolicyVersion[] | null): JsonObject {
   return {
     active: active === undefined ? null : versionView(active),
@@ -57,15 +55,6 @@ function state(active: PolicyVersion | undefined, draft: PolicyDraft, history: r
   };
 }
 
-/**
- * Cài đặt → Phí & điều kiện giao → Bảng giá ship (M06-A). Access is the rule of every system parameter: SYSTEM changes it, any live
- * ADMIN session reads and may preview (an ADMIN write gets ADMIN_FORBIDDEN, decided here under the actor's locks, not by the screen).
- *
- * A write is one transaction opened by the idempotency executor: record -> actor locks -> the one draft row FOR UPDATE -> version check ->
- * write -> audit (actor, time, what) -> outbox -> COMMIT. "Áp dụng" copies the saved draft into a NEW immutable version (the draft row's lock
- * serializes the numbering) and empties the draft. Versions are never edited, so a quote or order that stored its version number and fee
- * keeps both whatever the Admin does later. No fee is built in: with no applied version nothing is priced.
- */
 @Injectable()
 export class ShippingFeePolicyService {
   readonly #lockTimeoutMs: number;
@@ -91,7 +80,6 @@ export class ShippingFeePolicyService {
     });
   }
 
-  /** "Thử tính phí": prices a distance against the table in force or the one being edited. Writes nothing, stores nothing. */
   async preview(sessionToken: string | undefined, csrfHeader: unknown, body: PreviewBody): Promise<JsonObject> {
     const known = await this.actor.precheck(sessionToken, { required: true, header: csrfHeader });
     return this.transactions.withTransaction(async (context) => {
@@ -229,7 +217,6 @@ export class ShippingFeePolicyService {
     };
   }
 
-  /** The administration actor under the module's locks, the database clock read after them, then the parameter access rule. */
   async #lockActor(context: TransactionContext, known: SessionLookup, access: ParameterAccess): Promise<LockedActor> {
     const locked = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const nowMs = await freshClockMs(context);

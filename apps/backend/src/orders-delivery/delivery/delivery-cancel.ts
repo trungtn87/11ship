@@ -9,14 +9,6 @@ import { DeliveryRecorder } from './delivery-recorder';
 import { DeliveryRepository, DeliveryRow } from './delivery-repository';
 import { creatorMayCancelAfterPickup, shopMayCancel } from './delivery-rules';
 
-/**
- * Ends a delivery that has not been picked up. It is the ONE place that does it, for the shop's "hủy yêu cầu giao" (the Order stays), for "hủy đơn món" of M10
- * (the Order ends too) and for an Administration cancellation: the Shipper's assignment ends, the commission set aside is given back and the delivery
- * becomes `cancelled_by_merchant`, all in the caller's transaction.
- *
- * The caller holds, in this order, the user, session, (shop,) the Shipper holding the delivery and the delivery row, and has checked the version. After the
- * pickup it is refused (AFTER_PICKUP_NO_CANCEL) whatever the app shows. `viaOrder` only marks the history; the rules are the same.
- */
 @Injectable()
 export class DeliveryCancel {
   constructor(
@@ -76,12 +68,6 @@ export class DeliveryCancel {
     return after;
   }
 
-  /**
-   * The CREATOR's cancellation after pickup (Owner decision 2026-10-23): the customer of an ORDER or the shop of a DIRECT call. The Shipper's assignment ends
-   * and the commission is given back (the delivery was not completed, nothing is charged), the delivery ends as cancelled, and an OPEN goods incident
-   * records that the goods stay with the Shipper until the shop settles them: nothing says they are back at the shop and nothing completes the delivery.
-   * Whether the Order ends too is the caller's business. The caller holds the Shipper, the delivery (and, for an ORDER, the Order) in the usual order.
-   */
   async cancelAfterPickup(
     context: TransactionContext,
     actor: { readonly type: 'SHOP' | 'CUSTOMER'; readonly userId: string },

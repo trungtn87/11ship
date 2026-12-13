@@ -3,11 +3,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 
-// Brand assets: the five Owner-approved originals are untouched, every derived file (web, PC admin, Flutter, Android launcher and
-// splash) matches the manifest written by tools/brand/build-brand-assets.py, and every logo slot points at a file that exists.
-// The checks use no image library: PNG colour type and size are read from the file header; the alpha measurements in the manifest
-// were taken from the original pixels by the generator.
-
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root));
 const sha = (buffer) => createHash('sha256').update(buffer).digest('hex');

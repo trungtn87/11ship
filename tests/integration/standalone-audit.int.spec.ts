@@ -24,12 +24,6 @@ import { countItems, createHarness, errorOf, IdempotencyHarness, LockHolder, new
 import { loadIntegrationConfig } from './support/test-helpers';
 import { expectPoolRecovered, managerFor, testPool } from './support/transaction-fixtures';
 
-// M00-C1B — C27: the standalone audit recorder on a REAL PostgreSQL. DENIED/FAILURE only, own short
-// transaction under ONE 500 ms budget (acquire + BEGIN + INSERT + COMMIT), best effort, and never able to
-// change what the caller does with the original denial.
-//
-// Time bounds below are deliberately wide on the upper side (CI machines stall) but each one is far below
-// the pool's own 2 s acquire timeout, so a pass proves the 500 ms budget did the bounding, not the pool.
 const BUDGET_MS = 500;
 const UPPER_BOUND_MS = 1400;
 
@@ -50,7 +44,7 @@ async function timed(run: () => Promise<unknown>): Promise<number> {
 }
 
 describe('M00-C1B C27 — standalone audit recorder', () => {
-  let h: IdempotencyHarness; // admin pool for assertions + business tables
+  let h: IdempotencyHarness;
   const pools: Pool[] = [];
   const config = loadIntegrationConfig();
 
@@ -111,10 +105,10 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
       const recorder = recorderOn(pool, logs);
       const requestId = newRequestId();
 
-      await recorder.recordBestEffort(auditEntry(requestId) as never); // outcome SUCCESS
+      await recorder.recordBestEffort(auditEntry(requestId) as never);
 
       expect(await auditRowsOf(h.pool, requestId)).toHaveLength(0);
-      expect(pool.totalCount).toBe(0); // no connection was ever opened for it
+      expect(pool.totalCount).toBe(0);
       expect(parsed(logs.lines).map((line) => line.code)).toEqual(['AUDIT_ENTRY_REJECTED']);
     });
 
@@ -147,7 +141,7 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
       );
       await recorder.recordBestEffort(denial(requestId));
 
-      expect(caught).toBe(original); // identity, code and status are untouched
+      expect(caught).toBe(original);
       expect(await countItems(h, scopeId)).toBe(0);
       expect(await auditRowsOf(h.pool, requestId)).toHaveLength(1);
       expect(parsed(logs.lines)).toHaveLength(0);
@@ -159,7 +153,7 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
     it('pool exhaustion: returns after about 500 ms, writes nothing and logs a fixed code', async () => {
       const logs = captureLogs();
       const pool = ownPool(1);
-      const held = await pool.connect(); // the only connection is busy elsewhere
+      const held = await pool.connect();
       const requestId = newRequestId();
       try {
         const elapsed = await timed(() => recorderOn(pool, logs).recordBestEffort(denial(requestId)));
@@ -179,15 +173,14 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
       const held = await pool.connect();
       const requestId = newRequestId();
 
-      await recorderOn(pool, logs).recordBestEffort(denial(requestId)); // gives up at ~500 ms
-      expect(pool.waitingCount).toBe(1); // pg cannot cancel the queued acquisition: it is still waiting
-      held.release(); // ... and now it is fulfilled, late
+      await recorderOn(pool, logs).recordBestEffort(denial(requestId));
+      expect(pool.waitingCount).toBe(1);
+      held.release();
 
       await eventually(
         () => Promise.resolve(pool.waitingCount === 0 && pool.totalCount - pool.idleCount === 0),
         'the late client was handed back to the pool',
       );
-      // The pool is usable, nothing is checked out, and no row ever appears for the abandoned write.
       const probe = await pool.query<{ ok: number }>('SELECT 1 AS ok');
       expect(probe.rows[0]?.ok).toBe(1);
       expect(await auditRowsOf(h.pool, requestId)).toHaveLength(0);
@@ -210,7 +203,6 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
       expect(elapsed).toBeLessThan(UPPER_BOUND_MS);
       expect(parsed(logs.lines).map((line) => line.code)).toEqual(['AUDIT_WRITE_TIMEOUT']);
       await expectPoolRecovered(pool);
-      // The abandoned INSERT did not survive the lock being released.
       expect(await auditRowsOf(h.pool, requestId)).toHaveLength(0);
       await eventually(async () => {
         const waiting = await h.pool.query(
@@ -225,13 +217,10 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
       const pool = ownPool(1);
       const held = await pool.connect();
       const requestId = newRequestId();
-      // free the connection after ~350 ms: acquire succeeds with ~150 ms left; the write is fast enough to fit
       setTimeout(() => held.release(), 350);
       const elapsed = await timed(() => recorderOn(pool, logs).recordBestEffort(denial(requestId)));
       expect(elapsed).toBeLessThan(UPPER_BOUND_MS);
       const rows = await auditRowsOf(h.pool, requestId);
-      // Either it fit in the remainder (row written, nothing logged) or it did not (no row, a timeout code):
-      // never a write that outlives the single budget.
       if (rows.length === 1) {
         expect(parsed(logs.lines)).toHaveLength(0);
       } else {
@@ -250,8 +239,8 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
       const first = newRequestId();
       const second = newRequestId();
 
-      await recorder.recordBestEffort(denial(first, { metadata: { m: SECRET_MARKER } })); // may already exist on a re-run
-      await recorder.recordBestEffort(denial(second, { metadata: { m: SECRET_MARKER } })); // guaranteed collision
+      await recorder.recordBestEffort(denial(first, { metadata: { m: SECRET_MARKER } }));
+      await recorder.recordBestEffort(denial(second, { metadata: { m: SECRET_MARKER } }));
 
       expect(await auditRowsOf(h.pool, second)).toHaveLength(0);
       const codes = parsed(logs.lines).map((line) => line.code);
@@ -301,7 +290,7 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
       };
       const pool = ownPool(1);
       const recorder = new StandaloneAuditRecorder(poolClientSource(pool), new AuditWriter(), throwing);
-      await expect(recorder.recordBestEffort(auditEntry(newRequestId()) as never)).resolves.toBeUndefined(); // refused entry
+      await expect(recorder.recordBestEffort(auditEntry(newRequestId()) as never)).resolves.toBeUndefined();
       const failing: AuditAppender = { append: () => Promise.reject(new Error('boom')) };
       const failingRecorder = new StandaloneAuditRecorder(poolClientSource(pool), failing, throwing);
       await expect(failingRecorder.recordBestEffort(denial(newRequestId()))).resolves.toBeUndefined();
@@ -320,10 +309,10 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
 
       await manager.withTransaction(async (context) => {
         await context.query(`INSERT INTO ${h.items} (label, scope_id) VALUES ('x', $1)`, [scopeId]);
-        await recorder.recordBestEffort(denial(requestId)); // misuse: still inside the business callback
+        await recorder.recordBestEffort(denial(requestId));
       });
 
-      expect(await countItems(h, scopeId)).toBe(1); // the outer transaction committed normally
+      expect(await countItems(h, scopeId)).toBe(1);
       expect(await auditRowsOf(h.pool, requestId)).toHaveLength(0);
       expect(parsed(logs.lines).map((line) => line.code)).toEqual(['AUDIT_WRITE_FAILED']);
       await expectPoolRecovered(pool);
@@ -343,7 +332,7 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
     beforeAll(async () => {
       const businessPool = ownPool(2);
       const exhausted = ownPool(1);
-      heldForever = await exhausted.connect(); // the recorder's pool is permanently busy
+      heldForever = await exhausted.connect();
       const dead = new URL(config.database.url);
       dead.hostname = '127.0.0.1';
       dead.port = '1';
@@ -371,7 +360,7 @@ describe('M00-C1B C27 — standalone audit recorder', () => {
 
     afterAll(async () => {
       await app.close();
-      heldForever?.release(); // before the pools are ended, or ending the exhausted pool would wait for it
+      heldForever?.release();
     });
 
     async function deny(profile: string): Promise<{ status: number; body: Envelope; scopeId: string }> {

@@ -54,7 +54,6 @@ function toBank(row: RawBank): DriverBankRow {
   };
 }
 
-/** SQL for app.driver_bank_accounts. The caller holds the owning driver row locked; nothing here locks on its own. */
 @Injectable()
 export class DriverBankRepository {
   async find(context: TransactionContext, driverId: string): Promise<DriverBankRow | undefined> {
@@ -63,7 +62,6 @@ export class DriverBankRepository {
     return row === undefined ? undefined : toBank(row);
   }
 
-  /** Creates the account or replaces its data. Any write leaves it UNVERIFIED: a verification belongs to one exact set of data. */
   async upsertUnverified(context: TransactionContext, driverId: string, fields: BankFields): Promise<DriverBankRow> {
     const result = await context.query<RawBank>(
       `INSERT INTO app.driver_bank_accounts (driver_id, bank_code, bank_name, account_number, account_holder, verification_state, created_at, updated_at)
@@ -104,7 +102,6 @@ export class DriverBankRepository {
     return row === undefined ? undefined : toBank(row);
   }
 
-  /** The profile name changed: the stored holder no longer proves anything, so the account goes back to UNVERIFIED. */
   async resetToUnverified(context: TransactionContext, driverId: string): Promise<void> {
     await context.query(
       `UPDATE app.driver_bank_accounts AS b

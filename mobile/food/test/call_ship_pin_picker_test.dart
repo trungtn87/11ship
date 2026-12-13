@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:food/food_m14.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// #321: "Gọi ship" pin picker. The native map is replaced by a probe that exposes the onPoint/onError callbacks and the pins it was given.
-
 typedef _PointFn = void Function(double lat, double lng, bool inside);
 
 class _Probe {
@@ -96,7 +94,6 @@ void main() {
       expect(find.textContaining('ngoài vùng bản đồ'), findsOneWidget);
       expect(probe.pins, isEmpty);
       expect(_confirm(tester).onPressed, isNull);
-      // Outside after a valid pin keeps the valid pin.
       probe.onPoint!(22.66, 106.25, true);
       await tester.pump();
       probe.onPoint!(10.0, 100.0, false);
@@ -129,7 +126,6 @@ void main() {
     });
   });
 
-  // #413: Gọi ship uses the shared address flow (block -> saved list -> map), not the old pin-only screen.
   group('Gọi ship form with the shared address flow', () {
     AddressMapBuilder sharedMap() => (BuildContext context, double? lat,
             double? lng, void Function(double, double) onPick) =>
@@ -256,7 +252,6 @@ void main() {
       expect(probe.pins, isEmpty);
       expect(_confirm(tester).onPressed, isNull);
       expect(probe.builds, 1);
-      // A manual tap still works after the refusal.
       probe.onPoint!(22.7, 106.3, true);
       await tester.pump();
       expect(probe.pins.single['lat'], 22.7);
@@ -327,7 +322,6 @@ void main() {
 
 LocationFix _fix(double lat, double lng) => LocationFix(latitude: lat, longitude: lng, accuracyMeters: 8, takenAt: DateTime(2026, 11, 19));
 
-/// Answers each call in order (the last answer repeats); records the number of calls.
 class _FakeLocation implements LocationProvider {
   _FakeLocation(this.answers);
   final List<Object> answers;
@@ -341,7 +335,6 @@ class _FakeLocation implements LocationProvider {
   }
 }
 
-/// A fix that arrives only when the test completes it.
 class _DelayedLocation implements LocationProvider {
   final Completer<LocationFix> _fix = Completer<LocationFix>();
   void complete(LocationFix fix) => _fix.complete(fix);

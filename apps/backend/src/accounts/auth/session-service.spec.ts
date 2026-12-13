@@ -125,7 +125,6 @@ describe('SessionService.authenticate', () => {
   });
 });
 
-// M00-D2: the account origin policy at bearer authentication (M00-D2 design (PR #26) section 4).
 describe('SessionService.authenticate account origin policy (legacy STAGING_FIXTURE rows are never served)', () => {
   const FIXTURE_VIEW: SessionView = { ...VIEW, accountOrigin: 'STAGING_FIXTURE' };
   function serviceFor(view: SessionView, policy?: AccountOriginPolicy) {

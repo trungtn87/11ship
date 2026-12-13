@@ -51,7 +51,6 @@ describe('M10 order rules', () => {
     expect(displayStatusOf('PREPARING', 'delivering')).toBe('DELIVERING');
     expect(displayStatusOf('PREPARING', 'search_stopped')).toBe('SEARCH_STOPPED');
     expect(displayStatusOf('PREPARING', 'failed')).toBe('DELIVERY_FAILED');
-    // a delivery cancelled on its own does not cancel the order
     expect(displayStatusOf('PREPARING', 'cancelled_by_merchant')).toBe('PREPARING');
     expect(displayStatusOf('COMPLETED', 'completed')).toBe('COMPLETED');
     expect(displayStatusOf('REJECTED_BY_SHOP', null)).toBe('REJECTED');

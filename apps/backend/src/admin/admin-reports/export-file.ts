@@ -2,7 +2,6 @@ import { Period } from '../admin-m12/vietnam-time';
 import { Cell, Sheet, buildCsv, buildXlsx } from './report-format';
 import { Report } from './report-builder';
 
-/** What the file says about itself: the time it was made, the filter, the moment each figure is counted at. A reader of a file years later can tell exactly what it holds. */
 function info(report: Report, period: Period, basis: string, madeAt: string, rowCount: number): Cell[][] {
   return [
     ['Báo cáo', report.title],

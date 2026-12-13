@@ -25,7 +25,6 @@ export interface AddressChangeRequestRow {
   readonly newLng: number | null;
   readonly newFeeVnd: number | null;
   readonly newDistanceM: number | null;
-  /** P6-2: the route snapshot the change applies (null for a text-only change or a change without a measured route). */
   readonly newRouteSnapshotId: string | null;
   readonly feeDifferenceVnd: number | null;
   readonly note: string | null;

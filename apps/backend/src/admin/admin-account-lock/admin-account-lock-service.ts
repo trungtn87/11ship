@@ -24,7 +24,6 @@ const OPERATION_IDS: Readonly<Record<LockKind, string>> = { lock: 'admin.user.lo
 const AUDIT_ACTIONS: Readonly<Record<LockKind, string>> = { lock: 'admin.user.lock.v1', unlock: 'admin.user.unlock.v1', delete: 'admin.user.delete.v1' };
 const EVENT_TYPES: Readonly<Record<LockKind, string>> = { lock: 'user.account.locked.v1', unlock: 'user.account.unlocked.v1', delete: 'user.account.deleted.v1' };
 const RESOURCE_USER = 'user';
-/** An administrator restored an account the owner's own deletion request had locked (Owner decision 2026-11-08). */
 const RESTORED_AUDIT_ACTION = 'account.delete_request.restored.v1';
 const RESTORED_EVENT_TYPE = 'user.account.delete_request_restored.v1';
 
@@ -34,17 +33,6 @@ interface Authorized {
   readonly target: OrdinaryAccount;
 }
 
-/**
- * Lock / unlock / delete of an ordinary USER account by SYSTEM or a covered ADMIN (M01-ADMIN, D15; delete and lock reasons: Owner
- * decision 2026-10-14). One transaction opened by the
- * idempotency executor: idempotency record -> actor user S -> membership S -> factor S -> session S -> target user X ->
- * target roles -> database clock -> permissions and gate -> version/state -> users UPDATE (+ every unrevoked session of the
- * target revoked, in session_id order) -> audit -> outbox -> the executor's record -> COMMIT. Any refusal rolls everything back.
- *
- * A replay is answered from the stored acknowledgement only after the CURRENT actor, session, permissions, target shape and
- * full role set were checked again under locks (the sensitive replay hook); it never re-runs the version check, the update,
- * the revocation, the audit or the outbox.
- */
 @Injectable()
 export class AdminAccountLockService {
   readonly #gateOpen: boolean;
@@ -78,7 +66,6 @@ export class AdminAccountLockService {
         scopeId: known.userId,
         operationId: OPERATION_IDS[kind],
         idempotencyKey,
-        // Everything that decides the effect; the reason is only fingerprinted by the executor, never stored in the record.
         logicalRequest: { user_id: userId, expected_version: body.expectedVersion, reason: body.reason, lock_reason: kind === 'lock' ? body.lockReason : null },
         replay: { kind: 'sensitive', authorize: (context, guard) => this.#authorizeReplay(context, guard, known, kind) },
       },
@@ -91,7 +78,6 @@ export class AdminAccountLockService {
           return this.#delete(context, auth, userId, body, meta);
         }
         if (kind === 'unlock' && auth.target.anonymized) {
-          // Owner decision 2026-11-22: the anonymized tombstone is never reactivated by an administrator (the database refuses it too).
           throw new AppError('USER_ACCOUNT_ANONYMIZED');
         }
         const wanted = kind === 'lock' ? 'DISABLED' : 'ACTIVE';
@@ -101,7 +87,6 @@ export class AdminAccountLockService {
         let revokedSessions = 0;
         let changed: { version: number; changedAtMs: number } | undefined;
         if (kind === 'lock') {
-          // Orders or deliveries still being processed block the lock; finished and cancelled ones never do.
           await this.#assertNoActiveWork(context, userId);
           const disabled = await this.accounts.disable(context, auth.target, body.expectedVersion, body.lockReason);
           changed = disabled;
@@ -110,7 +95,6 @@ export class AdminAccountLockService {
           changed = await this.accounts.enable(context, auth.target, body.expectedVersion);
         }
         if (changed === undefined) {
-          // The row is locked FOR UPDATE and was read in this transaction, so this cannot be a race: refuse rather than guess.
           throw new TechnicalError('internal', 'Locked account could not be updated');
         }
         await this.audit.append(context, {
@@ -132,8 +116,6 @@ export class AdminAccountLockService {
           },
         });
         if (auth.target.deleteRequested) {
-          // The owner's deletion request survives this change (OD-26: no cancel): a lock keeps it pending, an unlock puts the account back to
-          // "deletion pending" (new work refused, the request finished by the sweeper). Recorded so the administration can see it.
           await this.audit.append(context, {
             requestId: meta.requestId,
             actorType: auth.role,
@@ -147,9 +129,6 @@ export class AdminAccountLockService {
           });
         }
         if (kind === 'unlock' && auth.target.lockReason === 'DELETE_REQUEST') {
-          // Owner decision 2026-11-08: unlocking an account the owner's own deletion request locked is a valid RESTORATION (OD-26: it is not a cancel,
-          // the request had already ended with that lock) and is audited on its own. Written in this same transaction, so the executor's replay of a
-          // retried key never writes it twice. No phone number, no password; the administrator's reason is the one the unlock already records.
           await this.audit.append(context, {
             requestId: meta.requestId,
             actorType: auth.role,
@@ -194,11 +173,6 @@ export class AdminAccountLockService {
     );
   }
 
-  /**
-   * Delete (Owner order 2026-11-23): the administration LOCKS the account (DELETE_REQUEST, every session revoked) and never anonymizes it. Anything
-   * still in progress (orders, deliveries, a wallet balance or a held amount) refuses the command (USER_ACCOUNT_HAS_ACTIVE_WORK). An account that is
-   * already locked is reported as already in that state. An administration account never gets here. The effect is `result`: LOCKED.
-   */
   async #delete(
     context: TransactionContext,
     auth: Authorized,
@@ -206,8 +180,6 @@ export class AdminAccountLockService {
     body: LockBody,
     meta: { requestId: string },
   ): Promise<{ status: number; replayGuard: JsonObject; payload: JsonObject }> {
-    // Owner order 2026-11-23: the administration only LOCKS (DELETE_REQUEST, every session revoked). It never anonymizes: the erasure is started by
-    // the account's own signed-in app with a one-time code and carried out by the erasure job.
     if (auth.target.status === 'DISABLED') {
       throw new AppError('USER_ACCOUNT_ALREADY_IN_STATE');
     }
@@ -243,19 +215,12 @@ export class AdminAccountLockService {
   }
 
   async #assertNoActiveWork(context: TransactionContext, userId: string): Promise<void> {
-    // The shops and wallet of the account are locked before anything is read, so no order or money can slip in before the status changes.
     await this.activity.lockWorkSources(context, userId);
     if ((await this.activity.activeWork(context, userId)).length > 0) {
       throw new AppError('USER_ACCOUNT_HAS_ACTIVE_WORK');
     }
   }
 
-  /**
-   * The shared authorization, under locks, in the module order. `mode` is the target lock: FOR UPDATE for the command, FOR
-   * SHARE for the read-only replay check. The clock is read after the last lock; the permissions are read after the actor's
-   * membership lock; nothing here trusts a projection of roles or a value from the client.
-   */
-  /** The actor part alone (locks, clock, session, an ADMIN that can view something and lock something): for a replay of a delete. */
   async #authorizeActor(context: TransactionContext, known: SessionLookup): Promise<void> {
     const actor = await this.actor.lock(context, known, { user: 'read', factor: 'read' });
     const role = actor.checked.membership.adminRole;
@@ -302,7 +267,6 @@ export class AdminAccountLockService {
       throw new TechnicalError('internal', 'Invalid replay guard');
     }
     if (kind === 'delete') {
-      // The account may no longer exist (deleted for good): the replay only needs the CURRENT actor, session and right to lock.
       await this.#authorizeActor(context, known);
       return true;
     }

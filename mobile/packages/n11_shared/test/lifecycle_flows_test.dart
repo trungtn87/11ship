@@ -5,9 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Owner decision 2026-10-14: registration while SYSTEM turned the registration OTP off, the closed password reset, the recovery of an
-// account locked at its owner's request (always an OTP), and a locked driver that keeps the wallet only.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 ({SessionController session, FakeApiTransport api, FakeDeviceBridge bridge}) build({String registration = 'REQUIRED', ClientApp app = ClientApp.food}) {
@@ -93,7 +90,6 @@ void main() {
       await t.session.start();
       await tester.pumpWidget(MaterialApp(home: RegisterScreen(session: t.session, brand: foodBrand)));
       await tester.pumpAndSettle();
-      // 11Food registers in three steps: account details, purpose, phone (+ OTP only while it is required).
       await tester.enterText(find.byKey(const Key('register-name')), 'Nguyễn Văn An');
       await tester.enterText(find.byKey(const Key('register-password')), 'Correct-Horse-9');
       await tester.enterText(find.byKey(const Key('register-confirm')), 'Correct-Horse-9');
@@ -199,7 +195,6 @@ void main() {
             'error': <String, Object?>{'code': 'SERVICE_UNAVAILABLE', 'request_id': '123e4567-e89b-42d3-a456-426614174000', 'message': 'secret server detail'},
           });
           if (path.contains('/device/')) {
-            // The old attestation services may be unavailable without blocking normal registration.
             expect(await t.session.register(phone: '0901234567', password: 'Correct-Horse-9', fullName: 'Nguyễn Văn An'), isTrue);
             expect(t.api.to('POST', path), isEmpty);
             expect(t.session.lastFailure, isNull);

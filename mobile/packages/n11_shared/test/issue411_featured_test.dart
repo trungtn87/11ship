@@ -3,9 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// Issue #411 (Owner 21/11): "Quán nổi bật" = average >= 4.0 AND >= 5 visible reviews, best first, filled with the newest shops up to 5.
-// Without GPS, "Quán gần bạn" uses the same order and shows no distance. With GPS it is nearest by road. "Xem tất cả" uses the same order.
-
 FakeShopEntry _s(
   int i, {
   double? avg,
@@ -58,7 +55,6 @@ Future<DiscoveryController> _pumpHome(WidgetTester tester, FakeDiscoveryApi api,
   return c;
 }
 
-/// Shop ids in the vertical order they are drawn on Home.
 List<String> _cardIds(WidgetTester tester) {
   final List<HomeShopFullCard> cards =
       tester.widgetList<HomeShopFullCard>(find.byType(HomeShopFullCard)).toList();

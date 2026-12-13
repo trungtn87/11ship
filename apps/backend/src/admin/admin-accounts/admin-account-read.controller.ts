@@ -11,7 +11,6 @@ interface AdminRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
 }
 
-/** Same-origin GETs may carry no Origin header; one that is present must be an allowed origin. No CSRF on a read. */
 class ReadTransport {
   readonly #origins: ReadonlySet<string>;
 
@@ -19,7 +18,6 @@ class ReadTransport {
     this.#origins = new Set(config.allowedOrigins);
   }
 
-  /** Returns the SESSION cookie token (the PREAUTH cookie and Bearer tokens are never read here). */
   session(request: AdminRequest): string | undefined {
     const origin = request.headers.origin;
     if (origin !== undefined && (typeof origin !== 'string' || !this.#origins.has(origin))) {
@@ -29,10 +27,6 @@ class ReadTransport {
   }
 }
 
-/**
- * Read-only account endpoints for the administration web under /v1/admin (M01-ADMIN account read). GET only: there is
- * no mutation here and none may be added without the lock policy (D15). No-store headers come from the module.
- */
 @Controller('admin')
 export class AdminAccountReadController {
   readonly #transport: ReadTransport;
@@ -64,7 +58,6 @@ export class AdminAccountReadController {
   }
 }
 
-/** GET /v1/admin-auth/permissions: what the signed-in administrator may see, to build the menu. Guidance for the UI only. */
 @Controller('admin-auth')
 export class AdminPermissionsController {
   readonly #transport: ReadTransport;

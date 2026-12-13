@@ -241,8 +241,6 @@ describe('Address Change Rules & Concurrency (#218)', () => {
   });
 
   it('Issue 1: Enforces that shop cannot decide for shipper and stale driver cannot decide', () => {
-    // Current assignment rule simulation:
-    // If active driver is assigned, only that driver can decide.
     const activeDriverId = 'driver-active-001';
     const staleDriverId = 'driver-stale-002';
 
@@ -253,43 +251,33 @@ describe('Address Change Rules & Concurrency (#218)', () => {
       callerDriverId?: string,
     ): 'PERMITTED' | 'DENIED' => {
       if (hasCurrentDriver && currentDriverId !== null) {
-        if (callerType !== 'SHIPPER') return 'DENIED'; // Shop cannot decide when shipper holds the trip
-        if (callerDriverId !== currentDriverId) return 'DENIED'; // Stale shipper cannot decide
+        if (callerType !== 'SHIPPER') return 'DENIED';
+        if (callerDriverId !== currentDriverId) return 'DENIED';
         return 'PERMITTED';
       } else {
-        if (callerType !== 'SHOP') return 'DENIED'; // Shipper cannot decide when no shipper holds trip
+        if (callerType !== 'SHOP') return 'DENIED';
         return 'PERMITTED';
       }
     };
 
-    // Case 1: Shipper holds trip -> Shop denied
     expect(checkOrderDecider(true, activeDriverId, 'SHOP')).toBe('DENIED');
-    // Case 2: Shipper holds trip -> Stale driver denied
     expect(checkOrderDecider(true, activeDriverId, 'SHIPPER', staleDriverId)).toBe('DENIED');
-    // Case 3: Shipper holds trip -> Active driver permitted
     expect(checkOrderDecider(true, activeDriverId, 'SHIPPER', activeDriverId)).toBe('PERMITTED');
-    // Case 4: No shipper holds trip -> Shop permitted
     expect(checkOrderDecider(false, null, 'SHOP')).toBe('PERMITTED');
-    // Case 5: No shipper holds trip -> Shipper denied
     expect(checkOrderDecider(false, null, 'SHIPPER', staleDriverId)).toBe('DENIED');
   });
 
   it('Issue 2: Enforces uniform PostgreSQL locking order to prevent deadlocks', () => {
-    // ORDER flow locking order contract:
     const orderOperationLocks = ['app.orders', 'app.address_change_requests'] as const;
-    // Both request, decide, and cancel must acquire app.orders before app.address_change_requests
     expect(orderOperationLocks[0]).toBe('app.orders');
     expect(orderOperationLocks[1]).toBe('app.address_change_requests');
 
-    // DELIVERY flow locking order contract:
     const deliveryOperationLocks = ['app.deliveries', 'app.address_change_requests'] as const;
     expect(deliveryOperationLocks[0]).toBe('app.deliveries');
     expect(deliveryOperationLocks[1]).toBe('app.address_change_requests');
   });
 
   it('Issue 3: Resolves EXPIRED cleanly without throwing transaction rollback', () => {
-    // When nowMs >= expiresAtMs during decide, status transitions to EXPIRED
-    // and returns 200 payload instead of throwing AppError rollback
     const nowMs = 1_800_000_400_000;
     const expiredRow: AddressChangeRequestRow = {
       ...sampleRow,
@@ -305,13 +293,11 @@ describe('Address Change Rules & Concurrency (#218)', () => {
   });
 
   it('Owner Decision: Recalculates route distance & fee, updates upon accept, and rejects invalid route', () => {
-    // 1. Fee difference calculation
     const originalFee = 25_000;
     const newFee = 35_000;
     const feeDiff = newFee - originalFee;
     expect(feeDiff).toBe(10_000);
 
-    // 2. Requires coordinates for destination to recalculate route and fee
     const validateCoordinates = (lat: number | null, lng: number | null): void => {
       if (lat === null || lng === null) {
         throw new Error('DROPOFF_PIN_MISSING');
@@ -320,7 +306,6 @@ describe('Address Change Rules & Concurrency (#218)', () => {
     expect(() => validateCoordinates(null, null)).toThrow('DROPOFF_PIN_MISSING');
     expect(() => validateCoordinates(21.02, 105.82)).not.toThrow();
 
-    // 3. Simulated accept update: fee updated to newFeeVnd when priced
     const simulateApplyFee = (currentFee: number, newFeeVnd: number): number => {
       return newFeeVnd;
     };
@@ -328,7 +313,6 @@ describe('Address Change Rules & Concurrency (#218)', () => {
   });
 
   it('Response Contract: Returns 200 and View payload with address_change_request', () => {
-    // Verifies that endpoints return HTTP 200 and full OrderView / DeliveryView
     const createOrderResponse = (orderView: Record<string, unknown>, changeView: Record<string, unknown>) => ({
       status: 200,
       payload: {
@@ -359,18 +343,16 @@ describe('Address Change Rules & Concurrency (#218)', () => {
   });
 
   it('Synchronous ORDER and DELIVERY Update: Shipper decide preserves agreed fee while updating address and distance', () => {
-    // When a delivery linked to an order is accepted by a shipper:
     const simulateShipperDecideAccept = (
       order: { recipient: string; address: string; fee: number; distance: number; version: number },
       delivery: { recipient: string; address: string; fee: number; distance: number; version: number },
       req: { newRecipient: string; newAddress: string; newFee: number; newDistance: number },
     ) => {
-      // Both updated in the same transaction; fee remains unchanged per Owner decision
       const updatedOrder = {
         ...order,
         recipient: req.newRecipient,
         address: req.newAddress,
-        fee: order.fee, // Preserved!
+        fee: order.fee,
         distance: req.newDistance,
         version: order.version + 1,
       };
@@ -378,7 +360,7 @@ describe('Address Change Rules & Concurrency (#218)', () => {
         ...delivery,
         recipient: req.newRecipient,
         address: req.newAddress,
-        fee: delivery.fee, // Preserved!
+        fee: delivery.fee,
         distance: req.newDistance,
         version: delivery.version + 1,
       };
@@ -391,11 +373,11 @@ describe('Address Change Rules & Concurrency (#218)', () => {
 
     const result = simulateShipperDecideAccept(initialOrder, initialDelivery, request);
     expect(result.order.recipient).toBe('B');
-    expect(result.order.fee).toBe(20000); // Fee intact
+    expect(result.order.fee).toBe(20000);
     expect(result.order.distance).toBe(3500);
     expect(result.order.version).toBe(2);
     expect(result.delivery.recipient).toBe('B');
-    expect(result.delivery.fee).toBe(20000); // Fee intact
+    expect(result.delivery.fee).toBe(20000);
     expect(result.delivery.distance).toBe(3500);
     expect(result.delivery.version).toBe(2);
   });
@@ -407,16 +389,13 @@ describe('Address Change Rules & Concurrency (#218)', () => {
       newFeeVnd: number | null,
       currentFee: number,
     ): number => {
-      if (isShipperDeciding) return currentFee; // Shipper never updates fee automatically
-      if (feeMode === 'AGREED') return currentFee; // AGREED fee stays untouched
+      if (isShipperDeciding) return currentFee;
+      if (feeMode === 'AGREED') return currentFee;
       return newFeeVnd ?? currentFee;
     };
 
-    // Case 1: Shipper deciding -> fee preserved regardless of mode
     expect(decideFeeLogic(true, 'STANDARD', 35000, 25000)).toBe(25000);
-    // Case 2: Shop deciding, mode AGREED -> fee preserved
     expect(decideFeeLogic(false, 'AGREED', 35000, 25000)).toBe(25000);
-    // Case 3: Shop deciding, mode STANDARD -> fee updated to new quote
     expect(decideFeeLogic(false, 'STANDARD', 35000, 25000)).toBe(35000);
   });
 
@@ -429,21 +408,16 @@ describe('Address Change Rules & Concurrency (#218)', () => {
     ): boolean => {
       const baseAllowed = orderStatus === 'PREPARING' && (deliveryState === null || deliveryState === 'search_stopped');
       if (!baseAllowed) return false;
-      if (hasPendingChange && !isExpired) return false; // Blocked until resolved
+      if (hasPendingChange && !isExpired) return false;
       return true;
     };
 
-    // Case 1: Valid preparing order, no pending address change -> can call shipper
     expect(canCallShipper('PREPARING', null, false, false)).toBe(true);
-    // Case 2: Valid preparing order, pending address change not expired -> BLOCKED
     expect(canCallShipper('PREPARING', null, true, false)).toBe(false);
-    // Case 3: Valid preparing order, pending address change expired -> can call (will auto-expire)
     expect(canCallShipper('PREPARING', null, true, true)).toBe(true);
   });
 
   it('Permission Check: Verifies decider authorization BEFORE returning EXPIRED data', () => {
-    // An unauthorized user calling decide on an expired request must be rejected
-    // without returning the expired address change request payload
     const checkDecidePermission = (
       hasCurrentDriver: boolean,
       currentDriverId: string | null,
@@ -460,16 +434,12 @@ describe('Address Change Rules & Concurrency (#218)', () => {
       }
     };
 
-    // Stranger calling on expired request: UNAUTHORIZED (leaks nothing)
     expect(checkDecidePermission(true, 'driver-1', 'STRANGER')).toBe('UNAUTHORIZED');
-    // Shop calling when shipper assigned: UNAUTHORIZED
     expect(checkDecidePermission(true, 'driver-1', 'SHOP')).toBe('UNAUTHORIZED');
-    // Active shipper calling: AUTHORIZED (can receive resolved EXPIRED result)
     expect(checkDecidePermission(true, 'driver-1', 'SHIPPER', 'driver-1')).toBe('AUTHORIZED');
   });
 
   it('Button Synchronization: Synchronizes decide_address_change according to current assignment', () => {
-    // Tests the exact logic of order-views.ts and delivery-views.ts:
     const canShopDecide = (running: boolean, deliveryState: string | undefined, hasPendingChange: boolean): boolean => {
       const hasActiveShipper = deliveryState !== undefined && ['accepted', 'location_confirmed', 'delivering', 'picked_up'].includes(deliveryState);
       return running && !hasActiveShipper && hasPendingChange;
@@ -479,15 +449,12 @@ describe('Address Change Rules & Concurrency (#218)', () => {
       return isAssignedDriver && beforePickup && hasPendingChange;
     };
 
-    // Case 1: Order preparing, waiting for driver -> Shop has button, Shipper does not
     expect(canShopDecide(true, 'waiting_driver', true)).toBe(true);
     expect(canShipperDecide(false, true, true)).toBe(false);
 
-    // Case 2: Shipper accepts trip -> Shop button disappears, Shipper button appears!
     expect(canShopDecide(true, 'accepted', true)).toBe(false);
     expect(canShipperDecide(true, true, true)).toBe(true);
 
-    // Case 3: Goods picked up -> Both buttons disappear (pickup lock)
     expect(canShopDecide(true, 'picked_up', true)).toBe(false);
     expect(canShipperDecide(true, false, true)).toBe(false);
   });

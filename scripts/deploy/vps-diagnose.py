@@ -47,24 +47,20 @@ try:
               'entries:', len(snapshot['entries']))
     except Exception:
         print('Snapshot metadata: INVALID/UNREADABLE')
-    # Report only known script-path classifications, never arbitrary ExecStart arguments.
     refresh_start = command('systemctl', 'show', '11ship-attestation-refresh.service', '--property=ExecStart', '--value')
     print('Refresh uses current:', '/opt/11ship/current/scripts/android-attestation-refresh.mjs' in refresh_start,
           'pins release:', '/releases/' in refresh_start)
-    # Run with the actual process environment and credentials, not the root user's readable files.
     status = dict(line.split(':', 1) for line in Path('/proc/' + pid + '/status').read_text().splitlines() if ':' in line)
     uid = int(status['Uid'].split()[1])
     gid = int(status['Gid'].split()[1])
     groups = [int(g) for g in status['Groups'].split()]
     probe = root / 'scripts/deploy/android-readiness.cjs'
-    # Old releases do not yet contain the CLI: use this reviewed checkout's CLI with the running release module root.
     if not probe.exists():
         probe = Path(__file__).with_name('android-readiness.cjs').resolve()
     env['SHIP11_DIAGNOSTIC_ROOT'] = str(root)
     result = subprocess.run(['/usr/bin/node', str(probe)], env=env, cwd=root, user=uid, group=gid,
                             extra_groups=groups, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45)
     print('Actual-user readiness:', result.stdout.decode().strip() if result.returncode == 0 else 'FAILED; run the internal CLI locally for fixed diagnostics')
-    # No raw logs: even the request's fields may contain personal information.
     logs = command('journalctl', '-u', SERVICE, '--since', '7 days ago', '--no-pager')
     request = '76a79b05-3b33-4ae7-b5b0-cb5a9fa25795'
     matches = [line for line in logs.splitlines() if request in line]

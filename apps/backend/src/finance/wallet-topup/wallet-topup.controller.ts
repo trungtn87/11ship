@@ -13,11 +13,6 @@ function requestIdOf(request: { requestId?: string }): string {
   return request.requestId ?? randomUUID();
 }
 
-/**
- * The Shipper's own top-up requests (M04-B2.1), behind the client session guard. Identity is the principal only: the only path
- * parameter is the request id, and it is resolved against the caller's own Shipper, so another Shipper's request reads as not found.
- * No route here changes a balance; confirming money received is an administration function (B2.2).
- */
 @UseGuards(SessionAuthGuard)
 @Controller('driver/wallet')
 export class WalletTopupController {
@@ -63,7 +58,6 @@ export class WalletTopupController {
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {
     if (request.auth === undefined) {
-      // Unreachable behind the guard; fail closed rather than act without an identity.
       throw new AppError('SESSION_INVALID');
     }
     return request.auth;

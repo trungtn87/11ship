@@ -40,44 +40,23 @@ import {
 import { FlowGeneration, SessionListener, SessionState, SessionStore, SessionTicket } from './session.js';
 import { AUTH_TIMEOUT_MS, createTransport, TransportRequest, TransportResult } from './transport.js';
 
-// The client authentication of the phone apps, as one object: REGISTER OTP, register, login, me, context, logout.
-//
-// What the screens get: typed results (never a raw server message), the identity (never the bearer token), and the three
-// guarantees below. What this file does NOT do: route, render, choose a feature flag, store anything outside memory, retry a
-// POST by itself, or invent a cooldown. Wiring a screen to it is a later package.
-//
-// 1. STALE RESPONSES. Every call notes the session generation (or, for the OTP steps, the flow generation) when it starts. A
-//    response that arrives after a sign-out, after another sign-in, or after the flow was reset answers `{kind:'stale'}`:
-//    nothing was applied and the screen must show nothing.
-// 2. ONE INTENT, ONE KEY. register, login and context carry an Idempotency-Key. The key and the exact body of an attempt whose
-//    outcome is unknown (timeout, dropped connection, 5xx, busy) are kept; the NEXT call with the SAME input re-sends that key
-//    and those bytes. A different input, or a definite answer, starts a new intent with a new key. Nothing is re-sent
-//    automatically: the person decides.
-// 3. NO DOUBLE SUBMIT. While a call of one kind runs, the same call returns the same promise (no second request) and a
-//    different input answers IN_PROGRESS.
-
 export type AuthResult<T> =
   | { readonly kind: 'ok'; readonly value: T }
   | {
       readonly kind: 'failure';
       readonly code: FailureCode;
-      /** Seconds from the server's Retry-After, only when the server gave one. The client never invents a cooldown. */
       readonly retryAfterSeconds?: number;
-      /** The server may or may not have done the work: calling again with the same input re-sends the SAME request. */
       readonly unresolved: boolean;
     }
   | { readonly kind: 'stale' };
 
 export interface OtpIssued {
   readonly verificationId: string;
-  /** Epoch ms when the code stops being valid, from the server's value counted from the moment the request started. */
   readonly expiresAtMs: number;
-  /** Epoch ms from which a new code may be asked. The screen enables "send again" at this instant and not before. */
   readonly resendAtMs: number;
 }
 
 export interface OtpVerified {
-  /** The one-use phone proof for register. Keep it in memory only and hand it to `register` once. */
   readonly verificationToken: string;
   readonly expiresAtMs: number;
 }
@@ -88,21 +67,16 @@ export interface SignedIn {
 }
 
 export interface LogoutResult {
-  /** False when nobody was signed in. */
   readonly hadSession: boolean;
-  /** True ONLY when the server answered 204. Offline, timeout and every error leave it false: the local session is gone, the server's is not proven revoked. */
   readonly serverRevoked: boolean;
-  /** Why the server did not confirm, when it did not. */
   readonly unconfirmedReason?: FailureCode;
 }
 
-/** The person's own profile as the server holds it. `version` is what the next save must name as expected_version. */
 export interface ProfileView {
   readonly fullName: string;
   readonly version: number;
 }
 
-/** The owned shop as the server holds it (GET /v1/onboarding/shop/profile). */
 export type ShopView = ShopProfileWire;
 export type ServiceAreaChoice = ServiceAreaWire;
 
@@ -112,10 +86,8 @@ export interface ShopSaveInput {
   readonly addressText: string;
   readonly zalo: string | null;
   readonly facebook: string | null;
-  /** Both or neither. Only a position the person took and confirmed. */
   readonly pickup: { readonly lat: number; readonly lng: number } | null;
   readonly serviceAreaId: string | null;
-  /** null = create the draft; the exact current version = update it. */
   readonly expectedVersion: number | null;
 }
 
@@ -129,35 +101,28 @@ export interface ShopCompleted {
   readonly version: number;
 }
 
-/** The caller's own driver profile as the server holds it (GET /v1/driver/me). */
 export type DriverView = DriverProfileWire;
 
 export interface DriverSubmitInput {
   readonly fullName: string;
-  /** null = no plate yet (it can be added later). */
   readonly plateNumber: string | null;
 }
 
 export interface RegisterInput {
   readonly phone: string;
-  /** Sent exactly as typed: not trimmed, not normalized. */
   readonly password: string;
   readonly verificationToken: string;
   readonly fullName: string;
-  /** The pair the server publishes (the register screen shows it). The client never invents or fixes it. */
   readonly consent: { readonly termsVersion: string; readonly privacyVersion: string };
 }
 
-/** The registration of the no-proof test mode: the same fields without the phone proof. */
 export type RegisterWithoutProofInput = Omit<RegisterInput, 'verificationToken'>;
 
 export interface LoginInput {
   readonly phone: string;
-  /** Sent exactly as typed: not trimmed, not normalized. */
   readonly password: string;
 }
 
-/** What the screens may read of the session. No token, no way to establish one. */
 export interface AuthSessionView {
   state(): SessionState;
   identity(): AuthIdentity | undefined;
@@ -166,66 +131,27 @@ export interface AuthSessionView {
 
 export interface AuthClient {
   readonly session: AuthSessionView;
-  /**
-   * GET /v1/client-auth/config: what the server says about the phone verification of a registration. Only the two known values
-   * are accepted; anything else is a failure and the register screen stays locked (nothing is guessed or defaulted).
-   */
   registrationConfig(): Promise<AuthResult<RegistrationVerificationMode>>;
-  /** GET /v1/account-recovery/config: whether the no-OTP test password reset is on. Anything but the two known values is a failure. */
   recoveryConfig(): Promise<AuthResult<RecoveryMode>>;
-  /**
-   * POST /v1/account-recovery/reset-test {phone, password}: the no-OTP test password reset (server mode DISABLED_TEST only). One
-   * intent = one Idempotency-Key + body: an unknown outcome keeps both and the next call with the SAME input re-sends them (never
-   * automatically). The answer is the same for every phone, so `ok` means "the request was processed", not "this account exists".
-   * It never signs in and never touches the current session.
-   */
   resetPasswordTest(input: { readonly phone: string; readonly password: string }): Promise<AuthResult<'LOGIN'>>;
-  /** The person left the reset: drops the kept key + body (they hold the new password) and makes an answer still on its way stale. */
   cancelPasswordReset(): void;
   requestRegisterOtp(input: { readonly phone: string }): Promise<AuthResult<OtpIssued>>;
   verifyRegisterOtp(input: { readonly verificationId: string; readonly code: string }): Promise<AuthResult<OtpVerified>>;
-  /**
-   * Restarting or leaving the register flow: every OTP answer AND a register answer still on its way becomes stale (no session is
-   * established from it), and the kept key + body of an unresolved register (it holds the password and the phone proof) are dropped.
-   */
   resetRegisterFlow(): void;
   register(input: RegisterInput): Promise<AuthResult<SignedIn>>;
-  /**
-   * Registration WITHOUT a phone proof, valid only when the server reported DISABLED_TEST. Same one-intent/one-key rules as
-   * `register`: an unknown outcome keeps the key and the exact body, and the next call with the same input re-sends them.
-   */
   registerWithoutProof(input: RegisterWithoutProofInput): Promise<AuthResult<SignedIn>>;
   login(input: LoginInput): Promise<AuthResult<SignedIn>>;
   me(): Promise<AuthResult<SignedIn>>;
   selectContext(context: PublicContext): Promise<AuthResult<SignedIn>>;
   logout(): Promise<AuthResult<LogoutResult>>;
-  /** GET /v1/customer/me/profile. `null` = the server has no profile row for this person. Updates the name the session shows. */
   readProfile(): Promise<AuthResult<ProfileView | null>>;
-  /**
-   * PUT /v1/customer/me/profile {full_name, expected_version}. One intent = one Idempotency-Key + body: an unknown outcome keeps both
-   * and the next call with the SAME input re-sends them (never automatically). VERSION_CONFLICT is a definite answer: nothing is
-   * overwritten, the screen reads the current profile and lets the person decide. A saved name is taken from the server's answer.
-   */
   saveProfile(input: { readonly fullName: string; readonly expectedVersion: number }): Promise<AuthResult<ProfileView>>;
-  /** GET /v1/onboarding/shop/profile. `null` = this person has no shop yet. */
   readShop(): Promise<AuthResult<ShopView | null>>;
-  /** GET /v1/onboarding/shop/service-areas: the ACTIVE areas, in the server's order. An empty list is a valid answer. */
   readServiceAreas(): Promise<AuthResult<readonly ServiceAreaChoice[]>>;
-  /**
-   * PUT /v1/onboarding/shop/profile. One intent = one Idempotency-Key + body: an unknown outcome keeps both and the next call with
-   * the SAME input re-sends them (never automatically). VERSION_CONFLICT overwrites nothing.
-   */
   saveShop(input: ShopSaveInput): Promise<AuthResult<ShopSaved>>;
-  /** POST /v1/onboarding/shop/complete {expected_version}. Same one-intent rule. It mints no token and selects no context. */
   completeShop(input: { readonly expectedVersion: number }): Promise<AuthResult<ShopCompleted>>;
-  /** GET /v1/driver/me. `null` = this person has no driver profile yet. Needs no DRIVER context and grants nothing. */
   readDriver(): Promise<AuthResult<DriverView | null>>;
-  /**
-   * POST /v1/onboarding/driver {full_name, plate_number}. One intent = one Idempotency-Key + body: an unknown outcome keeps both and the
-   * next call with the SAME input re-sends them (never automatically). It mints no token and selects no context; CUSTOMER stays.
-   */
   submitDriver(input: DriverSubmitInput): Promise<AuthResult<{ readonly driverId: string }>>;
-  /** Drops the session, the pending intents and every in-flight answer (the app closing a screen tree). */
   dispose(): void;
 }
 
@@ -233,13 +159,10 @@ export interface AuthClientOptions {
   readonly fetch: typeof fetch;
   readonly app: ClientApp;
   readonly sessionStore?: SessionStore;
-  /** '' = same origin. No trailing slash. */
   readonly baseUrl?: string;
   readonly timers?: Timers;
   readonly timeoutMs?: number;
-  /** A fresh canonical UUID. Default: crypto.randomUUID(). Tests inject a counter. */
   readonly newKey?: () => string;
-  /** The WEB device id of this page load. Default: `web-` + a random UUID. Never stored. */
   readonly deviceId?: string;
 }
 
@@ -263,14 +186,12 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   }
   const device = { device_id: deviceId, platform: 'WEB', app: options.app } as const;
 
-  // ---- intents (key + exact body of an unresolved attempt) and in-flight calls --------------------------------------
   interface IntentEntry {
     readonly key: string;
     readonly body: string;
   }
   const intents = new Map<Intent, IntentEntry>();
   const running = new Map<string, { readonly body: string; readonly promise: Promise<AuthResult<unknown>> }>();
-  // The logout in progress belongs to the session it signs out (its token). A logout of a LATER session never joins it.
   interface LogoutEntry {
     readonly token: string;
     readonly promise: Promise<AuthResult<LogoutResult>>;
@@ -286,13 +207,11 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     intents.set(intent, entry);
     return entry;
   };
-  /** Removes the intent only if it is still THE entry of the request that asks: an old request never ends a newer one's key. */
   const dropIntent = (intent: Intent, entry: IntentEntry): void => {
     if (intents.get(intent) === entry) {
       intents.delete(intent);
     }
   };
-  // A context request belongs to the session it was made in: when WHO is signed in changes, its key and body are dropped.
   let seenGeneration = store.ticket().generation;
   store.subscribe(() => {
     const generation = store.ticket().generation;
@@ -306,14 +225,12 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     }
   });
 
-  /** Single flight per call kind: the same input shares the running promise, another input answers IN_PROGRESS. */
   function single<T>(name: string, body: string, start: () => Promise<AuthResult<T>>): Promise<AuthResult<T>> {
     const current = running.get(name);
     if (current !== undefined) {
       return current.body === body ? (current.promise as Promise<AuthResult<T>>) : Promise.resolve(fail('IN_PROGRESS'));
     }
     const promise: Promise<AuthResult<T>> = start().finally(() => {
-      // A sign-out empties `running`; an old call finishing late must not remove the entry of a newer one.
       if (running.get(name)?.promise === promise) {
         running.delete(name);
       }
@@ -345,14 +262,12 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     }
   }
 
-  /** Applies the intent bookkeeping after an attempt: a definite answer ends the intent, an unresolved one keeps it. */
   function settle(intent: Intent, entry: IntentEntry, answer: AuthResult<unknown>): void {
     if (answer.kind !== 'failure' || !answer.unresolved) {
       dropIntent(intent, entry);
     }
   }
 
-  // ---- registration config ---------------------------------------------------------------------------------------
   function registrationConfig(): Promise<AuthResult<RegistrationVerificationMode>> {
     return single('config', '', async () => {
       const result = await transport.send({ method: 'GET', path: AUTH_PATHS.config });
@@ -364,7 +279,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     });
   }
 
-  // ---- account recovery (no-OTP test build) ----------------------------------------------------------------------
   function recoveryConfig(): Promise<AuthResult<RecoveryMode>> {
     return single('recoveryConfig', '', async () => {
       const result = await transport.send({ method: 'GET', path: AUTH_PATHS.recoveryConfig });
@@ -376,7 +290,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     });
   }
 
-  // Bumped by cancelPasswordReset: an answer that belongs to an older generation is dropped (stale).
   let recoveryGeneration = 0;
 
   function resetPasswordTest(input: { readonly phone: string; readonly password: string }): Promise<AuthResult<'LOGIN'>> {
@@ -386,7 +299,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     if (typeof input.password !== 'string' || !isValidPassword(input.password)) {
       return Promise.resolve(fail('BAD_REQUEST'));
     }
-    // Exactly {phone, password}, fixed order: no code, proof, token or role.
     const body = JSON.stringify({ phone: input.phone.trim(), password: input.password });
     return single('recoveryReset', body, async () => {
       const generation = recoveryGeneration;
@@ -412,7 +324,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     running.delete('recoveryReset');
   }
 
-  // ---- REGISTER OTP ----------------------------------------------------------------------------------------------
   function requestRegisterOtp(input: { readonly phone: string }): Promise<AuthResult<OtpIssued>> {
     if (typeof input.phone !== 'string' || !isValidPhone(input.phone)) {
       return Promise.resolve(fail('INVALID_PHONE'));
@@ -423,8 +334,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       const ticket = registerFlow.ticket();
       const startedAt = timers.now();
       const result = await transport.send({ method: 'POST', path: AUTH_PATHS.requestOtp, body });
-      // The server counted its cooldown from when it created the code, somewhere between sending and this answer. Anchoring
-      // at the answer can only make "send again" later than the server's rule, never earlier.
       const receivedAt = timers.now();
       if (!registerFlow.isCurrent(ticket)) {
         return { kind: 'stale' };
@@ -444,7 +353,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   }
 
   function verifyRegisterOtp(input: { readonly verificationId: string; readonly code: string }): Promise<AuthResult<OtpVerified>> {
-    // The id goes into the URL path, so it must be a canonical UUID. The code goes only in the body.
     if (!isUuid(input.verificationId)) {
       return Promise.resolve(fail('OTP_INVALID'));
     }
@@ -470,11 +378,9 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     });
   }
 
-  // ---- sign-in (register, login) ---------------------------------------------------------------------------------
   function signIn(intent: 'register' | 'login', path: string, body: string): Promise<AuthResult<SignedIn>> {
     return single(intent, body, async () => {
       const ticket = store.ticket();
-      // A register belongs to the register flow it started in: leaving or restarting that flow (resetRegisterFlow) makes its answer stale.
       const flowTicket = registerFlow.ticket();
       const entry = keyFor(intent, body);
       const result = await transport.send({ method: 'POST', path, body, idempotencyKey: entry.key });
@@ -490,7 +396,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
         outcome.kind === 'failure'
           ? (outcome.result as AuthResult<SignedIn>)
           : (() => {
-              // Apply only if the session did not change meanwhile. A sign-in that lost that race is dropped here, token included.
               const applied = store.establish(ticket, outcome.body.accessToken, outcome.body.identity, outcome.body.session.expiresAtMs);
               return applied ? { kind: 'ok', value: { identity: outcome.body.identity, expiresAtMs: outcome.body.session.expiresAtMs } } : { kind: 'stale' };
             })();
@@ -498,7 +403,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
         registerFlow.reset();
       }
       if (answer.kind === 'failure' && !store.isCurrent(ticket)) {
-        // The session changed while this attempt ran: whatever it answered is not about the current session.
         dropIntent(intent, entry);
         return { kind: 'stale' };
       }
@@ -524,7 +428,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     ) {
       return Promise.resolve(fail('BAD_REQUEST'));
     }
-    // Key order is fixed, so the same input always serializes to the same bytes.
     const body = JSON.stringify({
       phone: input.phone.trim(),
       password: input.password,
@@ -550,7 +453,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     ) {
       return Promise.resolve(fail('BAD_REQUEST'));
     }
-    // Exactly the five fields of the DISABLED_TEST body, in a fixed order: no verification_token, no flag, no role.
     const body = JSON.stringify({
       phone: input.phone.trim(),
       password: input.password,
@@ -571,8 +473,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     return signIn('login', AUTH_PATHS.login, JSON.stringify({ phone: input.phone.trim(), password: input.password, device }));
   }
 
-  // ---- authenticated calls ---------------------------------------------------------------------------------------
-  /** One authenticated request whose answer is an identity (me, context). */
   async function identityCall(operation: 'me' | 'context', request: Omit<TransportRequest, 'bearer' | 'signal'>, pending: { readonly intent: Intent; readonly entry: IntentEntry } | undefined): Promise<AuthResult<SignedIn>> {
     const ticket = store.ticket();
     const bearer = store.bearer();
@@ -589,7 +489,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     }
     const outcome = classify(operation, result, 200, parseIdentityResponse);
     if (outcome.kind === 'aborted' || !store.isCurrent(ticket)) {
-      // A sign-out or a newer session happened while this ran: its answer must not touch anything.
       return { kind: 'stale' };
     }
     if (outcome.kind === 'failure') {
@@ -623,8 +522,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     });
   }
 
-  // ---- own profile -----------------------------------------------------------------------------------------------
-  /** One authenticated profile call: the answer is checked against the signed-in person and applied to the session only if it is still current. */
   async function profileCall(
     operation: 'profileRead' | 'profileSave',
     request: Omit<TransportRequest, 'bearer' | 'signal'>,
@@ -661,7 +558,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       dropIntent(pending.intent, pending.entry);
     }
     const profile = outcome.body;
-    // A profile of another user, or a save that answers "no profile", is not this contract.
     if ((profile !== null && profile.userId !== identity.userId) || (profile === null && operation === 'profileSave')) {
       return fail('BAD_RESPONSE');
     }
@@ -688,8 +584,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     });
   }
 
-  // ---- own shop (11Food onboarding) ------------------------------------------------------------------------------
-  /** One authenticated shop call: the answer is applied to nothing in the session, only returned, and only if the session is still the one that asked. */
   async function shopCall<T>(
     operation: 'shopRead' | 'shopSave' | 'shopComplete' | 'shopAreas' | 'driverRead' | 'driverSubmit',
     request: Omit<TransportRequest, 'bearer' | 'signal'>,
@@ -756,7 +650,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     ) {
       return Promise.resolve(fail('BAD_REQUEST'));
     }
-    // Fixed key order: the same input always serializes to the same bytes. null expected_version = create.
     const body = JSON.stringify({
       name,
       contact_phone: input.contactPhone.trim(),
@@ -785,7 +678,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     });
   }
 
-  // ---- own driver profile (11Ship) -------------------------------------------------------------------------------
   function readDriver(): Promise<AuthResult<DriverView | null>> {
     return single('driverRead', '', () => shopCall<DriverView | null>('driverRead', { method: 'GET', path: AUTH_PATHS.driverMe }, 200, parseDriverProfileResponse, NO_RETRY));
   }
@@ -796,7 +688,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     if (fullName === undefined || !plate.ok) {
       return Promise.resolve(fail('BAD_REQUEST'));
     }
-    // Fixed key order: the same input always serializes to the same bytes.
     const body = JSON.stringify({ full_name: fullName, plate_number: plate.value });
     return single('driverSubmit', body, async () => {
       const entry = keyFor('driverSubmit', body);
@@ -804,16 +695,11 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     });
   }
 
-  // ---- logout ----------------------------------------------------------------------------------------------------
   function logout(): Promise<AuthResult<LogoutResult>> {
     const token = store.bearer();
-    // Joins a logout only while it is still the same sign-out: a second tap, or no session left. A session that signed in
-    // after it (token defined, different) gets its own logout.
     if (logoutRun !== undefined && (token === undefined || token === logoutRun.token)) {
       return logoutRun.promise;
     }
-    // Local first and unconditionally: token and personal data are gone before the network is touched, running
-    // authenticated calls are cancelled, and every sign-in still on its way is stale (the generation moved).
     store.clear();
     intents.clear();
     running.clear();
@@ -834,7 +720,6 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
             : result.kind === 'response'
               ? mapHttpFailure('logout', result.status, errorCodeOf(result.body)).code
               : 'UNKNOWN';
-      // The local sign-out stands; the server's session is NOT proven revoked, and the result says so.
       return { kind: 'ok', value: { hadSession: true, serverRevoked: false, unconfirmedReason: reason } };
     })().finally(() => {
       if (logoutRun?.promise === run) {

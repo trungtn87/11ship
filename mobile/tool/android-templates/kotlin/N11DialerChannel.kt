@@ -8,11 +8,6 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * Issue #191, both apps: "Gọi" on an order opens the PHONE APP with the number filled in. ACTION_DIAL needs no permission (no CALL_PHONE) and never places the
- * call. The number is checked here again (+84 and nine digits); anything else is refused before an intent is built. Answers `false`, never throws, when nothing
- * can handle the intent, so Dart falls back to copying the number.
- */
 class N11DialerChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
     fun register(messenger: BinaryMessenger) {
         MethodChannel(messenger, CHANNEL).setMethodCallHandler(this)

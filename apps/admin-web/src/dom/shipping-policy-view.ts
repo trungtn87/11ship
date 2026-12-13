@@ -28,21 +28,13 @@ import { formatDateTime, h, message, primary, secondary, setMessage } from './do
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Hệ thống › Phí & điều kiện giao" (M06-A/D). Three tabs as approved: Bảng giá ship (the editable fee table with its draft, the
-// preview and the apply), Điều kiện nhận & ghép (the approved rules, shown read-only until M06-B/C connect them) and Lịch sử chính sách
-// (the immutable versions). The page decides no right and no rule: it draws what the server said, tells the person what is wrong while they
-// type (the server checks again) and sends one request per click. SYSTEM edits; every other administrator only reads and previews.
-// Every node is created with createElement/textContent (no innerHTML).
-
 export interface ShippingPolicyHost {
   readonly source: ShippingPolicySource;
-  /** A new Idempotency-Key for a NEW intent. A retry after an unknown outcome never calls it. */
   readonly newKey: () => string;
   readonly onSessionLost: () => void;
   readonly onForbidden: () => void;
   readonly login: () => void;
   readonly home: () => void;
-  /** SYSTEM changes the table; every other administrator only reads it. The server refuses a write from anyone else. */
   readonly canEdit: boolean;
   readonly dialogHost?: HTMLElement;
 }
@@ -98,7 +90,6 @@ export class ShippingPolicyView {
   #previewKm = DEFAULT_PREVIEW_KM;
   #disposed = false;
   #handle: DialogHandle | undefined;
-  /** The unanswered write, kept so "Thử lại" sends exactly the same request (same keys, same table). */
   #pending: { readonly table: PolicyTable; readonly note: string | null; stage: 'save' | 'apply'; draftVersion: number; readonly saveKey: string; readonly applyKey: string } | undefined;
   #pendingSave: { readonly version: number; readonly table: PolicyTable; readonly key: string } | undefined;
 
@@ -196,8 +187,6 @@ export class ShippingPolicyView {
         this.#body.replaceChildren(this.#history(state));
     }
   }
-
-  // ---- Bảng giá ship ----------------------------------------------------------------------------------------------------
 
   #prices(state: PolicyState, notice: string | undefined): HTMLElement {
     const canEdit = this.host.canEdit;
@@ -304,13 +293,10 @@ export class ShippingPolicyView {
     );
   }
 
-  /** The fixed search radius as the server states it (read-only, never an input). */
   #radiusText(): string {
     const read = this.#conditionsRead;
     return read?.kind === 'ready' ? `${formatKm(read.state.searchRadiusM)} km (cố định, chỉ đọc)` : '—';
   }
-
-  // ---- thử tính phí ----------------------------------------------------------------------------------------------------
 
   #previewCard(): { readonly element: HTMLElement; readonly input: HTMLInputElement; readonly result: HTMLElement; readonly sub: HTMLElement } {
     const input = h('input', { id: 'sp-preview-km', type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-describedby': 'sp-preview-error' });
@@ -395,8 +381,6 @@ export class ShippingPolicyView {
     card.sub.textContent = text;
   }
 
-  // ---- lưu nháp / áp dụng -----------------------------------------------------------------------------------------------
-
   async #saveDraft(status: HTMLElement, save: HTMLButtonElement, apply: HTMLButtonElement): Promise<void> {
     const state = this.#state;
     const { table } = validateEditing(this.#model);
@@ -476,7 +460,6 @@ export class ShippingPolicyView {
       if (pending.stage === 'save') {
         result = await this.host.source.saveDraft({ version: pending.draftVersion, table: pending.table, key: pending.saveKey });
         if (result.kind === 'ok') {
-          // A save advances the draft's version by exactly one (the server's rule).
           pending.draftVersion += 1;
           pending.stage = 'apply';
         }
@@ -544,8 +527,6 @@ export class ShippingPolicyView {
       actions: [cancel, confirm],
     });
   }
-
-  // ---- Điều kiện nhận & ghép --------------------------------------------------------------------------------------------
 
   #conditions(notice?: string): HTMLElement {
     const read = this.#conditionsRead;
@@ -680,8 +661,6 @@ export class ShippingPolicyView {
       ),
     );
   }
-
-  // ---- Lịch sử chính sách ----------------------------------------------------------------------------------------------
 
   #history(state: PolicyState): HTMLElement {
     const conditions = this.#conditionsRead?.kind === 'ready' ? this.#conditionsHistory(this.#conditionsRead.state) : undefined;

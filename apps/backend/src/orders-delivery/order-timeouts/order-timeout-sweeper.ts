@@ -1,6 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TechnicalError } from '../../platform/common/app-errors';
+import { safeErrorClass } from '../../platform/common/safe-error';
+import { JsonLogger } from '../../platform/logging/json-logger';
+import { APP_LOGGER } from '../../platform/logging/logging.module';
 import { DeliveryCancel } from '../delivery/delivery-cancel';
 import { DeliveryRecorder } from '../delivery/delivery-recorder';
 import { DeliveryRepository } from '../delivery/delivery-repository';
@@ -10,13 +13,14 @@ import { OrderRecorder } from '../orders/order-recorder';
 import { OrderRepository } from '../orders/order-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
+import { FailedItems } from './failed-items';
 import { TimeoutSnapshot, timeoutDue } from './timeout-policy';
 
-/** Hints only: each item is rechecked in its own transaction under driver -> delivery -> order locks.
- * Durable stage snapshots survive restart. SKIP LOCKED permits multiple runners; state + markers prevent repeat effects.
- */
 @Injectable()
 export class OrderTimeoutSweeper {
+  readonly #failedOrders = new FailedItems();
+  readonly #failedDeliveries = new FailedItems();
+
   constructor(
     private readonly transactions: TransactionManager,
     private readonly orders: OrderRepository,
@@ -25,6 +29,7 @@ export class OrderTimeoutSweeper {
     private readonly orderRecorder: OrderRecorder,
     private readonly deliveryRecorder: DeliveryRecorder,
     private readonly cancelling: DeliveryCancel,
+    @Optional() @Inject(APP_LOGGER) private readonly logger?: JsonLogger,
   ) {}
 
   async sweep(): Promise<void> {
@@ -33,7 +38,7 @@ export class OrderTimeoutSweeper {
         await c.query<{ order_id: string }>(`SELECT order_id FROM app.orders
         WHERE status='PENDING_CONFIRMATION' AND scheduled_for IS NULL AND timeout_snapshot IS NOT NULL
         AND (timeout_next_reminder_at<=clock_timestamp() OR (timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp())
-        ORDER BY timeout_next_reminder_at,order_id LIMIT 50`)
+        ORDER BY array_position($1::uuid[],order_id) NULLS FIRST,timeout_next_reminder_at,order_id LIMIT 50`, [this.#failedOrders.ids()])
       ).rows,
       deliveries: (
         await c.query<{ delivery_id: string }>(`SELECT d.delivery_id FROM app.deliveries d
@@ -43,11 +48,25 @@ export class OrderTimeoutSweeper {
         AND ((d.state IN ('waiting_driver','search_stopped') AND (d.timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp())
           OR (a.status='ACTIVE' AND a.picked_up_at IS NULL AND ((a.timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp()
             OR (a.timeout_warned_at IS NULL AND (a.timeout_snapshot->>'warning_at')::timestamptz<=clock_timestamp()))))
-        ORDER BY d.created_at,d.delivery_id LIMIT 50`)
+        ORDER BY array_position($1::uuid[],d.delivery_id) NULLS FIRST,d.created_at,d.delivery_id LIMIT 50`, [this.#failedDeliveries.ids()])
       ).rows,
     }));
-    for (const o of candidates.orders) await this.transactions.withTransaction((c) => this.confirmation(c, o.order_id));
-    for (const d of candidates.deliveries) await this.transactions.withTransaction((c) => this.delivery(c, d.delivery_id));
+    for (const o of candidates.orders) {
+      await this.isolated(this.#failedOrders, 'order_timeout_order_failed', o.order_id, (c) => this.confirmation(c, o.order_id));
+    }
+    for (const d of candidates.deliveries) {
+      await this.isolated(this.#failedDeliveries, 'order_timeout_delivery_failed', d.delivery_id, (c) => this.delivery(c, d.delivery_id));
+    }
+  }
+
+  private async isolated(failures: FailedItems, event: string, id: string, work: (c: TransactionContext) => Promise<void>): Promise<void> {
+    try {
+      await this.transactions.withTransaction(work);
+      failures.succeeded(id);
+    } catch (error) {
+      failures.failed(id);
+      if (failures.shouldLog(id)) this.logger?.log('error', event, { item_id: id, error_class: safeErrorClass(error) });
+    }
   }
 
   async confirmation(c: TransactionContext, id: string): Promise<void> {
@@ -112,8 +131,6 @@ export class OrderTimeoutSweeper {
     if (!delivery || delivery.pickedUpAtMs !== null || !['waiting_driver', 'search_stopped', 'accepted', 'location_confirmed'].includes(delivery.state)) return;
     const assignment = await this.deliveries.lockActiveAssignment(c, id);
     if (assignment?.assignmentId !== peeked?.assignmentId) return;
-    // A delivery of an ORDER also needs its Order PREPARING and to be the newest request of that Order. A call without an Order (DIRECT/CUSTOMER)
-    // is decided by its own snapshot only, with the same marks and cancel time as an ORDER's delivery (Owner 2026-11-20).
     const order = delivery.orderId ? await this.orders.lockById(c, delivery.orderId) : undefined;
     if (delivery.orderId) {
       if (!order || order.status !== 'PREPARING') return;
@@ -145,7 +162,6 @@ export class OrderTimeoutSweeper {
     if (timeoutDue(snapshot, now)) {
       const reason = assignment ? 'QUÁ HẠN SHIPPER LẤY HÀNG' : 'QUÁ HẠN CHỜ SHIPPER NHẬN';
       await this.markTimeout(c, requestId);
-      // The same ending as a shop's or an admin's cancel (assignment, commission hold released, audit, outbox, transition). Goods are never picked up here.
       await this.cancelling.cancel(c, { type: 'SYSTEM', userId: null }, delivery, reason, requestId, delivery.orderId !== null);
       if (order) {
         const after = await this.orders.update(c, order.orderId, order.version, { status: 'CANCELLED_BY_SYSTEM', endedNow: 'SYSTEM', endReason: reason });

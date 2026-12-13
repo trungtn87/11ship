@@ -9,11 +9,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
-/**
- * The Flutter side's only door to the Keystore, the encrypted session store and the other app (lib/src/account/device_bridge.dart).
- * Every call is rejected unless the build environment passed by Flutter is the one compiled into this APK's manifest, so a build
- * with a mismatched environment cannot produce a proof. Results carry public metadata and signatures only.
- */
 class N11DeviceChannel(private val context: Context) : MethodChannel.MethodCallHandler {
     private val store = N11DeviceStore(context)
     private val keys = N11DeviceKeys()
@@ -53,7 +48,6 @@ class N11DeviceChannel(private val context: Context) : MethodChannel.MethodCallH
 
     private fun handle(call: MethodCall): Any? {
         val environment = N11PeerProtocol.environmentOf(context)
-        // Local token storage uses ordinary Android Keystore AES, without attestation or environment trust.
         val localStorage = call.method in setOf("deviceId", "readToken", "storeToken", "clearToken")
         if (!localStorage && (environment == null || call.argument<String>("environment") != environment)) {
             throw IllegalStateException("environment mismatch")

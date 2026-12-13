@@ -1,5 +1,3 @@
-// HTTP client of the reports (M12-E): GET /v1/admin/reports/:kind, GET/POST /v1/admin/reports/exports and the file download. Cookie-only; the CSRF token is passed in from memory.
-// Every JSON answer is parsed strictly. The file is fetched with the session cookie and handed to the page as a Blob (an error body is never saved as if it were the file).
 
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';

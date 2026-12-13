@@ -1,9 +1,5 @@
 import { ApiClient, ApiResult, record, str } from './api.js';
 
-// Điều hành › Bản đồ vận hành (issue #262, IV). Strict parser of GET /v1/admin/overview/map and the pure geometry that turns real WGS84 coordinates into an internal SVG
-// sketch. No tiles, no third-party map, no route: what is drawn is the circles of the service areas, the pins of the active shops and the latest position of the Shippers
-// who are Online, each only when the server sent it (the server withholds what the actor may not see). A position is LIVE or STALE; a Shipper with no usable position is counted, never drawn.
-
 export interface MapZone {
   readonly id: string;
   readonly name: string;
@@ -31,10 +27,8 @@ export interface MapShipper {
 export interface OpsMap {
   readonly generatedAt: string;
   readonly zones: readonly MapZone[];
-  /** null = the actor may not see shops. */
   readonly shops: readonly MapShop[] | null;
   readonly shopsWithoutPin: number | null;
-  /** null = the actor may not see Shippers. */
   readonly shippers: readonly MapShipper[] | null;
   readonly shippersOnline: number | null;
   readonly shippersWithoutPosition: number | null;
@@ -115,24 +109,16 @@ export class OpsMapApi extends ApiClient {
   }
 }
 
-// ---- geometry ----------------------------------------------------------------------------------------------------------------
-
 export const SKETCH_SIZE = 320;
 const PADDING = 16;
 const METRES_PER_DEGREE_LAT = 111_194.9266;
 
 export interface Sketch {
   readonly project: (lat: number, lng: number) => { readonly x: number; readonly y: number };
-  /** Metres to sketch units (the same factor on both axes: a circle stays a circle). */
   readonly scale: number;
-  /** Metres covered by the sketch's width, for the scale label. */
   readonly widthMetres: number;
 }
 
-/**
- * Equirectangular fit of every point and every circle into a SIZE x SIZE box: longitude is shrunk by cos(latitude of the centre), north is up, the factor is the same on both
- * axes. It is a sketch for telling "who is where" apart, not a map: it never claims to show roads or distances between two points.
- */
 export function fitSketch(points: readonly { readonly lat: number; readonly lng: number }[], circles: readonly { readonly lat: number; readonly lng: number; readonly radiusM: number }[], size = SKETCH_SIZE): Sketch | undefined {
   const centre = points[0] ?? circles[0];
   if (centre === undefined) return undefined;

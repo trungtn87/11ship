@@ -20,10 +20,6 @@ import {
   serializeState,
 } from './test-sms-state';
 
-// TS07/TS09 (discovery state): strict parsing, ownership by PID + start time, repository and user binding,
-// stale/foreign/malformed/unsafe state, and "remove only my own state". Uses real files in temp directories and a
-// fake process table so that "live", "dead" and "PID reuse" are deterministic.
-
 const posix = process.platform === 'linux' || process.platform === 'darwin';
 const created: string[] = [];
 const TOKEN = 'A'.repeat(43);
@@ -41,7 +37,6 @@ async function tempRepo(name = '11ship'): Promise<string> {
   return dir;
 }
 
-/** A platform with a fake process table: pid -> start time (ms). Everything else is the real thing. */
 function fakePlatform(pid: number, table: Map<number, number>, userId = '1000'): Platform {
   const real = createPlatform();
   return {
@@ -165,7 +160,6 @@ describe('repository resolution', () => {
   });
 });
 
-/** Claim + publish in one go (the sequence the runtime performs). */
 async function own(platform: Platform, repo: ResolvedRepo, port = 40123, token = TOKEN): Promise<OwnerClaim> {
   const claim = await claimOwnership(platform, repo);
   await publishState(platform, repo, claim, { port, token });
@@ -186,7 +180,6 @@ describe('claim, publish, read and remove', () => {
     expect(names).toEqual(['owner.1.lock', 'state.json']);
     const verified = await readVerifiedState(platform, repo);
     expect(verified).toEqual({ instanceId: claim.instanceId, host: '127.0.0.1', port: 40123, token: TOKEN });
-    // The ownership record never carries the token or the port.
     const lock = await readFile(path.join(repo.location.dir, 'owner.1.lock'), 'utf8');
     expect(lock).not.toContain(TOKEN);
     expect(lock).not.toContain('40123');
@@ -243,7 +236,6 @@ describe('claim, publish, read and remove', () => {
     await releaseOwnership(platform, repo, claim);
     expect(await readdir(repo.location.dir)).toEqual(['owner.2.lock']);
     expect(JSON.parse(await readFile(path.join(repo.location.dir, 'owner.2.lock'), 'utf8')).released).toBe(true);
-    // The chain keeps counting up: the next claim is generation 3 and prunes everything below it.
     const next = await claimOwnership(platform, repo);
     expect(next.generation).toBe(3);
     expect(await readdir(repo.location.dir)).toEqual(['owner.3.lock']);
@@ -251,7 +243,7 @@ describe('claim, publish, read and remove', () => {
 
   it('a write failure leaves no state and no temp file', async () => {
     if (!posix || process.getuid?.() === 0) {
-      return; // root ignores directory modes
+      return;
     }
     const table = new Map<number, number>();
     const { platform, repo } = await setup(table);
@@ -279,7 +271,7 @@ describe('claim, publish, read and remove', () => {
     const table = new Map<number, number>();
     const { platform, repo } = await setup(table);
     const claim = await claimOwnership(platform, repo);
-    await releaseOwnership(platform, repo, claim); // now a tombstone is the highest generation
+    await releaseOwnership(platform, repo, claim);
     expect(await failureOf(publishState(platform, repo, claim, { port: 1, token: TOKEN }))).toBe('LOST_OWNERSHIP');
     expect(await readdir(repo.location.dir)).toEqual(['owner.2.lock']);
   });
@@ -325,13 +317,12 @@ describe('claimOwnership (backend)', () => {
     const table = new Map<number, number>();
     const first = await setup(table, 4242, 1_790_000_000_000);
     await own(first.platform, first.repo, 40001);
-    table.delete(4242); // crash: no cleanup ran
+    table.delete(4242);
     table.set(5151, 1_790_000_100_000);
     const second = fakePlatform(5151, table);
     const afterCrash = await claimOwnership(second, first.repo);
     expect(afterCrash.generation).toBe(2);
     await releaseOwnership(second, first.repo, afterCrash);
-    // PID reuse: 4242 is alive again, but it is a different process (other start time) than the recorded owner.
     const third = await setup(table, 6161, 1_790_000_200_000);
     const reusedOwner = await claimOwnership(third.platform, third.repo);
     table.set(6161, 1_790_000_999_999);
@@ -358,7 +349,7 @@ describe('claimOwnership (backend)', () => {
     }
     const table = new Map<number, number>();
     const { platform, repo } = await setup(table);
-    await claimOwnership(platform, repo).then((c) => releaseOwnership(platform, repo, c)); // creates the dir; leaves owner.2.lock
+    await claimOwnership(platform, repo).then((c) => releaseOwnership(platform, repo, c));
     await writeFile(path.join(repo.location.dir, 'owner.2.lock'), 'garbage', { mode: 0o600 });
     expect((await claimOwnership(platform, repo)).generation).toBe(3);
     await writeFile(path.join(repo.location.dir, 'owner.4.lock'), 'x'.repeat(5000), { mode: 0o600 });
@@ -394,7 +385,6 @@ describe('claimOwnership (backend)', () => {
     await writeFile(repo.location.file, 'garbage', { mode: 0o644 });
     expect(await failureOf(claimOwnership(platform, repo))).toBe('NOT_PRIVATE');
     expect(await readFile(repo.location.file, 'utf8')).toBe('garbage');
-    // The refused claim released itself: it did not leave a live owner behind.
     await chmod(repo.location.file, 0o600);
     await rm(repo.location.file);
     await symlink('/etc/hostname', repo.location.file);

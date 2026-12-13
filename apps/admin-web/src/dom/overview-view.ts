@@ -5,11 +5,6 @@ import { icon } from './icons.js';
 import { loadOpsMap } from './ops-map-panel.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
-// DOM of "Tổng quan › Điều hành" (M12-A). It draws what the server said and nothing else: a figure is a number only when its status is OK; otherwise the card
-// says why there is no number ("—" with the reason), so a failed load, a missing right and an unbuilt module can never look like 0. Period figures and
-// current-state figures are separate sections with their own labels, and the time of the read is always shown. Clicking a figure opens the list the
-// number was counted from (the server gives the link and the list answers with the same filter). Every node is created with createElement/textContent.
-
 export interface OverviewHost {
   readonly source: OverviewSource;
   readonly onSessionLost: () => void;
@@ -17,15 +12,12 @@ export interface OverviewHost {
   readonly login: () => void;
   readonly home: () => void;
   readonly open: (link: MetricLink) => void;
-  /** "Danh sách hồ sơ đang chờ": the page that lists the files behind the to-do figures (Vận hành › Thông báo › Việc cần xử lý). */
   readonly openQueue: () => void;
-  /** The wall clock, for the "no later than today" check of a custom range (the server checks again on its own clock). */
   readonly now?: () => number;
 }
 
 const VIETNAM = 'Asia/Ho_Chi_Minh';
 
-/** dd/MM/yyyy HH:mm:ss on the Vietnam clock, whatever the browser's own zone is. */
 export function formatVietnamTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
@@ -36,7 +28,6 @@ export function formatVietnamTime(iso: string): string {
   return `${get('day')}/${get('month')}/${get('year')} ${get('hour')}:${get('minute')}:${get('second')}`;
 }
 
-/** `YYYY-MM-DD` as dd/MM/yyyy (no zone arithmetic: it is already a Vietnam calendar day). */
 export function formatDay(day: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   return match === null ? day : `${match[3]}/${match[2]}/${match[1]}`;
@@ -80,7 +71,6 @@ export class OverviewView {
   readonly #from: HTMLInputElement;
   readonly #to: HTMLInputElement;
   readonly #customError: HTMLElement;
-  /** Issue #262: the operations map has its own request and its own failure; it never changes the figures above it. */
   readonly #map = h('div', { class: 'ov-map' });
   readonly #buttons = new Map<OverviewRange, HTMLButtonElement>();
   #range: OverviewRange = 'today';

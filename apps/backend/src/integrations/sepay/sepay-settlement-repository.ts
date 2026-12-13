@@ -4,17 +4,14 @@ import { SepayTransferEvent } from './sepay-event';
 
 export type InboxState = 'RECEIVED' | 'CREDITED' | 'NEEDS_ADMIN' | 'IGNORED' | 'LINKED';
 
-/** The hold reasons that a later settlement may still pick up (the switch or a credential was off when the transfer arrived). */
 export const RECOVERABLE_HOLD_REASONS: readonly string[] = ['AUTO_TOPUP_DISABLED', 'AUTO_TOPUP_NOT_CONFIGURED'];
 
-/** An existing inbox row that carries the same event, by any of its keys. */
 export interface InboxRowByIdentity {
   readonly inboxId: string;
   readonly state: InboxState;
   readonly reason: string | null;
 }
 
-/** One row of the Administrator's queue (NEEDS_ADMIN). The account is masked to its last four digits; the content is the bank text. */
 export interface InboxQueueRow {
   readonly inboxId: string;
   readonly receivedAtMs: number;
@@ -55,20 +52,8 @@ interface QueueDbRow {
   content: string;
 }
 
-/**
- * SQL of the SePay inbox only (sepay_transfer_inbox). Lookups on wallet tables are in finance/wallet/topup-auto-lookup-repository.ts (package rule), and the
- * locks and the credit are the existing DriverRepository, TopupRequestRepository and TopupPostingService, in ADR-004 order.
- *
- * The runtime role has SELECT, INSERT and UPDATE on this table and nothing else. Every change below is an UPDATE guarded by the state it expects,
- * so two transactions that race on one row serialize on the row lock and the later one changes nothing (no FOR UPDATE, no LOCK TABLE).
- */
 @Injectable()
 export class SepaySettlementRepository {
-  /**
-   * Records a verified event. ANY unique key of the inbox is a duplicate: the webhook id, the transactions-API UUID, or the bank identity (the
-   * same transfer seen by the webhook and by a reconciliation read). A duplicate inserts nothing and returns false. A concurrent duplicate waits
-   * for the first transaction to end, then conflicts the same way.
-   */
   async insertReceived(context: TransactionContext, event: SepayTransferEvent, inboxId: string): Promise<boolean> {
     const result = await context.query(
       `INSERT INTO app.sepay_transfer_inbox
@@ -94,7 +79,6 @@ export class SepaySettlementRepository {
     return result.rowCount === 1;
   }
 
-  /** The row that already holds this event, found by its webhook id, its transactions-API UUID or its bank identity. No lock. */
   async findByIdentity(context: TransactionContext, event: SepayTransferEvent): Promise<InboxRowByIdentity | undefined> {
     const result = await context.query<{ inbox_id: string; state: InboxState; reason_code: string | null }>(
       `SELECT inbox_id::text AS inbox_id, state, reason_code FROM app.sepay_transfer_inbox
@@ -115,7 +99,6 @@ export class SepaySettlementRepository {
     return row === undefined ? undefined : { inboxId: row.inbox_id, state: row.state, reason: row.reason_code };
   }
 
-  /** Recorded rows that were held only because the switch or a credential was off, oldest first. A read: each one is claimed on its own. */
   async listRecoverable(context: TransactionContext, limit: number): Promise<string[]> {
     const result = await context.query<{ inbox_id: string }>(
       `SELECT inbox_id::text AS inbox_id FROM app.sepay_transfer_inbox
@@ -126,11 +109,6 @@ export class SepaySettlementRepository {
     return result.rows.map((row) => row.inbox_id);
   }
 
-  /**
-   * CLAIMS one held row for a new settlement. The UPDATE only matches while the row is still a held RECEIVED row, so of two transactions that race
-   * for it, the second waits for the first to end and then matches nothing. Returns the event as recorded, or undefined when the row is not held
-   * any more (already settled by someone else). The caller must settle it in the same transaction.
-   */
   async claimRecoverable(context: TransactionContext, inboxId: string): Promise<SepayTransferEvent | undefined> {
     const result = await context.query<InboxEventRow>(
       `UPDATE app.sepay_transfer_inbox SET state = 'RECEIVED'
@@ -146,7 +124,6 @@ export class SepaySettlementRepository {
     return row === undefined ? undefined : toEvent(row);
   }
 
-  /** Sets the outcome of one recorded event, by its inbox id. processed_at is the database clock; RECEIVED keeps it empty. */
   async finish(context: TransactionContext, inboxId: string, state: InboxState, reasonCode: string | null, topupRequestId: string | null): Promise<void> {
     const result = await context.query(
       `UPDATE app.sepay_transfer_inbox
@@ -160,11 +137,6 @@ export class SepaySettlementRepository {
     }
   }
 
-  /**
-   * The Administrator confirmed a manual top-up whose bank reference is already in the inbox for the same receiving account and the same amount.
-   * That evidence row is linked to the request (LINKED): it is no longer a queue item and no automatic credit can happen for it. A row that is
-   * already final is left alone. Returns the number of rows linked.
-   */
   async linkManualConfirmation(context: TransactionContext, input: { accountNumber: string; referenceCode: string; amountVnd: bigint; requestId: string }): Promise<number> {
     const result = await context.query(
       `UPDATE app.sepay_transfer_inbox i
@@ -177,7 +149,6 @@ export class SepaySettlementRepository {
     return result.rowCount ?? 0;
   }
 
-  /** The Administrator's queue: held transfers that need a decision, oldest first. Read only. */
   async listNeedsAdmin(context: TransactionContext, limit: number): Promise<InboxQueueRow[]> {
     const result = await context.query<QueueDbRow>(
       `SELECT inbox_id::text AS inbox_id, (extract(epoch FROM received_at) * 1000)::bigint::text AS received_ms,
@@ -201,10 +172,6 @@ export class SepaySettlementRepository {
     }));
   }
 
-  /**
-   * The Administrator closes a queue item that is not a Shipper top-up (for example money from another customer). Only a NEEDS_ADMIN row can be
-   * closed, and only once. Returns the reason the row had before (for the audit trail), or undefined when it is not in the queue any more.
-   */
   async dismissNeedsAdmin(context: TransactionContext, inboxId: string, reasonCode: string): Promise<{ previousReason: string | null } | undefined> {
     const before = await context.query<{ reason_code: string | null }>(
       `SELECT reason_code FROM app.sepay_transfer_inbox WHERE inbox_id = $1::uuid AND state = 'NEEDS_ADMIN'`,

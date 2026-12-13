@@ -59,7 +59,6 @@ function fromJson(json: Record<string, unknown>): EligibilityValues {
   };
 }
 
-/** SQL for the M06-B/C eligibility parameters (one seeded row) and their change log. Values are read from the database on every use. */
 @Injectable()
 export class EligibilityParametersRepository {
   async read(context: TransactionContext): Promise<EligibilityParameters> {
@@ -89,7 +88,6 @@ export class EligibilityParametersRepository {
     );
   }
 
-  /** Newest first. */
   async recentChanges(context: TransactionContext, limit: number): Promise<EligibilityChange[]> {
     const result = await context.query<{ version_after: string; old_values: Record<string, unknown>; new_values: Record<string, unknown>; changed_by: string; changed_ms: string }>(
       `SELECT version_after::text AS version_after, old_values, new_values, changed_by::text AS changed_by, (extract(epoch FROM changed_at) * 1000)::bigint::text AS changed_ms

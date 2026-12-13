@@ -22,11 +22,9 @@ export interface Column {
 export interface SummaryItem {
   readonly key: string;
   readonly label: string;
-  /** null = the figure does not exist (its module is not built); `note` says why. Never 0 for that. */
   readonly value: number | string | null;
   readonly format: Format;
   readonly note?: string;
-  /** A delivery-list filter that opens the deliveries this number counts (the list answers with the same total). */
   readonly link?: Readonly<Record<string, string>>;
 }
 export interface ReportRow {
@@ -36,12 +34,10 @@ export interface ReportRow {
 export interface Report {
   readonly kind: ReportKind;
   readonly title: string;
-  /** The moment each figure is counted at, in words. */
   readonly basisLabel: string;
   readonly summary: readonly SummaryItem[];
   readonly columns: readonly Column[];
   readonly rows: readonly ReportRow[];
-  /** True when more rows existed than were returned; an export carries them all (or fails, never a part). */
   readonly truncated: boolean;
   readonly notes: readonly string[];
 }
@@ -56,16 +52,10 @@ export const REPORT_TITLE: Record<ReportKind, string> = {
 
 const percent = (numerator: number, denominator: number): number | null => (denominator === 0 ? null : Math.round((numerator / denominator) * 1000) / 10);
 
-/** What a kind needs on top of the right to read reports. Money is never opened by a report right alone. */
 export function requiredRights(kind: ReportKind): readonly string[] {
   return kind === 'money' ? [PERMISSION_REPORT_READ, FINANCE_PERMISSION_READ] : [PERMISSION_REPORT_READ];
 }
 
-/**
- * Issue #262: `report.read` opens the reports, it does not widen the data. Each report is built from figures that name the shop side, the Shipper side or both, and no
- * row-level split exists, so an ADMIN gets a report only when their app grants cover EVERY side it names; otherwise it fails closed (SYSTEM always passes):
- * deliveries and quality name both, shops the SHOP app, shippers and money the DRIVER app (money also needs wallet.read, above).
- */
 const REPORT_APPS: Record<ReportKind, readonly ('SHOP' | 'DRIVER')[]> = {
   deliveries: ['SHOP', 'DRIVER'],
   shops: ['SHOP'],
@@ -78,11 +68,6 @@ export function mayReadReportData(kind: ReportKind, rights: AdminRights): boolea
   return REPORT_APPS[kind].every((app) => rights.canViewApp(app));
 }
 
-/**
- * M12-E: the five reports. Every figure is read from the owner (M07 deliveries, M04 ledger) and states its moment (created / ended / ledger written) and, for a rate, its
- * denominator. Order and delivery are counted apart: Order is not built, so its figure is absent (not 0), and a recall counts as a delivery, never as an Order. The platform's
- * revenue is not derived from deliveries: item and shipping money are between the parties and a top-up is a deposit; only the ledger rows (commission, adjustment, withdrawal) are the platform's money.
- */
 @Injectable()
 export class ReportBuilder {
   constructor(
@@ -184,7 +169,6 @@ export class ReportBuilder {
   async #shippers(context: TransactionContext, period: Period, rights: AdminRights, limit: number): Promise<Report> {
     const rows = await this.deliveries.perShipper(context, period.fromMs, period.toMs, limit + 1);
     const identities = await this.drivers.identitiesOf(context, rows.map((row) => row.driverId));
-    // The Shipper's name is personal data: it is shown only to an administrator who may review Shippers; everybody else sees the Shipper code.
     const named = rights.canReviewShippers;
     return {
       kind: 'shippers',

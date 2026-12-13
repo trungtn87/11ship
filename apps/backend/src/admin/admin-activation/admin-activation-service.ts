@@ -47,19 +47,11 @@ import { AdminActivationRepository, AttemptRow, AttemptSnapshot, ChallengeRow } 
 import { passwordDeadlineMs, stateBody, ViewInput } from './admin-activation-views';
 import { ACTIVATION_OTP_PROVIDER, ActivationOtpContext, ActivationOtpDelivery, ActivationOtpProvider } from './activation-otp-provider';
 
-// Account activation by the invited ADMIN (M01-D-ADMIN-1C, contract sections 6 and 8-14). Every business transaction
-// follows the one lock order  R0 < S0 < L2 (limiter buckets) < L3 (phone advisory) < L8 (invitation) < L9a (attempt)
-// < L9b (newest challenge) < L10 (new rows), sets lock_timeout FIRST, reads the database clock `T` ONCE after its last
-// lock, and decides every expiry, cooldown and TTL with that `T`. A pure refusal ROLLS BACK; only the wrong-code
-// counters, the PHONE_CONFLICT closure and real state transitions COMMIT (the first two commit and THEN throw).
-// There is no idempotency executor: replays are answered from the state machine (section 11).
-
 export interface RequestMeta {
   readonly requestId: string;
   readonly ip: string;
 }
 
-/** A cookie to set on the response; `token` is the plaintext secret (only its digest is stored). */
 export interface IssuedCookie {
   readonly token: string;
   readonly maxAgeSeconds: number;
@@ -76,7 +68,6 @@ type Outcome<V> = { readonly kind: 'value'; readonly value: V } | { readonly kin
 const value = <V>(v: V): Outcome<V> => ({ kind: 'value', value: v });
 const thenThrow = (error: unknown): Outcome<never> => ({ kind: 'throw', error });
 
-/** Thrown INSIDE a transaction to roll it back and still answer with a prepared replay. Never reaches a client. */
 class ReplayAnswer extends Error {
   readonly answer: unknown;
   constructor(answer: unknown) {
@@ -97,9 +88,7 @@ export class AdminActivationService {
   readonly #providerTimeoutMs: number;
   readonly #promoteGraceMs: number;
   readonly #limits: ActivationLimits;
-  /** The mode of THIS process: every new attempt records it, and a live attempt of another mode is never continued. */
   readonly #phoneMode: ActivationPhoneVerificationMode;
-  /** ADMIN_ACTIVATION_OTP_MODE=SMS: delivery is asynchronous (the SMS gateway queue), so only the gateway promotes a challenge. */
   readonly #asyncDelivery: boolean;
   readonly #otpTtlSeconds: number;
 
@@ -115,7 +104,6 @@ export class AdminActivationService {
     private readonly limiter: AdminActivationLimiter,
     private readonly limits: AdminLimitsRepository,
     @Inject(ADMIN_LIMITER_KEY) private readonly limiterKey: AdminLimiterKey,
-    // Bound only when the phone verification is REQUIRED; DISABLED_TEST has no OTP step and therefore no provider.
     @Optional() @Inject(ACTIVATION_OTP_PROVIDER) private readonly otpProvider: ActivationOtpProvider | undefined,
     @Inject(APP_CONFIG) appConfig: AppConfig,
     @Inject(ADMIN_ACTIVATION_CONFIG) config: AdminActivationConfig,
@@ -128,19 +116,14 @@ export class AdminActivationService {
     this.#asyncDelivery = config.otpMode === 'SMS';
     this.#otpTtlSeconds = config.limits.otpTtlSeconds;
     if (config.phoneVerificationMode === 'REQUIRED' && otpProvider === undefined) {
-      // Startup refuses this first (AppModule); this keeps the service itself from existing without its provider.
       throw new TechnicalError('internal', 'Activation OTP provider is missing');
     }
   }
-
-  // ===== POST /start (10.1) ==================================================================================
 
   async start(cookieToken: string | undefined, linkToken: string, meta: RequestMeta): Promise<Answer> {
     const tokenDigest = digestToken(linkToken);
     const cookieDigest = cookieToken === undefined ? undefined : digestToken(cookieToken);
 
-    // TX-P: read only, no lock. It may answer ONLY the monotonic fact "this cookie's attempt is COMPLETED for this very
-    // invitation", and only while the cookie is still valid by the database clock of the same statement.
     const early = await this.transactions.withTransaction(async (context) => {
       const hint = await this.repo.peekInvitationByTokenDigest(context, tokenDigest);
       const snapshot = cookieDigest === undefined ? undefined : await this.repo.readSnapshot(context, cookieDigest);
@@ -175,8 +158,6 @@ export class AdminActivationService {
         return thenThrow(linkInvalid());
       };
 
-      // The token digest is immutable on its invitation, so this hint only chooses WHICH locks to take; a token that
-      // matches nothing is a counted failure with no phone lock at all. Every condition is re-read under the locks.
       const hint = await this.repo.peekInvitationByTokenDigest(context, tokenDigest);
       if (hint === undefined) {
         return failLink();
@@ -186,18 +167,14 @@ export class AdminActivationService {
       if (invitation === undefined) {
         return failLink();
       }
-      // The cookie's attempt only counts when it belongs to THIS invitation (another invitation's cookie is ignored).
       const cookieAttemptId = candidate?.attempt.invitationId === hint.invitationId ? candidate.attempt.attemptId : undefined;
       const attempts = await this.repo.lockAttempts(context, { invitationId: invitation.invitationId, cookieAttemptId });
-      // L9b before `T`: the live challenge of every live attempt is locked HERE, because a late delivery outcome (txn2 of
-      // otp/request) holds it without the attempt lock and any wait for it after `T` would act on a stale clock.
       const challenges = await this.#lockLiveChallenges(context, attempts);
       const nowMs = await freshClockMs(context);
 
       const cookieAttempt = attempts.find((attempt) => attempt.attemptId === cookieAttemptId);
       const cookieValid = cookieAttempt !== undefined && nowMs < cookieAttempt.expiresAtMs;
       if (cookieValid && cookieAttempt.status === 'COMPLETED') {
-        // Raced with a complete that committed after TX-P: answer the replay, write nothing, keep no bucket row.
         throw new ReplayAnswer(await this.#completedAnswerLocked(context, cookieAttempt));
       }
       if (invitation.status !== 'PENDING' || nowMs >= invitation.expiresAtMs) {
@@ -219,8 +196,6 @@ export class AdminActivationService {
     });
   }
 
-  // ===== POST /restart (10.1A) ===============================================================================
-
   async restart(cookieToken: string | undefined, csrfHeader: unknown, meta: RequestMeta): Promise<Answer> {
     const snapshot = await this.#precheck(cookieToken, csrfHeader);
     if (snapshot.attempt.status === 'COMPLETED' || (snapshot.attempt.status === 'INVALIDATED' && snapshot.attempt.invalidatedReason !== 'ATTEMPTS_EXHAUSTED')) {
@@ -237,7 +212,7 @@ export class AdminActivationService {
       await lockPhone(context, this.limiterKey, phone);
       const invitation = await this.invitations.lock(context, invitationId);
       const attempts = await this.repo.lockAttempts(context, { invitationId, cookieAttemptId: attemptId });
-      const challenges = await this.#lockLiveChallenges(context, attempts); // L9b before `T` (see start)
+      const challenges = await this.#lockLiveChallenges(context, attempts);
       const nowMs = await freshClockMs(context);
       const own = attempts.find((attempt) => attempt.attemptId === attemptId);
       if (own === undefined || nowMs >= own.expiresAtMs) {
@@ -258,8 +233,6 @@ export class AdminActivationService {
     });
   }
 
-  // ===== GET /state (6.3, 10.7) ==============================================================================
-
   async state(cookieToken: string | undefined): Promise<JsonObject> {
     if (cookieToken === undefined) {
       throw sessionInvalid();
@@ -277,20 +250,15 @@ export class AdminActivationService {
     return this.#stateEnvelope(this.#viewOf(snapshot), this.#csrfOf(snapshot.attempt));
   }
 
-  // ===== POST /otp/request (10.2, 13) ========================================================================
-
   async requestOtp(cookieToken: string | undefined, csrfHeader: unknown, meta: RequestMeta): Promise<Answer> {
     const snapshot = await this.#precheck(cookieToken, csrfHeader);
-    // DISABLED_TEST has no OTP step: nothing is requested, delivered or stored, and the answer is the safe current state.
     if (snapshot.attempt.phoneVerificationMode === 'DISABLED_TEST' || snapshot.attempt.status !== 'STARTED') {
-      // Past STARTED, or terminal: both only move forward, so the read-only answer is exact.
       throw this.#stepInvalid(this.#viewOf(snapshot));
     }
     const attemptId = snapshot.attempt.attemptId;
     const invitationId = snapshot.attempt.invitationId;
     const otp = generateOtp();
 
-    // txn1: the challenge is written and committed BEFORE the provider is called.
     const created = await this.#run<{ challengeId: string; phone: string; resendAtMs: number }>(async (context) => {
       const sendBucket = this.limiter.otpSendBucket(invitationId);
       const [bucket] = await this.limits.lockBuckets(context, [sendBucket], this.#limits.otpSendWindowSeconds);
@@ -316,7 +284,6 @@ export class AdminActivationService {
         throw linkInvalid();
       }
       if (await this.#phoneTaken(context, invitation.phoneNormalized)) {
-        // The live challenge is the newest one, already locked above (L9b) before `T`.
         const held = newest !== undefined && (newest.status === 'PENDING_DELIVERY' || newest.status === 'PENDING') ? [newest] : [];
         return this.#phoneConflict(context, meta, invitation, [attempt], new Map(held.map((row) => [row.attemptId, row])), nowMs);
       }
@@ -362,10 +329,8 @@ export class AdminActivationService {
       return value({ challengeId, phone: invitation.phoneNormalized, resendAtMs });
     });
 
-    // Outside every transaction, at most once, with a hard timeout. Anything but a clear answer is UNKNOWN.
     const delivery = await this.#deliver(created.phone, otp, { challengeId: created.challengeId, ttlSeconds: this.#otpTtlSeconds });
 
-    // txn2: only the challenge row (L9b). It is a subset of the lock order.
     return this.#run<Answer>(async (context) => {
       const challenge = await this.repo.lockChallenge(context, created.challengeId);
       const nowMs = await freshClockMs(context);
@@ -383,8 +348,6 @@ export class AdminActivationService {
         });
         return thenThrow(new TechnicalError('unavailable', 'OTP delivery was refused'));
       }
-      // SMS gateway: QUEUED (and a timed-out hand-over, which may or may not have queued the job) leaves the challenge
-      // PENDING_DELIVERY. The gateway's acknowledgement is the only thing that makes it verifiable; nothing is resent here.
       if (this.#asyncDelivery && (delivery.outcome === 'QUEUED' || delivery.outcome === 'UNKNOWN')) {
         if (delivery.outcome === 'UNKNOWN') {
           await this.#audit(context, meta, {
@@ -398,7 +361,6 @@ export class AdminActivationService {
       }
       const promoted = await this.repo.promoteChallenge(context, challenge.challengeId);
       if (!promoted) {
-        // The challenge changed meanwhile (promoted by a verify, or replaced): never overwrite it.
         await this.#audit(context, meta, {
           action: ACTIVATION_AUDIT_ACTIONS.anomaly,
           resourceType: RESOURCE_CHALLENGE,
@@ -420,8 +382,6 @@ export class AdminActivationService {
       return value({ status: 202, body });
     });
   }
-
-  // ===== POST /otp/verify (10.3) =============================================================================
 
   async verifyOtp(cookieToken: string | undefined, csrfHeader: unknown, code: string, meta: RequestMeta): Promise<Answer> {
     const snapshot = await this.#precheck(cookieToken, csrfHeader);
@@ -453,11 +413,9 @@ export class AdminActivationService {
       }
       let challenge = newest;
       if (challenge.status === 'PENDING_DELIVERY') {
-        // SMS gateway: a challenge whose SMS has not been reported is never promoted by waiting (the gateway does it).
         if (this.#asyncDelivery || nowMs < challenge.createdAtMs + this.#promoteGraceMs) {
           throw step(challenge);
         }
-        // The delivery outcome never came back (txn2 lost): the SMS may well have been sent. Promote and compare.
         if (!(await this.repo.promoteChallenge(context, challenge.challengeId))) {
           throw new TechnicalError('internal', 'Challenge could not be promoted');
         }
@@ -514,17 +472,12 @@ export class AdminActivationService {
     });
   }
 
-  // ===== POST /password (10.4) ===============================================================================
-
   async setPassword(cookieToken: string | undefined, csrfHeader: unknown, password: string, meta: RequestMeta): Promise<Answer> {
     const snapshot = await this.#precheck(cookieToken, csrfHeader);
-    // The mode of the process and of the attempt both decide the step the password may come from: REQUIRED goes through the
-    // OTP (OTP_VERIFIED), DISABLED_TEST has none (STARTED). #precheck already refused a live attempt of another mode.
     const direct = snapshot.attempt.phoneVerificationMode === 'DISABLED_TEST';
     const from = direct ? 'STARTED' : 'OTP_VERIFIED';
     const windowMs = this.#limits.passwordDeadlineSeconds * 1000;
     if (snapshot.attempt.status !== from) {
-      // 10.4: the gate runs before the (expensive) hashing; a failed gate costs no hash.
       throw this.#stepInvalid(this.#viewOf(snapshot));
     }
     const deadline = passwordDeadlineMs(snapshot.attempt, windowMs);
@@ -532,7 +485,6 @@ export class AdminActivationService {
       throw this.#stepInvalid(this.#viewOf(snapshot));
     }
     if (direct) {
-      // No OTP step to have noticed it: the invitation and the phone are checked here, still before the hash.
       if (snapshot.invitation.status !== 'PENDING' || snapshot.nowMs >= snapshot.invitation.expiresAtMs) {
         throw linkInvalid();
       }
@@ -551,7 +503,6 @@ export class AdminActivationService {
       if (attempt === undefined || nowMs >= attempt.expiresAtMs) {
         throw sessionInvalid();
       }
-      // Process mode and attempt mode again under the lock: a mismatch is never continued, in either direction.
       if (!this.#modeMatches(attempt) || attempt.phoneVerificationMode !== snapshot.attempt.phoneVerificationMode) {
         throw sessionInvalid();
       }
@@ -566,7 +517,6 @@ export class AdminActivationService {
         throw linkInvalid();
       }
       if (direct && (await this.#phoneTaken(context, invitation.phoneNormalized))) {
-        // Nothing is written; the invitation is closed by the next start / restart / complete, which hold the right locks.
         throw new AppError('ADMIN_PHONE_CONFLICT');
       }
       await this.repo.markPasswordSet(context, { attemptId, passwordHash, atMs: nowMs, from });
@@ -579,8 +529,6 @@ export class AdminActivationService {
       return value({ status: 200, body: { data: { state: 'PASSWORD_SET' } } });
     });
   }
-
-  // ===== POST /totp/enrollment (10.5) ========================================================================
 
   async issueTotp(cookieToken: string | undefined, csrfHeader: unknown, meta: RequestMeta): Promise<Answer> {
     const snapshot = await this.#precheck(cookieToken, csrfHeader);
@@ -617,7 +565,6 @@ export class AdminActivationService {
           metadata: { from_state: 'PASSWORD_SET', to_state: 'TOTP_ISSUED' },
         });
       } else {
-        // Replay: the SAME secret again; nothing is written, counted or audited.
         if (attempt.totpKeyId === null || attempt.totpEnvelope === null) {
           throw new TechnicalError('internal', 'Issued secret is missing');
         }
@@ -637,11 +584,8 @@ export class AdminActivationService {
     });
   }
 
-  // ===== POST /complete (10.6) ===============================================================================
-
   async complete(cookieToken: string | undefined, csrfHeader: unknown, code: string, meta: RequestMeta): Promise<Answer> {
     const snapshot = await this.#precheck(cookieToken, csrfHeader);
-    // TX-P: terminal facts never change back, and the cookie was just checked against the database clock.
     if (snapshot.attempt.status === 'COMPLETED') {
       return this.#completedAnswer(snapshot);
     }
@@ -666,10 +610,9 @@ export class AdminActivationService {
       await lockPhone(context, this.limiterKey, phone);
       const invitation = await this.invitations.lock(context, invitationId);
       const attempt = await this.repo.lockAttempt(context, attemptId);
-      const challenges = await this.#lockLiveChallenges(context, attempt === undefined ? [] : [attempt]); // L9b before `T`
+      const challenges = await this.#lockLiveChallenges(context, attempt === undefined ? [] : [attempt]);
       const nowMs = await freshClockMs(context);
 
-      // The gates, in order. A refusal here ROLLS BACK: nothing is counted and the secret is not opened.
       if (attempt === undefined || nowMs >= attempt.expiresAtMs) {
         throw sessionInvalid();
       }
@@ -691,19 +634,16 @@ export class AdminActivationService {
         throw linkInvalid();
       }
       if (bucket.lockedRemainingSeconds > 0) {
-        // A lock in force is reported, the (empty) transaction commits and nothing is counted.
         return thenThrow(new AdminAuthRateLimitError(bucket.lockedRemainingSeconds));
       }
       if (await this.#phoneTaken(context, invitation.phoneNormalized)) {
         return this.#phoneConflict(context, meta, invitation, [attempt], challenges, nowMs);
       }
-      // REQUIRED has an OTP fact; DISABLED_TEST must not (nothing invents one).
       const otpFactOk = attempt.phoneVerificationMode === 'DISABLED_TEST' ? attempt.otpVerifiedAtMs === null : attempt.otpVerifiedAtMs !== null;
       if (attempt.totpKeyId === null || attempt.totpEnvelope === null || attempt.passwordHash === null || !otpFactOk) {
         throw new TechnicalError('internal', 'Attempt is incomplete');
       }
 
-      // The gates are passed: only now is the secret opened. No factor exists yet, so there is no replay step.
       const secret = this.crypto.openTotpSecret(
         attempt.totpKeyId,
         { userId: attempt.userId, factorId: attempt.factorId, factorVersion: 1 },
@@ -730,16 +670,11 @@ export class AdminActivationService {
         );
       }
 
-      // Atomic activation: the fixed write order of 10.6. Any failure before COMMIT leaves no account.
       const inserted = await this.identities.insertProvisioned(context, {
         userId: attempt.userId,
         phoneNormalized: invitation.phoneNormalized,
         passwordHash: attempt.passwordHash,
       });
-      // The INSERT above may have WAITED on users.phone_normalized behind a competing registration, so `T` is stale: the
-      // clock is read again BEFORE the outcome is interpreted, and both expiries are re-checked first. An expired
-      // attempt/invitation is refused whether the registration then rolled back or committed (no PHONE_CONFLICT closing,
-      // no invalidation, no audit); the refusal rolls back every row made so far.
       const doneMs = await freshClockMs(context);
       if (doneMs >= attempt.expiresAtMs) {
         throw sessionInvalid();
@@ -748,7 +683,6 @@ export class AdminActivationService {
         throw linkInvalid();
       }
       if (!inserted) {
-        // Lost a race with a client registration (/client-auth/register) on the unique phone while still valid: the same closing path, the code is NOT counted.
         return this.#phoneConflict(context, meta, invitation, [attempt], challenges, doneMs);
       }
       await this.repo.insertMembership(context, { userId: attempt.userId, atMs: doneMs });
@@ -790,13 +724,6 @@ export class AdminActivationService {
     });
   }
 
-  // ===== shared steps ========================================================================================
-
-  /**
-   * One business transaction: lock_timeout first, then the caller's lock sequence. A returned `throw` outcome COMMITS and
-   * then throws (the counters and the PHONE_CONFLICT closure); a thrown error rolls back. A ReplayAnswer rolls back and
-   * answers. A lock_timeout (55P03) is the generic 503.
-   */
   async #run<V>(work: (context: TransactionContext) => Promise<Outcome<V>>): Promise<V> {
     let outcome: Outcome<V>;
     try {
@@ -819,11 +746,6 @@ export class AdminActivationService {
     return outcome.value;
   }
 
-  /**
-   * R0 for every cookie route: the attempt of the cookie by its digest, in one read-only statement together with the
-   * database clock. Cookie validity (section 6.1.1) is decided with THAT clock: missing, unknown or `T >= expires_at`
-   * is a 401 in every state, and only then is the CSRF token recomputed from the IMMUTABLE columns (403).
-   */
   async #precheck(cookieToken: string | undefined, csrfHeader: unknown): Promise<AttemptSnapshot> {
     if (cookieToken === undefined) {
       throw sessionInvalid();
@@ -839,7 +761,6 @@ export class AdminActivationService {
     if (!matches) {
       throw new AppError('ADMIN_CSRF_INVALID');
     }
-    // A live attempt made under the other phone verification mode is not continued (the person opens the link again).
     if (isLive(snapshot.attempt) && !this.#modeMatches(snapshot.attempt)) {
       throw sessionInvalid();
     }
@@ -872,7 +793,6 @@ export class AdminActivationService {
     return new ActivationStateError(stateBody(view, undefined, this.#limits.passwordDeadlineSeconds * 1000) as ActivationErrorDetails);
   }
 
-  /** 200 body of a state read, enveloped like every other success. */
   #stateEnvelope(view: ViewInput, csrf: string): JsonObject {
     return { data: stateBody(view, csrf, this.#limits.passwordDeadlineSeconds * 1000) as JsonObject };
   }
@@ -880,7 +800,6 @@ export class AdminActivationService {
   #completedAnswer(snapshot: AttemptSnapshot): Answer {
     const { attempt, invitation } = snapshot;
     if (invitation.status !== 'ACCEPTED' || invitation.acceptedUserId !== attempt.userId) {
-      // Impossible: COMPLETED and ACCEPTED are written in one transaction (1A trigger). Never report COMPLETED then.
       throw new TechnicalError('internal', 'Completed attempt without an accepted invitation');
     }
     return { status: 200, body: { data: { state: 'COMPLETED', next: 'LOGIN' } } };
@@ -903,19 +822,16 @@ export class AdminActivationService {
       return attempt.otpVerifiedAtMs !== null && nowMs <= attempt.otpVerifiedAtMs + windowMs;
     }
     if (attempt.status === 'STARTED' && attempt.phoneVerificationMode === 'DISABLED_TEST') {
-      // STARTED is the password step here: it resumes only while that window is open (like OTP_VERIFIED).
       const deadline = passwordDeadlineMs(attempt, windowMs);
       return deadline !== null && nowMs <= deadline;
     }
     return true;
   }
 
-  /** A live attempt is only continued by a process of the SAME phone verification mode (never bypassed, never stranded). */
   #modeMatches(attempt: AttemptRow): boolean {
     return attempt.phoneVerificationMode === this.#phoneMode;
   }
 
-  /** Read-only: is the phone of this invitation already an account? (a hint before the expensive hash) */
   async #phoneTakenByInvitation(invitationId: string): Promise<boolean> {
     return this.transactions.withTransaction(async (context) => {
       const phone = await this.repo.peekInvitationPhone(context, invitationId);
@@ -927,11 +843,6 @@ export class AdminActivationService {
     return (await this.identities.findByPhone(context, phoneNormalized)) !== undefined;
   }
 
-  /** Live attempts of the invitation -> INVALIDATED(SUPERSEDED), each with its live challenge (L9b after L9a). */
-  /**
-   * L9b for every LIVE attempt, in `attempt_id` order, taken before `T` is read. The mutation helpers below take NO lock:
-   * they are handed the rows locked here, so no wait can happen between `T` and the writes that use it.
-   */
   async #lockLiveChallenges(context: TransactionContext, attempts: readonly AttemptRow[]): Promise<ReadonlyMap<string, ChallengeRow>> {
     const held = new Map<string, ChallengeRow>();
     for (const attempt of attempts.filter(isLive)) {
@@ -965,7 +876,6 @@ export class AdminActivationService {
     }
   }
 
-  /** A fresh STARTED attempt (L10) with a new cookie secret, CSRF nonce and pre-allocated user / factor ids. */
   async #newAttempt(
     context: TransactionContext,
     meta: RequestMeta,
@@ -1004,11 +914,6 @@ export class AdminActivationService {
     };
   }
 
-  /**
-   * Section 14: the invitation becomes PHONE_CONFLICT, the live attempt(s) INVALIDATED(PHONE_CONFLICT) and their live
-   * challenge INVALIDATED, with one audit - in ONE transaction that COMMITS, and only then 409. The invitation lock is
-   * already held in X (taken right after L3), so nothing is upgraded.
-   */
   async #phoneConflict(
     context: TransactionContext,
     meta: RequestMeta,
@@ -1040,7 +945,6 @@ export class AdminActivationService {
     return thenThrow(new AppError('ADMIN_PHONE_CONFLICT'));
   }
 
-  /** The provider call: hard timeout, no retry, any exception or unreadable answer is UNKNOWN. */
   async #deliver(phoneNormalized: string, otp: string, context: ActivationOtpContext): Promise<ActivationOtpDelivery> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<ActivationOtpDelivery>((resolve) => {

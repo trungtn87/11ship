@@ -4,10 +4,6 @@ import '../features.dart';
 import '../tokens.dart';
 import 'm13_update.dart';
 
-// M13 (issue #280): one light popup when a newer build exists. It covers nothing for good (a tap outside or "Để sau" closes it), never depends on a sign-in
-// or on orders. It has no download or install button: there is nothing to open until the apps are on Google Play.
-
-/// Wraps the app: the app is never rebuilt, the popup is drawn above it while there is a newer build the person has not postponed.
 class AppUpdateGate extends StatelessWidget {
   const AppUpdateGate({super.key, required this.controller, required this.child});
 
@@ -33,7 +29,6 @@ class AppUpdateGate extends StatelessWidget {
   }
 }
 
-/// Lets a screen deep in the app (the account tab's "Kiểm tra cập nhật") reach the one update controller without threading it through every builder.
 class AppUpdateScope extends InheritedWidget {
   const AppUpdateScope({super.key, required this.controller, required super.child});
 
@@ -45,7 +40,6 @@ class AppUpdateScope extends InheritedWidget {
   bool updateShouldNotify(AppUpdateScope oldWidget) => controller != oldWidget.controller;
 }
 
-/// What the "Kiểm tra cập nhật" row says under its title. "Mới nhất" only after the server really answered that there is nothing newer.
 String updateCheckSummary(AppUpdateController c) {
   if (c.phase == AppUpdatePhase.checking) {
     return 'Đang kiểm tra…';

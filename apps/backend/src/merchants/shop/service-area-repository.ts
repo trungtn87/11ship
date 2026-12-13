@@ -7,11 +7,9 @@ import { ServiceAreaStatus } from './shop-types';
 export interface ServiceAreaRow {
   readonly serviceAreaId: string;
   readonly status: ServiceAreaStatus;
-  /** The configured circle, or undefined while the area has no geometry ("Chưa cấu hình GPS"). */
   readonly coverage?: { readonly latitude: number; readonly longitude: number; readonly radiusMeters: number };
 }
 
-/** What a client may choose from: an ACTIVE area's identifier and its display name, nothing else (no code, no geometry). */
 export interface ActiveServiceAreaRow {
   readonly serviceAreaId: string;
   readonly name: string;
@@ -23,14 +21,8 @@ export interface ServiceAreaCoverage extends ActiveServiceAreaRow {
   readonly radiusMeters: number;
 }
 
-/**
- * Where a pickup pin stands against the circle the server has configured for an area (issue #252). UNCONFIGURED is NOT "verified": the area has no
- * geometry, so nothing can be proved either way. Writers keep accepting the pin for such an area (the legacy shops of an area nobody configured yet stay
- * intact) and the Admin screen shows the missing geometry; no radius is ever invented here.
- */
 export type PinPlacement = 'INSIDE' | 'OUTSIDE' | 'UNCONFIGURED';
 
-/** Great-circle (haversine) distance in metres: the one formula of containment, shared by the resolver and the pin guard. */
 export function distanceMeters(latA: number, lngA: number, latB: number, lngB: number): number {
   const radians = Math.PI / 180;
   const sinLat = Math.sin((latA - latB) * radians / 2);
@@ -44,7 +36,6 @@ export function placeOfPin(area: Pick<ServiceAreaRow, 'coverage'>, latitude: num
   return distanceMeters(latitude, longitude, area.coverage.latitude, area.coverage.longitude) <= area.coverage.radiusMeters ? 'INSIDE' : 'OUTSIDE';
 }
 
-/** The write guard of issue #252: a pin the server can prove to lie outside the chosen area is refused (never moved to another area). An area without geometry cannot prove it. */
 export function assertPinInArea(area: ServiceAreaRow, latitude: number | null, longitude: number | null): void {
   if (latitude === null || longitude === null) return;
   if (placeOfPin(area, latitude, longitude) === 'OUTSIDE') {
@@ -52,13 +43,11 @@ export function assertPinInArea(area: ServiceAreaRow, latitude: number | null, l
   }
 }
 
-/** Exact containment of configured circles; overlaps use the smallest circle then stable id. */
 export function containingServiceArea(rows: readonly ServiceAreaCoverage[], latitude: number, longitude: number): ActiveServiceAreaRow | undefined {
   return [...rows].sort((a, b) => a.radiusMeters - b.radiusMeters || a.serviceAreaId.localeCompare(b.serviceAreaId))
     .find((row) => distanceMeters(latitude, longitude, row.latitude, row.longitude) <= row.radiusMeters);
 }
 
-/** SQL for app.service_areas read by the shop flows. The Administration writes live in AdminServiceAreaRepository (SYSTEM only). */
 @Injectable()
 export class ServiceAreaRepository {
   async resolve(context: TransactionContext, latitude: number, longitude: number): Promise<ActiveServiceAreaRow | undefined> {
@@ -73,13 +62,6 @@ export class ServiceAreaRepository {
     })), latitude, longitude);
   }
 
-  /**
-   * Locks the area row FOR SHARE and returns its CURRENT state (read after the lock, so an UPDATE that
-   * committed while this call waited is seen). FOR SHARE conflicts with an UPDATE of the row, so an operator
-   * cannot deactivate the area (or move its circle) between this check and the commit of the caller's transaction,
-   * while any number of shops can hold the same area locked at once (they do not serialize on a popular area).
-   * Returns undefined when no such area exists. Whether the status is acceptable is the caller's rule.
-   */
   async lockShared(context: TransactionContext, serviceAreaId: string): Promise<ServiceAreaRow | undefined> {
     const result = await context.query<{ service_area_id: string; status: ServiceAreaStatus; coverage_lat: number | null; coverage_lng: number | null; coverage_radius_m: number | null }>(
       `SELECT service_area_id, status, coverage_lat, coverage_lng, coverage_radius_m
@@ -98,7 +80,6 @@ export class ServiceAreaRepository {
     };
   }
 
-  /** Every area, ACTIVE or not, for the administration filter (a shop may sit in an area that was switched off). Read only. */
   async listAll(context: TransactionContext): Promise<{ serviceAreaId: string; name: string; status: ServiceAreaStatus }[]> {
     const result = await context.query<{ service_area_id: string; name: string; status: ServiceAreaStatus }>(
       `SELECT service_area_id, name, status FROM app.service_areas ORDER BY name ASC, service_area_id ASC`,
@@ -106,11 +87,6 @@ export class ServiceAreaRepository {
     return result.rows.map((row) => ({ serviceAreaId: row.service_area_id, name: row.name, status: row.status }));
   }
 
-  /**
-   * The ACTIVE areas a shop can pick during onboarding, by name and then by identifier so that the order is the same on
-   * every call. A plain read: no lock (a later deactivation is caught by the FOR SHARE re-check of save and complete),
-   * no write, and no row of any other table.
-   */
   async listActive(context: TransactionContext): Promise<ActiveServiceAreaRow[]> {
     const result = await context.query<{ service_area_id: string; name: string }>(
       `SELECT service_area_id, name

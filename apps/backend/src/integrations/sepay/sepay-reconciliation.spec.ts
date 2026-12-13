@@ -6,9 +6,6 @@ import { SepayReconciliationService } from './sepay-reconciliation.service';
 import { SepayPageRequest, SepayPageResult, SepayTransactionsClient, parsePage, parseRetryAfter } from './sepay-transactions-client';
 import { API_KEY, buildService, CODE, freshStore, NOW, SECRET, Store } from './sepay-test-harness';
 
-// The reconciliation job is driven against the same in-memory store as the webhook (its settlement is the webhook's), a fake cursor row and a
-// scripted fake of the transactions API. No test reaches SePay or the network.
-
 const KEY = API_KEY;
 const ENV_ON = { SEPAY_AUTO_TOPUP_ENABLED: 'true', SEPAY_API_KEY: KEY, SEPAY_WEBHOOK_SECRET: SECRET };
 const UUID_1 = '0b6e8a2c-7f1d-4c3a-9e5b-000000000001';
@@ -40,7 +37,6 @@ function page(rows: Record<string, unknown>[], hasMore: boolean): SepayPageResul
   return { kind: 'PAGE', rows, hasMore };
 }
 
-/** A scripted client: each call takes the next answer; every request is recorded. A thrown Error is a transport failure. */
 function scriptedClient(answers: (SepayPageResult | Error)[]): SepayTransactionsClient & { calls: SepayPageRequest[] } {
   const calls: SepayPageRequest[] = [];
   let next = 0;
@@ -144,7 +140,6 @@ describe('SePay reconciliation: crediting a transfer the webhook never delivered
     expect(result.outcome).toBe('OK');
     expect(store.topups).toBe(1);
     expect(store.creditCalls).toHaveLength(1);
-    // Silent duplicate: the reconciliation read leaves no inbox row and no NEEDS_ADMIN item behind.
     expect(store.inbox.has(UUID_1)).toBe(false);
     expect(cursor.row.lastTransactionUuid).toBe(UUID_1);
   });

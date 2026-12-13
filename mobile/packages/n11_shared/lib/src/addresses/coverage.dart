@@ -1,5 +1,3 @@
-// Cao Bằng map coverage `[minLon, minLat, maxLon, maxLat]`: the same bounds as the offline map package (caobang/manifest.json).
-// A point outside it cannot be drawn or routed on the offline map, so a shared address pin refuses it (#387, #402).
 const List<double> kCaoBangBounds = <double>[106.0, 22.43, 106.52, 22.91];
 
 bool insideCaoBang(double lat, double lng) =>

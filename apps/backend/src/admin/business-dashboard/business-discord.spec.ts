@@ -85,7 +85,6 @@ interface Row {
   lease: string | null;
 }
 
-/** A small stateful stand-in for app.business_discord_jobs: it follows the SQL the notifier sends, with a controllable clock (ms). */
 function queueDb(rows: Row[], options: { loseLease?: boolean } = {}) {
   const db = { now: 1_000_000_000_000, rows, claims: 0, reminders: 0 };
   const handle = (sql: string, values: unknown[]): { rows: unknown[]; rowCount: number } => {
@@ -279,7 +278,6 @@ describe('BusinessPushService tick with the Discord notice', () => {
   it('a Discord run still in progress does not block the next Web Push / OVERDUE tick', async () => {
     const { service, db } = pushService({ runOnce: () => new Promise<void>(() => undefined) });
     void service.tick();
-    // Let the first tick finish its Web Push/OVERDUE part; its Discord part stays pending forever.
     await new Promise<void>((resolve) => setImmediate(resolve));
     await service.tick();
     expect(db.reminders).toBe(2);

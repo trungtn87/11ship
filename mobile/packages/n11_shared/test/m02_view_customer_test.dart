@@ -24,7 +24,7 @@ ShopMenuView customerView({String reason = 'OUTSIDE_BUSINESS_HOURS', bool items 
       name: 'Ốc 11',
       address: '12 Phố Kim Đồng',
       availabilityReason: reason,
-      serverNow: DateTime.utc(2026, 10, 14, 11, 30), // Wednesday 18:30 in Vietnam
+      serverNow: DateTime.utc(2026, 10, 14, 11, 30),
       hours: hours ? week() : emptyWeek(),
       categories: items
           ? const <PublicCategory>[
@@ -48,7 +48,7 @@ void main() {
 
   testWidgets('F09: the preview leaves hidden dishes out and says so; showing a dish brings it back', (WidgetTester tester) async {
     final Harness h = await harness(tester, menu: seeded());
-    h.server.reason = 'OUTSIDE_BUSINESS_HOURS'; // issue #190: customers see a shop that is set up (open or closed by its schedule)
+    h.server.reason = 'OUTSIDE_BUSINESS_HOURS';
     await show(tester, PreviewScreen(flows: h.flows));
     expect(find.text('Xem trước'), findsOneWidget);
     expect(find.text('Ốc hương hấp'), findsOneWidget);
@@ -56,7 +56,6 @@ void main() {
     expect(find.text('Ốc móng tay xào tỏi'), findsNothing);
     expect(find.text('Món đang ẩn không hiển thị trong bản xem trước.'), findsOneWidget);
     expect(find.text('Quán hiện chưa hiển thị cho khách'), findsNothing);
-    // No basket, no order, no payment.
     for (final String word in <String>['Mua', 'Đặt ngay', 'Giỏ hàng', 'Thanh toán']) {
       expect(find.text(word), findsNothing);
     }
@@ -79,7 +78,7 @@ void main() {
 
   testWidgets('issue #190: the preview of a shop that is not set up (no schedule) says customers cannot see it yet', (WidgetTester tester) async {
     final Harness h = await harness(tester, menu: seeded());
-    await show(tester, PreviewScreen(flows: h.flows)); // the server fixture has no schedule: NO_BUSINESS_HOURS
+    await show(tester, PreviewScreen(flows: h.flows));
     expect(find.byKey(const Key('preview-not-public')), findsOneWidget);
   });
 

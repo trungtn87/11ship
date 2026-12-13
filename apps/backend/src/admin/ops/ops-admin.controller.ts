@@ -26,11 +26,6 @@ import {
   parseVpsQuery,
 } from './ops-validation';
 
-/**
- * /v1/admin/ops (M13, Administration web). The SESSION cookie is the only credential; the actor comes from the session and the target from the path, never from a
- * body. Same order as every administration write: transport (exact Origin, JSON, quota), strict parser, cookie/CSRF precheck, then the service authorizes again under
- * locks. There is NO route that runs a command, takes a path or URL, sends an arbitrary message or edits a log line, and none that deploys a server.
- */
 @Controller('admin/ops')
 export class OpsAdminController {
   readonly #transport: AdminTransport;
@@ -42,8 +37,6 @@ export class OpsAdminController {
   ) {
     this.#transport = new AdminTransport(limiter, config);
   }
-
-  // ---- reads ----
 
   @Get('me')
   async me(@Query() query: unknown, @Req() request: AdminRequest) {
@@ -104,8 +97,6 @@ export class OpsAdminController {
     return { data: await this.ops.config(token) };
   }
 
-  // ---- incident actions (HANDLE), assignment (SYSTEM) ----
-
   @Post('incidents/:id/acknowledge')
   @HttpCode(200)
   async acknowledge(@Param('id') id: string, @Body() body: unknown, @Req() request: AdminRequest, @Res({ passthrough: true }) response: StatusResponse, @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf) {
@@ -159,8 +150,6 @@ export class OpsAdminController {
     const b = parseAssignBody(body);
     return this.#done(response, await this.ops.assign(token, csrf, key, this.#meta(request), incidentId, b));
   }
-
-  // ---- SYSTEM only ----
 
   @Post('config')
   @HttpCode(200)

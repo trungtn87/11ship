@@ -19,16 +19,13 @@ describe('safeErrorCode', () => {
     ]) {
       expect(safeErrorCode(Object.assign(new Error('Hostname/IP does not match'), { code }))).toBe(code);
     }
-    // A look-alike that is not on the list stays hidden.
     expect(safeErrorCode({ code: 'ERR_TLS_CERT_SECRET_MARKER' })).toBe('UNKNOWN');
   });
 
   it('accepts only real SQLSTATE classes, system codes and registry codes', () => {
     expect(safeErrorCode({ code: '40001' })).toBe('40001');
     expect(safeErrorCode({ code: 'IDEMPOTENCY_BUSY' })).toBe('IDEMPOTENCY_BUSY');
-    // Right shape, but not a class PostgreSQL defines.
     expect(safeErrorCode({ code: 'ZZ999' })).toBe('UNKNOWN');
-    // Looks like a code but is not on any allow-list.
     expect(safeErrorCode({ code: 'SECRET_MARKER_CODE' })).toBe('UNKNOWN');
     expect(safeErrorCode({ code: 'ECUSTOM' })).toBe('UNKNOWN');
   });

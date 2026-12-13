@@ -2,9 +2,6 @@ import { BadRequestException } from '@nestjs/common';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { ShopRevenueCursor, ShopRevenuePeriod } from '../../orders-delivery/orders/shop-revenue-reader';
 
-// GET /v1/shop/revenue/summary?from&to and GET /v1/shop/revenue/orders?from&to&limit&cursor (issue #391). Only these keys exist. A failure never echoes the value.
-// Period rules: Vietnam calendar days, both ends inclusive, at most 92 days (the same bound as the Shipper income of #395).
-
 export const SHOP_REVENUE_DEFAULT_LIMIT = 20;
 export const SHOP_REVENUE_MAX_LIMIT = 50;
 const REVENUE_MAX_DAYS = 92;
@@ -29,7 +26,6 @@ function plain(query: unknown, allowed: readonly string[]): Record<string, unkno
   return source;
 }
 
-/** A calendar date string that names a real day; refuses 2026-02-30 and the like. */
 function dayMsOf(value: unknown): number {
   if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
     return reject();
@@ -93,7 +89,6 @@ export function parseRevenueOrdersQuery(query: unknown): { period: ShopRevenuePe
   return { period: { from: parsed.from, to: parsed.to }, limit, cursor };
 }
 
-/** The opaque cursor a page hands to the next one. */
 export function encodeRevenueCursor(cursor: ShopRevenueCursor): string {
   return Buffer.from(JSON.stringify({ at: cursor.endedAt, id: cursor.orderId }), 'utf8').toString('base64url');
 }

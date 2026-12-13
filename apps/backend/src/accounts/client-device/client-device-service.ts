@@ -61,7 +61,6 @@ function parseApp(value: unknown): DeviceApp {
   return value === 'FOOD' || value === 'SHIP' ? value : reject();
 }
 
-/** POST /v1/client-auth/device/challenges: exact {app, purpose, key_id}. */
 export function parseChallengeBody(body: unknown): ChallengeInput {
   const parsed = exactObject(body, ['app', 'purpose', 'key_id']);
   const purpose = parsed['purpose'];
@@ -72,14 +71,12 @@ export function parseChallengeBody(body: unknown): ChallengeInput {
   if (keyId !== null && !isCanonicalUuid(keyId)) {
     return reject();
   }
-  // AUTH names the registered key; ENROLL and JOIN have no key yet (a fresh one is generated), so none may be named.
   if ((purpose === 'AUTH') !== (keyId !== null)) {
     return reject();
   }
   return { app: parseApp(parsed['app']), purpose, keyId };
 }
 
-/** POST /v1/client-auth/device/registrations: exact {challenge_id, app, certificate_chain, public_key_spki, signature, join}. */
 export function parseRegistrationBody(body: unknown): RegistrationInput {
   const parsed = exactObject(body, ['challenge_id', 'app', 'certificate_chain', 'public_key_spki', 'signature', 'join']);
   const challengeId = parsed['challenge_id'];
@@ -116,12 +113,6 @@ export function parseRegistrationBody(body: unknown): RegistrationInput {
   return { challengeId, app: parseApp(parsed['app']), chain, publicKeySpki: spki, signature, join };
 }
 
-/**
- * The public device endpoints (contract11 section 7): challenges and registrations. No user is named, looked up or disclosed;
- * every refusal is a fixed generic code. The expensive part (certificate chain, revocation snapshot, signatures) runs BEFORE the
- * transaction, so no network or hashing work happens under a database lock; the transaction only rechecks what can change
- * (challenge not consumed or expired, binding still current) and writes.
- */
 @Injectable()
 export class ClientDeviceService {
   constructor(
@@ -154,7 +145,6 @@ export class ClientDeviceService {
     const trust = this.#requireTrust();
     parseIdempotencyKey(idempotencyKey);
 
-    // 1. Everything that does not need a lock. A challenge that is unknown, used, expired or for another app is refused first.
     const challenge = await this.transactions.withTransaction((context) => this.devices.readChallenge(context, input.challengeId));
     this.#assertChallengeUsable(challenge, input.app);
     const usable = challenge as ChallengeRow;
@@ -164,8 +154,6 @@ export class ClientDeviceService {
     let verified: VerifiedAttestation | undefined;
     let keyRow: KeyRow | undefined;
     if (usable.purpose === 'AUTH') {
-      // A registered key proves itself again: same key, the chain stored at enrolment, a FRESH signature. The chain is
-      // re-validated against the current roots / revocation snapshot (provenance), not against the fresh challenge.
       const stored = existing;
       if (
         stored === undefined ||
@@ -180,7 +168,6 @@ export class ClientDeviceService {
       await verifyAttestation(trust, { chain: input.chain, app: input.app, expectedChallenge: undefined, expectedSpki: input.publicKeySpki });
       keyRow = stored;
     } else {
-      // ENROLL / JOIN: a NEW attested key bound to this challenge's nonce. A key the server already knows can only AUTH.
       if (existing !== undefined) {
         throw new AppError('DEVICE_PROOF_INVALID');
       }
@@ -212,7 +199,6 @@ export class ClientDeviceService {
       await this.#verifyAuthorizer(trust, input, message);
     }
 
-    // 2. The short transaction: lock the challenge, recheck, write the key (ENROLL / JOIN) and the one-use grant.
     const token = randomBytes(32);
     const written = await this.transactions.withTransaction(async (context) => {
       const locked = await this.devices.lockChallenge(context, input.challengeId);
@@ -268,7 +254,6 @@ export class ClientDeviceService {
     return { token: toBase64Url(token), keyId: written.keyId, expiresAt: written.expiresAt };
   }
 
-  /** The authorizer (the OTHER app of the binding) must have signed THIS key for THIS challenge with the JOIN prefix. */
   async #verifyAuthorizer(trust: ClientDeviceTrust, input: RegistrationInput, registerMessage: Buffer): Promise<void> {
     const join = input.join;
     if (join === null) {
@@ -279,7 +264,6 @@ export class ClientDeviceService {
       throw new AppError('DEVICE_PROOF_INVALID');
     }
     const authorizerKey = publicKeyFromSpki(authorizer.publicKeySpki);
-    // Same lines as the registration message, JOIN prefix (contract11 section 7).
     const lines = registerMessage.toString('utf8').split('\n');
     lines[0] = JOIN_KEY_PREFIX;
     const joinMessage = Buffer.from(lines.join('\n'), 'utf8');

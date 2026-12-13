@@ -17,7 +17,6 @@ const COLLECT_EVERY_MS = 60_000;
 const RETENTION_EVERY_MS = 30 * 60_000;
 const PURGE_BATCH = 1000;
 
-/** Retention (design section 11): operational rows only. Business tables are never named; the audit log is never purged here (administration entries are kept at least 365 days). */
 @Injectable()
 export class OpsRetention {
   constructor(
@@ -45,11 +44,6 @@ export class OpsRetention {
   }
 }
 
-/**
- * The M13 worker. It runs in the API process on a short fixed tick and keeps NO deadline of its own: reminders, maintenance end, retries and snoozes are all
- * decided from database rows and the database clock (the dispatcher claims with SKIP LOCKED and a lease), so a restart or a second instance neither resets nor
- * doubles anything. Collection is about once a minute (design: heartbeat 60 s). Not started in tests, which call the same methods directly.
- */
 @Injectable()
 export class OpsRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;
@@ -84,12 +78,10 @@ export class OpsRuntime implements OnApplicationBootstrap, OnApplicationShutdown
     }
   }
 
-  /** Consecutive ticks that failed as a whole (0 = the last one worked). */
   get consecutiveFailures(): number {
     return this.#failures;
   }
 
-  /** One pass of everything M13 does in the background; never overlaps itself. */
   async tick(force = false): Promise<void> {
     if (this.#running) {
       return;
@@ -101,7 +93,6 @@ export class OpsRuntime implements OnApplicationBootstrap, OnApplicationShutdown
         this.#lastCollectMs = now;
         await this.collector.collectOnce();
       }
-      // The collector may have found the database down; the rest needs it, and each step reports its own failure.
       await this.transactions.withTransaction((context) => this.engine.sweep(context));
       await this.#maintenanceEnded();
       await this.dispatcher.runOnce();
@@ -120,7 +111,6 @@ export class OpsRuntime implements OnApplicationBootstrap, OnApplicationShutdown
     }
   }
 
-  /** A window that ended in the last hour gets one log line ("alerts are on again"); the alerts themselves came back by the clock alone. */
   async #maintenanceEnded(): Promise<void> {
     await this.transactions.withTransaction(async (context) => {
       const windows = await context.query<{ maintenance_id: string; scopes: string[] }>(

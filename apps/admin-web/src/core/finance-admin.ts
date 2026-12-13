@@ -1,6 +1,3 @@
-// Model of the REAL finance pages of the administration web (M04-B3a): top-up requests, the receiving accounts and the finance rights. Plain data and
-// pure functions; the DOM (dom/finance-admin-view.ts) only draws it and `FinanceAdminSource` is where it comes from. Nothing here invents a request, an
-// account, a balance or a total: a page shows what the server answered and says so when it did not. Money is whole VND.
 
 import { Failure } from './accounts.js';
 
@@ -30,13 +27,11 @@ export const FINANCE_PERMISSION_LABEL: Record<FinancePermissionKey, string> = {
   'wallet.withdrawal.reconcile': 'Đối soát rút tiền và chạy kiểm tra đối soát',
 };
 
-/** GET access/me: the rights of the CALLING session. Never derived from application permissions, a role of a Shipper or the old sidebar. */
 export interface FinanceRights {
   readonly role: 'SYSTEM' | 'ADMIN';
   readonly implicit: boolean;
   readonly canRead: boolean;
   readonly canRecord: boolean;
-  /** M04-C: withdrawals. Each right is separate; none implies another. */
   readonly canProcess: boolean;
   readonly canConfirm: boolean;
   readonly canReconcile: boolean;
@@ -46,7 +41,6 @@ export const NO_FINANCE_RIGHTS: FinanceRights = { role: 'ADMIN', implicit: false
 export type TopupState = 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
 export const TOPUP_STATES: readonly TopupState[] = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED'];
 export const TOPUP_STATE_LABEL: Record<TopupState, string> = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Thành công', REJECTED: 'Từ chối', CANCELLED: 'Đã hủy' };
-/** The server takes ONE status per call, so the tabs are exactly its states (plus "all"): no merged tab, no total. */
 export type TopupFilter = TopupState | 'ALL';
 export const TOPUP_FILTERS: readonly TopupFilter[] = ['PENDING', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'ALL'];
 export const TOPUP_FILTER_LABEL: Record<TopupFilter, string> = { ...TOPUP_STATE_LABEL, ALL: 'Tất cả' };
@@ -56,14 +50,12 @@ export interface TopupItem {
   readonly requestId: string;
   readonly driverId: string;
   readonly requestedVnd: number;
-  /** Set by the server once CONFIRMED: the amount really received. */
   readonly actualVnd: number | null;
   readonly state: TopupState;
   readonly version: number;
   readonly createdAt: string;
   readonly resolvedAt: string | null;
   readonly receivedAt: string | null;
-  /** The transfer content tied to this request (NAP + ten characters). The bank statement line carrying it is the evidence to check; absent from older servers. */
   readonly transferCode?: string | null;
 }
 export interface TopupPage {
@@ -71,7 +63,6 @@ export interface TopupPage {
   readonly nextCursor: string | null;
 }
 
-/** A receiving account as the confirmation sees it: the number is MASKED by the server. */
 export interface ReceivingAccount {
   readonly accountId: string;
   readonly bankId: string;
@@ -79,7 +70,6 @@ export interface ReceivingAccount {
   readonly canReceive: boolean;
 }
 
-/** SYSTEM only: the full account as the server gives it to SYSTEM. */
 export interface SystemAccount {
   readonly accountId: string;
   readonly bankId: string;
@@ -103,18 +93,12 @@ export interface AdminFinanceAccess {
   readonly permissions: readonly AdminFinancePermission[];
 }
 
-// ---- reads and commands -------------------------------------------------------------------------------------------------
-
 export type FinanceRead<T> =
   | { readonly kind: 'ready'; readonly data: T }
   | { readonly kind: 'not-found' }
   | { readonly kind: 'not-wired' }
   | { readonly kind: 'failed'; readonly failure: Failure; readonly retryAfterSec?: number };
 
-/**
- * What the server said to ONE command. `unknown` = no usable answer (timeout, lost connection, 5xx, busy): the command may or may not have been done,
- * so the caller keeps the SAME key and body and never sends another command by itself. `conflict` / `refused` carry the backend code for the sentence.
- */
 export type FinanceOutcome =
   | { readonly kind: 'ok' }
   | { readonly kind: 'conflict'; readonly code: string }
@@ -132,9 +116,7 @@ export interface ConfirmCommand {
   readonly actualVnd: number;
   readonly bankId: string;
   readonly accountId: string;
-  /** Exactly as typed (only the edges are trimmed by the server): never lower-cased, leading zeros kept. */
   readonly transactionId: string;
-  /** ISO instant with its zone. */
   readonly receivedAt: string;
 }
 export interface RejectCommand {
@@ -175,12 +157,10 @@ export interface FinanceAdminSource {
   setReceiving(command: ReceivingCommand): Promise<FinanceOutcome>;
   adminAccess(userId: string): Promise<FinanceRead<AdminFinanceAccess>>;
   changeAccess(command: AccessCommand): Promise<FinanceOutcome>;
-  /** Bank transfers the SePay automation did not credit and that wait for an Administrator (read needs the finance read right). */
   sepayQueue(): Promise<FinanceRead<readonly SepayHold[]>>;
   sepayDismiss(command: SepayDismissCommand): Promise<FinanceOutcome>;
 }
 
-/** Nothing connected: every read says so, every command is refused before it leaves the page. No sample data exists in this build. */
 export const NOT_WIRED_FINANCE_ADMIN: FinanceAdminSource = {
   rights: async () => ({ kind: 'not-wired' }),
   topups: async () => ({ kind: 'not-wired' }),
@@ -197,16 +177,10 @@ export const NOT_WIRED_FINANCE_ADMIN: FinanceAdminSource = {
   sepayDismiss: async () => ({ kind: 'not-wired' }),
 };
 
-// ---- money and time -----------------------------------------------------------------------------------------------------
-
 export function formatVndAmount(amount: number): string {
   return `${String(Math.abs(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
 }
 
-/**
- * "60.000" / "60000" -> 60000. A dot is accepted ONLY as a thousands separator ("60.000", never "60000.5" or "6.0000"): a stray decimal point
- * must not silently become a bigger amount. Anything else, zero or more than 12 digits -> undefined.
- */
 export function parseActualVnd(text: string): number | undefined {
   const value = text.trim();
   if (/^[1-9]\d{0,11}$/.test(value)) {
@@ -218,13 +192,8 @@ export function parseActualVnd(text: string): number | undefined {
   return undefined;
 }
 
-/** A bank can be 5 minutes ahead of this server; more than that is a typing error, the same tolerance the server applies. */
 export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
-/**
- * `<input type="datetime-local">` value ("2026-10-18T09:30") read in the browser's zone -> an ISO instant WITH its zone (Z), or undefined when it
- * is empty, not a date or in the future. Never defaults to "now": the Admin must say when the money arrived.
- */
 export function receivedAtFrom(value: string, nowMs: number): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
     return undefined;
@@ -238,8 +207,6 @@ export function receivedAtFrom(value: string, nowMs: number): string | undefined
 
 export const TRANSACTION_ID_MAX = 128;
 
-// ---- confirmation form --------------------------------------------------------------------------------------------------
-
 export interface ConfirmDraft {
   readonly actual: string;
   readonly transactionId: string;
@@ -250,12 +217,10 @@ export const EMPTY_CONFIRM_DRAFT: ConfirmDraft = { actual: '', transactionId: ''
 
 export interface ConfirmChecked {
   readonly errors: { actual?: string; transactionId?: string; receivedAt?: string; accountId?: string };
-  /** Present only when every field is valid: exactly what would be sent (the account must be one that receives now). */
   readonly ready?: { readonly actualVnd: number; readonly transactionId: string; readonly receivedAt: string; readonly account: ReceivingAccount };
   readonly mismatch: boolean;
 }
 
-/** Checks the form. A transaction code is kept EXACTLY as typed (case and leading zeros); only the two edges are trimmed, as the server does. */
 export function checkConfirm(draft: ConfirmDraft, requestedVnd: number, accounts: readonly ReceivingAccount[], nowMs: number): ConfirmChecked {
   const errors: { actual?: string; transactionId?: string; receivedAt?: string; accountId?: string } = {};
   const actualVnd = parseActualVnd(draft.actual);
@@ -282,8 +247,6 @@ export function checkConfirm(draft: ConfirmDraft, requestedVnd: number, accounts
   return { errors, mismatch: actualVnd !== requestedVnd, ready: { actualVnd, transactionId, receivedAt, account } };
 }
 
-// ---- reject reasons -----------------------------------------------------------------------------------------------------
-
 export type RejectReason = 'NOT_RECEIVED' | 'AMOUNT_MISMATCH' | 'DUPLICATE_REQUEST' | 'INVALID_REQUEST' | 'OTHER';
 export const REJECT_REASONS: readonly RejectReason[] = ['NOT_RECEIVED', 'AMOUNT_MISMATCH', 'DUPLICATE_REQUEST', 'INVALID_REQUEST', 'OTHER'];
 export const REJECT_REASON_LABEL: Record<RejectReason, string> = {
@@ -293,8 +256,6 @@ export const REJECT_REASON_LABEL: Record<RejectReason, string> = {
   INVALID_REQUEST: 'Yêu cầu không hợp lệ',
   OTHER: 'Lý do khác',
 };
-
-// ---- new receiving account ----------------------------------------------------------------------------------------------
 
 export interface AccountDraft {
   readonly bankId: string;
@@ -306,7 +267,6 @@ export interface AccountChecked {
   readonly ready?: { readonly bankId: string; readonly accountNumber: string; readonly accountHolder: string };
 }
 
-/** The same shapes the server accepts. The number stays TEXT (leading zeros kept); only spaces and dashes typed for readability are removed. */
 export function checkAccount(draft: AccountDraft): AccountChecked {
   const errors: { bankId?: string; accountNumber?: string; accountHolder?: string } = {};
   const bankId = draft.bankId.trim().toUpperCase();
@@ -324,9 +284,6 @@ export function checkAccount(draft: AccountDraft): AccountChecked {
   return Object.keys(errors).length > 0 ? { errors } : { errors, ready: { bankId, accountNumber, accountHolder } };
 }
 
-// ---- words --------------------------------------------------------------------------------------------------------------
-
-/** What each backend code is shown as. A code not listed gets the generic sentence: the page never echoes a server string. */
 export const FINANCE_MESSAGE: Readonly<Record<string, string>> = {
   VERSION_CONFLICT: 'Yêu cầu vừa được thay đổi ở nơi khác. Đã tải lại dữ liệu, hãy kiểm tra rồi thao tác lại nếu cần.',
   TOPUP_REQUEST_STATE_CONFLICT: 'Yêu cầu này đã được xử lý. Đã tải lại trạng thái mới nhất.',
@@ -352,11 +309,7 @@ export function messageOf(code: string): string {
   return FINANCE_MESSAGE[code] ?? FINANCE_GENERIC_MESSAGE;
 }
 
-/** First 8 characters of an identifier, for a table cell. The full value is shown on the detail page. */
 export const shortId = (id: string): string => id.slice(0, 8);
-
-
-// ---- SePay: transfers held for an Administrator ---------------------------------------------------------------------------------
 
 export interface SepayHold {
   readonly inboxId: string;
@@ -383,7 +336,6 @@ export interface SepayDismissCommand {
   readonly reason: SepayDismissReason;
 }
 
-/** Why the automation kept a transfer instead of crediting it, in plain Vietnamese. An unknown code is shown as such, never guessed. */
 export const SEPAY_HOLD_LABEL: Record<string, string> = {
   NO_CODE: 'Nội dung chuyển khoản không có mã nạp (NAP…)',
   CODE_FORMAT: 'Mã nạp trong nội dung bị sai định dạng',

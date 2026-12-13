@@ -43,11 +43,10 @@ describe('account origin policy (staging fixture mode removed, Owner 2026-11-07)
   it('maps origin to the display status, and still recognises the stored origins (the legacy one included)', () => {
     expect(phoneVerificationStatusOf('PHONE_VERIFIED')).toBe('VERIFIED');
     expect(phoneVerificationStatusOf('STAGING_FIXTURE')).toBe('UNVERIFIED_TEST');
-    // A no-proof test account is never shown as VERIFIED.
     expect(phoneVerificationStatusOf('TEST_UNVERIFIED')).toBe('UNVERIFIED_TEST');
     expect(isAccountOrigin('TEST_UNVERIFIED')).toBe(true);
     expect(isAccountOrigin('PHONE_VERIFIED')).toBe(true);
-    expect(isAccountOrigin('STAGING_FIXTURE')).toBe(true); // the CHECK constraint still allows it: reading such a row must not crash
+    expect(isAccountOrigin('STAGING_FIXTURE')).toBe(true);
     expect(isAccountOrigin('ADMIN_PROVISIONED')).toBe(true);
     for (const value of ['', 'verified', null, undefined, 1, 'ADMIN', 'admin_provisioned']) {
       expect(isAccountOrigin(value)).toBe(false);
@@ -82,7 +81,6 @@ describe('account origin policy — TEST_UNVERIFIED (no-OTP test registration)',
       const on = createAccountOriginPolicy({ appEnv, unverifiedTestModeEnabled: true });
       expect(on.unverifiedTestMode).toBe(true);
       expect(on.allows(testUnverified)).toBe(true);
-      // Verified accounts keep working next to it; registration stays open.
       expect(on.allows(verified)).toBe(true);
       const off = createAccountOriginPolicy({ appEnv, unverifiedTestModeEnabled: false });
       expect(off.unverifiedTestMode).toBe(false);

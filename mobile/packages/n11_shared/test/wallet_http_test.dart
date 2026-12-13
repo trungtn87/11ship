@@ -4,10 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// The REAL wallet source of the 11Ship app (M04) against a scripted server: the contract path and body of every read and write, the strict parse of an
-// answer, the Idempotency-Key of an intent (kept while the outcome is unknown, forgotten on a definite answer) and the closed mapping from a refusal or a
-// lost answer to a sentence. Nothing here moves money: the source only asks the server.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 const String walletId = 'a1b2c3d4-0000-4000-8000-000000000001';
 
@@ -122,6 +118,26 @@ void main() {
     expect(await source.txns(TxnFilter.withdraw), isA<WalletEmpty<List<WalletTxn>>>());
   });
 
+  test('history: a balance adjustment is a signed ledger row and never breaks the page', () async {
+    final t = await signedIn();
+    final HttpWalletSource source = HttpWalletSource(session: t.session);
+    t.api.routes['GET /v1/driver/wallet/transactions?type=all&limit=3'] = (String m, String p, Map<String, String> h, String b) async => ok(200, <String, Object?>{
+          'items': <Object?>[
+            <String, Object?>{'id': 'L:4', 'type': 'adjustment', 'amount_vnd': -5000, 'at': '2026-10-18T09:40:00.000Z', 'status': 'success', 'order_ref': null, 'request_id': null, 'request_kind': null},
+            <String, Object?>{'id': 'L:5', 'type': 'adjustment', 'amount_vnd': 2000, 'at': '2026-10-18T09:30:00.000Z', 'status': 'success', 'order_ref': null, 'request_id': null, 'request_kind': null},
+          ],
+          'next_cursor': null,
+        });
+    final WalletLoad<List<WalletTxn>> recent = await source.recentTxns();
+    final List<WalletTxn> rows = (recent as WalletReady<List<WalletTxn>>).value;
+    expect(rows.map((WalletTxn r) => r.type), <TxnType>[TxnType.adjustment, TxnType.adjustment]);
+    expect(rows[0].amount, -5000);
+    expect(rows[1].amount, 2000);
+    expect(rows[0].isLedgerMovement, isTrue);
+    expect(txnMatches(TxnFilter.all, TxnType.adjustment), isTrue);
+    expect(txnMatches(TxnFilter.commission, TxnType.adjustment), isFalse);
+  });
+
   test('history: one page at a time with the server cursor, "more" continues where it stopped until the whole history is read (no cap)', () async {
     final t = await signedIn();
     final HttpWalletSource source = HttpWalletSource(session: t.session);
@@ -143,7 +159,6 @@ void main() {
     expect(third.map((WalletTxn r) => r.id), <String>['L:c']);
     expect(source.hasMoreTxns(TxnFilter.commission), isFalse);
     expect(((await source.moreTxns(TxnFilter.commission)) as WalletReady<List<WalletTxn>>).value, isEmpty);
-    // Reloading the filter starts again from the newest page.
     await source.txns(TxnFilter.commission);
     expect(source.hasMoreTxns(TxnFilter.commission), isTrue);
   });
@@ -213,7 +228,6 @@ void main() {
     expect(posts.length, 2);
     expect(posts[0].headers['idempotency-key'], posts[1].headers['idempotency-key']);
     expect(jsonDecode(posts[1].body), <String, Object?>{'amount_vnd': 150000});
-    // The intent is done: the same amount again is a NEW command with a NEW key.
     await source.createTopup(150000);
     final List<RecordedRequest> after = t.api.to('POST', '/v1/driver/wallet/topup-requests');
     expect(after[2].headers['idempotency-key'], isNot(after[1].headers['idempotency-key']));

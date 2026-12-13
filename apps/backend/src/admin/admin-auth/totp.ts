@@ -1,15 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { TOTP_DIGITS, TOTP_PERIOD_SECONDS } from './admin-auth-constants';
 
-// TOTP (RFC 6238) over HOTP (RFC 4226), SHA-1, node:crypto only. A "step" is floor(unix seconds / 30).
-
 const CODE_PATTERN = /^[0-9]{6}$/;
 
 export function isTotpCodeShape(value: unknown): value is string {
   return typeof value === 'string' && CODE_PATTERN.test(value);
 }
 
-/** HOTP value for a counter, zero-padded to 6 digits (leading zeros are significant). */
 export function hotp(secret: Buffer, counter: number): string {
   if (!Number.isSafeInteger(counter) || counter < 0) {
     throw new RangeError('counter out of range');
@@ -34,11 +31,6 @@ function codesEqual(a: string, b: string): boolean {
   return timingSafeEqual(Buffer.from(a, 'ascii'), Buffer.from(b, 'ascii'));
 }
 
-/**
- * The accepted step for a submitted code, or undefined. Only the current and the previous step are tried (both are
- * always computed and compared in constant time), and a step is accepted only if it is greater than the last accepted
- * step of the factor, so a code can never be used twice and the accepted step only moves forward.
- */
 export function matchTotp(
   secret: Buffer,
   code: string,

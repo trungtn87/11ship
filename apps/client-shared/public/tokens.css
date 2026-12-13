@@ -1,5 +1,3 @@
-/* Design tokens of 11Food and 11Ship (design set v2.0.2, 03-ui-catalog section 1).
-   Colours, font, 4px grid, 48px controls and 12px radius are fixed by the Owner; change them only on a new Owner decision. */
 
 @font-face {
   font-family: 'Plus Jakarta Sans';
@@ -10,19 +8,17 @@
 }
 
 :root {
-  /* Brand */
   --c-yellow: #d8ad18;
-  --c-yellow-strong: #b88f0a; /* pressed / text-on-white accent, AA on white */
-  --c-yellow-soft: #fbf1cf; /* notices, soft highlights */
+  --c-yellow-strong: #b88f0a;
+  --c-yellow-soft: #fbf1cf;
   --c-yellow-faint: #fdf8e6;
   --c-black: #2a2a2e;
   --c-white: #ffffff;
   --c-bg: #f2f1ee;
 
-  /* Neutrals */
   --c-ink: var(--c-black);
-  --c-ink-2: #55555b; /* secondary text, 7.3:1 on white */
-  --c-ink-3: #6f6f75; /* captions, 4.9:1 on white */
+  --c-ink-2: #55555b;
+  --c-ink-3: #6f6f75;
   --c-line: #e3e1db;
   --c-line-strong: #cfccc3;
   --c-surface: var(--c-white);
@@ -30,7 +26,6 @@
   --c-disabled-bg: #ebe9e4;
   --c-disabled-ink: #8a8a8f;
 
-  /* Status (always paired with text and an icon, never colour alone) */
   --c-success: #2e7d32;
   --c-success-soft: #e6f3e7;
   --c-error: #c62828;
@@ -38,7 +33,6 @@
   --c-info: #2563eb;
   --c-info-soft: #e8effd;
 
-  /* Shape and spacing (4px grid) */
   --r-control: 12px;
   --r-card: 16px;
   --r-pill: 999px;
@@ -52,19 +46,16 @@
   --gap-8: 32px;
   --pad: 16px;
 
-  /* Type */
   --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --fs-body: 15px;
   --fs-caption: 13px;
   --fs-title: 22px;
   --fs-h2: 18px;
 
-  /* Elevation */
   --shadow-card: 0 1px 2px rgba(42, 42, 46, 0.06), 0 4px 12px rgba(42, 42, 46, 0.05);
   --shadow-sheet: 0 -8px 32px rgba(42, 42, 46, 0.18);
   --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.55);
 
-  /* Safe areas (phones with a notch / gesture bar) */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 

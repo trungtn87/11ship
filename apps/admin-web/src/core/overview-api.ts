@@ -1,5 +1,3 @@
-// HTTP client of the overview (M12-A): GET /v1/admin/overview. Cookie-only, read-only. Every answer is parsed strictly: a body that does not have
-// the documented shape is "unknown", never half-shown numbers. Nothing is stored here.
 
 import { failureOf } from './accounts-api.js';
 import { ApiClient, ApiResult, record, str } from './api.js';
@@ -204,7 +202,6 @@ function parseQueueSource(value: unknown): QueueSource | undefined {
   return raw.status === 'OK' && safeInt(raw.count) && raw.count >= 0 && typeof raw.truncated === 'boolean' ? { kind, status: 'OK', count: raw.count, truncated: raw.truncated } : undefined;
 }
 
-/** A queue answer is all-or-nothing: one malformed source or row makes the whole answer unknown (the page says so), never a half list. Every kind appears exactly once. */
 export function parseActionQueue(data: Record<string, unknown>): ActionQueue | undefined {
   const generatedAt = iso(data.generated_at);
   if (generatedAt === undefined || !Array.isArray(data.sources) || !Array.isArray(data.items) || !safeInt(data.total) || data.total !== data.items.length) {
@@ -256,7 +253,6 @@ export class AdminOverviewApi extends ApiClient {
   }
 }
 
-/** The real OverviewSource. It keeps nothing: no figures, no period. */
 export function createOverviewSource(api: AdminOverviewApi): OverviewSource {
   return {
     async read(query): Promise<OverviewRead> {

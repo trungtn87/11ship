@@ -2,7 +2,6 @@ import CryptoKit
 import Security
 import Foundation
 
-/// One accepted fix, as the recorder hands it over (the Swift side of Fix in LocationReporter.kt).
 struct Fix {
     let lat: Double
     let lon: Double
@@ -11,7 +10,6 @@ struct Fix {
     let simulated: Bool
 }
 
-/// The same rules as ReportRules in LocationReporter.kt: an invalid fix is never sent.
 enum ReportRules {
     static let maxAccuracyM = 1000.0
     static let maxAgeMs: Int64 = 120_000
@@ -27,18 +25,15 @@ enum ReportRules {
         return (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
     }
 
-    /// A one-way digest that tells "the same session" from another without keeping the token.
     static func fingerprint(_ token: String) -> String {
         SHA256.hash(data: Data(token.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Only an https address of the app's own server is accepted.
     static func validBase(_ base: String) -> Bool {
         base.range(of: "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$", options: .regularExpression) != nil
     }
 }
 
-/// Where the session token comes from: the app's Keychain entry (same service/account as n11_native_ios TokenStore). Nil = no session.
 enum SessionLink {
     static func token() -> String? {
         let query: [String: Any] = [

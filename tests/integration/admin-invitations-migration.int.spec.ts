@@ -9,16 +9,12 @@ import { Client } from 'pg';
 import { assertTestDatabaseTarget } from './support/assert-test-target';
 import { REPO_ROOT } from './support/test-helpers';
 
-// M01-D-ADMIN-1A - the migration file obeys the repository rules and creates exactly the designed objects; down then up
-// works. The down/up run happens INSIDE a transaction that is always rolled back, on the guarded test database only
-// (assertTestDatabaseTarget runs first), so the database is unchanged afterwards.
 describe('M01-D-ADMIN-1A - admin invitations migration', () => {
   const dir = path.join(REPO_ROOT, 'database', 'migrations');
   const FILE = '1792108800000_create-admin-invitations.sql';
   const sql = readFileSync(path.join(dir, FILE), 'utf8');
   const upSql = (sql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
   const downSql = sql.split('-- Down Migration')[1] as string;
-  // M01-D-ADMIN-1B references app.admin_invitations, so its Down runs before ours and its Up after ours.
   const OPERATIONS_FILE = '1792195200000_create-admin-sensitive-operations.sql';
   const operationsSql = readFileSync(path.join(dir, OPERATIONS_FILE), 'utf8');
   const operationsUpSql = (operationsSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
@@ -72,7 +68,6 @@ describe('M01-D-ADMIN-1A - admin invitations migration', () => {
 
   it('has no IF [NOT] EXISTS, no CASCADE and no seed outside comments, and creates exactly its two tables', () => {
     const statements = code(sql);
-    // DDL guards only: the PL/pgSQL body legitimately says "IF EXISTS(SELECT ...)" in a condition.
     expect(statements).not.toMatch(/\bIF\s+NOT\s+EXISTS\b/i);
     expect(statements).not.toMatch(/\b(?:CREATE|DROP|ALTER)\b[^;]*\bIF\s+EXISTS\b/i);
     expect(statements).not.toMatch(/\bCASCADE\b/i);
@@ -138,16 +133,13 @@ describe('M01-D-ADMIN-1A - admin invitations migration', () => {
 
   it('up -> down -> up (in a transaction that is rolled back) leaves no orphan and restores the exact object inventory', async () => {
     await assertTestDatabaseTarget(client);
-    // M02 adds a column and constraints to app.admin_invitation_permissions: its migration is newer, so it goes down first and up last.
     const catalogFile = readdirSync(dir).find((name) => name.endsWith('menu-category-admin.sql')) as string;
     const catalogSql = readFileSync(path.join(dir, catalogFile), 'utf8');
     const catalogUpSql = (catalogSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
     const catalogDownSql = catalogSql.split('-- Down Migration')[1] as string;
-    // The shop-management right (M02) is newer still: it goes down before the catalog right and comes back after it.
     const shopsSql = readFileSync(path.join(dir, readdirSync(dir).find((name) => name.endsWith('admin-shop-manage-right.sql')) as string), 'utf8');
     const shopsUpSql = (shopsSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
     const shopsDownSql = shopsSql.split('-- Down Migration')[1] as string;
-    // The order-cancel right (OD-12) is newer than the shop-management right: it goes down first and comes back last.
     const cancelSql = readFileSync(path.join(dir, readdirSync(dir).find((name) => name.endsWith('admin-order-cancel-right.sql')) as string), 'utf8');
     const cancelUpSql = (cancelSql.split('-- Down Migration')[0] as string).replace('-- Up Migration', '');
     const cancelDownSql = cancelSql.split('-- Down Migration')[1] as string;
@@ -155,12 +147,12 @@ describe('M01-D-ADMIN-1A - admin invitations migration', () => {
     expect(before.length).toBeGreaterThan(0);
     await client.query('BEGIN');
     try {
-      await client.query(M13_DOWN_SQL); // M13 is the newest of all: down first, up last
+      await client.query(M13_DOWN_SQL);
       await client.query(cancelDownSql);
       await client.query(shopsDownSql);
       await client.query(catalogDownSql);
-      await client.query(ACCOUNT_SCOPE_DOWN_SQL); // the newest migration changes app.users: down first, up last
-      await client.query(SMS_GATEWAY_DOWN_SQL); // the SMS queue references the activation challenges: newest, down first, up last
+      await client.query(ACCOUNT_SCOPE_DOWN_SQL);
+      await client.query(SMS_GATEWAY_DOWN_SQL);
       for (const statement of ACTIVATION_DOWN_SQL) {
         await client.query(statement);
       }
@@ -168,7 +160,6 @@ describe('M01-D-ADMIN-1A - admin invitations migration', () => {
       await client.query(downSql);
       expect(await inventory()).toEqual([]);
       await client.query(upSql);
-      // The catalog right (M02) comes back last, so at this point exactly its own objects are missing.
       expect(await inventory()).toEqual(before.filter((item) => !item.includes('catalog') && !item.includes('shops') && !item.includes('cancel_orders')));
       await client.query(operationsUpSql);
       for (const statement of ACTIVATION_UP_SQL) {

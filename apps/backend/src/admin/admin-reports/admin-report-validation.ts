@@ -4,9 +4,6 @@ import { OVERVIEW_RANGES, OverviewRange } from '../admin-m12/vietnam-time';
 import { ReportBasis } from '../../orders-delivery/delivery/delivery-report-reader';
 import { REPORT_KINDS, ReportKind } from './report-builder';
 
-// Strict parsers of the report routes (M12-E). The filter is closed: a range, the two days of a custom range, and the moment deliveries are counted at. Nothing else is accepted,
-// and an export is created by POST only (never a GET that streams "everything").
-
 const invalid = (): never => {
   throw new AppError('ADMIN_INPUT_INVALID');
 };
@@ -47,7 +44,6 @@ function plain(value: unknown, allowed: readonly string[]): Record<string, unkno
   return value as Record<string, unknown>;
 }
 
-/** GET /reports/:kind?range=&from=&to=&basis= */
 export const parseReportQuery = (query: unknown): ReportFilter => fromSource(plain(query, ['range', 'from', 'to', 'basis']));
 
 export interface ExportBody {
@@ -56,7 +52,6 @@ export interface ExportBody {
   readonly filter: ReportFilter;
 }
 
-/** POST /reports/exports {kind, format, range, from?, to?, basis?} */
 export function parseExportBody(body: unknown): ExportBody {
   const source = plain(body, ['kind', 'format', 'range', 'from', 'to', 'basis']);
   const format = source.format;

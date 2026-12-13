@@ -1,5 +1,3 @@
-// M08 data of the apps: the inbox rows, the answer of opening one, the account's settings. Parsed strictly from the server's JSON: a body that is not what
-// the contract says is a [FormatException], never a half-filled screen. Nothing here invents a value.
 
 enum NotificationCategory { orders, reminders, walletProfile, available }
 
@@ -25,7 +23,6 @@ TargetType _target(String value) => switch (value) {
       _ => throw const FormatException('target'),
     };
 
-/// Which list a [TargetType.deliveryList] notification opens: the offers a Shipper may take, or the account's own active deliveries.
 enum TargetList { offers, active }
 
 class NotificationTarget {
@@ -76,7 +73,6 @@ class NotificationItem {
 
   final String id;
 
-  /// The server's monotonic cursor of this account's inbox (live sync and paging).
   final int seq;
   final String kind;
   final NotificationCategory category;
@@ -86,7 +82,6 @@ class NotificationItem {
   final DateTime createdAt;
   final bool read;
 
-  /// The fact is no longer actionable (an offers card whose search closed, a reminder past its window). The row stays as history.
   final bool expired;
 
   NotificationItem copyWith({bool? read}) => NotificationItem(
@@ -162,24 +157,23 @@ class NotificationPage {
   }
 }
 
+enum NotificationAudience { customer, shop }
+
 enum OpenKind {
-  /// Open the object.
   ok,
 
-  /// The object has ended: open it as history.
   ended,
 
-  /// The right is gone: nothing about the object is shown.
   noAccess,
 }
 
-/// What opening a notification found out NOW (the right and the state are re-checked on every open; the object is then loaded from its own endpoints).
 class OpenOutcome {
-  const OpenOutcome({required this.kind, this.target, this.deliveryState, required this.expired});
+  const OpenOutcome({required this.kind, this.target, this.deliveryState, this.audience, required this.expired});
 
   final OpenKind kind;
   final NotificationTarget? target;
   final String? deliveryState;
+  final NotificationAudience? audience;
   final bool expired;
 
   factory OpenOutcome.fromJson(Object? json) {
@@ -199,7 +193,12 @@ class OpenOutcome {
       _ => throw const FormatException('outcome'),
     };
     final Object? target = json['target'];
-    return OpenOutcome(kind: kind, target: kind == OpenKind.noAccess || target == null ? null : NotificationTarget.fromJson(target), deliveryState: state as String?, expired: expired);
+    final NotificationAudience? audience = switch (json['audience']) {
+      'CUSTOMER' => NotificationAudience.customer,
+      'SHOP' => NotificationAudience.shop,
+      _ => null,
+    };
+    return OpenOutcome(kind: kind, target: kind == OpenKind.noAccess || target == null ? null : NotificationTarget.fromJson(target), deliveryState: state as String?, audience: audience, expired: expired);
   }
 }
 
@@ -218,12 +217,10 @@ class NotificationSettings {
   final bool reminders;
   final bool walletProfile;
 
-  /// Shipper app only ("Đơn có thể nhận"); null in the Food app.
   final bool? available;
   final bool sound;
   final bool vibrate;
 
-  /// False when no push can leave the server right now (provider not configured or switched off): the settings screen then says so honestly.
   final bool pushAvailable;
 
   NotificationSettings copyWith({bool? orders, bool? reminders, bool? walletProfile, bool? available, bool? sound, bool? vibrate}) => NotificationSettings(

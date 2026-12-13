@@ -6,8 +6,6 @@ import { createTestSmsRuntime, TestSmsRuntime } from './test-sms-runtime';
 import { createPlatform } from './test-sms-platform';
 import { TOOL_TEXT, ToolIo, runToolSession } from './tool-session';
 
-// TS07/TS09 (operator tool flow): scripted keyboard against a REAL runtime (listener + private state).
-
 const posix = process.platform === 'linux' || process.platform === 'darwin';
 const PHONE = '+84901234567';
 const DB = 'postgres://ship11_dev:secret@127.0.0.1:5432/ship11_dev';
@@ -120,7 +118,7 @@ describe('operator tool session', () => {
     await first.registerProvider?.sendRegisterOtp(PHONE, '111111');
     let second: TestSmsRuntime | undefined;
     const { io, out } = scripted([
-      '1', '', // see the list, go back
+      '1', '',
       async () => {
         await first.stop();
         second = startRuntime(dir);

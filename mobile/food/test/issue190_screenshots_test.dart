@@ -8,9 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// PNG renders of the issue #190 screens (setup checklist x/4, the "ready" message, the shop page with quick contact, Home with road distances),
-// built from the app's own widgets on the fakes. Skipped unless N11_SCREENSHOTS names an output directory. Fixture data, not device acceptance.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 void main() {
@@ -58,14 +55,11 @@ void main() {
     }
 
     addTearDown(tester.view.reset);
-    // 2/4: the account and the GPS point exist; the schedule and the first dish do not.
     await screen(ShopManageScreen(flows: flows), 'setup-1-two-of-four', height: 1100);
-    // 3/4: the owner set the schedule.
     server.hours = <Map<String, Object?>>[for (int d = 1; d <= 7; d++) <String, Object?>{'weekday': d, 'start_minute': 1020, 'end_minute': 1380, 'end_day_offset': 0}];
     await flows.setup.refresh();
     await flows.ops.refresh();
     await screen(ShopManageScreen(flows: flows), 'setup-2-three-of-four', height: 1100);
-    // The server activates the shop (the first dish with a picture exists): the message, once, and no checklist any more.
     server
       ..hasSellableDish = true
       ..reason = 'ONLINE';

@@ -2,7 +2,6 @@ import { describe, expect, it } from '@jest/globals';
 import { AppError } from '../../platform/common/app-errors';
 import { assertPinInArea, containingServiceArea, distanceMeters, placeOfPin, ServiceAreaRow } from './service-area-repository';
 
-// Issue #252: the pin guard and the resolver share ONE distance formula, so a save and a public read cannot disagree.
 const area: ServiceAreaRow = { serviceAreaId: '11111111-1111-4111-8111-111111111111', status: 'ACTIVE', coverage: { latitude: 21, longitude: 105, radiusMeters: 5000 } };
 const north = (metres: number): number => 21 + metres / 111194.9266;
 

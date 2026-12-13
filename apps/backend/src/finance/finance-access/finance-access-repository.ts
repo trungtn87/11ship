@@ -3,10 +3,6 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { FinanceGrantState } from './finance-access-constants';
 
-// SQL of app.admin_finance_grants (M04-B2.2a). Writers lock the row FOR UPDATE after the target's user and membership rows; the participant that
-// authorizes a finance command locks it FOR SHARE, so a revocation waits for a command that already passed the check, and a command started after
-// the revocation sees it.
-
 export interface FinanceGrantRow {
   readonly userId: string;
   readonly permissionKey: string;
@@ -40,7 +36,6 @@ function toGrant(row: RawGrant): FinanceGrantRow {
 
 @Injectable()
 export class FinanceAccessRepository {
-  /** Every right row of one administrator, in key order. A plain read. */
   async listForUser(context: TransactionContext, userId: string): Promise<FinanceGrantRow[]> {
     const result = await context.query<RawGrant>(`SELECT ${COLUMNS} FROM app.admin_finance_grants g WHERE g.user_id = $1::uuid ORDER BY g.permission_key`, [userId]);
     return result.rows.map(toGrant);
@@ -64,7 +59,6 @@ export class FinanceAccessRepository {
     return row === undefined ? undefined : toGrant(row);
   }
 
-  /** A first grant: GRANTED at version 1 (the database refuses a holder that is not an ADMIN membership). */
   async insertGranted(context: TransactionContext, input: { userId: string; permissionKey: string; grantedBy: string }): Promise<FinanceGrantRow> {
     const result = await context.query<RawGrant>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),
@@ -79,7 +73,6 @@ export class FinanceAccessRepository {
     return this.#one(result.rows[0]);
   }
 
-  /** REVOKED -> GRANTED again (the row is locked and its version checked by the caller). */
   async regrant(context: TransactionContext, input: { userId: string; permissionKey: string; grantedBy: string }): Promise<FinanceGrantRow> {
     const result = await context.query<RawGrant>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),
@@ -96,7 +89,6 @@ export class FinanceAccessRepository {
     return this.#one(result.rows[0]);
   }
 
-  /** GRANTED -> REVOKED. */
   async revoke(context: TransactionContext, input: { userId: string; permissionKey: string; revokedBy: string }): Promise<FinanceGrantRow> {
     const result = await context.query<RawGrant>(
       `WITH clock AS (SELECT date_trunc('milliseconds', clock_timestamp()) AS t),
@@ -114,7 +106,6 @@ export class FinanceAccessRepository {
 
   #one(row: RawGrant | undefined): FinanceGrantRow {
     if (row === undefined) {
-      // The row was locked and checked just before, so this is unreachable; never guess, roll the transaction back.
       throw new TechnicalError('internal', 'Finance grant was not written');
     }
     return toGrant(row);

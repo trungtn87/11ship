@@ -8,7 +8,6 @@ describe('parseSmsGateway (issue #102)', () => {
   it('is OFF by default: unset or false produces no configuration at all', () => {
     expect(parseSmsGateway({ env: {} })).toEqual({ ok: true, config: undefined });
     expect(parseSmsGateway({ env: { SMS_GATEWAY_ENABLED: 'false' } })).toEqual({ ok: true, config: undefined });
-    // Other settings alone never switch it on.
     expect(parseSmsGateway({ env: { SMS_GATEWAY_RECIPIENT_MODE: 'OPEN' } })).toEqual({ ok: true, config: undefined });
   });
 

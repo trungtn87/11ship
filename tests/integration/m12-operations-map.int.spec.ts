@@ -7,10 +7,6 @@ import { ActivatedAdmin, activatedAdmin, getAs, permission, purgeGrants, systemL
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { purgeShopDisplayCodes } from './support/shop-display-fixtures';
 
-// Issue #262 (IV) on a REAL PostgreSQL: GET /v1/admin/overview/map, the data behind "Bản đồ vận hành". Real coordinates only, as much as the actor's rights allow: shops
-// need the SHOP app VIEW, Shippers the DRIVER app VIEW (their NAMES also need the review right), the zones either. A position is LIVE up to 120 s, STALE up to 600 s and is not
-// given after that; an Online Shipper without a usable position is counted, never placed.
-
 const tag = randomBytes(3).toString('hex').toUpperCase();
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -94,7 +90,6 @@ describe('issue #262 — operations map (Admin API)', () => {
     for (const hidden of [drivers.lost, drivers.nopos, drivers.off]) expect(byId.has(hidden)).toBe(false);
     expect(data.shippers_without_position).toBeGreaterThanOrEqual(2);
     expect(data.shippers_online).toBeGreaterThanOrEqual(4);
-    // No name without the review right of the DRIVER app.
     expect([...byId.values()].every((s) => s.name === null)).toBe(true);
     expect(data.truncated).toBe(false);
   });

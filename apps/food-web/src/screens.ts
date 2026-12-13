@@ -15,10 +15,6 @@ import { actionButton, appPage, designOnly, guardForm, isGated } from '../../cli
 import { STATE_COPY } from '../../client-shared/src/states.js';
 import { normalizeOptionalLink, normalizePersonName, normalizeRequiredText, isValidPhone, ADDRESS_MAX, FACEBOOK_MAX, SHOP_NAME_MAX, ZALO_MAX } from '../../client-shared/src/validation.js';
 
-// 11Food screens of M01 (catalog F01-F04, F16-F23). Every screen works in two modes (see client-shared/src/screen.ts):
-// in the real app nobody is signed in and every business action is unavailable with a visible reason; in the design preview
-// the same code shows sample data labelled "Dữ liệu minh họa". No screen invents orders, shops, balances or activity.
-
 const v = (id: string, label: string): VariantDef => ({ id, label });
 const DEFAULT: readonly VariantDef[] = [v('default', 'Mặc định')];
 
@@ -36,8 +32,6 @@ function nav(env: ScreenEnv, active: string): HTMLElement {
 function guestPrompt(env: ScreenEnv, text: string): HTMLElement {
   return banner({ kind: 'info', title: 'Bạn chưa đăng nhập', text, action: { label: 'Đăng nhập', onClick: () => env.go('login') } });
 }
-
-// ---- F01-F03: guest navigation shells ---------------------------------------------------------------------------
 
 const home: ScreenDef = {
   id: 'home',
@@ -62,9 +56,6 @@ const home: ScreenDef = {
     }),
 };
 
-// F02 keeps what the person typed (and the Món/Quán choice) while they move between screens and tabs and when they press Back.
-// It lives only in memory of this page: not in the URL, not in storage, never sent anywhere. There is no search API yet (M09),
-// so nothing here ever produces a result: no shop, dish or offer is invented.
 type SearchScope = 'dish' | 'shop';
 const searchMemory: { query: string; scope: SearchScope } = { query: '', scope: 'dish' };
 const SEARCH_MAX = 100;
@@ -115,7 +106,6 @@ const search: ScreenDef = {
       });
       return element;
     });
-    // Enter must not submit anything: there is no search to run.
     const form = h('form', { class: 'c-stack', role: 'search', novalidate: true }, box.root, h('div', { class: 'c-row-flex', role: 'group', 'aria-label': 'Tìm theo' }, ...scopeButtons));
     form.addEventListener('submit', (event) => event.preventDefault());
     return appPage({
@@ -148,8 +138,6 @@ const orders: ScreenDef = {
     }),
 };
 
-// ---- F04 / F16 / F18: account -------------------------------------------------------------------------------------
-
 function openLogout(env: ScreenEnv): void {
   openDialog({
     title: 'Đăng xuất khỏi 11Food?',
@@ -168,7 +156,6 @@ function openLogout(env: ScreenEnv): void {
             env.go('home', 'guest');
             return;
           }
-          // Live: the local session is dropped first; the notice says whether the server confirmed the revoke.
           void signOutLive(env);
         },
       },
@@ -180,7 +167,6 @@ function shopEntry(env: ScreenEnv): HTMLElement {
   const shop = env.account?.shop;
   const target = shop?.state === 'COMPLETE' ? 'shop-home' : shop?.state === 'DRAFT' ? 'shop-onboarding' : 'shop-start';
   const sub = shop?.state === 'COMPLETE' ? shop.name ?? 'Cửa hàng của bạn' : shop?.state === 'DRAFT' ? 'Hồ sơ đang soạn dở — tiếp tục' : 'Đăng ký bán hàng trên 11Food';
-  // Live: entering a completed shop selects the SHOP_OWNER context on the server first (the server decides whether the person may).
   const enter = (): void => (shop?.state === 'COMPLETE' && env.mode === 'live' && env.shop !== undefined ? void enterShopContext(env) : env.go(target));
   return listItem({ icon: 'store', title: 'Quản lý cửa hàng', sub, onClick: enter });
 }
@@ -196,7 +182,6 @@ const account: ScreenDef = {
   render: (env, variant) => {
     const me = env.account;
     let page: HTMLElement;
-    // Live: ask the server about this session when the account opens; a session it calls invalid ends in app.ts (login screen).
     if (env.mode === 'live' && me !== undefined) {
       void env.auth?.me();
     }
@@ -210,7 +195,6 @@ const account: ScreenDef = {
           button({ label: 'Đăng nhập', kind: 'primary', id: 'account-login', onClick: () => env.go('login') }),
           button({ label: 'Đăng ký', kind: 'secondary', id: 'account-register', onClick: () => env.go('register') }),
           list([
-            // F07: where the shop entry lives for M01. Nobody is signed in, so it is not a link and shows no role or shop.
             listItem({ icon: 'store', title: 'Quản lý cửa hàng', sub: env.isWired('auth.login') ? 'Cần đăng nhập. Quản lý cửa hàng chưa nối trong bản này.' : `Cần đăng nhập. ${env.featureReason('auth.login')}`, soon: true, trailing: chip('Cần đăng nhập', 'soon') }),
             listItem({ icon: 'help', title: 'Trợ giúp', soon: true }),
             listItem({ icon: 'shield', title: 'Chính sách và điều khoản', soon: true }),
@@ -232,7 +216,6 @@ const account: ScreenDef = {
             shopEntry(env),
             listItem({ icon: 'mapPin', title: 'Địa chỉ nhận hàng', soon: true }),
             listItem({ icon: 'key', title: 'Đặt lại mật khẩu', onClick: () => env.go('reset') }),
-            // Live: logout is connected when the auth client exists; otherwise the row says why it does nothing.
             env.mode === 'live' && !env.isWired('auth.logout')
               ? listItem({ icon: 'logout', title: 'Đăng xuất', sub: env.featureReason('auth.logout'), soon: true })
               : listItem({ icon: 'logout', title: 'Đăng xuất', tone: 'danger', onClick: () => openLogout(env) }),
@@ -246,8 +229,6 @@ const account: ScreenDef = {
     return page;
   },
 };
-
-// ---- F17: personal profile ----------------------------------------------------------------------------------------
 
 const profile: ScreenDef = {
   id: 'profile',
@@ -294,13 +275,10 @@ const profile: ScreenDef = {
     } else if (variant === 'saving') {
       setBusy(save.button, true, 'Lưu thay đổi', 'Đang gửi…');
     }
-    // C08: edits not yet saved are asked about before leaving (the baseline is what the screen shows now).
     guardForm(env, form);
     return appPage({ title: 'Thông tin cá nhân', onBack: () => env.go('account'), bodyClass: 'c-stack', body: [form] });
   },
 };
-
-// ---- F20: shop start ----------------------------------------------------------------------------------------------
 
 const shopStart: ScreenDef = {
   id: 'shop-start',
@@ -333,8 +311,6 @@ const shopStart: ScreenDef = {
     });
   },
 };
-
-// ---- F21: shop profile form ---------------------------------------------------------------------------------------
 
 const shopOnboarding: ScreenDef = {
   id: 'shop-onboarding',
@@ -375,7 +351,6 @@ const shopOnboarding: ScreenDef = {
       return firstBad === undefined;
     };
     const saveDraft = actionButton(env, 'shop.draftSave', { label: 'Lưu hồ sơ', kind: 'secondary', type: 'submit', id: 'shop-save', onBlocked: () => void check() });
-    // Completing needs the actual position taken at the shop and an active area: never enabled from the form alone.
     const complete = button({ label: 'Hoàn tất hồ sơ', kind: 'primary', id: 'shop-complete' });
     const completeNode = gate(complete, isGated(env, 'shop.complete') ? env.featureReason('shop.complete') : 'Cần lấy vị trí thật tại quán trước khi hoàn tất.');
     const form = h('form', { class: 'c-stack', novalidate: true }, name.root, phone.root, address.root, zalo.root, facebook.root, gps, feedback, saveDraft.node, completeNode);
@@ -396,13 +371,10 @@ const shopOnboarding: ScreenDef = {
     } else if (variant === 'conflict') {
       feedback.replaceChildren(failureBanner('VERSION_CONFLICT', { onRetry: () => designOnly(env, STATE_COPY.designNoSend) }));
     }
-    // C08: unsaved shop details are asked about before leaving (the baseline is what the screen shows now).
     guardForm(env, form);
     return appPage({ title: 'Hồ sơ cửa hàng', onBack: () => env.go('shop-start'), bodyClass: 'c-stack', body: [env.sample === undefined ? undefined : chip(env.sample.label, 'warn'), form] });
   },
 };
-
-// ---- F22: pickup location -----------------------------------------------------------------------------------------
 
 const shopLocation: ScreenDef = {
   id: 'shop-location',
@@ -431,8 +403,6 @@ const shopLocation: ScreenDef = {
     return appPage({ title: 'Vị trí lấy hàng', onBack: () => env.go('shop-onboarding'), bodyClass: 'c-stack', body: [map, info, fetch.node, confirmNode, textLink('Lưu hồ sơ không có vị trí', () => env.go('shop-onboarding'))] });
   },
 };
-
-// ---- F23: shop home -----------------------------------------------------------------------------------------------
 
 const shopHome: ScreenDef = {
   id: 'shop-home',
@@ -483,8 +453,6 @@ export const FOOD_DEFINITION: AppDefinition = {
   loginPath: '/login',
   flowStart: { 'register-otp': '/register', 'reset-otp': '/reset', 'reset-password': '/reset' },
   testSmsNotice: true,
-  // M01.07: register + OTP are connected here (only on a local https runtime, see client-shared/src/app.ts).
   register: { consent: REGISTER_CONSENT },
-  // F20-F23 are connected to the shop onboarding (only on a local https runtime, see client-shared/src/app.ts). 11Ship does not set this.
   shopOnboarding: true,
 };

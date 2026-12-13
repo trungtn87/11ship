@@ -1,9 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { codeOf } from '../../platform/shared/source-scan.fixture';
 
-// Structural proof of the day ranking (M02 BXH): the sales count uses COMPLETED orders only, drops removed and superseded lines, and the
-// dishes come from the eligible shops of the area and VISIBLE items only. Comments are removed before the check.
-
 describe('Top món mua trong ngày: sales query and candidate filter', () => {
   it('counts quantities of COMPLETED orders by their completion instant, without removed or superseded lines', () => {
     const reader = codeOf('orders-delivery/orders/order-sales-reader.ts');
@@ -22,7 +19,7 @@ describe('Top món mua trong ngày: sales query and candidate filter', () => {
   it('computes the ranking from the eligible shops (the same #eligible as the dish search) and the PostgreSQL clock', () => {
     const service = codeOf('merchants/menu/discovery-service.ts');
     const body = service.slice(service.indexOf('async rankings('), service.indexOf('async #eligible') > 0 ? service.indexOf('async #eligible') : undefined);
-    expect(body).toMatch(/this\.#eligible\(context, query\.areaId, false\)/);
+    expect(body).toMatch(/this\.#eligible\(context, \{ areaId: query\.areaId, openOnly: false \}\)/);
     expect(body).toMatch(/clockNowMs\(context\)/);
     expect(body).toMatch(/rankSoldToday\(candidates, soldToday, query\.limit\)/);
   });

@@ -7,7 +7,6 @@ export type DriverActorType = 'DRIVER' | 'ADMIN' | 'SYSTEM';
 
 export interface NewDriverEvent {
   readonly driverId: string;
-  /** Dotted lower-case name, e.g. `profile.submitted`. */
   readonly eventType: string;
   readonly fromStatus?: string | null;
   readonly toStatus?: string | null;
@@ -16,7 +15,6 @@ export interface NewDriverEvent {
   readonly actorType: DriverActorType;
   readonly actorId: string | null;
   readonly reason?: string | null;
-  /** Small safe object: never a bank account number, a phone number or a name. */
   readonly detail?: Readonly<Record<string, string | number | boolean | null>>;
 }
 
@@ -34,7 +32,6 @@ export interface DriverEventRow {
   readonly createdAtMs: number;
 }
 
-/** SQL for app.driver_events: append-only history of what happened to a driver. */
 @Injectable()
 export class DriverEventRepository {
   async append(context: TransactionContext, event: NewDriverEvent): Promise<void> {
@@ -58,7 +55,6 @@ export class DriverEventRepository {
     );
   }
 
-  /** Newest first. */
   async list(context: TransactionContext, driverId: string, limit: number): Promise<DriverEventRow[]> {
     const result = await context.query<{
       event_id: string;

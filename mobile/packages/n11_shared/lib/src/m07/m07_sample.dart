@@ -1,10 +1,6 @@
 import 'm07_models.dart';
 import 'm07_source.dart';
 
-// Illustrative data for the preview build (--dart-define=M07_UI_PREVIEW=true) and for tests. Every screen fed by it carries the
-// "Dữ liệu minh họa" banner. It is an in-memory stand-in with the same state rules as the server (the Shipper cannot cancel or fail after pickup,
-// the creator's cancel after pickup opens a goods incident, ...) so the screens can be seen and tested end to end; it never reaches production flows and proves nothing about the server.
-
 const bool kM07UiPreview = bool.fromEnvironment('M07_UI_PREVIEW');
 
 final DateTime _now = DateTime.utc(2026, 10, 18, 9, 0);
@@ -36,7 +32,6 @@ AssignmentView _assignment({bool destination = true, DateTime? pickedUpAt}) =>
 
 LocationView _location(Freshness f) => LocationView(lat: 22.666, lng: 106.258, recordedAt: _now.subtract(Duration(seconds: f == Freshness.live ? 20 : 400)), ageSeconds: f == Freshness.live ? 20 : 400, freshness: f);
 
-/// The shop's "Đang xử lý" list: running deliveries, a stopped search (call again / cancel) and a failed one whose goods are not settled.
 bool _inActiveList(DeliveryView d) => d.state.isActive || d.state == DeliveryState.searchStopped || (d.incident?.isOpen ?? false);
 
 const List<FeeBand> _bands = <FeeBand>[FeeBand(index: 0, fromM: 0, toM: 3000, feeVnd: 10000), FeeBand(index: 1, fromM: 3000, toM: 6000, feeVnd: 15000), FeeBand(index: 2, fromM: 6000, toM: 10000, feeVnd: 20000)];
@@ -116,7 +111,6 @@ class SampleShopSource extends ShopDeliverySource {
     if (!d.allows('cancel')) {
       throw const M07Failure(M07FailureKind.conflict, code: 'AFTER_PICKUP_NO_CANCEL');
     }
-    // After pickup only the creator (a DIRECT call's shop) cancels: the goods stay with the Shipper until the shop settles them.
     final bool afterPickup = d.state == DeliveryState.delivering || d.state == DeliveryState.pickedUp;
     return _replace(d.copyWith(
       state: DeliveryState.cancelledByMerchant,

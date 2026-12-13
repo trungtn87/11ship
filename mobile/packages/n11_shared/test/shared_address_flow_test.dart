@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 
-// #413: the one address flow for Đặt món and Gọi ship. Block (A) -> saved list (B) -> map (C), with the rules of the approved design.
-
 DeliveryAddress _saved(String id,
         {String? note,
         String? name,
@@ -62,7 +60,6 @@ class _Search implements PlaceSearchApi {
   Future<List<PlaceSearchResult>> search(String query) async => rows;
 }
 
-/// The map of C in tests: shows the pin as text and lets the test move it.
 Widget _map(BuildContext context, double? lat, double? lng,
         void Function(double, double) onPick) =>
     Column(children: <Widget>[
@@ -180,6 +177,69 @@ void main() {
     expect(find.text('22.66,106.25'), findsOneWidget);
   });
 
+  testWidgets('with no address in use the map button reads Chọn trên bản đồ and opens the map',
+      (WidgetTester tester) async {
+    final _Harness h = _Harness(
+        book: AddressBookController(api: _Book(<DeliveryAddress>[_saved('h1')])));
+    await h.mount(tester);
+    expect(find.text('Chọn trên bản đồ'), findsOneWidget);
+    expect(find.text('Sửa'), findsNothing);
+    await tester.tap(find.byKey(const Key('pick-edit-current')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('location-address-text')), findsOneWidget);
+  });
+
+  testWidgets('with an address in use the map button also reads Chọn trên bản đồ and opens the map',
+      (WidgetTester tester) async {
+    final _Harness h = _Harness(
+        book: AddressBookController(api: _Book(<DeliveryAddress>[_saved('h1')])),
+        initial: const AddressLocation('12 Lê Lợi',
+            latitude: 22.66, longitude: 106.25));
+    await h.mount(tester);
+    expect(find.text('Chọn trên bản đồ'), findsOneWidget);
+    expect(find.text('Sửa'), findsNothing);
+    await tester.tap(find.byKey(const Key('pick-edit-current')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('location-address-text')), findsOneWidget);
+  });
+
+  testWidgets(
+      'the title bar map button is a 38x38 white squircle in a 48x48 target that opens the map',
+      (WidgetTester tester) async {
+    final _Harness h = _Harness(
+        initial: const AddressLocation('12 Lê Lợi',
+            latitude: 22.66, longitude: 106.25));
+    await h.mount(tester);
+    final Finder button = find.byKey(const Key('pick-open-map'));
+    expect(tester.getSize(button), const Size(48, 48));
+    final Finder face =
+        find.descendant(of: button, matching: find.byType(Ink));
+    expect(tester.getSize(face), const Size(38, 38));
+    final BoxDecoration decoration =
+        tester.widget<Ink>(face).decoration! as BoxDecoration;
+    expect(decoration.color, const Color(0xFFFFFFFF));
+    expect(decoration.borderRadius, BorderRadius.circular(12));
+    expect(decoration.border,
+        Border.all(color: const Color(0xFFE6B800), width: 1.2));
+    expect(decoration.boxShadow, <BoxShadow>[
+      BoxShadow(
+          color: Colors.black.withValues(alpha: 0.05),
+          blurRadius: 4,
+          offset: const Offset(0, 1))
+    ]);
+    final Icon icon = tester.widget<Icon>(
+        find.descendant(of: button, matching: find.byType(Icon)));
+    expect(icon.icon, Icons.edit_location_alt_rounded);
+    expect(icon.size, 21);
+    expect(icon.color, const Color(0xFF191919));
+    expect(find.descendant(of: button, matching: find.byType(InkWell)),
+        findsOneWidget);
+    expect(find.byTooltip('Mở bản đồ'), findsOneWidget);
+    await tester.tapAt(tester.getTopLeft(button) + const Offset(2, 24));
+    await tester.pumpAndSettle();
+    expect(find.text('22.66,106.25'), findsOneWidget);
+  });
+
   testWidgets('Thêm địa chỉ mới and the map icon both open the map',
       (WidgetTester tester) async {
     final _Harness h =
@@ -275,7 +335,6 @@ void main() {
     await h.mount(tester);
     await tester.tap(find.byKey(const Key('pick-open-map')));
     await tester.pumpAndSettle();
-    // The address text is still required to save; the pin is what the fix sets.
     await tester.enterText(
         find.byKey(const Key('location-address-text')), 'Tổ 16');
     await tester.tap(find.byKey(const Key('location-current')));

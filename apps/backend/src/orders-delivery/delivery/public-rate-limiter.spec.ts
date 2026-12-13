@@ -26,8 +26,8 @@ describe('PublicRateLimiter Retry-After (whole seconds until the window ends)', 
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT; i += 1) limiter.take('a');
     expect(limiter.take('a')).toEqual({ allowed: false, retryAfterSeconds: 60 });
     clock.t += 59_500;
-    expect(limiter.take('a')).toEqual({ allowed: false, retryAfterSeconds: 1 }); // 500 ms left rounds up to 1 s
-    clock.t += 500; // exactly at the window edge: the window has ended (live while now < resetAt), so the request is served
+    expect(limiter.take('a')).toEqual({ allowed: false, retryAfterSeconds: 1 });
+    clock.t += 500;
     expect(limiter.take('a')).toEqual({ allowed: true, retryAfterSeconds: 1 });
   });
 
@@ -38,7 +38,7 @@ describe('PublicRateLimiter Retry-After (whole seconds until the window ends)', 
     expect(limiter.take('new-refused')).toEqual({ allowed: false, retryAfterSeconds: 60 });
     clock.t += 20_000;
     expect(limiter.take('another-new')).toEqual({ allowed: false, retryAfterSeconds: 40 });
-    clock.t += 40_000 + 1; // 'resident' expired, so the freed slot gives the next new identity its own bucket: served
+    clock.t += 40_000 + 1;
     expect(limiter.take('after-window')).toEqual({ allowed: true, retryAfterSeconds: 1 });
   });
 });
@@ -64,7 +64,7 @@ describe('PublicRateLimiter (P5-7b bounded store)', () => {
   it('never holds more than the hard cap, even beyond 1000 and beyond the cap, all live', () => {
     const { limiter } = make({ max: 5_000 });
     for (let i = 0; i < 1_001; i += 1) limiter.allow(`ip-${i}`);
-    expect(limiter.size).toBe(1_001); // the old 1000 threshold is no longer a cliff
+    expect(limiter.size).toBe(1_001);
     for (let i = 1_001; i < 20_000; i += 1) {
       limiter.allow(`ip-${i}`);
       expect(limiter.size).toBeLessThanOrEqual(5_000);
@@ -82,9 +82,9 @@ describe('PublicRateLimiter (P5-7b bounded store)', () => {
     expect(limiter.size).toBe(PUBLIC_TRACKING_MAX_IDENTITIES);
     const overflow = PUBLIC_TRACKING_LIMIT * 10;
     for (let i = 0; i < overflow; i += 1) expect(limiter.allow(`new-${i}`)).toBe(true);
-    expect(limiter.allow('new-after-overflow')).toBe(false); // overflow bucket spent, not served without limit
-    expect(limiter.allow(`new-${overflow + 1}`)).toBe(false); // any further new identity shares the same spent bucket
-    expect(limiter.size).toBe(PUBLIC_TRACKING_MAX_IDENTITIES); // overflow identities take no table slot
+    expect(limiter.allow('new-after-overflow')).toBe(false);
+    expect(limiter.allow(`new-${overflow + 1}`)).toBe(false);
+    expect(limiter.size).toBe(PUBLIC_TRACKING_MAX_IDENTITIES);
   });
 
   it('(b) identities already in the table keep their own bucket while the overflow bucket is spent', () => {
@@ -94,7 +94,6 @@ describe('PublicRateLimiter (P5-7b bounded store)', () => {
     limiter.allow('c');
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT * 10; i += 1) limiter.allow(`new-${i}`);
     expect(limiter.allow('new-x')).toBe(false);
-    // 'a', 'b', 'c' were never evicted and still get their full own quota.
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT - 1; i += 1) expect(limiter.allow('b')).toBe(true);
     expect(limiter.allow('b')).toBe(false);
     expect(limiter.allow('a')).toBe(true);
@@ -102,11 +101,11 @@ describe('PublicRateLimiter (P5-7b bounded store)', () => {
 
   it('a new identity gets its own bucket again once an expired entry frees a slot', () => {
     const { limiter, clock } = make({ max: 2 });
-    limiter.allow('old'); // window ends at t0 + 60 s
+    limiter.allow('old');
     clock.t += PUBLIC_TRACKING_WINDOW_MS / 2;
-    limiter.allow('live'); // window ends at t0 + 90 s
-    clock.t += PUBLIC_TRACKING_WINDOW_MS / 2 + 1; // 'old' expired, 'live' still in its window
-    expect(limiter.allow('fresh')).toBe(true); // took the freed slot
+    limiter.allow('live');
+    clock.t += PUBLIC_TRACKING_WINDOW_MS / 2 + 1;
+    expect(limiter.allow('fresh')).toBe(true);
     expect(limiter.size).toBe(2);
   });
 
@@ -116,7 +115,7 @@ describe('PublicRateLimiter (P5-7b bounded store)', () => {
     for (let i = 0; i < 10_000; i += 1) limiter.allow('attacker');
     expect(limiter.size).toBe(2);
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT - 1; i += 1) limiter.allow('victim');
-    expect(limiter.allow('victim')).toBe(false); // victim's counter survived
+    expect(limiter.allow('victim')).toBe(false);
   });
 
   it('expiry frees room: expired buckets are discarded before any live one is evicted', () => {
@@ -125,11 +124,11 @@ describe('PublicRateLimiter (P5-7b bounded store)', () => {
     limiter.allow('old2');
     clock.t += PUBLIC_TRACKING_WINDOW_MS / 2;
     limiter.allow('live');
-    clock.t += PUBLIC_TRACKING_WINDOW_MS / 2 + 1; // old1/old2 expired, live not
+    clock.t += PUBLIC_TRACKING_WINDOW_MS / 2 + 1;
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT - 1; i += 1) limiter.allow('live');
     expect(limiter.allow('new')).toBe(true);
-    expect(limiter.size).toBe(2); // live + new; both expired buckets gone
-    expect(limiter.allow('live')).toBe(false); // live was not evicted, its counter is intact
+    expect(limiter.size).toBe(2);
+    expect(limiter.allow('live')).toBe(false);
   });
 
   it('an identity whose window ended is re-inserted at the tail so head order stays expiry order', () => {
@@ -137,22 +136,20 @@ describe('PublicRateLimiter (P5-7b bounded store)', () => {
     limiter.allow('a');
     clock.t += PUBLIC_TRACKING_WINDOW_MS / 2;
     limiter.allow('b');
-    clock.t += PUBLIC_TRACKING_WINDOW_MS / 2 + 1; // a expired, b live
-    limiter.allow('a'); // fresh window for a, now the newest
-    limiter.allow('c'); // full of live buckets (b, a): the oldest live one is b
+    clock.t += PUBLIC_TRACKING_WINDOW_MS / 2 + 1;
+    limiter.allow('a');
+    limiter.allow('c');
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT - 1; i += 1) limiter.allow('a');
-    expect(limiter.allow('a')).toBe(false); // a kept its counter; b was the one evicted
+    expect(limiter.allow('a')).toBe(false);
   });
 
   it('work per request is bounded: a mass of expired buckets is drained a few per call, never scanned whole', () => {
     const batch = 8;
     const { limiter, clock } = make({ batch });
     for (let i = 0; i < 5_000; i += 1) limiter.allow(`ip-${i}`);
-    clock.t += PUBLIC_TRACKING_WINDOW_MS + 1; // all 5000 expired
+    clock.t += PUBLIC_TRACKING_WINDOW_MS + 1;
     limiter.allow('fresh');
-    // One call removed at most `batch` entries (plus the one it inserted); the old code removed all 5000 in a single request.
     expect(limiter.size).toBe(5_000 - batch + 1);
-    // Steady state: the backlog drains at `batch` per call, so it is gone after ceil(5000/batch) calls.
     for (let i = 0; i < Math.ceil(5_000 / batch); i += 1) limiter.allow('fresh');
     expect(limiter.size).toBe(1);
   });
@@ -167,7 +164,7 @@ describe('PublicRateLimiter window edge: a window is live while now < resetAt (h
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT; i += 1) limiter.take('a');
     clock.t += W - 1;
     expect(limiter.take('a')).toEqual({ allowed: false, retryAfterSeconds: 1 });
-    clock.t += 1; // now == resetAt
+    clock.t += 1;
     expect(limiter.take('a')).toEqual({ allowed: true, retryAfterSeconds: 1 });
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT - 1; i += 1) expect(limiter.allow('a')).toBe(true);
     expect(limiter.allow('a')).toBe(false);
@@ -182,14 +179,13 @@ describe('PublicRateLimiter window edge: a window is live while now < resetAt (h
 
   it('(b) overflow: the spent shared window ends at its resetAt, and the next shared window starts there with a full quota', () => {
     const { limiter, clock } = make({ max: 1 });
-    limiter.allow('resident'); // resident and the overflow window both start at t0, so they end together
+    limiter.allow('resident');
     for (let i = 0; i < OVERFLOW; i += 1) limiter.take(`new-${i}`);
     expect(limiter.take('new-refused')).toEqual({ allowed: false, retryAfterSeconds: 60 });
     clock.t += W - 1;
     expect(limiter.take('still-refused')).toEqual({ allowed: false, retryAfterSeconds: 1 });
-    clock.t += 1; // now == overflow.resetAt: resident expired, its slot is free
+    clock.t += 1;
     expect(limiter.take('n1')).toEqual({ allowed: true, retryAfterSeconds: 1 });
-    // n1 now holds the only slot, so the next new identity goes to the overflow path, which must be a fresh window
     for (let i = 0; i < OVERFLOW; i += 1) expect(limiter.allow(`m-${i}`)).toBe(true);
     expect(limiter.allow('m-refused')).toBe(false);
   });
@@ -199,7 +195,7 @@ describe('PublicRateLimiter window edge: a window is live while now < resetAt (h
     limiter.allow('resident');
     clock.t += W;
     for (let i = 0; i < PUBLIC_TRACKING_LIMIT; i += 1) expect(limiter.allow('fresh')).toBe(true);
-    expect(limiter.take('fresh')).toEqual({ allowed: false, retryAfterSeconds: 60 }); // its own quota of 60, not 600
+    expect(limiter.take('fresh')).toEqual({ allowed: false, retryAfterSeconds: 60 });
     expect(limiter.size).toBe(1);
   });
 
@@ -218,7 +214,7 @@ describe('PublicRateLimiter window edge: a window is live while now < resetAt (h
     shared.clock.t += W - 1000;
     const refusedShared = shared.limiter.take('y');
     expect(refusedShared).toEqual({ allowed: false, retryAfterSeconds: 1 });
-    shared.clock.t += refusedShared.retryAfterSeconds * 1000; // now == overflow.resetAt
+    shared.clock.t += refusedShared.retryAfterSeconds * 1000;
     expect(shared.limiter.take('z').allowed).toBe(true);
   });
 });

@@ -15,7 +15,6 @@ export interface AdminAccessRow {
   readonly lastSessionMs: number | null;
 }
 
-/** SQL of the administrator list of M12-C: membership, profile, account and live sessions, read together. Writers live in the M01 repositories. */
 @Injectable()
 export class AdminAccessRepository {
   async listAdministrators(context: TransactionContext, limit: number): Promise<AdminAccessRow[]> {
@@ -52,7 +51,6 @@ export class AdminAccessRepository {
     });
   }
 
-  /** Replaces the whole permission set of an ADMIN (the caller holds the membership FOR UPDATE and has compared the fingerprint). */
   async replacePermissions(context: TransactionContext, userId: string, rows: readonly AppPermissionInput[]): Promise<void> {
     await context.query('DELETE FROM app.admin_app_permissions WHERE user_id = $1::uuid', [userId]);
     for (const row of rows) {

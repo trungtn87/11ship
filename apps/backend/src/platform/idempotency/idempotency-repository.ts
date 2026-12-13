@@ -2,11 +2,6 @@ import { TechnicalError } from '../common/app-errors';
 import { TransactionContext } from '../transaction/transaction-context';
 import { IdempotencyRecord, IdempotencyTuple, parseRecordRow } from './idempotency-record';
 
-// All SQL of app.idempotency_records lives here. Every function takes the TransactionContext of the
-// coordinating transaction and never opens a connection or a transaction of its own.
-
-// Expiry instants are read as epoch MILLISECONDS (floor of an exact numeric), which is the form bound
-// into the AAD. The table CHECKs that every instant is millisecond-aligned, so this is lossless.
 const RECORD_COLUMNS = `
   record_id, scope_type, scope_id, operation_id, idempotency_key, request_fingerprint, crypto_key_id,
   response_status, replay_format_version, replay_guard, replay_ciphertext, replay_iv, replay_tag,
@@ -14,11 +9,6 @@ const RECORD_COLUMNS = `
   floor(extract(epoch FROM replay_expires_at) * 1000)::bigint AS replay_expires_at_ms,
   floor(extract(epoch FROM dedupe_expires_at) * 1000)::bigint AS dedupe_expires_at_ms`;
 
-/**
- * Locks and returns the record of this exact tuple, if any. FOR UPDATE conflicts with cleanup and
- * with any other writer of the row. A lock timeout here is raised as the raw driver error (SQLSTATE
- * 55P03) and is deliberately NOT turned into IDEMPOTENCY_BUSY: only the advisory acquisition is.
- */
 export async function selectRecordForUpdate(
   context: TransactionContext,
   tuple: IdempotencyTuple,
@@ -31,7 +21,6 @@ export async function selectRecordForUpdate(
     [tuple.scopeType, tuple.scopeId, tuple.operationId, tuple.idempotencyKey],
   );
   if (result.rows.length > 1) {
-    // Impossible with the UNIQUE constraint; refuse to guess between two rows.
     throw new TechnicalError('internal', 'Idempotency lookup returned more than one record');
   }
   const row = result.rows[0];
@@ -53,7 +42,6 @@ export interface NewIdempotencyRecord extends IdempotencyTuple {
   readonly cryptoKeyId: string;
   readonly responseStatus: number;
   readonly replayFormatVersion: number;
-  /** Canonical JSON text of the replay guard. */
   readonly replayGuardJson: string;
   readonly replayCiphertext: Buffer;
   readonly replayIv: Buffer;
@@ -67,7 +55,6 @@ export async function insertRecord(
   context: TransactionContext,
   record: NewIdempotencyRecord,
 ): Promise<void> {
-  // Instants are written from exact epoch milliseconds (no floating-point rounding of a timestamp).
   await context.query(
     `INSERT INTO app.idempotency_records (
        record_id, scope_type, scope_id, operation_id, idempotency_key, request_fingerprint,
@@ -100,12 +87,6 @@ export async function insertRecord(
   );
 }
 
-/**
- * Fresh PostgreSQL wall clock in epoch milliseconds. clock_timestamp() moves during the
- * transaction, unlike now()/CURRENT_TIMESTAMP (frozen at BEGIN), so it stays correct after a lock
- * wait. Every instant compared with it is millisecond-aligned, so "expires_at <= fresh" on the
- * floored value is exactly "expires_at <= fresh" on the real clock; equality counts as expired.
- */
 export async function freshClockMs(context: TransactionContext): Promise<number> {
   const result = await context.query<{ now_ms: string | number }>(
     'SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS now_ms',

@@ -23,33 +23,26 @@ import { ChatRoom, ChatSeat, deliveryIsOpen, OrderChatParticipants, orderIsOpen 
 import { ChatMessageRow, OrderChatRepository } from './order-chat-repository';
 import { encodeCursor, PageQuery, SendInput } from './order-chat-validation';
 
-/** Which door the caller came through. The identifier in the path is the order (customer, shop) or the delivery (shop's direct call, Shipper). */
 export type ChatDoor = 'CUSTOMER_ORDER' | 'CUSTOMER_DIRECT' | 'SHOP_ORDER' | 'SHOP_DIRECT' | 'SHIPPER_DELIVERY';
 
-/** What the Administration's current permission rows give this account on a conversation. */
 export interface AdminAccess {
   readonly role: 'ADMIN' | 'SYSTEM';
-  /** May place / release an evidence hold (SYSTEM, or the review right on DRIVER). */
   readonly review: boolean;
 }
 
-/** A staff account asking for a room: who it is and the check of its current right, run inside the room's own transaction. */
 export interface ChatAdmin {
   readonly userId: string;
-  /** Decides the right under the admin's locks and says which kind of staff account it is (the label of its messages). */
   readonly authorize: (context: TransactionContext) => Promise<AdminAccess>;
 }
 
 interface Caller {
   readonly userId: string;
   readonly role: ChatRole;
-  /** The Shipper's driver id (SHIPPER only). */
   readonly driverId: string | null;
   readonly shopId: string | null;
   readonly shipperName: string | null;
 }
 
-/** Where a room stands in its retention (see [OrderChatService.retentionState]). */
 export interface RetentionState {
   readonly days: number;
   readonly closedAtMs: number | null;
@@ -61,16 +54,6 @@ export interface RetentionState {
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-/**
- * The order chat ("Trao đổi đơn hàng", #191): one room per order (or per direct delivery), a feed of typed messages and business milestones. Rights are decided
- * on the server at every read and every send, from the locked session and the owners' tables (see OrderChatParticipants): knowing an id grants nothing, and a
- * Shipper who lost the assignment loses the room. A message changes nothing about the order (no fee, no cancellation, no state): those are the official
- * actions of M07/M10.
- *
- * A send is ONE transaction: session locks (shared) -> the Shipper's delivery row (SHARED) -> the order row (SHARED) -> the message. Every command that ends an
- * order or a delivery updates those same rows, so it waits for the sends in flight, and a send that comes after it reads the final status and is refused: a send
- * and a close cannot both win. The Idempotency-Key is the message's own key (unique per sender): a retry returns the stored message, even after the room closed.
- */
 @Injectable()
 export class OrderChatService {
   constructor(
@@ -86,8 +69,6 @@ export class OrderChatService {
     private readonly outbox: OutboxWriter,
     private readonly settings: OpsSettingsService,
   ) {}
-
-  // ---- who is asking ---------------------------------------------------------------------------------------------------------
 
   async #caller(context: TransactionContext, principal: AuthPrincipal, door: ChatDoor): Promise<Caller> {
     if (door === 'CUSTOMER_ORDER' || door === 'CUSTOMER_DIRECT') {
@@ -125,13 +106,10 @@ export class OrderChatService {
         break;
     }
     if (seat === undefined || !seat.mayRead) {
-      // A room that is not yours reads exactly like one that does not exist.
       throw new AppError(door === 'CUSTOMER_ORDER' || door === 'SHOP_ORDER' ? 'ORDER_NOT_FOUND' : 'DELIVERY_NOT_FOUND');
     }
     return seat;
   }
-
-  // ---- read ------------------------------------------------------------------------------------------------------------------
 
   async read(principal: AuthPrincipal, door: ChatDoor, id: string, page: PageQuery): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
@@ -145,7 +123,6 @@ export class OrderChatService {
     const nowMs = await freshClockMs(context);
     const retention = await this.#retention(context, seat.room, nowMs);
     if (retention.expired) {
-      // The retention ran out: no content of the conversation is returned any more (the order / delivery events and the audit are untouched).
       return { room: { ...this.#roomView(seat), ...retention.view }, items: [], has_more: false, next_before: null, server_now: iso(nowMs) };
     }
     const milestones = systemEntries(await this.#story(context, seat.room));
@@ -161,12 +138,6 @@ export class OrderChatService {
     };
   }
 
-  // ---- the Administration (ADMIN / SYSTEM) ------------------------------------------------------------------------------------
-
-  /**
-   * The Administration reads and writes a room only while its CURRENT right to view the file allows it: `admin.authorize` runs inside this transaction, under the
-   * admin's own locks (the same check as the order / delivery detail of the Administration). There is no other door to a conversation for a staff account.
-   */
   async readForAdmin(admin: ChatAdmin, kind: ChatRoomType, id: string, page: PageQuery): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       await admin.authorize(context);
@@ -191,11 +162,6 @@ export class OrderChatService {
     return { room, mayRead: true, maySend: room.open };
   }
 
-  /**
-   * How long the history of this room is kept (the SYSTEM setting `chat.retention_days`, default 7), counted from the moment the WHOLE file closed — the order, or the
-   * direct delivery — and, when a complaint about it closed (or an evidence hold was released) later, from that later moment. An open complaint or an open
-   * evidence hold keeps the history. Expired: the feed is not returned.
-   */
   async retentionState(context: TransactionContext, room: ChatRoom, nowMs: number): Promise<RetentionState> {
     const days = (await this.settings.load(context)).settings['chat.retention_days'] as number;
     if (room.open) {
@@ -215,10 +181,6 @@ export class OrderChatService {
     return { expired: r.expired, view: { retention_days: r.days, expires_at: r.expiresAtMs === null ? null : iso(r.expiresAtMs), expired: r.expired } };
   }
 
-  /**
-   * What the Administration needs to show "Lưu lịch sử trao đổi" for a file: the days, when the file closed, when the history expires, whether a complaint or a
-   * manual hold keeps it, and what THIS account may do about it. Same view right as reading the conversation.
-   */
   async holdOverview(admin: ChatAdmin, kind: ChatRoomType, id: string): Promise<JsonObject> {
     return this.transactions.withTransaction(async (context) => {
       const access = await admin.authorize(context);
@@ -243,14 +205,10 @@ export class OrderChatService {
     });
   }
 
-  // ---- send ------------------------------------------------------------------------------------------------------------------
-
   async send(principal: AuthPrincipal, door: ChatDoor, id: string, input: SendInput, key: string | readonly string[] | undefined): Promise<JsonObject> {
     const clientKey = parseIdempotencyKey(key);
     return this.transactions.withTransaction(async (context) => {
       const caller = await this.#caller(context, principal, door);
-      // A Shipper's room is decided under the lock of the delivery row: a release / cancel / completion holds that row, so the assignment read below is the
-      // state AFTER it. (Lock order of the whole system: delivery, then order.)
       if (door === 'SHIPPER_DELIVERY') {
         if ((await this.repo.lockDeliveryState(context, id)) === undefined) {
           throw new AppError('DELIVERY_NOT_FOUND');
@@ -266,7 +224,6 @@ export class OrderChatService {
     if (stored !== undefined) {
       return this.#replay(stored, seat.room, input, caller.userId);
     }
-    // The status is read AFTER the shared lock: if a close committed first the room is closed; if it is still running the close waits for this transaction.
     const open = seat.room.type === 'ORDER' ? await this.#lockedOrderOpen(context, seat.room.id) : deliveryIsOpen((await this.repo.lockDeliveryState(context, seat.room.id)) ?? 'failed');
     if (!open) {
       throw new AppError('ORDER_CHAT_CLOSED');
@@ -289,7 +246,6 @@ export class OrderChatService {
       clientKey,
     });
     if (created === undefined) {
-      // The same key was written by a request that was still running when this one started (it committed meanwhile).
       const winner = await this.repo.findByKey(context, caller.userId, clientKey);
       if (winner === undefined) {
         throw new AppError('IDEMPOTENCY_BUSY');
@@ -331,10 +287,6 @@ export class OrderChatService {
     return clean === '' ? (caller.role === 'CUSTOMER' ? 'Khách hàng' : caller.role === 'SHOP' ? 'Quán' : 'Shipper') : [...clean].slice(0, 120).join('');
   }
 
-
-  // ---- milestones ------------------------------------------------------------------------------------------------------------
-
-  /** The business milestones of the room, from the real order / delivery events (the same source and rules as the old "Diễn biến"), one wording for everybody. */
   async #story(context: TransactionContext, room: ChatRoom) {
     if (room.type === 'DIRECT') {
       const delivery = await this.deliveries.findById(context, room.id);
@@ -347,8 +299,6 @@ export class OrderChatService {
     }
     return buildOrderStory(events, calls, 'room');
   }
-
-  // ---- views -----------------------------------------------------------------------------------------------------------------
 
   #roomView(seat: ChatSeat): JsonObject {
     return { type: seat.room.type, id: seat.room.id, open: seat.room.open, can_send: seat.maySend };

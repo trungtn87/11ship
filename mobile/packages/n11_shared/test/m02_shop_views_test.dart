@@ -41,7 +41,6 @@ Future<void> show(WidgetTester tester, Widget screen) async {
 
 Future<void> tapKey(WidgetTester tester, String key) async {
   final Finder finder = find.byKey(Key(key));
-  // A toast that is still up would cover the button for its few seconds, as it would for a person: let it go.
   await tester.pump(const Duration(seconds: 4));
   await tester.pumpAndSettle();
   await tester.ensureVisible(finder);

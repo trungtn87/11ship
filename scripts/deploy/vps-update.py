@@ -64,14 +64,12 @@ def m14_gate(release, stage):
     except (subprocess.SubprocessError, OSError):
         raise RuntimeError(stage + ': routing gate could not run; deploy stopped, nothing changed') from None
     if result.returncode != 0:
-        # The gate prints fixed messages only (its origin argument is the routing address, which the backend already uses).
         detail = result.stderr.decode(errors='replace').strip().splitlines()[:1]
         raise RuntimeError(stage + ': routing gateway is not ready for this backend; deploy stopped, nothing changed' + (' (' + detail[0] + ')' if detail else ''))
     print(result.stdout.decode(errors='replace').strip())
 
 
 def run(args, **kwargs):
-    # Suppress child stderr: DB/network errors can contain secrets. No shell evaluation.
     try:
         return subprocess.run([str(a) for a in args], check=True, stderr=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, timeout=600, **kwargs).stdout.decode().strip()
@@ -84,7 +82,6 @@ def prop(name):
 
 
 def verify_service():
-    # Refuse a different installation rather than silently probing a guessed config/user.
     if prop('User') != 'ship11' or prop('Group') != 'ship11':
         raise RuntimeError('service user/group differs; inspect installation first')
     if prop('WorkingDirectory') != str(BASE / 'current'):
@@ -93,7 +90,6 @@ def verify_service():
         raise RuntimeError('service EnvironmentFiles differs')
     if 'apps/backend/dist/main.js' not in prop('ExecStart'):
         raise RuntimeError('service ExecStart differs')
-    # Other inline overrides could make the probe disagree with the server.
     allowed_env = {'NODE_OPTIONS=--max-old-space-size=384',
                    'M13_ERROR_LOG_PATH=/var/lib/11ship/error-events.jsonl'}
     if not set(prop('Environment').split()).issubset(allowed_env):
@@ -174,10 +170,7 @@ def extract(archive, sha):
             for path in actual:
                 if not path.startswith('node_modules/') and re.search(r'(^|/)\.env($|\.)|\.(pem|key|p12|jks|keystore)$', path):
                     raise RuntimeError('secrets in artifact')
-            # TemporaryDirectory is 0700; the release tree must be readable by ship11.
             if target.exists() or target.is_symlink():
-                # A preflight refusal leaves the immutable release behind. Retry only
-                # after comparing every file against the newly verified archive.
                 verify_existing_release(target, tree)
                 make_release_readable(target)
             else:
@@ -187,8 +180,6 @@ def extract(archive, sha):
 
 
 def make_release_readable(tree):
-    # Archive/SSH umasks may leave 0700 directories or 0600 files. Only
-    # verified, secret-free release code is made readable; shared state is untouched.
     tree.chmod(0o755)
     for path in tree.rglob('*'):
         if path.is_symlink():
@@ -276,7 +267,6 @@ def approve_reviewed(release, pending):
     if not isinstance(existing, dict) or any(not isinstance(k, str) or not isinstance(v, str) or not re.fullmatch(r'[a-f0-9]{64}', v) for k, v in existing.items()):
         raise RuntimeError('invalid migration policy')
     additions = {}
-    # Validate the ENTIRE pending set before making any policy change.
     for name in pending:
         if not isinstance(name, str) or not re.fullmatch(r'[0-9]{13}_[a-z0-9-]+', name):
             raise RuntimeError('invalid pending migration name')
@@ -293,7 +283,6 @@ def approve_reviewed(release, pending):
     if not additions:
         print('pending migration hashes already approved; policy unchanged')
         return
-    # Retain a root-only recovery copy; never replace an existing approval.
     if POLICY.exists():
         with tempfile.NamedTemporaryFile(prefix='.migration-compatibility.before-', dir=POLICY.parent, delete=False) as before:
             os.fchmod(before.fileno(), 0o600)
@@ -329,7 +318,6 @@ def compatible(release, pending):
         raise RuntimeError('pending migrations require reviewed backward-compatible hashes; no schema change applied')
     policy = json.loads(POLICY.read_text())
     for name in pending:
-        # Owner-reviewed exact migration content, not a blanket --allow flag.
         if policy.get(name) != digest(release / 'database/migrations' / (name + '.sql')):
             raise RuntimeError('pending migration lacks reviewed backward-compatible hash: ' + name)
 
@@ -349,7 +337,6 @@ def backup():
             os.fsync(file.fileno())
         except (subprocess.SubprocessError, OSError):
             raise RuntimeError('backup failed; no migration applied') from None
-    # Full archive traversal/decompression, not just a non-empty file or TOC check.
     run(['pg_restore', '--list', output])
     run(['pg_restore', '--file=/dev/null', output])
     if output.stat().st_size == 0:
@@ -396,7 +383,6 @@ def reconcile_runtime_grants(release):
 
 
 def health(release):
-    # Retries cover process startup only. Strict HTTPS validation; no curl -k.
     for attempt in range(12):
         try:
             run(['systemctl', 'is-active', SERVICE])
@@ -455,7 +441,6 @@ def update(archive, sha, approve_reviewed_migrations=False):
         health(new)
         print('already running this release; checked; previous rollback target preserved')
         return
-    # Persist rollback target before switching, including if this process is interrupted.
     link('previous', old)
     save_state({'previous': str(old), 'current': str(new), 'backward_compatible': True})
     switch(new, old)
@@ -478,10 +463,8 @@ def rollback():
     state = json.loads((BASE / 'deploy-state.json').read_text())
     if state != {'previous': str(target), 'current': str(old), 'backward_compatible': True}:
         raise RuntimeError('no compatible rollback record for these releases')
-    # No down/restore. All updates using this tool gate migrations for backward compatibility.
     if json.loads(probe(old, 'plan', operator=True)):
         raise RuntimeError('database differs from current release; reconcile before code rollback')
-    # Pair check before rollback: the gateway must be ready with a valid routeVersion. The gate script comes from the release being left (it is newer).
     m14_gate(old, 'rollback')
     probe(target)
     switch(target, old)
@@ -492,11 +475,9 @@ def rollback():
 
 def prune():
     protected = {code_release(BASE / 'current'), code_release(BASE / 'previous')}
-    # No automatic deletion: only direct SHA directories, no symlinks, no shared paths.
     for path in (BASE / 'releases').iterdir():
         if path.is_symlink() or not path.is_dir() or not re.fullmatch('[a-f0-9]{40}', path.name) or path.resolve() in protected:
             continue
-        # A release with unlisted uploads, mountpoints or altered code is never garbage collected.
         manifest = path / 'MANIFEST.sha256'
         if not manifest.exists():
             raise RuntimeError('unmanaged release; manual inspection required')
@@ -514,7 +495,6 @@ def prune():
         mounts = [line.split()[4].replace('\\040', ' ') for line in Path('/proc/self/mountinfo').read_text().splitlines()]
         if any(m == str(path) or m.startswith(str(path) + '/') for m in mounts):
             raise RuntimeError('release contains a mount; refusing cleanup')
-        # Reject any symlink inside old code before recursive removal.
         if any(p.is_symlink() for p in path.rglob('*')):
             raise RuntimeError('release contains links; manual inspection required')
         shutil.rmtree(path)
@@ -555,6 +535,5 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        # Only fixed application messages; never dump child output/env/tracebacks.
         print('vps-update: ' + (str(error) if type(error) is RuntimeError else 'preflight/operation failed; inspect locally'))
         raise SystemExit(1)

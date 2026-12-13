@@ -18,19 +18,9 @@ export interface SweepResult {
   readonly stopped: number;
   readonly searchReminders: number;
   readonly pickupReminders: number;
-  /** Fee offers of a Shipper whose answer time ran out and were dropped. */
   readonly feeAnswersExpired: number;
 }
 
-/**
- * The timers of M07, driven ONLY by the stored server times, so a restart or a second instance never resets or doubles anything:
- *  - a search that reached 30 minutes STOPS (the food order is not cancelled);
- *  - the shop is reminded once at minute 5 and once at minute 15 of a search (each mark is stored when it is sent);
- *  - a Shipper who accepted and has not picked up is reminded every 5 minutes, at most 3 times (the last reminder is stored on the assignment; the count is the number of recorded `pickup_reminder` events);
- *  - a fee offer of a Shipper that the payer did not answer in the configured time is dropped and the earlier fee stays (FeeAnswerExpiry); it never extends the search.
- * Every pass re-reads the row under its lock and decides again, so a Shipper accepting at the very moment the search ends is not overtaken: whoever
- * holds the delivery row first wins, and the other finds the new state. The reminders are outbox events; notifying people is M08's job.
- */
 @Injectable()
 export class DeliverySweeper {
   constructor(
@@ -99,7 +89,6 @@ export class DeliverySweeper {
     return this.transactions.withTransaction(async (context) => {
       let count = 0;
       for (const candidate of await this.deliveries.listPickupReminderCandidates(context, BATCH)) {
-        // The delivery first, then its assignment: the same order every Shipper / shop / Admin path uses after the Shipper row.
         const delivery = await this.deliveries.lockById(context, candidate.deliveryId);
         const assignment = delivery === undefined ? undefined : await this.deliveries.lockActiveAssignment(context, candidate.deliveryId);
         if (delivery === undefined || assignment === undefined || assignment.pickedUpAtMs !== null || (delivery.state !== 'accepted' && delivery.state !== 'location_confirmed')) {
@@ -129,7 +118,6 @@ export class DeliverySweeper {
   }
 }
 
-/** Runs the sweep on a fixed interval in a real environment. Not started in tests (they call `sweep()` themselves) and never overlapping itself. */
 @Injectable()
 export class DeliverySweeperRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   #timer: ReturnType<typeof setInterval> | undefined;

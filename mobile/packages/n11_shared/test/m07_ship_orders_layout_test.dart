@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-// #394 Orders tab (Shipper): the three filters sit on ONE row, and a single delivery card is stretched across the content width (left aligned),
-// never centred or shrunk to its text. Layout only; data, polling and actions are unchanged.
-
 DeliveryView _mine(String id) {
   final DateTime now = DateTime.utc(2026, 11, 18, 9);
   return DeliveryView(
@@ -31,7 +28,6 @@ class _OneMine extends SampleShipperSource {
 }
 
 Future<void> _mount(WidgetTester tester, Widget body, {double textScale = 1.0}) async {
-  // A 360 x 800 dp phone, the narrow Android width the Owner checks.
   tester.view.physicalSize = const Size(360 * 3, 800 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
@@ -41,7 +37,6 @@ Future<void> _mount(WidgetTester tester, Widget body, {double textScale = 1.0}) 
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
-    // The app's 16 dp content gutter on each side, as on the real shell.
     home: Scaffold(body: SingleChildScrollView(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: body))),
   ));
   for (int i = 0; i < 6; i++) {
@@ -61,7 +56,6 @@ void main() {
       final double top = tester.getTopLeft(find.byKey(const Key('m07-ship-tab-mine'))).dy;
       expect(tester.getTopLeft(find.byKey(const Key('m07-ship-tab-offers'))).dy, top);
       expect(tester.getTopLeft(find.byKey(const Key('m07-ship-tab-history'))).dy, top);
-      // Whether the labels fit one row without scrolling depends on the real font; the test font (Ahem) is square, so that is checked on the device.
       expect(tester.takeException(), isNull);
       await _unmount(tester);
     });
@@ -82,7 +76,6 @@ void main() {
   testWidgets('one delivery is stretched across the content width, aligned to the left edge', (WidgetTester tester) async {
     await _mount(tester, ShipperDeliveryHub(source: _OneMine(<DeliveryView>[_mine('d1')])));
     final Rect card = tester.getRect(find.byKey(const Key('m07-mine-d1')));
-    // Content gutter of the 360 dp test screen: 16 dp each side, so the content spans x 16..344.
     expect(card.left, closeTo(16, 0.5), reason: 'card must start at the left content edge, not be centred');
     expect(card.right, closeTo(344, 0.5), reason: 'card must span the full content width');
     expect(tester.takeException(), isNull);

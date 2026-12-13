@@ -6,9 +6,6 @@ import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 import 'package:ship/ship_tabs.dart';
 
-// M08 in the 11Ship app: the existing "Thông báo" tab is the inbox of the signed-in Shipper (no new tab), the bell carries the unread count, a tap on a push
-// is opened from the server and routed, the settings entry has the Shipper group, and a guest sees no notification of anyone.
-
 const AppConfig config = AppConfig(apiBaseUrl: 'https://api.example.test', deviceEnvironment: 'fixture-env');
 
 HealthTransport healthy() => (Uri uri, Duration t) async => RawHealthResponse(status: 200, body: uri.path == kLivePath ? '{"data":{"status":"ok"}}' : '{"data":{"status":"ready"}}');
@@ -35,7 +32,6 @@ class Source extends NotificationSource {
   @override
   Future<NotificationPage> list({required bool unreadOnly, int? before, int limit = 30}) async => NotificationPage(items: items, unreadCount: unread, latestSeq: 9, serverNow: DateTime.now());
 
-  // The live sync waits at the server: nothing arrives in this test.
   @override
   Future<NotificationPage> changes({required int after, Duration wait = Duration.zero}) => Completer<NotificationPage>().future;
 

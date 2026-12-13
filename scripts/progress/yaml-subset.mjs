@@ -1,14 +1,3 @@
-// Minimal, strict YAML-subset parser for docs/progress/plan.yml.
-//
-// Why not a YAML library: the workflow that holds a write token should not run `npm ci`, so the
-// generator has zero runtime dependencies. The subset is small on purpose and anything outside it
-// throws with a line number instead of being guessed at.
-//
-// Supported: 2-space indentation, `key: value`, nested maps, `- item` lists (of scalars or of
-// maps written as `- key: value` + 2 more spaces), scalars (null/~, true/false, integers, plain and
-// quoted strings), `[]`, `{}` and flow lists of scalars like `[a, b]`, and `#` comments.
-// Not supported: tabs, anchors/aliases, tags, multi-line scalars, flow maps with content,
-// duplicate keys, a list at the same indent as its parent key.
 
 const KEY_RE = /^([A-Za-z_][A-Za-z0-9_.-]*):(?:\s+(.*))?$/;
 
@@ -24,7 +13,6 @@ function stripComment(raw) {
       if (ch === '\\' && quote === '"') i += 1;
       else if (ch === quote) quote = null;
     } else if (ch === '"' || ch === "'") {
-      // A quote only opens a string at the start of a value token.
       const prev = raw[i - 1];
       if (prev === undefined || prev === ' ' || prev === '[' || prev === ',') quote = ch;
     } else if (ch === '#' && (i === 0 || raw[i - 1] === ' ')) {
@@ -141,7 +129,6 @@ export function parseYaml(source) {
         if (pos < lines.length && lines[pos].indent > indent) list.push(parseNode(lines[pos].indent));
         else list.push(null);
       } else if (KEY_RE.test(rest)) {
-        // "- key: value": re-read the remainder as the first line of a map two columns deeper.
         lines[pos] = { n: line.n, indent: indent + 2, text: rest };
         list.push(parseMap(indent + 2));
       } else {

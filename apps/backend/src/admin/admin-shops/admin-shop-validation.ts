@@ -5,9 +5,6 @@ import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { SHOP_STATUSES, ShopStatus } from '../../merchants/shop/shop-types';
 import { SETUP_STATES, SetupState } from '../../merchants/shop-setup/shop-setup-rules';
 
-// Strict parsers of the shop-management routes of the administration web (M02 "Quản lý quán"). The actor comes from the session and the target
-// from the path; a body never names an actor, a status or a right. Anything that is not exactly the documented shape is ADMIN_INPUT_INVALID.
-
 export const LIST_DEFAULT_LIMIT = 20;
 export const LIST_MAX_LIMIT = 50;
 export const LIST_MAX_OFFSET = 100000;
@@ -86,7 +83,6 @@ export function parseNoQuery(query: unknown): void {
 }
 
 interface SearchText {
-  /** The text as typed, trimmed (echoed back so the screen keeps it). */
   readonly q: string | null;
   readonly name: string | null;
   readonly digits: string | null;
@@ -103,7 +99,6 @@ function parseSearch(raw: string | undefined): SearchText {
   if (trimmed === '') {
     return { q: null, name: null, digits: null };
   }
-  // A phone-like text also searches the numbers: digits only, without the leading 0 / +, so "0912..." finds "+84912...".
   const digits = /^[+0-9][0-9 .+-]*$/u.test(trimmed) ? trimmed.replace(/\D/gu, '').replace(/^0+/u, '') : '';
   return { q: trimmed, name: likeContains(foldVietnamese(trimmed)), digits: digits.length >= 3 ? likeContains(digits) : null };
 }
@@ -126,7 +121,6 @@ export interface ShopListQuery extends SearchText {
   readonly areaId: string | null;
   readonly profile: ShopStatus | null;
   readonly schedule: ScheduleFilter | null;
-  /** Issue #190: the setup state (Chưa hoàn tất / Đã kích hoạt / Tạm khóa / Cần kiểm tra). */
   readonly setup: SetupState | null;
   readonly limit: number;
   readonly offset: number;
@@ -185,14 +179,11 @@ export interface StatusChangeBody {
   readonly reason: string;
 }
 
-/** disable / enable: the version the screen saw and a mandatory reason of 1-500 characters. */
 export interface SetupRequestBody {
   readonly expectedVersion: number;
-  /** Mandatory for request-info (the text the owner is shown); the server-side reason of clear-request. */
   readonly reason: string;
 }
 
-/** request-info / clear-request: the version the screen saw and a mandatory note of 1-500 characters (same rule as disable / enable). */
 export function parseSetupRequestBody(body: unknown): SetupRequestBody {
   return parseStatusChangeBody(body);
 }

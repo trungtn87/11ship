@@ -8,8 +8,6 @@ enum ReportOutcome {
     case notNeeded
 }
 
-/// Sends the Shipper's LATEST position to the server (PUT /v1/driver/location), like LocationReporter.kt: one uploader, only the latest fix is kept
-/// (no queue, no trail), the token is read from the Keychain for each request and never copied or logged, a 401 means the session is over.
 final class LocationReporter {
     private let queue = DispatchQueue(label: "m14-report")
     private let session: URLSession
@@ -54,7 +52,6 @@ final class LocationReporter {
         }
     }
 
-    /// Cancels what is waiting and what is in flight; whatever answers later is ignored.
     func stop() {
         queue.sync {
             generation += 1
@@ -78,12 +75,10 @@ final class LocationReporter {
         }
     }
 
-    /// The same checks as submit, answered at once, so the caller starts its 55 s cycle only for a fix the reporter will take.
     func accepts(_ fix: Fix) -> Bool {
         queue.sync { base != nil && ReportRules.valid(fix, nowMs: Self.nowMs()) && fix.measuredAtMs > lastSentMs }
     }
 
-    /// One quick retry of the latest fix after a failure, only while it is still recent.
     func retryLatest() {
         queue.async {
             guard self.base != nil, let fix = self.latest, !self.retried, fix.measuredAtMs > self.lastSentMs, ReportRules.valid(fix, nowMs: Self.nowMs()) else { return }
@@ -115,7 +110,6 @@ final class LocationReporter {
                 guard error == nil, let http = response as? HTTPURLResponse else { self.finish(gen, stopsSharing: false, .failed); return }
                 switch http.statusCode {
                 case 200:
-                    // The server answers { data: { should_share_location, intent_online, ... } }; a top-level answer is still read when there is no data object.
                     let root = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any]
                     let payload = (root?["data"] as? [String: Any]) ?? root
                     let shouldShare = payload?["should_share_location"] as? Bool
@@ -137,7 +131,6 @@ final class LocationReporter {
         started.resume()
     }
 
-    /// Ends one send; a newer waiting fix goes out next. A stop of sharing forgets the link.
     private func finish(_ gen: Int, stopsSharing: Bool, _ outcome: ReportOutcome?) {
         guard gen == generation else { return }
         inFlight = false
