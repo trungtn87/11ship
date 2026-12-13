@@ -17,6 +17,7 @@ import '../m07/m07_sample.dart';
 import '../m07/m07_source.dart';
 import '../m07/m07_widgets.dart';
 import '../m10/m10_cart.dart';
+import '../m10/own_shop.dart';
 import '../m10/m10_http.dart';
 import '../m10/m10_sample.dart';
 import '../m10/m10_source.dart';
@@ -134,7 +135,7 @@ OrderRuntime _orderRuntime(SessionController session, AddressBookController? boo
   final SampleOrderStore? store = kM10UiPreview ? SampleOrderStore() : null;
   final CustomerOrderSource customer = store != null ? SampleCustomerOrders(store) : HttpCustomerOrderSource(session: session);
   final ShopOrderSource shop = store != null ? SampleShopOrders(store) : HttpShopOrderSource(session: session);
-  final CartController cart = CartController(source: customer);
+  final CartController cart = CartController(source: customer, isOwnShop: OwnShopLookup(session).owns);
   SessionStatus last = session.status;
   session.addListener(() {
     final SessionStatus now = session.status;
@@ -162,6 +163,6 @@ OrderRuntime _orderRuntime(SessionController session, AddressBookController? boo
     picker: picker,
     mapBuilder: mapBuilder,
     pinPicker: pinPicker,
-    canOrder: () => session.status == SessionStatus.signedIn && (session.identity?.customerAccess ?? false) && session.identity?.activeRole != 'SHOP_OWNER',
+    canOrder: () => session.status == SessionStatus.signedIn && (session.identity?.customerAccess ?? false),
   );
 }

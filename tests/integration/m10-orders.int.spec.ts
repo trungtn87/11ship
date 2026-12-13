@@ -310,6 +310,26 @@ describe('M10 — food orders', () => {
     }
   });
 
+  it('#458: an owner in shop mode orders from another shop but never from their own', async () => {
+    const other = await createShopOwner(app);
+    extraShops.push(other.shopId);
+    extraUsers.push(other.userId);
+    await openAllWeek(app, other.shopId);
+    const dish = await newDish(app, other.token, 'Món quán khác', 10_000);
+    const ownLines = [{ item_id: pho.itemId, quantity: 1 }];
+    const refusal = { status: 409, code: 'ORDER_OWN_SHOP' };
+    expect(refused(await asShop('PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: ownLines }))).toEqual(refusal);
+    expect(refused(await asShop('POST', '/customers/me/orders/preview', { shop_id: shop.shopId, lines: ownLines, recipient_name: 'An', recipient_phone: '0912345678', address: ADDRESS }))).toEqual(refusal);
+    const own = checkout([line(pho, 1)]);
+    expect(refused(await asShop('POST', '/customers/me/orders', own, randomUUID()))).toEqual(refusal);
+    expect(await countRows(app.pool, 'SELECT 1 FROM app.orders WHERE client_ref = $1::uuid', [own.client_ref])).toBe(0);
+
+    const placed = ok(await asShop('POST', '/customers/me/orders', { ...checkout([line(dish, 1)]), shop_id: other.shopId }, randomUUID()), 201);
+    expect(ok(await asShop('GET', `/customers/me/orders/${String(placed.order_id)}`)).order_id).toBe(placed.order_id);
+    expect(refused(await asShop('GET', `/shop/me/orders/${String(placed.order_id)}`))).toEqual({ status: 404, code: 'ORDER_NOT_FOUND' });
+    await cleanupOrders(app, { shopIds: [other.shopId], customerIds: [], drivers: [], userIds: [] });
+  });
+
   it('the shop must be able to take the order: a disabled shop and a shop outside its hours are refused', async () => {
     const closed = await createShopOwner(app);
     extraShops.push(closed.shopId);
@@ -500,6 +520,24 @@ describe('M10 — food orders', () => {
     expect(refused(await edit(alice, order, [line(pho, 1), line(gone, 1)]))).toEqual({ status: 409, code: 'ORDER_CART_CHANGED' });
     expect((await orderRow(id)).customer_edit_count).toBe(0);
     expect((await orderRow(id)).version).toBe('1');
+  });
+
+  it('#458: an order that already sits at the buyer\'s own shop can no longer be edited', async () => {
+    const taken = await createShopOwner(app);
+    extraShops.push(taken.shopId);
+    extraUsers.push(taken.userId);
+    await openAllWeek(app, taken.shopId);
+    const dish = await newDish(app, taken.token, 'Món quán sắp là của mình', 10_000);
+    const buyer = await newCustomer(app, 'Phạm Thị Chi');
+    extraCustomers.push(buyer.userId);
+    extraUsers.push(buyer.userId);
+    const order = await place(buyer, [line(dish, 1)], { shop_id: taken.shopId });
+    const id = String(order.order_id);
+    const edited = ok(await edit(buyer, order, [line(dish, 2)]));
+    expect(edited.version).toBe(2);
+    await app.pool.query('UPDATE app.shop_members SET user_id = $2::uuid WHERE shop_id = $1::uuid', [taken.shopId, buyer.userId]);
+    expect(refused(await edit(buyer, edited, [line(dish, 3)]))).toEqual({ status: 409, code: 'ORDER_OWN_SHOP' });
+    expect(await orderRow(id)).toMatchObject({ version: '2', customer_edit_count: 1 });
   });
 
   it('#238: after the shop confirmed nothing can be edited ("contact the shop"); a shop that looked at the old version cannot confirm it; the shop\'s own price edits end with the customer\'s new version', async () => {

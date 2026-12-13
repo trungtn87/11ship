@@ -4,7 +4,7 @@ import { SessionAuthGuard } from '../accounts/auth/session-auth.guard';
 import { AppError } from '../platform/common/app-errors';
 import { rejectBodyAndQuery } from '../accounts/customer-profile/customer-profile-validation';
 import { NotificationInboxService } from './notification-inbox-service';
-import { parseChangesQuery, parseEmptyBody, parseInboxQuery, parseNotificationId, parseReadBody, parseSettingsBody, parseTokenBody } from './notification-validation';
+import { parseAudienceRequested, parseChangesQuery, parseEmptyBody, parseInboxQuery, parseNotificationId, parseReadBody, parseSettingsBody, parseTokenBody } from './notification-validation';
 
 @UseGuards(SessionAuthGuard)
 @Controller('notifications')
@@ -68,9 +68,9 @@ export class NotificationController {
 
   @Post(':notification_id/open')
   @HttpCode(200)
-  async open(@Param('notification_id') id: string, @Req() request: AuthenticatedRequest, @Body() body: unknown) {
+  async open(@Param('notification_id') id: string, @Req() request: AuthenticatedRequest, @Body() body: unknown, @Query() query: unknown) {
     parseEmptyBody(body);
-    return { data: await this.inbox.open(this.#principal(request), parseNotificationId(id)) };
+    return { data: await this.inbox.open(this.#principal(request), parseNotificationId(id), parseAudienceRequested(query)) };
   }
 
   #principal(request: AuthenticatedRequest): AuthPrincipal {

@@ -32,7 +32,7 @@ void main() {
           'next_before': null, 'unread_count': 1, 'latest_seq': 1, 'server_now': now.toIso8601String(),
         },
       });
-      api.routes['POST /v1/notifications/n1/open'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{
+      api.routes['POST /v1/notifications/n1/open?audience=1'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{
         'data': <String, Object?>{'notification_id': 'n1', 'outcome': 'ENDED', 'target': <String, Object?>{'type': 'ORDER', 'id': orderId}, 'delivery_state': null, 'expired': false, 'server_now': now.toIso8601String()},
       });
       final NotificationController controller = NotificationController(session: session, source: HttpNotificationSource(session: session));
@@ -50,7 +50,7 @@ void main() {
         expect(tester.widget<CustomerOrderDetailScreen>(find.byType(CustomerOrderDetailScreen)).orderId, orderId);
         expect(find.byType(ShopOrderDetailScreen), findsNothing);
       }
-      expect(api.to('POST', '/v1/notifications/n1/open').single.body, '{}');
+      expect(api.to('POST', '/v1/notifications/n1/open?audience=1').single.body, '{}');
       expect(controller.items.single.read, isTrue);
       expect(controller.unreadCount, 0);
       await tester.pumpWidget(const SizedBox());
@@ -61,65 +61,118 @@ void main() {
     });
   }
 
-  for (final (String, String) roles in <(String, String)>[('CUSTOMER', 'SHOP_OWNER'), ('SHOP_OWNER', 'CUSTOMER')]) {
-    testWidgets('${roles.$1} notification retries safely as ${roles.$2}', (WidgetTester tester) async {
-      final FakeApiTransport api = FakeApiTransport();
-      installAccountRoutes(api);
-      Map<String, Object?> identity(String active) => <String, Object?>{
-            ...identityJson(active: active),
-            'available_roles': <String>['CUSTOMER', 'SHOP_OWNER'],
-          };
-      api.routes['GET /v1/client-auth/me'] = (_, __, ___, ____) async => json(200, <String, Object?>{'data': identity(roles.$1)});
-      api.routes['POST /v1/client-auth/context'] = (_, __, ___, String body) async {
-        final String wanted = body.contains('SHOP_OWNER') ? 'SHOP_OWNER' : 'CUSTOMER';
-        return json(200, <String, Object?>{'data': identity(wanted)});
-      };
-      final SessionController session = createSessionController(ClientApp.food, config, transport: api, bridge: FakeDeviceBridge());
-      await tester.runAsync(() async {
-        await session.start();
-        await session.login(phone: '0901234567', password: 'Correct-Horse-9');
-        await session.refreshIdentity();
-      });
-      final SampleOrderStore store = SampleOrderStore();
-      final String orderId = store.seed(status: 'COMPLETED');
-      final OrderRuntime orders = OrderRuntime(customer: SampleCustomerOrders(store), shop: SampleShopOrders(store), cart: CartController(source: SampleCustomerOrders(store)));
-      final AppFlows flows = AppFlows(session: session, reset: ResetController(transport: api, session: session), orders: orders);
-      var opens = 0;
-      api.routes['POST /v1/notifications/n-role/open'] = (_, __, ___, ____) async {
-        opens++;
-        return json(200, <String, Object?>{
-          'data': <String, Object?>{
-            'notification_id': 'n-role',
-            'outcome': opens == 1 ? 'NO_ACCESS' : 'OK',
-            'target': opens == 1 ? null : <String, Object?>{'type': 'ORDER', 'id': orderId},
-            'delivery_state': null,
-            'expired': false,
-            'server_now': DateTime.utc(2026, 10, 27).toIso8601String(),
-          },
-        });
-      };
-      final NotificationController controller = NotificationController(session: session, source: HttpNotificationSource(session: session));
-      await tester.pumpWidget(MaterialApp(
-        theme: buildN11Theme(),
-        home: Scaffold(
-          body: Builder(
-            builder: (BuildContext context) => TextButton(
-              onPressed: () => unawaited(openNotification(context, controller, foodNotificationRouter(flows), ShellActions(goTab: (_) {}, openDiagnostics: () {}), id: 'n-role')),
-              child: const Text('Má»Ÿ theo vai trÃ²'),
-            ),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('Má»Ÿ theo vai trÃ²'));
-      await tester.pumpAndSettle();
-      expect(session.identity?.activeRole, roles.$2);
-      expect(opens, 2);
-      expect(api.to('POST', '/v1/client-auth/context'), hasLength(1));
-      expect(roles.$2 == 'SHOP_OWNER' ? find.byType(ShopOrderDetailScreen) : find.byType(CustomerOrderDetailScreen), findsOneWidget);
-      controller.dispose();
-      flows.reset.dispose();
-      orders.cart.dispose();
-      session.dispose();
+  for (final String active in <String>['CUSTOMER', 'SHOP_OWNER']) {
+    testWidgets('a personal order opens as a customer order while the active role is $active, without switching', (WidgetTester tester) async {
+      final _Notice notice = await _openNotice(tester, active: active, audience: 'CUSTOMER');
+      expect(tester.widget<CustomerOrderDetailScreen>(find.byType(CustomerOrderDetailScreen)).orderId, notice.orderId);
+      expect(find.byType(ShopOrderDetailScreen), findsNothing);
+      expect(notice.session.identity?.activeRole, active);
+      expect(notice.api.to('POST', '/v1/client-auth/context'), isEmpty);
+      await notice.close(tester);
     });
   }
+
+  testWidgets('a shop order opens as a shop order in shop mode, without switching', (WidgetTester tester) async {
+    final _Notice notice = await _openNotice(tester, active: 'SHOP_OWNER', audience: 'SHOP');
+    expect(tester.widget<ShopOrderDetailScreen>(find.byType(ShopOrderDetailScreen)).orderId, notice.orderId);
+    expect(find.byType(CustomerOrderDetailScreen), findsNothing);
+    expect(notice.api.to('POST', '/v1/client-auth/context'), isEmpty);
+    await notice.close(tester);
+  });
+
+  testWidgets('a shop order in customer mode switches only after the owner agrees', (WidgetTester tester) async {
+    final _Notice notice = await _openNotice(tester, active: 'CUSTOMER', audience: 'SHOP');
+    expect(notice.api.to('POST', '/v1/client-auth/context'), isEmpty);
+    expect(find.byType(ShopOrderDetailScreen), findsNothing);
+    await tester.tap(find.byKey(const Key('notice-shop-switch')));
+    await tester.pumpAndSettle();
+    expect(notice.session.identity?.activeRole, 'SHOP_OWNER');
+    expect(find.byType(ShopOrderDetailScreen), findsOneWidget);
+    await notice.close(tester);
+  });
+
+  testWidgets('declining keeps the customer mode and opens nothing', (WidgetTester tester) async {
+    final _Notice notice = await _openNotice(tester, active: 'CUSTOMER', audience: 'SHOP');
+    await tester.tap(find.byKey(const Key('notice-shop-keep')));
+    await tester.pumpAndSettle();
+    expect(notice.session.identity?.activeRole, 'CUSTOMER');
+    expect(notice.api.to('POST', '/v1/client-auth/context'), isEmpty);
+    expect(find.byType(ShopOrderDetailScreen), findsNothing);
+    await notice.close(tester);
+  });
+
+  testWidgets('a refused notification never changes the role', (WidgetTester tester) async {
+    final _Notice notice = await _openNotice(tester, active: 'SHOP_OWNER', audience: null, outcome: 'NO_ACCESS');
+    expect(find.text(kNoAccessText), findsOneWidget);
+    expect(notice.session.identity?.activeRole, 'SHOP_OWNER');
+    expect(notice.api.to('POST', '/v1/client-auth/context'), isEmpty);
+    expect(notice.api.to('POST', '/v1/notifications/n-role/open?audience=1'), hasLength(1));
+    await notice.close(tester);
+  });
+}
+
+class _Notice {
+  _Notice(this.api, this.session, this.flows, this.orders, this.controller, this.orderId);
+
+  final FakeApiTransport api;
+  final SessionController session;
+  final AppFlows flows;
+  final OrderRuntime orders;
+  final NotificationController controller;
+  final String orderId;
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    flows.reset.dispose();
+    orders.cart.dispose();
+    session.dispose();
+  }
+}
+
+Future<_Notice> _openNotice(WidgetTester tester, {required String active, required String? audience, String outcome = 'OK'}) async {
+  final FakeApiTransport api = FakeApiTransport();
+  installAccountRoutes(api);
+  Map<String, Object?> identity(String role) => <String, Object?>{
+        ...identityJson(active: role),
+        'available_roles': <String>['CUSTOMER', 'SHOP_OWNER'],
+      };
+  api.routes['GET /v1/client-auth/me'] = (_, __, ___, ____) async => json(200, <String, Object?>{'data': identity(active)});
+  api.routes['POST /v1/client-auth/context'] = (_, __, ___, String body) async => json(200, <String, Object?>{'data': identity(body.contains('SHOP_OWNER') ? 'SHOP_OWNER' : 'CUSTOMER')});
+  final SessionController session = createSessionController(ClientApp.food, config, transport: api, bridge: FakeDeviceBridge());
+  await tester.runAsync(() async {
+    await session.start();
+    await session.login(phone: '0901234567', password: 'Correct-Horse-9');
+    await session.refreshIdentity();
+  });
+  final SampleOrderStore store = SampleOrderStore();
+  final String orderId = store.seed(status: 'COMPLETED');
+  final OrderRuntime orders = OrderRuntime(customer: SampleCustomerOrders(store), shop: SampleShopOrders(store), cart: CartController(source: SampleCustomerOrders(store)));
+  final AppFlows flows = AppFlows(session: session, reset: ResetController(transport: api, session: session), orders: orders);
+  api.routes['POST /v1/notifications/n-role/open?audience=1'] = (_, __, ___, ____) async => json(200, <String, Object?>{
+        'data': <String, Object?>{
+          'notification_id': 'n-role',
+          'outcome': outcome,
+          'target': outcome == 'NO_ACCESS' ? null : <String, Object?>{'type': 'ORDER', 'id': orderId},
+          'audience': audience,
+          'delivery_state': null,
+          'expired': false,
+          'server_now': DateTime.utc(2026, 10, 27).toIso8601String(),
+        },
+      });
+  final NotificationController controller = NotificationController(session: session, source: HttpNotificationSource(session: session));
+  await tester.pumpWidget(MaterialApp(
+    theme: buildN11Theme(),
+    home: Scaffold(
+      body: Builder(
+        builder: (BuildContext context) => TextButton(
+          onPressed: () => unawaited(openNotification(context, controller, foodNotificationRouter(flows), ShellActions(goTab: (_) {}, openDiagnostics: () {}), id: 'n-role')),
+          child: const Text('Mở theo vai trò'),
+        ),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('Mở theo vai trò'));
+  await tester.pumpAndSettle();
+  return _Notice(api, session, flows, orders, controller, orderId);
 }

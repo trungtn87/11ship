@@ -59,7 +59,7 @@ Future<void> _open(WidgetTester tester, {required String targetType, required St
           'next_before': null, 'unread_count': 1, 'latest_seq': 1, 'server_now': now.toIso8601String(),
         },
       });
-  api.routes['POST /v1/notifications/n1/open'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{
+  api.routes['POST /v1/notifications/n1/open?audience=1'] = (String m, String p, Map<String, String> h, String b) async => json(200, <String, Object?>{
         'data': <String, Object?>{'notification_id': 'n1', 'outcome': 'OK', 'target': <String, Object?>{'type': targetType, 'id': targetType == 'ORDER' ? orderId : targetId}, 'delivery_state': 'waiting_driver', 'expired': false, 'server_now': now.toIso8601String()},
       });
   final NotificationController controller = NotificationController(session: session, source: HttpNotificationSource(session: session));

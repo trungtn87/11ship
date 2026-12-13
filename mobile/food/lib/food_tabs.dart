@@ -19,33 +19,14 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
         }
       }
 
+      final bool shopSide = outcome.audience != null
+          ? outcome.audience == NotificationAudience.shop
+          : flows.session.identity?.activeRole == 'SHOP_OWNER';
+
       switch (target.type) {
         case TargetType.financeRequest:
           if (target.id == null) break;
-          if (flows.session.identity?.activeRole != 'SHOP_OWNER') {
-            if (flows.session.identity?.availableRoles.contains('SHOP_OWNER') !=
-                true) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('Tài khoản không có quyền quản lý quán.')));
-              }
-              break;
-            }
-            try {
-              await flows.session.selectContext('SHOP_OWNER');
-            } on Object {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text(
-                        'Không thể chuyển sang vai trò Quán. Vui lòng thử lại.')));
-              }
-              break;
-            }
-            if (!context.mounted ||
-                flows.session.identity?.activeRole != 'SHOP_OWNER') {
-              break;
-            }
-          }
+          if (!await _enterShopMode(context, flows.session)) break;
           await openInTab(
               'account',
               FinanceRequestsScreen(
@@ -55,11 +36,11 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
         case TargetType.delivery:
           final ShopDeliverySource? source = flows.shopDeliveries;
           final CustomerDeliverySource? customerSource = flows.customerDeliveries;
-          final bool shopHat = flows.session.identity?.activeRole == 'SHOP_OWNER';
-          if (shopHat && source != null && target.id != null) {
+          if (shopSide && source != null && target.id != null) {
+            if (!await _enterShopMode(context, flows.session)) break;
             final String? orderId = await _orderOfDelivery(source, target.id!);
             if (orderId != null && flows.orders != null) {
-              await openInTab('orders', _orderPage(flows, orderId));
+              await openInTab('orders', _orderPage(flows, orderId, shop: true));
             } else {
               await openInTab(
                   'orders',
@@ -68,7 +49,7 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
                       deliveryId: target.id!,
                       feedbackSlot: _feedbackSlot(flows)));
             }
-          } else if (!shopHat && customerSource != null && target.id != null) {
+          } else if (!shopSide && customerSource != null && target.id != null) {
             await openInTab(
                 'orders',
                 CustomerDeliveryDetailScreen(
@@ -86,18 +67,20 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
         case TargetType.complaint:
           final M11Source? feedback = flows.feedback;
           if (feedback != null && target.id != null) {
+            if (shopSide && !await _enterShopMode(context, flows.session)) break;
             await openInTab(
                 'orders',
                 complaintRoute(
                     source: feedback,
-                    role: m11RoleOf(flows.session, shipApp: false),
+                    role: shopSide ? M11Role.shop : M11Role.customer,
                     complaintId: target.id!,
                     picker: flows.picker));
           }
         case TargetType.order:
           final OrderRuntime? orders = flows.orders;
           if (orders != null && target.id != null) {
-            await openInTab('orders', _orderPage(flows, target.id!));
+            if (shopSide && !await _enterShopMode(context, flows.session)) break;
+            await openInTab('orders', _orderPage(flows, target.id!, shop: shopSide));
           } else {
             actions.goTab('orders');
           }
@@ -106,9 +89,46 @@ NotificationRouter foodNotificationRouter(AppFlows flows) =>
       }
     };
 
-Widget _orderPage(AppFlows flows, String orderId) {
-  final bool shopHat = flows.session.identity?.activeRole == 'SHOP_OWNER';
-  return shopHat
+Future<bool> _enterShopMode(
+    BuildContext context, SessionController session) async {
+  if (session.identity?.activeRole == 'SHOP_OWNER') {
+    return true;
+  }
+  if (!context.mounted) {
+    return false;
+  }
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  if (session.identity?.availableRoles.contains('SHOP_OWNER') != true) {
+    messenger.showSnackBar(const SnackBar(
+        content: Text('Tài khoản không có quyền quản lý quán.')));
+    return false;
+  }
+  final String? choice = await showDecision(
+    context,
+    title: 'Thông báo của quán',
+    text: 'Nội dung này thuộc quán của bạn. Chuyển sang chế độ chủ quán để xem?',
+    actions: const <DialogAction>[
+      DialogAction('Để sau', 'keep', key: Key('notice-shop-keep')),
+      DialogAction('Chuyển và xem', 'switch',
+          kind: ButtonKind.primary, key: Key('notice-shop-switch')),
+    ],
+  );
+  if (choice != 'switch') {
+    return false;
+  }
+  try {
+    await session.selectContext('SHOP_OWNER');
+  } on Object {
+    messenger.showSnackBar(const SnackBar(
+        content:
+            Text('Không thể chuyển sang vai trò Quán. Vui lòng thử lại.')));
+    return false;
+  }
+  return context.mounted && session.identity?.activeRole == 'SHOP_OWNER';
+}
+
+Widget _orderPage(AppFlows flows, String orderId, {required bool shop}) {
+  return shop
       ? ShopOrderDetailScreen(
           runtime: flows.orders!,
           orderId: orderId,
@@ -325,8 +345,10 @@ Widget _shopManageScreen(SessionController session, AppFlows? flows) {
                     child: _shop(
                       session,
                       flows,
-                      openOrder: (String orderId) => Navigator.of(context)
-                          .push(n11Route(_orderPage(flows!, orderId))),
+                      openOrder: (String orderId) => Navigator.of(context).push(
+                          n11Route(_orderPage(flows!, orderId,
+                              shop: session.identity?.activeRole ==
+                                  'SHOP_OWNER'))),
                     ),
                   ),
                 ),
@@ -362,8 +384,17 @@ Widget _orders(SessionController session, AppFlows? flows) {
   final bool owner = signedIn &&
       session.identity?.availableRoles.contains('SHOP_OWNER') == true;
   final bool shopHat = owner && session.identity?.activeRole != 'CUSTOMER';
+  final Widget? personalOrders =
+      signedIn && orders != null && session.identity?.customerAccess == true
+          ? CustomerOrdersTab(
+              runtime: orders,
+              deliveries: flows?.customerDeliveries,
+              mapBuilder: foodMapBuilder(),
+              pinPicker: foodPinPickScreen(),
+              feedbackSlot: _customerFeedbackSlot(flows))
+          : null;
   if (shopHat && orders != null) {
-    return ShopOrdersTab(
+    final Widget shopOrders = ShopOrdersTab(
         runtime: orders,
         deliveries: deliveries,
         deliveriesBuilder: (ShopDeliverySource source) => ShopDeliveryHub(
@@ -371,6 +402,9 @@ Widget _orders(SessionController session, AppFlows? flows) {
             mapBuilder: foodMapBuilder(),
             pinPicker: foodPinPicker(),
             feedbackSlot: _feedbackSlot(flows)));
+    return personalOrders == null
+        ? shopOrders
+        : _OwnerOrders(shop: shopOrders, personal: personalOrders);
   }
   if (shopHat && deliveries != null) {
     return ShopDeliveryHub(
@@ -379,13 +413,8 @@ Widget _orders(SessionController session, AppFlows? flows) {
         pinPicker: foodPinPicker(),
         feedbackSlot: _feedbackSlot(flows));
   }
-  if (signedIn && orders != null && session.identity?.customerAccess == true) {
-    return CustomerOrdersTab(
-        runtime: orders,
-        deliveries: flows?.customerDeliveries,
-        mapBuilder: foodMapBuilder(),
-        pinPicker: foodPinPickScreen(),
-        feedbackSlot: _customerFeedbackSlot(flows));
+  if (personalOrders != null) {
+    return personalOrders;
   }
   if (!signedIn) {
     return _authRequiredCard(
@@ -404,6 +433,45 @@ Widget _orders(SessionController session, AppFlows? flows) {
         title: 'Chưa có đơn hàng',
         text: 'Đơn hàng của bạn sẽ hiện ở đây sau khi bạn đặt món.'),
   ]);
+}
+
+class _OwnerOrders extends StatefulWidget {
+  const _OwnerOrders({required this.shop, required this.personal});
+
+  final Widget shop;
+  final Widget personal;
+
+  @override
+  State<_OwnerOrders> createState() => _OwnerOrdersState();
+}
+
+class _OwnerOrdersState extends State<_OwnerOrders> {
+  bool _mine = false;
+
+  Widget _choice(String key, String label, bool mine) => Expanded(
+        child: N11Button(
+          key: Key(key),
+          label: label,
+          kind: _mine == mine ? ButtonKind.primary : ButtonKind.secondary,
+          onPressed: () => setState(() => _mine = mine),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(children: <Widget>[
+          _choice('owner-orders-shop', 'Đơn quán', false),
+          const SizedBox(width: N11Space.gap2),
+          _choice('owner-orders-mine', 'Đơn của tôi', true),
+        ]),
+        const SizedBox(height: N11Space.gap3),
+        if (_mine) widget.personal else widget.shop,
+      ],
+    );
+  }
 }
 
 const bool kShopFinanceEntryVisible = false;
