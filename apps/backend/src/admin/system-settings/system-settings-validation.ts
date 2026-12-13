@@ -12,7 +12,13 @@ function invalid(): never {
   throw new AppError('ADMIN_INPUT_INVALID');
 }
 
-export function parsePhoneVerificationBody(body: unknown): PhoneVerificationBody {
+export interface RankingSettingBody {
+  readonly expectedVersion: number;
+  readonly rankingEnabled: boolean;
+  readonly reason: string | null;
+}
+
+function settingSource(body: unknown, fields: string): Record<string, unknown> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     invalid();
   }
@@ -21,21 +27,41 @@ export function parsePhoneVerificationBody(body: unknown): PhoneVerificationBody
     invalid();
   }
   const source = body as Record<string, unknown>;
-  const keys = Object.keys(source).sort();
-  if (keys.filter((key) => key !== 'reason').join(',') !== 'expected_version,otp_password_reset_enabled,otp_registration_enabled') {
+  if (Object.keys(source).sort().filter((key) => key !== 'reason').join(',') !== fields) {
     invalid();
   }
+  return source;
+}
+
+function versionOf(source: Record<string, unknown>): number {
   const version = source.expected_version;
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) {
     invalid();
   }
+  return version;
+}
+
+const reasonOf = (source: Record<string, unknown>): string | null => (Object.hasOwn(source, 'reason') ? parseReason(source.reason) : null);
+
+export function parsePhoneVerificationBody(body: unknown): PhoneVerificationBody {
+  const source = settingSource(body, 'expected_version,otp_password_reset_enabled,otp_registration_enabled');
+  const expectedVersion = versionOf(source);
   if (typeof source.otp_registration_enabled !== 'boolean' || typeof source.otp_password_reset_enabled !== 'boolean') {
     invalid();
   }
   return {
-    expectedVersion: version,
+    expectedVersion,
     otpRegistrationEnabled: source.otp_registration_enabled,
     otpPasswordResetEnabled: source.otp_password_reset_enabled,
-    reason: Object.hasOwn(source, 'reason') ? parseReason(source.reason) : null,
+    reason: reasonOf(source),
   };
+}
+
+export function parseRankingSettingBody(body: unknown): RankingSettingBody {
+  const source = settingSource(body, 'expected_version,ranking_enabled');
+  const expectedVersion = versionOf(source);
+  if (typeof source.ranking_enabled !== 'boolean') {
+    invalid();
+  }
+  return { expectedVersion, rankingEnabled: source.ranking_enabled, reason: reasonOf(source) };
 }

@@ -2,12 +2,16 @@
 export const OTP_REGISTRATION_ENABLED = 'otp_registration_enabled';
 export const OTP_PASSWORD_RESET_ENABLED = 'otp_password_reset_enabled';
 
-export const SYSTEM_SETTING_KEYS = [OTP_REGISTRATION_ENABLED, OTP_PASSWORD_RESET_ENABLED] as const;
-export type SystemSettingKey = (typeof SYSTEM_SETTING_KEYS)[number];
+export const RANKING_ENABLED = 'ranking_enabled';
+
+export const PHONE_VERIFICATION_KEYS = [OTP_REGISTRATION_ENABLED, OTP_PASSWORD_RESET_ENABLED] as const;
+export const RANKING_KEYS = [RANKING_ENABLED] as const;
+export type SystemSettingKey = (typeof PHONE_VERIFICATION_KEYS)[number] | (typeof RANKING_KEYS)[number];
 
 export const SYSTEM_SETTING_DEFAULTS: Readonly<Record<SystemSettingKey, boolean>> = Object.freeze({
   [OTP_REGISTRATION_ENABLED]: true,
   [OTP_PASSWORD_RESET_ENABLED]: true,
+  [RANKING_ENABLED]: false,
 });
 
 export const SYSTEM_SETTING_AUDIT_ACTION = 'admin.system_setting.update.v1';
@@ -15,3 +19,5 @@ export const SYSTEM_SETTING_OPERATION_ID = 'admin.system_setting.update.v1';
 export const SYSTEM_SETTING_RESOURCE = 'system_setting';
 export const SYSTEM_SETTING_HISTORY_LIMIT = 20;
 export const PHONE_VERIFICATION_SETTINGS_GROUP = 'phone_verification';
+export const RANKING_SETTINGS_GROUP = 'ranking';
+export const RANKING_SETTING_ACTION = 'admin.ranking_setting.update.v1';

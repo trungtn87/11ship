@@ -9,6 +9,8 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { MenuReadinessReader } from './menu-readiness-reader';
 import { MenuRepository } from './menu-repository';
 import { DiscoveryQuery, RankingQuery } from './discovery-validation';
+import { RANKING_ENABLED } from '../../admin/system-settings/system-settings-constants';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { rankSoldToday, vietnamDayWindow } from './discovery-rankings';
 
 type Reason = 'ONLINE' | 'OUTSIDE_BUSINESS_HOURS' | 'NO_BUSINESS_HOURS';
@@ -42,6 +44,7 @@ export class DiscoveryService {
     private readonly sales: OrderSalesReader,
     private readonly reviews: ReviewRepository,
     private readonly readiness: MenuReadinessReader,
+    private readonly settings: SystemSettingsReader,
   ) {}
 
   async serviceAreas(): Promise<Record<string, unknown>[]> {
@@ -125,6 +128,9 @@ export class DiscoveryService {
 
   async rankings(query: RankingQuery): Promise<Record<string, unknown>> {
     return this.transactions.withTransaction(async (context) => {
+      if (!(await this.settings.isEnabledIn(context, RANKING_ENABLED))) {
+        return { enabled: false, dishes: [], next_refresh_ms: null };
+      }
       const nextRefreshMs = await this.shopReader.nextRefreshMs(context, query.areaId);
       const eligible = (await this.#eligible(context, { areaId: query.areaId, openOnly: false })).map((shop) => ({ ...shop, folded: foldVietnamese(shop.name) })).sort(byOpenThenName);
       const byId = new Map(eligible.map((shop) => [shop.shopId, shop]));
@@ -134,6 +140,7 @@ export class DiscoveryService {
       const ranked = rankSoldToday(candidates, soldToday, query.limit);
       const summaries = await this.reviews.shopSummaries(context, [...new Set(ranked.map((item) => item.shopId))]);
       return {
+        enabled: true,
         dishes: ranked.flatMap((item) => {
           const shop = byId.get(item.shopId);
           return shop === undefined
