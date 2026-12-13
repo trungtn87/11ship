@@ -501,7 +501,7 @@ export class ShellApp implements ShellHost {
         this.#backupsPage(content);
         return;
       case 'orders':
-        this.#orderList(content);
+        this.#orderList(content, route.id);
         return;
       case 'notifications':
         this.#notificationPage(content);
@@ -1173,7 +1173,7 @@ export class ShellApp implements ShellHost {
     }
   }
 
-  #orderList(content: HTMLElement): void {
+  #orderList(content: HTMLElement, id?: string): void {
     const host: OrderHost = {
       source: this.orders,
       chat: this.chat,
@@ -1190,6 +1190,9 @@ export class ShellApp implements ShellHost {
     const view = new OrderListView(content, host);
     this.#unsubscribe = () => view.dispose();
     void view.load();
+    if (id !== undefined) {
+      void view.open(id);
+    }
   }
 
   #feedbackPage(content: HTMLElement, page: 'reviews' | 'complaints'): void {

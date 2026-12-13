@@ -203,7 +203,7 @@ export class OrderListView {
 
   #row(row: OrderRow): HTMLElement {
     const open = h('button', { type: 'button', class: 'table-link table-action', 'aria-label': `Xem đơn ${row.code}` }, 'Xem');
-    open.addEventListener('click', () => void this.#open(row.id));
+    open.addEventListener('click', () => void this.open(row.id));
     return h(
       'tr',
       {},
@@ -240,7 +240,7 @@ export class OrderListView {
     );
   }
 
-  async #open(id: string, note?: string): Promise<void> {
+  async open(id: string, note?: string): Promise<void> {
     this.#openId = id;
     this.#dropChat();
     this.#drawer.hidden = false;
@@ -263,7 +263,7 @@ export class OrderListView {
       } else if (read.failure === 'forbidden') {
         this.host.onForbidden();
       }
-      this.#drawer.replaceChildren(this.#closeBar('Đơn hàng'), failurePanel(read.failure, { retry: () => void this.#open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
+      this.#drawer.replaceChildren(this.#closeBar('Đơn hàng'), failurePanel(read.failure, { retry: () => void this.open(id), login: this.host.login, home: this.host.home }, read.retryAfterSec));
       return;
     }
     this.#drawer.replaceChildren(...this.#detail(read.order, note));
@@ -441,7 +441,7 @@ export class OrderListView {
       if (result.kind === 'ok') {
         this.#handle?.close();
         this.#handle = undefined;
-        await this.#open(d.id, 'Đã cập nhật.');
+        await this.open(d.id, 'Đã cập nhật.');
         await this.load();
         return;
       }

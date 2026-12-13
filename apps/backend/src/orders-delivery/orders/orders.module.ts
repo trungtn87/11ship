@@ -15,6 +15,7 @@ import { OrderCustomerDeliveryService } from './order-customer-delivery-service'
 import { OrderCustomerService } from './order-customer-service';
 import { OrderShopController } from './order-shop.controller';
 import { OrderShopService } from './order-shop-service';
+import { DispatchReminderSweeper } from './dispatch-reminder-sweeper';
 import { OrderSweeper, OrderSweeperRunner } from './order-sweeper';
 import { RouteSnapshotJanitor, RouteSnapshotJanitorRuntime } from './route-snapshot-janitor';
 import { OrderViews } from './order-views';
@@ -31,7 +32,7 @@ export class OrdersModule {
       module: OrdersModule,
       imports: [DriverModule, ShopWalletModule, WalletModule, auth, delivery, DeliveryCoreModule.register(auth), OrdersCoreModule, MenuModule.register(auth), CustomersModule.register(auth), ShopModule, ShopSetupCoreModule, M14RoutingModule, TransactionModule, IdempotencyModule, AddressChangeModule.register(auth)],
       controllers: [OrderCustomerController, OrderShopController, ShopWalletController],
-      providers: [ShopWalletApiService, OrderTimeoutSweeper, OrderCustomerService, OrderCustomerDeliveryService, OrderShopService, OrderViews, OrderSweeper, OrderSweeperRunner, RouteSnapshotJanitor, RouteSnapshotJanitorRuntime],
+      providers: [ShopWalletApiService, OrderTimeoutSweeper, OrderCustomerService, OrderCustomerDeliveryService, OrderShopService, OrderViews, DispatchReminderSweeper, OrderSweeper, OrderSweeperRunner, RouteSnapshotJanitor, RouteSnapshotJanitorRuntime],
       exports: [OrderSweeper],
     };
   }

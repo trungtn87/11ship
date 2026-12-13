@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { complaintScopeSql } from '../../orders-delivery/feedback/complaint-repository';
 import { FeedbackScope } from '../../orders-delivery/feedback/feedback-constants';
+import { DISPATCH_ESCALATION_AFTER_MS } from '../../orders-delivery/orders/order-constants';
+import { awaitingDispatchSql, DISPATCH_SINCE_SQL } from '../../orders-delivery/orders/order-dispatch-sql';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 export interface QueueRecord {
@@ -35,6 +37,15 @@ export class AdminActionQueueReader {
       [limit],
     );
     return result.rows.map((row) => ({ key: `order:${row.order_id}`, code: row.code, status: 'PENDING_CONFIRMATION', reason: 'ORDER_AWAITING_SHOP', waitingSinceMs: whole(row.since), targetId: null, subject: null, overdue: null, detail: { order_id: row.order_id } }));
+  }
+
+  async ordersAwaitingDispatch(context: TransactionContext, limit: number): Promise<QueueRecord[]> {
+    const result = await context.query<{ order_id: string; code: string; since: string }>(
+      `SELECT o.order_id::text AS order_id, o.code, ${ms(DISPATCH_SINCE_SQL)} AS since
+         FROM app.orders o WHERE ${awaitingDispatchSql('$2')} ORDER BY ${DISPATCH_SINCE_SQL}, o.order_id LIMIT $1::int`,
+      [limit, DISPATCH_ESCALATION_AFTER_MS],
+    );
+    return result.rows.map((row) => ({ key: `order:${row.order_id}`, code: row.code, status: 'PREPARING', reason: 'ORDER_AWAITING_DISPATCH', waitingSinceMs: whole(row.since), targetId: null, subject: null, overdue: null, detail: { order_id: row.order_id } }));
   }
 
   async orderCodes(context: TransactionContext, orderIds: readonly string[]): Promise<Map<string, string>> {
