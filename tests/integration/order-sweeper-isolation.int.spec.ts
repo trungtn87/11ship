@@ -16,7 +16,7 @@ import { APP_LOGGER } from '../../apps/backend/src/platform/logging/logging.modu
 import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { AuthApp, countRows, dataOf, startAuthApp } from './support/auth-fixtures';
-import { cleanupOrders, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
+import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 
 const BATCH = 50;
@@ -213,6 +213,15 @@ describe('order timeout sweeper — one failing item does not stop the others (#
     });
   }
 
+  async function isBlockingAnotherSession(pid: number): Promise<boolean> {
+    const until = performance.now() + 10_000;
+    while (performance.now() < until) {
+      if ((await countRows(app.pool, 'SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid])) > 0) return true;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return false;
+  }
+
   const itemLogs = (spy: { mock: { calls: unknown[][] } }, event: string): unknown[][] => spy.mock.calls.filter((call) => call[1] === event);
 
   const KINDS = [
@@ -323,22 +332,28 @@ describe('order timeout sweeper — one failing item does not stop the others (#
     const repository = provider<DeliveryRepository>(DeliveryRepository);
     const lock = repository.lockActiveAssignment.bind(repository);
     const sweeperHoldsDelivery = gate();
-    const customerIsInside = gate();
-    let attempts = 0;
+    let sweeperPid: number | undefined;
+    let customerWaitedOnSweeper = false;
     jest.spyOn(repository, 'lockActiveAssignment').mockImplementation(async (context, deliveryId) => {
-      if (deliveryId !== id) return lock(context, deliveryId);
-      attempts += 1;
-      if (attempts === 1) {
+      if (deliveryId === id && sweeperPid === undefined) {
+        sweeperPid = (await context.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
         sweeperHoldsDelivery.open();
-        await Promise.race([customerIsInside.opened, new Promise((resolve) => setTimeout(resolve, 3000))]);
-        return lock(context, deliveryId);
+        customerWaitedOnSweeper = await isBlockingAnotherSession(sweeperPid);
       }
-      const row = await lock(context, deliveryId);
-      customerIsInside.open();
-      return row;
+      return lock(context, deliveryId);
     });
 
-    const sweeping = provider<TransactionManager>(TransactionManager)
+    const manager = provider<TransactionManager>(TransactionManager);
+    const transact = manager.withTransaction.bind(manager);
+    const deadlocks: unknown[] = [];
+    jest.spyOn(manager, 'withTransaction').mockImplementation((work) =>
+      transact(work).catch((error: unknown) => {
+        if ((error as { reason?: string }).reason === 'DEADLOCK_DETECTED') deadlocks.push(error);
+        throw error;
+      }),
+    );
+
+    const sweeping = manager
       .withTransaction((context) => timeouts().delivery(context, id!))
       .then(
         () => 'ok',
@@ -348,7 +363,12 @@ describe('order timeout sweeper — one failing item does not stop the others (#
     const cancelling = app.call('POST', `/customers/me/deliveries/${id}/cancel`, { bearer: customer.token, headers: { 'idempotency-key': randomUUID() }, body: { reason: 'Không gửi nữa', expected_version: version } });
     const [swept, cancelled] = await Promise.all([sweeping, cancelling]);
 
-    expect({ swept, cancelled: cancelled.status }).toEqual({ swept: 'ok', cancelled: 409 });
+    expect({ customerWaitedOnSweeper, swept, deadlocks, cancelled: [cancelled.status, codeOf(cancelled)] }).toEqual({
+      customerWaitedOnSweeper: true,
+      swept: 'ok',
+      deadlocks: [],
+      cancelled: [409, 'VERSION_CONFLICT'],
+    });
     expect(await countRows(app.pool, `SELECT 1 FROM app.delivery_events WHERE delivery_id = $1::uuid AND event_type IN ('delivery.cancelled_by_system', 'delivery.cancelled_by_customer')`, [id])).toBe(1);
   });
 });
