@@ -55,6 +55,15 @@ describe('parseClientRegisterBody', () => {
     }
   });
 
+  it('refuses a common password or one derived from the phone number for both register bodies', () => {
+    const unverified = () => Object.fromEntries(Object.entries(valid()).filter(([key]) => key !== 'verification_token'));
+    for (const password of ['12345678', 'Password123', 'aaaaaaaa', '0912345678', '12345678ab', 'me+84912345678']) {
+      expect(() => parseClientRegisterBody({ ...valid(), password })).toThrow(BadRequestException);
+      expect(() => parseClientUnverifiedRegisterBody({ ...unverified(), password })).toThrow(BadRequestException);
+    }
+    expect(parseClientUnverifiedRegisterBody(unverified()).password).toBe('Correct-Horse-Battery-9');
+  });
+
   it('keeps the password untouched (no trim)', () => {
     expect(parseClientRegisterBody({ ...valid(), password: '  spaced pass  ' }).password).toBe('  spaced pass  ');
   });

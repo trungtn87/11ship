@@ -29,6 +29,7 @@ const IP = '203.0.113.7';
 
 const DEFAULT_POLICY: OtpPolicy = {
   values: { cooldown_seconds: 60, max_wrong_attempts: 3, phone_per_hour: 3, phone_per_day: 5, ip_per_hour: 10, global_per_day: 30 },
+  quotas: { account_per_day: 100, register_subnet_per_hour: 30 },
   version: 1,
   updatedAtMs: NOW,
   updatedBy: null,
@@ -50,16 +51,19 @@ function requestRig(
     phoneHour?: number;
     phoneDay?: number;
     ipHour?: number;
+    subnetHour?: number;
     policy?: OtpPolicy;
     providerFails?: boolean;
     providerError?: Error;
     markPending?: boolean;
+    readyLanes?: string[];
   } = {},
 ): RequestRig {
   const { manager, state } = fakeTransactions(NOW);
   const events: string[] = [];
   const inserted: Array<Record<string, unknown>> = [];
   const sent: RequestRig['sent'] = [];
+  const ipCounts: number[] = [];
   const verifications = {
     lockLane: async () => void events.push('lane.lock'),
     cooldownRemainingSeconds: async (_c: unknown, _phone: string, seconds: number) => {
@@ -90,7 +94,8 @@ function requestRig(
     lockIp: async () => void events.push('ip.lock'),
     countIpSince: async () => {
       events.push('ip.count');
-      return options.ipHour ?? 0;
+      ipCounts.push(ipCounts.length);
+      return ipCounts.length === 1 ? (options.ipHour ?? 0) : (options.subnetHour ?? 0);
     },
     ipRetryAfter: async () => 900,
     insertIpRequest: async () => void events.push('ip.insert'),
@@ -121,6 +126,15 @@ function requestRig(
         throw new Error('SECRET_MARKER_PROVIDER_FAILURE');
       }
     },
+    ...(options.readyLanes === undefined
+      ? {}
+      : {
+          assertReady: async (_phone: string, lane: string) => {
+            options.readyLanes?.push(lane);
+            return { deliverable: true };
+          },
+          sendResetOtp: async () => undefined,
+        }),
   };
   const recorder = { recordBestEffort: async () => undefined } as unknown as StandaloneAuditRecorder;
   return { service: new VerificationService(manager, verifications, users, recorder, policies, CONFIG, provider, undefined, systemSettings), events, inserted, sent };
@@ -139,7 +153,7 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
   it('commits the PENDING_DELIVERY row, THEN calls the provider outside any transaction, THEN marks PENDING', async () => {
     const r = requestRig();
     const result = await r.service.requestOtp(PHONE, 'REGISTER', IP);
-    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'registered?', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.pending']);
+    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'registered?', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.lock', 'ip.count', 'ip.insert', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.pending']);
     expect(r.sent).toHaveLength(1);
     expect(r.sent[0]?.inTransaction).toBe(false);
     expect(result.expires_in_seconds).toBe(300);
@@ -210,6 +224,37 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
     expect(JSON.stringify(r.inserted)).not.toContain(IP);
   });
 
+  it('refuses REGISTER at the /24 subnet limit of the policy with the IP_HOUR reason, before any challenge is written', async () => {
+    const r = requestRig({ ipHour: 1, subnetHour: 30 });
+    const error = await failureOf(() => r.service.requestOtp(PHONE, 'REGISTER', IP));
+    expect((error as AppError).code).toBe('OTP_RATE_LIMITED');
+    expect((error as OtpRefusalError).details.reason).toBe('IP_HOUR');
+    expect(r.events).not.toContain('insert');
+    expect(r.events).not.toContain('ip.insert');
+    expect(r.sent).toHaveLength(0);
+    const lowered = requestRig({ subnetHour: 2, policy: { ...DEFAULT_POLICY, quotas: { ...DEFAULT_POLICY.quotas, register_subnet_per_hour: 2 } } });
+    expect(((await failureOf(() => lowered.service.requestOtp(PHONE, 'REGISTER', IP))) as OtpRefusalError).details.reason).toBe('IP_HOUR');
+    const below = requestRig({ subnetHour: 29 });
+    await below.service.requestOtp(PHONE, 'REGISTER', IP);
+    expect(below.sent).toHaveLength(1);
+  });
+
+  it('applies the subnet limit to REGISTER only: an account purpose is never counted against the register subnet', async () => {
+    const r = requestRig({ subnetHour: 10_000 });
+    await r.service.requestOtp(PHONE, DRIVER_BANK_PURPOSE, IP, undefined, 'a'.repeat(64));
+    expect(r.sent).toHaveLength(1);
+    expect(r.events.filter((event) => event === 'ip.lock')).toHaveLength(1);
+    expect(r.events.filter((event) => event === 'ip.insert')).toHaveLength(1);
+  });
+
+  it('asks the provider for readiness on the REGISTER lane for registration and on the ACCOUNT lane for every other purpose', async () => {
+    const lanes: string[] = [];
+    await requestRig({ readyLanes: lanes }).service.requestOtp(PHONE, 'REGISTER', IP);
+    await requestRig({ readyLanes: lanes }).service.requestOtp(PHONE, DRIVER_BANK_PURPOSE, IP, undefined, 'a'.repeat(64));
+    await requestRig({ readyLanes: lanes }).service.requestResetOtp(PHONE, async () => true, 'RESET_PASSWORD', IP);
+    expect(lanes).toEqual(['REGISTER', 'ACCOUNT', 'ACCOUNT']);
+  });
+
   it('the whole-gateway daily cap hit at the queue is a 429 (not a 503), the challenge is closed and no code is reported', async () => {
     const r = requestRig({ providerError: new OtpRefusalError('OTP_RATE_LIMITED', { reason: 'GLOBAL_DAY' }) });
     const error = await failureOf(() => r.service.requestOtp(PHONE, 'REGISTER', IP));
@@ -259,7 +304,7 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
     expect(error).toBeInstanceOf(TechnicalError);
     expect((error as TechnicalError).kind).toBe('unavailable');
     expect((error as TechnicalError).message).not.toContain('SECRET_MARKER_PROVIDER_FAILURE');
-    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'registered?', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.failed']);
+    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'registered?', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.lock', 'ip.count', 'ip.insert', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.failed']);
     expect(r.events).not.toContain('mark.pending');
   });
 

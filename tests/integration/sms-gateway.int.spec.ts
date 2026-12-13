@@ -6,6 +6,9 @@ import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gatewa
 import { SmsGatewayConfig } from '../../apps/backend/src/platform/config/sms-gateway-config';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { digestToken } from '../../apps/backend/src/accounts/auth/tokens';
+import { VerificationService } from '../../apps/backend/src/accounts/auth/verification-service';
+import { OTP_REGISTER_SUBNET_HMAC_DOMAIN } from '../../apps/backend/src/accounts/auth/auth-constants';
+import { registerSubnetOf } from '../../apps/backend/src/accounts/auth/otp-client-ip';
 import {
   AdminApp,
   adminTestEnv,
@@ -647,6 +650,110 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       }
     });
 
+    it('a REGISTER flood that spends global_per_day never spends the account quota: reset and bank codes still go out, each lane has its own cap', async () => {
+      const url = loadIntegrationConfig().database.url;
+      await wipeQueue();
+      try {
+        await setOtpPolicy(url, { global_per_day: 2, account_per_day: 2 });
+        for (let i = 0; i < 2; i += 1) {
+          const phone = randomPhone();
+          app.track(phone.normalized);
+          expect((await requestRegisterOtp(phone)).status).toBe(201);
+          await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+        }
+        expect(app.running.logs.some((line) => line.includes('sms_register_quota_high') && line.includes('2/2'))).toBe(true);
+        const flood = randomPhone();
+        app.track(flood.normalized);
+        const capped = await requestRegisterOtp(flood);
+        expect([capped.status, errorCode(capped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(capped.body.error?.details).toMatchObject({ reason: 'GLOBAL_DAY' });
+
+        const user = await seedUser();
+        expect((await requestResetOtp(user.phone.local)).status).toBe(200);
+        const resetJob = await claim();
+        expect(resetJob?.to).toBe(user.phone.normalized);
+        await ack(resetJob as NonNullable<typeof resetJob>, 'FAILED');
+
+        const banker = randomPhone();
+        app.track(banker.normalized);
+        const verification = app.running.app.get(VerificationService);
+        const bank = await verification.requestBankOtp(banker.normalized, '198.51.100.9', verification.bankBindingDigest('VCB', '0123456789', 'NGUYEN VAN A'), 'DRIVER');
+        expect(bank.delivery_status).toBe('PENDING_DELIVERY');
+        const bankJob = await claim();
+        expect(bankJob?.to).toBe(banker.normalized);
+        await ack(bankJob as NonNullable<typeof bankJob>, 'FAILED');
+
+        const other = await seedUser();
+        const accountCapped = await requestResetOtp(other.phone.local);
+        expect([accountCapped.status, errorCode(accountCapped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(await claim()).toBeNull();
+        await setOtpPolicy(url, { global_per_day: 3, account_per_day: 2 });
+        const next = randomPhone();
+        app.track(next.normalized);
+        expect((await requestRegisterOtp(next)).status).toBe(201);
+        await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+      } finally {
+        await setOtpPolicy(url);
+        await wipeQueue();
+      }
+    });
+
+    it('counts every address of one /24 together for REGISTER and keeps another /24 apart (forwarded by a trusted proxy)', async () => {
+      const url = loadIntegrationConfig().database.url;
+      const proxied = await startAdminApp({ smsGateway: OPEN, configOverride: CLIENT_AUTH_ON, trustedProxyIps: ['127.0.0.1'] });
+      await wipeQueue();
+      const from = (address: string) => {
+        const phone = randomPhone();
+        app.track(phone.normalized);
+        return api(proxied.running.baseUrl, 'POST', '/auth/phone-verifications', {
+          body: { phone: phone.local, purpose: 'REGISTER' },
+          headers: { 'x-forwarded-for': address },
+        });
+      };
+      try {
+        await setOtpPolicy(url, { register_subnet_per_hour: 2 });
+        for (const address of ['10.20.30.1', '10.20.30.2']) {
+          expect((await from(address)).status).toBe(201);
+          await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+        }
+        const capped = await from('10.20.30.3');
+        expect([capped.status, errorCode(capped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(capped.body.error?.details).toMatchObject({ reason: 'IP_HOUR' });
+        expect((await from('10.20.31.1')).status).toBe(201);
+        await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+      } finally {
+        await setOtpPolicy(url);
+        await wipeQueue();
+        await proxied.close();
+      }
+    });
+
+    it('caps REGISTER per /24 address range from the policy, apart from the per-address limit', async () => {
+      const url = loadIntegrationConfig().database.url;
+      await wipeQueue();
+      try {
+        await setOtpPolicy(url, { register_subnet_per_hour: 2 });
+        for (let i = 0; i < 2; i += 1) {
+          const phone = randomPhone();
+          app.track(phone.normalized);
+          expect((await requestRegisterOtp(phone)).status).toBe(201);
+          await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+        }
+        const third = randomPhone();
+        app.track(third.normalized);
+        const capped = await requestRegisterOtp(third);
+        expect([capped.status, errorCode(capped)]).toEqual([429, 'OTP_RATE_LIMITED']);
+        expect(capped.body.error?.details).toMatchObject({ reason: 'IP_HOUR' });
+        expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [third.normalized])).toBe(0);
+        const user = await seedUser();
+        expect((await requestResetOtp(user.phone.local)).status).toBe(200);
+        await ack((await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>, 'FAILED');
+      } finally {
+        await setOtpPolicy(url);
+        await wipeQueue();
+      }
+    });
+
     it('a default application (flag off) has no gateway routes and no SMS_OTP recovery; DISABLED_TEST stays closed here', async () => {
       const off = await api(closed.running.baseUrl, 'POST', '/sms-gateway/heartbeat', { bearer: device.token, body: {} });
       expect(off.status).toBe(404);
@@ -706,6 +813,13 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
         body: { phone: user.phone.local, password: NEW_PASSWORD, verification_token: proof, device: { device_id: 'dev-register-0002', platform: 'WEB', app: 'FOOD' }, full_name: 'Người dùng thử', consent: { ...CONSENT } },
       });
       expect(asRegister.status).toBeGreaterThanOrEqual(400);
+
+      for (const weak of ['12345678', 'Iloveyou1', `${user.phone.local.slice(-8)}xyz`, `x${user.phone.normalized}`]) {
+        const refused = await resetPassword(proof, weak);
+        expect([refused.status, errorCode(refused)]).toEqual([400, 'BAD_REQUEST']);
+      }
+      expect(await count(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE token_digest = $1 AND consumed_at IS NULL', [digestToken(proof)])).toBe(1);
+      expect((await loginWith(PASSWORD)).status).toBe(200);
 
       const key = randomUUID();
       const done = await resetPassword(proof, NEW_PASSWORD, key);
@@ -879,7 +993,10 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     };
     const accepted = (response: ApiResponse): boolean => response.status === 200 || response.status === 201;
     const reasonOf = (response: ApiResponse): unknown => (response.body.error?.details as { reason?: string } | undefined)?.reason;
-    const ipRows = async (): Promise<number> => count(app.pool, 'SELECT 1 FROM app.otp_ip_requests');
+    const loopbackSubnetHmac = (): string =>
+      app.config.auth!.otpHmacKey.hmacSha256Hex(JSON.stringify([OTP_REGISTER_SUBNET_HMAC_DOMAIN, registerSubnetOf('127.0.0.1')]));
+    const ipRows = async (): Promise<number> => count(app.pool, 'SELECT 1 FROM app.otp_ip_requests WHERE ip_hmac <> $1', [loopbackSubnetHmac()]);
+    const subnetRows = async (): Promise<number> => count(app.pool, 'SELECT 1 FROM app.otp_ip_requests WHERE ip_hmac = $1', [loopbackSubnetHmac()]);
 
     beforeAll(async () => {
       trusted = await startAdminApp({ smsGateway: OPEN, trustedProxyIps: ['127.0.0.1'] });
@@ -1002,13 +1119,17 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const refused = await requestOn(app, 'register', randomPhone().local);
       expect([refused.status, reasonOf(refused)]).toEqual([429, 'IP_HOUR']);
       expect(await ipRows()).toBe(3);
+      expect(await subnetRows()).toBe(1);
       const stored = (await app.pool.query<{ ip_hmac: string }>('SELECT ip_hmac FROM app.otp_ip_requests')).rows;
       for (const row of stored) {
         expect(row.ip_hmac).toMatch(/^[0-9a-f]{64}$/);
         expect(row.ip_hmac).not.toContain('127');
       }
       expect(await count(app.pool, 'SELECT 1 FROM app.sms_jobs')).toBe(1);
-      await app.pool.query(`UPDATE app.otp_ip_requests SET created_at = created_at - interval '61 minutes' WHERE request_id = (SELECT request_id FROM app.otp_ip_requests ORDER BY created_at LIMIT 1)`);
+      await app.pool.query(
+        `UPDATE app.otp_ip_requests SET created_at = created_at - interval '61 minutes' WHERE request_id = (SELECT request_id FROM app.otp_ip_requests WHERE ip_hmac <> $1 ORDER BY created_at LIMIT 1)`,
+        [loopbackSubnetHmac()],
+      );
       expect((await requestOn(app, 'register', randomPhone().local)).status).toBe(201);
     });
 
@@ -1020,6 +1141,7 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(results.filter(accepted)).toHaveLength(4);
       expect(results.filter((r) => !accepted(r)).every((r) => r.status === 429 && reasonOf(r) === 'IP_HOUR')).toBe(true);
       expect(await ipRows()).toBe(4);
+      expect(await subnetRows()).toBe(results.filter((r, index) => index % 2 === 0 && accepted(r)).length);
     });
 
     it('does not believe X-Forwarded-For from an untrusted peer: rotating the header gives no new budget', async () => {

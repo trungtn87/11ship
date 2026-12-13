@@ -22,6 +22,15 @@ export class ProofRepository {
     return result.rows[0]?.proof_id;
   }
 
+  async findOwnerByDigest(context: TransactionContext, tokenDigest: string): Promise<{ readonly proofId: string; readonly phoneNormalized: string } | undefined> {
+    const result = await context.query<{ proof_id: string; phone_normalized: string }>(
+      'SELECT proof_id, phone_normalized FROM app.verification_proofs WHERE token_digest = $1',
+      [tokenDigest],
+    );
+    const row = result.rows[0];
+    return row === undefined ? undefined : { proofId: row.proof_id, phoneNormalized: row.phone_normalized };
+  }
+
   async lockForRegister(
     context: TransactionContext,
     proofId: string,

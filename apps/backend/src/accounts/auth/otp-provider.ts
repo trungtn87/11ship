@@ -9,6 +9,8 @@ export interface OtpQueuedReceipt {
   readonly queued: true;
 }
 
+export type OtpQuotaLane = 'REGISTER' | 'ACCOUNT';
+
 export interface OtpReadiness {
   readonly deliverable: boolean;
 }
@@ -18,7 +20,7 @@ export interface OtpProvider {
 
   sendResetOtp?(phoneNormalized: string, otp: string, delivery: OtpDelivery): Promise<void | OtpQueuedReceipt>;
 
-  assertReady?(phoneNormalized: string, purpose: OtpDelivery['purpose']): Promise<OtpReadiness>;
+  assertReady?(phoneNormalized: string, lane: OtpQuotaLane): Promise<OtpReadiness>;
 }
 
 export const OTP_PROVIDER = Symbol('OTP_PROVIDER');

@@ -5,6 +5,7 @@ GRANT SELECT, INSERT, UPDATE ON app.phone_verifications TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.verification_proofs TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.sessions TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.client_login_limits TO ship11_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.client_login_failures TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.account_delete_limits TO ship11_app;
 GRANT SELECT, UPDATE ON app.service_areas TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shops TO ship11_app;

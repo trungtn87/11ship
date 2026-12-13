@@ -18,8 +18,10 @@ import {
   SMS_ACK_RESULTS,
   SMS_ERROR_CODE_PATTERN,
   SMS_MIN_REMAINING_SECONDS,
+  SMS_REGISTER_QUOTA_WARN_RATIO,
   SmsAckResult,
   SmsPurpose,
+  SmsQuotaLane,
 } from './sms-gateway-constants';
 import { ClaimedJob, JobOwner, SmsGatewayRepository } from './sms-gateway-repository';
 import { OpsTelemetryRepository } from '../../admin/ops/ops-telemetry-repository';
@@ -97,10 +99,10 @@ export class SmsQueueService {
     return this.config;
   }
 
-  async assertReady(phoneNormalized: string): Promise<Readiness> {
+  async assertReady(phoneNormalized: string, lane: SmsQuotaLane): Promise<Readiness> {
     try {
       const readiness = await this.transactions.withTransaction(async (context) => {
-        await this.#gate(context);
+        await this.#gate(context, lane);
         return { deliverable: this.#recipientAllowed(phoneNormalized) };
       });
       if (!readiness.deliverable) {
@@ -148,14 +150,19 @@ export class SmsQueueService {
     try {
       inserted = await this.transactions.withTransaction(async (context) => {
         await this.repository.lockEnqueue(context);
-        await this.#gate(context);
-        return this.repository.insertJob(context, {
+        const lane = await this.repository.quotaLaneOf(context, delivery.verificationId);
+        const usage = await this.#gate(context, lane);
+        const done = await this.repository.insertJob(context, {
           jobId,
           verificationId: delivery.verificationId,
           purpose: delivery.purpose,
           phoneNormalized,
           sealed: { ...sealed, keyId: version.id },
         });
+        if (done && lane === 'REGISTER') {
+          this.#warnRegisterQuota(usage.used + 1, usage.limit);
+        }
+        return done;
       });
     } catch (error) {
       this.#logRefusal('ENQUEUE', error);
@@ -182,7 +189,7 @@ export class SmsQueueService {
     plaintext.fill(0);
     const inserted = await this.transactions.withTransaction(async (context) => {
       await this.repository.lockEnqueue(context);
-      await this.#gate(context);
+      await this.#gate(context, 'ACCOUNT');
       return this.repository.insertActivationJob(context, {
         jobId,
         challengeId: delivery.challengeId,
@@ -211,16 +218,28 @@ export class SmsQueueService {
     }
   }
 
-  async #gate(context: TransactionContext): Promise<void> {
+  async #gate(context: TransactionContext, lane: SmsQuotaLane): Promise<{ readonly used: number; readonly limit: number }> {
     if (!(await this.repository.sendingEnabled(context))) {
       throw new TechnicalError('unavailable', 'SMS sending is disabled');
     }
     if ((await this.repository.countReadyDevices(context, this.config.onlineWindowSeconds)) < 1) {
       throw new TechnicalError('unavailable', 'No SMS gateway is online');
     }
-    const limit = (await this.policies.read(context)).values.global_per_day;
-    if ((await this.repository.countJobsSince(context, DAY_SECONDS)) >= limit) {
+    const policy = await this.policies.read(context);
+    const limit = lane === 'REGISTER' ? policy.values.global_per_day : policy.quotas.account_per_day;
+    const used = await this.repository.countQuotaJobsSince(context, lane, DAY_SECONDS);
+    if (used >= limit) {
+      if (lane === 'REGISTER') {
+        this.#warnRegisterQuota(used, limit);
+      }
       throw new OtpRefusalError('OTP_RATE_LIMITED', { reason: 'GLOBAL_DAY' });
+    }
+    return { used, limit };
+  }
+
+  #warnRegisterQuota(used: number, limit: number): void {
+    if (used >= Math.ceil(limit * SMS_REGISTER_QUOTA_WARN_RATIO)) {
+      this.logger?.log('warn', 'sms_register_quota_high', { stage: 'REGISTER', cause: `${used}/${limit}` });
     }
   }
 

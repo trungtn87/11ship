@@ -168,6 +168,10 @@
     "1799452800000_add-shop-banner": {
       "sha256": "b9cb215144007a0623e2b534e14e48e89ec9110b36817d99b703573dff9c246c",
       "review": "PR #611 (shop banner, Owner 2026-12-11; drafted by the implementing agent, pending Codex review and Owner confirmation). Up only adds a nullable jsonb column banner to app.shops with a CHECK allowing NULL or a png/jpeg/webp object of at most 1398104 base64 characters. Existing rows get NULL; no existing constraint, index or grant changes. The previous backend neither reads nor writes the column. Apply the schema before starting the new backend. Down drops the column and refuses while any banner is stored. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1799539200000_auth-otp-hardening": {
+      "sha256": "9eda7f21f5e28a4cfd4d46e862ce4c78ff75198041492becce21f093212ec047",
+      "review": "PR (auth and OTP hardening from the security audit, 2026-12-11; drafted by the implementing agent, pending Codex and Owner review). Up only ADDS: two integer columns of app.otp_policy with defaults and CHECKs (account_per_day DEFAULT 100 BETWEEN 1 AND 10000: the daily SMS cap of codes for existing accounts; register_subnet_per_hour DEFAULT 30 BETWEEN 1 AND 1000: REGISTER requests per IPv4 /24 or IPv6 /64 per hour), and the table app.client_login_failures (HMAC bucket keys only, wrong-password counter and progressive lock) with one index. No existing row, constraint or column changes; the single policy row gets the defaults. The previous backend keeps working after Up: it never reads the new columns or table and its policy UPDATE writes only the six old columns. The new backend needs the schema first. Runtime grants of ship11_app must be re-applied after Up (ops/selfhosted/02-runtime-grants.sql: client_login_failures SELECT, INSERT, UPDATE, DELETE). Down drops the table and the two columns; it loses only login-failure counters and the two quota values. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

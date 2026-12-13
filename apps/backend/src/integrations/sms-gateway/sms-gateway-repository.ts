@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { epochMs, toSafeInteger } from '../../accounts/auth/auth-db';
 import { deriveLockKey } from '../../platform/shared/lock-key';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { SMS_ENQUEUE_LOCK_DOMAIN, SmsJobStatus, SmsPurpose } from './sms-gateway-constants';
+import { SMS_ENQUEUE_LOCK_DOMAIN, SmsJobStatus, SmsPurpose, SmsQuotaLane } from './sms-gateway-constants';
 
 export interface SealedPayload {
   readonly iv: Buffer;
@@ -99,13 +99,24 @@ export class SmsGatewayRepository {
     return toSafeInteger(result.rows[0]?.n ?? '0');
   }
 
-  async countJobsSince(context: TransactionContext, windowSeconds: number): Promise<number> {
+  async countQuotaJobsSince(context: TransactionContext, lane: SmsQuotaLane, windowSeconds: number): Promise<number> {
     const result = await context.query<{ n: string }>(
-      `SELECT count(*)::text AS n FROM app.sms_jobs
-        WHERE created_at > clock_timestamp() - make_interval(secs => $1::double precision)`,
-      [windowSeconds],
+      `SELECT count(*)::text AS n
+         FROM app.sms_jobs j
+         LEFT JOIN app.phone_verifications v ON v.verification_id = j.verification_id
+        WHERE j.created_at > clock_timestamp() - make_interval(secs => $1::double precision)
+          AND (v.purpose IS NOT DISTINCT FROM 'REGISTER') = ($2::text = 'REGISTER')`,
+      [windowSeconds, lane],
     );
     return toSafeInteger(result.rows[0]?.n ?? '0');
+  }
+
+  async quotaLaneOf(context: TransactionContext, verificationId: string): Promise<SmsQuotaLane> {
+    const result = await context.query<{ purpose: string }>(
+      'SELECT purpose FROM app.phone_verifications WHERE verification_id = $1::uuid',
+      [verificationId],
+    );
+    return result.rows[0]?.purpose === 'REGISTER' ? 'REGISTER' : 'ACCOUNT';
   }
 
   async verificationExpiry(context: TransactionContext, verificationId: string): Promise<{ readonly expiresAtMs: number; readonly nowMs: number } | undefined> {

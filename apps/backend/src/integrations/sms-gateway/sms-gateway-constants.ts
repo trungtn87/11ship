@@ -1,6 +1,10 @@
 
 export type SmsPurpose = 'REGISTER' | 'RESET_PASSWORD' | 'ADMIN_ACTIVATION';
 
+export type SmsQuotaLane = 'REGISTER' | 'ACCOUNT';
+
+export const SMS_REGISTER_QUOTA_WARN_RATIO = 0.8;
+
 export type SmsJobStatus = 'QUEUED' | 'CLAIMED' | 'SENT' | 'FAILED' | 'UNKNOWN' | 'EXPIRED';
 
 export const SMS_MIN_REMAINING_SECONDS = 20;
