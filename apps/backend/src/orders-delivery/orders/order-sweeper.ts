@@ -1,6 +1,7 @@
 import { OrderTimeoutSweeper } from '../order-timeouts/order-timeout-sweeper';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, OnApplicationBootstrap, OnApplicationShutdown, Optional } from '@nestjs/common';
+import { safeErrorClass } from '../../platform/common/safe-error';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { JsonLogger } from '../../platform/logging/json-logger';
@@ -20,10 +21,15 @@ export class OrderSweeper {
     private readonly orders: OrderRepository,
     private readonly recorder: OrderRecorder,
     private readonly timeouts: OrderTimeoutSweeper,
+    @Optional() @Inject(APP_LOGGER) private readonly logger?: JsonLogger,
   ) {}
 
   async sweep(): Promise<{ reminded: number; skipped: number }> {
-    await this.timeouts.sweep();
+    try {
+      await this.timeouts.sweep();
+    } catch (error) {
+      this.logger?.log('error', 'order_timeout_sweep_failed', { error_class: safeErrorClass(error) });
+    }
     return this.transactions.withTransaction(async (context) => {
       let reminded = 0;
       let skipped = 0;

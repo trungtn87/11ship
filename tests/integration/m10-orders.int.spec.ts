@@ -8,6 +8,8 @@ import { DeliverySweeper } from '../../apps/backend/src/orders-delivery/delivery
 import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { NotificationRuntime } from '../../apps/backend/src/notifications/notification-runtime';
 import { OrderSweeper } from '../../apps/backend/src/orders-delivery/orders/order-sweeper';
+import { APP_LOGGER } from '../../apps/backend/src/platform/logging/logging.module';
+import { JsonLogger } from '../../apps/backend/src/platform/logging/json-logger';
 import { ApiResponse, AuthApp, countRows, dataOf, loginUser, sessionIdOfToken, startAuthApp } from './support/auth-fixtures';
 import { ageDelivery, cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, Shipper, setHours, TERMS, vietnamInstant, vietnamWeekday, walletOf } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
@@ -1244,7 +1246,8 @@ describe('M10 — food orders', () => {
     const d=await shipper(),o=await confirmed(alice),called=ok(await callShipper(o),201),did=String((called.delivery as Json).delivery_id),oid=String(o.order_id);
     ok(await asShipper(d,'POST',`/driver/deliveries/${did}/accept`,{}));await timeoutAge('delivery_assignments',await activeAssignment(did),60);
     const recorder=app.running.app.get(OrderRecorder),original=recorder.record.bind(recorder);const spy=jest.spyOn(recorder,'record').mockImplementation(async(c,change)=>{if(change.order.orderId===oid&&change.type==='delivery_timeout')throw new Error('forced timeout audit failure');await original(c,change);});
-    try{await expect(orderSweeper().sweep()).rejects.toThrow('forced timeout audit failure');}finally{spy.mockRestore();}
+    const log=jest.spyOn(app.running.app.get<JsonLogger>(APP_LOGGER,{strict:false}),'log');
+    try{await orderSweeper().sweep();expect(log.mock.calls).toContainEqual(['error','order_timeout_delivery_failed',{item_id:did,error_class:'Error'}]);}finally{spy.mockRestore();log.mockRestore();}
     expect((await orderRow(oid)).status).toBe('PREPARING');expect((await deliveryOf(oid))[0].state).toBe('accepted');expect((await walletOf(app,d)).held).toBe(1000);
     expect(await countRows(app.pool,'SELECT 1 FROM app.cancellation_transitions WHERE resource_id=$1::uuid',[oid])).toBe(0);await orderSweeper().sweep();expect((await walletOf(app,d)).held).toBe(0);
   });

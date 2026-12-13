@@ -1,6 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TechnicalError } from '../../platform/common/app-errors';
+import { safeErrorClass } from '../../platform/common/safe-error';
+import { JsonLogger } from '../../platform/logging/json-logger';
+import { APP_LOGGER } from '../../platform/logging/logging.module';
 import { DeliveryCancel } from '../delivery/delivery-cancel';
 import { DeliveryRecorder } from '../delivery/delivery-recorder';
 import { DeliveryRepository } from '../delivery/delivery-repository';
@@ -12,8 +15,44 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { TimeoutSnapshot, timeoutDue } from './timeout-policy';
 
+const ITEM_FAILURE_LOG_INTERVAL_MS = 5 * 60_000;
+const MAX_TRACKED_FAILURES = 10_000;
+
+class FailedItems {
+  readonly #oldestFailureFirst = new Set<string>();
+  readonly #loggedAt = new Map<string, number>();
+
+  ids(): string[] {
+    return [...this.#oldestFailureFirst];
+  }
+
+  succeeded(id: string): void {
+    this.#oldestFailureFirst.delete(id);
+  }
+
+  failed(id: string): void {
+    this.#oldestFailureFirst.delete(id);
+    this.#oldestFailureFirst.add(id);
+    if (this.#oldestFailureFirst.size > MAX_TRACKED_FAILURES) this.#oldestFailureFirst.delete(this.#oldestFailureFirst.values().next().value!);
+  }
+
+  shouldLog(id: string): boolean {
+    const now = Date.now();
+    for (const [loggedId, at] of this.#loggedAt) {
+      if (now - at < ITEM_FAILURE_LOG_INTERVAL_MS) break;
+      this.#loggedAt.delete(loggedId);
+    }
+    if (this.#loggedAt.has(id)) return false;
+    this.#loggedAt.set(id, now);
+    return true;
+  }
+}
+
 @Injectable()
 export class OrderTimeoutSweeper {
+  readonly #failedOrders = new FailedItems();
+  readonly #failedDeliveries = new FailedItems();
+
   constructor(
     private readonly transactions: TransactionManager,
     private readonly orders: OrderRepository,
@@ -22,6 +61,7 @@ export class OrderTimeoutSweeper {
     private readonly orderRecorder: OrderRecorder,
     private readonly deliveryRecorder: DeliveryRecorder,
     private readonly cancelling: DeliveryCancel,
+    @Optional() @Inject(APP_LOGGER) private readonly logger?: JsonLogger,
   ) {}
 
   async sweep(): Promise<void> {
@@ -30,7 +70,7 @@ export class OrderTimeoutSweeper {
         await c.query<{ order_id: string }>(`SELECT order_id FROM app.orders
         WHERE status='PENDING_CONFIRMATION' AND scheduled_for IS NULL AND timeout_snapshot IS NOT NULL
         AND (timeout_next_reminder_at<=clock_timestamp() OR (timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp())
-        ORDER BY timeout_next_reminder_at,order_id LIMIT 50`)
+        ORDER BY array_position($1::uuid[],order_id) NULLS FIRST,timeout_next_reminder_at,order_id LIMIT 50`, [this.#failedOrders.ids()])
       ).rows,
       deliveries: (
         await c.query<{ delivery_id: string }>(`SELECT d.delivery_id FROM app.deliveries d
@@ -40,11 +80,25 @@ export class OrderTimeoutSweeper {
         AND ((d.state IN ('waiting_driver','search_stopped') AND (d.timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp())
           OR (a.status='ACTIVE' AND a.picked_up_at IS NULL AND ((a.timeout_snapshot->>'cancel_at')::timestamptz<=clock_timestamp()
             OR (a.timeout_warned_at IS NULL AND (a.timeout_snapshot->>'warning_at')::timestamptz<=clock_timestamp()))))
-        ORDER BY d.created_at,d.delivery_id LIMIT 50`)
+        ORDER BY array_position($1::uuid[],d.delivery_id) NULLS FIRST,d.created_at,d.delivery_id LIMIT 50`, [this.#failedDeliveries.ids()])
       ).rows,
     }));
-    for (const o of candidates.orders) await this.transactions.withTransaction((c) => this.confirmation(c, o.order_id));
-    for (const d of candidates.deliveries) await this.transactions.withTransaction((c) => this.delivery(c, d.delivery_id));
+    for (const o of candidates.orders) {
+      await this.isolated(this.#failedOrders, 'order_timeout_order_failed', o.order_id, (c) => this.confirmation(c, o.order_id));
+    }
+    for (const d of candidates.deliveries) {
+      await this.isolated(this.#failedDeliveries, 'order_timeout_delivery_failed', d.delivery_id, (c) => this.delivery(c, d.delivery_id));
+    }
+  }
+
+  private async isolated(failures: FailedItems, event: string, id: string, work: (c: TransactionContext) => Promise<void>): Promise<void> {
+    try {
+      await this.transactions.withTransaction(work);
+      failures.succeeded(id);
+    } catch (error) {
+      failures.failed(id);
+      if (failures.shouldLog(id)) this.logger?.log('error', event, { item_id: id, error_class: safeErrorClass(error) });
+    }
   }
 
   async confirmation(c: TransactionContext, id: string): Promise<void> {
