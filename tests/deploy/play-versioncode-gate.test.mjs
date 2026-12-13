@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { writeAab } from './fixtures/fake-aab.mjs';
 
 const RECORD = 'mobile/release/play-submitted-versioncode.json';
 const GATE = 'mobile/tool/play_versioncode_gate.py';
@@ -255,7 +256,9 @@ function runChecker(code) {
   return withDir(dir => {
     const file = join(dir, 'manifest.xml');
     writeFileSync(file, foodManifest(code));
-    const r = spawnSync(PY, [CHECKER, 'food', file, '1.0.0', code], { encoding: 'utf8' });
+    const aab = join(dir, 'bundle.aab');
+    writeAab(PY, aab);
+    const r = spawnSync(PY, [CHECKER, 'food', file, '1.0.0', code, aab], { encoding: 'utf8' });
     return { status: r.status, out: `${r.stdout}${r.stderr}` };
   });
 }

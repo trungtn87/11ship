@@ -70,6 +70,8 @@ const iv = (weekday: number, startMinute: number, endMinute: number, endDayOffse
 });
 const HOURS_INPUT: BusinessHoursReplaceInput = { expectedVersion: 4, intervals: [iv(1, 480, 1020, 0)] };
 
+const STORED_BANNER = { content_type: 'image/png' as const, data_base64: 'c3RvcmVk' };
+
 interface Rig {
   service: ShopManagementService;
   events: string[];
@@ -77,6 +79,7 @@ interface Rig {
   audits: Array<Record<string, unknown>>;
   outbox: Array<Record<string, unknown>>;
   replaced: BusinessInterval[][];
+  banners: unknown[];
   gate: { error: AppError | undefined };
   replayHook: () => Promise<unknown>;
 }
@@ -94,6 +97,7 @@ function rig(
   const audits: Array<Record<string, unknown>> = [];
   const outbox: Array<Record<string, unknown>> = [];
   const replaced: BusinessInterval[][] = [];
+  const banners: unknown[] = [];
   const shop = 'shop' in options ? options.shop : shopRow();
   const area = 'area' in options ? options.area : { serviceAreaId: AREA_ID, status: 'ACTIVE' as const };
   const gate: { error: AppError | undefined } = { error: undefined };
@@ -132,6 +136,8 @@ function rig(
   } as unknown as SessionAuthorizationParticipant;
   const shops = {
     saveLogo: async () => undefined,
+    saveBanner: async (_c: unknown, _s: string, banner: unknown) => void banners.push(banner),
+    bannerOf: async () => STORED_BANNER,
     lockOwnedShop: async () => {
       events.push('shop.lock');
       return shop;
@@ -189,6 +195,7 @@ function rig(
     audits,
     outbox,
     replaced,
+    banners,
     gate,
     get replayHook() {
       return replayHook;
@@ -221,6 +228,29 @@ describe('ShopManagementService.updateProfile', () => {
     await r.service.updateProfile(ACTOR, { ...PROFILE_INPUT, profile: { ...PROFILE_INPUT.profile, logo } }, KEY, REQUEST_ID);
     expect(r.requests[0]?.logicalRequest).toMatchObject({ logo: { content_type: 'image/png', sha256: expect.stringMatching(/^[a-f0-9]{64}$/) } });
   });
+  it('keeps the stored banner when the field is omitted', async () => {
+    const r = rig();
+    await update(r);
+    expect(r.banners).toEqual([]);
+    expect(r.requests[0]?.logicalRequest).not.toHaveProperty('banner');
+  });
+
+  it.each([
+    ['saves a new banner', STORED_BANNER, { content_type: 'image/png', sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }],
+    ['removes the banner on null', null, null],
+  ])('%s with the versioned profile', async (_label, banner, fingerprint) => {
+    const r = rig();
+    await update(r, { ...PROFILE_INPUT, profile: { ...PROFILE_INPUT.profile, banner } });
+    expect(r.banners).toEqual([banner]);
+    expect(r.requests[0]?.logicalRequest).toHaveProperty('banner', fingerprint);
+  });
+
+  it('a stale version writes no banner', async () => {
+    const r = rig({ shop: shopRow({ version: 9 }) });
+    expect(await codeOf(() => update(r, { ...PROFILE_INPUT, profile: { ...PROFILE_INPUT.profile, banner: null } }))).toBe('VERSION_CONFLICT');
+    expect(r.banners).toEqual([]);
+  });
+
   it('runs in the global lock order and records one audit and one outbox row', async () => {
     const r = rig();
     const outcome = await update(r);
@@ -409,6 +439,11 @@ describe('ShopManagementService.read', () => {
     expect(view.availability).toEqual({ online: false, reason: 'OUTSIDE_BUSINESS_HOURS', evaluated_at: snapshot.availability.evaluatedAt });
     expect(JSON.stringify(view)).not.toMatch(/accepting/i);
     expect(r.events).toEqual(['actor.authorize.shared', 'snapshot']);
+  });
+
+  it('returns the banner to the owner only when the shop has one', async () => {
+    expect(await rig({ snapshot }).service.read(ACTOR)).not.toHaveProperty('banner');
+    expect(await rig({ snapshot: { ...snapshot, hasBanner: true } }).service.read(ACTOR)).toHaveProperty('banner', STORED_BANNER);
   });
 
   it('no shop is SHOP_NOT_FOUND; an authorization failure stops before the read', async () => {

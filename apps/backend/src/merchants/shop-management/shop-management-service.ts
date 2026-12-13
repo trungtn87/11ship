@@ -1,5 +1,5 @@
 import { businessHoursRefreshMs } from '../shop/business-hours-refresh';
-import { shopLogoFingerprint } from '../shop/shop-logo';
+import { ShopBanner, shopBannerFingerprint, shopLogoFingerprint } from '../shop/shop-logo';
 import { Injectable } from '@nestjs/common';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { SessionActor, SessionAuthorizationParticipant } from '../../accounts/auth/session-authorization-participant';
@@ -57,12 +57,14 @@ export class ShopManagementService {
     const read = await this.transactions.withTransaction(async (context) => {
       await this.sessionAuth.lockAuthorizedShopActorShared(context, actor);
       const found = await this.reader.snapshotOfOwner(context, actor.userId);
-      return found === undefined ? undefined : { snapshot: found, gate: await this.gate.evaluate(context, found) };
+      if (found === undefined) return undefined;
+      const banner = found.hasBanner ? await this.shops.bannerOf(context, found.shopId) : undefined;
+      return { snapshot: found, banner, gate: await this.gate.evaluate(context, found) };
     });
     if (read === undefined) {
       throw new AppError('SHOP_NOT_FOUND');
     }
-    return toView(read.snapshot, read.gate.availability);
+    return toView(read.snapshot, read.gate.availability, read.banner);
   }
 
   async updateProfile(
@@ -81,6 +83,7 @@ export class ShopManagementService {
         logicalRequest: {
           expected_version: input.expectedVersion,
           ...(profile.logo === undefined ? {} : { logo: shopLogoFingerprint(profile.logo) }),
+          ...(profile.banner === undefined ? {} : { banner: shopBannerFingerprint(profile.banner) }),
           name: profile.name,
           contact_phone: profile.contactPhoneNormalized,
           zalo: profile.zalo,
@@ -137,6 +140,7 @@ export class ShopManagementService {
 
     const version = await this.shops.updateActiveProfile(context, shop.shopId, shop.version, profile);
     if (profile.logo !== undefined) await this.shops.saveLogo(context, shop.shopId, profile.logo);
+    if (profile.banner !== undefined) await this.shops.saveBanner(context, shop.shopId, profile.banner);
     await this.#record(context, requestId, userId, shop.shopId, version, {
       audit: SHOP_MANAGEMENT_AUDIT_ACTIONS.profileUpdate,
       event: SHOP_PROFILE_UPDATED_EVENT_TYPE,
@@ -250,10 +254,11 @@ export class ShopManagementService {
   }
 }
 
-function toView(snapshot: ShopSnapshot, availability: ShopAvailability): Record<string, unknown> {
+function toView(snapshot: ShopSnapshot, availability: ShopAvailability, banner: ShopBanner | undefined): Record<string, unknown> {
   return {
     shop_id: snapshot.shopId,
     ...(snapshot.logo == null ? {} : { logo: snapshot.logo }),
+    ...(banner === undefined ? {} : { banner }),
     name: snapshot.name,
     contact_phone: snapshot.contactPhoneNormalized,
     zalo: snapshot.zalo,

@@ -55,7 +55,7 @@ local_time AS MATERIALIZED (
 }
 
 const SELECT_LIST = `
-SELECT s.logo, s.shop_id, s.name, s.contact_phone_normalized, s.zalo, s.facebook, s.address_text, s.pickup_lat, s.pickup_lng,
+SELECT s.logo, (s.banner IS NOT NULL) AS has_banner, s.shop_id, s.name, s.contact_phone_normalized, s.zalo, s.facebook, s.address_text, s.pickup_lat, s.pickup_lng,
        s.service_area_id, s.status, s.version,
        a.status AS area_status,
        ${hasPickupPointSql('s')} AS has_pickup_point,

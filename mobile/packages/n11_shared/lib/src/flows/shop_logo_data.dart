@@ -25,6 +25,10 @@ bool shopWriteOutcomeUnknown(AuthFailure failure) =>
     failure.code == 'IDEMPOTENCY_KEY_REUSED';
 
 String? shopLogoFailureText(AuthFailure failure) {
+  if (failure.code == 'INVALID_SHOP_BANNER' ||
+      failure.code == 'SHOP_BANNER_TOO_LARGE') {
+    return 'Banner không hợp lệ hoặc vượt dung lượng cho phép.';
+  }
   if (failure.code == 'INVALID_SHOP_LOGO' ||
       failure.code == 'SHOP_LOGO_TOO_LARGE' ||
       failure.status == 413) {
@@ -63,6 +67,42 @@ Uint8List? _jpegUnderLimit(Uint8List png) {
     return null;
   }
   for (final int quality in <int>[90, 80, 65, 50, 35]) {
+    final Uint8List bytes = img.encodeJpg(decoded, quality: quality);
+    if (bytes.length <= shopLogoMaxBytes) return bytes;
+  }
+  return null;
+}
+
+Future<PickedImage> encodeShopBanner(PickedImage picked) async {
+  if (picked.bytes.length <= shopLogoMaxBytes) return picked;
+  Uint8List? jpeg;
+  try {
+    jpeg = await compute(_bannerJpegUnderLimit, picked.bytes);
+  } catch (_) {
+    jpeg = null;
+  }
+  if (jpeg == null) {
+    throw const ShopLogoException(
+      'Không thể xử lý ảnh dưới 1 MB. Vui lòng chọn ảnh khác.',
+    );
+  }
+  return PickedImage(bytes: jpeg, contentType: 'image/jpeg');
+}
+
+Uint8List? _bannerJpegUnderLimit(Uint8List source) {
+  img.Image? decoded = img.decodeImage(source);
+  if (decoded == null) return null;
+  decoded = img.bakeOrientation(decoded);
+  if (decoded.width > 1280 || decoded.height > 1280) {
+    final bool landscape = decoded.width >= decoded.height;
+    decoded = img.copyResize(
+      decoded,
+      width: landscape ? 1280 : null,
+      height: landscape ? null : 1280,
+      interpolation: img.Interpolation.average,
+    );
+  }
+  for (final int quality in <int>[85, 70, 55, 40]) {
     final Uint8List bytes = img.encodeJpg(decoded, quality: quality);
     if (bytes.length <= shopLogoMaxBytes) return bytes;
   }

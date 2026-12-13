@@ -1,4 +1,4 @@
-import { ShopLogo } from './shop-logo';
+import { ShopBanner, ShopLogo } from './shop-logo';
 import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
@@ -7,6 +7,7 @@ import { OWNER_MEMBER_ROLE, ShopStatus } from './shop-types';
 
 export interface ShopProfileFields {
   readonly logo?: ShopLogo | null;
+  readonly banner?: ShopBanner | null;
   readonly name: string;
   readonly contactPhoneNormalized: string;
   readonly zalo: string | null;
@@ -27,6 +28,7 @@ export interface ShopRow extends ShopProfileFields {
 
 interface RawShop {
   logo?: ShopLogo | null;
+  banner?: ShopBanner | null;
   shop_id: string;
   name: string;
   contact_phone_normalized: string;
@@ -46,6 +48,7 @@ function toShop(row: RawShop): ShopRow {
   return {
     shopId: row.shop_id,
     ...(row.logo == null ? {} : { logo: row.logo }),
+    ...(row.banner == null ? {} : { banner: row.banner }),
     name: row.name,
     contactPhoneNormalized: row.contact_phone_normalized,
     zalo: row.zalo,
@@ -109,6 +112,16 @@ export class ShopRepository {
   async saveLogo(context: TransactionContext, shopId: string, logo: ShopLogo | null | undefined): Promise<void> {
     if (logo === undefined) return;
     await context.query('UPDATE app.shops SET logo = $2::jsonb WHERE shop_id = $1::uuid', [shopId, logo === null ? null : JSON.stringify(logo)]);
+  }
+
+  async saveBanner(context: TransactionContext, shopId: string, banner: ShopBanner | null | undefined): Promise<void> {
+    if (banner === undefined) return;
+    await context.query('UPDATE app.shops SET banner = $2::jsonb WHERE shop_id = $1::uuid', [shopId, banner === null ? null : JSON.stringify(banner)]);
+  }
+
+  async bannerOf(context: TransactionContext, shopId: string): Promise<ShopBanner | undefined> {
+    const result = await context.query<{ banner: ShopBanner | null }>('SELECT banner FROM app.shops WHERE shop_id = $1::uuid', [shopId]);
+    return result.rows[0]?.banner ?? undefined;
   }
 
   async publicLogo(context: TransactionContext, shopId: string): Promise<ShopLogo | undefined> {
@@ -200,7 +213,7 @@ export class ShopRepository {
   async findOwnedShop(context: TransactionContext, userId: string): Promise<ShopRow | undefined> {
     const result = await context.query<RawShop>(
       `SELECT s.shop_id, s.name, s.contact_phone_normalized, s.zalo, s.facebook, s.address_text, s.pickup_lat,
-              s.pickup_lng, s.service_area_id, s.status, s.accepting_orders, s.version, s.logo,
+              s.pickup_lng, s.service_area_id, s.status, s.accepting_orders, s.version, s.logo, s.banner,
               to_char(date_trunc('milliseconds', s.activated_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS activated_at
          FROM app.shop_members m
          JOIN app.shops s ON s.shop_id = m.shop_id

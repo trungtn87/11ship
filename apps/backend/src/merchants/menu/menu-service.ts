@@ -104,6 +104,7 @@ export class MenuService {
       return {
         shop_id: snapshot.shopId,
         ...(snapshot.logo == null ? {} : { logo_url: '/v1/shops/' + snapshot.shopId + '/logo?v=' + snapshot.version }),
+        ...(snapshot.hasBanner ? { banner_url: '/v1/shops/' + snapshot.shopId + '/banner?v=' + snapshot.version } : {}),
         name: snapshot.name,
         address_text: snapshot.addressText,
         contact: {
