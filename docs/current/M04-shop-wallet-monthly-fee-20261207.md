@@ -83,7 +83,7 @@ Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CON
 - Mặc định mọi mức = 0 và `SHOP_FEE_FREE_UNTIL` không đặt → triển khai không đổi hành vi cho đến khi SYSTEM cấu hình.
 - Rollback: xem `ops/runbooks/vps-safe-update.md` (down bị từ chối khi đã có dòng tiền).
 
-- Đối soát SePay: giao dịch API không đọc được không còn làm dừng cả lượt. Nó vào inbox `NEEDS_ADMIN` lý do `PAYLOAD_INVALID` kèm JSON gốc (tối đa 2.000 ký tự, bỏ số dư tài khoản), cursor đi tiếp và lượt đó vẫn ghi/cảnh báo `PAYLOAD_INVALID`. Cột không đọc được được thay bằng giá trị giữ chỗ (ngân hàng/tài khoản `UNKNOWN`, số tiền 1đ, thời điểm chạy): Admin đối chiếu theo JSON gốc, không theo cột. Mã tham chiếu chỉ nằm trong JSON để webhook đọc được của cùng giao dịch vẫn ghi có.
+- Đối soát SePay: giao dịch API không đọc được không còn làm dừng cả lượt. Nó vào inbox `NEEDS_ADMIN` lý do `PAYLOAD_INVALID` kèm JSON gốc (tối đa 2.000 ký tự, bỏ số dư tài khoản), cursor đi tiếp và lượt đó vẫn ghi/cảnh báo `PAYLOAD_INVALID`. Ngày không có trong lịch hoặc ký tự NUL trong trường text cũng là không đọc được. Mốc cursor tiến chỉ đổi khi UUID thực sự đổi; sau 72 giờ có dòng (hoặc cursor đã có UUID) mà không tiến thì lượt chạy báo `CURSOR_STALLED`. Cột không đọc được được thay bằng giá trị giữ chỗ (ngân hàng/tài khoản `UNKNOWN`, số tiền 1đ, thời điểm chạy): Admin đối chiếu theo JSON gốc, không theo cột. Mã tham chiếu chỉ nằm trong JSON để webhook đọc được của cùng giao dịch vẫn ghi có.
 
 ## 6. Giới hạn đã biết / chưa làm
 

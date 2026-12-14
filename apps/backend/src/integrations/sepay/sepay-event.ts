@@ -90,7 +90,7 @@ function readableWallClock(value: unknown): string | undefined {
   if (parts === null) return undefined;
   const wallClock = `${parts[1]}T${parts[2]}`;
   const epochMs = Date.parse(`${wallClock}+07:00`);
-  return !Number.isNaN(epochMs) && vnWallClock(epochMs) === wallClock ? wallClock : undefined;
+  return !Number.isNaN(epochMs) && vnWallClock(epochMs) === wallClock && !wallClock.startsWith('0000') ? wallClock : undefined;
 }
 
 export function unreadableSepayTransaction(item: unknown, nowMs: number): UnreadableSepayTransaction {
@@ -128,21 +128,19 @@ export function parseSepayApiTransaction(item: unknown): SepayTransferEvent | un
   if (typeof uuid !== 'string' || !UUID_PATTERN.test(uuid)) return undefined;
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return undefined;
   if (!isText(when, 25, 25)) return undefined;
-  const parts = ISO_VN_PATTERN.exec(when);
-  if (parts === null) return undefined;
+  const wallClock = readableWallClock(when);
+  if (wallClock === undefined) return undefined;
+  if ([raw.account_number, raw.transaction_content, raw.bank_brand_name, code, reference].some((value) => typeof value === 'string' && value.includes('\u0000'))) return undefined;
   if (!isText(raw.account_number, 1, 40) || !isText(raw.transaction_content, 0, 2000) || !isText(raw.bank_brand_name, 1, 64)) return undefined;
   if (raw.transfer_type !== 'in') return undefined;
   if (code !== null && code !== undefined && !isText(code, 0, 64)) return undefined;
   if (reference !== null && reference !== undefined && !isText(reference, 0, 128)) return undefined;
-  const dateText = `${parts[1]} ${parts[2]}`;
-  const transactionAtIso = `${parts[1]}T${parts[2]}+07:00`;
-  if (!instantOf(transactionAtIso)) return undefined;
   return {
     webhookEventId: null,
     sepayTransactionUuid: uuid.toLowerCase(),
     gateway: raw.bank_brand_name as string,
-    transactionAtIso,
-    transactionDateText: dateText,
+    transactionAtIso: `${wallClock}+07:00`,
+    transactionDateText: wallClock.replace('T', ' '),
     accountNumber: raw.account_number as string,
     code: typeof code === 'string' ? code : null,
     content: raw.transaction_content as string,

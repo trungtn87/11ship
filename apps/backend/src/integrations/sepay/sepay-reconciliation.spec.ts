@@ -302,7 +302,55 @@ describe('SePay reconciliation: cursor, pages and back-off', () => {
   });
 });
 
+describe('SePay reconciliation: a cursor that does not move is reported after 72 hours', () => {
+  const after = (ms: number) => ({ pageIntervalMs: 0, nowMs: () => NOW * 1000 + ms, sleep: async () => undefined });
+  const STALL = 72 * 60 * 60 * 1000;
+
+  it('rows without a usable id while the cursor is still empty', async () => {
+    const client = scriptedClient([page([{ unexpected: true }], false), page([{ unexpected: true }], false)]);
+    const cursor = cursorRow();
+    const { job } = jobWith(freshStore(), client, cursor);
+    expect((await job.runOnce(ENV_ON, after(STALL - 1))).outcome).toBe('PAYLOAD_INVALID');
+    expect((await job.runOnce(ENV_ON, after(STALL))).outcome).toBe('CURSOR_STALLED');
+    expect(cursor.row.outcome).toBe('CURSOR_STALLED');
+  });
+
+  it('the API keeps answering with the stored id', async () => {
+    const client = scriptedClient([page([apiItem()], false), page([apiItem()], false)]);
+    const cursor = cursorRow();
+    cursor.row.lastTransactionUuid = UUID_1;
+    const { job } = jobWith(freshStore(), client, cursor);
+    expect((await job.runOnce(ENV_ON, after(STALL - 1))).outcome).toBe('OK');
+    expect((await job.runOnce(ENV_ON, after(STALL))).outcome).toBe('CURSOR_STALLED');
+  });
+
+  it('a run that moves the cursor is not reported, however old the last move was', async () => {
+    const client = scriptedClient([page([apiItem({ id: UUID_2 })], false)]);
+    const cursor = cursorRow();
+    cursor.row.lastTransactionUuid = UUID_1;
+    const { job } = jobWith(freshStore(), client, cursor);
+    expect((await job.runOnce(ENV_ON, after(10 * STALL))).outcome).toBe('OK');
+    expect(cursor.row.lastTransactionUuid).toBe(UUID_2);
+  });
+
+  it('an empty answer while the cursor is still empty is not reported', async () => {
+    const { job } = jobWith(freshStore(), scriptedClient([page([], false)]));
+    expect((await job.runOnce(ENV_ON, after(10 * STALL))).outcome).toBe('OK');
+  });
+});
+
 describe('SePay transactions API: parsing (no network)', () => {
+  it('refuses a day the calendar does not have, and a NUL in any text field', () => {
+    for (const day of ['2026-02-30', '2026-02-29', '2026-04-31', '2026-13-01', '0000-01-01']) {
+      expect(parseSepayApiTransaction(apiItem({ transaction_date: `${day}T11:08:33+07:00` }))).toBeUndefined();
+    }
+    expect(parseSepayApiTransaction(apiItem({ transaction_date: '2026-11-19T24:00:00+07:00' }))).toBeUndefined();
+    expect(parseSepayApiTransaction(apiItem({ transaction_date: '2028-02-29T11:08:33+07:00' }))).toBeDefined();
+    for (const field of ['account_number', 'transaction_content', 'bank_brand_name', 'code', 'reference_number']) {
+      expect([field, parseSepayApiTransaction(apiItem({ [field]: 'A\u0000B' }))]).toEqual([field, undefined]);
+    }
+  });
+
   it('maps a documented item to the same bank identity as the webhook of that transfer', () => {
     const event = parseSepayApiTransaction(apiItem());
     expect(event).toMatchObject({

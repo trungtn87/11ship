@@ -125,7 +125,8 @@ export class SepayReconciliationService {
       await this.#record(null, 'FAILED', null);
       return { outcome: 'FAILED', read };
     }
-    if (lastSeen === null && cursorBefore !== null && opts.nowMs() - advancedAtMs >= SEPAY_CURSOR_STALL_MS) {
+    const advanced = lastSeen !== null && lastSeen !== cursorBefore;
+    if (!advanced && (cursorBefore !== null || read > 0) && opts.nowMs() - advancedAtMs >= SEPAY_CURSOR_STALL_MS) {
       await this.#record(null, 'CURSOR_STALLED', null);
       return { outcome: 'CURSOR_STALLED', read };
     }
