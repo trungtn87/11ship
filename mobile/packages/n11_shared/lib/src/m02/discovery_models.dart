@@ -79,12 +79,15 @@ class DishHit {
     required this.imageUrl,
     required this.shop,
     this.soldCount,
+    this.soldToday,
   });
 
   final String itemId;
   final String name;
   final int priceVnd;
   final int? soldCount;
+
+  final int? soldToday;
   final String? imageUrl;
   final ShopCardData shop;
 }
@@ -126,6 +129,13 @@ class DiscoveryQuery {
   );
 }
 
+class DayRanking {
+  const DayRanking({required this.enabled, required this.dishes});
+
+  final bool enabled;
+  final List<DishHit> dishes;
+}
+
 abstract class DiscoveryApi {
   Future<Map<String, int?>> routeDistances(double latitude, double longitude, List<String> shopIds);
 
@@ -134,6 +144,8 @@ abstract class DiscoveryApi {
   Future<List<CategoryChoice>> categories();
   Future<DiscoveryPage<ShopCardData>> shops(DiscoveryQuery query);
   Future<DiscoveryPage<DishHit>> dishes(DiscoveryQuery query);
+
+  Future<DayRanking> rankings({required String areaId, int limit = 5});
 }
 
 class UnwiredDiscoveryApi implements DiscoveryApi {
@@ -162,4 +174,8 @@ class UnwiredDiscoveryApi implements DiscoveryApi {
   @override
   Future<DiscoveryPage<DishHit>> dishes(DiscoveryQuery query) =>
       Future<DiscoveryPage<DishHit>>.error(const FeatureNotConnected());
+
+  @override
+  Future<DayRanking> rankings({required String areaId, int limit = 5}) =>
+      Future<DayRanking>.error(const FeatureNotConnected());
 }

@@ -15,7 +15,12 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import {
   OTP_PASSWORD_RESET_ENABLED,
   OTP_REGISTRATION_ENABLED,
+  PHONE_VERIFICATION_KEYS,
   PHONE_VERIFICATION_SETTINGS_GROUP,
+  RANKING_ENABLED,
+  RANKING_KEYS,
+  RANKING_SETTING_ACTION,
+  RANKING_SETTINGS_GROUP,
   SYSTEM_SETTING_AUDIT_ACTION,
   SYSTEM_SETTING_HISTORY_LIMIT,
   SYSTEM_SETTING_OPERATION_ID,
@@ -23,9 +28,20 @@ import {
   SystemSettingKey,
 } from './system-settings-constants';
 import { SettingState, SystemSettingsRepository } from './system-settings-repository';
-import { PhoneVerificationBody } from './system-settings-validation';
+import { PhoneVerificationBody, RankingSettingBody } from './system-settings-validation';
 
 const iso = (ms: number): string => new Date(ms).toISOString();
+
+interface SettingsChange {
+  readonly group: string;
+  readonly operationId: string;
+  readonly action: string;
+  readonly keys: readonly SystemSettingKey[];
+  readonly expectedVersion: number;
+  readonly wanted: Readonly<Partial<Record<SystemSettingKey, boolean>>>;
+  readonly reason: string | null;
+  readonly payload: (context: TransactionContext) => Promise<JsonObject>;
+}
 
 @Injectable()
 export class SystemSettingsService {
@@ -55,43 +71,78 @@ export class SystemSettingsService {
     });
   }
 
-  async updatePhoneVerification(
+  updatePhoneVerification(
     sessionToken: string | undefined,
     csrfHeader: unknown,
     body: PhoneVerificationBody,
     idempotencyKey: string | readonly string[] | undefined,
     meta: { requestId: string },
   ): Promise<IdempotentOutcome> {
+    return this.#update(sessionToken, csrfHeader, idempotencyKey, meta, {
+      group: PHONE_VERIFICATION_SETTINGS_GROUP,
+      operationId: SYSTEM_SETTING_OPERATION_ID,
+      action: SYSTEM_SETTING_AUDIT_ACTION,
+      keys: PHONE_VERIFICATION_KEYS,
+      expectedVersion: body.expectedVersion,
+      wanted: {
+        [OTP_REGISTRATION_ENABLED]: body.otpRegistrationEnabled,
+        [OTP_PASSWORD_RESET_ENABLED]: body.otpPasswordResetEnabled,
+      },
+      reason: body.reason,
+      payload: async (context) => view(await this.settings.readAll(context), await this.settings.recentChanges(context, SYSTEM_SETTING_HISTORY_LIMIT)),
+    });
+  }
+
+  updateRanking(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    body: RankingSettingBody,
+    idempotencyKey: string | readonly string[] | undefined,
+    meta: { requestId: string },
+  ): Promise<IdempotentOutcome> {
+    return this.#update(sessionToken, csrfHeader, idempotencyKey, meta, {
+      group: RANKING_SETTINGS_GROUP,
+      operationId: RANKING_SETTING_ACTION,
+      action: RANKING_SETTING_ACTION,
+      keys: RANKING_KEYS,
+      expectedVersion: body.expectedVersion,
+      wanted: { [RANKING_ENABLED]: body.rankingEnabled },
+      reason: body.reason,
+      payload: async (context) => {
+        const states = await this.settings.readAll(context, RANKING_KEYS);
+        return { version: groupVersion(states), ranking_enabled: states[0]?.value ?? false };
+      },
+    });
+  }
+
+  async #update(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    idempotencyKey: string | readonly string[] | undefined,
+    meta: { requestId: string },
+    change: SettingsChange,
+  ): Promise<IdempotentOutcome> {
     const known = await this.actor.precheck(sessionToken, { required: true, header: csrfHeader });
     return this.executor.execute(
       {
         scopeType: PROVISIONING_SCOPE_TYPE,
         scopeId: known.userId,
-        operationId: SYSTEM_SETTING_OPERATION_ID,
+        operationId: change.operationId,
         idempotencyKey,
-        logicalRequest: {
-          expected_version: body.expectedVersion,
-          [OTP_REGISTRATION_ENABLED]: body.otpRegistrationEnabled,
-          [OTP_PASSWORD_RESET_ENABLED]: body.otpPasswordResetEnabled,
-          reason: body.reason,
-        },
+        logicalRequest: { expected_version: change.expectedVersion, ...change.wanted, reason: change.reason },
         replay: { kind: 'sensitive', authorize: (context, guard) => this.#authorizeReplay(context, guard, known) },
       },
       async (context) => {
         const locked = await this.#lockSystem(context, known);
-        await this.settings.lockGroup(context, PHONE_VERIFICATION_SETTINGS_GROUP);
-        const states = await this.settings.lockAll(context);
-        if (groupVersion(states) !== body.expectedVersion) {
+        await this.settings.lockGroup(context, change.group);
+        const states = await this.settings.lockAll(context, change.keys);
+        if (groupVersion(states) !== change.expectedVersion) {
           throw new AppError('SYSTEM_SETTING_VERSION_CONFLICT');
         }
-        const wanted: Readonly<Record<SystemSettingKey, boolean>> = {
-          [OTP_REGISTRATION_ENABLED]: body.otpRegistrationEnabled,
-          [OTP_PASSWORD_RESET_ENABLED]: body.otpPasswordResetEnabled,
-        };
         const changed: JsonObject[] = [];
         for (const state of states) {
-          const next = wanted[state.key];
-          if (state.value === next) {
+          const next = change.wanted[state.key];
+          if (next === undefined || state.value === next) {
             continue;
           }
           await this.settings.write(context, { key: state.key, value: next, actorUserId: known.userId });
@@ -107,20 +158,18 @@ export class SystemSettingsService {
             requestId: meta.requestId,
             actorType: locked.checked.membership.adminRole,
             actorId: known.userId,
-            action: SYSTEM_SETTING_AUDIT_ACTION,
+            action: change.action,
             resourceType: SYSTEM_SETTING_RESOURCE,
             resourceId: null,
             outcome: 'SUCCESS',
-            metadata: { setting_key: state.key, old_value: state.value, new_value: next, ...(body.reason === null ? {} : { reason: body.reason }) },
+            metadata: { setting_key: state.key, old_value: state.value, new_value: next, ...(change.reason === null ? {} : { reason: change.reason }) },
           });
           changed.push({ setting_key: state.key, old_value: state.value, new_value: next });
         }
-        const after = await this.settings.readAll(context);
-        const history = await this.settings.recentChanges(context, SYSTEM_SETTING_HISTORY_LIMIT);
         return {
           status: 200,
           replayGuard: { actor_user_id: known.userId },
-          payload: { ...view(after, history), changed },
+          payload: { ...(await change.payload(context)), changed },
         };
       },
     );

@@ -281,6 +281,31 @@ export class MenuRepository {
     return new Set(result.rows.map((row) => row.shop_id));
   }
 
+  async clockNowMs(context: TransactionContext): Promise<number> {
+    const result = await context.query<{ now_ms: string }>(`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint::text AS now_ms`);
+    return toSafeInteger(result.rows[0]?.now_ms ?? '0');
+  }
+
+  async topSoldPublicItems(context: TransactionContext, shopIds: readonly string[], fromMs: number, toMs: number, limit: number): Promise<(PublicMenuItem & { shopId: string; soldToday: number })[]> {
+    if (shopIds.length === 0) {
+      return [];
+    }
+    const result = await context.query<{ item_id: string; name: string; price_vnd: number; image_id: string | null; category_id: string; shop_id: string; sold_count: string }>(
+      `SELECT m.item_id, m.name, m.price_vnd, m.image_id, m.category_id, m.shop_id, sum(i.quantity)::text AS sold_count
+         FROM app.orders o
+         JOIN app.order_items i ON i.order_id = o.order_id
+         JOIN app.menu_items m ON m.item_id = i.menu_item_id
+        WHERE o.shop_id = ANY($1::uuid[]) AND m.shop_id = ANY($1::uuid[]) AND m.status = 'VISIBLE'
+          AND i.removed_at IS NULL AND i.superseded_at IS NULL AND o.status = 'COMPLETED'
+          AND o.ended_at >= to_timestamp($2::double precision / 1000) AND o.ended_at < to_timestamp($3::double precision / 1000)
+        GROUP BY m.item_id
+        ORDER BY sum(i.quantity) DESC, app.fold_vi(m.name) COLLATE "C", m.item_id
+        LIMIT $4`,
+      [[...shopIds], fromMs, toMs, limit],
+    );
+    return result.rows.map((row) => ({ itemId: row.item_id, name: row.name, priceVnd: row.price_vnd, imageId: row.image_id, categoryId: row.category_id, shopId: row.shop_id, soldToday: toSafeInteger(row.sold_count) }));
+  }
+
   async searchPublicItems(
     context: TransactionContext,
     shopIds: readonly string[],

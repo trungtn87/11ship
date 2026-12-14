@@ -78,6 +78,8 @@ describe('M12 administration web (real browser)', () => {
       await purgeBackups(app.pool);
       await purgeExportJobs(app.pool, [system.account.userId, viewer.userId, driverViewer.userId]);
       await purgeGrants(app.pool);
+      await app.pool.query(`DELETE FROM app.system_setting_changes WHERE setting_key = 'ranking_enabled'`);
+      await app.pool.query(`DELETE FROM app.system_settings WHERE setting_key = 'ranking_enabled'`);
       await app.pool.query('DELETE FROM app.shipper_wallet_parameter_changes');
       await app.pool.query('UPDATE app.shipper_wallet_parameters SET updated_by = NULL');
       await app.pool.query('DELETE FROM app.shop_members WHERE shop_id = $1::uuid', [shopId]);
@@ -209,12 +211,27 @@ describe('M12 administration web (real browser)', () => {
     await page.send('Network.clearBrowserCookies');
     await signIn(page, { phone: system.account.phone, password: system.account.password, userId: system.account.userId, secret: system.login.secret });
     await page.goto(`${origin}/system/config`);
-    await page.waitFor(`document.querySelector('#config-title') && document.querySelectorAll('.cfg-card').length === 7`);
+    await page.waitFor(`document.querySelector('#config-title') && document.querySelectorAll('.cfg-card').length === 8`);
     const text = await page.evaluate<string>(`document.body.innerText`);
     for (const expected of ['Bảo mật, OTP và chống spam', 'Quy tắc cố định', 'Bán kính tìm shipper', '3.000 m', 'Chờ gửi lại mã OTP', 'Bản đồ và GPS', 'Lưu trữ và sao lưu', 'Thời gian trả lời đề xuất phí']) {
       expect(text).toContain(expected);
     }
     await shot(page, 'm12d-config-desktop');
+    const rankingCard = `[...document.querySelectorAll('.cfg-card')].find((c) => c.textContent.includes('Bảng xếp hạng (BXH) 11Food'))`;
+    const showRankingCard = (): Promise<boolean> => page.evaluate<boolean>(`(() => { ${rankingCard}.scrollIntoView({ block: 'center' }); return true; })()`);
+    await showRankingCard();
+    expect(await page.evaluate<string>(`${rankingCard}.querySelector('dd').textContent`)).toBe('Tắt');
+    await shot(page, 'm12d-ranking-off');
+    await pressInCard(page, 'Bảng xếp hạng (BXH) 11Food', 'Sửa');
+    await page.waitFor(`document.querySelector('.dialog #cfg-f-ranking_enabled')`);
+    await page.click('#cfg-f-ranking_enabled');
+    await page.fill('.dialog textarea', `Mở bảng xếp hạng ${tag}`);
+    await shot(page, 'm12d-ranking-confirm');
+    await press(page, 'Xác nhận lưu', "document.querySelector('.dialog')");
+    await page.waitFor(`!document.querySelector('.dialog') && ${rankingCard}?.querySelector('dd')?.textContent === 'Bật'`);
+    expect((await app.pool.query(`SELECT bool_value FROM app.system_settings WHERE setting_key = 'ranking_enabled'`)).rows).toEqual([{ bool_value: true }]);
+    await showRankingCard();
+    await shot(page, 'm12d-ranking-on');
     const before = (await app.pool.query(`SELECT int_value::text AS v FROM app.shipper_wallet_parameters WHERE param_key = 'topup_min_vnd'`)).rows[0].v as string;
     await pressInCard(page, 'Shipper, ví và hoa hồng', 'Sửa');
     await page.waitFor(`document.querySelector('.dialog #cfg-f-topup_min_vnd')`);
@@ -247,7 +264,7 @@ describe('M12 administration web (real browser)', () => {
     await adminPage.send('Network.clearBrowserCookies');
     await signIn(adminPage, { phone: viewer.phone, password: 'Correct-Horse-Battery-9', userId: viewer.userId, secret: viewer.secret });
     await adminPage.goto(`${origin}/system/config`);
-    await adminPage.waitFor(`document.querySelectorAll('.cfg-card').length === 7`);
+    await adminPage.waitFor(`document.querySelectorAll('.cfg-card').length === 8`);
     expect(await adminPage.evaluate<boolean>(`[...document.querySelectorAll('.cfg-card button')].every((b) => b.textContent !== 'Sửa')`)).toBe(true);
     await adminPage.close();
   }, 120_000);

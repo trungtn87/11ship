@@ -174,6 +174,7 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
   bool _foreground = true;
   late List<GlobalKey<NavigatorState>> _navigatorKeys;
   late List<bool> _tabAtRoot;
+  final Map<String, GlobalKey> _areaKeys = <String, GlobalKey>{};
 
   @override
   void initState() {
@@ -195,6 +196,22 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
       for (final TabSpec _ in widget.tabs) GlobalKey<NavigatorState>(),
     ];
     _tabAtRoot = <bool>[for (final TabSpec _ in widget.tabs) true];
+  }
+
+  void _keepTabNavigators(List<TabSpec> previous) {
+    final Map<String, int> at = <String, int>{
+      for (int i = 0; i < previous.length; i++) previous[i].id: i,
+    };
+    final List<GlobalKey<NavigatorState>> keys = _navigatorKeys;
+    final List<bool> atRoot = _tabAtRoot;
+    _navigatorKeys = <GlobalKey<NavigatorState>>[
+      for (final TabSpec tab in widget.tabs)
+        at.containsKey(tab.id) ? keys[at[tab.id]!] : GlobalKey<NavigatorState>(),
+    ];
+    _tabAtRoot = <bool>[
+      for (final TabSpec tab in widget.tabs)
+        !at.containsKey(tab.id) || atRoot[at[tab.id]!],
+    ];
   }
 
   void _attachNotifications() {
@@ -280,9 +297,10 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
               i >= oldWidget.tabs.length ||
               widget.tabs[i].id != oldWidget.tabs[i].id,
         ).any((bool changed) => changed);
-    if (tabsChanged ||
-        widget.navigationIdentity != oldWidget.navigationIdentity) {
+    if (widget.navigationIdentity != oldWidget.navigationIdentity) {
       _resetTabNavigators();
+    } else if (tabsChanged) {
+      _keepTabNavigators(oldWidget.tabs);
     }
     if (widget.navigationIdentity != oldWidget.navigationIdentity) {
       unawaited(widget.notifications?.controller.resync());
@@ -415,11 +433,13 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
                                         _onTabRouteChanged(i, route),
                                   ),
                                 ],
-                                onGenerateRoute: (RouteSettings settings) =>
+                                onGenerateInitialRoutes: (NavigatorState navigator, String initialRoute) {
+                                  final String id = widget.tabs[i].id;
+                                  return <Route<void>>[
                                     MaterialPageRoute<void>(
                                       settings: const RouteSettings(name: '/'),
                                       builder: (BuildContext context) {
-                                        final TabSpec spec = widget.tabs[i];
+                                        final TabSpec spec = widget.tabs.firstWhere((TabSpec tab) => tab.id == id);
                                         return spec.fullBleed
                                             ? Builder(
                                                 key: Key('page-${spec.id}'),
@@ -441,6 +461,8 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
                                               );
                                       },
                                     ),
+                                  ];
+                                },
                               )
                             : widget.tabs[i].fullBleed
                                 ? Builder(
@@ -533,6 +555,7 @@ class _N11ShellState extends State<N11Shell> with WidgetsBindingObserver {
         widget.keepBottomNavOnChildRoutes && !_tabAtRoot[i];
     final bool bars = i == _index && !diagnostics && !childRoute;
     return Column(
+      key: _areaKeys.putIfAbsent(tab.id, GlobalKey.new),
       children: <Widget>[
         if (bars && tab.showAppBar && tab.showLogo)
           N11AppBar(logo: BrandLogo(brand: widget.brand), title: tab.title)

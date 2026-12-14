@@ -12,12 +12,31 @@ enum DiscoveryLoad { idle, loading, ready, failed, notConnected }
 
 const int kRankingPoolCap = 200;
 
+typedef RankingAvailability = void Function(int round, bool enabled);
+
+class RankingRounds {
+  int _current = 0;
+  int? _day;
+  bool _gathering = false;
+
+  int get current => _current;
+
+  int open({int? day}) {
+    if (day != null ? day == _day : _gathering) return _current;
+    _day = day;
+    _gathering = true;
+    scheduleMicrotask(() => _gathering = false);
+    return ++_current;
+  }
+}
+
 class DiscoveryController extends ChangeNotifier {
   DiscoveryController({required this.api, DiscoveryPosition? position, RouteDistanceController? distances})
       : position = position ?? DiscoveryPosition(),
         distances = distances ?? RouteDistanceController(api: api);
 
   final RouteDistanceController distances;
+  final RankingRounds rankingRounds = RankingRounds();
 
   final DiscoveryPosition position;
   bool outsideCoverage = false;
