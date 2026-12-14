@@ -14,6 +14,8 @@ import { AccountDeletionLimiter } from '../../apps/backend/src/accounts/account-
 import { DEFAULT_ACCOUNT_DELETION_CONFIG } from '../../apps/backend/src/platform/config/account-deletion-config';
 import { M14_ROUTING } from '../../apps/backend/src/orders-delivery/delivery/m14-route-client';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
+import { readSepayConfig, SEPAY_BANK_ID } from '../../apps/backend/src/integrations/sepay/sepay-config';
+import { SepaySettlementService } from '../../apps/backend/src/integrations/sepay/sepay-settlement-service';
 import { ApiResponse, AuthApp, countRows, dataOf, errorCode, obtainProof, PASSWORD, rowLockWaitersRunning, startAuthApp } from './support/auth-fixtures';
 import { insertDeliveryRow } from './support/delivery-fixtures';
 import {
@@ -1192,6 +1194,109 @@ describe('P5-6a public account deletion', () => {
       ...before, name: 'Cửa hàng đã ẩn danh', contact_phone_normalized: expect.stringMatching(/^\+999\d{11}$/),
     });
     expect(await countRows(app.pool, 'SELECT 1 FROM app.shop_members WHERE user_id = $1::uuid', [owner.userId])).toBe(1);
+  });
+
+  describe('shop wallet top-up requests that are still open', () => {
+    const bankAccountId = randomUUID();
+    const bankAccountNumber = `8${String(Date.now()).slice(-9)}`;
+    const walletShopIds: string[] = [];
+
+    beforeAll(async () => {
+      await app.pool.query(
+        `INSERT INTO app.system_owned_bank_accounts (system_account_id, bank_id, account_number, account_holder, can_receive, version, created_at, updated_at)
+         VALUES ($1::uuid, $2, $3, 'Deletion Test', true, 1, now(), now())`,
+        [bankAccountId, SEPAY_BANK_ID, bankAccountNumber],
+      );
+    });
+
+    afterAll(async () => {
+      await withoutTriggers(['shop_wallet_ledger_entries', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'business_bank_receipts', 'system_owned_bank_accounts'], async (q) => {
+        await q.query('DELETE FROM app.shop_wallet_ledger_entries WHERE wallet_id IN (SELECT wallet_id FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[]))', [walletShopIds]);
+        await q.query('DELETE FROM app.shop_wallet_topups WHERE wallet_id IN (SELECT wallet_id FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[]))', [walletShopIds]);
+        await q.query('DELETE FROM app.shop_wallet_topup_requests WHERE shop_id = ANY($1::uuid[])', [walletShopIds]);
+        await q.query('DELETE FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])', [walletShopIds]);
+        await q.query('DELETE FROM app.business_bank_receipts WHERE system_account_id = $1::uuid', [bankAccountId]);
+        await q.query('DELETE FROM app.system_owned_bank_accounts WHERE system_account_id = $1::uuid', [bankAccountId]);
+        await q.query('SET CONSTRAINTS ALL IMMEDIATE');
+      });
+    });
+
+    async function ownerWithRequest(age: string): Promise<{ owner: ShopOwner; requestId: string; walletId: string; code: string }> {
+      const owner = await createShopOwner(app);
+      extraUsers.push(owner.userId);
+      extraShops.push(owner.shopId);
+      walletShopIds.push(owner.shopId);
+      const walletId = randomUUID();
+      await app.pool.query(
+        `INSERT INTO app.shop_wallets (wallet_id, shop_id, balance_vnd, arrears_vnd, version, created_at, updated_at) VALUES ($1::uuid, $2::uuid, 0, 0, 1, now(), now())`,
+        [walletId, owner.shopId],
+      );
+      const requestId = randomUUID();
+      const inserted = await app.pool.query<{ code: string }>(
+        `INSERT INTO app.shop_wallet_topup_requests (request_id, wallet_id, shop_id, amount_requested_vnd, state, created_by_user_id, version, created_at, updated_at, resolved_at)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, 100000, 'PENDING', $4::uuid, 1, now() - $5::interval, now() - $5::interval, NULL) RETURNING transfer_code_key AS code`,
+        [requestId, walletId, owner.shopId, owner.userId, age],
+      );
+      return { owner, requestId, walletId, code: inserted.rows[0]!.code };
+    }
+
+    const walletBalance = async (walletId: string): Promise<string | undefined> =>
+      (await app.pool.query<{ balance_vnd: string }>('SELECT balance_vnd::text FROM app.shop_wallets WHERE wallet_id = $1::uuid', [walletId])).rows[0]?.balance_vnd;
+
+    async function sepayTransfer(code: string): Promise<{ state: string; reason_code: string | null; content: string }> {
+      const reference = `FT${randomUUID().slice(0, 12)}`;
+      const config = readSepayConfig({ SEPAY_AUTO_TOPUP_ENABLED: 'true', SEPAY_API_KEY: 'integration-only-api-key', SEPAY_WEBHOOK_SECRET: 'integration-only-secret' });
+      await app.running.app.get(TransactionManager).withTransaction((context) =>
+        app.running.app.get(SepaySettlementService).settle(
+          context,
+          {
+            webhookEventId: Math.floor(Math.random() * 1_000_000_000) + 1,
+            sepayTransactionUuid: null,
+            gateway: 'MBBank',
+            transactionAtIso: '2026-12-14T10:00:00+07:00',
+            transactionDateText: '2026-12-14 10:00:00',
+            accountNumber: bankAccountNumber,
+            code,
+            content: `${code} nap vi`,
+            transferType: 'in',
+            transferAmountVnd: 100_000,
+            referenceCode: reference,
+          },
+          config,
+        ),
+      );
+      return (await app.pool.query<{ state: string; reason_code: string | null; content: string }>('SELECT state, reason_code, content FROM app.sepay_transfer_inbox WHERE reference_code = $1', [reference])).rows[0]!;
+    }
+
+    it('a recent PENDING request refuses both deletion paths until it is credited or too old', async () => {
+      const { owner } = await ownerWithRequest('1 hour');
+      const phone = await phoneOf(owner.userId);
+      expect(refused(await confirm(phone))).toEqual({ status: 409, code: 'SHOP_WALLET_NOT_SETTLED' });
+      expect(await erase(phone)).toBe('SHOP_WALLET_NOT_SETTLED');
+      expect((await userRow(owner.userId))?.status).toBe('ACTIVE');
+    });
+
+    it('an old PENDING request does not hold the account forever, and money arriving for it afterwards goes to an Administrator, not into the wallet', async () => {
+      const { owner, walletId, requestId, code } = await ownerWithRequest('25 hours');
+      expect(await erase(await phoneOf(owner.userId))).toBe('DELETED');
+      expect(await sepayTransfer(code)).toEqual({ state: 'NEEDS_ADMIN', reason_code: 'SHOP_OWNER_ACCOUNT_CLOSED', content: `${code} nap vi` });
+      expect(await walletBalance(walletId)).toBe('0');
+      expect(await countRows(app.pool, "SELECT 1 FROM app.shop_wallet_topup_requests WHERE request_id = $1::uuid AND state = 'PENDING'", [requestId])).toBe(1);
+      expect(await countRows(app.pool, 'SELECT 1 FROM app.shop_wallet_topups WHERE wallet_id = $1::uuid', [walletId])).toBe(0);
+    });
+
+    it('an account that is only locked for deletion, not yet erased, is not credited either', async () => {
+      const { owner, walletId, code } = await ownerWithRequest('25 hours');
+      expect(resultOf(await confirm(await phoneOf(owner.userId)))).toBe('LOCKED');
+      expect((await sepayTransfer(code)).reason_code).toBe('SHOP_OWNER_ACCOUNT_CLOSED');
+      expect(await walletBalance(walletId)).toBe('0');
+    });
+
+    it('a live owner is credited as before', async () => {
+      const { walletId, code } = await ownerWithRequest('25 hours');
+      expect((await sepayTransfer(code)).state).toBe('CREDITED');
+      expect(await walletBalance(walletId)).toBe('100000');
+    });
   });
 
   async function holdUserRow(userId: string): Promise<{ inside: (sql: string, values?: unknown[]) => Promise<unknown>; release: () => Promise<void> }> {

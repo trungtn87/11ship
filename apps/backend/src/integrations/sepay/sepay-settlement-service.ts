@@ -190,7 +190,7 @@ export class SepaySettlementService {
       return this.#alreadyRecorded(context, inboxId, systemAccountId, canonicalTransactionId);
     }
     if (outcome.kind !== 'credited') {
-      const reasons = { not_pending: 'REQUEST_NOT_PENDING', amount_mismatch: 'AMOUNT_MISMATCH', account_not_receiving: 'ACCOUNT_NOT_RECEIVING', wallet_limit: 'TOPUP_WALLET_LIMIT_EXCEEDED' } as const;
+      const reasons = { not_pending: 'REQUEST_NOT_PENDING', owner_closed: 'SHOP_OWNER_ACCOUNT_CLOSED', amount_mismatch: 'AMOUNT_MISMATCH', account_not_receiving: 'ACCOUNT_NOT_RECEIVING', wallet_limit: 'TOPUP_WALLET_LIMIT_EXCEEDED' } as const;
       return this.#hold(context, inboxId, reasons[outcome.kind]);
     }
     await this.audit.append(context, {

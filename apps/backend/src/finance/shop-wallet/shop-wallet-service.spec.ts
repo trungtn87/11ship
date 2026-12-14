@@ -77,6 +77,7 @@ class MemoryShopWallets {
         self.log.push('request');
         return self.request;
       },
+      hasReachableOwner: async () => true,
       topupExists: async () => false,
       bankReceiptExists: async () => false,
       insertTopup: async () => {

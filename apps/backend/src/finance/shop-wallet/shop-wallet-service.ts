@@ -14,6 +14,7 @@ const MAX_WALLET_VND = 9_007_199_254_740_991n;
 export type TopupCreditOutcome =
   | { readonly kind: 'credited'; readonly topupId: string }
   | { readonly kind: 'not_pending' }
+  | { readonly kind: 'owner_closed' }
   | { readonly kind: 'amount_mismatch' }
   | { readonly kind: 'account_not_receiving' }
   | { readonly kind: 'wallet_limit' }
@@ -117,6 +118,9 @@ export class ShopWalletService {
     }
     if (request.state !== 'PENDING') {
       return { kind: 'not_pending' };
+    }
+    if (!(await this.repository.hasReachableOwner(context, wallet.shopId))) {
+      return { kind: 'owner_closed' };
     }
     if (request.amountRequestedVnd !== input.amountVnd) {
       return { kind: 'amount_mismatch' };

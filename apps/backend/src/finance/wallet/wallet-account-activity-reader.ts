@@ -2,12 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
 const OPEN_WITHDRAWAL_STATES = ['PENDING', 'PROCESSING', 'RECONCILIATION'] as const;
+export const SHOP_TOPUP_OPEN_WINDOW_HOURS = 24;
 
 export interface ShopWalletsOpen {
   readonly balanceVnd: bigint;
   readonly arrearsVnd: bigint;
   readonly unsettledFees: number;
   readonly openWithdrawals: number;
+  readonly recentTopupRequests: number;
   readonly open: boolean;
 }
 
@@ -62,25 +64,28 @@ export class WalletAccountActivityReader {
 
   async shopWalletsOpen(context: TransactionContext, shopIds: readonly string[]): Promise<ShopWalletsOpen> {
     if (shopIds.length === 0) {
-      return { balanceVnd: 0n, arrearsVnd: 0n, unsettledFees: 0, openWithdrawals: 0, open: false };
+      return { balanceVnd: 0n, arrearsVnd: 0n, unsettledFees: 0, openWithdrawals: 0, recentTopupRequests: 0, open: false };
     }
-    const result = await context.query<{ balance: string; arrears: string; unsettled: string; withdrawals: string }>(
+    const result = await context.query<{ balance: string; arrears: string; unsettled: string; withdrawals: string; topups: string }>(
       `SELECT COALESCE((SELECT SUM(w.balance_vnd) FROM app.shop_wallets w WHERE w.shop_id = ANY($1::uuid[])), 0)::text AS balance,
               COALESCE((SELECT SUM(w.arrears_vnd) FROM app.shop_wallets w WHERE w.shop_id = ANY($1::uuid[])), 0)::text AS arrears,
               (SELECT count(*) FROM app.shop_fee_accruals a WHERE a.shop_id = ANY($1::uuid[])
                   AND NOT EXISTS (SELECT 1 FROM app.shop_wallet_settlements s WHERE s.wallet_id = a.wallet_id AND s.month_key = a.month_key))::text AS unsettled,
-              (SELECT count(*) FROM app.shop_wallet_withdrawals x WHERE x.shop_id = ANY($1::uuid[]) AND x.state = ANY($2::text[]))::text AS withdrawals`,
-      [[...shopIds], [...OPEN_WITHDRAWAL_STATES]],
+              (SELECT count(*) FROM app.shop_wallet_withdrawals x WHERE x.shop_id = ANY($1::uuid[]) AND x.state = ANY($2::text[]))::text AS withdrawals,
+              (SELECT count(*) FROM app.shop_wallet_topup_requests t WHERE t.shop_id = ANY($1::uuid[]) AND t.state = 'PENDING'
+                  AND t.created_at > clock_timestamp() - make_interval(hours => $3::int))::text AS topups`,
+      [[...shopIds], [...OPEN_WITHDRAWAL_STATES], SHOP_TOPUP_OPEN_WINDOW_HOURS],
     );
     const row = result.rows[0];
-    if (row === undefined || ![row.balance, row.arrears].every((v) => /^[0-9]{1,19}$/.test(v)) || ![row.unsettled, row.withdrawals].every((v) => /^[0-9]{1,9}$/.test(v))) {
+    if (row === undefined || ![row.balance, row.arrears].every((v) => /^[0-9]{1,19}$/.test(v)) || ![row.unsettled, row.withdrawals, row.topups].every((v) => /^[0-9]{1,9}$/.test(v))) {
       throw new Error('Shop wallet activity check returned no figures');
     }
     const balanceVnd = BigInt(row.balance);
     const arrearsVnd = BigInt(row.arrears);
     const unsettledFees = Number(row.unsettled);
     const openWithdrawals = Number(row.withdrawals);
-    return { balanceVnd, arrearsVnd, unsettledFees, openWithdrawals, open: balanceVnd > 0n || arrearsVnd > 0n || unsettledFees > 0 || openWithdrawals > 0 };
+    const recentTopupRequests = Number(row.topups);
+    return { balanceVnd, arrearsVnd, unsettledFees, openWithdrawals, recentTopupRequests, open: balanceVnd > 0n || arrearsVnd > 0n || unsettledFees > 0 || openWithdrawals > 0 || recentTopupRequests > 0 };
   }
 
   async lockShopWallets(context: TransactionContext, shopIds: readonly string[]): Promise<void> {
