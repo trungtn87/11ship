@@ -13,6 +13,9 @@ import { ApiResponse, AuthApp, dataOf, Phone, randomPhone, startAuthApp } from '
 import { cleanupOrders, Customer, Dish, Json, newCustomer, newDish, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
+import { liftOrderPlacementLimits } from './support/order-limits';
+
+liftOrderPlacementLimits();
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const permission = (app: string, view: boolean, review: boolean, lock: boolean, cancelOrders = false): Record<string, unknown> => ({ app, can_view: view, can_review_profile: review, can_lock: lock, ...(cancelOrders ? { can_cancel_orders: true } : {}) });
