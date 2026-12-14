@@ -426,6 +426,26 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     });
   });
 
+  describe('debt carried through months without any order', () => {
+    it('200000 owed and a 100000 monthly promotion: opened only in April, February and March are each offered once, in order, and the debt is 0', async () => {
+      await setParams({ shopFee: 100_000, shopPromo: 100_000 });
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 3; i += 1) {
+        const orderId = await makeOrder(shopId, userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: JAN(5) }));
+      }
+      await tx((context) => shopWallets.overview(context, shopId, vn(2027, 2, 1, 1)));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '200000' });
+      await tx((context) => shopWallets.overview(context, shopId, vn(2027, 4, 2)));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+      expect((await settlementsOf(shopId)).map((row) => [row.month_key, row.arrears_in_vnd, row.from_promo_vnd, row.arrears_out_vnd])).toEqual([
+        ['2027-01-01', '0', '100000', '200000'],
+        ['2027-02-01', '200000', '100000', '100000'],
+        ['2027-03-01', '100000', '100000', '0'],
+      ]);
+    });
+  });
+
   describe('races', () => {
     it('two orders completing at the same time both get their fee; the same order twice gets one', async () => {
       const { shopId, userId } = await makeShop();

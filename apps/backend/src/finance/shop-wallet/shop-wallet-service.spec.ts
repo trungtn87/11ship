@@ -44,6 +44,7 @@ class MemoryShopWallets {
       unsettledMonths: async (_c: unknown, _w: string, current: string) =>
         [...new Set([...self.accruals.values()].map((a) => a.month))].filter((m) => m < current && !self.settlements.has(m)).sort(),
       hasSettlement: async (_c: unknown, _w: string, month: string) => self.settlements.has(month),
+      lastSettledMonth: async () => [...self.settlements.keys()].sort().at(-1),
       lockBucket: async (_c: unknown, _s: string, month: string): Promise<PromoBucketRow | undefined> => {
         self.log.push('bucket');
         const b = self.buckets.get(month);
@@ -468,6 +469,40 @@ describe('Backlog G3: the balance ceiling for a credit, checked before anything 
     expect(outcome).toEqual({ kind: 'wallet_limit' });
     expect(memory.settlements.size).toBe(0);
     expect(memory.ledger).toHaveLength(1);
+  });
+});
+
+describe('Debt carried through months without any order is offered to each closed month, in order', () => {
+  const APR = (d: number) => vn(2027, 4, d);
+
+  it('arrears 200000 and a 100000 monthly promotion: untouched until April, February and March each pay once and the debt is 0', async () => {
+    const { memory, complete, service } = setup({ shopFeePerOrderVnd: 100_000n, shopMonthlyPromoVnd: 100_000n });
+    for (const id of ['a', 'b', 'c']) await complete(id, JAN(5));
+    await service.overview(context, SHOP, vn(2027, 2, 1, 0));
+    expect(memory.wallet?.arrearsVnd).toBe(200_000n);
+    const overview = await service.overview(context, SHOP, APR(2));
+    expect(overview.arrearsVnd).toBe(0n);
+    expect(memory.settlements.get('2027-02-01')).toEqual({ accrued: 0n, arrearsIn: 200_000n, fromMain: 0n, fromPromo: 100_000n, arrearsOut: 100_000n });
+    expect(memory.settlements.get('2027-03-01')).toEqual({ accrued: 0n, arrearsIn: 100_000n, fromMain: 0n, fromPromo: 100_000n, arrearsOut: 0n });
+    expect(memory.buckets.get('2027-02-01')).toMatchObject({ used: 100_000n });
+    expect(memory.buckets.get('2027-03-01')).toMatchObject({ used: 100_000n });
+  });
+
+  it('stops as soon as the debt is 0: later idle months get no settlement and no bucket', async () => {
+    const { memory, complete, service } = setup({ shopFeePerOrderVnd: 100_000n, shopMonthlyPromoVnd: 100_000n });
+    for (const id of ['a', 'b']) await complete(id, JAN(5));
+    await service.overview(context, SHOP, vn(2027, 8, 2));
+    expect([...memory.settlements.keys()]).toEqual(['2027-01-01', '2027-02-01']);
+    expect(memory.wallet?.arrearsVnd).toBe(0n);
+    expect(memory.buckets.has('2027-03-01')).toBe(false);
+  });
+
+  it('a fee month never touched since December leads on into the idle months that follow it', async () => {
+    const { memory, complete, service } = setup({ shopFeePerOrderVnd: 100_000n, shopMonthlyPromoVnd: 100_000n });
+    for (const id of ['a', 'b', 'c']) await complete(id, DEC(5));
+    await service.overview(context, SHOP, APR(2));
+    expect([...memory.settlements.keys()]).toEqual(['2026-12-01', '2027-01-01', '2027-02-01']);
+    expect(memory.wallet?.arrearsVnd).toBe(0n);
   });
 });
 

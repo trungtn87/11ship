@@ -4,7 +4,7 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { ShopFeeFreeWindow } from '../../platform/config/shop-fee-free-window';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { monthKeyOf, previousMonthKey } from '../wallet/wallet-month';
+import { monthKeyOf, nextMonthKey } from '../wallet/wallet-month';
 import { FeeParameters, WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
 import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repository';
 import { ShopWalletRepository, ShopWalletRow, TopupRequestRow } from './shop-wallet-repository';
@@ -221,21 +221,23 @@ export class ShopWalletService {
 
   async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number): Promise<ShopWalletRow> {
     const current = monthKeyOf(nowMs);
-    const months = await this.repository.unsettledMonths(context, start.walletId, current);
-    if (start.arrearsVnd > 0n) {
-      const previous = previousMonthKey(current);
-      if (!months.includes(previous) && !(await this.repository.hasSettlement(context, start.walletId, previous))) {
-        months.push(previous);
-      }
+    const feeMonths = await this.repository.unsettledMonths(context, start.walletId, current);
+    if (feeMonths.length === 0 && start.arrearsVnd === 0n) {
+      return start;
     }
-    months.sort();
-    if (months.length === 0) {
+    const lastSettled = await this.repository.lastSettledMonth(context, start.walletId);
+    const firstDebtMonth = start.arrearsVnd > 0n && lastSettled !== undefined ? nextMonthKey(lastSettled) : undefined;
+    const first = [...feeMonths, ...(firstDebtMonth === undefined ? [] : [firstDebtMonth])].sort()[0];
+    if (first === undefined || first >= current) {
       return start;
     }
     const params = await this.parameters.feeParameters(context);
     let wallet = start;
-    for (const month of months) {
-      wallet = await this.#settleMonth(context, wallet, month, params);
+    for (let month = first; month < current; month = nextMonthKey(month)) {
+      const carriesDebt = wallet.arrearsVnd > 0n && (lastSettled === undefined || month > lastSettled);
+      if (feeMonths.includes(month) || carriesDebt) {
+        wallet = await this.#settleMonth(context, wallet, month, params);
+      }
     }
     return wallet;
   }
