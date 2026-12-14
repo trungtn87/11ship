@@ -91,16 +91,6 @@ export class ShopWalletRepository {
     return result.rows[0] === undefined ? undefined : toWallet(result.rows[0]);
   }
 
-  async hasReachableOwner(context: TransactionContext, shopId: string): Promise<boolean> {
-    const result = await context.query(
-      `SELECT 1 FROM app.shop_members m JOIN app.users u ON u.user_id = m.user_id
-        WHERE m.shop_id = $1::uuid AND m.member_role = 'OWNER' AND u.anonymized_at IS NULL
-          AND NOT (u.status = 'DISABLED' AND u.lock_reason = 'DELETE_REQUEST')`,
-      [shopId],
-    );
-    return result.rows.length > 0;
-  }
-
   async lastLedger(context: TransactionContext, walletId: string): Promise<{ sequenceNo: bigint; balanceAfterVnd: bigint } | undefined> {
     const result = await context.query<{ sequence_no: string; balance_after_vnd: string }>(
       'SELECT l.sequence_no::text AS sequence_no, l.balance_after_vnd::text AS balance_after_vnd FROM app.shop_wallet_ledger_entries l WHERE l.wallet_id = $1::uuid ORDER BY l.sequence_no DESC LIMIT 1',

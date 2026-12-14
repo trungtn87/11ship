@@ -1,3 +1,4 @@
+import { ShopEligibilityReader } from '../../../apps/backend/src/merchants/shop/shop-eligibility-reader';
 import { ShopFeeFreeWindow } from '../../../apps/backend/src/platform/config/shop-fee-free-window';
 import { ShopTopupGateway } from '../../../apps/backend/src/finance/shop-wallet/shop-topup-gateway';
 import { TopupAutoLookupRepository } from '../../../apps/backend/src/finance/wallet/topup-auto-lookup-repository';
@@ -7,5 +8,5 @@ import { ShopWalletService } from '../../../apps/backend/src/finance/shop-wallet
 
 export function realShopTopups(): ShopTopupGateway {
   const repository = new ShopWalletRepository();
-  return new ShopTopupGateway(repository, new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), new WalletFeeParametersRepository(), new TopupAutoLookupRepository()));
+  return new ShopTopupGateway(repository, new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), new WalletFeeParametersRepository(), new TopupAutoLookupRepository(), new ShopEligibilityReader()));
 }

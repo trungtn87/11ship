@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopFeeFreeWindow } from '../../platform/config/shop-fee-free-window';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
@@ -40,6 +41,7 @@ export class ShopWalletService {
     private readonly freeWindow: ShopFeeFreeWindow,
     private readonly parameters: WalletFeeParametersRepository,
     private readonly shipperRegistry: TopupAutoLookupRepository,
+    private readonly shops: ShopEligibilityReader,
   ) {}
 
   async canAcceptOrders(context: TransactionContext, shopId: string, nowMs?: number): Promise<boolean> {
@@ -119,7 +121,7 @@ export class ShopWalletService {
     if (request.state !== 'PENDING') {
       return { kind: 'not_pending' };
     }
-    if (!(await this.repository.hasReachableOwner(context, wallet.shopId))) {
+    if (!(await this.shops.hasReachableOwner(context, wallet.shopId))) {
       return { kind: 'owner_closed' };
     }
     if (request.amountRequestedVnd !== input.amountVnd) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { AppError } from '../../platform/common/app-errors';
 import { codeOf } from '../../platform/shared/source-scan.fixture';
+import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopFeeFreeWindow } from '../../platform/config/shop-fee-free-window';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { monthKeyOf } from '../wallet/wallet-month';
@@ -77,7 +78,6 @@ class MemoryShopWallets {
         self.log.push('request');
         return self.request;
       },
-      hasReachableOwner: async () => true,
       topupExists: async () => false,
       bankReceiptExists: async () => false,
       insertTopup: async () => {
@@ -118,7 +118,7 @@ function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number) {
   const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({} as never) : ({ shopFeeFree: { untilMs: freeUntilMs } } as never));
   const parameters = { feeParameters: async () => memory.params } as unknown as WalletFeeParametersRepository;
   const registry = { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
-  const service = new ShopWalletService(memory.asRepository(), window, parameters, registry);
+  const service = new ShopWalletService(memory.asRepository(), window, parameters, registry, { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader);
   const complete = (orderId: string, nowMs: number) => service.accrueForCompletedOrder(context, { shopId: SHOP, orderId, nowMs });
   const can = (nowMs: number) => service.canAcceptOrders(context, SHOP, nowMs);
   return { memory, service, complete, can };
