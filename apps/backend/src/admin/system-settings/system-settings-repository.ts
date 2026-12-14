@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import {
   SYSTEM_SETTING_DEFAULTS,
-  SYSTEM_SETTING_KEYS,
+  PHONE_VERIFICATION_KEYS,
   SystemSettingKey,
 } from './system-settings-constants';
 
@@ -33,26 +33,26 @@ interface RawSetting {
 
 @Injectable()
 export class SystemSettingsRepository {
-  async readAll(context: TransactionContext): Promise<SettingState[]> {
+  async readAll(context: TransactionContext, keys: readonly SystemSettingKey[] = PHONE_VERIFICATION_KEYS): Promise<SettingState[]> {
     const result = await context.query<RawSetting>(
       `SELECT setting_key, bool_value, version::text AS version, (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_ms, updated_by::text AS updated_by
          FROM app.system_settings WHERE setting_key = ANY($1::text[])`,
-      [[...SYSTEM_SETTING_KEYS]],
+      [[...keys]],
     );
-    return withDefaults(result.rows);
+    return withDefaults(result.rows, keys);
   }
 
   async lockGroup(context: TransactionContext, group: string): Promise<void> {
     await context.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [`system_settings.${group}`]);
   }
 
-  async lockAll(context: TransactionContext): Promise<SettingState[]> {
+  async lockAll(context: TransactionContext, keys: readonly SystemSettingKey[] = PHONE_VERIFICATION_KEYS): Promise<SettingState[]> {
     const result = await context.query<RawSetting>(
       `SELECT setting_key, bool_value, version::text AS version, (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_ms, updated_by::text AS updated_by
          FROM app.system_settings WHERE setting_key = ANY($1::text[]) ORDER BY setting_key FOR UPDATE`,
-      [[...SYSTEM_SETTING_KEYS]],
+      [[...keys]],
     );
-    return withDefaults(result.rows);
+    return withDefaults(result.rows, keys);
   }
 
   async readOne(context: TransactionContext, key: SystemSettingKey): Promise<boolean> {
@@ -82,7 +82,7 @@ export class SystemSettingsRepository {
     );
   }
 
-  async recentChanges(context: TransactionContext, limit: number): Promise<SettingChange[]> {
+  async recentChanges(context: TransactionContext, limit: number, keys: readonly SystemSettingKey[] = PHONE_VERIFICATION_KEYS): Promise<SettingChange[]> {
     const result = await context.query<{
       change_id: string;
       setting_key: SystemSettingKey;
@@ -93,8 +93,8 @@ export class SystemSettingsRepository {
     }>(
       `SELECT change_id::text AS change_id, setting_key, old_value, new_value, changed_by::text AS changed_by,
               (extract(epoch FROM changed_at) * 1000)::bigint::text AS changed_ms
-         FROM app.system_setting_changes ORDER BY changed_at DESC, change_id LIMIT $1::int`,
-      [limit],
+         FROM app.system_setting_changes WHERE setting_key = ANY($2::text[]) ORDER BY changed_at DESC, change_id LIMIT $1::int`,
+      [limit, [...keys]],
     );
     return result.rows.map((row) => ({
       changeId: row.change_id,
@@ -107,8 +107,8 @@ export class SystemSettingsRepository {
   }
 }
 
-function withDefaults(rows: readonly RawSetting[]): SettingState[] {
-  return SYSTEM_SETTING_KEYS.map((key): SettingState => {
+function withDefaults(rows: readonly RawSetting[], keys: readonly SystemSettingKey[]): SettingState[] {
+  return keys.map((key): SettingState => {
     const row = rows.find((item) => item.setting_key === key);
     return row === undefined
       ? { key, value: SYSTEM_SETTING_DEFAULTS[key], version: 0, updatedAtMs: null, updatedBy: null }

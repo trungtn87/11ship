@@ -81,7 +81,46 @@ Future<void> _tapTab(WidgetTester tester, String label) async {
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+Future<void> _pumpTabs(WidgetTester tester, List<TabSpec> tabs, {required bool nested}) => tester.pumpWidget(MaterialApp(
+      theme: buildN11Theme(),
+      home: N11Shell(
+        brand: shipBrand,
+        config: config,
+        tabs: tabs,
+        transport: healthOk,
+        pollInterval: const Duration(hours: 1),
+        keepBottomNavOnChildRoutes: nested,
+      ),
+    ));
+
 void main() {
+  for (final bool nested in <bool>[false, true]) {
+    testWidgets('a tab that appears and disappears keeps the other tab states (nested navigators: $nested)', (WidgetTester tester) async {
+      _TabProbe.created = 0;
+      final List<TabSpec> all = _tabs();
+      final List<TabSpec> without = <TabSpec>[all[0], all[2]];
+      await _pumpTabs(tester, without, nested: nested);
+      await tester.pumpAndSettle();
+      final _TabProbeState home = tester.state<_TabProbeState>(find.byKey(const ValueKey<String>('home-probe')));
+      final _TabProbeState last = tester.state<_TabProbeState>(find.byKey(const ValueKey<String>('notifications-probe'), skipOffstage: false));
+      expect(_TabProbe.created, 2);
+
+      await _pumpTabs(tester, all, nested: nested);
+      await tester.pumpAndSettle();
+      expect(_TabProbe.created, 3);
+      expect(identical(tester.state<_TabProbeState>(find.byKey(const ValueKey<String>('home-probe'))), home), isTrue);
+      expect(identical(tester.state<_TabProbeState>(find.byKey(const ValueKey<String>('notifications-probe'), skipOffstage: false)), last), isTrue);
+
+      await _tapTab(tester, 'Đơn hàng');
+      await _pumpTabs(tester, without, nested: nested);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('orders-probe'), skipOffstage: false), findsNothing);
+      expect(tester.widget<N11BottomNav>(find.byType(N11BottomNav)).activeIndex, 0);
+      expect(identical(tester.state<_TabProbeState>(find.byKey(const ValueKey<String>('home-probe'))), home), isTrue);
+      expect(_TabProbe.created, 3);
+    });
+  }
+
   testWidgets('#430: the Home body height is the same after leaving Home for a tab with an app bar and a banner, and coming back', (WidgetTester tester) async {
     final List<double> heights = <double>[];
     await _pumpShell(tester, onHomeHeight: heights.add);

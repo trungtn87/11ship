@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'food_m14.dart';
+import 'ranking_gate.dart';
 
 NotificationRouter foodNotificationRouter(AppFlows flows) =>
     (BuildContext context, NotificationItem? item, OpenOutcome outcome,
@@ -174,7 +175,22 @@ Widget? _bell(BuildContext context, AppFlows? flows, ShellActions actions) {
   );
 }
 
-List<TabSpec> buildFoodTabs(SessionController session, {AppFlows? flows}) {
+Widget foodApp({
+  required SessionController session,
+  required RankingGate ranking,
+  required Widget Function(List<TabSpec> tabs) app,
+  AppFlows? flows,
+}) =>
+    ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[session, ranking]),
+        builder: (BuildContext context, Widget? child) => app(buildFoodTabs(
+            session,
+            flows: flows,
+            showRanking: ranking.enabled,
+            onRanking: ranking.report)));
+
+List<TabSpec> buildFoodTabs(SessionController session,
+    {AppFlows? flows, bool showRanking = false, RankingAvailability? onRanking}) {
   return <TabSpec>[
     TabSpec(
         id: 'home',
@@ -204,6 +220,16 @@ List<TabSpec> buildFoodTabs(SessionController session, {AppFlows? flows}) {
         fullBleed: true,
         body: (BuildContext context, ShellActions actions) =>
             _callShip(session, flows)),
+    if (showRanking)
+      TabSpec(
+        id: 'ranking',
+        label: 'BXH',
+        icon: Icons.emoji_events_outlined,
+        title: 'Top ngày',
+        showAppBar: false,
+        fullBleed: true,
+        body: (BuildContext context, ShellActions actions) =>
+            _ranking(context, actions, flows, onRanking)),
     TabSpec(
         id: 'account',
         label: 'Tài khoản',
@@ -375,6 +401,29 @@ Widget _shop(SessionController session, AppFlows? flows,
         text: 'Khu vực quản lý quán chưa sẵn sàng trong bản này.');
   }
   return ShopTab(session: session, flows: flows!.m02!, openOrder: openOrder);
+}
+
+Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows, RankingAvailability? onRanking) {
+  final M02Flows? m02 = flows?.m02;
+  if (m02 == null) {
+    return const EmptyState(
+        icon: Icons.emoji_events_outlined,
+        title: 'Top ngày chưa sẵn sàng',
+        text: 'Bản này chưa nối danh sách quán.');
+  }
+  return DayRankingTab(
+    discovery: m02.discovery,
+    publicApi: m02.publicApi,
+    ratings: flows?.feedback,
+    onAvailability: onRanking,
+    openPage: (Widget page) async {
+      if (actions.push != null) {
+        await actions.push!.call<dynamic>(n11Route(page));
+      } else if (context.mounted) {
+        await Navigator.of(context).push(n11Route(page));
+      }
+    },
+  );
 }
 
 Widget _orders(SessionController session, AppFlows? flows) {

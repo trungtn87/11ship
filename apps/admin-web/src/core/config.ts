@@ -3,8 +3,8 @@ import { Failure } from './accounts.js';
 import { CommandResult } from './commands.js';
 import { OTP_POLICY_FIELDS } from './otp-policy.js';
 
-export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION';
-export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'map_gps' | 'storage_backup';
+export type ConfigKind = 'OTP' | 'WALLET' | 'ELIGIBILITY' | 'ORDER' | 'NOTIFICATION' | 'RANKING';
+export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking' | 'map_gps' | 'storage_backup';
 
 export interface ConfigValue {
   readonly key: string;
@@ -85,6 +85,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, readonly FieldSpec[]> = {
     { key: 'pickup_service_seconds', label: 'Thời gian phục vụ lấy hàng', type: 'integer', min: 0, max: 1800, unit: 'giây' },
     { key: 'handoff_service_seconds', label: 'Thời gian phục vụ giao hàng', type: 'integer', min: 0, max: 1800, unit: 'giây' },
   ],
+  RANKING: [{ key: 'ranking_enabled', label: 'Bảng xếp hạng (BXH) 11Food', type: 'boolean' }],
   ORDER: [{ key: 'fee_answer_minutes', label: 'Thời gian trả lời đề xuất phí', type: 'integer', min: 1, max: 1440, unit: 'phút' }],
   NOTIFICATION: [
     { key: 'push_enabled', label: 'Bật thông báo đẩy', type: 'boolean' },
@@ -120,7 +121,7 @@ export const CONFIG_REFUSAL: Record<string, string> = {
   ADMIN_INPUT_INVALID: 'Giá trị hoặc lý do không hợp lệ (lý do bắt buộc, tối đa 500 ký tự).',
 };
 
-export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'map_gps', 'storage_backup'];
+export const GROUP_ORDER: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'map_gps', 'storage_backup'];
 
 export function describeChange(change: ConfigChange): string {
   const m = change.metadata;
@@ -132,7 +133,8 @@ export function describeChange(change: ConfigChange): string {
     return lines.length === 0 ? 'Đã thay đổi giới hạn SMS & OTP' : lines.join('; ');
   }
   if ('setting_key' in m) {
-    return `${m.setting_key === 'otp_registration_enabled' ? 'OTP khi đăng ký' : 'OTP khi quên mật khẩu'}: ${yesNo(m.old_value)} → ${yesNo(m.new_value)}`;
+    const field = [...CONFIG_FIELDS.OTP, ...CONFIG_FIELDS.RANKING].find((item) => item.key === m.setting_key);
+    return `${field?.label ?? String(m.setting_key)}: ${yesNo(m.old_value)} → ${yesNo(m.new_value)}`;
   }
   if ('param_key' in m) {
     if (m.param_key === 'fee_answer_minutes') {

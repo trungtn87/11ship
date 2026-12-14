@@ -3,8 +3,8 @@ import { TechnicalError } from '../../platform/common/app-errors';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 
-export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications';
-export const CONFIG_GROUP_KEYS: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications'];
+export type ConfigGroupKey = 'security' | 'shipper_wallet' | 'delivery_policy' | 'orders' | 'notifications' | 'ranking';
+export const CONFIG_GROUP_KEYS: readonly ConfigGroupKey[] = ['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking'];
 
 export const CONFIG_AUDIT_ACTIONS: Readonly<Record<string, ConfigGroupKey>> = {
   'admin.system_setting.update.v1': 'security',
@@ -14,6 +14,7 @@ export const CONFIG_AUDIT_ACTIONS: Readonly<Record<string, ConfigGroupKey>> = {
   'admin.shipping_fee_policy.apply.v1': 'delivery_policy',
   'admin.order_parameters.update.v1': 'orders',
   'admin.notification_config.update.v1': 'notifications',
+  'admin.ranking_setting.update.v1': 'ranking',
 };
 
 export interface ConfigChangeRow {

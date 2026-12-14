@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { AdminApp, adminData, adminErrorCode, AdminResponse, startAdminApp } from './support/admin-fixtures';
-import { countRows } from './support/auth-fixtures';
+import { api, AuthApp, countRows, dataOf, startAuthApp } from './support/auth-fixtures';
 import { ActivatedAdmin, activatedAdmin, getAs, permission, postAs, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { SystemSettingsRepository } from '../../apps/backend/src/admin/system-settings/system-settings-repository';
@@ -21,8 +21,8 @@ class GatedSystemSettingsRepository extends SystemSettingsRepository {
     return { reached: reachedP, release };
   }
 
-  override async lockAll(context: Parameters<SystemSettingsRepository['lockAll']>[0]): ReturnType<SystemSettingsRepository['lockAll']> {
-    const states = await super.lockAll(context);
+  override async lockAll(...args: Parameters<SystemSettingsRepository['lockAll']>): ReturnType<SystemSettingsRepository['lockAll']> {
+    const states = await super.lockAll(...args);
     const gate = this.#gate;
     this.#gate = undefined;
     if (gate !== undefined) {
@@ -82,12 +82,12 @@ describe('M12-D — central configuration', () => {
     return 'timeout';
   };
 
-  it('every administrator reads the seven groups from the owners; fixed rules are listed apart and have no edit; only SYSTEM is marked editable', async () => {
+  it('every administrator reads the eight groups from the owners; fixed rules are listed apart and have no edit; only SYSTEM is marked editable', async () => {
     const asAdmin = await groups(viewer.login);
     const asSystem = await groups();
     expect(asAdmin.editable).toBe(false);
     expect(asSystem.editable).toBe(true);
-    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'map_gps', 'storage_backup']);
+    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'map_gps', 'storage_backup']);
     const security = await groupOf('security');
     expect(security.values.map((v: Json) => v.key)).toEqual(['otp_registration_enabled', 'otp_password_reset_enabled', 'cooldown_seconds', 'max_wrong_attempts', 'phone_per_hour', 'phone_per_day', 'ip_per_hour', 'global_per_day']);
     expect(security.values.slice(2).map((v: Json) => [v.key, v.value])).toEqual([['cooldown_seconds', 60], ['max_wrong_attempts', 3], ['phone_per_hour', 20], ['phone_per_day', 100], ['ip_per_hour', 1000], ['global_per_day', 10000]]);
@@ -212,5 +212,33 @@ describe('M12-D — central configuration', () => {
     expect(code(a.status === 409 ? a : b).code).toBe('SYSTEM_SETTING_VERSION_CONFLICT');
     expect(valueOf(await groupOf('security'), 'otp_registration_enabled')).toBe(false);
     expect((await groupOf('security')).version).toBe(1);
+  });
+
+  it('the ranking switch is off without a row, only SYSTEM turns it on, and the public ranking follows it', async () => {
+    await admin.pool.query(`DELETE FROM app.system_setting_changes`);
+    await admin.pool.query(`DELETE FROM app.system_settings`);
+    const client: AuthApp = await startAuthApp();
+    try {
+      const rankings = async (): Promise<Json> => dataOf(await api(client.running.baseUrl, 'GET', `/discovery/rankings?area_id=${randomUUID()}&limit=1`));
+      expect(await rankings()).toEqual({ enabled: false, dishes: [], next_refresh_ms: null });
+      const before = await groupOf('ranking');
+      expect(before).toMatchObject({ version: 0, values: [{ key: 'ranking_enabled', value: false }], edit: { kind: 'RANKING' } });
+      const change = { expected_version: 0, ranking_enabled: true, reason: 'Mở bảng xếp hạng' };
+      expect(code(await postAs(admin, viewer.login, '/system-settings/ranking', change)).status).toBe(403);
+      expect(code(await postAs(admin, systemLoginOf(system), '/system-settings/ranking', { ...change, otp_registration_enabled: false })).code).toBe('ADMIN_INPUT_INVALID');
+      expect((await postAs(admin, systemLoginOf(system), '/system-settings/ranking', change)).status).toBe(200);
+      expect(code(await postAs(admin, systemLoginOf(system), '/system-settings/ranking', change)).code).toBe('SYSTEM_SETTING_VERSION_CONFLICT');
+      expect(await rankings()).toMatchObject({ enabled: true, dishes: [] });
+      expect((await history('ranking'))[0]).toMatchObject({ group: 'ranking', actor_name: 'SYSTEM', metadata: { setting_key: 'ranking_enabled', old_value: false, new_value: true, reason: change.reason } });
+      const security = await groupOf('security');
+      expect(security.version).toBe(0);
+      expect(security.values.map((v: Json) => v.key)).not.toContain('ranking_enabled');
+      const phone = adminData(await getAs(admin, systemLoginOf(system), '/system-settings/phone-verification')) as Json;
+      expect(phone.history).toEqual([]);
+      expect((await postAs(admin, systemLoginOf(system), '/system-settings/ranking', { expected_version: 1, ranking_enabled: false, reason: 'Tắt' })).status).toBe(200);
+      expect(await rankings()).toMatchObject({ enabled: false, dishes: [] });
+    } finally {
+      await client.close();
+    }
   });
 });

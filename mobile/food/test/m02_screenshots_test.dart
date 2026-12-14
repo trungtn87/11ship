@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food/food_tabs.dart';
 import 'package:n11_shared/n11_shared.dart';
 import 'package:n11_shared/testing.dart';
 import 'package:n11_shared/src/wallet/shop_wallet_screen.dart';
@@ -205,5 +206,30 @@ void main() {
       ),
       'kp03-filter',
     );
+
+    Future<void> ranking(String name, {required bool enabled, Map<String, int> sold = const <String, int>{}}) async {
+      discovery.soldToday = sold;
+      final AppFlows app = createFlows(ClientApp.food, session, config, transport: api, location: FakeLocationProvider(), menuApi: menu, discoveryApi: discovery, publicApi: FakePublicShopApi(view));
+      app.m02!.discovery.areaId = 'a1';
+      await screen(
+        N11Shell(
+          brand: foodBrand,
+          config: config,
+          tabs: buildFoodTabs(session, flows: app, showRanking: enabled),
+          transport: (Uri uri, Duration t) async => RawHealthResponse(status: 200, body: uri.path == kLivePath ? '{"data":{"status":"ok"}}' : '{"data":{"status":"ready"}}'),
+          pollInterval: Duration.zero,
+        ),
+        '$name-home',
+      );
+      if (enabled) {
+        await tester.tap(find.byKey(const Key('tab-ranking')));
+        await tester.pumpAndSettle();
+        await shot(tester, name);
+      }
+    }
+
+    await ranking('bxh-on', enabled: true, sold: <String, int>{'d1': 7, 'd2': 4, 'd3': 2});
+    await ranking('bxh-empty', enabled: true);
+    await ranking('bxh-off', enabled: false);
   });
 }

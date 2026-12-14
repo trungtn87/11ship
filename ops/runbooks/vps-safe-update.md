@@ -112,6 +112,8 @@ SELECT t.topup_id, t.bank_id, t.canonical_transaction_id, t.actual_amount_vnd, r
  WHERE r.source_id <> t.topup_id;
 ```
 
+**Công tắc BXH 11Food (PR #576, migration `1799712000000_ranking-setting-key`).** Migration chỉ nới CHECK key của `system_settings` và `system_setting_changes` để nhận thêm `ranking_enabled`; không thêm bảng, cột, dòng hay quyền. Sau deploy BXH vẫn TẮT (không có dòng nghĩa là tắt); SYSTEM bật ở Web Admin › Cài đặt › Cấu hình tập trung, có hiệu lực không cần khởi động lại hay build app. Backend cũ vẫn chạy sau Up; nhưng nếu rollback sau khi đã đổi công tắc này, trang Cài đặt hệ thống của Web Admin cũ sẽ không đọc được lịch sử. Down bị từ chối khi đã có dòng `ranking_enabled`.
+
 Dọn code (tùy chọn, không nằm trong cập nhật): `sudo python3 -B /opt/11ship/tools/vps-update.py prune`. Giữ current/previous, chỉ xét thư mục SHA trực tiếp; từ chối mount, link bên trong, file sửa hoặc file ngoài manifest. Không đụng shared/config/backup. Release cũ tên khác hoặc thiếu manifest giữ nguyên để kiểm thủ công.
 
 ## Kiểm thử task

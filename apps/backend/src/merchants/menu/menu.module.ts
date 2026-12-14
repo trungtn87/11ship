@@ -11,6 +11,8 @@ import { ShopModule } from '../shop/shop.module';
 import { TransactionModule } from '../../platform/transaction/transaction.module';
 import { DiscoveryController, MenuOwnerController, MenuPublicController } from './menu.controller';
 import { DiscoveryService } from './discovery-service';
+import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
+import { SystemSettingsRepository } from '../../admin/system-settings/system-settings-repository';
 import { MenuRepository } from './menu-repository';
 import { MenuImageJanitor, MenuImageJanitorRuntime } from './menu-image-janitor';
 import { MenuService } from './menu-service';
@@ -22,7 +24,7 @@ export class MenuModule {
       module: MenuModule,
       imports: [auth, FeedbackReadModule, ShopModule, ShopSetupCoreModule, MenuReadinessModule, OrdersCoreModule, TransactionModule, IdempotencyModule, AuditModule, OutboxModule],
       controllers: [MenuOwnerController, MenuPublicController, DiscoveryController],
-      providers: [ShopEntitlements, MenuService, MenuRepository, DiscoveryService, MenuImageJanitor, MenuImageJanitorRuntime],
+      providers: [ShopEntitlements, MenuService, MenuRepository, DiscoveryService, SystemSettingsRepository, SystemSettingsReader, MenuImageJanitor, MenuImageJanitorRuntime],
       exports: [MenuRepository, MenuImageJanitor],
     };
   }
