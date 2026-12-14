@@ -1,35 +1,44 @@
 import { Inject, Injectable, OnApplicationBootstrap } from '@nestjs/common';
-import { AppError } from '../../platform/common/app-errors';
-import { isSqlState, isSystemErrorCode, safeErrorCode } from '../../platform/common/safe-error';
 import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { StartupConfigError } from '../../platform/config/startup-config-error';
 import { StartupDatabaseError } from '../../platform/config/startup-database-error';
 import { JsonLogger } from '../../platform/logging/json-logger';
 import { APP_LOGGER } from '../../platform/logging/logging.module';
-import { TransactionError } from '../../platform/transaction/transaction-error';
+import { driverFailureCode, TransactionError } from '../../platform/transaction/transaction-error';
 import { ADMIN_AUTH_CONFIG } from './admin-auth-config.provider';
 import { AdminLimitConfigService, LimitConfigState } from './admin-limit-config-service';
 
 const RETRY_WINDOW_MS = 300_000;
 const FIRST_RETRY_DELAY_MS = 1_000;
 const MAX_RETRY_DELAY_MS = 30_000;
-const UNAVAILABLE_SQLSTATE_CLASSES: ReadonlySet<string> = new Set(['08', '40', '53', '57', '58']);
+const TRANSIENT_CODES: ReadonlySet<string> = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', '57P03', '53300']);
+const CERTIFICATE_CODE = /CERT|SIGNATURE/;
 
-function unavailableCause(error: unknown): string | undefined {
-  if (error instanceof TransactionError) {
-    return error.kind === 'unavailable' ? (error.sqlState ?? error.reason) : undefined;
+interface DatabaseFailure {
+  readonly code: string;
+  readonly transient: boolean;
+}
+
+function databaseFailureOf(error: unknown): DatabaseFailure | undefined {
+  if (!(error instanceof TransactionError)) {
+    const code = driverFailureCode(error);
+    return code !== undefined && TRANSIENT_CODES.has(code) ? { code, transient: true } : undefined;
   }
-  if (error instanceof AppError) {
-    return error.code === 'TRANSACTION_OUTCOME_UNKNOWN' ? error.code : undefined;
+  if (error.kind !== 'unavailable') {
+    return undefined;
   }
-  const code: unknown = safeErrorCode(error);
-  if (isSystemErrorCode(code)) {
-    return code;
+  const code = error.reason === 'DEADLINE_EXCEEDED' ? 'ETIMEDOUT' : (error.causeCode ?? error.sqlState ?? error.reason);
+  return { code, transient: TRANSIENT_CODES.has(code) };
+}
+
+function hintFor(code: string): string {
+  if (code.startsWith('28')) {
+    return 'Check the DATABASE_URL user and password.';
   }
-  if (isSqlState(code)) {
-    return UNAVAILABLE_SQLSTATE_CLASSES.has(code.slice(0, 2)) ? code : undefined;
+  if (CERTIFICATE_CODE.test(code)) {
+    return 'Check DB_SSL_CA_FILE and the server certificate.';
   }
-  return error instanceof Error && error.message === 'Query read timeout' ? 'QUERY_TIMEOUT' : undefined;
+  return 'Check the database configuration.';
 }
 
 @Injectable()
@@ -53,14 +62,17 @@ export class AdminLimitConfigVerifier implements OnApplicationBootstrap {
       try {
         return await this.service.check(this.config.limiter);
       } catch (error) {
-        const cause = unavailableCause(error);
-        if (cause === undefined) {
+        const failure = databaseFailureOf(error);
+        if (failure === undefined) {
           throw error;
         }
-        if (performance.now() - startedAt + delayMs > RETRY_WINDOW_MS) {
-          throw new StartupDatabaseError(cause);
+        if (!failure.transient) {
+          throw new StartupDatabaseError(`database connection failed (${failure.code}). ${hintFor(failure.code)}`);
         }
-        this.logger.log('warn', 'startup_database_unavailable', { code: cause, duration_ms: delayMs });
+        if (performance.now() - startedAt + delayMs > RETRY_WINDOW_MS) {
+          throw new StartupDatabaseError(`database unavailable (${failure.code}).`);
+        }
+        this.logger.log('warn', 'startup_database_unavailable', { code: failure.code, duration_ms: delayMs });
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         delayMs = Math.min(delayMs * 2, MAX_RETRY_DELAY_MS);
       }

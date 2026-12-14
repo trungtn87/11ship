@@ -4,7 +4,7 @@ import { AppError } from '../common/app-errors';
 import { isSqlState, isSystemErrorCode } from '../common/safe-error';
 import { QueryRows, TransactionContext, UniqueRecovery } from './transaction-context';
 import { classifyParticipantStatement } from './sql-guard';
-import { TransactionError } from './transaction-error';
+import { driverFailureCode, TransactionError } from './transaction-error';
 
 export interface TransactionClient {
   query(text: string, values?: readonly unknown[]): Promise<QueryRows>;
@@ -209,8 +209,8 @@ export class TransactionManager {
     let client: TransactionClient;
     try {
       client = await this.#source.acquire();
-    } catch {
-      throw new TransactionError('ACQUIRE_FAILED');
+    } catch (error) {
+      throw new TransactionError('ACQUIRE_FAILED', undefined, driverFailureCode(error));
     }
 
     const session = new TransactionSession(client);
@@ -266,7 +266,7 @@ export class TransactionManager {
       if (error === DEADLINE) {
         throw new TransactionError('DEADLINE_EXCEEDED');
       }
-      throw new TransactionError('BEGIN_FAILED', serverRejectionOf(error)?.code);
+      throw new TransactionError('BEGIN_FAILED', serverRejectionOf(error)?.code, driverFailureCode(error));
     }
 
     if (!budgetLeft()) {
@@ -378,7 +378,7 @@ export class TransactionManager {
       isFatal(rejection) ||
       (rejection === undefined && (CONNECTION_FAILURE_MESSAGE.test(message) || isSystemErrorCode(code)))
     ) {
-      return new TransactionError('CONNECTION_LOST', rejection?.code);
+      return new TransactionError('CONNECTION_LOST', rejection?.code, driverFailureCode(error));
     }
     return error;
   }

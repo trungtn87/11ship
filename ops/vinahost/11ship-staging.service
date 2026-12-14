@@ -4,8 +4,8 @@ Description=11Ship staging API
 After=network-online.target postgresql@17-main.service
 Wants=network-online.target postgresql@17-main.service
 
-StartLimitIntervalSec=600
-StartLimitBurst=10
+StartLimitIntervalSec=2400
+StartLimitBurst=6
 
 [Service]
 Type=simple

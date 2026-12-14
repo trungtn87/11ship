@@ -46,21 +46,21 @@ install -m 644 "$repo/ops/vinahost/11ship-staging.service" "/etc/systemd/system/
 cmp -s "$repo/ops/vinahost/11ship-staging.service" "/etc/systemd/system/$unit.service" || die "installed unit differs from the repository file"
 systemctl daemon-reload
 systemd-analyze verify "/etc/systemd/system/$unit.service" || die "systemd-analyze verify"
-[ "$(prop StartLimitBurst)" = "10" ] && [ "$(prop StartLimitIntervalUSec)" = "10min" ] || die "start limit properties: $(prop StartLimitBurst) / $(prop StartLimitIntervalUSec)"
+[ "$(prop StartLimitBurst)" = "6" ] && [ "$(prop StartLimitIntervalUSec)" = "40min" ] || die "start limit properties: $(prop StartLimitBurst) / $(prop StartLimitIntervalUSec)"
 [ "$(prop RestartUSec)" = "10s" ] && [ "$(prop Restart)" = "on-failure" ] || die "restart properties"
-ok "unit verifies; StartLimitBurst=10 in 10min with RestartSec=10 (the loop cannot outrun the limit)"
+ok "unit verifies; StartLimitBurst=6 in 40min with RestartSec=10 (the loop cannot outrun the limit)"
 
 systemctl start "$unit" --no-block
 state=""
-for _ in $(seq 1 240); do
+for _ in $(seq 1 150); do
   state="$(prop ActiveState)"; [ "$state" = "failed" ] && break; sleep 1
 done
-[ "$state" = "failed" ] || die "service did not reach the failed state within 240 s (state=$state): the restart loop is not bounded"
+[ "$state" = "failed" ] || die "service did not reach the failed state within 150 s (state=$state): the restart loop is not bounded"
 result="$(prop Result)"
 case "$result" in start-limit-hit | exit-code) ;; *) die "unexpected Result=$result" ;; esac
 journalctl -u "$unit" --no-pager | grep -q 'Start request repeated too quickly' || die "systemd did not report the start limit being hit"
 restarts="$(prop NRestarts)"
-[ "$restarts" -ge 8 ] && [ "$restarts" -le 10 ] || die "unexpected NRestarts=$restarts"
+[ "$restarts" -ge 4 ] && [ "$restarts" -le 6 ] || die "unexpected NRestarts=$restarts"
 ok "failing service stopped after a finite number of attempts (NRestarts=$restarts; systemd: Start request repeated too quickly)"
 sleep 20
 [ "$(prop NRestarts)" = "$restarts" ] && [ "$(prop ActiveState)" = "failed" ] || die "the service restarted again after the limit was hit"

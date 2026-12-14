@@ -64,6 +64,13 @@ describe('systemd restart limit (review F4)', () => {
     assert.match(runbook, /systemctl reset-failed 11ship-staging/, 'the runbook documents the recovery command');
   });
 
+  test('a transient database error that lasts still ends at the limit', () => {
+    const source = read('apps/backend/src/admin/admin-auth/admin-limit-config-verifier.ts');
+    const windowSec = Number(/RETRY_WINDOW_MS = ([\d_]+);/.exec(source)[1].replaceAll('_', '')) / 1000;
+    const cycle = windowSec + value('RestartSec') + 30;
+    assert.ok(value('StartLimitBurst') * cycle < value('StartLimitIntervalSec'), `${value('StartLimitBurst')} cycles of ${cycle} s must fit in the interval`);
+  });
+
   test('the runbook tells the operator how to read the error, fix the environment and recover', () => {
     for (const needle of ['start-limit-hit', 'reset-failed', 'journalctl -u 11ship-staging', '/etc/11ship/staging.env']) {
       assert.ok(runbook.includes(needle), `runbook must mention ${needle}`);
