@@ -39,6 +39,15 @@ Admin (cookie + CSRF): `GET /admin/orders[/:id]` · `POST /admin/orders/:id/acti
 
 Mã lỗi mới: `ORDER_NOT_FOUND`, `ORDER_STATE_CONFLICT`, `ORDER_CART_CHANGED`, `ORDER_CART_OTHER_SHOP`, `ORDER_SHOP_NOT_OPEN`, `ORDER_SCHEDULE_INVALID`, `ORDER_ADDRESS_INVALID`, `ORDER_EMPTY`, `ORDER_CHANGE_REASON_REQUIRED`, `ORDER_PAYMENT_LOCKED`, `ORDER_PAYMENT_INVALID`, `ORDER_INPUT_INVALID`. (Đã bỏ `ORDER_MODULE_NOT_READY`.)
 
+**Giới hạn tạo đơn của khách (L1 chặn đơn ảo)**: áp dụng cho `POST /customers/me/orders`; hằng số `ORDER_PLACEMENT_LIMITS` trong `apps/backend/src/orders-delivery/orders/order-constants.ts`, không cấu hình qua Admin.
+
+| Mã lỗi | HTTP | Điều kiện | Thông điệp |
+| --- | --- | --- | --- |
+| `ORDER_RATE_LIMITED` | 429 | Khách đã tạo 10 đơn trong 60 phút gần nhất (theo `created_at`, kể cả đơn đã hủy) | Bạn đặt quá nhiều đơn trong thời gian ngắn. Vui lòng thử lại sau. |
+| `ORDER_OPEN_LIMIT_REACHED` | 429 | Khách đang có 3 đơn đặt ngay chưa kết thúc (`PENDING_CONFIRMATION`, `PREPARING`, gồm đơn đang giao). Đơn hẹn giờ không được đếm, và đơn hẹn giờ mới không bị mức này chặn; đơn hẹn giờ vẫn tính vào mức 10 đơn/60 phút | Bạn đang có nhiều đơn chưa hoàn tất. Vui lòng chờ một đơn kết thúc rồi đặt tiếp. |
+
+Khi chạm cả hai mức, trả `ORDER_RATE_LIMITED`. Gửi lại cùng Idempotency-Key hoặc cùng `client_ref` trả đơn cũ, không bị tính và không bị từ chối. Yêu cầu bị từ chối không được lưu theo key. Đếm và tạo đơn nằm trong một transaction đang khóa dòng user của khách nên các yêu cầu đồng thời được xếp hàng.
+
 ## 4. Dữ liệu
 
 Migration `database/migrations/1794268800000_create-m10-orders.sql`: `customer_carts`, `orders`, `order_items`, `order_events` (chỉ thêm), trigger bảo vệ và constraint trigger hoãn, FK `deliveries_order_fk`. Phần Down có chốt an toàn `M10_DOWN_REFUSED` khi đã có đơn. **Chưa chạy trên production**; áp dụng khi triển khai theo quy trình hiện hành.

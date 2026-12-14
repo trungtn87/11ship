@@ -18,6 +18,7 @@ function fixture() {
   const stored = (orderId: string) => ({ orderId, customerUserId: OWNER, shopId: orderId === ORDER_ID ? OWN_SHOP : OTHER_SHOP, status: 'PENDING_CONFIRMATION', version: 1 });
   const orders = {
     findByClientRef: async () => undefined,
+    placementCounts: async () => ({ open: 0, recent: 0 }),
     findById: async (_c: unknown, orderId: string) => stored(orderId),
     lockById: async (_c: unknown, orderId: string) => stored(orderId),
     findOfCustomer: async (_c: unknown, orderId: string) => ({ orderId, shopId: orderId === ORDER_ID ? OWN_SHOP : OTHER_SHOP }),

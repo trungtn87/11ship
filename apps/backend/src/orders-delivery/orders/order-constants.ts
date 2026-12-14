@@ -20,6 +20,12 @@ export const SCHEDULE_REMINDER_GRACE_MS = 15 * 60_000;
 export const DISPATCH_REMINDER_AFTER_MS = 20 * 60_000;
 export const DISPATCH_ESCALATION_AFTER_MS = 40 * 60_000;
 
+export const ORDER_PLACEMENT_LIMITS: { maxOpenOrders: number; maxNewOrdersPerWindow: number; windowMs: number } = {
+  maxOpenOrders: 3,
+  maxNewOrdersPerWindow: 10,
+  windowMs: 60 * 60_000,
+};
+
 export const ORDER_OPERATIONS = {
   cartReplace: 'order.cart.replace.v1',
   place: 'order.place.v1',

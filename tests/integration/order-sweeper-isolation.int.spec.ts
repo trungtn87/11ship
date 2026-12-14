@@ -18,6 +18,9 @@ import { TransactionManager } from '../../apps/backend/src/platform/transaction/
 import { AuthApp, countRows, dataOf, startAuthApp } from './support/auth-fixtures';
 import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, newShipper, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
+import { liftOrderPlacementLimits } from './support/order-limits';
+
+liftOrderPlacementLimits();
 
 const BATCH = 50;
 const LOG_INTERVAL_MS = 5 * 60_000;

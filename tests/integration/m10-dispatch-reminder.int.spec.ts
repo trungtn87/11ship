@@ -17,6 +17,9 @@ import { ageDelivery, cleanupOrders, Customer, Dish, Json, newCustomer, newDish,
 import { ActivatedAdmin, activatedAdmin, getAs, Login, permission, postAs, purgeGrants, systemLoginOf } from './support/m12-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
+import { liftOrderPlacementLimits } from './support/order-limits';
+
+liftOrderPlacementLimits();
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const KIND = 'ORDER_AWAITING_DISPATCH';

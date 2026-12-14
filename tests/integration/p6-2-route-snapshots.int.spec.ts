@@ -6,6 +6,9 @@ import { encodePolyline6, M14_ROUTING } from '../../apps/backend/src/orders-deli
 import { ApiResponse, AuthApp, dataOf, startAuthApp } from './support/auth-fixtures';
 import { cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, newDish, openAllWeek, PRIVACY, TERMS } from './support/m10-fixtures';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
+import { liftOrderPlacementLimits } from './support/order-limits';
+
+liftOrderPlacementLimits();
 
 describe('P6-2 route snapshots: quote, place, delivery, immutability', () => {
   let app: AuthApp;

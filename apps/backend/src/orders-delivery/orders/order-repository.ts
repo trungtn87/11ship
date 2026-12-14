@@ -3,7 +3,7 @@ import { AppError, TechnicalError } from '../../platform/common/app-errors';
 import { DeliveryState } from '../delivery/delivery-constants';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { OrderActor, OrderStatus } from './order-constants';
+import { ENDED_STATUSES, OrderActor, OrderStatus } from './order-constants';
 import { awaitingDispatchSql, DISPATCH_SINCE_SQL } from './order-dispatch-sql';
 
 const CLOCK = `date_trunc('milliseconds', clock_timestamp())`;
@@ -424,6 +424,16 @@ export class OrderRepository {
     const result = await context.query<RawOrder>(`SELECT ${ORDER_COLUMNS} FROM app.orders o WHERE o.customer_user_id = $1::uuid AND o.client_ref = $2::uuid`, [userId, clientRef]);
     const row = result.rows[0];
     return row === undefined ? undefined : toOrder(row);
+  }
+
+  async placementCounts(context: TransactionContext, userId: string, windowMs: number): Promise<{ open: number; recent: number }> {
+    const result = await context.query<{ open: string; recent: string }>(
+      `SELECT count(*) FILTER (WHERE o.status <> ALL($2::text[]) AND o.scheduled_for IS NULL)::text AS open,
+              count(*) FILTER (WHERE o.created_at > clock_timestamp() - $3::bigint * interval '1 millisecond')::text AS recent
+         FROM app.orders o WHERE o.customer_user_id = $1::uuid`,
+      [userId, ENDED_STATUSES, windowMs],
+    );
+    return { open: safe(result.rows[0]?.open), recent: safe(result.rows[0]?.recent) };
   }
 
   async latestDeliveryState(context: TransactionContext, orderId: string): Promise<DeliveryState | null> {

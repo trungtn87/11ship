@@ -21,7 +21,7 @@ import { ShopRepository } from '../../merchants/shop/shop-repository';
 import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
-import { IssueCode, MAX_LINE_QUANTITY, ORDER_OPERATIONS, ORDER_SCOPE_TYPE } from './order-constants';
+import { IssueCode, MAX_LINE_QUANTITY, ORDER_OPERATIONS, ORDER_PLACEMENT_LIMITS, ORDER_SCOPE_TYPE } from './order-constants';
 import { OrderRecorder } from './order-recorder';
 import { NewItem, OrderRepository, OrderRow } from './order-repository';
 import { customerMayCancel, mergeCartLines, newOrderCode, scheduleInWindow, totalOf } from './order-rules';
@@ -80,6 +80,16 @@ export class OrderCustomerService {
   async #assertNotOwnShop(context: TransactionContext, shopId: string, userId: string): Promise<void> {
     if (await this.shopRepo.isOwnerOfShop(context, shopId, userId)) {
       throw new AppError('ORDER_OWN_SHOP');
+    }
+  }
+
+  async #assertWithinPlacementLimits(context: TransactionContext, userId: string, scheduled: boolean): Promise<void> {
+    const counts = await this.orders.placementCounts(context, userId, ORDER_PLACEMENT_LIMITS.windowMs);
+    if (counts.recent >= ORDER_PLACEMENT_LIMITS.maxNewOrdersPerWindow) {
+      throw new AppError('ORDER_RATE_LIMITED');
+    }
+    if (!scheduled && counts.open >= ORDER_PLACEMENT_LIMITS.maxOpenOrders) {
+      throw new AppError('ORDER_OPEN_LIMIT_REACHED');
     }
   }
 
@@ -366,6 +376,7 @@ export class OrderCustomerService {
         }
         await this.authority.assertNewWorkAllowed(context, actor);
         await this.#assertNotOwnShop(context, input.shopId, actor.userId);
+        await this.#assertWithinPlacementLimits(context, actor.userId, input.scheduledForMs !== null);
         const lockedShop = await this.shopRepo.lockShopShared(context, input.shopId);
         if (lockedShop === undefined) {
           throw new AppError('ORDER_SHOP_NOT_OPEN');

@@ -17,6 +17,9 @@ import { cleanupOrders, Customer, Dish, Json, newCustomer, newDish, openAllWeek,
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
+import { liftOrderPlacementLimits } from './support/order-limits';
+
+liftOrderPlacementLimits();
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const PAYLOAD = '<img src=x onerror="window.__xss=1"> <b>đậm</b> & "trích"';

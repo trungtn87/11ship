@@ -15,6 +15,9 @@ import { ageDelivery, cleanupOrders, codeOf, Customer, Dish, Json, newCustomer, 
 import { createShopOwner, ShopOwner } from './support/shop-management-fixtures';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { hideDish } from './support/m10-menu';
+import { liftOrderPlacementLimits } from './support/order-limits';
+
+liftOrderPlacementLimits();
 
 describe('M10 — food orders', () => {
   let app: AuthApp;
