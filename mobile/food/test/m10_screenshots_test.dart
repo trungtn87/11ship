@@ -260,6 +260,10 @@ void main() {
       'k04-customer-pending',
     );
     await screen(
+      CustomerOrderDetailScreen(runtime: runtime, orderId: preparing),
+      'k07-customer-preparing-no-shipper',
+    );
+    await screen(
       CustomerOrderDetailScreen(runtime: runtime, orderId: shipping),
       'k05-customer-shipper-coming',
     );
