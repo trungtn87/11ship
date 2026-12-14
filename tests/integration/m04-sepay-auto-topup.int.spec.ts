@@ -234,6 +234,58 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
     }
   }
 
+  it('a row that cannot be read is stored for an Administrator under the real inbox rules and no longer holds back the cursor', async () => {
+    await scenario(async (connection) => {
+      await receivingAccount();
+      const valid = await pendingRequest(150000n);
+      const badId = randomUUID();
+      const validId = randomUUID();
+      const transactions = managerFor({
+        acquire: async () => ({
+          async query(sql, values) {
+            if (sql === 'BEGIN') return connection.query('SAVEPOINT reconcile_fixture');
+            if (sql === 'ROLLBACK') return connection.query('ROLLBACK TO SAVEPOINT reconcile_fixture');
+            if (sql === 'COMMIT') {
+              const result = await connection.query('RELEASE SAVEPOINT reconcile_fixture');
+              return { ...result, command: 'COMMIT' };
+            }
+            return connection.query(sql, values === undefined ? undefined : [...values]);
+          },
+          release() {},
+          onError: () => () => {},
+        }),
+      });
+      const cursor = new SepayReconciliationCursorRepository();
+      const good = {
+        id: validId,
+        code: valid.code,
+        reference_number: randomUUID(),
+        account_number: accountNumber,
+        bank_brand_name: 'MBBank',
+        transaction_content: valid.code,
+        transaction_date: '2026-11-19T11:08:33+07:00',
+        transfer_type: 'in',
+        amount_in: 150000,
+      };
+      const broken = { ...good, id: badId, reference_number: randomUUID(), transaction_date: '2026-02-30T11:08:33+07:00', amount_in: null };
+      const job = new SepayReconciliationService(transactions, cursor, settlementOver(), {
+        fetchPage: async () => ({ kind: 'PAGE', hasMore: false, rows: [{ note: '\u0000' }, broken, good] }),
+      });
+      expect(await job.runOnce(ENV)).toEqual({ outcome: 'PAYLOAD_INVALID', read: 3, recovered: 0 });
+      expect((await cursor.read(ctx())).lastTransactionUuid).toBe(validId);
+      expect(await job.runOnce(ENV)).toEqual({ outcome: 'PAYLOAD_INVALID', read: 3, recovered: 0 });
+      expect((await connection.query<{ state: string; reason_code: string; transfer_amount_vnd: string }>(
+        "SELECT state, reason_code, transfer_amount_vnd::text FROM app.sepay_transfer_inbox WHERE reason_code = 'PAYLOAD_INVALID' AND (sepay_transaction_uuid = $1::uuid OR content LIKE '{\"note\"%')",
+        [badId],
+      )).rows).toEqual([
+        { state: 'NEEDS_ADMIN', reason_code: 'PAYLOAD_INVALID', transfer_amount_vnd: '1' },
+        { state: 'NEEDS_ADMIN', reason_code: 'PAYLOAD_INVALID', transfer_amount_vnd: '1' },
+      ]);
+      expect((await requests.findById(ctx(), valid.requestId))?.state).toBe('CONFIRMED');
+      expect(await balanceOf()).toBe('150000');
+    });
+  });
+
   it('credits exactly once: a signed, matching transfer posts a SePay-settled topup, a ledger credit and the balance, with the request CONFIRMED', async () => {
     await scenario(async (c) => {
       await receivingAccount();

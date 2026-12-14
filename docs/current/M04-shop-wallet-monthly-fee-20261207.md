@@ -83,6 +83,8 @@ Lỗi mới: `SHOP_WALLET_DEBT_BLOCKED` (409), `WALLET_FEE_PARAMETER_VERSION_CON
 - Mặc định mọi mức = 0 và `SHOP_FEE_FREE_UNTIL` không đặt → triển khai không đổi hành vi cho đến khi SYSTEM cấu hình.
 - Rollback: xem `ops/runbooks/vps-safe-update.md` (down bị từ chối khi đã có dòng tiền).
 
+- Đối soát SePay: giao dịch API không đọc được không còn làm dừng cả lượt. Nó vào inbox `NEEDS_ADMIN` lý do `PAYLOAD_INVALID` kèm JSON gốc (tối đa 2.000 ký tự, bỏ số dư tài khoản), cursor đi tiếp và lượt đó vẫn ghi/cảnh báo `PAYLOAD_INVALID`. Cột không đọc được được thay bằng giá trị giữ chỗ (ngân hàng/tài khoản `UNKNOWN`, số tiền 1đ, thời điểm chạy): Admin đối chiếu theo JSON gốc, không theo cột. Mã tham chiếu chỉ nằm trong JSON để webhook đọc được của cùng giao dịch vẫn ghi có.
+
 ## 6. Giới hạn đã biết / chưa làm
 
 - Không có UI app/Admin; rút tiền ví quán xem mục 7; không có Admin xác nhận tay topup quán (chỉ SePay tự động; giao dịch không khớp vào hàng đợi Admin sẵn có, nhưng Admin chưa ghi có cho ví quán).

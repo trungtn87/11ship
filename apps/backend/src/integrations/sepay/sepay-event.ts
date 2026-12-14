@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export interface SepayTransferEvent {
   readonly webhookEventId: number | null;
   readonly sepayTransactionUuid: string | null;
@@ -15,6 +17,17 @@ export interface SepayTransferEvent {
 const DATE_PATTERN = /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})$/;
 const ISO_VN_PATTERN = /^([0-9]{4}-[0-9]{2}-[0-9]{2})[T ]([0-9]{2}:[0-9]{2}:[0-9]{2})\+07:00$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PRINTABLE_PATTERN = /^[^\p{Cc}]*$/u;
+const EVIDENCE_MAX_LENGTH = 2000;
+const UNKNOWN_TEXT = 'UNKNOWN';
+const UNREADABLE_AMOUNT_VND = 1;
+const VN_OFFSET_MS = 7 * 3_600_000;
+
+export interface UnreadableSepayTransaction {
+  readonly sepayId: string | null;
+  readonly identity: SepayTransferEvent;
+  readonly evidence: SepayTransferEvent;
+}
 
 function isText(value: unknown, min: number, max: number): value is string {
   return typeof value === 'string' && value.length >= min && value.length <= max;
@@ -57,6 +70,49 @@ export function parseSepayEvent(body: unknown): SepayTransferEvent | undefined {
     transferAmountVnd: amount,
     referenceCode: raw.referenceCode as string,
   };
+}
+
+function printable(value: unknown, max: number): string | undefined {
+  return isText(value, 1, max) && PRINTABLE_PATTERN.test(value) ? value : undefined;
+}
+
+function fingerprintUuid(text: string): string {
+  const hex = createHash('sha256').update(text, 'utf8').digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function vnWallClock(epochMs: number): string {
+  return new Date(epochMs + VN_OFFSET_MS).toISOString().slice(0, 19);
+}
+
+function readableWallClock(value: unknown): string | undefined {
+  const parts = typeof value === 'string' ? ISO_VN_PATTERN.exec(value) : null;
+  if (parts === null) return undefined;
+  const wallClock = `${parts[1]}T${parts[2]}`;
+  const epochMs = Date.parse(`${wallClock}+07:00`);
+  return !Number.isNaN(epochMs) && vnWallClock(epochMs) === wallClock ? wallClock : undefined;
+}
+
+export function unreadableSepayTransaction(item: unknown, nowMs: number): UnreadableSepayTransaction {
+  const raw = typeof item === 'object' && item !== null && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+  const text = JSON.stringify(item, (key, value: unknown) => (key === 'accumulated' ? undefined : value)) ?? 'null';
+  const sepayId = typeof raw.id === 'string' && UUID_PATTERN.test(raw.id) ? raw.id.toLowerCase() : null;
+  const amount = Number(raw.amount_in);
+  const wallClock = readableWallClock(raw.transaction_date) ?? vnWallClock(nowMs);
+  const evidence: SepayTransferEvent = {
+    webhookEventId: null,
+    sepayTransactionUuid: sepayId ?? fingerprintUuid(text),
+    gateway: printable(raw.bank_brand_name, 64) ?? UNKNOWN_TEXT,
+    transactionAtIso: `${wallClock}+07:00`,
+    transactionDateText: wallClock.replace('T', ' '),
+    accountNumber: printable(raw.account_number, 40) ?? UNKNOWN_TEXT,
+    code: null,
+    content: text.slice(0, EVIDENCE_MAX_LENGTH),
+    transferType: raw.transfer_type === 'out' ? 'out' : 'in',
+    transferAmountVnd: Number.isSafeInteger(amount) && amount >= 1 ? amount : UNREADABLE_AMOUNT_VND,
+    referenceCode: '',
+  };
+  return { sepayId, evidence, identity: { ...evidence, referenceCode: printable(raw.reference_number, 128) ?? '' } };
 }
 
 export function parseSepayApiTransaction(item: unknown): SepayTransferEvent | undefined {
