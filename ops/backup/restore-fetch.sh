@@ -55,31 +55,78 @@ PY
   mkdir -p "$dir/contents"; chmod 700 "$dir/contents"
   local why rc=0
   why="$(python3 -I - "$dir/bundle.tar" "$dir/contents" 2>/dev/null <<'PY'
-import os, shutil, sys, tarfile
+import os, sys
 source, target = sys.argv[1:3]
-allowed = ('database.dump', 'manifest.json', 'files.tar')
+allowed = (b'database.dump', b'manifest.json', b'files.tar')
+block = 512
 
 def refuse(why):
     print(why)
     sys.exit(3)
 
-with tarfile.open(source, 'r:') as bundle:
-    members = bundle.getmembers()
-    seen = set()
-    for member in members:
-        if member.name not in allowed:
-            refuse('it holds a member that is not one of database.dump, manifest.json, files.tar')
-        if member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or member.sparse is not None:
+def damaged():
+    sys.exit(1)
+
+def number(field):
+    if field[0] == 0x80:
+        return int.from_bytes(field[1:], 'big')
+    digits = field.strip(b' \0')
+    if not digits or digits.strip(b'01234567'):
+        damaged()
+    return int(digits, 8)
+
+def chunks(handle, size):
+    while size:
+        chunk = handle.read(min(size, 1 << 20))
+        if not chunk:
+            damaged()
+        size -= len(chunk)
+        yield chunk
+
+members = {}
+with open(source, 'rb') as bundle:
+    total = os.fstat(bundle.fileno()).st_size
+    if total % block:
+        damaged()
+    while True:
+        header = bundle.read(block)
+        if len(header) != block:
+            damaged()
+        if header == bytes(block):
+            break
+        if number(header[148:156]) != sum(header[:148]) + 8 * ord(' ') + sum(header[156:]):
+            damaged()
+        if header[156:157] not in (b'0', b'\0'):
             refuse('it holds a member that is not a regular file')
-        if member.name in seen:
+        name = header[:100].rstrip(b'\0')
+        if name not in allowed:
+            refuse('it holds a member that is not one of database.dump, manifest.json, files.tar')
+        if header[257:265] != b'ustar  \0':
+            refuse('it is not in the GNU tar format that backup.sh writes')
+        if name in members:
             refuse('a file appears more than once')
-        seen.add(member.name)
-    if not {'database.dump', 'manifest.json'} <= seen:
+        size = number(header[124:136])
+        start = bundle.tell()
+        following = start + (size + block - 1) // block * block
+        if following > total:
+            damaged()
+        members[name] = (start, size)
+        bundle.seek(following)
+    padding = 0
+    for chunk in iter(lambda: bundle.read(1 << 20), b''):
+        if chunk.count(0) != len(chunk):
+            damaged()
+        padding += len(chunk)
+    if padding < block:
+        damaged()
+    if not {b'database.dump', b'manifest.json'} <= members.keys():
         refuse('database.dump or manifest.json is missing')
-    for member in members:
-        handle = os.open(os.path.join(target, member.name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(handle, 'wb') as out, bundle.extractfile(member) as data:
-            shutil.copyfileobj(data, out, 1 << 20)
+    for name, (start, size) in members.items():
+        handle = os.open(os.path.join(target, name.decode('ascii')), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(handle, 'wb') as out:
+            bundle.seek(start)
+            for chunk in chunks(bundle, size):
+                out.write(chunk)
 PY
 )" || rc=$?
   rm -f "$dir/bundle.tar"

@@ -12,10 +12,12 @@ const NAME = (day, id = 'abcdef01') => `ship11-DAILY-2026${day}T030000Z-${id}`;
 const BUILD_TAR = `
 import io, json, sys, tarfile
 kinds = {'file': tarfile.REGTYPE, 'dir': tarfile.DIRTYPE, 'symlink': tarfile.SYMTYPE, 'hardlink': tarfile.LNKTYPE, 'chardev': tarfile.CHRTYPE, 'blockdev': tarfile.BLKTYPE, 'fifo': tarfile.FIFOTYPE}
-with tarfile.open(sys.argv[1], 'w', format=tarfile.GNU_FORMAT) as out:
+formats = {'gnu': tarfile.GNU_FORMAT, 'pax': tarfile.PAX_FORMAT, 'ustar': tarfile.USTAR_FORMAT}
+with tarfile.open(sys.argv[1], 'w', format=formats[sys.argv[2] if len(sys.argv) > 2 else 'gnu']) as out:
     for spec in json.load(sys.stdin):
         info = tarfile.TarInfo(spec['name'])
         info.type = kinds[spec.get('type', 'file')]
+        info.pax_headers = spec.get('pax', {})
         info.linkname = spec.get('link', '')
         info.mode = spec.get('mode', 0o600)
         data = spec.get('data', '').encode() if info.type == tarfile.REGTYPE else b''
@@ -191,7 +193,140 @@ describe('manifest.json inside the bundle cannot point anywhere else', () => {
   });
 });
 
+const BLOCK = 512;
+const END = Buffer.alloc(BLOCK * 2);
+
+const archiveOf = (members, format = 'gnu') => {
+  const file = join(dir, 'piece.tar');
+  run('python3', ['-I', '-c', BUILD_TAR, file, format], { input: JSON.stringify(members) });
+  const bytes = readFileSync(file);
+  rmSync(file);
+  return bytes;
+};
+
+const entriesOf = (archive) => {
+  let offset = 0;
+  while (offset < archive.length && archive[offset] !== 0) {
+    const size = parseInt(archive.toString('ascii', offset + 124, offset + 136).replace(/[\0 ]+$/, ''), 8);
+    offset += BLOCK + Math.ceil(size / BLOCK) * BLOCK;
+  }
+  return archive.subarray(0, offset);
+};
+
+const withChecksum = (archive, at) => {
+  const header = archive.subarray(at, at + BLOCK);
+  header.fill(' ', 148, 156);
+  const sum = header.reduce((total, byte) => total + byte, 0);
+  header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148);
+  return archive;
+};
+
+const publishBytes = (name, bytes) => {
+  const bundle = join(dir, `${name}.bundle.tar`);
+  writeFileSync(bundle, bytes);
+  publish(name, bundle);
+  rmSync(bundle);
+};
+
+const goodEntries = () => entriesOf(archiveOf([dumpMember, manifestMember()]));
+const bothComponents = () => manifestMember([component('database.dump', DUMP), component('files.tar', FILES)]);
+const threeEntries = () => Buffer.from(entriesOf(archiveOf([dumpMember, bothComponents(), { name: 'files.tar', data: FILES }])));
+const thirdHeader = () => entriesOf(archiveOf([dumpMember, bothComponents()])).length;
+
+describe('the whole archive has to be well formed', () => {
+  const damaged = /the bundle could not be unpacked/;
+  const cases = [
+    ['a garbage header after the valid members', () => Buffer.concat([goodEntries(), Buffer.alloc(BLOCK, 'z'), END])],
+    ['a third member whose header checksum is wrong', () => {
+      const entries = threeEntries();
+      entries.write('0000001\0', thirdHeader() + 148);
+      return Buffer.concat([entries, END]);
+    }],
+    ['a header cut short after the valid members', () => Buffer.concat([goodEntries(), threeEntries().subarray(thirdHeader(), thirdHeader() + 100)])],
+    ['an archive cut right after two valid members, with no end marker', () => goodEntries()],
+    ['an archive with only half of the end marker', () => Buffer.concat([goodEntries(), Buffer.alloc(BLOCK)])],
+    ['an archive cut in the middle of a member', () => goodEntries().subarray(0, goodEntries().length - BLOCK)],
+    ['junk bytes after the end marker', () => Buffer.concat([goodEntries(), END, Buffer.from('junk')])],
+    ['a whole block of junk after the end marker', () => Buffer.concat([goodEntries(), END, Buffer.alloc(BLOCK, 'j')])],
+    ['another member after a single zero block', () => Buffer.concat([goodEntries(), Buffer.alloc(BLOCK), threeEntries().subarray(thirdHeader()), END])],
+  ];
+  for (const [title, build] of cases) {
+    test(title, () => {
+      publishBytes(NAME('1001'), build());
+      assertRefused(fetch(NAME('1001')), damaged);
+    });
+  }
+
+  test('the same three members with a correct checksum and end marker are restored', () => {
+    publishBytes(NAME('1001'), Buffer.concat([threeEntries(), END]));
+    const result = fetch(NAME('1001'));
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(join(dir, 'out/contents/files.tar'), 'utf8'), FILES);
+  });
+
+  test('a size written in the GNU base-256 form, used for very large files, is read', () => {
+    const entries = Buffer.from(goodEntries());
+    entries.fill(0, 124, 136);
+    entries[124] = 0x80;
+    entries.writeUInt32BE(DUMP.length, 132);
+    publishBytes(NAME('1001'), Buffer.concat([withChecksum(entries, 0), END]));
+    const result = fetch(NAME('1001'));
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(join(dir, 'out/contents/database.dump'), 'utf8'), DUMP);
+  });
+});
+
+describe('member names are compared exactly as written in the header', () => {
+  const notAllowed = /UNSAFE BUNDLE: it holds a member that is not one of database\.dump, manifest\.json, files\.tar/;
+  const notRegular = /UNSAFE BUNDLE: it holds a member that is not a regular file/;
+  const withThird = (extra) => Buffer.concat([goodEntries(), extra, END]);
+  const paxNamed = (path) => entriesOf(archiveOf([{ name: 'placeholder', data: FILES, pax: { path } }], 'pax'));
+  const rawNamed = (name) => {
+    const entry = Buffer.from(entriesOf(archiveOf([{ name: 'files.tar', data: FILES }])));
+    entry.fill(0, 0, 100);
+    entry.write(name, 0, 'latin1');
+    return withChecksum(entry, 0);
+  };
+  const cases = [
+    ['a PAX path with a trailing slash', () => paxNamed('files.tar/'), notRegular],
+    ['a PAX path with a dot-slash prefix', () => paxNamed('./files.tar'), notRegular],
+    ['a PAX path that equals an allowed name', () => paxNamed('files.tar'), notRegular],
+    ['a raw name with a trailing slash', () => rawNamed('files.tar/'), notAllowed],
+    ['a raw name with bytes after a NUL', () => rawNamed('files.tar\0/../x'), notAllowed],
+  ];
+  for (const [title, third, reason] of cases) {
+    test(title, () => {
+      publishBytes(NAME('1001'), Buffer.concat([entriesOf(archiveOf([dumpMember, bothComponents()])), third(), END]));
+      assertRefused(fetch(NAME('1001')), reason);
+    });
+  }
+
+  test('a member that is not in the GNU format backup.sh writes', () => {
+    publishBytes(NAME('1001'), archiveOf([dumpMember, manifestMember()], 'ustar'));
+    assertRefused(fetch(NAME('1001')), /UNSAFE BUNDLE: it is not in the GNU tar format that backup\.sh writes/);
+  });
+});
+
 describe('falling back to the next candidate', () => {
+  const rejected = [
+    ['junk at its end', () => Buffer.concat([goodEntries(), END, Buffer.from('junk')]), 'the bundle could not be unpacked'],
+    ['a damaged header after the valid members', () => Buffer.concat([goodEntries(), Buffer.alloc(BLOCK, 'z'), END]), 'the bundle could not be unpacked'],
+    ['a PAX name with a trailing slash', () => Buffer.concat([entriesOf(archiveOf([dumpMember, bothComponents()])), entriesOf(archiveOf([{ name: 'placeholder', data: FILES, pax: { path: 'files.tar/' } }], 'pax')), END]), 'UNSAFE BUNDLE'],
+  ];
+  for (const [title, newest, reason] of rejected) {
+    test(`latest skips a newest bundle with ${title} and restores the next one, not an older one`, () => {
+      seal(NAME('1001'), [dumpMember, manifestMember()]);
+      seal(NAME('1002', 'abcdef02'), [dumpMember, manifestMember()]);
+      publishBytes(NAME('1003', 'abcdef03'), newest());
+      const result = fetch('latest');
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, new RegExp(`skipped ${NAME('1003', 'abcdef03')}: ${reason}`));
+      assert.match(result.stdout, new RegExp(`FETCHED ${NAME('1002', 'abcdef02')}`));
+      assert.ok(existsSync(join(dir, 'out', `${NAME('1002', 'abcdef02')}.tar.enc`)));
+      assert.equal(existsSync(join(dir, 'out', `${NAME('1003', 'abcdef03')}.tar.enc`)), false);
+    });
+  }
+
   test('the newest bundle is unsafe, so the older good one is restored and the reason is printed', () => {
     seal(NAME('1001'), [dumpMember, manifestMember()]);
     seal(NAME('1002', 'abcdef02'), [dumpMember, manifestMember([{ name: '../x', sha256: sha256Text('x') }])]);
