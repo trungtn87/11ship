@@ -23,7 +23,7 @@ Future<List<bool>> pumpTab(WidgetTester tester, FakeDiscoveryApi api, DateTime F
         discovery: discovery,
         publicApi: FakePublicShopApi(null),
         openPage: (Widget page) async {},
-        onAvailability: reported.add,
+        onAvailability: (int round, bool enabled) => reported.add(enabled),
         now: now,
       ),
     ),
@@ -85,6 +85,33 @@ void main() {
 
     expect(find.text('3 lượt mua'), findsNothing);
     expect(reported.last, isFalse);
+  });
+
+  testWidgets('two open lists crossing Vietnam midnight report in one refresh, also when their timers fire apart', (WidgetTester tester) async {
+    DateTime clock = beforeMidnight;
+    final DiscoveryController discovery = DiscoveryController(api: day());
+    addTearDown(discovery.dispose);
+    await discovery.start();
+    final Map<int, int> rounds = <int, int>{};
+    Widget list(int limit) => DayRankingList(
+          discovery: discovery,
+          publicApi: FakePublicShopApi(null),
+          limit: limit,
+          now: () => clock,
+          onAvailability: (int round, bool enabled) => rounds[limit] = round,
+        );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: <Widget>[list(5)]))));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: <Widget>[list(5), list(30)]))));
+    await tester.pumpAndSettle();
+    final int before = rounds[30]!;
+
+    clock = afterMidnight;
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pumpAndSettle();
+
+    expect(rounds[5], greaterThan(before));
+    expect(rounds[30], rounds[5]);
   });
 
   testWidgets('every load reports whether the ranking is on', (WidgetTester tester) async {

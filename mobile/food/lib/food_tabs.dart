@@ -190,7 +190,7 @@ Widget foodApp({
             onRanking: ranking.report)));
 
 List<TabSpec> buildFoodTabs(SessionController session,
-    {AppFlows? flows, bool showRanking = false, ValueChanged<bool>? onRanking}) {
+    {AppFlows? flows, bool showRanking = false, RankingAvailability? onRanking}) {
   return <TabSpec>[
     TabSpec(
         id: 'home',
@@ -403,7 +403,7 @@ Widget _shop(SessionController session, AppFlows? flows,
   return ShopTab(session: session, flows: flows!.m02!, openOrder: openOrder);
 }
 
-Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows, ValueChanged<bool>? onRanking) {
+Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows, RankingAvailability? onRanking) {
   final M02Flows? m02 = flows?.m02;
   if (m02 == null) {
     return const EmptyState(

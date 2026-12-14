@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food/food_tabs.dart';
@@ -55,6 +57,53 @@ class _ListBreaks extends FakeDiscoveryApi {
     if (limit == 5) breakIt(this);
     return super.rankings(areaId: areaId, limit: limit);
   }
+}
+
+class HeldRankings extends FakeDiscoveryApi {
+  HeldRankings()
+      : super(shops: <FakeShopEntry>[
+          FakeShopEntry('s1', 'Ốc 11', dishes: const <FakeDishEntry>[FakeDishEntry('d1', 'Ốc hương hấp', 120000, 'c1')]),
+        ]);
+
+  bool hold = false;
+  final List<({int limit, Completer<DayRanking> reply})> held = <({int limit, Completer<DayRanking> reply})>[];
+
+  @override
+  Future<DayRanking> rankings({required String areaId, int limit = 5}) {
+    if (!hold) return super.rankings(areaId: areaId, limit: limit);
+    final Completer<DayRanking> reply = Completer<DayRanking>();
+    held.add((limit: limit, reply: reply));
+    return reply.future;
+  }
+}
+
+enum Reply { on, off, error }
+
+Future<void> answer(WidgetTester tester, Completer<DayRanking> reply, Reply kind) async {
+  if (kind == Reply.error) {
+    reply.completeError(const AuthFailure(AuthFailureKind.unknownOutcome));
+  } else {
+    reply.complete(DayRanking(enabled: kind == Reply.on, dishes: const <DishHit>[]));
+  }
+  await tester.idle();
+}
+
+Future<HeldRankings> pumpAllScreen(WidgetTester tester) async {
+  final HeldRankings discovery = HeldRankings()..soldToday = <String, int>{'d1': 3};
+  await pumpFood(tester, discovery);
+  await tester.tap(find.byKey(const Key('tab-ranking')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('day-ranking-see-all')));
+  await tester.pumpAndSettle();
+  discovery.hold = true;
+  return discovery;
+}
+
+Future<Map<int, Completer<DayRanking>>> resumeRound(WidgetTester tester, HeldRankings discovery) async {
+  discovery.held.clear();
+  await returnToForeground(tester);
+  expect(discovery.held.map((({int limit, Completer<DayRanking> reply}) r) => r.limit).toList()..sort(), <int>[1, 5, 30]);
+  return <int, Completer<DayRanking>>{for (final ({int limit, Completer<DayRanking> reply}) r in discovery.held) r.limit: r.reply};
 }
 
 Future<void> returnToForeground(WidgetTester tester) async {
@@ -147,6 +196,73 @@ void main() {
     expect(find.text('9 lượt mua'), findsOneWidget);
     expect(find.text('3 lượt mua'), findsNothing);
   });
+
+  for (final Reply bad in <Reply>[Reply.off, Reply.error]) {
+    for (final int badLimit in <int>[1, 5, 30]) {
+      for (final bool badFirst in <bool>[true, false]) {
+        testWidgets('one refresh: ${bad.name} from the request of $badLimit arriving ${badFirst ? 'before' : 'after'} the "on" answers hides the tab', (WidgetTester tester) async {
+          final HeldRankings discovery = await pumpAllScreen(tester);
+          final Map<int, Completer<DayRanking>> round = await resumeRound(tester, discovery);
+          final List<int> others = <int>[1, 5, 30]..remove(badLimit);
+
+          if (badFirst) await answer(tester, round[badLimit]!, bad);
+          for (final int limit in others) {
+            await answer(tester, round[limit]!, Reply.on);
+          }
+          if (!badFirst) await answer(tester, round[badLimit]!, bad);
+          await tester.pumpAndSettle();
+
+          expect(labels(tester), fourTabs);
+          expect(find.byType(DayRankingAllScreen), findsNothing);
+        });
+      }
+    }
+
+    testWidgets('a late ${bad.name} from the previous refresh does not hide what the newer one showed', (WidgetTester tester) async {
+      final HeldRankings discovery = await pumpAllScreen(tester);
+      final Map<int, Completer<DayRanking>> older = await resumeRound(tester, discovery);
+      final Map<int, Completer<DayRanking>> newer = await resumeRound(tester, discovery);
+
+      for (final Completer<DayRanking> reply in newer.values) {
+        await answer(tester, reply, Reply.on);
+      }
+      for (final Completer<DayRanking> reply in older.values) {
+        await answer(tester, reply, bad);
+      }
+      await tester.pumpAndSettle();
+
+      expect(labels(tester), fiveTabs);
+      expect(find.byType(DayRankingAllScreen), findsOneWidget);
+    });
+
+    testWidgets('a late "on" from the previous refresh does not undo ${bad.name} of the newer one', (WidgetTester tester) async {
+      final HeldRankings discovery = await pumpAllScreen(tester);
+      final Map<int, Completer<DayRanking>> older = await resumeRound(tester, discovery);
+      final Map<int, Completer<DayRanking>> newer = await resumeRound(tester, discovery);
+
+      await answer(tester, newer[30]!, bad);
+      for (final Completer<DayRanking> reply in older.values) {
+        await answer(tester, reply, Reply.on);
+      }
+      await tester.pumpAndSettle();
+
+      expect(labels(tester), fourTabs);
+    });
+
+    testWidgets('${bad.name} from the list of 30 still hides the tab after the person has left that screen', (WidgetTester tester) async {
+      final HeldRankings discovery = await pumpAllScreen(tester);
+      final Map<int, Completer<DayRanking>> round = await resumeRound(tester, discovery);
+
+      await answer(tester, round[1]!, Reply.on);
+      await answer(tester, round[5]!, Reply.on);
+      Navigator.of(tester.element(find.byType(DayRankingAllScreen))).pop();
+      await tester.pumpAndSettle();
+      await answer(tester, round[30]!, bad);
+      await tester.pumpAndSettle();
+
+      expect(labels(tester), fourTabs);
+    });
+  }
 
   testWidgets('BXH tab: the dishes bought most today in order, with place and count; a dish with no sale is not shown', (WidgetTester tester) async {
     final FakeDiscoveryApi discovery = await pumpFood(tester, withDay(sold: <String, int>{'d1': 3, 'd2': 7}));

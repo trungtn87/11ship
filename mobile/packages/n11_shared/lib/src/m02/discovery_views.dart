@@ -3003,7 +3003,7 @@ class DayRankingList extends StatefulWidget {
   final int limit;
   final M11Source? ratings;
   final VoidCallback? onSeeAll;
-  final ValueChanged<bool>? onAvailability;
+  final RankingAvailability? onAvailability;
   final DateTime Function()? now;
 
   @override
@@ -3049,14 +3049,14 @@ class _DayRankingListState extends State<DayRankingList> with WidgetsBindingObse
     if (_day != null && day != _day) _dishes = const <DishHit>[];
     _day = day;
     _midnight?.cancel();
-    _midnight = Timer(Duration(milliseconds: Duration.millisecondsPerDay - now % Duration.millisecondsPerDay) + _midnightMargin, _load);
+    _midnight = Timer(Duration(milliseconds: Duration.millisecondsPerDay - now % Duration.millisecondsPerDay) + _midnightMargin, () => _load(atMidnight: true));
   }
 
   void _onAreaChanged() {
     if (widget.discovery.areaId != _area) _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool atMidnight = false}) async {
     final String? area = widget.discovery.areaId;
     final int token = ++_token;
     _area = area;
@@ -3073,22 +3073,24 @@ class _DayRankingListState extends State<DayRankingList> with WidgetsBindingObse
       _loading = true;
       _failed = false;
     });
+    final int round = widget.discovery.rankingRounds.open(day: atMidnight ? _day : null);
+    final RankingAvailability? report = widget.onAvailability;
     try {
       final DayRanking ranking = await widget.discovery.api.rankings(areaId: area, limit: widget.limit);
+      report?.call(round, ranking.enabled);
       if (!mounted || token != _token) return;
       setState(() {
         _dishes = ranking.dishes;
         _loading = false;
       });
-      widget.onAvailability?.call(ranking.enabled);
     } on Object {
+      report?.call(round, false);
       if (!mounted || token != _token) return;
       setState(() {
         _dishes = const <DishHit>[];
         _loading = false;
         _failed = true;
       });
-      widget.onAvailability?.call(false);
     }
   }
 
@@ -3107,7 +3109,7 @@ class _DayRankingListState extends State<DayRankingList> with WidgetsBindingObse
       return Column(
         children: <Widget>[
           const _DayRankingNote('Chưa tải được Top ngày.'),
-          TextButton(onPressed: _load, child: const Text('Thử lại')),
+          TextButton(onPressed: () => _load(), child: const Text('Thử lại')),
         ],
       );
     }
@@ -3163,7 +3165,7 @@ class DayRankingTab extends StatelessWidget {
   final M11Source? ratings;
 
   final Future<void> Function(Widget page) openPage;
-  final ValueChanged<bool>? onAvailability;
+  final RankingAvailability? onAvailability;
   final DateTime Function()? now;
 
   @override
@@ -3197,7 +3199,7 @@ class DayRankingAllScreen extends StatelessWidget {
   final DiscoveryController discovery;
   final PublicShopApi publicApi;
   final M11Source? ratings;
-  final ValueChanged<bool>? onAvailability;
+  final RankingAvailability? onAvailability;
   final DateTime Function()? now;
 
   @override

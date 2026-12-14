@@ -10,7 +10,7 @@ class RankingGate extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _enabled = false;
   bool _disposed = false;
-  int _token = 0;
+  int? _offRound;
 
   bool get enabled => _enabled;
 
@@ -20,7 +20,7 @@ class RankingGate extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> refresh() async {
-    final int token = ++_token;
+    final int round = discovery.rankingRounds.open();
     bool next = false;
     try {
       final String? area = discovery.areaId ??
@@ -31,11 +31,16 @@ class RankingGate extends ChangeNotifier with WidgetsBindingObserver {
     } on Object {
       next = false;
     }
-    if (token == _token) _apply(next);
+    report(round, next);
   }
 
-  void report(bool enabled) {
-    _token++;
+  void report(int round, bool enabled) {
+    if (round != discovery.rankingRounds.current) return;
+    if (!enabled) {
+      _offRound = round;
+    } else if (_offRound == round) {
+      return;
+    }
     _apply(enabled);
   }
 
