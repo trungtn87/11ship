@@ -83,12 +83,12 @@ export class OrderCustomerService {
     }
   }
 
-  async #assertWithinPlacementLimits(context: TransactionContext, userId: string): Promise<void> {
+  async #assertWithinPlacementLimits(context: TransactionContext, userId: string, scheduled: boolean): Promise<void> {
     const counts = await this.orders.placementCounts(context, userId, ORDER_PLACEMENT_LIMITS.windowMs);
     if (counts.recent >= ORDER_PLACEMENT_LIMITS.maxNewOrdersPerWindow) {
       throw new AppError('ORDER_RATE_LIMITED');
     }
-    if (counts.open >= ORDER_PLACEMENT_LIMITS.maxOpenOrders) {
+    if (!scheduled && counts.open >= ORDER_PLACEMENT_LIMITS.maxOpenOrders) {
       throw new AppError('ORDER_OPEN_LIMIT_REACHED');
     }
   }
@@ -376,7 +376,7 @@ export class OrderCustomerService {
         }
         await this.authority.assertNewWorkAllowed(context, actor);
         await this.#assertNotOwnShop(context, input.shopId, actor.userId);
-        await this.#assertWithinPlacementLimits(context, actor.userId);
+        await this.#assertWithinPlacementLimits(context, actor.userId, input.scheduledForMs !== null);
         const lockedShop = await this.shopRepo.lockShopShared(context, input.shopId);
         if (lockedShop === undefined) {
           throw new AppError('ORDER_SHOP_NOT_OPEN');

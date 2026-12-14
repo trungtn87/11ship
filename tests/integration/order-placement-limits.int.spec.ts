@@ -76,6 +76,7 @@ describe('L1 — limits on new customer orders', () => {
     address: { address_text: '12 Phố Huế, Hai Bà Trưng, Hà Nội', lat: 21.0, lng: 105.82 },
     expected_quote: { status: 'PRICED', distance_m: 2500, fee_vnd: 10_000, reason: null, policy_version: policyVersion, snapshot: '21,105.8>21,105.82' },
   });
+  const scheduledCheckout = (): Json => ({ ...checkout(), scheduled_for: new Date(Date.now() + 2 * 60 * 60_000).toISOString() });
   const send = (c: Customer, body: Json = checkout(), key: string = randomUUID()): Promise<ApiResponse> =>
     app.call('POST', '/customers/me/orders', { bearer: c.token, headers: { 'idempotency-key': key }, body });
   const ok = (response: ApiResponse, status = 201): Json => {
@@ -165,6 +166,30 @@ describe('L1 — limits on new customer orders', () => {
     await age(placed[0]?.order_id, 2);
     ok(await send(buyer));
     expect(refused(await send(buyer))).toEqual(RATE_LIMIT);
+  });
+
+  it('does not count open scheduled orders against the open limit', async () => {
+    const buyer = await customer();
+    for (let i = 0; i < 3; i += 1) ok(await send(buyer, scheduledCheckout()));
+    for (let i = 0; i < 3; i += 1) ok(await send(buyer));
+    expect(refused(await send(buyer))).toEqual(OPEN_LIMIT);
+    expect(await orderCount(buyer)).toBe(6);
+  });
+
+  it('lets a new scheduled order through when three immediate orders are open', async () => {
+    const buyer = await customer();
+    for (let i = 0; i < 3; i += 1) ok(await send(buyer));
+    expect(ok(await send(buyer, scheduledCheckout())).scheduled_for).not.toBeNull();
+    expect(refused(await send(buyer))).toEqual(OPEN_LIMIT);
+    expect(await orderCount(buyer)).toBe(4);
+  });
+
+  it('counts scheduled orders in the hourly limit', async () => {
+    const buyer = await customer();
+    for (let i = 0; i < 10; i += 1) ok(await send(buyer, scheduledCheckout()));
+    expect(refused(await send(buyer, scheduledCheckout()))).toEqual(RATE_LIMIT);
+    expect(refused(await send(buyer))).toEqual(RATE_LIMIT);
+    expect(await orderCount(buyer)).toBe(10);
   });
 
   it('lets only one of two simultaneous orders take the last open slot', async () => {

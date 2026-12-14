@@ -428,7 +428,7 @@ export class OrderRepository {
 
   async placementCounts(context: TransactionContext, userId: string, windowMs: number): Promise<{ open: number; recent: number }> {
     const result = await context.query<{ open: string; recent: string }>(
-      `SELECT count(*) FILTER (WHERE o.status <> ALL($2::text[]))::text AS open,
+      `SELECT count(*) FILTER (WHERE o.status <> ALL($2::text[]) AND o.scheduled_for IS NULL)::text AS open,
               count(*) FILTER (WHERE o.created_at > clock_timestamp() - $3::bigint * interval '1 millisecond')::text AS recent
          FROM app.orders o WHERE o.customer_user_id = $1::uuid`,
       [userId, ENDED_STATUSES, windowMs],

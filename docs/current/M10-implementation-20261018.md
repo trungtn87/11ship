@@ -44,7 +44,7 @@ Mã lỗi mới: `ORDER_NOT_FOUND`, `ORDER_STATE_CONFLICT`, `ORDER_CART_CHANGED`
 | Mã lỗi | HTTP | Điều kiện | Thông điệp |
 | --- | --- | --- | --- |
 | `ORDER_RATE_LIMITED` | 429 | Khách đã tạo 10 đơn trong 60 phút gần nhất (theo `created_at`, kể cả đơn đã hủy) | Bạn đặt quá nhiều đơn trong thời gian ngắn. Vui lòng thử lại sau. |
-| `ORDER_OPEN_LIMIT_REACHED` | 429 | Khách đang có 3 đơn chưa kết thúc (`PENDING_CONFIRMATION`, `PREPARING`, gồm đơn đang giao và đơn hẹn) | Bạn đang có nhiều đơn chưa hoàn tất. Vui lòng chờ một đơn kết thúc rồi đặt tiếp. |
+| `ORDER_OPEN_LIMIT_REACHED` | 429 | Khách đang có 3 đơn đặt ngay chưa kết thúc (`PENDING_CONFIRMATION`, `PREPARING`, gồm đơn đang giao). Đơn hẹn giờ không được đếm, và đơn hẹn giờ mới không bị mức này chặn; đơn hẹn giờ vẫn tính vào mức 10 đơn/60 phút | Bạn đang có nhiều đơn chưa hoàn tất. Vui lòng chờ một đơn kết thúc rồi đặt tiếp. |
 
 Khi chạm cả hai mức, trả `ORDER_RATE_LIMITED`. Gửi lại cùng Idempotency-Key hoặc cùng `client_ref` trả đơn cũ, không bị tính và không bị từ chối. Yêu cầu bị từ chối không được lưu theo key. Đếm và tạo đơn nằm trong một transaction đang khóa dòng user của khách nên các yêu cầu đồng thời được xếp hàng.
 
