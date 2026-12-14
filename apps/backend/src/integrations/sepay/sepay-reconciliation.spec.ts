@@ -229,18 +229,128 @@ describe('SePay reconciliation: cursor, pages and back-off', () => {
     expect(cursor.row.lastTransactionUuid).toBe(UUID_1);
   });
 
-  it('an item that is not exactly the documented shape stops the run and never moves the cursor', async () => {
+  it('an unreadable item is kept for an Administrator as evidence, the cursor moves past it, and the run still raises the alarm', async () => {
     const store = freshStore();
-    const client = scriptedClient([page([apiItem({ amount_in: '150000' })], false)]);
+    const client = scriptedClient([
+      page(
+        [
+          apiItem({ amount_in: 'một trăm' }),
+          apiItem({ id: UUID_2, reference_number: 'FT2', transaction_date: '2026-11-19T12:00:00+07:00' }),
+        ],
+        false,
+      ),
+    ]);
+    const cursor = cursorRow();
+    const { job, options } = jobWith(store, client, cursor);
+    const result = await job.runOnce(ENV_ON, options);
+    expect(result).toMatchObject({ outcome: 'PAYLOAD_INVALID', read: 2 });
+    expect(cursor.row.lastTransactionUuid).toBe(UUID_2);
+    expect(cursor.row.outcome).toBe('PAYLOAD_INVALID');
+    expect(store.inbox.get(UUID_1)).toEqual({ state: 'NEEDS_ADMIN', reason: 'PAYLOAD_INVALID', topupRequestId: null });
+    expect(store.inboxEvents.get(UUID_1)).toMatchObject({ referenceCode: '', content: expect.stringContaining('một trăm') });
+    expect(store.topups).toBe(1);
+  });
+
+  it('the unreadable item as the last one of a run is passed too, and reading it again adds nothing', async () => {
+    const store = freshStore();
+    const bad = apiItem({ amount_in: '150000' });
+    const client = scriptedClient([page([bad], false), page([bad], false)]);
     const cursor = cursorRow();
     const { job, options } = jobWith(store, client, cursor);
     expect((await job.runOnce(ENV_ON, options)).outcome).toBe('PAYLOAD_INVALID');
-    expect(cursor.row.lastTransactionUuid).toBeNull();
+    expect(cursor.row.lastTransactionUuid).toBe(UUID_1);
+    expect(store.inboxEvents.get(UUID_1)).toMatchObject({ transferAmountVnd: 150000 });
+    await job.runOnce(ENV_ON, options);
+    expect(store.inbox.size).toBe(1);
     expect(store.creditCalls).toHaveLength(0);
+  });
+
+  it('an unreadable item never takes the bank identity, so the readable webhook of the same transfer is still credited', async () => {
+    const store = freshStore();
+    const client = scriptedClient([page([apiItem({ bank_brand_name: '' })], false)]);
+    const { job, service, options } = jobWith(store, client);
+    await job.runOnce(ENV_ON, options);
+    const body = Buffer.from(
+      JSON.stringify({ id: 92704, gateway: 'MBBank', transactionDate: '2026-11-19 11:08:33', accountNumber: '0123456789', subAccount: '', code: CODE, content: `${CODE} chuyen tien`, transferType: 'in', description: '', transferAmount: 150000, accumulated: 0, referenceCode: 'FT24012345678' }),
+      'utf8',
+    );
+    const sig = createHmac('sha256', SECRET).update(`${NOW}.`).update(body).digest('hex');
+    await service.receive({ rawBody: body, timestampHeader: String(NOW), signatureHeader: `sha256=${sig}`, nowSeconds: NOW, env: ENV_ON as NodeJS.ProcessEnv });
+    expect(store.topups).toBe(1);
+  });
+
+  it('an unreadable item of a transfer the webhook already recorded adds no second row', async () => {
+    const store = freshStore();
+    const client = scriptedClient([page([apiItem()], false), page([apiItem({ id: UUID_2, bank_brand_name: '' })], false)]);
+    const cursor = cursorRow();
+    const { job, options } = jobWith(store, client, cursor);
+    await job.runOnce(ENV_ON, options);
+    await job.runOnce(ENV_ON, options);
+    expect(store.inbox.size).toBe(1);
+    expect(cursor.row.lastTransactionUuid).toBe(UUID_2);
+  });
+
+  it('an item with no usable id, time or amount is still kept once, under a fingerprint that never becomes the cursor', async () => {
+    const store = freshStore();
+    const client = scriptedClient([page([{ unexpected: true }], false), page([{ unexpected: true }], false)]);
+    const cursor = cursorRow();
+    const { job, options } = jobWith(store, client, cursor);
+    expect((await job.runOnce(ENV_ON, options)).outcome).toBe('PAYLOAD_INVALID');
+    await job.runOnce(ENV_ON, options);
+    expect(cursor.row.lastTransactionUuid).toBeNull();
+    expect([...store.inboxEvents.values()]).toEqual([expect.objectContaining({ gateway: 'UNKNOWN', accountNumber: 'UNKNOWN', transferAmountVnd: 1, content: '{"unexpected":true}' })]);
+  });
+});
+
+describe('SePay reconciliation: a cursor that does not move is reported after 72 hours', () => {
+  const after = (ms: number) => ({ pageIntervalMs: 0, nowMs: () => NOW * 1000 + ms, sleep: async () => undefined });
+  const STALL = 72 * 60 * 60 * 1000;
+
+  it('rows without a usable id while the cursor is still empty', async () => {
+    const client = scriptedClient([page([{ unexpected: true }], false), page([{ unexpected: true }], false)]);
+    const cursor = cursorRow();
+    const { job } = jobWith(freshStore(), client, cursor);
+    expect((await job.runOnce(ENV_ON, after(STALL - 1))).outcome).toBe('PAYLOAD_INVALID');
+    expect((await job.runOnce(ENV_ON, after(STALL))).outcome).toBe('CURSOR_STALLED');
+    expect(cursor.row.outcome).toBe('CURSOR_STALLED');
+  });
+
+  it('the API keeps answering with the stored id', async () => {
+    const client = scriptedClient([page([apiItem()], false), page([apiItem()], false)]);
+    const cursor = cursorRow();
+    cursor.row.lastTransactionUuid = UUID_1;
+    const { job } = jobWith(freshStore(), client, cursor);
+    expect((await job.runOnce(ENV_ON, after(STALL - 1))).outcome).toBe('OK');
+    expect((await job.runOnce(ENV_ON, after(STALL))).outcome).toBe('CURSOR_STALLED');
+  });
+
+  it('a run that moves the cursor is not reported, however old the last move was', async () => {
+    const client = scriptedClient([page([apiItem({ id: UUID_2 })], false)]);
+    const cursor = cursorRow();
+    cursor.row.lastTransactionUuid = UUID_1;
+    const { job } = jobWith(freshStore(), client, cursor);
+    expect((await job.runOnce(ENV_ON, after(10 * STALL))).outcome).toBe('OK');
+    expect(cursor.row.lastTransactionUuid).toBe(UUID_2);
+  });
+
+  it('an empty answer while the cursor is still empty is not reported', async () => {
+    const { job } = jobWith(freshStore(), scriptedClient([page([], false)]));
+    expect((await job.runOnce(ENV_ON, after(10 * STALL))).outcome).toBe('OK');
   });
 });
 
 describe('SePay transactions API: parsing (no network)', () => {
+  it('refuses a day the calendar does not have, and a NUL in any text field', () => {
+    for (const day of ['2026-02-30', '2026-02-29', '2026-04-31', '2026-13-01', '0000-01-01']) {
+      expect(parseSepayApiTransaction(apiItem({ transaction_date: `${day}T11:08:33+07:00` }))).toBeUndefined();
+    }
+    expect(parseSepayApiTransaction(apiItem({ transaction_date: '2026-11-19T24:00:00+07:00' }))).toBeUndefined();
+    expect(parseSepayApiTransaction(apiItem({ transaction_date: '2028-02-29T11:08:33+07:00' }))).toBeDefined();
+    for (const field of ['account_number', 'transaction_content', 'bank_brand_name', 'code', 'reference_number']) {
+      expect([field, parseSepayApiTransaction(apiItem({ [field]: 'A\u0000B' }))]).toEqual([field, undefined]);
+    }
+  });
+
   it('maps a documented item to the same bank identity as the webhook of that transfer', () => {
     const event = parseSepayApiTransaction(apiItem());
     expect(event).toMatchObject({

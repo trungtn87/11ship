@@ -25,6 +25,7 @@ import { ShopRepository } from '../../apps/backend/src/merchants/shop/shop-repos
 import { AuditWriter } from '../../apps/backend/src/platform/audit/audit-writer';
 import { AppError } from '../../apps/backend/src/platform/common/app-errors';
 import { AppConfig } from '../../apps/backend/src/platform/config/app-config';
+import { ShopEligibilityReader } from '../../apps/backend/src/merchants/shop/shop-eligibility-reader';
 import { ShopFeeFreeWindow } from '../../apps/backend/src/platform/config/shop-fee-free-window';
 import { IdempotencyExecutor } from '../../apps/backend/src/platform/idempotency/idempotency-executor';
 import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
@@ -41,7 +42,7 @@ const OWNER_NAME = 'Nguyễn Văn Quán';
 describe('Shop wallet withdrawal (real PostgreSQL)', () => {
   const parameters = new WalletFeeParametersRepository();
   const walletRows = new ShopWalletRepository();
-  const wallets = new ShopWalletService(walletRows, new ShopFeeFreeWindow({} as never), parameters, new TopupAutoLookupRepository());
+  const wallets = new ShopWalletService(walletRows, new ShopFeeFreeWindow({} as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
   const banks = new ShopBankRepository();
   const withdrawals = new ShopWithdrawalRepository();
   const shopRepository = new ShopRepository();

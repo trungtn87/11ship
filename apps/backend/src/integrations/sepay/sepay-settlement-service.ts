@@ -10,7 +10,7 @@ import { TopupPostingService } from '../../finance/wallet/topup-posting-service'
 import { TopupAutoLookupRepository } from '../../finance/wallet/topup-auto-lookup-repository';
 import { ShopTopupGateway } from '../../finance/shop-wallet/shop-topup-gateway';
 import { SEPAY_BANK_ID, SepayConfig } from './sepay-config';
-import { SepayTransferEvent } from './sepay-event';
+import { SepayTransferEvent, UnreadableSepayTransaction } from './sepay-event';
 import { SepaySettlementRepository, InboxState } from './sepay-settlement-repository';
 import { decideTransfer } from './sepay-transfer-rules';
 
@@ -47,6 +47,16 @@ export class SepaySettlementService {
       throw new TechnicalError('internal', 'SePay inbox conflict without a matching row');
     }
     return this.recoverOne(context, existing.inboxId, config);
+  }
+
+  async holdUnreadable(context: TransactionContext, transaction: UnreadableSepayTransaction): Promise<void> {
+    if ((await this.inbox.findByIdentity(context, transaction.identity)) !== undefined) {
+      return;
+    }
+    const inboxId = randomUUID();
+    if (await this.inbox.insertReceived(context, transaction.evidence, inboxId)) {
+      await this.#hold(context, inboxId, 'PAYLOAD_INVALID');
+    }
   }
 
   async recoverOne(context: TransactionContext, inboxId: string, config: SepayConfig): Promise<boolean> {
@@ -190,7 +200,7 @@ export class SepaySettlementService {
       return this.#alreadyRecorded(context, inboxId, systemAccountId, canonicalTransactionId);
     }
     if (outcome.kind !== 'credited') {
-      const reasons = { not_pending: 'REQUEST_NOT_PENDING', amount_mismatch: 'AMOUNT_MISMATCH', account_not_receiving: 'ACCOUNT_NOT_RECEIVING', wallet_limit: 'TOPUP_WALLET_LIMIT_EXCEEDED' } as const;
+      const reasons = { not_pending: 'REQUEST_NOT_PENDING', owner_closed: 'SHOP_OWNER_ACCOUNT_CLOSED', amount_mismatch: 'AMOUNT_MISMATCH', account_not_receiving: 'ACCOUNT_NOT_RECEIVING', wallet_limit: 'TOPUP_WALLET_LIMIT_EXCEEDED' } as const;
       return this.#hold(context, inboxId, reasons[outcome.kind]);
     }
     await this.audit.append(context, {

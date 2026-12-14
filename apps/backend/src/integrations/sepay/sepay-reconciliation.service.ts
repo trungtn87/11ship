@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { readSepayConfig, SepayConfig } from './sepay-config';
-import { parseSepayApiTransaction } from './sepay-event';
+import { parseSepayApiTransaction, unreadableSepayTransaction } from './sepay-event';
 import { SepayReconciliationCursorRepository } from './sepay-reconciliation-cursor-repository';
 import { SepaySettlementService } from './sepay-settlement-service';
 import { SEPAY_TRANSACTIONS_CLIENT, SepayTransactionsClient } from './sepay-transactions-client';
@@ -27,12 +27,6 @@ export interface ReconciliationResult {
   readonly outcome: ReconciliationOutcome;
   readonly read: number;
   readonly recovered: number;
-}
-
-class RunStopped extends Error {
-  constructor(readonly outcome: 'PAYLOAD_INVALID') {
-    super(outcome);
-  }
 }
 
 export interface ReconciliationOptions {
@@ -96,6 +90,7 @@ export class SepayReconciliationService {
     const sinceId = cursorBefore ?? undefined;
     let lastSeen: string | null = null;
     let read = 0;
+    let unreadable = false;
     try {
       for (let page = 1; ; page += 1) {
         const result = await this.client.fetchPage({ apiKey, sinceId, page, perPage: SEPAY_PAGE_SIZE });
@@ -110,11 +105,15 @@ export class SepayReconciliationService {
         }
         for (const row of result.rows) {
           const event = parseSepayApiTransaction(row);
-          if (event === undefined || event.sepayTransactionUuid === null) {
-            throw new RunStopped('PAYLOAD_INVALID');
+          if (event === undefined) {
+            const transaction = unreadableSepayTransaction(row, opts.nowMs());
+            await this.transactions.withTransaction((context) => this.settlement.holdUnreadable(context, transaction));
+            unreadable = true;
+            lastSeen = transaction.sepayId ?? lastSeen;
+          } else {
+            await this.transactions.withTransaction((context) => this.settlement.settle(context, event, config));
+            lastSeen = event.sepayTransactionUuid;
           }
-          await this.transactions.withTransaction((context) => this.settlement.settle(context, event, config));
-          lastSeen = event.sepayTransactionUuid;
           read += 1;
         }
         if (!result.hasMore || result.rows.length === 0) {
@@ -122,17 +121,18 @@ export class SepayReconciliationService {
         }
         await opts.sleep(opts.pageIntervalMs);
       }
-    } catch (error) {
-      const outcome = error instanceof RunStopped ? error.outcome : 'FAILED';
-      await this.#record(null, outcome, null);
-      return { outcome, read };
+    } catch {
+      await this.#record(null, 'FAILED', null);
+      return { outcome: 'FAILED', read };
     }
-    if (lastSeen === null && cursorBefore !== null && opts.nowMs() - advancedAtMs >= SEPAY_CURSOR_STALL_MS) {
+    const advanced = lastSeen !== null && lastSeen !== cursorBefore;
+    if (!advanced && (cursorBefore !== null || read > 0) && opts.nowMs() - advancedAtMs >= SEPAY_CURSOR_STALL_MS) {
       await this.#record(null, 'CURSOR_STALLED', null);
       return { outcome: 'CURSOR_STALLED', read };
     }
-    await this.#record(lastSeen, 'OK', null);
-    return { outcome: 'OK', read };
+    const outcome = unreadable ? 'PAYLOAD_INVALID' : 'OK';
+    await this.#record(lastSeen, outcome, null);
+    return { outcome, read };
   }
 
   async #record(lastTransactionUuid: string | null, outcome: string, notBeforeMs: number | null): Promise<void> {

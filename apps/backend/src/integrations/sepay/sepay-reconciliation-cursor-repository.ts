@@ -34,7 +34,7 @@ export class SepayReconciliationCursorRepository {
     const result = await context.query(
       `UPDATE app.sepay_reconciliation_cursor
           SET last_transaction_uuid = COALESCE($2::uuid, last_transaction_uuid),
-              cursor_advanced_at = CASE WHEN $2::uuid IS NULL THEN cursor_advanced_at ELSE date_trunc('milliseconds', clock_timestamp()) END,
+              cursor_advanced_at = CASE WHEN $2::uuid IS NULL OR $2::uuid IS NOT DISTINCT FROM last_transaction_uuid THEN cursor_advanced_at ELSE date_trunc('milliseconds', clock_timestamp()) END,
               last_outcome = $3::varchar,
               last_run_at = date_trunc('milliseconds', clock_timestamp()),
               not_before_at = CASE WHEN $4::bigint IS NULL THEN NULL ELSE to_timestamp($4::bigint / 1000.0) END,

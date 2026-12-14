@@ -144,6 +144,11 @@ export class ShopWalletRepository {
     return result.rows.map((row) => row.month_key);
   }
 
+  async lastSettledMonth(context: TransactionContext, walletId: string): Promise<string | undefined> {
+    const result = await context.query<{ month_key: string }>('SELECT month_key::text AS month_key FROM app.shop_wallet_settlements WHERE wallet_id = $1::uuid ORDER BY month_key DESC LIMIT 1', [walletId]);
+    return result.rows[0]?.month_key;
+  }
+
   async hasSettlement(context: TransactionContext, walletId: string, monthKey: string): Promise<boolean> {
     const result = await context.query('SELECT 1 FROM app.shop_wallet_settlements WHERE wallet_id = $1::uuid AND month_key = $2::date', [walletId, monthKey]);
     return result.rows.length > 0;

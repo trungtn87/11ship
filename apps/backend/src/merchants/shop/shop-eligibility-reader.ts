@@ -32,6 +32,18 @@ export class ShopEligibilityReader {
     return result.rows.map((row) => row.shop_id);
   }
 
+  async hasReachableOwner(context: TransactionContext, shopId: string): Promise<boolean> {
+    const result = await context.query(
+      `SELECT 1
+         FROM app.shop_members m
+         JOIN app.users u ON u.user_id = m.user_id
+        WHERE m.shop_id = $1::uuid AND m.member_role = $2 AND u.anonymized_at IS NULL
+          AND NOT (u.status = 'DISABLED' AND u.lock_reason = 'DELETE_REQUEST')`,
+      [shopId, OWNER_MEMBER_ROLE],
+    );
+    return result.rows.length > 0;
+  }
+
   async hasAnyMembership(context: TransactionContext, userId: string): Promise<boolean> {
     const result = await context.query('SELECT 1 FROM app.shop_members WHERE user_id = $1::uuid LIMIT 1', [userId]);
     return result.rows.length > 0;

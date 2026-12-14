@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppError, TechnicalError } from '../../platform/common/app-errors';
+import { ShopEligibilityReader } from '../../merchants/shop/shop-eligibility-reader';
 import { ShopFeeFreeWindow } from '../../platform/config/shop-fee-free-window';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
-import { monthKeyOf, previousMonthKey } from '../wallet/wallet-month';
+import { monthKeyOf, nextMonthKey } from '../wallet/wallet-month';
 import { FeeParameters, WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
 import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repository';
 import { ShopWalletRepository, ShopWalletRow, TopupRequestRow } from './shop-wallet-repository';
@@ -14,6 +15,7 @@ const MAX_WALLET_VND = 9_007_199_254_740_991n;
 export type TopupCreditOutcome =
   | { readonly kind: 'credited'; readonly topupId: string }
   | { readonly kind: 'not_pending' }
+  | { readonly kind: 'owner_closed' }
   | { readonly kind: 'amount_mismatch' }
   | { readonly kind: 'account_not_receiving' }
   | { readonly kind: 'wallet_limit' }
@@ -39,6 +41,7 @@ export class ShopWalletService {
     private readonly freeWindow: ShopFeeFreeWindow,
     private readonly parameters: WalletFeeParametersRepository,
     private readonly shipperRegistry: TopupAutoLookupRepository,
+    private readonly shops: ShopEligibilityReader,
   ) {}
 
   async canAcceptOrders(context: TransactionContext, shopId: string, nowMs?: number): Promise<boolean> {
@@ -117,6 +120,9 @@ export class ShopWalletService {
     }
     if (request.state !== 'PENDING') {
       return { kind: 'not_pending' };
+    }
+    if (!(await this.shops.hasReachableOwner(context, wallet.shopId))) {
+      return { kind: 'owner_closed' };
     }
     if (request.amountRequestedVnd !== input.amountVnd) {
       return { kind: 'amount_mismatch' };
@@ -221,21 +227,23 @@ export class ShopWalletService {
 
   async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number): Promise<ShopWalletRow> {
     const current = monthKeyOf(nowMs);
-    const months = await this.repository.unsettledMonths(context, start.walletId, current);
-    if (start.arrearsVnd > 0n) {
-      const previous = previousMonthKey(current);
-      if (!months.includes(previous) && !(await this.repository.hasSettlement(context, start.walletId, previous))) {
-        months.push(previous);
-      }
+    const feeMonths = await this.repository.unsettledMonths(context, start.walletId, current);
+    if (feeMonths.length === 0 && start.arrearsVnd === 0n) {
+      return start;
     }
-    months.sort();
-    if (months.length === 0) {
+    const lastSettled = await this.repository.lastSettledMonth(context, start.walletId);
+    const firstDebtMonth = start.arrearsVnd > 0n && lastSettled !== undefined ? nextMonthKey(lastSettled) : undefined;
+    const first = [...feeMonths, ...(firstDebtMonth === undefined ? [] : [firstDebtMonth])].sort()[0];
+    if (first === undefined || first >= current) {
       return start;
     }
     const params = await this.parameters.feeParameters(context);
     let wallet = start;
-    for (const month of months) {
-      wallet = await this.#settleMonth(context, wallet, month, params);
+    for (let month = first; month < current; month = nextMonthKey(month)) {
+      const carriesDebt = wallet.arrearsVnd > 0n && (lastSettled === undefined || month > lastSettled);
+      if (feeMonths.includes(month) || carriesDebt) {
+        wallet = await this.#settleMonth(context, wallet, month, params);
+      }
     }
     return wallet;
   }

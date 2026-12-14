@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
+import { ShopEligibilityReader } from '../../apps/backend/src/merchants/shop/shop-eligibility-reader';
 import { ShopFeeFreeWindow } from '../../apps/backend/src/platform/config/shop-fee-free-window';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
@@ -25,7 +26,7 @@ const JAN = (d: number, h = 12, m = 0) => vn(2027, 1, d, h, m);
 describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
   const parameters = new WalletFeeParametersRepository();
   const repository = new ShopWalletRepository();
-  const shopWallets = new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), parameters, new TopupAutoLookupRepository());
+  const shopWallets = new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
   const commission = new CommissionHoldService(new WalletRepository(), new ShipperPromoService(parameters));
   const phones: string[] = [];
   const shopIds: string[] = [];
@@ -195,7 +196,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
       const reference = `FT${randomUUID().slice(0, 8)}`;
       const spy = { bankRecordExists: async () => true, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
-      const guarded = new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), parameters, spy);
+      const guarded = new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), parameters, spy, new ShopEligibilityReader());
       await expect(
         tx((context) => guarded.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: 100_000n, receivedAtIso: new Date().toISOString() })),
       ).resolves.toEqual({ kind: 'bank_record_exists' });
@@ -273,7 +274,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
 
     it('the SHOP_FEE_FREE_UNTIL window: no fee and always accepting while open; the fee applies from the end instant', async () => {
       const until = DEC(10);
-      const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeFree: { untilMs: until } } as never), parameters, new TopupAutoLookupRepository());
+      const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeFree: { untilMs: until } } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
       const { shopId, userId } = await makeShop();
       const inside = await makeOrder(shopId, userId);
       const outside = await makeOrder(shopId, userId);
@@ -423,6 +424,26 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
         rival.release();
       }
       expect(await walletOf(d.shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
+    });
+  });
+
+  describe('debt carried through months without any order', () => {
+    it('200000 owed and a 100000 monthly promotion: opened only in April, February and March are each offered once, in order, and the debt is 0', async () => {
+      await setParams({ shopFee: 100_000, shopPromo: 100_000 });
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 3; i += 1) {
+        const orderId = await makeOrder(shopId, userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: JAN(5) }));
+      }
+      await tx((context) => shopWallets.overview(context, shopId, vn(2027, 2, 1, 1)));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '200000' });
+      await tx((context) => shopWallets.overview(context, shopId, vn(2027, 4, 2)));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+      expect((await settlementsOf(shopId)).map((row) => [row.month_key, row.arrears_in_vnd, row.from_promo_vnd, row.arrears_out_vnd])).toEqual([
+        ['2027-01-01', '0', '100000', '200000'],
+        ['2027-02-01', '200000', '100000', '100000'],
+        ['2027-03-01', '100000', '100000', '0'],
+      ]);
     });
   });
 
