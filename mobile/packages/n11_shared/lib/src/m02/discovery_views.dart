@@ -2994,6 +2994,8 @@ class DayRankingList extends StatefulWidget {
     required this.limit,
     this.ratings,
     this.onSeeAll,
+    this.onAvailability,
+    this.now,
   });
 
   final DiscoveryController discovery;
@@ -3001,12 +3003,19 @@ class DayRankingList extends StatefulWidget {
   final int limit;
   final M11Source? ratings;
   final VoidCallback? onSeeAll;
+  final ValueChanged<bool>? onAvailability;
+  final DateTime Function()? now;
 
   @override
   State<DayRankingList> createState() => _DayRankingListState();
 }
 
-class _DayRankingListState extends State<DayRankingList> {
+class _DayRankingListState extends State<DayRankingList> with WidgetsBindingObserver {
+  static const Duration _vietnamOffset = Duration(hours: 7);
+  static const Duration _midnightMargin = Duration(seconds: 5);
+
+  Timer? _midnight;
+  int? _day;
   List<DishHit> _dishes = const <DishHit>[];
   String? _area;
   bool _loading = false;
@@ -3017,13 +3026,30 @@ class _DayRankingListState extends State<DayRankingList> {
   void initState() {
     super.initState();
     widget.discovery.addListener(_onAreaChanged);
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     widget.discovery.removeListener(_onAreaChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  void _followVietnamDay() {
+    final int now = (widget.now ?? DateTime.now)().toUtc().add(_vietnamOffset).millisecondsSinceEpoch;
+    final int day = now ~/ Duration.millisecondsPerDay;
+    if (_day != null && day != _day) _dishes = const <DishHit>[];
+    _day = day;
+    _midnight?.cancel();
+    _midnight = Timer(Duration(milliseconds: Duration.millisecondsPerDay - now % Duration.millisecondsPerDay) + _midnightMargin, _load);
   }
 
   void _onAreaChanged() {
@@ -3034,6 +3060,7 @@ class _DayRankingListState extends State<DayRankingList> {
     final String? area = widget.discovery.areaId;
     final int token = ++_token;
     _area = area;
+    _followVietnamDay();
     if (area == null) {
       setState(() {
         _dishes = const <DishHit>[];
@@ -3047,12 +3074,13 @@ class _DayRankingListState extends State<DayRankingList> {
       _failed = false;
     });
     try {
-      final List<DishHit> dishes = (await widget.discovery.api.rankings(areaId: area, limit: widget.limit)).dishes;
+      final DayRanking ranking = await widget.discovery.api.rankings(areaId: area, limit: widget.limit);
       if (!mounted || token != _token) return;
       setState(() {
-        _dishes = dishes;
+        _dishes = ranking.dishes;
         _loading = false;
       });
+      widget.onAvailability?.call(ranking.enabled);
     } on Object {
       if (!mounted || token != _token) return;
       setState(() {
@@ -3060,6 +3088,7 @@ class _DayRankingListState extends State<DayRankingList> {
         _loading = false;
         _failed = true;
       });
+      widget.onAvailability?.call(false);
     }
   }
 
@@ -3125,6 +3154,8 @@ class DayRankingTab extends StatelessWidget {
     required this.publicApi,
     required this.openPage,
     this.ratings,
+    this.onAvailability,
+    this.now,
   });
 
   final DiscoveryController discovery;
@@ -3132,6 +3163,8 @@ class DayRankingTab extends StatelessWidget {
   final M11Source? ratings;
 
   final Future<void> Function(Widget page) openPage;
+  final ValueChanged<bool>? onAvailability;
+  final DateTime Function()? now;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -3143,7 +3176,9 @@ class DayRankingTab extends StatelessWidget {
             publicApi: publicApi,
             ratings: ratings,
             limit: 5,
-            onSeeAll: () => openPage(DayRankingAllScreen(discovery: discovery, publicApi: publicApi, ratings: ratings)),
+            onAvailability: onAvailability,
+            now: now,
+            onSeeAll: () => openPage(DayRankingAllScreen(discovery: discovery, publicApi: publicApi, ratings: ratings, onAvailability: onAvailability, now: now)),
           ),
         ],
       );
@@ -3155,11 +3190,15 @@ class DayRankingAllScreen extends StatelessWidget {
     required this.discovery,
     required this.publicApi,
     this.ratings,
+    this.onAvailability,
+    this.now,
   });
 
   final DiscoveryController discovery;
   final PublicShopApi publicApi;
   final M11Source? ratings;
+  final ValueChanged<bool>? onAvailability;
+  final DateTime Function()? now;
 
   @override
   Widget build(BuildContext context) {
@@ -3185,6 +3224,8 @@ class DayRankingAllScreen extends StatelessWidget {
                       publicApi: publicApi,
                       ratings: ratings,
                       limit: 30,
+                      onAvailability: onAvailability,
+                      now: now,
                     ),
                   ],
                 ),

@@ -186,10 +186,11 @@ Widget foodApp({
         builder: (BuildContext context, Widget? child) => app(buildFoodTabs(
             session,
             flows: flows,
-            showRanking: ranking.enabled)));
+            showRanking: ranking.enabled,
+            onRanking: ranking.report)));
 
 List<TabSpec> buildFoodTabs(SessionController session,
-    {AppFlows? flows, bool showRanking = false}) {
+    {AppFlows? flows, bool showRanking = false, ValueChanged<bool>? onRanking}) {
   return <TabSpec>[
     TabSpec(
         id: 'home',
@@ -228,7 +229,7 @@ List<TabSpec> buildFoodTabs(SessionController session,
         showAppBar: false,
         fullBleed: true,
         body: (BuildContext context, ShellActions actions) =>
-            _ranking(context, actions, flows)),
+            _ranking(context, actions, flows, onRanking)),
     TabSpec(
         id: 'account',
         label: 'Tài khoản',
@@ -402,7 +403,7 @@ Widget _shop(SessionController session, AppFlows? flows,
   return ShopTab(session: session, flows: flows!.m02!, openOrder: openOrder);
 }
 
-Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows) {
+Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows, ValueChanged<bool>? onRanking) {
   final M02Flows? m02 = flows?.m02;
   if (m02 == null) {
     return const EmptyState(
@@ -414,6 +415,7 @@ Widget _ranking(BuildContext context, ShellActions actions, AppFlows? flows) {
     discovery: m02.discovery,
     publicApi: m02.publicApi,
     ratings: flows?.feedback,
+    onAvailability: onRanking,
     openPage: (Widget page) async {
       if (actions.push != null) {
         await actions.push!.call<dynamic>(n11Route(page));

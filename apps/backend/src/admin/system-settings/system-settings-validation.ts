@@ -15,7 +15,7 @@ function invalid(): never {
 export interface RankingSettingBody {
   readonly expectedVersion: number;
   readonly rankingEnabled: boolean;
-  readonly reason: string | null;
+  readonly reason: string;
 }
 
 function settingSource(body: unknown, fields: string): Record<string, unknown> {
@@ -63,5 +63,5 @@ export function parseRankingSettingBody(body: unknown): RankingSettingBody {
   if (typeof source.ranking_enabled !== 'boolean') {
     invalid();
   }
-  return { expectedVersion, rankingEnabled: source.ranking_enabled, reason: reasonOf(source) };
+  return { expectedVersion, rankingEnabled: source.ranking_enabled, reason: parseReason(source.reason) };
 }

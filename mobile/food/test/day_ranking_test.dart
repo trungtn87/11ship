@@ -42,6 +42,21 @@ FakeDiscoveryApi withDay({Map<String, int> sold = const <String, int>{}, bool en
   ..soldToday = sold
   ..rankingEnabled = enabled;
 
+class _ListBreaks extends FakeDiscoveryApi {
+  _ListBreaks(this.breakIt)
+      : super(shops: <FakeShopEntry>[
+          FakeShopEntry('s1', 'Ốc 11', dishes: const <FakeDishEntry>[FakeDishEntry('d1', 'Ốc hương hấp', 120000, 'c1')]),
+        ]);
+
+  final void Function(FakeDiscoveryApi api) breakIt;
+
+  @override
+  Future<DayRanking> rankings({required String areaId, int limit = 5}) {
+    if (limit == 5) breakIt(this);
+    return super.rankings(areaId: areaId, limit: limit);
+  }
+}
+
 Future<void> returnToForeground(WidgetTester tester) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -88,6 +103,49 @@ void main() {
     discovery.rankingFails = true;
     await returnToForeground(tester);
     expect(labels(tester), fourTabs);
+  });
+
+  for (final (String label, void Function(FakeDiscoveryApi api) breakIt) in <(String, void Function(FakeDiscoveryApi))>[
+    ('the server says off', (FakeDiscoveryApi api) => api.rankingEnabled = false),
+    ('the request fails', (FakeDiscoveryApi api) => api.rankingFails = true),
+  ]) {
+    testWidgets('the list of 5 hides the tab when $label', (WidgetTester tester) async {
+      final _ListBreaks discovery = _ListBreaks(breakIt)
+        ..soldToday = <String, int>{'d1': 3};
+      await pumpFood(tester, discovery);
+
+      expect(discovery.rankingRequests, contains((areaId: 'a1', limit: 5)));
+      expect(labels(tester), fourTabs);
+      expect(find.byKey(const Key('tab-ranking')), findsNothing);
+    });
+
+    testWidgets('the list of 30 hides the tab and closes with it when $label', (WidgetTester tester) async {
+      final FakeDiscoveryApi discovery = await pumpFood(tester, withDay(sold: <String, int>{'d1': 3}));
+      await tester.tap(find.byKey(const Key('tab-ranking')));
+      await tester.pumpAndSettle();
+
+      breakIt(discovery);
+      await tester.tap(find.byKey(const Key('day-ranking-see-all')));
+      await tester.pumpAndSettle();
+
+      expect(discovery.rankingRequests.last, (areaId: 'a1', limit: 30));
+      expect(labels(tester), fourTabs);
+      expect(find.byType(DayRankingAllScreen), findsNothing);
+    });
+  }
+
+  testWidgets('returning to the foreground with the switch still on reloads the open list', (WidgetTester tester) async {
+    final FakeDiscoveryApi discovery = await pumpFood(tester, withDay(sold: <String, int>{'d1': 3}));
+    await tester.tap(find.byKey(const Key('tab-ranking')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 lượt mua'), findsOneWidget);
+
+    discovery.soldToday = <String, int>{'d1': 9};
+    await returnToForeground(tester);
+
+    expect(labels(tester), fiveTabs);
+    expect(find.text('9 lượt mua'), findsOneWidget);
+    expect(find.text('3 lượt mua'), findsNothing);
   });
 
   testWidgets('BXH tab: the dishes bought most today in order, with place and count; a dish with no sale is not shown', (WidgetTester tester) async {

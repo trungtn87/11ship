@@ -11,7 +11,7 @@ import { MenuRepository } from './menu-repository';
 import { DiscoveryQuery, RankingQuery } from './discovery-validation';
 import { RANKING_ENABLED } from '../../admin/system-settings/system-settings-constants';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
-import { rankSoldToday, vietnamDayWindow } from './discovery-rankings';
+import { vietnamDayWindow } from './discovery-rankings';
 
 type Reason = 'ONLINE' | 'OUTSIDE_BUSINESS_HOURS' | 'NO_BUSINESS_HOURS';
 
@@ -132,12 +132,10 @@ export class DiscoveryService {
         return { enabled: false, dishes: [], next_refresh_ms: null };
       }
       const nextRefreshMs = await this.shopReader.nextRefreshMs(context, query.areaId);
-      const eligible = (await this.#eligible(context, { areaId: query.areaId, openOnly: false })).map((shop) => ({ ...shop, folded: foldVietnamese(shop.name) })).sort(byOpenThenName);
+      const eligible = await this.#eligible(context, { areaId: query.areaId, openOnly: false });
       const byId = new Map(eligible.map((shop) => [shop.shopId, shop]));
       const day = vietnamDayWindow(await this.menu.clockNowMs(context));
-      const soldToday = await this.sales.quantitiesCompletedBetween(context, day.fromMs, day.toMs);
-      const candidates = await this.menu.visiblePublicItemsOf(context, [...soldToday.keys()], [...byId.keys()]);
-      const ranked = rankSoldToday(candidates, soldToday, query.limit);
+      const ranked = await this.menu.topSoldPublicItems(context, [...byId.keys()], day.fromMs, day.toMs, query.limit);
       const summaries = await this.reviews.shopSummaries(context, [...new Set(ranked.map((item) => item.shopId))]);
       return {
         enabled: true,

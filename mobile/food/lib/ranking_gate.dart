@@ -31,7 +31,16 @@ class RankingGate extends ChangeNotifier with WidgetsBindingObserver {
     } on Object {
       next = false;
     }
-    if (_disposed || token != _token || next == _enabled) return;
+    if (token == _token) _apply(next);
+  }
+
+  void report(bool enabled) {
+    _token++;
+    _apply(enabled);
+  }
+
+  void _apply(bool next) {
+    if (_disposed || next == _enabled) return;
     _enabled = next;
     notifyListeners();
   }
