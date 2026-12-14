@@ -138,8 +138,8 @@ Dịch vụ từ chối khởi động nếu cấu hình sai và chỉ nêu **t�
 
 ### Vòng restart có giới hạn và cách phục hồi
 
-Unit tự đặt `Restart=on-failure`, `RestartSec=5`, `StartLimitIntervalSec=300`, `StartLimitBurst=5` (không phụ thuộc cấu hình
-systemd của nhà cung cấp): dịch vụ lỗi ngay khi khởi động chỉ được thử tối đa 5 lần trong 300 giây (~25 giây), sau đó dừng ở trạng
+Unit tự đặt `Restart=on-failure`, `RestartSec=10`, `StartLimitIntervalSec=600`, `StartLimitBurst=10` (không phụ thuộc cấu hình
+systemd của nhà cung cấp): dịch vụ lỗi ngay khi khởi động chỉ được thử tối đa 10 lần trong 600 giây (~100 giây), sau đó dừng ở trạng
 thái `failed` (journal ghi `Start request repeated too quickly`; tùy bản systemd, `Result` hiện `start-limit-hit` hoặc `exit-code`) và **không tự chạy lại**. Đây là chủ đích: sửa cấu hình, không để vòng lỗi chạy mãi.
 
 ```bash
@@ -152,6 +152,39 @@ systemctl start 11ship-staging && sleep 3 && curl -fsS http://127.0.0.1:3000/v1/
 
 `systemctl start`/`restart` khi vẫn đang bị giới hạn khởi động bị từ chối ("Start request repeated too quickly"): phải `reset-failed` trước.
 Chỉ khi `/v1/health/ready` trả 200 mới coi là phục hồi; 503 nghĩa là ứng dụng chạy nhưng chưa nối được cơ sở dữ liệu (xem gói A).
+
+### Cơ sở dữ liệu chưa sẵn sàng lúc khởi động
+
+Khi Postgres chưa nhận kết nối (ví dụ VPS vừa reboot, Postgres đang crash-recovery), backend tự thử lại với khoảng chờ tăng dần
+1, 2, 4, 8, 16, rồi 30 giây, tối đa khoảng 5 phút; journal ghi `startup_database_unavailable` kèm mã nguyên nhân. Trong lúc đó cổng
+3000 chưa mở (nginx trả 502). Hết 5 phút, tiến trình thoát với `Startup failed: database unavailable (<mã>).` và systemd khởi động lại;
+mỗi vòng dài hơn 5 phút nên không chạm giới hạn khởi động, dịch vụ tự lên khi DB sẵn sàng. Mật khẩu DB hoặc CA sai cũng hiện là
+`database unavailable (ACQUIRE_FAILED)`: nếu Postgres đang chạy bình thường mà vẫn lặp, kiểm `DATABASE_URL` và `DB_SSL_CA_FILE`.
+
+### Áp dụng unit và cấu hình nginx mới (chỉ khi Owner ra lệnh)
+
+Chạy bằng `root`, sau khi release mới đã là `current`. Không cần restart backend: giới hạn khởi động mới có hiệu lực ngay sau
+`daemon-reload`, giới hạn body có hiệu lực sau khi reload nginx.
+
+```bash
+cp -a /etc/systemd/system/11ship-staging.service /root/11ship-staging.service.bak
+cp -a /etc/nginx/sites-available/11ship-staging.conf /root/nginx-11ship-staging.conf.bak
+install -m 644 /opt/11ship/current/ops/vinahost/11ship-staging.service /etc/systemd/system/11ship-staging.service
+install -m 644 /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf /etc/nginx/sites-available/11ship-staging.conf
+systemctl daemon-reload
+nginx -t
+systemctl reload nginx
+```
+
+`nginx -t` lỗi thì **không** reload, quay lại ngay:
+
+```bash
+cp -a /root/11ship-staging.service.bak /etc/systemd/system/11ship-staging.service
+cp -a /root/nginx-11ship-staging.conf.bak /etc/nginx/sites-available/11ship-staging.conf
+systemctl daemon-reload
+nginx -t
+systemctl reload nginx
+```
 
 ## 7. nginx và HTTPS
 
