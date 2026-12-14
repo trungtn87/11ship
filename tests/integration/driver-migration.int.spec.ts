@@ -111,8 +111,7 @@ describe('M01-A2D — Driver onboarding migration', () => {
       '1799107200000_driver-bank-otp',
       '1799193600000_shop-wallet-monthly-fee',
       '1799280000000_shop-wallet-withdrawal', '1799452800000_add-shop-banner',
-      '1799539200000_auth-otp-hardening',
-      '1799625600000_ranking-setting-key',
+      '1799539200000_auth-otp-hardening', '1799625600000_shop-topup-shared-bank-receipt', '1799712000000_ranking-setting-key',
     ]);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(BEFORE[BEFORE.length - 1]?.endsWith('create-shop-onboarding')).toBe(true);

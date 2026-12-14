@@ -107,6 +107,16 @@ Future<(OrderRuntime, _CapturedOrders)> capturedPinnedCheckout(
   return (runtime, customer);
 }
 
+class _RecordingDialer extends PhoneDialer {
+  final List<String> dialled = <String>[];
+
+  @override
+  Future<bool> dial(String phone) async {
+    dialled.add(phone);
+    return true;
+  }
+}
+
 void main() {
   test('checkout confirmation sends the complete canonical quote', () {
     final CheckoutPreview preview = CheckoutPreview.fromJson(<String, Object?>{
@@ -2062,6 +2072,124 @@ void main() {
         await unmount(tester);
       },
     );
+  });
+
+  group('customer waiting for the shop to call a Shipper', () {
+    Future<void> open(
+      WidgetTester tester,
+      OrderRuntime runtime,
+      String orderId,
+    ) =>
+        mount(
+          tester,
+          CustomerOrderDetailScreen(runtime: runtime, orderId: orderId),
+        );
+
+    testWidgets('a preparing order without a delivery says what it waits for',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      await open(tester, runtime, store.seed(status: 'PREPARING'));
+      expect(
+        find.text('Quán đang chuẩn bị. Đang chờ quán gọi shipper.'),
+        findsOneWidget,
+      );
+      await unmount(tester);
+    });
+
+    testWidgets('the waiting line is gone once a delivery exists',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      for (final String state in <String>[
+        'waiting_driver',
+        'accepted',
+        'delivering',
+        'search_stopped',
+        'failed',
+        'cancelled_by_merchant',
+      ]) {
+        await open(
+          tester,
+          runtime,
+          store.seed(status: 'PREPARING', deliveryState: state),
+        );
+        expect(key('order-waiting-shipper'), findsNothing, reason: state);
+        await unmount(tester);
+      }
+    });
+
+    testWidgets('unconfirmed, ended and cancelled orders show neither block',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      for (final String status in <String>[
+        'PENDING_CONFIRMATION',
+        'COMPLETED',
+        'CANCELLED_BY_CUSTOMER',
+        'CANCELLED_BY_SHOP',
+        'REJECTED_BY_SHOP',
+        'NOT_COMPLETED',
+      ]) {
+        await open(tester, runtime, store.seed(status: status));
+        expect(key('order-waiting-shipper'), findsNothing, reason: status);
+        expect(key('order-cancel-help'), findsNothing, reason: status);
+        await unmount(tester);
+      }
+    });
+
+    testWidgets(
+        'after confirmation the cancel area gives the shop name and phone without buttons; the shop card still calls',
+        (WidgetTester tester) async {
+      final PhoneDialer previous = orderPhoneDialer;
+      final _RecordingDialer dialer = _RecordingDialer();
+      orderPhoneDialer = dialer;
+      addTearDown(() => orderPhoneDialer = previous);
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      await open(tester, runtime, store.seed(status: 'PREPARING'));
+      Finder inHelp(Finder finder) =>
+          find.descendant(of: key('order-cancel-help'), matching: finder);
+      expect(inHelp(find.text('Quán Phở Minh họa')), findsOneWidget);
+      expect(inHelp(find.text('0900 000 001')), findsOneWidget);
+      expect(inHelp(containing('không tự hủy được')), findsOneWidget);
+      expect(key('order-cancel'), findsNothing);
+      expect(inHelp(find.byType(QuickCall)), findsNothing);
+      expect(inHelp(find.byType(TextButton)), findsNothing);
+      await tap(tester, key('quick-call-quán'));
+      expect(dialer.dialled, <String>['+84900000001']);
+      await unmount(tester);
+    });
+
+    testWidgets(
+        'when the shop confirms while the cancel dialog is open, the contact area replaces the cancel button',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      final String id = store.seed();
+      await open(tester, runtime, id);
+      expect(key('order-cancel-help'), findsNothing);
+      await tap(tester, key('order-cancel'));
+      await runtime.shop.confirm(id, expectedVersion: 1, key: 'confirm-first');
+      await tap(tester, key('m07-confirm-yes'));
+      expect(key('order-cancel'), findsNothing);
+      expect(key('order-cancel-help'), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('after pickup the existing cancel button stays on its own',
+        (WidgetTester tester) async {
+      final SampleOrderStore store = SampleOrderStore();
+      final OrderRuntime runtime = runtimeOf(store);
+      await open(
+        tester,
+        runtime,
+        store.seed(status: 'PREPARING', deliveryState: 'delivering'),
+      );
+      expect(key('order-cancel-after-pickup'), findsOneWidget);
+      expect(key('order-cancel-help'), findsNothing);
+      await unmount(tester);
+    });
   });
 
   group('shop', () {

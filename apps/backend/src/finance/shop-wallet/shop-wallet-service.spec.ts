@@ -77,6 +77,7 @@ class MemoryShopWallets {
         return self.request;
       },
       topupExists: async () => false,
+      bankReceiptExists: async () => false,
       insertTopup: async () => {
         self.log.push('topup');
         return true;

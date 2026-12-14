@@ -273,16 +273,17 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
     expect(await run(['--apply'], applyEnv(file))).toBe(0);
     expect(printed()).toContain('committed');
 
-    expect(NAMES).toHaveLength(90);
+    expect(NAMES).toHaveLength(91);
     expect(NAMES).toContain('1792540800000_create-customer-profiles-consents');
-    expect(NAMES[NAMES.length - 8]).toBe('1798934400000_standard-fee-after-address-change');
-    expect(NAMES[NAMES.length - 7]).toBe('1799020800000_notification-broadcasts');
-    expect(NAMES[NAMES.length - 6]).toBe('1799107200000_driver-bank-otp');
-    expect(NAMES[NAMES.length - 5]).toBe('1799193600000_shop-wallet-monthly-fee');
-    expect(NAMES[NAMES.length - 4]).toBe('1799280000000_shop-wallet-withdrawal');
-    expect(NAMES[NAMES.length - 3]).toBe('1799452800000_add-shop-banner');
-    expect(NAMES[NAMES.length - 2]).toBe('1799539200000_auth-otp-hardening');
-    expect(NAMES[NAMES.length - 1]).toBe('1799625600000_ranking-setting-key');
+    expect(NAMES[NAMES.length - 9]).toBe('1798934400000_standard-fee-after-address-change');
+    expect(NAMES[NAMES.length - 8]).toBe('1799020800000_notification-broadcasts');
+    expect(NAMES[NAMES.length - 7]).toBe('1799107200000_driver-bank-otp');
+    expect(NAMES[NAMES.length - 6]).toBe('1799193600000_shop-wallet-monthly-fee');
+    expect(NAMES[NAMES.length - 5]).toBe('1799280000000_shop-wallet-withdrawal');
+    expect(NAMES[NAMES.length - 4]).toBe('1799452800000_add-shop-banner');
+    expect(NAMES[NAMES.length - 3]).toBe('1799539200000_auth-otp-hardening');
+    expect(NAMES[NAMES.length - 2]).toBe('1799625600000_shop-topup-shared-bank-receipt');
+    expect(NAMES[NAMES.length - 1]).toBe('1799712000000_ranking-setting-key');
     const customerTables = await client.query<{ profiles: number; consents: number }>(
       `SELECT (SELECT count(*) FROM app.customer_profiles)::int AS profiles, (SELECT count(*) FROM app.user_consents)::int AS consents`,
     );
@@ -596,7 +597,7 @@ describe('issue #49 — staging DB upgrade from the PR #42 history (PostgreSQL)'
       await seed42();
       const file = snapshotFile('verify-gates.snapshot');
       expect(await run(['--apply'], applyEnv(file))).toBe(0);
-      await client.query(`DELETE FROM public.pgmigrations WHERE name = $1`, [NAMES[NAMES.length - 2]]);
+      await client.query(`DELETE FROM public.pgmigrations WHERE name = $1`, [NAMES[NAMES.length - 1]]);
       const before = await wholeState();
       expect(await run(['--verify'], verifyEnv(file))).toBe(1);
       expect(printed()).toContain('HISTORY_UNKNOWN');

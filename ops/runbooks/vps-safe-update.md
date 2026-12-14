@@ -101,7 +101,18 @@ Down của migration `1798761600000_shipper-free-commission-window` cũng bị t
 
 **Siết OTP và đăng nhập (audit bảo mật 11/12/2026, migration `1799539200000_auth-otp-hardening`).** Migration THÊM hai cột cấu hình vào `otp_policy`: `account_per_day` (mặc định 100, trần SMS/24 giờ cho OTP của tài khoản đã có: đặt lại mật khẩu, khôi phục, xác minh ngân hàng, xóa tài khoản, kích hoạt admin) và `register_subnet_per_hour` (mặc định 30, yêu cầu OTP đăng ký mỗi dải IPv4 /24 hoặc IPv6 /64 mỗi giờ); `global_per_day` từ nay chỉ còn là trần của OTP đăng ký. THÊM bảng `client_login_failures` (đếm đăng nhập sai theo số điện thoại và theo IP, khóa giãn dần). Backend cũ vẫn chạy sau Up (không đọc cột/bảng mới; cập nhật policy của bản cũ chỉ ghi sáu cột cũ). Backend mới cần schema trước khi khởi động. Áp lại `ops/selfhosted/02-runtime-grants.sql` sau migration (một bảng, có DELETE). Down xóa bảng và hai cột, không mất dữ liệu nghiệp vụ. Trước khi deploy phải xác nhận VPS đang tin proxy nginx (`ADMIN_AUTH_TRUSTED_PROXY_IPS=["127.0.0.1"]`); nếu chưa, mọi khách chung một IP và giới hạn đăng nhập sai theo IP (30 lần/15 phút) sẽ khóa đăng nhập của mọi người.
 
-**Công tắc BXH 11Food (PR #576, migration `1799625600000_ranking-setting-key`).** Migration chỉ nới CHECK key của `system_settings` và `system_setting_changes` để nhận thêm `ranking_enabled`; không thêm bảng, cột, dòng hay quyền. Sau deploy BXH vẫn TẮT (không có dòng nghĩa là tắt); SYSTEM bật ở Web Admin › Cài đặt › Cấu hình tập trung, có hiệu lực không cần khởi động lại hay build app. Backend cũ vẫn chạy sau Up; nhưng nếu rollback sau khi đã đổi công tắc này, trang Cài đặt hệ thống của Web Admin cũ sẽ không đọc được lịch sử. Down bị từ chối khi đã có dòng `ranking_enabled`.
+**Một giao dịch ngân hàng chỉ dùng cho một mục đích (audit 12/2026, migration `1799625600000_shop-topup-shared-bank-receipt`).** Nạp ví quán qua SePay từ nay cũng ghi vào sổ `business_bank_receipts` (loại `SHOP_WALLET_IN`), cùng khóa duy nhất `(bank_id, system_account_id, canonical_transaction_id)` với ví Shipper, xác nhận thanh toán quán và chi rút quán. Thứ tự: sao lưu, chạy migration, rồi khởi động backend mới. Backend cũ vẫn chạy sau Up; riêng giao dịch SePay trùng chứng từ đã ghi thì webhook của bản cũ lỗi (không cộng tiền) cho đến khi bản mới chạy. Không thêm bảng hay grant. Dòng trùng có sẵn được giữ nguyên, migration chỉ cảnh báo `SHOP_TOPUP_BANK_TRANSACTION_USED_TWICE`; xử lý tiền các dòng đó do Owner quyết định. Down bị từ chối khi đã có biên nhận `SHOP_WALLET_IN`.
+
+Kiểm chỉ đọc trước deploy (0 dòng là không có dữ liệu trùng):
+
+```sql
+SELECT t.topup_id, t.bank_id, t.canonical_transaction_id, t.actual_amount_vnd, r.source_kind, r.source_id
+  FROM app.shop_wallet_topups t
+  JOIN app.business_bank_receipts r USING (bank_id, system_account_id, canonical_transaction_id)
+ WHERE r.source_id <> t.topup_id;
+```
+
+**Công tắc BXH 11Food (PR #576, migration `1799712000000_ranking-setting-key`).** Migration chỉ nới CHECK key của `system_settings` và `system_setting_changes` để nhận thêm `ranking_enabled`; không thêm bảng, cột, dòng hay quyền. Sau deploy BXH vẫn TẮT (không có dòng nghĩa là tắt); SYSTEM bật ở Web Admin › Cài đặt › Cấu hình tập trung, có hiệu lực không cần khởi động lại hay build app. Backend cũ vẫn chạy sau Up; nhưng nếu rollback sau khi đã đổi công tắc này, trang Cài đặt hệ thống của Web Admin cũ sẽ không đọc được lịch sử. Down bị từ chối khi đã có dòng `ranking_enabled`.
 
 Dọn code (tùy chọn, không nằm trong cập nhật): `sudo python3 -B /opt/11ship/tools/vps-update.py prune`. Giữ current/previous, chỉ xét thư mục SHA trực tiếp; từ chối mount, link bên trong, file sửa hoặc file ngoài manifest. Không đụng shared/config/backup. Release cũ tên khác hoặc thiếu manifest giữ nguyên để kiểm thủ công.
 

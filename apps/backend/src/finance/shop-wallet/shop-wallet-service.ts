@@ -127,7 +127,7 @@ export class ShopWalletService {
     if (!this.#fits(wallet.balanceVnd, input.amountVnd)) {
       return { kind: 'wallet_limit' };
     }
-    if ((await this.repository.topupExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId)) || (await this.shipperRegistry.bankRecordExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId))) {
+    if ((await this.repository.topupExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId)) || (await this.repository.bankReceiptExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId)) || (await this.shipperRegistry.bankRecordExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId))) {
       return { kind: 'bank_record_exists' };
     }
     const settled = await this.#settleClosedMonths(context, wallet, input.nowMs ?? (await freshClockMs(context)));

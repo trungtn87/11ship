@@ -132,7 +132,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'shipper_promo_refunds', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'system_owned_bank_accounts'];
+      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'shipper_promo_refunds', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
@@ -154,6 +154,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await client.query('DELETE FROM app.deliveries WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.driver_wallets WHERE driver_id = ANY($1::uuid[])', [driverIds]);
       await client.query('DELETE FROM app.orders WHERE shop_id = ANY($1::uuid[])', [shopIds]);
+      await client.query('DELETE FROM app.business_bank_receipts WHERE system_account_id = $1::uuid', [accountId]);
       await client.query('DELETE FROM app.system_owned_bank_accounts WHERE system_account_id = $1::uuid', [accountId]);
       await client.query('SET CONSTRAINTS ALL IMMEDIATE');
       for (const table of tables) {
