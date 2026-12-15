@@ -4,7 +4,7 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AuthApp, randomPhone, startAuthApp } from './support/auth-fixtures';
+import { ageVerification, AuthApp, randomPhone, startAuthApp } from './support/auth-fixtures';
 import { freePort, repoRoot } from './support/admin-web-harness';
 import { Browser, launchChrome, Page } from './support/cdp';
 import { InboxAuthApp, readOtp, startInboxAuthApp } from './support/test-sms-fixtures';
@@ -173,7 +173,7 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
     }
   }, 120_000);
 
-  it('the same phone cannot start a second registration: F11 says it already has an account and no code is asked for in F12', async () => {
+  it('the same phone cannot register a second time: it is told only after the code, on F12, and is offered the sign-in', async () => {
     const phone = randomPhone();
     inbox.track(phone.normalized);
     const first = await openPage('/register');
@@ -187,14 +187,18 @@ describe('M01.07 — 11Food register in a real browser against the real backend 
     } finally {
       await first.close();
     }
+    const spent = await testApp.pool.query<{ verification_id: string }>('SELECT verification_id FROM app.phone_verifications WHERE phone_normalized = $1', [phone.normalized]);
+    await ageVerification(testApp.pool, String(spent.rows[0]?.verification_id), 90);
     const second = await openPage('/register');
     try {
       await fillForm(second, phone.local);
       await second.click('#register-submit');
-      await second.waitFor(`document.querySelector('#phone-error') && !document.querySelector('#phone-error').hidden`);
-      expect(await second.evaluate<string>(`document.querySelector('#phone-error').innerText`)).toContain('đã có tài khoản');
-      expect(await second.evaluate<string>('location.pathname')).toBe('/register');
-      await shot(second, 'f11-phone-registered');
+      await second.waitFor(`location.pathname === '/register/otp'`);
+      await second.fill('#otp', await readOtp(inbox.harness, 'REGISTER', phone.normalized));
+      await second.click('#otp-submit');
+      await second.waitFor(`document.querySelector('#register-to-login')`);
+      await shot(second, 'f12-phone-registered');
+      expect((await testApp.pool.query('SELECT 1 FROM app.users WHERE phone_normalized = $1', [phone.normalized])).rowCount).toBe(1);
     } finally {
       await second.close();
     }
