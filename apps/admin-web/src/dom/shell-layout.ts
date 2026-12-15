@@ -238,6 +238,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
     const account = accountOf(role);
     accountName.textContent = account.name;
     accountCaption.textContent = account.caption;
+    accountCaption.title = account.caption;
     roleChip.textContent = account.name;
   };
   apply();

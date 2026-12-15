@@ -26,7 +26,7 @@ import {
 } from '../core/shippers.js';
 import { formatRoute, Route } from '../core/routes.js';
 import { DialogHandle, openDialog } from './dialog.js';
-import { formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
+import { formatDateTime, h, numberControl, message, primary, secondary, setMessage } from './dom.js';
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
@@ -666,8 +666,8 @@ export class WalletParametersView {
         { class: 'detail-block' },
         h('h3', { class: 'subtitle' }, 'Số tiền tối thiểu mỗi yêu cầu'),
         h('div', { class: 'form-grid config-form' },
-          h('div', { class: 'field field-num' }, h('label', { for: 'wallet-topup', class: 'label' }, `${WALLET_PARAMETER_LABEL.topup_min_vnd} (VND)`), h('div', { class: 'input-wrap' }, topup), topupError),
-          h('div', { class: 'field field-num' }, h('label', { for: 'wallet-withdraw', class: 'label' }, `${WALLET_PARAMETER_LABEL.withdraw_min_vnd} (VND)`), h('div', { class: 'input-wrap' }, withdraw), withdrawError),
+          h('div', { class: 'field field-num' }, h('label', { for: 'wallet-topup', class: 'label' }, WALLET_PARAMETER_LABEL.topup_min_vnd), numberControl(topup, 'VND'), topupError),
+          h('div', { class: 'field field-num' }, h('label', { for: 'wallet-withdraw', class: 'label' }, WALLET_PARAMETER_LABEL.withdraw_min_vnd), numberControl(withdraw, 'VND'), withdrawError),
         ),
         h('p', { class: 'hint' }, 'Chỉ nhận số nguyên VND dương. Mức nạp tối thiểu áp dụng cho yêu cầu nạp mới. Mức rút tối thiểu chỉ là tham số lịch sử: Shipper chỉ rút toàn bộ số dư khi đóng hoạt động nên mức này không chặn việc rút (ví dụ 5.000đ vẫn hoàn được). Đây không phải số dư tối thiểu để nhận đơn.'),
         status,

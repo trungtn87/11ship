@@ -1,7 +1,7 @@
 import { commandFailureText, CommandResult } from '../core/commands.js';
 import { CONFIG_FIELDS, CONFIG_REFUSAL, ConfigChange, ConfigGroup, ConfigGroupKey, ConfigSource, ConfigValue, describeChange, FieldSpec, validateConfig } from '../core/config.js';
 import { DialogHandle, openDialog } from './dialog.js';
-import { formatDateTime, h, pageHeader, primary, secondary } from './dom.js';
+import { formatDateTime, h, numberControl, pageHeader, primary, secondary } from './dom.js';
 import { failurePanel, notWiredPanel, skeleton } from './states.js';
 
 export interface ConfigHost {
@@ -233,7 +233,7 @@ export class ConfigView {
         draft[field.key] = field.type === 'boolean' ? input.checked : input.value.trim() === '' ? Number.NaN : Number(input.value);
         refreshDiff();
       });
-      return h('div', { class: 'cfg-field' }, h('label', { for: `cfg-f-${field.key}`, class: 'field-label' }, field.label + (field.unit === undefined || field.type === 'boolean' ? '' : ` (${field.unit})`)), input);
+      return h('div', { class: 'cfg-field' }, h('label', { for: `cfg-f-${field.key}`, class: 'field-label' }, field.label), field.unit === undefined || field.type === 'boolean' ? input : numberControl(input, field.unit));
     });
     let command: Parameters<ConfigSource['save']>[0] | undefined;
     const handle = (this.#dialog = openDialog({ title: `${Object.keys(preset).length === 0 ? 'Sửa' : 'Hoàn nguyên'}: ${group.title}`, description: edit.note ?? 'Kiểm tra giá trị cũ → mới, nhập lý do rồi xác nhận. Giá trị đang được người khác sửa sẽ bị từ chối.', body: [h('div', { class: 'form-grid config-form' }, ...rows), diff, reason, error], actions: [back, confirm], ...(this.host.dialogHost === undefined ? {} : { host: this.host.dialogHost }), onDismiss: () => handle.close() }));

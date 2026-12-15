@@ -1,6 +1,6 @@
 import { fetchTransport } from '../core/api.js';
 import { bounds, feeKeys, feeLabels, WalletFees, WalletFeesApi } from '../core/wallet-fees.js';
-import { h, primary, secondary } from './dom.js';
+import { h, formActions, labelledNumber, primary, secondary } from './dom.js';
 
 export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => string | undefined, sessionLost: () => void): void {
   const api = new WalletFeesApi(fetchTransport(window.fetch.bind(window), { base: '/v1' }));
@@ -8,7 +8,7 @@ export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => 
   const fields = h('div', { class: 'form-grid config-form' });
   const reload = secondary('Tải lại giá trị');
   const save = primary('Lưu thay đổi', 'submit');
-  const form = h('form', { class: 'detail-block' }, fields, status, h('div', { class: 'form-actions' }, reload, ...(canEdit ? [save] : [])));
+  const form = h('form', { class: 'detail-block' }, fields, status, formActions([reload], canEdit ? [save] : []));
   root.replaceChildren(h('section', { class: 'content content-narrow' },
     h('h1', { class: 'title' }, 'Phí và khuyến mãi'),
     h('p', { class: 'lead' }, canEdit ? 'Các mức phí và khuyến mãi áp dụng cho ví quán và ví shipper.' : 'Bạn có quyền xem. Chỉ tài khoản hệ thống được sửa các tham số này.'),
@@ -37,7 +37,7 @@ export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => 
       const input = h('input', { id: key, type: 'number', class: 'input', min: String(min), max: String(max), step: '1', required: '' });
       input.value = String(data.values[key]);
       inputs.set(key, input);
-      return h('div', { class: 'field' }, h('label', { for: key, class: 'field-label' }, feeLabels[key]), h('div', { class: 'input-wrap' }, input));
+      return labelledNumber(input, feeLabels[key]);
     }));
   }
   async function load() {

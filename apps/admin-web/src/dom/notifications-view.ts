@@ -17,7 +17,7 @@ import {
   relativeAgo,
 } from '../core/notifications.js';
 import { ActionQueueHost, ActionQueuePanel } from './action-queue-view.js';
-import { formatDateTime, h, message, primary, secondary, setMessage } from './dom.js';
+import { formatDateTime, h, message, numberControl, primary, secondary, setMessage } from './dom.js';
 import { icon } from './icons.js';
 import { notificationBroadcastForm } from './notification-broadcast-view.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
@@ -573,9 +573,9 @@ export class NotificationsView {
 
   #drawConfig(config: NotificationConfig, notice?: string): void {
     const edit = this.host.canEdit;
-    const number = (id: string, label: string, value: number, min: number, max: number): [HTMLElement, HTMLInputElement] => {
+    const number = (id: string, label: string, value: number, min: number, max: number, unit: string): [HTMLElement, HTMLInputElement] => {
       const input = h('input', { id, type: 'number', class: 'input', min: String(min), max: String(max), step: '1', value: String(value), ...(edit ? {} : { disabled: true }) });
-      return [h('label', { class: 'field', for: id }, h('span', { class: 'field-label' }, label), input), input];
+      return [h('div', { class: 'field' }, h('label', { class: 'field-label', for: id }, label), numberControl(input, unit)), input];
     };
     const toggle = (id: string, label: string, value: boolean): [HTMLElement, HTMLInputElement] => {
       const input = h('input', { id, type: 'checkbox', ...(value ? { checked: true } : {}), ...(edit ? {} : { disabled: true }) });
@@ -583,10 +583,10 @@ export class NotificationsView {
     };
     const [pushRow, push] = toggle('cfg-push', 'Bật thông báo đẩy', config.pushEnabled);
     const [soundRow, sound] = toggle('cfg-sound', 'Âm thanh mặc định cho tài khoản chưa chọn', config.defaultSound);
-    const [visibleRow, visible] = number('cfg-visible', 'Hiển thị trong hộp thông báo (ngày)', config.visibleDays, 7, 365);
-    const [purgeRow, purge] = number('cfg-purge', 'Xóa sau tổng cộng (ngày)', config.purgeDays, 7, 1095);
-    const [attemptsRow, attempts] = number('cfg-attempts', 'Số lần thử gửi tối đa', config.retryMaxAttempts, 1, 10);
-    const [baseRow, base] = number('cfg-base', 'Chờ giữa các lần thử (giây, nhân đôi mỗi lần)', config.retryBaseSeconds, 5, 3600);
+    const [visibleRow, visible] = number('cfg-visible', 'Hiển thị trong hộp thông báo', config.visibleDays, 7, 365, 'ngày');
+    const [purgeRow, purge] = number('cfg-purge', 'Xóa sau tổng cộng', config.purgeDays, 7, 1095, 'ngày');
+    const [attemptsRow, attempts] = number('cfg-attempts', 'Số lần thử gửi tối đa', config.retryMaxAttempts, 1, 10, 'lần');
+    const [baseRow, base] = number('cfg-base', 'Chờ giữa các lần thử (nhân đôi mỗi lần)', config.retryBaseSeconds, 5, 3600, 'giây');
     const error = message('error', 'cfg-error');
     const notices = message('notice', 'cfg-notice');
     setMessage(notices, notice);

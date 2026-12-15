@@ -86,6 +86,25 @@ export function setMessage(element: HTMLElement, text: string | undefined): void
   element.hidden = value === '';
 }
 
+export function numberControl(input: HTMLInputElement, unit: string): HTMLElement {
+  return h('div', { class: 'input-wrap number-control' }, input, h('label', { class: 'number-unit', for: input.id }, unit));
+}
+
+export function labelledNumber(input: HTMLInputElement, caption: string): HTMLElement {
+  const parts = /^(.*) \(([^()]+)\)$/.exec(caption);
+  return h('div', { class: 'field' },
+    h('label', { for: input.id, class: 'label' }, parts?.[1] ?? caption),
+    parts ? numberControl(input, parts[2]) : input,
+  );
+}
+
+export function formActions(auxiliary: HTMLButtonElement[], changes: HTMLButtonElement[], sticky = false): HTMLElement {
+  return h('div', { class: sticky ? 'sticky-save-bar' : 'form-actions' },
+    h('div', { class: 'action-group' }, ...auxiliary),
+    h('div', { class: 'action-group' }, ...changes),
+  );
+}
+
 export function field(label: string, id: string, input: HTMLInputElement, extra?: HTMLElement, after?: HTMLElement): HTMLElement {
   const wrap = h('div', { class: 'input-wrap' }, input, extra);
   return h('div', { class: 'field' }, h('label', { for: id, class: 'label' }, label), wrap, after);

@@ -1,7 +1,7 @@
 import { fetchTransport } from '../core/api.js';
 import { OTP_POLICY_FIELDS, OTP_POLICY_MESSAGE, OtpPolicyApi, OtpPolicyKey, OtpPolicyState, OtpPolicyValues, refusalOf, validateOtpPolicy } from '../core/otp-policy.js';
 import { formatDateTimeVn } from './accounts-view.js';
-import { h, message, primary, secondary, setMessage } from './dom.js';
+import { h, formActions, numberControl, message, primary, secondary, setMessage } from './dom.js';
 import { skeleton, statePanel } from './states.js';
 
 export function otpPolicyPage(root: HTMLElement, csrf: () => string | undefined, onSessionLost: () => void): void {
@@ -63,8 +63,8 @@ export function otpPolicyPage(root: HTMLElement, csrf: () => string | undefined,
       return h(
         'div',
         { class: 'field' },
-        h('label', { for: input.id, class: 'label' }, `${field.label} (${field.unit})`),
-        h('div', { class: 'input-wrap' }, input),
+        h('label', { for: input.id, class: 'label' }, field.label),
+        numberControl(input, field.unit),
         h('p', { id: `otp-${field.key}-help`, class: 'hint' }, `${field.help} Cho phép ${bounds.min.toLocaleString('vi-VN')}–${bounds.max.toLocaleString('vi-VN')} ${field.unit}; mặc định ${state.defaults[field.key].toLocaleString('vi-VN')}.`),
       );
     });
@@ -77,7 +77,8 @@ export function otpPolicyPage(root: HTMLElement, csrf: () => string | undefined,
     const problem = message('error', 'otp-policy-problem');
     const save = primary('Lưu', 'submit');
     const cancel = secondary('Hủy thay đổi');
-    const defaults = secondary('Điền giá trị mặc định');
+    const defaults = secondary('Mặc định');
+    defaults.title = 'Điền giá trị mặc định';
     const reload = secondary('Tải lại');
 
     const draft = (): Record<OtpPolicyKey, number> =>
@@ -113,7 +114,7 @@ export function otpPolicyPage(root: HTMLElement, csrf: () => string | undefined,
     });
     reload.addEventListener('click', () => void load());
 
-    const form = h('form', { class: 'detail-block', novalidate: true }, h('div', { class: 'form-grid config-form' }, ...rows), locked ? undefined : h('div', { class: 'field' }, h('label', { for: 'otp-reason', class: 'label' }, 'Lý do thay đổi'), reason), problem, status, h('div', { class: 'sticky-save-bar' }, reload, defaults, cancel, save));
+    const form = h('form', { class: 'form', novalidate: true }, h('div', { class: 'form-grid config-form' }, ...rows), locked ? undefined : h('div', { class: 'field' }, h('label', { for: 'otp-reason', class: 'label' }, 'Lý do thay đổi'), reason), problem, status, formActions([reload, defaults], [cancel, save], true));
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (busy || locked) {
