@@ -1,7 +1,7 @@
 import { m14RouteAnswer } from './support/m14-fake-route';
 import { ShippingEligibilityService } from '../../apps/backend/src/orders-delivery/shipping-policy/shipping-eligibility-service';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -15,6 +15,7 @@ import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispat
 import { ReminderBatcher } from '../../apps/backend/src/notifications/reminder-batcher';
 import { NotificationRepository } from '../../apps/backend/src/notifications/notification-repository';
 import { CATEGORY_OF_KIND } from '../../apps/backend/src/notifications/notification-constants';
+import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
 import { ApiResponse, AuthApp, createActiveShopFor, createServiceArea, dataOf, errorCode, grantStrayRole, obtainProof, PASSWORD, randomPhone, startAuthApp } from './support/auth-fixtures';
@@ -743,6 +744,36 @@ describe('M08 — notifications, reminders and sync', () => {
       [tables.map((t) => t.replace(/^app./, ''))],
     );
   }
+
+  it('the runtime role may rewrite only the outcome of a consumed event, so a late notice can be marked', async () => {
+    const grantsFile = readFileSync(path.resolve(__dirname, '..', '..', '..', 'ops', 'selfhosted', '02-runtime-grants.sql'), 'utf8');
+    const migration = readFileSync(path.resolve(__dirname, '..', '..', '..', 'database', 'migrations', '1799798400000_notification-consumed-outcome-grant.sql'), 'utf8');
+    const tableGrants = grantsFile.split('\n').map((line) => line.trim()).filter((line) => /^GRANT [A-Z, ]+ ON app\.notification_consumed_events TO ship11_app;$/.test(line));
+    const columnGrants = migration.split('-- Down Migration')[0]!.match(/GRANT UPDATE \(outcome\) ON app\.notification_consumed_events TO ship11_app;/g) ?? [];
+    const fileColumnGrants = grantsFile.split('\n').map((line) => line.trim()).filter((line) => line === 'GRANT UPDATE (outcome) ON app.notification_consumed_events TO ship11_app;');
+    expect([tableGrants.length, columnGrants.length, fileColumnGrants.length]).toEqual([1, 1, 1]);
+    const repo = app.running.app.get(NotificationRepository);
+    for (const columnGrant of [columnGrants[0]!, fileColumnGrants[0]!]) {
+      const client = await app.pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('GRANT USAGE ON SCHEMA app TO ship11_runtime_probe');
+        for (const grant of [...tableGrants, columnGrant]) await client.query(grant.replace('ship11_app', 'ship11_runtime_probe'));
+        await client.query('SET LOCAL ROLE ship11_runtime_probe');
+        const context = { query: (text: string, values?: unknown[]) => client.query(text, values) } as unknown as TransactionContext;
+        const eventId = randomUUID();
+        expect(await repo.claimEvent(context, eventId, 'driver.state_changed.v1', 'OK')).toBe(true);
+        await repo.settleEventOutcome(context, eventId, 'DELIVERED_LATE');
+        expect((await client.query('SELECT outcome FROM app.notification_consumed_events WHERE event_id = $1::uuid', [eventId])).rows).toEqual([{ outcome: 'DELIVERED_LATE' }]);
+        await client.query('SAVEPOINT other_column');
+        await expect(client.query('UPDATE app.notification_consumed_events SET event_type = event_type WHERE event_id = $1::uuid', [eventId])).rejects.toThrow(/permission denied/);
+        await client.query('ROLLBACK TO SAVEPOINT other_column');
+      } finally {
+        await client.query('ROLLBACK').catch(() => undefined);
+        client.release();
+      }
+    }
+  });
 
   it('a 25 h old account event is delivered late: inbox row at the time of the event, push SKIPPED/STALE_EVENT, audit, HIGH metric, and a redelivery adds nothing', async () => {
     const s = await newShipper(true);

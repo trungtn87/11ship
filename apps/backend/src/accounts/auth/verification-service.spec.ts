@@ -7,7 +7,6 @@ import { computeOtpDigest } from './otp';
 import { OtpProvider } from './otp-provider';
 import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
-import { UserRepository } from './user-repository';
 import { ProofRow, VerificationRepository, VerificationRow, VerificationStatus } from './verification-repository';
 import { OtpRequestOnce, VerificationService } from './verification-service';
 import { DRIVER_BANK_PURPOSE, OTP_QUOTA_PURPOSES, SHOP_BANK_PURPOSE } from './auth-constants';
@@ -44,8 +43,6 @@ interface RequestRig {
 
 function requestRig(
   options: {
-    registered?: boolean;
-    lockReason?: 'DELETE_REQUEST' | 'VIOLATION';
     registrationOtpOff?: boolean;
     cooldown?: number;
     phoneHour?: number;
@@ -101,14 +98,6 @@ function requestRig(
     insertIpRequest: async () => void events.push('ip.insert'),
     pruneIpRequests: async () => void events.push('ip.prune'),
   } as unknown as OtpPolicyRepository;
-  const users = {
-    isPhoneRegistered: async () => {
-      events.push('registered?');
-      return options.registered ?? false;
-    },
-    findByPhone: async () =>
-      options.lockReason === undefined ? { status: 'ACTIVE' } : { status: 'DISABLED', lockReason: options.lockReason },
-  } as unknown as UserRepository;
   const systemSettings = {
     registrationOtpRequired: async () => {
       events.push('setting.registration');
@@ -137,7 +126,7 @@ function requestRig(
         }),
   };
   const recorder = { recordBestEffort: async () => undefined } as unknown as StandaloneAuditRecorder;
-  return { service: new VerificationService(manager, verifications, users, recorder, policies, CONFIG, provider, undefined, systemSettings), events, inserted, sent };
+  return { service: new VerificationService(manager, verifications, recorder, policies, CONFIG, provider, undefined, systemSettings), events, inserted, sent };
 }
 
 async function failureOf(run: () => Promise<unknown>): Promise<unknown> {
@@ -153,7 +142,7 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
   it('commits the PENDING_DELIVERY row, THEN calls the provider outside any transaction, THEN marks PENDING', async () => {
     const r = requestRig();
     const result = await r.service.requestOtp(PHONE, 'REGISTER', IP);
-    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'registered?', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.lock', 'ip.count', 'ip.insert', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.pending']);
+    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.lock', 'ip.count', 'ip.insert', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.pending']);
     expect(r.sent).toHaveLength(1);
     expect(r.sent[0]?.inTransaction).toBe(false);
     expect(result.expires_in_seconds).toBe(300);
@@ -172,18 +161,13 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
     expect(row).toMatchObject({ phoneNormalized: PHONE, purpose: 'REGISTER', otpTtlSeconds: 300, resendSeconds: 60 });
   });
 
-  it('refuses inside the lane lock when the phone is registered or the cooldown holds, calling no provider', async () => {
-    const registered = requestRig({ registered: true });
-    const e1 = await failureOf(() => registered.service.requestOtp(PHONE, 'REGISTER', IP));
-    expect((e1 as AppError).code).toBe('PHONE_ALREADY_REGISTERED');
-    expect(registered.sent).toHaveLength(0);
-
+  it('refuses inside the lane lock while the cooldown holds, calling no provider', async () => {
     const cooling = requestRig({ cooldown: 41 });
     const e2 = await failureOf(() => cooling.service.requestOtp(PHONE, 'REGISTER', IP));
     expect((e2 as AppError).code).toBe('OTP_RATE_LIMITED');
     expect((e2 as OtpRefusalError).details).toEqual({ reason: 'COOLDOWN', retry_after_seconds: 41 });
     expect((e2 as OtpRefusalError).retryAfterSeconds).toBe(41);
-    expect(cooling.events).toEqual(['setting.registration', 'lane.lock', 'registered?', 'policy', 'cooldown:60']);
+    expect(cooling.events).toEqual(['setting.registration', 'lane.lock', 'policy', 'cooldown:60']);
     expect(cooling.sent).toHaveLength(0);
   });
 
@@ -263,15 +247,6 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
     expect(r.events).not.toContain('mark.pending');
   });
 
-  it('a phone whose account was locked at its owner\'s request is told to recover it; one locked for another reason is plainly registered', async () => {
-    const recoverable = requestRig({ registered: true, lockReason: 'DELETE_REQUEST' });
-    expect(((await failureOf(() => recoverable.service.requestOtp(PHONE, 'REGISTER', IP))) as AppError).code).toBe('ACCOUNT_RECOVERY_AVAILABLE');
-    expect(recoverable.sent).toHaveLength(0);
-    const violation = requestRig({ registered: true, lockReason: 'VIOLATION' });
-    expect(((await failureOf(() => violation.service.requestOtp(PHONE, 'REGISTER', IP))) as AppError).code).toBe('PHONE_ALREADY_REGISTERED');
-    expect(violation.sent).toHaveLength(0);
-  });
-
   it('SYSTEM turned the registration OTP off: no challenge, no provider call, no row', async () => {
     const off = requestRig({ registrationOtpOff: true });
     const error = await failureOf(() => off.service.requestOtp(PHONE, 'REGISTER', IP));
@@ -304,7 +279,7 @@ describe('VerificationService.requestOtp (task sections 7 and 11)', () => {
     expect(error).toBeInstanceOf(TechnicalError);
     expect((error as TechnicalError).kind).toBe('unavailable');
     expect((error as TechnicalError).message).not.toContain('SECRET_MARKER_PROVIDER_FAILURE');
-    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'registered?', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.lock', 'ip.count', 'ip.insert', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.failed']);
+    expect(r.events).toEqual(['setting.registration', 'lane.lock', 'policy', 'cooldown:60', 'phone.count:3600', 'phone.count:86400', 'ip.lock', 'ip.count', 'ip.lock', 'ip.count', 'ip.insert', 'ip.insert', 'ip.prune', 'invalidate', 'insert', 'send', 'mark.failed']);
     expect(r.events).not.toContain('mark.pending');
   });
 
@@ -354,7 +329,7 @@ function verifyRig(row: Partial<VerificationRow> | undefined, wrongStatus: Verif
   const provider: OtpProvider = { sendRegisterOtp: async () => undefined };
   const policies = { read: async () => DEFAULT_POLICY } as unknown as OtpPolicyRepository;
   return {
-    service: new VerificationService(manager, verifications, {} as UserRepository, recorder, policies, CONFIG, provider),
+    service: new VerificationService(manager, verifications, recorder, policies, CONFIG, provider),
     events,
     denials,
   };
@@ -456,7 +431,6 @@ function bankRig(options: { proof?: Partial<ProofRow> | 'MISSING'; owner?: { pho
   const service0 = new VerificationService(
     manager,
     {} as VerificationRepository,
-    {} as UserRepository,
     {} as StandaloneAuditRecorder,
     {} as OtpPolicyRepository,
     CONFIG,
@@ -484,7 +458,6 @@ function bankRig(options: { proof?: Partial<ProofRow> | 'MISSING'; owner?: { pho
   const service = new VerificationService(
     manager,
     verifications,
-    {} as UserRepository,
     {} as StandaloneAuditRecorder,
     {} as OtpPolicyRepository,
     CONFIG,
@@ -577,7 +550,7 @@ describe('Shipper bank code proof (DRIVER_BANK)', () => {
       insertIpRequest: async () => undefined,
       pruneIpRequests: async () => undefined,
     } as unknown as OtpPolicyRepository;
-    const service = new VerificationService(manager, verifications, {} as UserRepository, {} as StandaloneAuditRecorder, policies, CONFIG, {
+    const service = new VerificationService(manager, verifications, {} as StandaloneAuditRecorder, policies, CONFIG, {
       sendRegisterOtp: async () => undefined,
     } as OtpProvider);
     const sent = await service.requestBankOtp(PHONE, IP, binding);
@@ -619,7 +592,7 @@ describe('Shop bank code (SHOP_BANK): its own role, its own challenge, its own I
       insertIpRequest: async () => undefined,
       pruneIpRequests: async () => undefined,
     } as unknown as OtpPolicyRepository;
-    const service = new VerificationService(manager, verifications, {} as UserRepository, {} as StandaloneAuditRecorder, policies, CONFIG, {
+    const service = new VerificationService(manager, verifications, {} as StandaloneAuditRecorder, policies, CONFIG, {
       sendRegisterOtp: async () => void sentOut.push('sms'),
       assertReady: async () => ({ deliverable: options.ready !== false }),
     } as unknown as OtpProvider);

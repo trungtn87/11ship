@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AUTH_CONFIG } from '../auth/auth-config.provider';
 import { AuthConfig } from '../../platform/config/auth-config';
@@ -30,21 +30,29 @@ export const LOGIN_IP_FAILURE_RULE: LoginFailureRule = Object.freeze({
   maxLockSeconds: 900,
 });
 
-export const LOGIN_IN_FLIGHT_STALE_SECONDS = 120;
+export const LOGIN_PLACE_TTL_SECONDS = 120;
+
+const LOGIN_PLACE_OWNER_LIMIT = 2_147_483_647;
 
 export type LoginAttemptOutcome = 'FAILURE' | 'SUCCESS' | 'ABORTED';
+
+export interface LoginPlace {
+  readonly key: string;
+  readonly owner: number;
+}
 
 export interface LoginAttempt {
   readonly phoneKey: string;
   readonly ipKey: string | undefined;
+  readonly places: readonly LoginPlace[];
 }
 
 export function loginLockSeconds(rule: LoginFailureRule, round: number): number {
   return Math.min(rule.maxLockSeconds, rule.baseLockSeconds * 2 ** Math.min(Math.max(round, 1) - 1, 20));
 }
 
-export function loginInFlightKey(bucketKey: string): string {
-  return createHash('sha256').update(`${bucketKey}:in-flight`).digest('hex');
+export function loginPlaceKey(bucketKey: string, place: number): string {
+  return createHash('sha256').update(`${bucketKey}:place:${place}`).digest('hex');
 }
 
 export function loginFailureSlotKey(bucketKey: string, slot: number): string {
@@ -55,7 +63,6 @@ interface BucketRow {
   readonly failures: number;
   readonly lock_rounds: number;
   readonly window_age: number;
-  readonly idle_age: number;
   readonly locked: boolean;
 }
 
@@ -82,54 +89,53 @@ export class ClientLoginLimiter {
   }
 
   async admit(phoneNormalized: string, clientIp: string | undefined): Promise<LoginAttempt> {
-    const attempt: LoginAttempt = {
-      phoneKey: this.#key(LOGIN_PHONE_FAILURE_RULE, phoneNormalized),
-      ipKey: clientIp === undefined ? undefined : this.#key(LOGIN_IP_FAILURE_RULE, clientIp),
-    };
-    const admitted = await this.transactions.withTransaction(async (context) => {
-      const phone = await this.#lockRow(context, attempt.phoneKey);
-      const phonePending = await this.#lockRow(context, loginInFlightKey(attempt.phoneKey));
-      const ip = attempt.ipKey === undefined ? undefined : await this.#lockRow(context, attempt.ipKey);
-      const ipPending = attempt.ipKey === undefined ? undefined : await this.#lockRow(context, loginInFlightKey(attempt.ipKey));
+    const phoneKey = this.#key(LOGIN_PHONE_FAILURE_RULE, phoneNormalized);
+    const ipKey = clientIp === undefined ? undefined : this.#key(LOGIN_IP_FAILURE_RULE, clientIp);
+    const places = await this.transactions.withTransaction(async (context) => {
+      const phone = await this.#lockRow(context, phoneKey);
+      const ip = ipKey === undefined ? undefined : await this.#lockRow(context, ipKey);
       if (phone.locked || ip?.locked === true) {
-        return false;
+        return undefined;
       }
       const phoneConfirmed = phone.window_age >= LOGIN_PHONE_FAILURE_RULE.windowSeconds ? 0 : phone.failures;
-      if (phoneConfirmed + inFlightOf(phonePending) >= LOGIN_PHONE_FAILURE_RULE.threshold) {
-        return false;
+      const phonePlaces = await this.#heldPlaces(context, phoneKey, LOGIN_PHONE_FAILURE_RULE);
+      if (phoneConfirmed + phonePlaces.size >= LOGIN_PHONE_FAILURE_RULE.threshold) {
+        return undefined;
       }
-      if (attempt.ipKey !== undefined && ipPending !== undefined) {
-        const ipConfirmed = await this.#recentIpFailures(context, attempt.ipKey);
-        if (ipConfirmed + inFlightOf(ipPending) >= LOGIN_IP_FAILURE_RULE.threshold) {
-          return false;
+      let ipPlaces: ReadonlySet<string> | undefined;
+      if (ipKey !== undefined) {
+        const ipConfirmed = await this.#recentIpFailures(context, ipKey);
+        ipPlaces = await this.#heldPlaces(context, ipKey, LOGIN_IP_FAILURE_RULE);
+        if (ipConfirmed + ipPlaces.size >= LOGIN_IP_FAILURE_RULE.threshold) {
+          return undefined;
         }
-        await this.#setInFlight(context, loginInFlightKey(attempt.ipKey), inFlightOf(ipPending) + 1);
       }
-      await this.#setInFlight(context, loginInFlightKey(attempt.phoneKey), inFlightOf(phonePending) + 1);
-      return true;
+      const taken = [await this.#takePlace(context, phoneKey, LOGIN_PHONE_FAILURE_RULE, phonePlaces)];
+      if (ipKey !== undefined && ipPlaces !== undefined) {
+        taken.push(await this.#takePlace(context, ipKey, LOGIN_IP_FAILURE_RULE, ipPlaces));
+      }
+      return taken;
     });
-    if (!admitted) throw new AppError('LOGIN_RATE_LIMITED');
-    return attempt;
+    if (places === undefined) throw new AppError('LOGIN_RATE_LIMITED');
+    return { phoneKey, ipKey, places };
   }
 
-  async settle(attempt: LoginAttempt, outcome: LoginAttemptOutcome): Promise<void> {
-    await this.transactions.withTransaction(async (context) => {
+  async settle(attempt: LoginAttempt, outcome: LoginAttemptOutcome): Promise<boolean> {
+    return this.transactions.withTransaction(async (context) => {
       const phone = await this.#lockRow(context, attempt.phoneKey);
-      const phonePending = await this.#lockRow(context, loginInFlightKey(attempt.phoneKey));
       const ip = attempt.ipKey === undefined ? undefined : await this.#lockRow(context, attempt.ipKey);
-      const ipPending = attempt.ipKey === undefined ? undefined : await this.#lockRow(context, loginInFlightKey(attempt.ipKey));
-      await this.#setInFlight(context, loginInFlightKey(attempt.phoneKey), Math.max(inFlightOf(phonePending) - 1, 0));
-      if (attempt.ipKey !== undefined && ipPending !== undefined) {
-        await this.#setInFlight(context, loginInFlightKey(attempt.ipKey), Math.max(inFlightOf(ipPending) - 1, 0));
+      let held = true;
+      for (const place of attempt.places) {
+        held = (await this.#releasePlace(context, place)) && held;
       }
       if (outcome === 'SUCCESS') {
-        if (!phone.locked) {
+        if (held && !phone.locked) {
           await context.query('DELETE FROM app.client_login_failures WHERE bucket_key = $1', [attempt.phoneKey]);
         }
-        return;
+        return held;
       }
       if (outcome !== 'FAILURE') {
-        return;
+        return held;
       }
       if (!phone.locked) {
         await this.#phoneFailure(context, attempt.phoneKey, phone);
@@ -147,6 +153,7 @@ export class ClientLoginLimiter {
                FOR UPDATE SKIP LOCKED
           )`,
       );
+      return held;
     });
   }
 
@@ -217,21 +224,54 @@ export class ClientLoginLimiter {
       const result = await context.query<BucketRow>(
         `SELECT failures, lock_rounds,
                 extract(epoch FROM clock_timestamp() - window_started_at)::float8 AS window_age,
-                extract(epoch FROM clock_timestamp() - updated_at)::float8 AS idle_age,
                 (locked_until IS NOT NULL AND locked_until > clock_timestamp()) AS locked
            FROM app.client_login_failures WHERE bucket_key = $1 FOR UPDATE`,
         [key],
       );
       const row = result.rows[0];
       if (row !== undefined) {
-        return { ...row, window_age: Number(row.window_age), idle_age: Number(row.idle_age) };
+        return { ...row, window_age: Number(row.window_age) };
       }
     }
     throw new Error('login failure bucket missing');
   }
 
-  async #setInFlight(context: TransactionContext, key: string, count: number): Promise<void> {
-    await context.query('UPDATE app.client_login_failures SET failures = $2::int, updated_at = clock_timestamp() WHERE bucket_key = $1', [key, count]);
+  async #heldPlaces(context: TransactionContext, bucketKey: string, rule: LoginFailureRule): Promise<ReadonlySet<string>> {
+    const result = await context.query<{ bucket_key: string }>(
+      `SELECT bucket_key FROM app.client_login_failures
+        WHERE bucket_key = ANY($1::varchar[]) AND failures > 0 AND window_started_at > clock_timestamp() - make_interval(secs => $2::double precision)`,
+      [this.#placeKeys(bucketKey, rule), LOGIN_PLACE_TTL_SECONDS],
+    );
+    return new Set(result.rows.map((row) => row.bucket_key));
+  }
+
+  async #takePlace(context: TransactionContext, bucketKey: string, rule: LoginFailureRule, held: ReadonlySet<string>): Promise<LoginPlace> {
+    const key = this.#placeKeys(bucketKey, rule).find((candidate) => !held.has(candidate));
+    if (key === undefined) {
+      throw new Error('login place missing');
+    }
+    const owner = randomInt(1, LOGIN_PLACE_OWNER_LIMIT);
+    await context.query(
+      `INSERT INTO app.client_login_failures (bucket_key, failures, lock_rounds, window_started_at, locked_until, updated_at)
+       VALUES ($1, $2::int, 0, clock_timestamp(), NULL, clock_timestamp())
+       ON CONFLICT (bucket_key) DO UPDATE SET failures = $2::int, window_started_at = clock_timestamp(), updated_at = clock_timestamp()`,
+      [key, owner],
+    );
+    return { key, owner };
+  }
+
+  async #releasePlace(context: TransactionContext, place: LoginPlace): Promise<boolean> {
+    const result = await context.query<{ live: boolean }>(
+      `UPDATE app.client_login_failures SET failures = 0, updated_at = clock_timestamp()
+        WHERE bucket_key = $1 AND failures = $2::int
+        RETURNING window_started_at > clock_timestamp() - make_interval(secs => $3::double precision) AS live`,
+      [place.key, place.owner, LOGIN_PLACE_TTL_SECONDS],
+    );
+    return result.rows[0]?.live === true;
+  }
+
+  #placeKeys(bucketKey: string, rule: LoginFailureRule): string[] {
+    return Array.from({ length: rule.threshold }, (_, place) => loginPlaceKey(bucketKey, place));
   }
 
   #slotKeys(key: string): string[] {
@@ -241,8 +281,4 @@ export class ClientLoginLimiter {
   #key(rule: LoginFailureRule, subject: string): string {
     return this.config.otpHmacKey.hmacSha256Hex(JSON.stringify([rule.domain, subject]));
   }
-}
-
-function inFlightOf(row: BucketRow): number {
-  return row.idle_age >= LOGIN_IN_FLIGHT_STALE_SECONDS ? 0 : row.failures;
 }

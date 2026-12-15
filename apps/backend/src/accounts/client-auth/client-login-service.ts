@@ -85,10 +85,16 @@ export class ClientLoginService {
       }
       user = await this.#verifiedUser(input);
     } catch (error) {
-      await this.loginLimiter.settle(attempt, error instanceof AppError && error.code === 'INVALID_CREDENTIALS' ? 'FAILURE' : 'ABORTED');
+      const wrongPassword = error instanceof AppError && error.code === 'INVALID_CREDENTIALS';
+      const held = await this.loginLimiter.settle(attempt, wrongPassword ? 'FAILURE' : 'ABORTED');
+      if (wrongPassword && !held) {
+        throw new AppError('LOGIN_RATE_LIMITED');
+      }
       throw error;
     }
-    await this.loginLimiter.settle(attempt, 'SUCCESS');
+    if (!(await this.loginLimiter.settle(attempt, 'SUCCESS'))) {
+      throw new AppError('LOGIN_RATE_LIMITED');
+    }
 
     const capture: IdentityCapture = { identity: undefined };
     const denied: { disabledUserId: string | undefined } = { disabledUserId: undefined };

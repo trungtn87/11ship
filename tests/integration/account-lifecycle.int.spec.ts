@@ -21,7 +21,7 @@ import {
   sessionCookies,
   startAdminApp,
 } from './support/admin-fixtures';
-import { api, ApiResponse, dataOf, errorCode, grantRole, PASSWORD, Phone, randomPhone } from './support/auth-fixtures';
+import { ageVerification, api, ApiResponse, dataOf, errorCode, grantRole, PASSWORD, Phone, randomPhone } from './support/auth-fixtures';
 import { systemSession, SystemSession } from './support/provisioning-fixtures';
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
@@ -774,7 +774,10 @@ describe('account lifecycle, scopes and system settings', () => {
       for (const reason of ['VIOLATION', 'SECURITY'] as const) {
         const user = await seedUser({ roles: ['CUSTOMER'], status: 'DISABLED', lockReason: reason });
         const registerOtp = await api(base(), 'POST', '/auth/phone-verifications', { body: { phone: user.phone.local, purpose: 'REGISTER' } });
-        expect([registerOtp.status, errorCode(registerOtp)]).toEqual([409, 'PHONE_ALREADY_REGISTERED']);
+        expect(registerOtp.status).toBe(201);
+        expect(await nextSms()).not.toBeNull();
+        await ageVerification(app.pool, String(dataOf(registerOtp).verification_id), 90);
+        await app.clearLimits();
         const current = adminData(await getSettings(sys()));
         await postSettings(sys(), settingsBody(Number(current.version), false, true));
         const direct = await registerClient(registerBody(user.phone));

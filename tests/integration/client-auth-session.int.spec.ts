@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
-import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { Argon2idPasswordHasher, PASSWORD_HASHER } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { ClientLoginLimiter, LoginAttempt } from '../../apps/backend/src/accounts/client-auth/client-login-limiter';
 import { eventually } from './support/async-helpers';
 import {
@@ -427,6 +427,67 @@ describe('M01.04 — client login, me, context, logout', () => {
         return countRows(app.pool, 'SELECT 1 FROM app.client_login_failures WHERE locked_until > clock_timestamp()');
       }
 
+      async function ageInFlight(): Promise<void> {
+        await app.pool.query(
+          `UPDATE app.client_login_failures
+              SET window_started_at = window_started_at - interval '121 seconds', updated_at = updated_at - interval '121 seconds'
+            WHERE locked_until IS NULL`,
+        );
+      }
+
+      it('two wrong logins sent together count twice and leave no place held', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const user = await newCustomer();
+          const responses = await Promise.all([login(user, { password: 'Wrong-Password-1' }), login(user, { password: 'Wrong-Password-1' })]);
+          expect(responses.map((response) => errorCode(response))).toEqual(['INVALID_CREDENTIALS', 'INVALID_CREDENTIALS']);
+          expect(await lockOf(phoneBucket(user.phone.normalized))).toEqual({ failures: 2, lock_rounds: 0, seconds: null });
+          const next = await admitAll(5, () => user.phone.normalized, '203.0.113.12');
+          expect(next.admitted).toHaveLength(3);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it.each(['ABORTED', 'SUCCESS', 'FAILURE'] as const)(
+        'an attempt past 120 seconds that settles late as %s frees nobody else\'s place and opens no sixth one',
+        async (outcome) => {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+          try {
+            const phone = randomPhone().normalized;
+            const expired = (await admitAll(1, () => phone, '203.0.113.13')).admitted[0] as LoginAttempt;
+            await ageInFlight();
+            const fresh = await admitAll(5, () => phone, '203.0.113.13');
+            expect(fresh.admitted).toHaveLength(5);
+            expect(await limiter().settle(expired, outcome)).toBe(false);
+            await expect(limiter().admit(phone, '203.0.113.13')).rejects.toMatchObject({ code: 'LOGIN_RATE_LIMITED' });
+            expect((await lockOf(phoneBucket(phone)))?.failures).toBe(outcome === 'FAILURE' ? 1 : 0);
+            for (const attempt of fresh.admitted) expect(await limiter().settle(attempt, 'ABORTED')).toBe(true);
+          } finally {
+            await app.pool.query('DELETE FROM app.client_login_failures');
+          }
+        },
+      );
+
+      it('a right password whose check outlives its place signs nobody in and can simply be sent again', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        const hasher = app.running.app.get<Argon2idPasswordHasher>(PASSWORD_HASHER, { strict: false });
+        const verify = hasher.verify.bind(hasher);
+        const spy = jest.spyOn(hasher, 'verify').mockImplementationOnce(async (hash, password) => {
+          await ageInFlight();
+          return verify(hash, password);
+        });
+        try {
+          const user = await newCustomer();
+          const late = await login(user);
+          expect([late.status, errorCode(late)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+          expect((await login(user)).status).toBe(200);
+        } finally {
+          spy.mockRestore();
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
       it('twenty-five wrong passwords that pass the check together verify at most five and open exactly one 15-minute round', async () => {
         await app.pool.query('DELETE FROM app.client_login_failures');
         try {
@@ -500,8 +561,8 @@ describe('M01.04 — client login, me, context, logout', () => {
              VALUES ($1, 0, 1, clock_timestamp(), clock_timestamp() + interval '900 seconds', clock_timestamp())`,
             [phoneBucket(phone)],
           );
-          await limiter().settle({ phoneKey: phoneBucket(phone), ipKey: ipBucket('203.0.113.11') }, 'SUCCESS');
-          await limiter().settle({ phoneKey: phoneBucket(phone), ipKey: ipBucket('203.0.113.11') }, 'FAILURE');
+          await limiter().settle({ phoneKey: phoneBucket(phone), ipKey: ipBucket('203.0.113.11'), places: [] }, 'SUCCESS');
+          await limiter().settle({ phoneKey: phoneBucket(phone), ipKey: ipBucket('203.0.113.11'), places: [] }, 'FAILURE');
           const kept = await lockOf(phoneBucket(phone));
           expect([kept?.failures, kept?.lock_rounds]).toEqual([0, 1]);
           expect(kept?.seconds).toBeGreaterThan(880);

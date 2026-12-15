@@ -193,7 +193,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | notification_broadcasts | SELECT, INSERT, UPDATE (M08: preserves the batch checkpoint and idempotent receipt for a SYSTEM announcement) |
 | notifications | SELECT, INSERT, UPDATE, DELETE (M08: the inbox; read marks and the refreshed new-offers card are UPDATEs; DELETE only by the retention purge after the total window) |
 | notification_pushes | SELECT, INSERT, UPDATE, DELETE (M08: one push attempt per notification with its retry state; DELETE only with its notification by the retention purge) |
-| notification_consumed_events | SELECT, INSERT, DELETE (M08: outbox event ids already consumed (dedupe); old ids are deleted by the retention pass) |
+| notification_consumed_events | SELECT, INSERT, DELETE (M08: outbox event ids already consumed (dedupe); old ids are deleted by the retention pass; plus a column grant on outcome only, `GRANT UPDATE (outcome)`, so an event older than 24 hours can be marked) |
 | notification_reminders | SELECT, INSERT, UPDATE, DELETE (M08: due reminders from M07 events, resolved once; resolved rows are deleted by the retention pass) |
 | notification_offer_rounds | SELECT, INSERT, DELETE (M08: one row per Shipper, delivery and search round (at most one push); old rows are deleted by the retention pass) |
 | notification_settings | SELECT, INSERT, UPDATE (M08: the account's own notification settings per app) |

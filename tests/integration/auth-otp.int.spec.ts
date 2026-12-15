@@ -330,11 +330,30 @@ describe('M01-A1 — OTP request and verification', () => {
     expect((await rowsOf(phone.normalized)).map((r) => r.status)).toEqual(['PENDING']);
   });
 
-  it('refuses an OTP request for a phone that already has an account', async () => {
+  it('answers an OTP request the same way for a phone with or without an account and counts both against the same quota', async () => {
     const user = await registerUser(app);
-    const response = await requestOtp(user.phone.local, user.phone.normalized);
-    expect(response.status).toBe(409);
-    expect(errorCode(response)).toBe('PHONE_ALREADY_REGISTERED');
+    await ageVerification(app.pool, String((await rowsOf(user.phone.normalized))[0]?.verification_id), 90_000);
+    const stranger = randomPhone();
+    const observed = [];
+    for (const phone of [stranger, user.phone]) {
+      const before = (await rowsOf(phone.normalized)).length;
+      const first = await requestOtp(phone.local, phone.normalized);
+      const second = await requestOtp(phone.local, phone.normalized);
+      const rows = await rowsOf(phone.normalized);
+      expect(app.provider.lastOtpFor(phone.normalized)).toMatch(/^[0-9]{6}$/);
+      observed.push({
+        first: first.status,
+        keys: Object.keys(dataOf(first)).sort(),
+        expires: dataOf(first).expires_in_seconds,
+        resend: dataOf(first).resend_after_seconds,
+        second: second.status,
+        code: errorCode(second),
+        added: rows.length - before,
+        last: rows[rows.length - 1]?.status,
+      });
+    }
+    expect(observed[1]).toEqual(observed[0]);
+    expect(observed[0]).toMatchObject({ first: 201, second: 429, code: 'OTP_RATE_LIMITED', added: 1, last: 'PENDING' });
   });
 
   it('uses the configured TTL and the SYSTEM cooldown in the response', async () => {
