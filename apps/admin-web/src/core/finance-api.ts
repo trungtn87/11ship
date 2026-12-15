@@ -118,14 +118,15 @@ export function parseSepayQueue(data: Record<string, unknown>): readonly SepayHo
     const code = stringOrNull(raw?.code);
     const referenceCode = stringOrNull(raw?.reference_code);
     const accountLast4 = stringOrNull(raw?.account_last4);
+    const accountNumber = raw?.account_number === undefined ? null : stringOrNull(raw.account_number);
     const content = typeof raw?.content === 'string' ? raw.content : undefined;
     if (
       raw === undefined || inboxId === undefined || receivedAt === undefined || reason === undefined || !whole(raw.amount_vnd) ||
-      code === undefined || referenceCode === undefined || accountLast4 === undefined || content === undefined
+      code === undefined || referenceCode === undefined || accountLast4 === undefined || accountNumber === undefined || content === undefined
     ) {
       return undefined;
     }
-    items.push({ inboxId, receivedAt, amountVnd: raw.amount_vnd, code, referenceCode, reasonCode: reason, content, accountLast4 });
+    items.push({ inboxId, receivedAt, amountVnd: raw.amount_vnd, code, referenceCode, reasonCode: reason, content, accountLast4, accountNumber });
   }
   return items;
 }

@@ -122,6 +122,11 @@ describe('account deletion of a shop owner waits for the shop wallet to be settl
     expect(disable).not.toHaveBeenCalled();
   });
 
+  it('the refusal message names the 24 hour top-up request window', async () => {
+    const { svc } = service({ balanceVnd: 0n, shop: { unsettledFees: 1 } });
+    await expect(confirm(svc)).rejects.toThrow(/last 24 hours/);
+  });
+
   it('the shop side is read after the Shipper locks, under the shop and wallet locks', async () => {
     const { svc, order } = service({ balanceVnd: 0n });
     await confirm(svc);

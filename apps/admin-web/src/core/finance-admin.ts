@@ -320,6 +320,7 @@ export interface SepayHold {
   readonly reasonCode: string;
   readonly content: string;
   readonly accountLast4: string | null;
+  readonly accountNumber: string | null;
 }
 
 export type SepayDismissReason = 'NOT_A_TOPUP' | 'OTHER_CUSTOMER_PAYMENT' | 'DUPLICATE' | 'OTHER';

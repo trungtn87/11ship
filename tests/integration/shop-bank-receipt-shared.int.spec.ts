@@ -21,6 +21,8 @@ import { REPO_ROOT } from './support/test-helpers';
 const AMOUNT = 100_000;
 const MIGRATION = readFileSync(join(REPO_ROOT, 'database', 'migrations', '1799625600000_shop-topup-shared-bank-receipt.sql'), 'utf8');
 const UP_SQL = MIGRATION.split('-- Down Migration')[0]!;
+const RUNBOOK = readFileSync(join(REPO_ROOT, 'ops', 'runbooks', 'vps-safe-update.md'), 'utf8').replaceAll('\r\n', '\n');
+const DUPLICATE_CHECK_SQL = RUNBOOK.split('Kiểm chỉ đọc trước deploy')[1]!.split('```sql\n')[1]!.split('```')[0]!.replace(/;\s*$/, '');
 
 describe('One bank transaction serves one purpose: shop wallet top-up and shop payment (real PostgreSQL)', () => {
   let admin: AdminApp;
@@ -244,6 +246,48 @@ describe('One bank transaction serves one purpose: shop wallet top-up and shop p
     expect(await outcomeOf(txid, payment)).toMatchObject({ topups: 0, receipts: 1, inbox_state: 'NEEDS_ADMIN', inbox_reason: 'BANK_TRANSACTION_ALREADY_RECORDED' });
   });
 
+  async function heldRow(gateway: string, txid: string, at: string): Promise<string> {
+    const inboxId = randomUUID();
+    await admin.pool.query(
+      `INSERT INTO app.sepay_transfer_inbox (inbox_id, sepay_transaction_uuid, gateway, account_number, transfer_type, transfer_amount_vnd, transaction_at, code, content, reference_code, state, reason_code, received_at, processed_at)
+       VALUES ($1::uuid, $2::uuid, $3, $4, 'in', $5, $6::timestamptz, NULL, 'chuyen tien', $7, 'NEEDS_ADMIN', 'NO_CODE', now(), now())`,
+      [inboxId, randomUUID(), gateway, accountNumber, AMOUNT, at, txid],
+    );
+    return inboxId;
+  }
+
+  const inboxStateOf = async (inboxId: string) => (await admin.pool.query<{ state: string; reason_code: string | null }>('SELECT state, reason_code FROM app.sepay_transfer_inbox WHERE inbox_id=$1::uuid', [inboxId])).rows[0]!;
+
+  it('a webhook credit closes only the queue item of its own bank, never the same account, reference and amount of another bank', async () => {
+    const txid = reference();
+    const sameBank = await heldRow('MBBank', txid, '2026-12-13T09:00:01+07:00');
+    const otherBank = await heldRow('VPBank', txid, '2026-12-13T09:00:02+07:00');
+    await credit((await topupRequest()).transferCode, txid);
+    expect(await inboxStateOf(sameBank)).toEqual({ state: 'LINKED', reason_code: 'ALREADY_RECORDED' });
+    expect(await inboxStateOf(otherBank)).toEqual({ state: 'NEEDS_ADMIN', reason_code: 'NO_CODE' });
+  });
+
+  it('a poller item that commits after the webhook credited the transfer waits for it and is closed, not left open', async () => {
+    const txid = reference();
+    const code = (await topupRequest()).transferCode;
+    const client = await admin.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await settlement().settle(contextOf(client), bankEvent(code, txid), CONFIG);
+      const lateEvent = { ...bankEvent(code, txid), webhookEventId: null, sepayTransactionUuid: randomUUID(), code: null, transactionAtIso: '2026-12-13T09:00:05+07:00', transactionDateText: '2026-12-13 09:00:05' };
+      const poller = transactions().withTransaction((c) => settlement().settle(c, lateEvent, CONFIG));
+      await blocked();
+      await client.query('COMMIT');
+      await poller;
+      const rows = await admin.pool.query<{ state: string }>('SELECT state FROM app.sepay_transfer_inbox WHERE reference_code=$1 ORDER BY received_at', [txid]);
+      expect(rows.rows.map((row) => row.state).sort()).toEqual(['CREDITED', 'LINKED']);
+    } finally {
+      await client.query('ROLLBACK').catch(() => undefined);
+      client.release();
+    }
+    expect((await admin.pool.query('SELECT 1 FROM app.shop_wallet_topups WHERE system_account_id=$1 AND canonical_transaction_id=$2', [accountId, txid])).rowCount).toBe(1);
+  });
+
   it('different transactions stay independent: both purposes succeed', async () => {
     const payment = await paymentRequest();
     const walletTxid = reference();
@@ -273,7 +317,11 @@ describe('One bank transaction serves one purpose: shop wallet top-up and shop p
         `INSERT INTO app.business_bank_receipts(bank_id,system_account_id,canonical_transaction_id,source_kind,source_id,amount_vnd,received_at) VALUES('MB',$1,$2,'SHOP_PAYMENT',$3,$4,now())`,
         [accountId, txid, payment, AMOUNT],
       );
+      const duplicates = async () =>
+        (await client.query<{ canonical_transaction_id: string; source_kind: string; source_id: string }>(DUPLICATE_CHECK_SQL)).rows.filter((row) => [txid, freshTxid].includes(row.canonical_transaction_id));
+      expect(await duplicates()).toEqual([expect.objectContaining({ canonical_transaction_id: txid, source_kind: 'SHOP_PAYMENT', source_id: payment })]);
       await client.query(UP_SQL);
+      expect(await duplicates()).toEqual([expect.objectContaining({ canonical_transaction_id: txid, source_kind: 'SHOP_PAYMENT', source_id: payment })]);
       const kinds = await client.query<{ canonical_transaction_id: string; source_kind: string }>(
         'SELECT canonical_transaction_id, source_kind FROM app.business_bank_receipts WHERE system_account_id=$1 AND canonical_transaction_id = ANY($2::text[])',
         [accountId, [txid, freshTxid]],

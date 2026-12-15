@@ -553,7 +553,7 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       const repository = new SepaySettlementRepository();
       const queued = await repository.listNeedsAdmin(ctx(), 500);
       const item = queued.find((row) => row.referenceCode === 'FTQUEUEITEM1');
-      expect(item).toMatchObject({ reason: 'AMOUNT_MISMATCH', transferAmountVnd: 150001, accountLast4: accountNumber.slice(-4) });
+      expect(item).toMatchObject({ reason: 'AMOUNT_MISMATCH', transferAmountVnd: 150001, accountLast4: accountNumber.slice(-4), accountNumber });
       const inboxId = await inboxIdOf(eventId);
       expect(await repository.dismissNeedsAdmin(ctx(), inboxId, 'NOT_A_TOPUP')).toEqual({ previousReason: 'AMOUNT_MISMATCH' });
       expect(await repository.dismissNeedsAdmin(ctx(), inboxId, 'NOT_A_TOPUP')).toBeUndefined();
