@@ -148,6 +148,7 @@ export class AdminTopupService {
           transaction_at: row.transactionAtIso,
           gateway: row.gateway,
           account_last4: row.accountLast4,
+          account_number: row.accountNumber,
           amount_vnd: row.transferAmountVnd,
           code: row.code,
           reference_code: row.referenceCode,

@@ -119,7 +119,7 @@ export const APP_ERROR_DEFINITIONS = {
   SHOP_WALLET_DEBT_BLOCKED: { status: 409, message: 'The shop wallet does not cover what the shop owes' },
   SHOP_BANK_NOT_FOUND: { status: 404, message: 'The shop has no bank account' },
   SHOP_WITHDRAWAL_OPEN: { status: 409, message: 'The shop has a withdrawal that is not finished' },
-  SHOP_WALLET_NOT_SETTLED: { status: 409, message: 'The shop wallet still holds money or owes fees: settle it before closing the account' },
+  SHOP_WALLET_NOT_SETTLED: { status: 409, message: 'The shop wallet still holds money, owes fees, has an unfinished withdrawal, or has a top-up request created in the last 24 hours: settle it, or wait until that request is older than 24 hours, before closing the account' },
   WALLET_FEE_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet fee parameters were changed by another request' },
   WALLET_PARAMETER_VERSION_CONFLICT: { status: 409, message: 'The wallet parameters were changed by another request' },
   WITHDRAWAL_AMOUNT_BELOW_MINIMUM: { status: 400, message: 'The withdrawal amount is below the current minimum' },

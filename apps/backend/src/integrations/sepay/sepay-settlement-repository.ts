@@ -18,6 +18,7 @@ export interface InboxQueueRow {
   readonly transactionAtIso: string;
   readonly gateway: string;
   readonly accountLast4: string;
+  readonly accountNumber: string;
   readonly transferAmountVnd: number;
   readonly code: string | null;
   readonly referenceCode: string;
@@ -45,6 +46,7 @@ interface QueueDbRow {
   transaction_at_iso: string;
   gateway: string;
   account_last4: string;
+  account_number: string;
   transfer_amount_vnd: string;
   code: string | null;
   reference_code: string;
@@ -149,11 +151,26 @@ export class SepaySettlementRepository {
     return result.rowCount ?? 0;
   }
 
+  async linkSettledSiblings(context: TransactionContext, event: SepayTransferEvent, settledInboxId: string, requestId: string): Promise<number> {
+    if (event.referenceCode === '') {
+      return 0;
+    }
+    const result = await context.query(
+      `UPDATE app.sepay_transfer_inbox
+          SET state = 'LINKED', reason_code = 'ALREADY_RECORDED', topup_request_id = $5::uuid,
+              processed_at = date_trunc('milliseconds', clock_timestamp())
+        WHERE state IN ('RECEIVED', 'NEEDS_ADMIN') AND inbox_id <> $1::uuid
+          AND account_number = $2 AND reference_code = $3 AND transfer_amount_vnd = $4::bigint`,
+      [settledInboxId, event.accountNumber, event.referenceCode, event.transferAmountVnd.toString(), requestId],
+    );
+    return result.rowCount ?? 0;
+  }
+
   async listNeedsAdmin(context: TransactionContext, limit: number): Promise<InboxQueueRow[]> {
     const result = await context.query<QueueDbRow>(
       `SELECT inbox_id::text AS inbox_id, (extract(epoch FROM received_at) * 1000)::bigint::text AS received_ms,
               to_char(transaction_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD"T"HH24:MI:SS') || '+07:00' AS transaction_at_iso,
-              gateway, right(account_number, 4) AS account_last4, transfer_amount_vnd::text AS transfer_amount_vnd, code, reference_code, reason_code, content
+              gateway, right(account_number, 4) AS account_last4, account_number, transfer_amount_vnd::text AS transfer_amount_vnd, code, reference_code, reason_code, content
          FROM app.sepay_transfer_inbox WHERE state = 'NEEDS_ADMIN'
          ORDER BY received_at, inbox_id LIMIT $1::int`,
       [limit],
@@ -164,6 +181,7 @@ export class SepaySettlementRepository {
       transactionAtIso: row.transaction_at_iso,
       gateway: row.gateway,
       accountLast4: row.account_last4,
+      accountNumber: row.account_number,
       transferAmountVnd: Number(row.transfer_amount_vnd),
       code: row.code,
       referenceCode: row.reference_code,

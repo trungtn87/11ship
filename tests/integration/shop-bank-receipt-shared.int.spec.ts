@@ -21,6 +21,8 @@ import { REPO_ROOT } from './support/test-helpers';
 const AMOUNT = 100_000;
 const MIGRATION = readFileSync(join(REPO_ROOT, 'database', 'migrations', '1799625600000_shop-topup-shared-bank-receipt.sql'), 'utf8');
 const UP_SQL = MIGRATION.split('-- Down Migration')[0]!;
+const RUNBOOK = readFileSync(join(REPO_ROOT, 'ops', 'runbooks', 'vps-safe-update.md'), 'utf8').replaceAll('\r\n', '\n');
+const DUPLICATE_CHECK_SQL = RUNBOOK.split('Kiểm chỉ đọc trước deploy')[1]!.split('```sql\n')[1]!.split('```')[0]!.replace(/;\s*$/, '');
 
 describe('One bank transaction serves one purpose: shop wallet top-up and shop payment (real PostgreSQL)', () => {
   let admin: AdminApp;
@@ -273,7 +275,11 @@ describe('One bank transaction serves one purpose: shop wallet top-up and shop p
         `INSERT INTO app.business_bank_receipts(bank_id,system_account_id,canonical_transaction_id,source_kind,source_id,amount_vnd,received_at) VALUES('MB',$1,$2,'SHOP_PAYMENT',$3,$4,now())`,
         [accountId, txid, payment, AMOUNT],
       );
+      const duplicates = async () =>
+        (await client.query<{ canonical_transaction_id: string; source_kind: string; source_id: string }>(DUPLICATE_CHECK_SQL)).rows.filter((row) => [txid, freshTxid].includes(row.canonical_transaction_id));
+      expect(await duplicates()).toEqual([expect.objectContaining({ canonical_transaction_id: txid, source_kind: 'SHOP_PAYMENT', source_id: payment })]);
       await client.query(UP_SQL);
+      expect(await duplicates()).toEqual([expect.objectContaining({ canonical_transaction_id: txid, source_kind: 'SHOP_PAYMENT', source_id: payment })]);
       const kinds = await client.query<{ canonical_transaction_id: string; source_kind: string }>(
         'SELECT canonical_transaction_id, source_kind FROM app.business_bank_receipts WHERE system_account_id=$1 AND canonical_transaction_id = ANY($2::text[])',
         [accountId, [txid, freshTxid]],

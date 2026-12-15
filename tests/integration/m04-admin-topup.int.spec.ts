@@ -474,8 +474,8 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     );
     expect(code(await get(bareLogin, '/finance/sepay-inbox/needs-admin'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(code(await get(recorderLogin, '/finance/sepay-inbox/needs-admin'))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
-    const listed = adminData(await get(readerLogin, '/finance/sepay-inbox/needs-admin')).items as Array<{ inbox_id: string; account_last4: string; content: string }>;
-    expect(listed.find((item) => item.inbox_id === inboxId)).toMatchObject({ account_last4: '7777', content: `queue fixture ${tag}` });
+    const listed = adminData(await get(readerLogin, '/finance/sepay-inbox/needs-admin')).items as Array<{ inbox_id: string; account_last4: string; account_number: string; content: string }>;
+    expect(listed.find((item) => item.inbox_id === inboxId)).toMatchObject({ account_last4: '7777', account_number: '7777777777', content: `queue fixture ${tag}` });
     expect(code(await send(readerLogin, `/finance/sepay-inbox/${inboxId}/dismiss`, { reason_code: 'NOT_A_TOPUP' }))).toEqual({ status: 403, code: 'ADMIN_FORBIDDEN' });
     expect(code(await send(recorderLogin, `/finance/sepay-inbox/${inboxId}/dismiss`, { reason_code: 'NOPE' }))).toEqual({ status: 400, code: 'ADMIN_INPUT_INVALID' });
     expect((await send(recorderLogin, `/finance/sepay-inbox/${inboxId}/dismiss`, { reason_code: 'NOT_A_TOPUP' })).status).toBe(200);

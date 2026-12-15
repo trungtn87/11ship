@@ -33,8 +33,27 @@ function isText(value: unknown, min: number, max: number): value is string {
   return typeof value === 'string' && value.length >= min && value.length <= max;
 }
 
-function instantOf(iso: string): boolean {
-  return !Number.isNaN(Date.parse(iso));
+function hasNul(values: readonly unknown[]): boolean {
+  return values.some((value) => typeof value === 'string' && value.includes('\u0000'));
+}
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  if (typeof value === 'object' && value !== null) {
+    const source = value as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(source)
+        .sort()
+        .map((key) => [key, canonicalize(source[key])]),
+    );
+  }
+  return value;
+}
+
+function canonicalJson(item: unknown, omitKey: string): string {
+  return JSON.stringify(canonicalize(item), (key, value: unknown) => (key === omitKey ? undefined : value)) ?? 'null';
 }
 
 export function parseSepayEvent(body: unknown): SepayTransferEvent | undefined {
@@ -52,11 +71,12 @@ export function parseSepayEvent(body: unknown): SepayTransferEvent | undefined {
   if (code !== null && !isText(code, 0, 64)) return undefined;
   if (raw.transferType !== 'in' && raw.transferType !== 'out') return undefined;
   if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return undefined;
+  if (hasNul([raw.gateway, raw.accountNumber, raw.content, raw.referenceCode, code])) return undefined;
   if (!isText(date, 19, 19)) return undefined;
   const parts = DATE_PATTERN.exec(date);
   if (parts === null) return undefined;
   const transactionAtIso = `${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6]}+07:00`;
-  if (!instantOf(transactionAtIso)) return undefined;
+  if (readableWallClock(transactionAtIso) === undefined) return undefined;
   return {
     webhookEventId: id,
     sepayTransactionUuid: null,
@@ -95,7 +115,7 @@ function readableWallClock(value: unknown): string | undefined {
 
 export function unreadableSepayTransaction(item: unknown, nowMs: number): UnreadableSepayTransaction {
   const raw = typeof item === 'object' && item !== null && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
-  const text = JSON.stringify(item, (key, value: unknown) => (key === 'accumulated' ? undefined : value)) ?? 'null';
+  const text = canonicalJson(item, 'accumulated');
   const sepayId = typeof raw.id === 'string' && UUID_PATTERN.test(raw.id) ? raw.id.toLowerCase() : null;
   const amount = Number(raw.amount_in);
   const wallClock = readableWallClock(raw.transaction_date) ?? vnWallClock(nowMs);
@@ -130,7 +150,7 @@ export function parseSepayApiTransaction(item: unknown): SepayTransferEvent | un
   if (!isText(when, 25, 25)) return undefined;
   const wallClock = readableWallClock(when);
   if (wallClock === undefined) return undefined;
-  if ([raw.account_number, raw.transaction_content, raw.bank_brand_name, code, reference].some((value) => typeof value === 'string' && value.includes('\u0000'))) return undefined;
+  if (hasNul([raw.account_number, raw.transaction_content, raw.bank_brand_name, code, reference])) return undefined;
   if (!isText(raw.account_number, 1, 40) || !isText(raw.transaction_content, 0, 2000) || !isText(raw.bank_brand_name, 1, 64)) return undefined;
   if (raw.transfer_type !== 'in') return undefined;
   if (code !== null && code !== undefined && !isText(code, 0, 64)) return undefined;

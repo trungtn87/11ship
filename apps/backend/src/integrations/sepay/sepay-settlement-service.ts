@@ -180,6 +180,7 @@ export class SepaySettlementService {
       payload: { request_id: found.requestId, state: resolved.state, version: resolved.version, actual_amount_vnd: event.transferAmountVnd },
     });
     await this.inbox.finish(context, inboxId, 'CREDITED', null, found.requestId);
+    await this.inbox.linkSettledSiblings(context, event, inboxId, found.requestId);
   }
 
   async #alreadyRecorded(context: TransactionContext, inboxId: string, systemAccountId: string, canonicalTransactionId: string): Promise<void> {
@@ -215,6 +216,7 @@ export class SepaySettlementService {
       metadata: { actual_amount_vnd: event.transferAmountVnd },
     });
     await this.inbox.finish(context, inboxId, 'CREDITED', null, requestId);
+    await this.inbox.linkSettledSiblings(context, event, inboxId, requestId);
   }
 
   async #hold(context: TransactionContext, inboxId: string, reason: string): Promise<void> {

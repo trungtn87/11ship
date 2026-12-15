@@ -290,6 +290,33 @@ describe('SePay reconciliation: cursor, pages and back-off', () => {
     expect(cursor.row.lastTransactionUuid).toBe(UUID_2);
   });
 
+  it('the same unreadable item with its keys in another order is kept once', async () => {
+    const store = freshStore();
+    const bad = { zeta: { b: 1, a: 2 }, alpha: [{ y: 1, x: 2 }], accumulated: 5 };
+    const swapped = { alpha: [{ x: 2, y: 1 }], accumulated: 9, zeta: { a: 2, b: 1 } };
+    const client = scriptedClient([page([bad], false), page([swapped], false)]);
+    const cursor = cursorRow();
+    const { job, options } = jobWith(store, client, cursor);
+    await job.runOnce(ENV_ON, options);
+    await job.runOnce(ENV_ON, options);
+    expect(store.inbox.size).toBe(1);
+    expect(store.creditCalls).toHaveLength(0);
+  });
+
+  it.each([
+    ['a NUL in the content', { transaction_content: `${CODE}\u0000 x` }],
+    ['a date that does not exist', { transaction_date: '2026-02-31T11:08:33+07:00' }],
+  ])('%s is kept for an Administrator and the cursor still moves to the next item', async (_name, damage) => {
+    const store = freshStore();
+    const client = scriptedClient([page([apiItem(damage), apiItem({ id: UUID_2, reference_number: 'FT2', transaction_date: '2026-11-19T12:00:00+07:00' })], false)]);
+    const cursor = cursorRow();
+    const { job, options } = jobWith(store, client, cursor);
+    expect((await job.runOnce(ENV_ON, options)).outcome).toBe('PAYLOAD_INVALID');
+    expect(cursor.row.lastTransactionUuid).toBe(UUID_2);
+    expect(store.inbox.get(UUID_1)).toMatchObject({ state: 'NEEDS_ADMIN', reason: 'PAYLOAD_INVALID' });
+    expect(store.topups).toBe(1);
+  });
+
   it('an item with no usable id, time or amount is still kept once, under a fingerprint that never becomes the cursor', async () => {
     const store = freshStore();
     const client = scriptedClient([page([{ unexpected: true }], false), page([{ unexpected: true }], false)]);

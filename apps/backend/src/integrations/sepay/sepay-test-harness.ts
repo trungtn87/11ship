@@ -100,6 +100,19 @@ export function buildService(store: Store): { service: SepayWebhookService; tran
       if (key === undefined) throw new Error('unknown inbox row');
       store.inbox.set(key, { state, reason, topupRequestId });
     },
+    linkSettledSiblings: async (_c: unknown, event: SepayTransferEvent, settledInboxId: string, requestId: string) => {
+      if (event.referenceCode === '') return 0;
+      let linked = 0;
+      for (const [natural, row] of store.inbox.entries()) {
+        const other = store.inboxEvents.get(natural);
+        if (store.inboxIds.get(natural) === settledInboxId || other === undefined || (row.state !== 'RECEIVED' && row.state !== 'NEEDS_ADMIN')) continue;
+        if (other.accountNumber === event.accountNumber && other.referenceCode === event.referenceCode && other.transferAmountVnd === event.transferAmountVnd) {
+          store.inbox.set(natural, { state: 'LINKED', reason: 'ALREADY_RECORDED', topupRequestId: requestId });
+          linked += 1;
+        }
+      }
+      return linked;
+    },
   };
   const settlement = new SepaySettlementService(
     inbox as never,

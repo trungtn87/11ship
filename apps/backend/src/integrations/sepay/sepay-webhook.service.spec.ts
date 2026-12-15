@@ -226,3 +226,89 @@ describe('SePay webhook service: refusals before any database work', () => {
     expect(store.creditCalls).toHaveLength(0);
   });
 });
+
+describe('SePay webhook service: stable identity, damaged records and queue items of the same transfer', () => {
+  const reordered = (raw: Buffer): Buffer => {
+    const parsed = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
+    return Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(parsed).reverse())), 'utf8');
+  };
+
+  it('the same payload with its keys in another order credits once', async () => {
+    const store = freshStore();
+    const { service } = buildService(store);
+    const first = body();
+    await receive(service, first);
+    const second = reordered(first);
+    expect(second.equals(first)).toBe(false);
+    expect(await receive(service, second)).toEqual({ status: 200, body: { success: true } });
+    expect(store.creditCalls).toHaveLength(1);
+    expect(store.topups).toBe(1);
+    expect(store.inbox.size).toBe(1);
+  });
+
+  it.each([
+    ['a NUL in the content', { content: `${CODE}\u0000 chuyen tien` }],
+    ['a NUL in the reference', { referenceCode: 'FT24\u00001234' }],
+    ['a NUL in the account number', { accountNumber: '0123\u0000456789' }],
+    ['a date that does not exist', { transactionDate: '2026-02-31 10:00:00' }],
+    ['an hour that does not exist', { transactionDate: '2026-11-19 25:08:33' }],
+    ['year zero', { transactionDate: '0000-11-19 11:08:33' }],
+  ])('refuses %s with 400 and records nothing', async (_name, overrides) => {
+    const store = freshStore();
+    const { service, transactions } = buildService(store);
+    expect(await receive(service, body(overrides))).toEqual({ status: 400, body: { success: false, error: 'PAYLOAD_INVALID' } });
+    expect(store.inbox.size).toBe(0);
+    expect(store.creditCalls).toHaveLength(0);
+    expect(transactions.count).toBe(0);
+  });
+
+  it('a queue item of the same transfer is closed when the webhook credits it, and a credit is never repeated', async () => {
+    const store = freshStore();
+    const { service } = buildService(store);
+    const raw = body();
+    const heldEvent = {
+      webhookEventId: null,
+      sepayTransactionUuid: '0b2c3d4e-0000-4000-8000-000000000001',
+      gateway: 'MBBank',
+      transactionAtIso: '2026-11-19T11:08:34+07:00',
+      transactionDateText: '2026-11-19 11:08:34',
+      accountNumber: '0123456789',
+      code: null,
+      content: 'chuyen tien',
+      transferType: 'in' as const,
+      transferAmountVnd: 150000,
+      referenceCode: 'FT24012345678',
+    };
+    store.inbox.set('held', { state: 'NEEDS_ADMIN', reason: 'NO_CODE', topupRequestId: null });
+    store.inboxEvents.set('held', heldEvent);
+    store.inboxIds.set('held', 'c0c0c0c0-0000-4000-8000-000000000002');
+    await receive(service, raw);
+    expect(store.topups).toBe(1);
+    expect(store.inbox.get('held')).toEqual({ state: 'LINKED', reason: 'ALREADY_RECORDED', topupRequestId: REQUEST_ID });
+    await receive(service, reordered(raw));
+    expect(store.topups).toBe(1);
+    expect(store.creditCalls).toHaveLength(1);
+  });
+
+  it('a queue item of a different transfer stays open', async () => {
+    const store = freshStore();
+    const { service } = buildService(store);
+    store.inbox.set('other', { state: 'NEEDS_ADMIN', reason: 'NO_CODE', topupRequestId: null });
+    store.inboxEvents.set('other', {
+      webhookEventId: null,
+      sepayTransactionUuid: '0b2c3d4e-0000-4000-8000-000000000003',
+      gateway: 'MBBank',
+      transactionAtIso: '2026-11-19T11:08:33+07:00',
+      transactionDateText: '2026-11-19 11:08:33',
+      accountNumber: '0123456789',
+      code: null,
+      content: 'khac',
+      transferType: 'in',
+      transferAmountVnd: 150000,
+      referenceCode: 'FT99999999999',
+    });
+    store.inboxIds.set('other', 'c0c0c0c0-0000-4000-8000-000000000004');
+    await receive(service, body());
+    expect(store.inbox.get('other')).toEqual({ state: 'NEEDS_ADMIN', reason: 'NO_CODE', topupRequestId: null });
+  });
+});

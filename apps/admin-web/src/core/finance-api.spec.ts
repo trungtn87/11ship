@@ -138,15 +138,21 @@ describe('finance API (B3a) - requests', () => {
 
 describe('SePay hold queue', () => {
   it('reads the held transfers and refuses a malformed row', () => {
-    const row = { inbox_id: ID, received_at: '2026-11-27T03:00:00.000Z', amount_vnd: 100000, code: null, reference_code: 'FT1', reason_code: 'NO_CODE', content: 'chuyen tien', account_last4: '1234' };
-    expect(parseSepayQueue({ items: [row] })).toEqual([{ inboxId: ID, receivedAt: row.received_at, amountVnd: 100000, code: null, referenceCode: 'FT1', reasonCode: 'NO_CODE', content: 'chuyen tien', accountLast4: '1234' }]);
+    const row = { inbox_id: ID, received_at: '2026-11-27T03:00:00.000Z', amount_vnd: 100000, code: null, reference_code: 'FT1', reason_code: 'NO_CODE', content: 'chuyen tien', account_last4: '1234', account_number: '0123451234' };
+    expect(parseSepayQueue({ items: [row] })).toEqual([{ inboxId: ID, receivedAt: row.received_at, amountVnd: 100000, code: null, referenceCode: 'FT1', reasonCode: 'NO_CODE', content: 'chuyen tien', accountLast4: '1234', accountNumber: '0123451234' }]);
     expect(parseSepayQueue({ items: [{ ...row, amount_vnd: -1 }] })).toBeUndefined();
     expect(parseSepayQueue({})).toBeUndefined();
   });
 
-  const held = { inbox_id: ID, received_at: '2026-11-27T03:00:00.000Z', amount_vnd: 100000, code: null, reference_code: null, reason_code: 'NO_CODE', content: '', account_last4: null };
+  const held = { inbox_id: ID, received_at: '2026-11-27T03:00:00.000Z', amount_vnd: 100000, code: null, reference_code: null, reason_code: 'NO_CODE', content: '', account_last4: null, account_number: null };
   it('accepts null for code, reference_code and account_last4, and an empty content', () => {
-    expect(parseSepayQueue({ items: [held] })).toEqual([{ inboxId: ID, receivedAt: held.received_at, amountVnd: 100000, code: null, referenceCode: null, reasonCode: 'NO_CODE', content: '', accountLast4: null }]);
+    expect(parseSepayQueue({ items: [held] })).toEqual([{ inboxId: ID, receivedAt: held.received_at, amountVnd: 100000, code: null, referenceCode: null, reasonCode: 'NO_CODE', content: '', accountLast4: null, accountNumber: null }]);
+  });
+
+  it('keeps the whole account number and bank reference, never a shortened form', () => {
+    const row = { ...held, reference_code: 'FT26121500123456789012345', account_number: '0123456789012345' };
+    expect(parseSepayQueue({ items: [row] })).toMatchObject([{ referenceCode: 'FT26121500123456789012345', accountNumber: '0123456789012345' }]);
+    expect(parseSepayQueue({ items: [{ ...row, account_number: 5 }] })).toBeUndefined();
   });
 
   for (const field of ['code', 'reference_code', 'account_last4', 'content'] as const) {
