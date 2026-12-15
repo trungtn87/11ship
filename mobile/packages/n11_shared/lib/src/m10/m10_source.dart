@@ -23,6 +23,10 @@ String _m10FailureText(M07Failure failure) {
       return 'Giờ hẹn chưa phù hợp với lịch hoạt động của quán.';
     case 'ORDER_ADDRESS_INVALID':
       return 'Địa chỉ giao không còn dùng được. Hãy chọn lại địa chỉ.';
+    case 'ORDER_OPEN_LIMIT_REACHED':
+      return 'Bạn đang có nhiều đơn chưa hoàn tất. Vui lòng chờ các đơn hiện tại xong rồi đặt thêm.';
+    case 'ORDER_RATE_LIMITED':
+      return 'Bạn đặt đơn quá nhanh. Vui lòng thử lại sau ít phút.';
     case 'ORDER_EMPTY':
       return 'Đơn không còn món nào nên chưa xác nhận được.';
     case 'ORDER_CHANGE_REASON_REQUIRED':

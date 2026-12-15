@@ -35,7 +35,7 @@ SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. Mỗi mục: câu hỏi ngắn, 
 | OD-3 | Giữ `wallet.adjustment.post` SYSTEM-only; sửa baseline. Không cấp điều chỉnh tiền trực tiếp cho ADMIN; nếu cần chỉnh tay thì làm workflow có chứng từ/audit riêng | sửa baseline |
 | OD-4 | Hoãn mã giao dịch ngân hàng duy nhất tới khi hoàn thiện đối soát thủ công B04-08; khi làm thật, reference ngân hàng phải chống xử lý trùng. Không chặn Phase 3 | hoãn |
 | OD-5 | Khóa tạo DIRECT mới qua `POST /v1/shop/me/deliveries`; giữ đọc/xử lý DIRECT lịch sử; xóa `ShopCallScreen` ở cleanup; luồng Gọi shipper chế độ Khách hàng giữ nguyên (đúng M07-R-05) | cleanup |
-| OD-6 | Mặc định 20 phút nhắc quán, 40 phút vào hàng đợi Admin; giữ mốc tự hủy 60 phút. Khi làm phải nối M10 → M08 → M12 Action Queue, không chỉ gửi thông báo | triển khai sau |
+| OD-6 | Đơn PREPARING chưa gọi shipper không tự hủy. Nhắc quán một lần ở phút 20, vào hàng đợi Admin ở phút 40; hai mốc cố định bằng hằng số trong code, không do SYSTEM cấu hình. Đơn hẹn giờ tính mốc từ max(confirmed_at, scheduled_for trừ 30 phút) và vẫn nhắc cả khi đã quá giờ hẹn. Chống nhắc trùng bằng sự kiện `order.dispatch_reminder` trong `order_events`. Phải nối M10 → M08 → M12 Action Queue, không chỉ gửi thông báo | đã triển khai |
 | OD-7 | OTP + mật khẩu mới được khôi phục DELETE_REQUEST về ACTIVE; sửa baseline. Chỉ khôi phục trạng thái tài khoản, không tự gỡ SUSPENDED của role shipper/chủ quán | sửa baseline |
 | OD-8 | Tạm giữ 120 s pickup + 60 s handoff, ghi là tham số provisional, chưa phải hằng số nghiệp vụ đã nghiệm thu; Phase 6 đo rồi chốt | Phase 6 |
 | OD-9 | Giữ cả hai ngưỡng: 120 s = vị trí đủ mới cho nghiệp vụ live/nhận đơn; 600 s = stale cho theo dõi/Admin. Sửa baseline mô tả hai ý nghĩa riêng | sửa baseline |
@@ -48,6 +48,8 @@ SHA `549572696efb4bbc18af3c362b7f56a5fcd335e6`. Mỗi mục: câu hỏi ngắn, 
 | OD-16 | Chốt 300 ký tự cho liên kết/liên hệ quán; sửa baseline 160 → 300 | sửa baseline |
 | OD-17 | Không thêm hàng loạt mọi thứ trong code vào Functional Baseline. Chính sách hoa hồng là nghiệp vụ thật → thêm requirement; review moderation nếu là chức năng Admin chủ đích → thêm vào M11; reconciliation và transport middleware → baseline kỹ thuật/ops/bảo mật. **Mức nạp/rút tối thiểu không được hợp thức hóa chỉ vì bảng DB có sẵn**: coi là policy chưa được Owner duyệt cho tới khi có quyết định kinh doanh cụ thể | sửa baseline |
 | OD-18 | Sửa baseline theo kiến trúc hiện hành: giỏ hàng server-authoritative theo tài khoản, app chỉ giữ cache cục bộ; địa chỉ mô tả rõ `pickup default` và `delivery default`, không ghi "chỉ một default" | sửa baseline |
+
+OD-6 được Owner quyết định lại trong các ngày 2026-12-12 đến 2026-12-14 và triển khai tại PR #615.
 
 Ghi chú của Owner về #294: nguyên nhân kiến trúc đã giải thích được (Home đo GPS → quán; quote/đơn đo quán → địa chỉ giao; định tuyến có hướng nên hai số không cùng một phép đo). Yêu cầu lớn hơn về đồng bộ ý nghĩa khoảng cách và tuyến hiển thị vẫn **chưa nghiệm thu**, nhất là M14-R-11 MISMATCH.
 
