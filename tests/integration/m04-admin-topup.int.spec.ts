@@ -6,6 +6,10 @@ import { ADMIN_PASSWORD, AdminApp, adminData, adminErrorCode, AdminResponse, coo
 import { begin, ok, post } from './support/activation-fixtures';
 import { countRows, createDriverFor, Phone, purgePhone, randomPhone } from './support/auth-fixtures';
 import { createInvitation, createPayload, systemSession, SystemSession } from './support/provisioning-fixtures';
+import { SepayConfig } from '../../apps/backend/src/integrations/sepay/sepay-config';
+import { parseSepayEvent } from '../../apps/backend/src/integrations/sepay/sepay-event';
+import { SepaySettlementService } from '../../apps/backend/src/integrations/sepay/sepay-settlement-service';
+import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 
 const tag = randomBytes(3).toString('hex').toUpperCase();
 const READ = 'wallet.read';
@@ -483,5 +487,54 @@ describe('M04-B2.2b — Admin top-up reconciliation and TOPUP posting', () => {
     const after = await admin.pool.query<{ state: string; reason_code: string }>('SELECT state, reason_code FROM app.sepay_transfer_inbox WHERE inbox_id = $1::uuid', [inboxId]);
     expect(after.rows).toEqual([{ state: 'IGNORED', reason_code: 'NOT_A_TOPUP' }]);
     expect(await auditCount(inboxId, 'admin.sepay_inbox.dismissed.v1')).toBe(1);
+  });
+
+  it('13. the webhook, the recovery of a held row and the Administrator confirmation of one transfer share one lock order: no deadlock, one credit, no open item', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const s = await newShipper();
+      const bank = { id: randomUUID(), number: String(Math.floor(1e11 + Math.random() * 9e11)) };
+      await admin.pool.query(
+        `INSERT INTO app.system_owned_bank_accounts(system_account_id,bank_id,account_number,account_holder,can_receive,created_at,updated_at) VALUES($1,'MB',$2,'TEST LOCK ORDER',true,now(),now())`,
+        [bank.id, bank.number],
+      );
+      accountIds.push(bank.id);
+      const reference = txid();
+      const transferCode = `NAP${s.requestId.replaceAll('-', '').slice(0, 10).toUpperCase()}`;
+      const event = parseSepayEvent({
+        id: randomInt(5_300_000_000, 6_000_000_000),
+        gateway: 'MBBank',
+        transactionDate: '2026-12-13 09:00:00',
+        accountNumber: bank.number,
+        subAccount: '',
+        code: transferCode,
+        content: `${transferCode} lock order`,
+        transferType: 'in',
+        description: '',
+        transferAmount: 100_000,
+        accumulated: 0,
+        referenceCode: reference,
+      });
+      if (event === undefined) throw new Error('fixture is not a valid SePay payload');
+      const heldId = randomUUID();
+      await admin.pool.query(
+        `INSERT INTO app.sepay_transfer_inbox (inbox_id, sepay_transaction_uuid, gateway, account_number, transfer_type, transfer_amount_vnd, transaction_at, code, content, reference_code, state, reason_code, received_at, processed_at)
+         VALUES ($1::uuid, $2::uuid, 'MBBank', $3, 'in', 100000, '2026-12-13T09:00:03+07:00', $4, $5, $6, 'RECEIVED', 'AUTO_TOPUP_DISABLED', now(), NULL)`,
+        [heldId, randomUUID(), bank.number, transferCode, `${transferCode} lock order`, reference],
+      );
+      const config = { autoCreditReady: true } as unknown as SepayConfig;
+      const transactions = admin.running.app.get(TransactionManager, { strict: false });
+      const settlement = admin.running.app.get(SepaySettlementService, { strict: false });
+      const outcomes = await Promise.allSettled([
+        transactions.withTransaction((c) => settlement.settle(c, event, config)),
+        transactions.withTransaction((c) => settlement.recoverOne(c, heldId, config)),
+        confirm(recorderLogin, s.requestId, confirmBody({ bank_id: 'MB', system_owned_account_id: bank.id, canonical_transaction_id: reference })),
+      ]);
+      for (const outcome of outcomes.slice(0, 2)) expect(outcome.status).toBe('fulfilled');
+      const manual = outcomes[2] as PromiseFulfilledResult<AdminResponse>;
+      expect([200, 409]).toContain(manual.value.status);
+      expect(await ledgerOf(s.walletId)).toHaveLength(1);
+      expect(await walletOf(s.walletId)).toEqual({ balance: '100000', version: '2' });
+      expect(await countRows(admin.pool, `SELECT 1 FROM app.sepay_transfer_inbox WHERE reference_code = $1 AND state IN ('RECEIVED', 'NEEDS_ADMIN')`, [reference])).toBe(0);
+    }
   });
 });

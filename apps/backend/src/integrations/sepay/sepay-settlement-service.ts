@@ -36,6 +36,7 @@ export class SepaySettlementService {
   ) {}
 
   async settle(context: TransactionContext, event: SepayTransferEvent, config: SepayConfig): Promise<boolean> {
+    await this.inbox.lockTransfer(context, event.accountNumber, event.referenceCode, event.transferAmountVnd.toString());
     const inboxId = randomUUID();
     const recorded = await this.inbox.insertReceived(context, event, inboxId);
     if (recorded) {
@@ -63,6 +64,11 @@ export class SepaySettlementService {
     if (!config.autoCreditReady) {
       return false;
     }
+    const peeked = await this.inbox.peekRecoverable(context, inboxId);
+    if (peeked === undefined) {
+      return false;
+    }
+    await this.inbox.lockTransfer(context, peeked.accountNumber, peeked.referenceCode, peeked.transferAmountVnd.toString());
     const claimed = await this.inbox.claimRecoverable(context, inboxId);
     if (claimed === undefined) {
       return false;
@@ -76,6 +82,11 @@ export class SepaySettlementService {
   }
 
   async #decide(context: TransactionContext, inboxId: string, event: SepayTransferEvent, config: SepayConfig): Promise<void> {
+    const settledRequestId = event.transferType === 'in' ? await this.inbox.findSettledSibling(context, event, inboxId) : undefined;
+    if (settledRequestId !== undefined) {
+      await this.inbox.finish(context, inboxId, 'LINKED', 'ALREADY_RECORDED', settledRequestId);
+      return;
+    }
     const decision = decideTransfer(event);
     if (decision.kind === 'IGNORED') {
       await this.inbox.finish(context, inboxId, 'IGNORED', decision.reason, null);

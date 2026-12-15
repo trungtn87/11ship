@@ -151,6 +151,42 @@ export class SepaySettlementRepository {
     return result.rowCount ?? 0;
   }
 
+  async lockTransfer(context: TransactionContext, accountNumber: string, referenceCode: string, amountVnd: string): Promise<void> {
+    if (referenceCode === '') {
+      return;
+    }
+    await context.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [`sepay-transfer|${accountNumber}|${referenceCode}|${amountVnd}`]);
+  }
+
+  async peekRecoverable(context: TransactionContext, inboxId: string): Promise<SepayTransferEvent | undefined> {
+    const result = await context.query<InboxEventRow>(
+      `SELECT webhook_event_id::text AS webhook_event_id, sepay_transaction_uuid::text AS sepay_transaction_uuid, gateway, account_number,
+              transfer_type, transfer_amount_vnd::text AS transfer_amount_vnd,
+              to_char(transaction_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS') AS transaction_text,
+              to_char(transaction_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD"T"HH24:MI:SS') || '+07:00' AS transaction_at_iso,
+              code, content, reference_code
+         FROM app.sepay_transfer_inbox
+        WHERE inbox_id = $1::uuid AND state = 'RECEIVED' AND reason_code = ANY($2::text[])`,
+      [inboxId, RECOVERABLE_HOLD_REASONS as string[]],
+    );
+    const row = result.rows[0];
+    return row === undefined ? undefined : toEvent(row);
+  }
+
+  async findSettledSibling(context: TransactionContext, event: SepayTransferEvent, inboxId: string): Promise<string | undefined> {
+    if (event.referenceCode === '') {
+      return undefined;
+    }
+    const result = await context.query<{ topup_request_id: string }>(
+      `SELECT topup_request_id::text AS topup_request_id FROM app.sepay_transfer_inbox
+        WHERE state IN ('CREDITED', 'LINKED') AND inbox_id <> $1::uuid AND topup_request_id IS NOT NULL
+          AND lower(gateway) = lower($2) AND account_number = $3 AND reference_code = $4 AND transfer_amount_vnd = $5::bigint
+        ORDER BY received_at LIMIT 1`,
+      [inboxId, event.gateway, event.accountNumber, event.referenceCode, event.transferAmountVnd.toString()],
+    );
+    return result.rows[0]?.topup_request_id;
+  }
+
   async linkSettledSiblings(context: TransactionContext, event: SepayTransferEvent, settledInboxId: string, requestId: string): Promise<number> {
     if (event.referenceCode === '') {
       return 0;
@@ -160,8 +196,8 @@ export class SepaySettlementRepository {
           SET state = 'LINKED', reason_code = 'ALREADY_RECORDED', topup_request_id = $5::uuid,
               processed_at = date_trunc('milliseconds', clock_timestamp())
         WHERE state IN ('RECEIVED', 'NEEDS_ADMIN') AND inbox_id <> $1::uuid
-          AND account_number = $2 AND reference_code = $3 AND transfer_amount_vnd = $4::bigint`,
-      [settledInboxId, event.accountNumber, event.referenceCode, event.transferAmountVnd.toString(), requestId],
+          AND lower(gateway) = lower($6) AND account_number = $2 AND reference_code = $3 AND transfer_amount_vnd = $4::bigint`,
+      [settledInboxId, event.accountNumber, event.referenceCode, event.transferAmountVnd.toString(), requestId, event.gateway],
     );
     return result.rowCount ?? 0;
   }

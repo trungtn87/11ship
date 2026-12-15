@@ -89,7 +89,7 @@ export class AdminTopupService {
   }
 
   reject(sessionToken: string | undefined, csrfHeader: unknown, requestId: string, body: RejectBody, key: string | readonly string[] | undefined, meta: { requestId: string }): Promise<IdempotentOutcome> {
-    return this.#command('reject', sessionToken, csrfHeader, requestId, { request_id: requestId, expected_version: body.expectedVersion, reason_code: body.reasonCode }, key, meta, async (context, locked, driverClosed, row) => {
+    return this.#command('reject', sessionToken, csrfHeader, requestId, { request_id: requestId, expected_version: body.expectedVersion, reason_code: body.reasonCode }, key, meta, undefined, async (context, locked, driverClosed, row) => {
       void driverClosed;
       const after = await this.#resolve(context, row, body.expectedVersion, 'REJECTED', locked);
       await this.#record(context, locked, meta.requestId, OPERATION.reject, after, { reason_code: body.reasonCode });
@@ -107,7 +107,8 @@ export class AdminTopupService {
       canonical_transaction_id: body.canonicalTransactionId,
       received_at: body.receivedAtIso,
     };
-    return this.#command('confirm', sessionToken, csrfHeader, requestId, logical, key, meta, async (context, locked, driverClosed, row, nowMs) => {
+    const transfer = { systemAccountId: body.systemAccountId, reference: body.canonicalTransactionId, amountVnd: BigInt(body.actualAmountVnd) };
+    return this.#command('confirm', sessionToken, csrfHeader, requestId, logical, key, meta, transfer, async (context, locked, driverClosed, row, nowMs) => {
       if (driverClosed) {
         throw new AppError('DRIVER_STATE_CONFLICT');
       }
@@ -193,6 +194,7 @@ export class AdminTopupService {
     logicalRequest: JsonObject,
     idempotencyKey: string | readonly string[] | undefined,
     meta: { requestId: string },
+    transfer: { readonly systemAccountId: string; readonly reference: string; readonly amountVnd: bigint } | undefined,
     apply: (context: TransactionContext, locked: LockedActor, driverClosed: boolean, row: AdminTopupRow, nowMs: number) => Promise<AdminTopupRow | { requestId: string }>,
   ): Promise<IdempotentOutcome> {
     void meta;
@@ -217,6 +219,12 @@ export class AdminTopupService {
         },
         async (context) => {
           const { locked, nowMs } = await this.#authorize(context, known, 'read', FINANCE_PERMISSION_TOPUP_RECORD);
+          if (transfer !== undefined) {
+            const transferAccount = await this.accounts.accountNumberOf(context, transfer.systemAccountId);
+            if (transferAccount !== undefined) {
+              await this.evidence.lockTransfer(context, transferAccount, transfer.reference, transfer.amountVnd.toString());
+            }
+          }
           const found = await this.requests.findById(context, requestId);
           if (found === undefined) {
             throw new AppError('TOPUP_REQUEST_NOT_FOUND');

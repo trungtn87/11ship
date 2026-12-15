@@ -311,4 +311,54 @@ describe('SePay webhook service: stable identity, damaged records and queue item
     await receive(service, body());
     expect(store.inbox.get('other')).toEqual({ state: 'NEEDS_ADMIN', reason: 'NO_CODE', topupRequestId: null });
   });
+
+  it('only the queue item of the same bank is closed: another bank with the same account, reference and amount stays open', async () => {
+    const store = freshStore();
+    const { service } = buildService(store);
+    const held = (uuid: string, gateway: string) => ({
+      webhookEventId: null,
+      sepayTransactionUuid: uuid,
+      gateway,
+      transactionAtIso: '2026-11-19T11:08:34+07:00',
+      transactionDateText: '2026-11-19 11:08:34',
+      accountNumber: '0123456789',
+      code: null,
+      content: 'chuyen tien',
+      transferType: 'in' as const,
+      transferAmountVnd: 150000,
+      referenceCode: 'FT24012345678',
+    });
+    store.inbox.set('same', { state: 'NEEDS_ADMIN', reason: 'NO_CODE', topupRequestId: null });
+    store.inboxEvents.set('same', held('0b2c3d4e-0000-4000-8000-000000000011', 'MBBank'));
+    store.inboxIds.set('same', 'c0c0c0c0-0000-4000-8000-000000000012');
+    store.inbox.set('other-bank', { state: 'NEEDS_ADMIN', reason: 'NO_CODE', topupRequestId: null });
+    store.inboxEvents.set('other-bank', held('0b2c3d4e-0000-4000-8000-000000000013', 'VPBank'));
+    store.inboxIds.set('other-bank', 'c0c0c0c0-0000-4000-8000-000000000014');
+    await receive(service, body());
+    expect(store.inbox.get('same')).toMatchObject({ state: 'LINKED' });
+    expect(store.inbox.get('other-bank')).toEqual({ state: 'NEEDS_ADMIN', reason: 'NO_CODE', topupRequestId: null });
+  });
+
+  it('a poller item that commits after the webhook credited the transfer is closed, never left open', async () => {
+    const store = freshStore();
+    const { service, settlement } = buildService(store);
+    await receive(service, body());
+    expect(store.topups).toBe(1);
+    const late = {
+      webhookEventId: null,
+      sepayTransactionUuid: '0b2c3d4e-0000-4000-8000-000000000021',
+      gateway: 'MBBank',
+      transactionAtIso: '2026-11-19T11:08:35+07:00',
+      transactionDateText: '2026-11-19 11:08:35',
+      accountNumber: '0123456789',
+      code: null,
+      content: 'chuyen tien',
+      transferType: 'in' as const,
+      transferAmountVnd: 150000,
+      referenceCode: 'FT24012345678',
+    };
+    await settlement.settle({} as never, late, { autoCreditReady: true } as never);
+    expect(store.inbox.get(late.sepayTransactionUuid)).toEqual({ state: 'LINKED', reason: 'ALREADY_RECORDED', topupRequestId: REQUEST_ID });
+    expect(store.topups).toBe(1);
+  });
 });

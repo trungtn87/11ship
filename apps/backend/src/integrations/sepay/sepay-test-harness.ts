@@ -100,13 +100,29 @@ export function buildService(store: Store): { service: SepayWebhookService; tran
       if (key === undefined) throw new Error('unknown inbox row');
       store.inbox.set(key, { state, reason, topupRequestId });
     },
+    lockTransfer: async () => undefined,
+    peekRecoverable: async (_c: unknown, inboxId: string): Promise<SepayTransferEvent | undefined> => {
+      const natural = naturalOfInboxId(inboxId);
+      const row = natural === undefined ? undefined : store.inbox.get(natural);
+      if (natural === undefined || row === undefined || row.state !== 'RECEIVED' || !RECOVERABLE.includes(row.reason ?? '')) return undefined;
+      return store.inboxEvents.get(natural);
+    },
+    findSettledSibling: async (_c: unknown, event: SepayTransferEvent, inboxId: string): Promise<string | undefined> => {
+      if (event.referenceCode === '') return undefined;
+      for (const [natural, row] of store.inbox.entries()) {
+        const other = store.inboxEvents.get(natural);
+        if (store.inboxIds.get(natural) === inboxId || other === undefined || row.topupRequestId === null || (row.state !== 'CREDITED' && row.state !== 'LINKED')) continue;
+        if (other.gateway.toLowerCase() === event.gateway.toLowerCase() && other.accountNumber === event.accountNumber && other.referenceCode === event.referenceCode && other.transferAmountVnd === event.transferAmountVnd) return row.topupRequestId;
+      }
+      return undefined;
+    },
     linkSettledSiblings: async (_c: unknown, event: SepayTransferEvent, settledInboxId: string, requestId: string) => {
       if (event.referenceCode === '') return 0;
       let linked = 0;
       for (const [natural, row] of store.inbox.entries()) {
         const other = store.inboxEvents.get(natural);
         if (store.inboxIds.get(natural) === settledInboxId || other === undefined || (row.state !== 'RECEIVED' && row.state !== 'NEEDS_ADMIN')) continue;
-        if (other.accountNumber === event.accountNumber && other.referenceCode === event.referenceCode && other.transferAmountVnd === event.transferAmountVnd) {
+        if (other.gateway.toLowerCase() === event.gateway.toLowerCase() && other.accountNumber === event.accountNumber && other.referenceCode === event.referenceCode && other.transferAmountVnd === event.transferAmountVnd) {
           store.inbox.set(natural, { state: 'LINKED', reason: 'ALREADY_RECORDED', topupRequestId: requestId });
           linked += 1;
         }
