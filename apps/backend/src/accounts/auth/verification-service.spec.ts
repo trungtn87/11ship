@@ -9,7 +9,7 @@ import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { ProofRow, VerificationRepository, VerificationRow, VerificationStatus } from './verification-repository';
 import { OtpRequestOnce, VerificationService } from './verification-service';
-import { DRIVER_BANK_PURPOSE, OTP_QUOTA_PURPOSES, SHOP_BANK_PURPOSE } from './auth-constants';
+import { DRIVER_BANK_PURPOSE, OTP_QUOTA_PURPOSES, RECOVER_ACCOUNT_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_PURPOSE } from './auth-constants';
 import { generateToken } from './tokens';
 
 const KEY = new OtpHmacKey(Buffer.alloc(32, 5));
@@ -407,6 +407,30 @@ describe('VerificationService.verifyOtp (task section 8)', () => {
       resourceId: ID,
     });
     expect(JSON.stringify(locking.denials)).not.toContain('000000');
+  });
+
+  it('a reset-family challenge still waiting for its SMS counts wrong attempts and locks exactly like a delivered one, so an unknown number looks the same as a registered one', async () => {
+    for (const purpose of [RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE]) {
+      const waiting = verifyRig({ purpose, status: 'PENDING_DELIVERY' }, 'PENDING', 1);
+      const wrong = await waiting.service.verifyOtp(ID, '000000', REQUEST_ID, purpose).catch((e: unknown) => e);
+      expect([purpose, (wrong as OtpRefusalError).code, (wrong as OtpRefusalError).details]).toEqual([purpose, 'OTP_INVALID', { attempts_remaining: 2 }]);
+      expect(waiting.events).toEqual(['lock', 'clock', 'wrong:3']);
+
+      const delivered = verifyRig({ purpose, status: 'PENDING' }, 'PENDING', 1);
+      const sameWrong = await delivered.service.verifyOtp(ID, '000000', REQUEST_ID, purpose).catch((e: unknown) => e);
+      expect([(sameWrong as OtpRefusalError).code, (sameWrong as OtpRefusalError).details]).toEqual([(wrong as OtpRefusalError).code, (wrong as OtpRefusalError).details]);
+      expect(delivered.events).toEqual(waiting.events);
+
+      const locking = verifyRig({ purpose, status: 'PENDING_DELIVERY' }, 'LOCKED', 3);
+      const locked = await locking.service.verifyOtp(ID, '000000', REQUEST_ID, purpose).catch((e: unknown) => e);
+      expect([(locked as OtpRefusalError).code, (locked as OtpRefusalError).details]).toEqual(['OTP_LOCKED', { attempts_remaining: 0 }]);
+    }
+  });
+
+  it('a REGISTER challenge still waiting for its SMS is refused without counting an attempt', async () => {
+    const r = verifyRig({ purpose: 'REGISTER', status: 'PENDING_DELIVERY' }, 'PENDING', 1);
+    expect(await verifyCode(r, '000000')).toBe('OTP_INVALID');
+    expect(r.events).toEqual(['lock', 'clock']);
   });
 
   it('an attempt on an already LOCKED challenge is denied and audited too', async () => {

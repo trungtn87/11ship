@@ -42,6 +42,7 @@ There is no HTTP route that creates a device or a job, and the gateway token is 
 -> the job is queued (`QUEUED`, sealed) -> the phone claims it (`CLAIMED`, lease) -> sends -> reports `SENT` (the radio accepted it) / `FAILED` / `UNKNOWN`
 -> only then the challenge becomes verifiable (`PENDING`). `SmsManager` returning is not "sent": the sent-intent result decides.
 
+* A RESET_PASSWORD, RESET_PASSWORD_ADMIN or RECOVER_ACCOUNT challenge that is still `PENDING_DELIVERY` counts wrong codes and locks like a `PENDING` one, and a number without an eligible account gets the same challenge row with no job: the verify answer (`OTP_INVALID` with `attempts_remaining`, then `OTP_LOCKED`) never tells whether the number has an account. REGISTER keeps refusing a `PENDING_DELIVERY` challenge without counting.
 * A job is handed out **once**. A lost acknowledgement (lease ends) or a crash of the phone becomes `UNKNOWN`: it is **never** resent; the code stays usable (it was never shown to anybody else) and the user may ask for a new one.
 * Cleanup does not depend on the phone: a timer in the backend (every 30 s while `SMS_GATEWAY_ENABLED=true`) closes QUEUED jobs whose OTP is (almost) gone (EXPIRED) and CLAIMED jobs whose lease ended (UNKNOWN), erasing the sealed message and never resending. It is idempotent and safe with several processes.
 * On the phone a result that did not reach the server yet is kept in a durable single slot and is **never overwritten**: while it is unreported the app sends heartbeats but claims no new job, and after a restart it reports it first.

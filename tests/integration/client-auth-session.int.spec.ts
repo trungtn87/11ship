@@ -697,6 +697,55 @@ describe('M01.04 — client login, me, context, logout', () => {
         }
       });
 
+      it('three addresses in one /24 wrong-passwording the same phone share only the phone count: the phone locks at the fifth failure and no address is locked', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const addresses = ['203.0.113.10', '203.0.113.11', '203.0.113.12'];
+          const phone = randomPhone().normalized;
+          for (const address of [addresses[0], addresses[1], addresses[2], addresses[0], addresses[1]] as string[]) {
+            await limiter().settle(await limiter().admit(phone, address), 'FAILURE');
+          }
+          const phoneLock = await lockOf(phoneBucket(phone));
+          expect([phoneLock?.failures, phoneLock?.lock_rounds]).toEqual([0, 1]);
+          expect(phoneLock?.seconds).toBeGreaterThan(880);
+          expect(phoneLock?.seconds).toBeLessThanOrEqual(900);
+          for (const address of [...addresses, '203.0.113.13']) {
+            await expect(limiter().admit(phone, address)).rejects.toMatchObject({ code: 'LOGIN_RATE_LIMITED' });
+          }
+          for (const address of addresses) {
+            expect((await lockOf(ipBucket(address)))?.lock_rounds ?? 0).toBe(0);
+            expect((await limiter().admit(randomPhone().normalized, address)).ipKey).toBe(ipBucket(address));
+          }
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it('thirty wrong passwords spread over three addresses of one /24 lock none of them: the address limit is per address, not per /24', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const addresses = ['203.0.113.20', '203.0.113.21', '203.0.113.22'];
+          for (const address of addresses) {
+            for (let i = 0; i < 10; i += 1) {
+              await limiter().settle(await limiter().admit(randomPhone().normalized, address), 'FAILURE');
+            }
+          }
+          expect(await lockedRows()).toBe(0);
+          for (const address of addresses) {
+            const probe = await limiter().admit(randomPhone().normalized, address);
+            expect(probe.ipKey).toBe(ipBucket(address));
+            await limiter().settle(probe, 'ABORTED');
+          }
+          for (let i = 0; i < 20; i += 1) {
+            await limiter().settle(await limiter().admit(randomPhone().normalized, addresses[0] as string), 'FAILURE');
+          }
+          await expect(limiter().admit(randomPhone().normalized, addresses[0] as string)).rejects.toMatchObject({ code: 'LOGIN_RATE_LIMITED' });
+          expect((await limiter().admit(randomPhone().normalized, addresses[1] as string)).ipKey).toBe(ipBucket(addresses[1] as string));
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
       it('the address window slides: thirty wrong passwords within the last 15 minutes lock it across the boundary, a right login keeps the history', async () => {
         await app.pool.query('DELETE FROM app.client_login_failures');
         const age = (seconds: number) =>

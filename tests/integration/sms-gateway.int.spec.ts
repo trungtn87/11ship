@@ -776,6 +776,15 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
   });
 
   describe('RESET_PASSWORD through the queue', () => {
+    async function wrongRun(id: string): Promise<Array<[number, string | undefined, unknown]>> {
+      const seen: Array<[number, string | undefined, unknown]> = [];
+      for (let i = 0; i < 4; i += 1) {
+        const guess = await verifyReset(id, '000000');
+        seen.push([guess.status, errorCode(guess), (guess.body.error?.details as { attempts_remaining?: number } | undefined)?.attempts_remaining]);
+      }
+      return seen;
+    }
+
     async function deliverReset(phoneLocal: string, prefix = '/account-recovery'): Promise<{ id: string; otp: string; text: string }> {
       const requested = await requestResetOtp(phoneLocal, app, prefix);
       expect(requested.status).toBe(200);
@@ -875,12 +884,90 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
         const again = await requestResetOtp(phone);
         expect([again.status, errorCode(again)]).toEqual([429, 'OTP_RATE_LIMITED']);
       }
+      const knownChallenge = String(dataOf(answers[0] as ApiResponse).verification_id);
       const unknownChallenge = String(dataOf(answers[1] as ApiResponse).verification_id);
-      for (let i = 0; i < 6; i += 1) {
-        const guess = await verifyReset(unknownChallenge, String(100000 + i));
-        expect([guess.status, errorCode(guess)]).toEqual([400, 'OTP_INVALID']);
+      expect(await wrongRun(unknownChallenge)).toEqual(await wrongRun(knownChallenge));
+      expect((await challenge(unknownChallenge))?.status).toBe('LOCKED');
+      expect((await challenge(unknownChallenge))?.attempt_count).toBe((await challenge(knownChallenge))?.attempt_count);
+    });
+
+    it('a registered number and an unknown number get the same verify answers, attempts_remaining and lock, before and after the SMS is sent', async () => {
+      const pair = async () => {
+        const known = await seedUser();
+        const unknown = randomPhone();
+        app.track(unknown.normalized);
+        const knownId = String(dataOf(await requestResetOtp(known.phone.local)).verification_id);
+        const unknownId = String(dataOf(await requestResetOtp(unknown.local)).verification_id);
+        return { knownId, unknownId };
+      };
+
+      const early = await pair();
+      const earlyKnown = await wrongRun(early.knownId);
+      const earlyUnknown = await wrongRun(early.unknownId);
+      expect(earlyUnknown).toEqual(earlyKnown);
+      expect(earlyKnown.map(([, code, remaining]) => [code, remaining])).toEqual([
+        ['OTP_INVALID', 2],
+        ['OTP_INVALID', 1],
+        ['OTP_LOCKED', 0],
+        ['OTP_LOCKED', 0],
+      ]);
+      expect((await challenge(early.knownId))?.status).toBe('LOCKED');
+      expect((await challenge(early.unknownId))?.status).toBe('LOCKED');
+      const drained = (await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>;
+      await ack(drained, 'SENT');
+
+      const late = await pair();
+      const job = (await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>;
+      await ack(job, 'SENT');
+      expect(await wrongRun(late.unknownId)).toEqual(await wrongRun(late.knownId));
+      expect((await challenge(late.knownId))?.status).toBe('LOCKED');
+      expect((await challenge(late.unknownId))?.status).toBe('LOCKED');
+    });
+
+    it('a registered number and an unknown number are refused with the same status, code and reason by cooldown and by every quota window', async () => {
+      const policyUrl = loadIntegrationConfig().database.url;
+      const refusal = async (phoneLocal: string) => {
+        const refused = await requestResetOtp(phoneLocal);
+        const details = refused.body.error?.details as { reason?: string; retry_after_seconds?: number } | undefined;
+        return [refused.status, errorCode(refused), details?.reason, Object.keys(details ?? {}).sort()];
+      };
+      const age = (normalized: string, seconds: number) =>
+        app.pool.query(
+          `UPDATE app.phone_verifications SET created_at = created_at - make_interval(secs => $2::double precision), expires_at = expires_at - make_interval(secs => $2::double precision), resend_not_before = resend_not_before - make_interval(secs => $2::double precision) WHERE phone_normalized = $1`,
+          [normalized, seconds],
+        );
+      try {
+        const known = await seedUser();
+        const unknown = randomPhone();
+        app.track(unknown.normalized);
+        expect((await requestResetOtp(known.phone.local)).status).toBe(200);
+        expect((await requestResetOtp(unknown.local)).status).toBe(200);
+        const knownCooldown = await refusal(known.phone.local);
+        expect(knownCooldown.slice(0, 3)).toEqual([429, 'OTP_RATE_LIMITED', 'COOLDOWN']);
+        expect(await refusal(unknown.local)).toEqual(knownCooldown);
+
+        await setOtpPolicy(policyUrl, { phone_per_hour: 1 });
+        await age(known.phone.normalized, 300);
+        await age(unknown.normalized, 300);
+        const knownHour = await refusal(known.phone.local);
+        expect(knownHour.slice(0, 3)).toEqual([429, 'OTP_RATE_LIMITED', 'PHONE_HOUR']);
+        expect(await refusal(unknown.local)).toEqual(knownHour);
+
+        await setOtpPolicy(policyUrl, { phone_per_hour: 1, phone_per_day: 1 });
+        await age(known.phone.normalized, 7200);
+        await age(unknown.normalized, 7200);
+        const knownDay = await refusal(known.phone.local);
+        const unknownDay = await refusal(unknown.local);
+        expect(knownDay.slice(0, 3)).toEqual([429, 'OTP_RATE_LIMITED', 'PHONE_DAY']);
+        expect(unknownDay).toEqual(knownDay);
+        expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [known.phone.normalized])).toBe(
+          await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [unknown.normalized]),
+        );
+      } finally {
+        await setOtpPolicy(policyUrl);
+        const job = await claim();
+        if (job !== null) await ack(job, 'SENT');
       }
-      expect((await challenge(unknownChallenge))?.attempt_count).toBe(0);
     });
 
     it('never resets SYSTEM, even with a perfectly valid RESET_PASSWORD proof for its number', async () => {
