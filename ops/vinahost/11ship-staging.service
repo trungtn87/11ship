@@ -4,8 +4,8 @@ Description=11Ship staging API
 After=network-online.target postgresql@17-main.service
 Wants=network-online.target postgresql@17-main.service
 
-StartLimitIntervalSec=300
-StartLimitBurst=5
+StartLimitIntervalSec=2400
+StartLimitBurst=6
 
 [Service]
 Type=simple
@@ -19,7 +19,7 @@ Environment=M13_ERROR_LOG_PATH=/var/lib/11ship/error-events.jsonl
 EnvironmentFile=/etc/11ship/staging.env
 ExecStart=/usr/bin/env node apps/backend/dist/main.js
 Restart=on-failure
-RestartSec=5
+RestartSec=10
 
 Environment=NODE_OPTIONS=--max-old-space-size=384
 TimeoutStopSec=20

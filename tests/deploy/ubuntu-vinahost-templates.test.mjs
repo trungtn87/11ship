@@ -41,7 +41,7 @@ describe('systemd unit', () => {
     assert.match(service, /^NoNewPrivileges=true$/m);
     assert.match(service, /^ProtectSystem=strict$/m);
     assert.match(service, /^Restart=on-failure$/m);
-    assert.match(service, /^RestartSec=5$/m);
+    assert.match(service, /^RestartSec=10$/m);
     const inline = service.split('\n').filter((l) => /^Environment=/.test(l));
     assert.deepEqual(inline, ['Environment=M13_ERROR_LOG_PATH=/var/lib/11ship/error-events.jsonl', 'Environment=NODE_OPTIONS=--max-old-space-size=384']);
     assert.match(service, /^StateDirectory=11ship$/m, 'the private persistent journal directory must be writable despite ProtectSystem=strict');
@@ -62,6 +62,13 @@ describe('systemd restart limit (review F4)', () => {
     assert.ok(burst * restartSec < interval, `${burst} x ${restartSec} s must fit in ${interval} s`);
     assert.ok(burst <= 10);
     assert.match(runbook, /systemctl reset-failed 11ship-staging/, 'the runbook documents the recovery command');
+  });
+
+  test('a transient database error that lasts still ends at the limit', () => {
+    const source = read('apps/backend/src/admin/admin-auth/admin-limit-config-verifier.ts');
+    const windowSec = Number(/RETRY_WINDOW_MS = ([\d_]+);/.exec(source)[1].replaceAll('_', '')) / 1000;
+    const cycle = windowSec + value('RestartSec') + 30;
+    assert.ok(value('StartLimitBurst') * cycle < value('StartLimitIntervalSec'), `${value('StartLimitBurst')} cycles of ${cycle} s must fit in the interval`);
   });
 
   test('the runbook tells the operator how to read the error, fix the environment and recover', () => {

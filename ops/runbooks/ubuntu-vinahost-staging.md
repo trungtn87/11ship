@@ -138,8 +138,8 @@ Dịch vụ từ chối khởi động nếu cấu hình sai và chỉ nêu **t�
 
 ### Vòng restart có giới hạn và cách phục hồi
 
-Unit tự đặt `Restart=on-failure`, `RestartSec=5`, `StartLimitIntervalSec=300`, `StartLimitBurst=5` (không phụ thuộc cấu hình
-systemd của nhà cung cấp): dịch vụ lỗi ngay khi khởi động chỉ được thử tối đa 5 lần trong 300 giây (~25 giây), sau đó dừng ở trạng
+Unit tự đặt `Restart=on-failure`, `RestartSec=10`, `StartLimitIntervalSec=2400`, `StartLimitBurst=6` (không phụ thuộc cấu hình
+systemd của nhà cung cấp): dịch vụ lỗi ngay khi khởi động chỉ được thử tối đa 6 lần trong 2400 giây (~1 phút), sau đó dừng ở trạng
 thái `failed` (journal ghi `Start request repeated too quickly`; tùy bản systemd, `Result` hiện `start-limit-hit` hoặc `exit-code`) và **không tự chạy lại**. Đây là chủ đích: sửa cấu hình, không để vòng lỗi chạy mãi.
 
 ```bash
@@ -152,6 +152,78 @@ systemctl start 11ship-staging && sleep 3 && curl -fsS http://127.0.0.1:3000/v1/
 
 `systemctl start`/`restart` khi vẫn đang bị giới hạn khởi động bị từ chối ("Start request repeated too quickly"): phải `reset-failed` trước.
 Chỉ khi `/v1/health/ready` trả 200 mới coi là phục hồi; 503 nghĩa là ứng dụng chạy nhưng chưa nối được cơ sở dữ liệu (xem gói A).
+
+### Cơ sở dữ liệu chưa sẵn sàng lúc khởi động
+
+Chỉ lỗi tạm thời được thử lại: `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, `57P03` (Postgres đang khởi động hoặc
+crash-recovery) và `53300` (hết kết nối). Khoảng chờ 1, 2, 4, 8, 16, rồi 30 giây, tối đa khoảng 5 phút; journal ghi
+`startup_database_unavailable` kèm mã. Trong lúc đó cổng 3000 chưa mở (nginx trả 502). Hết 5 phút, tiến trình thoát với
+`Startup failed: database unavailable (<mã>).` và systemd khởi động lại. Lỗi kéo dài thì sau 6 vòng (khoảng 31 phút) systemd dừng
+hẳn: khi DB đã sẵn sàng, chạy `systemctl reset-failed 11ship-staging && systemctl start 11ship-staging`.
+
+Sai mật khẩu, sai CA hoặc chứng chỉ, sai tên database không được thử lại: tiến trình thoát ngay với
+`Startup failed: database connection failed (<mã>).` kèm biến cần kiểm, và systemd dừng sau 6 lần (khoảng 1 phút).
+
+Lệnh `systemctl restart` thủ công cũng tính vào 6 lần trong 2400 giây; bị từ chối thì chạy `systemctl reset-failed 11ship-staging`.
+
+### Áp dụng unit và giới hạn upload nginx (chỉ khi Owner ra lệnh)
+
+Chạy bằng `root` trong **một** phiên shell, sau khi release mới đã là `current`; lệnh nào lỗi thì dừng. Không cần restart backend.
+
+**Không chép đè file site nginx đang chạy bằng file trong repo**: site thật có hostname, listener và chứng chỉ riêng (Certbot).
+Chỉ thêm các `location` upload qua một snippet và một dòng `include`.
+
+Ghi lại kết quả trước khi sửa:
+
+```bash
+curl -sI https://api.11local.vn | head -n 1
+curl -sI http://127.0.0.1 | head -n 1
+```
+
+Unit systemd:
+
+```bash
+STAMP="$(date +%Y%m%dT%H%M%S)"
+diff /etc/systemd/system/11ship-staging.service /opt/11ship/current/ops/vinahost/11ship-staging.service
+cp -a /etc/systemd/system/11ship-staging.service "/root/11ship-staging.service.$STAMP" && install -m 644 /opt/11ship/current/ops/vinahost/11ship-staging.service /etc/systemd/system/11ship-staging.service && systemctl daemon-reload
+```
+
+Tìm file site đang phục vụ `api.11local.vn` (phải ra đúng một file), sao lưu, so với bản repo để biết khác biệt:
+
+```bash
+grep -l 'api\.11local\.vn' /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf 2>/dev/null
+SITE="$(readlink -f /etc/nginx/sites-enabled/<tên-file-vừa-tìm-được>)"
+cp -a "$SITE" "/root/11ship-site.conf.$STAMP"
+diff "$SITE" /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf
+```
+
+Tạo snippet chỉ gồm sáu `location` upload, rồi kiểm đủ 6:
+
+```bash
+mkdir -p /etc/nginx/snippets
+awk '/^    location ~\* \^\/v1\/.*(profile|menu\/images|complaints\/attachments)\/\?\$ \{$/{f=1} f{print} f&&/^    \}$/{f=0; print ""}' /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf > /etc/nginx/snippets/11ship-upload-limits.conf
+grep -c '^    location' /etc/nginx/snippets/11ship-upload-limits.conf
+```
+
+Mở `nano "$SITE"`, thêm đúng một dòng sau vào khối `server` có `listen 443` và `server_name` chứa `api.11local.vn`, không sửa gì khác:
+
+```
+    include /etc/nginx/snippets/11ship-upload-limits.conf;
+```
+
+```bash
+nginx -t && systemctl reload nginx
+curl -sI https://api.11local.vn | head -n 1
+curl -sI http://127.0.0.1 | head -n 1
+```
+
+Hai dòng `curl` phải giống kết quả trước khi sửa. `nginx -t` lỗi, HTTPS không trả lời hoặc kết quả khác trước thì quay lại ngay:
+
+```bash
+cp -a "/root/11ship-site.conf.$STAMP" "$SITE" && rm -f /etc/nginx/snippets/11ship-upload-limits.conf && nginx -t && systemctl reload nginx
+cp -a "/root/11ship-staging.service.$STAMP" /etc/systemd/system/11ship-staging.service && systemctl daemon-reload
+curl -sI https://api.11local.vn | head -n 1
+```
 
 ## 7. nginx và HTTPS
 
