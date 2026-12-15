@@ -1,5 +1,5 @@
 import { ApiClient, ApiResult, record, fetchTransport } from '../core/api.js';
-import { formatDateTime, h, primary, secondary } from './dom.js';
+import { formatDateTime, h, formActions, labelledNumber, primary, secondary } from './dom.js';
 const LABELS = {
   confirmation_reminder: 'Chờ quán: bắt đầu nhắc (phút)',
   confirmation_interval: 'Chờ quán: nhắc lại mỗi (phút)',
@@ -67,7 +67,7 @@ export function orderTimeoutsPage(root: HTMLElement, csrf: () => string | undefi
       input.addEventListener('input', () => {
         intent = undefined;
       });
-      return h('div', { class: 'field' }, h('label', { for: input.id }, LABELS[k]), input);
+      return labelledNumber(input, LABELS[k]);
     });
     const save = primary('Lưu thời hạn', 'submit'),
       reload = secondary('Tải lại giá trị');
@@ -81,7 +81,7 @@ export function orderTimeoutsPage(root: HTMLElement, csrf: () => string | undefi
         `Phiên bản ${p.version} · Có hiệu lực từ ${formatDateTime(p.updated_at)}. Sau lấy hàng không tự hủy. Nhắc shipper mỗi 5 phút vẫn giữ nguyên.`,
       ),
       h('div', { class: 'form-grid config-form' }, ...rows),
-      h('div', { class: 'form-actions' }, reload, save),
+      formActions([reload], [save]),
     );
     form.onsubmit = (e) => {
       e.preventDefault();

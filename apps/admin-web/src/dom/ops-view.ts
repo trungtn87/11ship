@@ -50,7 +50,7 @@ import {
 } from '../core/ops.js';
 import { Route } from '../core/routes.js';
 import { openDialog } from './dialog.js';
-import { formatDateTime, formatDurationVi, formatNumber, h, primary, secondary, svg } from './dom.js';
+import { formatDateTime, formatDurationVi, formatNumber, h, numberControl, primary, secondary, svg } from './dom.js';
 import { icon } from './icons.js';
 import { emptyPanel, failurePanel, notWiredPanel, skeleton } from './states.js';
 
@@ -1205,7 +1205,7 @@ export class OpsConfigView extends Page {
       el.value = String(s.value);
       inputs.set(s.key, el);
       const unit = UNIT[s.unit] ?? s.unit;
-      const row = h('div', { class: 'field field-num' }, h('label', { class: 'label', for: el.id }, `${friendlyText(s.label)} (${unit})`), el, h('p', { class: 'hint' }, `Mặc định ${formatNumber(s.default)} ${unit} · từ ${formatNumber(s.min)} đến ${formatNumber(s.max)}`));
+      const row = h('div', { class: 'field field-num' }, h('label', { class: 'label', for: el.id }, friendlyText(s.label)), numberControl(el, unit), h('p', { class: 'hint' }, `Mặc định ${formatNumber(s.default)} ${unit} · từ ${formatNumber(s.min)} đến ${formatNumber(s.max)}`));
       groups.set(s.group, [...(groups.get(s.group) ?? []), row]);
     }
     const dc = c.discord;
