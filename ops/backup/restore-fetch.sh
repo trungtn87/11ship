@@ -55,7 +55,7 @@ PY
   mkdir -p "$dir/contents"; chmod 700 "$dir/contents"
   local why rc=0
   why="$(python3 -I - "$dir/bundle.tar" "$dir/contents" 2>/dev/null <<'PY'
-import os, sys
+import os, subprocess, sys
 source, target = sys.argv[1:3]
 allowed = (b'database.dump', b'manifest.json', b'files.tar')
 block = 512
@@ -121,6 +121,11 @@ with open(source, 'rb') as bundle:
         damaged()
     if not {b'database.dump', b'manifest.json'} <= members.keys():
         refuse('database.dump or manifest.json is missing')
+    listed = subprocess.run(['tar', '--list', '--force-local', '--quoting-style=literal', '--file', source], capture_output=True, env={'PATH': os.environ['PATH'], 'LC_ALL': 'C'})
+    if listed.returncode or listed.stderr:
+        refuse('GNU tar reports a problem while listing it')
+    if listed.stdout != b''.join(name + b'\n' for name in members):
+        refuse('GNU tar and the bundle reader do not list the same members')
     for name, (start, size) in members.items():
         handle = os.open(os.path.join(target, name.decode('ascii')), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(handle, 'wb') as out:

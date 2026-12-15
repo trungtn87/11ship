@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -307,10 +307,77 @@ describe('member names are compared exactly as written in the header', () => {
   });
 });
 
+const manifestHiddenBehind = (hiddenName, hiddenCoversRest) => {
+  const tail = () => entriesOf(archiveOf([manifestMember([component('database.dump', hidden())])]));
+  const hidden = () => {
+    const header = Buffer.from(entriesOf(archiveOf([{ name: hiddenName }])));
+    if (!hiddenCoversRest) return header;
+    header.write(`${(2 * BLOCK).toString(8).padStart(11, '0')}\0`, 124, 'latin1');
+    return withChecksum(header, 0);
+  };
+  const first = Buffer.from(entriesOf(archiveOf([{ name: 'database.dump', data: 'x'.repeat(BLOCK) }])));
+  first.write(`\0\0${BLOCK.toString(8).padStart(9, '0')}\0`, 124, 'latin1');
+  hidden().copy(withChecksum(first, 0), BLOCK);
+  return Buffer.concat([first, tail(), END]);
+};
+
+const listedByGnuTar = (bytes) => {
+  const file = join(dir, 'listed.tar');
+  writeFileSync(file, bytes);
+  const names = run('tar', ['--list', '--file', file]);
+  rmSync(file);
+  return names.trim().split('\n');
+};
+
+const stubTar = (body) => {
+  const bin = join(dir, 'stub');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'tar'), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(bin, 'tar'), 0o755);
+  env.PATH = `${bin}:${env.PATH}`;
+};
+
+describe('GNU tar and the bundle reader have to list the same members', () => {
+  const differs = /UNSAFE BUNDLE: GNU tar and the bundle reader do not list the same members/;
+  const problem = /UNSAFE BUNDLE: GNU tar reports a problem while listing it/;
+  const listing = (...names) => `printf '%s\\n' ${names.join(' ')}`;
+
+  test('a header whose size GNU tar reads differently, giving it one more member', () => {
+    const bytes = manifestHiddenBehind('files.tar', false);
+    assert.deepEqual(listedByGnuTar(bytes), ['database.dump', 'files.tar', 'manifest.json']);
+    publishBytes(NAME('1001'), bytes);
+    assertRefused(fetch(NAME('1001')), differs);
+  });
+
+  test('a header whose size GNU tar reads differently, giving the same count with another name', () => {
+    const bytes = manifestHiddenBehind('files.tar', true);
+    assert.deepEqual(listedByGnuTar(bytes), ['database.dump', 'files.tar']);
+    publishBytes(NAME('1001'), bytes);
+    assertRefused(fetch(NAME('1001')), differs);
+  });
+
+  const simulated = [
+    ['one member fewer', listing('database.dump'), differs],
+    ['one member more', listing('database.dump', 'manifest.json', 'files.tar'), differs],
+    ['the same names in another order', listing('manifest.json', 'database.dump'), differs],
+    ['a trailing slash on a name', listing('database.dump/', 'manifest.json'), differs],
+    ['a warning on a successful exit', `${listing('database.dump', 'manifest.json')}\necho 'tar: A lone zero block' >&2`, problem],
+    ['a failing exit status', `${listing('database.dump', 'manifest.json')}\nexit 2`, problem],
+  ];
+  for (const [title, body, reason] of simulated) {
+    test(`a simulated GNU tar with ${title}`, () => {
+      seal(NAME('1001'), [dumpMember, manifestMember()]);
+      stubTar(body);
+      assertRefused(fetch(NAME('1001')), reason);
+    });
+  }
+});
+
 describe('falling back to the next candidate', () => {
   const rejected = [
     ['junk at its end', () => Buffer.concat([goodEntries(), END, Buffer.from('junk')]), 'the bundle could not be unpacked'],
     ['a damaged header after the valid members', () => Buffer.concat([goodEntries(), Buffer.alloc(BLOCK, 'z'), END]), 'the bundle could not be unpacked'],
+    ['members GNU tar lists differently', () => manifestHiddenBehind('files.tar', false), 'UNSAFE BUNDLE: GNU tar'],
     ['a PAX name with a trailing slash', () => Buffer.concat([entriesOf(archiveOf([dumpMember, bothComponents()])), entriesOf(archiveOf([{ name: 'placeholder', data: FILES, pax: { path: 'files.tar/' } }], 'pax')), END]), 'UNSAFE BUNDLE'],
   ];
   for (const [title, newest, reason] of rejected) {
