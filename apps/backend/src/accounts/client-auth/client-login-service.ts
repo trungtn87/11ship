@@ -1,4 +1,4 @@
-import { ClientLoginLimiter } from './client-login-limiter';
+import { ClientLoginLimiter, LoginAttempt } from './client-login-limiter';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { StandaloneAuditRecorder } from '../../platform/audit/standalone-audit-recorder';
@@ -119,12 +119,12 @@ export class ClientLoginService {
           replay: {
             kind: 'sensitive',
             authorize: async (context, guard) => {
-              await this.#authorizeReplay(context, guard, input, user.passwordHash, capture, proof);
+              await this.#authorizeReplay(context, guard, input, user.passwordHash, capture, proof, attempt);
               return true;
             },
           },
         },
-        (context) => this.#loginNew(context, { input, user, requestId, proof }, capture, denied),
+        (context) => this.#loginNew(context, { input, user, requestId, proof, attempt }, capture, denied),
       );
     } catch (error) {
       if (denied.disabledUserId !== undefined && error instanceof AppError && error.code === 'ACCOUNT_DISABLED') {
@@ -170,11 +170,11 @@ export class ClientLoginService {
 
   async #loginNew(
     context: TransactionContext,
-    args: { input: ClientLoginInput; user: UserRow; requestId: string; proof: NativeAuthProof | undefined },
+    args: { input: ClientLoginInput; user: UserRow; requestId: string; proof: NativeAuthProof | undefined; attempt: LoginAttempt },
     capture: IdentityCapture,
     denied: { disabledUserId: string | undefined },
   ) {
-    const { input, user, requestId, proof } = args;
+    const { input, user, requestId, proof, attempt } = args;
 
     const locked = await this.users.lockById(context, user.userId);
     if (locked === undefined || locked.passwordHash !== user.passwordHash || !this.originPolicy.allows(locked)) {
@@ -206,6 +206,7 @@ export class ClientLoginService {
       await this.sessions.revokeAllForUser(context, locked.userId);
     }
 
+    await this.loginLimiter.assertUnlocked(context, attempt);
     const session = await this.sessions.create(context, {
       userId: locked.userId,
       device: { deviceId: input.device.deviceId, platform: input.device.platform, app: input.device.app },
@@ -257,6 +258,7 @@ export class ClientLoginService {
     verifiedPasswordHash: string,
     capture: IdentityCapture,
     proof: NativeAuthProof | undefined,
+    attempt: LoginAttempt,
   ): Promise<void> {
     const { user_id: userId, session_id: sessionId } = guard;
     if (!isCanonicalUuid(userId) || !isCanonicalUuid(sessionId)) {
@@ -296,6 +298,7 @@ export class ClientLoginService {
       throw new AppError('AUTH_RESULT_NOT_REPLAYABLE');
     }
 
+    await this.loginLimiter.assertUnlocked(context, attempt);
     capture.identity = await this.identityReader.read(context, {
       userId,
       phoneNormalized: user.phoneNormalized,

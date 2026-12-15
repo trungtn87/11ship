@@ -488,6 +488,73 @@ describe('M01.04 — client login, me, context, logout', () => {
         }
       });
 
+      it('an attempt that settles late releases only its own place, never the ones taken after it', async () => {
+        await app.pool.query('DELETE FROM app.client_login_failures');
+        try {
+          const phone = randomPhone().normalized;
+          const expired = (await admitAll(1, () => phone, '203.0.113.14')).admitted[0] as LoginAttempt;
+          await ageInFlight();
+          const fresh = (await admitAll(5, () => phone, '203.0.113.14')).admitted;
+          const keys = fresh.flatMap((attempt) => attempt.places);
+          expect(keys).toHaveLength(10);
+          expect(new Set([...expired.places, ...keys]).size).toBe(12);
+          expect(new Set([...expired.places, ...keys].map((key) => String(key).slice(32))).size).toBe(12);
+          expect(await limiter().settle(expired, 'ABORTED')).toBe(false);
+          expect(await countRows(app.pool, 'SELECT 1 FROM app.client_login_failures WHERE bucket_key = ANY($1::varchar[])', [keys])).toBe(10);
+          for (const attempt of fresh) expect(await limiter().settle(attempt, 'ABORTED')).toBe(true);
+          expect(await countRows(app.pool, 'SELECT 1 FROM app.client_login_failures WHERE bucket_key = ANY($1::varchar[])', [keys])).toBe(0);
+        } finally {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+        }
+      });
+
+      it.each([
+        ['a new session', 'phone'],
+        ['a new session', 'address'],
+        ['a replayed session', 'phone'],
+      ] as const)(
+        'a right password gets %s refused when an expired wrong attempt locks the %s before it completes',
+        async (session, locked) => {
+          await app.pool.query('DELETE FROM app.client_login_failures');
+          const hasher = app.running.app.get<Argon2idPasswordHasher>(PASSWORD_HASHER, { strict: false });
+          const verify = hasher.verify.bind(hasher);
+          const admit = jest.spyOn(limiter(), 'admit');
+          const spies: Array<{ mockRestore(): void }> = [admit];
+          try {
+            const user = await newCustomer();
+            const key = randomUUID();
+            if (session === 'a replayed session') expect((await login(user, { key })).status).toBe(200);
+            const wrongLogins = locked === 'phone' ? 4 : 1;
+            for (let index = 0; index < wrongLogins; index += 1) {
+              expect(errorCode(await login(user, { password: 'Wrong-Password-1' }))).toBe('INVALID_CREDENTIALS');
+            }
+            const ip = String(admit.mock.calls[0]?.[1]);
+            if (locked === 'address') {
+              for (let index = 0; index < 28; index += 1) {
+                await limiter().settle(await limiter().admit(randomPhone().normalized, ip), 'FAILURE');
+              }
+            }
+            const slow = await limiter().admit(locked === 'phone' ? user.phone.normalized : randomPhone().normalized, ip);
+            await ageInFlight();
+            expect(await lockedRows()).toBe(0);
+            const sessionsBefore = await countRows(app.pool, 'SELECT 1 FROM app.sessions WHERE user_id = $1 AND revoked_at IS NULL', [user.userId]);
+            spies.push(
+              jest.spyOn(hasher, 'verify').mockImplementationOnce(async (hash, password) => {
+                await limiter().settle(slow, 'FAILURE');
+                return verify(hash, password);
+              }),
+            );
+            const right = await login(user, { key });
+            expect([right.status, errorCode(right)]).toEqual([429, 'LOGIN_RATE_LIMITED']);
+            expect(await lockedRows()).toBe(1);
+            expect(await countRows(app.pool, 'SELECT 1 FROM app.sessions WHERE user_id = $1 AND revoked_at IS NULL', [user.userId])).toBe(sessionsBefore);
+          } finally {
+            for (const spy of spies) spy.mockRestore();
+            await app.pool.query('DELETE FROM app.client_login_failures');
+          }
+        },
+      );
+
       it('twenty-five wrong passwords that pass the check together verify at most five and open exactly one 15-minute round', async () => {
         await app.pool.query('DELETE FROM app.client_login_failures');
         try {
