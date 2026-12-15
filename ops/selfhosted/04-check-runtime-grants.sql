@@ -168,6 +168,14 @@ WITH expected(table_name, privileges) AS (
     ('ops_version_reports', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('ops_deploys', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('ops_backup_reports', ARRAY['SELECT', 'INSERT', 'DELETE']::text[])
+), column_expected(table_name, column_name, privilege) AS (
+  VALUES ('notification_consumed_events', 'outcome', 'UPDATE')
+), column_checks AS (
+  SELECT 'app.' || table_name || '.' || column_name || ':' || privilege AS check_name,
+         CASE WHEN to_regclass('app.' || table_name) IS NULL THEN 'MISSING_TABLE'
+              WHEN NOT has_column_privilege('ship11_app', to_regclass('app.' || table_name), column_name, privilege) THEN 'MISSING_PRIVILEGE'
+              ELSE 'OK' END AS result
+    FROM column_expected
 ), cat_mode AS (
   SELECT coalesce(current_setting('ship11.complaint_attachment_delete', true), 'granted') AS mode
 ), table_checks AS (
@@ -209,6 +217,7 @@ WITH expected(table_name, privileges) AS (
 ), checks AS (
   SELECT * FROM table_checks
   UNION ALL SELECT * FROM function_checks
+  UNION ALL SELECT * FROM column_checks
   UNION ALL SELECT * FROM cat_check
   UNION ALL SELECT 'app:USAGE', CASE WHEN NOT has_schema_privilege('ship11_app', 'app', 'USAGE') THEN 'MISSING_PRIVILEGE' ELSE 'OK' END
   UNION ALL SELECT 'database', CASE WHEN current_database() = 'ship11_staging' THEN 'OK' ELSE 'WRONG_DATABASE' END

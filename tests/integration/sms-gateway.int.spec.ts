@@ -1013,8 +1013,10 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     it('REGISTER, RESET_PASSWORD, the admin reset and the account recovery share ONE cooldown per phone, whatever the app or the flow', async () => {
       const user = await seedUser();
       const first = await requestOn(app, 'register', user.phone.local);
-      expect(first.status).toBe(409);
-      expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [user.phone.normalized])).toBe(0);
+      expect(first.status).toBe(201);
+      const again = await requestOn(app, 'register', user.phone.local);
+      expect([again.status, errorCode(again), reasonOf(again)]).toEqual([429, 'OTP_RATE_LIMITED', 'COOLDOWN']);
+      expect(await count(app.pool, 'SELECT 1 FROM app.phone_verifications WHERE phone_normalized = $1', [user.phone.normalized])).toBe(1);
 
       const unknown = randomPhone();
       app.track(unknown.normalized);

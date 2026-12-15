@@ -15,7 +15,6 @@ import { otpIpLockKey, otpPhoneLockKey } from './otp-lane-lock';
 import { OtpPolicy, OtpPolicyRepository } from './otp-policy-repository';
 import { isQueuedReceipt, OTP_PROVIDER, OtpDelivery, OtpProvider } from './otp-provider';
 import { digestToken, generateToken } from './tokens';
-import { UserRepository } from './user-repository';
 import { SystemSettingsReader } from '../../admin/system-settings/system-settings-reader';
 import { VerificationRepository } from './verification-repository';
 
@@ -55,7 +54,6 @@ export class VerificationService {
   constructor(
     private readonly transactions: TransactionManager,
     private readonly verifications: VerificationRepository,
-    private readonly users: UserRepository,
     private readonly recorder: StandaloneAuditRecorder,
     private readonly policies: OtpPolicyRepository,
     @Inject(AUTH_CONFIG) private readonly config: AuthConfig,
@@ -94,12 +92,6 @@ export class VerificationService {
         await assertReady();
       }
       await this.verifications.lockLane(context, otpPhoneLockKey(phoneNormalized));
-      if (purpose === REGISTER_PURPOSE && (await this.users.isPhoneRegistered(context, 'APP_USER', phoneNormalized))) {
-        const existing = await this.users.findByPhone(context, 'APP_USER', phoneNormalized);
-        throw new AppError(
-          existing?.status === 'DISABLED' && existing.lockReason === 'DELETE_REQUEST' ? 'ACCOUNT_RECOVERY_AVAILABLE' : 'PHONE_ALREADY_REGISTERED',
-        );
-      }
       const reserved = await this.#reserveQuota(context, phoneNormalized, ipHmac, subnetHmac);
       policy = reserved;
       await this.verifications.invalidateLive(context, phoneNormalized, purpose);

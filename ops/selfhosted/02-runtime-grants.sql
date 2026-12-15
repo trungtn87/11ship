@@ -113,6 +113,7 @@ GRANT SELECT, INSERT, UPDATE ON app.notification_broadcasts TO ship11_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.notifications TO ship11_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.notification_pushes TO ship11_app;
 GRANT SELECT, INSERT, DELETE ON app.notification_consumed_events TO ship11_app;
+GRANT UPDATE (outcome) ON app.notification_consumed_events TO ship11_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.notification_reminders TO ship11_app;
 GRANT SELECT, INSERT, DELETE ON app.notification_offer_rounds TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.notification_settings TO ship11_app;

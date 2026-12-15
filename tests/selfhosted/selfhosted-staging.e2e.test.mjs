@@ -388,7 +388,7 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
       const results = await client.query(checkSql);
       const report = results.find((result) => result.fields.some((field) => field.name === 'check_name'));
       const functionGrants = readFileSync(path.join(ROOT, 'ops', 'selfhosted', '03-runtime-function-grants.sql'), 'utf8').match(/^GRANT EXECUTE ON FUNCTION /gm) ?? [];
-      const count = [...matrix.values()].reduce((n, privileges) => n + privileges.length, 0) + functionGrants.length + 3;
+      const count = [...matrix.values()].reduce((n, privileges) => n + privileges.length, 0) + functionGrants.length + 4;
       assert.deepEqual(report.rows, [{ check_name: 'SUMMARY', result: `${count}/${count} checks OK (${matrix.size} tables)` }]);
     });
   });
@@ -397,7 +397,7 @@ describe('runtime grants (ops/selfhosted/02-runtime-grants.sql) with the real re
     const checkSql = readFileSync(path.join(ROOT, 'ops', 'selfhosted', '04-check-runtime-grants.sql'), 'utf8').replace(/^\\set.*$/gm, '');
     const rollbackSql = readFileSync(path.join(ROOT, 'ops', 'selfhosted', '05-rollback-complaint-attachment-delete.sql'), 'utf8').replace(/^\\set.*$/gm, '');
     const functionGrants = readFileSync(path.join(ROOT, 'ops', 'selfhosted', '03-runtime-function-grants.sql'), 'utf8').match(/^GRANT EXECUTE ON FUNCTION /gm) ?? [];
-    const total = [...matrix.values()].reduce((n, privileges) => n + privileges.length, 0) + functionGrants.length + 3;
+    const total = [...matrix.values()].reduce((n, privileges) => n + privileges.length, 0) + functionGrants.length + 4;
     const ok = (checks) => `${total - checks}/${total} checks OK (${matrix.size} tables)`;
     const migrator = (sql) => withClient(asMigrator, (client) => client.query(sql));
     const runCheck = (mode) => withClient(asRuntime, async (client) => {

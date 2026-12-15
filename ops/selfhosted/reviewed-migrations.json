@@ -180,6 +180,10 @@
     "1799712000000_ranking-setting-key": {
       "sha256": "b9bb4e42510e084f784844daf027bbc34285120aad0cdcceb29db5c995964814",
       "review": "PR #576 (BXH 11Food switch, Owner approved 2026-12-14; drafted by the implementing agent, pending Codex and Owner review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept ranking_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it selects and writes only its two OTP keys, and its change history lists all keys, so a ranking change recorded by the new backend makes the old Web Admin settings page reject that history until the new version is back. Apply the schema before starting the new backend. Down refuses while any ranking_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1799798400000_notification-consumed-outcome-grant": {
+      "sha256": "a9cbe28da58afdb5a63e726d36ce55a55bfde5d0fd08be8132971fb2d0d687bf",
+      "review": "Gói S4 (late notifications; drafted by the implementing agent, pending Codex and Owner review). Up only grants UPDATE on the single column outcome of app.notification_consumed_events to ship11_app, when that role exists; without it every notification older than 24 hours fails with permission denied while its outcome is marked STALE_EVENT or DELIVERED_LATE. No table, column, constraint or row changes. The previous backend keeps working after Up. The same grant is in ops/selfhosted/02-runtime-grants.sql and is verified by 04-check-runtime-grants.sql. Down revokes that column grant. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

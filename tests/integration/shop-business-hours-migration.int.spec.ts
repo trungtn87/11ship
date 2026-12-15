@@ -88,7 +88,8 @@ describe('M02-A — Shop business-hours migration', () => {
       '1799107200000_driver-bank-otp',
       '1799193600000_shop-wallet-monthly-fee',
       '1799280000000_shop-wallet-withdrawal', '1799452800000_add-shop-banner',
-      '1799539200000_auth-otp-hardening', '1799625600000_shop-topup-shared-bank-receipt', '1799712000000_ranking-setting-key'
+      '1799539200000_auth-otp-hardening', '1799625600000_shop-topup-shared-bank-receipt', '1799712000000_ranking-setting-key',
+      '1799798400000_notification-consumed-outcome-grant'
     ]);
     expect(HOURS).toBe('1791763200000_create-shop-business-hours');
     expect(BEFORE[BEFORE.length - 1]?.endsWith('create-driver-onboarding')).toBe(true);

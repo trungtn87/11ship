@@ -34,6 +34,8 @@ function sqlStatements() {
     .filter((statement) => statement !== '');
 }
 
+const COLUMN_GRANT = /^GRANT (UPDATE) \(([a-z_]+)\) ON app\.([a-z_]+) TO ship11_app$/;
+
 function migrationTables() {
   const dir = root('database/migrations');
   const tables = new Set();
@@ -50,7 +52,9 @@ function migrationTables() {
 }
 
 describe('ops/selfhosted/02-runtime-grants.sql', () => {
-  const statements = sqlStatements();
+  const all = sqlStatements();
+  const statements = all.filter((statement) => !COLUMN_GRANT.test(statement));
+  const columns = all.map((statement) => COLUMN_GRANT.exec(statement)).filter((match) => match !== null).map((match) => `${match[3]}.${match[2]}:${match[1]}`);
   const parsed = new Map();
   for (const statement of statements) {
     const match = /^GRANT ((?:SELECT|INSERT|UPDATE|DELETE)(?:, (?:SELECT|INSERT|UPDATE|DELETE))*) ON app\.([a-z_]+) TO ship11_app$/.exec(statement);
@@ -62,6 +66,11 @@ describe('ops/selfhosted/02-runtime-grants.sql', () => {
     assert.equal(parsed.size, statements.length, 'no table is granted twice');
     const text = read('ops/selfhosted/02-runtime-grants.sql');
     assert.doesNotMatch(text.replace(/--.*$/gm, ''), /\b(ALL|PUBLIC|DEFAULT PRIVILEGES|SEQUENCE|TRUNCATE|REFERENCES|TRIGGER|WITH GRANT OPTION|pgmigrations)\b/i);
+  });
+
+  test('the only column grant is the outcome of a consumed notification event, and the VPS check verifies it', () => {
+    assert.deepEqual(columns, ['notification_consumed_events.outcome:UPDATE']);
+    assert.match(read('ops/selfhosted/04-check-runtime-grants.sql'), /VALUES \('notification_consumed_events', 'outcome', 'UPDATE'\)/);
   });
 
   test('is the same matrix as the runbook table, row by row', () => {
