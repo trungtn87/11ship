@@ -52,20 +52,128 @@ with open(sys.argv[2], 'rb') as f:
 sys.exit(0 if d.hexdigest() == m['bundle_sha256'] else 1)
 PY
   openssl enc -d -aes-256-cbc -pbkdf2 -pass "file:$BACKUP_PASSPHRASE_FILE" -in "$dir/$name.tar.enc" -out "$dir/bundle.tar" 2>/dev/null || { REASON="DECRYPTION FAILED: wrong passphrase or damaged file"; rm -f "$dir/bundle.tar"; return 1; }
-  mkdir -p "$dir/contents"
-  tar --extract --file "$dir/bundle.tar" --directory "$dir/contents" --no-same-owner --no-same-permissions 2>/dev/null || { REASON="the bundle could not be unpacked"; rm -f "$dir/bundle.tar"; return 1; }
-  rm -f "$dir/bundle.tar"
-  python3 - "$dir/contents" <<'PY' || { REASON="COMPONENT CHECKSUM MISMATCH"; return 1; }
-import hashlib, json, sys
-root = sys.argv[1]
-for c in json.load(open(root + '/manifest.json'))['components']:
-    d = hashlib.sha256()
-    with open(root + '/' + c['name'], 'rb') as f:
-        for chunk in iter(lambda: f.read(1 << 20), b''):
-            d.update(chunk)
-    if d.hexdigest() != c['sha256']:
-        raise SystemExit(1)
+  mkdir -p "$dir/contents"; chmod 700 "$dir/contents"
+  local why rc=0
+  why="$(python3 -I - "$dir/bundle.tar" "$dir/contents" 2>/dev/null <<'PY'
+import os, subprocess, sys
+source, target = sys.argv[1:3]
+allowed = (b'database.dump', b'manifest.json', b'files.tar')
+block = 512
+
+def refuse(why):
+    print(why)
+    sys.exit(3)
+
+def damaged():
+    sys.exit(1)
+
+def number(field):
+    if field[0] == 0x80:
+        return int.from_bytes(field[1:], 'big')
+    digits = field.strip(b' \0')
+    if not digits or digits.strip(b'01234567'):
+        damaged()
+    return int(digits, 8)
+
+def chunks(handle, size):
+    while size:
+        chunk = handle.read(min(size, 1 << 20))
+        if not chunk:
+            damaged()
+        size -= len(chunk)
+        yield chunk
+
+members = {}
+with open(source, 'rb') as bundle:
+    total = os.fstat(bundle.fileno()).st_size
+    if total % block:
+        damaged()
+    while True:
+        header = bundle.read(block)
+        if len(header) != block:
+            damaged()
+        if header == bytes(block):
+            break
+        if number(header[148:156]) != sum(header[:148]) + 8 * ord(' ') + sum(header[156:]):
+            damaged()
+        if header[156:157] not in (b'0', b'\0'):
+            refuse('it holds a member that is not a regular file')
+        name = header[:100].rstrip(b'\0')
+        if name not in allowed:
+            refuse('it holds a member that is not one of database.dump, manifest.json, files.tar')
+        if header[257:265] != b'ustar  \0':
+            refuse('it is not in the GNU tar format that backup.sh writes')
+        if name in members:
+            refuse('a file appears more than once')
+        size = number(header[124:136])
+        start = bundle.tell()
+        following = start + (size + block - 1) // block * block
+        if following > total:
+            damaged()
+        members[name] = (start, size)
+        bundle.seek(following)
+    padding = 0
+    for chunk in iter(lambda: bundle.read(1 << 20), b''):
+        if chunk.count(0) != len(chunk):
+            damaged()
+        padding += len(chunk)
+    if padding < block:
+        damaged()
+    if not {b'database.dump', b'manifest.json'} <= members.keys():
+        refuse('database.dump or manifest.json is missing')
+    listed = subprocess.run(['tar', '--list', '--force-local', '--quoting-style=literal', '--file', source], capture_output=True, env={'PATH': os.environ['PATH'], 'LC_ALL': 'C'})
+    if listed.returncode or listed.stderr:
+        refuse('GNU tar reports a problem while listing it')
+    if listed.stdout != b''.join(name + b'\n' for name in members):
+        refuse('GNU tar and the bundle reader do not list the same members')
+    for name, (start, size) in members.items():
+        handle = os.open(os.path.join(target, name.decode('ascii')), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(handle, 'wb') as out:
+            bundle.seek(start)
+            for chunk in chunks(bundle, size):
+                out.write(chunk)
 PY
+)" || rc=$?
+  rm -f "$dir/bundle.tar"
+  if (( rc == 3 )); then REASON="UNSAFE BUNDLE: $why"; return 1; fi
+  (( rc == 0 )) || { REASON="the bundle could not be unpacked"; return 1; }
+  rc=0
+  why="$(python3 -I - "$dir/contents" 2>/dev/null <<'PY'
+import hashlib, json, os, sys
+root = os.path.realpath(sys.argv[1])
+allowed = ('database.dump', 'files.tar')
+
+def refuse(why):
+    print(why)
+    sys.exit(3)
+
+def open_inside(name):
+    path = os.path.join(root, name)
+    if os.path.dirname(os.path.realpath(path)) != root:
+        refuse('a component is outside the bundle folder')
+    return os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb')
+
+try:
+    with open_inside('manifest.json') as handle:
+        components = [(c['name'], c['sha256']) for c in json.load(handle)['components']]
+except (OSError, ValueError, KeyError, TypeError):
+    refuse('it could not be read')
+names = [name for name, _ in components]
+if any(name not in allowed for name in names) or len(names) != len(set(names)):
+    refuse('it names a component that is not database.dump or files.tar, or names one twice')
+if set(names) != set(os.listdir(root)) - {'manifest.json'}:
+    sys.exit(1)
+for name, expected in components:
+    digest = hashlib.sha256()
+    with open_inside(name) as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(chunk)
+    if digest.hexdigest() != expected:
+        sys.exit(1)
+PY
+)" || rc=$?
+  if (( rc == 3 )); then REASON="UNSAFE MANIFEST: $why"; return 1; fi
+  (( rc == 0 )) || { REASON="COMPONENT CHECKSUM MISMATCH"; return 1; }
   return 0
 }
 
