@@ -6,6 +6,7 @@ import { runSmsGatewayCli } from '../../apps/backend/src/integrations/sms-gatewa
 import { SmsGatewayConfig } from '../../apps/backend/src/platform/config/sms-gateway-config';
 import { Argon2idPasswordHasher } from '../../apps/backend/src/accounts/auth/password-hasher';
 import { digestToken } from '../../apps/backend/src/accounts/auth/tokens';
+import { computeOtpDigest } from '../../apps/backend/src/accounts/auth/otp';
 import { VerificationService } from '../../apps/backend/src/accounts/auth/verification-service';
 import { OTP_REGISTER_SUBNET_HMAC_DOMAIN } from '../../apps/backend/src/accounts/auth/auth-constants';
 import { registerSubnetOf } from '../../apps/backend/src/accounts/auth/otp-client-ip';
@@ -775,16 +776,39 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
     });
   });
 
-  describe('RESET_PASSWORD through the queue', () => {
-    async function wrongRun(id: string): Promise<Array<[number, string | undefined, unknown]>> {
-      const seen: Array<[number, string | undefined, unknown]> = [];
-      for (let i = 0; i < 4; i += 1) {
-        const guess = await verifyReset(id, '000000');
-        seen.push([guess.status, errorCode(guess), (guess.body.error?.details as { attempts_remaining?: number } | undefined)?.attempts_remaining]);
-      }
-      return seen;
-    }
+  async function challengeKey(id: string) {
+    return (await app.pool.query<{ phone_normalized: string; purpose: string; otp_digest: string }>(
+      'SELECT phone_normalized, purpose, otp_digest FROM app.phone_verifications WHERE verification_id = $1::uuid',
+      [id],
+    )).rows[0] as { phone_normalized: string; purpose: string; otp_digest: string };
+  }
 
+  const digestFor = (id: string, row: { phone_normalized: string; purpose: string }, otp: string): string =>
+    computeOtpDigest(app.config.auth!.otpHmacKey, id, row.phone_normalized, row.purpose, otp);
+
+  async function wrongCode(id: string): Promise<string> {
+    const row = await challengeKey(id);
+    const candidate = ['000000', '111111'].find((code) => digestFor(id, row, code) !== row.otp_digest);
+    return candidate as string;
+  }
+
+  async function knownCode(id: string, otp = '424242'): Promise<string> {
+    const row = await challengeKey(id);
+    await app.pool.query('UPDATE app.phone_verifications SET otp_digest = $2 WHERE verification_id = $1::uuid', [id, digestFor(id, row, otp)]);
+    return otp;
+  }
+
+  async function wrongRun(id: string): Promise<Array<[number, string | undefined, unknown]>> {
+    const code = await wrongCode(id);
+    const seen: Array<[number, string | undefined, unknown]> = [];
+    for (let i = 0; i < 4; i += 1) {
+      const guess = await verifyReset(id, code);
+      seen.push([guess.status, errorCode(guess), (guess.body.error?.details as { attempts_remaining?: number } | undefined)?.attempts_remaining]);
+    }
+    return seen;
+  }
+
+  describe('RESET_PASSWORD through the queue', () => {
     async function deliverReset(phoneLocal: string, prefix = '/account-recovery'): Promise<{ id: string; otp: string; text: string }> {
       const requested = await requestResetOtp(phoneLocal, app, prefix);
       expect(requested.status).toBe(200);
@@ -922,6 +946,37 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       expect(await wrongRun(late.unknownId)).toEqual(await wrongRun(late.knownId));
       expect((await challenge(late.knownId))?.status).toBe('LOCKED');
       expect((await challenge(late.unknownId))?.status).toBe('LOCKED');
+    });
+
+    it('a correct code on a challenge that never had an SMS sent is refused like a wrong one and issues no token; once the SMS is sent the same code verifies', async () => {
+      const user = await seedUser();
+      const unsentId = String(dataOf(await requestResetOtp(user.phone.local)).verification_id);
+      const code = await knownCode(unsentId);
+      const refused = await verifyReset(unsentId, code);
+      expect([refused.status, errorCode(refused), (refused.body.error?.details as { attempts_remaining?: number }).attempts_remaining]).toEqual([400, 'OTP_INVALID', 2]);
+      expect(refused.body.data).toBeUndefined();
+      expect(await count(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE verification_id = $1::uuid', [unsentId])).toBe(0);
+      expect((await challenge(unsentId))?.attempt_count).toBe(1);
+
+      const wrongOnUnsent = await verifyReset(unsentId, await wrongCode(unsentId));
+      expect([wrongOnUnsent.status, errorCode(wrongOnUnsent), (wrongOnUnsent.body.error?.details as { attempts_remaining?: number }).attempts_remaining]).toEqual([400, 'OTP_INVALID', 1]);
+
+      const job = (await claim()) as NonNullable<Awaited<ReturnType<typeof claim>>>;
+      await ack(job, 'SENT');
+      expect((await challenge(unsentId))?.status).toBe('PENDING');
+      const accepted = await verifyReset(unsentId, code);
+      expect(accepted.status).toBe(200);
+      expect(String(dataOf(accepted).verification_token)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(await count(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE verification_id = $1::uuid', [unsentId])).toBe(1);
+    });
+
+    it('a number without an account never gets a token either, even for the stored code', async () => {
+      const unknown = randomPhone();
+      app.track(unknown.normalized);
+      const id = String(dataOf(await requestResetOtp(unknown.local)).verification_id);
+      const refused = await verifyReset(id, await knownCode(id));
+      expect([refused.status, errorCode(refused)]).toEqual([400, 'OTP_INVALID']);
+      expect(await count(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE verification_id = $1::uuid', [id])).toBe(0);
     });
 
     it('a registered number and an unknown number are refused with the same status, code and reason by cooldown and by every quota window', async () => {
@@ -1147,7 +1202,7 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       const resetId = String(dataOf(await requestOn(app, 'reset', user.phone.local)).verification_id);
       await app.pool.query(`UPDATE app.phone_verifications SET status = 'PENDING' WHERE verification_id = $1::uuid`, [resetId]);
       for (let i = 0; i < 3; i += 1) {
-        await api(app.running.baseUrl, 'POST', `/account-recovery/otp/${resetId}/verify`, { body: { otp: '000000' } });
+        await api(app.running.baseUrl, 'POST', `/account-recovery/otp/${resetId}/verify`, { body: { otp: await wrongCode(resetId) } });
       }
       expect((await challenge(resetId))?.status).toBe('LOCKED');
       expect((await app.pool.query('SELECT status, version, password_hash FROM app.users WHERE user_id = $1::uuid', [user.userId])).rows[0]).toEqual(before);

@@ -409,20 +409,33 @@ describe('VerificationService.verifyOtp (task section 8)', () => {
     expect(JSON.stringify(locking.denials)).not.toContain('000000');
   });
 
-  it('a reset-family challenge still waiting for its SMS counts wrong attempts and locks exactly like a delivered one, so an unknown number looks the same as a registered one', async () => {
+  it('a reset-family challenge still waiting for its SMS counts wrong attempts and locks exactly like a delivered one, and never accepts the right code', async () => {
     for (const purpose of [RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE]) {
-      const waiting = verifyRig({ purpose, status: 'PENDING_DELIVERY' }, 'PENDING', 1);
-      const wrong = await waiting.service.verifyOtp(ID, '000000', REQUEST_ID, purpose).catch((e: unknown) => e);
+      const otpDigest = computeOtpDigest(KEY, ID, PHONE, purpose, '123456');
+      const wrongCode = '000000';
+      const waiting = verifyRig({ purpose, status: 'PENDING_DELIVERY', otpDigest }, 'PENDING', 1);
+      const wrong = await waiting.service.verifyOtp(ID, wrongCode, REQUEST_ID, purpose).catch((e: unknown) => e);
       expect([purpose, (wrong as OtpRefusalError).code, (wrong as OtpRefusalError).details]).toEqual([purpose, 'OTP_INVALID', { attempts_remaining: 2 }]);
       expect(waiting.events).toEqual(['lock', 'clock', 'wrong:3']);
 
-      const delivered = verifyRig({ purpose, status: 'PENDING' }, 'PENDING', 1);
-      const sameWrong = await delivered.service.verifyOtp(ID, '000000', REQUEST_ID, purpose).catch((e: unknown) => e);
+      const rightOnWaiting = verifyRig({ purpose, status: 'PENDING_DELIVERY', otpDigest }, 'PENDING', 1);
+      const refused = await rightOnWaiting.service.verifyOtp(ID, '123456', REQUEST_ID, purpose).catch((e: unknown) => e);
+      expect([(refused as OtpRefusalError).code, (refused as OtpRefusalError).details]).toEqual(['OTP_INVALID', { attempts_remaining: 2 }]);
+      expect(rightOnWaiting.events).toEqual(['lock', 'clock', 'wrong:3']);
+      expect(rightOnWaiting.events).not.toContain('proof');
+
+      const delivered = verifyRig({ purpose, status: 'PENDING', otpDigest }, 'PENDING', 1);
+      const sameWrong = await delivered.service.verifyOtp(ID, wrongCode, REQUEST_ID, purpose).catch((e: unknown) => e);
       expect([(sameWrong as OtpRefusalError).code, (sameWrong as OtpRefusalError).details]).toEqual([(wrong as OtpRefusalError).code, (wrong as OtpRefusalError).details]);
       expect(delivered.events).toEqual(waiting.events);
 
-      const locking = verifyRig({ purpose, status: 'PENDING_DELIVERY' }, 'LOCKED', 3);
-      const locked = await locking.service.verifyOtp(ID, '000000', REQUEST_ID, purpose).catch((e: unknown) => e);
+      const accepted = verifyRig({ purpose, status: 'PENDING', otpDigest });
+      const result = await accepted.service.verifyOtp(ID, '123456', REQUEST_ID, purpose);
+      expect(result.verification_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(accepted.events).toEqual(['lock', 'clock', 'verified', 'proof']);
+
+      const locking = verifyRig({ purpose, status: 'PENDING_DELIVERY', otpDigest }, 'LOCKED', 3);
+      const locked = await locking.service.verifyOtp(ID, wrongCode, REQUEST_ID, purpose).catch((e: unknown) => e);
       expect([(locked as OtpRefusalError).code, (locked as OtpRefusalError).details]).toEqual(['OTP_LOCKED', { attempts_remaining: 0 }]);
     }
   });

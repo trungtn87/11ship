@@ -361,7 +361,8 @@ export class VerificationService {
     }
     const nowMs = await freshClockMs(context);
 
-    const status = RESET_FAMILY_PURPOSES.has(row.purpose) && row.status === 'PENDING_DELIVERY' ? 'PENDING' : row.status;
+    const undelivered = RESET_FAMILY_PURPOSES.has(row.purpose) && row.status === 'PENDING_DELIVERY';
+    const status = undelivered ? 'PENDING' : row.status;
 
     switch (status) {
       case 'VERIFIED':
@@ -387,7 +388,7 @@ export class VerificationService {
       row.purpose,
       otp,
     );
-    if (!digestsEqual(expected, row.otpDigest)) {
+    if (undelivered || !digestsEqual(expected, row.otpDigest)) {
       const maxAttempts = (await this.policies.read(context)).values.max_wrong_attempts;
       const { status, attemptCount } = await this.verifications.recordWrongAttempt(context, row.verificationId, maxAttempts);
       return status === 'LOCKED' ? { kind: 'locked', justLocked: true } : { kind: 'wrong', attemptsRemaining: Math.max(0, maxAttempts - attemptCount) };

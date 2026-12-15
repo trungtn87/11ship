@@ -284,7 +284,7 @@ export class VerificationRepository {
     const result = await context.query(
       `UPDATE app.phone_verifications
           SET status = 'VERIFIED', verified_at = date_trunc('milliseconds', clock_timestamp())
-        WHERE verification_id = $1::uuid AND status IN ('PENDING', 'PENDING_DELIVERY')`,
+        WHERE verification_id = $1::uuid AND status = 'PENDING'`,
       [verificationId],
     );
     if (result.rowCount !== 1) {
