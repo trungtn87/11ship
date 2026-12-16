@@ -36,6 +36,8 @@ object GatewayStore {
     private const val K_PEND_ERR = "pending_error"
     private const val K_UPDATE_HINT = "update_hint"
     private const val K_CLAIM_REQ_ID = "claim_request_id"
+    private const val K_STOP_REASON = "last_stop_reason"
+    private const val K_SERVICE_ACTIVE = "service_active"
 
     @Volatile
     internal var testPrefs: SharedPreferences? = null
@@ -43,9 +45,13 @@ object GatewayStore {
     private fun prefs(ctx: Context?): SharedPreferences =
         testPrefs ?: ctx!!.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun key(): SecretKey {
+    private fun existingKey(): SecretKey? {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        return store.getKey(KEY_ALIAS, null) as? SecretKey
+    }
+
+    private fun key(): SecretKey {
+        existingKey()?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -96,7 +102,7 @@ object GatewayStore {
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
-                Cipher.DECRYPT_MODE, key(),
+                Cipher.DECRYPT_MODE, existingKey() ?: return null,
                 GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
             )
             String(cipher.doFinal(Base64.decode(sealed, Base64.NO_WRAP)), Charsets.UTF_8)
@@ -123,19 +129,19 @@ object GatewayStore {
         }
     }
 
-    fun isEnabled(ctx: Context) = prefs(ctx).getBoolean(K_ENABLED, false)
+    fun isEnabled(ctx: Context?) = prefs(ctx).getBoolean(K_ENABLED, false)
 
-    fun setEnabled(ctx: Context, enabled: Boolean) {
+    fun setEnabled(ctx: Context?, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(K_ENABLED, enabled).apply()
     }
 
-    fun authFailed(ctx: Context) = prefs(ctx).getBoolean(K_AUTH_FAILED, false)
+    fun authFailed(ctx: Context?) = prefs(ctx).getBoolean(K_AUTH_FAILED, false)
 
-    fun setAuthFailed(ctx: Context, failed: Boolean) {
+    fun setAuthFailed(ctx: Context?, failed: Boolean) {
         prefs(ctx).edit().putBoolean(K_AUTH_FAILED, failed).apply()
     }
 
-    fun recordConnection(ctx: Context, ok: Boolean, errorCode: String?, serverSending: Boolean?) {
+    fun recordConnection(ctx: Context?, ok: Boolean, errorCode: String?, serverSending: Boolean?) {
         val e = prefs(ctx).edit()
         if (ok) e.putLong(K_LAST_OK_MS, System.currentTimeMillis())
         e.putString(K_LAST_ERROR, if (ok) null else errorCode)
@@ -155,7 +161,7 @@ object GatewayStore {
         p.edit().putString(K_DAY, day).putInt(K_SENT, sentNow).putInt(K_FAILED, failedNow).apply()
     }
 
-    fun snapshot(ctx: Context): Map<String, Any?> {
+    fun snapshot(ctx: Context?): Map<String, Any?> {
         val p = prefs(ctx)
         val same = p.getString(K_DAY, null) == today()
         return mapOf(
@@ -170,7 +176,20 @@ object GatewayStore {
             "failedToday" to (if (same) p.getInt(K_FAILED, 0) else 0),
             "pendingReport" to p.contains(K_PEND_JOB),
             "updateHint" to p.getString(K_UPDATE_HINT, null),
+            "lastStopReason" to stopReason(ctx),
         )
+    }
+
+    fun stopReason(ctx: Context?): String? = prefs(ctx).getString(K_STOP_REASON, null)
+
+    fun setStopReason(ctx: Context?, reason: StopReason) {
+        prefs(ctx).edit().putString(K_STOP_REASON, reason.name).apply()
+    }
+
+    fun serviceActive(ctx: Context?): Boolean = prefs(ctx).getBoolean(K_SERVICE_ACTIVE, false)
+
+    fun setServiceActive(ctx: Context?, active: Boolean) {
+        prefs(ctx).edit().putBoolean(K_SERVICE_ACTIVE, active).commit()
     }
 
     fun unreportedCount(ctx: Context): Int {
@@ -178,7 +197,7 @@ object GatewayStore {
         return if (p.contains(K_PEND_JOB) || p.contains(K_ATT_JOB)) 1 else 0
     }
 
-    fun lastError(ctx: Context): String? = prefs(ctx).getString(K_LAST_ERROR, null)
+    fun lastError(ctx: Context?): String? = prefs(ctx).getString(K_LAST_ERROR, null)
 
     fun setUpdateHint(ctx: Context, versionName: String?) {
         prefs(ctx).edit().putString(K_UPDATE_HINT, versionName).apply()

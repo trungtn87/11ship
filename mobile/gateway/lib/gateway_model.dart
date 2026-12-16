@@ -16,6 +16,7 @@ class GatewayState {
     this.pendingReport = false,
     this.appVersion = '',
     this.updateHint,
+    this.lastStopReason,
   });
 
   final bool paired;
@@ -35,6 +36,7 @@ class GatewayState {
   final String appVersion;
 
   final String? updateHint;
+  final String? lastStopReason;
 
   factory GatewayState.fromMap(Map<dynamic, dynamic>? map) {
     if (map == null) return const GatewayState();
@@ -58,6 +60,7 @@ class GatewayState {
       pendingReport: flag('pendingReport'),
       appVersion: text('appVersion') ?? '',
       updateHint: text('updateHint'),
+      lastStopReason: text('lastStopReason'),
     );
   }
 
@@ -92,6 +95,25 @@ class GatewayState {
     return '${seconds ~/ 3600} giờ trước';
   }
 
+  String? stopReason() {
+    switch (lastStopReason) {
+      case null:
+        return null;
+      case 'USER':
+        return 'người dùng tắt';
+      case 'UNAUTHORIZED':
+        return 'VPS từ chối mã ghép cặp';
+      case 'NOT_PAIRED':
+        return 'chưa ghép cặp';
+      case 'SYSTEM':
+        return 'Android đóng dịch vụ nền';
+      case 'CRASH':
+        return 'ứng dụng bị dừng đột ngột (lỗi, hệ thống tắt hoặc khởi động lại máy)';
+      default:
+        return 'lý do khác ($lastStopReason)';
+    }
+  }
+
   String simStatus() {
     if (!smsGranted) return 'Chưa cấp quyền gửi SMS';
     return 'Đã cấp quyền gửi SMS (SIM mặc định gửi SMS của máy)';
@@ -117,6 +139,10 @@ String describeError(String? code) {
       return 'mã ghép cặp bị từ chối';
     case 'NOT_PAIRED':
       return 'chưa ghép cặp';
+    case 'CREDENTIAL_UNREADABLE':
+      return 'chưa đọc được mã ghép cặp, đang thử lại';
+    case 'CRASH':
+      return 'lỗi bất ngờ, đang thử lại';
     case 'START_BLOCKED':
       return 'Android không cho tự khởi động';
     case 'ACK_PENDING':

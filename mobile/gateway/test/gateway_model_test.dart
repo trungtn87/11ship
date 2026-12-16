@@ -24,6 +24,17 @@ void main() {
     expect(of({'enabled': true, 'serviceRunning': true, 'lastOkMs': 1, 'serverSendingEnabled': true}).vpsStatus(), 'Đã kết nối VPS.');
   });
 
+  test('the last stop reason and an unreadable credential are explained', () {
+    expect(GatewayState.fromMap({}).stopReason(), isNull);
+    expect(GatewayState.fromMap({'lastStopReason': 'USER'}).stopReason(), 'người dùng tắt');
+    expect(GatewayState.fromMap({'lastStopReason': 'CRASH'}).stopReason(), contains('đột ngột'));
+    expect(GatewayState.fromMap({'lastStopReason': 'UNAUTHORIZED'}).stopReason(), contains('từ chối'));
+    final state = GatewayState.fromMap(
+      {'paired': true, 'enabled': true, 'serviceRunning': true, 'lastError': 'CREDENTIAL_UNREADABLE'},
+    );
+    expect(state.vpsStatus(), contains('chưa đọc được mã ghép cặp'));
+  });
+
   test('pairing status shows the host only, never the credential', () {
     final state = GatewayState.fromMap({'paired': true, 'baseUrl': 'https://api.example.vn:8443/base'});
     expect(state.pairingStatus(), 'Đã ghép cặp (api.example.vn)');
