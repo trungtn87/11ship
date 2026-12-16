@@ -847,8 +847,8 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       });
       expect(asRegister.status).toBeGreaterThanOrEqual(400);
 
-      for (const weak of ['12345678', 'Iloveyou1', `${user.phone.local.slice(-8)}xyz`, `x${user.phone.normalized}`]) {
-        const refused = await resetPassword(proof, weak);
+      for (const outOfRange of ['1234567', 'x'.repeat(129)]) {
+        const refused = await resetPassword(proof, outOfRange);
         expect([refused.status, errorCode(refused)]).toEqual([400, 'BAD_REQUEST']);
       }
       expect(await count(app.pool, 'SELECT 1 FROM app.verification_proofs WHERE token_digest = $1 AND consumed_at IS NULL', [digestToken(proof)])).toBe(1);
@@ -883,6 +883,19 @@ describe('issue #102 SMS gateway: queue, gateway API, REGISTER and RESET_PASSWOR
       for (const secret of [otp, proof, NEW_PASSWORD, user.phone.normalized, user.phone.local]) {
         expect(logged).not.toContain(secret);
       }
+    });
+
+    it.each(['common', 'phone-derived'])('resets to a %s password', async (kind) => {
+      const user = await seedUser();
+      const next = kind === 'common' ? '12345678' : `${user.phone.local.slice(-8)}xyz`;
+      const { id, otp } = await deliverReset(user.phone.local);
+      const proof = String(dataOf(await verifyReset(id, otp)).verification_token);
+      expect((await resetPassword(proof, next)).status).toBe(200);
+      const login = await api(app.running.baseUrl, 'POST', '/client-auth/login', {
+        headers: { 'idempotency-key': randomUUID() },
+        body: { phone: user.phone.local, password: next, device: { device_id: 'web-food-0001', platform: 'WEB', app: 'FOOD' } },
+      });
+      expect(login.status).toBe(200);
     });
 
     it('answers the same for a registered number, an unknown number and SYSTEM, queues nothing for the last two and keeps one cooldown', async () => {

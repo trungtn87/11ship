@@ -5,6 +5,7 @@ import {
   parseClientContextBody,
   parseClientLoginBody,
   parseClientLogoutBody,
+  parseClientPasswordBody,
   parseClientRegisterBody,
   parseClientUnverifiedRegisterBody,
 } from './client-auth-validation';
@@ -55,13 +56,22 @@ describe('parseClientRegisterBody', () => {
     }
   });
 
-  it('refuses a common password or one derived from the phone number for both register bodies', () => {
+  it('accepts common and phone-derived passwords when registering and changing', () => {
     const unverified = () => Object.fromEntries(Object.entries(valid()).filter(([key]) => key !== 'verification_token'));
-    for (const password of ['12345678', 'Password123', 'aaaaaaaa', '0912345678', '12345678ab', 'me+84912345678']) {
+    for (const password of ['12345678', 'Password123', '0912345678', '12345678ab', 'me+84912345678']) {
+      expect(parseClientRegisterBody({ ...valid(), password }).password).toBe(password);
+      expect(parseClientUnverifiedRegisterBody({ ...unverified(), password }).password).toBe(password);
+      expect(parseClientPasswordBody({ current_password: 'old', new_password: password }).newPassword).toBe(password);
+    }
+  });
+
+  it('refuses a new password shorter than 8 or longer than 128', () => {
+    const unverified = () => Object.fromEntries(Object.entries(valid()).filter(([key]) => key !== 'verification_token'));
+    for (const password of ['1234567', 'x'.repeat(129)]) {
       expect(() => parseClientRegisterBody({ ...valid(), password })).toThrow(BadRequestException);
       expect(() => parseClientUnverifiedRegisterBody({ ...unverified(), password })).toThrow(BadRequestException);
+      expect(() => parseClientPasswordBody({ current_password: 'old', new_password: password })).toThrow(BadRequestException);
     }
-    expect(parseClientUnverifiedRegisterBody(unverified()).password).toBe('Correct-Horse-Battery-9');
   });
 
   it('keeps the password untouched (no trim)', () => {

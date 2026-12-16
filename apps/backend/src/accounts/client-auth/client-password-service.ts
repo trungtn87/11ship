@@ -1,7 +1,6 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AuthPrincipal } from '../auth/auth-principal';
-import { isPhoneDerivedPassword } from '../auth/weak-passwords';
 import { PASSWORD_HASHER, PasswordHasher } from '../auth/password-hasher';
 import { SessionRepository } from '../auth/session-repository';
 import { UserRepository } from '../auth/user-repository';
@@ -32,7 +31,6 @@ export class ClientPasswordService {
       return this.users.findById(context, actor.userId);
     });
     const matches = before !== undefined && await this.hasher.verify(before.passwordHash, input.currentPassword);
-    if (matches && isPhoneDerivedPassword(input.newPassword, principal.phoneNormalized)) throw new BadRequestException();
     const passwordHash = matches ? await this.hasher.hash(input.newPassword) : undefined;
     const outcome = await this.executor.execute({
       scopeType: 'client_password_session', scopeId: principal.sessionId, operationId: 'client.password.change',

@@ -83,6 +83,16 @@ describe('M01-RESET no-OTP test password reset', () => {
     expect([off.status, off.body]).toEqual([200, { data: { mode: 'UNAVAILABLE' } }]);
   });
 
+  it.each(['common', 'phone-derived'])('accepts a %s password, and refuses one outside 8 to 128 characters', async (kind) => {
+    const user = await seedUser();
+    const next = kind === 'common' ? '12345678' : `${user.phone.local.slice(-8)}xyz`;
+    for (const outOfRange of ['1234567', 'x'.repeat(129)]) {
+      expect((await reset(user.phone.local, outOfRange)).status).toBe(400);
+    }
+    expect((await reset(user.phone.local, next)).status).toBe(200);
+    expect((await clientLogin(user.phone, next, WEB_FOOD)).status).toBe(200);
+  });
+
   it('a closed application answers 503 before anything is read, hashed or written', async () => {
     const user = await seedUser();
     const before = await userRow(user.userId);
