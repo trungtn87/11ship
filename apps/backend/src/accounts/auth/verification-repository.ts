@@ -269,7 +269,7 @@ export class VerificationRepository {
       `UPDATE app.phone_verifications
           SET attempt_count = attempt_count + 1,
               status = CASE WHEN attempt_count + 1 >= $2::int THEN 'LOCKED' ELSE status END
-        WHERE verification_id = $1::uuid AND status = 'PENDING'
+        WHERE verification_id = $1::uuid AND status IN ('PENDING', 'PENDING_DELIVERY')
         RETURNING status, attempt_count`,
       [verificationId, maxAttempts],
     );

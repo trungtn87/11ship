@@ -7,7 +7,7 @@ import { freshClockMs } from '../../platform/idempotency/idempotency-repository'
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ACCOUNT_ORIGIN_POLICY, AccountOriginPolicy, standardAccountOriginPolicy } from './account-origin';
-import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, OTP_REGISTER_SUBNET_HMAC_DOMAIN, REGISTER_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_BINDING_DOMAIN, SHOP_BANK_PURPOSE } from './auth-constants';
+import { AUDIT_ACTIONS, DRIVER_BANK_BINDING_DOMAIN, DRIVER_BANK_PURPOSE, OTP_IP_HMAC_DOMAIN, OTP_PROVIDER_TIMEOUT_MS, OTP_REGISTER_SUBNET_HMAC_DOMAIN, RECOVER_ACCOUNT_PURPOSE, REGISTER_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RESET_PASSWORD_PURPOSE, SHOP_BANK_BINDING_DOMAIN, SHOP_BANK_PURPOSE } from './auth-constants';
 import { AUTH_CONFIG } from './auth-config.provider';
 import { computeOtpDigest, digestsEqual, generateOtp } from './otp';
 import { registerSubnetOf } from './otp-client-ip';
@@ -40,6 +40,7 @@ export interface OtpRequestOnce {
 }
 
 type BankScope = 'DRIVER' | 'SHOP';
+const RESET_FAMILY_PURPOSES: ReadonlySet<string> = new Set([RESET_PASSWORD_PURPOSE, RESET_PASSWORD_ADMIN_PURPOSE, RECOVER_ACCOUNT_PURPOSE]);
 const bankPurposeOf = (scope: BankScope): string => (scope === 'SHOP' ? SHOP_BANK_PURPOSE : DRIVER_BANK_PURPOSE);
 
 type VerifyOutcome =
@@ -360,7 +361,10 @@ export class VerificationService {
     }
     const nowMs = await freshClockMs(context);
 
-    switch (row.status) {
+    const undelivered = RESET_FAMILY_PURPOSES.has(row.purpose) && row.status === 'PENDING_DELIVERY';
+    const status = undelivered ? 'PENDING' : row.status;
+
+    switch (status) {
       case 'VERIFIED':
       case 'INVALIDATED':
         return { kind: 'rejected', code: 'OTP_ALREADY_USED' };
@@ -384,7 +388,7 @@ export class VerificationService {
       row.purpose,
       otp,
     );
-    if (!digestsEqual(expected, row.otpDigest)) {
+    if (undelivered || !digestsEqual(expected, row.otpDigest)) {
       const maxAttempts = (await this.policies.read(context)).values.max_wrong_attempts;
       const { status, attemptCount } = await this.verifications.recordWrongAttempt(context, row.verificationId, maxAttempts);
       return status === 'LOCKED' ? { kind: 'locked', justLocked: true } : { kind: 'wrong', attemptsRemaining: Math.max(0, maxAttempts - attemptCount) };

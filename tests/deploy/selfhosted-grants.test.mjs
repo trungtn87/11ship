@@ -73,6 +73,15 @@ describe('ops/selfhosted/02-runtime-grants.sql', () => {
     assert.match(read('ops/selfhosted/04-check-runtime-grants.sql'), /VALUES \('notification_consumed_events', 'outcome', 'UPDATE'\)/);
   });
 
+  test('the VPS check reports an error when the runtime role holds UPDATE on the whole notification_consumed_events table', () => {
+    const check = read('ops/selfhosted/04-check-runtime-grants.sql');
+    assert.match(check, /column_only_tables\(table_name, privilege\) AS \(\s*VALUES \('notification_consumed_events', 'UPDATE'\)\s*\)/);
+    assert.match(check, /has_table_privilege\('ship11_app', to_regclass\('app\.' \|\| table_name\), privilege\) THEN 'EXTRA_PRIVILEGE'/);
+    assert.match(check, /UNION ALL SELECT \* FROM column_only_checks/);
+    const wholeTable = all.filter((statement) => /^GRANT .*\bUPDATE\b.* ON app\.notification_consumed_events TO ship11_app$/.test(statement) && !COLUMN_GRANT.test(statement));
+    assert.deepEqual(wholeTable, []);
+  });
+
   test('is the same matrix as the runbook table, row by row', () => {
     const matrix = runbookMatrix();
     assert.deepEqual([...parsed.keys()].sort(), [...matrix.keys()].sort());
