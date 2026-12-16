@@ -254,6 +254,7 @@ class _GatewayHomeState extends State<GatewayHome> {
             const SizedBox(height: 8),
             Text('Ghép cặp: ${g.pairingStatus()}'),
             Text('Lần kết nối cuối: ${g.lastConnection(DateTime.now())}'),
+            if (g.stopReason() != null) Text('Lần dừng gần nhất: ${g.stopReason()}'),
             Text('SIM/quyền: ${g.simStatus()}'),
             if (!g.notificationsGranted)
               const Text('Chưa cho phép thông báo: Android có thể ẩn thanh trạng thái của dịch vụ nền.'),

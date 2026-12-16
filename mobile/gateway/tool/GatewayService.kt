@@ -14,7 +14,9 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.telephony.SmsManager
 import androidx.core.app.NotificationCompat
@@ -59,7 +61,12 @@ class GatewayService : Service() {
 
     @Volatile
     private var currentTask = "IDLE"
-    private var worker: Thread? = null
+    private val worker = SingleWorker({ loop() }, { Handler(Looper.getMainLooper()).post { finish() } })
+
+    @Volatile
+    private var destroyed = false
+    private var pollSeconds = 5
+    private var lastBeat = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private val sentResults = ConcurrentHashMap<String, LinkedBlockingQueue<Int>>()
     private lateinit var flusher: ReportFlusher
@@ -103,27 +110,33 @@ class GatewayService : Service() {
         enterForeground("Đang khởi động...")
         if (intent?.action == ACTION_STOP) {
             stopRequested = true
-            worker?.interrupt()
-            if (worker == null) stopSelf()
+            GatewayStore.setStopReason(this, StopReason.USER)
+            worker.stop()
+            if (!worker.active) stopSelf()
             return START_NOT_STICKY
         }
         if (!GatewayStore.isPaired(this) || !GatewayStore.isEnabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (worker == null) {
-            running = true
+        val stopping = stopRequested
+        stopRequested = false
+        running = true
+        if (wakeLock == null) {
             val power = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "11ship:gateway").apply {
                 setReferenceCounted(false)
                 acquire()
             }
-            worker = Thread({ loop() }, "gateway-loop").also { it.start() }
         }
+        if (!worker.active) noteOrphanedRun(this)
+        if (!worker.start() && stopping) worker.restartAfterCurrent()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        if (worker.active && !stopRequested) GatewayStore.setStopReason(this, StopReason.SYSTEM)
+        destroyed = true
         stopRequested = true
         running = false
         try {
@@ -135,10 +148,10 @@ class GatewayService : Service() {
     }
 
     private fun loop() {
-        var backoffSeconds = 0
-        var pollSeconds = 5
-        var lastBeat = 0L
-        var api: GatewayApi? = null
+        GatewayStore.setServiceActive(this, true)
+        pollSeconds = 5
+        lastBeat = 0L
+        activeApi = null
         flusher = ReportFlusher(
             ContextPendingStore(this),
             ack = { report ->
@@ -153,82 +166,91 @@ class GatewayService : Service() {
             },
             sleep = { seconds -> sleepSeconds(seconds) },
         )
+        var recovered = false
         try {
-            recoverCrashedAttempt()
-            while (!stopRequested) {
-                val base = GatewayStore.baseUrl(this)
-                val credential = GatewayStore.loadCredential(this)
-                if (base == null || credential == null) {
-                    GatewayStore.recordConnection(this, false, "NOT_PAIRED", null)
-                    GatewayStore.setEnabled(this, false)
-                    break
-                }
-                val client = GatewayApi(base, credential)
-                api = client
-                activeApi = client
-                try {
-                    val permission = hasSmsPermission()
-                    val now = System.currentTimeMillis()
-                    if (now - lastBeat > 60_000) {
-                        val beat = client.heartbeat(versionName(), permission, false, versionCode(), telemetry())
-                        pollSeconds = beat.pollSeconds.coerceIn(2, 60)
-                        GatewayStore.setUpdateHint(this, beat.update?.versionName)
-                        lastBeat = now
+            val end = GatewayLoop(
+                stopRequested = { stopRequested },
+                isPaired = { GatewayStore.isPaired(this) },
+                session = { session() },
+                turn = { current ->
+                    if (!recovered) {
+                        recoverCrashedAttempt()
+                        recovered = true
                     }
-                    if (!flusher.mayClaim()) {
-                        GatewayStore.recordConnection(this, false, flusher.lastFailureCode ?: "ACK_PENDING", null)
-                        setStatus("Chờ báo kết quả gửi về VPS, tạm chưa nhận việc mới")
-                        if (!sleepSeconds(pollSeconds)) break
-                        continue
-                    }
-                    val claimReqId = try {
-                        GatewayStore.getOrCreateClaimRequestId(this)
-                    } catch (e: IllegalStateException) {
-                        GatewayStore.recordConnection(this, false, "STORAGE", null)
-                        setStatus("Lỗi lưu trữ thiết bị, thử lại sau ${pollSeconds}s")
-                        if (!sleepSeconds(pollSeconds)) break
-                        continue
-                    }
-                    val claim = client.claim(permission, false, claimReqId)
-                    GatewayStore.recordConnection(this, true, null, claim.sendingEnabled)
-                    backoffSeconds = 0
-                    setStatus(if (claim.sendingEnabled) "Đã kết nối VPS" else "Đã kết nối, VPS đang tắt gửi SMS")
-                    val job = claim.job
-                    if (job != null) {
-                        process(client, job)
-                        continue
-                    }
-                    GatewayStore.clearClaimRequestId(this)
-                } catch (e: GatewayApi.Unauthorized) {
-                    GatewayStore.clearClaimRequestId(this)
-                    GatewayStore.setAuthFailed(this, true)
-                    GatewayStore.setEnabled(this, false)
-                    GatewayStore.recordConnection(this, false, "UNAUTHORIZED", null)
-                    break
-                } catch (e: Exception) {
-                    if (e is GatewayApi.Rejected && e.status != 429) {
-                        GatewayStore.clearClaimRequestId(this)
-                    }
-                    backoffSeconds = if (backoffSeconds == 0) 5 else minOf(60, backoffSeconds * 2)
-                    GatewayStore.recordConnection(this, false, errorCode(e), null)
-                    setStatus("Mất kết nối VPS, thử lại sau ${backoffSeconds}s")
-                    if (!sleepSeconds(backoffSeconds)) break
-                    continue
-                }
-                if (!sleepSeconds(pollSeconds)) break
-            }
+                    turn(GatewayApi(current.baseUrl, current.credential))
+                },
+                failed = { error, backoffSeconds -> onFailure(error, backoffSeconds) },
+                sleep = { seconds -> sleepSeconds(seconds) },
+            ).run()
+            if (end != null) applyStop(this, end)
         } finally {
-            api?.let {
+            activeApi?.let {
                 try {
                     currentTask = "IDLE"
                     it.heartbeat(versionName(), hasSmsPermission(), true, versionCode(), telemetry())
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                 }
             }
-            running = false
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            GatewayStore.setServiceActive(this, false)
         }
+    }
+
+    private fun finish() {
+        if (destroyed || worker.active) return
+        running = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun session(): GatewaySession? {
+        val base = GatewayStore.baseUrl(this) ?: return null
+        val credential = GatewayStore.loadCredential(this) ?: return null
+        return GatewaySession(base, credential)
+    }
+
+    private fun turn(client: GatewayApi): Int {
+        activeApi = client
+        val permission = hasSmsPermission()
+        val now = System.currentTimeMillis()
+        if (now - lastBeat > 60_000) {
+            val beat = client.heartbeat(versionName(), permission, false, versionCode(), telemetry())
+            pollSeconds = beat.pollSeconds.coerceIn(2, 60)
+            GatewayStore.setUpdateHint(this, beat.update?.versionName)
+            lastBeat = now
+        }
+        if (!flusher.mayClaim()) {
+            GatewayStore.recordConnection(this, false, flusher.lastFailureCode ?: "ACK_PENDING", null)
+            setStatus("Chờ báo kết quả gửi về VPS, tạm chưa nhận việc mới")
+            return pollSeconds
+        }
+        val claimReqId = try {
+            GatewayStore.getOrCreateClaimRequestId(this)
+        } catch (e: IllegalStateException) {
+            GatewayStore.recordConnection(this, false, "STORAGE", null)
+            setStatus("Lỗi lưu trữ thiết bị, thử lại sau ${pollSeconds}s")
+            return pollSeconds
+        }
+        val claim = client.claim(permission, false, claimReqId)
+        GatewayStore.recordConnection(this, true, null, claim.sendingEnabled)
+        setStatus(if (claim.sendingEnabled) "Đã kết nối VPS" else "Đã kết nối, VPS đang tắt gửi SMS")
+        val job = claim.job
+        if (job != null) {
+            process(client, job)
+            return 0
+        }
+        GatewayStore.clearClaimRequestId(this)
+        return pollSeconds
+    }
+
+    private fun onFailure(error: Throwable, backoffSeconds: Int) {
+        if (error is GatewayApi.Rejected && error.status != 429) {
+            GatewayStore.clearClaimRequestId(this)
+        }
+        GatewayStore.recordConnection(this, false, errorCode(error), null)
+        setStatus(
+            if (error is CredentialUnreadable) "Chưa đọc được mã ghép cặp, thử lại sau ${backoffSeconds}s"
+            else "Mất kết nối VPS, thử lại sau ${backoffSeconds}s"
+        )
     }
 
     private fun sleepSeconds(seconds: Int): Boolean {
@@ -240,7 +262,8 @@ class GatewayService : Service() {
         }
     }
 
-    private fun errorCode(e: Exception): String = when (e) {
+    private fun errorCode(e: Throwable): String = when (e) {
+        is CredentialUnreadable -> "CREDENTIAL_UNREADABLE"
         is GatewayApi.ServerError -> "SERVER_${e.status}"
         is GatewayApi.Rejected -> "REJECTED_${e.status}"
         is javax.net.ssl.SSLException -> "TLS"
@@ -248,6 +271,7 @@ class GatewayService : Service() {
         is java.net.SocketTimeoutException -> "TIMEOUT"
         is IOException -> "NETWORK"
         is IllegalStateException -> "STORAGE"
+        is Error -> "CRASH"
         else -> "ERROR"
     }
 

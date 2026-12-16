@@ -23,6 +23,11 @@ class MainActivity : FlutterActivity() {
     private val baseUrlPattern = Regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$")
     private val credentialPattern = Regex("^[A-Za-z0-9_-]{43}$")
 
+    override fun onResume() {
+        super.onResume()
+        GatewayWatchdog.ensure(this, GatewayService.running) { GatewayService.start(this) }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vn.eleven.gateway/sms")
