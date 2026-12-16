@@ -28,6 +28,19 @@ describe('parseResetTestBody', () => {
   });
 });
 
+describe('reset password policy', () => {
+  it('accepts common and phone-derived passwords and keeps the 8 to 128 bounds', () => {
+    for (const password of ['12345678', '12345678xy', '+84912345678a']) {
+      expect(parseResetTestBody({ phone: '0912345678', password }).password).toBe(password);
+      expect(parseResetOtpBody({ verification_token: 'T'.repeat(43), password }).password).toBe(password);
+    }
+    for (const password of ['1234567', 'x'.repeat(129)]) {
+      expect(() => parseResetTestBody({ phone: '0912345678', password })).toThrow();
+      expect(() => parseResetOtpBody({ verification_token: 'T'.repeat(43), password })).toThrow();
+    }
+  });
+});
+
 describe('assertNoInput', () => {
   it('accepts an empty query and an absent or empty body only', () => {
     expect(() => assertNoInput({}, undefined)).not.toThrow();

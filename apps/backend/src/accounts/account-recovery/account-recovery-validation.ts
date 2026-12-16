@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { exactObject, parseNewPassword, parseOtpVerifyBody, parsePassword } from '../auth/auth-validation';
+import { exactObject, parseOtpVerifyBody, parsePassword } from '../auth/auth-validation';
 import { requireNormalizedPhone, requireVietnamMobile } from '../auth/phone';
 
 export interface ResetTestInput {
@@ -10,7 +10,7 @@ export interface ResetTestInput {
 export function parseResetTestBody(body: unknown): ResetTestInput {
   const parsed = exactObject(body, ['phone', 'password']);
   const phoneNormalized = requireNormalizedPhone(parsed.phone);
-  return { phoneNormalized, password: parseNewPassword(parsed.password, phoneNormalized) };
+  return { phoneNormalized, password: parsePassword(parsed.password) };
 }
 
 export function assertNoInput(query: unknown, body: unknown): void {

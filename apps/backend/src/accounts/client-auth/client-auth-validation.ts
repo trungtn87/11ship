@@ -4,7 +4,6 @@ import {
   exactObject,
   isWellFormed,
   parseDevice,
-  parseNewPassword,
   parsePassword,
 } from '../auth/auth-validation';
 import { CONSENT_VERSION_PATTERN } from '../auth/auth-constants';
@@ -105,7 +104,7 @@ export function parseClientRegisterBody(body: unknown): ClientRegisterInput {
   const phoneNormalized = requireNormalizedPhone(parsed.phone);
   return {
     phoneNormalized,
-    password: parseNewPassword(parsed.password, phoneNormalized),
+    password: parsePassword(parsed.password),
     verificationToken: parsed.verification_token,
     device: parseClientDevice(parsed.device),
     fullName: normalizeFullName(parsed.full_name),
@@ -118,7 +117,7 @@ export function parseClientUnverifiedRegisterBody(body: unknown): ClientUnverifi
   const phoneNormalized = requireNormalizedPhone(parsed.phone);
   return {
     phoneNormalized,
-    password: parseNewPassword(parsed.password, phoneNormalized),
+    password: parsePassword(parsed.password),
     device: parseClientDevice(parsed.device),
     fullName: normalizeFullName(parsed.full_name),
     consent: parseConsent(parsed.consent),

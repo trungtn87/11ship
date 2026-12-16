@@ -320,14 +320,20 @@ describe('M01.03 — client register', () => {
       await nothingCreated(phone.normalized);
     });
 
-    it('refuses a common password or one derived from the phone number with a plain 400 and creates or consumes nothing', async () => {
+    it('refuses a password outside 8 to 128 characters with a plain 400 and creates or consumes nothing', async () => {
       const { phone, proof } = await fresh();
-      for (const password of ['12345678', 'Qwerty123', phone.local, `${phone.local.slice(-8)}abc`, `me${phone.normalized}`]) {
+      for (const password of ['1234567', 'x'.repeat(129)]) {
         const response = await call(body(phone, proof.proofToken, { password }));
         expect([response.status, errorCode(response)]).toEqual([400, 'BAD_REQUEST']);
       }
       await nothingCreated(phone.normalized);
       expect((await call(body(phone, proof.proofToken))).status).toBe(201);
+    });
+
+    it.each(['common', 'phone-derived'])('accepts a %s password at registration', async (kind) => {
+      const { phone, proof } = await fresh();
+      const password = kind === 'common' ? '12345678' : `${phone.local.slice(-8)}abc`;
+      expect((await call(body(phone, proof.proofToken, { password }))).status).toBe(201);
     });
 
     it('normalizes the name (NFC, white space collapsed, trimmed) and refuses control/format/empty/too long', async () => {
