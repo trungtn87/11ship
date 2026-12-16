@@ -7,9 +7,9 @@ const sections: readonly TermsSection[] = [
     "id": "pham-vi",
     "title": "1. Phạm vi áp dụng và đơn vị vận hành",
     "paragraphs": [
-      "11Food kết nối khách hàng với các quán tự đăng bán món ăn và tiếp nhận đơn. Qua 11Ship, người giao hàng (shipper) có thể nhận yêu cầu giao món hoặc giao hàng trực tiếp.",
-      "Quán quyết định giá và chịu trách nhiệm về hàng hóa mình bán. Shipper tự quyết định nhận hoặc từ chối đơn và chịu trách nhiệm về việc giao nhận đã nhận thực hiện. Đơn vị vận hành cung cấp nền tảng kết nối, ghi nhận thông tin giao dịch và hỗ trợ xử lý sự cố. Mỗi bên thực hiện các nghĩa vụ pháp luật áp dụng cho mình, bao gồm nghĩa vụ thuế.",
-      "Để hỏi về đơn vị vận hành hoặc cần hỗ trợ trước khi giao dịch, mở mục Góp ý trong ứng dụng hoặc nhắn riêng qua Zalo 0819 111 247 hay Messenger m.me/11foodship."
+      "Điều khoản này áp dụng cho khách hàng, chủ quán và người giao hàng (shipper). 11Food giúp khách đặt món tại các quán. 11Ship kết nối người cần giao hàng với shipper.",
+      "Chủ quán tự đặt giá, xác nhận đơn và chịu trách nhiệm về món bán. Shipper tự chọn nhận hoặc từ chối đơn và chịu trách nhiệm giao nhận đối với đơn đã nhận.",
+      "Đơn vị vận hành 11Food và 11Ship cung cấp dịch vụ kết nối, ghi nhận thông tin đơn và hỗ trợ giải quyết khiếu nại. Đơn vị vận hành chỉ thu phí dịch vụ nền tảng từ quán và shipper theo mục 7 và mục 8. Mỗi bên vẫn phải thực hiện các nghĩa vụ của mình theo pháp luật."
     ]
   },
   {
@@ -70,9 +70,9 @@ const sections: readonly TermsSection[] = [
     "id": "vi-thu-ho",
     "title": "8. Số dư phí dịch vụ, tiền hàng và tiền thu hộ (COD)",
     "paragraphs": [
-      "Khách thanh toán tiền hàng và cước giao hàng trực tiếp cho bên nhận tiền theo thỏa thuận của đơn. Khi shipper thu hộ, shipper và quán hoặc người gửi tự đối chiếu và giao lại tiền theo thỏa thuận. Nền tảng không nhận, giữ hoặc chuyển trả tiền hàng, tiền thu hộ (COD) hay cước giao hàng thay các bên.",
-      "Số tiền hiển thị trên đơn dùng để giao nhận, kiểm tra và giải quyết sai lệch. Trạng thái đơn trên ứng dụng không thay thế chứng từ giao tiền. Hãy kiểm tra người nhận và số tiền trước khi thanh toán.",
-      "Khoản quán hoặc shipper nạp vào tài khoản của đơn vị vận hành là tiền trả trước cho phí dịch vụ nền tảng. Mục Ví ghi nhận số dư phí của từng bên. Bạn không thể chuyển số dư giữa các tài khoản, mua hàng, trả cước giao hàng hoặc thanh toán cho người khác bằng số dư này.",
+      "Khách trả tiền hàng và cước giao hàng trực tiếp cho bên nhận tiền theo thỏa thuận của đơn. Nếu shipper nhận tiền thu hộ (COD), shipper có trách nhiệm đối chiếu và giao lại tiền cho quán hoặc người gửi theo thỏa thuận. 11Food và 11Ship không nhận, giữ hoặc chuyển các khoản này thay các bên.",
+      "Số tiền hiển thị trên đơn giúp người giao và người nhận kiểm tra số tiền cần thanh toán. Hãy kiểm tra người nhận tiền và lưu chứng từ khi thanh toán. Trạng thái đơn chỉ phản ánh tiến trình giao nhận.",
+      "Mục Ví của quán và shipper ghi nhận số dư trả trước để trừ phí dịch vụ nền tảng (hoa hồng). Mỗi tài khoản chỉ dùng số dư để trả phí dịch vụ của chính mình. Bạn không thể chuyển số dư sang tài khoản khác, mua hàng, trả tiền hàng hoặc trả cước giao hàng bằng số dư này.",
       "Khoản nạp được ghi nhận sau khi đối chiếu giao dịch. Phí, khoản tạm giữ và điều chỉnh được thể hiện theo điều kiện áp dụng cho từng vai trò. Khi đơn bị hủy hoặc phí bị trừ sai, hãy gửi mã đơn hoặc mã giao dịch để kiểm tra và điều chỉnh nếu có sai lệch.",
       "Chức năng Rút tiền dùng để yêu cầu nhận lại số dư đủ điều kiện. Quán có thể yêu cầu nhận lại phần còn khả dụng sau khi tính phí và các yêu cầu đang chờ. Số dư khuyến mãi của quán không được quy đổi thành tiền. Shipper có thể yêu cầu nhận lại số dư khi dừng hoạt động, sau khi hoàn tất các đơn và khoản đang chờ xử lý. Các quyền hoàn trả theo pháp luật vẫn được bảo đảm."
     ]
@@ -144,7 +144,7 @@ const sections: readonly TermsSection[] = [
     "title": "16. Giải quyết tranh chấp và liên hệ",
     "paragraphs": [
       "Khi có tranh chấp, các bên ưu tiên cung cấp thông tin và đối thoại qua kênh hỗ trợ chính thức; trường hợp không giải quyết được có quyền sử dụng các phương thức theo pháp luật Việt Nam và yêu cầu cơ quan có thẩm quyền xử lý.",
-      "Bạn có thể liên hệ qua mục Góp ý trên 11Food hoặc 11Ship, Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Không đăng công khai thông tin đơn hàng hoặc thông tin ngân hàng. Điều khoản này không hạn chế quyền của người tiêu dùng theo pháp luật."
+      "Bạn có thể nhắn riêng qua mục Góp ý trong ứng dụng. Nếu chưa có tài khoản hoặc không thể đăng nhập, hãy liên hệ qua Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Không đăng công khai thông tin đơn hàng hoặc thông tin ngân hàng. Quyền khiếu nại và yêu cầu bồi thường của bạn được bảo đảm theo pháp luật."
     ]
   }
 ];

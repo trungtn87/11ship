@@ -11,9 +11,9 @@ const List<LegalPolicySection> kTermsPolicySections = <LegalPolicySection>[
   LegalPolicySection(
     title: "1. Phạm vi áp dụng và đơn vị vận hành",
     paragraphs: <String>[
-      "11Food kết nối khách hàng với các quán tự đăng bán món ăn và tiếp nhận đơn. Qua 11Ship, người giao hàng (shipper) có thể nhận yêu cầu giao món hoặc giao hàng trực tiếp.",
-      "Quán quyết định giá và chịu trách nhiệm về hàng hóa mình bán. Shipper tự quyết định nhận hoặc từ chối đơn và chịu trách nhiệm về việc giao nhận đã nhận thực hiện. Đơn vị vận hành cung cấp nền tảng kết nối, ghi nhận thông tin giao dịch và hỗ trợ xử lý sự cố. Mỗi bên thực hiện các nghĩa vụ pháp luật áp dụng cho mình, bao gồm nghĩa vụ thuế.",
-      "Để hỏi về đơn vị vận hành hoặc cần hỗ trợ trước khi giao dịch, mở mục Góp ý trong ứng dụng hoặc nhắn riêng qua Zalo 0819 111 247 hay Messenger m.me/11foodship.",
+      "Điều khoản này áp dụng cho khách hàng, chủ quán và người giao hàng (shipper). 11Food giúp khách đặt món tại các quán. 11Ship kết nối người cần giao hàng với shipper.",
+      "Chủ quán tự đặt giá, xác nhận đơn và chịu trách nhiệm về món bán. Shipper tự chọn nhận hoặc từ chối đơn và chịu trách nhiệm giao nhận đối với đơn đã nhận.",
+      "Đơn vị vận hành 11Food và 11Ship cung cấp dịch vụ kết nối, ghi nhận thông tin đơn và hỗ trợ giải quyết khiếu nại. Đơn vị vận hành chỉ thu phí dịch vụ nền tảng từ quán và shipper theo mục 7 và mục 8. Mỗi bên vẫn phải thực hiện các nghĩa vụ của mình theo pháp luật.",
     ],
   ),
   LegalPolicySection(
@@ -67,9 +67,9 @@ const List<LegalPolicySection> kTermsPolicySections = <LegalPolicySection>[
   LegalPolicySection(
     title: "8. Số dư phí dịch vụ, tiền hàng và tiền thu hộ (COD)",
     paragraphs: <String>[
-      "Khách thanh toán tiền hàng và cước giao hàng trực tiếp cho bên nhận tiền theo thỏa thuận của đơn. Khi shipper thu hộ, shipper và quán hoặc người gửi tự đối chiếu và giao lại tiền theo thỏa thuận. Nền tảng không nhận, giữ hoặc chuyển trả tiền hàng, tiền thu hộ (COD) hay cước giao hàng thay các bên.",
-      "Số tiền hiển thị trên đơn dùng để giao nhận, kiểm tra và giải quyết sai lệch. Trạng thái đơn trên ứng dụng không thay thế chứng từ giao tiền. Hãy kiểm tra người nhận và số tiền trước khi thanh toán.",
-      "Khoản quán hoặc shipper nạp vào tài khoản của đơn vị vận hành là tiền trả trước cho phí dịch vụ nền tảng. Mục Ví ghi nhận số dư phí của từng bên. Bạn không thể chuyển số dư giữa các tài khoản, mua hàng, trả cước giao hàng hoặc thanh toán cho người khác bằng số dư này.",
+      "Khách trả tiền hàng và cước giao hàng trực tiếp cho bên nhận tiền theo thỏa thuận của đơn. Nếu shipper nhận tiền thu hộ (COD), shipper có trách nhiệm đối chiếu và giao lại tiền cho quán hoặc người gửi theo thỏa thuận. 11Food và 11Ship không nhận, giữ hoặc chuyển các khoản này thay các bên.",
+      "Số tiền hiển thị trên đơn giúp người giao và người nhận kiểm tra số tiền cần thanh toán. Hãy kiểm tra người nhận tiền và lưu chứng từ khi thanh toán. Trạng thái đơn chỉ phản ánh tiến trình giao nhận.",
+      "Mục Ví của quán và shipper ghi nhận số dư trả trước để trừ phí dịch vụ nền tảng (hoa hồng). Mỗi tài khoản chỉ dùng số dư để trả phí dịch vụ của chính mình. Bạn không thể chuyển số dư sang tài khoản khác, mua hàng, trả tiền hàng hoặc trả cước giao hàng bằng số dư này.",
       "Khoản nạp được ghi nhận sau khi đối chiếu giao dịch. Phí, khoản tạm giữ và điều chỉnh được thể hiện theo điều kiện áp dụng cho từng vai trò. Khi đơn bị hủy hoặc phí bị trừ sai, hãy gửi mã đơn hoặc mã giao dịch để kiểm tra và điều chỉnh nếu có sai lệch.",
       "Chức năng Rút tiền dùng để yêu cầu nhận lại số dư đủ điều kiện. Quán có thể yêu cầu nhận lại phần còn khả dụng sau khi tính phí và các yêu cầu đang chờ. Số dư khuyến mãi của quán không được quy đổi thành tiền. Shipper có thể yêu cầu nhận lại số dư khi dừng hoạt động, sau khi hoàn tất các đơn và khoản đang chờ xử lý. Các quyền hoàn trả theo pháp luật vẫn được bảo đảm.",
     ],
@@ -133,7 +133,7 @@ const List<LegalPolicySection> kTermsPolicySections = <LegalPolicySection>[
     title: "16. Giải quyết tranh chấp và liên hệ",
     paragraphs: <String>[
       "Khi có tranh chấp, các bên ưu tiên cung cấp thông tin và đối thoại qua kênh hỗ trợ chính thức; trường hợp không giải quyết được có quyền sử dụng các phương thức theo pháp luật Việt Nam và yêu cầu cơ quan có thẩm quyền xử lý.",
-      "Bạn có thể liên hệ qua mục Góp ý trên 11Food hoặc 11Ship, Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Không đăng công khai thông tin đơn hàng hoặc thông tin ngân hàng. Điều khoản này không hạn chế quyền của người tiêu dùng theo pháp luật.",
+      "Bạn có thể nhắn riêng qua mục Góp ý trong ứng dụng. Nếu chưa có tài khoản hoặc không thể đăng nhập, hãy liên hệ qua Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Không đăng công khai thông tin đơn hàng hoặc thông tin ngân hàng. Quyền khiếu nại và yêu cầu bồi thường của bạn được bảo đảm theo pháp luật.",
     ],
   ),
 ];
@@ -141,18 +141,18 @@ const List<LegalPolicySection> kPrivacyPolicySections = <LegalPolicySection>[
   LegalPolicySection(
     title: "1. Đơn vị xử lý và phạm vi",
     paragraphs: <String>[
-      "Chính sách này giải thích việc thu thập, sử dụng, chia sẻ, lưu giữ và bảo vệ dữ liệu cá nhân khi khách hàng, chủ quán và người giao hàng sử dụng 11Food, 11Ship hoặc chức năng quản lý liên quan.",
-      "Đơn vị vận hành 11Food và 11Ship tiếp nhận yêu cầu về dữ liệu qua mục Góp ý, Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Bạn có thể dùng các kênh này cả khi không đăng nhập được vào ứng dụng.",
+      "Đơn vị vận hành 11Food và 11Ship quyết định mục đích và cách xử lý dữ liệu cá nhân để cung cấp dịch vụ kết nối. Trong chính sách này, “chúng tôi” chỉ đơn vị vận hành đó.",
+      "Chính sách này áp dụng khi bạn đăng ký trên web, dùng 11Food để đặt món hoặc quản lý quán, dùng 11Ship để nhận và giao đơn, hoặc liên hệ hỗ trợ. Mục 8 hướng dẫn bạn thực hiện quyền đối với dữ liệu. Mục 12 nêu cách liên hệ kể cả khi bạn chưa có tài khoản.",
     ],
   ),
   LegalPolicySection(
     title: "2. Những dữ liệu có thể được xử lý",
     paragraphs: <String>[
-      "Tài khoản: họ tên, số điện thoại, mật khẩu lưu dưới dạng băm, thông tin xác minh OTP, vai trò, trạng thái tài khoản, dữ liệu phiên đăng nhập và thiết bị cần thiết để bảo mật.",
+      "Dữ liệu tài khoản có thể gồm họ tên, số điện thoại, email, ảnh đại diện, mật khẩu đã băm, thông tin xác minh OTP, vai trò, trạng thái tài khoản, phiên đăng nhập và thông tin thiết bị cần thiết để bảo mật.",
       "Khách hàng/đơn hàng: tên và số liên lạc của người nhận, địa chỉ, điểm ghim trên bản đồ, món đã chọn, ghi chú, phí, trạng thái, thời điểm, phương thức thanh toán và lịch sử giao nhận.",
       "Chủ quán: thông tin liên hệ, địa chỉ và vị trí quán, thực đơn, hình ảnh, giờ nhận đơn, hồ sơ xét duyệt và dữ liệu phục vụ quản trị đơn. Tên, địa chỉ, hình ảnh, thực đơn và thông tin liên hệ mà quán công khai có thể được người xem trang quán nhìn thấy.",
       "Shipper: hồ sơ cá nhân, biển số xe, trạng thái nhận đơn, địa điểm lấy/giao, vị trí phục vụ ghép đơn và theo dõi giao hàng, thông tin tài khoản ngân hàng khi cần đối soát và thanh toán.",
-      "Phí dịch vụ của quán và shipper gồm số dư, khoản nạp, phí đã trừ, khoản chờ xử lý, yêu cầu nhận lại số dư, mã giao dịch, số tiền, thời điểm, nội dung chuyển khoản và thông tin ngân hàng cần thiết để kiểm tra giao dịch, hoàn trả hoặc lập chứng từ.",
+      "Để kiểm tra phí dịch vụ của quán và shipper, chúng tôi ghi nhận số dư, khoản nạp, phí đã trừ, khoản chờ xử lý và yêu cầu nhận lại số dư. Dữ liệu chuyển khoản có thể gồm mã giao dịch, số tiền, thời điểm, nội dung chuyển khoản và thông tin ngân hàng cần thiết để đối chiếu hoặc hoàn trả.",
       "Dữ liệu hỗ trợ có thể gồm tin nhắn trong đơn, đánh giá, hình ảnh đính kèm phản ánh, thông báo và lịch sử đồng ý theo phiên bản.",
       "An ninh hệ thống: nhật ký thao tác, sự kiện đăng nhập, mã nhận dạng thiết bị và thông tin kỹ thuật cần thiết để phát hiện truy cập trái phép, chống gian lận, kiểm toán và khắc phục sự cố.",
     ],
@@ -161,7 +161,7 @@ const List<LegalPolicySection> kPrivacyPolicySections = <LegalPolicySection>[
     title: "3. Mục đích và căn cứ xử lý",
     paragraphs: <String>[
       "Chúng tôi dùng thông tin tài khoản và thiết bị để đăng nhập, xác minh vai trò, bảo vệ tài khoản và phòng chống gian lận. Thông tin đơn hàng giúp các bên báo giá, kết nối, liên lạc, giao nhận và xử lý phản ánh.",
-      "Tiền hàng, cước và tiền thu hộ (COD) là thông tin của đơn để các bên kiểm tra và giải quyết sai lệch. Việc ghi nhận các con số này không có nghĩa là nền tảng đã nhận tiền. Thông tin nạp và hoàn phí được dùng riêng để xác nhận giao dịch phí dịch vụ, tính số dư, lập chứng từ và thực hiện nghĩa vụ kế toán, thuế.",
+      "Chúng tôi ghi nhận giá trị hàng hóa, cước và số tiền thu hộ (COD) để các bên kiểm tra đơn và giải quyết sai lệch. Những dữ liệu này không xác nhận việc nền tảng nhận tiền. Chúng tôi dùng dữ liệu nạp, trừ và hoàn phí để xác định số dư phí dịch vụ, lập chứng từ và thực hiện nghĩa vụ kế toán, thuế.",
       "Dữ liệu được xử lý khi có sự đồng ý của bạn hoặc trong trường hợp pháp luật cho phép xử lý không cần sự đồng ý, trong phạm vi cần thiết cho mục đích tương ứng.",
       "Những mục đích không cần thiết để cung cấp dịch vụ như tiếp thị, cá nhân hóa tùy chọn hoặc chia sẻ cho quảng cáo phải được thông báo và, khi pháp luật yêu cầu, có lựa chọn đồng ý riêng. Không xem việc tích Điều khoản sử dụng là sự đồng ý cho mọi mục đích xử lý dữ liệu.",
     ],
@@ -203,16 +203,16 @@ const List<LegalPolicySection> kPrivacyPolicySections = <LegalPolicySection>[
     title: "8. Quyền của người có dữ liệu",
     paragraphs: <String>[
       "Người dùng có thể yêu cầu biết, truy cập, xem, chỉnh sửa, cung cấp bản sao, rút lại sự đồng ý, phản đối hoặc hạn chế xử lý, yêu cầu xóa dữ liệu và các quyền khác trong phạm vi, điều kiện và thời hạn pháp luật quy định.",
-      "Khi gửi yêu cầu, hãy nêu loại dữ liệu, việc bạn muốn thực hiện và mã đơn nếu có. Chúng tôi có thể cần xác minh danh tính để bảo vệ dữ liệu trước khi xử lý và phản hồi theo thời hạn luật định.",
+      "Để xem hoặc sửa họ tên hiển thị, mở Tài khoản → Thông tin cá nhân. Với dữ liệu khác, hãy dùng kênh ở mục 12, nêu dữ liệu cần xem hoặc sửa và mã đơn nếu liên quan. Chúng tôi có thể yêu cầu xác minh danh tính trước khi cung cấp hoặc thay đổi dữ liệu.",
       "Để yêu cầu xóa dữ liệu tài khoản, dùng quy trình xác minh OTP trong ứng dụng. Khóa tài khoản bằng mật khẩu trên web chỉ ngăn đăng nhập và kết thúc các phiên đang mở. Nếu không truy cập được tài khoản, bạn vẫn có thể liên hệ theo mục 12.",
     ],
   ),
   LegalPolicySection(
     title: "9. Sự đồng ý và lựa chọn riêng",
     paragraphs: <String>[
-      "Việc đồng ý Điều khoản sử dụng khi đăng ký là hành động xác nhận các điều kiện sử dụng dịch vụ; Chính sách quyền riêng tư được cung cấp để người dùng đọc đầy đủ thông tin xử lý dữ liệu.",
-      "Khi một hoạt động xử lý dữ liệu yêu cầu sự đồng ý theo luật, hệ thống phải lấy và ghi nhận đồng ý phù hợp với mục đích cụ thể. Đối với tiếp thị, định vị không cần thiết hoặc chia sẻ tùy chọn, người dùng phải có lựa chọn riêng khi pháp luật yêu cầu.",
-      "Việc từ chối hoạt động tùy chọn không được mặc nhiên làm mất khả năng sử dụng các chức năng không phụ thuộc vào hoạt động đó.",
+      "Khi đăng ký, bạn có thể đọc cả hai văn bản trước khi xác nhận. Việc chấp thuận điều khoản không đồng nghĩa với việc bạn đồng ý cho mọi mục đích sử dụng dữ liệu.",
+      "Với hoạt động cần sự đồng ý riêng, chúng tôi sẽ nêu rõ mục đích và xin ý kiến trước khi xử lý. Bạn có thể rút lại sự đồng ý hoặc yêu cầu hạn chế xử lý qua kênh ở mục 12. Hãy nêu rõ mục đích hoặc loại dữ liệu liên quan. Việc rút lại sự đồng ý không ảnh hưởng đến tính hợp pháp của hoạt động xử lý đã diễn ra trước đó.",
+      "Bạn vẫn có thể sử dụng các chức năng không phụ thuộc vào dữ liệu mà bạn từ chối cung cấp.",
     ],
   ),
   LegalPolicySection(
@@ -232,7 +232,8 @@ const List<LegalPolicySection> kPrivacyPolicySections = <LegalPolicySection>[
   LegalPolicySection(
     title: "12. Liên hệ và giải quyết khiếu nại về dữ liệu",
     paragraphs: <String>[
-      "Gửi yêu cầu hoặc khiếu nại riêng qua mục Góp ý trong 11Food hoặc 11Ship, Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Không cung cấp mật khẩu, OTP, mã PIN hoặc ảnh chứng từ chưa che thông tin không liên quan.",
+      "Bạn có thể nhắn riêng qua mục Góp ý trong ứng dụng, Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Khi phản ánh việc sử dụng dữ liệu, hãy nêu sự việc, thời điểm và yêu cầu của bạn. Không gửi mật khẩu, OTP, mã PIN hoặc ảnh chứng từ chưa che thông tin không liên quan.",
+      "Chúng tôi tiếp nhận yêu cầu, xác minh thông tin cần thiết, kiểm tra việc xử lý dữ liệu và thông báo kết quả hoặc lý do chưa thể đáp ứng trong thời hạn luật định.",
       "Người dùng có quyền khiếu nại hoặc yêu cầu cơ quan nhà nước có thẩm quyền xử lý theo pháp luật Việt Nam nếu cho rằng dữ liệu của mình bị sử dụng trái quy định.",
     ],
   ),
