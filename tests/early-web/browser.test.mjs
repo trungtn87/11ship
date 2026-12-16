@@ -36,6 +36,11 @@ test('mobile preview covers both roles, shop onboarding, returning login and men
   async function register(phone, role, images = false) {
     await wait('Đăng ký sớm');
     if (images) await shot('01-so-dien-thoai');
+    assert.deepEqual(await page.evaluate(`Array.from(document.querySelectorAll('.early-legal'), el => [el.open, el.querySelector('summary').textContent, el.querySelectorAll('section').length])`),
+      [[false, 'Điều khoản sử dụng', 16], [false, 'Chính sách quyền riêng tư', 12]]);
+    await page.evaluate(`document.querySelector('.early-legal summary').click()`);
+    await wait('Số dư phí dịch vụ, tiền hàng và tiền thu hộ');
+    await page.evaluate(`document.querySelector('.early-legal summary').click()`);
     await field('#phone', phone);
     await click('Tiếp tục');
     await wait('Bạn muốn đăng ký với vai trò nào?');

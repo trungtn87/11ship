@@ -14,9 +14,13 @@ import {
 
 const PAIR = { termsVersion: 'test-terms-20261011-v1', privacyVersion: 'test-privacy-20261011-v1' };
 const LEGACY = { termsVersion: 'terms-20261014-v1', privacyVersion: 'privacy-20261017-v1' };
-const OFFICIAL = { termsVersion: 'terms-20261114-v3', privacyVersion: 'privacy-20261114-v3' };
-const CROSS_OFFICIAL_TERMS = { termsVersion: OFFICIAL.termsVersion, privacyVersion: LEGACY.privacyVersion };
-const CROSS_LEGACY_TERMS = { termsVersion: LEGACY.termsVersion, privacyVersion: OFFICIAL.privacyVersion };
+const PREVIOUS = { termsVersion: 'terms-20261114-v3', privacyVersion: 'privacy-20261114-v3' };
+const OFFICIAL = { termsVersion: 'terms-20261216-v4', privacyVersion: 'privacy-20261216-v4' };
+const PUBLISHED = [LEGACY, PREVIOUS, OFFICIAL];
+const MIXED = PUBLISHED.flatMap(({ termsVersion }) =>
+  PUBLISHED.filter((pair) => pair.termsVersion !== termsVersion).map(({ privacyVersion }) => ({ termsVersion, privacyVersion })),
+);
+
 const web = { deviceId: 'd-1', platform: 'WEB', app: 'FOOD' } as const;
 
 describe('webRequiresProof (WEB production only; LOCAL_WEB unchanged)', () => {
@@ -88,9 +92,9 @@ describe('assertPlatformAllowed (the platform recorded on a session)', () => {
   });
 });
 
-describe('assertConsentSupported: only the two published pairs are ever accepted', () => {
+describe('assertConsentSupported: only the published pairs are ever accepted', () => {
   it('returns the configured pair on an exact match when it is a published pair', () => {
-    for (const published of [LEGACY, OFFICIAL]) {
+    for (const published of PUBLISHED) {
       expect(assertConsentSupported(settingsWith(published), published)).toEqual(published);
     }
   });
@@ -111,29 +115,30 @@ describe('assertConsentSupported: only the two published pairs are ever accepted
   });
 
   it('a configured pair that is not published closes the endpoint, even when the request repeats it', () => {
-    for (const configured of [PAIR, CROSS_OFFICIAL_TERMS, CROSS_LEGACY_TERMS]) {
+    for (const configured of [PAIR, ...MIXED]) {
       expect(() => assertConsentSupported(settingsWith(configured), configured)).toThrow(TechnicalError);
     }
   });
 
   it('an arbitrary configured pair opens no version, not even the published ones', () => {
-    for (const consent of [PAIR, LEGACY, OFFICIAL]) {
+    for (const consent of [PAIR, ...PUBLISHED]) {
       expect(() => assertConsentSupported(settingsWith(PAIR, true), consent)).toThrow(TechnicalError);
     }
   });
 });
 
 describe('approved consent version transition', () => {
-  for (const configured of [LEGACY, OFFICIAL]) {
-    it(`accepts either published pair while the server is configured with ${configured.termsVersion}`, () => {
+  for (const configured of PUBLISHED) {
+    it(`accepts each published pair while the server is configured with ${configured.termsVersion}`, () => {
       const settings = settingsWith(configured);
       expect(assertConsentSupported(settings, OFFICIAL)).toEqual(OFFICIAL);
+      expect(assertConsentSupported(settings, PREVIOUS)).toEqual(PREVIOUS);
       expect(assertConsentSupported(settings, LEGACY)).toEqual(LEGACY);
     });
 
     it(`refuses a mixed pair (cross-released halves) while configured with ${configured.termsVersion}`, () => {
       const settings = settingsWith(configured);
-      for (const mixed of [CROSS_OFFICIAL_TERMS, CROSS_LEGACY_TERMS]) {
+      for (const mixed of MIXED) {
         let code: string | undefined;
         try {
           assertConsentSupported(settings, mixed);
@@ -146,7 +151,7 @@ describe('approved consent version transition', () => {
   }
 
   it('refuses a mixed pair even when the environment itself is configured with it', () => {
-    for (const mixed of [CROSS_OFFICIAL_TERMS, CROSS_LEGACY_TERMS]) {
+    for (const mixed of MIXED) {
       expect(() => assertConsentSupported(settingsWith(mixed), mixed)).toThrow(TechnicalError);
       expect(() => assertConsentSupported(settingsWith(mixed), OFFICIAL)).toThrow(TechnicalError);
     }

@@ -50,6 +50,9 @@ export function registrationScreen(flow: Registration, next: (id: string) => voi
     } finally { busy = false; root.inert = false; }
   }
 
+  const legal = (title: string, sections: typeof REGISTER_CONSENT.termsSections) => h('details', { class: 'early-legal' },
+    h('summary', {}, title), ...sections.map(s => h('section', {}, h('h3', {}, s.title), ...s.paragraphs.map(p => h('p', {}, p)))));
+
   switch (flow.step) {
     case 'phone': {
       intro('Đăng ký sớm', 'Dành cho chủ quán và shipper trước khi ứng dụng ra mắt.');
@@ -60,6 +63,10 @@ export function registrationScreen(flow: Registration, next: (id: string) => voi
       }, phone.root);
       main.append(h('div', { class: 'early-return' }, h('p', { class: 'c-lead' }, 'Đã có tài khoản?'),
         button({ label: 'Đăng nhập', kind: 'secondary', onClick: login })));
+      main.append(
+        legal(REGISTER_CONSENT.termsTitle, REGISTER_CONSENT.termsSections),
+        legal(REGISTER_CONSENT.privacyTitle, REGISTER_CONSENT.privacySections),
+      );
       break;
     }
     case 'role': {
@@ -94,8 +101,6 @@ export function registrationScreen(flow: Registration, next: (id: string) => voi
       const pass = passwordField({ id: 'password', label: 'Mật khẩu', autocomplete: 'new-password', hint: 'Từ 8 đến 128 ký tự.' });
       const offer = REGISTER_CONSENT;
       const consent = checkbox({ id: 'consent', label: offer.checkboxLabel });
-      const legal = (title: string, sections: typeof offer.termsSections) => h('details', { class: 'early-legal' },
-        h('summary', {}, title), ...sections.map(s => h('section', {}, h('h3', {}, s.title), ...s.paragraphs.map(p => h('p', {}, p)))));
       form('Đăng ký', () => {
         name.setError(normalizePersonName(name.input.value) ? undefined : STATE_COPY.nameInvalid);
         pass.setError(isValidPassword(pass.input.value) ? undefined : STATE_COPY.passwordRule);

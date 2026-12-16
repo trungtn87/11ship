@@ -81,12 +81,12 @@ async function setup(handler, options = {}) {
 const FORM = { fullName: '  Nguyễn  Văn An ', phone: ` ${PHONE} `, password: PASSWORD };
 const happy = (call) => (isOtpRequest(call) ? reply(201, issued()) : isVerify(call) ? reply(200, verified()) : reply(201, signIn()));
 
-describe('the official consent (the public legal pages, Owner-approved 14/11/2026)', () => {
+describe('the official consent (the public legal pages, version 4)', () => {
   it('the screen shows the official versions and the official sections, in order, from the backend pages', async () => {
     const { REGISTER_CONSENT: c } = await load('consent.js');
     const official = readOfficialLegal();
-    assert.equal(c.termsVersion, 'terms-20261114-v3');
-    assert.equal(c.privacyVersion, 'privacy-20261114-v3');
+    assert.equal(c.termsVersion, 'terms-20261216-v4');
+    assert.equal(c.privacyVersion, 'privacy-20261216-v4');
     assert.equal(c.termsVersion, official.terms.version);
     assert.equal(c.privacyVersion, official.privacy.version);
     assert.deepEqual(c.termsSections, official.terms.sections);

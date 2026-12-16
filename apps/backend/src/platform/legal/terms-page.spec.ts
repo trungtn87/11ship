@@ -4,7 +4,7 @@ import { TERMS_PAGE_HTML, TERMS_PAGE_PATH, TERMS_PAGE_VERSION } from './terms-pa
 describe('public terms page', () => {
   it('is a self-contained Vietnamese document with a effective policy content', () => {
     expect(TERMS_PAGE_PATH).toBe('dieu-khoan-su-dung');
-    expect(TERMS_PAGE_VERSION).toBe('terms-20261114-v3');
+    expect(TERMS_PAGE_VERSION).toBe('terms-20261216-v4');
     expect(TERMS_PAGE_HTML).toContain('<html lang="vi">');
     expect(TERMS_PAGE_HTML).toContain('index,follow');
     expect(TERMS_PAGE_HTML).not.toMatch(/DỰ THẢO|CHƯA CÓ HIỆU LỰC|CHỜ OWNER/);

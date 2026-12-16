@@ -52,6 +52,7 @@ function equalsPair(a: ClientAuthConfig, b: ClientAuthConfig): boolean {
 }
 
 const LEGACY_PAIR: ClientAuthConfig = { termsVersion: LEGACY_TERMS_VERSION, privacyVersion: LEGACY_PRIVACY_VERSION };
+const PREVIOUS_PAIR: ClientAuthConfig = { termsVersion: 'terms-20261114-v3', privacyVersion: 'privacy-20261114-v3' };
 const OFFICIAL_PAIR: ClientAuthConfig = { termsVersion: TERMS_PAGE_VERSION, privacyVersion: PRIVACY_PAGE_VERSION };
 
 export function assertConsentSupported(settings: ClientAuthSettings, consent: ClientConsentInput): ClientAuthConfig {
@@ -69,5 +70,5 @@ export function assertConsentSupported(settings: ClientAuthSettings, consent: Cl
 }
 
 function isPublishedPair(pair: ClientAuthConfig): boolean {
-  return equalsPair(pair, LEGACY_PAIR) || equalsPair(pair, OFFICIAL_PAIR);
+  return equalsPair(pair, LEGACY_PAIR) || equalsPair(pair, PREVIOUS_PAIR) || equalsPair(pair, OFFICIAL_PAIR);
 }

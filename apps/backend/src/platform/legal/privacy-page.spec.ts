@@ -4,7 +4,7 @@ import { PRIVACY_PAGE_HTML, PRIVACY_PAGE_PATH, PRIVACY_PAGE_VERSION } from './pr
 describe('public privacy policy page', () => {
   it('is a self-contained, approved document without executable scripts', () => {
     expect(PRIVACY_PAGE_PATH).toBe('chinh-sach-quyen-rieng-tu');
-    expect(PRIVACY_PAGE_VERSION).toBe('privacy-20261114-v3');
+    expect(PRIVACY_PAGE_VERSION).toBe('privacy-20261216-v4');
     expect(PRIVACY_PAGE_HTML).toContain('<html lang="vi">');
     expect(PRIVACY_PAGE_HTML).toContain('index,follow');
     expect(PRIVACY_PAGE_HTML).not.toMatch(/DỰ THẢO|CHƯA CÓ HIỆU LỰC|CHỜ OWNER/);

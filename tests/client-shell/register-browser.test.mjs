@@ -279,7 +279,7 @@ describe('the whole flow: F11 -> code -> account -> F01, with what the server sa
       assert.equal(sent.full_name, NAME);
       assert.equal(sent.phone, PHONE);
       assert.equal(sent.verification_token, PROOF);
-      assert.deepEqual(sent.consent, { terms_version: 'terms-20261114-v3', privacy_version: 'privacy-20261114-v3' });
+      assert.deepEqual(sent.consent, { terms_version: 'terms-20261216-v4', privacy_version: 'privacy-20261216-v4' });
       assert.deepEqual(sent.device.platform, 'WEB');
       assert.equal(sent.device.app, 'FOOD');
       for (const entry of backend.state.seen) {
