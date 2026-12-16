@@ -229,7 +229,7 @@ describe('installAdminWebHosting: serving', () => {
 
   it('opens the same page on the frontend routes (activation link, deep link, reload), with the same headers', async () => {
     await withServer(async (origin) => {
-      for (const path of ['/activate', '/invitations', '/invitations/new', `/invitations/${UUID}`, `/invitations/${UUID}/revoke`]) {
+      for (const path of ['/activate', '/operations/compliance', '/invitations', '/invitations/new', `/invitations/${UUID}`, `/invitations/${UUID}/revoke`]) {
         const response = await fetch(`${origin}${path}`);
         expect(response.status).toBe(200);
         expect(await response.text()).toContain('11Ship test');

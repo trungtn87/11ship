@@ -30,6 +30,7 @@ export type GrantId =
   | 'deliveries'
   | 'notifications'
   | 'feedback'
+  | 'compliance'
   | 'driver-wallets'
   | 'topups'
   | 'withdrawals'
@@ -161,6 +162,7 @@ export const MENU: readonly MenuGroup[] = [
           { id: 'notifications', label: 'Thông báo', route: { name: 'notifications' }, ready: true, access: 'notifications' },
         ],
       },
+      { id: 'compliance', label: 'Hành chính', icon: 'doc', route: { name: 'compliance' }, ready: true, access: 'compliance' },
     ],
   },
   {
@@ -346,6 +348,8 @@ export function canOpenRoute(role: AdminRole, grants: Grants, route: Route): boo
     case 'ops-releases':
     case 'ops-config':
       return canSee(role, grants, 'ops');
+    case 'compliance':
+      return canSee(role, grants, 'compliance');
     case 'reviews':
     case 'complaints':
       return canSee(role, grants, 'feedback');
@@ -403,6 +407,8 @@ export function activeMenuId(route: Route): string {
       return 'deliveries';
     case 'notifications':
       return 'notifications';
+    case 'compliance':
+      return 'compliance';
     case 'reviews':
       return 'reviews';
     case 'complaints':
@@ -509,6 +515,8 @@ export function breadcrumb(route: Route): readonly string[] {
       return ['Đơn & giao hàng', 'Giao hàng'];
     case 'notifications':
       return ['Phản hồi & thông báo', 'Thông báo'];
+    case 'compliance':
+      return ['Hành chính'];
     case 'reviews':
       return ['Phản hồi & thông báo', 'Đánh giá'];
     case 'complaints':

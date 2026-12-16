@@ -1,0 +1,83 @@
+import { CsrfPort, failureOf } from './accounts-api.js';
+import { ApiClient, record } from './api.js';
+import { CommandResult, commandResultOf } from './commands.js';
+
+export const STATUS: Record<string, string> = {
+  PLANNED: 'Đang chuẩn bị', REGISTRATION_SUBMITTED: 'Đã nộp đăng ký', REGISTERED: 'Đã đăng ký',
+  ACTIVE: 'Đang hoạt động', SUSPENDED: 'Tạm ngừng', DISSOLVED: 'Đã giải thể',
+};
+
+interface Field {
+  key: string;
+  group: string;
+  label: string;
+  kind: string;
+}
+
+export interface Company {
+  version: number;
+  effective_at: string | null;
+  status: string;
+  profile: Record<string, string>;
+  fields: Field[];
+  planning: boolean;
+  today: string;
+  can_manage: boolean;
+  checklist: { key: string; label: string; done: boolean; after: boolean }[];
+}
+
+export type Update = { expected_version: number } & (
+  { status: string; profile: Record<string, string> } | { item: string; done: boolean }
+);
+
+export function parseCompany(data: Record<string, unknown>): Company | undefined {
+  const profile = record(data.profile);
+  if (!profile || typeof data.version !== 'number' || !Number.isSafeInteger(data.version) || data.version < 0 ||
+    typeof data.today !== 'string' || typeof data.status !== 'string' || !Object.hasOwn(STATUS, data.status) ||
+    typeof data.can_manage !== 'boolean' || typeof data.planning !== 'boolean' ||
+    (data.effective_at !== null && typeof data.effective_at !== 'string') ||
+    !Array.isArray(data.fields) || !Array.isArray(data.checklist)) return undefined;
+  for (const value of data.fields) {
+    const f = record(value);
+    if (!f || typeof f.key !== 'string' || typeof f.group !== 'string' || typeof f.label !== 'string' ||
+      typeof f.kind !== 'string' || typeof profile[f.key] !== 'string') return undefined;
+  }
+  for (const value of data.checklist) {
+    const item = record(value);
+    if (!item || typeof item.key !== 'string' || typeof item.label !== 'string' ||
+      typeof item.done !== 'boolean' || typeof item.after !== 'boolean') return undefined;
+  }
+  return {
+    version: data.version, today: data.today, status: data.status, effective_at: data.effective_at,
+    can_manage: data.can_manage, planning: data.planning, profile: profile as Record<string, string>,
+    fields: data.fields, checklist: data.checklist,
+  };
+}
+
+const BASE = '/admin/compliance';
+export class ComplianceApi extends ApiClient {
+  read(version?: number) {
+    const path = version === undefined ? BASE + '/profile' : BASE + '/history/' + String(version);
+    return this.call({ method: 'GET', path }, parseCompany);
+  }
+
+  save(body: Update, key: string, csrf: string) {
+    return this.call({ method: 'POST', path: BASE + '/profile', body, idempotencyKey: key, csrf },
+      (result) => result.version === body.expected_version + 1 ? result : undefined);
+  }
+}
+
+export class ComplianceSource {
+  constructor(private readonly api: ComplianceApi, private readonly session: CsrfPort) {}
+
+  async read(version?: number) {
+    const result = await this.api.read(version);
+    return result.kind === 'ok' ? result : failureOf(result);
+  }
+
+  async save(body: Update, key: string): Promise<CommandResult> {
+    const csrf = this.session.csrf();
+    if (!csrf) return { kind: 'session-expired' };
+    return commandResultOf(await this.api.save(body, key, csrf), this.session);
+  }
+}

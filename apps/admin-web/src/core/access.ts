@@ -14,7 +14,7 @@ export interface AppPermissionRow {
   readonly canCancelOrders: boolean;
 }
 
-export const RIGHT_KEYS = ['shop.payment.read', 'shop.payment.record', 'shop.entitlement.manage', 'wallet.read', 'wallet.topup.record', 'wallet.withdrawal.process', 'wallet.withdrawal.confirm', 'wallet.withdrawal.reconcile', 'report.read', 'report.export', 'audit.read'] as const;
+export const RIGHT_KEYS = ['shop.payment.read', 'shop.payment.record', 'shop.entitlement.manage', 'wallet.read', 'wallet.topup.record', 'wallet.withdrawal.process', 'wallet.withdrawal.confirm', 'wallet.withdrawal.reconcile', 'report.read', 'report.export', 'audit.read', 'compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read'] as const;
 export type RightKey = (typeof RIGHT_KEYS)[number];
 
 export interface RightState {
@@ -76,6 +76,10 @@ export const RIGHT_LABEL: Record<RightKey, string> = {
   'wallet.withdrawal.reconcile': 'Đối soát rút tiền chưa rõ kết quả',
   'report.read': 'Xem báo cáo',
   'report.export': 'Xuất báo cáo',
+  'compliance.read': 'Xem hồ sơ và lịch sử',
+  'compliance.manage': 'Cập nhật hồ sơ và việc thành lập',
+  'compliance.hr.read': 'Xem nhân sự và BHXH',
+  'compliance.finance.read': 'Xem vốn, thuế và kế toán',
   'audit.read': 'Xem nhật ký',
 };
 

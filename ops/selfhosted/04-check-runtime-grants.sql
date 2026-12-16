@@ -83,6 +83,7 @@ WITH expected(table_name, privileges) AS (
     ('wallet_bank_transaction_claims', ARRAY['SELECT', 'INSERT']::text[]),
     ('wallet_fee_parameters', ARRAY['SELECT', 'UPDATE']::text[]),
     ('wallet_fee_parameter_changes', ARRAY['SELECT', 'INSERT']::text[]),
+    ('company_profile_history', ARRAY['SELECT', 'INSERT']::text[]),
     ('admin_finance_grants', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shipping_fee_policy_versions', ARRAY['SELECT', 'INSERT']::text[]),
     ('shipping_fee_policy_drafts', ARRAY['SELECT', 'UPDATE']::text[]),

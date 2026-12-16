@@ -184,6 +184,10 @@
     "1799798400000_notification-consumed-outcome-grant": {
       "sha256": "a9cbe28da58afdb5a63e726d36ce55a55bfde5d0fd08be8132971fb2d0d687bf",
       "review": "Gói S4 (late notifications; drafted by the implementing agent, pending Codex and Owner review). Up only grants UPDATE on the single column outcome of app.notification_consumed_events to ship11_app, when that role exists; without it every notification older than 24 hours fails with permission denied while its outcome is marked STALE_EVENT or DELIVERED_LATE. No table, column, constraint or row changes. The previous backend keeps working after Up. The same grant is in ops/selfhosted/02-runtime-grants.sql and is verified by 04-check-runtime-grants.sql. Down revokes that column grant. Applying it to a remote database still requires explicit Owner authorization."
+    },
+    "1799884800000_company-profile-history": {
+      "sha256": "8d9e7a7c6a59cc8ace16336f0bcdb7cc2af1e71b498e98455e7d2e07b70fbc30",
+      "review": "Issue #633, pending independent review and Owner approval. Adds an empty single-company history with a version primary key and app.users foreign key. No backfill or existing table changes. Grants ship11_app only SELECT and INSERT when present. Previous code ignores this table. Roll back code first. Down refuses any retained history. Remote migration requires separate Owner approval."
     }
   }
 }

@@ -154,6 +154,7 @@ describe('M01-A1 — Auth Core migration', () => {
       '1799280000000_shop-wallet-withdrawal', '1799452800000_add-shop-banner',
       '1799539200000_auth-otp-hardening', '1799625600000_shop-topup-shared-bank-receipt', '1799712000000_ranking-setting-key',
       '1799798400000_notification-consumed-outcome-grant',
+      '1799884800000_company-profile-history',
     ]);
     expect(names.filter((name) => name.endsWith('create-auth-core'))).toHaveLength(1);
   });
