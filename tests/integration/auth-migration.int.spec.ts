@@ -156,7 +156,7 @@ describe('M01-A1 — Auth Core migration', () => {
       '1799798400000_notification-consumed-outcome-grant',
       '1799884800000_company-profile-history',
       '1799971200000_compliance-calendar',
-      '1800057600000_compliance-documents',
+      '1800057600000_compliance-documents', '1800144000000_remember-phone-setting-key',
     ]);
     expect(names.filter((name) => name.endsWith('create-auth-core'))).toHaveLength(1);
   });
