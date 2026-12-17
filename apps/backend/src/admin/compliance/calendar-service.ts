@@ -11,8 +11,8 @@ import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { ComplianceRepository } from './compliance-repository';
 import { CATALOG } from './calendar-catalog';
 import { applicability, official, Rule, schedule, todayInVietnam } from './calendar-engine';
-import { activeMilestone, CalendarRepository } from './calendar-repository';
-import { APPROVAL, Command, initial, invalid, NEXT, transition } from './calendar-task';
+import { activeMilestone, applicableTask, CalendarRepository, reconcile } from './calendar-repository';
+import { APPROVAL, CLOSED, Command, initial, invalid, NEXT, transition } from './calendar-task';
 
 const MANAGE = 'compliance.manage';
 const APPROVE = 'compliance.approve';
@@ -39,10 +39,12 @@ export class CalendarService {
     return this.transactions.withTransaction(async (context) => {
       const rights = await this.rights.read(context, known);
       rights.require('compliance.read');
+      await this.calendar.lock(context);
       const snapshot = await this.company.read(context);
       const today = todayInVietnam(rights.nowMs);
       const rules = (await this.calendar.rules(context)).filter((r) => permitted(rights, r));
-      const visible = (await this.calendar.tasks(context)).filter((t) => permitted(rights, t.rule));
+      const visible = official(snapshot) ? (await this.calendar.tasks(context)).filter((t) =>
+        permitted(rights, t.rule) && (CLOSED.includes(t.state) || applicableTask(t, snapshot))) : [];
       const alerts = official(snapshot) ? await this.calendar.alerts(context, rights.actorId, visible, rules, today) : [];
       await this.record(context, requestId, rights, summary ? 'admin.compliance.summary.v1' : 'admin.compliance.calendar.v1', 'calendar', snapshot.version);
       if (summary) return { today, count: alerts.length, overdue: alerts.filter((a) => a.deadline < today).length };
@@ -58,7 +60,7 @@ export class CalendarService {
         }),
         tasks: visible.map((task) => ({
           ...task, history: history.filter((h) => h.key === task.key),
-          next: NEXT[task.state].filter((state) => rights.has(APPROVAL.includes(state) ? APPROVE : MANAGE)),
+          next: !applicableTask(task, snapshot) ? [] : NEXT[task.state].filter((state) => rights.has(APPROVAL.includes(state) ? APPROVE : MANAGE)),
         })),
       };
     });
@@ -90,6 +92,7 @@ export class CalendarService {
       },
     }, async (context) => {
       const rights = await this.authorize(context, known, change);
+      await this.calendar.lock(context);
       const today = todayInVietnam(rights.nowMs);
       const rules = await this.calendar.rules(context);
       const rule = rules.find((r) => r.code === change.code);
@@ -116,6 +119,8 @@ export class CalendarService {
       } else {
         const task = (await this.calendar.tasks(context)).find((t) => t.key === change.key && t.rule.code === rule.code);
         if (!task || !permitted(rights, task.rule)) throw new AppError('ADMIN_FORBIDDEN');
+        const company = await this.company.read(context);
+        if (!applicableTask(task, company)) return invalid();
         if (task.revision !== version) throw new AppError('VERSION_CONFLICT');
         if (change.kind === 'read') {
           if (activeMilestone(task, today, rules) !== change.milestone) return invalid();
@@ -124,8 +129,10 @@ export class CalendarService {
           if (task.payment !== change.payment || task.receipt !== change.receipt) rights.require(APPROVE);
           const next = transition(task, change, today, rights.actorId);
           await this.calendar.append(context, next, rights.actorId);
-          await this.calendar.notify(context, [next], rules, today);
-          version = next.revision;
+          const updated = reconcile(next, company);
+          if (updated !== next) await this.calendar.append(context, updated, null);
+          await this.calendar.notify(context, [updated], rules, today);
+          version = updated.revision;
         }
       }
       await this.record(context, requestId, rights, operationId, 'key' in change ? change.key : rule.code, version);

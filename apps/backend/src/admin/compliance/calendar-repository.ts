@@ -3,8 +3,30 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { AppError } from '../../platform/common/app-errors';
 import { Snapshot } from './compliance-validation';
 import { CATALOG } from './calendar-catalog';
-import { applicability, delta, milestone, official, Rule, schedule } from './calendar-engine';
+import { applicability, dates, delta, milestone, official, Rule, schedule } from './calendar-engine';
 import { CLOSED, initial, Task } from './calendar-task';
+
+export function applicableTask(task: Task, company: Snapshot) {
+  if (!official(company) || !task.rule.verified || applicability(task.rule, company) !== 'APPLICABLE') return false;
+  if (task.rule.cycle === 'EXPIRY') return task.period === company.profile[task.rule.condition];
+  if (task.rule.cycle === 'ONCE') {
+    const registered = company.profile.registered_on;
+    return registered >= task.rule.effective && (!task.rule.expires || registered <= task.rule.expires);
+  }
+  if (task.rule.cycle === 'EVENT' || task.rule.cycle === 'REQUEST') return task.period >= company.profile.registered_on;
+  return true;
+}
+
+export function reconcile(task: Task, company: Snapshot): Task {
+  if (task.rule.cycle !== 'ONCE' || CLOSED.includes(task.state) || !applicableTask(task, company)) return task;
+  const due = dates(company.profile.registered_on, task.rule);
+  if (task.dates.original === due.original) return task;
+  return {
+    ...task, dates: due, profile: company.version, revision: task.revision + 1,
+    state: task.state === 'NEW' ? 'NEW' : 'VERIFY', reviewer: '',
+    note: 'Ngày đăng ký đã thay đổi. Kiểm tra lại hạn và hồ sơ trước khi tiếp tục.',
+  };
+}
 
 export function activeMilestone(task: Task, today: string, rules: Rule[]) {
   if (CLOSED.includes(task.state)) return undefined;
@@ -14,6 +36,10 @@ export function activeMilestone(task: Task, today: string, rules: Rule[]) {
 
 @Injectable()
 export class CalendarRepository {
+  async lock(context: TransactionContext) {
+    await context.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', ['compliance.calendar']);
+  }
+
   async rules(context: TransactionContext) {
     const result = await context.query<{ definition: Rule }>(
       'SELECT DISTINCT ON (code) definition FROM app.compliance_rules ORDER BY code, version DESC');
@@ -49,13 +75,21 @@ export class CalendarRepository {
     const result = await context.query(
       `INSERT INTO app.compliance_tasks (task_key, revision, profile_version, snapshot, changed_by)
        VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [task.key, task.revision, task.profile, task, actor]);
-    if (actor && !result.rowCount) throw new AppError('VERSION_CONFLICT');
+    if (!result.rowCount) throw new AppError('VERSION_CONFLICT');
   }
 
   async refresh(context: TransactionContext, company: Snapshot, today: string) {
     if (!official(company)) return;
     const rules = await this.rules(context);
-    const tasks = await this.tasks(context);
+    const tasks: Task[] = [];
+    const existing = await this.tasks(context);
+    const known = new Set(existing.map((task) => task.key));
+    for (const previous of existing) {
+      if (!applicableTask(previous, company)) continue;
+      const task = reconcile(previous, company);
+      if (task !== previous) await this.append(context, task, null);
+      tasks.push(task);
+    }
     const year = Number(today.slice(0, 4));
     for (const rule of rules) {
       if (!rule.verified || applicability(rule, company) !== 'APPLICABLE') continue;
@@ -64,7 +98,8 @@ export class CalendarRepository {
       for (const y of years) {
         for (const row of schedule(rule, company, y)) {
           const task = initial(rule, row.period, row.anchor, company.version);
-          if (!tasks.some((t) => t.key === task.key)) {
+          if (!known.has(task.key)) {
+            known.add(task.key);
             await this.append(context, task, null);
             tasks.push(task);
           }

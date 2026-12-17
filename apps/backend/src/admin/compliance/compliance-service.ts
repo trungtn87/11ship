@@ -75,6 +75,7 @@ export class ComplianceService {
       },
     }, async (context) => {
       const rights = await this.authorize(context, known, change);
+      await this.calendar.lock(context);
       const current = await this.repository.read(context);
       const next = applyChange(current, change, todayInVietnam(rights.nowMs));
       await this.repository.append(context, known.userId, next);

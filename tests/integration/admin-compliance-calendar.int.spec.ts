@@ -76,10 +76,40 @@ describe('compliance calendar access, generation and notifications', () => {
     expect((await postAs(app, admin.login, path, config)).status).toBe(403);
     expect((await postAs(app, sys, path, config)).status).toBe(200);
     expect((await postAs(app, sys, path, config)).status).toBe(409);
-    await edit(2);
+    expect((await edit(2)).status).toBe(200);
     const final = adminData(await getAs(app, sys, path));
     expect(final.tasks).toEqual(expect.arrayContaining([expect.objectContaining({ state: 'DONE', revision: 7, rule: expect.objectContaining({ version: 1 }) })]));
     expect(final.rules).toEqual(expect.arrayContaining([expect.objectContaining({ code, version: 2 })]));
+    const correct = (expected_version: number, patch: Record<string, string>, status = 'ACTIVE') =>
+      postAs(app, sys, '/compliance/profile', { expected_version, profile: patch, status });
+    const capital = { ...step, code: 'capital', key: 'capital:once', checked: [] };
+    const readCapital = { ...ack, code: capital.code, key: capital.key };
+    expect((await correct(3, { registered_on: shift(today, -95) })).status).toBe(200);
+    expect(adminData(await getAs(app, sys, reminders))).toMatchObject({ count: 1, overdue: 1 });
+    expect((await correct(4, { registered_on: shift(today, -75) })).status).toBe(200);
+    expect(adminData(await getAs(app, sys, reminders))).toMatchObject({ count: 1, overdue: 0 });
+    const revised = adminData(await getAs(app, sys, path));
+    expect(revised.tasks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: capital.key, state: 'NEW', revision: 3, dates: expect.objectContaining({ original: shift(today, 15) }) }),
+      expect.objectContaining({ key, state: 'DONE', revision: 7 }),
+    ]));
+    expect((await postAs(app, sys, path, capital)).status).toBe(409);
+    expect((await postAs(app, sys, path, { ...capital, version: 3 })).status).toBe(200);
+    expect((await correct(5, { registered_on: shift(today, -83) })).status).toBe(200);
+    expect(adminData(await getAs(app, sys, path)).tasks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: capital.key, revision: 5, state: 'VERIFY', dates: expect.objectContaining({ original: shift(today, 7) }) }),
+    ]));
+    expect((await correct(6, { standard_contribution: '' })).status).toBe(200);
+    expect(adminData(await getAs(app, sys, reminders))).toMatchObject({ count: 0 });
+    expect((await postAs(app, sys, path, { ...capital, version: 5 })).status).toBe(400);
+    expect((await correct(7, { standard_contribution: 'YES' }, 'SUSPENDED')).status).toBe(200);
+    expect(adminData(await getAs(app, sys, reminders))).toMatchObject({ count: 0 });
+    expect((await correct(8, { registered_on: '' }, 'PLANNED')).status).toBe(200);
+    expect(adminData(await getAs(app, sys, path))).toMatchObject({ official: false, tasks: [], alerts: [] });
+    expect((await postAs(app, sys, path, { ...readCapital, version: 5, milestone: 7 })).status).toBe(400);
+    expect((await postAs(app, sys, path, { ...capital, version: 5 })).status).toBe(400);
+    expect((await correct(9, { registered_on: shift(today, -83) })).status).toBe(200);
+    expect(adminData(await getAs(app, sys, reminders))).toMatchObject({ count: 1, overdue: 0 });
     expect((await changeGrant(app, system, 'revoke', admin.userId, 'compliance.read', 1)).status).toBe(200);
     expect((await postAs(app, admin.login, path, ack, token)).status).toBe(403);
   });

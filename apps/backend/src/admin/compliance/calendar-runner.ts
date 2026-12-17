@@ -33,6 +33,7 @@ export class CalendarRunner implements OnApplicationBootstrap, OnApplicationShut
     this.running = true;
     try {
       await this.transactions.withTransaction(async (context) => {
+        await this.calendar.lock(context);
         const today = todayInVietnam(await freshClockMs(context));
         await this.calendar.refresh(context, await this.company.read(context), today);
       });
