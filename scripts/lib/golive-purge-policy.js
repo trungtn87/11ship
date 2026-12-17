@@ -4,6 +4,10 @@ const SCHEMA = 'app';
 
 const PROTECTED_HISTORY = Object.freeze([
   'company_profile_history',
+  'compliance_rules',
+  'compliance_tasks',
+  'compliance_reminders',
+  'compliance_receipts',
 ]);
 
 const KEEP = Object.freeze([
