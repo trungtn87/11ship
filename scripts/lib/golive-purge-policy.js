@@ -2,7 +2,12 @@
 
 const SCHEMA = 'app';
 
+const PROTECTED_HISTORY = Object.freeze([
+  'company_profile_history',
+]);
+
 const KEEP = Object.freeze([
+  ...PROTECTED_HISTORY,
   'service_areas',
   'admin_auth_limit_config',
   'sms_gateway_devices',
@@ -254,4 +259,4 @@ function classify(table) {
   return undefined;
 }
 
-module.exports = { SCHEMA, KEEP, PARTIAL, WIPE, SOFT_ATTRIBUTION, TRIGGER_EXCEPTIONS, classify };
+module.exports = { SCHEMA, PROTECTED_HISTORY, KEEP, PARTIAL, WIPE, SOFT_ATTRIBUTION, TRIGGER_EXCEPTIONS, classify };
