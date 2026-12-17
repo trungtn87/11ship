@@ -17,7 +17,7 @@ function occurrences(text: string, needle: string): number {
 }
 
 describe('dependencies (task section 3)', () => {
-  it('keeps the explicit backend dependency set: Auth adds argon2 and Business Dashboard adds Web Push', () => {
+  it('keeps the explicit backend dependency set including the document parsers', () => {
     const manifest = JSON.parse(readFileSync(sourcePath('../package.json'), 'utf8')) as { dependencies: Record<string, string> };
     expect(Object.keys(manifest.dependencies).sort()).toEqual([
       '@nestjs/common',
@@ -27,14 +27,18 @@ describe('dependencies (task section 3)', () => {
       'pg',
       'reflect-metadata',
       'rxjs',
+      'saxes',
       'web-push',
+      'yauzl',
     ]);
+    expect(manifest.dependencies.saxes).toBe('6.0.0');
+    expect(manifest.dependencies.yauzl).toBe('3.4.0');
     expect(manifest.dependencies.argon2).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+$/);
   });
 
   it('imports none of the forbidden libraries anywhere in Auth', () => {
     expect(allAuthCode()).not.toMatch(
-      /from '(jsonwebtoken|jose|bcrypt|bcryptjs|scrypt-js|passport[^']*|class-validator|class-transformer|zod|joi|yup|redis|ioredis|typeorm|prisma|@prisma[^']*|sequelize|knex|libphonenumber[^']*|google-libphonenumber|uuid|@nestjs\/jwt)'/,
+      /from '(saxes|yauzl|jsonwebtoken|jose|bcrypt|bcryptjs|scrypt-js|passport[^']*|class-validator|class-transformer|zod|joi|yup|redis|ioredis|typeorm|prisma|@prisma[^']*|sequelize|knex|libphonenumber[^']*|google-libphonenumber|uuid|@nestjs\/jwt)'/,
     );
   });
 
