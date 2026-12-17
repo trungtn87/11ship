@@ -1,5 +1,5 @@
 export const TERMS_PAGE_PATH = 'dieu-khoan-su-dung';
-export const TERMS_PAGE_VERSION = 'terms-20261114-v3';
+export const TERMS_PAGE_VERSION = 'terms-20261216-v4';
 type TermsSection = { readonly id: string; readonly title: string; readonly paragraphs: readonly string[] };
 
 const sections: readonly TermsSection[] = [
@@ -7,9 +7,9 @@ const sections: readonly TermsSection[] = [
     "id": "pham-vi",
     "title": "1. Phạm vi áp dụng và đơn vị vận hành",
     "paragraphs": [
-      "Điều khoản này áp dụng cho việc sử dụng 11Food (khách hàng, chủ quán), 11Ship (người giao hàng) và các chức năng tài khoản liên quan. Nền tảng hỗ trợ kết nối giao dịch, điều phối thông tin đơn hàng và các công việc giao nhận trong khu vực phục vụ được công bố.",
-      "Đơn vị vận hành chịu trách nhiệm đối với hoạt động nền tảng theo pháp luật; chủ quán chịu trách nhiệm đối với hàng hóa, thông tin bán hàng và nghĩa vụ của người bán; shipper chịu trách nhiệm đối với việc giao nhận mình thực hiện. Việc phân chia này không loại trừ các trách nhiệm bắt buộc theo pháp luật.",
-      "Tên pháp lý, địa chỉ và kênh liên hệ chính thức của đơn vị vận hành: thông tin về chủ thể vận hành và kênh tiếp nhận được cung cấp tại mục Trợ giúp của 11Food/11Ship; người dùng có thể yêu cầu làm rõ các thông tin này trước khi giao dịch."
+      "Điều khoản này áp dụng cho khách hàng, chủ quán và người giao hàng (shipper). 11Food giúp khách đặt món tại các quán. 11Ship kết nối người cần giao hàng với shipper.",
+      "Chủ quán tự đặt giá, xác nhận đơn và chịu trách nhiệm về món bán. Shipper tự chọn nhận hoặc từ chối đơn và chịu trách nhiệm giao nhận đối với đơn đã nhận.",
+      "Đơn vị vận hành 11Food và 11Ship cung cấp dịch vụ kết nối, ghi nhận thông tin đơn và hỗ trợ giải quyết khiếu nại. Đơn vị vận hành chỉ thu phí dịch vụ nền tảng từ quán và shipper theo mục 7 và mục 8. Mỗi bên vẫn phải thực hiện các nghĩa vụ của mình theo pháp luật."
     ]
   },
   {
@@ -63,16 +63,18 @@ const sections: readonly TermsSection[] = [
     "paragraphs": [
       "Giá món ăn do chủ quán công bố. Phí giao hàng được tính theo chính sách đang áp dụng và hiển thị trước khi người dùng xác nhận nghĩa vụ thanh toán; trường hợp chưa có báo giá phải thể hiện rõ trạng thái chưa xác định, không được hiểu là miễn phí.",
       "Tiền tip là khoản tự nguyện nếu tính năng được cung cấp. Mọi khoản điều chỉnh giá, phí hoặc nội dung đơn sau khi xác nhận cần có căn cứ và sự chấp thuận phù hợp của bên có nghĩa vụ trả tiền.",
-      "Biểu phí, hoa hồng hoặc khoản khấu trừ áp dụng cho chủ quán/shipper phải được công bố ở giao diện phù hợp và ghi nhận theo từng giao dịch; điều khoản này không tự đặt ra mức phí cố định."
+      "Phí dịch vụ nền tảng (hoa hồng) áp dụng cho quán và shipper theo biểu phí được công bố cho từng bên. Bạn có thể kiểm tra khoản phí đã trừ trong lịch sử giao dịch. Phí dịch vụ này tách riêng với giá món, cước giao hàng và tiền tip."
     ]
   },
   {
     "id": "vi-thu-ho",
-    "title": "8. Ví shipper, nạp/rút tiền và tiền thu hộ",
+    "title": "8. Số dư phí dịch vụ, tiền hàng và tiền thu hộ (COD)",
     "paragraphs": [
-      "Ví shipper là công cụ ghi nhận số dư hoạt động, giao dịch và các khoản phí/hoa hồng theo quy tắc đã công bố. Điều kiện để bật nhận đơn, mức nạp và khoản giữ tạm nếu có được thể hiện trong màn hình ví hoặc điều kiện nhận đơn.",
-      "Với quy trình nạp/rút bằng chuyển khoản thủ công, giao dịch chỉ được xác nhận sau khi có đối chiếu hợp lệ. Số dư, lịch sử và bút toán điều chỉnh phải có căn cứ; thời gian xử lý và hạn mức theo thông tin công bố tại thời điểm yêu cầu.",
-      "Tiền thu hộ từ khách cho quán/bên gửi hàng là nghĩa vụ đối soát riêng, không mặc nhiên là tài sản hay số dư khả dụng của shipper. Sai lệch, hoàn trả, thiếu hụt hoặc mất mát phải được xác minh với chứng cứ và giải quyết theo trách nhiệm thực tế."
+      "Khách trả tiền hàng và cước giao hàng trực tiếp cho bên nhận tiền theo thỏa thuận của đơn. Nếu shipper nhận tiền thu hộ (COD), shipper có trách nhiệm đối chiếu và giao lại tiền cho quán hoặc người gửi theo thỏa thuận. 11Food và 11Ship không nhận, giữ hoặc chuyển các khoản này thay các bên.",
+      "Số tiền hiển thị trên đơn giúp người giao và người nhận kiểm tra số tiền cần thanh toán. Hãy kiểm tra người nhận tiền và lưu chứng từ khi thanh toán. Trạng thái đơn chỉ phản ánh tiến trình giao nhận.",
+      "Mục Ví của quán và shipper ghi nhận số dư trả trước để trừ phí dịch vụ nền tảng (hoa hồng). Mỗi tài khoản chỉ dùng số dư để trả phí dịch vụ của chính mình. Bạn không thể chuyển số dư sang tài khoản khác, mua hàng, trả tiền hàng hoặc trả cước giao hàng bằng số dư này.",
+      "Khoản nạp được ghi nhận sau khi đối chiếu giao dịch. Phí, khoản tạm giữ và điều chỉnh được thể hiện theo điều kiện áp dụng cho từng vai trò. Khi đơn bị hủy hoặc phí bị trừ sai, hãy gửi mã đơn hoặc mã giao dịch để kiểm tra và điều chỉnh nếu có sai lệch.",
+      "Chức năng Rút tiền dùng để yêu cầu nhận lại số dư đủ điều kiện. Quán có thể yêu cầu nhận lại phần còn khả dụng sau khi tính phí và các yêu cầu đang chờ. Số dư khuyến mãi của quán không được quy đổi thành tiền. Shipper có thể yêu cầu nhận lại số dư khi dừng hoạt động, sau khi hoàn tất các đơn và khoản đang chờ xử lý. Các quyền hoàn trả theo pháp luật vẫn được bảo đảm."
     ]
   },
   {
@@ -98,7 +100,7 @@ const sections: readonly TermsSection[] = [
     "title": "11. Đánh giá, phản ánh và khiếu nại",
     "paragraphs": [
       "Người dùng có thể đánh giá hoặc phản ánh chất lượng dịch vụ theo điều kiện của từng giao dịch. Đánh giá cần dựa trên trải nghiệm thực tế; hệ thống có quyền xử lý nội dung giả mạo, xúc phạm hoặc vi phạm pháp luật.",
-      "Các bên có quyền gửi khiếu nại qua tính năng hỗ trợ hoặc kênh liên hệ chính thức, cung cấp bằng chứng và đề nghị xem xét lại kết quả xử lý. Thời hạn tiếp nhận, phản hồi và quy trình giải quyết sẽ được công bố riêng theo nghĩa vụ pháp luật."
+      "Để báo sự cố, chọn Gửi phản ánh trong đơn nếu có hoặc nhắn riêng qua mục Góp ý. Nêu mã đơn, thời điểm, vấn đề và cách bạn muốn được hỗ trợ. Nền tảng tiếp nhận, đối chiếu với các bên liên quan và phản hồi theo quy định. Bạn có thể bổ sung chứng cứ hoặc yêu cầu xem xét lại kết quả."
     ]
   },
   {
@@ -114,7 +116,7 @@ const sections: readonly TermsSection[] = [
     "id": "du-lieu",
     "title": "13. Dữ liệu cá nhân và bảo mật",
     "paragraphs": [
-      "Việc thu thập và xử lý số điện thoại, thông tin hồ sơ, địa chỉ, vị trí, lịch sử đơn, thông tin ví, tài khoản ngân hàng và dữ liệu cần thiết khác được giải thích trong Chính sách quyền riêng tư công bố riêng.",
+      "Việc thu thập và xử lý số điện thoại, thông tin hồ sơ, địa chỉ, vị trí, lịch sử đơn, số dư phí dịch vụ, dữ liệu nạp và hoàn phí, tài khoản ngân hàng và dữ liệu cần thiết khác được giải thích trong Chính sách quyền riêng tư công bố riêng.",
       "Nền tảng phải áp dụng các biện pháp bảo vệ phù hợp, thông báo các nội dung bắt buộc và thực hiện quyền của chủ thể dữ liệu theo pháp luật Việt Nam. Những mục đích xử lý cần sự đồng ý riêng không mặc nhiên được chấp thuận chỉ bằng cách đồng ý Điều khoản sử dụng.",
       "Người dùng không được sử dụng dữ liệu cá nhân thấy trong đơn hàng để quảng cáo, quấy rối hoặc thực hiện hoạt động ngoài phạm vi giao dịch được phép."
     ]
@@ -123,7 +125,7 @@ const sections: readonly TermsSection[] = [
     "id": "xoa-tai-khoan",
     "title": "14. Khóa, khôi phục và yêu cầu xóa tài khoản",
     "paragraphs": [
-      "Người dùng có thể gửi yêu cầu xóa tài khoản theo quy trình chính thức của hệ thống. Việc khóa đăng nhập, hủy quyền sử dụng vai trò và xóa dữ liệu được thực hiện phù hợp tình trạng giao dịch, nghĩa vụ còn tồn tại và quy định pháp luật.",
+      "Để yêu cầu xóa tài khoản và dữ liệu, hãy làm theo quy trình xác minh bằng mã OTP trong ứng dụng. Xác nhận bằng mật khẩu trên trang xóa tài khoản chỉ khóa đăng nhập và đăng xuất các thiết bị. Thao tác này không xóa dữ liệu.",
       "Hồ sơ đơn hàng, đối soát, hóa đơn/chứng từ và thông tin phục vụ tranh chấp có thể cần được lưu theo thời hạn pháp luật yêu cầu; các dữ liệu không còn căn cứ xử lý phải được xử lý theo quyền của người dùng và pháp luật áp dụng.",
       "Tài khoản đang còn đơn hoặc tiền chưa đối soát được giải quyết theo quy trình công bố; yêu cầu xóa không làm mất quyền nhận tiền hoặc nghĩa vụ thanh toán của các bên."
     ]
@@ -132,7 +134,7 @@ const sections: readonly TermsSection[] = [
     "id": "cap-nhat",
     "title": "15. Cập nhật và hiệu lực điều khoản",
     "paragraphs": [
-      "Mỗi phiên bản có mã phiên bản và ngày hiệu lực riêng. Khi thay đổi nội dung quan trọng, nền tảng sẽ công khai văn bản mới, thông báo phù hợp và xin lại sự đồng ý nếu pháp luật hoặc tính chất thay đổi yêu cầu.",
+      "Mỗi phiên bản có mã và ngày cập nhật riêng. Khi thay đổi nội dung quan trọng, nền tảng sẽ công bố phiên bản mới, thông báo thời điểm áp dụng và xin lại sự đồng ý khi cần thiết theo pháp luật.",
       "Việc đồng ý được ghi nhận theo phiên bản và thời điểm trên hệ thống; giao dịch đã phát sinh được xử lý theo điều kiện áp dụng tại thời điểm giao dịch và các quy định pháp luật bắt buộc.",
       "Bản đang hiển thị có hiệu lực đối với người dùng chấp thuận phiên bản này; các phiên bản đã đồng ý trước đó được lưu để đối chiếu lịch sử."
     ]
@@ -142,7 +144,7 @@ const sections: readonly TermsSection[] = [
     "title": "16. Giải quyết tranh chấp và liên hệ",
     "paragraphs": [
       "Khi có tranh chấp, các bên ưu tiên cung cấp thông tin và đối thoại qua kênh hỗ trợ chính thức; trường hợp không giải quyết được có quyền sử dụng các phương thức theo pháp luật Việt Nam và yêu cầu cơ quan có thẩm quyền xử lý.",
-      "Kênh nhận khiếu nại, địa chỉ liên hệ, thời gian hỗ trợ: liên hệ qua mục Trợ giúp trong ứng dụng 11Food/11Ship để yêu cầu thông tin về kênh tiếp nhận, phương thức và tiến độ giải quyết. Quyền của người tiêu dùng theo pháp luật không bị giới hạn bởi điều khoản này."
+      "Bạn có thể nhắn riêng qua mục Góp ý trong ứng dụng. Nếu chưa có tài khoản hoặc không thể đăng nhập, hãy liên hệ qua Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Không đăng công khai thông tin đơn hàng hoặc thông tin ngân hàng. Quyền khiếu nại và yêu cầu bồi thường của bạn được bảo đảm theo pháp luật."
     ]
   }
 ];
@@ -190,7 +192,7 @@ footer{text-align:center;font-size:.85rem;color:#66766b;margin-top:30px}
 <h1>Điều khoản sử dụng</h1>
 <p>Áp dụng cho khách hàng, chủ quán và người giao hàng trong hệ sinh thái 11Food &amp; 11Ship.</p>
 
-<p class="meta">Ngày hiệu lực của phiên bản: 14/11/2026 · Phiên bản: ${TERMS_PAGE_VERSION}</p>
+<p class="meta">Cập nhật ngày 16/12/2026 · Phiên bản: ${TERMS_PAGE_VERSION}</p>
 <p class="meta"><a href="/chinh-sach-quyen-rieng-tu">Xem Chính sách quyền riêng tư</a></p>
 </div>
 <div class="layout"><nav aria-label="Mục lục điều khoản"><strong>Nội dung</strong>${nav}</nav><article>${body}</article></div>

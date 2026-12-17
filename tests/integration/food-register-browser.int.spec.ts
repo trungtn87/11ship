@@ -10,8 +10,8 @@ import { Browser, launchChrome, Page } from './support/cdp';
 import { InboxAuthApp, readOtp, startInboxAuthApp } from './support/test-sms-fixtures';
 import { minimalChildEnv } from './support/test-helpers';
 
-const TERMS = 'terms-20261114-v3';
-const PRIVACY = 'privacy-20261114-v3';
+const TERMS = 'terms-20261216-v4';
+const PRIVACY = 'privacy-20261216-v4';
 const MOBILE = { width: 390, height: 844, mobile: true };
 const PASSWORD = 'Mật khẩu thử 12345 ü';
 const NAME = 'Nguyễn Văn An';

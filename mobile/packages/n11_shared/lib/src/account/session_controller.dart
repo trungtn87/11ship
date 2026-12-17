@@ -17,8 +17,8 @@ enum SessionStatus {
 
 enum RegistrationMode { unknown, required, notRequired }
 
-const String kConsentTermsVersion = 'terms-20261114-v3';
-const String kConsentPrivacyVersion = 'privacy-20261114-v3';
+const String kConsentTermsVersion = 'terms-20261216-v4';
+const String kConsentPrivacyVersion = 'privacy-20261216-v4';
 
 enum PendingKind { register, login }
 

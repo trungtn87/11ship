@@ -6,15 +6,15 @@ export interface OfficialLegalSection {
   readonly paragraphs: readonly string[];
 }
 
-export const OFFICIAL_TERMS_VERSION = "terms-20261114-v3";
-export const OFFICIAL_PRIVACY_VERSION = "privacy-20261114-v3";
+export const OFFICIAL_TERMS_VERSION = "terms-20261216-v4";
+export const OFFICIAL_PRIVACY_VERSION = "privacy-20261216-v4";
 export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
   {
     "title": "1. Phạm vi áp dụng và đơn vị vận hành",
     "paragraphs": [
-      "Điều khoản này áp dụng cho việc sử dụng 11Food (khách hàng, chủ quán), 11Ship (người giao hàng) và các chức năng tài khoản liên quan. Nền tảng hỗ trợ kết nối giao dịch, điều phối thông tin đơn hàng và các công việc giao nhận trong khu vực phục vụ được công bố.",
-      "Đơn vị vận hành chịu trách nhiệm đối với hoạt động nền tảng theo pháp luật; chủ quán chịu trách nhiệm đối với hàng hóa, thông tin bán hàng và nghĩa vụ của người bán; shipper chịu trách nhiệm đối với việc giao nhận mình thực hiện. Việc phân chia này không loại trừ các trách nhiệm bắt buộc theo pháp luật.",
-      "Tên pháp lý, địa chỉ và kênh liên hệ chính thức của đơn vị vận hành: thông tin về chủ thể vận hành và kênh tiếp nhận được cung cấp tại mục Trợ giúp của 11Food/11Ship; người dùng có thể yêu cầu làm rõ các thông tin này trước khi giao dịch."
+      "Điều khoản này áp dụng cho khách hàng, chủ quán và người giao hàng (shipper). 11Food giúp khách đặt món tại các quán. 11Ship kết nối người cần giao hàng với shipper.",
+      "Chủ quán tự đặt giá, xác nhận đơn và chịu trách nhiệm về món bán. Shipper tự chọn nhận hoặc từ chối đơn và chịu trách nhiệm giao nhận đối với đơn đã nhận.",
+      "Đơn vị vận hành 11Food và 11Ship cung cấp dịch vụ kết nối, ghi nhận thông tin đơn và hỗ trợ giải quyết khiếu nại. Đơn vị vận hành chỉ thu phí dịch vụ nền tảng từ quán và shipper theo mục 7 và mục 8. Mỗi bên vẫn phải thực hiện các nghĩa vụ của mình theo pháp luật."
     ]
   },
   {
@@ -62,15 +62,17 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
     "paragraphs": [
       "Giá món ăn do chủ quán công bố. Phí giao hàng được tính theo chính sách đang áp dụng và hiển thị trước khi người dùng xác nhận nghĩa vụ thanh toán; trường hợp chưa có báo giá phải thể hiện rõ trạng thái chưa xác định, không được hiểu là miễn phí.",
       "Tiền tip là khoản tự nguyện nếu tính năng được cung cấp. Mọi khoản điều chỉnh giá, phí hoặc nội dung đơn sau khi xác nhận cần có căn cứ và sự chấp thuận phù hợp của bên có nghĩa vụ trả tiền.",
-      "Biểu phí, hoa hồng hoặc khoản khấu trừ áp dụng cho chủ quán/shipper phải được công bố ở giao diện phù hợp và ghi nhận theo từng giao dịch; điều khoản này không tự đặt ra mức phí cố định."
+      "Phí dịch vụ nền tảng (hoa hồng) áp dụng cho quán và shipper theo biểu phí được công bố cho từng bên. Bạn có thể kiểm tra khoản phí đã trừ trong lịch sử giao dịch. Phí dịch vụ này tách riêng với giá món, cước giao hàng và tiền tip."
     ]
   },
   {
-    "title": "8. Ví shipper, nạp/rút tiền và tiền thu hộ",
+    "title": "8. Số dư phí dịch vụ, tiền hàng và tiền thu hộ (COD)",
     "paragraphs": [
-      "Ví shipper là công cụ ghi nhận số dư hoạt động, giao dịch và các khoản phí/hoa hồng theo quy tắc đã công bố. Điều kiện để bật nhận đơn, mức nạp và khoản giữ tạm nếu có được thể hiện trong màn hình ví hoặc điều kiện nhận đơn.",
-      "Với quy trình nạp/rút bằng chuyển khoản thủ công, giao dịch chỉ được xác nhận sau khi có đối chiếu hợp lệ. Số dư, lịch sử và bút toán điều chỉnh phải có căn cứ; thời gian xử lý và hạn mức theo thông tin công bố tại thời điểm yêu cầu.",
-      "Tiền thu hộ từ khách cho quán/bên gửi hàng là nghĩa vụ đối soát riêng, không mặc nhiên là tài sản hay số dư khả dụng của shipper. Sai lệch, hoàn trả, thiếu hụt hoặc mất mát phải được xác minh với chứng cứ và giải quyết theo trách nhiệm thực tế."
+      "Khách trả tiền hàng và cước giao hàng trực tiếp cho bên nhận tiền theo thỏa thuận của đơn. Nếu shipper nhận tiền thu hộ (COD), shipper có trách nhiệm đối chiếu và giao lại tiền cho quán hoặc người gửi theo thỏa thuận. 11Food và 11Ship không nhận, giữ hoặc chuyển các khoản này thay các bên.",
+      "Số tiền hiển thị trên đơn giúp người giao và người nhận kiểm tra số tiền cần thanh toán. Hãy kiểm tra người nhận tiền và lưu chứng từ khi thanh toán. Trạng thái đơn chỉ phản ánh tiến trình giao nhận.",
+      "Mục Ví của quán và shipper ghi nhận số dư trả trước để trừ phí dịch vụ nền tảng (hoa hồng). Mỗi tài khoản chỉ dùng số dư để trả phí dịch vụ của chính mình. Bạn không thể chuyển số dư sang tài khoản khác, mua hàng, trả tiền hàng hoặc trả cước giao hàng bằng số dư này.",
+      "Khoản nạp được ghi nhận sau khi đối chiếu giao dịch. Phí, khoản tạm giữ và điều chỉnh được thể hiện theo điều kiện áp dụng cho từng vai trò. Khi đơn bị hủy hoặc phí bị trừ sai, hãy gửi mã đơn hoặc mã giao dịch để kiểm tra và điều chỉnh nếu có sai lệch.",
+      "Chức năng Rút tiền dùng để yêu cầu nhận lại số dư đủ điều kiện. Quán có thể yêu cầu nhận lại phần còn khả dụng sau khi tính phí và các yêu cầu đang chờ. Số dư khuyến mãi của quán không được quy đổi thành tiền. Shipper có thể yêu cầu nhận lại số dư khi dừng hoạt động, sau khi hoàn tất các đơn và khoản đang chờ xử lý. Các quyền hoàn trả theo pháp luật vẫn được bảo đảm."
     ]
   },
   {
@@ -93,7 +95,7 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
     "title": "11. Đánh giá, phản ánh và khiếu nại",
     "paragraphs": [
       "Người dùng có thể đánh giá hoặc phản ánh chất lượng dịch vụ theo điều kiện của từng giao dịch. Đánh giá cần dựa trên trải nghiệm thực tế; hệ thống có quyền xử lý nội dung giả mạo, xúc phạm hoặc vi phạm pháp luật.",
-      "Các bên có quyền gửi khiếu nại qua tính năng hỗ trợ hoặc kênh liên hệ chính thức, cung cấp bằng chứng và đề nghị xem xét lại kết quả xử lý. Thời hạn tiếp nhận, phản hồi và quy trình giải quyết sẽ được công bố riêng theo nghĩa vụ pháp luật."
+      "Để báo sự cố, chọn Gửi phản ánh trong đơn nếu có hoặc nhắn riêng qua mục Góp ý. Nêu mã đơn, thời điểm, vấn đề và cách bạn muốn được hỗ trợ. Nền tảng tiếp nhận, đối chiếu với các bên liên quan và phản hồi theo quy định. Bạn có thể bổ sung chứng cứ hoặc yêu cầu xem xét lại kết quả."
     ]
   },
   {
@@ -107,7 +109,7 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
   {
     "title": "13. Dữ liệu cá nhân và bảo mật",
     "paragraphs": [
-      "Việc thu thập và xử lý số điện thoại, thông tin hồ sơ, địa chỉ, vị trí, lịch sử đơn, thông tin ví, tài khoản ngân hàng và dữ liệu cần thiết khác được giải thích trong Chính sách quyền riêng tư công bố riêng.",
+      "Việc thu thập và xử lý số điện thoại, thông tin hồ sơ, địa chỉ, vị trí, lịch sử đơn, số dư phí dịch vụ, dữ liệu nạp và hoàn phí, tài khoản ngân hàng và dữ liệu cần thiết khác được giải thích trong Chính sách quyền riêng tư công bố riêng.",
       "Nền tảng phải áp dụng các biện pháp bảo vệ phù hợp, thông báo các nội dung bắt buộc và thực hiện quyền của chủ thể dữ liệu theo pháp luật Việt Nam. Những mục đích xử lý cần sự đồng ý riêng không mặc nhiên được chấp thuận chỉ bằng cách đồng ý Điều khoản sử dụng.",
       "Người dùng không được sử dụng dữ liệu cá nhân thấy trong đơn hàng để quảng cáo, quấy rối hoặc thực hiện hoạt động ngoài phạm vi giao dịch được phép."
     ]
@@ -115,7 +117,7 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
   {
     "title": "14. Khóa, khôi phục và yêu cầu xóa tài khoản",
     "paragraphs": [
-      "Người dùng có thể gửi yêu cầu xóa tài khoản theo quy trình chính thức của hệ thống. Việc khóa đăng nhập, hủy quyền sử dụng vai trò và xóa dữ liệu được thực hiện phù hợp tình trạng giao dịch, nghĩa vụ còn tồn tại và quy định pháp luật.",
+      "Để yêu cầu xóa tài khoản và dữ liệu, hãy làm theo quy trình xác minh bằng mã OTP trong ứng dụng. Xác nhận bằng mật khẩu trên trang xóa tài khoản chỉ khóa đăng nhập và đăng xuất các thiết bị. Thao tác này không xóa dữ liệu.",
       "Hồ sơ đơn hàng, đối soát, hóa đơn/chứng từ và thông tin phục vụ tranh chấp có thể cần được lưu theo thời hạn pháp luật yêu cầu; các dữ liệu không còn căn cứ xử lý phải được xử lý theo quyền của người dùng và pháp luật áp dụng.",
       "Tài khoản đang còn đơn hoặc tiền chưa đối soát được giải quyết theo quy trình công bố; yêu cầu xóa không làm mất quyền nhận tiền hoặc nghĩa vụ thanh toán của các bên."
     ]
@@ -123,7 +125,7 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
   {
     "title": "15. Cập nhật và hiệu lực điều khoản",
     "paragraphs": [
-      "Mỗi phiên bản có mã phiên bản và ngày hiệu lực riêng. Khi thay đổi nội dung quan trọng, nền tảng sẽ công khai văn bản mới, thông báo phù hợp và xin lại sự đồng ý nếu pháp luật hoặc tính chất thay đổi yêu cầu.",
+      "Mỗi phiên bản có mã và ngày cập nhật riêng. Khi thay đổi nội dung quan trọng, nền tảng sẽ công bố phiên bản mới, thông báo thời điểm áp dụng và xin lại sự đồng ý khi cần thiết theo pháp luật.",
       "Việc đồng ý được ghi nhận theo phiên bản và thời điểm trên hệ thống; giao dịch đã phát sinh được xử lý theo điều kiện áp dụng tại thời điểm giao dịch và các quy định pháp luật bắt buộc.",
       "Bản đang hiển thị có hiệu lực đối với người dùng chấp thuận phiên bản này; các phiên bản đã đồng ý trước đó được lưu để đối chiếu lịch sử."
     ]
@@ -132,7 +134,7 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
     "title": "16. Giải quyết tranh chấp và liên hệ",
     "paragraphs": [
       "Khi có tranh chấp, các bên ưu tiên cung cấp thông tin và đối thoại qua kênh hỗ trợ chính thức; trường hợp không giải quyết được có quyền sử dụng các phương thức theo pháp luật Việt Nam và yêu cầu cơ quan có thẩm quyền xử lý.",
-      "Kênh nhận khiếu nại, địa chỉ liên hệ, thời gian hỗ trợ: liên hệ qua mục Trợ giúp trong ứng dụng 11Food/11Ship để yêu cầu thông tin về kênh tiếp nhận, phương thức và tiến độ giải quyết. Quyền của người tiêu dùng theo pháp luật không bị giới hạn bởi điều khoản này."
+      "Bạn có thể nhắn riêng qua mục Góp ý trong ứng dụng. Nếu chưa có tài khoản hoặc không thể đăng nhập, hãy liên hệ qua Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Không đăng công khai thông tin đơn hàng hoặc thông tin ngân hàng. Quyền khiếu nại và yêu cầu bồi thường của bạn được bảo đảm theo pháp luật."
     ]
   }
 ];
@@ -140,26 +142,28 @@ export const OFFICIAL_PRIVACY_SECTIONS: readonly OfficialLegalSection[] = [
   {
     "title": "1. Đơn vị xử lý và phạm vi",
     "paragraphs": [
-      "Chính sách này giải thích việc thu thập, sử dụng, chia sẻ, lưu giữ và bảo vệ dữ liệu cá nhân khi khách hàng, chủ quán và người giao hàng sử dụng 11Food, 11Ship hoặc chức năng quản lý liên quan.",
-      "Đơn vị chịu trách nhiệm về dữ liệu cá nhân: thông tin về chủ thể vận hành, địa chỉ và đầu mối tiếp nhận yêu cầu dữ liệu cá nhân được cung cấp khi liên hệ qua mục Trợ giúp của 11Food/11Ship. Vai trò bên kiểm soát/bên xử lý dữ liệu và các đơn vị liên quan phải được xác định trước khi công bố chính thức."
+      "Đơn vị vận hành 11Food và 11Ship quyết định mục đích và cách xử lý dữ liệu cá nhân để cung cấp dịch vụ kết nối. Trong chính sách này, “chúng tôi” chỉ đơn vị vận hành đó.",
+      "Chính sách này áp dụng khi bạn đăng ký trên web, dùng 11Food để đặt món hoặc quản lý quán, dùng 11Ship để nhận và giao đơn, hoặc liên hệ hỗ trợ. Mục 8 hướng dẫn bạn thực hiện quyền đối với dữ liệu. Mục 12 nêu cách liên hệ kể cả khi bạn chưa có tài khoản."
     ]
   },
   {
     "title": "2. Những dữ liệu có thể được xử lý",
     "paragraphs": [
-      "Tài khoản: họ tên, số điện thoại, mật khẩu lưu dưới dạng băm, thông tin xác minh OTP, vai trò, trạng thái tài khoản, dữ liệu phiên đăng nhập và thiết bị cần thiết để bảo mật.",
+      "Dữ liệu tài khoản có thể gồm họ tên, số điện thoại, email, ảnh đại diện, mật khẩu đã băm, thông tin xác minh OTP, vai trò, trạng thái tài khoản, phiên đăng nhập và thông tin thiết bị cần thiết để bảo mật.",
       "Khách hàng/đơn hàng: tên và số liên lạc của người nhận, địa chỉ, điểm ghim trên bản đồ, món đã chọn, ghi chú, phí, trạng thái, thời điểm, phương thức thanh toán và lịch sử giao nhận.",
-      "Chủ quán: thông tin liên hệ, địa chỉ và vị trí quán, thực đơn, hình ảnh, giờ nhận đơn, hồ sơ xét duyệt và dữ liệu phục vụ quản trị đơn.",
+      "Chủ quán: thông tin liên hệ, địa chỉ và vị trí quán, thực đơn, hình ảnh, giờ nhận đơn, hồ sơ xét duyệt và dữ liệu phục vụ quản trị đơn. Tên, địa chỉ, hình ảnh, thực đơn và thông tin liên hệ mà quán công khai có thể được người xem trang quán nhìn thấy.",
       "Shipper: hồ sơ cá nhân, biển số xe, trạng thái nhận đơn, địa điểm lấy/giao, vị trí phục vụ ghép đơn và theo dõi giao hàng, thông tin tài khoản ngân hàng khi cần đối soát và thanh toán.",
-      "Ví và hỗ trợ: số dư, yêu cầu nạp/rút, khoản thu hộ, lịch sử đối soát, tin nhắn trong đơn, đánh giá, hình ảnh/đính kèm khiếu nại, thông báo và lịch sử đồng ý theo phiên bản.",
+      "Để kiểm tra phí dịch vụ của quán và shipper, chúng tôi ghi nhận số dư, khoản nạp, phí đã trừ, khoản chờ xử lý và yêu cầu nhận lại số dư. Dữ liệu chuyển khoản có thể gồm mã giao dịch, số tiền, thời điểm, nội dung chuyển khoản và thông tin ngân hàng cần thiết để đối chiếu hoặc hoàn trả.",
+      "Dữ liệu hỗ trợ có thể gồm tin nhắn trong đơn, đánh giá, hình ảnh đính kèm phản ánh, thông báo và lịch sử đồng ý theo phiên bản.",
       "An ninh hệ thống: nhật ký thao tác, sự kiện đăng nhập, mã nhận dạng thiết bị và thông tin kỹ thuật cần thiết để phát hiện truy cập trái phép, chống gian lận, kiểm toán và khắc phục sự cố."
     ]
   },
   {
     "title": "3. Mục đích và căn cứ xử lý",
     "paragraphs": [
-      "Dữ liệu được xử lý để tạo và bảo vệ tài khoản; xác minh chủ quán/shipper; hiển thị địa điểm, tìm đường, báo giá, thực hiện đơn; liên lạc giữa các bên; đối soát ví, tiền hàng, tiền thu hộ; tiếp nhận khiếu nại; gửi thông báo cần thiết; phòng chống gian lận và đáp ứng nghĩa vụ pháp luật.",
-      "Tùy hoạt động, căn cứ xử lý có thể là sự đồng ý hợp lệ, việc thực hiện yêu cầu/giao dịch của người dùng, nghĩa vụ pháp luật hoặc căn cứ khác được pháp luật cho phép. Căn cứ tương ứng với từng hoạt động cần được xác định và thực hiện theo quy định pháp luật trước khi xử lý dữ liệu.",
+      "Chúng tôi dùng thông tin tài khoản và thiết bị để đăng nhập, xác minh vai trò, bảo vệ tài khoản và phòng chống gian lận. Thông tin đơn hàng giúp các bên báo giá, kết nối, liên lạc, giao nhận và xử lý phản ánh.",
+      "Chúng tôi ghi nhận giá trị hàng hóa, cước và số tiền thu hộ (COD) để các bên kiểm tra đơn và giải quyết sai lệch. Những dữ liệu này không xác nhận việc nền tảng nhận tiền. Chúng tôi dùng dữ liệu nạp, trừ và hoàn phí để xác định số dư phí dịch vụ, lập chứng từ và thực hiện nghĩa vụ kế toán, thuế.",
+      "Dữ liệu được xử lý khi có sự đồng ý của bạn hoặc trong trường hợp pháp luật cho phép xử lý không cần sự đồng ý, trong phạm vi cần thiết cho mục đích tương ứng.",
       "Những mục đích không cần thiết để cung cấp dịch vụ như tiếp thị, cá nhân hóa tùy chọn hoặc chia sẻ cho quảng cáo phải được thông báo và, khi pháp luật yêu cầu, có lựa chọn đồng ý riêng. Không xem việc tích Điều khoản sử dụng là sự đồng ý cho mọi mục đích xử lý dữ liệu."
     ]
   },
@@ -167,16 +171,16 @@ export const OFFICIAL_PRIVACY_SECTIONS: readonly OfficialLegalSection[] = [
     "title": "4. Dữ liệu vị trí và tính riêng tư khi giao hàng",
     "paragraphs": [
       "Khách hàng có thể cấp quyền hoặc tự chọn điểm giao trên bản đồ. Chủ quán có thể ghim vị trí quán. Shipper có thể cấp quyền vị trí khi bật nhận đơn hoặc đang thực hiện giao hàng để nền tảng ghép đơn, tính quãng đường, chỉ đường và cập nhật tiến trình.",
-      "Vị trí được xác định qua dịch vụ định vị là dữ liệu cá nhân nhạy cảm; việc xử lý phải có biện pháp bảo vệ và cơ chế thông báo, đồng ý hoặc căn cứ pháp lý phù hợp. Quyền vị trí của hệ điều hành không thay thế mọi nghĩa vụ đồng ý theo pháp luật.",
-      "Khi sử dụng liên kết theo dõi đơn, người có liên kết có thể nhìn thấy tiến độ và thông tin vị trí được phép chia sẻ trong phạm vi đơn đó; người tạo liên kết cần cân nhắc trước khi gửi cho người khác. Phạm vi, thời điểm cập nhật và cơ chế thu hồi phải phù hợp chức năng đang triển khai."
+      "Vị trí từ dịch vụ định vị là dữ liệu cá nhân nhạy cảm. Khi shipper bật nhận đơn hoặc đang giao hàng, vị trí có thể tiếp tục được cập nhật khi ứng dụng chạy nền nếu thiết bị và quyền đã cấp cho phép. Bạn có thể đổi quyền trong cài đặt thiết bị. Tắt quyền có thể làm gián đoạn ghép đơn, chỉ đường hoặc cập nhật hành trình.",
+      "Người có liên kết theo dõi đơn có thể thấy tiến độ và phần vị trí được chia sẻ. Chỉ gửi liên kết cho người liên quan. Việc lộ liên kết, địa chỉ hoặc số điện thoại có thể khiến bạn bị theo dõi, làm phiền hoặc bị giả mạo liên hệ."
     ]
   },
   {
     "title": "5. Chia sẻ dữ liệu và nhà cung cấp dịch vụ",
     "paragraphs": [
       "Trong một đơn hàng, quán, khách và shipper chỉ được tiếp cận những thông tin cần thiết để xác nhận, chuẩn bị, giao, nhận và xử lý sự cố của đơn. Thông tin tài khoản ngân hàng của shipper không được công khai cho khách hàng hoặc quán.",
-      "Nhân sự có thẩm quyền của đơn vị vận hành được tiếp cận dữ liệu theo phạm vi nhiệm vụ. Bên cung cấp SMS OTP, bản đồ, thông báo đẩy, máy chủ/lưu trữ, dịch vụ hỗ trợ hoặc các nhà cung cấp kỹ thuật khác có thể xử lý dữ liệu theo hợp đồng và yêu cầu bảo mật tương ứng.",
-      "Nếu có chuyển dữ liệu cá nhân ra nước ngoài, việc này phải được rà soát và thực hiện đúng điều kiện pháp luật. danh mục bên xử lý, vị trí lưu trữ và luồng dữ liệu được đơn vị vận hành cung cấp cho người dùng khi có yêu cầu qua kênh Trợ giúp.",
+      "Nhân sự được phân quyền chỉ được tiếp cận dữ liệu cần cho công việc. Các nhà cung cấp dịch vụ kỹ thuật có thể xử lý số điện thoại để gửi OTP, tọa độ để hiển thị bản đồ, mã thiết bị để gửi thông báo hoặc dữ liệu cần thiết để lưu trữ và vận hành hệ thống. Ngân hàng và bên hỗ trợ đối chiếu giao dịch có thể xử lý thông tin chuyển khoản phí dịch vụ.",
+      "Khi bạn mở Messenger hoặc Zalo, dịch vụ đó xử lý nội dung bạn gửi theo chính sách riêng. Để hỏi về bên xử lý, nơi lưu trữ hoặc việc chuyển dữ liệu ra nước ngoài, hãy liên hệ theo mục 12. Việc chuyển dữ liệu ra nước ngoài phải tuân thủ pháp luật Việt Nam.",
       "Nền tảng chỉ cung cấp dữ liệu cho cơ quan có thẩm quyền theo yêu cầu hợp pháp. Không sử dụng thông tin nhận từ đơn hàng để bán, phát tán hoặc phục vụ mục đích trái pháp luật."
     ]
   },
@@ -191,7 +195,7 @@ export const OFFICIAL_PRIVACY_SECTIONS: readonly OfficialLegalSection[] = [
   {
     "title": "7. Lưu trữ, thời hạn và xóa dữ liệu",
     "paragraphs": [
-      "Dữ liệu chỉ được giữ trong thời gian cần thiết cho mục đích hợp pháp, giao dịch còn hiệu lực, kiểm toán, giải quyết khiếu nại và các nghĩa vụ lưu trữ bắt buộc. thời hạn áp dụng được xác định theo mục đích của từng nhóm dữ liệu và nghĩa vụ lưu giữ theo pháp luật; người dùng có thể yêu cầu cung cấp chi tiết thời gian lưu của dữ liệu liên quan qua kênh Trợ giúp.",
+      "Thông tin hồ sơ được lưu trong thời gian cần để duy trì tài khoản. Dữ liệu đơn, phí dịch vụ và lịch sử đồng ý được giữ để thực hiện giao dịch, xử lý khiếu nại và đáp ứng nghĩa vụ lưu trữ theo luật. Bạn có thể hỏi thời hạn lưu của từng loại dữ liệu qua kênh ở mục 12.",
       "Khi người dùng yêu cầu xóa tài khoản, hệ thống xử lý quyền đăng nhập và dữ liệu không còn căn cứ lưu giữ; hồ sơ đơn, tài chính, khiếu nại hoặc chứng từ có nghĩa vụ bảo lưu sẽ được giữ theo phạm vi/thời hạn pháp luật cho phép và hạn chế truy cập.",
       "Hết thời hạn lưu hoặc mục đích xử lý, dữ liệu phải được xóa, hủy hoặc áp dụng biện pháp khác theo pháp luật. Việc rút lại đồng ý không tự động xóa những dữ liệu vẫn phải lưu trên căn cứ pháp luật độc lập."
     ]
@@ -200,23 +204,23 @@ export const OFFICIAL_PRIVACY_SECTIONS: readonly OfficialLegalSection[] = [
     "title": "8. Quyền của người có dữ liệu",
     "paragraphs": [
       "Người dùng có thể yêu cầu biết, truy cập, xem, chỉnh sửa, cung cấp bản sao, rút lại sự đồng ý, phản đối hoặc hạn chế xử lý, yêu cầu xóa dữ liệu và các quyền khác trong phạm vi, điều kiện và thời hạn pháp luật quy định.",
-      "Yêu cầu cần được gửi qua kênh tiếp nhận chính thức; khi cần, hệ thống có thể xác minh danh tính để tránh tiết lộ dữ liệu cho người không có quyền. Kết quả sẽ được phản hồi theo thời hạn pháp luật áp dụng.",
-      "yêu cầu dữ liệu cá nhân và khiếu nại được tiếp nhận thông qua mục Trợ giúp của 11Food/11Ship, có thể cần xác minh danh tính trước khi xử lý."
+      "Để xem hoặc sửa họ tên hiển thị, mở Tài khoản → Thông tin cá nhân. Với dữ liệu khác, hãy dùng kênh ở mục 12, nêu dữ liệu cần xem hoặc sửa và mã đơn nếu liên quan. Chúng tôi có thể yêu cầu xác minh danh tính trước khi cung cấp hoặc thay đổi dữ liệu.",
+      "Để yêu cầu xóa dữ liệu tài khoản, dùng quy trình xác minh OTP trong ứng dụng. Khóa tài khoản bằng mật khẩu trên web chỉ ngăn đăng nhập và kết thúc các phiên đang mở. Nếu không truy cập được tài khoản, bạn vẫn có thể liên hệ theo mục 12."
     ]
   },
   {
     "title": "9. Sự đồng ý và lựa chọn riêng",
     "paragraphs": [
-      "Việc đồng ý Điều khoản sử dụng khi đăng ký là hành động xác nhận các điều kiện sử dụng dịch vụ; Chính sách quyền riêng tư được cung cấp để người dùng đọc đầy đủ thông tin xử lý dữ liệu.",
-      "Khi một hoạt động xử lý dữ liệu yêu cầu sự đồng ý theo luật, hệ thống phải lấy và ghi nhận đồng ý phù hợp với mục đích cụ thể. Đối với tiếp thị, định vị không cần thiết hoặc chia sẻ tùy chọn, người dùng phải có lựa chọn riêng khi pháp luật yêu cầu.",
-      "Việc từ chối hoạt động tùy chọn không được mặc nhiên làm mất khả năng sử dụng các chức năng không phụ thuộc vào hoạt động đó."
+      "Khi đăng ký, bạn có thể đọc cả hai văn bản trước khi xác nhận. Việc chấp thuận điều khoản không đồng nghĩa với việc bạn đồng ý cho mọi mục đích sử dụng dữ liệu.",
+      "Với hoạt động cần sự đồng ý riêng, chúng tôi sẽ nêu rõ mục đích và xin ý kiến trước khi xử lý. Bạn có thể rút lại sự đồng ý hoặc yêu cầu hạn chế xử lý qua kênh ở mục 12. Hãy nêu rõ mục đích hoặc loại dữ liệu liên quan. Việc rút lại sự đồng ý không ảnh hưởng đến tính hợp pháp của hoạt động xử lý đã diễn ra trước đó.",
+      "Bạn vẫn có thể sử dụng các chức năng không phụ thuộc vào dữ liệu mà bạn từ chối cung cấp."
     ]
   },
   {
     "title": "10. Dữ liệu của người chưa thành niên",
     "paragraphs": [
       "Việc tạo tài khoản, xử lý dữ liệu của người chưa thành niên và giao dịch liên quan phải đáp ứng yêu cầu về độ tuổi và sự đồng ý của chủ thể hoặc người đại diện theo pháp luật khi cần thiết.",
-      "điều kiện độ tuổi và xác minh được áp dụng theo pháp luật đối với từng vai trò; những trường hợp cần người đại diện sẽ phải được xác minh trước khi xử lý dữ liệu."
+      "Khi cần xác minh quyền đại diện, chúng tôi sẽ yêu cầu thông tin phù hợp trước khi xử lý yêu cầu liên quan đến trẻ em."
     ]
   },
   {
@@ -229,7 +233,8 @@ export const OFFICIAL_PRIVACY_SECTIONS: readonly OfficialLegalSection[] = [
   {
     "title": "12. Liên hệ và giải quyết khiếu nại về dữ liệu",
     "paragraphs": [
-      "Liên hệ đơn vị vận hành: yêu cầu thông tin đơn vị vận hành hoặc khiếu nại về dữ liệu cá nhân được gửi qua mục Trợ giúp của 11Food/11Ship.",
+      "Bạn có thể nhắn riêng qua mục Góp ý trong ứng dụng, Zalo 0819 111 247 hoặc Messenger m.me/11foodship. Khi phản ánh việc sử dụng dữ liệu, hãy nêu sự việc, thời điểm và yêu cầu của bạn. Không gửi mật khẩu, OTP, mã PIN hoặc ảnh chứng từ chưa che thông tin không liên quan.",
+      "Chúng tôi tiếp nhận yêu cầu, xác minh thông tin cần thiết, kiểm tra việc xử lý dữ liệu và thông báo kết quả hoặc lý do chưa thể đáp ứng trong thời hạn luật định.",
       "Người dùng có quyền khiếu nại hoặc yêu cầu cơ quan nhà nước có thẩm quyền xử lý theo pháp luật Việt Nam nếu cho rằng dữ liệu của mình bị sử dụng trái quy định."
     ]
   }
