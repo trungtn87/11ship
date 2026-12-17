@@ -401,7 +401,36 @@ void main() {
       sync.dispose();
     });
 
-    test('asks the notification permission once after sign-in when it was never asked: allowed binds the token, refused is reported and not asked again', () async {
+    test('a lost connection during the token PUT leaves it unbound, the next sync binds it once, and a repeat run does not bind it again', () async {
+      final t = await signedIn();
+      final FakeSource source = FakeSource(t.session)..fail = const NotificationFailure(NotificationFailureKind.offline);
+      final FakePush port = FakePush();
+      final PushSync sync = PushSync(session: t.session, source: source, port: port);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(source.tokens, isEmpty);
+      source.fail = null;
+      await sync.resync();
+      await sync.resync();
+      port.refreshes.add('tok-aaaaaaaaaaaaaaaaaaaa');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(source.tokens, <String>['tok-aaaaaaaaaaaaaaaaaaaa']);
+      sync.dispose();
+    });
+
+    test('a native answer without a token, an empty token, or a late token event: nothing is bound until a real token arrives', () async {
+      final t = await signedIn();
+      final FakeSource source = FakeSource(t.session);
+      final FakePush port = FakePush()..current = const PushState(supported: true, permission: PushPermission.granted);
+      final PushSync sync = PushSync(session: t.session, source: source, port: port);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(source.tokens, isEmpty);
+      port.refreshes.add('tok-cccccccccccccccccccc');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(source.tokens, <String>['tok-cccccccccccccccccccc']);
+      sync.dispose();
+    });
+
+    test('asks the notification permission once after sign-in when it was never asked:allowed binds the token, refused is reported and not asked again', () async {
       final t = await signedIn();
       final FakeSource source = FakeSource(t.session);
       final FakePush port = FakePush()..current = const PushState(supported: true, permission: PushPermission.unknown);
