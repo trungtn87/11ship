@@ -100,7 +100,8 @@ describe('M01-A2S — Shop onboarding migration', () => {
       '1799020800000_notification-broadcasts',
       '1799107200000_driver-bank-otp', '1799193600000_shop-wallet-monthly-fee', '1799280000000_shop-wallet-withdrawal', '1799452800000_add-shop-banner', '1799539200000_auth-otp-hardening', '1799625600000_shop-topup-shared-bank-receipt', '1799712000000_ranking-setting-key',
       '1799798400000_notification-consumed-outcome-grant',
-      '1799884800000_company-profile-history']);
+      '1799884800000_company-profile-history',
+      '1799971200000_compliance-calendar']);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(names.filter((name) => name.endsWith('create-shop-onboarding'))).toHaveLength(1);
     expect(Number(SHOP.split('_')[0])).toBeGreaterThan(Number((BEFORE[BEFORE.length - 1] as string).split('_')[0]));

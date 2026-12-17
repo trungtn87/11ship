@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { ADMIN_ORIGIN, AdminApp, rewindAcceptedStep, startAdminApp, totpNow } from './support/admin-fixtures';
 import { freePort, repoRoot, runScript, startFront } from './support/admin-web-harness';
 import { Browser, launchChrome } from './support/cdp';
+import { shift, todayInVietnam } from '../../apps/backend/src/admin/compliance/calendar-engine';
 import { systemSession } from './support/provisioning-fixtures';
 
 describe('company profile in the live admin shell', () => {
@@ -35,7 +36,7 @@ describe('company profile in the live admin shell', () => {
     await browser?.close();
     front?.kill('SIGTERM');
     if (app) {
-      await app.pool.query('DELETE FROM app.company_profile_history');
+      await app.pool.query('DELETE FROM app.compliance_receipts; DELETE FROM app.compliance_reminders; DELETE FROM app.compliance_tasks; DELETE FROM app.compliance_rules; DELETE FROM app.company_profile_history');
       await app.close();
     }
     rmSync(tls, { recursive: true, force: true });
@@ -82,6 +83,52 @@ describe('company profile in the live admin shell', () => {
     await page.click('.company .form-actions button');
     await page.waitFor("document.querySelector('.company dd')?.textContent === 'Chưa xác định'");
     expect(await page.evaluate("document.querySelector('#company-charter').disabled")).toBe(true);
+    await page.click('.company .tab:nth-child(5)');
+    await page.waitFor("document.querySelector('.cal-list summary')");
+    await page.fill('.company input[type="search"]', '89/2026');
+    await page.waitFor("document.querySelector('.cal-list summary')?.textContent.includes('GTGT')");
+    await page.click('.cal-list summary');
+    expect(await page.evaluate("document.querySelector('.cal-sources a')?.textContent")).toContain('Điều 19');
+    await fit();
+    await page.viewport(1440, 940, false);
+    await page.evaluate("window.scrollTo(0,0)");
+    writeFileSync(join(directory, 'citations.webp'), await page.screenshot());
+    await page.evaluate("document.querySelector('.company input[type=date]').value='2027-04-15'");
+    await page.click('.company button[type="submit"]');
+    await page.waitFor("document.querySelector('.company-plan')?.textContent.includes('Lịch mô phỏng')");
+    expect(await page.evaluate("document.querySelector('.company-body').textContent")).toContain('14/07/2027');
+    await page.click('.company .tab:nth-child(2)');
+    await page.waitFor("document.querySelector('#company-edit')");
+    await page.click('#company-edit');
+    await page.waitFor("document.querySelector('#company-status')");
+    const today = todayInVietnam(Date.now());
+    const values = { registered_on: shift(today, -15), signature_expires: shift(today, 3), tax_id: '1234567890', certificate_reference: 'TEST' };
+    await page.evaluate("(() => {const status=document.querySelector('#company-status'); status.value='ACTIVE'; status.dispatchEvent(new Event('change')); for(const [key,value] of Object.entries(" + JSON.stringify(values) + ")) document.querySelector('[name='+key+']').value=value; })()");
+    await page.click('.company button[type="submit"]');
+    await page.waitFor("document.querySelector('#company-edit')");
+    await page.goto(origin + '/overview');
+    await page.waitFor("document.querySelector('#calendar-widget')?.textContent.includes('1 nhắc hạn')");
+    await page.click('#calendar-widget');
+    await page.waitFor("document.querySelector('.cal-alerts')");
+    expect(await page.evaluate("document.querySelector('.cal-alerts').textContent")).toContain('Còn 3 ngày');
+    for (const width of [1440, 768, 390, 320]) {
+      await page.viewport(width, 940, width < 900);
+      await page.evaluate("window.scrollTo(0,0)");
+      await fit();
+      await page.waitFor("document.querySelector('.cal-badge')?.textContent === '1'");
+      writeFileSync(join(directory, 'calendar-' + String(width) + '.webp'), await page.screenshot());
+    }
+    await page.evaluate("(() => {const mode=document.querySelector('.cal-filters select'); mode.value='month'; mode.dispatchEvent(new Event('change')); })()");
+    await page.waitFor("document.querySelector('.cal-month')");
+    await fit();
+    await page.evaluate("(() => {const mode=document.querySelector('.cal-filters select'); mode.value='year'; mode.dispatchEvent(new Event('change')); })()");
+    await page.waitFor("document.querySelector('.cal-year')");
+    await fit();
+    await page.click('.cal-alerts button:last-child');
+    await page.waitFor("!document.querySelector('.cal-alerts') && document.querySelector('.cal-metrics')");
+    await page.waitFor("!document.querySelector('.cal-badge')");
+    await page.click('.cal-list .cal-row > summary');
+    await fit();
     await page.close();
   }, 120_000);
 });

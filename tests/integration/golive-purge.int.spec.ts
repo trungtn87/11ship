@@ -300,6 +300,19 @@ describeIfFixture('go-live data purge (issue #439)', () => {
       `INSERT INTO app.company_profile_history (version, changed_by, status, profile, completed)
        VALUES (1, $1, 'PLANNED', '{}', '{}')`, [ids.system],
     );
+    await client.query(`INSERT INTO app.compliance_rules (code, version, definition, changed_by) VALUES ('test', 2, '{}', $1)`, [ids.system]);
+    await client.query(
+      `INSERT INTO app.compliance_tasks (task_key, revision, profile_version, snapshot, changed_by)
+       VALUES ('test:once', 1, 1, '{}', $1)`, [ids.system],
+    );
+    await client.query(
+      `INSERT INTO app.compliance_reminders (task_key, revision, deadline, milestone)
+       VALUES ('test:once', 1, '2027-06-30', 7)`,
+    );
+    await client.query(
+      `INSERT INTO app.compliance_receipts (actor_id, task_key, deadline, milestone)
+       VALUES ($1, 'test:once', '2027-06-30', 7)`, [ids.system],
+    );
     await client.query(
       `INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, offsite, verified_at, stage, trigger_kind)
        VALUES (gen_random_uuid(), 'MANUAL', 'SUCCEEDED', now() - interval '5 minutes', now() - interval '4 minutes', 1000, repeat('a', 64), (SELECT name FROM app.pgmigrations ORDER BY id DESC LIMIT 1), true, false, now() - interval '3 minutes', 'LOCAL', 'MANUAL')`,
@@ -462,6 +475,24 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     }
   });
 
+  it('keeps calendar history and never transfers a read receipt to SYSTEM', async () => {
+    for (const table of ['compliance_rules', 'compliance_tasks', 'compliance_reminders', 'compliance_receipts']) {
+      expect(policy.KEEP).toContain(table);
+    }
+    await client.query(
+      `INSERT INTO app.compliance_receipts (actor_id, task_key, deadline, milestone)
+       VALUES ($1, 'test:once', '2027-06-30', 7)`, [ids.admin],
+    );
+    try {
+      const before = await allCounts();
+      await expect(lib.purge(client, await approval())).rejects.toThrow(/cannot reassign protected history in compliance_receipts/);
+      expect(await allCounts()).toEqual(before);
+      expect(await q('SELECT actor_id FROM app.compliance_receipts WHERE actor_id = $1', [ids.admin])).toEqual([{ actor_id: ids.admin }]);
+    } finally {
+      await client.query('DELETE FROM app.compliance_receipts WHERE actor_id = $1', [ids.admin]);
+    }
+  });
+
   it('keeps the migration history (app.pgmigrations): it is classified, and an empty one or a missing classified table stops execute', async () => {
     expect(policy.KEEP).toContain('pgmigrations');
     const history = Number((await q('SELECT count(*)::int AS n FROM app.pgmigrations'))[0]?.n);
@@ -547,6 +578,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     for (const t of policy.WIPE) expect({ t, n: after[t] }).toEqual({ t, n: 0 });
     for (const t of policy.KEEP) expect({ t, n: after[t] }).toEqual({ t, n: before.counts[t] });
     expect(after.pgmigrations).toBeGreaterThan(0);
+    expect(after).toMatchObject({ compliance_rules: 1, compliance_tasks: 1, compliance_reminders: 1, compliance_receipts: 1 });
     expect(await q('SELECT version, changed_by FROM app.company_profile_history')).toEqual([{ version: 1, changed_by: ids.system }]);
     expect(await configChecksums()).toEqual(before.config);
     expect(await triggerStates()).toBe(before.triggers);

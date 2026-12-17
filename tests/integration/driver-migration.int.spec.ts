@@ -114,6 +114,7 @@ describe('M01-A2D — Driver onboarding migration', () => {
       '1799539200000_auth-otp-hardening', '1799625600000_shop-topup-shared-bank-receipt', '1799712000000_ranking-setting-key',
       '1799798400000_notification-consumed-outcome-grant',
       '1799884800000_company-profile-history',
+      '1799971200000_compliance-calendar',
     ]);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(BEFORE[BEFORE.length - 1]?.endsWith('create-shop-onboarding')).toBe(true);

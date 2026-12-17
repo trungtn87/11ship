@@ -1,5 +1,7 @@
 # Hành chính doanh nghiệp · Nền tảng
 
+Xem [lịch nghĩa vụ, nhắc hạn và nguồn theo từng việc của PR 2](admin-compliance-calendar.md) cho hành vi sau khi bổ sung lịch.
+
 Phạm vi PR 1 của [#633](https://github.com/trungtn87/11ship/issues/633). Một pháp nhân dùng chung cho 11Food và 11Ship. Mốc kiểm tra nguồn là 16/12/2026. Đã đối chiếu cả giao diện, mã mô phỏng, phần thiết kế và mục tra cứu của bản HTML Owner gửi. Dữ liệu thử, lịch 2027 và giao diện minh họa của tệp không đi vào bản chạy.
 
 ## Hướng dẫn Owner
@@ -14,8 +16,8 @@ Phạm vi PR 1 của [#633](https://github.com/trungtn87/11ship/issues/633). M�
 
 - `PLANNED` và `REGISTRATION_SUBMITTED` không có ngày cấp. Chỉ hiển thị 12 việc chuẩn bị. Đánh dấu đã nhận giấy không tự đổi trạng thái. Không có hồ sơ thì trả trạng thái kế hoạch phiên bản 0, không tạo bản ghi.
 - `REGISTERED`, `ACTIVE`, `SUSPENDED`, `DISSOLVED` cần ngày cấp không sau hôm nay theo Asia/Ho_Chi_Minh. Checklist sau cấp chỉ ghi nhận tiến độ nội bộ. Ngừng hoặc giải thể vẫn xem được lịch sử. Trạng thái tự khai không xác nhận tính pháp lý.
-- Mọi trạng thái đều chưa sinh nghĩa vụ chính thức, lịch mô phỏng, cảnh báo, thông báo, xuất báo cáo hay tính thuế. Không tự xác định quy mô, giả định hai app có hai nghĩa vụ độc lập hay miễn nghĩa vụ. Không thực hiện giao dịch.
-- Phải kiểm chứng ngày cấp, mã doanh nghiệp, chứng nhận và điều kiện thực tế trước khi kích hoạt lịch ở giai đoạn sau. Việc lưu hồ sơ hiện tại không phải thao tác kích hoạt.
+- Trong riêng PR 1, mọi trạng thái đều chưa sinh nghĩa vụ chính thức, lịch mô phỏng, cảnh báo, thông báo, xuất báo cáo hay tính thuế. Không tự xác định quy mô, giả định hai app có hai nghĩa vụ độc lập hay miễn nghĩa vụ. Không thực hiện giao dịch.
+- Phải kiểm chứng ngày cấp, mã doanh nghiệp, chứng nhận và điều kiện thực tế trước khi kích hoạt lịch ở giai đoạn sau. Từ PR 2, lưu hồ sơ đủ điều kiện có thể tạo công việc và mốc nhắc.
 
 ## Kiến trúc và quyền
 

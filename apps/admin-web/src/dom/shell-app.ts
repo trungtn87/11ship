@@ -117,6 +117,25 @@ export class ShellApp implements ShellHost {
   #grants: Grants = NO_GRANTS;
   #financeRights: FinanceRights = NO_FINANCE_RIGHTS;
   #financeLoaded = false;
+  #calendarTimer?: ReturnType<typeof setInterval>;
+  #calendarRequest = 0;
+
+  #reminders(): void {
+    const layout = this.#layout;
+    const request = ++this.#calendarRequest;
+    if (!layout || !this.compliance || !(this.#role === 'SYSTEM' || this.#financeRights.canReadCompliance)) return;
+    void this.compliance.reminders().then((result) => {
+      if (request !== this.#calendarRequest || layout !== this.#layout) return;
+      layout.setComplianceCount?.(result.kind === 'ok' ? result.data.count : 0);
+      const widget = layout.content.querySelector('#calendar-widget');
+      if (result.kind !== 'ok') {
+        if (widget) widget.textContent = 'Chưa tải được lịch hành chính';
+        return;
+      }
+      const { count, overdue } = result.data;
+      if (widget) widget.textContent = 'Hành chính · ' + (count ? count + ' nhắc hạn chưa đọc · ' + overdue + ' quá hạn' : 'Không có nhắc hạn mới') + ' →';
+    });
+  }
   #opsLevel: OpsLevel = 'NONE';
   #opsLoaded = false;
   #financeDialog: { close(): void } | undefined;
@@ -164,6 +183,7 @@ export class ShellApp implements ShellHost {
     this.unmount();
     this.#layout = parts.layout;
     this.#role = parts.role;
+    if (this.compliance) this.#calendarTimer = setInterval(() => this.#reminders(), 300_000);
     this.#unpop = this.history.onPop(() => this.#apply());
     if (parts.role === 'SYSTEM') {
       this.#roles = ALL_ROLES;
@@ -180,6 +200,9 @@ export class ShellApp implements ShellHost {
   }
 
   unmount(): void {
+    clearInterval(this.#calendarTimer);
+    this.#calendarRequest++;
+    this.#layout?.setComplianceCount?.(0);
     this.#mounts += 1;
     this.#unpop?.();
     this.#unpop = undefined;
@@ -262,15 +285,17 @@ export class ShellApp implements ShellHost {
         next.canConfirm !== this.#financeRights.canConfirm ||
         next.canReconcile !== this.#financeRights.canReconcile;
       this.#financeRights = next;
+      if (!next.canReadCompliance && this.#role !== 'SYSTEM') this.#layout?.setComplianceCount?.(0);
       this.#financeLoaded = true;
       if (!changed) {
         return;
       }
       const route = parseRoute(this.history.pathname(), this.history.search());
-      if (route.name === 'compliance' || route.name === 'finance-topups' || route.name === 'finance-topup' || route.name === 'finance-bank-accounts' || route.name.startsWith('finance')) {
+      if (route.name === 'compliance' || route.name === 'overview' || route.name === 'finance-topups' || route.name === 'finance-topup' || route.name === 'finance-bank-accounts' || route.name.startsWith('finance')) {
         this.#apply();
       } else if (this.#layout !== undefined && this.#role !== undefined) {
         this.#layout.render({ role: this.#role, grants: this.#effectiveGrants(), route, navigate: (next) => this.go(next) });
+        this.#reminders();
       }
     });
   }
@@ -501,7 +526,9 @@ export class ShellApp implements ShellHost {
           content.replaceChildren(this.#forbidden());
           return;
         }
+        this.#reminders();
         const view = new ComplianceView(content, this.compliance, {
+          changed: () => this.#reminders(),
           newKey: this.newKey, lost: this.onSessionLost, login: () => this.history.restart(),
           home: () => this.go({ name: 'home' }),
           forbidden: () => { if (this.#role === 'ADMIN') this.#loadGrants(true); },
@@ -1174,6 +1201,11 @@ export class ShellApp implements ShellHost {
       openQueue: () => this.go({ name: 'notifications' }),
     };
     const view = new OverviewView(content, host);
+    if (this.compliance && (this.#role === 'SYSTEM' || this.#financeRights.canReadCompliance)) {
+      const widget = h('a', { id: 'calendar-widget', class: 'company-plan', href: '/operations/compliance#calendar' }, 'Lịch hành chính →');
+      content.querySelector('.content')?.prepend(widget);
+      this.#reminders();
+    }
     this.#unsubscribe = () => view.dispose();
     void view.load();
   }

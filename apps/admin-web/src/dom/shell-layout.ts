@@ -41,6 +41,7 @@ export interface ShellLayout {
   readonly logoutLabel: HTMLElement;
   render(state: ShellState): void;
   renderExecutive(role: AdminRole, title: string, links: HTMLElement[]): void;
+  setComplianceCount?(count: number): void;
   setDrawer(open: boolean): void;
   dispose(): void;
 }
@@ -141,6 +142,15 @@ export function buildShell(options: ShellOptions): ShellLayout {
     menu.hidden = !accountOpen;
     accountButton.setAttribute('aria-expanded', String(accountOpen));
   };
+  let complianceCount = 0;
+  const showComplianceCount = (): void => {
+    const link = nav.querySelector('a[href="' + formatRoute({ name: 'compliance' }) + '"]');
+    if (!link) return;
+    link.querySelector('.cal-badge')?.remove();
+    const label = link.querySelector('.side-label')?.textContent ?? 'Hành chính';
+    link.setAttribute('aria-label', complianceCount ? label + ', ' + complianceCount + ' nhắc hạn' : label);
+    if (complianceCount) link.append(h('span', { class: 'side-badge cal-badge' }, String(complianceCount)));
+  };
   const redraw = (): void => {
     if (last === undefined) {
       return;
@@ -167,6 +177,7 @@ export function buildShell(options: ShellOptions): ShellLayout {
         redraw();
       },
     });
+    showComplianceCount();
   };
   const setCollapsed = (value: boolean): void => {
     collapsed = value;
@@ -249,6 +260,10 @@ export function buildShell(options: ShellOptions): ShellLayout {
     error,
     logout,
     logoutLabel,
+    setComplianceCount: (count) => {
+      complianceCount = count;
+      showComplianceCount();
+    },
     setDrawer: (open) => {
       drawerOpen = open;
       apply();

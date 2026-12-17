@@ -188,6 +188,10 @@
     "1799884800000_company-profile-history": {
       "sha256": "8d9e7a7c6a59cc8ace16336f0bcdb7cc2af1e71b498e98455e7d2e07b70fbc30",
       "review": "Issue #633, pending independent review and Owner approval. Adds an empty single-company history with a version primary key and app.users foreign key. No backfill or existing table changes. Grants ship11_app only SELECT and INSERT when present. Previous code ignores this table. Roll back code first. Down refuses any retained history. Remote migration requires separate Owner approval."
+    },
+    "1799971200000_compliance-calendar": {
+      "sha256": "b6cc44e99ff4daa1ae5c90a8b87f332eb86e2875aad99696fe2da794c9eb9ac3",
+      "review": "Issue #635, pending independent review and Owner approval. Adds four empty append-only tables for rule versions, task history, milestones and per-admin read receipts. No backfill or existing table changes. Runtime SELECT and INSERT only. Previous code ignores them. Down refuses retained data. Remote migration needs separate approval."
     }
   }
 }

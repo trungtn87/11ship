@@ -1,3 +1,4 @@
+import { parseCalendar } from './calendar.js';
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, record } from './api.js';
 import { CommandResult, commandResultOf } from './commands.js';
@@ -56,6 +57,21 @@ export function parseCompany(data: Record<string, unknown>): Company | undefined
 
 const BASE = '/admin/compliance';
 export class ComplianceApi extends ApiClient {
+  calendar(simulation?: string) {
+    const path = BASE + '/calendar' + (simulation ? '?simulation=' + encodeURIComponent(simulation) : '');
+    return this.call({ method: 'GET', path }, parseCalendar);
+  }
+
+  reminders() {
+    return this.call({ method: 'GET', path: BASE + '/reminders' }, (d) =>
+      typeof d.count === 'number' && typeof d.overdue === 'number' ? { count: d.count, overdue: d.overdue } : undefined);
+  }
+
+  update(body: unknown, key: string, csrf: string) {
+    return this.call({ method: 'POST', path: BASE + '/calendar', body, idempotencyKey: key, csrf },
+      (result) => typeof result.version === 'number' ? result : undefined);
+  }
+
   read(version?: number) {
     const path = version === undefined ? BASE + '/profile' : BASE + '/history/' + String(version);
     return this.call({ method: 'GET', path }, parseCompany);
@@ -69,6 +85,21 @@ export class ComplianceApi extends ApiClient {
 
 export class ComplianceSource {
   constructor(private readonly api: ComplianceApi, private readonly session: CsrfPort) {}
+
+  async calendar(simulation?: string) {
+    const result = await this.api.calendar(simulation);
+    return result.kind === 'ok' ? result : failureOf(result);
+  }
+
+  reminders() {
+    return this.api.reminders();
+  }
+
+  async update(body: unknown, key: string): Promise<CommandResult> {
+    const csrf = this.session.csrf();
+    if (!csrf) return { kind: 'session-expired' };
+    return commandResultOf(await this.api.update(body, key, csrf), this.session);
+  }
 
   async read(version?: number) {
     const result = await this.api.read(version);
