@@ -28,9 +28,10 @@ import '../m08/m08_source.dart';
 import 'api_client.dart';
 import 'device_bridge.dart';
 import 'native_auth.dart';
+import 'saved_phone_store.dart';
 import 'session_controller.dart';
 
-SessionController createSessionController(ClientApp app, AppConfig config, {ApiTransport? transport, DeviceBridge? bridge, DateTime Function()? now}) {
+SessionController createSessionController(ClientApp app, AppConfig config, {ApiTransport? transport, DeviceBridge? bridge, SavedPhoneStore? phoneStore, DateTime Function()? now}) {
   final Uri? base = config.apiUri;
   final bool ready = base != null;
   final DeviceBridge deviceBridge = bridge ?? MethodChannelDeviceBridge(environment: config.deviceEnvironment);
@@ -39,6 +40,7 @@ SessionController createSessionController(ClientApp app, AppConfig config, {ApiT
     api: NativeAuthApi(app: app, transport: http, bridge: deviceBridge, environment: config.deviceEnvironment),
     bridge: deviceBridge,
     ready: ready,
+    phoneStore: phoneStore,
     now: now,
   );
 }

@@ -26,12 +26,15 @@ const Map<FeatureId, FeatureStatus> _staticFeatures = <FeatureId, FeatureStatus>
 };
 
 class FeatureScope extends InheritedWidget {
-  const FeatureScope({super.key, required this.walletUiEnabled, required super.child});
+  const FeatureScope({super.key, required this.walletUiEnabled, this.rememberPhoneEnabled = false, required super.child});
 
   final bool walletUiEnabled;
+  final bool rememberPhoneEnabled;
+
+  static bool rememberPhoneOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FeatureScope>()?.rememberPhoneEnabled ?? false;
 
   @override
-  bool updateShouldNotify(FeatureScope oldWidget) => walletUiEnabled != oldWidget.walletUiEnabled;
+  bool updateShouldNotify(FeatureScope oldWidget) => walletUiEnabled != oldWidget.walletUiEnabled || rememberPhoneEnabled != oldWidget.rememberPhoneEnabled;
 }
 
 FeatureStatus featureStatus(FeatureId id, [BuildContext? context]) {

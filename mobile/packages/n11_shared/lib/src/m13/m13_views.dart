@@ -19,7 +19,7 @@ class AppUpdateGate extends StatelessWidget {
           controller: controller,
           child: Stack(
             children: <Widget>[
-              Positioned.fill(child: FeatureScope(walletUiEnabled: controller.walletUiEnabled, child: child)),
+              Positioned.fill(child: FeatureScope(walletUiEnabled: controller.walletUiEnabled, rememberPhoneEnabled: controller.rememberPhoneEnabled, child: child)),
               if (controller.showNotice) Positioned.fill(child: AppUpdatePopup(controller: controller)),
             ],
           ),

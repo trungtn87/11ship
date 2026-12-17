@@ -963,6 +963,11 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _password = TextEditingController();
+  final FocusNode _phoneFocus = FocusNode();
+  final FocusNode _passwordFocus = FocusNode();
+  bool _remember = false;
+  bool _restoreStarted = false;
+  bool _hasSavedPhone = false;
 
   @override
   void initState() {
@@ -971,11 +976,47 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _remember = FeatureScope.rememberPhoneOf(context);
+    if (_remember && !_restoreStarted) {
+      _restoreStarted = true;
+      _restorePhone();
+    }
+  }
+
+  Future<void> _restorePhone() async {
+    final String? saved = await widget.session.savedPhone();
+    if (!mounted || !_remember || saved == null || _phone.text.isNotEmpty) {
+      return;
+    }
+    setState(() {
+      _phone.text = saved;
+      _hasSavedPhone = true;
+    });
+    _passwordFocus.requestFocus();
+  }
+
+  Future<void> _useAnotherNumber() async {
+    await widget.session.forgetPhone();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _phone.clear();
+      _hasSavedPhone = false;
+    });
+    _phoneFocus.requestFocus();
+  }
+
+  @override
   void dispose() {
     widget.session.removeListener(_leaveWhenSignedIn);
     widget.session.abandon();
     _phone.dispose();
     _password.dispose();
+    _phoneFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -1000,21 +1041,36 @@ class _LoginScreenState extends State<LoginScreen> {
           children: <Widget>[
             N11Heading('Chào mừng trở lại', sub: widget.brand.id == AppId.food ? 'Đăng nhập để tiếp tục với 11Food.' : 'Đăng nhập tài khoản shipper.'),
             _failureBanner(session),
-            N11Field(validator: phoneError, fieldKey: const Key('login-phone'), label: 'Số điện thoại', placeholder: '0912345678', controller: _phone, keyboard: TextInputType.phone, maxLength: 20, enabled: !busy, tone: wrong ? FieldTone.error : FieldTone.normal, onChanged: () => setState(() {})),
+            AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  N11Field(validator: phoneError, fieldKey: const Key('login-phone'), label: 'Số điện thoại', placeholder: '0912345678', controller: _phone, focusNode: _phoneFocus, autofillHints: const <String>[AutofillHints.username, AutofillHints.telephoneNumber], keyboard: TextInputType.phone, maxLength: 20, enabled: !busy, tone: wrong ? FieldTone.error : FieldTone.normal, onChanged: () => setState(() {})),
+                  if (_hasSavedPhone)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: N11Link('Dùng số khác', key: const Key('login-use-another'), compact: true, onPressed: busy ? null : _useAnotherNumber),
+                    ),
+                  const SizedBox(height: N11Space.gap3),
+                  N11Field(
+                    requiredInput: true,
+                    fieldKey: const Key('login-password'),
+                    label: 'Mật khẩu',
+                    controller: _password,
+                    focusNode: _passwordFocus,
+                    autofillHints: const <String>[AutofillHints.password],
+                    password: true,
+                    maxLength: 128,
+                    enabled: !busy,
+                    tone: wrong ? FieldTone.error : FieldTone.normal,
+                    onChanged: () => setState(() {}),
+                  ),
+                ],
+              ),
+            ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                N11Field(
-                  requiredInput: true,
-                  fieldKey: const Key('login-password'),
-                  label: 'Mật khẩu',
-                  controller: _password,
-                  password: true,
-                  maxLength: 128,
-                  enabled: !busy,
-                  tone: wrong ? FieldTone.error : FieldTone.normal,
-                  onChanged: () => setState(() {}),
-                ),
                 if (widget.reset != null)
                   Align(
                     alignment: Alignment.centerRight,
@@ -1036,7 +1092,7 @@ class _LoginScreenState extends State<LoginScreen> {
               key: const Key('login-submit'), validate: true,
               label: busy ? 'Đang đăng nhập…' : 'Đăng nhập',
               loading: busy,
-              onPressed: busy || !session.ready ? null : () => session.login(phone: _phone.text, password: _password.text),
+              onPressed: busy || !session.ready ? null : () => session.login(phone: _phone.text, password: _password.text, rememberPhone: _remember),
             ),
             if (!session.ready) const ReasonNote(kUnavailableReason),
             Center(
