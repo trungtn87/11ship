@@ -220,6 +220,7 @@ describe('ops/backup scripts', () => {
     shop_wallet_ledger_entries: '5',
     shop_ledger_wallet_difference_vnd: '0',
     shop_wallet_balance_vs_last_ledger_row_mismatches: '0',
+    shop_wallet_ledger_sum_vs_balance_mismatches: '0',
     orders: '7',
     deliveries: '6',
     open_holds: '0',
@@ -242,6 +243,39 @@ describe('ops/backup scripts', () => {
     assert.equal(walletCheck(verifyOutput({ shop_ledger_wallet_difference_vnd: '0', shop_wallet_balance_vs_last_ledger_row_mismatches: '2' })), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
   });
 
+  const realSql = (lines) => verifyOutput(Object.fromEntries(lines.split(' ').map((pair) => pair.split('|'))));
+
+  test('shop wallets whose per-wallet delta sums differ in opposite directions fail even when every other total is zero (output of verify.sql run on a real Postgres)', () => {
+    const output = realSql('shop_wallets|2 shop_wallet_ledger_entries|3 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|2');
+    assert.equal(walletCheck(output), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  });
+
+  test('a shop wallet with a positive balance and no ledger rows fails (output of verify.sql run on a real Postgres)', () => {
+    const output = realSql('shop_wallets|1 shop_wallet_ledger_entries|0 shop_ledger_wallet_difference_vnd|-500 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|1');
+    assert.equal(walletCheck(output), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+    assert.equal(walletCheck(realSql('shop_wallets|1 shop_wallet_ledger_entries|0 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|1')), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  });
+
+  test('healthy, empty and both-tables-absent results from a real Postgres pass; a missing or empty per-wallet sum value fails', () => {
+    assert.equal(walletCheck(realSql('shop_wallets|2 shop_wallet_ledger_entries|3 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|0')), 'rc=0 code=');
+    assert.equal(walletCheck(realSql('shop_wallets|0 shop_wallet_ledger_entries|0 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|0')), 'rc=0 code=');
+    assert.equal(walletCheck(verifyOutput().replace(/^shop_wallet_ledger_sum_vs_balance_mismatches\|0\n/m, '')), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+    assert.equal(walletCheck(verifyOutput({ shop_wallet_ledger_sum_vs_balance_mismatches: '' })), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  });
+
+  test('verify.sql stops with an error when only one of the two shop wallet tables exists, in both directions, before the compatibility zeros', () => {
+    const verify = readFileSync(script('verify.sql'), 'utf8');
+    assert.match(verify, /SELECT :'has_shop_wallets_table' <> :'has_shop_ledger_table' AS shop_tables_partial \\gset/);
+    const guard = verify.indexOf('\\if :shop_tables_partial');
+    assert.ok(guard > 0);
+    assert.match(verify.slice(guard, verify.indexOf('\\endif', guard)), /RAISE EXCEPTION 'SHOP_WALLET_TABLES_INCOMPLETE/);
+    assert.ok(guard < verify.indexOf('\\if :has_shop_wallets\n'));
+    const [present, absent] = verify.split('\\if :has_shop_wallets\n')[1].split('\\else\n');
+    assert.match(present, /'shop_wallet_ledger_sum_vs_balance_mismatches\|' \|\| count\(\*\)/);
+    assert.match(present, /COALESCE\(\(SELECT sum\(l\.delta_vnd\) FROM app\.shop_wallet_ledger_entries l WHERE l\.wallet_id = w\.wallet_id\), 0\) <> w\.balance_vnd/);
+    assert.ok(absent.includes("'shop_wallet_ledger_sum_vs_balance_mismatches|0'"));
+  });
+
   test('a driver wallet difference keeps its own code, and a missing or empty value never counts as zero', () => {
     assert.equal(walletCheck(verifyOutput({ ledger_wallet_difference_vnd: '100' })), 'rc=1 code=VERIFY_LEDGER_DIFFERENCE');
     assert.equal(walletCheck(''), 'rc=1 code=VERIFY_LEDGER_DIFFERENCE');
@@ -250,7 +284,7 @@ describe('ops/backup scripts', () => {
 
   test('verify.sql reports the shop wallet lines, and prints zeros when the shop wallet tables do not exist (an older backup)', () => {
     const verify = readFileSync(script('verify.sql'), 'utf8');
-    assert.match(verify, /to_regclass\('app\.shop_wallets'\) IS NOT NULL AND to_regclass\('app\.shop_wallet_ledger_entries'\) IS NOT NULL AS has_shop_wallets \\gset/);
+    assert.match(verify, /to_regclass\('app\.shop_wallets'\) IS NOT NULL AS has_shop_wallets_table, to_regclass\('app\.shop_wallet_ledger_entries'\) IS NOT NULL AS has_shop_ledger_table \\gset/);
     const [present, absent] = verify.split('\\if :has_shop_wallets\n')[1].split('\\else\n');
     for (const key of ['shop_wallets', 'shop_wallet_ledger_entries', 'shop_ledger_wallet_difference_vnd', 'shop_wallet_balance_vs_last_ledger_row_mismatches']) {
       assert.ok(present.includes("'" + key + "|'"), key + ' computed when the tables exist');

@@ -192,5 +192,6 @@ bk_wallet_check() {
   [[ "$(bk_verify_value "$verify" ledger_wallet_difference_vnd)" == "0" ]] || { BK_WALLET_ERR=VERIFY_LEDGER_DIFFERENCE; return 1; }
   [[ "$(bk_verify_value "$verify" shop_ledger_wallet_difference_vnd)" == "0" ]] || { BK_WALLET_ERR=VERIFY_SHOP_LEDGER_DIFFERENCE; return 1; }
   [[ "$(bk_verify_value "$verify" shop_wallet_balance_vs_last_ledger_row_mismatches)" == "0" ]] || { BK_WALLET_ERR=VERIFY_SHOP_LEDGER_DIFFERENCE; return 1; }
+  [[ "$(bk_verify_value "$verify" shop_wallet_ledger_sum_vs_balance_mismatches)" == "0" ]] || { BK_WALLET_ERR=VERIFY_SHOP_LEDGER_DIFFERENCE; return 1; }
   return 0
 }
