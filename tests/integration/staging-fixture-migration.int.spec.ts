@@ -99,7 +99,8 @@ describe('issue #49 — staging fixture origin migration and account_origin hist
       '1798934400000_standard-fee-after-address-change',
       '1799020800000_notification-broadcasts',
       '1799107200000_driver-bank-otp', '1799193600000_shop-wallet-monthly-fee', '1799280000000_shop-wallet-withdrawal', '1799452800000_add-shop-banner', '1799539200000_auth-otp-hardening', '1799625600000_shop-topup-shared-bank-receipt', '1799712000000_ranking-setting-key',
-      '1799798400000_notification-consumed-outcome-grant']);
+      '1799798400000_notification-consumed-outcome-grant',
+      '1799884800000_company-profile-history']);
       expect(NAMES.filter((name) => name.endsWith('add-users-account-origin'))).toEqual([ORIGIN]);
       expect(NAMES).not.toContain(D2_ORIGIN_NAME);
     });

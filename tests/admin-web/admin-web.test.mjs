@@ -79,11 +79,26 @@ describe('menu by permission', () => {
     const m = await load(real, 'core/menu.js');
     assert.deepEqual(ids(m.visibleMenu('SYSTEM')), m.allLeaves().map((leaf) => leaf.id));
   });
+  it('keeps company administration separate from operational and wallet access', async () => {
+    const menu = await load(real, 'core/menu.js');
+    const routes = await load(real, 'core/routes.js');
+    const { parseRights } = await load(real, 'core/finance-api.js');
+    const route = routes.parseRoute('/operations/compliance');
+    assert.equal(routes.formatRoute(route), '/operations/compliance');
+    const ordinary = new Set(['orders', 'feedback', 'driver-wallets']);
+    assert.equal(menu.canOpenRoute('ADMIN', ordinary, route), false);
+    assert.equal(ids(menu.visibleMenu('ADMIN', ordinary)).includes('compliance'), false);
+    assert.equal(menu.canOpenRoute('ADMIN', new Set(['compliance']), route), true);
+    const rights = (permissions) => parseRights({ role: 'ADMIN', implicit: false, permissions });
+    assert.equal(rights(['wallet.read', 'compliance.manage']).canReadCompliance, false);
+    assert.equal(rights(['compliance.read']).canReadCompliance, true);
+    assert.equal(rights(['compliance.read']).canRead, false);
+  });
   it('keeps the specified sections and order', async () => {
     const m = await load(real, 'core/menu.js');
     assert.deepEqual(
       m.MENU.flatMap((group) => group.items.map((item) => item.label)),
-      ['Tổng quan', 'Đơn & giao hàng', 'Quán & thực đơn', 'Shipper', 'Phản hồi & thông báo', 'Tài khoản', 'Tài chính', 'Vận hành hệ thống', 'Cài đặt', 'Nhật ký', 'Sao lưu và phục hồi'],
+      ['Tổng quan', 'Đơn & giao hàng', 'Quán & thực đơn', 'Shipper', 'Phản hồi & thông báo', 'Hành chính', 'Tài khoản', 'Tài chính', 'Vận hành hệ thống', 'Cài đặt', 'Nhật ký', 'Sao lưu và phục hồi'],
     );
   });
   it('sidebar sections ĐIỀU HÀNH / QUẢN LÝ / HỆ THỐNG: presentation only; group ids, routes and per-role visibility are unchanged', async () => {

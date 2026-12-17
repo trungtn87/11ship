@@ -1,6 +1,6 @@
 'use strict';
 
-const { SCHEMA, KEEP, PARTIAL, WIPE, SOFT_ATTRIBUTION, TRIGGER_EXCEPTIONS, classify } = require('./golive-purge-policy.js');
+const { SCHEMA, PROTECTED_HISTORY, KEEP, PARTIAL, WIPE, SOFT_ATTRIBUTION, TRIGGER_EXCEPTIONS, classify } = require('./golive-purge-policy.js');
 
 const ADVISORY_LOCK_KEY = 4390439439;
 const LOCK_TIMEOUT = '15s';
@@ -340,6 +340,10 @@ async function purge(client, { execute = false, confirmed = false, backup, syste
       throw new PurgeError(`REFUSED: classified tables are missing from this database (migrations not fully applied): ${plan.absent.join(', ')}. Nothing was changed.`, undefined, 'REFUSED');
     }
 
+    const protectedActor = plan.attribution.find((a) => a.rows > 0 && PROTECTED_HISTORY.includes(a.table));
+    if (protectedActor) {
+      throw new PurgeError(`REFUSED: cannot reassign protected history in ${protectedActor.table}. Nothing was changed.`, undefined, 'REFUSED');
+    }
     const sys = plan.system.userId;
     const before = await fingerprints(client, plan, { allRows: false });
     for (const entry of plan.toDisable) await setTriggerState(client, entry, 'D');

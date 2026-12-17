@@ -229,6 +229,8 @@ export class AccessView {
         fixed('Cấu hình', 'Xem: mọi ADMIN. Sửa: chỉ SYSTEM (quyết định của Owner 17/10/2026).'),
         rightRow('Báo cáo và xuất dữ liệu', ['report.read', 'report.export'], 'Xuất tách khỏi xem.'),
         rightRow('Nhật ký', ['audit.read']),
+        rightRow('Hành chính', ['compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read'],
+          'Cần quyền xem hồ sơ. Người có quyền cập nhật chỉ được sửa các nhóm dữ liệu được xem.'),
       ),
       h('div', { class: 'form-actions' }, save, ...this.#accountButtons(admin)),
     );

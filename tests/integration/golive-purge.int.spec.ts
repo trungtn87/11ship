@@ -297,6 +297,10 @@ describeIfFixture('go-live data purge (issue #439)', () => {
        VALUES (gen_random_uuid(), 'order.created', 1, 'order', 'o-1', 1, timestamptz '2030-01-01 00:00:00+00', '{}'::jsonb, 'PENDING', 0, timestamptz '2030-01-01 00:00:00+00')`,
     );
     await client.query(
+      `INSERT INTO app.company_profile_history (version, changed_by, status, profile, completed)
+       VALUES (1, $1, 'PLANNED', '{}', '{}')`, [ids.system],
+    );
+    await client.query(
       `INSERT INTO app.backup_records (backup_id, kind, state, started_at, finished_at, size_bytes, sha256, schema_version, encrypted, offsite, verified_at, stage, trigger_kind)
        VALUES (gen_random_uuid(), 'MANUAL', 'SUCCEEDED', now() - interval '5 minutes', now() - interval '4 minutes', 1000, repeat('a', 64), (SELECT name FROM app.pgmigrations ORDER BY id DESC LIMIT 1), true, false, now() - interval '3 minutes', 'LOCAL', 'MANUAL')`,
     );
@@ -442,6 +446,22 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     expect(await allCounts()).toEqual(before);
   });
 
+  it('protects company history and refuses to replace the original author', async () => {
+    expect(policy.KEEP).toContain('company_profile_history');
+    await client.query(
+      `INSERT INTO app.company_profile_history (version, changed_by, status, profile, completed)
+       VALUES (2, $1, 'PLANNED', '{}', '{}')`, [ids.admin],
+    );
+    try {
+      const before = await allCounts();
+      await expect(lib.purge(client, await approval())).rejects.toThrow(/cannot reassign protected history in company_profile_history/);
+      expect(await allCounts()).toEqual(before);
+      expect(await q('SELECT changed_by FROM app.company_profile_history WHERE version = 2')).toEqual([{ changed_by: ids.admin }]);
+    } finally {
+      await client.query('DELETE FROM app.company_profile_history WHERE version = 2');
+    }
+  });
+
   it('keeps the migration history (app.pgmigrations): it is classified, and an empty one or a missing classified table stops execute', async () => {
     expect(policy.KEEP).toContain('pgmigrations');
     const history = Number((await q('SELECT count(*)::int AS n FROM app.pgmigrations'))[0]?.n);
@@ -527,6 +547,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
     for (const t of policy.WIPE) expect({ t, n: after[t] }).toEqual({ t, n: 0 });
     for (const t of policy.KEEP) expect({ t, n: after[t] }).toEqual({ t, n: before.counts[t] });
     expect(after.pgmigrations).toBeGreaterThan(0);
+    expect(await q('SELECT version, changed_by FROM app.company_profile_history')).toEqual([{ version: 1, changed_by: ids.system }]);
     expect(await configChecksums()).toEqual(before.config);
     expect(await triggerStates()).toBe(before.triggers);
     expect((await q('SELECT created_by_user_id FROM app.wallet_commission_policies WHERE policy_version = 2'))[0]?.created_by_user_id).toBe(ids.system);

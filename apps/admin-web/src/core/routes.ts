@@ -39,6 +39,7 @@ export type Route =
   | { readonly name: 'shipping-policy' }
   | { readonly name: 'settings' }
   | { readonly name: 'config' }
+  | { readonly name: 'compliance' }
   | { readonly name: 'reports' }
   | { readonly name: 'audit' }
   | { readonly name: 'backups' }
@@ -131,6 +132,7 @@ export function parseRoute(pathname: string, search = ''): Route {
   if (path === '/system/backups') {
     return { name: 'backups' };
   }
+  if (path === '/operations/compliance') return { name: 'compliance' };
   if (path === '/reports') {
     return { name: 'reports' };
   }
@@ -366,6 +368,8 @@ export function formatRoute(route: Route): string {
       return '/system/settings/order-timeouts';
     case 'settings':
       return '/system/settings';
+    case 'compliance':
+      return '/operations/compliance';
     case 'reports':
       return '/reports';
     case 'audit':

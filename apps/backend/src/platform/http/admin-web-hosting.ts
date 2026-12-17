@@ -35,7 +35,7 @@ const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 const SPA_ROUTES: readonly RegExp[] = Object.freeze([
   /^\/activate$/,
   /^\/(?:reports|overview)$/,
-  /^\/operations\/(?:orders|deliveries|notifications)$/,
+  /^\/operations\/(?:orders|deliveries|notifications|compliance)$/,
   /^\/catalog\/categories$/,
   /^\/system\/zones$/,
   new RegExp(`^/system/zones/${UUID}$`),

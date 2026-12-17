@@ -131,6 +131,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | wallet_ledger_entries | SELECT, INSERT (M04-A1/B2.2b: the append-only money ledger; INSERT only for the TOPUP posting, whose source gate refuses every other kind; no UPDATE, no DELETE) |
 | wallet_holds | SELECT, INSERT, UPDATE (M04-A2 / M07: a COMMISSION hold per delivery assignment, ACTIVE then CAPTURED or RELEASED once; the hold gate refuses any other source; never deleted) |
 | system_owned_bank_accounts | SELECT, INSERT, UPDATE (M04-B2.2a/b: SYSTEM adds a receiving account, always created not receiving, and switches receiving on or off; no DELETE) |
+| company_profile_history | SELECT, INSERT (company versions, no runtime edits or deletion) |
 | admin_finance_grants | SELECT, INSERT, UPDATE (M04-B2.2a: SYSTEM gives and takes back each finance right of an ADMIN; default deny; never deleted) |
 | wallet_topup_requests | SELECT, INSERT, UPDATE (M04-B2.1: the Shipper creates a PENDING request and cancels it; no DELETE; a request never moves money) |
 | wallet_bank_transactions | SELECT, INSERT (M04-B1/B2.2b: the shared registry of bank transactions, append-only; written once per bank transaction in the Admin confirmation) |

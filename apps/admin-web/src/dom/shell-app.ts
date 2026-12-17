@@ -54,6 +54,8 @@ import { ShippingPolicyView } from './shipping-policy-view.js';
 import { DeliverySource, NOT_WIRED_DELIVERIES } from '../core/deliveries.js';
 import { NOT_WIRED_OVERVIEW, OverviewSource } from '../core/overview.js';
 import { OverviewHost, OverviewView } from './overview-view.js';
+import { ComplianceSource } from '../core/compliance-api.js';
+import { ComplianceView } from './compliance-view.js';
 import { AccessSource, NOT_WIRED_ACCESS } from '../core/access.js';
 import { AccessHost, AccessView } from './access-view.js';
 import { ConfigSource, NOT_WIRED_CONFIG } from '../core/config.js';
@@ -155,6 +157,7 @@ export class ShellApp implements ShellHost {
     private readonly shops: ShopSource = NOT_WIRED_SHOPS,
     private readonly chat: OrderChatSource = NOT_WIRED_CHAT,
     private readonly shopFinanceOps: FinanceOpsSource = NOT_WIRED_FINANCE_OPS,
+    private readonly compliance?: ComplianceSource,
   ) {}
 
   mount(parts: { readonly layout: ShellLayout; readonly role: AdminRole }): void {
@@ -252,6 +255,7 @@ export class ShellApp implements ShellHost {
       const next = read.kind === 'ready' ? read.data : NO_FINANCE_RIGHTS;
       const changed =
         !this.#financeLoaded ||
+        next.canReadCompliance !== this.#financeRights.canReadCompliance ||
         next.canRead !== this.#financeRights.canRead ||
         next.canRecord !== this.#financeRights.canRecord ||
         next.canProcess !== this.#financeRights.canProcess ||
@@ -263,7 +267,7 @@ export class ShellApp implements ShellHost {
         return;
       }
       const route = parseRoute(this.history.pathname(), this.history.search());
-      if (route.name === 'finance-topups' || route.name === 'finance-topup' || route.name === 'finance-bank-accounts' || route.name.startsWith('finance')) {
+      if (route.name === 'compliance' || route.name === 'finance-topups' || route.name === 'finance-topup' || route.name === 'finance-bank-accounts' || route.name.startsWith('finance')) {
         this.#apply();
       } else if (this.#layout !== undefined && this.#role !== undefined) {
         this.#layout.render({ role: this.#role, grants: this.#effectiveGrants(), route, navigate: (next) => this.go(next) });
@@ -302,6 +306,7 @@ export class ShellApp implements ShellHost {
 
   #effectiveGrants(): Grants {
     const extra: GrantId[] = [];
+    if (this.#financeRights.canReadCompliance) extra.push('compliance');
     if (this.#financeRights.canRead) extra.push('topups', 'driver-wallets', 'withdrawals');
     if (this.#opsLevel !== 'NONE') extra.push('ops');
     return extra.length === 0 ? this.#grants : new Set([...this.#grants, ...extra]);
@@ -397,7 +402,7 @@ export class ShellApp implements ShellHost {
       return;
     }
     const moneyRoute = route.name.startsWith('finance') && route.name !== 'finance-bank-accounts';
-    if (moneyRoute && role === 'ADMIN' && !this.#financeLoaded) {
+    if ((moneyRoute || route.name === 'compliance') && role === 'ADMIN' && !this.#financeLoaded) {
       content.replaceChildren(h('section', { class: 'content content-narrow', 'aria-busy': 'true' }, skeleton()));
       return;
     }
@@ -491,6 +496,20 @@ export class ShellApp implements ShellHost {
       case 'config':
         this.#configPage(content);
         return;
+      case 'compliance': {
+        if (!this.compliance) {
+          content.replaceChildren(this.#forbidden());
+          return;
+        }
+        const view = new ComplianceView(content, this.compliance, {
+          newKey: this.newKey, lost: this.onSessionLost, login: () => this.history.restart(),
+          home: () => this.go({ name: 'home' }),
+          forbidden: () => { if (this.#role === 'ADMIN') this.#loadGrants(true); },
+        });
+        this.#unsubscribe = () => view.dispose();
+        void view.load();
+        return;
+      }
       case 'reports':
         this.#reportsPage(content);
         return;

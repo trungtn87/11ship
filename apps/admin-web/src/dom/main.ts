@@ -21,6 +21,7 @@ import { AdminNotificationApi, createNotificationSource, NOTIFICATIONS_BASE } fr
 import { AdminConfigApi, CONFIG_BASE, createConfigSource } from '../core/config-api.js';
 import { AdminOperationsApi, createOperationsSource, OPERATIONS_BASE } from '../core/operations-api.js';
 import { AdminReportApi, createReportSource, REPORTS_BASE } from '../core/reports-api.js';
+import { ComplianceApi, ComplianceSource } from '../core/compliance-api.js';
 import { ACCESS_BASE, AdminAccessApi, createAccessSource } from '../core/access-api.js';
 import { AdminOverviewApi, createOverviewSource, OVERVIEW_BASE } from '../core/overview-api.js';
 import { createShippingPolicySource, SHIPPING_POLICY_BASE, ShippingPolicyApi } from '../core/shipping-policy-api.js';
@@ -173,6 +174,10 @@ function startAdmin(host: HTMLElement): void {
       refresh: () => controller.refreshSession(),
     }),
     createFinanceOpsSource(new AdminFinanceOpsApi(fetchTransport(window.fetch.bind(window), { base: FINANCE_BASE }), true), {
+      csrf: () => controller.sessionCsrf,
+      refresh: () => controller.refreshSession(),
+    }),
+    new ComplianceSource(new ComplianceApi(fetchTransport(window.fetch.bind(window), { base: '/v1' })), {
       csrf: () => controller.sessionCsrf,
       refresh: () => controller.refreshSession(),
     }),

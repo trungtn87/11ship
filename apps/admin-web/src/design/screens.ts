@@ -119,6 +119,7 @@ function screenIdOf(route: Route): { id: string; variant?: string } {
     case 'shipper':
     case 'deliveries':
     case 'overview':
+    case 'compliance':
     case 'reports':
     case 'audit':
     case 'backups':
