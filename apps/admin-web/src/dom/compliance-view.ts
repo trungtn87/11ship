@@ -1,3 +1,4 @@
+import { CalendarView } from './calendar-view.js';
 import { Company, ComplianceSource, STATUS, Update } from '../core/compliance-api.js';
 import { commandFailureText } from '../core/commands.js';
 import { formatDateTime, h, primary, secondary } from './dom.js';
@@ -5,6 +6,7 @@ import { emptyPanel, failurePanel, skeleton } from './states.js';
 
 interface Host {
   newKey(): string;
+  changed?(): void;
   lost(): void;
   forbidden(): void;
   home(): void;
@@ -12,7 +14,7 @@ interface Host {
 }
 
 const CHOICE: Record<string, string> = { '': 'Chưa rõ', YES: 'Có', NO: 'Không' };
-const PAGES = { tasks: 'Việc thành lập', profile: 'Hồ sơ doanh nghiệp', history: 'Lịch sử' };
+const PAGES = { tasks: 'Việc thành lập', profile: 'Hồ sơ doanh nghiệp', history: 'Lịch sử', calendar: 'Lịch nghĩa vụ', catalog: 'Quy tắc' };
 type Section = keyof typeof PAGES;
 
 function action(text: string, run: () => void) {
@@ -36,6 +38,7 @@ export class ComplianceView {
   private readonly body = h('div', { class: 'company-body' });
 
   constructor(root: HTMLElement, private readonly source: ComplianceSource, private readonly host: Host) {
+    if (location.hash === '#calendar') this.page = 'calendar';
     root.replaceChildren(this.panel);
   }
 
@@ -85,7 +88,9 @@ export class ComplianceView {
     this.panel.replaceChildren(header, caption, tabs, this.notice, this.body);
     this.body.inert = false;
     this.body.replaceChildren();
-    if (this.page === 'tasks') {
+    if (this.page === 'calendar' || this.page === 'catalog') {
+      void new CalendarView(this.body, this.source, this.host, this.page === 'catalog').load();
+    } else if (this.page === 'tasks') {
       if (data.planning) {
         this.body.append(h('p', { class: 'company-plan' }, 'Chỉ lập kế hoạch trước khi thành lập. Chưa phát sinh lịch thuế hay cảnh báo quá hạn.'));
       }
@@ -236,6 +241,7 @@ export class ComplianceView {
     if (this.disposed) return;
     this.pending = false;
     if (result.kind === 'ok') {
+      this.host.changed?.();
       this.body.inert = false;
       await this.load(undefined, 'Đã lưu thay đổi.', 'item' in update ? update.item : undefined);
       return;

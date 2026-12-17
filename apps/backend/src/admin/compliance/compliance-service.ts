@@ -10,10 +10,8 @@ import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisionin
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { ComplianceRepository } from './compliance-repository';
 import { AFTER, applyChange, BEFORE, Change, FIELDS, planning } from './compliance-validation';
-
-function todayInVietnam(now: number): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
-}
+import { todayInVietnam } from './calendar-engine';
+import { CalendarRepository } from './calendar-repository';
 
 @Injectable()
 export class ComplianceService {
@@ -23,6 +21,7 @@ export class ComplianceService {
     private readonly transactions: TransactionManager,
     private readonly executor: IdempotencyExecutor,
     private readonly repository: ComplianceRepository,
+    private readonly calendar: CalendarRepository,
     private readonly audit: AuditWriter,
   ) {}
 
@@ -79,6 +78,7 @@ export class ComplianceService {
       const current = await this.repository.read(context);
       const next = applyChange(current, change, todayInVietnam(rights.nowMs));
       await this.repository.append(context, known.userId, next);
+      if (change.kind === 'edit') await this.calendar.refresh(context, next, todayInVietnam(rights.nowMs));
       await this.record(context, requestId, rights, operationId, next.version);
       return { status: 200, payload: { version: next.version }, replayGuard: { actor_user_id: known.userId } };
     });

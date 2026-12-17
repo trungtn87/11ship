@@ -22,7 +22,7 @@ export const GRANTABLE_FINANCE_PERMISSIONS = [
 ] as const;
 
 export const GRANTABLE_FUNCTION_PERMISSIONS = [PERMISSION_REPORT_READ, PERMISSION_REPORT_EXPORT, PERMISSION_AUDIT_READ,
-  'compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read',
+  'compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read', 'compliance.approve', 'compliance.rules.manage',
 ] as const;
 export const GRANTABLE_PERMISSIONS = [...GRANTABLE_FINANCE_PERMISSIONS, ...GRANTABLE_FUNCTION_PERMISSIONS] as const;
 export type GrantablePermissionKey = (typeof GRANTABLE_PERMISSIONS)[number];

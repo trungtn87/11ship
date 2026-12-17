@@ -55,8 +55,12 @@ export const FIELDS = [
   field('employs_workers', WORK, 'Có sử dụng lao động', 'choice', HR),
   field('employees', WORK, 'Số lượng nhân viên', 'count', HR),
   field('social_insurance', WORK, 'Tình trạng tham gia BHXH', 'text', HR),
+  field('standard_contribution', ACCOUNTING, 'TNHH một thành viên góp vốn theo hạn thông thường, không có thời gian loại trừ', 'choice', FINANCE),
   field('signature', DIGITAL, 'Nhà cung cấp chữ ký số'),
   field('signature_expires', DIGITAL, 'Ngày hết hạn chữ ký số', 'date'),
+  field('domain_expires', DIGITAL, 'Ngày hết hạn tên miền', 'date'),
+  field('contract_expires', DIGITAL, 'Ngày hết hạn hợp đồng', 'date'),
+  field('permit_expires', DIGITAL, 'Ngày hết hạn giấy phép', 'date'),
   field('invoices', DIGITAL, 'Hóa đơn điện tử', 'text', FINANCE),
   ...['food', 'ship'].flatMap((code) => {
     const group = code === 'food' ? 'Nền tảng 11Food' : 'Nền tảng 11Ship';
