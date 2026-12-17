@@ -1,0 +1,5 @@
+INSERT INTO app.shop_wallets (wallet_id, shop_id, balance_vnd, created_at, updated_at) VALUES ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000b1', 70, now(), now());
+INSERT INTO app.shop_wallets (wallet_id, shop_id, balance_vnd, created_at, updated_at) VALUES ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-0000000000b2', 30, now(), now());
+INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id) VALUES (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a1', 1, 'TOPUP', 100, 100, now(), gen_random_uuid());
+INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id) VALUES (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a1', 2, 'MONTH_DEBIT', -30, 70, now(), gen_random_uuid());
+INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id) VALUES (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a2', 1, 'TOPUP', 30, 30, now(), gen_random_uuid());

@@ -243,22 +243,30 @@ describe('ops/backup scripts', () => {
     assert.equal(walletCheck(verifyOutput({ shop_ledger_wallet_difference_vnd: '0', shop_wallet_balance_vs_last_ledger_row_mismatches: '2' })), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
   });
 
-  const realSql = (lines) => verifyOutput(Object.fromEntries(lines.split(' ').map((pair) => pair.split('|'))));
+  const sqlStdout = (name) => readFileSync(fileURLToPath(new URL('./fixtures/verify-sql-postgres16-' + name + '.stdout', import.meta.url)), 'utf8');
+  const shopLines = (stdout) => Object.fromEntries(stdout.split('\n').filter((line) => line.startsWith('shop_')).map((line) => line.split('|')));
 
-  test('shop wallets whose per-wallet delta sums differ in opposite directions fail even when every other total is zero (output of verify.sql run on a real Postgres)', () => {
-    const output = realSql('shop_wallets|2 shop_wallet_ledger_entries|3 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|2');
-    assert.equal(walletCheck(output), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  test('the captured Postgres outputs carry the values their data produces', () => {
+    assert.deepEqual(shopLines(sqlStdout('healthy')), { shop_wallets: '2', shop_wallet_ledger_entries: '3', shop_ledger_wallet_difference_vnd: '0', shop_wallet_balance_vs_last_ledger_row_mismatches: '0', shop_wallet_ledger_sum_vs_balance_mismatches: '0' });
+    assert.deepEqual(shopLines(sqlStdout('empty')), { shop_wallets: '0', shop_wallet_ledger_entries: '0', shop_ledger_wallet_difference_vnd: '0', shop_wallet_balance_vs_last_ledger_row_mismatches: '0', shop_wallet_ledger_sum_vs_balance_mismatches: '0' });
+    assert.deepEqual(shopLines(sqlStdout('tables-absent')), shopLines(sqlStdout('empty')));
+    assert.deepEqual(shopLines(sqlStdout('offsetting-wallets')), { shop_wallets: '2', shop_wallet_ledger_entries: '3', shop_ledger_wallet_difference_vnd: '0', shop_wallet_balance_vs_last_ledger_row_mismatches: '0', shop_wallet_ledger_sum_vs_balance_mismatches: '2' });
+    assert.deepEqual(shopLines(sqlStdout('positive-balance-no-ledger')), { shop_wallets: '1', shop_wallet_ledger_entries: '0', shop_ledger_wallet_difference_vnd: '-500', shop_wallet_balance_vs_last_ledger_row_mismatches: '0', shop_wallet_ledger_sum_vs_balance_mismatches: '1' });
   });
 
-  test('a shop wallet with a positive balance and no ledger rows fails (output of verify.sql run on a real Postgres)', () => {
-    const output = realSql('shop_wallets|1 shop_wallet_ledger_entries|0 shop_ledger_wallet_difference_vnd|-500 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|1');
-    assert.equal(walletCheck(output), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
-    assert.equal(walletCheck(realSql('shop_wallets|1 shop_wallet_ledger_entries|0 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|1')), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  test('two shop wallets with opposite per-wallet errors fail although the system total and the last-row check are zero (real Postgres output)', () => {
+    assert.equal(walletCheck(sqlStdout('offsetting-wallets')), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
   });
 
-  test('healthy, empty and both-tables-absent results from a real Postgres pass; a missing or empty per-wallet sum value fails', () => {
-    assert.equal(walletCheck(realSql('shop_wallets|2 shop_wallet_ledger_entries|3 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|0')), 'rc=0 code=');
-    assert.equal(walletCheck(realSql('shop_wallets|0 shop_wallet_ledger_entries|0 shop_ledger_wallet_difference_vnd|0 shop_wallet_balance_vs_last_ledger_row_mismatches|0 shop_wallet_ledger_sum_vs_balance_mismatches|0')), 'rc=0 code=');
+  test('a shop wallet with a positive balance and no ledger rows fails (real Postgres output)', () => {
+    assert.equal(walletCheck(sqlStdout('positive-balance-no-ledger')), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  });
+
+  test('healthy, empty and both-tables-absent results from a real Postgres pass', () => {
+    for (const name of ['healthy', 'empty', 'tables-absent']) assert.equal(walletCheck(sqlStdout(name)), 'rc=0 code=', name);
+  });
+
+  test('a missing or empty per-wallet sum value fails the shell check', () => {
     assert.equal(walletCheck(verifyOutput().replace(/^shop_wallet_ledger_sum_vs_balance_mismatches\|0\n/m, '')), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
     assert.equal(walletCheck(verifyOutput({ shop_wallet_ledger_sum_vs_balance_mismatches: '' })), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
   });
