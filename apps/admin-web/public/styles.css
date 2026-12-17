@@ -4623,3 +4623,15 @@ select {
     display: none;
   }
 }
+
+.side-link .cal-badge {
+  margin-left: auto;
+  background: var(--yellow);
+  color: var(--charcoal);
+  border-color: transparent;
+}
+
+.side-active .cal-badge {
+  background: var(--charcoal);
+  color: var(--white);
+}

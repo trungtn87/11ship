@@ -106,13 +106,16 @@ describe('company profile in the live admin shell', () => {
     await page.evaluate("(() => {const status=document.querySelector('#company-status'); status.value='ACTIVE'; status.dispatchEvent(new Event('change')); for(const [key,value] of Object.entries(" + JSON.stringify(values) + ")) document.querySelector('[name='+key+']').value=value; })()");
     await page.click('.company button[type="submit"]');
     await page.waitFor("document.querySelector('#company-edit')");
-    await page.click('.company .tab:nth-child(4)');
+    await page.goto(origin + '/overview');
+    await page.waitFor("document.querySelector('#calendar-widget')?.textContent.includes('1 nhắc hạn')");
+    await page.click('#calendar-widget');
     await page.waitFor("document.querySelector('.cal-alerts')");
     expect(await page.evaluate("document.querySelector('.cal-alerts').textContent")).toContain('Còn 3 ngày');
     for (const width of [1440, 768, 390, 320]) {
       await page.viewport(width, 940, width < 900);
       await page.evaluate("window.scrollTo(0,0)");
       await fit();
+      await page.waitFor("document.querySelector('.cal-badge')?.textContent === '1'");
       writeFileSync(join(directory, 'calendar-' + String(width) + '.webp'), await page.screenshot());
     }
     await page.evaluate("(() => {const mode=document.querySelector('.cal-filters select'); mode.value='month'; mode.dispatchEvent(new Event('change')); })()");
@@ -123,6 +126,7 @@ describe('company profile in the live admin shell', () => {
     await fit();
     await page.click('.cal-alerts button:last-child');
     await page.waitFor("!document.querySelector('.cal-alerts') && document.querySelector('.cal-metrics')");
+    await page.waitFor("!document.querySelector('.cal-badge')");
     await page.click('.cal-list .cal-row > summary');
     await fit();
     await page.close();

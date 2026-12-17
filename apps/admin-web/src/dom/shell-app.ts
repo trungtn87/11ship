@@ -119,18 +119,6 @@ export class ShellApp implements ShellHost {
   #financeLoaded = false;
   #calendarTimer?: ReturnType<typeof setInterval>;
   #calendarRequest = 0;
-  #alertCount = 0;
-
-  #displayAlerts(): void {
-    const link = this.#layout?.root.querySelector('a[href="/operations/compliance"]');
-    link?.querySelector('.cal-badge')?.remove();
-    if (this.#alertCount && (this.#role === 'SYSTEM' || this.#financeRights.canReadCompliance)) {
-      link?.append(h('span', { class: 'side-badge cal-badge' }, String(this.#alertCount)));
-      link?.setAttribute('aria-label', 'Hành chính, ' + this.#alertCount + ' nhắc hạn');
-    } else {
-      link?.setAttribute('aria-label', 'Hành chính');
-    }
-  }
 
   #reminders(): void {
     const layout = this.#layout;
@@ -138,8 +126,7 @@ export class ShellApp implements ShellHost {
     if (!layout || !this.compliance || !(this.#role === 'SYSTEM' || this.#financeRights.canReadCompliance)) return;
     void this.compliance.reminders().then((result) => {
       if (request !== this.#calendarRequest || layout !== this.#layout) return;
-      this.#alertCount = result.kind === 'ok' ? result.data.count : 0;
-      this.#displayAlerts();
+      layout.setComplianceCount?.(result.kind === 'ok' ? result.data.count : 0);
       const widget = layout.content.querySelector('#calendar-widget');
       if (result.kind !== 'ok') {
         if (widget) widget.textContent = 'Chưa tải được lịch hành chính';
@@ -215,7 +202,7 @@ export class ShellApp implements ShellHost {
   unmount(): void {
     clearInterval(this.#calendarTimer);
     this.#calendarRequest++;
-    this.#alertCount = 0;
+    this.#layout?.setComplianceCount?.(0);
     this.#mounts += 1;
     this.#unpop?.();
     this.#unpop = undefined;
@@ -298,6 +285,7 @@ export class ShellApp implements ShellHost {
         next.canConfirm !== this.#financeRights.canConfirm ||
         next.canReconcile !== this.#financeRights.canReconcile;
       this.#financeRights = next;
+      if (!next.canReadCompliance && this.#role !== 'SYSTEM') this.#layout?.setComplianceCount?.(0);
       this.#financeLoaded = true;
       if (!changed) {
         return;
@@ -415,7 +403,6 @@ export class ShellApp implements ShellHost {
     const content = layout.content;
     const route = parseRoute(this.history.pathname(), this.history.search());
     layout.render({ role, grants: this.#effectiveGrants(), route, navigate: (next) => this.go(next) });
-    if (this.compliance) this.#displayAlerts();
     document.title = `${breadcrumb(route).at(-1) ?? 'Tổng quan'} · Quản trị · 11`;
     this.#teardown();
     this.provisioning.clear();
