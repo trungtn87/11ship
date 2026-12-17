@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
 
@@ -10,7 +10,7 @@ const script = (name) => fileURLToPath(new URL(`../../ops/backup/${name}`, impor
 
 describe('ops/backup scripts', () => {
   test('are valid bash', () => {
-    for (const name of ['backup.sh', 'restore-rehearsal.sh']) {
+    for (const name of ['backup.sh', 'restore-rehearsal.sh', 'restore-drill.sh', 'lib.sh']) {
       assert.equal(spawnSync('bash', ['-n', script(name)]).status, 0, name);
     }
   });
@@ -207,6 +207,153 @@ describe('ops/backup scripts', () => {
     const backup = readFileSync(script('backup.sh'), 'utf8');
     assert.match(backup, /schema_version="\$\(bk_schema_version\)"/);
     assert.doesNotMatch(backup, /FROM public\.pgmigrations/);
+  });
+
+  const verifyOutput = (overrides = {}) => Object.entries({
+    schema_version: '1799452800000_x',
+    users: '3',
+    audit_logs: '10',
+    wallet_ledger_entries: '4',
+    wallets: '2',
+    ledger_wallet_difference_vnd: '0',
+    shop_wallets: '2',
+    shop_wallet_ledger_entries: '5',
+    shop_ledger_wallet_difference_vnd: '0',
+    shop_wallet_balance_vs_last_ledger_row_mismatches: '0',
+    orders: '7',
+    deliveries: '6',
+    open_holds: '0',
+    ...overrides,
+  }).map(([key, value]) => key + '|' + value).join('\n');
+
+  const walletCheck = (output) => spawnSync('bash', ['-c', 'source "' + script('lib.sh') + '"; bk_wallet_check "$OUT"; rc=$?; echo "rc=$rc code=$BK_WALLET_ERR"'], { env: { PATH: process.env.PATH, OUT: output }, encoding: 'utf8' }).stdout.trim();
+
+  test('the shared wallet check passes only when driver and shop totals and the shop mismatch count are all zero', () => {
+    assert.equal(walletCheck(verifyOutput()), 'rc=0 code=');
+    assert.equal(walletCheck(verifyOutput({ shop_wallets: '0', shop_wallet_ledger_entries: '0' })), 'rc=0 code=');
+  });
+
+  test('a shop wallet that differs from its ledger fails with VERIFY_SHOP_LEDGER_DIFFERENCE', () => {
+    assert.equal(walletCheck(verifyOutput({ shop_ledger_wallet_difference_vnd: '-50000' })), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+    assert.equal(walletCheck(verifyOutput({ shop_ledger_wallet_difference_vnd: '1' })), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  });
+
+  test('two offsetting shop errors (total zero, mismatches not zero) still fail', () => {
+    assert.equal(walletCheck(verifyOutput({ shop_ledger_wallet_difference_vnd: '0', shop_wallet_balance_vs_last_ledger_row_mismatches: '2' })), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  });
+
+  test('a driver wallet difference keeps its own code, and a missing or empty value never counts as zero', () => {
+    assert.equal(walletCheck(verifyOutput({ ledger_wallet_difference_vnd: '100' })), 'rc=1 code=VERIFY_LEDGER_DIFFERENCE');
+    assert.equal(walletCheck(''), 'rc=1 code=VERIFY_LEDGER_DIFFERENCE');
+    assert.equal(walletCheck(verifyOutput().replace(/^shop_wallet_balance_vs_last_ledger_row_mismatches\|0\n/m, '')), 'rc=1 code=VERIFY_SHOP_LEDGER_DIFFERENCE');
+  });
+
+  test('verify.sql reports the shop wallet lines, and prints zeros when the shop wallet tables do not exist (an older backup)', () => {
+    const verify = readFileSync(script('verify.sql'), 'utf8');
+    assert.match(verify, /to_regclass\('app\.shop_wallets'\) IS NOT NULL AND to_regclass\('app\.shop_wallet_ledger_entries'\) IS NOT NULL AS has_shop_wallets \\gset/);
+    const [present, absent] = verify.split('\\if :has_shop_wallets\n')[1].split('\\else\n');
+    for (const key of ['shop_wallets', 'shop_wallet_ledger_entries', 'shop_ledger_wallet_difference_vnd', 'shop_wallet_balance_vs_last_ledger_row_mismatches']) {
+      assert.ok(present.includes("'" + key + "|'"), key + ' computed when the tables exist');
+      assert.ok(absent.includes("'" + key + "|0'"), key + ' is 0 when the tables are missing');
+    }
+    assert.match(present, /sum\(delta_vnd\) FROM app\.shop_wallet_ledger_entries/);
+    assert.match(present, /sum\(balance_vnd\) FROM app\.shop_wallets/);
+    assert.match(present, /ORDER BY l\.sequence_no DESC LIMIT 1/);
+    assert.match(present, /w\.balance_vnd <> last_row\.balance_after_vnd/);
+    assert.ok(absent.includes('\\endif'));
+  });
+
+  test('backup.sh runs the shared wallet check right after the driver-ledger checks and fails with the code it returns', () => {
+    const backup = readFileSync(script('backup.sh'), 'utf8');
+    assert.match(backup, /bk_wallet_check "\$verify" \|\| check_fail "\$BK_WALLET_ERR"/);
+    assert.ok(backup.indexOf('VERIFY_LEDGER_COUNT') < backup.indexOf('bk_wallet_check "$verify"'));
+    assert.ok(backup.indexOf('bk_wallet_check "$verify"') < backup.indexOf('note="restored into scratch DB'));
+  });
+
+  describe('restore-drill.sh with a stubbed fetch and rehearsal', () => {
+    const runDrill = (rehearsal) => {
+      const dir = mkdtempSync(join(tmpdir(), 'drill-'));
+      try {
+        const bin = join(dir, 'bin');
+        const ops = join(dir, 'ops');
+        mkdirSync(bin);
+        mkdirSync(ops);
+        for (const name of ['restore-drill.sh', 'lib.sh', 'backup_tools.py']) copyFileSync(script(name), join(ops, name));
+        writeFileSync(join(ops, 'restore-fetch.sh'), '#!/usr/bin/env bash\nmkdir -p "$2"\n: >"$2/ship11-DAILY-20261201T000000Z-abcdef12.tar.enc"\necho "FETCHED ship11-DAILY-20261201T000000Z-abcdef12 ok"\n', { mode: 0o700 });
+        writeFileSync(join(ops, 'restore-rehearsal.sh'), '#!/usr/bin/env bash\nif [[ "$STUB_REHEARSAL_FAIL" == 1 ]]; then echo "pg_restore: boom" >&2; exit 1; fi\nprintf "%s\\n" "$STUB_REHEARSAL_OUTPUT"\n', { mode: 0o700 });
+        writeFileSync(join(bin, 'flock'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+        writeFileSync(join(bin, 'rclone'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+        writeFileSync(join(bin, 'curl'), '#!/bin/sh\nwhile [ $# -gt 0 ]; do if [ "$1" = --data ]; then printf "%s\\n" "$2" >>"$CAPTURE"; fi; shift; done\ncat >/dev/null\nexit 0\n', { mode: 0o700 });
+        writeFileSync(join(dir, 'rclone.conf'), 'x');
+        writeFileSync(join(dir, 'key'), 'k');
+        writeFileSync(join(dir, 'pass'), 'p');
+        mkdirSync(join(dir, 'spool'));
+        const env = {
+          PATH: bin + delimiter + process.env.PATH,
+          BACKUP_DIR: join(dir, 'spool'),
+          BACKUP_SCRATCH_URL: 'postgres://unused',
+          BACKUP_PASSPHRASE_FILE: join(dir, 'pass'),
+          BACKUP_REMOTE: 'gdrive:x',
+          BACKUP_RCLONE_CONFIG: join(dir, 'rclone.conf'),
+          BACKUP_OPS_URL: 'https://ops.invalid/x',
+          BACKUP_INGEST_KEY_FILE: join(dir, 'key'),
+          CAPTURE: join(dir, 'capture.txt'),
+          ...rehearsal,
+        };
+        const result = spawnSync('bash', [join(ops, 'restore-drill.sh')], { env, encoding: 'utf8' });
+        const reports = existsSync(env.CAPTURE) ? readFileSync(env.CAPTURE, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+        return { status: result.status, stdout: result.stdout, stderr: result.stderr, reports };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    test('a clean restore keeps the old behaviour: exit 0, the rehearsal output is printed and RESTORE_TEST succeeds', () => {
+      const out = runDrill({ STUB_REHEARSAL_OUTPUT: verifyOutput() });
+      assert.equal(out.status, 0, out.stderr);
+      assert.ok(out.stdout.includes('shop_wallet_balance_vs_last_ledger_row_mismatches|0'));
+      assert.equal(out.reports.length, 1);
+      assert.equal(out.reports[0].kind, 'RESTORE_TEST');
+      assert.equal(out.reports[0].ok, true);
+      assert.equal(out.reports[0].detail_code, undefined);
+    });
+
+    test('a restore from a backup without shop wallet tables (all zeros) still passes', () => {
+      const out = runDrill({ STUB_REHEARSAL_OUTPUT: verifyOutput({ shop_wallets: '0', shop_wallet_ledger_entries: '0' }) });
+      assert.equal(out.status, 0, out.stderr);
+      assert.equal(out.reports[0].ok, true);
+    });
+
+    for (const [label, overrides] of [
+      ['a shop wallet differs from its ledger', { shop_ledger_wallet_difference_vnd: '-1' }],
+      ['shop errors offset each other', { shop_wallet_balance_vs_last_ledger_row_mismatches: '2' }],
+      ['a driver wallet differs from its ledger', { ledger_wallet_difference_vnd: '5' }],
+    ]) {
+      test('the drill fails with VERIFY_LEDGER_DIFFERENCE when ' + label, () => {
+        const out = runDrill({ STUB_REHEARSAL_OUTPUT: verifyOutput(overrides) });
+        assert.equal(out.status, 1);
+        assert.match(out.stderr, /drill FAILED for .*wallet and ledger totals differ/);
+        assert.equal(out.reports.length, 1);
+        assert.equal(out.reports[0].kind, 'RESTORE_TEST');
+        assert.equal(out.reports[0].ok, false);
+        assert.equal(out.reports[0].detail_code, 'VERIFY_LEDGER_DIFFERENCE');
+      });
+    }
+
+    test('a rehearsal that fails midway is still reported as VERIFY_RESTORE', () => {
+      const out = runDrill({ STUB_REHEARSAL_FAIL: '1', STUB_REHEARSAL_OUTPUT: verifyOutput() });
+      assert.equal(out.status, 1);
+      assert.equal(out.reports.length, 1);
+      assert.equal(out.reports[0].ok, false);
+      assert.equal(out.reports[0].detail_code, 'VERIFY_RESTORE');
+    });
+
+    test('running it a second time gives the same result', () => {
+      for (const rehearsal of [{ STUB_REHEARSAL_OUTPUT: verifyOutput() }, { STUB_REHEARSAL_OUTPUT: verifyOutput({ shop_ledger_wallet_difference_vnd: '9' }) }]) {
+        const strip = ({ reports, ...rest }) => ({ ...rest, reports: reports.map(({ finished_at, ...r }) => r), stderr: rest.stderr.replace(/^\S+ /gm, '') });
+        assert.deepEqual(strip(runDrill(rehearsal)), strip(runDrill(rehearsal)));
+      }
+    });
   });
 
   test('the rehearsal seed refuses to run outside a rehearsal database', async () => {

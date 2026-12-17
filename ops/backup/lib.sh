@@ -183,3 +183,14 @@ bk_report_old_copy() {
   bk_report BACKUP true "$size" "" "$run_id" "$kind" "$finished" || bk_log "M13 report for an earlier copy could not be sent (the copy stays verified)"
   return 0
 }
+
+bk_verify_value() { printf '%s\n' "$1" | sed -n "s/^$2|//p"; }
+
+bk_wallet_check() {
+  local verify="${1-}"
+  BK_WALLET_ERR=''
+  [[ "$(bk_verify_value "$verify" ledger_wallet_difference_vnd)" == "0" ]] || { BK_WALLET_ERR=VERIFY_LEDGER_DIFFERENCE; return 1; }
+  [[ "$(bk_verify_value "$verify" shop_ledger_wallet_difference_vnd)" == "0" ]] || { BK_WALLET_ERR=VERIFY_SHOP_LEDGER_DIFFERENCE; return 1; }
+  [[ "$(bk_verify_value "$verify" shop_wallet_balance_vs_last_ledger_row_mismatches)" == "0" ]] || { BK_WALLET_ERR=VERIFY_SHOP_LEDGER_DIFFERENCE; return 1; }
+  return 0
+}

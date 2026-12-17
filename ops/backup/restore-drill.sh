@@ -15,6 +15,10 @@ if ! "$here/restore-fetch.sh" "${1:-latest}" "$tmp/fetched" >"$tmp/fetch.log" 2>
 fi
 name="$(sed -n 's/^FETCHED \([^ ]*\) .*/\1/p' "$tmp/fetch.log")"
 if result="$("$here/restore-rehearsal.sh" "$tmp/fetched/$name.tar.enc" "$BACKUP_PASSPHRASE_FILE" "$BACKUP_SCRATCH_URL" "ship11_restore_drill_${stamp,,}" 2>"$tmp/restore.err")"; then
+  if ! bk_wallet_check "$result"; then
+    bk_log "drill FAILED for $name: wallet and ledger totals differ ($BK_WALLET_ERR)"
+    bk_report RESTORE_TEST false "" VERIFY_LEDGER_DIFFERENCE; exit 1
+  fi
   bk_log "drill OK for $name"; printf '%s\n' "$result"
   bk_report RESTORE_TEST true "" ""
 else
