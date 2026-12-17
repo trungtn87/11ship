@@ -98,6 +98,9 @@ if [ "$set_count" -gt 0 ]; then
     '<plist version="1.0"><dict>' "<key>aps-environment</key><string>$aps</string>" '</dict></plist>' > "$ent"
   perl -0pi -e "s/(PRODUCT_BUNDLE_IDENTIFIER = \Q$app_id\E;)/\$1\n\t\t\t\t CODE_SIGN_ENTITLEMENTS = Runner\/Runner.entitlements;/g" "$dest/Runner.xcodeproj/project.pbxproj"
   grep -q "CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;" "$dest/Runner.xcodeproj/project.pbxproj" || { echo "entitlements were not linked to the project" >&2; exit 1; }
+  [ "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$ent")" = "$aps" ] || { echo "aps-environment in the entitlements is not $aps" >&2; exit 1; }
+  linked="$(grep -c "CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;" "$dest/Runner.xcodeproj/project.pbxproj")"
+  [ "$linked" -ge 3 ] || { echo "entitlements linked in $linked build configurations, expected Debug, Release and Profile" >&2; exit 1; }
 fi
 /usr/libexec/PlistBuddy -c "Delete :LSApplicationQueriesSchemes" "$plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes array" "$plist"

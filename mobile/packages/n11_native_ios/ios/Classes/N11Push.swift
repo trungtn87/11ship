@@ -20,6 +20,8 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
     static let shared = N11Push()
     private var channel: FlutterMethodChannel?
     private var launchId: String?
+    private var lastToken: String?
+    private var reportedFailures = Set<String>()
 
     private func plist(_ key: String) -> String {
         (Bundle.main.object(forInfoDictionaryKey: key) as? String) ?? ""
@@ -49,7 +51,9 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
         case "state": state(result)
         case "requestPermission": requestPermission(result)
         case "openSettings": N11Push.openSystemSettings(); result(nil)
-        case "deleteToken": Messaging.messaging().deleteToken { _ in result(nil) }
+        case "deleteToken":
+            DispatchQueue.main.async { self.lastToken = nil }
+            Messaging.messaging().deleteToken { _ in result(nil) }
         default: result(FlutterMethodNotImplemented)
         }
     }
@@ -76,11 +80,20 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
             }
             let launch = self.launchId
             self.launchId = nil
-            Messaging.messaging().token { token, _ in
-                var answer: [String: Any] = ["supported": true, "permission": permission]
-                if let token = token { answer["token"] = token }
-                if let launch = launch { answer["launch_notification_id"] = launch }
-                DispatchQueue.main.async { result(answer) }
+            Messaging.messaging().token { token, error in
+                DispatchQueue.main.async {
+                    var answer: [String: Any] = ["supported": true, "permission": permission]
+                    if let token = token, !token.isEmpty {
+                        answer["token"] = token
+                    } else if let cached = self.lastToken, !cached.isEmpty {
+                        answer["token"] = cached
+                    }
+                    if let launch = launch { answer["launch_notification_id"] = launch }
+                    if let error = error, permission == "granted", Messaging.messaging().apnsToken != nil {
+                        self.reportFailure("PUSH_IOS_FCM_TOKEN_FAILED", error)
+                    }
+                    result(answer)
+                }
             }
         }
     }
@@ -101,9 +114,23 @@ final class N11Push: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate, 
         if FirebaseApp.app() != nil { Messaging.messaging().apnsToken = deviceToken }
     }
 
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        DispatchQueue.main.async { self.reportFailure("PUSH_IOS_APNS_FAILED", error) }
+    }
+
+    private func reportFailure(_ code: String, _ error: Error) {
+        guard reportedFailures.insert(code).inserted else { return }
+        let nsError = error as NSError
+        let description = String(nsError.localizedDescription.prefix(120))
+        channel?.invokeMethod("failure", arguments: ["code": code, "detail": "\(nsError.domain) \(nsError.code): \(description)"])
+    }
+
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        guard let token = fcmToken else { return }
-        DispatchQueue.main.async { self.channel?.invokeMethod("token", arguments: token) }
+        guard let token = fcmToken, !token.isEmpty else { return }
+        DispatchQueue.main.async {
+            self.lastToken = token
+            self.channel?.invokeMethod("token", arguments: token)
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,

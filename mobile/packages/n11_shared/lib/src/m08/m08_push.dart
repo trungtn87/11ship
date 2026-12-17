@@ -63,6 +63,9 @@ class MethodChannelPushPort implements PushPort {
   final StreamController<String> _tokens = StreamController<String>.broadcast();
   final StreamController<String> _taps = StreamController<String>.broadcast();
   String? _pendingTap;
+  final Set<String> _reportedFailures = <String>{};
+
+  static const Set<String> _failureCodes = <String>{'PUSH_IOS_APNS_FAILED', 'PUSH_IOS_FCM_TOKEN_FAILED'};
 
   Future<Object?> _incoming(MethodCall call) async {
     final Object? args = call.arguments;
@@ -70,6 +73,12 @@ class MethodChannelPushPort implements PushPort {
       _tokens.add(args);
     } else if (call.method == 'tap' && args is String) {
       _taps.add(args);
+    } else if (call.method == 'failure' && args is Map<Object?, Object?>) {
+      final Object? code = args['code'];
+      final Object? detail = args['detail'];
+      if (code is String && _failureCodes.contains(code) && _reportedFailures.add(code)) {
+        OpsClient.report(kind: 'PUSH_ERROR', code: code, message: detail is String ? detail : null);
+      }
     }
     return null;
   }

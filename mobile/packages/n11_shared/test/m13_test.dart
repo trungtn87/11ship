@@ -452,6 +452,26 @@ void main() {
       expect(queue.length, 5);
     });
 
+    test('the iOS push channel reports an APNs refusal and a token failure once each, with a short text and no token; an unknown code is ignored', () async {
+      const MethodChannel channel = MethodChannel('vn.eleven.n11/push.test');
+      final MethodChannelPushPort port = MethodChannelPushPort(channel: channel);
+      Future<void> send(Object? args) => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(MethodCall('failure', args)),
+            (ByteData? _) {},
+          );
+      const String noEntitlement = 'NSCocoaErrorDomain 3000: no valid aps-environment entitlement string found';
+      await send(<String, Object?>{'code': 'PUSH_IOS_APNS_FAILED', 'detail': noEntitlement});
+      await send(<String, Object?>{'code': 'PUSH_IOS_APNS_FAILED', 'detail': noEntitlement});
+      await send(<String, Object?>{'code': 'PUSH_IOS_FCM_TOKEN_FAILED', 'detail': 'com.firebase.fcm 505: no apns token'});
+      await send(<String, Object?>{'code': 'PUSH_SOMETHING_ELSE', 'detail': 'x'});
+      await send('not a map');
+      await settle();
+      expect(queue.entries.map((ClientLogEntry e) => '${e.kind}/${e.code}').toList(), <String>['PUSH_ERROR/PUSH_IOS_APNS_FAILED', 'PUSH_ERROR/PUSH_IOS_FCM_TOKEN_FAILED']);
+      expect(queue.entries.first.message, contains('aps-environment'));
+      await port.deleteToken();
+    });
+
     test('an action code names the endpoint without identifiers or a query', () {
       expect(opsActionCode('post', '/v1/shop/me/deliveries/11111111-1111-4111-8111-111111111111/cancel?x=1'), 'POST_DELIVERIES_CANCEL');
       expect(opsActionCode('PATCH', '/v1/orders/12345/status'), 'PATCH_ORDERS_STATUS');
