@@ -88,6 +88,8 @@ WITH expected(table_name, privileges) AS (
     ('compliance_tasks', ARRAY['SELECT', 'INSERT']::text[]),
     ('compliance_reminders', ARRAY['SELECT', 'INSERT']::text[]),
     ('compliance_receipts', ARRAY['SELECT', 'INSERT']::text[]),
+    ('company_documents', ARRAY['SELECT', 'INSERT']::text[]),
+    ('company_document_decisions', ARRAY['SELECT', 'INSERT']::text[]),
     ('admin_finance_grants', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shipping_fee_policy_versions', ARRAY['SELECT', 'INSERT']::text[]),
     ('shipping_fee_policy_drafts', ARRAY['SELECT', 'UPDATE']::text[]),

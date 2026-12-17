@@ -115,6 +115,7 @@ describe('M01-A2D — Driver onboarding migration', () => {
       '1799798400000_notification-consumed-outcome-grant',
       '1799884800000_company-profile-history',
       '1799971200000_compliance-calendar',
+      '1800057600000_compliance-documents',
     ]);
     expect(BEFORE.some((name) => name.endsWith('create-auth-core'))).toBe(true);
     expect(BEFORE[BEFORE.length - 1]?.endsWith('create-shop-onboarding')).toBe(true);

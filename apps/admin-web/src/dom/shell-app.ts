@@ -278,6 +278,7 @@ export class ShellApp implements ShellHost {
       const next = read.kind === 'ready' ? read.data : NO_FINANCE_RIGHTS;
       const changed =
         !this.#financeLoaded ||
+        next.canReadDocuments !== this.#financeRights.canReadDocuments ||
         next.canReadCompliance !== this.#financeRights.canReadCompliance ||
         next.canRead !== this.#financeRights.canRead ||
         next.canRecord !== this.#financeRights.canRecord ||
@@ -331,7 +332,7 @@ export class ShellApp implements ShellHost {
 
   #effectiveGrants(): Grants {
     const extra: GrantId[] = [];
-    if (this.#financeRights.canReadCompliance) extra.push('compliance');
+    if (this.#financeRights.canReadCompliance || this.#financeRights.canReadDocuments) extra.push('compliance');
     if (this.#financeRights.canRead) extra.push('topups', 'driver-wallets', 'withdrawals');
     if (this.#opsLevel !== 'NONE') extra.push('ops');
     return extra.length === 0 ? this.#grants : new Set([...this.#grants, ...extra]);
@@ -528,6 +529,8 @@ export class ShellApp implements ShellHost {
         }
         this.#reminders();
         const view = new ComplianceView(content, this.compliance, {
+          documents: role === 'SYSTEM' || !!this.#financeRights.canReadDocuments,
+          assignedOnly: role !== 'SYSTEM' && !this.#financeRights.canReadCompliance,
           changed: () => this.#reminders(),
           newKey: this.newKey, lost: this.onSessionLost, login: () => this.history.restart(),
           home: () => this.go({ name: 'home' }),

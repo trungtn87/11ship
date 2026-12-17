@@ -1,10 +1,13 @@
+import { DocumentsView } from './documents-view.js';
 import { CalendarView } from './calendar-view.js';
 import { Company, ComplianceSource, STATUS, Update } from '../core/compliance-api.js';
 import { commandFailureText } from '../core/commands.js';
 import { formatDateTime, h, primary, secondary } from './dom.js';
 import { emptyPanel, failurePanel, skeleton } from './states.js';
 
-interface Host {
+export interface Host {
+  documents: boolean;
+  assignedOnly: boolean;
   newKey(): string;
   changed?(): void;
   lost(): void;
@@ -14,7 +17,7 @@ interface Host {
 }
 
 const CHOICE: Record<string, string> = { '': 'Chưa rõ', YES: 'Có', NO: 'Không' };
-const PAGES = { tasks: 'Việc thành lập', profile: 'Hồ sơ doanh nghiệp', history: 'Lịch sử', calendar: 'Lịch nghĩa vụ', catalog: 'Quy tắc' };
+const PAGES = { tasks: 'Việc thành lập', profile: 'Hồ sơ doanh nghiệp', history: 'Lịch sử', calendar: 'Lịch nghĩa vụ', catalog: 'Quy tắc', documents: 'Kho tài liệu' };
 type Section = keyof typeof PAGES;
 
 function action(text: string, run: () => void) {
@@ -50,6 +53,10 @@ export class ComplianceView {
   async load(version?: number, message = '', focus?: string): Promise<void> {
     const ticket = ++this.latest;
     this.panel.replaceChildren(skeleton());
+    if (this.host.assignedOnly) {
+      this.panel.replaceChildren(h('h1', { id: 'company-title', class: 'title' }, 'Tài liệu được giao'), this.body);
+      return new DocumentsView(this.body, this.source, this.host).load();
+    }
     const result = await this.source.read(version);
     if (this.disposed || ticket !== this.latest) return;
     if (result.kind === 'failed') {
@@ -69,6 +76,7 @@ export class ComplianceView {
   private render(data: Company): void {
     const tabs = h('nav', { class: 'tabs', 'aria-label': 'Hành chính' });
     for (const page of Object.keys(PAGES) as Section[]) {
+      if (page === 'documents' && !this.host.documents) continue;
       const active = page === this.page;
       const tab = h('button', { type: 'button', class: active ? 'tab tab-active' : 'tab',
         'aria-current': active ? 'page' : undefined }, PAGES[page]);
@@ -88,7 +96,9 @@ export class ComplianceView {
     this.panel.replaceChildren(header, caption, tabs, this.notice, this.body);
     this.body.inert = false;
     this.body.replaceChildren();
-    if (this.page === 'calendar' || this.page === 'catalog') {
+    if (this.page === 'documents') {
+      void new DocumentsView(this.body, this.source, this.host).load();
+    } else if (this.page === 'calendar' || this.page === 'catalog') {
       void new CalendarView(this.body, this.source, this.host, this.page === 'catalog').load();
     } else if (this.page === 'tasks') {
       if (data.planning) {

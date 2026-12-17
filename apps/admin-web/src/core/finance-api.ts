@@ -58,6 +58,7 @@ export function parseRights(data: Record<string, unknown>): FinanceRights | unde
   return {
     role: data.role,
     implicit: data.implicit,
+    canReadDocuments: every || held.has('compliance.documents.read'),
     canReadCompliance: every || held.has('compliance.read'),
     canRead: every || held.has('wallet.read'),
     canRecord: every || held.has('wallet.topup.record'),

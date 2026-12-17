@@ -136,6 +136,8 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | compliance_tasks | SELECT, INSERT (compliance history, no runtime edits or deletion) |
 | compliance_reminders | SELECT, INSERT (compliance history, no runtime edits or deletion) |
 | compliance_receipts | SELECT, INSERT (compliance history, no runtime edits or deletion) |
+| company_documents | SELECT, INSERT (compliance history, no runtime edits or deletion) |
+| company_document_decisions | SELECT, INSERT (compliance history, no runtime edits or deletion) |
 | admin_finance_grants | SELECT, INSERT, UPDATE (M04-B2.2a: SYSTEM gives and takes back each finance right of an ADMIN; default deny; never deleted) |
 | wallet_topup_requests | SELECT, INSERT, UPDATE (M04-B2.1: the Shipper creates a PENDING request and cancels it; no DELETE; a request never moves money) |
 | wallet_bank_transactions | SELECT, INSERT (M04-B1/B2.2b: the shared registry of bank transactions, append-only; written once per bank transaction in the Admin confirmation) |

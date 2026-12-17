@@ -54,6 +54,7 @@ export interface Work {
   note: string;
   checked: number[];
   receipt: string;
+  files?: { ref: string; title: string; category: string }[];
   history: { state: string; at: string; actor: string | null; note: string }[];
 }
 

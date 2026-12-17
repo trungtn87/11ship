@@ -197,11 +197,11 @@ cp -a "$SITE" "/root/11ship-site.conf.$STAMP"
 diff "$SITE" /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf
 ```
 
-Tạo snippet chỉ gồm sáu `location` upload, rồi kiểm đủ 6:
+Tạo đoạn cấu hình cho bảy đường dẫn tải lên, gồm cả /v1/admin/compliance/documents. Kiểm tra kết quả đếm là 7 trước khi tiếp tục.
 
 ```bash
 mkdir -p /etc/nginx/snippets
-awk '/^    location ~\* \^\/v1\/.*(profile|menu\/images|complaints\/attachments)\/\?\$ \{$/{f=1} f{print} f&&/^    \}$/{f=0; print ""}' /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf > /etc/nginx/snippets/11ship-upload-limits.conf
+awk '/^    location ~\* \^\/v1\/.*(profile|menu\/images|complaints\/attachments|admin\/compliance\/documents)\/\?\$ \{$/{f=1} f{print} f&&/^    \}$/{f=0; print ""}' /opt/11ship/current/ops/vinahost/nginx-11ship-staging.conf > /etc/nginx/snippets/11ship-upload-limits.conf
 grep -c '^    location' /etc/nginx/snippets/11ship-upload-limits.conf
 ```
 

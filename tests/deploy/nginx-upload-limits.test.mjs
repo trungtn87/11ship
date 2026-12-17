@@ -65,7 +65,8 @@ describe('nginx upload limits match the backend body limits', () => {
     assert.equal(setup.match(/profileParser\('/g).length, 2);
     assert.equal(setup.match(/, capturePictureBody\)/g).length, 3);
     assert.equal(setup.match(/, captureEvidenceBody\)/g).length, 1);
-    assert.equal(backend.size, 6);
+    assert.equal(backend.size, 7);
+    assert.equal(backend.get('/v1/admin/compliance/documents'), bytes('7.5mb'));
   });
 
   test('every upload route, with and without a trailing slash, allows the backend limit plus a small overhead', () => {
@@ -100,7 +101,7 @@ describe('nginx upload limits match the backend body limits', () => {
   });
 
   test('other routes keep the 1m server default', () => {
-    for (const path of ['/v1/client-auth/login', '/v1/shop/me/profile/extra', '/v1/shop/me', '/v1/auth/phone-verifications']) {
+    for (const path of ['/v1/admin/compliance/documents/extra', '/v1/admin/compliance/calendar', '/v1/client-auth/login', '/v1/shop/me/profile/extra', '/v1/shop/me', '/v1/auth/phone-verifications']) {
       assert.equal(limitFor(path), DEFAULT_LIMIT, path);
     }
   });

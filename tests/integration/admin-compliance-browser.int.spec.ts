@@ -36,7 +36,7 @@ describe('company profile in the live admin shell', () => {
     await browser?.close();
     front?.kill('SIGTERM');
     if (app) {
-      await app.pool.query('DELETE FROM app.compliance_receipts; DELETE FROM app.compliance_reminders; DELETE FROM app.compliance_tasks; DELETE FROM app.compliance_rules; DELETE FROM app.company_profile_history');
+      await app.pool.query('DELETE FROM app.company_document_decisions; DELETE FROM app.company_documents; DELETE FROM app.compliance_receipts; DELETE FROM app.compliance_reminders; DELETE FROM app.compliance_tasks; DELETE FROM app.compliance_rules; DELETE FROM app.company_profile_history');
       await app.close();
     }
     rmSync(tls, { recursive: true, force: true });
@@ -129,6 +129,43 @@ describe('company profile in the live admin shell', () => {
     await page.waitFor("!document.querySelector('.cal-badge')");
     await page.click('.cal-list .cal-row > summary');
     await fit();
+    await page.click('.company .tab:nth-child(6)');
+    await page.waitFor("document.querySelector('.doc-list')");
+    await page.click('.company-body .content-head button');
+    await page.waitFor("document.querySelector('.doc-upload')");
+    await page.fill('.doc-upload [name=title]', 'Biên nhận hồ sơ đăng ký');
+    await page.evaluate(`(() => {
+      const form = document.querySelector('.doc-upload');
+      const category = form.querySelector('select');
+      category.value = 'INCOMING';
+      category.dispatchEvent(new Event('change'));
+      form.querySelector('[name=issuer]').value = 'Phòng đăng ký';
+      form.querySelector('[name=reference]').value = 'CV-2027-01';
+      form.querySelector('[name=issued]').value = '2027-01-15';
+      const files = new DataTransfer();
+      files.items.add(new File(['<receipt>CV-2027-01</receipt>'], 'cong-van.xml', { type: 'text/xml' }));
+      form.querySelector('[type=file]').files = files.files;
+    })()`);
+    await fit();
+    await page.click('.doc-upload button[type=submit]');
+    await page.waitFor("document.querySelector('.doc-list summary')");
+    await page.click('.doc-list summary');
+    await page.waitFor("document.querySelector('.doc-decision')");
+    await page.click('.doc-list .form-actions button:nth-child(2)');
+    await page.waitFor("document.querySelector('.doc-preview')?.textContent.includes('CV-2027-01')");
+    await page.evaluate("document.querySelector('.doc-decision select').value='APPROVED'");
+    await page.click('.doc-decision button[type=submit]');
+    await page.waitFor("document.querySelector('.doc-list summary')?.textContent.includes('Đã duyệt')");
+    await page.click('.doc-list summary');
+    await page.waitFor("document.querySelector('.doc-list .form-actions')");
+    for (const width of [1440, 768, 390, 320]) {
+      await page.viewport(width, 980, width < 900);
+      await page.evaluate("window.scrollTo(0,0)");
+      await fit();
+      writeFileSync(join(directory, 'documents-' + String(width) + '.webp'), await page.screenshot());
+    }
+    await page.fill('.doc-filters input', 'không tồn tại');
+    await page.waitFor("!document.querySelector('.doc-list summary')");
     await page.close();
   }, 120_000);
 });
