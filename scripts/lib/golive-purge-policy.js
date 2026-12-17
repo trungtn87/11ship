@@ -8,6 +8,8 @@ const PROTECTED_HISTORY = Object.freeze([
   'compliance_tasks',
   'compliance_reminders',
   'compliance_receipts',
+  'company_documents',
+  'company_document_decisions',
 ]);
 
 const KEEP = Object.freeze([

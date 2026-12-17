@@ -35,6 +35,7 @@ export interface FinanceRights {
   readonly canProcess: boolean;
   readonly canConfirm: boolean;
   readonly canReadCompliance?: boolean;
+  readonly canReadDocuments?: boolean;
   readonly canReconcile: boolean;
 }
 export const NO_FINANCE_RIGHTS: FinanceRights = { role: 'ADMIN', implicit: false, canRead: false, canRecord: false, canProcess: false, canConfirm: false, canReconcile: false };

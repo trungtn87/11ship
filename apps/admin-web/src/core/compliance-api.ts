@@ -1,3 +1,4 @@
+import { AccessEvent, CompanyFile, parseLibrary } from './documents.js';
 import { parseCalendar } from './calendar.js';
 import { CsrfPort, failureOf } from './accounts-api.js';
 import { ApiClient, record } from './api.js';
@@ -57,6 +58,24 @@ export function parseCompany(data: Record<string, unknown>): Company | undefined
 
 const BASE = '/admin/compliance';
 export class ComplianceApi extends ApiClient {
+  library() {
+    return this.call({ method: 'GET', path: BASE + '/documents' }, parseLibrary);
+  }
+
+  file(file: CompanyFile, mode: 'preview' | 'download' | 'history') {
+    const path = BASE + '/documents/' + encodeURIComponent(file.id) + '/' + file.version + '/' + mode;
+    return this.call({ method: 'GET', path }, (result) => {
+      if (mode === 'history' && Array.isArray(result.events)) return { events: result.events as AccessEvent[] };
+      if (typeof result.data === 'string' && result.sha256 === file.sha256) return { data: result.data };
+      return undefined;
+    });
+  }
+
+  submit(body: unknown, key: string, csrf: string) {
+    return this.call({ method: 'POST', path: BASE + '/documents', body, idempotencyKey: key, csrf },
+      (result) => typeof result.id === 'string' && typeof result.version === 'number' ? result : undefined);
+  }
+
   calendar(simulation?: string) {
     const path = BASE + '/calendar' + (simulation ? '?simulation=' + encodeURIComponent(simulation) : '');
     return this.call({ method: 'GET', path }, parseCalendar);
@@ -85,6 +104,22 @@ export class ComplianceApi extends ApiClient {
 
 export class ComplianceSource {
   constructor(private readonly api: ComplianceApi, private readonly session: CsrfPort) {}
+
+  async library() {
+    const result = await this.api.library();
+    return result.kind === 'ok' ? result : failureOf(result);
+  }
+
+  async file(file: CompanyFile, mode: 'preview' | 'download' | 'history') {
+    const result = await this.api.file(file, mode);
+    return result.kind === 'ok' ? result : failureOf(result);
+  }
+
+  async submit(body: unknown, key: string): Promise<CommandResult> {
+    const csrf = this.session.csrf();
+    if (!csrf) return { kind: 'session-expired' };
+    return commandResultOf(await this.api.submit(body, key, csrf), this.session);
+  }
 
   async calendar(simulation?: string) {
     const result = await this.api.calendar(simulation);

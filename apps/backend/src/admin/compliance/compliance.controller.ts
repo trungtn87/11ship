@@ -6,6 +6,8 @@ import { parseNoAccessQuery } from '../admin-access/admin-access-validation';
 import { ADMIN_AUTH_CONFIG } from '../admin-auth/admin-auth-config.provider';
 import { AdminLimiter } from '../admin-auth/admin-limiter';
 import { AdminRequest, AdminTransport, Csrf, StatusResponse } from '../admin-shippers/admin-shipper.controller';
+import { DocumentService } from './document-service';
+import { documentRef } from './document-input';
 import { ComplianceService } from './compliance-service';
 import { CalendarService } from './calendar-service';
 import { command, dateValue } from './calendar-task';
@@ -15,8 +17,36 @@ import { parseChange } from './compliance-validation';
 export class ComplianceController {
   private readonly transport: AdminTransport;
 
-  constructor(private readonly service: ComplianceService, private readonly calendar: CalendarService, limiter: AdminLimiter, @Inject(ADMIN_AUTH_CONFIG) config: AdminAuthConfig) {
+  constructor(private readonly files: DocumentService, private readonly service: ComplianceService, private readonly calendar: CalendarService, limiter: AdminLimiter, @Inject(ADMIN_AUTH_CONFIG) config: AdminAuthConfig) {
     this.transport = new AdminTransport(limiter, config);
+  }
+
+  @Get('documents')
+  async documents(@Req() request: AdminRequest, @Query() query: unknown) {
+    const token = this.transport.read(request);
+    parseNoAccessQuery(query);
+    return { data: await this.files.read(token, request.requestId ?? randomUUID()) };
+  }
+
+  @Get('documents/:id/:version/:mode')
+  async document(@Req() request: AdminRequest, @Query() query: unknown, @Param('id') id: string,
+    @Param('version') version: string, @Param('mode') mode: string) {
+    const token = this.transport.read(request);
+    parseNoAccessQuery(query);
+    if (!['history', 'download', 'preview'].includes(mode) || !/^[1-9][0-9]{0,9}$/.test(version)) throw new AppError('ADMIN_INPUT_INVALID');
+    return { data: await this.files.read(token, request.requestId ?? randomUUID(), { ...documentRef(id, Number(version)), mode }) };
+  }
+
+  @Post('documents')
+  @HttpCode(200)
+  async submit(@Req() request: AdminRequest, @Query() query: unknown, @Body() body: unknown,
+    @Headers('x-csrf-token') csrf: Csrf, @Headers('idempotency-key') key: Csrf,
+    @Res({ passthrough: true }) response: StatusResponse) {
+    const token = await this.transport.write(request);
+    parseNoAccessQuery(query);
+    const result = await this.files.save(token, csrf, key, request.requestId ?? randomUUID(), body);
+    response.status(result.status);
+    return { data: result.payload };
   }
 
   @Get('profile')

@@ -113,12 +113,20 @@ export function taskPanel(task: Work, data: Calendar, save: Save) {
   const priority = select({ NORMAL: 'Bình thường', HIGH: 'Cao', LOW: 'Thấp' }, task.priority);
   priority.disabled = disabled;
   fields.append(input('Ưu tiên', priority));
-  const attachment = field('Mã hồ sơ đính kèm', task.attachment);
-  const proof = field(rule.proof ? 'Bằng chứng bắt buộc khi đóng' : 'Mã bằng chứng', task.proof);
-  const payment = select(PAYMENT, task.payment);
-  payment.disabled = disabled || !data.can_approve;
-  if (rule.payment) fields.append(input('Thanh toán', payment));
-  const receipt = rule.payment ? field('Mã chứng từ thanh toán', task.receipt, !data.can_approve) : undefined;
+  const link = (label: string, ref: string, evidence = false) => {
+    const files = (task.files ?? []).filter((file) => !evidence || file.category === 'RECEIPT');
+    const options = Object.fromEntries(files.map((file) => [file.ref, file.title]));
+    if (ref && !options[ref]) options[ref] = 'Tham chiếu cũ · Cần đối chiếu';
+    const control = select({ '': 'Chưa liên kết', ...options }, ref);
+    control.disabled = disabled;
+    fields.append(input(label, control));
+    return control;
+  };
+  const attachment = link('Tài liệu đã duyệt', task.attachment);
+  const proof = link(rule.proof ? 'Bằng chứng bắt buộc khi đóng' : 'Biên nhận', task.proof, true);
+  if (rule.payment) field('Thanh toán theo chứng từ đã duyệt', PAYMENT[task.payment] ?? task.payment, true);
+  if (rule.proof || rule.payment) panel.append(h('p', { class: 'hint' },
+    'Trong Kho tài liệu, chọn công việc này khi nộp biên nhận hoặc chứng từ. Chỉ dùng phiên bản mới nhất đã duyệt.'));
   const note = field('Ghi chú hoặc lý do', task.note);
   const form = h('form', { class: 'cal-info' }, h('div', { class: 'company-list' },
     ...checks.map((box, i) => h('label', {}, box, rule.checklist[i]))), fields);
@@ -131,14 +139,13 @@ export function taskPanel(task: Work, data: Calendar, save: Save) {
       proof.required = next.value === 'DONE' && rule.proof;
       for (const check of checks) check.required = next.value === 'DONE';
     };
-    if (receipt) payment.onchange = () => { receipt.required = payment.value === 'PAID'; };
     form.append(h('div', { class: 'form-actions' }, input('Chuyển sang', next), primary('Cập nhật công việc')));
     form.onsubmit = (e) => {
       e.preventDefault();
       save({ kind: 'transition', code: rule.code, key: task.key, version: task.revision, state: next.value,
         checked: checks.flatMap((box, i) => box.checked ? [i] : []), priority: priority.value, assignee: assignee.value,
-        proof: proof.value, attachment: attachment.value, payment: rule.payment ? payment.value : 'NONE',
-        note: note.value, receipt: receipt?.value ?? '' });
+        proof: proof.value, attachment: attachment.value, payment: task.payment,
+        note: note.value, receipt: task.receipt });
     };
   }
   panel.append(form, h('details', {}, h('summary', {}, 'Lịch sử xử lý (' + task.revision + ')'),

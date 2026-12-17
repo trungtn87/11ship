@@ -9,6 +9,8 @@ import { AdminRights, AdminRightsReader } from '../admin-m12/admin-rights';
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { ComplianceRepository } from './compliance-repository';
+import { documents, validateEvidence } from './document-repository';
+import { READ_FILES } from './document-input';
 import { CATALOG } from './calendar-catalog';
 import { applicability, official, Rule, schedule, todayInVietnam } from './calendar-engine';
 import { activeMilestone, applicableTask, CalendarRepository, reconcile } from './calendar-repository';
@@ -48,6 +50,7 @@ export class CalendarService {
       const alerts = official(snapshot) ? await this.calendar.alerts(context, rights.actorId, visible, rules, today) : [];
       await this.record(context, requestId, rights, summary ? 'admin.compliance.summary.v1' : 'admin.compliance.calendar.v1', 'calendar', snapshot.version);
       if (summary) return { today, count: alerts.length, overdue: alerts.filter((a) => a.deadline < today).length };
+      const files = rights.has(READ_FILES) ? await documents(context, rights, undefined, true) : [];
       const history = await this.calendar.history(context, visible.map((t) => t.key));
       const model = simulation ? { ...snapshot, status: 'REGISTERED', profile: { ...snapshot.profile, registered_on: simulation } } : snapshot;
       const year = Number((simulation ?? today).slice(0, 4));
@@ -59,7 +62,10 @@ export class CalendarService {
           return { ...rule, applies, preview };
         }),
         tasks: visible.map((task) => ({
-          ...task, history: history.filter((h) => h.key === task.key),
+          ...task,
+          files: files.filter((f) => f.task === task.key && f.profile === task.profile && f.state === 'APPROVED')
+            .map((f) => ({ ref: f.ref, category: f.category, title: f.metadata.title + ' · v' + f.version })),
+          history: history.filter((h) => h.key === task.key),
           next: !applicableTask(task, snapshot) ? [] : NEXT[task.state].filter((state) => rights.has(APPROVAL.includes(state) ? APPROVE : MANAGE)),
         })),
       };
@@ -128,6 +134,7 @@ export class CalendarService {
         } else {
           if (task.payment !== change.payment || task.receipt !== change.receipt) rights.require(APPROVE);
           const next = transition(task, change, today, rights.actorId);
+          await validateEvidence(context, rights, task, next);
           await this.calendar.append(context, next, rights.actorId);
           const updated = reconcile(next, company);
           if (updated !== next) await this.calendar.append(context, updated, null);

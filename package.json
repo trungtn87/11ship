@@ -66,6 +66,7 @@
     "@types/node": "24.19.4",
     "@types/pg": "8.23.1",
     "@types/web-push": "3.6.4",
+    "@types/yauzl": "3.4.0",
     "eslint": "9.39.5",
     "jest": "30.5.2",
     "js-yaml": "4.3.2",

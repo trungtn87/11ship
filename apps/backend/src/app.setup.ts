@@ -79,7 +79,7 @@ export function configureApp(app: INestApplication): void {
     },
   }) as unknown as (request: unknown, response: unknown, next: (error?: unknown) => void) => void;
   const captureEvidenceBody = (request: unknown, response: unknown, next: (error?: unknown) => void): void => evidenceParser(request, response, next);
-  for (const route of ['customers/me/complaints/attachments', 'shop/me/complaints/attachments', 'driver/complaints/attachments']) {
+  for (const route of ['admin/compliance/documents', 'customers/me/complaints/attachments', 'shop/me/complaints/attachments', 'driver/complaints/attachments']) {
     app.use(`/${GLOBAL_PREFIX}/${route}`, captureEvidenceBody);
   }
   for (const route of ['driver/complaints', 'driver/reviews']) {

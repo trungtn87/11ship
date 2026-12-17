@@ -104,7 +104,7 @@ Các điểm cần đối chiếu thêm trước khi lập quy tắc
 
 Khi luật thay đổi, lưu bản ký, URL, điều khoản, ngày hiệu lực và phạm vi chuyển tiếp. Lập phiên bản nháp, xác minh riêng điều kiện chưa biết, mô phỏng các kỳ giáp ranh và trình người có thẩm quyền duyệt. Không cập nhật kỳ đã khóa. Chỉ sau đó mới bật quy tắc.
 
-PR 2 dùng dữ liệu đã xác nhận để lập lịch và dashboard, kiểm tra outbox và kênh admin riêng trước khi gửi nhắc. PR 3 xử lý chứng từ riêng tư, công văn, bằng chứng, phê duyệt và thanh toán. Kho export hiện tại có vòng đời ngắn, cần chính sách lưu trữ riêng. PR 4 đọc BusinessTradeReader, báo cáo ví, doanh thu quán, thu nhập tài xế, giao hàng và đối soát SePay. Không ghi ledger, không quy GMV thành doanh thu. Cần xác nhận quan hệ hai nền tảng, phương pháp thuế, nhân sự, nghĩa vụ theo hợp đồng và phạm vi giao cho kế toán ngoài trước khi vận hành các phần đó.
+PR 2 dùng dữ liệu đã xác nhận để lập lịch và dashboard, kiểm tra outbox và kênh admin riêng trước khi gửi nhắc. [Kho tài liệu](admin-compliance-documents.md) xử lý chứng từ riêng tư, công văn, bằng chứng, phê duyệt và thanh toán. Kho export hiện tại có vòng đời ngắn, cần chính sách lưu trữ riêng. PR 4 đọc BusinessTradeReader, báo cáo ví, doanh thu quán, thu nhập tài xế, giao hàng và đối soát SePay. Không ghi ledger, không quy GMV thành doanh thu. Cần xác nhận quan hệ hai nền tảng, phương pháp thuế, nhân sự, nghĩa vụ theo hợp đồng và phạm vi giao cho kế toán ngoài trước khi vận hành các phần đó.
 
 ## Kiểm thử và bàn giao
 

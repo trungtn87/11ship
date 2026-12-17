@@ -4635,3 +4635,44 @@ select {
   background: var(--charcoal);
   color: var(--white);
 }
+
+.doc-head .btn {
+  width: auto;
+}
+
+.doc-upload:empty, .doc-head + div:empty {
+  display: none;
+}
+
+.doc-list details summary {
+  cursor: pointer;
+}
+
+.doc-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.doc-upload [hidden] {
+  display: none;
+}
+
+.doc-upload input[type=file] {
+  max-width: 100%;
+  padding: 12px 0;
+}
+
+.doc-preview {
+  max-width: 100%;
+  max-height: 460px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .doc-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

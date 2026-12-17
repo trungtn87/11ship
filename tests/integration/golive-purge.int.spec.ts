@@ -476,7 +476,7 @@ describeIfFixture('go-live data purge (issue #439)', () => {
   });
 
   it('keeps calendar history and never transfers a read receipt to SYSTEM', async () => {
-    for (const table of ['compliance_rules', 'compliance_tasks', 'compliance_reminders', 'compliance_receipts']) {
+    for (const table of ['compliance_rules', 'compliance_tasks', 'compliance_reminders', 'compliance_receipts', 'company_documents', 'company_document_decisions']) {
       expect(policy.KEEP).toContain(table);
     }
     await client.query(
