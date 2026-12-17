@@ -41,3 +41,26 @@ describe('Cấu hình tập trung: công tắc BXH 11Food', () => {
     expect(change('otp_password_reset_enabled')).toBe('OTP khi quên mật khẩu: tắt → bật');
   });
 });
+
+describe('Cấu hình tập trung: công tắc ghi nhớ SĐT', () => {
+  it('lists the group after ranking and validates the switch', () => {
+    expect(GROUP_ORDER.indexOf('remember_phone')).toBe(GROUP_ORDER.indexOf('ranking') + 1);
+    expect(CONFIG_FIELDS.REMEMBER_PHONE).toEqual([{ key: 'remember_phone_enabled', label: 'Ghi nhớ số điện thoại đăng nhập', type: 'boolean' }]);
+    expect(validateConfig('REMEMBER_PHONE', { remember_phone_enabled: false })).toBeUndefined();
+    expect(validateConfig('REMEMBER_PHONE', {})).toContain('chọn bật hoặc tắt');
+  });
+
+  it('saves to the remember-phone setting with the version and the reason', async () => {
+    const sent: TransportRequest[] = [];
+    const transport: Transport = (request) => {
+      sent.push(request);
+      return Promise.resolve({ status: 200, header: () => null, json: () => Promise.resolve({ data: {} }) });
+    };
+    await new AdminConfigApi(transport).save('csrf', { kind: 'REMEMBER_PHONE', version: 1, values: { remember_phone_enabled: true }, reason: 'Mở', key: 'k2' });
+    expect(sent).toEqual([{ method: 'POST', path: '/admin/system-settings/remember-phone', body: { expected_version: 1, remember_phone_enabled: true, reason: 'Mở' }, csrf: 'csrf', idempotencyKey: 'k2' }]);
+  });
+
+  it('describes a change in words', () => {
+    expect(describeChange({ at: '2026-12-17T01:00:00.000Z', group: 'remember_phone', action: 'a', actorName: 'S', metadata: { setting_key: 'remember_phone_enabled', old_value: false, new_value: true } })).toBe('Ghi nhớ số điện thoại đăng nhập: tắt → bật');
+  });
+});
