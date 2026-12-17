@@ -166,6 +166,27 @@ describe('company profile in the live admin shell', () => {
     }
     await page.fill('.doc-filters input', 'không tồn tại');
     await page.waitFor("!document.querySelector('.doc-list summary')");
+    await page.click('.company .tab:nth-child(7)');
+    await page.waitFor("document.querySelector('.cr-line')");
+    expect(await page.evaluate("document.querySelectorAll('.cr-panel section').length")).toBe(4);
+    for (const width of [1440, 768, 390, 320]) {
+      await page.viewport(width, 1000, width < 900);
+      await page.evaluate("window.scrollTo(0,0)");
+      await fit();
+      writeFileSync(join(directory, 'reports-' + String(width) + '.webp'), await page.screenshot());
+    }
+    await page.evaluate("(() => {const group=document.querySelector('.cr-filters select'); group.selectedIndex=4; group.dispatchEvent(new Event('change')); })()");
+    expect(await page.evaluate("document.querySelectorAll('.cr-panel section').length")).toBe(1);
+    await page.click('.cr-check input');
+    expect(await page.evaluate("document.querySelectorAll('.cr-line').length")).toBe(5);
+    expect(await page.evaluate("Array.from(document.querySelectorAll('.cr-line')).every(line => line.textContent.includes('Cần đối chiếu'))")).toBe(true);
+    await page.evaluate("(() => {const period=document.querySelector('.cr-period select'); period.value='previous'; period.dispatchEvent(new Event('change')); })()");
+    expect(await page.evaluate("document.querySelector('.cr-panel .form-actions button').disabled")).toBe(true);
+    await page.click('.cr-period button');
+    await page.waitFor("document.querySelector('.cr-period select')?.value === 'previous' && document.querySelector('.cr-panel .form-actions button:enabled')");
+    await page.click('.cr-panel .form-actions button:nth-child(2)');
+    await page.waitFor("document.querySelector('.company').textContent.includes('Đã gửi tệp CSV')");
+    await fit();
     await page.close();
   }, 120_000);
 });

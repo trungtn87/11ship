@@ -14,7 +14,7 @@ export interface AppPermissionRow {
   readonly canCancelOrders: boolean;
 }
 
-export const RIGHT_KEYS = ['shop.payment.read', 'shop.payment.record', 'shop.entitlement.manage', 'wallet.read', 'wallet.topup.record', 'wallet.withdrawal.process', 'wallet.withdrawal.confirm', 'wallet.withdrawal.reconcile', 'report.read', 'report.export', 'audit.read', 'compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read', 'compliance.approve', 'compliance.rules.manage', 'compliance.documents.read', 'compliance.documents.write'] as const;
+export const RIGHT_KEYS = ['shop.payment.read', 'shop.payment.record', 'shop.entitlement.manage', 'wallet.read', 'wallet.topup.record', 'wallet.withdrawal.process', 'wallet.withdrawal.confirm', 'wallet.withdrawal.reconcile', 'report.read', 'report.export', 'audit.read', 'compliance.read', 'compliance.manage', 'compliance.hr.read', 'compliance.finance.read', 'compliance.approve', 'compliance.rules.manage', 'compliance.documents.read', 'compliance.documents.write', 'compliance.export'] as const;
 export type RightKey = (typeof RIGHT_KEYS)[number];
 
 export interface RightState {
@@ -81,6 +81,7 @@ export const RIGHT_LABEL: Record<RightKey, string> = {
   'compliance.hr.read': 'Xem nhân sự và BHXH',
   'compliance.approve': 'Duyệt, xác nhận và mở lại nghĩa vụ',
   'compliance.documents.read': 'Xem và tải tài liệu',
+  'compliance.export': 'Xuất báo cáo hành chính',
   'compliance.documents.write': 'Nộp tài liệu và phiên bản mới',
   'compliance.rules.manage': 'Cấu hình quy tắc và lịch nhắc',
   'compliance.finance.read': 'Xem vốn, thuế và kế toán',

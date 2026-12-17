@@ -1,3 +1,4 @@
+import { readFigures } from '../../apps/backend/src/admin/compliance/report-reader';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { Pool, PoolClient } from 'pg';
@@ -609,12 +610,18 @@ describe('M04 SePay automatic top-up step 1 - inbox, matching, credit once (real
       const first = await pendingRequest(150000n);
       const second = await pendingRequest(150000n);
       const reference = 'FTTWOREQUESTS';
+      const read = () => readFigures(ctx(), Date.parse('2026-11-18T17:00:00Z'), Date.parse('2026-11-19T17:00:00Z'));
+      const before = await read();
       const credited = webhook({ code: first.code, content: first.code, transferAmount: 150000, referenceCode: reference });
       await service.receive(signedRequest(credited));
       const replay = webhook({ code: second.code, content: second.code, transferAmount: 150000, referenceCode: reference, transactionDate: '2026-11-19 11:09:00' });
       const replayId = JSON.parse(replay.toString('utf8')).id as number;
       await service.receive(signedRequest(replay));
       expect(await inboxOf(replayId)).toEqual({ state: 'LINKED', reason_code: 'ALREADY_RECORDED', topup_request_id: first.requestId });
+      const after = await read();
+      expect(BigInt(after.matched!) - BigInt(before.matched!)).toBe(1n);
+      expect(BigInt(after.repeated!) - BigInt(before.repeated!)).toBe(1n);
+      expect(BigInt(after.matched_amount!) - BigInt(before.matched_amount!)).toBe(150000n);
       expect(await balanceOf()).toBe('150000');
       expect(await topupCount()).toBe(1);
     });
