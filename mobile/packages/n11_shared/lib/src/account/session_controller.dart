@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,8 @@ import 'api_client.dart';
 import 'device_bridge.dart';
 import 'models.dart';
 import 'native_auth.dart';
+import 'saved_phone_store.dart';
+import 'vn_mobile.dart';
 
 enum SessionStatus {
   starting,
@@ -23,16 +26,17 @@ const String kConsentPrivacyVersion = 'privacy-20261216-v4';
 enum PendingKind { register, login }
 
 class PendingAuth {
-  PendingAuth({required this.kind, required this.path, required this.body, required this.idempotencyKey});
+  PendingAuth({required this.kind, required this.path, required this.body, required this.idempotencyKey, this.rememberPhone});
 
   final PendingKind kind;
   final String path;
   final String body;
   final String idempotencyKey;
+  final String? rememberPhone;
 }
 
 class SessionController extends ChangeNotifier {
-  SessionController({required this.api, required this.bridge, required this.ready, DateTime Function()? now}) : _now = now ?? DateTime.now;
+  SessionController({required this.api, required this.bridge, required this.ready, SavedPhoneStore? phoneStore, DateTime Function()? now}) : phoneStore = phoneStore ?? const PreferencesSavedPhoneStore(), _now = now ?? DateTime.now;
 
   static const Duration identityRefreshMinInterval = Duration(seconds: 30);
 
@@ -43,6 +47,7 @@ class SessionController extends ChangeNotifier {
 
   final NativeAuthApi api;
   final DeviceBridge bridge;
+  final SavedPhoneStore phoneStore;
 
   final bool ready;
 
@@ -254,6 +259,9 @@ class SessionController extends ChangeNotifier {
     // ignore: empty_catches
     } on DeviceBridgeException {
     }
+    if (!walletOnly) {
+      unawaited(forgetSavedPhone(phoneStore));
+    }
     _toGuest();
     _loggedOutNotice = false;
     _logoutUnconfirmed = false;
@@ -312,15 +320,20 @@ class SessionController extends ChangeNotifier {
     );
   }
 
-  Future<bool> login({required String phone, required String password}) async {
+  Future<bool> login({required String phone, required String password, bool rememberPhone = false}) async {
     return _begin(
       PendingKind.login,
       '/v1/client-auth/login',
       (Map<String, Object?> device) => jsonEncode(<String, Object?>{'phone': phone.trim(), 'password': password, 'device': device}),
+      rememberPhone: rememberPhone ? normalizeVnMobile(phone) : null,
     );
   }
 
-  Future<bool> _begin(PendingKind kind, String path, String Function(Map<String, Object?> device) build) async {
+  Future<String?> savedPhone() => readSavedPhone(phoneStore);
+
+  Future<void> forgetPhone() => forgetSavedPhone(phoneStore);
+
+  Future<bool> _begin(PendingKind kind, String path, String Function(Map<String, Object?> device) build, {String? rememberPhone}) async {
     if (!ready || _busy) {
       return false;
     }
@@ -334,7 +347,7 @@ class SessionController extends ChangeNotifier {
     try {
       final String deviceBody = build(await api.deviceBlock());
       return await _send(PendingAuth(
-        kind: kind, path: path, body: deviceBody, idempotencyKey: newIdempotencyKey(),
+        kind: kind, path: path, body: deviceBody, idempotencyKey: newIdempotencyKey(), rememberPhone: rememberPhone,
       ), epoch);
     } on AuthFailure catch (failure) {
       return _fail(failure, epoch);
@@ -424,6 +437,10 @@ class SessionController extends ChangeNotifier {
     _pending = null;
     _status = SessionStatus.signedIn;
     _notify();
+    final String? phoneToRemember = pending.rememberPhone;
+    if (phoneToRemember != null) {
+      await rememberSavedPhone(phoneStore, phoneToRemember);
+    }
     return true;
   }
 

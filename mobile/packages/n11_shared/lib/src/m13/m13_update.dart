@@ -91,6 +91,9 @@ class AppUpdateController extends ChangeNotifier {
   bool _walletUiEnabled = false;
 
   bool get walletUiEnabled => _walletUiEnabled;
+  bool _rememberPhoneEnabled = false;
+
+  bool get rememberPhoneEnabled => _rememberPhoneEnabled;
   int? _dismissedCode;
 
   AppUpdatePhase get phase => _phase;
@@ -128,6 +131,7 @@ class AppUpdateController extends ChangeNotifier {
       final data = response.data;
       final AppUpdateNotice? found = AppUpdateNotice.fromCheck(data);
       _walletUiEnabled = data is Map<String, Object?> && data['wallet_ui_enabled'] == true;
+      _rememberPhoneEnabled = data is Map<String, Object?> && data['remember_phone_enabled'] == true;
       if (enabled && found != null && found.versionCode > installedVersionCode) {
         _notice = found;
         _phase = AppUpdatePhase.available;
@@ -138,6 +142,7 @@ class AppUpdateController extends ChangeNotifier {
       _lastCheckFailed = false;
     } on Object {
       _walletUiEnabled = false;
+      _rememberPhoneEnabled = false;
       _lastCheckFailed = true;
       _phase = _notice != null ? AppUpdatePhase.available : (before == AppUpdatePhase.upToDate ? AppUpdatePhase.upToDate : AppUpdatePhase.failed);
     }

@@ -953,6 +953,8 @@ class N11Field extends StatefulWidget {
     this.requiredInput = false,
     this.validator,
     this.info,
+    this.autofillHints,
+    this.focusNode,
   });
 
   final Key fieldKey;
@@ -975,25 +977,40 @@ class N11Field extends StatefulWidget {
   final String? Function(String value)? validator;
 
   final String? info;
+  final Iterable<String>? autofillHints;
+  final FocusNode? focusNode;
 
   @override
   State<N11Field> createState() => _N11FieldState();
 }
 
 class _N11FieldState extends State<N11Field> {
-  final FocusNode _focus = FocusNode();
+  final FocusNode _ownFocus = FocusNode();
+  FocusNode get _focus => widget.focusNode ?? _ownFocus;
   bool _hidden = true;
   final GlobalKey<FormFieldState<String>> _validation = GlobalKey<FormFieldState<String>>();
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() => setState(() {}));
+    _focus.addListener(_refresh);
+  }
+
+  void _refresh() => setState(() {});
+
+  @override
+  void didUpdateWidget(N11Field oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _ownFocus).removeListener(_refresh);
+      _focus.addListener(_refresh);
+    }
   }
 
   @override
   void dispose() {
-    _focus.dispose();
+    _focus.removeListener(_refresh);
+    _ownFocus.dispose();
     super.dispose();
   }
 
@@ -1054,6 +1071,7 @@ class _N11FieldState extends State<N11Field> {
                   key: widget.fieldKey,
                   controller: widget.controller,
                   focusNode: _focus,
+                  autofillHints: widget.autofillHints,
                   enabled: widget.enabled,
                   keyboardType: widget.keyboard,
                   textInputAction: widget.textInputAction,
