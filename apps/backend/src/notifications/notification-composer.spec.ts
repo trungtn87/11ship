@@ -180,3 +180,20 @@ describe('M08 composer — review invitation after a completed Order (M11)', () 
     }
   });
 });
+
+describe('system cancellation of an assigned delivery: the hold sentence', () => {
+  const sentence = 'Khoản giữ phí nền tảng đã được giải phóng';
+  const bodyFor = (extra: Partial<DeliveryChangePayload>): string | undefined =>
+    notifies(composeDeliveryChange({ ...base, change: 'cancelled_by_system', state: 'cancelled_by_system', assignmentId: '44444444-4444-4444-8444-444444444444', ...extra })).find((d) => d.audience === 'DRIVER')?.body;
+
+  it('is added only when the order really had a commission above zero', () => {
+    expect(bodyFor({ commissionVnd: 1000 })).toContain(sentence);
+    expect(bodyFor({ commissionVnd: 0 })).not.toContain(sentence);
+    expect(bodyFor({ commissionVnd: null })).not.toContain(sentence);
+    expect(bodyFor({})).not.toContain(sentence);
+  });
+
+  it('keeps the rest of the message identical with or without the sentence', () => {
+    expect(bodyFor({ commissionVnd: 1000 })).toBe(`${bodyFor({ commissionVnd: 0 })} ${sentence}.`);
+  });
+});

@@ -8,5 +8,5 @@ import { ShopWalletService } from '../../../apps/backend/src/finance/shop-wallet
 
 export function realShopTopups(): ShopTopupGateway {
   const repository = new ShopWalletRepository();
-  return new ShopTopupGateway(repository, new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), new WalletFeeParametersRepository(), new TopupAutoLookupRepository(), new ShopEligibilityReader()));
+  return new ShopTopupGateway(repository, new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true } as never), new WalletFeeParametersRepository(), new TopupAutoLookupRepository(), new ShopEligibilityReader()));
 }

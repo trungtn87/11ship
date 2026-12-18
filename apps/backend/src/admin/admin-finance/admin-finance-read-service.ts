@@ -29,6 +29,8 @@ const DRIFT_OPERATION = 'admin.wallet_reconciliation.check.v1';
 @Injectable()
 export class AdminFinanceReadService {
   readonly #lockTimeoutMs: number;
+  readonly #shipperFeeEnabled: boolean;
+  readonly #shopFeeEnabled: boolean;
 
   constructor(
     private readonly transactions: TransactionManager,
@@ -43,6 +45,8 @@ export class AdminFinanceReadService {
     @Inject(APP_CONFIG) appConfig: AppConfig,
   ) {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
+    this.#shipperFeeEnabled = appConfig.shipperFeeEnabled === true;
+    this.#shopFeeEnabled = appConfig.shopFeeEnabled === true;
   }
 
   overview(sessionToken: string | undefined): Promise<JsonObject> {
@@ -65,6 +69,8 @@ export class AdminFinanceReadService {
         },
         drift: { wallets: o.driftWallets, withdrawals: o.driftWithdrawals },
         commission_vnd: safeJsonNumber(policy.amountVnd),
+        shipper_fee_enabled: this.#shipperFeeEnabled,
+        shop_fee_enabled: this.#shopFeeEnabled,
       };
     });
   }
@@ -210,7 +216,7 @@ export class AdminFinanceReadService {
   commissionPolicy(sessionToken: string | undefined): Promise<JsonObject> {
     return this.#read(sessionToken, async (context) => {
       const rows = await this.policies.list(context, 30);
-      return { current: policyView(rows[0] as CommissionPolicy), history: rows.map(policyView) };
+      return { current: policyView(rows[0] as CommissionPolicy), history: rows.map(policyView), shipper_fee_enabled: this.#shipperFeeEnabled, shop_fee_enabled: this.#shopFeeEnabled };
     });
   }
 

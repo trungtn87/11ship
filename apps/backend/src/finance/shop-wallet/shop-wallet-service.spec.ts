@@ -112,10 +112,10 @@ function clockContext(memory: MemoryShopWallets, nowMs: number): TransactionCont
   } as unknown as TransactionContext;
 }
 
-function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number) {
+function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number, feeEnabled = true) {
   const memory = new MemoryShopWallets();
   memory.params = { ...memory.params, shopFeePerOrderVnd: 10_000n, ...params };
-  const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({} as never) : ({ shopFeeFree: { untilMs: freeUntilMs } } as never));
+  const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({ shopFeeEnabled: feeEnabled } as never) : ({ shopFeeEnabled: feeEnabled, shopFeeFree: { untilMs: freeUntilMs } } as never));
   const parameters = { feeParameters: async () => memory.params } as unknown as WalletFeeParametersRepository;
   const registry = { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
   const service = new ShopWalletService(memory.asRepository(), window, parameters, registry, { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader);
@@ -535,5 +535,56 @@ describe('Backlog G3: one lock order on every shop wallet path (the wallet row, 
     expect(memory.log.slice(0, 2)).toEqual(['wallet', 'request']);
     expect(memory.log.indexOf('bucket')).toBeGreaterThan(1);
     expect(memory.log.indexOf('topup')).toBeGreaterThan(memory.log.indexOf('bucket'));
+  });
+});
+
+describe('SHOP_FEE_ENABLED switch', () => {
+  it('OFF with a positive fee per order: a shop with no wallet row and no money still accepts, and no fee accrues', async () => {
+    const { memory, complete, can } = setup({}, undefined, false);
+    expect(await can(DEC(5))).toBe(true);
+    await expect(complete('o1', DEC(5))).resolves.toBe(0n);
+    expect(memory.accruals.size).toBe(0);
+    expect(memory.buckets.size).toBe(0);
+  });
+
+  it('OFF: the gate without an instant also accepts and reports a zero fee, a free month and no bucket', async () => {
+    const { memory, service } = setup({}, undefined, false);
+    await expect(service.canAcceptOrders(clockContext(memory, DEC(5)), SHOP)).resolves.toBe(true);
+    const overview = await service.overview(context, SHOP, DEC(5));
+    expect(overview).toMatchObject({ feeFreeNow: true, feePerOrderVnd: 0n, canAcceptOrders: true, balanceVnd: 0n });
+    expect(memory.buckets.size).toBe(0);
+  });
+
+  it('OFF ignores SHOP_FEE_FREE_UNTIL that has already ended', async () => {
+    const { memory, complete, can } = setup({}, DEC(10), false);
+    await expect(complete('late', DEC(20))).resolves.toBe(0n);
+    expect(await can(DEC(20))).toBe(true);
+    expect(memory.accruals.size).toBe(0);
+  });
+
+  it('ON again: the old rule returns (positive fee, no money, no window means blocked and fees accrue)', async () => {
+    const { memory, complete, can } = setup({}, undefined, true);
+    expect(await can(DEC(5))).toBe(false);
+    await expect(complete('o1', DEC(5))).resolves.toBe(10_000n);
+    expect(memory.accruals.has('o1')).toBe(true);
+    const overview = await setup({}, undefined, true).service.overview(context, SHOP, DEC(5));
+    expect(overview.feePerOrderVnd).toBe(10_000n);
+    expect(overview.feeFreeNow).toBe(false);
+  });
+
+  it('OFF keeps a debt written while ON: it is not erased and a top-up still lands in the balance', async () => {
+    const on = setup({}, undefined, true);
+    on.memory.fund(10_000n);
+    for (const id of ['a', 'b', 'c']) await on.complete(id, DEC(5));
+    const off = new ShopWalletService(
+      on.memory.asRepository(),
+      new ShopFeeFreeWindow({ shopFeeEnabled: false } as never),
+      { feeParameters: async () => on.memory.params } as unknown as WalletFeeParametersRepository,
+      { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository,
+      { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader,
+    );
+    expect(await off.canAcceptOrders(context, SHOP, JAN(2))).toBe(true);
+    expect(on.memory.accruals.size).toBe(3);
+    expect(on.memory.wallet?.balanceVnd).toBe(10_000n);
   });
 });

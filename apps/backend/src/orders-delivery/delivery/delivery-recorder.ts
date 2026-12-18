@@ -40,6 +40,7 @@ export class DeliveryRecorder {
     if (isCancellation && change.assignmentId) {
       cancellation.commission_hold_status = await this.wallets.commissionHoldStatus(context, change.assignmentId);
     }
+    const commissionVnd = isCancellation && change.assignmentId ? ((await this.deliveries.findAssignment(context, change.assignmentId))?.commissionVnd ?? 0n) : null;
     await this.deliveries.appendEvent(context, {
       eventId: randomUUID(),
       deliveryId: d.deliveryId,
@@ -76,6 +77,7 @@ export class DeliveryRecorder {
         version: d.version,
         assignment_id: change.assignmentId ?? null,
         driver_id: change.driverId ?? null,
+        commission_vnd: commissionVnd === null ? null : Number(commissionVnd),
         fee_payer: d.feePayer,
         source: d.source,
       },

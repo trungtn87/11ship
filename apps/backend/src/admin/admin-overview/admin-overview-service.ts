@@ -5,6 +5,7 @@ import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AppError } from '../../platform/common/app-errors';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
+import { ShipperFreeWindow } from '../../platform/config/shipper-free-window';
 import { AdminDeliveryFilter, DeliveryRepository } from '../../orders-delivery/delivery/delivery-repository';
 import { DriverAdminQueryRepository } from '../../orders-delivery/driver/driver-admin-query-repository';
 import { DriverBankRepository } from '../../orders-delivery/driver/driver-bank-repository';
@@ -21,6 +22,7 @@ import { FeedbackReportReader } from '../../orders-delivery/feedback/feedback-re
 import { OrderReportReader } from '../../orders-delivery/orders/order-report-reader';
 import { WalletReportReader } from '../../finance/wallet/wallet-report-reader';
 import { OverviewQuery } from './admin-overview-validation';
+import { countsAsEligibleShipper } from './shipper-eligible-metric';
 import { FINANCE_PERMISSION_READ } from '../../finance/finance-access/finance-access-constants';
 
 interface Link {
@@ -82,6 +84,7 @@ export class AdminOverviewService {
     @Inject(SHIPPER_LOCATION_PORT) private readonly locations: ShipperLocationPort,
     @Inject(AVAILABLE_BALANCE_PORT) private readonly balances: AvailableBalancePort,
     @Inject(APP_CONFIG) appConfig: AppConfig,
+    private readonly free: ShipperFreeWindow,
   ) {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
   }
@@ -225,7 +228,8 @@ export class AdminOverviewService {
         throw new Error('too many accepting shippers to evaluate');
       }
       const params = await this.parameters.read(context);
-      const commission = (await this.commissionPolicy.current(context)).amountVnd;
+      const feeFree = this.free.isFreeAt(rights.nowMs);
+      const commission = feeFree ? 0n : (await this.commissionPolicy.current(context)).amountVnd;
       let eligible = 0;
       for (const driverId of ids) {
         const driver = await this.drivers.findById(context, driverId);
@@ -246,7 +250,7 @@ export class AdminOverviewService {
           externalMaxDeliveries: params.externalMaxDeliveries,
         });
         const shipperReasons = verdict.reasons.filter((reason) => reason !== 'DEPENDENCY_NOT_READY' || open === undefined);
-        if (shipperReasons.length === 0 && available !== undefined && available >= commission) {
+        if (countsAsEligibleShipper({ otherReasons: shipperReasons.length, availableVnd: available, feeFree, commissionVnd: commission })) {
           eligible += 1;
         }
       }

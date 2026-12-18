@@ -46,7 +46,7 @@ export class ShopWalletService {
 
   async canAcceptOrders(context: TransactionContext, shopId: string, nowMs?: number): Promise<boolean> {
     const params = await this.parameters.feeParameters(context);
-    if (params.shopFeePerOrderVnd === 0n || (nowMs !== undefined && this.freeWindow.isFreeAt(nowMs))) {
+    if (nowMs !== undefined ? this.#feeFreeAt(nowMs, params) : params.shopFeePerOrderVnd === 0n) {
       return true;
     }
     return (await this.overview(context, shopId, nowMs)).canAcceptOrders;
@@ -55,7 +55,7 @@ export class ShopWalletService {
   async overview(context: TransactionContext, shopId: string, nowMs?: number): Promise<ShopWalletOverview> {
     const params = await this.parameters.feeParameters(context);
     const { wallet, nowMs: at } = await this.#lockSettled(context, shopId, nowMs);
-    const feeFreeNow = this.freeWindow.isFreeAt(at) || params.shopFeePerOrderVnd === 0n;
+    const feeFreeNow = this.#feeFreeAt(at, params);
     const month = monthKeyOf(at);
     const fees = await this.repository.accruedInMonth(context, wallet.walletId, month);
     let bucket = await this.repository.lockBucket(context, shopId, month);
@@ -73,7 +73,7 @@ export class ShopWalletService {
       currentMonthFeesVnd: fees,
       owedVnd: owed,
       promoRemainingVnd: promoRemaining,
-      feePerOrderVnd: params.shopFeePerOrderVnd,
+      feePerOrderVnd: feeFreeNow ? 0n : params.shopFeePerOrderVnd,
       feeFreeNow,
       canAcceptOrders: feeFreeNow || (arrearsCovered && wallet.balanceVnd - wallet.arrearsVnd + promoRemaining > fees),
       topupMinVnd: params.shopTopupMinVnd,
@@ -82,7 +82,7 @@ export class ShopWalletService {
 
   async accrueForCompletedOrder(context: TransactionContext, input: { readonly shopId: string; readonly orderId: string; readonly nowMs: number }): Promise<bigint> {
     const params = await this.parameters.feeParameters(context);
-    if (this.freeWindow.isFreeAt(input.nowMs) || params.shopFeePerOrderVnd === 0n) {
+    if (this.#feeFreeAt(input.nowMs, params)) {
       return 0n;
     }
     const wallet = await this.#settledWallet(context, input.shopId, input.nowMs);
@@ -219,6 +219,10 @@ export class ShopWalletService {
     const locked = await this.lockWalletOnly(context, shopId);
     const at = nowMs ?? (await freshClockMs(context));
     return { wallet: await this.#settleClosedMonths(context, locked, at), nowMs: at };
+  }
+
+  #feeFreeAt(nowMs: number, params: FeeParameters): boolean {
+    return this.freeWindow.isFreeAt(nowMs) || params.shopFeePerOrderVnd === 0n;
   }
 
   #fits(balanceVnd: bigint, creditVnd: bigint): boolean {
