@@ -572,7 +572,7 @@ describe('SHOP_FEE_ENABLED switch', () => {
     expect(overview.feeFreeNow).toBe(false);
   });
 
-  it('OFF keeps a debt written while ON: it is not erased and a top-up still lands in the balance', async () => {
+  it('OFF keeps a debt written while ON: settled once across the month, 20.000 stays owed, a top-up lands and no new fee accrues', async () => {
     const on = setup({}, undefined, true);
     on.memory.fund(10_000n);
     for (const id of ['a', 'b', 'c']) await on.complete(id, DEC(5));
@@ -583,8 +583,17 @@ describe('SHOP_FEE_ENABLED switch', () => {
       { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository,
       { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader,
     );
-    expect(await off.canAcceptOrders(context, SHOP, JAN(2))).toBe(true);
+    const first = await off.overview(context, SHOP, JAN(2));
+    expect(first).toMatchObject({ balanceVnd: 0n, arrearsVnd: 20_000n, feePerOrderVnd: 0n, feeFreeNow: true, canAcceptOrders: true });
+    const second = await off.overview(context, SHOP, JAN(3));
+    expect(second).toMatchObject({ balanceVnd: 0n, arrearsVnd: 20_000n });
+    expect([...on.memory.accruals.values()].reduce((sum, row) => sum + row.amount, 0n)).toBe(30_000n);
+    expect(on.memory.ledger.filter((entry) => entry.kind === 'MONTH_DEBIT')).toHaveLength(1);
+    expect(on.memory.ledger.filter((entry) => entry.kind === 'MONTH_DEBIT')[0]?.delta).toBe(-10_000n);
+    on.memory.fund(5_000n);
+    await expect(off.accrueForCompletedOrder(context, { shopId: SHOP, orderId: 'new', nowMs: JAN(4) })).resolves.toBe(0n);
+    const afterTopup = await off.overview(context, SHOP, JAN(4));
+    expect(afterTopup).toMatchObject({ balanceVnd: 5_000n, arrearsVnd: 20_000n });
     expect(on.memory.accruals.size).toBe(3);
-    expect(on.memory.wallet?.balanceVnd).toBe(10_000n);
   });
 });
