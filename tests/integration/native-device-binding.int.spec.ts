@@ -465,6 +465,22 @@ describe('native device binding (fixture attestation)', () => {
       expect((await me(native, 'FOOD', back.token)).status).toBe(200);
     });
 
+    it('a proof login of one app leaves the PASSWORD session of the other app alive', async () => {
+      const food = await registerFood();
+      const shipPassword = await app.call('POST', '/client-auth/login', {
+        headers: { 'idempotency-key': randomUUID() },
+        body: loginBody(food.phone, 'SHIP'),
+      });
+      expect(shipPassword.status).toBe(200);
+      const shipToken = String(dataOf(shipPassword).access_token);
+      const again = await login(food.native, food.phone, 'FOOD', 'AUTH');
+      expect(again.response.status).toBe(200);
+      const old = await sessionState(food.token);
+      expect(old.revoked).toBe(true);
+      expect((await sessionState(shipToken)).revoked).toBe(false);
+      expect((await app.call('GET', '/client-auth/me', { bearer: shipToken })).status).toBe(200);
+    });
+
     it('two phones logging in at the same moment serialize: one current binding, the later commit wins, the earlier token is unusable', async () => {
       const food = await registerFood();
       const second = phoneOf();

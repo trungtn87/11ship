@@ -197,13 +197,13 @@ export class ClientLoginService {
     const chosen: PublicContext | null = limited ? 'DRIVER' : defaultContextFor(input.device.app, selectable);
 
     if (proof !== undefined) {
-      await this.sessions.revokePasswordSessionsForUser(context, locked.userId);
+      await this.sessions.revokePasswordSessionsForUser(context, locked.userId, input.device.app);
     }
     const plan =
       proof === undefined ? undefined : await this.deviceBinding.prepare(context, { userId: locked.userId, app: input.device.app, proof });
 
     if (proof === undefined && isPasswordMobilePlatform(input.device.platform)) {
-      await this.sessions.revokeAllForUser(context, locked.userId);
+      await this.sessions.revokeForUserApp(context, locked.userId, input.device.app);
     }
 
     await this.loginLimiter.assertUnlocked(context, attempt);
