@@ -1,3 +1,4 @@
+import { ManagementReport, parseReport, ReportDates, ReportFormat } from './compliance-report.js';
 import { AccessEvent, CompanyFile, parseLibrary } from './documents.js';
 import { parseCalendar } from './calendar.js';
 import { CsrfPort, failureOf } from './accounts-api.js';
@@ -25,6 +26,7 @@ export interface Company {
   planning: boolean;
   today: string;
   can_manage: boolean;
+  can_report: boolean;
   checklist: { key: string; label: string; done: boolean; after: boolean }[];
 }
 
@@ -51,13 +53,24 @@ export function parseCompany(data: Record<string, unknown>): Company | undefined
   }
   return {
     version: data.version, today: data.today, status: data.status, effective_at: data.effective_at,
-    can_manage: data.can_manage, planning: data.planning, profile: profile as Record<string, string>,
+    can_report: data.can_report === true, can_manage: data.can_manage, planning: data.planning, profile: profile as Record<string, string>,
     fields: data.fields, checklist: data.checklist,
   };
 }
 
 const BASE = '/admin/compliance';
 export class ComplianceApi extends ApiClient {
+  report(period?: ReportDates) {
+    const path = BASE + '/reports' + (period ? '?' + new URLSearchParams({ ...period }).toString() : '');
+    return this.call({ method: 'GET', path }, parseReport);
+  }
+
+  exportReport(report: ManagementReport, format: ReportFormat, key: string, csrf: string) {
+    const { from, to, fingerprint } = report;
+    return this.call({ method: 'POST', path: BASE + '/reports/export', csrf, idempotencyKey: key,
+      body: { from, to, format, fingerprint } }, (result) => typeof result.data === 'string' ? result.data : undefined);
+  }
+
   library() {
     return this.call({ method: 'GET', path: BASE + '/documents' }, parseLibrary);
   }
@@ -104,6 +117,19 @@ export class ComplianceApi extends ApiClient {
 
 export class ComplianceSource {
   constructor(private readonly api: ComplianceApi, private readonly session: CsrfPort) {}
+
+  async report(period?: ReportDates) {
+    const result = await this.api.report(period);
+    return result.kind === 'ok' ? result : failureOf(result);
+  }
+
+  async exportReport(report: ManagementReport, format: ReportFormat, key: string) {
+    const csrf = this.session.csrf();
+    if (!csrf) return { kind: 'session-expired' } as const;
+    const result = await this.api.exportReport(report, format, key, csrf);
+    if (result.kind === 'ok') return result;
+    return commandResultOf(result, this.session);
+  }
 
   async library() {
     const result = await this.api.library();
