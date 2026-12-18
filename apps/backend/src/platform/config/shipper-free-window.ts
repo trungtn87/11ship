@@ -13,10 +13,6 @@ export class ShipperFreeWindow {
     this.#untilMs = config.shipperFree?.untilMs;
   }
 
-  chargesWithoutWindow(): boolean {
-    return this.#enabled && this.#untilMs === undefined;
-  }
-
   hasEndedAt(nowMs: number): boolean {
     return this.#enabled && this.#untilMs !== undefined && nowMs >= this.#untilMs;
   }

@@ -84,11 +84,7 @@ describe('initial funding rule at a fixed instant (checked again on every paid a
   });
   it('SHIPPER_FREE_UNTIL unset: a raised top-up minimum never stops a Shipper who already topped up 100.000 (behaviour as on main)', async () => {
     expect(await rig({ confirmed: 100_000n, minimum: 150_000, available: 1000n }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
-    expect(await rig({ confirmed: 1n, minimum: 150_000, available: 1000n }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
-  });
-  it('SHIPPER_FREE_UNTIL unset and switch ON: a shipper who requires initial funding and never topped up is not met', async () => {
-    expect(await rig({ confirmed: 0n, available: 1000n }).initialFundingMet(context, 'driver', Date.now())).toBe(false);
-    expect(await rig({ confirmed: 0n, available: 1000n, initial: false }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
+    expect(await rig({ confirmed: 0n, minimum: 150_000, available: 1000n }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
   });
   it('SHIPPER_FREE_UNTIL set and ended: the current minimum applies to the paid acceptance (100.000 is not enough at 150.000)', async () => {
     expect(await rig({ confirmed: 100_000n, minimum: 150_000, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL)).toBe(false);
@@ -113,14 +109,6 @@ describe('SHIPPER_FEE_ENABLED switch OFF', () => {
   it('switching back ON restores the old rules', async () => {
     expect(await rig({ ...off, feeEnabled: true }).readinessForOrders(context, 'driver')).toEqual({ ready: false, reason: 'FUNDING_TOO_LOW' });
     expect(await rig({ ...off, feeEnabled: true }).fundingForActivation(context, 'driver')).toEqual({ funded: false, reason: 'FUNDING_TOO_LOW' });
-  });
-  it('the same account that never topped up is met while OFF and not met after ON; one who topped up stays met', async () => {
-    const never = { confirmed: 0n, available: 1000n, initial: true } as const;
-    expect(await rig({ ...never, feeEnabled: false }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
-    expect(await rig({ ...never, feeEnabled: true }).initialFundingMet(context, 'driver', Date.now())).toBe(false);
-    const funded = { confirmed: 100_000n, available: 1000n, initial: true, minimum: 150_000 } as const;
-    expect(await rig({ ...funded, feeEnabled: false }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
-    expect(await rig({ ...funded, feeEnabled: true }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
   });
   it('closing the account still needs the money, holds and withdrawals cleared', async () => {
     const tx = { query: async () => ({ rows: [] }) } as unknown as TransactionContext;
