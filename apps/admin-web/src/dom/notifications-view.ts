@@ -354,7 +354,7 @@ export class NotificationsView {
     }
     if (read.rows.length === 0) {
       const filtered = [this.#search?.value, this.#from?.value, this.#to?.value].some((value) => (value ?? '').trim() !== '') || this.#kind?.value !== 'ALL' || this.#status?.value !== 'ALL' || this.#app?.value !== 'ALL';
-      results.replaceChildren(filtered ? emptyPanel('Không tìm thấy thông báo', 'Thử đổi từ khóa hoặc bộ lọc.') : emptyPanel('Chưa có thông báo', 'Thông báo xuất hiện ở đây khi có sự kiện giao hàng, ví hoặc hồ sơ.'));
+      results.replaceChildren(filtered ? emptyPanel('Không tìm thấy thông báo', 'Thử đổi từ khóa hoặc bộ lọc.') : emptyPanel('Chưa có thông báo', 'Thông báo xuất hiện ở đây khi có sự kiện giao hàng, phí dịch vụ hoặc hồ sơ.'));
       return;
     }
     const pages = Math.max(1, Math.ceil(read.total / NOTIFICATION_PAGE_SIZE));

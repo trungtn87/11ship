@@ -259,7 +259,7 @@ export const APP_ERROR_DEFINITIONS = {
   USER_ACCOUNT_ACTIVITY_UNVERIFIED: { status: 503, message: 'The orders, deliveries and records of the account could not be verified; nothing was changed' },
   ACCOUNT_DELETE_PENDING: { status: 409, message: 'The account is being deleted; new orders, deliveries and requests cannot be started' },
   ACCOUNT_DELETE_RATE_LIMITED: { status: 429, message: 'Too many attempts; try again later' },
-  ACCOUNT_DELETE_BALANCE_REMAINS: { status: 409, message: 'Bạn còn số dư. Hãy thêm tài khoản ngân hàng và rút hết tiền trước khi xóa.' },
+  ACCOUNT_DELETE_BALANCE_REMAINS: { status: 409, message: 'Bạn còn số dư. Hãy thêm tài khoản ngân hàng và yêu cầu hoàn hết số dư trước khi xóa.' },
   USER_ACCOUNT_IMPACT_REVIEW_REQUIRED: { status: 409, message: 'This account change is not available until its business impact is reviewed' },
 
   SYSTEM_SETTING_VERSION_CONFLICT: { status: 409, message: 'The settings were changed by another request' },

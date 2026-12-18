@@ -248,7 +248,7 @@ describe('11Ship live build', () => {
       assert.equal(resolveRoute(path, table, state).kind, 'render', path);
     }
     const text = readFileSync(join(live, 'js', 'ship-web', 'src', 'screens.js'), 'utf8');
-    assert.deepEqual([...text.matchAll(/label: '([^']+)', icon: '[A-Za-z]+', href: '\//g)].map((m) => m[1]), ['Trang chủ', 'Đơn hàng', 'Thu nhập', 'Ví', 'Tài khoản']);
+    assert.deepEqual([...text.matchAll(/label: '([^']+)', icon: '[A-Za-z]+', href: '\//g)].map((m) => m[1]), ['Trang chủ', 'Đơn hàng', 'Thu nhập', 'Phí dịch vụ', 'Tài khoản']);
     assert.match(text, /afterRegister: \{ id: 'driver-onboarding' \}/);
   });
 

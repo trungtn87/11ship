@@ -116,8 +116,8 @@ export function finance(r?: ExecutiveReport) {
   if (data?.current) details.append(note(data.current.basisLabel), table(['Chỉ số', 'Giá trị'], data.current.summary.map(s => [
     s.label, typeof s.value === 'number' ? (s.format.includes('vnd') ? money(s.value) : number(s.value)) : s.value ?? missing])));
   else details.append(note(data?.status === 'FORBIDDEN' ? unavailable : missing));
-  return [metrics([['Giá trị tiền hàng', money(r?.trade.goods_vnd)], ['Hoa hồng đã thu', sum('commission')],
-    ['Số dư ví hiện tại', sum('balance')], ['Chênh lệch đối soát', sum('recon_diff')]]), details];
+  return [metrics([['Giá trị tiền hàng', money(r?.trade.goods_vnd)], ['Phí nền tảng đã thu', sum('commission')],
+    ['Số dư phí dịch vụ hiện tại', sum('balance')], ['Chênh lệch đối soát', sum('recon_diff')]]), details];
 }
 
 export function marketing() {

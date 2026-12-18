@@ -22,7 +22,7 @@ const TABS: readonly TabDef[] = [
   { id: 'home', label: 'Trang chủ', icon: 'home', href: '/' },
   { id: 'orders', label: 'Đơn hàng', icon: 'receipt', href: '/orders' },
   { id: 'income', label: 'Thu nhập', icon: 'barChart', href: '/income' },
-  { id: 'wallet', label: 'Ví', icon: 'wallet', href: '/wallet' },
+  { id: 'wallet', label: 'Phí dịch vụ', icon: 'wallet', href: '/wallet' },
   { id: 'account', label: 'Tài khoản', icon: 'user', href: '/account' },
 ];
 
@@ -130,22 +130,22 @@ const income: ScreenDef = {
 const wallet: ScreenDef = {
   id: 'wallet',
   code: 'S04',
-  title: 'Ví',
+  title: 'Phí dịch vụ',
   group: 'Điều hướng',
   path: '/wallet',
   access: 'public',
   variants: DEFAULT,
   render: (env) => {
     const topUp = button({ label: 'Hướng dẫn nạp tiền', kind: 'secondary', icon: 'wallet', id: 'wallet-topup' });
-    const withdraw = button({ label: 'Liên hệ rút tiền', kind: 'secondary', icon: 'banknote', id: 'wallet-withdraw' });
+    const withdraw = button({ label: 'Liên hệ yêu cầu hoàn', kind: 'secondary', icon: 'banknote', id: 'wallet-withdraw' });
     return appPage({
-      title: 'Ví',
+      title: 'Phí dịch vụ',
       nav: nav(env, 'wallet'),
       bodyClass: 'c-stack',
       body: [
-        h('section', { class: 'c-card c-stack c-stack--tight' }, h('p', { class: 'c-lead' }, 'Số dư'), h('p', { class: 'c-title' }, '—'), h('p', { class: 'c-reason' }, 'Chưa có dữ liệu ví.')),
-        gate(topUp, 'Nạp tiền sẽ có khi ví sẵn sàng.'),
-        gate(withdraw, 'Rút tiền sẽ có khi ví sẵn sàng.'),
+        h('section', { class: 'c-card c-stack c-stack--tight' }, h('p', { class: 'c-lead' }, 'Số dư'), h('p', { class: 'c-title' }, '—'), h('p', { class: 'c-reason' }, 'Chưa có dữ liệu phí dịch vụ.')),
+        gate(topUp, 'Nạp tiền sẽ có khi phí dịch vụ sẵn sàng.'),
+        gate(withdraw, 'Yêu cầu hoàn sẽ có khi phí dịch vụ sẵn sàng.'),
         h('div', { class: 'c-center' }, chip(STATE_COPY.soon, 'soon')),
       ],
     });
@@ -229,7 +229,7 @@ const account: ScreenDef = {
             listItem({ icon: 'user', title: 'Hồ sơ shipper', sub: status === 'NONE' ? 'Chưa gửi hồ sơ — gửi ngay' : 'Xem trạng thái hồ sơ', onClick: () => env.go(status === 'NONE' ? 'driver-onboarding' : 'driver-status') }),
             listItem({ icon: 'user', title: 'Thông tin cá nhân', sub: 'Họ tên và số điện thoại đăng nhập', onClick: () => env.go('profile') }),
             listItem({ icon: 'banknote', title: 'Tài khoản ngân hàng', soon: true }),
-            listItem({ icon: 'wallet', title: 'Ví', soon: true }),
+            listItem({ icon: 'wallet', title: 'Phí dịch vụ', soon: true }),
             listItem({ icon: 'key', title: 'Đặt lại mật khẩu', onClick: () => env.go('reset') }),
             env.mode === 'live' && !env.isWired('auth.logout')
               ? listItem({ icon: 'logout', title: 'Đăng xuất', sub: env.featureReason('auth.logout'), soon: true })

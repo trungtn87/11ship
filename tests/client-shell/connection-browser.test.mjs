@@ -717,7 +717,7 @@ describe('11Ship in a real browser', () => {
         nav: [...document.querySelectorAll('nav a')].map((el) => el.textContent.trim()),
       })`);
       assert.ok(facts.switchDisabled === 'true' || facts.switchDisabled === true, 'Online stays unavailable');
-      assert.deepEqual(facts.nav, ['Trang chủ', 'Đơn hàng', 'Thu nhập', 'Ví', 'Tài khoản'], 'navigation is kept while offline');
+      assert.deepEqual(facts.nav, ['Trang chủ', 'Đơn hàng', 'Thu nhập', 'Phí dịch vụ', 'Tài khoản'], 'navigation is kept while offline');
     });
   });
 });

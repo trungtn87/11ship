@@ -338,7 +338,7 @@ void main() {
             onAccept: () {}),
       );
       expect(find.byKey(const Key('m06-offer-not-eligible')), findsOneWidget);
-      expect(containing('Số dư ví khả dụng chưa đủ'), findsOneWidget);
+      expect(containing('Số dư phí dịch vụ khả dụng chưa đủ'), findsOneWidget);
       expect(containing('đạt số đơn tối đa'), findsOneWidget);
       expect(containing('BALANCE_TOO_LOW'), findsNothing);
       expect(

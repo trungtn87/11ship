@@ -77,7 +77,7 @@ export const CONFIG_FIELDS: Record<ConfigKind, readonly FieldSpec[]> = {
   ],
   WALLET: [
     { key: 'topup_min_vnd', label: 'Nạp tối thiểu mỗi yêu cầu', type: 'integer', min: 1, max: 1_000_000_000, unit: 'đ' },
-    { key: 'withdraw_min_vnd', label: 'Rút tối thiểu (tham số lịch sử, không áp dụng khi đóng hoạt động)', type: 'integer', min: 1, max: 1_000_000_000, unit: 'đ' },
+    { key: 'withdraw_min_vnd', label: 'Yêu cầu hoàn tối thiểu (tham số lịch sử, không áp dụng khi đóng hoạt động)', type: 'integer', min: 1, max: 1_000_000_000, unit: 'đ' },
   ],
   ELIGIBILITY: [
     { key: 'external_max_deliveries', label: 'Số đơn tối đa shipper ngoài giữ cùng lúc', type: 'integer', min: 1, max: 20, unit: 'đơn' },
@@ -141,7 +141,7 @@ export function describeChange(change: ConfigChange): string {
     if (m.param_key === 'fee_answer_minutes') {
       return `Thời gian trả lời đề xuất phí: ${Number(m.old_value).toLocaleString('vi-VN')} phút → ${Number(m.new_value).toLocaleString('vi-VN')} phút`;
     }
-    return `${m.param_key === 'topup_min_vnd' ? 'Nạp tối thiểu' : 'Rút tối thiểu'}: ${Number(m.old_value).toLocaleString('vi-VN')} đ → ${Number(m.new_value).toLocaleString('vi-VN')} đ`;
+    return `${m.param_key === 'topup_min_vnd' ? 'Nạp tối thiểu' : 'Yêu cầu hoàn tối thiểu'}: ${Number(m.old_value).toLocaleString('vi-VN')} đ → ${Number(m.new_value).toLocaleString('vi-VN')} đ`;
   }
   const pairs: string[] = [];
   for (const key of Object.keys(m)) {

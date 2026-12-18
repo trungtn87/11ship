@@ -103,7 +103,7 @@ describe('M12 administration web (real browser)', () => {
     await page.goto(`${origin}/overview`);
     await page.waitFor(`document.querySelector('#overview-title') && document.querySelectorAll('.ov-card').length >= 10`);
     const text = await page.evaluate<string>(`document.body.innerText`);
-    for (const expected of ['Phát sinh trong kỳ', 'Trạng thái hiện tại', 'Việc cần xử lý', 'Order phát sinh', 'Delivery tạo mới', 'Quán đang nhận đơn', 'Tổng số dư ví', 'giờ Việt Nam', 'Hồ sơ quán không có bước duyệt']) {
+    for (const expected of ['Phát sinh trong kỳ', 'Trạng thái hiện tại', 'Việc cần xử lý', 'Order phát sinh', 'Delivery tạo mới', 'Quán đang nhận đơn', 'Tổng số dư phí dịch vụ', 'giờ Việt Nam', 'Hồ sơ quán không có bước duyệt']) {
       expect(text).toContain(expected);
     }
     expect(await page.text('#overview-stamp')).toMatch(/^Cập nhật lúc \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2} \(giờ Việt Nam\)$/);
@@ -143,9 +143,9 @@ describe('M12 administration web (real browser)', () => {
     await page.waitFor(`document.querySelector('#overview-title') && document.querySelectorAll('.ov-card').length >= 10`);
     const all = await cards(page);
     const find = (label: string): string => all.find((card) => card.startsWith(label)) as string;
-    expect(find('Tổng số dư ví')).toContain('Bạn không có quyền xem số này');
+    expect(find('Tổng số dư phí dịch vụ')).toContain('Bạn không có quyền xem số này');
     expect(find('Quán đang nhận đơn')).toContain('Bạn không có quyền xem số này');
-    expect(find('Hoa hồng đã thu')).toContain('Bạn không có quyền xem số này');
+    expect(find('Phí nền tảng đã thu')).toContain('Bạn không có quyền xem số này');
     expect(find('Delivery tạo mới')).not.toContain('không có quyền');
     expect(find('Shipper bật nhận đơn')).not.toContain('không có quyền');
     await shot(page, 'm12a-overview-admin-limited');
@@ -233,7 +233,7 @@ describe('M12 administration web (real browser)', () => {
     await showRankingCard();
     await shot(page, 'm12d-ranking-on');
     const before = (await app.pool.query(`SELECT int_value::text AS v FROM app.shipper_wallet_parameters WHERE param_key = 'topup_min_vnd'`)).rows[0].v as string;
-    await pressInCard(page, 'Shipper, ví và hoa hồng', 'Sửa');
+    await pressInCard(page, 'Shipper, phí dịch vụ và phí nền tảng', 'Sửa');
     await page.waitFor(`document.querySelector('.dialog #cfg-f-topup_min_vnd')`);
     expect(await page.evaluate<boolean>(`document.querySelector('.dialog .btn-primary').disabled`)).toBe(true);
     await page.fill('#cfg-f-topup_min_vnd', String(Number(before) + 5000));
@@ -246,7 +246,7 @@ describe('M12 administration web (real browser)', () => {
     await press(page, 'Xác nhận lưu', "document.querySelector('.dialog')");
     await page.waitFor(`!document.querySelector('.dialog') && document.body.innerText.includes('Đã lưu cấu hình')`);
     expect((await app.pool.query(`SELECT int_value::text AS v FROM app.shipper_wallet_parameters WHERE param_key = 'topup_min_vnd'`)).rows[0].v).toBe(String(Number(before) + 5000));
-    await pressInCard(page, 'Shipper, ví và hoa hồng', 'Lịch sử thay đổi');
+    await pressInCard(page, 'Shipper, phí dịch vụ và phí nền tảng', 'Lịch sử thay đổi');
     await page.waitFor(`document.body.innerText.includes('Lý do: Điều chỉnh mức nạp tối thiểu')`);
     await shot(page, 'm12d-config-history');
     await press(page, 'Hoàn nguyên giá trị này');
@@ -289,7 +289,7 @@ describe('M12 administration web (real browser)', () => {
 
     await press(page, 'Tiền và đối soát', "document.querySelector('[aria-label=\"Loại báo cáo\"]')");
     await page.waitFor(`document.body.innerText.includes('Đối soát: chênh lệch') && document.body.innerText.includes('Theo ngày ghi sổ cái')`);
-    expect(await page.evaluate<string>(`document.body.innerText`)).toContain('Nạp ví đã duyệt');
+    expect(await page.evaluate<string>(`document.body.innerText`)).toContain('Nạp phí dịch vụ đã duyệt');
     await shot(page, 'm12e-reports-money-desktop');
     await press(page, 'Shipper', "document.querySelector('[aria-label=\"Loại báo cáo\"]')");
     await page.waitFor(`document.body.innerText.includes('Số shipper nhận đơn trong kỳ')`);
@@ -373,7 +373,7 @@ describe('M12 administration web (real browser)', () => {
     const buttons = await page.evaluate<number>(`[...document.querySelectorAll('#backup-table button')].filter((b) => b.textContent === 'Yêu cầu khôi phục').length`);
     expect(buttons).toBe(1);
     const tableText = await page.evaluate<string>(`document.querySelector('#backup-table').innerText`);
-    expect(tableText).toContain('ví và sổ cái không khớp');
+    expect(tableText).toContain('phí dịch vụ và sổ cái không khớp');
     expect(tableText).toContain('Thành công, chỉ trên VPS');
     expect(tableText).not.toContain('Thành công ngoài VPS');
     const facts = await page.text('#backup-facts');

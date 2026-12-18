@@ -15,10 +15,10 @@ class SampleWalletSource extends WalletSource implements WalletWrites {
     final DateTime t = _now;
     _txns.addAll(<WalletTxn>[
       WalletTxn(id: 't1', type: TxnType.topup, amount: 150000, at: DateTime(t.year, t.month, t.day, 9, 30), status: TxnStatus.success, title: 'Nạp tiền thành công', requestCode: 'NP202610150001'),
-      WalletTxn(id: 't2', type: TxnType.commission, amount: -1000, at: DateTime(t.year, t.month, t.day, 10, 25), status: TxnStatus.success, title: 'Hoa hồng đơn hàng', orderRef: 'Đơn #DH250915001'),
-      WalletTxn(id: 't3', type: TxnType.hold, amount: 2000, at: DateTime(t.year, t.month, t.day, 10, 20), status: TxnStatus.processing, title: 'Tạm giữ hoa hồng (2 đơn)', orderRef: 'Đang giao hàng'),
+      WalletTxn(id: 't2', type: TxnType.commission, amount: -1000, at: DateTime(t.year, t.month, t.day, 10, 25), status: TxnStatus.success, title: 'Phí nền tảng đơn hàng', orderRef: 'Đơn #DH250915001'),
+      WalletTxn(id: 't3', type: TxnType.hold, amount: 2000, at: DateTime(t.year, t.month, t.day, 10, 20), status: TxnStatus.processing, title: 'Tạm giữ phí nền tảng (2 đơn)', orderRef: 'Đang giao hàng'),
       WalletTxn(id: 't4', type: TxnType.release, amount: 1000, at: DateTime(t.year, t.month, t.day - 1, 15, 20), status: TxnStatus.success, title: 'Giải phóng tạm giữ', orderRef: 'Đơn đã hủy'),
-      WalletTxn(id: 't5', type: TxnType.withdraw, amount: -100000, at: DateTime(t.year, t.month, t.day - 3, 14, 20), status: TxnStatus.success, title: 'Rút tiền thành công', requestCode: 'RT202610120001'),
+      WalletTxn(id: 't5', type: TxnType.withdraw, amount: -100000, at: DateTime(t.year, t.month, t.day - 3, 14, 20), status: TxnStatus.success, title: 'Yêu cầu hoàn thành công', requestCode: 'RT202610120001'),
       WalletTxn(id: 't6', type: TxnType.topup, amount: 200000, at: DateTime(t.year, t.month, t.day - 5, 9, 10), status: TxnStatus.success, title: 'Nạp tiền thành công', requestCode: 'NP202610100001'),
     ]);
     _topups['NP202610150001'] = TopupRequest(code: 'NP202610150001', amount: 150000, createdAt: DateTime(t.year, t.month, t.day, 9, 30), status: TopupStatus.confirmed, transfer: kSampleTransfer);
@@ -66,7 +66,7 @@ class SampleWalletSource extends WalletSource implements WalletWrites {
   @override
   Future<WalletLoad<WithdrawalRequest>> withdrawal(String code) async {
     final WithdrawalRequest? found = _withdrawals[code];
-    return found == null ? const WalletFailed<WithdrawalRequest>('Không tìm thấy yêu cầu rút.') : WalletReady<WithdrawalRequest>(found);
+    return found == null ? const WalletFailed<WithdrawalRequest>('Không tìm thấy yêu cầu hoàn.') : WalletReady<WithdrawalRequest>(found);
   }
 
   @override
@@ -89,7 +89,7 @@ class SampleWalletSource extends WalletSource implements WalletWrites {
     final WithdrawalRequest request = WithdrawalRequest(code: _code('RT'), amount: amount, createdAt: _now, status: WithdrawalStatus.pending, account: kSampleAccount);
     _withdrawals[request.code] = request;
     _held += amount;
-    _txns.add(WalletTxn(id: 'w${request.code}', type: TxnType.withdraw, amount: -amount, at: _now, status: TxnStatus.pending, title: 'Rút tiền (chờ xử lý)', requestCode: request.code));
+    _txns.add(WalletTxn(id: 'w${request.code}', type: TxnType.withdraw, amount: -amount, at: _now, status: TxnStatus.pending, title: 'Yêu cầu hoàn (chờ xử lý)', requestCode: request.code));
     return request;
   }
 

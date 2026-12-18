@@ -251,8 +251,8 @@ export class BackupsView {
       'ul',
       { class: 'plain-list' },
       h('li', {}, `Bản sao lưu: ${BACKUP_KIND_LABEL[item.kind]} lúc ${formatDateTime(item.startedAt)} (giờ Việt Nam), phiên bản dữ liệu ${item.schemaVersion ?? '—'}.`),
-      h('li', {}, 'Mọi thay đổi SAU thời điểm này sẽ mất: đơn, giao hàng, giao dịch ví, tài khoản và phản ánh phát sinh sau đó phải được đối chiếu thủ công.'),
-      h('li', {}, 'Vận hành sẽ khóa ghi, sao lưu trạng thái hiện tại trước, khôi phục vào cơ sở dữ liệu mới, đối chiếu ví/hold/đơn/giao dịch rồi mới mở lại.'),
+      h('li', {}, 'Mọi thay đổi SAU thời điểm này sẽ mất: đơn, giao hàng, giao dịch phí dịch vụ, tài khoản và phản ánh phát sinh sau đó phải được đối chiếu thủ công.'),
+      h('li', {}, 'Vận hành sẽ khóa ghi, sao lưu trạng thái hiện tại trước, khôi phục vào cơ sở dữ liệu mới, đối chiếu phí dịch vụ/hold/đơn/giao dịch rồi mới mở lại.'),
       h('li', {}, 'Thanh toán, thông báo và tin nhắn cũ không được gửi lại.'),
       h('li', {}, 'Yêu cầu này chỉ ghi nhận ý định. Không có dữ liệu nào bị thay đổi cho đến khi vận hành thực hiện.'),
     );

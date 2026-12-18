@@ -149,8 +149,8 @@ enum TxnFilter { all, topup, withdraw, commission, hold }
 String txnFilterLabel(TxnFilter filter) => switch (filter) {
       TxnFilter.all => 'Tất cả',
       TxnFilter.topup => 'Nạp tiền',
-      TxnFilter.withdraw => 'Rút tiền',
-      TxnFilter.commission => 'Hoa hồng',
+      TxnFilter.withdraw => 'Yêu cầu hoàn',
+      TxnFilter.commission => 'Phí nền tảng',
       TxnFilter.hold => 'Tạm giữ',
     };
 

@@ -28,7 +28,7 @@ const asPlain = (value: ConfigValue['value'] | undefined): number | boolean | un
 const OWNER_LABELS: Readonly<Record<string, string>> = {
   M01: 'Tài khoản & Xác thực',
   M02: 'Quán & Thực đơn',
-  M04: 'Ví & Tài chính',
+  M04: 'Phí dịch vụ & Tài chính',
   M06: 'Phí & Điều kiện giao',
   M08: 'Thông báo',
   'M12-F': 'Nhật ký & Sao lưu',

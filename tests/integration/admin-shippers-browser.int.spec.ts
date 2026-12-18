@@ -185,7 +185,7 @@ describe('admin Shippers (real browser)', () => {
     await page.goto(`${origin}/operations/shippers/${idA}`);
     await page.waitFor(`document.querySelector('#shipper-detail-title') && document.body.innerText.includes('Lịch sử thao tác')`);
     const text = await page.evaluate<string>(`document.body.innerText`);
-    for (const expected of [NAME_A, 'Tài khoản ngân hàng', 'Vietcombank', 'Chờ xác minh', 'Trạng thái nhận đơn', 'Ví chưa sẵn sàng', 'Phân loại nội bộ', 'EXTERNAL']) {
+    for (const expected of [NAME_A, 'Tài khoản ngân hàng', 'Vietcombank', 'Chờ xác minh', 'Trạng thái nhận đơn', 'Phí dịch vụ chưa sẵn sàng', 'Phân loại nội bộ', 'EXTERNAL']) {
       expect(text).toContain(expected);
     }
     await page.reload();
@@ -210,7 +210,7 @@ describe('admin Shippers (real browser)', () => {
     expect((await driverRow(idA)).driver_type).toBe('PLATFORM');
 
     const after = await page.evaluate<string>(`document.body.innerText`);
-    expect(after).toContain('Ví chưa sẵn sàng');
+    expect(after).toContain('Phí dịch vụ chưa sẵn sàng');
     for (const label of ['Admin xác minh ngân hàng', 'Admin đổi phân loại nội bộ']) {
       expect(after).toContain(label);
     }

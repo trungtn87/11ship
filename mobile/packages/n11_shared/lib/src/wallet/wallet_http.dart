@@ -49,25 +49,25 @@ String _refusalText(String? code) {
     case 'TOPUP_NOT_ALLOWED_WHEN_CLOSING':
       return 'Đang đóng hoạt động, không thể tạo yêu cầu nạp mới.';
     case 'WITHDRAWAL_ONLY_WHEN_CLOSING':
-      return 'Chỉ rút tiền khi bạn dừng hoạt động. Hãy gửi yêu cầu dừng hoạt động trước.';
+      return 'Chỉ yêu cầu hoàn khi bạn dừng hoạt động. Hãy gửi yêu cầu dừng hoạt động trước.';
     case 'DRIVER_HAS_ACTIVE_WORK':
-      return 'Bạn còn đơn đang giao. Hãy hoàn tất đơn trước khi rút toàn bộ số dư.';
+      return 'Bạn còn đơn đang giao. Hãy hoàn tất đơn trước khi yêu cầu hoàn số dư.';
     case 'DRIVER_WALLET_NOT_SETTLED':
-      return 'Ví còn khoản đang chờ xử lý (tiền tạm giữ, yêu cầu nạp hoặc rút). Hãy chờ xử lý xong rồi rút toàn bộ số dư.';
+      return 'Phí dịch vụ còn khoản đang chờ xử lý (tiền tạm giữ, yêu cầu nạp hoặc hoàn). Hãy chờ xử lý xong rồi yêu cầu hoàn số dư.';
     case 'WITHDRAWAL_AMOUNT_BELOW_MINIMUM':
-      return 'Số tiền rút thấp hơn mức tối thiểu hiện tại.';
+      return 'Số tiền hoàn thấp hơn mức tối thiểu hiện tại.';
     case 'WITHDRAWAL_INSUFFICIENT_AVAILABLE':
-      return 'Số dư khả dụng không đủ để rút số tiền này.';
+      return 'Số dư khả dụng không đủ để yêu cầu hoàn số tiền này.';
     case 'WITHDRAWAL_BANK_NOT_VERIFIED':
-      return 'Tài khoản ngân hàng của bạn chưa được Admin xác minh nên chưa rút tiền được.';
+      return 'Tài khoản ngân hàng của bạn chưa được Admin xác minh nên chưa yêu cầu hoàn được.';
     case 'WITHDRAWAL_STATE_CONFLICT':
-      return 'Yêu cầu rút đã được Admin nhận xử lý nên không hủy được nữa.';
+      return 'Yêu cầu hoàn đã được Admin nhận xử lý nên không hủy được nữa.';
     case 'VERSION_CONFLICT':
       return 'Yêu cầu vừa thay đổi. Đã tải lại, hãy kiểm tra rồi thử lại.';
     case 'DRIVER_STATE_CONFLICT':
       return 'Hồ sơ shipper đã đóng nên không thực hiện được thao tác này.';
     case 'ROLE_NOT_AVAILABLE':
-      return 'Hãy đăng nhập bằng tài khoản shipper để dùng ví.';
+      return 'Hãy đăng nhập bằng tài khoản shipper để dùng phí dịch vụ.';
     case 'IDEMPOTENCY_KEY_REUSED':
       return 'Yêu cầu trước đó chưa hoàn tất. Hãy mở lại màn hình rồi thử lại.';
     default:
@@ -86,7 +86,7 @@ String _readMessage(Object error) {
         return 'Không có kết nối tới máy chủ. Kiểm tra mạng rồi thử lại.';
       default:
         if (error.code == 'ROLE_NOT_AVAILABLE') {
-          return 'Hãy đăng nhập bằng tài khoản shipper để xem ví.';
+          return 'Hãy đăng nhập bằng tài khoản shipper để xem phí dịch vụ.';
         }
         return 'Máy chủ chưa trả được dữ liệu. Vui lòng thử lại.';
     }
@@ -229,13 +229,13 @@ WalletTxn _parseTxn(Object? data) {
         amount: amount,
         at: at,
         status: status,
-        title: status == TxnStatus.success ? 'Rút tiền thành công' : (status == TxnStatus.cancelled ? 'Yêu cầu rút đã hủy' : 'Yêu cầu rút (đang xử lý)'),
+        title: status == TxnStatus.success ? 'Yêu cầu hoàn thành công' : (status == TxnStatus.cancelled ? 'Yêu cầu hoàn đã hủy' : 'Yêu cầu hoàn (đang xử lý)'),
         requestCode: requestCode,
       );
     case 'commission':
-      return WalletTxn(id: id, type: TxnType.commission, amount: amount, at: at, status: status, title: 'Hoa hồng đơn hàng', orderRef: orderRef);
+      return WalletTxn(id: id, type: TxnType.commission, amount: amount, at: at, status: status, title: 'Phí nền tảng đơn hàng', orderRef: orderRef);
     case 'hold':
-      return WalletTxn(id: id, type: TxnType.hold, amount: amount.abs(), at: at, status: status, title: 'Tạm giữ hoa hồng', orderRef: orderRef);
+      return WalletTxn(id: id, type: TxnType.hold, amount: amount.abs(), at: at, status: status, title: 'Tạm giữ phí nền tảng', orderRef: orderRef);
     case 'release':
       return WalletTxn(id: id, type: TxnType.release, amount: amount.abs(), at: at, status: status, title: 'Giải phóng tạm giữ', orderRef: orderRef);
     case 'adjustment':
@@ -303,9 +303,9 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
           _keys[intent] = (key: key, replayExpired: true);
         }
         if (path.startsWith('/bank')) throw refusal;
-        final String requestKind = path.startsWith('/topup-requests') ? 'nạp tiền' : 'rút tiền';
+        final String requestKind = path.startsWith('/topup-requests') ? 'nạp tiền' : 'yêu cầu hoàn';
         throw WalletFailure(
-          withRequestTrace('Đã hết hạn truy vấn kết quả. Hãy mở Ví để kiểm tra yêu cầu $requestKind trước đó trước khi gửi yêu cầu mới.', refusal.requestId),
+          withRequestTrace('Đã hết hạn truy vấn kết quả. Hãy mở Phí dịch vụ để kiểm tra yêu cầu $requestKind trước đó trước khi gửi yêu cầu mới.', refusal.requestId),
           outcomeUnknown: true,
         );
       }
@@ -365,7 +365,7 @@ mixin HttpTopupSource on WalletSource implements TopupWriter {
     try {
       return await _write('topup:$amount', 'POST', '/topup-requests', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _request);
     } on FormatException {
-      throw const WalletFailure('Máy chủ đã nhận yêu cầu nhưng phản hồi không đúng định dạng. Hãy mở lại ví để xem yêu cầu.', outcomeUnknown: true);
+      throw const WalletFailure('Máy chủ đã nhận yêu cầu nhưng phản hồi không đúng định dạng. Hãy mở lại phí dịch vụ để xem yêu cầu.', outcomeUnknown: true);
     }
   }
 
@@ -393,7 +393,7 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
   WalletWrites? get writes => session.status == SessionStatus.signedIn ? this : null;
 
   @override
-  String get notWiredReason => 'Hãy đăng nhập bằng tài khoản shipper để dùng ví.';
+  String get notWiredReason => 'Hãy đăng nhập bằng tài khoản shipper để dùng phí dịch vụ.';
 
   @override
   int get minTopup => _minTopup;
@@ -488,7 +488,7 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
       }
       final Map<String, Object?> account = _map(raw);
       if (account['can_withdraw'] != true) {
-        return const WalletFailed<ReceivingAccount>('Tài khoản ngân hàng của bạn chưa được Admin xác minh nên chưa rút tiền được. Hãy kiểm tra ở Hồ sơ shipper.');
+        return const WalletFailed<ReceivingAccount>('Tài khoản ngân hàng của bạn chưa được Admin xác minh nên chưa yêu cầu hoàn được. Hãy kiểm tra ở Hồ sơ shipper.');
       }
       return WalletReady<ReceivingAccount>(ReceivingAccount(bankName: _bankName(_text(account['bank_code'])), maskedNumber: _maskedNumber(_text(account['account_number_masked'])), holder: _text(account['account_holder'])));
     } on Object catch (error) {
@@ -501,7 +501,7 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
     try {
       return await _write('withdraw:$amount', 'POST', '/withdrawals', <String, Object?>{'amount_vnd': amount}, ok: const <int>{201}, parse: _parseWithdrawal);
     } on FormatException {
-      throw const WalletFailure('Máy chủ đã nhận yêu cầu rút nhưng phản hồi không đúng định dạng. Hãy mở lại ví để xem yêu cầu.', outcomeUnknown: true);
+      throw const WalletFailure('Máy chủ đã nhận yêu cầu hoàn nhưng phản hồi không đúng định dạng. Hãy mở lại phí dịch vụ để xem yêu cầu.', outcomeUnknown: true);
     }
   }
 
@@ -578,7 +578,7 @@ class HttpShopWalletSource extends NotWiredWalletSource with HttpTopupSource {
   @override
   String get _base => '/v1/shop/me/wallet';
   @override
-  String get notWiredReason => 'Đăng nhập bằng tài khoản quán để xem ví.';
+  String get notWiredReason => 'Đăng nhập bằng tài khoản quán để xem phí dịch vụ.';
   @override
   TopupWriter? get topupWriter => _active ? this : null;
 

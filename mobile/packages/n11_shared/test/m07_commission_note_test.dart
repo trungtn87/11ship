@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:n11_shared/n11_shared.dart';
 
-const String _freeText = 'Chuyến này miễn hoa hồng';
-const String _oldText = 'Hoa hồng đã được thu theo quy định ví';
+const String _freeText = 'Chuyến này miễn phí nền tảng';
+const String _oldText = 'Phí nền tảng đã được thu theo quy định phí dịch vụ';
 
 DeliveryView _completed({int? commissionVnd}) => DeliveryView(
       deliveryId: 'r-commission',

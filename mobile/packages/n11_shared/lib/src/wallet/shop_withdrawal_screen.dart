@@ -15,9 +15,9 @@ import 'wallet_views.dart';
 
 enum ShopWalletPage {
   bank('Tài khoản ngân hàng'),
-  withdraw('Rút tiền'),
-  history('Yêu cầu rút tiền'),
-  detail('Chi tiết yêu cầu rút');
+  withdraw('Yêu cầu hoàn'),
+  history('Yêu cầu hoàn'),
+  detail('Chi tiết yêu cầu hoàn');
 
   const ShopWalletPage(this.title);
   final String title;
@@ -77,7 +77,7 @@ class _ShopWithdrawalScreenState extends State<ShopWithdrawalScreen> {
         setState(() => error = switch (e) {
               WalletFailure() => e.message,
               AuthFailure(code: 'SHOP_WITHDRAWAL_OPEN') =>
-                'Quán còn yêu cầu rút tiền chưa hoàn tất. Hãy chờ xử lý hoặc hủy yêu cầu đang chờ trước khi đổi tài khoản.',
+                'Quán còn yêu cầu hoàn chưa hoàn tất. Hãy chờ xử lý hoặc hủy yêu cầu đang chờ trước khi đổi tài khoản.',
               AuthFailure() => failureMessage(e),
               _ =>
                 failureMessage(const AuthFailure(AuthFailureKind.badResponse)),
@@ -241,17 +241,17 @@ class _ShopWithdrawalScreenState extends State<ShopWithdrawalScreen> {
       N11Card(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Số tiền có thể rút', style: N11Text.bodyStrong),
+        const Text('Số tiền có thể hoàn', style: N11Text.bodyStrong),
         Text(formatWalletVnd(options.maximum), style: N11Text.title),
         const Text(
-            'Từ ví chính sau khi tính phí tháng hiện tại và các yêu cầu đang chờ. Tiền khuyến mãi không rút được.'),
+            'Từ số dư phí dịch vụ sau khi tính phí tháng hiện tại và các yêu cầu đang chờ. Tiền khuyến mãi không hoàn được.'),
       ])),
       Text(options.bank == null
           ? 'Chưa có tài khoản ngân hàng'
           : '${options.bank!.name} · ${options.bank!.masked} · ${options.bank!.label}'),
       N11Field(
           fieldKey: const Key('withdraw-amount'),
-          label: 'Số tiền rút (đồng)',
+          label: 'Số tiền hoàn (đồng)',
           controller: amount,
           keyboard: TextInputType.number,
           enabled: !busy && !retryAmount && options.allowed,
@@ -260,7 +260,7 @@ class _ShopWithdrawalScreenState extends State<ShopWithdrawalScreen> {
       const Text(
           'Tiền được trừ ngay khi tạo yêu cầu và được hoàn lại khi hủy.'),
       N11Button(
-          label: retryAmount ? 'Gửi lại yêu cầu' : 'Tạo yêu cầu rút tiền',
+          label: retryAmount ? 'Gửi lại yêu cầu' : 'Tạo yêu cầu hoàn',
           onPressed: !busy &&
                   options.allowed &&
                   value > 0 &&
@@ -292,10 +292,10 @@ class _ShopWithdrawalScreenState extends State<ShopWithdrawalScreen> {
         Text(
             '${request.account.bankName} · ${request.account.maskedNumber}\n${request.account.holder}'),
         if (request.canCancel) ...[
-          const Text('Hủy yêu cầu sẽ hoàn lại số tiền vào ví chính.'),
+          const Text('Hủy yêu cầu sẽ hoàn lại số tiền vào phí dịch vụ.'),
           N11Button(
               kind: ButtonKind.secondary,
-              label: 'Hủy yêu cầu rút',
+              label: 'Hủy yêu cầu hoàn',
               onPressed: busy
                   ? null
                   : () => run(() async {
@@ -328,7 +328,7 @@ class _ShopWithdrawalScreenState extends State<ShopWithdrawalScreen> {
             load: () => source.withdrawalPage(cursor),
             builder: (page) => vstack([
                   if (page.items.isEmpty)
-                    const Text('Chưa có yêu cầu rút tiền.'),
+                    const Text('Chưa có yêu cầu hoàn.'),
                   for (final request in page.items)
                     N11ListItem(
                         icon: Icons.receipt_long_outlined,

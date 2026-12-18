@@ -177,7 +177,7 @@ export function withdrawalActions(status: WithdrawalStatus): readonly Withdrawal
 }
 
 export type LedgerType = 'TOPUP' | 'WITHDRAW' | 'COMMISSION' | 'HOLD' | 'RELEASE';
-export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = { TOPUP: 'Nạp tiền', WITHDRAW: 'Rút tiền', COMMISSION: 'Hoa hồng', HOLD: 'Tạm giữ', RELEASE: 'Giải phóng tạm giữ' };
+export const LEDGER_TYPE_LABEL: Record<LedgerType, string> = { TOPUP: 'Nạp tiền', WITHDRAW: 'Yêu cầu hoàn', COMMISSION: 'Phí nền tảng', HOLD: 'Tạm giữ', RELEASE: 'Giải phóng tạm giữ' };
 export type LedgerStatus = 'SUCCESS' | 'PENDING' | 'FAILED';
 export const LEDGER_STATUS_LABEL: Record<LedgerStatus, string> = { SUCCESS: 'Thành công', PENDING: 'Đang xử lý', FAILED: 'Thất bại' };
 
@@ -246,12 +246,12 @@ export const WALLET_PARAM_DEFAULTS: WalletParams = { minTopup: 100_000, minWithd
 export type WalletParamKey = keyof WalletParams;
 export const WALLET_PARAM_LABEL: Record<WalletParamKey, string> = {
   minTopup: 'Nạp tối thiểu mỗi lần',
-  minWithdraw: 'Rút tối thiểu (tham số lịch sử)',
-  commissionPerOrder: 'Hoa hồng mỗi đơn giao thành công',
+  minWithdraw: 'Yêu cầu hoàn tối thiểu (tham số lịch sử)',
+  commissionPerOrder: 'Phí nền tảng mỗi đơn giao thành công',
 };
 export const WALLET_PARAM_HINT: Record<WalletParamKey, string> = {
   minTopup: 'Shipper không thể tạo yêu cầu nạp thấp hơn mức này.',
-  minWithdraw: 'Shipper không thể tạo yêu cầu rút thấp hơn mức này.',
+  minWithdraw: 'Shipper không thể tạo yêu cầu hoàn thấp hơn mức này.',
   commissionPerOrder: 'Số tiền tạm giữ khi nhận đơn và thu khi đơn hoàn thành. Chỉ áp dụng cho giao dịch mới.',
 };
 export const WALLET_PARAM_RANGE: Record<WalletParamKey, { readonly min: number; readonly max: number }> = {

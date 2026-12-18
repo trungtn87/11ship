@@ -146,8 +146,8 @@ String m06ReasonText(String code) => switch (code) {
       'OUT_OF_SEARCH_RADIUS' => 'Bạn ở ngoài bán kính nhận đơn (3 km).',
       'ACTIVE_LIMIT_REACHED' =>
         'Bạn đã đạt số đơn tối đa được phép nhận cùng lúc.',
-      'WALLET_UNAVAILABLE' => 'Chưa đọc được số dư ví.',
-      'BALANCE_TOO_LOW' => 'Số dư ví khả dụng chưa đủ để nhận đơn này.',
+      'WALLET_UNAVAILABLE' => 'Chưa đọc được số dư phí dịch vụ.',
+      'BALANCE_TOO_LOW' => 'Số dư phí dịch vụ khả dụng chưa đủ để nhận đơn này.',
       'DEPENDENCY_NOT_READY' => 'Hệ thống nhận đơn chưa sẵn sàng.',
       'ROUTE_DATA_UNAVAILABLE' =>
         'Chưa tính được tuyến đường, nên chưa thể ghép đơn.',

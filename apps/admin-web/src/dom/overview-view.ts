@@ -58,7 +58,7 @@ const TODO_LABEL: Record<string, string> = {
   shipper_profiles_pending: 'Hồ sơ shipper chờ duyệt',
   shop_profiles_pending: 'Hồ sơ quán chờ duyệt',
   topups_pending: 'Yêu cầu nạp tiền chờ xử lý',
-  withdrawals_pending: 'Yêu cầu rút tiền chờ xử lý',
+  withdrawals_pending: 'Yêu cầu hoàn chờ xử lý',
   deliveries_stopped: 'Delivery đã ngừng tìm shipper, chưa gọi lại',
   custody_open: 'Giao thất bại, hàng chưa xử lý xong',
   complaints_unhandled: 'Phản ánh chưa xử lý',
@@ -188,9 +188,9 @@ export class OverviewView {
       { label: 'Delivery tạo mới', metric: metric('deliveries_period', 'created'), note: 'Theo ngày tạo' },
       { label: 'Giao thành công', metric: metric('deliveries_period', 'completed'), note: 'Theo ngày kết thúc', tone: 'ok' },
       { label: 'Giao thất bại', metric: metric('deliveries_period', 'failed'), note: 'Theo ngày kết thúc', tone: 'lock' },
-      { label: 'Hoa hồng đã thu', metric: metric('money_period', 'commission_vnd'), format: 'vnd', note: 'Theo ngày ghi sổ cái' },
+      { label: 'Phí nền tảng đã thu', metric: metric('money_period', 'commission_vnd'), format: 'vnd', note: 'Theo ngày ghi sổ cái' },
       { label: 'Điều chỉnh (ròng)', metric: metric('money_period', 'adjustment_net_vnd'), format: 'signed-vnd', note: 'Theo ngày ghi sổ cái' },
-      { label: 'Nạp ví đã duyệt', metric: metric('money_period', 'topup_vnd'), format: 'vnd', note: 'Tiền nạp không phải doanh thu' },
+      { label: 'Nạp phí dịch vụ đã duyệt', metric: metric('money_period', 'topup_vnd'), format: 'vnd', note: 'Tiền nạp không phải doanh thu' },
     ];
     const currentCards: CardSpec[] = [
       { label: 'Order chờ xác nhận', metric: metric('orders', 'awaiting_confirmation') },
@@ -201,8 +201,8 @@ export class OverviewView {
       { label: 'Shipper bật nhận đơn', metric: metric('partners_now', 'shippers_accepting') },
       { label: 'Shipper đủ điều kiện nhận', metric: metric('partners_now', 'shippers_eligible'), note: 'Điều kiện chung; khoảng cách xét theo từng đơn' },
       { label: 'Nạp chờ xử lý', metric: metric('money_now', 'topup_pending'), tone: 'wait' },
-      { label: 'Rút chờ xử lý', metric: metric('money_now', 'withdrawal_pending'), tone: 'wait' },
-      { label: 'Tổng số dư ví', metric: metric('money_now', 'wallet_balance_vnd'), format: 'vnd' },
+      { label: 'Yêu cầu hoàn chờ xử lý', metric: metric('money_now', 'withdrawal_pending'), tone: 'wait' },
+      { label: 'Tổng số dư phí dịch vụ', metric: metric('money_now', 'wallet_balance_vnd'), format: 'vnd' },
       { label: 'Đang giữ (hold)', metric: metric('money_now', 'wallet_held_vnd'), format: 'vnd' },
       { label: 'Khả dụng', metric: metric('money_now', 'wallet_available_vnd'), format: 'vnd' },
     ];

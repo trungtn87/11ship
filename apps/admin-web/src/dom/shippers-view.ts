@@ -323,7 +323,7 @@ export class ShipperDetailView {
         s.blocks.length === 0
           ? undefined
           : h('ul', { class: 'hint-list' }, ...s.blocks.map((block) => h('li', {}, READINESS_LABEL[block] ?? block))),
-        h('p', { class: 'hint' }, 'Điều kiện: hồ sơ đã duyệt, ngân hàng đã xác minh và ví đủ điều kiện. Tắt nhận đơn không hủy đơn đã nhận.'),
+        h('p', { class: 'hint' }, 'Điều kiện: hồ sơ đã duyệt, ngân hàng đã xác minh và phí dịch vụ đủ điều kiện. Tắt nhận đơn không hủy đơn đã nhận.'),
       ),
       this.#classificationBlock(s),
     );
@@ -340,7 +340,7 @@ export class ShipperDetailView {
           s.closureFromStatus === 'SUSPENDED'
             ? h('p', { class: 'message message-warning', id: 'closure-from-suspended' }, 'Shipper đang bị KHÓA và xin đóng chỉ để nhận lại số dư. Tài khoản vẫn bị khóa nhận đơn; thanh toán hoàn tiền hay hoàn tất không mở khóa. Nếu từ chối, Shipper quay lại trạng thái tạm khóa với lý do cũ.')
             : undefined,
-          h('p', { class: 'hint' }, 'Shipper đã ngừng nhận đơn mới. Đơn đang giao phải hoàn tất và ví phải được tất toán trước khi hoàn tất. Số dư ví không bị mất.'),
+          h('p', { class: 'hint' }, 'Shipper đã ngừng nhận đơn mới. Đơn đang giao phải hoàn tất và phí dịch vụ phải được tất toán trước khi hoàn tất. Số dư phí dịch vụ không bị mất.'),
         ),
       );
     }
@@ -426,14 +426,14 @@ export class ShipperDetailView {
   #actions(s: ShipperDetail): HTMLElement[] {
     const actions: HTMLElement[] = [];
     if (s.status === 'ACTIVE') {
-      actions.push(this.#button('Khóa hoạt động', { name: 'lock', title: 'Khóa hoạt động Shipper', text: 'Shipper ngừng nhận đơn mới ngay. Đơn đã nhận và số dư ví không bị ảnh hưởng.', confirm: 'Khóa', danger: true, reason: true }, false));
+      actions.push(this.#button('Khóa hoạt động', { name: 'lock', title: 'Khóa hoạt động Shipper', text: 'Shipper ngừng nhận đơn mới ngay. Đơn đã nhận và số dư phí dịch vụ không bị ảnh hưởng.', confirm: 'Khóa', danger: true, reason: true }, false));
     }
     if (s.status === 'SUSPENDED') {
-      actions.push(this.#button('Mở lại hoạt động', { name: 'unlock', title: 'Mở lại hoạt động', text: 'Mở khóa tài khoản. Shipper có thể tự bật nhận đơn khi ví đủ điều kiện.', confirm: 'Mở lại' }, true));
+      actions.push(this.#button('Mở lại hoạt động', { name: 'unlock', title: 'Mở lại hoạt động', text: 'Mở khóa tài khoản. Shipper có thể tự bật nhận đơn khi phí dịch vụ đủ điều kiện.', confirm: 'Mở lại' }, true));
     }
     if (s.status === 'CLOSING') {
       actions.push(
-        this.#button('Hoàn tất ngừng hoạt động', { name: 'closure/finalize', title: 'Hoàn tất ngừng hoạt động', text: 'Xử lý và xác nhận hoàn tiền tại Tài chính → Rút tiền trước. Chỉ hoàn tất khi không còn đơn đang giao và ví đã tất toán. Máy chủ kiểm tra lại điều kiện; số dư không bị mất.', confirm: 'Hoàn tất', danger: true }, false),
+        this.#button('Hoàn tất ngừng hoạt động', { name: 'closure/finalize', title: 'Hoàn tất ngừng hoạt động', text: 'Xử lý và xác nhận hoàn tiền tại Tài chính → Yêu cầu hoàn trước. Chỉ hoàn tất khi không còn đơn đang giao và phí dịch vụ đã tất toán. Máy chủ kiểm tra lại điều kiện; số dư không bị mất.', confirm: 'Hoàn tất', danger: true }, false),
         this.#button('Từ chối yêu cầu', { name: 'closure/reject', title: 'Từ chối yêu cầu ngừng hoạt động', text: s.closureFromStatus === 'SUSPENDED' ? 'Shipper quay lại trạng thái tạm khóa (giữ nguyên lý do khóa).' : 'Shipper quay lại trạng thái hoạt động với nhận đơn đang tắt.', confirm: 'Từ chối yêu cầu', reason: true }, true),
       );
     }
@@ -557,7 +557,7 @@ export class WalletParametersView {
       h(
         'section',
         { class: 'content', 'aria-labelledby': 'wallet-title' },
-        h('div', { class: 'content-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'wallet-title' }, 'Ví Shipper'), h('p', { class: 'lead lead-last' }, 'Cài đặt › Tham số hệ thống. Số tiền tối thiểu mỗi yêu cầu nạp và rút. Thay đổi chỉ áp dụng cho yêu cầu mới.')), this.#headMeta),
+        h('div', { class: 'content-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'wallet-title' }, 'Phí dịch vụ Shipper'), h('p', { class: 'lead lead-last' }, 'Cài đặt › Tham số hệ thống. Số tiền tối thiểu mỗi yêu cầu nạp và hoàn. Thay đổi chỉ áp dụng cho yêu cầu mới.')), this.#headMeta),
         this.#body,
       ),
     );
@@ -669,7 +669,7 @@ export class WalletParametersView {
           h('div', { class: 'field field-num' }, h('label', { for: 'wallet-topup', class: 'label' }, WALLET_PARAMETER_LABEL.topup_min_vnd), numberControl(topup, 'VND'), topupError),
           h('div', { class: 'field field-num' }, h('label', { for: 'wallet-withdraw', class: 'label' }, WALLET_PARAMETER_LABEL.withdraw_min_vnd), numberControl(withdraw, 'VND'), withdrawError),
         ),
-        h('p', { class: 'hint' }, 'Chỉ nhận số nguyên VND dương. Mức nạp tối thiểu áp dụng cho yêu cầu nạp mới. Mức rút tối thiểu chỉ là tham số lịch sử: Shipper chỉ rút toàn bộ số dư khi đóng hoạt động nên mức này không chặn việc rút (ví dụ 5.000đ vẫn hoàn được). Đây không phải số dư tối thiểu để nhận đơn.'),
+        h('p', { class: 'hint' }, 'Chỉ nhận số nguyên VND dương. Mức nạp tối thiểu áp dụng cho yêu cầu nạp mới. Mức hoàn tối thiểu chỉ là tham số lịch sử: Shipper chỉ yêu cầu hoàn số dư khi đóng hoạt động nên mức này không chặn việc hoàn (ví dụ 5.000đ vẫn hoàn được). Đây không phải số dư tối thiểu để nhận đơn.'),
         status,
         canEdit ? h('div', { class: 'form-actions' }, cancel, save) : h('p', { class: 'hint', id: 'wallet-readonly' }, 'Bạn chỉ có quyền xem các tham số hệ thống. Chỉ tài khoản SYSTEM được chỉnh sửa.'),
       ),

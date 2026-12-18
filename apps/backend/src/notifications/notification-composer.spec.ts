@@ -149,7 +149,7 @@ describe('M08 composer — topup credit notification wording', () => {
     expect(composeTopupCopy('CONFIRMED', 100000n)).toEqual({
       kind: 'TOPUP_CONFIRMED',
       title: 'Nạp tiền thành công',
-      body: 'Đã nạp 100.000đ vào ví',
+      body: 'Đã nạp 100.000đ vào phí dịch vụ',
     });
     expect(composeTopupCopy('CONFIRMED', null)).toEqual(TOPUP_COPY.CONFIRMED);
     expect(composeTopupCopy('REJECTED', 100000n)).toEqual(TOPUP_COPY.REJECTED);

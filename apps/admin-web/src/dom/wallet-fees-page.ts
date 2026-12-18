@@ -11,7 +11,7 @@ export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => 
   const form = h('form', { class: 'detail-block' }, fields, status, formActions([reload], canEdit ? [save] : []));
   root.replaceChildren(h('section', { class: 'content content-narrow' },
     h('h1', { class: 'title' }, 'Phí và khuyến mãi'),
-    h('p', { class: 'lead' }, canEdit ? 'Các mức phí và khuyến mãi áp dụng cho ví quán và ví shipper.' : 'Bạn có quyền xem. Chỉ tài khoản hệ thống được sửa các tham số này.'),
+    h('p', { class: 'lead' }, canEdit ? 'Các mức phí và khuyến mãi áp dụng cho phí dịch vụ quán và phí dịch vụ shipper.' : 'Bạn có quyền xem. Chỉ tài khoản hệ thống được sửa các tham số này.'),
     form));
   let saved: WalletFees | undefined;
   let pending: { fees: WalletFees; key: string } | undefined;

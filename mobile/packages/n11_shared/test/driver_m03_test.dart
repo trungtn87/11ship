@@ -92,7 +92,7 @@ void main() {
       await t.driver.load();
       expect(t.driver.profile!.readiness.canAccept, isFalse);
       expect(t.driver.profile!.readiness.blocks, <String>['WALLET_NOT_AVAILABLE']);
-      expect(driverBlockLabel('WALLET_NOT_AVAILABLE'), contains('Ví'));
+      expect(driverBlockLabel('WALLET_NOT_AVAILABLE'), contains('Phí dịch vụ'));
       expect(await t.driver.setAccepting(true), isFalse);
       expect(t.driver.failure!.code, 'DRIVER_WALLET_NOT_READY');
       expect(t.driver.profile!.acceptingDeliveries, isFalse);

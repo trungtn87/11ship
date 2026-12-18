@@ -254,7 +254,7 @@ void main() {
       expect(t.feed.stops, 1);
       expect(t.reporter.sharing, isFalse);
       expect(t.driver.profile!.acceptingDeliveries, isFalse);
-      expect(t.online.message, contains('Ví chưa đủ điều kiện'));
+      expect(t.online.message, contains('Phí dịch vụ chưa đủ điều kiện'));
       expect(t.online.message, isNot(contains('request')));
     });
 

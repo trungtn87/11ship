@@ -575,7 +575,7 @@ const financeOverview: DesignScreen = {
   code: 'M04-A01',
   title: 'Tài chính — Tổng quan',
   group: 'Tài chính',
-  note: 'Thẻ KPI (tổng số dư, tiền tạm giữ, yêu cầu nạp/rút chờ, hoa hồng đã thu, giao dịch hôm nay), lọc thời gian và biểu đồ cột nạp/rút/hoa hồng theo ngày. Tiền tạm giữ là thông tin giữ chỗ, không phải khoản trừ sổ cái. Bản thật chưa nối: không có số liệu giả.',
+  note: 'Thẻ KPI (tổng số dư, tiền tạm giữ, yêu cầu nạp/hoàn chờ, phí nền tảng đã thu, giao dịch hôm nay), lọc thời gian và biểu đồ cột nạp/hoàn/phí nền tảng theo ngày. Tiền tạm giữ là thông tin giữ chỗ, không phải khoản trừ sổ cái. Bản thật chưa nối: không có số liệu giả.',
   variants: variants(['rows', 'Có dữ liệu'], ...GENERIC_STATES),
   render: (context, variant) => financePage(context, { name: 'finance' }, variant, sampleFinance(variant, {})),
 };
@@ -583,9 +583,9 @@ const financeOverview: DesignScreen = {
 const financeWallets: DesignScreen = {
   id: 'finance-wallets',
   code: 'M04-A02',
-  title: 'Tài chính — Danh sách ví Shipper',
+  title: 'Tài chính — Danh sách phí dịch vụ Shipper',
   group: 'Tài chính',
-  note: 'Tìm theo tên/SĐT/mã; bảng tổng số dư, tạm giữ, khả dụng (= tổng − tạm giữ), trạng thái; phân trang 10 ví/trang. “Xem” mở lịch sử giao dịch của Shipper đó. Xuất Excel chưa nối (cần quyền riêng).',
+  note: 'Tìm theo tên/SĐT/mã; bảng tổng số dư, tạm giữ, khả dụng (= tổng − tạm giữ), trạng thái; phân trang 10 phí dịch vụ/trang. “Xem” mở lịch sử giao dịch của Shipper đó. Xuất Excel chưa nối (cần quyền riêng).',
   variants: variants(['rows', 'Có dữ liệu'], ['no-results', 'Tìm không thấy'], ...GENERIC_STATES),
   render: (context, variant) => financePage(context, { name: 'finance-wallets' }, variant, sampleFinance(variant, {}), (controller) => (variant === 'no-results' ? controller.search('Không có tên này') : undefined)),
 };
@@ -606,7 +606,7 @@ const financeTopup: DesignScreen = {
   code: 'M04-A04',
   title: 'Tài chính — Chi tiết xác nhận nạp tiền',
   group: 'Tài chính',
-  note: 'Thông tin yêu cầu, chứng từ đính kèm và khối xác minh: số tiền ngân hàng thực nhận, mã giao dịch chuẩn, ghi chú; Xác nhận / Từ chối. Chỉ Admin ghi nhận tiền nạp, sau khi đối chiếu sao kê; số tiền thực nhận khác đề nghị chỉ cảnh báo. Bản xem trước không cộng ví.',
+  note: 'Thông tin yêu cầu, chứng từ đính kèm và khối xác minh: số tiền ngân hàng thực nhận, mã giao dịch chuẩn, ghi chú; Xác nhận / Từ chối. Chỉ Admin ghi nhận tiền nạp, sau khi đối chiếu sao kê; số tiền thực nhận khác đề nghị chỉ cảnh báo. Bản xem trước không cộng phí dịch vụ.',
   variants: variants(['rows', 'Chờ xác nhận'], ['errors', 'Thiếu thông tin khi xác nhận'], ['mismatch', 'Số tiền thực nhận khác đề nghị'], ['no-proof', 'Không có ảnh'], ['done', 'Đã xác nhận'], ['rejected', 'Đã từ chối'], ['not-found', 'Không tìm thấy'], ...GENERIC_STATES.filter(([id]) => id !== 'empty')),
   render: (context, variant) => {
     const detail = variant === 'done' ? SAMPLE_TOPUP_DONE : variant === 'rejected' ? SAMPLE_TOPUP_REJECTED : variant === 'no-proof' ? { ...SAMPLE_TOPUP_DETAIL, proofName: null } : SAMPLE_TOPUP_DETAIL;
@@ -624,9 +624,9 @@ const financeTopup: DesignScreen = {
 const financeWithdrawals: DesignScreen = {
   id: 'finance-withdrawals',
   code: 'M04-A05',
-  title: 'Tài chính — Danh sách yêu cầu rút tiền',
+  title: 'Tài chính — Danh sách yêu cầu hoàn',
   group: 'Tài chính',
-  note: 'Bộ lọc Chờ xử lý / Đang xử lý / Đã hoàn thành / Cần đối soát / Tất cả (có số lượng). Shipper tự tạo yêu cầu trên ứng dụng (UI đã duyệt); Admin xử lý. Lưu ý: ADR-004 bản cũ ghi Admin tạo yêu cầu rút — cần đồng bộ hợp đồng nghiệp vụ trước backend.',
+  note: 'Bộ lọc Chờ xử lý / Đang xử lý / Đã hoàn thành / Cần đối soát / Tất cả (có số lượng). Shipper tự tạo yêu cầu trên ứng dụng (UI đã duyệt); Admin xử lý. Lưu ý: ADR-004 bản cũ ghi Admin tạo yêu cầu hoàn — cần đồng bộ hợp đồng nghiệp vụ trước backend.',
   variants: variants(['rows', 'Chờ xử lý'], ['processing', 'Đang xử lý'], ['completed', 'Đã hoàn thành'], ['reconcile', 'Cần đối soát'], ['all', 'Tất cả'], ['no-results', 'Tìm không thấy'], ...GENERIC_STATES),
   render: (context, variant) => {
     const tab = { processing: 'PROCESSING', completed: 'COMPLETED', reconcile: 'NEEDS_RECONCILE', all: 'ALL' } as const;
@@ -638,7 +638,7 @@ const financeWithdrawals: DesignScreen = {
 const financeWithdrawal: DesignScreen = {
   id: 'finance-withdrawal',
   code: 'M04-A05',
-  title: 'Tài chính — Chi tiết yêu cầu rút tiền',
+  title: 'Tài chính — Chi tiết yêu cầu hoàn',
   group: 'Tài chính',
   note: 'Thông tin yêu cầu, snapshot tài khoản nhận (không đổi khi Shipper đổi ngân hàng), tiến trình và thao tác theo trạng thái: Nhận xử lý → Xác nhận đã chuyển / Cần đối soát → Đối soát. Chưa biết kết quả chuyển khoản thì giữ tiền, không chuyển lại hay giải phóng tự động.',
   variants: variants(['rows', 'Chờ xử lý'], ['processing', 'Đang xử lý'], ['reconcile', 'Cần đối soát'], ['done', 'Hoàn thành'], ['cancelled', 'Đã hủy'], ['not-found', 'Không tìm thấy'], ...GENERIC_STATES.filter(([id]) => id !== 'empty')),
@@ -664,7 +664,7 @@ const financeReconciliation: DesignScreen = {
   code: 'M04-A06',
   title: 'Tài chính — Đối soát',
   group: 'Tài chính',
-  note: 'So tổng sổ cái với tổng số dư ví và chỉ ra chênh lệch như nó là. Không có nút sửa số dư: sai lệch phải đi qua quy trình điều chỉnh có quyền và lý do.',
+  note: 'So tổng sổ cái với tổng số dư phí dịch vụ và chỉ ra chênh lệch như nó là. Không có nút sửa số dư: sai lệch phải đi qua quy trình điều chỉnh có quyền và lý do.',
   variants: variants(['rows', 'Khớp'], ['mismatch', 'Có chênh lệch'], ...GENERIC_STATES),
   render: (context, variant) => financePage(context, { name: 'finance-reconciliation' }, variant, sampleFinance(variant, variant === 'mismatch' ? { ledger: SAMPLE_LEDGER_MISMATCH } : {})),
 };
@@ -672,9 +672,9 @@ const financeReconciliation: DesignScreen = {
 const walletParams: DesignScreen = {
   id: 'wallet-params',
   code: 'M04-A07',
-  title: 'Cài đặt › Tham số hệ thống › Ví Shipper',
+  title: 'Cài đặt › Tham số hệ thống › Phí dịch vụ Shipper',
   group: 'Hệ thống',
-  note: 'Nạp tối thiểu 100.000đ, rút tối thiểu 10.000đ, hoa hồng 1.000đ/đơn thành công (mặc định tham khảo). Chỉ Admin Web, có nhật ký thay đổi. Giai đoạn giao diện: chưa lưu vào cơ sở dữ liệu.',
+  note: 'Nạp tối thiểu 100.000đ, hoàn tối thiểu 10.000đ, phí nền tảng 1.000đ/đơn thành công (mặc định tham khảo). Chỉ Admin Web, có nhật ký thay đổi. Giai đoạn giao diện: chưa lưu vào cơ sở dữ liệu.',
   variants: variants(['rows', 'Mặc định'], ['changed', 'Đã sửa, chưa lưu'], ['errors', 'Giá trị không hợp lệ'], ...GENERIC_STATES),
   render: (context, variant) =>
     financePage(context, { name: 'wallet-params' }, variant, sampleFinance(variant, {}), (controller) => {

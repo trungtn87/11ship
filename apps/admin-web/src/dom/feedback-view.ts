@@ -464,12 +464,12 @@ const ACTION_TEXT: Record<ComplaintActionName, string> = {
   assign: 'Chỉ chọn được quản trị viên có quyền xử lý phản ánh.',
   note: 'Ghi chú nội bộ chỉ hiển thị cho Admin, không bao giờ trả ra ứng dụng.',
   'request-info': 'Gửi yêu cầu cho người gửi, quán hoặc shipper. Bên được hỏi chỉ thấy câu hỏi và kết luận, không thấy nội dung phản ánh.',
-  conclude: 'Kết luận được gửi cho người gửi và các bên liên quan. Kết luận không tự đổi kết quả giao hoặc số dư ví.',
+  conclude: 'Kết luận được gửi cho người gửi và các bên liên quan. Kết luận không tự đổi kết quả giao hoặc số dư phí dịch vụ.',
   close: 'Đóng hồ sơ không xử lý (trùng, ngoài phạm vi hoặc không đủ căn cứ). Lý do bắt buộc và người gửi sẽ thấy. Đóng hồ sơ không xác nhận hàng đã về.',
   'decide-reconsideration': 'Người gửi xin xem xét lại trong 7 ngày sau khi đóng. Mở lại hoặc giữ nguyên đều cần lý do.',
-  'adjust-result': 'Ghi bản điều chỉnh tham chiếu kết quả gốc. Không tạo lại hoàn thành/thu hoa hồng, không hồi sinh yêu cầu giao đã kết thúc.',
-  'adjust-commission': 'Gửi yêu cầu điều chỉnh tài chính. Cần quyền tiền riêng. Thiếu số dư hoặc chưa thực hiện được thì chờ xử lý tài chính, không âm ví hay dùng tiền đang giữ.',
-  'retry-commission': 'Gửi lại yêu cầu cho ĐÚNG điều chỉnh đang chờ (cùng mã, hướng và số tiền; không tạo điều chỉnh mới). Chỉ thực hiện khi số dư khả dụng của ví đủ; nếu chưa đủ thì vẫn chờ xử lý tài chính. Không mở lại kết luận của hồ sơ.',
+  'adjust-result': 'Ghi bản điều chỉnh tham chiếu kết quả gốc. Không tạo lại hoàn thành/thu phí nền tảng, không hồi sinh yêu cầu giao đã kết thúc.',
+  'adjust-commission': 'Gửi yêu cầu điều chỉnh tài chính. Cần quyền tiền riêng. Thiếu số dư hoặc chưa thực hiện được thì chờ xử lý tài chính, không âm phí dịch vụ hay dùng tiền đang giữ.',
+  'retry-commission': 'Gửi lại yêu cầu cho ĐÚNG điều chỉnh đang chờ (cùng mã, hướng và số tiền; không tạo điều chỉnh mới). Chỉ thực hiện khi số dư khả dụng của phí dịch vụ đủ; nếu chưa đủ thì vẫn chờ xử lý tài chính. Không mở lại kết luận của hồ sơ.',
 };
 
 export class ComplaintListView extends Page {
@@ -502,7 +502,7 @@ export class ComplaintListView extends Page {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'complaint-title' },
-        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'complaint-title' }, 'Phản ánh'), h('p', { class: 'lead lead-last' }, 'Tiếp nhận, xác minh và kết luận phản ánh của khách, quán và shipper. Phản ánh không tự đổi kết quả giao, hoàn hoa hồng hay bồi thường; điều chỉnh tài chính cần quyền riêng.'))),
+        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'complaint-title' }, 'Phản ánh'), h('p', { class: 'lead lead-last' }, 'Tiếp nhận, xác minh và kết luận phản ánh của khách, quán và shipper. Phản ánh không tự đổi kết quả giao, hoàn phí nền tảng hay bồi thường; điều chỉnh tài chính cần quyền riêng.'))),
         this.counters,
         h('div', { class: 'toolbar toolbar-filters', role: 'search' }, h('div', { class: 'search' }, icon('search', 18), this.#search), this.#status, this.#category, this.#assignee, refresh),
         h('div', { class: 'toolbar toolbar-filters' }, this.#role, this.#from, this.#to, this.#shop, this.#shipper),
@@ -639,7 +639,7 @@ export class ComplaintListView extends Page {
         'section',
         { class: 'detail-block' },
         h('h3', { class: 'subtitle' }, 'Xử lý'),
-        h('p', { class: 'hint' }, 'Kết luận không tự đổi kết quả giao hoặc số dư ví. Quyền xử lý phản ánh không bao gồm quyền tiền hay khóa tài khoản.'),
+        h('p', { class: 'hint' }, 'Kết luận không tự đổi kết quả giao hoặc số dư phí dịch vụ. Quyền xử lý phản ánh không bao gồm quyền tiền hay khóa tài khoản.'),
         actions.length === 0 ? h('p', { class: 'hint' }, 'Tài khoản này chỉ được xem hồ sơ này.') : h('div', { class: 'detail-actions' }, ...actions),
       ),
     );
@@ -711,7 +711,7 @@ export class ComplaintListView extends Page {
       c.adjustments.length === 0
         ? h('p', { class: 'empty' }, 'Chưa có điều chỉnh.')
         : h('ul', { class: 'plain-list' }, ...c.adjustments.map((a) => h('li', {}, adjustmentText(a), ' ', badge(a.status === 'EXECUTED' ? 'Đã thực hiện' : a.status === 'RECORDED' ? 'Đã ghi nhận' : 'Chờ xử lý tài chính', a.status === 'PENDING_FINANCE' ? 'wait' : 'ok'), ...(a.kind === 'COMMISSION' ? [h('div', { class: 'hint' }, adjustmentMeta(a))] : [])))),
-      h('p', { class: 'hint' }, c.financeAllowed ? 'Tài khoản này có quyền điều chỉnh tài chính. Hệ thống chỉ gửi yêu cầu; ví và sổ cái do phân hệ Ví xử lý.' : 'Điều chỉnh tài chính yêu cầu quyền riêng; tài khoản này chưa được cấp.'),
+      h('p', { class: 'hint' }, c.financeAllowed ? 'Tài khoản này có quyền điều chỉnh tài chính. Hệ thống chỉ gửi yêu cầu; phí dịch vụ và sổ cái do phân hệ Phí dịch vụ xử lý.' : 'Điều chỉnh tài chính yêu cầu quyền riêng; tài khoản này chưa được cấp.'),
     );
   }
 
@@ -827,8 +827,8 @@ const THREAD_LABEL: Record<string, string> = {
 };
 
 const PENDING_REASON_TEXT: Record<string, string> = {
-  INSUFFICIENT_BALANCE: 'Số dư khả dụng của ví tài xế chưa đủ',
-  M04_UNAVAILABLE: 'Phân hệ Ví chưa xử lý được yêu cầu',
+  INSUFFICIENT_BALANCE: 'Số dư khả dụng của phí dịch vụ tài xế chưa đủ',
+  M04_UNAVAILABLE: 'Phân hệ Phí dịch vụ chưa xử lý được yêu cầu',
 };
 
 function adjustmentMeta(a: AdjustmentRecord): string {

@@ -311,7 +311,7 @@ export class FinanceView {
   }
 
   #overview(state: FinanceLoad<FinanceOverview>): HTMLElement {
-    const head = pageHead('Tổng quan tài chính', 'Số dư ví Shipper, yêu cầu nạp/rút đang chờ và biến động giao dịch.', 'finance-title', refreshButton(this.hooks, this.hooks.wired && state.kind !== 'loading'));
+    const head = pageHead('Tổng quan tài chính', 'Số dư phí dịch vụ Shipper, yêu cầu nạp/hoàn đang chờ và biến động giao dịch.', 'finance-title', refreshButton(this.hooks, this.hooks.wired && state.kind !== 'loading'));
     const panel = statePanelOf(state, this.hooks, { none: 'Chưa có số liệu tài chính.', filtered: 'Không có số liệu trong khoảng thời gian này.' });
     if (panel !== undefined || state.kind !== 'ready') {
       return this.#section('finance-title', head, h('div', { class: 'table-card' }, panel));
@@ -342,21 +342,21 @@ export class FinanceView {
       h(
         'div',
         { class: 'kpi-grid' },
-        plain('Tổng số dư ví', formatVnd(data.totalBalance), 'wallet', 'kpi-ok'),
+        plain('Tổng số dư phí dịch vụ', formatVnd(data.totalBalance), 'wallet', 'kpi-ok'),
         plain('Tổng tiền tạm giữ', formatVnd(data.totalHeld), 'lock', 'kpi-warn'),
         link({ name: 'finance-topups', tab: 'PENDING' }, 'Yêu cầu nạp chờ xác nhận', String(data.pendingTopups), 'plus-circle', 'kpi-info'),
-        link({ name: 'finance-withdrawals', tab: 'PENDING' }, 'Yêu cầu rút chờ xử lý', String(data.pendingWithdrawals), 'minus-circle', 'kpi-warn'),
-        plain('Hoa hồng đã thu', formatVnd(data.commissionCollected), 'receipt', 'kpi-ok'),
+        link({ name: 'finance-withdrawals', tab: 'PENDING' }, 'Yêu cầu hoàn chờ xử lý', String(data.pendingWithdrawals), 'minus-circle', 'kpi-warn'),
+        plain('Phí nền tảng đã thu', formatVnd(data.commissionCollected), 'receipt', 'kpi-ok'),
         plain('Giao dịch hôm nay', String(data.transactionsToday), 'activity', 'kpi-info'),
       ),
-      h('p', { class: 'hint hint-block' }, 'Tiền tạm giữ là thông tin giữ chỗ (hoa hồng đơn đang giao, yêu cầu rút đang chờ), không phải khoản đã trừ khỏi sổ cái.'),
+      h('p', { class: 'hint hint-block' }, 'Tiền tạm giữ là thông tin giữ chỗ (phí nền tảng đơn đang giao, yêu cầu hoàn đang chờ), không phải khoản đã trừ khỏi sổ cái.'),
       h('section', { class: 'detail-block', 'aria-labelledby': 'finance-chart-title' }, h('h2', { class: 'subtitle', id: 'finance-chart-title' }, 'Biến động giao dịch'), chart(data.chart)),
     );
   }
 
   #wallets(screen: Extract<FinanceScreen, { name: 'wallets' }>): HTMLElement {
     const usable = this.hooks.wired && screen.state.kind !== 'not-wired';
-    const head = pageHead('Danh sách ví Shipper', 'Mỗi Shipper một ví. Khả dụng = tổng số dư − tiền tạm giữ.', 'wallets-title', exportButton(this.hooks, 'wallets-export'));
+    const head = pageHead('Danh sách phí dịch vụ Shipper', 'Mỗi Shipper một phí dịch vụ. Khả dụng = tổng số dư − tiền tạm giữ.', 'wallets-title', exportButton(this.hooks, 'wallets-export'));
     const toolbar = h(
       'div',
       { class: 'toolbar toolbar-filters', role: 'search' },
@@ -364,8 +364,8 @@ export class FinanceView {
       refreshButton(this.hooks, usable && screen.state.kind !== 'loading'),
     );
     const columns: readonly Column[] = [{ label: 'Mã' }, { label: 'Shipper' }, { label: 'Tổng số dư', num: true }, { label: 'Tạm giữ', num: true }, { label: 'Khả dụng', num: true }, { label: 'Trạng thái' }, { label: 'Thao tác', end: true }];
-    const caption = 'Danh sách ví Shipper';
-    const panel = statePanelOf(screen.state, this.hooks, { none: 'Chưa có ví Shipper nào.', filtered: 'Thử đổi từ khóa tìm kiếm.' });
+    const caption = 'Danh sách phí dịch vụ Shipper';
+    const panel = statePanelOf(screen.state, this.hooks, { none: 'Chưa có phí dịch vụ Shipper nào.', filtered: 'Thử đổi từ khóa tìm kiếm.' });
     if (panel !== undefined || screen.state.kind !== 'ready') {
       return this.#section('wallets-title', head, toolbar, tableCard(caption, columns, { panel: panel ?? h('div') }));
     }
@@ -389,7 +389,7 @@ export class FinanceView {
       head,
       toolbar,
       tableCard(caption, columns, { rows }),
-      totals === undefined ? undefined : h('p', { class: 'hint hint-block' }, `Tổng các ví trong danh sách: số dư ${formatVnd(totals.total)} · tạm giữ ${formatVnd(totals.held)} · khả dụng ${formatVnd(totals.available)}.`),
+      totals === undefined ? undefined : h('p', { class: 'hint hint-block' }, `Tổng các phí dịch vụ trong danh sách: số dư ${formatVnd(totals.total)} · tạm giữ ${formatVnd(totals.held)} · khả dụng ${formatVnd(totals.available)}.`),
       pager(view, (page) => this.hooks.page(page)),
     );
   }
@@ -496,12 +496,12 @@ export class FinanceView {
     confirm.addEventListener('click', () => act('confirm'));
     reject.addEventListener('click', () => act('reject'));
     const mismatch = h('p', { class: 'message message-warning', role: 'status' });
-    setMessage(mismatch, preview.mismatch ? `Số tiền thực nhận khác số tiền đề nghị (${formatVnd(request.amount)}). Ví chỉ được cộng đúng số tiền ngân hàng thực nhận.` : undefined);
+    setMessage(mismatch, preview.mismatch ? `Số tiền thực nhận khác số tiền đề nghị (${formatVnd(request.amount)}). Phí dịch vụ chỉ được cộng đúng số tiền ngân hàng thực nhận.` : undefined);
     return h(
       'section',
       { class: 'detail-block' },
       h('h2', { class: 'subtitle' }, 'Thông tin kiểm tra'),
-      h('p', { class: 'hint' }, 'Chỉ ghi nhận số tiền sau khi đối chiếu sao kê ngân hàng. Việc Shipper bấm “Tôi đã chuyển tiền” không tự cộng ví.'),
+      h('p', { class: 'hint' }, 'Chỉ ghi nhận số tiền sau khi đối chiếu sao kê ngân hàng. Việc Shipper bấm “Tôi đã chuyển tiền” không tự cộng phí dịch vụ.'),
       textField({ id: 'topup-actual', label: 'Số tiền thực nhận (đ)', value: draft.actualAmount, enabled, numeric: true, maxLength: 14, error: attempt === 'confirm' ? result?.errors.actualAmount : undefined, onInput: (value) => edit({ actualAmount: value }) }),
       textField({ id: 'topup-bankref', label: 'Mã giao dịch ngân hàng', value: draft.bankReference, enabled, maxLength: BANK_REFERENCE_MAX, error: attempt === 'confirm' ? result?.errors.bankReference : undefined, onInput: (value) => edit({ bankReference: value }) }),
       textField({ id: 'topup-note', label: 'Ghi chú / lý do từ chối', value: draft.note, enabled, multiline: true, maxLength: NOTE_MAX, error: result?.errors.note, onInput: (value) => edit({ note: value }) }),
@@ -513,9 +513,9 @@ export class FinanceView {
 
   #withdrawals(screen: Extract<FinanceScreen, { name: 'withdrawals' }>): HTMLElement {
     const usable = this.hooks.wired && screen.state.kind !== 'not-wired';
-    const head = pageHead('Danh sách yêu cầu rút tiền', 'Shipper tự tạo yêu cầu trên ứng dụng; Admin xử lý chuyển khoản và đối soát.', 'withdrawals-title');
+    const head = pageHead('Danh sách yêu cầu hoàn', 'Shipper tự tạo yêu cầu trên ứng dụng; Admin xử lý chuyển khoản và đối soát.', 'withdrawals-title');
     const tabBar = tabs<WithdrawalTab>(
-      'Lọc yêu cầu rút',
+      'Lọc yêu cầu hoàn',
       WITHDRAWAL_TABS.map((id) => ({ id, label: WITHDRAWAL_TAB_LABEL[id], count: screen.counts?.[id] })),
       screen.tab,
       (tab) => this.hooks.open({ name: 'finance-withdrawals', tab }),
@@ -523,8 +523,8 @@ export class FinanceView {
     );
     const toolbar = h('div', { class: 'toolbar toolbar-filters', role: 'search' }, searchBox('withdrawals-search', 'Tìm theo tên, SĐT, mã yêu cầu', screen.query, usable, (value) => this.hooks.search(value)), refreshButton(this.hooks, usable && screen.state.kind !== 'loading'));
     const columns: readonly Column[] = [{ label: 'Thời gian' }, { label: 'Mã yêu cầu' }, { label: 'Shipper' }, { label: 'Số tiền', num: true }, { label: 'Trạng thái' }, { label: 'Thao tác', end: true }];
-    const caption = 'Danh sách yêu cầu rút tiền';
-    const panel = statePanelOf(screen.state, this.hooks, { none: 'Chưa có yêu cầu rút tiền nào.', filtered: 'Không có yêu cầu nào trong mục này. Thử đổi mục hoặc từ khóa.' });
+    const caption = 'Danh sách yêu cầu hoàn';
+    const panel = statePanelOf(screen.state, this.hooks, { none: 'Chưa có yêu cầu hoàn nào.', filtered: 'Không có yêu cầu nào trong mục này. Thử đổi mục hoặc từ khóa.' });
     if (panel !== undefined || screen.state.kind !== 'ready') {
       return this.#section('withdrawals-title', head, tabBar, toolbar, tableCard(caption, columns, { panel: panel ?? h('div') }));
     }
@@ -545,8 +545,8 @@ export class FinanceView {
   }
 
   #withdrawal(state: FinanceLoad<WithdrawalDetail>): HTMLElement {
-    const head = pageHead('Chi tiết yêu cầu rút tiền', 'Tiền được giữ ngay khi tạo yêu cầu; chỉ khi chuyển khoản xong mới trừ khỏi ví.', 'withdrawal-title');
-    const back = backButton('Quay lại danh sách rút tiền', { name: 'finance-withdrawals' }, this.hooks);
+    const head = pageHead('Chi tiết yêu cầu hoàn', 'Tiền được giữ ngay khi tạo yêu cầu; chỉ khi chuyển khoản xong mới trừ khỏi phí dịch vụ.', 'withdrawal-title');
+    const back = backButton('Quay lại danh sách yêu cầu hoàn', { name: 'finance-withdrawals' }, this.hooks);
     const panel = statePanelOf(state, this.hooks, { none: 'Không tìm thấy yêu cầu này.', filtered: '' });
     if (panel !== undefined || state.kind !== 'ready') {
       return this.#section('withdrawal-title', back, head, h('div', { class: 'table-card' }, panel));
@@ -559,7 +559,7 @@ export class FinanceView {
       definition([
         ['Mã yêu cầu', request.code],
         ['Shipper', `${request.shipperName} (${request.phoneMasked})`],
-        ['Số tiền rút', h('strong', {}, formatVnd(request.amount))],
+        ['Số tiền hoàn', h('strong', {}, formatVnd(request.amount))],
         ['Tiền đang giữ cho yêu cầu', formatVnd(request.held)],
         ['Ngày tạo', formatDateTimeVn(request.createdAt)],
         ['Trạng thái', withdrawalBadge(request.status)],
@@ -601,7 +601,7 @@ export class FinanceView {
   #ledger(screen: Extract<FinanceScreen, { name: 'ledger' }>): HTMLElement {
     const reconcile = screen.mode === 'reconciliation';
     const usable = this.hooks.wired && screen.state.kind !== 'not-wired';
-    const head = pageHead(reconcile ? 'Đối soát' : 'Lịch sử giao dịch', reconcile ? 'So tổng sổ cái với tổng số dư ví và chỉ ra chênh lệch.' : 'Sổ cái ví và các khoản tạm giữ. Dòng đã ghi không bị sửa hay xóa.', 'ledger-title', exportButton(this.hooks, 'ledger-export'));
+    const head = pageHead(reconcile ? 'Đối soát' : 'Lịch sử giao dịch', reconcile ? 'So tổng sổ cái với tổng số dư phí dịch vụ và chỉ ra chênh lệch.' : 'Sổ cái phí dịch vụ và các khoản tạm giữ. Dòng đã ghi không bị sửa hay xóa.', 'ledger-title', exportButton(this.hooks, 'ledger-export'));
     const filter = screen.filter;
     const field = (label: string, id: string, control: HTMLElement): HTMLElement => h('div', { class: 'filter' }, h('label', { class: 'label', for: id }, label), control);
     const date = (id: string, value: string, key: 'from' | 'to'): HTMLInputElement => {
@@ -658,7 +658,7 @@ export class FinanceView {
   }
 
   #params(screen: Extract<FinanceScreen, { name: 'params' }>): HTMLElement {
-    const head = pageHead('Tham số hệ thống · Ví Shipper', 'Cài đặt › Tham số hệ thống › Ví Shipper. Chỉ có trên Admin Web; áp dụng cho giao dịch mới.', 'params-title');
+    const head = pageHead('Tham số hệ thống · Phí dịch vụ Shipper', 'Cài đặt › Tham số hệ thống › Phí dịch vụ Shipper. Chỉ có trên Admin Web; áp dụng cho giao dịch mới.', 'params-title');
     const state = screen.state;
     const panel = statePanelOf(state, this.hooks, { none: 'Chưa có tham số.', filtered: '' });
     if (panel !== undefined || state.kind !== 'ready' || screen.draft === undefined) {
@@ -691,7 +691,7 @@ export class FinanceView {
       'section',
       { class: 'content content-narrow', 'aria-labelledby': 'params-title' },
       head,
-      h('div', { class: 'detail' }, h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Ví Shipper'), ...fields, h('p', { class: 'message message-warning', role: 'status' }, WALLET_PARAMS_NOT_SAVED), enabled ? undefined : disabledNote(), h('div', { class: 'detail-actions' }, cancel, save)), h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Nhật ký thay đổi'), history)),
+      h('div', { class: 'detail' }, h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Phí dịch vụ Shipper'), ...fields, h('p', { class: 'message message-warning', role: 'status' }, WALLET_PARAMS_NOT_SAVED), enabled ? undefined : disabledNote(), h('div', { class: 'detail-actions' }, cancel, save)), h('section', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Nhật ký thay đổi'), history)),
     );
   }
 }
@@ -718,12 +718,12 @@ function reconciliationBlock(summary: ReconciliationSummary, prominent: boolean)
   const tile = (label: string, value: string, tone: string): HTMLElement => h('div', { class: `kpi ${tone}` }, h('span', { class: 'kpi-body' }, h('span', { class: 'kpi-label' }, label), h('span', { class: 'kpi-value' }, value)));
   const verdict =
     difference === 0
-      ? h('p', { class: 'message message-notice', role: 'status' }, 'Khớp: tổng số dư ví bằng tổng sổ cái.')
-      : h('p', { class: 'message message-error', role: 'alert' }, `Chênh lệch ${formatVndSigned(difference)}: tổng số dư ví ${difference > 0 ? 'lớn hơn' : 'nhỏ hơn'} tổng sổ cái. Không tự sửa số dư; cần điều chỉnh có quyền và có lý do.`);
+      ? h('p', { class: 'message message-notice', role: 'status' }, 'Khớp: tổng số dư phí dịch vụ bằng tổng sổ cái.')
+      : h('p', { class: 'message message-error', role: 'alert' }, `Chênh lệch ${formatVndSigned(difference)}: tổng số dư phí dịch vụ ${difference > 0 ? 'lớn hơn' : 'nhỏ hơn'} tổng sổ cái. Không tự sửa số dư; cần điều chỉnh có quyền và có lý do.`);
   return h(
     'section',
     { class: `detail-block${prominent ? '' : ' detail-block-quiet'}`, 'aria-label': 'Đối soát tổng' },
-    h('div', { class: 'kpi-grid' }, tile('Tổng sổ cái', formatVnd(summary.ledgerTotal), 'kpi-info'), tile('Tổng số dư ví', formatVnd(summary.walletTotal), 'kpi-ok'), tile('Chênh lệch', formatVndSigned(difference), difference === 0 ? 'kpi-ok' : 'kpi-bad'), tile('Đang tạm giữ', formatVnd(summary.heldTotal), 'kpi-warn'), tile('Rút chờ xử lý', formatVnd(summary.pendingWithdrawals), 'kpi-warn')),
+    h('div', { class: 'kpi-grid' }, tile('Tổng sổ cái', formatVnd(summary.ledgerTotal), 'kpi-info'), tile('Tổng số dư phí dịch vụ', formatVnd(summary.walletTotal), 'kpi-ok'), tile('Chênh lệch', formatVndSigned(difference), difference === 0 ? 'kpi-ok' : 'kpi-bad'), tile('Đang tạm giữ', formatVnd(summary.heldTotal), 'kpi-warn'), tile('Yêu cầu hoàn chờ xử lý', formatVnd(summary.pendingWithdrawals), 'kpi-warn')),
     verdict,
   );
 }
@@ -820,13 +820,13 @@ function chart(days: readonly ChartDay[]): HTMLElement {
       nodes.push(label);
     }
   });
-  const figure = svg('svg', { viewBox: `0 0 ${String(width)} ${String(height)}`, class: 'chart', role: 'img', 'aria-label': `Biểu đồ cột nạp tiền, rút tiền và hoa hồng theo ngày, ${String(days.length)} ngày. Số liệu chi tiết nằm trong bảng bên dưới.` }, ...nodes);
-  const legend = h('ul', { class: 'legend' }, ...series.map(([key, cls]) => h('li', {}, h('span', { class: `legend-swatch ${cls}`, 'aria-hidden': 'true' }), key === 'topup' ? 'Nạp tiền' : key === 'withdraw' ? 'Rút tiền' : 'Hoa hồng')));
+  const figure = svg('svg', { viewBox: `0 0 ${String(width)} ${String(height)}`, class: 'chart', role: 'img', 'aria-label': `Biểu đồ cột nạp tiền, yêu cầu hoàn và phí nền tảng theo ngày, ${String(days.length)} ngày. Số liệu chi tiết nằm trong bảng bên dưới.` }, ...nodes);
+  const legend = h('ul', { class: 'legend' }, ...series.map(([key, cls]) => h('li', {}, h('span', { class: `legend-swatch ${cls}`, 'aria-hidden': 'true' }), key === 'topup' ? 'Nạp tiền' : key === 'withdraw' ? 'Yêu cầu hoàn' : 'Phí nền tảng')));
   const table = h(
     'table',
     { class: 'sr-only' },
     h('caption', {}, 'Số liệu biến động giao dịch theo ngày'),
-    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Ngày'), h('th', { scope: 'col' }, 'Nạp tiền'), h('th', { scope: 'col' }, 'Rút tiền'), h('th', { scope: 'col' }, 'Hoa hồng'))),
+    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Ngày'), h('th', { scope: 'col' }, 'Nạp tiền'), h('th', { scope: 'col' }, 'Yêu cầu hoàn'), h('th', { scope: 'col' }, 'Phí nền tảng'))),
     h('tbody', {}, ...days.map((day) => h('tr', {}, h('th', { scope: 'row' }, day.label), h('td', {}, formatVnd(day.topup)), h('td', {}, formatVnd(day.withdraw)), h('td', {}, formatVnd(day.commission))))),
   );
   return h('div', { class: 'chart-wrap' }, legend, figure as unknown as HTMLElement, table);

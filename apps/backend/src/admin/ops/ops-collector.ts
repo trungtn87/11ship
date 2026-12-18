@@ -145,7 +145,7 @@ export class OpsCollector {
           evidenceCode: 'DB_OK',
           staleAfterSeconds: 300,
           title: 'Database không phản hồi',
-          impact: 'Mọi chức năng cần dữ liệu (đăng nhập, đơn, ví, OTP) bị ảnh hưởng',
+          impact: 'Mọi chức năng cần dữ liệu (đăng nhập, đơn, phí dịch vụ, OTP) bị ảnh hưởng',
         });
         await this.repo.insertMetric(context, 'db_latency_ms', latency);
         if (outage !== undefined && outage.failures >= (this.#cache.settings['server.db_failures'] as number)) {
@@ -156,7 +156,7 @@ export class OpsCollector {
             checkKey: CHECK_DATABASE,
             source: 'DATABASE',
             title: 'Database không phản hồi',
-            impact: 'Mọi chức năng cần dữ liệu (đăng nhập, đơn, ví, OTP) bị ảnh hưởng',
+            impact: 'Mọi chức năng cần dữ liệu (đăng nhập, đơn, phí dịch vụ, OTP) bị ảnh hưởng',
             firstFailedAtMs: outage.startedAtMs,
             recoveredAtMs: Date.now(),
             failures: outage.failures,

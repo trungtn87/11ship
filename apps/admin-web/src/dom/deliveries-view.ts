@@ -137,7 +137,7 @@ const ACTION_TEXT: Record<DeliveryActionName, string> = {
   'record-custody': 'Ghi nhận hàng đã về quán hoặc đã xử lý không giao tiếp. Đây là ghi nhận, không tự bồi thường hay hoàn tiền.',
   'adjust-after-pickup': 'Sửa phí hoặc địa chỉ mô tả sau khi shipper đã lấy hàng. Giá trị trước/sau được ghi vào nhật ký kiểm toán cùng lý do.',
   'refer-m11': 'Đánh dấu chuyến này cần theo dõi ở Phản ánh (M11). Hệ thống chỉ ghi dấu và nhật ký; KHÔNG tạo phiếu phản ánh thay khách hay shipper.',
-  'release-assignment': 'Dùng khi tài khoản shipper bị khóa hoặc thiết bị hỏng và đơn chưa lấy hàng: kết thúc lần nhận, giải phóng hoa hồng, tìm shipper khác trong thời hạn còn lại. Không tự suy ra giao xong.',
+  'release-assignment': 'Dùng khi tài khoản shipper bị khóa hoặc thiết bị hỏng và đơn chưa lấy hàng: kết thúc lần nhận, giải phóng phí nền tảng, tìm shipper khác trong thời hạn còn lại. Không tự suy ra giao xong.',
 };
 
 function failureText(result: DeliveryActionResult): string | undefined {
@@ -490,11 +490,11 @@ export class DeliveryListView {
   #money(d: DeliveryDetail): HTMLElement {
     const block = h('section', { class: 'detail-block' }, h('h3', { class: 'subtitle' }, 'Giao dịch liên quan'));
     if (d.money.status === 'FORBIDDEN') {
-      block.append(h('p', { class: 'hint' }, 'Tài khoản này không có quyền xem giao dịch ví nên hoa hồng của yêu cầu giao không được hiển thị.'));
+      block.append(h('p', { class: 'hint' }, 'Tài khoản này không có quyền xem giao dịch phí dịch vụ nên phí nền tảng của yêu cầu giao không được hiển thị.'));
       return block;
     }
     if (d.money.commissions.length === 0) {
-      block.append(h('p', { class: 'empty' }, 'Chưa có hoa hồng nào được giữ hoặc thu cho yêu cầu giao này.'));
+      block.append(h('p', { class: 'empty' }, 'Chưa có phí nền tảng nào được giữ hoặc thu cho yêu cầu giao này.'));
       return block;
     }
     block.append(
@@ -510,7 +510,7 @@ export class DeliveryListView {
           ),
         ),
       ),
-      h('p', { class: 'hint' }, 'Trạng thái giao hàng không quyết định tiền đã thu: chỉ một dòng sổ ví mới là bằng chứng hoa hồng đã thu.'),
+      h('p', { class: 'hint' }, 'Trạng thái giao hàng không quyết định tiền đã thu: chỉ một dòng sổ phí dịch vụ mới là bằng chứng phí nền tảng đã thu.'),
     );
     return block;
   }
@@ -583,7 +583,7 @@ export class DeliveryListView {
           ['Chế độ phí', d.feeMode],
           ['Người trả phí', FEE_PAYER_LABEL[d.feePayer]],
         ]),
-        h('p', { class: 'hint' }, 'Tiền hàng và phí giao do các bên giao nhận trực tiếp, không đi qua ví 11Ship.'),
+        h('p', { class: 'hint' }, 'Tiền hàng và phí giao do các bên giao nhận trực tiếp, không đi qua phí dịch vụ 11Ship.'),
       ),
       this.#places(d),
       this.#mapBlock(d),
@@ -633,7 +633,7 @@ export class DeliveryListView {
         h('h3', { class: 'subtitle' }, 'Chính sách đã áp dụng'),
         definition([
           ['Bán kính tìm shipper', `${(d.policy.searchRadiusM / 1000).toLocaleString('vi-VN')} km (cố định)`],
-          ['Hoa hồng đã chốt', d.policy.commissionVnd === null ? '—' : formatVnd(d.policy.commissionVnd)],
+          ['Phí nền tảng đã chốt', d.policy.commissionVnd === null ? '—' : formatVnd(d.policy.commissionVnd)],
           ['Phiên bản bảng phí', d.policy.feePolicyVersion === null ? '—' : `v${String(d.policy.feePolicyVersion)}`],
         ]),
       ),

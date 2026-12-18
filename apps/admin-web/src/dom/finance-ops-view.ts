@@ -165,21 +165,21 @@ export class OpsOverviewView {
     const parts: HTMLElement[] = [];
     if (drift > 0) {
       parts.push(
-        h('p', { class: 'message message-error', role: 'alert' }, `Phát hiện ${o.driftWallets} ví và ${o.driftWithdrawals} yêu cầu rút có số liệu lệch với sổ giao dịch. Hệ thống KHÔNG tự sửa. Mở Đối soát để xem chi tiết.`),
+        h('p', { class: 'message message-error', role: 'alert' }, `Phát hiện ${o.driftWallets} phí dịch vụ và ${o.driftWithdrawals} yêu cầu hoàn có số liệu lệch với sổ giao dịch. Hệ thống KHÔNG tự sửa. Mở Đối soát để xem chi tiết.`),
       );
     }
     parts.push(
       h(
         'div',
         { class: 'kpi-grid' },
-        this.#kpi('Tổng số dư ví', money(o.totalBalanceVnd), 'wallet', 'kpi-ok', { name: 'finance-wallets' }),
+        this.#kpi('Tổng số dư phí dịch vụ', money(o.totalBalanceVnd), 'wallet', 'kpi-ok', { name: 'finance-wallets' }),
         this.#kpi('Tổng tiền tạm giữ', money(o.totalHeldVnd), 'lock', 'kpi-warn'),
         this.#kpi('Tổng khả dụng', money(o.totalAvailableVnd), 'wallet', 'kpi-info'),
         this.#kpi('Yêu cầu nạp chờ xác nhận', `${o.topupPending.count} · ${money(o.topupPending.amountVnd)}`, 'plus-circle', 'kpi-info', { name: 'finance-topups', status: 'PENDING' }),
-        this.#kpi('Yêu cầu rút chờ xử lý', `${o.withdrawalPending.count} · ${money(o.withdrawalPending.amountVnd)}`, 'minus-circle', 'kpi-warn', { name: 'finance-withdrawals', status: 'PENDING' }),
-        this.#kpi('Rút tiền đang xử lý', String(o.withdrawalProcessing), 'clock', 'kpi-info', { name: 'finance-withdrawals', status: 'PROCESSING' }),
-        this.#kpi('Rút tiền cần đối soát', `${o.withdrawalReconciliation.count} · ${money(o.withdrawalReconciliation.amountVnd)}`, 'alert', o.withdrawalReconciliation.count > 0 ? 'kpi-warn' : 'kpi-info', { name: 'finance-withdrawals', status: 'RECONCILIATION' }),
-        this.#kpi('Ví lệch sổ giao dịch', String(drift), 'shield', drift > 0 ? 'kpi-warn' : 'kpi-ok', { name: 'finance-reconciliation' }),
+        this.#kpi('Yêu cầu hoàn chờ xử lý', `${o.withdrawalPending.count} · ${money(o.withdrawalPending.amountVnd)}`, 'minus-circle', 'kpi-warn', { name: 'finance-withdrawals', status: 'PENDING' }),
+        this.#kpi('Yêu cầu hoàn đang xử lý', String(o.withdrawalProcessing), 'clock', 'kpi-info', { name: 'finance-withdrawals', status: 'PROCESSING' }),
+        this.#kpi('Yêu cầu hoàn cần đối soát', `${o.withdrawalReconciliation.count} · ${money(o.withdrawalReconciliation.amountVnd)}`, 'alert', o.withdrawalReconciliation.count > 0 ? 'kpi-warn' : 'kpi-info', { name: 'finance-withdrawals', status: 'RECONCILIATION' }),
+        this.#kpi('Phí dịch vụ lệch sổ giao dịch', String(drift), 'shield', drift > 0 ? 'kpi-warn' : 'kpi-ok', { name: 'finance-reconciliation' }),
       ),
       h(
         'div',
@@ -187,9 +187,9 @@ export class OpsOverviewView {
         h('h2', { class: 'subtitle' }, '24 giờ qua'),
         definition([
           ['Nạp tiền đã ghi nhận', `${o.last24h.topup.count} giao dịch · ${money(o.last24h.topup.amountVnd)}`],
-          ['Rút tiền đã chuyển', `${o.last24h.withdrawalPaid.count} giao dịch · ${money(o.last24h.withdrawalPaid.amountVnd)}`],
-          ['Hoa hồng đã thu', `${o.last24h.commission.count} đơn · ${money(o.last24h.commission.amountVnd)}`],
-          ['Số ví', String(o.wallets)],
+          ['Yêu cầu hoàn đã chuyển', `${o.last24h.withdrawalPaid.count} giao dịch · ${money(o.last24h.withdrawalPaid.amountVnd)}`],
+          ['Phí nền tảng đã thu', `${o.last24h.commission.count} đơn · ${money(o.last24h.commission.amountVnd)}`],
+          ['Số phí dịch vụ', String(o.wallets)],
         ]),
       ),
       this.#commissionBlock(o.commissionVnd),
@@ -199,12 +199,12 @@ export class OpsOverviewView {
 
   #commissionBlock(current: number): HTMLElement {
     const rows: (HTMLElement | undefined)[] = [
-      h('h2', { class: 'subtitle' }, 'Hoa hồng mỗi đơn giao thành công'),
+      h('h2', { class: 'subtitle' }, 'Phí nền tảng mỗi đơn giao thành công'),
       h('p', { class: 'hint' }, `Đang áp dụng: ${money(current)} / đơn${this.#policy === undefined ? '' : ` (phiên bản ${this.#policy.current.version})`}. Thay đổi chỉ áp dụng cho đơn Shipper nhận SAU khi đổi; đơn đã nhận giữ mức cũ.`),
     ];
     if (this.host.rights().role === 'SYSTEM' && this.#policy !== undefined) {
       const policy = this.#policy;
-      const save = primary('Kiểm tra và đổi mức hoa hồng', 'button');
+      const save = primary('Kiểm tra và đổi mức phí nền tảng', 'button');
       save.addEventListener('click', () => this.#attemptCommission(policy));
       rows.push(
         h('div', { class: 'field' }, h('label', { for: 'commission-amount', class: 'label' }, 'Mức mới (VND)'), h('div', { class: 'input-wrap' }, this.#commission), this.#commissionError),
@@ -243,10 +243,10 @@ export class OpsOverviewView {
     setMessage(this.#commissionError, undefined);
     const key = this.host.newKey();
     const send = (): Promise<FinanceOutcome> => this.host.ops.changeCommission({ key, version: policy.current.version, commissionVnd: value });
-    const go = primary('Đổi mức hoa hồng', 'button');
+    const go = primary('Đổi mức phí nền tảng', 'button');
     const cancel = secondary('Quay lại');
     this.#dialog = openDialog({
-      title: 'Đổi mức hoa hồng?',
+      title: 'Đổi mức phí nền tảng?',
       description: `Từ ${money(policy.current.commissionVnd)} thành ${money(value)} mỗi đơn. Chỉ áp dụng cho đơn nhận sau khi đổi; đơn đang giữ tiền không bị thay đổi.`,
       body: [],
       actions: [cancel, go],
@@ -284,7 +284,7 @@ export class OpsOverviewView {
       this.#pending = undefined;
       this.#commission.value = '';
       await this.load();
-      this.#notice.set('Đã đổi mức hoa hồng: máy chủ đã xác nhận. Chỉ áp dụng cho đơn nhận sau thời điểm này.');
+      this.#notice.set('Đã đổi mức phí nền tảng: máy chủ đã xác nhận. Chỉ áp dụng cho đơn nhận sau thời điểm này.');
       return;
     }
     if (outcome.kind === 'unknown') {
@@ -314,7 +314,7 @@ export class OpsOverviewView {
         void this.#run(pending);
       }
     });
-    return h('div', { class: 'message message-warning', role: 'alert' }, 'Chưa xác định kết quả đổi hoa hồng. "Gửi lại cùng lệnh" dùng đúng khóa và nội dung cũ nên không ghi trùng.', h('div', { class: 'detail-actions' }, check, resend));
+    return h('div', { class: 'message message-warning', role: 'alert' }, 'Chưa xác định kết quả đổi phí nền tảng. "Gửi lại cùng lệnh" dùng đúng khóa và nội dung cũ nên không ghi trùng.', h('div', { class: 'detail-actions' }, check, resend));
   }
 }
 
@@ -348,7 +348,7 @@ export class WalletListView {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'wallets-title' },
-        pageHead('Ví Shipper', 'Số dư B, tạm giữ H và khả dụng A = B − H của từng Shipper. Tên và số điện thoại được che.', 'wallets-title', refreshButton(() => void this.load())),
+        pageHead('Phí dịch vụ Shipper', 'Số dư B, tạm giữ H và khả dụng A = B − H của từng Shipper. Tên và số điện thoại được che.', 'wallets-title', refreshButton(() => void this.load())),
         h('div', { class: 'toolbar toolbar-filters' }, h('label', { for: 'wallet-search', class: 'sr-only' }, 'Tìm Shipper'), this.#search, go),
         this.#results,
       ),
@@ -404,13 +404,13 @@ export class WalletListView {
 
   #draw(state: { kind: 'loading' } | { kind: 'empty' } | { kind: 'rows' } | { kind: 'read'; read: Raw }): void {
     const columns: readonly Column[] = [{ label: 'Shipper' }, { label: 'Tổng số dư (B)', end: true }, { label: 'Tạm giữ (H)', end: true }, { label: 'Khả dụng (A)', end: true }, { label: 'Cập nhật' }, { label: '', end: true }];
-    const caption = 'Ví Shipper';
+    const caption = 'Phí dịch vụ Shipper';
     switch (state.kind) {
       case 'loading':
         this.#results.replaceChildren(tableCard(caption, columns, { panel: skeleton() }));
         return;
       case 'empty':
-        this.#results.replaceChildren(tableCard(caption, columns, { panel: emptyPanel('Không có ví', this.#query === '' ? 'Chưa có Shipper nào có ví.' : 'Không có ví nào khớp tìm kiếm.') }));
+        this.#results.replaceChildren(tableCard(caption, columns, { panel: emptyPanel('Không có phí dịch vụ', this.#query === '' ? 'Chưa có Shipper nào có phí dịch vụ.' : 'Không có phí dịch vụ nào khớp tìm kiếm.') }));
         return;
       case 'read':
         this.#results.replaceChildren(tableCard(caption, columns, { panel: readPanel(state.read, this.host, () => void this.load()) }));
@@ -432,7 +432,7 @@ export class WalletListView {
         });
         const card = tableCard(caption, columns, { rows });
         if (this.#cursor === null) {
-          this.#results.replaceChildren(card, h('p', { class: 'hint' }, 'Đã hiển thị tất cả ví theo bộ lọc. Danh sách không có tổng số.'));
+          this.#results.replaceChildren(card, h('p', { class: 'hint' }, 'Đã hiển thị tất cả phí dịch vụ theo bộ lọc. Danh sách không có tổng số.'));
           return;
         }
         const more = secondary(this.#loadingMore ? 'Đang tải…' : 'Tải thêm');
@@ -458,7 +458,7 @@ export class WalletListView {
     const history = secondary('Xem tất cả giao dịch');
     this.#dialog?.close();
     this.#dialog = openDialog({
-      title: `Ví ${identityLabel(item.shipper)}`,
+      title: `Phí dịch vụ ${identityLabel(item.shipper)}`,
       description: 'Số liệu đọc từ cơ sở dữ liệu. Tạm giữ chỉ là thông tin phần tiền đang giữ, không phải khoản trừ.',
       body,
       actions: [history, close],
@@ -477,7 +477,7 @@ function walletDetailBody(detail: WalletDetail, host: Pick<FinanceAdminHost, 'go
   void host;
   const parts: HTMLElement[] = [];
   if (detail.wallet === null) {
-    parts.push(h('p', { class: 'hint' }, 'Shipper này chưa có ví (chưa có giao dịch nào).'));
+    parts.push(h('p', { class: 'hint' }, 'Shipper này chưa có phí dịch vụ (chưa có giao dịch nào).'));
     return parts;
   }
   parts.push(
@@ -493,7 +493,7 @@ function walletDetailBody(detail: WalletDetail, host: Pick<FinanceAdminHost, 'go
       h(
         'ul',
         { class: 'hint-list' },
-        ...detail.holds.map((hold) => h('li', {}, `${hold.purpose === 'COMMISSION' ? `Hoa hồng đơn ${hold.orderRef ?? '—'}` : 'Rút tiền'} · ${money(hold.amountVnd)} · ${HOLD_STATUS_LABEL[hold.status]} · ${when(hold.createdAt)}`)),
+        ...detail.holds.map((hold) => h('li', {}, `${hold.purpose === 'COMMISSION' ? `Phí nền tảng đơn ${hold.orderRef ?? '—'}` : 'Yêu cầu hoàn'} · ${money(hold.amountVnd)} · ${HOLD_STATUS_LABEL[hold.status]} · ${when(hold.createdAt)}`)),
       ),
     );
   }
@@ -542,7 +542,7 @@ export class TransactionsView {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'ledger-title' },
-        pageHead('Giao dịch', 'Nạp tiền, rút tiền đã chuyển, hoa hồng và các khoản tạm giữ. Tạm giữ/giải phóng chỉ là thông tin, không phải ghi nợ hay ghi có.', 'ledger-title', refreshButton(() => void this.load())),
+        pageHead('Giao dịch', 'Nạp tiền, yêu cầu hoàn đã chuyển, phí nền tảng và các khoản tạm giữ. Tạm giữ/giải phóng chỉ là thông tin, không phải ghi nợ hay ghi có.', 'ledger-title', refreshButton(() => void this.load())),
         h('div', { class: 'toolbar toolbar-filters filter-row' }, h('label', { for: 'ledger-kind', class: 'sr-only' }, 'Loại giao dịch'), this.#kind, clear),
         this.#results,
       ),
@@ -650,7 +650,7 @@ export class ReconciliationPageView {
     private readonly host: FinanceOpsHost,
   ) {
     root.replaceChildren(
-      h('section', { class: 'content content-wide', 'aria-labelledby': 'ops-reconciliation-title' }, pageHead('Đối soát', 'So sánh số dư và tiền tạm giữ của từng ví với sổ giao dịch trong cùng một thời điểm. Lệch chỉ được báo cáo, không bao giờ tự sửa.', 'ops-reconciliation-title', refreshButton(() => void this.load())), this.#notice.element, this.#body),
+      h('section', { class: 'content content-wide', 'aria-labelledby': 'ops-reconciliation-title' }, pageHead('Đối soát', 'So sánh số dư và tiền tạm giữ của từng phí dịch vụ với sổ giao dịch trong cùng một thời điểm. Lệch chỉ được báo cáo, không bao giờ tự sửa.', 'ops-reconciliation-title', refreshButton(() => void this.load())), this.#notice.element, this.#body),
     );
   }
 
@@ -678,20 +678,20 @@ export class ReconciliationPageView {
         'div',
         { class: 'detail-block' },
         definition([
-          ['Số ví đã kiểm tra', String(view.checkedWallets)],
-          ['Ví lệch sổ giao dịch', String(view.driftWallets)],
-          ['Yêu cầu rút lệch hold/ledger', String(view.driftWithdrawals)],
-          ['Rút tiền đang chờ đối soát', String(view.withdrawalsInReconciliation)],
+          ['Số phí dịch vụ đã kiểm tra', String(view.checkedWallets)],
+          ['Phí dịch vụ lệch sổ giao dịch', String(view.driftWallets)],
+          ['Yêu cầu hoàn lệch hold/ledger', String(view.driftWithdrawals)],
+          ['Yêu cầu hoàn đang chờ đối soát', String(view.withdrawalsInReconciliation)],
         ]),
-        view.driftWallets + view.driftWithdrawals === 0 ? h('p', { class: 'message message-notice' }, 'Không phát hiện lệch: mọi ví khớp sổ giao dịch và các khoản tạm giữ đang hoạt động.') : h('p', { class: 'message message-error', role: 'alert' }, 'Có lệch. Hệ thống không tự sửa số dư. Liên hệ kỹ thuật và giữ nguyên hiện trường.'),
-        h('div', { class: 'detail-actions' }, link({ name: 'finance-withdrawals', status: 'RECONCILIATION' }, 'Xem rút tiền cần đối soát', this.host), this.#checkButton()),
+        view.driftWallets + view.driftWithdrawals === 0 ? h('p', { class: 'message message-notice' }, 'Không phát hiện lệch: mọi phí dịch vụ khớp sổ giao dịch và các khoản tạm giữ đang hoạt động.') : h('p', { class: 'message message-error', role: 'alert' }, 'Có lệch. Hệ thống không tự sửa số dư. Liên hệ kỹ thuật và giữ nguyên hiện trường.'),
+        h('div', { class: 'detail-actions' }, link({ name: 'finance-withdrawals', status: 'RECONCILIATION' }, 'Xem yêu cầu hoàn cần đối soát', this.host), this.#checkButton()),
       ),
     ];
     if (view.drift.length > 0) {
       const columns: readonly Column[] = [{ label: 'Shipper' }, { label: 'Số dư (B)', end: true }, { label: 'Tổng sổ giao dịch', end: true }, { label: 'Số dư sau dòng cuối', end: true }, { label: 'Tạm giữ (H)', end: true }, { label: 'Tổng hold đang giữ', end: true }];
       parts.push(
         tableCard(
-          'Ví lệch',
+          'Phí dịch vụ lệch',
           columns,
           {
             rows: view.drift.map((row) =>
@@ -716,7 +716,7 @@ export class ReconciliationPageView {
   #checkButton(): HTMLElement {
     const check = secondary('Chạy kiểm tra và ghi nhận kết quả');
     check.disabled = !this.host.rights().canReconcile || this.#busy;
-    check.title = this.host.rights().canReconcile ? '' : 'Cần quyền "Đối soát rút tiền" do SYSTEM cấp.';
+    check.title = this.host.rights().canReconcile ? '' : 'Cần quyền "Đối soát yêu cầu hoàn" do SYSTEM cấp.';
     check.addEventListener('click', () => void this.#runCheck());
     return check;
   }
@@ -738,7 +738,7 @@ export class ReconciliationPageView {
       this.#pending = undefined;
       await this.load();
       const r = outcome.result;
-      this.#notice.set(r === undefined ? 'Đã chạy kiểm tra.' : r.recorded ? `Phát hiện lệch (${r.driftWallets} ví, ${r.driftWithdrawals} yêu cầu rút) và đã ghi nhận vào nhật ký vận hành. Không có số dư nào bị sửa.` : 'Đã chạy kiểm tra: không có lệch.');
+      this.#notice.set(r === undefined ? 'Đã chạy kiểm tra.' : r.recorded ? `Phát hiện lệch (${r.driftWallets} phí dịch vụ, ${r.driftWithdrawals} yêu cầu hoàn) và đã ghi nhận vào nhật ký vận hành. Không có số dư nào bị sửa.` : 'Đã chạy kiểm tra: không có lệch.');
       return;
     }
     const text = opsOutcomeText(outcome);
@@ -761,7 +761,7 @@ export class WithdrawalListView {
   ) {
     const tabs = h(
       'div',
-      { class: 'tabs', role: 'tablist', 'aria-label': 'Trạng thái yêu cầu rút' },
+      { class: 'tabs', role: 'tablist', 'aria-label': 'Trạng thái yêu cầu hoàn' },
       ...WITHDRAWAL_FILTERS.map((item) => {
         const tab = h('button', { type: 'button', role: 'tab', class: `tab${item === filter ? ' tab-active' : ''}`, 'aria-selected': item === filter ? 'true' : 'false' }, WITHDRAWAL_FILTER_LABEL[item]);
         tab.addEventListener('click', () => this.host.go({ name: this.host.shop ? 'finance-shop-withdrawals' : 'finance-withdrawals', status: item }));
@@ -772,7 +772,7 @@ export class WithdrawalListView {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'withdrawals-title' },
-        pageHead(host.shop ? 'Rút tiền quán' : 'Rút tiền', 'Yêu cầu rút tiền. Hệ thống không tự chuyển khoản: quản trị viên chuyển thủ công theo tài khoản đã chụp lúc tạo yêu cầu rồi ghi nhận ở đây.', 'withdrawals-title', refreshButton(() => void this.load())),
+        pageHead(host.shop ? 'Yêu cầu hoàn quán' : 'Yêu cầu hoàn', 'Yêu cầu hoàn. Hệ thống không tự chuyển khoản: quản trị viên chuyển thủ công theo tài khoản đã chụp lúc tạo yêu cầu rồi ghi nhận ở đây.', 'withdrawals-title', refreshButton(() => void this.load())),
         h('div', { class: 'toolbar toolbar-filters filter-row' }, tabs),
         this.#results,
       ),
@@ -827,13 +827,13 @@ export class WithdrawalListView {
 
   #draw(state: { kind: 'loading' } | { kind: 'empty' } | { kind: 'rows' } | { kind: 'read'; read: Raw }): void {
     const columns: readonly Column[] = [{ label: 'Thời gian' }, { label: 'Mã' }, { label: this.host.shop ? 'Quán' : 'Shipper' }, { label: 'Số tiền', end: true }, { label: 'Tài khoản nhận' }, { label: 'Trạng thái' }, { label: '', end: true }];
-    const caption = 'Yêu cầu rút tiền';
+    const caption = 'Yêu cầu hoàn';
     switch (state.kind) {
       case 'loading':
         this.#results.replaceChildren(tableCard(caption, columns, { panel: skeleton() }));
         return;
       case 'empty':
-        this.#results.replaceChildren(emptyPanel('Không có yêu cầu', 'Không có yêu cầu rút tiền nào ở trạng thái này.'));
+        this.#results.replaceChildren(emptyPanel('Không có yêu cầu', 'Không có yêu cầu hoàn nào ở trạng thái này.'));
         return;
       case 'read':
         this.#results.replaceChildren(tableCard(caption, columns, { panel: readPanel(state.read, this.host, () => void this.load()) }));
@@ -972,11 +972,11 @@ export class WithdrawalDetailView {
     const detail = this.#detail;
     if (detail === undefined) {
       const state = this.#read;
-      this.#body.replaceChildren(pageHead('Chi tiết yêu cầu rút', '', 'withdrawal-title', this.#back()), state.kind === 'loading' ? skeleton() : readPanel(state, this.host, () => void this.load()));
+      this.#body.replaceChildren(pageHead('Chi tiết yêu cầu hoàn', '', 'withdrawal-title', this.#back()), state.kind === 'loading' ? skeleton() : readPanel(state, this.host, () => void this.load()));
       return;
     }
     const parts: (HTMLElement | undefined)[] = [
-      pageHead('Chi tiết yêu cầu rút', `Mã ${detail.requestCode} · ${detail.withdrawalId}`, 'withdrawal-title', this.#back()),
+      pageHead('Chi tiết yêu cầu hoàn', `Mã ${detail.requestCode} · ${detail.withdrawalId}`, 'withdrawal-title', this.#back()),
       this.#notice.element,
       h(
         'div',
@@ -1060,7 +1060,7 @@ export class WithdrawalDetailView {
         start.addEventListener('click', () => this.#attemptStart(detail));
         blocks.push(h('div', { class: 'detail-block' }, h('h2', { class: 'subtitle' }, 'Nhận xử lý'), h('p', { class: 'hint' }, 'Chỉ MỘT quản trị viên nhận xử lý mỗi yêu cầu. Sau khi nhận, chỉ bạn thấy đầy đủ tài khoản nhận và chỉ bạn được ghi nhận đã chuyển. Hệ thống KHÔNG tự chuyển tiền.'), h('div', { class: 'detail-actions' }, start)));
       } else if (!r.canProcess) {
-        blocks.push(h('p', { class: 'message message-notice' }, 'Bạn không có quyền "Nhận xử lý yêu cầu rút tiền". Nhờ SYSTEM cấp quyền nếu cần.'));
+        blocks.push(h('p', { class: 'message message-notice' }, 'Bạn không có quyền "Nhận xử lý yêu cầu hoàn". Nhờ SYSTEM cấp quyền nếu cần.'));
       }
     }
     if (detail.state === 'PROCESSING') {
@@ -1099,7 +1099,7 @@ export class WithdrawalDetailView {
       'div',
       { class: 'detail-block' },
       h('h2', { class: 'subtitle' }, 'Xác nhận đã chuyển tiền (ghi nhận, không phải lệnh chuyển)'),
-      h('p', { class: 'hint' }, `Bạn chuyển khoản thủ công ${money(detail.amountVnd)} đến tài khoản nhận ở trên, rồi nhập đúng số liệu trên sao kê. ${this.host.shop ? 'Tiền đã được trừ khi tạo yêu cầu.' : 'Tiền ví chỉ bị trừ khi bạn xác nhận ở đây, đúng một lần.'}`),
+      h('p', { class: 'hint' }, `Bạn chuyển khoản thủ công ${money(detail.amountVnd)} đến tài khoản nhận ở trên, rồi nhập đúng số liệu trên sao kê. ${this.host.shop ? 'Tiền đã được trừ khi tạo yêu cầu.' : 'Tiền phí dịch vụ chỉ bị trừ khi bạn xác nhận ở đây, đúng một lần.'}`),
       ...this.#evidenceFields(),
       h('div', { class: 'field' }, h('label', { class: 'label', for: 'wd-destination' }, this.#destination, ' Tôi đã kiểm tra tiền được chuyển đúng tài khoản nhận của yêu cầu'), this.#errors.destinationChecked),
       h('div', { class: 'detail-actions' }, confirm),
@@ -1158,7 +1158,7 @@ export class WithdrawalDetailView {
       return;
     }
     const key = this.host.newKey();
-    this.#confirmDialog('Nhận xử lý yêu cầu rút tiền?', this.host.shop ? 'Số tiền đã được trừ lúc quán tạo yêu cầu. Bạn sẽ nhận xử lý khoản chuyển này.' : 'Bạn sẽ là người duy nhất được chuyển khoản thủ công và ghi nhận yêu cầu này. Số tiền vẫn đang được giữ trong ví của Shipper; chưa có khoản nào bị trừ.', [], 'Nhận xử lý', {
+    this.#confirmDialog('Nhận xử lý yêu cầu hoàn?', this.host.shop ? 'Số tiền đã được trừ lúc quán tạo yêu cầu. Bạn sẽ nhận xử lý khoản chuyển này.' : 'Bạn sẽ là người duy nhất được chuyển khoản thủ công và ghi nhận yêu cầu này. Số tiền vẫn đang được giữ trong phí dịch vụ của Shipper; chưa có khoản nào bị trừ.', [], 'Nhận xử lý', {
       label: 'Nhận xử lý',
       send: () => this.host.ops.startProcessing({ key, withdrawalId: detail.withdrawalId, version: detail.version }),
     });
@@ -1182,7 +1182,7 @@ export class WithdrawalDetailView {
     const evidence = this.#evidence(ready);
     this.#confirmDialog(
       'Xác nhận đã chuyển tiền?',
-      this.host.shop ? 'Kiểm tra sao kê để ghi nhận đã chi. Tiền đã được trừ lúc tạo yêu cầu.' : 'Kiểm tra lại với sao kê. Sau khi xác nhận, tiền được trừ khỏi ví Shipper và không thể sửa.',
+      this.host.shop ? 'Kiểm tra sao kê để ghi nhận đã chi. Tiền đã được trừ lúc tạo yêu cầu.' : 'Kiểm tra lại với sao kê. Sau khi xác nhận, tiền được trừ khỏi phí dịch vụ Shipper và không thể sửa.',
       [
         ['Số tiền', money(ready.actualVnd)],
         ['Mã giao dịch', ready.transactionId],
@@ -1267,8 +1267,8 @@ export class WithdrawalDetailView {
     }
     const key = this.host.newKey();
     this.#confirmDialog(
-      'Đối soát yêu cầu rút tiền?',
-      this.host.shop ? `${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền sẽ được hoàn về ví quán.' : 'Số dư ví giữ nguyên.'}` : `Kết luận: ${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền được giải phóng về khả dụng của Shipper, không ghi nợ.' : outcome === 'CONFIRMED_PAID' ? 'Tiền được trừ khỏi ví Shipper đúng một lần.' : 'Yêu cầu giữ nguyên, tiền vẫn bị giữ.'}`,
+      'Đối soát yêu cầu hoàn?',
+      this.host.shop ? `${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền sẽ được hoàn về phí dịch vụ quán.' : 'Số dư phí dịch vụ giữ nguyên.'}` : `Kết luận: ${RECONCILE_OUTCOME_LABEL[outcome]}. ${outcome === 'CONFIRMED_NOT_SENT_FINAL' ? 'Tiền được giải phóng về khả dụng của Shipper, không ghi nợ.' : outcome === 'CONFIRMED_PAID' ? 'Tiền được trừ khỏi phí dịch vụ Shipper đúng một lần.' : 'Yêu cầu giữ nguyên, tiền vẫn bị giữ.'}`,
       evidence === undefined ? [] : [['Mã giao dịch', evidence.transactionId]],
       'Đối soát',
       { label: 'Đối soát', send: () => this.host.ops.reconcile({ key, withdrawalId: detail.withdrawalId, version: detail.version, outcome, reasonCode, destinationChecked: this.#destination.checked, ...(evidence === undefined ? {} : { evidence }) }) },
@@ -1376,7 +1376,7 @@ export class ShopBanksView {
 
   constructor(private readonly root: HTMLElement, private readonly host: FinanceOpsHost) {
     root.replaceChildren(h('section', {class: 'content content-wide'},
-      pageHead('Tài khoản ngân hàng quán chờ xác minh', 'Kiểm tra chủ tài khoản trước khi cho phép quán rút tiền.', 'shop-bank-title'),
+      pageHead('Tài khoản ngân hàng quán chờ xác minh', 'Kiểm tra chủ tài khoản trước khi cho phép quán yêu cầu hoàn.', 'shop-bank-title'),
       this.#notice.element, this.#results));
   }
 

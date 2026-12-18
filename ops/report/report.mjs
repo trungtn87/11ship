@@ -133,11 +133,11 @@ export function buildPayload({ data, evaluation, ai, nowMs }) {
     ]),
     line([
       has(t.revenue_vnd) && `💰 Doanh thu ${fmtVnd(t.revenue_vnd)}`,
-      has(t.commission_vnd) && `Hoa hồng ${fmtVnd(t.commission_vnd)}`,
+      has(t.commission_vnd) && `Phí nền tảng ${fmtVnd(t.commission_vnd)}`,
     ]),
     line([
       has(t.topup_count) && `🏦 Nạp tiền ${fmtInt(t.topup_count)} lượt${has(t.topup_vnd) ? ` (${fmtVnd(t.topup_vnd)})` : ''}`,
-      has(wd) && `Chờ rút ${fmtInt(wd.count)}`,
+      has(wd) && `Chờ hoàn ${fmtInt(wd.count)}`,
     ]),
     line([
       has(data.active_shops) && `🏪 ${fmtInt(data.active_shops)} quán`,
@@ -203,7 +203,7 @@ const AI_SYSTEM = [
   'Bạn là trợ lý kinh doanh của nền tảng 11Ship. Viết nhận xét tiếng Việt ngắn gọn cho báo cáo cuối ngày.',
   'Quy tắc bắt buộc:',
   '- Chỉ nêu điều có trong JSON người dùng gửi. Không suy diễn nguyên nhân, không thêm sự kiện, không bịa số.',
-  '- Chỉ nói về kinh doanh (đơn, doanh thu, hoa hồng, nạp và rút tiền, quán, shipper, tài khoản mới). Không nói về hệ thống, máy chủ, OTP hay sao lưu.',
+  '- Chỉ nói về kinh doanh (đơn, doanh thu, phí nền tảng, nạp và yêu cầu hoàn, quán, shipper, tài khoản mới). Không nói về hệ thống, máy chủ, OTP hay sao lưu.',
   '- Không nêu tên, số điện thoại, địa chỉ hay mã định danh.',
   '- Không khuyên "kiểm tra luồng đặt đơn" khi trung vị 7 ngày bằng 0 đơn hoặc không có số liệu nền.',
   '- Nếu mọi chỉ số đều bình thường, chỉ trả lời đúng một câu.',

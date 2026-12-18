@@ -100,7 +100,7 @@ export interface GeoPoint {
 }
 
 export type CommissionHoldStatus = 'ACTIVE' | 'CAPTURED' | 'RELEASED';
-export const COMMISSION_HOLD_LABEL: Record<CommissionHoldStatus, string> = { ACTIVE: 'Đang giữ', CAPTURED: 'Đã thu hoa hồng', RELEASED: 'Đã trả lại' };
+export const COMMISSION_HOLD_LABEL: Record<CommissionHoldStatus, string> = { ACTIVE: 'Đang giữ', CAPTURED: 'Đã thu phí nền tảng', RELEASED: 'Đã trả lại' };
 
 export interface CommissionTrace {
   readonly assignmentId: string;

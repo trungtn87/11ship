@@ -314,7 +314,7 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody> {
                   title: c.unreadOnly
                       ? 'Không có thông báo chưa đọc'
                       : 'Chưa có thông báo',
-                  text: c.unreadOnly ? 'Bạn đã đọc hết thông báo.' : 'Thông báo về đơn hàng, giao hàng, ví và hồ sơ sẽ hiện ở đây.',
+                  text: c.unreadOnly ? 'Bạn đã đọc hết thông báo.' : 'Thông báo về đơn hàng, giao hàng, phí dịch vụ và hồ sơ sẽ hiện ở đây.',
                 ),
               );
             } else {
@@ -939,7 +939,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
               _switch(
                 const Key('set-wallet'),
                 Icons.account_balance_wallet_outlined,
-                'Ví và hồ sơ',
+                'Phí dịch vụ và hồ sơ',
                 null,
                 s.walletProfile,
                 (bool v) => s.copyWith(walletProfile: v),

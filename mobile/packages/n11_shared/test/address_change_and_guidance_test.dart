@@ -265,7 +265,7 @@ void main() {
 
       expect(find.text('Hướng dẫn hoạt động Shipper'), findsOneWidget);
       expect(find.text('Không thể Bật Online nhận đơn'), findsOneWidget);
-      expect(find.text('Không thể Rút tiền từ ví'), findsOneWidget);
+      expect(find.text('Không thể yêu cầu hoàn từ phí dịch vụ'), findsOneWidget);
       expect(find.text('Không thể Đóng hoạt động / Nghỉ ca'), findsOneWidget);
 
       await tester.tap(find.text('Đã hiểu'));
