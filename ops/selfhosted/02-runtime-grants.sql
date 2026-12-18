@@ -77,6 +77,7 @@ GRANT SELECT, INSERT, UPDATE ON app.shop_wallet_topup_requests TO ship11_app;
 GRANT SELECT, INSERT ON app.shop_wallet_topups TO ship11_app;
 GRANT SELECT, INSERT ON app.shop_fee_accruals TO ship11_app;
 GRANT SELECT, INSERT ON app.shop_wallet_settlements TO ship11_app;
+GRANT SELECT, INSERT ON app.shop_wallet_arrears_payments TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shop_promo_buckets TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shop_bank_accounts TO ship11_app;
 GRANT SELECT, INSERT, UPDATE ON app.shop_wallet_withdrawals TO ship11_app;

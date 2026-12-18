@@ -5,6 +5,7 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { rejectBodyAndQuery } from '../../accounts/customer-profile/customer-profile-validation';
 import { AppError } from '../../platform/common/app-errors';
 import { ShopWalletApiService } from './shop-wallet-api-service';
+import { parseFeeAccrualListQuery } from './shop-fee-accrual-validation';
 
 type Key = string | string[] | undefined;
 
@@ -25,6 +26,11 @@ export class ShopWalletController {
   async overview(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
     rejectBodyAndQuery(request, query);
     return { data: await this.service.overview(this.#principal(request)) };
+  }
+
+  @Get('fee-accruals')
+  async feeAccruals(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
+    return { data: await this.service.feeAccruals(this.#principal(request), parseFeeAccrualListQuery(query)) };
   }
 
   @Get('topup-receiving-accounts')

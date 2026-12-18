@@ -32,6 +32,17 @@ export interface ShopWalletOverview {
   readonly feeFreeNow: boolean;
   readonly canAcceptOrders: boolean;
   readonly topupMinVnd: bigint;
+  readonly debtCapVnd: bigint;
+  readonly availableAfterDebtVnd: bigint;
+}
+
+export function unbackedDebt(input: { readonly arrearsVnd: bigint; readonly monthFeesVnd: bigint; readonly balanceVnd: bigint; readonly promoRemainingVnd: bigint }): bigint {
+  const uncovered = input.arrearsVnd + input.monthFeesVnd - input.balanceVnd - input.promoRemainingVnd;
+  return uncovered > 0n ? uncovered : 0n;
+}
+
+export function acceptsOrders(debtCapVnd: bigint, unbacked: bigint): boolean {
+  return debtCapVnd === 0n || unbacked < debtCapVnd;
 }
 
 @Injectable()
@@ -65,7 +76,7 @@ export class ShopWalletService {
     }
     const promoRemaining = bucket === undefined ? 0n : bucket.grantedVnd - bucket.usedVnd;
     const owed = wallet.arrearsVnd + fees;
-    const arrearsCovered = wallet.balanceVnd >= wallet.arrearsVnd;
+    const unbacked = unbackedDebt({ arrearsVnd: wallet.arrearsVnd, monthFeesVnd: fees, balanceVnd: wallet.balanceVnd, promoRemainingVnd: promoRemaining });
     return {
       balanceVnd: wallet.balanceVnd,
       arrearsVnd: wallet.arrearsVnd,
@@ -75,8 +86,10 @@ export class ShopWalletService {
       promoRemainingVnd: promoRemaining,
       feePerOrderVnd: feeFreeNow ? 0n : params.shopFeePerOrderVnd,
       feeFreeNow,
-      canAcceptOrders: feeFreeNow || (arrearsCovered && wallet.balanceVnd - wallet.arrearsVnd + promoRemaining > fees),
+      canAcceptOrders: feeFreeNow || acceptsOrders(params.shopDebtCapVnd, unbacked),
       topupMinVnd: params.shopTopupMinVnd,
+      debtCapVnd: params.shopDebtCapVnd,
+      availableAfterDebtVnd: wallet.balanceVnd - owed,
     };
   }
 
@@ -157,7 +170,16 @@ export class ShopWalletService {
       return { kind: 'bank_record_exists' };
     }
     await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 1n, kind: 'TOPUP', deltaVnd: input.amountVnd, balanceAfterVnd: balanceNow, topupId, settlementId: null });
-    await this.repository.updateWallet(context, settled, balanceNow, settled.arrearsVnd);
+    const arrearsPaid = settled.arrearsVnd < balanceNow ? settled.arrearsVnd : balanceNow;
+    if (arrearsPaid > 0n) {
+      const paymentId = randomUUID();
+      const arrearsAfter = settled.arrearsVnd - arrearsPaid;
+      await this.repository.insertArrearsPayment(context, { paymentId, walletId: wallet.walletId, topupId, amountVnd: arrearsPaid, arrearsBeforeVnd: settled.arrearsVnd, arrearsAfterVnd: arrearsAfter });
+      await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 2n, kind: 'ARREARS_DEBIT', deltaVnd: -arrearsPaid, balanceAfterVnd: balanceNow - arrearsPaid, topupId: null, settlementId: null, arrearsPaymentId: paymentId });
+      await this.repository.updateWallet(context, settled, balanceNow - arrearsPaid, arrearsAfter);
+    } else {
+      await this.repository.updateWallet(context, settled, balanceNow, settled.arrearsVnd);
+    }
     await this.repository.confirmRequest(context, request);
     return { kind: 'credited', topupId };
   }

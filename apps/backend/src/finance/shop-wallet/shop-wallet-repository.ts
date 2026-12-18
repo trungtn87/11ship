@@ -21,6 +21,14 @@ export interface ShopWalletRow {
   readonly version: bigint;
 }
 
+export interface FeeAccrualRow {
+  readonly accrualId: string;
+  readonly orderId: string;
+  readonly feeVnd: bigint;
+  readonly month: string;
+  readonly createdAtMs: number;
+}
+
 export interface PromoBucketRow {
   readonly grantedVnd: bigint;
   readonly usedVnd: bigint;
@@ -111,11 +119,19 @@ export class ShopWalletRepository {
     return { ...wallet, balanceVnd, arrearsVnd, version: wallet.version + 1n };
   }
 
-  async insertLedger(context: TransactionContext, input: { walletId: string; sequenceNo: bigint; kind: 'TOPUP' | 'MONTH_DEBIT' | 'WITHDRAW_DEBIT' | 'WITHDRAW_REFUND'; deltaVnd: bigint; balanceAfterVnd: bigint; topupId: string | null; settlementId: string | null; withdrawalId?: string | null }): Promise<void> {
+  async insertLedger(context: TransactionContext, input: { walletId: string; sequenceNo: bigint; kind: 'TOPUP' | 'MONTH_DEBIT' | 'WITHDRAW_DEBIT' | 'WITHDRAW_REFUND' | 'ARREARS_DEBIT'; deltaVnd: bigint; balanceAfterVnd: bigint; topupId: string | null; settlementId: string | null; withdrawalId?: string | null; arrearsPaymentId?: string | null }): Promise<void> {
     await context.query(
-      `INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id, settlement_id, withdrawal_id)
-       VALUES ($1::uuid, $2::uuid, $3::bigint, $4, $5::bigint, $6::bigint, ${CLOCK}, $7::uuid, $8::uuid, $9::uuid)`,
-      [randomUUID(), input.walletId, input.sequenceNo.toString(), input.kind, input.deltaVnd.toString(), input.balanceAfterVnd.toString(), input.topupId, input.settlementId, input.withdrawalId ?? null],
+      `INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, topup_id, settlement_id, withdrawal_id, arrears_payment_id)
+       VALUES ($1::uuid, $2::uuid, $3::bigint, $4, $5::bigint, $6::bigint, ${CLOCK}, $7::uuid, $8::uuid, $9::uuid, $10::uuid)`,
+      [randomUUID(), input.walletId, input.sequenceNo.toString(), input.kind, input.deltaVnd.toString(), input.balanceAfterVnd.toString(), input.topupId, input.settlementId, input.withdrawalId ?? null, input.arrearsPaymentId ?? null],
+    );
+  }
+
+  async insertArrearsPayment(context: TransactionContext, input: { paymentId: string; walletId: string; topupId: string; amountVnd: bigint; arrearsBeforeVnd: bigint; arrearsAfterVnd: bigint }): Promise<void> {
+    await context.query(
+      `INSERT INTO app.shop_wallet_arrears_payments (payment_id, wallet_id, topup_id, amount_vnd, arrears_before_vnd, arrears_after_vnd, created_at)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, $4::bigint, $5::bigint, $6::bigint, ${CLOCK})`,
+      [input.paymentId, input.walletId, input.topupId, input.amountVnd.toString(), input.arrearsBeforeVnd.toString(), input.arrearsAfterVnd.toString()],
     );
   }
 
@@ -131,6 +147,20 @@ export class ShopWalletRepository {
   async accruedInMonth(context: TransactionContext, walletId: string, monthKey: string): Promise<bigint> {
     const result = await context.query<{ total: string }>('SELECT COALESCE(sum(amount_vnd), 0)::text AS total FROM app.shop_fee_accruals WHERE wallet_id = $1::uuid AND month_key = $2::date', [walletId, monthKey]);
     return amountOf(result.rows[0]?.total);
+  }
+
+  async listAccruals(context: TransactionContext, shopId: string, options: { limit: number; after: { createdAtMs: number; accrualId: string } | undefined }): Promise<FeeAccrualRow[]> {
+    const result = await context.query<{ accrual_id: string; order_id: string; amount_vnd: string; month_key: string; created_ms: string }>(
+      `SELECT accrual_id::text AS accrual_id, order_id::text AS order_id, amount_vnd::text AS amount_vnd, to_char(month_key, 'YYYY-MM') AS month_key,
+              (extract(epoch FROM created_at) * 1000)::bigint::text AS created_ms
+         FROM app.shop_fee_accruals
+        WHERE shop_id = $1::uuid
+          AND ($2::bigint IS NULL OR (created_at, accrual_id) < ('epoch'::timestamptz + $2::bigint * interval '1 millisecond', $3::uuid))
+        ORDER BY created_at DESC, accrual_id DESC
+        LIMIT $4::int`,
+      [shopId, options.after?.createdAtMs ?? null, options.after?.accrualId ?? null, options.limit],
+    );
+    return result.rows.map((row) => ({ accrualId: row.accrual_id, orderId: row.order_id, feeVnd: amountOf(row.amount_vnd), month: row.month_key, createdAtMs: Number(amountOf(row.created_ms)) }));
   }
 
   async unsettledMonths(context: TransactionContext, walletId: string, currentMonth: string): Promise<string[]> {

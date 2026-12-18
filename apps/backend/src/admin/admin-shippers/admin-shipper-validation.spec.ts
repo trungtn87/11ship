@@ -86,7 +86,7 @@ describe('Shipper administration parsers (M03)', () => {
 });
 
 describe('wallet-fees POST contracts (the six keys of the screen before the shop withdrawal minimum, and the seven keys)', () => {
-  const six = { expected_version: 7, shipper_monthly_promo_vnd: 0, shop_monthly_promo_vnd: 0, shop_fee_per_order_vnd: 10_000, shop_topup_min_vnd: 100_000, shipper_promo_refund_min_orders: 100, shipper_promo_refund_percent: 10 };
+  const six = { expected_version: 7, shipper_monthly_promo_vnd: 0, shop_monthly_promo_vnd: 0, shop_fee_per_order_vnd: 10_000, shop_topup_min_vnd: 100_000, shop_debt_cap_vnd: 50_000, shipper_promo_refund_min_orders: 100, shipper_promo_refund_percent: 10 };
 
   it('accepts the six-key payload and leaves the seventh out of the values (the service keeps its current value)', () => {
     const parsed = parseWalletFeeParametersBody(six);
@@ -104,6 +104,13 @@ describe('wallet-fees POST contracts (the six keys of the screen before the shop
     delete missing.shop_topup_min_vnd;
     expect(code(() => parseWalletFeeParametersBody(missing))).toBe('ADMIN_INPUT_INVALID');
     expect(code(() => parseWalletFeeParametersBody({ ...six, other: 1 }))).toBe('ADMIN_INPUT_INVALID');
+    const noCap: Record<string, number> = { ...six };
+    delete noCap.shop_debt_cap_vnd;
+    expect(code(() => parseWalletFeeParametersBody(noCap))).toBe('ADMIN_INPUT_INVALID');
+    for (const bad of [-1, 1.5, 1_000_000_001, '0']) {
+      expect(code(() => parseWalletFeeParametersBody({ ...six, shop_debt_cap_vnd: bad }))).toBe('ADMIN_INPUT_INVALID');
+    }
+    expect(parseWalletFeeParametersBody({ ...six, shop_debt_cap_vnd: 0 }).values.shop_debt_cap_vnd).toBe(0);
     for (const bad of [0, '60000', 1_000_000_001, -1, 1.5]) {
       expect(code(() => parseWalletFeeParametersBody({ ...six, shop_withdrawal_min_vnd: bad }))).toBe('ADMIN_INPUT_INVALID');
     }
