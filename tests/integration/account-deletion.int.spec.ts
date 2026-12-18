@@ -1405,7 +1405,7 @@ describe('P5-6a public account deletion', () => {
     expect(page.headers.get('cache-control')).toBe('no-store');
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
     expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
-    for (const phrase of ['Không thể hủy sau khi xác nhận', 'khóa ngay', 'đăng xuất bạn khỏi mọi thiết bị', 'mất quyền thao tác với chuyến đó', 'dữ liệu phải lưu', 'Số dư ví']) {
+    for (const phrase of ['Không thể hủy sau khi xác nhận', 'khóa ngay', 'đăng xuất bạn khỏi mọi thiết bị', 'mất quyền thao tác với chuyến đó', 'dữ liệu phải lưu', 'Số dư phí dịch vụ']) {
       expect(html).toContain(phrase);
     }
     expect(html.indexOf('Hậu quả khi bạn xác nhận')).toBeLessThan(html.indexOf('id="submit"'));
