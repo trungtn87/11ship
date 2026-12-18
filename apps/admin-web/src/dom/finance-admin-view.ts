@@ -171,7 +171,7 @@ export class TopupListView {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'topups-title' },
-        pageHead('Nạp tiền', 'Yêu cầu nạp tiền của Shipper. Chỉ cộng ví sau khi bạn đối chiếu sao kê ngân hàng.', 'topups-title', refresh),
+        pageHead('Nạp tiền', 'Yêu cầu nạp tiền của Shipper. Chỉ cộng phí dịch vụ sau khi bạn đối chiếu sao kê ngân hàng.', 'topups-title', refresh),
         h('div', { class: 'toolbar toolbar-filters' }, tabs),
         this.#notice.element,
         this.#holds,
@@ -504,7 +504,7 @@ export class TopupDetailView {
         'div',
         { class: 'detail-block' },
         h('h2', { class: 'subtitle' }, 'Đối chiếu sao kê và xác nhận'),
-        h('p', { class: 'hint' }, 'Nhập đúng số liệu trên sao kê ngân hàng. Ví chỉ được cộng theo số tiền thực nhận, không theo số tiền đề nghị.'),
+        h('p', { class: 'hint' }, 'Nhập đúng số liệu trên sao kê ngân hàng. Phí dịch vụ chỉ được cộng theo số tiền thực nhận, không theo số tiền đề nghị.'),
         this.#field('Số tiền thực nhận (VND)', 'confirm-actual', this.#actual, this.#errors.actual, 'Ví dụ 60000. Không tự điền số tiền đề nghị.'),
         this.#field('Mã giao dịch ngân hàng', 'confirm-txid', this.#transaction, this.#errors.transactionId, 'Đúng như trên sao kê: giữ nguyên chữ hoa/thường và số 0 ở đầu. Không dùng nội dung chuyển khoản hay ảnh.'),
         this.#field('Thời điểm tiền về', 'confirm-received', this.#receivedAt, this.#errors.receivedAt, 'Giờ trên sao kê theo múi giờ của trình duyệt.'),
@@ -556,11 +556,11 @@ export class TopupDetailView {
     const go = primary('Xác nhận đã nhận tiền', 'button');
     const cancel = secondary('Quay lại kiểm tra');
     const warning = mismatch
-      ? h('p', { class: 'message message-warning', role: 'alert' }, `Số thực nhận ${formatVndAmount(ready.actualVnd)} KHÁC số đề nghị ${formatVndAmount(detail.requestedVnd)}. Ví sẽ được cộng ${formatVndAmount(ready.actualVnd)}.`)
+      ? h('p', { class: 'message message-warning', role: 'alert' }, `Số thực nhận ${formatVndAmount(ready.actualVnd)} KHÁC số đề nghị ${formatVndAmount(detail.requestedVnd)}. Phí dịch vụ sẽ được cộng ${formatVndAmount(ready.actualVnd)}.`)
       : undefined;
     this.#dialog = openDialog({
       title: 'Xác nhận ghi nhận tiền',
-      description: 'Kiểm tra lại với sao kê. Sau khi ghi nhận, số tiền được cộng vào ví và không thể sửa.',
+      description: 'Kiểm tra lại với sao kê. Sau khi ghi nhận, số tiền được cộng vào phí dịch vụ và không thể sửa.',
       body: [
         ...(warning === undefined ? [] : [warning]),
         definition([

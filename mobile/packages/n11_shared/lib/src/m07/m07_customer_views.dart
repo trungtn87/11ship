@@ -738,7 +738,7 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   const Text(
-                                    'Lưu ý: Tiền thu hộ không tính vào thu nhập hay ví của shipper.',
+                                    'Lưu ý: Tiền thu hộ không tính vào thu nhập hay phí dịch vụ của shipper.',
                                     style: TextStyle(color: N11Colors.ink2, fontSize: 12),
                                   ),
                                 ],

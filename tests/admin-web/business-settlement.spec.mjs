@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 it.each([
-  ['TOPUP', 'Nạp ví · S123', '/v1/admin/finance/topup-requests/' + id],
+  ['TOPUP', 'Nạp phí dịch vụ · S123', '/v1/admin/finance/topup-requests/' + id],
   ['SHOP_PAYMENT', 'Quán Lan', requestPath],
 ])('requires a chosen reason and explicit confirmation before rejecting a %s', async (kind, label, base) => {
   history.replaceState(null, '', '/business/finance?request=' + id);

@@ -1,6 +1,6 @@
 import 'wallet_models.dart';
 
-const String kWalletNotWiredReason = 'Ví chưa được nối với máy chủ.';
+const String kWalletNotWiredReason = 'Phí dịch vụ chưa được nối với máy chủ.';
 
 sealed class WalletLoad<T> {
   const WalletLoad();

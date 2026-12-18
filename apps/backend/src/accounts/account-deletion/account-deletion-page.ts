@@ -34,7 +34,7 @@ export const DELETE_ACCOUNT_HTML = `<!doctype html>
 <li><strong>Không thể hủy sau khi xác nhận.</strong> Không có nút hoàn tác.</li>
 <li>Xác nhận bằng mật khẩu sẽ <strong>khóa ngay</strong> tài khoản và <strong>đăng xuất bạn khỏi mọi thiết bị</strong>; không đăng nhập lại được bằng tài khoản này.</li>
 <li>Nếu bạn <strong>đang giao chuyến</strong> hoặc còn đơn đang chạy, bạn có thể <strong>mất quyền thao tác với chuyến đó</strong> ngay sau khi khóa. Hãy <strong>hoàn thành chuyến đang giao</strong> trước khi xác nhận.</li>
-<li>Bước này <strong>không xóa dữ liệu</strong>: dữ liệu phải lưu (đơn hàng, chuyến giao, ví, giao dịch, đánh giá, khiếu nại, quán, hồ sơ shipper) vẫn được giữ lại theo quy định. Số dư ví còn lại (nếu có) cũng không bị xóa. Tài khoản bị khóa có thể được khôi phục bằng mã OTP gửi về số điện thoại.</li>
+<li>Bước này <strong>không xóa dữ liệu</strong>: dữ liệu phải lưu (đơn hàng, chuyến giao, phí dịch vụ, giao dịch, đánh giá, khiếu nại, quán, hồ sơ shipper) vẫn được giữ lại theo quy định. Số dư phí dịch vụ còn lại (nếu có) cũng không bị xóa. Tài khoản bị khóa có thể được khôi phục bằng mã OTP gửi về số điện thoại.</li>
 <li>Nếu muốn <strong>xóa dữ liệu hẳn</strong>, hãy dùng luồng xóa tài khoản bằng mã OTP trong ứng dụng, không dùng trang này.</li>
 </ul>
 </section>
@@ -150,7 +150,7 @@ export const DELETE_ACCOUNT_JS = `(function () {
       } else if (answer.status === 401) {
         finish('err', 'Thông tin xác thực không đúng.');
       } else if (answer.status === 409 && answer.body && answer.body.error && answer.body.error.code === 'ACCOUNT_DELETE_BALANCE_REMAINS') {
-        finish('err', 'Bạn còn số dư. Hãy thêm tài khoản ngân hàng và rút hết tiền trước khi xóa.');
+        finish('err', 'Bạn còn số dư. Hãy thêm tài khoản ngân hàng và yêu cầu hoàn hết số dư trước khi xóa.');
       } else if (answer.status === 429) {
         finish('err', 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.');
       } else if (answer.status === 400) {

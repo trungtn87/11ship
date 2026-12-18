@@ -146,8 +146,8 @@ IconData _txnIcon(TxnType type) => switch (type) {
 
 String _txnTypeLabel(TxnType type) => switch (type) {
       TxnType.topup => 'Nạp tiền',
-      TxnType.withdraw => 'Rút tiền',
-      TxnType.commission => 'Hoa hồng',
+      TxnType.withdraw => 'Yêu cầu hoàn',
+      TxnType.commission => 'Phí nền tảng',
       TxnType.hold => 'Tạm giữ',
       TxnType.release => 'Giải phóng tạm giữ',
       TxnType.adjustment => 'Điều chỉnh',
@@ -304,7 +304,7 @@ Widget _txnList(BuildContext context, WalletSource source, List<WalletTxn> rows,
 }
 
 class WalletHomeScreen extends StatefulWidget {
-  const WalletHomeScreen({super.key, required this.source, this.minTopup, this.minWithdraw, this.title = 'Ví của tôi', this.extraSections = const <Widget>[], this.showWithdrawalShortcut = false});
+  const WalletHomeScreen({super.key, required this.source, this.minTopup, this.minWithdraw, this.title = 'Phí dịch vụ', this.extraSections = const <Widget>[], this.showWithdrawalShortcut = false});
 
   final WalletSource source;
 
@@ -347,7 +347,7 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
           _BalanceCard(wallet: wallet),
           N11Button(
             key: const Key('wallet-withdrawal-shortcut'),
-            label: 'Rút toàn bộ số dư ví',
+            label: 'Yêu cầu hoàn số dư phí dịch vụ',
             onPressed: () => _open(WithdrawScreen(source: widget.source)),
           ),
         ],
@@ -382,8 +382,8 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
           ],
         ),
       ),
-      if (!source.isSample && source.canWrite) const ReasonNote('Để nhận lại toàn bộ số dư, dùng mục "Dừng hoạt động / Rút tiền" bên dưới. Rút từng phần không được hỗ trợ.'),
-      if (!source.canWrite) ReasonNote('${source.notWiredReason} Nạp và rút tiền chưa dùng được.'),
+      if (!source.isSample && source.canWrite) const ReasonNote('Để nhận lại toàn bộ số dư, dùng mục "Dừng hoạt động / Yêu cầu hoàn" bên dưới. Hoàn từng phần không được hỗ trợ.'),
+      if (!source.canWrite) ReasonNote('${source.notWiredReason} Nạp và yêu cầu hoàn chưa dùng được.'),
       ...widget.extraSections,
       LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
@@ -419,7 +419,7 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
         key: ValueKey<String>('recent-$_rev'),
         load: source.recentTxns,
         emptyTitle: 'Chưa có giao dịch',
-        emptyText: 'Các giao dịch của ví sẽ hiển thị ở đây.',
+        emptyText: 'Các giao dịch của phí dịch vụ sẽ hiển thị ở đây.',
         builder: (List<WalletTxn> rows) => _txnList(context, source, rows, _refresh),
       ),
     ]);
@@ -575,7 +575,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
         final bool confirmed = await _confirm(
           context,
           title: 'Tạo yêu cầu nạp mới?',
-          text: 'Chỉ xác nhận nếu bạn đã kiểm tra yêu cầu trước đó trong Ví và muốn tạo một yêu cầu mới với số tiền ${formatWalletVnd(amount)}.',
+          text: 'Chỉ xác nhận nếu bạn đã kiểm tra yêu cầu trước đó trong Phí dịch vụ và muốn tạo một yêu cầu mới với số tiền ${formatWalletVnd(amount)}.',
           confirmLabel: 'Tạo yêu cầu mới',
         );
         if (!mounted) return;
@@ -626,7 +626,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
       ),
       if (_closing) const N11Banner(key: Key('topup-closing-banner'), kind: BannerKind.info, title: 'Đang đóng hoạt động', text: 'Đang đóng hoạt động, không thể tạo yêu cầu nạp mới.'),
       if (state is! WalletReady<BankTransferInfo>) walletStateView<BankTransferInfo>(state, retry: _retry) ?? const SizedBox.shrink(),
-      ReasonNote(source is HttpShopWalletSource ? 'Tạo yêu cầu để nhận mã chuyển khoản. Ví tự cập nhật khi hệ thống ghi nhận tiền nạp.' : 'Bấm "Tạo yêu cầu nạp" để nhận mã nội dung chuyển khoản. Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.', key: const Key('topup-request-first-note')),
+      ReasonNote(source is HttpShopWalletSource ? 'Tạo yêu cầu để nhận mã chuyển khoản. Phí dịch vụ tự cập nhật khi hệ thống ghi nhận tiền nạp.' : 'Bấm "Tạo yêu cầu nạp" để nhận mã nội dung chuyển khoản. Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.', key: const Key('topup-request-first-note')),
       if (_createError != null) N11Banner(key: const Key('topup-create-error'), kind: BannerKind.error, title: 'Chưa tạo được', text: _createError),
       N11Button(key: const Key('topup-continue'), validate: true, label: 'Tạo yêu cầu nạp', loading: _busy, onPressed: source.topupWriter != null && !_closing && !_busy && state is WalletReady<BankTransferInfo> ? _continue : null),
       if (source.topupWriter == null) ReasonNote(source.notWiredReason),
@@ -912,7 +912,7 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
   static String _label(TopupRequest r) => r.status == TopupStatus.pending ? (r.reported ? 'Chờ xác nhận' : 'Chờ chuyển tiền') : topupStatusLabel(r.status);
 
   (IconData, _Tone, String) _look(TopupRequest r) => switch (r.status) {
-        TopupStatus.pending when widget.source is HttpShopWalletSource => (Icons.hourglass_top, _Tone.warn, 'Chuyển đúng số tiền và nội dung bên dưới. Ví sẽ tự cập nhật khi hệ thống ghi nhận tiền nạp.'),
+        TopupStatus.pending when widget.source is HttpShopWalletSource => (Icons.hourglass_top, _Tone.warn, 'Chuyển đúng số tiền và nội dung bên dưới. Phí dịch vụ sẽ tự cập nhật khi hệ thống ghi nhận tiền nạp.'),
         TopupStatus.pending when r.reported => (
             Icons.hourglass_top,
             _Tone.warn,
@@ -923,9 +923,9 @@ class _TopupDetailScreenState extends State<TopupDetailScreen> {
             _Tone.warn,
             'Chuyển đúng số tiền và nội dung bên dưới. Sau khi chuyển, bấm "Xác nhận đã chuyển tiền". Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.',
           ),
-        TopupStatus.confirmed => (Icons.check_circle_outline, _Tone.ok, 'Đã xác nhận. Số tiền thực nhận đã được ghi vào ví.'),
-        TopupStatus.rejected => (Icons.cancel_outlined, _Tone.bad, 'Admin đã từ chối yêu cầu này. Ví không thay đổi.'),
-        TopupStatus.cancelled => (Icons.block, _Tone.neutral, 'Yêu cầu đã được hủy. Ví không thay đổi.'),
+        TopupStatus.confirmed => (Icons.check_circle_outline, _Tone.ok, 'Đã xác nhận. Số tiền thực nhận đã được ghi vào phí dịch vụ.'),
+        TopupStatus.rejected => (Icons.cancel_outlined, _Tone.bad, 'Admin đã từ chối yêu cầu này. Phí dịch vụ không thay đổi.'),
+        TopupStatus.cancelled => (Icons.block, _Tone.neutral, 'Yêu cầu đã được hủy. Phí dịch vụ không thay đổi.'),
       };
 
   @override
@@ -1038,7 +1038,7 @@ class _NewBalance extends StatelessWidget {
     return WalletLoader<Wallet>(
       key: ValueKey<String>('balance-after-${request.code}'),
       load: source.wallet,
-      builder: (Wallet wallet) => N11Card(child: _KV('Số dư ví hiện tại', formatWalletVnd(wallet.available), valueKey: const Key('topup-new-balance'))),
+      builder: (Wallet wallet) => N11Card(child: _KV('Số dư phí dịch vụ hiện tại', formatWalletVnd(wallet.available), valueKey: const Key('topup-new-balance'))),
     );
   }
 }
@@ -1134,7 +1134,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _submitError = error is WalletFailure ? error.message : 'Chưa gửi được yêu cầu rút. Vui lòng thử lại.';
+          _submitError = error is WalletFailure ? error.message : 'Chưa gửi được yêu cầu hoàn. Vui lòng thử lại.';
         });
       }
     }
@@ -1147,16 +1147,16 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
     final WalletLoad<ReceivingAccount> account = _account;
     final int? total = _total;
     if (wallet is WalletReady<Wallet> && !_allowed) {
-      return _page(source, 'Rút tiền', <Widget>[
+      return _page(source, 'Yêu cầu hoàn', <Widget>[
         const N11Banner(
           key: Key('withdraw-blocked'),
           kind: BannerKind.info,
-          title: 'Chỉ rút tiền khi dừng hoạt động',
+          title: 'Chỉ yêu cầu hoàn khi dừng hoạt động',
           text: 'Số dư được hoàn lại toàn bộ khi bạn gửi yêu cầu dừng hoạt động. Mở Hoạt động → Dừng hoạt động để bắt đầu.',
         ),
       ]);
     }
-    return _page(source, 'Rút tiền', <Widget>[
+    return _page(source, 'Yêu cầu hoàn', <Widget>[
       if (wallet is WalletReady<Wallet>)
         Container(
           padding: const EdgeInsets.all(N11Space.gap4),
@@ -1164,10 +1164,10 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Text('Số tiền sẽ được rút (toàn bộ số dư)', style: N11Text.label),
+              const Text('Số tiền sẽ được hoàn (toàn bộ số dư)', style: N11Text.label),
               Text(formatWalletVnd(wallet.value.total), key: const Key('withdraw-available'), style: N11Text.title),
-              if (wallet.value.held > 0) const ReasonNote('Còn tiền đang tạm giữ. Chỉ rút được khi khoản tạm giữ đã được xử lý xong.', key: Key('withdraw-held-note')),
-              if (wallet.value.total == 0) const ReasonNote('Số dư bằng 0 nên không cần rút tiền. Bạn có thể chờ Admin hoàn tất đóng hoạt động.', key: Key('withdraw-zero-note')),
+              if (wallet.value.held > 0) const ReasonNote('Còn tiền đang tạm giữ. Chỉ hoàn được khi khoản tạm giữ đã được xử lý xong.', key: Key('withdraw-held-note')),
+              if (wallet.value.total == 0) const ReasonNote('Số dư bằng 0 nên không cần yêu cầu hoàn. Bạn có thể chờ Admin hoàn tất đóng hoạt động.', key: Key('withdraw-zero-note')),
             ],
           ),
         )
@@ -1196,9 +1196,9 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
           ),
         )
       else
-        walletStateView<ReceivingAccount>(account, retry: _retry, keyPrefix: 'account', emptyIcon: Icons.account_balance_outlined, emptyTitle: 'Chưa có tài khoản nhận tiền', emptyText: 'Thêm tài khoản ngân hàng trong hồ sơ shipper trước khi rút tiền.') ?? const SizedBox.shrink(),
+        walletStateView<ReceivingAccount>(account, retry: _retry, keyPrefix: 'account', emptyIcon: Icons.account_balance_outlined, emptyTitle: 'Chưa có tài khoản nhận tiền', emptyText: 'Thêm tài khoản ngân hàng trong hồ sơ shipper trước khi yêu cầu hoàn.') ?? const SizedBox.shrink(),
       if (_submitError != null) N11Banner(key: const Key('withdraw-submit-error'), kind: BannerKind.error, title: 'Chưa gửi được', text: _submitError),
-      N11Button(key: const Key('withdraw-submit'), label: total == null ? 'Yêu cầu rút tiền' : 'Rút toàn bộ ${formatWalletVnd(total)}', loading: _busy, onPressed: _canSubmit ? _submit : null),
+      N11Button(key: const Key('withdraw-submit'), label: total == null ? 'Yêu cầu hoàn' : 'Yêu cầu hoàn ${formatWalletVnd(total)}', loading: _busy, onPressed: _canSubmit ? _submit : null),
       if (!source.canWrite) ReasonNote(source.notWiredReason),
     ]);
   }
@@ -1226,7 +1226,7 @@ class _WithdrawDetailScreenState extends State<WithdrawDetailScreen> {
     if (writes == null) {
       return;
     }
-    final bool yes = await _confirm(context, title: 'Hủy yêu cầu rút?', text: 'Yêu cầu rút tiền sẽ bị hủy và số tiền đang giữ được giải phóng.');
+    final bool yes = await _confirm(context, title: 'Hủy yêu cầu hoàn?', text: 'Yêu cầu hoàn sẽ bị hủy và số tiền đang giữ được giải phóng.');
     if (!yes || !mounted) {
       return;
     }
@@ -1249,7 +1249,7 @@ class _WithdrawDetailScreenState extends State<WithdrawDetailScreen> {
 
   (IconData, _Tone, String) _look(WithdrawalRequest r) => switch (r.status) {
         WithdrawalStatus.pending => (Icons.hourglass_top, _Tone.warn, 'Yêu cầu đã được gửi. Admin sẽ chuyển tiền và xác nhận kết quả.'),
-        WithdrawalStatus.processing => (Icons.sync, _Tone.warn, 'Admin đang xử lý yêu cầu rút tiền của bạn.'),
+        WithdrawalStatus.processing => (Icons.sync, _Tone.warn, 'Admin đang xử lý yêu cầu hoàn của bạn.'),
         WithdrawalStatus.needsReconcile => (Icons.report_problem_outlined, _Tone.bad, 'Chưa xác nhận được kết quả chuyển tiền. Số tiền vẫn được giữ và Admin sẽ đối soát.'),
         WithdrawalStatus.completed => (Icons.check_circle_outline, _Tone.ok, 'Admin đã chuyển tiền tới tài khoản nhận của bạn.'),
         WithdrawalStatus.cancelled => (Icons.block, _Tone.neutral, 'Yêu cầu đã được hủy. Số tiền đang giữ đã được giải phóng.'),
@@ -1274,7 +1274,7 @@ class _WithdrawDetailScreenState extends State<WithdrawDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final WalletSource source = widget.source;
-    return _page(source, 'Chi tiết yêu cầu rút', <Widget>[
+    return _page(source, 'Chi tiết yêu cầu hoàn', <Widget>[
       WalletLoader<WithdrawalRequest>(
         key: ValueKey<String>('withdraw-${widget.code}-$_rev'),
         load: () => source.withdrawal(widget.code),
@@ -1287,7 +1287,7 @@ class _WithdrawDetailScreenState extends State<WithdrawDetailScreen> {
               child: Column(
                 children: <Widget>[
                   _KV('Mã yêu cầu', r.shownCode, valueKey: const Key('withdraw-code')),
-                  _KV('Số tiền rút', formatWalletVnd(r.amount)),
+                  _KV('Số tiền hoàn', formatWalletVnd(r.amount)),
                   _KV('Ngày tạo', formatWalletTime(r.createdAt)),
                   _KV('Tài khoản nhận', '${r.account.bankName}\n${r.account.maskedNumber}\n${r.account.holder}'),
                 ],
@@ -1405,7 +1405,7 @@ class _TxnHistoryScreenState extends State<TxnHistoryScreen> {
         key: ValueKey<String>('history-${_filter.name}-$_rev'),
         load: () => source.txns(_filter),
         emptyTitle: 'Chưa có giao dịch',
-        emptyText: _filter == TxnFilter.all ? 'Các giao dịch của ví sẽ hiển thị ở đây.' : 'Không có giao dịch thuộc nhóm "${txnFilterLabel(_filter)}".',
+        emptyText: _filter == TxnFilter.all ? 'Các giao dịch của phí dịch vụ sẽ hiển thị ở đây.' : 'Không có giao dịch thuộc nhóm "${txnFilterLabel(_filter)}".',
         builder: (List<WalletTxn> rows) => _HistoryRows(source: source, filter: _filter, first: rows, afterOpen: _refresh),
       ),
     ]);

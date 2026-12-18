@@ -50,7 +50,7 @@ export const READINESS_LABEL: Record<string, string> = {
   ACCOUNT_CLOSED: 'Đã ngừng hoạt động',
   BANK_MISSING: 'Chưa có tài khoản ngân hàng',
   BANK_NOT_VERIFIED: 'Ngân hàng chưa được xác minh',
-  WALLET_NOT_AVAILABLE: 'Ví chưa sẵn sàng',
+  WALLET_NOT_AVAILABLE: 'Phí dịch vụ chưa sẵn sàng',
   BALANCE_TOO_LOW: 'Số dư khả dụng chưa đủ để nhận đơn',
   FUNDING_TOO_LOW: 'Tổng tiền nạp đã xác nhận chưa đạt mức yêu cầu',
 };
@@ -172,7 +172,7 @@ export const REFUSAL_MESSAGE: Record<string, string> = {
   DRIVER_PROFILE_INCOMPLETE: 'Hồ sơ chưa đủ thông tin (cần họ tên và tài khoản ngân hàng) nên không thể duyệt.',
   DRIVER_BANK_NOT_VERIFIED: 'Ngân hàng của Shipper chưa được xác minh nên chưa thể mở lại hoạt động.',
   DRIVER_HAS_ACTIVE_WORK: 'Shipper còn đơn đang giao. Hãy chờ đơn hoàn tất trước khi hoàn tất ngừng hoạt động.',
-  DRIVER_WALLET_NOT_SETTLED: 'Ví của Shipper chưa được tất toán hoặc chưa sẵn sàng nên chưa thể ngừng hoạt động. Số dư không bị mất.',
+  DRIVER_WALLET_NOT_SETTLED: 'Phí dịch vụ của Shipper chưa được tất toán hoặc chưa sẵn sàng nên chưa thể ngừng hoạt động. Số dư không bị mất.',
   DRIVER_SELF_ACTION_FORBIDDEN: 'Quản trị viên không được thao tác trên hồ sơ Shipper của chính mình.',
   ADMIN_INPUT_INVALID: 'Thông tin gửi lên không hợp lệ (lý do bắt buộc, tối đa 500 ký tự).',
 };
@@ -205,7 +205,7 @@ export interface WalletSaveCommand {
   readonly key: string;
 }
 
-export const WALLET_PARAMETER_LABEL = { topup_min_vnd: 'Nạp tối thiểu mỗi lần', withdraw_min_vnd: 'Rút tối thiểu (tham số lịch sử, không áp dụng)' } as const;
+export const WALLET_PARAMETER_LABEL = { topup_min_vnd: 'Nạp tối thiểu mỗi lần', withdraw_min_vnd: 'Yêu cầu hoàn tối thiểu (tham số lịch sử, không áp dụng)' } as const;
 export const WALLET_MAX_VND = 1_000_000_000;
 
 export function parseVnd(text: string): number | undefined {

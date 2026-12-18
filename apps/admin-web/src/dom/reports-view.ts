@@ -106,7 +106,7 @@ export class ReportsView {
       h(
         'section',
         { class: 'content content-wide', 'aria-labelledby': 'report-title' },
-        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'report-title' }, 'Báo cáo'), h('p', { class: 'lead lead-last' }, 'Order và delivery được tính riêng. Tiền hàng và phí ship giữa các bên, cũng như tiền nạp ví, không phải doanh thu nền tảng; hoa hồng, hoàn và điều chỉnh lấy từ sổ cái ví. Mỗi báo cáo ghi rõ mốc thời gian theo giờ Việt Nam.'))),
+        h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'report-title' }, 'Báo cáo'), h('p', { class: 'lead lead-last' }, 'Order và delivery được tính riêng. Tiền hàng và phí ship giữa các bên, cũng như tiền nạp phí dịch vụ, không phải doanh thu nền tảng; phí nền tảng, hoàn và điều chỉnh lấy từ sổ cái phí dịch vụ. Mỗi báo cáo ghi rõ mốc thời gian theo giờ Việt Nam.'))),
         h('div', { class: 'toolbar ov-toolbar' }, tabs),
         h('div', { class: 'toolbar ov-toolbar' }, ranges, this.#basis, csv, xlsx),
         this.#custom,

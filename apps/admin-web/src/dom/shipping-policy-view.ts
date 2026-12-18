@@ -652,12 +652,12 @@ export class ShippingPolicyView {
           ...[
             ['Tuyến đường và ETA', 'Dịch vụ bản đồ'],
             ['Vị trí mới nhất', 'Dịch vụ bản đồ'],
-            ['Ví/giữ hoa hồng', 'Ví và tài chính'],
+            ['Phí dịch vụ/giữ phí nền tảng', 'Phí dịch vụ và tài chính'],
             ['Trạng thái và số đơn', 'Giao hàng'],
             ['Thông báo', 'Dịch vụ thông báo'],
           ].map(([label, value]) => h('div', { class: 'kv' }, h('dt', {}, label as string), h('dd', {}, value as string))),
         ),
-        h('p', { class: 'sp-note', role: 'note' }, 'Hệ thống trả về kết quả đủ điều kiện/không đủ điều kiện và lý do. Không tự nhận đơn hoặc trừ ví.'),
+        h('p', { class: 'sp-note', role: 'note' }, 'Hệ thống trả về kết quả đủ điều kiện/không đủ điều kiện và lý do. Không tự nhận đơn hoặc trừ phí dịch vụ.'),
       ),
     );
   }

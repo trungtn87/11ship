@@ -84,7 +84,7 @@ Future<void> openTab(WidgetTester tester, String id) async {
 
 const Key accountEntry = Key('account-wallet-entry');
 const Key incomeEntry = Key('wallet-entry');
-const String homeButton = 'Ví tiền / Nạp tiền';
+const String homeButton = 'Phí dịch vụ / Nạp tiền';
 
 Future<({bool account, bool income, bool home})> entries(WidgetTester tester) async {
   await openTab(tester, 'home');
@@ -123,11 +123,11 @@ void main() {
     expect(r.session.status, SessionStatus.guest);
     final e = await entries(tester);
     expect((e.account, e.income, e.home), (false, false, false));
-    expect(find.text('Ví tiền'), findsNothing);
+    expect(find.text('Phí dịch vụ'), findsNothing);
     expect(find.byKey(const Key('account-profile-hub')), findsNothing);
     expect(find.text('Thông tin & Hồ sơ'), findsNothing);
     expect(find.text('Trao đổi nạp tiền'), findsNothing);
-    expect(find.text('Dừng hoạt động / Rút tiền'), findsNothing);
+    expect(find.text('Dừng hoạt động / Yêu cầu hoàn'), findsNothing);
   });
 
   testWidgets('starting (the token is still being read): no wallet entry', (WidgetTester tester) async {
@@ -183,14 +183,14 @@ void main() {
     expect(e.income, isTrue);
     expect(e.home, isFalse, reason: 'Home has no wallet button any more (#392)');
     expect(find.byKey(const Key('account-profile-hub')), findsOneWidget);
-    expect(find.text('Ví của tôi'), findsNothing);
+    expect(find.text(homeButton), findsNothing);
     expect(find.text('Trao đổi nạp tiền'), findsNothing);
-    expect(find.text('Dừng hoạt động / Rút tiền'), findsNothing);
+    expect(find.text('Dừng hoạt động / Yêu cầu hoàn'), findsNothing);
     expect(find.byKey(const Key('driver-entry')), findsNothing);
     await tester.ensureVisible(find.byKey(accountEntry));
     await tester.tap(find.byKey(accountEntry));
     await tester.pumpAndSettle();
-    expect(find.text('Ví tiền'), findsWidgets);
+    expect(find.text('Phí dịch vụ'), findsWidgets);
     await tester.ensureVisible(find.byKey(const Key('wallet-requests-entry')));
     expect(find.byKey(const Key('wallet-requests-entry')), findsOneWidget);
     expect(find.byKey(const Key('wallet-closure-entry')), findsNothing);
@@ -388,7 +388,7 @@ void main() {
     expect(find.byType(WithdrawScreen), findsOneWidget);
   });
 
-  const String deletionSentence = 'Tài khoản đang trong quá trình xóa. Bạn chỉ có thể rút toàn bộ số dư ví; sau đó tài khoản sẽ được đóng.';
+  const String deletionSentence = 'Tài khoản đang trong quá trình xóa. Bạn chỉ có thể yêu cầu hoàn số dư phí dịch vụ; sau đó tài khoản sẽ được đóng.';
   const String generalLockSentence = 'Bạn không nhận đơn mới và không dùng các chức năng giao hàng.';
 
   Future<Rig> lockedRig(WidgetTester tester, Map<String, Object?> who) async {

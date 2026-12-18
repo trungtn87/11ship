@@ -11,14 +11,14 @@ export interface FinanceRow {
   reported_at:Date|null; created_at: Date; resolved_at: Date | null; unread?: string; label?: string;
 }
 export function financeView(r: FinanceRow): JsonObject {
-  return { request_id:r.request_id,shop_id:r.shop_id,reported_at:r.reported_at?.toISOString()??null,kind:r.kind,amount_requested_vnd:Number(r.amount_requested_vnd),actual_amount_vnd:r.actual_amount_vnd===null?null:Number(r.actual_amount_vnd),state:r.state,version:Number(r.version),created_at:r.created_at.toISOString(),resolved_at:r.resolved_at?.toISOString()??null,unread:Number(r.unread??0),label:r.label??(r.kind==='TOPUP'?'Nạp ví shipper':'Thanh toán của quán') };
+  return { request_id:r.request_id,shop_id:r.shop_id,reported_at:r.reported_at?.toISOString()??null,kind:r.kind,amount_requested_vnd:Number(r.amount_requested_vnd),actual_amount_vnd:r.actual_amount_vnd===null?null:Number(r.actual_amount_vnd),state:r.state,version:Number(r.version),created_at:r.created_at.toISOString(),resolved_at:r.resolved_at?.toISOString()??null,unread:Number(r.unread??0),label:r.label??(r.kind==='TOPUP'?'Nạp phí dịch vụ shipper':'Thanh toán của quán') };
 }
 @Injectable()
 export class BusinessFinanceRepository {
   constructor(private readonly shops:ShopRepository,private readonly drivers:DriverRepository,private readonly outbox:OutboxWriter){}
   async namedView(c:TransactionContext,row:FinanceRow):Promise<JsonObject>{
     const names=await this.shops.namesOf(c,row.shop_id?[row.shop_id]:[]);const codes=await this.drivers.codesForUsers(c,[row.owner_user_id]);
-    return financeView({...row,label:row.shop_id?names.get(row.shop_id):`Nạp ví · ${codes.get(row.owner_user_id)??'Shipper'}`});
+    return financeView({...row,label:row.shop_id?names.get(row.shop_id):`Nạp phí dịch vụ · ${codes.get(row.owner_user_id)??'Shipper'}`});
   }
   async find(c: TransactionContext, requestId: string, lock = false): Promise<FinanceRow | undefined> {
     return (await c.query<FinanceRow>(`SELECT * FROM app.business_finance_requests WHERE request_id=$1::uuid${lock?' FOR UPDATE':''}`,[requestId])).rows[0];
@@ -33,7 +33,7 @@ export class BusinessFinanceRepository {
       ORDER BY r.created_at DESC,r.request_id DESC LIMIT 51`,[userId,admin,state,before,kinds])).rows;
     const names=await this.shops.namesOf(c,rows.flatMap(r=>r.shop_id?[r.shop_id]:[]));
     const codes=await this.drivers.codesForUsers(c,rows.filter(r=>r.kind==='TOPUP').map(r=>r.owner_user_id));
-    const items=rows.slice(0,50).map(r=>({...r,label:r.shop_id?names.get(r.shop_id):`Nạp ví · ${codes.get(r.owner_user_id)??'Shipper'}`}));const last=items.at(-1);
+    const items=rows.slice(0,50).map(r=>({...r,label:r.shop_id?names.get(r.shop_id):`Nạp phí dịch vụ · ${codes.get(r.owner_user_id)??'Shipper'}`}));const last=items.at(-1);
     return {items:items.map(financeView),has_more:rows.length>50,next_before:rows.length>50&&last?last.request_id:null};
   }
   async messages(c: TransactionContext, requestId: string, before: string | null): Promise<JsonObject> {

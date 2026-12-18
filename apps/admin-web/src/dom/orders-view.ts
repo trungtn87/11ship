@@ -65,7 +65,7 @@ const ACTION_LABEL: Record<OrderActionName, string> = {
 };
 
 const ACTION_TEXT: Record<OrderActionName, string> = {
-  'cancel-order': 'Hủy đơn món khi chưa lấy hàng: kết thúc lần giao đang chạy trước khi lấy và giải phóng hoa hồng. Không dùng được sau khi shipper đã lấy hàng.',
+  'cancel-order': 'Hủy đơn món khi chưa lấy hàng: kết thúc lần giao đang chạy trước khi lấy và giải phóng phí nền tảng. Không dùng được sau khi shipper đã lấy hàng.',
   'close-not-completed': 'Đóng đơn là "Không hoàn tất" khi giao thất bại và hàng đã về quán hoặc đã được xử lý. Không tự bồi thường hay hoàn tiền.',
 };
 
@@ -342,7 +342,7 @@ export class OrderListView {
           ['Phí giao', money(d.fee.amountVnd)],
           ['Người trả phí', d.fee.payer === 'CUSTOMER' ? 'Khách' : 'Quán'],
         ]),
-        h('p', { class: 'hint' }, 'Thanh toán trực tiếp giữa các bên, không đi qua ví 11Ship.'),
+        h('p', { class: 'hint' }, 'Thanh toán trực tiếp giữa các bên, không đi qua phí dịch vụ 11Ship.'),
       ),
       h(
         'section',

@@ -66,7 +66,7 @@ export const RELATED_DATA_LABEL: Readonly<Record<string, string>> = {
   DRIVER_PROFILE: 'Hồ sơ xế',
   ORDERS: 'Đơn hàng',
   DELIVERIES: 'Giao hàng',
-  WALLET: 'Ví và lịch sử giao dịch',
+  WALLET: 'Phí dịch vụ và lịch sử giao dịch',
   REVIEWS: 'Đánh giá',
   DISPUTES: 'Khiếu nại',
   LINKED_RECORDS: 'Dữ liệu khác gắn với tài khoản',

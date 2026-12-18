@@ -803,7 +803,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
 
   Future<void> _complete(DeliveryView d) async {
     final bool yes = await showConfirmDialog(context,
-        title: 'Giao thành công?', confirmLabel: 'Giao thành công', content: const Text('Xác nhận đã giao hàng cho người nhận. Hoa hồng sẽ được thu một lần khi hoàn tất.', style: N11Text.lead));
+        title: 'Giao thành công?', confirmLabel: 'Giao thành công', content: const Text('Xác nhận đã giao hàng cho người nhận. Phí nền tảng sẽ được thu một lần khi hoàn tất.', style: N11Text.lead));
     if (!yes || !mounted) {
       return;
     }
@@ -984,7 +984,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
             if (i != null) ('Trách nhiệm hàng', i.custodyText),
           ]),
           if (i != null && i.isOpen) const Padding(padding: EdgeInsets.only(top: N11Space.gap2), child: ReasonNote('Hồ sơ xử lý hàng đang mở. Hàng ở tay ai người đó chịu trách nhiệm; quán sẽ xác nhận khi hàng đã về.')),
-          if (d.state == DeliveryState.completed) Padding(padding: const EdgeInsets.only(top: N11Space.gap2), child: ReasonNote(d.commissionVnd == 0 ? 'Chuyến này miễn hoa hồng. Tiền hàng và phí giao do các bên giao nhận trực tiếp.' : 'Hoa hồng đã được thu theo quy định ví. Tiền hàng và phí giao do các bên giao nhận trực tiếp.')),
+          if (d.state == DeliveryState.completed) Padding(padding: const EdgeInsets.only(top: N11Space.gap2), child: ReasonNote(d.commissionVnd == 0 ? 'Chuyến này miễn phí nền tảng. Tiền hàng và phí giao do các bên giao nhận trực tiếp.' : 'Phí nền tảng đã được thu theo quy định phí dịch vụ. Tiền hàng và phí giao do các bên giao nhận trực tiếp.')),
         ],
       ),
     );

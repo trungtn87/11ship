@@ -20,11 +20,11 @@ export const FINANCE_PERMISSION_LABEL: Record<FinancePermissionKey, string> = {
   'shop.payment.read': 'Xem thanh toán và trao đổi của quán',
   'shop.payment.record': 'Ghi nhận tiền quán và gửi trao đổi',
   'shop.entitlement.manage': 'Cấp hoặc thu hồi quyền mở rộng thực đơn',
-  'wallet.read': 'Xem tài chính (ví, giao dịch, nạp, rút, đối soát)',
+  'wallet.read': 'Xem tài chính (phí dịch vụ, giao dịch, nạp, hoàn, đối soát)',
   'wallet.topup.record': 'Xác nhận / từ chối nạp tiền',
-  'wallet.withdrawal.process': 'Nhận xử lý yêu cầu rút tiền (chuyển tiền thủ công)',
+  'wallet.withdrawal.process': 'Nhận xử lý yêu cầu hoàn (chuyển tiền thủ công)',
   'wallet.withdrawal.confirm': 'Xác nhận đã chuyển tiền (chỉ người đã nhận xử lý)',
-  'wallet.withdrawal.reconcile': 'Đối soát rút tiền và chạy kiểm tra đối soát',
+  'wallet.withdrawal.reconcile': 'Đối soát yêu cầu hoàn và chạy kiểm tra đối soát',
 };
 
 export interface FinanceRights {
@@ -291,7 +291,7 @@ export const FINANCE_MESSAGE: Readonly<Record<string, string>> = {
   TOPUP_REQUEST_STATE_CONFLICT: 'Yêu cầu này đã được xử lý. Đã tải lại trạng thái mới nhất.',
   BANK_TRANSACTION_ALREADY_RECORDED: 'Giao dịch ngân hàng này đã được ghi nhận trước đó. Không có khoản tiền nào được cộng thêm.',
   TOPUP_ACCOUNT_NOT_RECEIVING: 'Tài khoản nhận tiền này đang tắt hoặc không khớp ngân hàng. Nhờ SYSTEM bật lại tài khoản rồi thử lại.',
-  TOPUP_WALLET_LIMIT_EXCEEDED: 'Số tiền làm ví vượt mức tối đa nên không được ghi nhận.',
+  TOPUP_WALLET_LIMIT_EXCEEDED: 'Số tiền làm phí dịch vụ vượt mức tối đa nên không được ghi nhận.',
   DRIVER_STATE_CONFLICT: 'Hồ sơ Shipper đã đóng nên không thể cộng tiền. Bạn có thể từ chối yêu cầu.',
   TOPUP_REQUEST_NOT_FOUND: 'Không tìm thấy yêu cầu nạp tiền.',
   FINANCE_VERSION_CONFLICT: 'Quyền tài chính vừa được thay đổi ở nơi khác. Đã tải lại.',
@@ -328,7 +328,7 @@ export interface SepayHold {
 export type SepayDismissReason = 'NOT_A_TOPUP' | 'OTHER_CUSTOMER_PAYMENT' | 'DUPLICATE' | 'OTHER';
 export const SEPAY_DISMISS_REASONS: readonly SepayDismissReason[] = ['NOT_A_TOPUP', 'OTHER_CUSTOMER_PAYMENT', 'DUPLICATE', 'OTHER'];
 export const SEPAY_DISMISS_LABEL: Record<SepayDismissReason, string> = {
-  NOT_A_TOPUP: 'Không phải tiền nạp ví',
+  NOT_A_TOPUP: 'Không phải tiền nạp phí dịch vụ',
   OTHER_CUSTOMER_PAYMENT: 'Tiền thanh toán khác',
   DUPLICATE: 'Trùng với khoản đã xử lý',
   OTHER: 'Lý do khác',
@@ -350,11 +350,11 @@ export const SEPAY_HOLD_LABEL: Record<string, string> = {
   REQUEST_NOT_PENDING: 'Yêu cầu nạp đã được xử lý hoặc đã hủy',
   AMOUNT_MISMATCH: 'Số tiền chuyển khác số tiền trong yêu cầu nạp',
   DRIVER_NOT_ACTIVE: 'Tài khoản Shipper không còn hoạt động',
-  WALLET_NOT_FOUND: 'Không tìm thấy ví của Shipper',
+  WALLET_NOT_FOUND: 'Không tìm thấy phí dịch vụ của Shipper',
   ACCOUNT_NOT_RECEIVING: 'Tài khoản nhận tiền này đang không được bật nhận',
   AUTO_TOPUP_DISABLED: 'Tự động cộng tiền đang tắt',
   AUTO_TOPUP_NOT_CONFIGURED: 'Tự động cộng tiền chưa được cấu hình',
-  TOPUP_WALLET_LIMIT_EXCEEDED: 'Cộng tiền sẽ vượt hạn mức ví',
+  TOPUP_WALLET_LIMIT_EXCEEDED: 'Cộng tiền sẽ vượt hạn mức phí dịch vụ',
   BANK_TRANSACTION_ALREADY_RECORDED: 'Giao dịch ngân hàng này đã được ghi nhận trước đó',
 };
 

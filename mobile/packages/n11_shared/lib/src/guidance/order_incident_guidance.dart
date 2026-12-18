@@ -308,16 +308,16 @@ class ShipperOperationalGuidanceSheet extends StatelessWidget {
                 title: 'Không thể Bật Online nhận đơn',
                 icon: Icons.wifi_tethering_off,
                 content: '1. Tài khoản tài xế ở trạng thái Hợp lệ (ACTIVE), không bị khóa tạm thời.\n'
-                    '2. Ví tài xế đủ điều kiện nhận đơn theo hạn mức hệ thống (walletReady).\n'
+                    '2. Phí dịch vụ tài xế đủ điều kiện nhận đơn theo hạn mức hệ thống (walletReady).\n'
                     '3. Bật định vị GPS trên thiết bị và cấp quyền vị trí chính xác để chia sẻ vị trí khi nhận đơn.',
               ),
               const SizedBox(height: N11Space.gap4),
 
               const _GuidanceBlock(
-                title: 'Không thể Rút tiền từ ví',
+                title: 'Không thể yêu cầu hoàn từ phí dịch vụ',
                 icon: Icons.account_balance_wallet_outlined,
                 content: '1. Cần liên kết tài khoản ngân hàng chính chủ và đã được Admin xác minh.\n'
-                    '2. Số dư khả dụng lớn hơn hoặc bằng hạn mức rút tối thiểu theo quy định hệ thống.\n'
+                    '2. Số dư khả dụng lớn hơn hoặc bằng hạn mức hoàn tối thiểu theo quy định hệ thống.\n'
                     '3. Không có đơn đang thực hiện hoặc giao dịch đang trong diện tra soát.',
               ),
               const SizedBox(height: N11Space.gap4),
@@ -327,7 +327,7 @@ class ShipperOperationalGuidanceSheet extends StatelessWidget {
                 icon: Icons.power_settings_new_outlined,
                 content: '1. Cần hoàn tất tất cả các đơn hàng đang nhận trước khi tắt nhận đơn hoặc gửi yêu cầu ngừng hoạt động.\n'
                     '2. Nếu có hàng đang giữ (custody) do sự cố giao hàng, cần hoàn trả về quán trước khi kết thúc ca.\n'
-                    '3. Số dư ví không bị mất và có thể rút hoàn tiền sau khi hoàn tất các thủ tục.',
+                    '3. Số dư phí dịch vụ không bị mất và có thể yêu cầu hoàn sau khi hoàn tất các thủ tục.',
               ),
               const SizedBox(height: N11Space.gap4),
 

@@ -231,7 +231,7 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
           N11ListItem(
             key: const Key('manage-wallet'),
             icon: Icons.account_balance_wallet_outlined,
-            title: 'Ví của tôi',
+            title: 'Phí dịch vụ',
             sub: 'Số dư, nợ phí và nạp tiền',
             soon: !isWired(FeatureId.wallet, context),
             onTap: () => _open(WalletRouteGuard(child: ShopWalletScreen(source: HttpShopWalletSource(ops.session)))),

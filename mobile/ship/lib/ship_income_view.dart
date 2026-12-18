@@ -6,11 +6,11 @@ import 'ship_income_data.dart';
 const String kIncomeBarHint = 'Chạm một cột để xem số của ngày đó.';
 const String kIncomeWhatIsCounted = 'Tổng thu nhập là phí giao (gồm tip) của các đơn bạn đã hoàn tất trong kỳ, ước tính và nhận ngoài app. '
     'Phí giao khách trả tiền mặt vẫn được tính. Tiền hàng khách trả ngoài ứng dụng (COD) không được tính. '
-    'Hoa hồng nền tảng là khoản trừ thật từ ví cho từng đơn hoàn tất. '
-    'Thu nhập ước tính sau hoa hồng = Tổng thu nhập − hoa hồng. '
+    'Phí nền tảng là khoản trừ thật từ phí dịch vụ cho từng đơn hoàn tất. '
+    'Thu nhập ước tính sau phí nền tảng = Tổng thu nhập − phí nền tảng. '
     'Bình quân/đơn = Tổng thu nhập ÷ số đơn hoàn thành. '
     'Đơn hủy, thất bại hoặc đã nhả đơn không được tính. Mỗi đơn chỉ tính một lần. '
-    'Nạp, rút, số dư ví và khoản điều chỉnh của quản trị không hiện ở đây. Kỳ tính theo giờ Việt Nam.';
+    'Nạp, hoàn, số dư phí dịch vụ và khoản điều chỉnh của quản trị không hiện ở đây. Kỳ tính theo giờ Việt Nam.';
 const String kIncomeUnknown = 'Chưa xác định';
 
 String _signedVnd(int amount) => amount == 0 ? formatVnd(0) : amount < 0 ? '−${formatVnd(-amount)}' : '+${formatVnd(amount)}';
@@ -163,9 +163,9 @@ class _IncomeBodyState extends State<IncomeBody> {
           Text(money(summary?.feeVnd), key: const Key('income-total'), style: N11Text.title),
           const Text('Ước tính: phí giao (gồm tip) của đơn đã hoàn tất, nhận ngoài app.', style: N11Text.caption),
           const SizedBox(height: N11Space.gap3),
-          _line('Hoa hồng nền tảng', failed || loading || summary == null ? money(null) : _signedVnd(summary.commissionVnd), 'income-commission'),
+          _line('Phí nền tảng', failed || loading || summary == null ? money(null) : _signedVnd(summary.commissionVnd), 'income-commission'),
           _line(
-            'Thu nhập ước tính sau hoa hồng',
+            'Thu nhập ước tính sau phí nền tảng',
             failed || loading || summary == null ? money(null) : formatVnd(summary.netVnd),
             'income-net',
             tag: summary != null && summary.netProvisional ? 'tạm tính' : null,
@@ -262,9 +262,9 @@ class _IncomeBodyState extends State<IncomeBody> {
 
   String _dayLine(IncomeDay day) {
     final DateTime parsed = DateTime.parse(day.date);
-    final String commission = day.commissionVnd == 0 ? '' : ' · hoa hồng ${_signedVnd(day.commissionVnd)}';
+    final String commission = day.commissionVnd == 0 ? '' : ' · phí nền tảng ${_signedVnd(day.commissionVnd)}';
     final String provisional = day.provisional ? ' (tạm tính)' : '';
-    return '${shortDay(parsed)} · ${day.completed} đơn · ${formatVnd(day.feeVnd)}$commission · sau hoa hồng ${formatVnd(day.netVnd)}$provisional';
+    return '${shortDay(parsed)} · ${day.completed} đơn · ${formatVnd(day.feeVnd)}$commission · sau phí nền tảng ${formatVnd(day.netVnd)}$provisional';
   }
 }
 

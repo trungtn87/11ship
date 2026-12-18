@@ -384,7 +384,7 @@ export interface LockHooks {
 const LOCK_COPY = {
   LOCK: {
     title: 'Khóa tài khoản?',
-    warning: 'Người dùng sẽ bị đăng xuất khỏi cả 11Food và 11Ship và không thể đăng nhập lại cho đến khi được mở khóa. Quán không nhận đơn mới; xế không nhận đơn và chỉ còn xem ví, rút tiền.',
+    warning: 'Người dùng sẽ bị đăng xuất khỏi cả 11Food và 11Ship và không thể đăng nhập lại cho đến khi được mở khóa. Quán không nhận đơn mới; xế không nhận đơn và chỉ còn xem phí dịch vụ, yêu cầu hoàn.',
     confirm: 'Khóa',
     working: 'Đang khóa…',
   },

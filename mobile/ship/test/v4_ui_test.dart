@@ -90,7 +90,7 @@ void main() {
         Scaffold(
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: ShipActivityPanel(online: true, reason: 'Ví đủ điều kiện. Bạn có thể bật hoạt động.', onToggle: () => toggled++),
+            child: ShipActivityPanel(online: true, reason: 'Phí dịch vụ đủ điều kiện. Bạn có thể bật hoạt động.', onToggle: () => toggled++),
           ),
         ),
         width,

@@ -276,7 +276,7 @@ class M07FailureBanner extends StatelessWidget {
       kind: failure.kind == M07FailureKind.notReady ? BannerKind.warn : BannerKind.error,
       title: offline ? 'Mất kết nối' : (failure.kind == M07FailureKind.conflict ? 'Dữ liệu đã thay đổi' : 'Chưa hoàn tất'),
       text: failure.code == 'SHOP_WALLET_DEBT_BLOCKED' && isWired(FeatureId.wallet, context)
-          ? '${failure.message} Mở Ví của tôi để xem nợ và nạp thêm tiền.'
+          ? '${failure.message} Mở Phí dịch vụ để xem nợ và nạp thêm tiền.'
           : failure.message,
       icon: offline ? Icons.cloud_off_outlined : Icons.error_outline,
       trailing: onRetry == null || failure.kind == M07FailureKind.notReady || failure.kind == M07FailureKind.sessionEnded

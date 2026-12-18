@@ -6,7 +6,7 @@ export const feeLabels = {
   shipper_monthly_promo_vnd: 'Khuyến mãi hằng tháng của shipper (VND)',
   shop_topup_min_vnd: 'Mức nạp tối thiểu của quán (VND)',
   shipper_promo_refund_min_orders: 'Số đơn hoàn tất tháng trước để được hoàn (đơn)',
-  shipper_promo_refund_percent: 'Tỷ lệ hoàn trên hoa hồng tháng trước đã trả từ ví chính (%)',
+  shipper_promo_refund_percent: 'Tỷ lệ hoàn trên phí nền tảng tháng trước đã trả từ phí dịch vụ (%)',
 };
 type FeeKey = keyof typeof feeLabels;
 export const feeKeys = Object.keys(feeLabels) as FeeKey[];

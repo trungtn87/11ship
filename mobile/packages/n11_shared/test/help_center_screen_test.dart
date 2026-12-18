@@ -24,7 +24,7 @@ void main() {
   testWidgets('a shipper gets the shipper sections, grouped', (WidgetTester tester) async {
     await pumpHelp(tester, app: HelpApp.ship, role: HelpRole.shipper);
     expect(find.text('Nhận đơn'), findsOneWidget);
-    expect(find.text('Ví'), findsOneWidget);
+    expect(find.text('Phí dịch vụ'), findsOneWidget);
     expect(find.byKey(const Key('help-article-shipper-top-up')), findsOneWidget);
     expect(find.byKey(const Key('help-article-order-food')), findsNothing);
   });

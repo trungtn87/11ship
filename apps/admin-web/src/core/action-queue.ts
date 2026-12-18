@@ -24,8 +24,8 @@ export const QUEUE_KIND_LABEL: Record<QueueKind, string> = {
   SHIPPER_REVIEW: 'Hồ sơ shipper chờ duyệt',
   COMPLAINT: 'Phản ánh chưa xử lý',
   ADJUSTMENT_PENDING_FINANCE: 'Điều chỉnh chờ tài chính',
-  TOPUP_PENDING: 'Nạp ví chờ xác nhận',
-  WITHDRAWAL_OPEN: 'Rút tiền chưa hoàn tất',
+  TOPUP_PENDING: 'Nạp phí dịch vụ chờ xác nhận',
+  WITHDRAWAL_OPEN: 'Yêu cầu hoàn chưa hoàn tất',
   SHOP_PAYMENT_PENDING: 'Thanh toán quán chờ xác nhận tiền',
   SHOP_PAYMENT_AWAITING_GRANT: 'Đã nhận tiền, chờ cấp quyền thực đơn',
 };

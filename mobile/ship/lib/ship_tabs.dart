@@ -161,7 +161,7 @@ Widget _processCard() => N11Card(
     );
 
 const String kDriverProcessTitle = 'Quy trình & quyền lợi tài xế 11Ship';
-const String kDriverProcessText = 'Đăng ký tài khoản, gửi hồ sơ shipper để xét duyệt. Sau khi được duyệt và đáp ứng đủ điều kiện, bạn có thể bật nhận đơn. Thông tin thu nhập và ví được hiển thị trong tài khoản khi có quyền truy cập phù hợp.';
+const String kDriverProcessText = 'Đăng ký tài khoản, gửi hồ sơ shipper để xét duyệt. Sau khi được duyệt và đáp ứng đủ điều kiện, bạn có thể bật nhận đơn. Thông tin thu nhập và phí dịch vụ được hiển thị trong tài khoản khi có quyền truy cập phù hợp.';
 const String kDriverProcessSteps = 'Đăng ký · Duyệt hồ sơ · Nhận đơn';
 const String kDriverRegisterNote = 'Đăng ký tài khoản không đồng nghĩa với việc được duyệt làm tài xế.';
 

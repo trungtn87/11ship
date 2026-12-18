@@ -54,8 +54,8 @@ const explanations: Readonly<Record<string, string>> = {
   TOPUP_RECEIVING_ACCOUNT_NOT_CONFIGURED: 'Hệ thống chưa cấu hình tài khoản ngân hàng nhận tiền nạp.',
   TOPUP_REQUEST_STATE_CONFLICT: 'Yêu cầu nạp đã chuyển trạng thái nên thao tác này không còn phù hợp.',
   TOPUP_REQUEST_NOT_FOUND: 'Không tìm thấy yêu cầu nạp tiền.',
-  WITHDRAWAL_INSUFFICIENT_AVAILABLE: 'Số dư khả dụng không đủ cho yêu cầu rút tiền.',
-  WITHDRAWAL_BANK_NOT_VERIFIED: 'Tài khoản ngân hàng nhận tiền rút chưa được xác minh.',
+  WITHDRAWAL_INSUFFICIENT_AVAILABLE: 'Số dư khả dụng không đủ cho yêu cầu hoàn.',
+  WITHDRAWAL_BANK_NOT_VERIFIED: 'Tài khoản ngân hàng nhận tiền hoàn chưa được xác minh.',
   VERSION_CONFLICT: 'Dữ liệu đã thay đổi sau khi màn hình được tải.',
   IDEMPOTENCY_KEY_REUSED: 'Mã chống gửi trùng đã được dùng với nội dung khác.',
   TRANSACTION_OUTCOME_UNKNOWN: 'Máy chủ chưa xác nhận được kết quả. Yêu cầu có thể đã được ghi nhận; cần đối chiếu trước khi thao tác lại.',
@@ -81,8 +81,8 @@ export function errorAction(item: Pick<ErrorEntry, 'route' | 'module' | 'method'
   const route = item.route ?? '';
   if (/\/wallet\/topup-requests$/.test(route) && item.method === 'POST') return 'Tạo yêu cầu nạp tiền';
   if (/\/wallet\/topup-requests/.test(route)) return 'Xử lý yêu cầu nạp tiền';
-  if (/\/wallet\/withdraw/.test(route)) return 'Xử lý yêu cầu rút tiền';
-  if (route.includes('/wallet')) return 'Thao tác ví';
+  if (/\/wallet\/withdraw/.test(route)) return 'Xử lý yêu cầu hoàn';
+  if (route.includes('/wallet')) return 'Thao tác phí dịch vụ';
   if (route.includes('/orders') || item.module === 'M10') return 'Thao tác đơn hàng';
   if (route.includes('/notifications')) return 'Thao tác thông báo';
   if (route.includes('/auth') || route.includes('/sessions')) return 'Xác thực tài khoản';

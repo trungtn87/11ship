@@ -35,7 +35,7 @@ Widget shipWalletPage(
     WalletRouteGuard(
       child: WalletHomeScreen(
         source: source,
-        title: 'Ví tiền',
+        title: 'Phí dịch vụ',
         showWithdrawalShortcut: true,
         extraSections: <Widget>[
           Builder(
@@ -72,8 +72,8 @@ class _ShipWalletActions extends StatelessWidget {
           N11ListItem(
             key: const Key('wallet-closure-entry'),
             icon: Icons.account_balance_outlined,
-            title: 'Dừng hoạt động / Rút tiền',
-            sub: 'Gửi yêu cầu dừng; rút toàn bộ số dư khi tài khoản đã đóng',
+            title: 'Dừng hoạt động / Yêu cầu hoàn',
+            sub: 'Gửi yêu cầu dừng; yêu cầu hoàn số dư khi tài khoản đã đóng',
             onTap: () => Navigator.of(context).push(driverWalletRoute(
                 s,
                 (WalletSource wallet) =>
@@ -96,13 +96,13 @@ class WalletListItem extends StatelessWidget {
     final WalletSource wallet = source ?? buildWalletSource(session: session);
     return N11ListItem(
       icon: Icons.account_balance_wallet_outlined,
-      title: 'Ví tiền',
+      title: 'Phí dịch vụ',
       soon: !isWired(FeatureId.wallet, context),
       sub: wallet.isSample
           ? kSampleLabel
           : (wallet is NotWiredWalletSource
               ? 'Chưa kết nối máy chủ'
-              : 'Số dư, yêu cầu, nạp và rút tiền'),
+              : 'Số dư, yêu cầu, nạp và yêu cầu hoàn'),
       onTap: () => Navigator.of(context).push(session == null
           ? n11Route(shipWalletPage(source: wallet, driver: driver))
           : walletHomeRoute(session!, wallet, driver: driver)),

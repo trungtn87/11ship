@@ -146,7 +146,7 @@ function buildAdminTopupHarness(initialAmountRequestedVnd = 100000n) {
 }
 
 describe('M08 top-up credit notifications (SePay and Admin branches)', () => {
-  it('SePay automatic credit emits wallet.topup_request.changed.v1 and creates "Đã nạp 100.000đ vào ví" notification + push', async () => {
+  it('SePay automatic credit emits wallet.topup_request.changed.v1 and creates "Đã nạp 100.000đ vào phí dịch vụ" notification + push', async () => {
     const store = freshStore({ requestAmount: 100000n });
     const { service: webhookService } = buildService(store);
     const raw = sepayWebhookBody(100000);
@@ -180,7 +180,7 @@ describe('M08 top-up credit notifications (SePay and Admin branches)', () => {
       kind: 'TOPUP_CONFIRMED',
       category: 'WALLET_PROFILE',
       title: 'Nạp tiền thành công',
-      body: 'Đã nạp 100.000đ vào ví',
+      body: 'Đã nạp 100.000đ vào phí dịch vụ',
       targetType: 'WALLET_TXN',
       targetId: REQUEST_ID,
       dedupeKey: `topup:${REQUEST_ID}:CONFIRMED:2`,
@@ -217,7 +217,7 @@ describe('M08 top-up credit notifications (SePay and Admin branches)', () => {
     expect(failStore.outboxEvents).toHaveLength(0);
   });
 
-  it('Admin confirmation emits wallet.topup_request.changed.v1 and creates "Đã nạp 100.000đ vào ví" notification + push', async () => {
+  it('Admin confirmation emits wallet.topup_request.changed.v1 and creates "Đã nạp 100.000đ vào phí dịch vụ" notification + push', async () => {
     const admin = buildAdminTopupHarness(100000n);
     const receivedAtIso = new Date(Date.now() - 60_000).toISOString();
     await admin.service.confirm(
@@ -255,7 +255,7 @@ describe('M08 top-up credit notifications (SePay and Admin branches)', () => {
       kind: 'TOPUP_CONFIRMED',
       category: 'WALLET_PROFILE',
       title: 'Nạp tiền thành công',
-      body: 'Đã nạp 100.000đ vào ví',
+      body: 'Đã nạp 100.000đ vào phí dịch vụ',
       targetType: 'WALLET_TXN',
       targetId: REQUEST_ID,
       dedupeKey: `topup:${REQUEST_ID}:CONFIRMED:2`,
@@ -288,7 +288,7 @@ describe('M08 top-up credit notifications (SePay and Admin branches)', () => {
     const publishEvent = toPublishEvent(admin.outboxEvents[0]!);
     await harness.service.consume({ ...publishEvent, payload: { ...publishEvent.payload, actual_amount_vnd: 999999 } });
 
-    expect(harness.notifications[0]?.body).toBe('Đã nạp 60.000đ vào ví');
+    expect(harness.notifications[0]?.body).toBe('Đã nạp 60.000đ vào phí dịch vụ');
   });
 
   it('Admin rejection emits REJECTED without credited amount and creates TOPUP_REJECTED notification', async () => {

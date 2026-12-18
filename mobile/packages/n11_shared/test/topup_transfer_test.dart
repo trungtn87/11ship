@@ -115,7 +115,7 @@ void main() {
       expect(find.text(_code), findsOneWidget);
       expect(find.text('Chờ chuyển tiền'), findsWidgets);
       expect(find.text('Chờ xác nhận'), findsNothing, reason: 'the admin-confirmation wording belongs to a later step');
-      expect(find.text('Đã cộng vào ví'), findsNothing);
+      expect(find.text('Đã cộng vào phí dịch vụ'), findsNothing);
 
       await tapCopy(tester, 'copy-content');
       expect(copied.last, _code);
@@ -169,7 +169,7 @@ void main() {
     testWidgets('CONFIRMED: says the amount is credited, shows the new balance, and offers no transfer details or QR', (WidgetTester tester) async {
       await mount(tester, TopupDetailScreen(source: _TopupSource(status: TopupStatus.confirmed), code: 'req-1'));
 
-      expect(find.text('Đã xác nhận. Số tiền thực nhận đã được ghi vào ví.'), findsOneWidget);
+      expect(find.text('Đã xác nhận. Số tiền thực nhận đã được ghi vào phí dịch vụ.'), findsOneWidget);
       expect(find.byKey(const Key('topup-new-balance')), findsOneWidget);
       expect(find.text('250.000đ'), findsOneWidget);
       expect(find.byKey(const Key('topup-vietqr')), findsNothing);
@@ -200,7 +200,7 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
 
-      expect(find.text('Đã xác nhận. Số tiền thực nhận đã được ghi vào ví.'), findsOneWidget);
+      expect(find.text('Đã xác nhận. Số tiền thực nhận đã được ghi vào phí dịch vụ.'), findsOneWidget);
       expect(find.byKey(const Key('topup-new-balance')), findsOneWidget);
       expect(find.text('250.000đ'), findsOneWidget);
       expect(find.byKey(const Key('topup-transfer-card')), findsNothing);
@@ -223,7 +223,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('wallet-failed')), findsNothing);
-      expect(find.text('Đã xác nhận. Số tiền thực nhận đã được ghi vào ví.'), findsOneWidget);
+      expect(find.text('Đã xác nhận. Số tiền thực nhận đã được ghi vào phí dịch vụ.'), findsOneWidget);
       expect(find.byKey(const Key('topup-new-balance')), findsOneWidget);
     });
   });

@@ -16,7 +16,7 @@ export interface BusinessNoticeInput {
   readonly now: Date;
 }
 
-const KIND_LABEL: Readonly<Record<BusinessNoticeKind, string>> = { TOPUP: 'Nạp ví', SHOP_PAYMENT: 'Thanh toán quán' };
+const KIND_LABEL: Readonly<Record<BusinessNoticeKind, string>> = { TOPUP: 'Nạp phí dịch vụ', SHOP_PAYMENT: 'Thanh toán quán' };
 const TITLE = 'Có cập nhật mới ở Trao đổi tài chính';
 const LOCATION = 'Web Admin → Business → Trao đổi tài chính';
 

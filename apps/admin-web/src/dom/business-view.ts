@@ -8,7 +8,7 @@ import { BusinessOps } from './business-ops.js';
 const BASE='/v1/admin/business';
 const stateText:Record<string,string>={PENDING:'Chờ kiểm tra',CONFIRMED:'Đã xác nhận',REJECTED:'Từ chối',CANCELLED:'Đã hủy'};
 const tabs=[['overview','Tổng quan','◫'],['finance','Tài chính','₫'],['orders','Đơn hàng','▤'],['chat','Chat','◌'],['notifications','Thông báo','♧'],['ops','Vận hành','◇']] as const;
-const tabNeeds:Record<string,string>={overview:'Tổng quan cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán/Shipper tương ứng với từng báo cáo.',finance:'Tài chính cần quyền chức năng "Ví / tài chính" (wallet.read).',orders:'Đơn hàng cần quyền xem ứng dụng Quán hoặc Shipper.',chat:'Chat cần quyền chức năng "Ví / tài chính" (wallet.read).',notifications:'Thông báo cần quyền chức năng "Ví / tài chính" (wallet.read).',ops:'Vận hành cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán hoặc Shipper.'};
+const tabNeeds:Record<string,string>={overview:'Tổng quan cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán/Shipper tương ứng với từng báo cáo.',finance:'Tài chính cần quyền chức năng "Phí dịch vụ / tài chính" (wallet.read).',orders:'Đơn hàng cần quyền xem ứng dụng Quán hoặc Shipper.',chat:'Chat cần quyền chức năng "Phí dịch vụ / tài chính" (wallet.read).',notifications:'Thông báo cần quyền chức năng "Phí dịch vụ / tài chính" (wallet.read).',ops:'Vận hành cần quyền chức năng "Báo cáo" (report.read) và quyền xem ứng dụng Quán hoặc Shipper.'};
 const time=(s:string)=>new Date(s).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});
 const money=(n:number)=>n.toLocaleString('vi-VN')+' đ';
 const shortDay=(v:string|number|null|undefined)=>{const s=String(v??'');const m=/^\d{4}-(\d{2})-(\d{2})/.exec(s);return m?`${m[2]}/${m[1]}`:s.slice(0,5);};
@@ -128,7 +128,7 @@ export class BusinessDashboard implements ShellHost {
     const filters=this.filters();filters.classList.add('biz-filter-row');
     const sections=h('div',{class:'biz-ov'},filters,h('p',{class:'biz-period',title:period},period));
     sections.append(this.group('Giao dịch & doanh thu',this.tile('Giao dịch tạo mới',t.transactions,'count',old.transactions),this.tile('Giá trị tiền hàng',t.goods_vnd,'vnd',old.goods_vnd)),h('p',{class:'biz-note'},t.goods_note));
-    const moneyReport=d.reports.money;if(moneyReport?.current){const s=moneyReport.current.summary;sections.append(this.group('Ví & hoa hồng',...s.filter(x=>['commission','topup','balance','held'].includes(x.key)).map(x=>this.tile(x.label,x.value,x.format,moneyReport.previous?.summary.find(y=>y.key===x.key)?.value))));}
+    const moneyReport=d.reports.money;if(moneyReport?.current){const s=moneyReport.current.summary;sections.append(this.group('Phí dịch vụ & phí nền tảng',...s.filter(x=>['commission','topup','balance','held'].includes(x.key)).map(x=>this.tile(x.label,x.value,x.format,moneyReport.previous?.summary.find(y=>y.key===x.key)?.value))));}
     const delivery=d.reports.deliveries;if(delivery?.current){sections.append(this.chart(delivery.current));}
     const ranking=h('section',{class:'business-panel biz-rank'},h('h2',{},'Quán có nhiều giao dịch'));
     if(!t.ranking.length)ranking.append(h('p',{class:'biz-empty'},'Chưa có giao dịch trong kỳ.'));
@@ -159,11 +159,11 @@ export class BusinessDashboard implements ShellHost {
     const list=await this.api.call<FinanceList>(BASE+'/requests?'+query);if(!this.current(epoch))return;
     const panel=h('section',{class:'business-panel'},h('h2',{},finance?'Yêu cầu thanh toán và quyền thực đơn':'Trao đổi tài chính'));
     if(finance){
-      panel.append(h('p',{class:'business-muted'},'Chỉ xác nhận sau khi kiểm tra tiền thực nhận. Tin nhắn không thay thế sao kê.'),h('div',{class:'biz-chips'},h('a',{href:'/finance/withdrawals',class:'biz-chip biz-chip-action'},'Xử lý rút ví'),h('a',{href:'/finance/reconciliation',class:'biz-chip biz-chip-action'},'Đối soát ví')));
+      panel.append(h('p',{class:'business-muted'},'Chỉ xác nhận sau khi kiểm tra tiền thực nhận. Tin nhắn không thay thế sao kê.'),h('div',{class:'biz-chips'},h('a',{href:'/finance/withdrawals',class:'biz-chip biz-chip-action'},'Xử lý yêu cầu hoàn'),h('a',{href:'/finance/reconciliation',class:'biz-chip biz-chip-action'},'Đối soát phí dịch vụ')));
       const d=await this.api.call<BusinessReports>(BASE+'/reports?'+this.query()).catch(error=>{if(error instanceof BusinessApiError&&error.status===403)return undefined;throw error;});
       if(!this.current(epoch))return;
       if(d?.reports.money?.current)panel.append(this.filters(),this.moneyBlock(d.reports.money.current,d.reports.money.previous));
-      if(d?.trade.shop_payments.status==='OK')panel.append(this.tile('Thanh toán quán đã xác nhận',d.trade.shop_payments.confirmed_vnd,'vnd'),h('p',{class:'business-muted'},'Ghi nhận tiền thực nhận theo ngày xác nhận. Không tạo ví hoặc tự mở tài khoản quán.'));
+      if(d?.trade.shop_payments.status==='OK')panel.append(this.tile('Thanh toán quán đã xác nhận',d.trade.shop_payments.confirmed_vnd,'vnd'),h('p',{class:'business-muted'},'Ghi nhận tiền thực nhận theo ngày xác nhận. Không tạo phí dịch vụ hoặc tự mở tài khoản quán.'));
     }
     if(finance){panel.append(this.manualEntitlement());if(this.isSystem)panel.append(await this.policyForm());}
     if(!list.items.length)panel.append(h('p',{},'Không có yêu cầu.'));
@@ -186,7 +186,7 @@ export class BusinessDashboard implements ShellHost {
     const history=new Map<string,FinanceMessage>();
     const render=(r:FinanceRoom)=>{for(const m of r.messages.items)history.set(m.sequence,m);messages.replaceChildren(...[...history.values()].sort((a,b)=>BigInt(a.sequence)<BigInt(b.sequence)?-1:1).map(m=>h('article',{class:'business-message '+(m.role==='SYSTEM_EVENT'?'business-event':'')},h('small',{},`${m.sender_name??({SYSTEM_EVENT:'Thông báo',SHIPPER:'Shipper',SHOP:'Quán',ADMIN:'Quản trị',SYSTEM:'Hệ thống'} as Record<string,string>)[m.role]??m.role} · ${time(m.created_at)}`),h('p',{},m.body))));};render(room);
     const panel=h('section',{class:'business-panel'},button('← Danh sách',()=>this.navigate('chat')),h('h2',{},request.label),h('p',{},`${money(request.amount_requested_vnd)} · ${stateText[request.state]??request.state}`),messages);
-    if(request.kind==='TOPUP')panel.append(h('a',{href:'/finance/topups/'+request.request_id},'Xem hồ sơ nạp ví'));
+    if(request.kind==='TOPUP')panel.append(h('a',{href:'/finance/topups/'+request.request_id},'Xem hồ sơ nạp phí dịch vụ'));
     if(request.actual_amount_vnd!==null)panel.append(h('p',{},'Tiền thực nhận: '+money(request.actual_amount_vnd)));
     let olderCursor=room.messages.next_before;
     if(olderCursor){const older=button('Xem tin cũ hơn',()=>{if(!olderCursor)return;older.disabled=true;void this.api.call<FinanceRoom>(BASE+'/requests/'+id+'?before='+olderCursor).then(r=>{if(!this.current(epoch)||this.detailId!==id)return;render(r);olderCursor=r.messages.next_before;if(!olderCursor)older.remove();}).catch(e=>this.showError(e)).finally(()=>{older.disabled=false;});});panel.insertBefore(older,messages);}

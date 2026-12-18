@@ -154,8 +154,8 @@ describe('Discord payload format (business layout)', () => {
     assert.deepEqual(embed.fields, []);
     assert.deepEqual(embed.description.split('\n'), [
       '📦 Đơn: 44 (huỷ 2, hoàn tất 42)',
-      '💰 Doanh thu 7.980.000 đ · Hoa hồng 1.050.000 đ',
-      '🏦 Nạp tiền 5 lượt (2.500.000 đ) · Chờ rút 0',
+      '💰 Doanh thu 7.980.000 đ · Phí nền tảng 1.050.000 đ',
+      '🏦 Nạp tiền 5 lượt (2.500.000 đ) · Chờ hoàn 0',
       '🏪 12 quán · 🛵 6 shipper · 👤 7 tài khoản mới',
     ]);
   });
@@ -210,7 +210,7 @@ describe('Discord payload format (business layout)', () => {
     const lines = build(data).embeds[0].description.split('\n');
     assert.deepEqual(lines, [
       '📦 Đơn: 44 (huỷ 2, hoàn tất 42)',
-      '💰 Doanh thu 7.980.000 đ · Hoa hồng 1.050.000 đ',
+      '💰 Doanh thu 7.980.000 đ · Phí nền tảng 1.050.000 đ',
       '🏦 Nạp tiền 5 lượt (2.500.000 đ)',
       '👤 7 tài khoản mới',
     ]);

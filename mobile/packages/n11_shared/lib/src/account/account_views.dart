@@ -654,7 +654,7 @@ class AccountTab extends StatelessWidget {
           kind: BannerKind.info,
           title: 'Đã xác nhận xóa tài khoản',
           text: session.accountDeletedWalletOnly
-              ? 'Tài khoản đã được khóa và phiên đăng nhập trên máy này đã kết thúc. Bạn vẫn đăng nhập lại 11Ship được, chỉ để rút toàn bộ số dư ví.'
+              ? 'Tài khoản đã được khóa và phiên đăng nhập trên máy này đã kết thúc. Bạn vẫn đăng nhập lại 11Ship được, chỉ để yêu cầu hoàn số dư phí dịch vụ.'
               : 'Tài khoản đã bị khóa và phiên đăng nhập trên máy này đã kết thúc. Bạn không đăng nhập lại được bằng tài khoản này. Dữ liệu được xử lý theo quy định của pháp luật.',
         ),
       if (session.loggedOutNotice && session.logoutUnconfirmed)
@@ -748,8 +748,8 @@ class AccountTab extends StatelessWidget {
           kind: BannerKind.warn,
           title: 'Tài khoản đã khóa',
           text: deletionLocked
-              ? 'Tài khoản đang trong quá trình xóa. Bạn chỉ có thể rút toàn bộ số dư ví; sau đó tài khoản sẽ được đóng.'
-              : 'Bạn không nhận đơn mới và không dùng các chức năng giao hàng. Bạn vẫn xem được số dư ví, lịch sử giao dịch và gửi yêu cầu rút tiền theo điều kiện hiện hành khi mục Ví mở.',
+              ? 'Tài khoản đang trong quá trình xóa. Bạn chỉ có thể yêu cầu hoàn số dư phí dịch vụ; sau đó tài khoản sẽ được đóng.'
+              : 'Bạn không nhận đơn mới và không dùng các chức năng giao hàng. Bạn vẫn xem được số dư phí dịch vụ, lịch sử giao dịch và gửi yêu cầu hoàn theo điều kiện hiện hành khi mục Phí dịch vụ mở.',
         )
       else if (showAccountStatus && brand.id != AppId.food)
         const N11List(title: 'Trạng thái', children: <Widget>[
@@ -1638,9 +1638,9 @@ String _blockerText(ErasureBlocker blocker) {
           ? 'Còn đơn hoặc việc đang xử lý. Hãy hoàn tất hoặc chờ chúng kết thúc.'
           : 'Còn đơn hoặc việc đang xử lý (${blocker.items.join(', ')}). Hãy hoàn tất hoặc chờ chúng kết thúc.';
     case 'WALLET_HELD':
-      return 'Ví đang giữ tiền chưa xử lý xong. Hãy chờ xử lý xong trước khi xóa tài khoản.';
+      return 'Phí dịch vụ đang giữ tiền chưa xử lý xong. Hãy chờ xử lý xong trước khi xóa tài khoản.';
     case 'WALLET_AT_OR_ABOVE_MINIMUM':
-      return 'Số dư ví còn từ mức rút tối thiểu. Hãy rút hết số dư trước khi xóa tài khoản.';
+      return 'Số dư phí dịch vụ còn từ mức hoàn tối thiểu. Hãy yêu cầu hoàn hết số dư trước khi xóa tài khoản.';
     case 'ALREADY_LOCKED':
       return 'Tài khoản này đã bị khóa.';
     default:
@@ -1772,8 +1772,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         N11Banner(
           key: const Key('delete-forfeit'),
           kind: BannerKind.warn,
-          title: 'Số dư nhỏ hơn mức rút tối thiểu',
-          text: 'Số dư ${_vndText(pre.balanceVnd)} dưới mức rút tối thiểu ${_vndText(pre.withdrawMinVnd)} sẽ không được hoàn lại khi xóa tài khoản. Số tiền này được ghi vào sổ giao dịch để đối soát.',
+          title: 'Số dư nhỏ hơn mức hoàn tối thiểu',
+          text: 'Số dư ${_vndText(pre.balanceVnd)} dưới mức hoàn tối thiểu ${_vndText(pre.withdrawMinVnd)} sẽ không được hoàn lại khi xóa tài khoản. Số tiền này được ghi vào sổ giao dịch để đối soát.',
         ),
       if (needsAgreement && !c.codeSent)
         CheckboxListTile(

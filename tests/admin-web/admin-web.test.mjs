@@ -52,7 +52,7 @@ describe('menu by permission', () => {
     assert.deepEqual(m.breadcrumb({ name: 'zone', id: 'x' }), ['Cài đặt', 'Vùng hoạt động', 'Chi tiết']);
     assert.deepEqual(m.breadcrumb({ name: 'settings' }), ['Cài đặt', 'Cài đặt hệ thống']);
     assert.deepEqual(m.breadcrumb({ name: 'order-timeouts' }), ['Cài đặt', 'Thời hạn xử lý đơn']);
-    assert.deepEqual(m.breadcrumb({ name: 'wallet-parameters' }), ['Cài đặt', 'Ví Shipper']);
+    assert.deepEqual(m.breadcrumb({ name: 'wallet-parameters' }), ['Cài đặt', 'Phí dịch vụ Shipper']);
     assert.deepEqual(m.breadcrumb({ name: 'otp-policy' }), ['Cài đặt', 'SMS & OTP']);
     assert.deepEqual(m.breadcrumb({ name: 'backups' }), ['Sao lưu và phục hồi']);
     assert.deepEqual(m.breadcrumb({ name: 'invitation-new' }), ['Tài khoản', 'Lời mời Admin', 'Tạo lời mời']);
@@ -119,7 +119,7 @@ describe('menu by permission', () => {
     const finance = m.MENU.find((group) => group.id === 'finance').items[0];
     assert.deepEqual(
       finance.children.map((child) => child.label),
-      ['Tổng quan', 'Ví Shipper', 'Nạp tiền', 'Rút tiền quán', 'Tài khoản ngân hàng quán chờ xác minh', 'Rút tiền', 'Giao dịch', 'Đối soát', 'Tài khoản nhận tiền'],
+      ['Tổng quan', 'Phí dịch vụ Shipper', 'Nạp tiền', 'Yêu cầu hoàn quán', 'Tài khoản ngân hàng quán chờ xác minh', 'Yêu cầu hoàn', 'Giao dịch', 'Đối soát', 'Tài khoản nhận tiền'],
     );
     assert.ok(finance.children.every((child) => child.ready && child.route !== undefined));
     assert.ok(ids(m.visibleMenu('SYSTEM')).includes('finance-reconciliation'));
@@ -137,7 +137,7 @@ describe('menu by permission', () => {
     assert.equal(m.canOpenRoute('ADMIN', new Set(['withdrawals']), { name: 'finance-withdrawal', id: 'x' }), true);
     assert.equal(m.canOpenRoute('ADMIN', m.NO_GRANTS, { name: 'wallet-params' }), false);
     assert.equal(m.canOpenRoute('SYSTEM', m.NO_GRANTS, { name: 'wallet-params' }), true);
-    assert.deepEqual(m.breadcrumb({ name: 'wallet-params' }), ['Cài đặt', 'Ví Shipper']);
+    assert.deepEqual(m.breadcrumb({ name: 'wallet-params' }), ['Cài đặt', 'Phí dịch vụ Shipper']);
     assert.equal(m.activeMenuId({ name: 'finance-withdrawal', id: 'x' }), 'finance-withdrawals');
   });
   it('a ready entry has a route; an entry that is not built has none (shown as "Sắp có")', async () => {

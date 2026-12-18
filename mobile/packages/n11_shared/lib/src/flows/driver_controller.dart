@@ -294,7 +294,7 @@ String driverBlockLabel(String block) {
     case 'BANK_NOT_VERIFIED':
       return 'Ngân hàng chưa được xác minh';
     case 'WALLET_NOT_AVAILABLE':
-      return 'Ví chưa sẵn sàng (chờ module Ví)';
+      return 'Phí dịch vụ chưa sẵn sàng (chờ module phí dịch vụ)';
     case 'BALANCE_TOO_LOW':
       return 'Số dư khả dụng chưa đủ để nhận đơn';
     case 'FUNDING_TOO_LOW':
@@ -319,7 +319,7 @@ String? driverRefusalMessage(AuthFailure failure) {
     case 'DRIVER_BANK_NOT_VERIFIED':
       return 'Ngân hàng chưa được xác minh nên chưa bật nhận đơn được.';
     case 'DRIVER_WALLET_NOT_READY':
-      return 'Ví chưa đủ điều kiện nên chưa bật nhận đơn được.';
+      return 'Phí dịch vụ chưa đủ điều kiện nên chưa bật nhận đơn được.';
     case 'DRIVER_LOCATION_NOT_READY':
       return 'Chưa có vị trí hiện tại của bạn nên chưa bật online được. Hãy bật GPS và thử lại.';
     default:

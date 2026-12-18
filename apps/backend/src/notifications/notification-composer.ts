@@ -127,7 +127,7 @@ function composeForShopAndShipper(p: DeliveryChangePayload): Draft[] {
     case 'cancelled_by_system': {
       const out: Draft[] = [];
       if (p.driverId !== null) {
-        out.push(delivery(p, 'DRIVER', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy đơn quá hạn', `Đơn ${code} đã bị hủy trước khi lấy hàng. Khoản giữ hoa hồng đã được giải phóng.`));
+        out.push(delivery(p, 'DRIVER', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy đơn quá hạn', `Đơn ${code} đã bị hủy trước khi lấy hàng. Khoản giữ phí nền tảng đã được giải phóng.`));
       }
       if (p.source === 'DIRECT') {
         out.push(delivery(p, 'SHOP', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy đơn quá hạn', `Đơn ${code} đã bị hủy vì quá thời gian chờ shipper. Bạn có thể gọi lại.`));
@@ -233,19 +233,19 @@ export function reminderCopy(reminder: 'SEARCH_5' | 'SEARCH_15' | 'PICKUP', coun
 export const NEW_OFFERS_COPY = { kind: 'NEW_OFFERS' as const, title: 'Có đơn giao hàng mới', body: 'Xem danh sách đơn có thể nhận.' };
 
 export const WITHDRAWAL_COPY = {
-  PENDING: { kind: 'WITHDRAWAL_REQUESTED' as const, title: 'Đã nhận yêu cầu rút tiền', body: 'Yêu cầu rút tiền của bạn đang chờ xử lý. Chưa có khoản tiền nào được chuyển. Mở ví để xem chi tiết.' },
-  PROCESSING: { kind: 'WITHDRAWAL_PROCESSING' as const, title: 'Yêu cầu rút tiền đang được xử lý', body: 'Quản trị viên đang xử lý yêu cầu rút tiền của bạn. Chưa xác nhận đã chuyển tiền. Mở ví để xem chi tiết.' },
-  RECONCILIATION: { kind: 'WITHDRAWAL_RECONCILING' as const, title: 'Yêu cầu rút tiền cần đối soát', body: 'Yêu cầu rút tiền của bạn cần được đối soát trước khi có kết quả. Chưa xác nhận đã chuyển tiền. Mở ví để xem chi tiết.' },
-  PAID: { kind: 'WITHDRAWAL_PAID' as const, title: 'Đã xác nhận chuyển tiền rút', body: 'Quản trị viên đã xác nhận chuyển khoản cho yêu cầu rút tiền của bạn. Mở ví để xem chi tiết.' },
-  CANCELLED: { kind: 'WITHDRAWAL_CANCELLED' as const, title: 'Yêu cầu rút tiền đã kết thúc không chuyển tiền', body: 'Yêu cầu rút tiền của bạn đã được hủy, không có khoản tiền nào được chuyển. Mở ví để xem chi tiết.' },
+  PENDING: { kind: 'WITHDRAWAL_REQUESTED' as const, title: 'Đã nhận yêu cầu hoàn', body: 'Yêu cầu hoàn của bạn đang chờ xử lý. Chưa có khoản tiền nào được chuyển. Mở phí dịch vụ để xem chi tiết.' },
+  PROCESSING: { kind: 'WITHDRAWAL_PROCESSING' as const, title: 'Yêu cầu hoàn đang được xử lý', body: 'Quản trị viên đang xử lý yêu cầu hoàn của bạn. Chưa xác nhận đã chuyển tiền. Mở phí dịch vụ để xem chi tiết.' },
+  RECONCILIATION: { kind: 'WITHDRAWAL_RECONCILING' as const, title: 'Yêu cầu hoàn cần đối soát', body: 'Yêu cầu hoàn của bạn cần được đối soát trước khi có kết quả. Chưa xác nhận đã chuyển tiền. Mở phí dịch vụ để xem chi tiết.' },
+  PAID: { kind: 'WITHDRAWAL_PAID' as const, title: 'Đã xác nhận chuyển tiền hoàn', body: 'Quản trị viên đã xác nhận chuyển khoản cho yêu cầu hoàn của bạn. Mở phí dịch vụ để xem chi tiết.' },
+  CANCELLED: { kind: 'WITHDRAWAL_CANCELLED' as const, title: 'Yêu cầu hoàn đã kết thúc không chuyển tiền', body: 'Yêu cầu hoàn của bạn đã được hủy, không có khoản tiền nào được chuyển. Mở phí dịch vụ để xem chi tiết.' },
 };
 
 export const TOPUP_COPY = {
-  CONFIRMED: { kind: 'TOPUP_CONFIRMED' as const, title: 'Nạp tiền thành công', body: 'Yêu cầu nạp tiền của bạn đã được xác nhận. Mở ví để xem số dư.' },
-  REJECTED: { kind: 'TOPUP_REJECTED' as const, title: 'Yêu cầu nạp tiền bị từ chối', body: 'Yêu cầu nạp tiền của bạn chưa được chấp nhận. Mở ví để xem chi tiết.' },
+  CONFIRMED: { kind: 'TOPUP_CONFIRMED' as const, title: 'Nạp tiền thành công', body: 'Yêu cầu nạp tiền của bạn đã được xác nhận. Mở phí dịch vụ để xem số dư.' },
+  REJECTED: { kind: 'TOPUP_REJECTED' as const, title: 'Yêu cầu nạp tiền bị từ chối', body: 'Yêu cầu nạp tiền của bạn chưa được chấp nhận. Mở phí dịch vụ để xem chi tiết.' },
 };
 
-export const TOPUP_HELD_COPY = { kind: 'TOPUP_HELD' as const, title: 'Đã nhận khoản chuyển, đang chờ xử lý', body: 'Ngân hàng đã nhận khoản chuyển cho yêu cầu nạp của bạn nhưng chưa khớp tự động. Quản trị viên sẽ xử lý, bạn không cần chuyển lại. Mở ví để xem chi tiết.' };
+export const TOPUP_HELD_COPY = { kind: 'TOPUP_HELD' as const, title: 'Đã nhận khoản chuyển, đang chờ xử lý', body: 'Ngân hàng đã nhận khoản chuyển cho yêu cầu nạp của bạn nhưng chưa khớp tự động. Quản trị viên sẽ xử lý, bạn không cần chuyển lại. Mở phí dịch vụ để xem chi tiết.' };
 
 export function formatVnd(amountVnd: bigint): string {
   return `${amountVnd.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
@@ -256,7 +256,7 @@ export function composeTopupCopy(state: 'CONFIRMED' | 'REJECTED', actualAmountVn
     return TOPUP_COPY.REJECTED;
   }
   if (actualAmountVnd !== null && actualAmountVnd > 0n) {
-    return { ...TOPUP_COPY.CONFIRMED, body: `Đã nạp ${formatVnd(actualAmountVnd)} vào ví` };
+    return { ...TOPUP_COPY.CONFIRMED, body: `Đã nạp ${formatVnd(actualAmountVnd)} vào phí dịch vụ` };
   }
   return TOPUP_COPY.CONFIRMED;
 }

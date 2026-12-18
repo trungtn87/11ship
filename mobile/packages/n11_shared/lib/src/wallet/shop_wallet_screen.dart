@@ -70,7 +70,7 @@ class _ShopWalletScreenState extends State<ShopWalletScreen> {
     final source = widget.source;
     return guardForWalletSource(
         source,
-        N11FormScaffold(title: 'Ví của tôi', session: null, children: [
+        N11FormScaffold(title: 'Phí dịch vụ', session: null, children: [
           WalletLoader<ShopWalletOverview>(
               key: ValueKey('summary-$revision'),
               load: source.wallet,
@@ -79,7 +79,7 @@ class _ShopWalletScreenState extends State<ShopWalletScreen> {
                 return vstack([
                   N11Card(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Số dư ví chính', style: N11Text.bodyStrong),
+                    const Text('Số dư phí dịch vụ', style: N11Text.bodyStrong),
                     Text(formatWalletVnd(wallet.total), style: N11Text.title),
                     const Divider(),
                     KeyValueRows([
@@ -91,7 +91,7 @@ class _ShopWalletScreenState extends State<ShopWalletScreen> {
                   ])),
                   if (!wallet.canAccept)
                     const N11Banner(
-                        kind: BannerKind.warn, title: 'Đang bị chặn nhận đơn', text: 'Ví chưa đủ để thanh toán nợ phí. Hãy nạp thêm tiền để quán có thể xác nhận đơn.'),
+                        kind: BannerKind.warn, title: 'Đang bị chặn nhận đơn', text: 'Phí dịch vụ chưa đủ để thanh toán nợ phí. Hãy nạp thêm tiền để quán có thể xác nhận đơn.'),
                   N11Button(label: 'Nạp tiền', onPressed: () => open(TopupAmountScreen(source: source, minTopup: wallet.minimum))),
                 ]);
               }),
@@ -118,7 +118,7 @@ class _ShopWalletScreenState extends State<ShopWalletScreen> {
                         onTap: () => open(TopupDetailScreen(source: source, code: r.code))),
                 ]);
               }),
-          N11Button(kind: ButtonKind.secondary, label: 'Cập nhật ví', onPressed: () => setState(() => revision++)),
+          N11Button(kind: ButtonKind.secondary, label: 'Cập nhật phí dịch vụ', onPressed: () => setState(() => revision++)),
         ]));
   }
 }

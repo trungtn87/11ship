@@ -161,7 +161,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
         ],
       ),
       if (_saved != null) N11Banner(key: const Key('driver-saved'), kind: BannerKind.success, title: _saved!),
-      if (profile.status == 'SUSPENDED') N11Banner(key: const Key('driver-suspended'), kind: BannerKind.error, title: 'Tài khoản đang bị tạm khóa', text: '${profile.suspensionReason == null ? '' : 'Lý do: ${profile.suspensionReason}. '}Đơn đã nhận và số dư ví của bạn không bị ảnh hưởng. Bạn vẫn gửi được yêu cầu dừng hoạt động để nhận lại số dư mà không cần mở khóa.'),
+      if (profile.status == 'SUSPENDED') N11Banner(key: const Key('driver-suspended'), kind: BannerKind.error, title: 'Tài khoản đang bị tạm khóa', text: '${profile.suspensionReason == null ? '' : 'Lý do: ${profile.suspensionReason}. '}Đơn đã nhận và số dư phí dịch vụ của bạn không bị ảnh hưởng. Bạn vẫn gửi được yêu cầu dừng hoạt động để nhận lại số dư mà không cần mở khóa.'),
       if (profile.status == 'CLOSING')
         N11Banner(
           key: const Key('driver-closing'),
@@ -170,7 +170,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           text: profile.closure?.fromSuspended == true ? 'Tài khoản vẫn bị khóa nhận đơn. Đơn đang giao vẫn cần hoàn tất; số dư sẽ được hoàn sau khi Admin xác minh ngân hàng.' : 'Bạn đã ngừng nhận đơn mới. Đơn đang giao vẫn cần hoàn tất.',
         ),
       if (profile.canEditProfile) ...<Widget>[
-        N11Field(requiredInput: true, fieldKey: const Key('driver-edit-name'), label: 'Họ và tên', controller: _name, maxLength: 120, enabled: !busy, hint: profile.status == 'ACTIVE' ? 'Chỉ sửa khi nhập sai. Đổi tên sẽ phải xác minh lại ngân hàng; yêu cầu rút đã lập vẫn giữ người nhận cũ.' : null, onChanged: () => setState(() => _saved = null)),
+        N11Field(requiredInput: true, fieldKey: const Key('driver-edit-name'), label: 'Họ và tên', controller: _name, maxLength: 120, enabled: !busy, hint: profile.status == 'ACTIVE' ? 'Chỉ sửa khi nhập sai. Đổi tên sẽ phải xác minh lại ngân hàng; yêu cầu hoàn đã lập vẫn giữ người nhận cũ.' : null, onChanged: () => setState(() => _saved = null)),
         N11Field(fieldKey: const Key('driver-edit-plate'), label: 'Biển số xe', optionalLabel: true, placeholder: '59X1-123.45', controller: _plate, maxLength: 32, enabled: !busy, onChanged: () => setState(() => _saved = null)),
         N11Button(
           key: const Key('driver-save-profile'), validate: true,
@@ -452,7 +452,7 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
       context: context,
       builder: (BuildContext context) => AlertDialog(
         title: const Text('Ngừng hoạt động?'),
-        content: const Text('Bạn sẽ ngừng nhận đơn mới ngay. Các đơn đang giao vẫn phải hoàn tất. Số dư ví của bạn không bị mất. Bạn có thể hủy yêu cầu khi chưa được xử lý.'),
+        content: const Text('Bạn sẽ ngừng nhận đơn mới ngay. Các đơn đang giao vẫn phải hoàn tất. Số dư phí dịch vụ của bạn không bị mất. Bạn có thể hủy yêu cầu khi chưa được xử lý.'),
         actions: <Widget>[
           TextButton(key: const Key('driver-closure-cancel'), onPressed: () => Navigator.of(context).pop(false), child: const Text('Không')),
           TextButton(key: const Key('driver-closure-confirm'), onPressed: () => Navigator.of(context).pop(true), child: const Text('Gửi yêu cầu')),
@@ -506,7 +506,7 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
             N11CheckList(
               items: <N11CheckItem>[
                 N11CheckItem('Tài khoản hợp lệ', active || profile.status == 'CLOSING' || profile.status == 'SUSPENDED' ? CheckState.done : CheckState.missing),
-                N11CheckItem('Ví đủ điều kiện nhận đơn', r.walletReady ? CheckState.done : CheckState.missing),
+                N11CheckItem('Phí dịch vụ đủ điều kiện nhận đơn', r.walletReady ? CheckState.done : CheckState.missing),
               ],
             ),
             if (!r.canAccept && !profile.acceptingDeliveries)
@@ -518,14 +518,14 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
               ),
             const SizedBox(height: N11Space.gap2),
             N11Link(
-              'Hướng dẫn xử lý khi không thể bật online, rút tiền hoặc đóng hoạt động',
+              'Hướng dẫn xử lý khi không thể bật online, yêu cầu hoàn hoặc đóng hoạt động',
               onPressed: () => ShipperOperationalGuidanceSheet.show(context),
             ),
             const SizedBox(height: N11Space.gap3),
             Row(
               children: <Widget>[
-                const Expanded(child: N11Heading('Dừng hoạt động / Rút tiền')),
-                InfoHint(title: 'Dừng hoạt động / Rút tiền', message: 'Chỉ rút tiền khi dừng hoạt động, và rút toàn bộ số dư. Đơn đang giao phải hoàn tất, số dư ví không bị mất.'),
+                const Expanded(child: N11Heading('Dừng hoạt động / Yêu cầu hoàn')),
+                InfoHint(title: 'Dừng hoạt động / Yêu cầu hoàn', message: 'Chỉ yêu cầu hoàn khi dừng hoạt động, và hoàn toàn bộ số dư. Đơn đang giao phải hoàn tất, số dư phí dịch vụ không bị mất.'),
               ],
             ),
             if (profile.status == 'CLOSING') ...<Widget>[
@@ -539,7 +539,7 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
               if (widget.walletSource != null && (profile.bank?.verified ?? false))
                 N11Button(
                   key: const Key('closure-withdraw'),
-                  label: wallet.wired ? 'Rút toàn bộ số dư ví' : 'Rút toàn bộ số dư ví · ${wallet.reason}',
+                  label: wallet.wired ? 'Yêu cầu hoàn số dư phí dịch vụ' : 'Yêu cầu hoàn số dư phí dịch vụ · ${wallet.reason}',
                   onPressed: busy || !wallet.wired ? null : () => Navigator.of(context).push(n11Route(
                     guardForWalletSource(widget.walletSource, WalletRouteGuard(child: WithdrawScreen(source: widget.walletSource!, closing: true))),
                   )),

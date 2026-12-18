@@ -150,7 +150,7 @@ void main() {
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(const Key('income-bar-detail'))).data,
-        '18/11 · 3 đơn · 32.000 đ · hoa hồng −3.500 đ · sau hoa hồng 28.500 đ (tạm tính)',
+        '18/11 · 3 đơn · 32.000 đ · phí nền tảng −3.500 đ · sau phí nền tảng 28.500 đ (tạm tính)',
       );
     });
 
@@ -173,7 +173,7 @@ void main() {
       await _pump(tester, FakeIncomeSource(<IncomeLoad>[IncomeReady(zeroDay)]));
       await tester.tap(find.byKey(const Key('income-bar-0')));
       await tester.pump();
-      expect(tester.widget<Text>(find.byKey(const Key('income-bar-detail'))).data, '17/11 · 0 đơn · 0 đ · sau hoa hồng 0 đ');
+      expect(tester.widget<Text>(find.byKey(const Key('income-bar-detail'))).data, '17/11 · 0 đơn · 0 đ · sau phí nền tảng 0 đ');
     });
 
     testWidgets('a failed read says "Chưa xác định" everywhere, never 0 đ, and offers a retry that asks again', (tester) async {

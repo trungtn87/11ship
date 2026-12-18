@@ -53,7 +53,7 @@ describe('Discord notice content', () => {
     const body = buildBusinessNotice({ kind: 'TOPUP', code: 'SH000002', amountVnd: '500000', link: `https://admin.example.test/business/chat?request=${REQUEST}`, environment: 'production', now });
     const embed = body.embeds[0]!;
     expect(embed.title).toBe('Có cập nhật mới ở Trao đổi tài chính');
-    expect(embed.description).toBe('Nạp ví SH000002');
+    expect(embed.description).toBe('Nạp phí dịch vụ SH000002');
     expect(embed.fields.map((f) => f.name)).toEqual(['Số tiền yêu cầu', 'Mở trao đổi']);
     expect(embed.fields[1]!.value).toBe(`https://admin.example.test/business/chat?request=${REQUEST}`);
     expect(body.allowed_mentions.parse).toEqual([]);

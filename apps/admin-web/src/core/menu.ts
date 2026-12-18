@@ -197,11 +197,11 @@ export const MENU: readonly MenuGroup[] = [
         access: 'any',
         children: [
           { id: 'finance-overview', label: 'Tổng quan', route: { name: 'finance' }, ready: true, access: 'driver-wallets' },
-          { id: 'finance-wallets', label: 'Ví Shipper', route: { name: 'finance-wallets' }, ready: true, access: 'driver-wallets' },
+          { id: 'finance-wallets', label: 'Phí dịch vụ Shipper', route: { name: 'finance-wallets' }, ready: true, access: 'driver-wallets' },
           { id: 'finance-topups', label: 'Nạp tiền', route: { name: 'finance-topups' }, ready: true, access: 'topups' },
-          { id: 'finance-shop-withdrawals', label: 'Rút tiền quán', route: { name: 'finance-shop-withdrawals' }, ready: true, access: 'withdrawals' },
+          { id: 'finance-shop-withdrawals', label: 'Yêu cầu hoàn quán', route: { name: 'finance-shop-withdrawals' }, ready: true, access: 'withdrawals' },
           { id: 'finance-shop-banks', label: 'Tài khoản ngân hàng quán chờ xác minh', route: { name: 'finance-shop-banks' }, ready: true, access: 'withdrawals' },
-          { id: 'finance-withdrawals', label: 'Rút tiền', route: { name: 'finance-withdrawals' }, ready: true, access: 'withdrawals' },
+          { id: 'finance-withdrawals', label: 'Yêu cầu hoàn', route: { name: 'finance-withdrawals' }, ready: true, access: 'withdrawals' },
           { id: 'finance-transactions', label: 'Giao dịch', route: { name: 'finance-transactions' }, ready: true, access: 'driver-wallets' },
           { id: 'finance-reconciliation', label: 'Đối soát', route: { name: 'finance-reconciliation' }, ready: true, access: 'driver-wallets' },
           { id: 'finance-bank-accounts', label: 'Tài khoản nhận tiền', route: { name: 'finance-bank-accounts' }, ready: true, access: 'system' },
@@ -247,7 +247,7 @@ export const MENU: readonly MenuGroup[] = [
           { id: 'order-timeouts', label: 'Thời hạn xử lý đơn', route: { name: 'order-timeouts' }, ready: true, access: 'order-timeouts' },
           { id: 'zones', label: 'Vùng hoạt động', route: { name: 'zones' }, ready: true, access: 'any' },
           { id: 'wallet-fees', label: 'Phí và khuyến mãi', route: { name: 'wallet-fees' }, ready: true, access: 'any' },
-          { id: 'parameters-shipper-wallet', label: 'Ví Shipper', route: { name: 'wallet-parameters' }, ready: true, access: 'any' },
+          { id: 'parameters-shipper-wallet', label: 'Phí dịch vụ Shipper', route: { name: 'wallet-parameters' }, ready: true, access: 'any' },
           { id: 'parameters-otp', label: 'SMS & OTP', route: { name: 'otp-policy' }, ready: true, access: 'any' },
           { id: 'shipping-policy', label: 'Phí & điều kiện giao', route: { name: 'shipping-policy' }, ready: true, access: 'any' },
         ],
@@ -524,7 +524,7 @@ export function breadcrumb(route: Route): readonly string[] {
     case 'wallet-fees':
       return ['Cài đặt', 'Phí và khuyến mãi'];
     case 'wallet-parameters':
-      return ['Cài đặt', 'Ví Shipper'];
+      return ['Cài đặt', 'Phí dịch vụ Shipper'];
     case 'otp-policy':
       return ['Cài đặt', 'SMS & OTP'];
     case 'zones':
@@ -536,7 +536,7 @@ export function breadcrumb(route: Route): readonly string[] {
     case 'finance':
       return ['Tài chính', 'Tổng quan'];
     case 'finance-wallets':
-      return ['Tài chính', 'Ví Shipper'];
+      return ['Tài chính', 'Phí dịch vụ Shipper'];
     case 'finance-topups':
       return ['Tài chính', 'Nạp tiền'];
     case 'finance-topup':
@@ -544,18 +544,18 @@ export function breadcrumb(route: Route): readonly string[] {
     case 'finance-bank-accounts':
       return ['Tài chính', 'Tài khoản nhận tiền'];
     case 'finance-shop-banks': return ['Tài chính', 'Tài khoản ngân hàng quán chờ xác minh'];
-    case 'finance-shop-withdrawal': return ['Tài chính', 'Rút tiền quán', 'Chi tiết'];
-    case 'finance-shop-withdrawals': return ['Tài chính', 'Rút tiền quán'];
+    case 'finance-shop-withdrawal': return ['Tài chính', 'Yêu cầu hoàn quán', 'Chi tiết'];
+    case 'finance-shop-withdrawals': return ['Tài chính', 'Yêu cầu hoàn quán'];
     case 'finance-withdrawals':
-      return ['Tài chính', 'Rút tiền'];
+      return ['Tài chính', 'Yêu cầu hoàn'];
     case 'finance-withdrawal':
-      return ['Tài chính', 'Rút tiền', 'Chi tiết'];
+      return ['Tài chính', 'Yêu cầu hoàn', 'Chi tiết'];
     case 'finance-transactions':
       return ['Tài chính', 'Giao dịch'];
     case 'finance-reconciliation':
       return ['Tài chính', 'Đối soát'];
     case 'wallet-params':
-      return ['Cài đặt', 'Ví Shipper'];
+      return ['Cài đặt', 'Phí dịch vụ Shipper'];
     case 'ops':
       return ['Vận hành hệ thống', 'Tổng quan'];
     case 'ops-vps':
