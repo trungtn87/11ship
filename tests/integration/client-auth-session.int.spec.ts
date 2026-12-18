@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { Argon2idPasswordHasher, PASSWORD_HASHER } from '../../apps/backend/src/accounts/auth/password-hasher';
+import { SessionRepository } from '../../apps/backend/src/accounts/auth/session-repository';
 import { ClientLoginLimiter, LoginAttempt } from '../../apps/backend/src/accounts/client-auth/client-login-limiter';
 import { eventually } from './support/async-helpers';
 import {
@@ -280,41 +281,114 @@ describe('M01.04 — client login, me, context, logout', () => {
       expect(await sessionCount(user.userId)).toBe(before);
     });
 
-    it('Android password login replaces prior sessions even with identical device_id; replay never revives them', async () => {
+    it('Android password login replaces prior sessions of the same app only; replay never revives them', async () => {
       const user = await newCustomer();
       const old = await loginOk(user, ANDROID_FOOD);
       expect((await me(old.token)).status).toBe(200);
       expect(errorCode(await login(user, { device: ANDROID_FOOD, password: 'wrong-password' }))).toBe('INVALID_CREDENTIALS');
       expect((await me(old.token)).status).toBe(200);
-      const next = await loginOk(user, { ...ANDROID_FOOD, app: 'SHIP' });
+      const ship = await loginOk(user, { ...ANDROID_FOOD, app: 'SHIP' });
+      expect((await me(old.token)).status).toBe(200);
+      expect((await me(ship.token)).status).toBe(200);
+      const next = await loginOk(user, ANDROID_FOOD);
       expect(errorCode(await me(old.token))).toBe('SESSION_REVOKED');
       expect((await me(next.token)).status).toBe(200);
+      expect((await me(ship.token)).status).toBe(200);
       expect(errorCode(await login(user, { device: ANDROID_FOOD, key: old.key }))).toBe('AUTH_RESULT_NOT_REPLAYABLE');
-      const replay = await login(user, { device: { ...ANDROID_FOOD, app: 'SHIP' }, key: next.key });
+      const replay = await login(user, { device: ANDROID_FOOD, key: next.key });
       expect(dataOf(replay).access_token).toBe(next.token);
       expect((await app.call('GET', '/client-auth/me')).status).toBe(401);
-      expect((await app.call('GET', '/driver/me/wallet', { bearer: next.token })).status).not.toBe(200);
-      expect((await logout(next.token)).status).toBe(204);
-      expect(errorCode(await me(next.token))).toBe('SESSION_REVOKED');
+      expect((await app.call('GET', '/driver/me/wallet', { bearer: ship.token })).status).not.toBe(200);
+      expect((await logout(ship.token)).status).toBe(204);
+      expect(errorCode(await me(ship.token))).toBe('SESSION_REVOKED');
+      expect((await me(next.token)).status).toBe(200);
       const again = await loginOk(user, ANDROID_FOOD);
       await expireSession(app.pool, again.sessionId);
       expect(errorCode(await me(again.token))).toBe('SESSION_EXPIRED');
     });
 
-    it('iOS password login replaces prior sessions like Android; replay never revives them', async () => {
+    it('iOS password login replaces prior sessions of the same app only; replay never revives them', async () => {
       const user = await newCustomer();
       const old = await loginOk(user, IOS_FOOD);
       expect((await me(old.token)).status).toBe(200);
-      const next = await loginOk(user, { ...IOS_FOOD, app: 'SHIP' });
+      const ship = await loginOk(user, { ...IOS_FOOD, app: 'SHIP' });
+      expect((await me(old.token)).status).toBe(200);
+      const next = await loginOk(user, IOS_FOOD);
       expect(errorCode(await me(old.token))).toBe('SESSION_REVOKED');
       expect((await me(next.token)).status).toBe(200);
+      expect((await me(ship.token)).status).toBe(200);
       expect(errorCode(await login(user, { device: IOS_FOOD, key: old.key }))).toBe('AUTH_RESULT_NOT_REPLAYABLE');
-      const replay = await login(user, { device: { ...IOS_FOOD, app: 'SHIP' }, key: next.key });
+      const replay = await login(user, { device: IOS_FOOD, key: next.key });
       expect(dataOf(replay).access_token).toBe(next.token);
       const row = (await app.pool.query('SELECT auth_method, platform FROM app.sessions WHERE session_id = $1', [next.sessionId])).rows[0];
       expect([row.auth_method, row.platform]).toEqual(['PASSWORD', 'IOS']);
       expect((await logout(next.token)).status).toBe(204);
       expect(errorCode(await me(next.token))).toBe('SESSION_REVOKED');
+      expect((await me(ship.token)).status).toBe(200);
+    });
+
+    it('one app per device: a login on the other platform of the same app still replaces it, and the other app keeps both', async () => {
+      const user = await newCustomer();
+      const androidFood = await loginOk(user, ANDROID_FOOD);
+      const androidShip = await loginOk(user, { ...ANDROID_FOOD, app: 'SHIP' });
+      const iosFood = await loginOk(user, IOS_FOOD);
+      expect(errorCode(await me(androidFood.token))).toBe('SESSION_REVOKED');
+      expect((await me(iosFood.token)).status).toBe(200);
+      expect((await me(androidShip.token)).status).toBe(200);
+      const iosShip = await loginOk(user, { ...IOS_FOOD, app: 'SHIP' });
+      expect(errorCode(await me(androidShip.token))).toBe('SESSION_REVOKED');
+      expect((await me(iosShip.token)).status).toBe(200);
+      expect((await me(iosFood.token)).status).toBe(200);
+    });
+
+    it('a replayed login revokes nothing more and writes no second session, audit or record', async () => {
+      const user = await newCustomer();
+      const food = await loginOk(user, ANDROID_FOOD);
+      const ship = await loginOk(user, { ...ANDROID_FOOD, app: 'SHIP' });
+      const sessions = await sessionCount(user.userId);
+      const audits = await auditCount(user.userId, 'client.auth.login.v1');
+      const records = await loginRecords(user.userId);
+      const replay = await login(user, { device: ANDROID_FOOD, key: food.key });
+      expect(replay.status).toBe(200);
+      expect(dataOf(replay).access_token).toBe(food.token);
+      expect((await me(food.token)).status).toBe(200);
+      expect((await me(ship.token)).status).toBe(200);
+      expect(await sessionCount(user.userId)).toBe(sessions);
+      expect(await auditCount(user.userId, 'client.auth.login.v1')).toBe(audits);
+      expect(await loginRecords(user.userId)).toBe(records);
+    });
+
+    it('two simultaneous logins of the same app leave exactly one live session of it, and the other app is untouched', async () => {
+      const user = await newCustomer();
+      const ship = await loginOk(user, { ...ANDROID_FOOD, app: 'SHIP' });
+      const [a, b] = await Promise.all([login(user, { device: ANDROID_FOOD }), login(user, { device: IOS_FOOD })]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      const live = await app.pool.query<{ session_id: string }>(
+        "SELECT session_id FROM app.sessions WHERE user_id = $1::uuid AND app = 'FOOD' AND revoked_at IS NULL",
+        [user.userId],
+      );
+      expect(live.rows).toHaveLength(1);
+      const statuses = [(await me(String(dataOf(a).access_token))).status, (await me(String(dataOf(b).access_token))).status].sort();
+      expect(statuses).toEqual([200, 401]);
+      expect((await me(ship.token)).status).toBe(200);
+    });
+
+    it('a failure after the revoke rolls the whole login back: nothing is half revoked and the old sessions still work', async () => {
+      const user = await newCustomer();
+      const food = await loginOk(user, ANDROID_FOOD);
+      const ship = await loginOk(user, { ...ANDROID_FOOD, app: 'SHIP' });
+      const sessions = await sessionCount(user.userId);
+      const repository = app.running.app.get<SessionRepository>(SessionRepository, { strict: false });
+      const spy = jest.spyOn(repository, 'create').mockRejectedValueOnce(new Error('session insert failed'));
+      try {
+        const failed = await login(user, { device: ANDROID_FOOD });
+        expect(failed.status).toBeGreaterThanOrEqual(500);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await sessionCount(user.userId)).toBe(sessions);
+      expect((await me(food.token)).status).toBe(200);
+      expect((await me(ship.token)).status).toBe(200);
     });
 
     it('login quota survives device/app changes and expiry restores credential login', async () => {

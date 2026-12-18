@@ -260,11 +260,27 @@ export class SessionRepository {
     return result.rowCount ?? 0;
   }
 
-  async revokePasswordSessionsForUser(context: TransactionContext, userId: string): Promise<void> {
+  async revokePasswordSessionsForUser(context: TransactionContext, userId: string, app: string): Promise<void> {
     await context.query(
       `UPDATE app.sessions SET revoked_at = clock_timestamp(), updated_at = clock_timestamp()
-        WHERE user_id = $1::uuid AND auth_method = 'PASSWORD' AND revoked_at IS NULL`, [userId],
+        WHERE user_id = $1::uuid AND app = $2 AND auth_method = 'PASSWORD' AND revoked_at IS NULL`, [userId, app],
     );
+  }
+
+  async revokeForUserApp(context: TransactionContext, userId: string, app: string): Promise<number> {
+    const result = await context.query(
+      `WITH locked AS (
+         SELECT session_id FROM app.sessions
+          WHERE user_id = $1::uuid AND app = $2 AND revoked_at IS NULL ORDER BY session_id FOR UPDATE
+       )
+       UPDATE app.sessions s
+          SET revoked_at = date_trunc('milliseconds', clock_timestamp()),
+              updated_at = date_trunc('milliseconds', clock_timestamp())
+         FROM locked
+        WHERE s.session_id = locked.session_id`,
+      [userId, app],
+    );
+    return result.rowCount ?? 0;
   }
 
   async revokeAllForUser(context: TransactionContext, userId: string): Promise<number> {
