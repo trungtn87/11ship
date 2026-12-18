@@ -1,5 +1,6 @@
 import { m14RouteAnswer } from './support/m14-fake-route';
 import { OrderRecorder } from '../../apps/backend/src/orders-delivery/orders/order-recorder';
+import { ShopAvailabilityReader } from '../../apps/backend/src/merchants/shop/shop-availability-reader';
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
@@ -129,6 +130,19 @@ describe('M10 — food orders', () => {
   const deliverySweeper = (): DeliverySweeper => app.running.app.get(DeliverySweeper);
   const orderSweeper = (): OrderSweeper => app.running.app.get(OrderSweeper);
   const shipper = (funds = 50_000): Promise<Shipper> => newShipper(app, drivers, funds);
+
+  async function withShopReads<T>(transactions: number, request: () => Promise<T>): Promise<T> {
+    const read = jest.spyOn(app.running.app.get(ShopAvailabilityReader), 'snapshotOfShop');
+    try {
+      const response = await request();
+      expect(read).toHaveBeenCalledTimes(transactions);
+      expect(new Set(read.mock.calls.map(([context]) => context)).size).toBe(transactions);
+      expect(new Set(read.mock.calls.map(([, id]) => id))).toEqual(new Set([shop.shopId]));
+      return response;
+    } finally {
+      read.mockRestore();
+    }
+  }
 
   it('the cart belongs to one shop: the same dish with the same note merges, another note is its own line, and the cart survives (read back from the server)', async () => {
     const put = ok(await asCustomer(alice, 'PUT', '/customers/me/cart', { shop_id: shop.shopId, lines: [{ item_id: pho.itemId, quantity: 1, note: 'ít cay' }, { item_id: pho.itemId, quantity: 2, note: ' Ít  cay ' }, { item_id: pho.itemId, quantity: 1 }, { item_id: tea.itemId, quantity: 3 }], note: 'Gọi trước khi giao' }));
@@ -398,8 +412,10 @@ describe('M10 — food orders', () => {
   it('Case "mất mạng gửi lặp": the same Idempotency-Key, or the same client reference with another key, or five at once, is ONE Order; the lookup tells the app what happened', async () => {
     const body = checkout([line(bun, 1)]);
     const key = randomUUID();
-    const first = ok(await asCustomer(alice, 'POST', '/customers/me/orders', body, key), 201);
+    const first = ok(await withShopReads(2, () => asCustomer(alice, 'POST', '/customers/me/orders', body, key)), 201);
     const replay = ok(await asCustomer(alice, 'POST', '/customers/me/orders', body, key), 201);
+    expect(replay).toEqual(first);
+    expect(first.shop.contact).toEqual({ phone: '+84900000001', zalo_url: null, messenger_url: null });
     expect(replay.order_id).toBe(first.order_id);
     const otherKey = ok(await asCustomer(alice, 'POST', '/customers/me/orders', body, randomUUID()), 201);
     expect(otherKey.order_id).toBe(first.order_id);
@@ -486,8 +502,9 @@ describe('M10 — food orders', () => {
     expect(order.can).toMatchObject({ edit: true });
     const lines = [line(pho, 1), line(bun, 1)];
     const key = randomUUID();
-    const editRes = await edit(alice, order, lines, { note: 'Ít hành', delivery_note: 'Gọi trước khi đến' }, key);
+    const editRes = await withShopReads(2, () => edit(alice, order, lines, { note: 'Ít hành', delivery_note: 'Gọi trước khi đến' }, key));
     const edited = ok(editRes);
+    expect(edited.shop).toEqual(order.shop);
     expect(edited).toMatchObject({ version: 2, customer_edited: true, customer_edit_count: 1, edited: false, status: 'PENDING_CONFIRMATION' });
     expect(edited.money).toMatchObject({ items_total_vnd: 85_000, items_original_total_vnd: 85_000 });
     expect(edited.items.map((i: Json) => [i.name, i.quantity])).toEqual([['Phở bò', 1], ['Bún chả', 1]]);
@@ -736,10 +753,11 @@ describe('M10 — food orders', () => {
     const recipient = { name: 'New recipient', phone: '0987654321', address_text: 'New destination', lat: 21.025, lng: 105.85 };
     routeKm = 4.5;
     try {
-      const change = ok(await asCustomer(alice, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
+      const change = ok(await withShopReads(1, () => asCustomer(alice, 'POST', `/customers/me/orders/${orderId}/address-change-request`, {
         expected_version: stopped.version, recipient_name: recipient.name, recipient_phone: recipient.phone,
         address_text: recipient.address_text, lat: recipient.lat, lng: recipient.lng,
-      }));
+      })));
+      expect(change.shop).toEqual(stopped.shop);
       const approved = ok(await asShop('POST', `/shop/me/orders/${orderId}/address-change-request/decide`, {
         accept: true, expected_version: change.address_change_request.version,
       }));
@@ -1148,7 +1166,7 @@ describe('M10 — food orders', () => {
     ok(await asCustomer(bob, 'DELETE', '/customers/me/cart'));
     await app.pool.query('UPDATE app.menu_items SET price_vnd = 21000, version = version + 1, updated_at = clock_timestamp() WHERE item_id = $1::uuid', [dish.itemId]);
     await hideDish(app, gone.itemId);
-    const again = ok(await asCustomer(bob, 'POST', `/customers/me/orders/${String(order.order_id)}/reorder`, {}));
+    const again = ok(await withShopReads(1, () => asCustomer(bob, 'POST', `/customers/me/orders/${String(order.order_id)}/reorder`, {})));
     const cart = again.cart as Json;
     expect(cart.lines).toHaveLength(1);
     expect(cart.lines[0]).toMatchObject({ item_id: dish.itemId, quantity: 2, note: 'ít đá', price_vnd: 21_000 });
