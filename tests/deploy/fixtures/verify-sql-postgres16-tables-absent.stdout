@@ -1,0 +1,14 @@
+schema_version|NONE
+users|0
+audit_logs|0
+wallet_ledger_entries|0
+wallets|0
+ledger_wallet_difference_vnd|0
+shop_wallets|0
+shop_wallet_ledger_entries|0
+shop_ledger_wallet_difference_vnd|0
+shop_wallet_balance_vs_last_ledger_row_mismatches|0
+shop_wallet_ledger_sum_vs_balance_mismatches|0
+orders|0
+deliveries|0
+open_holds|0

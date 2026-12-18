@@ -114,7 +114,7 @@ check_fail() { rm -f -- "$file" "$file.id"; fail "$1"; }
 [[ "$(val schema_version)" == "$schema_version" ]] || check_fail VERIFY_SCHEMA_MISMATCH
 (( $(val audit_logs) >= before_audit && $(val audit_logs) <= after_audit )) || check_fail VERIFY_AUDIT_COUNT
 (( $(val wallet_ledger_entries) >= before_ledger && $(val wallet_ledger_entries) <= after_ledger )) || check_fail VERIFY_LEDGER_COUNT
-[[ "$(val ledger_wallet_difference_vnd)" == "0" ]] || check_fail VERIFY_LEDGER_DIFFERENCE
+bk_wallet_check "$verify" || check_fail "$BK_WALLET_ERR"
 note="restored into scratch DB and checked: schema $schema_version, audit $(val audit_logs), ledger $(val wallet_ledger_entries), users $(val users)"
 
 python3 - "$file" "$sha" "$size" "$kind" "$base" >"$manifest_file" <<'PY'
