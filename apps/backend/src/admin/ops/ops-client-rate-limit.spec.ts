@@ -11,6 +11,7 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { OpsClientController } from './ops-client.controller';
 import { APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE, OPS_INGEST_LIMIT_PER_MINUTE } from './ops-client-rate-limits';
 import { OpsIngestService } from './ops-ingest-service';
+import { SystemSettingsReader } from '../system-settings/system-settings-reader';
 import { OtpClientIp } from '../../accounts/auth/otp-client-ip';
 
 const DOWNLOAD_ID = '11111111-1111-4111-8111-111111111111';
@@ -41,6 +42,7 @@ async function start(trustedProxyIps: readonly string[], walletUiEnabled?: boole
       { provide: OpsIngestService, useValue: service },
       { provide: APP_CONFIG, useValue: { adminAuth: { trustedProxyIps }, walletUiEnabled } },
       { provide: OtpClientIp, useClass: OtpClientIp },
+      { provide: SystemSettingsReader, useValue: { isEnabled: async () => false } },
       { provide: APP_LOGGER, useValue: new JsonLogger(() => undefined) },
     ],
   })
@@ -167,7 +169,7 @@ describe('ops client route backstops (per client address)', () => {
       for (const component of ['SHIP', 'FOOD']) {
         const check = await get(h, `/v1/app-updates/check?component=${component}&version_code=9`);
         expect(check.status).toBe(200);
-        expect(await check.json()).toEqual({ data: { update_available: false, wallet_ui_enabled: true } });
+        expect(await check.json()).toEqual({ data: { update_available: false, wallet_ui_enabled: true, remember_phone_enabled: false } });
       }
     } finally {
       await h.app.close();
@@ -182,7 +184,7 @@ describe('ops client route backstops (per client address)', () => {
       }
       const check = await get(h, '/v1/app-updates/check?component=FOOD&version_code=1', '203.0.113.200');
       expect(check.status).toBe(200);
-      expect(await check.json()).toEqual({ data: { update_available: false, wallet_ui_enabled: false } });
+      expect(await check.json()).toEqual({ data: { update_available: false, wallet_ui_enabled: false, remember_phone_enabled: false } });
     } finally {
       await h.app.close();
     }

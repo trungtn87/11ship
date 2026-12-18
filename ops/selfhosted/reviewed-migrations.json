@@ -196,6 +196,10 @@
     "1800057600000_compliance-documents": {
       "sha256": "e4b70e4539ab92a6cd655b86e03bda0c0f1c9f5c10e6da5e52c58f233df9d1bc",
       "review": "Issue #638, pending independent review and Owner approval. Two empty append-only tables for private files, versioned correspondence, payment evidence and approvals. No backfill. Runtime SELECT and INSERT only. Down refuses retained files. Roll back code first and keep tables. Separate remote migration approval required."
+    },
+    "1800144000000_remember-phone-setting-key": {
+      "sha256": "24944d6d1a8e7cb99ca66f399c5dff3f4f2c2e8f429ad82b0b8d357356b493e3",
+      "review": "PR for the remember-phone switch of PR #642 (Owner 2026-12-17; drafted by the implementing agent, pending Codex and Owner review). Up only widens the key CHECK constraints of app.system_settings and app.system_setting_changes to also accept remember_phone_enabled. No table, column, row or grant changes; the setting stays off while no row exists. The previous backend keeps working after Up: it never reads or writes the new key. Apply the schema before starting the new backend. Down refuses while any remember_phone_enabled row exists. Applying it to a remote database still requires explicit Owner authorization."
     }
   }
 }

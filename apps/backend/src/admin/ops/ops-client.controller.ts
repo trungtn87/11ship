@@ -5,6 +5,8 @@ import { SessionAuthGuard } from '../../accounts/auth/session-auth.guard';
 import { APP_CONFIG, AppConfig } from '../../platform/config/app-config';
 import { AppError } from '../../platform/common/app-errors';
 import { PublicRateLimiter } from '../../orders-delivery/delivery/public-rate-limiter';
+import { REMEMBER_PHONE_ENABLED } from '../system-settings/system-settings-constants';
+import { SystemSettingsReader } from '../system-settings/system-settings-reader';
 import { OpsIngestService } from './ops-ingest-service';
 import { APP_UPDATE_DOWNLOAD_LIMIT_PER_MINUTE, OPS_INGEST_LIMIT_PER_MINUTE } from './ops-client-rate-limits';
 import { parseAppUpdateCheck, parseBackupBody, parseClientLogs, parseDeployBody, parseProbeBody, parseReleaseId, parseVersionReport } from './ops-validation';
@@ -21,6 +23,7 @@ export class OpsClientController {
   constructor(
     private readonly ingest: OpsIngestService,
     private readonly clientIp: OtpClientIp,
+    private readonly settings: SystemSettingsReader,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -66,7 +69,8 @@ export class OpsClientController {
   async check(@Query() query: unknown) {
     const q = parseAppUpdateCheck(query);
     const update = await this.ingest.updateCheck(q.component, q.versionCode);
-    return { data: { ...update, wallet_ui_enabled: this.config.walletUiEnabled ?? false } };
+    const rememberPhoneEnabled = await this.settings.isEnabled(REMEMBER_PHONE_ENABLED).catch(() => false);
+    return { data: { ...update, wallet_ui_enabled: this.config.walletUiEnabled ?? false, remember_phone_enabled: rememberPhoneEnabled } };
   }
 
   @Get('app-updates/compatibility')

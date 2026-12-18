@@ -82,12 +82,12 @@ describe('M12-D — central configuration', () => {
     return 'timeout';
   };
 
-  it('every administrator reads the eight groups from the owners; fixed rules are listed apart and have no edit; only SYSTEM is marked editable', async () => {
+  it('every administrator reads the nine groups from the owners; fixed rules are listed apart and have no edit; only SYSTEM is marked editable', async () => {
     const asAdmin = await groups(viewer.login);
     const asSystem = await groups();
     expect(asAdmin.editable).toBe(false);
     expect(asSystem.editable).toBe(true);
-    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'map_gps', 'storage_backup']);
+    expect((asSystem.groups as Json[]).map((g) => g.key)).toEqual(['security', 'shipper_wallet', 'delivery_policy', 'orders', 'notifications', 'ranking', 'remember_phone', 'map_gps', 'storage_backup']);
     const security = await groupOf('security');
     expect(security.values.map((v: Json) => v.key)).toEqual(['otp_registration_enabled', 'otp_password_reset_enabled', 'cooldown_seconds', 'max_wrong_attempts', 'phone_per_hour', 'phone_per_day', 'ip_per_hour', 'global_per_day']);
     expect(security.values.slice(2).map((v: Json) => [v.key, v.value])).toEqual([['cooldown_seconds', 60], ['max_wrong_attempts', 3], ['phone_per_hour', 20], ['phone_per_day', 100], ['ip_per_hour', 1000], ['global_per_day', 10000]]);
@@ -237,6 +237,35 @@ describe('M12-D — central configuration', () => {
       expect(phone.history).toEqual([]);
       expect((await postAs(admin, systemLoginOf(system), '/system-settings/ranking', { expected_version: 1, ranking_enabled: false, reason: 'Tắt' })).status).toBe(200);
       expect(await rankings()).toMatchObject({ enabled: false, dishes: [] });
+    } finally {
+      await client.close();
+    }
+  });
+  it('the remember-phone switch is off without a row, only SYSTEM changes it, repeats and races stay consistent, and app-updates/check follows it', async () => {
+    await admin.pool.query(`DELETE FROM app.system_setting_changes`);
+    await admin.pool.query(`DELETE FROM app.system_settings`);
+    const client: AuthApp = await startAuthApp();
+    try {
+      const flag = async (): Promise<unknown> => (dataOf(await api(client.running.baseUrl, 'GET', '/app-updates/check?component=FOOD')) as Json).remember_phone_enabled;
+      expect(await flag()).toBe(false);
+      expect(await groupOf('remember_phone')).toMatchObject({ version: 0, values: [{ key: 'remember_phone_enabled', value: false }], edit: { kind: 'REMEMBER_PHONE' } });
+      const change = { expected_version: 0, remember_phone_enabled: true, reason: 'Mở ghi nhớ SĐT' };
+      expect(code(await postAs(admin, viewer.login, '/system-settings/remember-phone', change)).status).toBe(403);
+      expect(code(await postAs(admin, systemLoginOf(system), '/system-settings/remember-phone', { ...change, ranking_enabled: true })).code).toBe('ADMIN_INPUT_INVALID');
+      expect(await flag()).toBe(false);
+      const results = await Promise.all([
+        postAs(admin, systemLoginOf(system), '/system-settings/remember-phone', change),
+        postAs(admin, systemLoginOf(system), '/system-settings/remember-phone', change),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await flag()).toBe(true);
+      expect((await groupOf('remember_phone')).version).toBe(1);
+      expect((await postAs(admin, systemLoginOf(system), '/system-settings/remember-phone', { expected_version: 1, remember_phone_enabled: true, reason: 'Lặp lại' })).status).toBe(200);
+      expect((await groupOf('remember_phone')).version).toBe(1);
+      expect(await countRows(admin.pool, `SELECT 1 FROM app.system_setting_changes WHERE setting_key = 'remember_phone_enabled'`)).toBe(1);
+      expect((await history('remember_phone'))[0]).toMatchObject({ group: 'remember_phone', actor_name: 'SYSTEM', metadata: { setting_key: 'remember_phone_enabled', old_value: false, new_value: true, reason: change.reason } });
+      expect((await postAs(admin, systemLoginOf(system), '/system-settings/remember-phone', { expected_version: 1, remember_phone_enabled: false, reason: 'Tắt' })).status).toBe(200);
+      expect(await flag()).toBe(false);
     } finally {
       await client.close();
     }

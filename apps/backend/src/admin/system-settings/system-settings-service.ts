@@ -21,6 +21,10 @@ import {
   RANKING_KEYS,
   RANKING_SETTING_ACTION,
   RANKING_SETTINGS_GROUP,
+  REMEMBER_PHONE_ENABLED,
+  REMEMBER_PHONE_KEYS,
+  REMEMBER_PHONE_SETTING_ACTION,
+  REMEMBER_PHONE_SETTINGS_GROUP,
   SYSTEM_SETTING_AUDIT_ACTION,
   SYSTEM_SETTING_HISTORY_LIMIT,
   SYSTEM_SETTING_OPERATION_ID,
@@ -28,7 +32,7 @@ import {
   SystemSettingKey,
 } from './system-settings-constants';
 import { SettingState, SystemSettingsRepository } from './system-settings-repository';
-import { PhoneVerificationBody, RankingSettingBody } from './system-settings-validation';
+import { PhoneVerificationBody, RankingSettingBody, RememberPhoneSettingBody } from './system-settings-validation';
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -111,6 +115,28 @@ export class SystemSettingsService {
       payload: async (context) => {
         const states = await this.settings.readAll(context, RANKING_KEYS);
         return { version: groupVersion(states), ranking_enabled: states[0]?.value ?? false };
+      },
+    });
+  }
+
+  updateRememberPhone(
+    sessionToken: string | undefined,
+    csrfHeader: unknown,
+    body: RememberPhoneSettingBody,
+    idempotencyKey: string | readonly string[] | undefined,
+    meta: { requestId: string },
+  ): Promise<IdempotentOutcome> {
+    return this.#update(sessionToken, csrfHeader, idempotencyKey, meta, {
+      group: REMEMBER_PHONE_SETTINGS_GROUP,
+      operationId: REMEMBER_PHONE_SETTING_ACTION,
+      action: REMEMBER_PHONE_SETTING_ACTION,
+      keys: REMEMBER_PHONE_KEYS,
+      expectedVersion: body.expectedVersion,
+      wanted: { [REMEMBER_PHONE_ENABLED]: body.rememberPhoneEnabled },
+      reason: body.reason,
+      payload: async (context) => {
+        const states = await this.settings.readAll(context, REMEMBER_PHONE_KEYS);
+        return { version: groupVersion(states), remember_phone_enabled: states[0]?.value ?? false };
       },
     });
   }

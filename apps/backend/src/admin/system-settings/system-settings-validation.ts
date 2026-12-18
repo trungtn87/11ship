@@ -18,6 +18,12 @@ export interface RankingSettingBody {
   readonly reason: string;
 }
 
+export interface RememberPhoneSettingBody {
+  readonly expectedVersion: number;
+  readonly rememberPhoneEnabled: boolean;
+  readonly reason: string;
+}
+
 function settingSource(body: unknown, fields: string): Record<string, unknown> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     invalid();
@@ -64,4 +70,13 @@ export function parseRankingSettingBody(body: unknown): RankingSettingBody {
     invalid();
   }
   return { expectedVersion, rankingEnabled: source.ranking_enabled, reason: parseReason(source.reason) };
+}
+
+export function parseRememberPhoneSettingBody(body: unknown): RememberPhoneSettingBody {
+  const source = settingSource(body, 'expected_version,remember_phone_enabled');
+  const expectedVersion = versionOf(source);
+  if (typeof source.remember_phone_enabled !== 'boolean') {
+    invalid();
+  }
+  return { expectedVersion, rememberPhoneEnabled: source.remember_phone_enabled, reason: parseReason(source.reason) };
 }

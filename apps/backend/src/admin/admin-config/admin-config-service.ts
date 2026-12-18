@@ -15,7 +15,7 @@ import { SHIPPER_SEARCH_RADIUS_M } from '../../orders-delivery/shipping-policy/s
 import { EligibilityParametersRepository } from '../../orders-delivery/shipping-policy/eligibility-parameters-repository';
 import { ShippingFeePolicyRepository } from '../../orders-delivery/shipping-policy/shipping-fee-policy-repository';
 import { OtpPolicyRepository } from '../../accounts/auth/otp-policy-repository';
-import { RANKING_KEYS } from '../system-settings/system-settings-constants';
+import { RANKING_KEYS, REMEMBER_PHONE_KEYS } from '../system-settings/system-settings-constants';
 import { SystemSettingsRepository } from '../system-settings/system-settings-repository';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { AdminConfigRepository, CONFIG_AUDIT_ACTIONS, ConfigGroupKey } from './admin-config-repository';
@@ -58,6 +58,7 @@ export class AdminConfigService {
       const rights = await this.rights.read(context, known);
       const settings = await this.settings.readAll(context);
       const ranking = await this.settings.readAll(context, RANKING_KEYS);
+      const rememberPhone = await this.settings.readAll(context, REMEMBER_PHONE_KEYS);
       const otpPolicy = await this.otpPolicy.read(context);
       const walletRows = await this.wallet.readAll(context);
       const eligibility = await this.eligibility.read(context);
@@ -172,6 +173,16 @@ export class AdminConfigService {
           ranking.map((row): Value => ({ key: row.key, label: 'Bảng xếp hạng (BXH) 11Food', value: row.value })),
           [],
           { kind: 'RANKING', system_only: true, path: '/v1/admin/system-settings/ranking', note: 'Bật: app 11Food hiện tab BXH khi mở lại. Tắt: ẩn hẳn tab.' },
+        ),
+        group(
+          'remember_phone',
+          'Ghi nhớ số điện thoại đăng nhập',
+          'M01',
+          rememberPhone.reduce((sum, row) => sum + row.version, 0),
+          maxMs(rememberPhone.map((row) => row.updatedAtMs)),
+          rememberPhone.map((row): Value => ({ key: row.key, label: 'Ghi nhớ số điện thoại đăng nhập', value: row.value })),
+          [],
+          { kind: 'REMEMBER_PHONE', system_only: true, path: '/v1/admin/system-settings/remember-phone', note: 'Bật: app 11Food và 11Ship nhớ số điện thoại đã đăng nhập thành công và điền sẵn ở lần mở sau. Tắt: như cũ.' },
         ),
         group(
           'map_gps',
