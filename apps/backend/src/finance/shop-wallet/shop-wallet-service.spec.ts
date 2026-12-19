@@ -484,14 +484,33 @@ describe('Backlog G3: one instant after the wallet lock (overview and top-up req
     expect(memory.log.indexOf('request')).toBeGreaterThan(memory.log.indexOf('clock'));
   });
 
-  it('the acceptance gate with no instant reads the clock ONCE, after the wallet lock, for the free window and the money alike', async () => {
+  it('the acceptance gate with no instant checks the free window on a clock read BEFORE any wallet lock, and reads the clock once more after the lock only when a fee is charged', async () => {
     const { memory, service } = setup();
     memory.fund(1n);
     memory.log.length = 0;
     await expect(service.canAcceptOrders(clockContext(memory, JAN(2)), SHOP)).resolves.toBe(true);
     expect(memory.log.indexOf('wallet')).toBeGreaterThan(-1);
-    expect(memory.log.filter((entry) => entry === 'clock')).toHaveLength(1);
-    expect(memory.log.indexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
+    expect(memory.log.filter((entry) => entry === 'clock')).toHaveLength(2);
+    expect(memory.log.indexOf('clock')).toBeLessThan(memory.log.indexOf('wallet'));
+    expect(memory.log.lastIndexOf('clock')).toBeGreaterThan(memory.log.indexOf('wallet'));
+  });
+
+  it('the acceptance gate with no instant never creates, locks or settles a wallet when the switch is off or the free window is open, with a fee per order above 0', async () => {
+    const debtStart = { walletId: 'wallet-1', shopId: SHOP, balanceVnd: 5_000n, arrearsVnd: 20_000n, version: 1n };
+    for (const [freeUntil, enabled] of [[undefined, false], [JAN(10), true]] as const) {
+      const { memory, service } = setup({ shopDebtCapVnd: 10_000n }, freeUntil, enabled);
+      await expect(service.canAcceptOrders(clockContext(memory, JAN(2)), SHOP)).resolves.toBe(true);
+      expect(memory.wallet).toBeUndefined();
+      expect(memory.log).toEqual(['clock']);
+      const owing = setup({ shopDebtCapVnd: 10_000n }, freeUntil, enabled);
+      owing.memory.wallet = { ...debtStart };
+      owing.memory.log.length = 0;
+      await expect(owing.service.canAcceptOrders(clockContext(owing.memory, JAN(2)), SHOP)).resolves.toBe(true);
+      expect(owing.memory.log).toEqual(['clock']);
+      expect(owing.memory.wallet).toEqual(debtStart);
+      expect(owing.memory.ledger).toEqual([]);
+      expect(owing.memory.settlements.size).toBe(0);
+    }
   });
 });
 

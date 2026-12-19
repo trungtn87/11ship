@@ -47,21 +47,50 @@ CREATE FUNCTION app.shop_wallet_arrears_payment_assert(target uuid) RETURNS void
 DECLARE
   p app.shop_wallet_arrears_payments%ROWTYPE;
   debit_sequence bigint;
+  debit_after bigint;
   topup_sequence bigint;
+  topup_after bigint;
+  wallet_arrears bigint;
+  topup_xid bigint;
+  epoch_base bigint;
   debits integer;
 BEGIN
   SELECT * INTO p FROM app.shop_wallet_arrears_payments x WHERE x.payment_id = target;
   IF NOT FOUND THEN
     RETURN;
   END IF;
-  SELECT count(*), max(l.sequence_no) INTO debits, debit_sequence FROM app.shop_wallet_ledger_entries l
+  SELECT count(*), max(l.sequence_no), max(l.balance_after_vnd) INTO debits, debit_sequence, debit_after FROM app.shop_wallet_ledger_entries l
    WHERE l.arrears_payment_id = target AND l.entry_kind = 'ARREARS_DEBIT' AND l.delta_vnd = -p.amount_vnd AND l.wallet_id = p.wallet_id;
-  SELECT l.sequence_no INTO topup_sequence FROM app.shop_wallet_ledger_entries l WHERE l.topup_id = p.topup_id AND l.entry_kind = 'TOPUP' AND l.wallet_id = p.wallet_id;
-  IF debits <> 1 OR topup_sequence IS NULL OR debit_sequence <= topup_sequence THEN
-    RAISE EXCEPTION 'SHOP_WALLET_INVARIANT_VIOLATION: an arrears payment needs exactly one ledger debit of its amount after its top-up credit' USING ERRCODE = 'integrity_constraint_violation';
+  epoch_base := pg_current_xact_id()::text::bigint - pg_current_xact_id()::xid::text::bigint;
+  SELECT l.sequence_no, l.balance_after_vnd, t.xmin::text::bigint INTO topup_sequence, topup_after, topup_xid FROM app.shop_wallet_ledger_entries l
+    JOIN app.shop_wallet_topups t ON t.topup_id = l.topup_id AND t.wallet_id = l.wallet_id
+   WHERE l.topup_id = p.topup_id AND l.entry_kind = 'TOPUP' AND l.wallet_id = p.wallet_id;
+  IF topup_xid IS NULL OR pg_xact_status((epoch_base + topup_xid)::text::xid8) IS DISTINCT FROM 'in progress' THEN
+    topup_sequence := NULL;
+  END IF;
+  SELECT w.arrears_vnd INTO wallet_arrears FROM app.shop_wallets w WHERE w.wallet_id = p.wallet_id;
+  IF debits <> 1 OR topup_sequence IS NULL OR debit_sequence <> topup_sequence + 1 THEN
+    RAISE EXCEPTION 'SHOP_WALLET_INVARIANT_VIOLATION: an arrears payment needs exactly one ledger debit of its amount right after the top-up credit of the same transaction' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF p.amount_vnd <> LEAST(p.arrears_before_vnd, topup_after) OR debit_after <> topup_after - p.amount_vnd OR wallet_arrears IS DISTINCT FROM p.arrears_after_vnd THEN
+    RAISE EXCEPTION 'SHOP_WALLET_INVARIANT_VIOLATION: an arrears payment must equal the smaller of the arrears and the wallet after the top-up, and leave the wallet arrears as recorded' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
 END;
 $$;
+CREATE FUNCTION app.shop_wallet_arrears_payment_before_insert_trigger() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+DECLARE
+  current_arrears bigint;
+BEGIN
+  SELECT w.arrears_vnd INTO current_arrears FROM app.shop_wallets w WHERE w.wallet_id = NEW.wallet_id FOR UPDATE;
+  IF current_arrears IS NULL OR current_arrears <= 0 OR current_arrears <> NEW.arrears_before_vnd THEN
+    RAISE EXCEPTION 'SHOP_WALLET_INVARIANT_VIOLATION: an arrears payment must start from the real positive arrears of the locked wallet' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER shop_wallet_arrears_payments_before_insert BEFORE INSERT ON app.shop_wallet_arrears_payments
+  FOR EACH ROW EXECUTE FUNCTION app.shop_wallet_arrears_payment_before_insert_trigger();
 CREATE FUNCTION app.shop_wallet_arrears_payment_assert_trigger() RETURNS trigger
   LANGUAGE plpgsql AS $$
 BEGIN
@@ -97,6 +126,8 @@ END
 $latch$;
 DROP TRIGGER shop_wallet_arrears_payment_ledger_assert ON app.shop_wallet_ledger_entries;
 DROP TRIGGER shop_wallet_arrears_payments_assert ON app.shop_wallet_arrears_payments;
+DROP TRIGGER shop_wallet_arrears_payments_before_insert ON app.shop_wallet_arrears_payments;
+DROP FUNCTION app.shop_wallet_arrears_payment_before_insert_trigger();
 DROP FUNCTION app.shop_wallet_arrears_payment_row_assert_trigger();
 DROP FUNCTION app.shop_wallet_arrears_payment_assert_trigger();
 DROP FUNCTION app.shop_wallet_arrears_payment_assert(uuid);

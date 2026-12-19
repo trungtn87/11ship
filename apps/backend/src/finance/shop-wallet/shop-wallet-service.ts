@@ -57,7 +57,7 @@ export class ShopWalletService {
 
   async canAcceptOrders(context: TransactionContext, shopId: string, nowMs?: number): Promise<boolean> {
     const params = await this.parameters.feeParameters(context);
-    if (nowMs !== undefined ? this.#feeFreeAt(nowMs, params) : params.shopFeePerOrderVnd === 0n) {
+    if (this.#feeFreeAt(nowMs ?? (await freshClockMs(context)), params)) {
       return true;
     }
     return (await this.overview(context, shopId, nowMs)).canAcceptOrders;
