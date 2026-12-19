@@ -116,6 +116,10 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
   String get _recipientTotalSummary {
     final int cod = _codVnd;
     if (_feePayer == 'SENDER') {
+      final int? senderFee = _proposedFee;
+      if (senderFee != null && senderFee > 0) {
+        return '${m07Vnd(cod)} (Người gửi trả: ${m07Vnd(senderFee)} ship)';
+      }
       return cod > 0 ? '${m07Vnd(cod)} (Người gửi trả tiền ship)' : '0 đ (Người gửi trả tiền ship)';
     }
     if (_proposedFee != null) {
@@ -390,6 +394,11 @@ class _CustomerCallScreenState extends State<CustomerCallScreen> {
           Text('Hàng hóa: $goods'),
           if (_enableCod) Text('Thu hộ (COD): ${m07Vnd(_codVnd)}'),
           Text('Bên trả phí: ${_feePayer == "RECIPIENT" ? "Người nhận" : "Người gửi"}'),
+          Text(
+            _proposedFee != null && _proposedFee! > 0
+                ? 'Bạn đề xuất cước ship: ${m07Vnd(_proposedFee!)} (tài xế có thể đồng ý hoặc đề xuất mức khác)'
+                : 'Cước ship: thỏa thuận với tài xế',
+          ),
           const SizedBox(height: 8),
           Text('Tổng người nhận trả: $_recipientTotalSummary', style: N11Text.bodyStrong),
           if (!_hasGps)
