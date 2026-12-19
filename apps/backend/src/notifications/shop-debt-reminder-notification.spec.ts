@@ -92,6 +92,13 @@ describe('shop debt reminder notification', () => {
     expect(pushes).toHaveLength(2);
   });
 
+  it('a settlement push for a shop that is not blocked states the debt and never says the shop is blocked', async () => {
+    const { service, notifications } = harness();
+    await service.consume(event(settlement({ amount_vnd: 60_000, blocked: false })));
+    expect(notifications[0]?.body).toContain('60.000đ');
+    expect(notifications[0]?.body).not.toContain('chặn');
+  });
+
   it('drops a payload that is incomplete, not a safe positive amount, or for a shop without a reachable owner', async () => {
     const { service, notifications } = harness();
     for (const bad of [level({ amount_vnd: 0 }), level({ amount_vnd: -5 }), level({ amount_vnd: 1.5 }), level({ amount_vnd: '30000' }), level({ seq: 0 }), level({ seq: undefined }), level({ wallet_id: 'x' }), level({ shop_id: undefined }), level({ kind: 'OTHER' }), settlement({ month_key: 'May' }), settlement({ month_key: undefined })]) {

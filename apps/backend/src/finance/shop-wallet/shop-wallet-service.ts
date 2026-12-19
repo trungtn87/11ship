@@ -8,7 +8,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { monthKeyOf, nextMonthKey } from '../wallet/wallet-month';
 import { FeeParameters, WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
 import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repository';
-import { ShopDebtReminderService } from './shop-debt-reminder-service';
+import { ordersBlocked, ShopDebtReminderService } from './shop-debt-reminder-service';
 import { ShopWalletRepository, ShopWalletRow, TopupRequestRow } from './shop-wallet-repository';
 
 const MAX_WALLET_VND = 9_007_199_254_740_991n;
@@ -40,10 +40,6 @@ export interface ShopWalletOverview {
 export function unbackedDebt(input: { readonly arrearsVnd: bigint; readonly monthFeesVnd: bigint; readonly balanceVnd: bigint; readonly promoRemainingVnd: bigint }): bigint {
   const uncovered = input.arrearsVnd + input.monthFeesVnd - input.balanceVnd - input.promoRemainingVnd;
   return uncovered > 0n ? uncovered : 0n;
-}
-
-export function acceptsOrders(debtCapVnd: bigint, unbacked: bigint): boolean {
-  return debtCapVnd === 0n || unbacked < debtCapVnd;
 }
 
 @Injectable()
@@ -88,7 +84,7 @@ export class ShopWalletService {
       promoRemainingVnd: promoRemaining,
       feePerOrderVnd: feeFreeNow ? 0n : params.shopFeePerOrderVnd,
       feeFreeNow,
-      canAcceptOrders: feeFreeNow || acceptsOrders(params.shopDebtCapVnd, unbacked),
+      canAcceptOrders: !ordersBlocked(feeFreeNow ? 0n : params.shopFeePerOrderVnd, params.shopDebtCapVnd, unbacked),
       topupMinVnd: params.shopTopupMinVnd,
       debtCapVnd: params.shopDebtCapVnd,
       availableAfterDebtVnd: wallet.balanceVnd - owed,

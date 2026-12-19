@@ -18,6 +18,7 @@ import { ShipperPromoService } from '../../apps/backend/src/finance/wallet/shipp
 import { TopupAutoLookupRepository } from '../../apps/backend/src/finance/wallet/topup-auto-lookup-repository';
 import { WalletFeeParametersRepository } from '../../apps/backend/src/finance/wallet/wallet-fee-parameters-repository';
 import { monthKeyOf } from '../../apps/backend/src/finance/wallet/wallet-month';
+import { composeShopDebtReminder } from '../../apps/backend/src/notifications/notification-composer';
 import { WalletRepository } from '../../apps/backend/src/finance/wallet/wallet-repository';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';
 import { insertCommissionSource } from './support/delivery-fixtures';
@@ -1153,6 +1154,56 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await remindersOf(owing.shopId)).toHaveLength(1);
       for (let i = 0; i < 3; i += 1) await complete(owing.shopId, owing.userId, now);
       expect((await summaryOf(owing.shopId)).slice(1)).toEqual([['LEVEL', 2, 60_000, false]]);
+    });
+
+    describe('the blocked sentence of the settlement push follows the order gate', () => {
+      const SETTLED_DEBT = 60_000;
+      async function settledWith(params: { shopFee: number; shopPromo?: number }): Promise<{ shopId: string; now: number }> {
+        const now = await dbNowMs();
+        const previous = midPreviousMonthMs(now);
+        await setReminder(false);
+        const { shopId, userId } = await makeShop();
+        for (let i = 0; i < 6; i += 1) await complete(shopId, userId, previous);
+        await setParams({ shopFee: params.shopFee, shopPromo: params.shopPromo ?? 0, debtCap: SETTLED_DEBT });
+        await setReminder(true);
+        await tx((context) => shopWallets.overview(context, shopId, now));
+        return { shopId, now };
+      }
+      const settlementOf = async (shopId: string) => (await remindersOf(shopId)).filter((p) => p.kind === 'SETTLEMENT');
+      const sentenceOf = async (shopId: string) => {
+        const [payload] = await settlementOf(shopId);
+        return composeShopDebtReminder({ kind: 'SETTLEMENT', amountVnd: BigInt(payload!.amount_vnd as number), blocked: payload!.blocked === true }).body;
+      };
+      const gateOf = async (shopId: string, now: number) => ({
+        gate: await tx((context) => shopWallets.canAcceptOrders(context, shopId, now)),
+        overview: (await tx((context) => shopWallets.overview(context, shopId, now))).canAcceptOrders,
+      });
+
+      it('with a fee per order of 0 and T = U = C the push states T, does not say blocked, and the gate accepts', async () => {
+        const { shopId, now } = await settledWith({ shopFee: 0 });
+        const [payload] = await settlementOf(shopId);
+        expect([payload?.amount_vnd, payload?.blocked]).toEqual([SETTLED_DEBT, false]);
+        const body = await sentenceOf(shopId);
+        expect(body).toContain('60.000đ');
+        expect(body).not.toContain('chặn');
+        expect(await gateOf(shopId, now)).toEqual({ gate: true, overview: true });
+      });
+
+      it('with a fee per order above 0 and U = C the push says blocked and the gate refuses', async () => {
+        const { shopId, now } = await settledWith({ shopFee: 10_000 });
+        const [payload] = await settlementOf(shopId);
+        expect([payload?.amount_vnd, payload?.blocked]).toEqual([SETTLED_DEBT, true]);
+        expect(await sentenceOf(shopId)).toContain('chặn nhận đơn');
+        expect(await gateOf(shopId, now)).toEqual({ gate: false, overview: false });
+      });
+
+      it('with the promotion pulling U below C the push does not say blocked and the gate accepts', async () => {
+        const { shopId, now } = await settledWith({ shopFee: 10_000, shopPromo: 10_000 });
+        const [payload] = await settlementOf(shopId);
+        expect(payload?.blocked).toBe(false);
+        expect(await sentenceOf(shopId)).not.toContain('chặn');
+        expect(await gateOf(shopId, now)).toEqual({ gate: true, overview: true });
+      });
     });
 
     it('a bank transfer that is the first touch of the month settles and pays the carried debt without a settlement push', async () => {
