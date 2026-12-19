@@ -33,8 +33,10 @@ int? parseVndInput(String text) {
 
 String walletShortCode(String code) => RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-').hasMatch(code) ? code.substring(0, 8).toUpperCase() : code;
 
+const String kFeeFreeNotice = 'Hiện nền tảng đang miễn phí phí nền tảng. Bạn chưa cần nạp tiền.';
+
 class Wallet {
-  const Wallet({required this.total, required this.held, this.driverStatus, this.withdrawalAllowed, this.limitedAccess = false});
+  const Wallet({required this.total, required this.held, this.driverStatus, this.withdrawalAllowed, this.limitedAccess = false, this.feeFreeNow = false});
 
   final int total;
   final int held;
@@ -42,6 +44,7 @@ class Wallet {
   final String? driverStatus;
   final bool? withdrawalAllowed;
   final bool limitedAccess;
+  final bool feeFreeNow;
 
   bool get topupBlocked => driverStatus == 'CLOSING' || driverStatus == 'CLOSED';
 

@@ -1,9 +1,37 @@
-import { fetchTransport } from '../core/api.js';
-import { bounds, feeKeys, feeLabels, WalletFees, WalletFeesApi } from '../core/wallet-fees.js';
+import { ApiClient, fetchTransport } from '../core/api.js';
+import { bounds, feeKeys, feeLabels, parseFees, WalletFees, WalletFeesApi } from '../core/wallet-fees.js';
 import { h, formActions, labelledNumber, primary, secondary } from './dom.js';
 
+interface FeesRead {
+  fees: WalletFees;
+  shipper?: boolean;
+  shop?: boolean;
+}
+
+class FeesReader extends ApiClient {
+  read() {
+    return this.call({ method: 'GET', path: '/admin/system-settings/wallet-fees' }, (data): FeesRead | undefined => {
+      const fees = parseFees(data);
+      if (!fees) return undefined;
+      return {
+        fees,
+        ...(typeof data.shipper_fee_enabled === 'boolean' ? { shipper: data.shipper_fee_enabled } : {}),
+        ...(typeof data.shop_fee_enabled === 'boolean' ? { shop: data.shop_fee_enabled } : {}),
+      };
+    });
+  }
+}
+
+function switchText(name: string, on: boolean | undefined): string {
+  return `${name}: ${on === undefined ? 'chưa rõ' : on ? 'đang BẬT thu phí' : 'đang TẮT (miễn phí 0đ)'}`;
+}
+
 export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => string | undefined, sessionLost: () => void): void {
-  const api = new WalletFeesApi(fetchTransport(window.fetch.bind(window), { base: '/v1' }));
+  const transport = fetchTransport(window.fetch.bind(window), { base: '/v1' });
+  const api = new WalletFeesApi(transport);
+  const reader = new FeesReader(transport);
+  const switches = h('p', { class: 'message message-warning', role: 'status' });
+  switches.hidden = true;
   const status = h('p', { role: 'status', class: 'hint' });
   const fields = h('div', { class: 'form-grid config-form' });
   const reload = secondary('Tải lại giá trị');
@@ -11,6 +39,7 @@ export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => 
   const form = h('form', { class: 'detail-block' }, fields, status, formActions([reload], canEdit ? [save] : []));
   root.replaceChildren(h('section', { class: 'content content-narrow' },
     h('h1', { class: 'title' }, 'Phí và khuyến mãi'),
+    switches,
     h('p', { class: 'lead' }, canEdit ? 'Các mức phí và khuyến mãi áp dụng cho phí dịch vụ quán và phí dịch vụ shipper.' : 'Bạn có quyền xem. Chỉ tài khoản hệ thống được sửa các tham số này.'),
     form));
   let saved: WalletFees | undefined;
@@ -45,10 +74,13 @@ export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => 
     busy = true;
     controls();
     status.textContent = 'Đang tải các tham số…';
-    const result = await api.read();
+    const result = await reader.read();
     if (!form.isConnected) return;
     if (result.kind === 'ok') {
-      draw(result.data);
+      draw(result.data.fees);
+      const { shipper, shop } = result.data;
+      switches.hidden = shipper === undefined && shop === undefined;
+      switches.textContent = `${switchText('Phí shipper', shipper)} · ${switchText('Phí quán', shop)}. Các mức bên dưới chỉ hiệu lực khi công tắc tương ứng đang bật.`;
       status.textContent = '';
     } else if (result.kind === 'error' && result.status === 401) {
       sessionLost();

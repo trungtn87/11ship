@@ -232,7 +232,7 @@ class _ShopManageScreenState extends State<ShopManageScreen> with WidgetsBinding
             key: const Key('manage-wallet'),
             icon: Icons.account_balance_wallet_outlined,
             title: 'Phí dịch vụ',
-            sub: 'Số dư, nợ phí và nạp tiền',
+            sub: 'Số dư và lịch sử phí dịch vụ',
             soon: !isWired(FeatureId.wallet, context),
             onTap: () => _open(WalletRouteGuard(child: ShopWalletScreen(source: HttpShopWalletSource(ops.session)))),
           ),

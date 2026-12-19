@@ -6,8 +6,8 @@ import 'ship_income_data.dart';
 const String kIncomeBarHint = 'Chạm một cột để xem số của ngày đó.';
 const String kIncomeWhatIsCounted = 'Tổng thu nhập là phí giao (gồm tip) của các đơn bạn đã hoàn tất trong kỳ, ước tính và nhận ngoài app. '
     'Phí giao khách trả tiền mặt vẫn được tính. Tiền hàng khách trả ngoài ứng dụng (COD) không được tính. '
-    'Phí nền tảng là khoản trừ thật từ phí dịch vụ cho từng đơn hoàn tất. '
-    'Thu nhập ước tính sau phí nền tảng = Tổng thu nhập − phí nền tảng. '
+    'Phí nền tảng chỉ trừ vào phí dịch vụ khi nền tảng áp dụng thu phí; đang miễn phí thì là 0đ. '
+    'Thu nhập ước tính = Tổng thu nhập − phí nền tảng (khi áp dụng). '
     'Bình quân/đơn = Tổng thu nhập ÷ số đơn hoàn thành. '
     'Đơn hủy, thất bại hoặc đã nhả đơn không được tính. Mỗi đơn chỉ tính một lần. '
     'Nạp, hoàn, số dư phí dịch vụ và khoản điều chỉnh của quản trị không hiện ở đây. Kỳ tính theo giờ Việt Nam.';
@@ -163,9 +163,9 @@ class _IncomeBodyState extends State<IncomeBody> {
           Text(money(summary?.feeVnd), key: const Key('income-total'), style: N11Text.title),
           const Text('Ước tính: phí giao (gồm tip) của đơn đã hoàn tất, nhận ngoài app.', style: N11Text.caption),
           const SizedBox(height: N11Space.gap3),
-          _line('Phí nền tảng', failed || loading || summary == null ? money(null) : _signedVnd(summary.commissionVnd), 'income-commission'),
+          _line('Phí nền tảng', failed || loading || summary == null ? money(null) : summary.commissionVnd == 0 ? 'Miễn phí (0đ)' : _signedVnd(summary.commissionVnd), 'income-commission'),
           _line(
-            'Thu nhập ước tính sau phí nền tảng',
+            'Thu nhập ước tính (khi áp dụng phí nền tảng)',
             failed || loading || summary == null ? money(null) : formatVnd(summary.netVnd),
             'income-net',
             tag: summary != null && summary.netProvisional ? 'tạm tính' : null,
@@ -264,7 +264,7 @@ class _IncomeBodyState extends State<IncomeBody> {
     final DateTime parsed = DateTime.parse(day.date);
     final String commission = day.commissionVnd == 0 ? '' : ' · phí nền tảng ${_signedVnd(day.commissionVnd)}';
     final String provisional = day.provisional ? ' (tạm tính)' : '';
-    return '${shortDay(parsed)} · ${day.completed} đơn · ${formatVnd(day.feeVnd)}$commission · sau phí nền tảng ${formatVnd(day.netVnd)}$provisional';
+    return '${shortDay(parsed)} · ${day.completed} đơn · ${formatVnd(day.feeVnd)}$commission · ước tính còn ${formatVnd(day.netVnd)}$provisional';
   }
 }
 

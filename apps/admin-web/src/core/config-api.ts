@@ -60,7 +60,7 @@ export function parseGroup(value: unknown): ConfigGroup | undefined {
   return { key: raw.key as ConfigGroupKey, title, owner, version: raw.version as number | null, updatedAt, values, fixedRules: fixed, edit };
 }
 
-export function parseGroups(data: Record<string, unknown>): { groups: ConfigGroup[]; editable: boolean; generatedAt: string } | undefined {
+export function parseGroups(data: Record<string, unknown>): { groups: ConfigGroup[]; editable: boolean; generatedAt: string; shipperFeeEnabled?: boolean } | undefined {
   const generatedAt = iso(data.generated_at);
   if (generatedAt === undefined || typeof data.editable !== 'boolean' || !Array.isArray(data.groups)) {
     return undefined;
@@ -73,7 +73,7 @@ export function parseGroups(data: Record<string, unknown>): { groups: ConfigGrou
     }
     groups.push(parsed);
   }
-  return { groups, editable: data.editable, generatedAt };
+  return typeof data.shipper_fee_enabled === 'boolean' ? { groups, editable: data.editable, generatedAt, shipperFeeEnabled: data.shipper_fee_enabled } : { groups, editable: data.editable, generatedAt };
 }
 
 export function parseHistory(data: Record<string, unknown>): ConfigChange[] | undefined {
@@ -122,7 +122,7 @@ function ownerRequest(save: ConfigSave): { path: string; body: Record<string, un
 }
 
 export class AdminConfigApi extends ApiClient {
-  groups(): Promise<ApiResult<{ groups: ConfigGroup[]; editable: boolean; generatedAt: string }>> {
+  groups(): Promise<ApiResult<{ groups: ConfigGroup[]; editable: boolean; generatedAt: string; shipperFeeEnabled?: boolean }>> {
     return this.call({ method: 'GET', path: '/admin/config/groups' }, parseGroups);
   }
 
@@ -140,7 +140,7 @@ export function createConfigSource(api: AdminConfigApi, session?: CsrfPort): Con
   return {
     async read(): Promise<ConfigRead> {
       const result = await api.groups();
-      return result.kind === 'ok' ? { kind: 'ready', groups: result.data.groups, editable: result.data.editable, generatedAt: result.data.generatedAt } : failureOf(result);
+      return result.kind === 'ok' ? { kind: 'ready', groups: result.data.groups, editable: result.data.editable, generatedAt: result.data.generatedAt, ...(result.data.shipperFeeEnabled === undefined ? {} : { shipperFeeEnabled: result.data.shipperFeeEnabled }) } : failureOf(result);
     },
     async history(group): Promise<HistoryRead> {
       const result = await api.history(group);

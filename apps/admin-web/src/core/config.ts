@@ -33,7 +33,7 @@ export interface ConfigChange {
 }
 
 export type ConfigRead =
-  | { readonly kind: 'ready'; readonly groups: readonly ConfigGroup[]; readonly editable: boolean; readonly generatedAt: string }
+  | { readonly kind: 'ready'; readonly groups: readonly ConfigGroup[]; readonly editable: boolean; readonly generatedAt: string; readonly shipperFeeEnabled?: boolean }
   | { readonly kind: 'not-wired'; readonly reason: string }
   | { readonly kind: 'failed'; readonly failure: Failure; readonly retryAfterSec?: number };
 
