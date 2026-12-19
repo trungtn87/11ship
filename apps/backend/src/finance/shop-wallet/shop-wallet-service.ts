@@ -149,7 +149,9 @@ export class ShopWalletService {
     if ((await this.repository.topupExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId)) || (await this.repository.bankReceiptExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId)) || (await this.shipperRegistry.bankRecordExists(context, input.bankId, input.systemAccountId, input.canonicalTransactionId))) {
       return { kind: 'bank_record_exists' };
     }
-    const settled = await this.#settleClosedMonths(context, wallet, input.nowMs ?? (await freshClockMs(context)));
+    const at = input.nowMs ?? (await freshClockMs(context));
+    const settled = await this.#settleClosedMonths(context, wallet, at);
+    const collectArrears = !this.freeWindow.isFreeAt(at);
     const balanceNow = settled.balanceVnd + input.amountVnd;
     const last = await this.repository.lastLedger(context, settled.walletId);
     if ((last?.balanceAfterVnd ?? 0n) !== settled.balanceVnd) {
@@ -170,7 +172,7 @@ export class ShopWalletService {
       return { kind: 'bank_record_exists' };
     }
     await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 1n, kind: 'TOPUP', deltaVnd: input.amountVnd, balanceAfterVnd: balanceNow, topupId, settlementId: null });
-    const arrearsPaid = settled.arrearsVnd < balanceNow ? settled.arrearsVnd : balanceNow;
+    const arrearsPaid = !collectArrears ? 0n : settled.arrearsVnd < balanceNow ? settled.arrearsVnd : balanceNow;
     if (arrearsPaid > 0n) {
       const paymentId = randomUUID();
       const arrearsAfter = settled.arrearsVnd - arrearsPaid;
