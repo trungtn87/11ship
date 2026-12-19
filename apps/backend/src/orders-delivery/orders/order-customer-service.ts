@@ -23,7 +23,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { IssueCode, MAX_LINE_QUANTITY, ORDER_OPERATIONS, ORDER_PLACEMENT_LIMITS, ORDER_SCOPE_TYPE } from './order-constants';
 import { OrderRecorder } from './order-recorder';
-import { NewItem, OrderRepository, OrderRow } from './order-repository';
+import { CartRow, NewItem, OrderRepository, OrderRow } from './order-repository';
 import { customerMayCancel, mergeCartLines, newOrderCode, scheduleInWindow, totalOf } from './order-rules';
 import { CancelInput, CartInput, CheckoutInput, CustomerEditInput, CustomerListQuery, LineInput, PlaceInput, ReorderInput } from './order-validation';
 import { OrderViews } from './order-views';
@@ -113,12 +113,13 @@ export class OrderCustomerService {
       if (cart === undefined) {
         return { cart: null };
       }
-      return { cart: await this.#cartView(context, cart.shopId, cart.lines, cart.note, cart.version) };
+      const snapshot = await this.shopReader.snapshotOfShop(context, cart.shopId);
+      return { cart: await this.#cartView(context, cart, snapshot) };
     });
   }
 
-  async #cartView(context: TransactionContext, shopId: string, lines: readonly { itemId: string; quantity: number; note: string | null; name: string }[], note: string | null, version: number): Promise<JsonObject> {
-    const snapshot = await this.shopReader.snapshotOfShop(context, shopId);
+  async #cartView(context: TransactionContext, cart: CartRow, snapshot: ShopSnapshot | undefined): Promise<JsonObject> {
+    const { shopId, lines, note, version } = cart;
     const gate = snapshot === undefined ? undefined : await this.setupGate.evaluate(context, snapshot);
     const dishes = new Map((await this.menu.listPublicItems(context, shopId)).map((d) => [d.itemId, d]));
     const out: JsonObject[] = [];
@@ -168,7 +169,7 @@ export class OrderCustomerService {
         return { itemId: line.itemId, quantity: line.quantity, note: line.note, name: dish.name };
       });
       const row = await this.orders.upsertCart(context, actor.userId, input.shopId, stored, input.note);
-      return { cart: await this.#cartView(context, row.shopId, row.lines, row.note, row.version) };
+      return { cart: await this.#cartView(context, row, snapshot) };
     });
   }
 
@@ -478,7 +479,7 @@ export class OrderCustomerService {
           metadata: { scheduled: input.scheduledForMs !== null },
         });
         order = await this.#reread(context, orderId);
-        return { status: 201, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, order, true) };
+        return { status: 201, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, order, true, shop) };
       },
     );
   }
@@ -694,7 +695,7 @@ export class OrderCustomerService {
           },
         });
         const reread = await this.#reread(context, orderId);
-        return { status: 200, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, reread, true) };
+        return { status: 200, replayGuard: { user_id: actor.userId }, payload: await this.views.forCustomer(context, reread, true, shop) };
       },
     );
   }
@@ -737,7 +738,7 @@ export class OrderCustomerService {
         const names = new Map([...(existing?.lines ?? []).map((l) => [l.itemId, l.name] as const), ...lines.map((l) => [l.itemId, l.name] as const)]);
         const stored = merged.map((l) => ({ ...l, quantity: Math.min(l.quantity, MAX_LINE_QUANTITY), name: names.get(l.itemId) ?? '' }));
         const row = await this.orders.upsertCart(context, actor.userId, order.shopId, stored, existing?.shopId === order.shopId ? existing.note : null);
-        return { status: 200, replayGuard: { user_id: actor.userId }, payload: { cart: await this.#cartView(context, row.shopId, row.lines, row.note, row.version), skipped } };
+        return { status: 200, replayGuard: { user_id: actor.userId }, payload: { cart: await this.#cartView(context, row, snapshot), skipped } };
       },
     );
   }

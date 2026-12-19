@@ -4,7 +4,7 @@ import { mayRecall } from '../delivery/delivery-rules';
 import { DeliveryViews } from '../delivery/delivery-views';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
-import { ShopAvailabilityReader } from '../../merchants/shop/shop-availability-reader';
+import { ShopAvailabilityReader, ShopSnapshot } from '../../merchants/shop/shop-availability-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { ACTIVE_STATES } from '../delivery/delivery-constants';
 import { ItemRow, OrderEventRow, OrderListItem, OrderRepository, OrderRow } from './order-repository';
@@ -149,13 +149,13 @@ export class OrderViews {
     return buildOrderStory(events, calls, audience).map((entry) => ({ at: entry.at, text: entry.text }));
   }
 
-  async forCustomer(context: TransactionContext, o: OrderRow, detail: boolean): Promise<JsonObject> {
+  async forCustomer(context: TransactionContext, o: OrderRow, detail: boolean, shop?: ShopSnapshot): Promise<JsonObject> {
     const nowMs = await freshClockMs(context);
     const items = await this.orders.listItems(context, o.orderId);
     const { all, latest } = await this.#latest(context, o);
     const view = await this.#base(context, o, items, latest, nowMs);
     view.end_reason = humanDeliveryReason(o.endReason);
-    const snapshot = isEnded(o.status) ? undefined : await this.shops.snapshotOfShop(context, o.shopId);
+    const snapshot = isEnded(o.status) ? undefined : shop?.shopId === o.shopId ? shop : await this.shops.snapshotOfShop(context, o.shopId);
     const contact = snapshot === undefined ? undefined : publicContactOf(snapshot);
     view.shop = { ...(view.shop as JsonObject), contact: contact === undefined ? null : { phone: contact.phone, zalo_url: contact.zaloUrl, messenger_url: contact.messengerUrl } };
     view.delivery = latest === undefined ? null : await this.deliveryViews.forCustomer(context, latest, nowMs);

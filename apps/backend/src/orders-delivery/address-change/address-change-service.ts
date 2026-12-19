@@ -18,7 +18,7 @@ import { OrderViews } from '../orders/order-views';
 import { isEnded } from '../orders/order-rules';
 import { RouteSnapshotRepository } from '../orders/route-snapshot-repository';
 import { ShippingFeeAgreementService } from '../shipping-policy/shipping-fee-agreement-service';
-import { ShopAvailabilityReader } from '../../merchants/shop/shop-availability-reader';
+import { ShopAvailabilityReader, ShopSnapshot } from '../../merchants/shop/shop-availability-reader';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { ADDRESS_CHANGE_EXPIRY_MS, ADDRESS_CHANGE_OPERATIONS, AddressChangeTargetActor } from './address-change-constants';
@@ -147,6 +147,7 @@ export class AddressChangeService {
         let newFeeVnd: number | null = null;
         let feeDifferenceVnd: number | null = null;
         let newRouteSnapshotId: string | null = null;
+        let shop: ShopSnapshot | undefined;
 
         if (input.lat === null || input.lng === null) {
           newDistanceM = null;
@@ -158,8 +159,11 @@ export class AddressChangeService {
           newRouteSnapshotId = order.routeSnapshotId;
           feeDifferenceVnd = 0;
         } else {
-          const pickupLat = running?.pickupLat ?? (await this.shops.snapshotOfShop(context, order.shopId))?.pickupLat ?? null;
-          const pickupLng = running?.pickupLng ?? (await this.shops.snapshotOfShop(context, order.shopId))?.pickupLng ?? null;
+          if (running?.pickupLat == null || running.pickupLng == null) {
+            shop = await this.shops.snapshotOfShop(context, order.shopId);
+          }
+          const pickupLat = running?.pickupLat ?? shop?.pickupLat ?? null;
+          const pickupLng = running?.pickupLng ?? shop?.pickupLng ?? null;
           if (pickupLat === null || pickupLng === null) {
             throw new AppError('ROUTE_UNAVAILABLE');
           }
@@ -247,7 +251,7 @@ export class AddressChangeService {
 
         const created = await this.addressChangeRepo.findById(context, changeRequestId);
         const freshOrder = (await this.orders.findById(context, orderId))!;
-        const orderView = await this.orderViews.forCustomer(context, freshOrder, true);
+        const orderView = await this.orderViews.forCustomer(context, freshOrder, true, shop);
         return {
           status: 200,
           replayGuard: { user_id: principal.userId },
