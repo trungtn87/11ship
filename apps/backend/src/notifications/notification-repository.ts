@@ -452,7 +452,7 @@ export class NotificationRepository {
   }
 
   async hasNewerFact(context: TransactionContext, n: NotificationRow): Promise<boolean> {
-    if (n.targetId === null || n.kind === 'ORDER_CHAT_MESSAGE') {
+    if (n.targetId === null || n.kind === 'ORDER_CHAT_MESSAGE' || n.kind === 'SHOP_DEBT_REMINDER') {
       return false;
     }
     const result = await context.query(

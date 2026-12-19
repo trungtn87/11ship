@@ -127,3 +127,58 @@ describe('11Food notice access follows the relation to the order, not the active
     expect(asCustomer).not.toHaveProperty('audience');
   });
 });
+
+describe('11Food shop debt reminder access follows the wallet to its shop owner', () => {
+  const WALLET = 'dddddddd-0000-4000-8000-000000000001';
+  const OWNED_SHOP = 'cccccccc-0000-4000-8000-0000000000a1';
+  const FOREIGN_WALLET = 'dddddddd-0000-4000-8000-000000000002';
+  const FOREIGN_SHOP = 'cccccccc-0000-4000-8000-0000000000a2';
+
+  function openReminder(userId: string, walletId: string | null) {
+    const shopOfWallet: Record<string, string> = { [WALLET]: OWNED_SHOP, [FOREIGN_WALLET]: FOREIGN_SHOP };
+    const context = {
+      query: async (sql: string, params: string[] = []) => {
+        if (!sql.includes('app.shop_wallets')) {
+          return { rows: [{ now_ms: 1767225600000 }] };
+        }
+        const shopId = shopOfWallet[params[0] ?? ''];
+        return { rows: shopId === undefined ? [] : [{ shop_id: shopId }] };
+      },
+    } as unknown as TransactionContext;
+    const recipients = new NotificationRecipients(
+      { ownerUserIdOfShop: async (_c: unknown, shopId: string) => (shopId === OWNED_SHOP ? ME : SOMEONE) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const row = { notificationId: 'n-2', seq: 1, app: 'FOOD', kind: 'SHOP_DEBT_REMINDER', targetType: 'WALLET_TXN', targetId: walletId, validUntilMs: null } as unknown as NotificationRow;
+    const actor = { userId, sessionId: 's', app: 'FOOD', platform: 'ANDROID', expiresAtMs: 0, storedActiveRole: 'SHOP' } as unknown as ClientActor;
+    const service = new NotificationInboxService(
+      { withTransaction: async (fn: (c: TransactionContext) => Promise<unknown>) => fn(context) } as unknown as TransactionManager,
+      { lock: async () => actor } as unknown as ClientSessionAuthority,
+      { findNotification: async () => row, markRead: async () => 1 } as never,
+      recipients,
+      {} as never,
+      {} as never,
+      { hasRole: async () => true } as never,
+    );
+    return service.open({} as never, row.notificationId, true);
+  }
+
+  it('lets the owner of the shop behind the wallet open it', async () => {
+    expect(await openReminder(ME, WALLET)).toMatchObject({ outcome: 'ENDED' });
+  });
+
+  it('gives nothing to another user, for a wallet of another shop, an unknown wallet or a missing target', async () => {
+    for (const result of [await openReminder(SOMEONE, WALLET), await openReminder(ME, FOREIGN_WALLET), await openReminder(ME, 'dddddddd-0000-4000-8000-0000000000ff'), await openReminder(ME, null)]) {
+      expect(result).toMatchObject({ outcome: 'NO_ACCESS', target: null });
+    }
+  });
+});

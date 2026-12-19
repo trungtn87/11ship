@@ -8,16 +8,18 @@ import { monthKeyOf } from '../wallet/wallet-month';
 import { FeeParameters, WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
 import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repository';
 import { PromoBucketRow, ShopWalletRepository, ShopWalletRow } from './shop-wallet-repository';
+import { ShopDebtReminderService } from './shop-debt-reminder-service';
 import { ShopWalletService } from './shop-wallet-service';
 
 const vn = (year: number, month: number, day: number, hour = 12, minute = 0, second = 0, ms = 0): number => Date.UTC(year, month - 1, day, hour - 7, minute, second, ms);
 const context = {} as TransactionContext;
 const SHOP = 'shop-1';
+const idleReminders = (window: ShopFeeFreeWindow): ShopDebtReminderService => new ShopDebtReminderService({} as never, window, {} as never);
 
 interface Settlement { accrued: bigint; arrearsIn: bigint; fromMain: bigint; fromPromo: bigint; arrearsOut: bigint }
 
 class MemoryShopWallets {
-  params: FeeParameters = { shipperMonthlyPromoVnd: 0n, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n, shopWithdrawalMinVnd: 50_000n, shopDebtCapVnd: 0n, shipperPromoRefundMinOrders: 100n, shipperPromoRefundPercent: 10n };
+  params: FeeParameters = { shipperMonthlyPromoVnd: 0n, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n, shopWithdrawalMinVnd: 50_000n, shopDebtCapVnd: 0n, shopDebtReminderEnabled: false, shopDebtReminderLevelsVnd: [0n, 0n, 0n], shipperPromoRefundMinOrders: 100n, shipperPromoRefundPercent: 10n };
   wallet: ShopWalletRow | undefined;
   request: unknown;
   accruals = new Map<string, { month: string; amount: bigint }>();
@@ -148,7 +150,7 @@ function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number, feeEna
   const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({ shopFeeEnabled: feeEnabled } as never) : ({ shopFeeEnabled: feeEnabled, shopFeeFree: { untilMs: freeUntilMs } } as never));
   const parameters = { feeParameters: async () => memory.params } as unknown as WalletFeeParametersRepository;
   const registry = { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
-  const service = new ShopWalletService(memory.asRepository(), window, parameters, registry, { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader);
+  const service = new ShopWalletService(memory.asRepository(), window, parameters, registry, { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader, idleReminders(window));
   const complete = (orderId: string, nowMs: number) => service.accrueForCompletedOrder(context, { shopId: SHOP, orderId, nowMs });
   const can = (nowMs: number) => service.canAcceptOrders(context, SHOP, nowMs);
   return { memory, service, complete, can };
@@ -739,6 +741,7 @@ describe('SHOP_FEE_ENABLED switch', () => {
       { feeParameters: async () => on.memory.params } as unknown as WalletFeeParametersRepository,
       { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository,
       { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader,
+      idleReminders(new ShopFeeFreeWindow({ shopFeeEnabled: false } as never)),
     );
     const first = await off.overview(context, SHOP, JAN(2));
     expect(first).toMatchObject({ balanceVnd: 0n, arrearsVnd: 20_000n, feePerOrderVnd: 0n, feeFreeNow: true, canAcceptOrders: true });
@@ -766,6 +769,7 @@ describe('SHOP_FEE_ENABLED off with a debt cap: no cap, no accrual, no arrears c
         { feeParameters: async () => on.memory.params } as unknown as WalletFeeParametersRepository,
         { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository,
         { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader,
+      idleReminders(new ShopFeeFreeWindow({ shopFeeEnabled: enabled } as never)),
       );
     return { memory: on.memory, on: make(true), off: make(false) };
   };
@@ -825,6 +829,7 @@ describe('SHOP_FEE_ENABLED off with a debt cap: no cap, no accrual, no arrears c
       { feeParameters: async () => memory.params } as unknown as WalletFeeParametersRepository,
       { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository,
       { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader,
+      idleReminders(new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: JAN(10) } } as never)),
     );
     await credit(windowed, memory, 100_000n, 't1', JAN(5));
     expect(memory.wallet).toMatchObject({ balanceVnd: 100_000n, arrearsVnd: 20_000n });

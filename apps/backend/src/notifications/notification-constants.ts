@@ -55,6 +55,7 @@ export const KINDS = [
   'ORDER_DELIVERY_FAILED',
   'ORDER_CHAT_MESSAGE',
   'FINANCE_UPDATED',
+  'SHOP_DEBT_REMINDER',
   'ANNOUNCEMENT',
 ] as const;
 export type NotificationKind = (typeof KINDS)[number];
@@ -67,6 +68,7 @@ export const OUTBOX_TOPUP_HELD_TYPE = 'wallet.topup_request.held.v1';
 export const OUTBOX_DRIVER_STATE_CHANGED_TYPE = 'driver.state_changed.v1';
 export const OUTBOX_COMPLAINT_CHANGED_TYPE = 'complaint.changed.v1';
 export const OUTBOX_REVIEW_CHANGED_TYPE = 'review.changed.v1';
+export const OUTBOX_SHOP_DEBT_REMINDER_TYPE = 'shop.wallet.debt_reminder.v1';
 export const OUTBOX_WITHDRAWAL_CHANGED_TYPE = 'wallet.withdrawal.changed.v1';
 export const OUTBOX_ORDER_PREFIX = 'order.';
 export const OUTBOX_WITHDRAWAL_PREFIX = 'wallet.withdrawal';
@@ -151,6 +153,7 @@ export const CATEGORY_OF_KIND: Readonly<Record<NotificationKind, NotificationCat
   ORDER_DELIVERY_FAILED: 'ORDERS',
   ORDER_CHAT_MESSAGE: 'ORDERS',
   FINANCE_UPDATED: 'WALLET_PROFILE',
+  SHOP_DEBT_REMINDER: 'WALLET_PROFILE',
   ANNOUNCEMENT: 'REMINDERS',
 };
 

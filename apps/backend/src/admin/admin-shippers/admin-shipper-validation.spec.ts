@@ -86,7 +86,7 @@ describe('Shipper administration parsers (M03)', () => {
 });
 
 describe('wallet-fees POST contracts (the six keys of the screen before the shop withdrawal minimum, and the seven keys)', () => {
-  const six = { expected_version: 7, shipper_monthly_promo_vnd: 0, shop_monthly_promo_vnd: 0, shop_fee_per_order_vnd: 10_000, shop_topup_min_vnd: 100_000, shop_debt_cap_vnd: 50_000, shipper_promo_refund_min_orders: 100, shipper_promo_refund_percent: 10 };
+  const six = { expected_version: 7, shipper_monthly_promo_vnd: 0, shop_monthly_promo_vnd: 0, shop_fee_per_order_vnd: 10_000, shop_topup_min_vnd: 100_000, shop_debt_cap_vnd: 50_000, shop_debt_reminder_enabled: 0, shop_debt_reminder_level_1_vnd: 0, shop_debt_reminder_level_2_vnd: 0, shop_debt_reminder_level_3_vnd: 0, shipper_promo_refund_min_orders: 100, shipper_promo_refund_percent: 10 };
 
   it('accepts the six-key payload and leaves the seventh out of the values (the service keeps its current value)', () => {
     const parsed = parseWalletFeeParametersBody(six);
@@ -113,6 +113,38 @@ describe('wallet-fees POST contracts (the six keys of the screen before the shop
     expect(parseWalletFeeParametersBody({ ...six, shop_debt_cap_vnd: 0 }).values.shop_debt_cap_vnd).toBe(0);
     for (const bad of [0, '60000', 1_000_000_001, -1, 1.5]) {
       expect(code(() => parseWalletFeeParametersBody({ ...six, shop_withdrawal_min_vnd: bad }))).toBe('ADMIN_INPUT_INVALID');
+    }
+  });
+});
+
+describe('wallet-fees POST contracts for the debt reminder keys', () => {
+  const base = { expected_version: 7, shipper_monthly_promo_vnd: 0, shop_monthly_promo_vnd: 0, shop_fee_per_order_vnd: 10_000, shop_topup_min_vnd: 100_000, shop_debt_cap_vnd: 50_000, shop_debt_reminder_enabled: 1, shop_debt_reminder_level_1_vnd: 10_000, shop_debt_reminder_level_2_vnd: 20_000, shop_debt_reminder_level_3_vnd: 40_000, shipper_promo_refund_min_orders: 100, shipper_promo_refund_percent: 10 };
+
+  it('requires all four keys and carries them into the values', () => {
+    expect(parseWalletFeeParametersBody(base).values).toMatchObject({ shop_debt_reminder_enabled: 1, shop_debt_reminder_level_1_vnd: 10_000, shop_debt_reminder_level_3_vnd: 40_000 });
+    for (const key of ['shop_debt_reminder_enabled', 'shop_debt_reminder_level_1_vnd', 'shop_debt_reminder_level_2_vnd', 'shop_debt_reminder_level_3_vnd']) {
+      const missing: Record<string, number> = { ...base };
+      delete missing[key];
+      expect(code(() => parseWalletFeeParametersBody(missing))).toBe('ADMIN_INPUT_INVALID');
+    }
+  });
+
+  it('refuses a switch other than 0 or 1 and a level outside 0 to 1.000.000.000', () => {
+    for (const bad of [2, -1, 0.5, '1', true]) {
+      expect(code(() => parseWalletFeeParametersBody({ ...base, shop_debt_reminder_enabled: bad }))).toBe('ADMIN_INPUT_INVALID');
+    }
+    for (const bad of [-1, 1_000_000_001, 1.5, '5']) {
+      expect(code(() => parseWalletFeeParametersBody({ ...base, shop_debt_reminder_level_2_vnd: bad }))).toBe('ADMIN_INPUT_INVALID');
+    }
+  });
+
+  it('keeps unused levels free but demands strictly rising levels among the used ones', () => {
+    expect(parseWalletFeeParametersBody({ ...base, shop_debt_reminder_level_1_vnd: 0, shop_debt_reminder_level_2_vnd: 5_000 }).values.shop_debt_reminder_level_2_vnd).toBe(5_000);
+    expect(parseWalletFeeParametersBody({ ...base, shop_debt_reminder_level_2_vnd: 0, shop_debt_reminder_level_3_vnd: 10_001 }).values.shop_debt_reminder_level_3_vnd).toBe(10_001);
+    expect(parseWalletFeeParametersBody({ ...base, shop_debt_reminder_level_1_vnd: 0, shop_debt_reminder_level_2_vnd: 0, shop_debt_reminder_level_3_vnd: 0 }).values.shop_debt_reminder_level_3_vnd).toBe(0);
+    for (const levels of [[20_000, 10_000, 40_000], [10_000, 10_000, 40_000], [10_000, 20_000, 20_000], [30_000, 0, 20_000], [0, 5_000, 5_000]]) {
+      const [one, two, three] = levels;
+      expect(code(() => parseWalletFeeParametersBody({ ...base, shop_debt_reminder_level_1_vnd: one, shop_debt_reminder_level_2_vnd: two, shop_debt_reminder_level_3_vnd: three }))).toBe('ADMIN_INPUT_INVALID');
     }
   });
 });

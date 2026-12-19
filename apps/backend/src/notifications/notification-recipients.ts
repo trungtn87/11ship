@@ -115,6 +115,12 @@ export class NotificationRecipients {
     return request === undefined ? undefined : this.driverUser(context, request.driverId);
   }
 
+  async shopWalletOwner(context: TransactionContext, walletId: string): Promise<string | undefined> {
+    const result = await context.query<{ shop_id: string }>('SELECT shop_id::text AS shop_id FROM app.shop_wallets WHERE wallet_id = $1::uuid', [walletId]);
+    const shopId = result.rows[0]?.shop_id;
+    return shopId === undefined ? undefined : this.shops.ownerUserIdOfShop(context, shopId);
+  }
+
   async topupOwner(context: TransactionContext, requestId: string): Promise<string | undefined> {
     const request = await this.topups.findById(context, requestId);
     return request === undefined ? undefined : this.driverUser(context, request.driverId);

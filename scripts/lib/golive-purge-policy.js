@@ -159,6 +159,7 @@ const WIPE = Object.freeze([
   'shipping_fee_agreement_events',
   'shipping_fee_agreements',
   'shop_business_hours',
+  'shop_debt_reminder_state',
   'shop_display_counters',
   'shop_display_numbers',
   'shop_bank_accounts',

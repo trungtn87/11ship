@@ -16,6 +16,8 @@ export interface FeeParameters {
   readonly shopTopupMinVnd: bigint;
   readonly shopWithdrawalMinVnd: bigint;
   readonly shopDebtCapVnd: bigint;
+  readonly shopDebtReminderEnabled: boolean;
+  readonly shopDebtReminderLevelsVnd: readonly [bigint, bigint, bigint];
   readonly shipperPromoRefundMinOrders: bigint;
   readonly shipperPromoRefundPercent: bigint;
 }
@@ -29,6 +31,10 @@ export const WALLET_FEE_PARAMETER_KEYS = [
   'shipper_promo_refund_percent',
   'shop_withdrawal_min_vnd',
   'shop_debt_cap_vnd',
+  'shop_debt_reminder_enabled',
+  'shop_debt_reminder_level_1_vnd',
+  'shop_debt_reminder_level_2_vnd',
+  'shop_debt_reminder_level_3_vnd',
 ] as const;
 export type WalletFeeParameterKey = (typeof WALLET_FEE_PARAMETER_KEYS)[number];
 export const WALLET_FEE_PARAMETER_MAX_VND = 1_000_000_000;
@@ -77,6 +83,8 @@ export class WalletFeeParametersRepository {
       shopTopupMinVnd: need('shop_topup_min_vnd'),
       shopWithdrawalMinVnd: need('shop_withdrawal_min_vnd'),
       shopDebtCapVnd: need('shop_debt_cap_vnd'),
+      shopDebtReminderEnabled: need('shop_debt_reminder_enabled') === 1n,
+      shopDebtReminderLevelsVnd: [need('shop_debt_reminder_level_1_vnd'), need('shop_debt_reminder_level_2_vnd'), need('shop_debt_reminder_level_3_vnd')],
       shipperPromoRefundMinOrders: need('shipper_promo_refund_min_orders'),
       shipperPromoRefundPercent: need('shipper_promo_refund_percent'),
     };

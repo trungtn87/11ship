@@ -250,7 +250,7 @@ export class NotificationInboxService {
         return {kind:room.state==='PENDING'?'OK':'ENDED',state:room.state};
       }
       case 'WALLET_TXN': {
-        const owner = n.targetId === null ? undefined : ((await this.recipients.topupOwner(context, n.targetId)) ?? (await this.recipients.withdrawalOwner(context, n.targetId)));
+        const owner = n.targetId === null ? undefined : n.kind === 'SHOP_DEBT_REMINDER' ? await this.recipients.shopWalletOwner(context, n.targetId) : ((await this.recipients.topupOwner(context, n.targetId)) ?? (await this.recipients.withdrawalOwner(context, n.targetId)));
         return owner === actor.userId ? { kind: 'ENDED', state: null } : { kind: 'NO_ACCESS', state: null };
       }
       default:

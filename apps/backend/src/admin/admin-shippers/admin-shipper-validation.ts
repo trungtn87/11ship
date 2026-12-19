@@ -187,11 +187,15 @@ export function parseWalletFeeParametersBody(body: unknown): WalletFeeParameters
     }
     const value = source[key];
     const min = key === 'shop_topup_min_vnd' || key === 'shop_withdrawal_min_vnd' || key === 'shipper_promo_refund_min_orders' ? 1 : 0;
-    const max = key === 'shipper_promo_refund_percent' ? 100 : WALLET_FEE_PARAMETER_MAX_VND;
+    const max = key === 'shipper_promo_refund_percent' ? 100 : key === 'shop_debt_reminder_enabled' ? 1 : WALLET_FEE_PARAMETER_MAX_VND;
     if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
       invalid();
     }
     values[key] = value;
+  }
+  const levels = [values.shop_debt_reminder_level_1_vnd, values.shop_debt_reminder_level_2_vnd, values.shop_debt_reminder_level_3_vnd].filter((level): level is number => level !== undefined && level > 0);
+  if (levels.some((level, index) => index > 0 && level <= (levels[index - 1] ?? 0))) {
+    invalid();
   }
   return { expectedVersion: version, values, reason: Object.hasOwn(source, 'reason') ? parseReason(source.reason) : null };
 }

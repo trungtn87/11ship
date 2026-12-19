@@ -10,7 +10,7 @@ import { TransactionContext } from '../platform/transaction/transaction-context'
 import { TransactionManager } from '../platform/transaction/transaction-manager';
 import { appOfAudience, composeComplaintChange, ComplaintChangePayload } from './notification-complaint-composer';
 import { composeReviewChange, ReviewChangePayload } from './notification-review-composer';
-import { DraftBase, composeDeliveryChange, composeOrderChange, composeTopupCopy, TOPUP_HELD_COPY, DeliveryChangePayload, OrderChangePayload, NEW_OFFERS_COPY, PROFILE_COPY, WITHDRAWAL_COPY } from './notification-composer';
+import { DraftBase, composeDeliveryChange, composeOrderChange, composeShopDebtReminder, composeTopupCopy, TOPUP_HELD_COPY, DeliveryChangePayload, OrderChangePayload, NEW_OFFERS_COPY, PROFILE_COPY, WITHDRAWAL_COPY } from './notification-composer';
 import {
   CATEGORY_OF_KIND,
   MAX_EVENT_AGE_MS,
@@ -22,6 +22,7 @@ import {
   OUTBOX_ORDER_CHANGED_TYPE,
   OUTBOX_ORDER_PREFIX,
   OUTBOX_REVIEW_CHANGED_TYPE,
+  OUTBOX_SHOP_DEBT_REMINDER_TYPE,
   OUTBOX_TOPUP_CHANGED_TYPE,
   OUTBOX_TOPUP_HELD_TYPE,
   OUTBOX_WITHDRAWAL_CHANGED_TYPE,
@@ -117,6 +118,8 @@ export class NotificationEventService {
         return this.#topup(event);
       case OUTBOX_TOPUP_HELD_TYPE:
         return this.#topupHeld(event);
+      case OUTBOX_SHOP_DEBT_REMINDER_TYPE:
+        return this.#shopDebtReminder(event);
       case OUTBOX_WITHDRAWAL_CHANGED_TYPE:
         return this.#withdrawal(event);
       case OUTBOX_DRIVER_STATE_CHANGED_TYPE:
@@ -462,6 +465,29 @@ export class NotificationEventService {
       }
       const copy = TOPUP_HELD_COPY;
       await this.#notify(context, config, { audience: 'DRIVER', app: 'SHIP', kind: copy.kind, title: copy.title, body: copy.body, targetType: 'WALLET_TXN', targetId: requestId, targetVersion: 1, dedupeKey: `topup-held:${requestId}:${inboxId}`, validForMs: null, pushTtlMs: PUSH_TTL_MS.account }, target.userId, event);
+    });
+  }
+
+  async #shopDebtReminder(event: OutboxPublishEvent): Promise<void> {
+    const { wallet_id: walletId, shop_id: shopId, kind, seq, month_key: monthKey, amount_vnd: rawAmount, blocked } = event.payload;
+    await this.transactions.withTransaction(async (context) => {
+      const config = await this.repo.readConfig(context);
+      if (!(await this.repo.claimEvent(context, event.eventId, event.eventType, 'OK'))) {
+        return;
+      }
+      const amount = typeof rawAmount === 'number' && Number.isSafeInteger(rawAmount) && rawAmount > 0 ? BigInt(rawAmount) : undefined;
+      const levelSeq = typeof seq === 'number' && Number.isSafeInteger(seq) && seq > 0 ? seq : undefined;
+      const month = typeof monthKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(monthKey) ? monthKey : undefined;
+      const version = kind === 'LEVEL' ? levelSeq : month === undefined ? undefined : 1;
+      if (!isCanonicalUuid(walletId) || !isCanonicalUuid(shopId) || amount === undefined || (kind !== 'LEVEL' && kind !== 'SETTLEMENT') || version === undefined) {
+        return;
+      }
+      const userId = await this.recipients.shopOwner(context, shopId);
+      if (userId === undefined) {
+        return;
+      }
+      const copy = composeShopDebtReminder({ kind, amountVnd: amount, blocked: blocked === true });
+      await this.#notify(context, config, { audience: 'SHOP', app: 'FOOD', kind: copy.kind, title: copy.title, body: copy.body, targetType: 'WALLET_TXN', targetId: walletId, targetVersion: version, dedupeKey: `shop-debt:${kind}:${walletId}:${kind === 'LEVEL' ? String(version) : String(month)}`, validForMs: null, pushTtlMs: PUSH_TTL_MS.account }, userId, event);
     });
   }
 
