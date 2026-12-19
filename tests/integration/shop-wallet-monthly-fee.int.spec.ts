@@ -26,7 +26,7 @@ const JAN = (d: number, h = 12, m = 0) => vn(2027, 1, d, h, m);
 describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
   const parameters = new WalletFeeParametersRepository();
   const repository = new ShopWalletRepository();
-  const shopWallets = new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+  const shopWallets = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
   const commission = new CommissionHoldService(new WalletRepository(), new ShipperPromoService(parameters));
   const phones: string[] = [];
   const shopIds: string[] = [];
@@ -196,7 +196,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
       const reference = `FT${randomUUID().slice(0, 8)}`;
       const spy = { bankRecordExists: async () => true, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
-      const guarded = new ShopWalletService(repository, new ShopFeeFreeWindow({} as never), parameters, spy, new ShopEligibilityReader());
+      const guarded = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true } as never), parameters, spy, new ShopEligibilityReader());
       await expect(
         tx((context) => guarded.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: 100_000n, receivedAtIso: new Date().toISOString() })),
       ).resolves.toEqual({ kind: 'bank_record_exists' });
@@ -274,7 +274,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
 
     it('the SHOP_FEE_FREE_UNTIL window: no fee and always accepting while open; the fee applies from the end instant', async () => {
       const until = DEC(10);
-      const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeFree: { untilMs: until } } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+      const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: until } } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
       const { shopId, userId } = await makeShop();
       const inside = await makeOrder(shopId, userId);
       const outside = await makeOrder(shopId, userId);

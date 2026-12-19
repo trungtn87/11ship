@@ -258,6 +258,8 @@ export async function startAdminApp(options: StartAdminOptions = {}): Promise<Ad
             ...options.activationConfig,
           },
         }),
+    shipperFeeEnabled: true,
+    shopFeeEnabled: true,
     ...(options.configOverride ?? {}),
   };
   const running = await startApp(config, {

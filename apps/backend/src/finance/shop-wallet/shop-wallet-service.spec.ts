@@ -112,10 +112,10 @@ function clockContext(memory: MemoryShopWallets, nowMs: number): TransactionCont
   } as unknown as TransactionContext;
 }
 
-function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number) {
+function setup(params: Partial<FeeParameters> = {}, freeUntilMs?: number, feeEnabled = true) {
   const memory = new MemoryShopWallets();
   memory.params = { ...memory.params, shopFeePerOrderVnd: 10_000n, ...params };
-  const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({} as never) : ({ shopFeeFree: { untilMs: freeUntilMs } } as never));
+  const window = new ShopFeeFreeWindow(freeUntilMs === undefined ? ({ shopFeeEnabled: feeEnabled } as never) : ({ shopFeeEnabled: feeEnabled, shopFeeFree: { untilMs: freeUntilMs } } as never));
   const parameters = { feeParameters: async () => memory.params } as unknown as WalletFeeParametersRepository;
   const registry = { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
   const service = new ShopWalletService(memory.asRepository(), window, parameters, registry, { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader);
@@ -535,5 +535,65 @@ describe('Backlog G3: one lock order on every shop wallet path (the wallet row, 
     expect(memory.log.slice(0, 2)).toEqual(['wallet', 'request']);
     expect(memory.log.indexOf('bucket')).toBeGreaterThan(1);
     expect(memory.log.indexOf('topup')).toBeGreaterThan(memory.log.indexOf('bucket'));
+  });
+});
+
+describe('SHOP_FEE_ENABLED switch', () => {
+  it('OFF with a positive fee per order: a shop with no wallet row and no money still accepts, and no fee accrues', async () => {
+    const { memory, complete, can } = setup({}, undefined, false);
+    expect(await can(DEC(5))).toBe(true);
+    await expect(complete('o1', DEC(5))).resolves.toBe(0n);
+    expect(memory.accruals.size).toBe(0);
+    expect(memory.buckets.size).toBe(0);
+  });
+
+  it('OFF: the gate without an instant also accepts and reports a zero fee, a free month and no bucket', async () => {
+    const { memory, service } = setup({}, undefined, false);
+    await expect(service.canAcceptOrders(clockContext(memory, DEC(5)), SHOP)).resolves.toBe(true);
+    const overview = await service.overview(context, SHOP, DEC(5));
+    expect(overview).toMatchObject({ feeFreeNow: true, feePerOrderVnd: 0n, canAcceptOrders: true, balanceVnd: 0n });
+    expect(memory.buckets.size).toBe(0);
+  });
+
+  it('OFF ignores SHOP_FEE_FREE_UNTIL that has already ended', async () => {
+    const { memory, complete, can } = setup({}, DEC(10), false);
+    await expect(complete('late', DEC(20))).resolves.toBe(0n);
+    expect(await can(DEC(20))).toBe(true);
+    expect(memory.accruals.size).toBe(0);
+  });
+
+  it('ON again: the old rule returns (positive fee, no money, no window means blocked and fees accrue)', async () => {
+    const { memory, complete, can } = setup({}, undefined, true);
+    expect(await can(DEC(5))).toBe(false);
+    await expect(complete('o1', DEC(5))).resolves.toBe(10_000n);
+    expect(memory.accruals.has('o1')).toBe(true);
+    const overview = await setup({}, undefined, true).service.overview(context, SHOP, DEC(5));
+    expect(overview.feePerOrderVnd).toBe(10_000n);
+    expect(overview.feeFreeNow).toBe(false);
+  });
+
+  it('OFF keeps a debt written while ON: settled once across the month, 20.000 stays owed, a top-up lands and no new fee accrues', async () => {
+    const on = setup({}, undefined, true);
+    on.memory.fund(10_000n);
+    for (const id of ['a', 'b', 'c']) await on.complete(id, DEC(5));
+    const off = new ShopWalletService(
+      on.memory.asRepository(),
+      new ShopFeeFreeWindow({ shopFeeEnabled: false } as never),
+      { feeParameters: async () => on.memory.params } as unknown as WalletFeeParametersRepository,
+      { bankRecordExists: async () => false, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository,
+      { hasReachableOwner: async () => true } as unknown as ShopEligibilityReader,
+    );
+    const first = await off.overview(context, SHOP, JAN(2));
+    expect(first).toMatchObject({ balanceVnd: 0n, arrearsVnd: 20_000n, feePerOrderVnd: 0n, feeFreeNow: true, canAcceptOrders: true });
+    const second = await off.overview(context, SHOP, JAN(3));
+    expect(second).toMatchObject({ balanceVnd: 0n, arrearsVnd: 20_000n });
+    expect([...on.memory.accruals.values()].reduce((sum, row) => sum + row.amount, 0n)).toBe(30_000n);
+    expect(on.memory.ledger.filter((entry) => entry.kind === 'MONTH_DEBIT')).toHaveLength(1);
+    expect(on.memory.ledger.filter((entry) => entry.kind === 'MONTH_DEBIT')[0]?.delta).toBe(-10_000n);
+    on.memory.fund(5_000n);
+    await expect(off.accrueForCompletedOrder(context, { shopId: SHOP, orderId: 'new', nowMs: JAN(4) })).resolves.toBe(0n);
+    const afterTopup = await off.overview(context, SHOP, JAN(4));
+    expect(afterTopup).toMatchObject({ balanceVnd: 5_000n, arrearsVnd: 20_000n });
+    expect(on.memory.accruals.size).toBe(3);
   });
 });

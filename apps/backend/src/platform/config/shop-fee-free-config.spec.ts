@@ -45,7 +45,7 @@ describe('SHOP_FEE_FREE_UNTIL parsing (same format as SHIPPER_FREE_UNTIL)', () =
 
 describe('ShopFeeFreeWindow', () => {
   const until = Date.UTC(2026, 11, 28, 16, 59, 59);
-  const window = new ShopFeeFreeWindow({ shopFeeFree: { untilMs: until } } as never);
+  const window = new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: until } } as never);
 
   it('is open strictly before the end instant and closed at it', () => {
     expect(window.isFreeAt(until - 1)).toBe(true);
@@ -54,7 +54,7 @@ describe('ShopFeeFreeWindow', () => {
   });
 
   it('is never open without the variable', () => {
-    expect(new ShopFeeFreeWindow({} as never).isFreeAt(0)).toBe(false);
+    expect(new ShopFeeFreeWindow({ shopFeeEnabled: true } as never).isFreeAt(0)).toBe(false);
   });
 });
 

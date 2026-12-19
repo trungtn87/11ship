@@ -26,6 +26,7 @@ const groupVersion = (rows: readonly WalletParameter[]): number => rows.reduce((
 @Injectable()
 export class WalletFeeParametersService {
   readonly #lockTimeoutMs: number;
+  readonly #switches: FeeSwitches;
 
   constructor(
     private readonly transactions: TransactionManager,
@@ -37,6 +38,7 @@ export class WalletFeeParametersService {
     @Inject(APP_CONFIG) appConfig: AppConfig,
   ) {
     this.#lockTimeoutMs = appConfig.idempotency.businessLockTimeoutMs;
+    this.#switches = { shipper: appConfig.shipperFeeEnabled === true, shop: appConfig.shopFeeEnabled === true };
   }
 
   async read(sessionToken: string | undefined): Promise<JsonObject> {
@@ -44,7 +46,7 @@ export class WalletFeeParametersService {
     return this.transactions.withTransaction(async (context) => {
       await setBusinessLockTimeout(context, this.#lockTimeoutMs);
       await this.#lockActor(context, known, 'read');
-      return view(await this.parameters.readAll(context), await this.parameters.recentChanges(context, HISTORY_LIMIT));
+      return view(await this.parameters.readAll(context), await this.parameters.recentChanges(context, HISTORY_LIMIT), this.#switches);
     });
   }
 
@@ -118,7 +120,7 @@ export class WalletFeeParametersService {
         }
         const after = await this.parameters.readAll(context);
         const history = await this.parameters.recentChanges(context, HISTORY_LIMIT);
-        return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: { ...view(after, history), changed } };
+        return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: { ...view(after, history, this.#switches), changed } };
       },
     );
   }
@@ -131,7 +133,12 @@ export class WalletFeeParametersService {
   }
 }
 
-function view(rows: readonly WalletParameter[], history: readonly WalletParameterChange[]): JsonObject {
+interface FeeSwitches {
+  readonly shipper: boolean;
+  readonly shop: boolean;
+}
+
+function view(rows: readonly WalletParameter[], history: readonly WalletParameterChange[], switches: FeeSwitches): JsonObject {
   const updated = rows.map((row) => row.updatedAtMs);
   const values: JsonObject = {};
   for (const key of WALLET_FEE_PARAMETER_KEYS) {
@@ -140,6 +147,8 @@ function view(rows: readonly WalletParameter[], history: readonly WalletParamete
   return {
     version: groupVersion(rows),
     ...values,
+    shipper_fee_enabled: switches.shipper,
+    shop_fee_enabled: switches.shop,
     updated_at: updated.length === 0 ? null : iso(Math.max(...updated)),
     history: history.map((change) => ({ change_id: change.changeId, param_key: change.key, old_value: change.oldValue, new_value: change.newValue, changed_by: change.changedBy, changed_at: iso(change.changedAtMs) })),
   };

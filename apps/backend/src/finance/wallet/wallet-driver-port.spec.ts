@@ -10,7 +10,7 @@ import { ShipperFreeWindow } from '../../platform/config/shipper-free-window';
 import { AppConfig } from '../../platform/config/app-config';
 
 const context = {} as TransactionContext;
-function rig(over: { available?: bigint; confirmed?: bigint; initial?: boolean; minimum?: number; balance?: bigint; holds?: number; open?: number; pending?: boolean; freeUntilMs?: number } = {}) {
+function rig(over: { feeEnabled?: boolean; available?: bigint; confirmed?: bigint; initial?: boolean; minimum?: number; balance?: bigint; holds?: number; open?: number; pending?: boolean; freeUntilMs?: number } = {}) {
   const available = over.available ?? 100_000n;
   return new WalletDriverPort(
     { readWallet: async () => ({ provisioned: true, walletId: 'wallet', availableVnd: available, balanceVnd: over.balance ?? available }), holdSummary: async () => ({ activeHoldCount: over.holds ?? 0 }) } as unknown as WalletService,
@@ -18,7 +18,7 @@ function rig(over: { available?: bigint; confirmed?: bigint; initial?: boolean; 
     { current: async () => ({ amountVnd: 1000n }) } as unknown as CommissionPolicyRepository,
     { limits: async () => ({ topupMinVnd: over.minimum ?? 100_000 }) } as unknown as ShipperWalletParametersReader,
     { findById: async () => ({ initialFundingRequired: over.initial ?? true }) } as unknown as DriverRepository,
-    new ShipperFreeWindow({ shipperFree: over.freeUntilMs === undefined ? undefined : { untilMs: over.freeUntilMs } } as unknown as AppConfig),
+    new ShipperFreeWindow({ shipperFeeEnabled: over.feeEnabled ?? true, shipperFree: over.freeUntilMs === undefined ? undefined : { untilMs: over.freeUntilMs } } as unknown as AppConfig),
   );
 }
 
@@ -92,5 +92,26 @@ describe('initial funding rule at a fixed instant (checked again on every paid a
   });
   it('a Shipper who does not require initial funding is always met', async () => {
     expect(await rig({ initial: false, confirmed: 0n, freeUntilMs: UNTIL }).initialFundingMet(context, 'driver', UNTIL + 1)).toBe(true);
+  });
+});
+
+describe('SHIPPER_FEE_ENABLED switch OFF', () => {
+  const off = { feeEnabled: false, confirmed: 0n, available: 0n, initial: true } as const;
+  it('a shipper who never topped up is activated, ready for orders, and meets the initial funding rule', async () => {
+    expect(await rig(off).fundingForActivation(context, 'driver')).toEqual({ funded: true });
+    expect(await rig(off).readinessForOrders(context, 'driver')).toEqual({ ready: true });
+    expect(await rig(off).initialFundingMet(context, 'driver', Date.now())).toBe(true);
+  });
+  it('an expired SHIPPER_FREE_UNTIL does not bring the rules back', async () => {
+    expect(await rig({ ...off, freeUntilMs: CLOSED }).readinessForOrders(context, 'driver')).toEqual({ ready: true });
+    expect(await rig({ ...off, freeUntilMs: CLOSED }).initialFundingMet(context, 'driver', Date.now())).toBe(true);
+  });
+  it('switching back ON restores the old rules', async () => {
+    expect(await rig({ ...off, feeEnabled: true }).readinessForOrders(context, 'driver')).toEqual({ ready: false, reason: 'FUNDING_TOO_LOW' });
+    expect(await rig({ ...off, feeEnabled: true }).fundingForActivation(context, 'driver')).toEqual({ funded: false, reason: 'FUNDING_TOO_LOW' });
+  });
+  it('closing the account still needs the money, holds and withdrawals cleared', async () => {
+    const tx = { query: async () => ({ rows: [] }) } as unknown as TransactionContext;
+    expect((await rig({ ...off, balance: 5n }).settlementForClosure(tx, 'driver')).settled).toBe(false);
   });
 });

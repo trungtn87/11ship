@@ -24,7 +24,7 @@ function reader(): DeliveryOfferReader {
     findActiveAssignment: async () => undefined,
   } as unknown as DeliveryRepository;
   const policies = { current: async () => ({ amountVnd: 1000n, label: 'COMMISSION_V1' }) } as unknown as CommissionPolicyRepository;
-  return new DeliveryOfferReader(deliveries, policies, new ShipperFreeWindow({ shipperFree: { untilMs: UNTIL } } as unknown as AppConfig));
+  return new DeliveryOfferReader(deliveries, policies, new ShipperFreeWindow({ shipperFeeEnabled: true, shipperFree: { untilMs: UNTIL } } as unknown as AppConfig));
 }
 
 describe('DeliveryOfferReader.offer: the hold follows the instant it is given', () => {

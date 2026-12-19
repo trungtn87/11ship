@@ -216,7 +216,7 @@ export class AdminConfigService {
           null,
         ),
       ];
-      return { generated_at: iso(rights.nowMs), editable: rights.isSystem, groups };
+      return { generated_at: iso(rights.nowMs), editable: rights.isSystem, shipper_fee_enabled: this.appConfig.shipperFeeEnabled === true, shop_fee_enabled: this.appConfig.shopFeeEnabled === true, groups };
     });
   }
 

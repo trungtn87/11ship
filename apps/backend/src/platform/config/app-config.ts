@@ -2,6 +2,7 @@ import { BusinessPushConfig, parseBusinessPushConfig } from './business-push-con
 import { BusinessDiscordConfig, parseBusinessDiscordConfig } from './business-discord-config';
 import { AccountDeletionConfig, parseAccountDeletion } from './account-deletion-config';
 import { M14RoutingConfig, parseM14Routing } from './m14-routing-config';
+import { parseFeeSwitch, SHIPPER_FEE_ENABLED_ENV, SHOP_FEE_ENABLED_ENV } from './fee-switch-config';
 import { parseShipperFree, ShipperFreeConfig } from './shipper-free-config';
 import { parseShopFeeFree, ShopFeeFreeConfig } from './shop-fee-free-config';
 import { OpsConfig, parseOpsConfig } from './ops-config';
@@ -123,6 +124,8 @@ export interface AppConfig {
   accountRecoveryMode?: 'DISABLED_TEST' | 'SMS_OTP';
   smsGateway?: SmsGatewayConfig;
   m14Routing?: M14RoutingConfig;
+  shipperFeeEnabled?: boolean;
+  shopFeeEnabled?: boolean;
   shipperFree?: ShipperFreeConfig;
   shopFeeFree?: ShopFeeFreeConfig;
   accountDeletion?: AccountDeletionConfig;
@@ -598,6 +601,8 @@ export function loadConfig(env: EnvSource): ConfigResult {
     accountDeletionResult.invalid.forEach(flag);
   }
 
+  const shipperFeeEnabled = parseFeeSwitch(env, SHIPPER_FEE_ENABLED_ENV);
+  const shopFeeEnabled = parseFeeSwitch(env, SHOP_FEE_ENABLED_ENV);
   const shipperFreeResult = parseShipperFree(env);
   let shipperFree: ShipperFreeConfig | undefined;
   if (shipperFreeResult.ok) {
@@ -720,6 +725,8 @@ export function loadConfig(env: EnvSource): ConfigResult {
       ...(accountRecoveryMode === 'DISABLED_TEST' || accountRecoveryMode === 'SMS_OTP' ? { accountRecoveryMode } : {}),
       ...(smsGateway === undefined ? {} : { smsGateway }),
       ...(m14Routing === undefined ? {} : { m14Routing }),
+      shipperFeeEnabled,
+      shopFeeEnabled,
       ...(shipperFree === undefined ? {} : { shipperFree }),
       ...(shopFeeFree === undefined ? {} : { shopFeeFree }),
       ...(accountDeletionResult.ok ? { accountDeletion: accountDeletionResult.config } : {}),

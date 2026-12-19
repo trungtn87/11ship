@@ -4,6 +4,7 @@ import { DriverBankRepository } from '../../orders-delivery/driver/driver-bank-r
 import { ShipperWalletParametersReader } from '../../orders-delivery/driver/shipper-wallet-parameters';
 import { JsonObject } from '../../platform/idempotency/idempotency-executor';
 import { freshClockMs } from '../../platform/idempotency/idempotency-repository';
+import { ShipperFreeWindow } from '../../platform/config/shipper-free-window';
 import { TransactionManager } from '../../platform/transaction/transaction-manager';
 import { CommissionPolicyRepository } from '../wallet/commission-policy-repository';
 import { WalletReadRepository } from '../wallet/wallet-read-repository';
@@ -22,6 +23,7 @@ export class DriverWalletService {
     private readonly banks: DriverBankRepository,
     private readonly limits: ShipperWalletParametersReader,
     private readonly commission: CommissionPolicyRepository,
+    private readonly free: ShipperFreeWindow,
   ) {}
 
   summary(principal: AuthPrincipal): Promise<JsonObject> {
@@ -31,7 +33,9 @@ export class DriverWalletService {
       const limits = await this.limits.limits(context);
       const policy = await this.commission.current(context);
       const open = await this.reads.openWithdrawalCountOfDriver(context, driver.driverId);
-      const promo = await this.reads.promoOfMonth(context, driver.driverId, monthKeyOf(await freshClockMs(context)));
+      const nowMs = await freshClockMs(context);
+      const feeFreeNow = this.free.isFreeAt(nowMs);
+      const promo = await this.reads.promoOfMonth(context, driver.driverId, monthKeyOf(nowMs));
       return {
         wallet: {
           provisioned: wallet.provisioned,
@@ -42,7 +46,8 @@ export class DriverWalletService {
           promo_refund_this_month_vnd: safeJsonNumber(promo.refundVnd),
         },
         limits: { topup_min_vnd: limits.topupMinVnd, withdraw_min_vnd: limits.withdrawMinVnd },
-        commission_vnd: safeJsonNumber(policy.amountVnd),
+        commission_vnd: feeFreeNow ? 0 : safeJsonNumber(policy.amountVnd),
+        fee_free_now: feeFreeNow,
         open_withdrawals: open,
         driver_status: driver.status,
         limited_access: actor.limited,

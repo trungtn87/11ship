@@ -132,6 +132,8 @@ export async function startAuthApp(
     crypto: fixtureKeyring(extra.activeKeyId ?? 'k1'),
     auth: authTestConfig(authOverrides),
     clientAuth: { termsVersion: CONSENT.terms_version, privacyVersion: CONSENT.privacy_version },
+    shipperFeeEnabled: true,
+    shopFeeEnabled: true,
     ...(extra.configOverride ?? {}),
   };
   const provider = new FakeOtpProvider();

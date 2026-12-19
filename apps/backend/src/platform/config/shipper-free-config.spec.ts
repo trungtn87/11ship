@@ -63,7 +63,7 @@ describe('SHIPPER_FREE_UNTIL parsing', () => {
 });
 
 describe('ShipperFreeWindow', () => {
-  const window = (untilMs?: number) => new ShipperFreeWindow({ shipperFree: untilMs === undefined ? undefined : { untilMs } } as never);
+  const window = (untilMs?: number) => new ShipperFreeWindow({ shipperFeeEnabled: true, shipperFree: untilMs === undefined ? undefined : { untilMs } } as never);
   it('is open strictly before the end instant and closed at and after it; never open without a value', () => {
     const until = Date.UTC(2026, 11, 28, 16, 59, 59);
     expect(window(until).isFreeAt(until - 1)).toBe(true);

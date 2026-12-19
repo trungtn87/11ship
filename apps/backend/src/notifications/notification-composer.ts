@@ -27,6 +27,7 @@ export interface DeliveryChangePayload {
   readonly version: number;
   readonly assignmentId: string | null;
   readonly driverId: string | null;
+  readonly commissionVnd?: number | null;
   readonly orderId?: string | null;
   readonly feePayer?: 'CUSTOMER' | 'SHOP' | null;
   readonly source?: 'ORDER' | 'DIRECT' | 'CUSTOMER' | null;
@@ -127,7 +128,7 @@ function composeForShopAndShipper(p: DeliveryChangePayload): Draft[] {
     case 'cancelled_by_system': {
       const out: Draft[] = [];
       if (p.driverId !== null) {
-        out.push(delivery(p, 'DRIVER', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy đơn quá hạn', `Đơn ${code} đã bị hủy trước khi lấy hàng. Khoản giữ phí nền tảng đã được giải phóng.`));
+        out.push(delivery(p, 'DRIVER', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy đơn quá hạn', `Đơn ${code} đã bị hủy trước khi lấy hàng.${(p.commissionVnd ?? 0) > 0 ? ' Khoản giữ phí nền tảng đã được giải phóng.' : ''}`));
       }
       if (p.source === 'DIRECT') {
         out.push(delivery(p, 'SHOP', 'DELIVERY_CANCELLED', 'Hệ thống đã hủy đơn quá hạn', `Đơn ${code} đã bị hủy vì quá thời gian chờ shipper. Bạn có thể gọi lại.`));

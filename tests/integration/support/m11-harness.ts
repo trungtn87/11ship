@@ -1,4 +1,5 @@
 import { m14RouteAnswer } from './m14-fake-route';
+import { AppConfig } from '../../../apps/backend/src/platform/config/app-config';
 import { newDish } from './m10-fixtures';
 import { randomBytes, randomUUID } from 'node:crypto';
 import http from 'node:http';
@@ -87,7 +88,7 @@ export class M11World {
     readonly shop: ShopOwner,
   ) {}
 
-  static async start(options: { admin?: boolean; realFinance?: boolean } = {}): Promise<M11World> {
+  static async start(options: { admin?: boolean; realFinance?: boolean; configOverride?: Partial<AppConfig> } = {}): Promise<M11World> {
     const router = http.createServer((request, response) => {
       request.resume();
       response.setHeader('content-type', 'application/json');
@@ -102,7 +103,7 @@ export class M11World {
       { provide: FEEDBACK_ORDER_PORT, useValue: stub },
       ...(options.admin === true && options.realFinance !== true ? [{ provide: COMMISSION_ADJUSTMENT_PORT, useValue: finance }] : []),
     ];
-    const configOverride = { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY } };
+    const configOverride = { clientAuth: { termsVersion: TERMS, privacyVersion: PRIVACY }, ...(options.configOverride ?? {}) };
     let admin: AdminApp | undefined;
     let app: AuthApp;
     if (options.admin === true) {
