@@ -12,7 +12,7 @@ const SHOP = '22222222-2222-4222-8222-222222222222';
 const OWNER = '33333333-3333-4333-8333-333333333333';
 const MAX = 9_007_199_254_740_991;
 
-function harness(owner: string | undefined = OWNER) {
+function harness(owner: string | null = OWNER) {
   const claimed = new Set<string>();
   const keys = new Set<string>();
   const notifications: NewNotification[] = [];
@@ -31,7 +31,7 @@ function harness(owner: string | undefined = OWNER) {
         return { notificationId: n.notificationId, created: true };
       },
     } as never,
-    { shopOwner: async () => owner } as never,
+    { shopOwner: async () => owner ?? undefined } as never,
     {} as never,
     {} as never,
     { queue: async (_c: unknown, input: { app: string; category: string; userId: string }) => void pushes.push({ app: input.app, category: input.category, userId: input.userId }) } as never,
@@ -97,7 +97,10 @@ describe('shop debt reminder notification', () => {
     for (const bad of [level({ amount_vnd: 0 }), level({ amount_vnd: -5 }), level({ amount_vnd: 1.5 }), level({ amount_vnd: '30000' }), level({ seq: 0 }), level({ seq: undefined }), level({ wallet_id: 'x' }), level({ shop_id: undefined }), level({ kind: 'OTHER' }), settlement({ month_key: 'May' }), settlement({ month_key: undefined })]) {
       await service.consume(event(bad));
     }
-    await harness(undefined).service.consume(event(level()));
+    const ownerless = harness(null);
+    await ownerless.service.consume(event(level()));
+    expect(ownerless.notifications).toEqual([]);
+    expect(ownerless.pushes).toEqual([]);
     expect(notifications).toEqual([]);
   });
 
@@ -125,6 +128,16 @@ describe('composeShopDebtReminder', () => {
     expect(texts[1]?.body).toContain('chặn nhận đơn');
     expect(texts[0]?.body).not.toContain('chặn');
     expect(texts[2]?.body).not.toContain('chặn');
+  });
+
+  it('says the shop is blocked in a settlement message only when the debt has reached the cap', () => {
+    const blocked = composeShopDebtReminder({ kind: 'SETTLEMENT', amountVnd: 60_000n, blocked: true });
+    const open = composeShopDebtReminder({ kind: 'SETTLEMENT', amountVnd: 60_000n, blocked: false });
+    expect(blocked.body).toContain('60.000đ');
+    expect(blocked.body).toContain('chặn nhận đơn');
+    expect(open.body).toContain('60.000đ');
+    expect(open.body).not.toContain('chặn');
+    expect(composeShopDebtReminder({ kind: 'SETTLEMENT', amountVnd: BigInt(MAX), blocked: true }).body.length).toBeLessThanOrEqual(300);
   });
 
   it('is in the wallet category and fits the longest amount', () => {

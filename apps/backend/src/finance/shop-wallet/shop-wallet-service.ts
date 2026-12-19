@@ -107,7 +107,8 @@ export class ShopWalletService {
     }
     const inserted = await this.repository.insertAccrual(context, { walletId: wallet.walletId, shopId: input.shopId, orderId: input.orderId, monthKey, amountVnd: params.shopFeePerOrderVnd });
     if (inserted && this.reminders.isActive(params, input.nowMs)) {
-      await this.reminders.evaluate(context, { wallet, unbackedVnd: await this.#unbackedIn(context, wallet, params, monthKey), params });
+      const unbacked = await this.#unbackedIn(context, wallet, params, monthKey, params.shopFeePerOrderVnd);
+      await this.reminders.evaluate(context, { wallet, unbackedVnd: unbacked.now, priorUnbackedVnd: unbacked.before, params });
     }
     return inserted ? params.shopFeePerOrderVnd : 0n;
   }
@@ -155,7 +156,8 @@ export class ShopWalletService {
       return { kind: 'bank_record_exists' };
     }
     const at = input.nowMs ?? (await freshClockMs(context));
-    const settled = await this.#settleClosedMonths(context, wallet, at, false);
+    const closed = await this.#settleClosedMonthsOnly(context, wallet, at);
+    const settled = closed.wallet;
     const collectArrears = !this.freeWindow.isFreeAt(at);
     const balanceNow = settled.balanceVnd + input.amountVnd;
     const last = await this.repository.lastLedger(context, settled.walletId);
@@ -190,7 +192,13 @@ export class ShopWalletService {
     }
     const params = await this.parameters.feeParameters(context);
     if (this.reminders.isActive(params, at)) {
-      await this.reminders.evaluate(context, { wallet: after, unbackedVnd: await this.#unbackedIn(context, after, params, monthKeyOf(at)), params });
+      const month = monthKeyOf(at);
+      const unbackedVnd = (await this.#unbackedIn(context, after, params, month)).now;
+      if (closed.settled) {
+        await this.reminders.afterSettlement(context, { wallet: after, unbackedVnd, params, monthKey: month });
+      } else {
+        await this.reminders.evaluate(context, { wallet: after, unbackedVnd, params });
+      }
     }
     await this.repository.confirmRequest(context, request);
     return { kind: 'credited', topupId };
@@ -263,17 +271,29 @@ export class ShopWalletService {
     return balanceVnd + creditVnd <= MAX_WALLET_VND;
   }
 
-  async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number, remind = true): Promise<ShopWalletRow> {
+  async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number): Promise<ShopWalletRow> {
+    const closed = await this.#settleClosedMonthsOnly(context, start, nowMs);
+    if (closed.settled) {
+      const params = await this.parameters.feeParameters(context);
+      if (this.reminders.isActive(params, nowMs)) {
+        const month = monthKeyOf(nowMs);
+        await this.reminders.afterSettlement(context, { wallet: closed.wallet, unbackedVnd: (await this.#unbackedIn(context, closed.wallet, params, month)).now, params, monthKey: month });
+      }
+    }
+    return closed.wallet;
+  }
+
+  async #settleClosedMonthsOnly(context: TransactionContext, start: ShopWalletRow, nowMs: number): Promise<{ readonly wallet: ShopWalletRow; readonly settled: boolean }> {
     const current = monthKeyOf(nowMs);
     const feeMonths = await this.repository.unsettledMonths(context, start.walletId, current);
     if (feeMonths.length === 0 && start.arrearsVnd === 0n) {
-      return start;
+      return { wallet: start, settled: false };
     }
     const lastSettled = await this.repository.lastSettledMonth(context, start.walletId);
     const firstDebtMonth = start.arrearsVnd > 0n && lastSettled !== undefined ? nextMonthKey(lastSettled) : undefined;
     const first = [...feeMonths, ...(firstDebtMonth === undefined ? [] : [firstDebtMonth])].sort()[0];
     if (first === undefined || first >= current) {
-      return start;
+      return { wallet: start, settled: false };
     }
     const params = await this.parameters.feeParameters(context);
     let wallet = start;
@@ -286,17 +306,15 @@ export class ShopWalletService {
         wallet = next;
       }
     }
-    if (settledAny && remind && this.reminders.isActive(params, nowMs)) {
-      await this.reminders.afterSettlement(context, { wallet, unbackedVnd: await this.#unbackedIn(context, wallet, params, current), params, monthKey: current });
-    }
-    return wallet;
+    return { wallet, settled: settledAny };
   }
 
-  async #unbackedIn(context: TransactionContext, wallet: ShopWalletRow, params: FeeParameters, monthKey: string): Promise<bigint> {
+  async #unbackedIn(context: TransactionContext, wallet: ShopWalletRow, params: FeeParameters, monthKey: string, justAccruedVnd = 0n): Promise<{ readonly now: bigint; readonly before: bigint }> {
     const fees = await this.repository.accruedInMonth(context, wallet.walletId, monthKey);
     const bucket = await this.repository.lockBucket(context, wallet.shopId, monthKey);
     const promoRemainingVnd = bucket === undefined ? params.shopMonthlyPromoVnd : bucket.grantedVnd - bucket.usedVnd;
-    return unbackedDebt({ arrearsVnd: wallet.arrearsVnd, monthFeesVnd: fees, balanceVnd: wallet.balanceVnd, promoRemainingVnd });
+    const facts = { arrearsVnd: wallet.arrearsVnd, balanceVnd: wallet.balanceVnd, promoRemainingVnd };
+    return { now: unbackedDebt({ ...facts, monthFeesVnd: fees }), before: unbackedDebt({ ...facts, monthFeesVnd: fees - justAccruedVnd }) };
   }
 
   async #settleMonth(context: TransactionContext, wallet: ShopWalletRow, month: string, params: FeeParameters): Promise<ShopWalletRow> {

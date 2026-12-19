@@ -41,22 +41,23 @@ export class ShopDebtReminderService {
         resourceType: 'shop_wallet',
         resourceId: input.wallet.walletId,
         resourceVersion: 1,
-        payload: { wallet_id: input.wallet.walletId, shop_id: input.wallet.shopId, kind: 'SETTLEMENT', month_key: input.monthKey, amount_vnd: clamp(input.wallet.arrearsVnd) },
+        payload: { wallet_id: input.wallet.walletId, shop_id: input.wallet.shopId, kind: 'SETTLEMENT', month_key: input.monthKey, amount_vnd: clamp(input.wallet.arrearsVnd), blocked: input.params.shopDebtCapVnd > 0n && input.unbackedVnd >= input.params.shopDebtCapVnd },
       });
     }
     await this.evaluate(context, { ...input, quiet: owesCarried });
   }
 
-  async evaluate(context: TransactionContext, input: { readonly wallet: ShopWalletRow; readonly unbackedVnd: bigint; readonly params: FeeParameters; readonly quiet?: boolean }): Promise<void> {
-    const level = reminderLevel(input.unbackedVnd, input.params.shopDebtReminderLevelsVnd);
+  async evaluate(context: TransactionContext, input: { readonly wallet: ShopWalletRow; readonly unbackedVnd: bigint; readonly priorUnbackedVnd?: bigint; readonly params: FeeParameters; readonly quiet?: boolean }): Promise<void> {
+    const levels = input.params.shopDebtReminderLevelsVnd;
+    const level = reminderLevel(input.unbackedVnd, levels);
     const state = await this.states.lock(context, input.wallet.walletId);
-    const last = state?.lastLevel ?? 0;
+    const stored = state?.lastLevel ?? 0;
+    const last = input.priorUnbackedVnd === undefined ? stored : Math.min(stored, reminderLevel(input.priorUnbackedVnd, levels));
     const seq = state?.notifySeq ?? 0n;
-    if (level === last) {
-      return;
-    }
-    if (level < last || input.quiet === true) {
-      await this.states.write(context, input.wallet.walletId, { lastLevel: level, notifySeq: seq }, false);
+    if (level <= last || input.quiet === true) {
+      if (level !== stored) {
+        await this.states.write(context, input.wallet.walletId, { lastLevel: level, notifySeq: seq }, false);
+      }
       return;
     }
     const next = seq + 1n;

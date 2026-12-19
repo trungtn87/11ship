@@ -277,7 +277,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
+      const tables = ['shop_wallet_withdrawal_payouts', 'shop_wallet_withdrawal_events', 'shop_wallet_withdrawals', 'shop_bank_accounts', 'shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_debt_reminder_state', 'outbox_events', 'shop_wallets', 'shop_promo_buckets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
@@ -291,6 +291,8 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await client.query('DELETE FROM app.shop_fee_accruals WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_topups WHERE wallet_id IN (${wallets_})`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_topup_requests WHERE wallet_id IN (${wallets_})`, [shopIds]);
+      await client.query(`DELETE FROM app.outbox_events WHERE event_type = 'shop.wallet.debt_reminder.v1' AND resource_id IN (SELECT wallet_id::text FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
+      await client.query(`DELETE FROM app.shop_debt_reminder_state WHERE wallet_id IN (${wallets_})`, [shopIds]);
       await client.query('DELETE FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.shop_promo_buckets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.orders WHERE shop_id = ANY($1::uuid[])', [shopIds]);
@@ -378,6 +380,38 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       expect(await stateOf(w.withdrawal_id)).toEqual({ state: 'CANCELLED', outcome: 'CANCELLED_BY_SHOP' });
       expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '300000', arrears_vnd: '0' });
       expect(await ledgerKinds(shop.shopId)).toEqual(['TOPUP:300000', 'WITHDRAW_DEBIT:-200000', 'WITHDRAW_REFUND:200000']);
+    });
+
+    it('a cancelled withdrawal that took the uncovered debt to 0 does not hide the next crossing of the same level', async () => {
+      const setReminder = async (enabled: boolean): Promise<void> => {
+        const rows: [string, number][] = [['shop_debt_reminder_enabled', enabled ? 1 : 0], ['shop_debt_reminder_level_1_vnd', enabled ? 30_000 : 0], ['shop_debt_reminder_level_2_vnd', enabled ? 60_000 : 0], ['shop_debt_reminder_level_3_vnd', enabled ? 90_000 : 0]];
+        for (const [paramKey, value] of rows) {
+          await pool.query('UPDATE app.wallet_fee_parameters SET int_value = $2::bigint, version = version + 1 WHERE param_key = $1', [paramKey, value]);
+        }
+      };
+      const remindersOf = async (shopId: string) =>
+        (await pool.query<{ payload: Record<string, unknown> }>(`SELECT e.payload FROM app.outbox_events e JOIN app.shop_wallets w ON w.wallet_id::text = e.resource_id WHERE w.shop_id = $1::uuid AND e.event_type = 'shop.wallet.debt_reminder.v1' ORDER BY e.occurred_at, e.event_id`, [shopId])).rows.map((row) => [row.payload.kind, row.payload.level, row.payload.seq, row.payload.amount_vnd]);
+      const complete = async (shop: Shop): Promise<void> => {
+        const orderId = await makeOrder(shop.shopId, shop.userId);
+        await tx((context) => wallets.accrueForCompletedOrder(context, { shopId: shop.shopId, orderId, nowMs: Date.now() }));
+      };
+      await setReminder(true);
+      try {
+        const shop = await verifiedShop(100_000);
+        const w = await create(shop, 50_000);
+        await accrueThisMonth(shop, 70_000);
+        await complete(shop);
+        expect(await remindersOf(shop.shopId)).toEqual([['LEVEL', 1, 1, 30_000]]);
+        await service.cancel(shop.principal, w.withdrawal_id, w.version, key(), randomUUID());
+        expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
+        await accrueThisMonth(shop, 40_000);
+        await complete(shop);
+        expect(await remindersOf(shop.shopId)).toEqual([['LEVEL', 1, 1, 30_000], ['LEVEL', 1, 2, 30_000]]);
+        await complete(shop);
+        expect(await remindersOf(shop.shopId)).toHaveLength(2);
+      } finally {
+        await setReminder(false);
+      }
     });
 
     it('PAID moves no money again, records the payout once, and a request already taken by an administrator cannot be cancelled by the shop', async () => {

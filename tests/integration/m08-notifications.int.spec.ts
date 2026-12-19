@@ -15,6 +15,7 @@ import { PushDispatcher } from '../../apps/backend/src/notifications/push-dispat
 import { ReminderBatcher } from '../../apps/backend/src/notifications/reminder-batcher';
 import { NotificationRepository } from '../../apps/backend/src/notifications/notification-repository';
 import { CATEGORY_OF_KIND } from '../../apps/backend/src/notifications/notification-constants';
+import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
 import { createLegacyDirectDeliveryView } from './support/legacy-direct-delivery';
@@ -953,6 +954,80 @@ describe('M08 — notifications, reminders and sync', () => {
     expect(await rows(`SELECT status, (expires_at > now()) AS live FROM app.notification_pushes WHERE recipient_user_id = $1::uuid`, [s.userId])).toEqual([{ status: 'PENDING', live: true }]);
     expect(await staleAudits(young.eventId)).toHaveLength(0);
     expect(await metricCount('m08_stale_event.delivered_late')).toBe(before);
+  });
+
+  async function appendDebtReminders(walletId: string, payloads: readonly Record<string, unknown>[]): Promise<void> {
+    const writer = new OutboxWriter();
+    await txs().withTransaction(async (context) => {
+      for (const payload of payloads) {
+        await writer.append(context, { eventType: 'shop.wallet.debt_reminder.v1', eventSchemaVersion: 1, resourceType: 'shop_wallet', resourceId: walletId, resourceVersion: 1, payload: { wallet_id: walletId, shop_id: shop.shopId, ...payload } as never });
+      }
+    });
+  }
+
+  async function dropDebtWallet(walletId: string): Promise<void> {
+    const client = await app.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('ALTER TABLE app.shop_wallets DISABLE TRIGGER USER');
+      await client.query('ALTER TABLE app.outbox_events DISABLE TRIGGER USER');
+      await client.query(`DELETE FROM app.outbox_events WHERE resource_id = $1`, [walletId]);
+      await client.query('DELETE FROM app.shop_wallets WHERE wallet_id = $1::uuid', [walletId]);
+      await client.query('ALTER TABLE app.shop_wallets ENABLE TRIGGER USER');
+      await client.query('ALTER TABLE app.outbox_events ENABLE TRIGGER USER');
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  it('shop debt reminders do not make each other stale, a replay adds nothing, and only the shop owner can open one', async () => {
+    const walletId = randomUUID();
+    await app.pool.query('INSERT INTO app.shop_wallets (wallet_id, shop_id, created_at, updated_at) VALUES ($1::uuid, $2::uuid, now(), now())', [walletId, shop.shopId]);
+    try {
+      expect((await registerToken('shop', tokenOf('debt'))).status).toBe(200);
+      await flush();
+      const month = new Date().toISOString().slice(0, 7);
+      const events = [
+        { kind: 'LEVEL', level: 1, seq: 1, amount_vnd: 30_000, blocked: false },
+        { kind: 'LEVEL', level: 2, seq: 2, amount_vnd: 60_000, blocked: false },
+        { kind: 'SETTLEMENT', month_key: `${month}-01`, amount_vnd: 60_000, blocked: false },
+      ];
+      await appendDebtReminders(walletId, events);
+      await settle();
+      const mine = () => rows(`SELECT notification_id, dedupe_key, read_at FROM app.notifications WHERE recipient_user_id = $1::uuid AND kind = 'SHOP_DEBT_REMINDER' ORDER BY dedupe_key`, [shop.userId]);
+      expect((await mine()).map((n) => n.dedupe_key)).toEqual([`shop-debt:LEVEL:${walletId}:1`, `shop-debt:LEVEL:${walletId}:2`, `shop-debt:SETTLEMENT:${walletId}:${month}-01`]);
+      const stale = await txs().withTransaction(async (context) => {
+        const verdicts: boolean[] = [];
+        for (const n of await mine()) {
+          const found = await repo().findNotificationById(context, String(n.notification_id));
+          verdicts.push(await repo().hasNewerFact(context, found!));
+        }
+        return verdicts;
+      });
+      expect(stale).toEqual([false, false, false]);
+      await flush();
+      const statuses = () => rows(`SELECT p.status FROM app.notification_pushes p JOIN app.notifications n ON n.notification_id = p.notification_id WHERE n.recipient_user_id = $1::uuid AND n.kind = 'SHOP_DEBT_REMINDER'`, [shop.userId]);
+      expect((await statuses()).map((p) => p.status)).toEqual(['SENT', 'SENT', 'SENT']);
+      expect(sentWith(tokenOf('debt'))).toHaveLength(3);
+      await app.pool.query(`UPDATE app.outbox_events SET status = 'PENDING', attempt_count = 0, available_at = now(), locked_at = NULL, lock_token = NULL, published_at = NULL WHERE resource_id = $1`, [walletId]);
+      await settle();
+      await flush();
+      expect(await mine()).toHaveLength(3);
+      expect(await statuses()).toHaveLength(3);
+      expect(sentWith(tokenOf('debt'))).toHaveLength(3);
+      const first = (await mine())[0] as Json;
+      const outsider = await newShipper(true);
+      expect((await asShipper(outsider, 'POST', `/notifications/${first.notification_id}/open`, {})).status).toBe(404);
+      expect(((await mine())[0] as Json).read_at).toBeNull();
+      expect(dataOf(await asShop('POST', `/notifications/${first.notification_id}/open`, {}))).toMatchObject({ outcome: 'ENDED', target: { type: 'WALLET_TXN', id: walletId } });
+      expect(((await mine())[0] as Json).read_at).not.toBeNull();
+    } finally {
+      await dropDebtWallet(walletId);
+    }
   });
 
   const repo = (): NotificationRepository => app.running.app.get(NotificationRepository);

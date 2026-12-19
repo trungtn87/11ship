@@ -101,6 +101,28 @@ describe('ShopDebtReminderService', () => {
     expect(state()).toEqual({ lastLevel: 2, notifySeq: 5n });
   });
 
+  it('reminds again when the debt was lowered by another path before the fee pushed it back up', async () => {
+    const { service, events, state, seed } = rig();
+    seed({ lastLevel: 1, notifySeq: 2n });
+    await service.evaluate(context, { wallet: wallet(), unbackedVnd: 30_000n, priorUnbackedVnd: 0n, params: params() });
+    expect(events.map((e) => e.payload)).toEqual([expect.objectContaining({ kind: 'LEVEL', level: 1, seq: 3, amount_vnd: 30_000 })]);
+    expect(state()).toEqual({ lastLevel: 1, notifySeq: 3n });
+  });
+
+  it('does not remind again when the debt was already at that level before the fee', async () => {
+    const { service, events, state, seed } = rig();
+    seed({ lastLevel: 1, notifySeq: 2n });
+    await service.evaluate(context, { wallet: wallet(), unbackedVnd: 40_000n, priorUnbackedVnd: 30_000n, params: params() });
+    expect([events.length, state()]).toEqual([0, { lastLevel: 1, notifySeq: 2n }]);
+  });
+
+  it('keeps the sequence when the stored level is lowered without a push', async () => {
+    const { service, events, state, seed } = rig();
+    seed({ lastLevel: 2, notifySeq: 7n });
+    await service.evaluate(context, { wallet: wallet(), unbackedVnd: 10_000n, priorUnbackedVnd: 0n, params: params() });
+    expect([events.length, state()]).toEqual([0, { lastLevel: 0, notifySeq: 7n }]);
+  });
+
   it('flags the push as blocked only when the cap is on and reached', async () => {
     const reached = rig();
     await reached.service.evaluate(context, { wallet: wallet(), unbackedVnd: 60_000n, params: params({ shopDebtCapVnd: 60_000n }) });
@@ -123,6 +145,14 @@ describe('ShopDebtReminderService', () => {
     await service.afterSettlement(context, { wallet: wallet({ arrearsVnd: 70_000n }), unbackedVnd: 70_000n, params: params(), monthKey: '2030-05-01' });
     expect(events.map((e) => e.payload)).toEqual([expect.objectContaining({ kind: 'SETTLEMENT', amount_vnd: 70_000, month_key: '2030-05-01' })]);
     expect(state()).toEqual({ lastLevel: 2, notifySeq: 0n });
+  });
+
+  it('marks the settlement push as blocked only when the uncovered debt has reached the cap', async () => {
+    const reached = rig();
+    await reached.service.afterSettlement(context, { wallet: wallet({ arrearsVnd: 60_000n }), unbackedVnd: 60_000n, params: params({ shopDebtCapVnd: 60_000n }), monthKey: '2030-05-01' });
+    const covered = rig();
+    await covered.service.afterSettlement(context, { wallet: wallet({ arrearsVnd: 60_000n }), unbackedVnd: 50_000n, params: params({ shopDebtCapVnd: 60_000n }), monthKey: '2030-05-01' });
+    expect([reached, covered].map((r) => [r.events.length, r.events[0]?.payload.amount_vnd, r.events[0]?.payload.blocked])).toEqual([[1, 60_000, true], [1, 60_000, false]]);
   });
 
   it('after a settlement without carried debt it sends nothing, and lowers an old level', async () => {
