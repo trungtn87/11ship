@@ -221,6 +221,7 @@ export interface CommissionVersion {
 export interface CommissionPolicyView {
   readonly current: CommissionVersion;
   readonly history: readonly CommissionVersion[];
+  readonly shipperFeeEnabled?: boolean;
 }
 
 export interface OutgoingEvidenceInput {

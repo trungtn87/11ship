@@ -420,7 +420,7 @@ export function parseCommissionPolicy(data: Record<string, unknown>): Commission
     }
     history.push(item);
   }
-  return { current, history };
+  return typeof data.shipper_fee_enabled === 'boolean' ? { current, history, shipperFeeEnabled: data.shipper_fee_enabled } : { current, history };
 }
 
 export function parseCheckResult(data: Record<string, unknown>): CheckResult | undefined {

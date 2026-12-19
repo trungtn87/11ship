@@ -44,6 +44,7 @@ export class ConfigView {
   #disposed = false;
   #dialog: DialogHandle | undefined;
   #editable = false;
+  #shipperFeeEnabled: boolean | undefined;
   #open = new Set<ConfigGroupKey>();
   #groups = new Map<ConfigGroupKey, ConfigGroup>();
 
@@ -98,6 +99,7 @@ export class ConfigView {
       return;
     }
     this.#editable = read.editable;
+    this.#shipperFeeEnabled = read.shipperFeeEnabled;
     this.#groups = new Map(read.groups.map((group) => [group.key, group]));
     const cards = read.groups.map((group) => this.#card(group));
     this.#headMeta.querySelector('.updated-stamp')?.remove();
@@ -143,6 +145,7 @@ export class ConfigView {
       'section',
       { class: 'cfg-card', 'aria-labelledby': `cfg-${group.key}` },
       h('header', { class: 'cfg-head' }, h('h2', { class: 'subtitle', id: `cfg-${group.key}` }, group.title), h('span', { class: 'cell-sub' }, `${ownerLabel(group.owner)}${group.version === null ? '' : ` · phiên bản ${String(group.version)}`}${group.updatedAt === null ? '' : ` · cập nhật ${formatDateTime(group.updatedAt)}`}`)),
+      group.key === 'shipper_wallet' && this.#shipperFeeEnabled === false ? h('p', { class: 'message message-warning', role: 'status' }, 'Đang TẮT thu phí (miễn phí 0đ); mức bên dưới chỉ hiệu lực khi bật lại') : undefined,
       group.values.length === 0 ? undefined : list(group.values),
       group.fixedRules.length === 0 ? undefined : h('div', { class: 'cfg-fixed' }, h('h3', { class: 'cfg-fixed-title' }, 'Quy tắc cố định'), list(group.fixedRules)),
       group.key === 'storage_backup' ? h('p', { class: 'hint' }, 'Lịch sử và chính sách sao lưu nằm ở mục Hệ thống › Sao lưu.') : undefined,

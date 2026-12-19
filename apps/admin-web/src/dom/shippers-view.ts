@@ -323,7 +323,7 @@ export class ShipperDetailView {
         s.blocks.length === 0
           ? undefined
           : h('ul', { class: 'hint-list' }, ...s.blocks.map((block) => h('li', {}, READINESS_LABEL[block] ?? block))),
-        h('p', { class: 'hint' }, 'Điều kiện: hồ sơ đã duyệt, ngân hàng đã xác minh và phí dịch vụ đủ điều kiện. Tắt nhận đơn không hủy đơn đã nhận.'),
+        h('p', { class: 'hint' }, 'Điều kiện: hồ sơ đã duyệt, ngân hàng đã xác minh; khi nền tảng đang thu phí thì phí dịch vụ cũng phải đủ điều kiện (đang miễn phí thì không xét). Tắt nhận đơn không hủy đơn đã nhận.'),
       ),
       this.#classificationBlock(s),
     );
