@@ -62,7 +62,8 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
     "paragraphs": [
       "Giá món ăn do chủ quán công bố. Phí giao hàng được tính theo chính sách đang áp dụng và hiển thị trước khi người dùng xác nhận nghĩa vụ thanh toán; trường hợp chưa có báo giá phải thể hiện rõ trạng thái chưa xác định, không được hiểu là miễn phí.",
       "Tiền tip là khoản tự nguyện nếu tính năng được cung cấp. Mọi khoản điều chỉnh giá, phí hoặc nội dung đơn sau khi xác nhận cần có căn cứ và sự chấp thuận phù hợp của bên có nghĩa vụ trả tiền.",
-      "Phí nền tảng áp dụng cho quán và shipper theo biểu phí được công bố cho từng bên. Bạn có thể kiểm tra khoản phí đã trừ trong lịch sử giao dịch. Phí nền tảng này tách riêng với giá món, cước giao hàng và tiền tip."
+      "Phí nền tảng áp dụng cho quán và shipper theo biểu phí được công bố cho từng bên. Bạn có thể kiểm tra khoản phí đã trừ trong lịch sử giao dịch. Phí nền tảng này tách riêng với giá món, cước giao hàng và tiền tip.",
+      "Phí nền tảng chỉ được thu kể từ thời điểm nền tảng công bố; trước đó dịch vụ được miễn phí nền tảng."
     ]
   },
   {
@@ -72,6 +73,7 @@ export const OFFICIAL_TERMS_SECTIONS: readonly OfficialLegalSection[] = [
       "Số tiền hiển thị trên đơn giúp người giao và người nhận kiểm tra số tiền cần thanh toán. Hãy kiểm tra người nhận tiền và lưu chứng từ khi thanh toán. Trạng thái đơn chỉ phản ánh tiến trình giao nhận.",
       "Mục Phí dịch vụ của quán và shipper ghi nhận số dư trả trước để trừ phí nền tảng; đây không phải ví điện tử. Mỗi tài khoản chỉ dùng số dư để trả phí nền tảng của chính mình. Bạn không thể chuyển số dư sang tài khoản khác, mua hàng, trả tiền hàng hoặc trả cước giao hàng bằng số dư này.",
       "Khoản nạp được ghi nhận sau khi đối chiếu giao dịch. Phí nền tảng của quán được ghi theo từng đơn hoàn tất và tất toán theo kỳ tháng; shipper trả phí nền tảng từ số dư đã nạp trước. Phí, khoản tạm giữ, khoản nợ phí (nếu có) và điều chỉnh được thể hiện theo điều kiện áp dụng cho từng vai trò. Khi đơn bị hủy hoặc phí bị trừ sai, hãy gửi mã đơn hoặc mã giao dịch để kiểm tra và điều chỉnh nếu có sai lệch.",
+      "Quán có thể có khoản nợ phí nền tảng phát sinh theo từng đơn hoàn tất và tất toán theo kỳ tháng. Nền tảng có thể đặt mức nợ phí tối đa; khi khoản nợ chưa tất toán vượt mức đó, quán có thể tạm thời không nhận thêm đơn cho đến khi nạp phí dịch vụ hoặc tất toán xong. Khi nền tảng áp dụng thu phí, khoản nạp của quán được trừ vào khoản nợ phí tồn trước, phần còn lại ghi vào Số dư phí dịch vụ.",
       "Chức năng Yêu cầu hoàn dùng để yêu cầu hoàn lại số dư chưa dùng đủ điều kiện. Quán có thể yêu cầu hoàn phần còn khả dụng sau khi tính phí và các yêu cầu đang chờ. Số dư khuyến mãi của quán không được quy đổi thành tiền. Shipper có thể yêu cầu hoàn số dư khi dừng hoạt động, sau khi hoàn tất các đơn và khoản đang chờ xử lý. Các quyền hoàn trả theo pháp luật vẫn được bảo đảm."
     ]
   },

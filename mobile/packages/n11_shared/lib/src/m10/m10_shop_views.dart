@@ -361,7 +361,7 @@ class _ShopOrderDetailState extends State<ShopOrderDetailScreen> with M07Actions
     final String? reason = await showReasonDialog(
       context,
       title: 'Hủy đơn món?',
-      explanation: o.shopDelivery != null && (o.shopDelivery!.state.isActive) ? 'Đơn món và yêu cầu giao đang chờ lấy sẽ cùng kết thúc; phí nền tảng shipper được giải phóng.' : 'Đơn món sẽ kết thúc và khách được báo.',
+      explanation: o.shopDelivery != null && (o.shopDelivery!.state.isActive) ? 'Đơn món và yêu cầu giao đang chờ lấy sẽ cùng kết thúc.' : 'Đơn món sẽ kết thúc và khách được báo.',
       confirmLabel: 'Hủy đơn món',
       reasonLabel: 'Lý do hủy',
     );

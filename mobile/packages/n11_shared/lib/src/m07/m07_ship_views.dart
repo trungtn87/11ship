@@ -803,7 +803,7 @@ class _ShipperDeliveryDetailScreenState extends State<ShipperDeliveryDetailScree
 
   Future<void> _complete(DeliveryView d) async {
     final bool yes = await showConfirmDialog(context,
-        title: 'Giao thành công?', confirmLabel: 'Giao thành công', content: const Text('Xác nhận đã giao hàng cho người nhận. Phí nền tảng sẽ được thu một lần khi hoàn tất.', style: N11Text.lead));
+        title: 'Giao thành công?', confirmLabel: 'Giao thành công', content: Text(d.commissionVnd == 0 ? 'Xác nhận đã giao hàng cho người nhận.' : 'Xác nhận đã giao hàng cho người nhận. Phí nền tảng (nếu có) được tính một lần khi hoàn tất.', style: N11Text.lead));
     if (!yes || !mounted) {
       return;
     }

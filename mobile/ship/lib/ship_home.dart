@@ -253,7 +253,7 @@ class _ShipHomeState extends State<ShipHome> {
       reason: widget.driver?.profile == null
           ? kOnlineReason
           : (widget.driver!.profile!.readiness.canAccept
-              ? 'Phí dịch vụ đủ điều kiện. Bạn có thể bật hoạt động.'
+              ? 'Bạn có thể bật hoạt động.'
               : widget.driver!.profile!.readiness.blocks
                   .map(driverBlockLabel)
                   .join('\n')),

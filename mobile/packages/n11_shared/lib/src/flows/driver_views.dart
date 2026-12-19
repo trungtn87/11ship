@@ -506,7 +506,7 @@ class _DriverActivityScreenState extends State<DriverActivityScreen> {
             N11CheckList(
               items: <N11CheckItem>[
                 N11CheckItem('Tài khoản hợp lệ', active || profile.status == 'CLOSING' || profile.status == 'SUSPENDED' ? CheckState.done : CheckState.missing),
-                N11CheckItem('Phí dịch vụ đủ điều kiện nhận đơn', r.walletReady ? CheckState.done : CheckState.missing),
+                N11CheckItem('Phí dịch vụ đủ điều kiện (khi nền tảng thu phí)', r.walletReady ? CheckState.done : CheckState.missing),
               ],
             ),
             if (!r.canAccept && !profile.acceptingDeliveries)

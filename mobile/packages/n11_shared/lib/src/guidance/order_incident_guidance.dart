@@ -308,7 +308,7 @@ class ShipperOperationalGuidanceSheet extends StatelessWidget {
                 title: 'Không thể Bật Online nhận đơn',
                 icon: Icons.wifi_tethering_off,
                 content: '1. Tài khoản tài xế ở trạng thái Hợp lệ (ACTIVE), không bị khóa tạm thời.\n'
-                    '2. Phí dịch vụ tài xế đủ điều kiện nhận đơn theo hạn mức hệ thống (walletReady).\n'
+                    '2. Phí dịch vụ đủ điều kiện nhận đơn khi nền tảng áp dụng thu phí.\n'
                     '3. Bật định vị GPS trên thiết bị và cấp quyền vị trí chính xác để chia sẻ vị trí khi nhận đơn.',
               ),
               const SizedBox(height: N11Space.gap4),

@@ -196,7 +196,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Bật công tắc "Nhận đơn".',
       'Bật GPS trên điện thoại và cho phép ứng dụng dùng vị trí chính xác. Khi đang nhận đơn, vị trí của bạn được chia sẻ.',
     ],
-    note: 'Bật được khi tài khoản đang hoạt động và phí dịch vụ đủ điều kiện nhận đơn. Nếu không bật được, xem mục "Không nhận được đơn". Tắt công tắc không hủy các đơn đã nhận.',
+    note: 'Bật được khi tài khoản đang hoạt động. Khi nền tảng áp dụng thu phí, phí dịch vụ cũng cần đủ điều kiện nhận đơn. Khi nền tảng đang miễn phí phí nền tảng, bạn chưa cần nạp tiền. Nếu không bật được, xem mục "Không nhận được đơn". Tắt công tắc không hủy các đơn đã nhận.',
   ),
   HelpArticle(
     id: 'shipper-accept-deliver',
@@ -224,10 +224,10 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
     steps: <String>[
       'Mở "Nhận đơn và ngừng hoạt động" và xem công tắc "Nhận đơn" đã bật chưa.',
       'Nếu dòng trạng thái ghi "Tạm dừng nhận đơn", bật GPS, cho phép vị trí chính xác và kiểm tra kết nối mạng.',
-      'Kiểm tra hai mục trên màn hình: "Tài khoản hợp lệ" và "Phí dịch vụ đủ điều kiện nhận đơn".',
+      'Kiểm tra các mục trên màn hình, gồm "Tài khoản hợp lệ" và, khi nền tảng áp dụng thu phí, phí dịch vụ đủ điều kiện nhận đơn.',
       'Nếu vẫn không bật được, bấm "Hướng dẫn xử lý khi không thể bật online, yêu cầu hoàn hoặc đóng hoạt động" để xem từng lý do.',
     ],
-    note: 'Đơn bạn đã nhận vẫn giữ nguyên dù bạn bật hay tắt nhận đơn.',
+    note: 'Đơn bạn đã nhận vẫn giữ nguyên dù bạn bật hay tắt nhận đơn. Khi nền tảng đang miễn phí phí nền tảng, bạn chưa cần nạp tiền.',
   ),
 
   HelpArticle(
@@ -243,7 +243,7 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Chuyển khoản đúng số tiền và nội dung hiển thị trên màn hình. Có thể bấm để sao chép từng dòng.',
       'Sau khi chuyển, bấm "Xác nhận đã chuyển tiền".',
     ],
-    note: 'Tiền được cộng khi hệ thống nhận được khoản chuyển khớp nội dung, hoặc khi quản trị xác nhận. Nếu yêu cầu còn hủy được, bạn có nút "Hủy yêu cầu". Khi tài khoản đang đóng hoạt động, không tạo được yêu cầu nạp mới.',
+    note: 'Khi nền tảng đang miễn phí phí nền tảng, bạn chưa cần nạp tiền. Tiền được cộng khi hệ thống nhận được khoản chuyển khớp nội dung, hoặc khi quản trị xác nhận. Nếu yêu cầu còn hủy được, bạn có nút "Hủy yêu cầu". Khi tài khoản đang đóng hoạt động, không tạo được yêu cầu nạp mới.',
   ),
   HelpArticle(
     id: 'shipper-stop-withdraw',
@@ -259,6 +259,6 @@ const List<HelpArticle> kHelpArticles = <HelpArticle>[
       'Bấm "Nhập ngân hàng nhận hoàn tiền", nhập tài khoản ngân hàng rồi nhập mã xác nhận gửi tới số điện thoại đăng ký. Nếu tên chủ tài khoản khác họ tên hồ sơ, chờ quản trị xác minh.',
       'Khi ngân hàng đã được xác minh, bấm "Yêu cầu hoàn số dư phí dịch vụ".',
     ],
-    note: 'Chỉ hoàn được toàn bộ số dư, không hoàn từng phần. Muốn hủy yêu cầu ngừng hoạt động, bấm "Hủy yêu cầu ngừng hoạt động" khi còn cho phép. Nếu tài khoản đã bị khóa vì yêu cầu xóa tài khoản, bạn vẫn gửi yêu cầu hoàn toàn bộ số dư trong mục Phí dịch vụ.',
+    note: 'Khi nền tảng đang miễn phí phí nền tảng, bạn chưa cần nạp tiền. Chỉ hoàn được toàn bộ số dư, không hoàn từng phần. Muốn hủy yêu cầu ngừng hoạt động, bấm "Hủy yêu cầu ngừng hoạt động" khi còn cho phép. Nếu tài khoản đã bị khóa vì yêu cầu xóa tài khoản, bạn vẫn gửi yêu cầu hoàn toàn bộ số dư trong mục Phí dịch vụ.',
   ),
 ];

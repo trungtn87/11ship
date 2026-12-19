@@ -200,6 +200,7 @@ export class OpsOverviewView {
   #commissionBlock(current: number): HTMLElement {
     const rows: (HTMLElement | undefined)[] = [
       h('h2', { class: 'subtitle' }, 'Phí nền tảng mỗi đơn giao thành công'),
+      this.#policy?.shipperFeeEnabled === false ? h('p', { class: 'message message-warning', role: 'status' }, 'Đang TẮT thu phí (miễn phí 0đ); mức bên dưới chỉ hiệu lực khi bật lại') : undefined,
       h('p', { class: 'hint' }, `Đang áp dụng: ${money(current)} / đơn${this.#policy === undefined ? '' : ` (phiên bản ${this.#policy.current.version})`}. Thay đổi chỉ áp dụng cho đơn Shipper nhận SAU khi đổi; đơn đã nhận giữ mức cũ.`),
     ];
     if (this.host.rights().role === 'SYSTEM' && this.#policy !== undefined) {

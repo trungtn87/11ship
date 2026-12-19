@@ -82,17 +82,21 @@ class _ShopWalletScreenState extends State<ShopWalletScreen> {
                     const Text('Số dư phí dịch vụ', style: N11Text.bodyStrong),
                     Text(formatWalletVnd(wallet.total), style: N11Text.title),
                     const Divider(),
-                    KeyValueRows([
-                      ('Nợ tháng này', formatWalletVnd(wallet.monthFees)),
-                      if (wallet.arrears > 0) ('Nợ từ tháng trước', formatWalletVnd(wallet.arrears)),
-                      ('Khuyến mãi còn lại', formatWalletVnd(wallet.promo)),
-                    ], responsive: true),
-                    Text('Khuyến mãi có hiệu lực đến hết ngày ${last.day}/${last.month}/${last.year} (giờ Việt Nam).', style: N11Text.caption),
+                    if (!wallet.feeFreeNow) ...[
+                      KeyValueRows([
+                        ('Nợ tháng này', formatWalletVnd(wallet.monthFees)),
+                        if (wallet.arrears > 0) ('Nợ từ tháng trước', formatWalletVnd(wallet.arrears)),
+                        ('Khuyến mãi còn lại', formatWalletVnd(wallet.promo)),
+                      ], responsive: true),
+                      Text('Khuyến mãi có hiệu lực đến hết ngày ${last.day}/${last.month}/${last.year} (giờ Việt Nam).', style: N11Text.caption),
+                    ],
                   ])),
-                  if (!wallet.canAccept)
+                  if (wallet.feeFreeNow)
+                    const N11Banner(key: Key('shop-fee-free-banner'), kind: BannerKind.info, title: 'Đang miễn phí nền tảng', text: kFeeFreeNotice),
+                  if (!wallet.canAccept && !wallet.feeFreeNow)
                     const N11Banner(
                         kind: BannerKind.warn, title: 'Đang bị chặn nhận đơn', text: 'Phí dịch vụ chưa đủ để thanh toán nợ phí. Hãy nạp thêm tiền để quán có thể xác nhận đơn.'),
-                  N11Button(label: 'Nạp tiền', onPressed: () => open(TopupAmountScreen(source: source, minTopup: wallet.minimum))),
+                  N11Button(label: 'Nạp tiền', onPressed: wallet.feeFreeNow ? null : () => open(TopupAmountScreen(source: source, minTopup: wallet.minimum))),
                 ]);
               }),
           N11List(children: [
