@@ -15,6 +15,7 @@ export interface FeeParameters {
   readonly shopFeePerOrderVnd: bigint;
   readonly shopTopupMinVnd: bigint;
   readonly shopWithdrawalMinVnd: bigint;
+  readonly shopDebtCapVnd: bigint;
   readonly shipperPromoRefundMinOrders: bigint;
   readonly shipperPromoRefundPercent: bigint;
 }
@@ -27,6 +28,7 @@ export const WALLET_FEE_PARAMETER_KEYS = [
   'shipper_promo_refund_min_orders',
   'shipper_promo_refund_percent',
   'shop_withdrawal_min_vnd',
+  'shop_debt_cap_vnd',
 ] as const;
 export type WalletFeeParameterKey = (typeof WALLET_FEE_PARAMETER_KEYS)[number];
 export const WALLET_FEE_PARAMETER_MAX_VND = 1_000_000_000;
@@ -74,6 +76,7 @@ export class WalletFeeParametersRepository {
       shopFeePerOrderVnd: need('shop_fee_per_order_vnd'),
       shopTopupMinVnd: need('shop_topup_min_vnd'),
       shopWithdrawalMinVnd: need('shop_withdrawal_min_vnd'),
+      shopDebtCapVnd: need('shop_debt_cap_vnd'),
       shipperPromoRefundMinOrders: need('shipper_promo_refund_min_orders'),
       shipperPromoRefundPercent: need('shipper_promo_refund_percent'),
     };

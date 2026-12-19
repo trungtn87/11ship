@@ -153,6 +153,7 @@ Runtime grants are **explicit per table**, applied after the migrations create t
 | shop_wallet_topups | SELECT, INSERT (Shop money received (append-only)) |
 | shop_fee_accruals | SELECT, INSERT (One platform fee per completed order (append-only)) |
 | shop_wallet_settlements | SELECT, INSERT (One monthly settlement per shop and month (append-only)) |
+| shop_wallet_arrears_payments | SELECT, INSERT (Arrears paid out of a top-up, one per top-up (append-only)) |
 | shop_promo_buckets | SELECT, INSERT, UPDATE (Monthly shop promotion, created lazily, only raised by use) |
 | shop_bank_accounts | SELECT, INSERT, UPDATE (Shop payout account 2026-12-07: written only after the owner's SMS code; UNVERIFIED until the holder matches the owner or an Administrator decides; never deleted) |
 | shop_wallet_withdrawals | SELECT, INSERT, UPDATE (Shop withdrawal request with an immutable bank snapshot; PENDING, PROCESSING, RECONCILIATION, then PAID or CANCELLED; never deleted) |
