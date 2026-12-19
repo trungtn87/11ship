@@ -427,6 +427,7 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
           driverStatus: status is String ? status : null,
           withdrawalAllowed: withdrawalAllowed is bool ? withdrawalAllowed : null,
           limitedAccess: data['limited_access'] == true,
+          feeFreeNow: data['fee_free_now'] == true,
         );
       });
 
@@ -540,7 +541,7 @@ class HttpWalletSource extends WalletSource with HttpTopupSource implements Wall
 }
 
 class ShopWalletOverview extends Wallet {
-  const ShopWalletOverview({required int balance, required this.monthFees, required this.arrears, required this.promo, required this.month, required this.canAccept, required this.minimum})
+  const ShopWalletOverview({required int balance, required this.monthFees, required this.arrears, required this.promo, required this.month, required this.canAccept, required this.minimum, super.feeFreeNow})
       : super(total: balance, held: 0);
 
   final int monthFees;
@@ -557,7 +558,7 @@ class ShopWalletOverview extends Wallet {
       throw const FormatException('month or order status');
     }
     return ShopWalletOverview(balance: _whole(raw['balance_vnd']), monthFees: _whole(raw['month_fees_vnd']), arrears: _whole(raw['arrears_vnd']),
-      promo: _whole(raw['promo_remaining_vnd']), month: DateTime.parse('${key}T00:00:00Z'), canAccept: raw['can_accept_orders'] as bool, minimum: _whole(raw['topup_min_vnd']));
+      promo: _whole(raw['promo_remaining_vnd']), month: DateTime.parse('${key}T00:00:00Z'), canAccept: raw['can_accept_orders'] as bool, minimum: _whole(raw['topup_min_vnd']), feeFreeNow: raw['fee_free_now'] == true);
   }
 }
 

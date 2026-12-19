@@ -41,7 +41,7 @@ void main() {
           body: ShipHomeLayout(
             online: online,
             paused: paused,
-            reason: 'Phí dịch vụ đủ điều kiện. Bạn có thể bật hoạt động.',
+            reason: 'Bạn có thể bật hoạt động.',
             onNotifications: () {},
             alert: alert == null ? null : ShipAlertBanner(alert: alert, onAction: (ShipAlertAction _) {}),
             locationView: view,

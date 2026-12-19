@@ -324,10 +324,12 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
   int _rev = 0;
 
   final ValueNotifier<bool> _topupBlocked = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _feeFree = ValueNotifier<bool>(false);
 
   @override
   void dispose() {
     _topupBlocked.dispose();
+    _feeFree.dispose();
     super.dispose();
   }
 
@@ -337,6 +339,13 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _topupBlocked.value = blocked;
+        }
+      });
+    }
+    if (_feeFree.value != wallet.feeFreeNow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _feeFree.value = wallet.feeFreeNow;
         }
       });
     }
@@ -372,15 +381,20 @@ class _WalletHomeScreenState extends State<WalletHomeScreen> {
     final WalletSource source = widget.source;
     return _page(source, widget.title, <Widget>[
       WalletLoader<Wallet>(key: ValueKey<String>('wallet-$_rev'), load: source.wallet, builder: _balance),
-      ValueListenableBuilder<bool>(
-        valueListenable: _topupBlocked,
-        builder: (BuildContext context, bool blocked, Widget? _) => Column(
+      ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[_topupBlocked, _feeFree]),
+        builder: (BuildContext context, Widget? _) {
+          final bool blocked = _topupBlocked.value;
+          final bool feeFree = _feeFree.value;
+          return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            N11Button(key: const Key('wallet-topup-button'), label: 'Nạp tiền', icon: Icons.south_west, onPressed: source.canWrite && !blocked ? () => _open(TopupAmountScreen(source: source, minTopup: widget.minTopup)) : null),
+            if (feeFree) const N11Banner(key: Key('wallet-fee-free-banner'), kind: BannerKind.info, title: 'Đang miễn phí nền tảng', text: kFeeFreeNotice),
+            N11Button(key: const Key('wallet-topup-button'), label: 'Nạp tiền', icon: Icons.south_west, onPressed: source.canWrite && !blocked && !feeFree ? () => _open(TopupAmountScreen(source: source, minTopup: widget.minTopup)) : null),
             if (blocked) const ReasonNote('Đang đóng hoạt động, không thể tạo yêu cầu nạp mới. Bạn vẫn xem được số dư, lịch sử và các yêu cầu nạp đã tạo.', key: Key('wallet-topup-closing-note')),
           ],
-        ),
+          );
+        },
       ),
       if (!source.isSample && source.canWrite) const ReasonNote('Để nhận lại toàn bộ số dư, dùng mục "Dừng hoạt động / Yêu cầu hoàn" bên dưới. Hoàn từng phần không được hỗ trợ.'),
       if (!source.canWrite) ReasonNote('${source.notWiredReason} Nạp và yêu cầu hoàn chưa dùng được.'),
@@ -496,6 +510,7 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
   final TextEditingController _amount = TextEditingController();
   WalletLoad<BankTransferInfo> _info = WalletLoading<BankTransferInfo>();
   bool _closing = false;
+  bool _feeFree = false;
   bool _busy = false;
   String? _error;
   String? _createError;
@@ -520,14 +535,17 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
       result = WalletFailed<BankTransferInfo>('Không đọc được thông tin chuyển khoản. Vui lòng thử lại.');
     }
     bool closing = false;
+    bool feeFree = false;
     try {
       final WalletLoad<Wallet> wallet = await widget.source.wallet();
       closing = wallet is WalletReady<Wallet> && wallet.value.topupBlocked;
+      feeFree = wallet is WalletReady<Wallet> && wallet.value.feeFreeNow;
     } catch (_) {}
     if (mounted) {
       setState(() {
         _info = result;
         _closing = closing;
+        _feeFree = feeFree;
       });
     }
   }
@@ -624,11 +642,12 @@ class _TopupAmountScreenState extends State<TopupAmountScreen> {
         hint: _error ?? 'Tối thiểu ${formatWalletVnd(_min)} mỗi lần nạp',
         onChanged: () => setState(() => _error = null),
       ),
+      if (_feeFree) const N11Banner(key: Key('topup-fee-free-banner'), kind: BannerKind.info, title: 'Đang miễn phí nền tảng', text: kFeeFreeNotice),
       if (_closing) const N11Banner(key: Key('topup-closing-banner'), kind: BannerKind.info, title: 'Đang đóng hoạt động', text: 'Đang đóng hoạt động, không thể tạo yêu cầu nạp mới.'),
       if (state is! WalletReady<BankTransferInfo>) walletStateView<BankTransferInfo>(state, retry: _retry) ?? const SizedBox.shrink(),
       ReasonNote(source is HttpShopWalletSource ? 'Tạo yêu cầu để nhận mã chuyển khoản. Phí dịch vụ tự cập nhật khi hệ thống ghi nhận tiền nạp.' : 'Bấm "Tạo yêu cầu nạp" để nhận mã nội dung chuyển khoản. Tiền sẽ được cộng khi hệ thống nhận được khoản chuyển khớp mã nạp, hoặc khi quản trị xác nhận.', key: const Key('topup-request-first-note')),
       if (_createError != null) N11Banner(key: const Key('topup-create-error'), kind: BannerKind.error, title: 'Chưa tạo được', text: _createError),
-      N11Button(key: const Key('topup-continue'), validate: true, label: 'Tạo yêu cầu nạp', loading: _busy, onPressed: source.topupWriter != null && !_closing && !_busy && state is WalletReady<BankTransferInfo> ? _continue : null),
+      N11Button(key: const Key('topup-continue'), validate: true, label: 'Tạo yêu cầu nạp', loading: _busy, onPressed: source.topupWriter != null && !_closing && !_feeFree && !_busy && state is WalletReady<BankTransferInfo> ? _continue : null),
       if (source.topupWriter == null) ReasonNote(source.notWiredReason),
     ]);
   }
