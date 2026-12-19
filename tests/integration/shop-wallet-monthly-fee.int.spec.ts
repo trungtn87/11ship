@@ -654,6 +654,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       const walletRows = async (shopId: string) => (await pool.query('SELECT 1 FROM app.shop_wallets WHERE shop_id = $1::uuid', [shopId])).rowCount;
       const accrualCount = async (shopId: string) => (await pool.query('SELECT 1 FROM app.shop_fee_accruals WHERE shop_id = $1::uuid', [shopId])).rowCount;
       const ref = () => `OF${randomUUID().slice(0, 8)}`;
+      const monthsAgoMs = async (months: number): Promise<number> => Number((await pool.query<{ ms: string }>(`SELECT (extract(epoch FROM (date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') - make_interval(months => $1::int) + interval '4 days 12 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh') * 1000)::bigint::text AS ms`, [months])).rows[0]!.ms);
 
       it('an empty shop with a cap: accepts, the API says can_accept_orders true, no fee is written and no wallet is created', async () => {
         await setParams({ debtCap: 20_000 });
@@ -675,7 +676,8 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
 
           const old = await makeShop();
           const orderId = await makeOrder(old.shopId, old.userId);
-          await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: old.shopId, orderId, nowMs: vn(2026, 10, 5) }));
+          const accruedAt = await monthsAgoMs(2);
+          await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: old.shopId, orderId, nowMs: accruedAt }));
           expect(await walletRows(old.shopId)).toBe(1);
           const holder = await pool.connect();
           const probe = await pool.connect();
@@ -701,7 +703,8 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       it('the same gate with the fee charged still locks the wallet and settles the closed month on the database clock', async () => {
         const old = await makeShop();
         const orderId = await makeOrder(old.shopId, old.userId);
-        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: old.shopId, orderId, nowMs: vn(2026, 10, 5) }));
+        const accruedAt = await monthsAgoMs(2);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: old.shopId, orderId, nowMs: accruedAt }));
         await expect(tx((context) => shopWallets.canAcceptOrders(context, old.shopId))).resolves.toBe(true);
         expect((await pool.query('SELECT 1 FROM app.shop_wallet_settlements WHERE shop_id = $1::uuid', [old.shopId])).rowCount).toBe(2);
         expect(await walletOf(old.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '10000' });
