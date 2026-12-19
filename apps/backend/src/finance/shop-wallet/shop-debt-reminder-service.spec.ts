@@ -4,7 +4,7 @@ import { OutboxEventInput } from '../../platform/outbox/outbox-event';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { FeeParameters } from '../wallet/wallet-fee-parameters-repository';
 import { ShopDebtReminderState } from './shop-debt-reminder-repository';
-import { reminderLevel, ShopDebtReminderService } from './shop-debt-reminder-service';
+import { ordersBlocked, reminderLevel, ShopDebtReminderService } from './shop-debt-reminder-service';
 import { ShopWalletRow } from './shop-wallet-repository';
 
 const MAX = 9_007_199_254_740_991n;
@@ -153,6 +153,18 @@ describe('ShopDebtReminderService', () => {
     const covered = rig();
     await covered.service.afterSettlement(context, { wallet: wallet({ arrearsVnd: 60_000n }), unbackedVnd: 50_000n, params: params({ shopDebtCapVnd: 60_000n }), monthKey: '2030-05-01' });
     expect([reached, covered].map((r) => [r.events.length, r.events[0]?.payload.amount_vnd, r.events[0]?.payload.blocked])).toEqual([[1, 60_000, true], [1, 60_000, false]]);
+  });
+
+  it('never marks a push as blocked when the fee per order is 0, even with the debt at the cap', async () => {
+    const settlement = rig();
+    await settlement.service.afterSettlement(context, { wallet: wallet({ arrearsVnd: 60_000n }), unbackedVnd: 60_000n, params: params({ shopFeePerOrderVnd: 0n, shopDebtCapVnd: 60_000n }), monthKey: '2030-05-01' });
+    const level = rig();
+    await level.service.evaluate(context, { wallet: wallet(), unbackedVnd: 60_000n, params: params({ shopFeePerOrderVnd: 0n, shopDebtCapVnd: 60_000n }) });
+    expect([settlement, level].map((r) => [r.events[0]?.payload.amount_vnd, r.events[0]?.payload.blocked])).toEqual([[60_000, false], [60_000, false]]);
+  });
+
+  it('ordersBlocked is true only when the fee, the cap and the uncovered debt all call for blocking', () => {
+    expect([[10_000n, 60_000n, 60_000n], [10_000n, 60_000n, 59_999n], [0n, 60_000n, 60_000n], [10_000n, 0n, 60_000n]].map(([fee, cap, unbacked]) => ordersBlocked(fee!, cap!, unbacked!))).toEqual([true, false, false, false]);
   });
 
   it('after a settlement without carried debt it sends nothing, and lowers an old level', async () => {

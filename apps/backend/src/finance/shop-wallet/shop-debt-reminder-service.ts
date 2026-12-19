@@ -20,6 +20,10 @@ export function reminderLevel(unbackedVnd: bigint, levelsVnd: readonly bigint[])
   return level;
 }
 
+export function ordersBlocked(feePerOrderVnd: bigint, debtCapVnd: bigint, unbackedVnd: bigint): boolean {
+  return feePerOrderVnd > 0n && debtCapVnd > 0n && unbackedVnd >= debtCapVnd;
+}
+
 @Injectable()
 export class ShopDebtReminderService {
   constructor(
@@ -41,7 +45,7 @@ export class ShopDebtReminderService {
         resourceType: 'shop_wallet',
         resourceId: input.wallet.walletId,
         resourceVersion: 1,
-        payload: { wallet_id: input.wallet.walletId, shop_id: input.wallet.shopId, kind: 'SETTLEMENT', month_key: input.monthKey, amount_vnd: clamp(input.wallet.arrearsVnd), blocked: input.params.shopDebtCapVnd > 0n && input.unbackedVnd >= input.params.shopDebtCapVnd },
+        payload: { wallet_id: input.wallet.walletId, shop_id: input.wallet.shopId, kind: 'SETTLEMENT', month_key: input.monthKey, amount_vnd: clamp(input.wallet.arrearsVnd), blocked: ordersBlocked(input.params.shopFeePerOrderVnd, input.params.shopDebtCapVnd, input.unbackedVnd) },
       });
     }
     await this.evaluate(context, { ...input, quiet: owesCarried });
@@ -62,14 +66,13 @@ export class ShopDebtReminderService {
     }
     const next = seq + 1n;
     await this.states.write(context, input.wallet.walletId, { lastLevel: level, notifySeq: next }, true);
-    const cap = input.params.shopDebtCapVnd;
     await this.outbox.append(context, {
       eventType: OUTBOX_SHOP_DEBT_REMINDER_TYPE,
       eventSchemaVersion: 1,
       resourceType: 'shop_wallet',
       resourceId: input.wallet.walletId,
       resourceVersion: Number(next),
-      payload: { wallet_id: input.wallet.walletId, shop_id: input.wallet.shopId, kind: 'LEVEL', level, seq: Number(next), amount_vnd: clamp(input.unbackedVnd), blocked: cap > 0n && input.unbackedVnd >= cap },
+      payload: { wallet_id: input.wallet.walletId, shop_id: input.wallet.shopId, kind: 'LEVEL', level, seq: Number(next), amount_vnd: clamp(input.unbackedVnd), blocked: ordersBlocked(input.params.shopFeePerOrderVnd, input.params.shopDebtCapVnd, input.unbackedVnd) },
     });
   }
 }
