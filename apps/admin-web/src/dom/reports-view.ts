@@ -42,6 +42,8 @@ function formatCell(value: number | string | null, format: CellFormat): string {
 
 const sizeText = (bytes: number | null): string => (bytes === null ? '' : bytes < 1024 ? `${String(bytes)} B` : `${(Math.round((bytes / 1024) * 10) / 10).toLocaleString('vi-VN')} KB`);
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export class ReportsView {
   readonly #body: HTMLElement;
   readonly #exports: HTMLElement;
@@ -51,6 +53,7 @@ export class ReportsView {
   readonly #custom: HTMLElement;
   readonly #customError: HTMLElement;
   readonly #basis: HTMLSelectElement;
+  readonly #account: HTMLInputElement;
   readonly #kinds = new Map<ReportKind, HTMLButtonElement>();
   readonly #ranges = new Map<OverviewRange, HTMLButtonElement>();
   #kind: ReportKind = 'deliveries';
@@ -76,11 +79,14 @@ export class ReportsView {
     this.#custom = h('div', { class: 'toolbar toolbar-filters ov-custom', hidden: true }, this.#from, this.#to, apply);
     this.#basis = h('select', { id: 'report-basis', class: 'select', 'aria-label': 'Mốc thời gian' }, h('option', { value: 'created' }, 'Theo ngày tạo'), h('option', { value: 'ended' }, 'Theo ngày kết thúc'));
     this.#basis.addEventListener('change', () => void this.load());
+    this.#account = h('input', { id: 'report-account', type: 'text', class: 'search-input', autocomplete: 'off', placeholder: 'Mã quán / mã shipper (xuất riêng một tài khoản)', 'aria-label': 'Mã tài khoản cần xuất', hidden: true });
     const tabs = h('div', { class: 'ov-ranges', role: 'group', 'aria-label': 'Loại báo cáo' });
     for (const kind of REPORT_KINDS) {
       const button = h('button', { type: 'button', class: 'ov-range', 'aria-pressed': String(kind === this.#kind) }, REPORT_KIND_LABEL[kind]);
       button.addEventListener('click', () => {
         this.#kind = kind;
+        this.#account.hidden = kind !== 'shops' && kind !== 'shippers';
+        this.#account.placeholder = kind === 'shops' ? 'Mã quán (để trống: xuất tổng hợp)' : 'Mã shipper (để trống: xuất tổng hợp)';
         for (const [key, node] of this.#kinds) {
           node.setAttribute('aria-pressed', String(key === kind));
         }
@@ -108,7 +114,7 @@ export class ReportsView {
         { class: 'content content-wide', 'aria-labelledby': 'report-title' },
         h('header', { class: 'page-head' }, h('div', {}, h('h1', { class: 'title', tabindex: '-1', id: 'report-title' }, 'Báo cáo'), h('p', { class: 'lead lead-last' }, 'Order và delivery được tính riêng. Tiền hàng và phí ship giữa các bên, cũng như tiền nạp phí dịch vụ, không phải doanh thu nền tảng; phí nền tảng, hoàn và điều chỉnh lấy từ sổ cái phí dịch vụ. Mỗi báo cáo ghi rõ mốc thời gian theo giờ Việt Nam.'))),
         h('div', { class: 'toolbar ov-toolbar' }, tabs),
-        h('div', { class: 'toolbar ov-toolbar' }, ranges, this.#basis, csv, xlsx),
+        h('div', { class: 'toolbar ov-toolbar' }, ranges, this.#basis, this.#account, csv, xlsx),
         this.#custom,
         this.#customError,
         this.#notice,
@@ -246,11 +252,17 @@ export class ReportsView {
         return;
       }
     }
-    const signature = JSON.stringify([query, format]);
+    const typed = this.#account.hidden ? '' : this.#account.value.trim();
+    if (typed !== '' && !UUID_PATTERN.test(typed)) {
+      this.#say('Mã tài khoản không hợp lệ. Dán đúng mã dạng xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx hoặc để trống.');
+      return;
+    }
+    const accountId = typed === '' ? undefined : typed.toLowerCase();
+    const signature = JSON.stringify([query, format, accountId ?? null]);
     if (this.#pending === undefined || this.#pending.signature !== signature) {
       this.#pending = { signature, key: this.host.newKey() };
     }
-    const result: CommandResult = await this.host.source.createExport({ query, format, key: this.#pending.key });
+    const result: CommandResult = await this.host.source.createExport({ query, format, key: this.#pending.key, ...(accountId === undefined ? {} : { accountId }) });
     if (this.#disposed) {
       return;
     }

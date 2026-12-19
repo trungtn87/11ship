@@ -4,6 +4,7 @@ import { AdminRights, AdminRightsReader } from '../admin-m12/admin-rights';
 import { OverviewRange, Period, resolvePeriod } from '../admin-m12/vietnam-time';
 import { PROVISIONING_SCOPE_TYPE } from '../admin-provisioning/admin-provisioning-constants';
 import { setBusinessLockTimeout } from '../admin-provisioning/admin-provisioning-locks';
+import { isCanonicalUuid } from '../../platform/shared/identifiers';
 import { AdminSystemActor } from '../admin-provisioning/admin-system-actor';
 import { AuditWriter } from '../../platform/audit/audit-writer';
 import { AppError } from '../../platform/common/app-errors';
@@ -14,7 +15,7 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { ExportBody, ReportFilter } from './admin-report-validation';
 import { AdminReportRepository, ExportJobRow } from './admin-report-repository';
 import { renderExport } from './export-file';
-import { mayReadReportData, Report, ReportBuilder, ReportKind, requiredRights } from './report-builder';
+import { mayReadReportData, Report, ReportAccount, ReportBuilder, ReportKind, requiredRights } from './report-builder';
 
 export const SCREEN_ROWS = 200;
 export const EXPORT_MAX_ROWS = 20_000;
@@ -25,6 +26,13 @@ const INTERRUPTED_AFTER_SECONDS = 600;
 const OPERATION_CREATE = 'admin.report.export.create.v1';
 const OPERATION_DOWNLOAD = 'admin.report.export.download.v1';
 const RESOURCE = 'report_export';
+const accountFilter = (account: ReportAccount | undefined): JsonObject => (account === undefined ? {} : account.type === 'shop' ? { shop_id: account.id } : { driver_id: account.id });
+const storedAccount = (filter: JsonObject): ReportAccount | undefined => {
+  if (typeof filter.shop_id === 'string') {
+    return { type: 'shop', id: filter.shop_id };
+  }
+  return typeof filter.driver_id === 'string' ? { type: 'driver', id: filter.driver_id } : undefined;
+};
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
 const CONTENT_TYPE = { csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } as const;
@@ -108,7 +116,7 @@ export class AdminReportService {
         scopeId: known.userId,
         operationId: OPERATION_CREATE,
         idempotencyKey: key,
-        logicalRequest: { kind: body.kind, format: body.format, range: body.filter.range, from: body.filter.from ?? null, to: body.filter.to ?? null, basis: body.filter.basis },
+        logicalRequest: { kind: body.kind, format: body.format, range: body.filter.range, from: body.filter.from ?? null, to: body.filter.to ?? null, basis: body.filter.basis, ...accountFilter(body.account) },
         replay: {
           kind: 'sensitive',
           authorize: async (context, guard) => {
@@ -124,10 +132,13 @@ export class AdminReportService {
         const rights = await this.rights.read(context, known);
         this.#requireExport(rights, body.kind);
         const period = this.#period(body.filter, rights.nowMs);
+        if (body.account !== undefined && !(await this.builder.accountExists(context, body.account))) {
+          throw new AppError(body.account.type === 'shop' ? 'SHOP_NOT_FOUND' : 'DRIVER_NOT_FOUND');
+        }
         if ((await this.jobs.openCount(context, known.userId)) >= MAX_OPEN_JOBS) {
           throw new AppError('REPORT_EXPORT_LIMIT');
         }
-        const filter: JsonObject = { range: body.filter.range, basis: body.filter.basis, from_day: period.fromDay, to_day: period.toDay, from_ms: period.fromMs, to_ms: period.toMs };
+        const filter: JsonObject = { range: body.filter.range, basis: body.filter.basis, from_day: period.fromDay, to_day: period.toDay, from_ms: period.fromMs, to_ms: period.toMs, ...accountFilter(body.account) };
         const job = await this.jobs.insert(context, { jobId: randomUUID(), requestedBy: known.userId, kind: body.kind, format: body.format, filter });
         await this.audit.append(context, { requestId: meta.requestId, actorType: rights.role, actorId: known.userId, action: OPERATION_CREATE, resourceType: RESOURCE, resourceId: job.jobId, resourceVersion: 1, outcome: 'SUCCESS', metadata: { kind: body.kind, format: body.format, ...filter } });
         return { status: 200, replayGuard: { actor_user_id: known.userId }, payload: jobView(job) };
@@ -176,20 +187,24 @@ export class AdminReportService {
         }
         const period = this.#storedPeriod(job);
         const basis = job.filter.basis === 'ended' ? 'ended' : 'created';
-        const report = await this.builder.build(context, kind, period, basis, rights, EXPORT_MAX_ROWS);
+        const account = storedAccount(job.filter);
+        if (account !== undefined && (!isCanonicalUuid(account.id) || !(await this.builder.accountExists(context, account)))) {
+          return { ok: false as const, failed: 'ACCOUNT_NOT_FOUND' };
+        }
+        const report = account === undefined ? await this.builder.build(context, kind, period, basis, rights, EXPORT_MAX_ROWS) : await this.builder.buildAccount(context, account, period, basis, rights, EXPORT_MAX_ROWS);
         if (report.truncated) {
           return { ok: false as const, failed: 'TOO_MANY_ROWS' };
         }
         const madeAt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(nowMs));
         const content = renderExport(job.format, report, period, basis, madeAt);
-        return { ok: true as const, content, rows: report.rows.length, period, kind };
+        return { ok: true as const, content, rows: report.rows.length + (report.extra?.rows.length ?? 0), period, kind, token: report.accountToken };
       });
       await this.transactions.withTransaction(async (context) => {
         if (!built.ok) {
           await this.jobs.fail(context, job.jobId, built.failed);
           return;
         }
-        const name = `11ship-${built.kind}-${built.period.fromDay}_${built.period.toDay}-${job.jobId.slice(0, 8)}.${job.format}`;
+        const name = `11ship-${built.kind}${built.token === undefined ? '' : `-${built.token}`}-${built.period.fromDay}_${built.period.toDay}-${job.jobId.slice(0, 8)}.${job.format}`;
         if (!(await this.jobs.complete(context, { jobId: job.jobId, fileName: name, content: built.content, sha256: createHash('sha256').update(built.content).digest('hex'), rowCount: built.rows, keepSeconds: EXPORT_KEEP_SECONDS }))) {
           throw new Error('export job changed under the runner');
         }

@@ -135,6 +135,9 @@ export class AdminReportApi extends ApiClient {
       body.from = q.from;
       body.to = q.to;
     }
+    if (request.accountId !== undefined) {
+      body[q.kind === 'shops' ? 'shop_id' : 'driver_id'] = request.accountId;
+    }
     return this.call({ method: 'POST', path: '/admin/reports/exports', body, csrf, idempotencyKey: request.key }, (data) => parseJob(data));
   }
 }
