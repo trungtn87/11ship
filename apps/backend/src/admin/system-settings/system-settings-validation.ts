@@ -18,6 +18,12 @@ export interface RankingSettingBody {
   readonly reason: string;
 }
 
+export interface MenuModerationSettingBody {
+  readonly expectedVersion: number;
+  readonly menuModerationEnabled: boolean;
+  readonly reason: string;
+}
+
 export interface RememberPhoneSettingBody {
   readonly expectedVersion: number;
   readonly rememberPhoneEnabled: boolean;
@@ -70,6 +76,15 @@ export function parseRankingSettingBody(body: unknown): RankingSettingBody {
     invalid();
   }
   return { expectedVersion, rankingEnabled: source.ranking_enabled, reason: parseReason(source.reason) };
+}
+
+export function parseMenuModerationSettingBody(body: unknown): MenuModerationSettingBody {
+  const source = settingSource(body, 'expected_version,menu_moderation_enabled');
+  const expectedVersion = versionOf(source);
+  if (typeof source.menu_moderation_enabled !== 'boolean') {
+    invalid();
+  }
+  return { expectedVersion, menuModerationEnabled: source.menu_moderation_enabled, reason: parseReason(source.reason) };
 }
 
 export function parseRememberPhoneSettingBody(body: unknown): RememberPhoneSettingBody {

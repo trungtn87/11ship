@@ -35,6 +35,9 @@ import {
   MENU_SCOPE_TYPE,
 } from './menu-constants';
 import { MenuCategoryRow, MenuItemRow, MenuRepository } from './menu-repository';
+import { FlowResult, MenuModerationFlow, ReviewNotice } from './menu-moderation-flow';
+import { MenuModerationRepository } from './menu-moderation-repository';
+import { MenuReviewNotifier } from './menu-review-notifier';
 import { ImageUploadInput, ItemUpdateInput, MenuItemFields } from './menu-validation';
 
 export interface MenuOutcome {
@@ -57,6 +60,9 @@ export class MenuService {
     private readonly activation: ShopActivation,
     private readonly gate: ShopSetupGate,
     private readonly entitlements: ShopEntitlements,
+    private readonly flow: MenuModerationFlow,
+    private readonly moderation: MenuModerationRepository,
+    private readonly notifier: MenuReviewNotifier,
   ) {}
 
   async readOwnMenu(actor: SessionActor): Promise<Record<string, unknown>> {
@@ -189,6 +195,7 @@ export class MenuService {
     idempotencyKey: string | readonly string[] | undefined,
     requestId: string,
   ): Promise<MenuOutcome> {
+    let review: PendingNotice | undefined;
     const outcome = await this.executor.execute(
       {
         scopeType: MENU_SCOPE_TYPE,
@@ -205,13 +212,16 @@ export class MenuService {
         if ((await this.menu.countLiveItems(context, shop.shopId)) >= MENU_ITEMS_MAX_PER_SHOP) {
           throw new AppError('MENU_LIMIT_REACHED');
         }
-        await this.#requireVisibleRoom(context,shop.shopId);
-        const item = await this.menu.insertItem(context, randomUUID(), shop.shopId, input);
+        review = undefined;
+        const created = await this.flow.create(context, shop.shopId, input, await this.flow.enabled(context), () => this.#requireVisibleRoom(context, shop.shopId));
+        const item = created.item;
+        review = pendingOf(shop, created.notice);
         await this.#record(context, requestId, actor.userId, item, MENU_ITEM_CREATE_OPERATION_ID);
         await this.activation.reconcile(context, shop.shopId, requestId, 'menu_change');
         return { status: 201, replayGuard: guardOf(actor.userId, shop.shopId), payload: { item: toItemWire(item) } };
       },
     );
+    await this.#announce(review);
     return { status: outcome.status, payload: outcome.payload };
   }
 
@@ -224,28 +234,28 @@ export class MenuService {
   ): Promise<MenuOutcome> {
     return this.#mutate(actor, itemId, input.expectedVersion, MENU_ITEM_UPDATE_OPERATION_ID, toLogical(input), idempotencyKey, requestId, async (context, shop, current) => {
       await this.#checkReferences(context, shop.shopId, input, current);
-      return this.menu.updateItemFields(context, current, input);
+      return this.flow.update(context, shop.shopId, current, input, await this.flow.enabled(context));
     });
   }
 
   async hideItem(actor: SessionActor, itemId: string, expectedVersion: number, key: string | readonly string[] | undefined, requestId: string): Promise<MenuOutcome> {
-    return this.#mutate(actor, itemId, expectedVersion, MENU_ITEM_HIDE_OPERATION_ID, {}, key, requestId, (context, _shop, current) =>
-      this.menu.setItemStatus(context, current, 'HIDDEN'),
+    return this.#mutate(actor, itemId, expectedVersion, MENU_ITEM_HIDE_OPERATION_ID, {}, key, requestId, async (context, _shop, current) => ({ item: await this.flow.hide(context, current) }),
     );
   }
 
   async showItem(actor: SessionActor, itemId: string, expectedVersion: number, key: string | readonly string[] | undefined, requestId: string): Promise<MenuOutcome> {
-    return this.#mutate(actor, itemId, expectedVersion, MENU_ITEM_SHOW_OPERATION_ID, {}, key, requestId, async (context, shop, current) => {
-      if(current.status!=='VISIBLE')await this.#requireVisibleRoom(context,shop.shopId);
-      return this.menu.setItemStatus(context, current, 'VISIBLE');
-    },
+    return this.#mutate(actor, itemId, expectedVersion, MENU_ITEM_SHOW_OPERATION_ID, {}, key, requestId, async (context, shop, current) =>
+      this.flow.show(context, shop.shopId, current, await this.flow.enabled(context), () => this.#requireVisibleRoom(context, shop.shopId)),
     );
   }
 
   async deleteItem(actor: SessionActor, itemId: string, expectedVersion: number, key: string | readonly string[] | undefined, requestId: string): Promise<MenuOutcome> {
-    return this.#mutate(actor, itemId, expectedVersion, MENU_ITEM_DELETE_OPERATION_ID, {}, key, requestId, (context, _shop, current) =>
-      this.menu.softDeleteItem(context, current),
-    );
+    return this.#mutate(actor, itemId, expectedVersion, MENU_ITEM_DELETE_OPERATION_ID, {}, key, requestId, async (context, _shop, current) => {
+      if (current.moderationState === 'PENDING_REVIEW') {
+        await this.moderation.supersedePending(context, current.itemId);
+      }
+      return { item: await this.menu.softDeleteItem(context, current) };
+    });
   }
 
   async #mutate(
@@ -256,8 +266,9 @@ export class MenuService {
     extraLogical: Record<string, unknown>,
     idempotencyKey: string | readonly string[] | undefined,
     requestId: string,
-    change: (context: TransactionContext, shop: ShopRow, current: MenuItemRow) => Promise<MenuItemRow>,
+    change: (context: TransactionContext, shop: ShopRow, current: MenuItemRow) => Promise<FlowResult>,
   ): Promise<MenuOutcome> {
+    let review: PendingNotice | undefined;
     const outcome = await this.executor.execute(
       {
         scopeType: MENU_SCOPE_TYPE,
@@ -277,13 +288,23 @@ export class MenuService {
         if (current.version !== expectedVersion) {
           throw new AppError('VERSION_CONFLICT');
         }
-        const item = await change(context, shop, current);
+        review = undefined;
+        const changed = await change(context, shop, current);
+        const item = changed.item;
+        review = pendingOf(shop, changed.notice);
         await this.#record(context, requestId, actor.userId, item, operationId);
         await this.activation.reconcile(context, shop.shopId, requestId, 'menu_change');
         return { status: 200, replayGuard: guardOf(actor.userId, shop.shopId), payload: { item: toItemWire(item) } };
       },
     );
+    await this.#announce(review);
     return { status: outcome.status, payload: outcome.payload };
+  }
+
+  async #announce(review: PendingNotice | undefined): Promise<void> {
+    if (review !== undefined) {
+      await this.notifier.notify(review.shopName, review.notice);
+    }
   }
 
   async #checkReferences(
@@ -354,6 +375,15 @@ export class MenuService {
   }
 }
 
+interface PendingNotice {
+  readonly shopName: string;
+  readonly notice: ReviewNotice;
+}
+
+function pendingOf(shop: ShopRow, notice: ReviewNotice | undefined): PendingNotice | undefined {
+  return notice === undefined ? undefined : { shopName: shop.name, notice };
+}
+
 function guardOf(userId: string, shopId: string): JsonObject {
   return { user_id: userId, shop_id: shopId };
 }
@@ -383,5 +413,7 @@ export function toItemWire(item: MenuItemRow): JsonObject {
     image_id: item.imageId,
     status: item.status,
     version: item.version,
+    moderation_state: item.moderationState,
+    moderation_reason: item.moderationReason,
   };
 }

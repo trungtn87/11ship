@@ -81,6 +81,10 @@ export class OpsEngine {
     return this.#adminBase === undefined ? undefined : `${this.#adminBase.replace(/\/+$/, '')}${INCIDENT_LINK_PATH}${code}`;
   }
 
+  adminUrl(path: string): string | undefined {
+    return this.#adminBase === undefined ? undefined : `${this.#adminBase.replace(/\/+$/, '')}${path}`;
+  }
+
   async observe(context: TransactionContext, r: CheckReport): Promise<ObserveOutcome> {
     const { current } = await this.repo.observe(context, {
       checkKey: r.checkKey,
@@ -453,7 +457,7 @@ export class OpsEngine {
     };
   }
 
-  async enqueueFreeNotice(context: TransactionContext, kind: Extract<NotificationKind, 'TEST' | 'DEPLOY' | 'MAINTENANCE'>, severity: DiscordSeverity, content: Record<string, unknown>, dedupeKey: string): Promise<NotificationRow | undefined> {
+  async enqueueFreeNotice(context: TransactionContext, kind: Extract<NotificationKind, 'TEST' | 'DEPLOY' | 'MAINTENANCE' | 'MENU_REVIEW'>, severity: DiscordSeverity, content: Record<string, unknown>, dedupeKey: string): Promise<NotificationRow | undefined> {
     const eff = await this.settings.load(context);
     const skipReason = this.#skipReason(eff, severity === 'INFO' ? 'CRITICAL' : severity, false);
     return this.incidents.enqueue(context, {

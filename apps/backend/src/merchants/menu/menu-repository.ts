@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { TechnicalError } from '../../platform/common/app-errors';
 import { TransactionContext } from '../../platform/transaction/transaction-context';
 import { toSafeInteger } from '../shop/shop-db';
-import { MenuImageContentType, MenuItemStatus } from './menu-constants';
+import { MenuImageContentType, MenuItemStatus, MenuModerationState } from './menu-constants';
 import { MenuItemFields } from './menu-validation';
 
 export interface MenuCategoryRow {
@@ -21,7 +21,31 @@ export interface MenuItemRow {
   readonly description?: string | null;
   readonly status: MenuItemStatus;
   readonly version: number;
+  readonly moderationState: MenuModerationState;
+  readonly moderationReason: string | null;
+  readonly contentApproved: boolean;
 }
+
+export interface ItemPatch {
+  readonly name?: string;
+  readonly imageId?: string | null;
+  readonly description?: string | null;
+  readonly priceVnd?: number;
+  readonly categoryId?: string;
+  readonly status?: Exclude<MenuItemStatus, 'DELETED'>;
+  readonly moderationState?: MenuModerationState;
+  readonly moderationReason?: string | null;
+  readonly contentApproved?: boolean;
+}
+
+export interface ItemInsertState {
+  readonly status: 'VISIBLE' | 'HIDDEN';
+  readonly moderationState: MenuModerationState;
+  readonly moderationReason: string | null;
+  readonly contentApproved: boolean;
+}
+
+const APPROVED_VISIBLE: ItemInsertState = { status: 'VISIBLE', moderationState: 'APPROVED', moderationReason: null, contentApproved: true };
 
 interface RawItem {
   item_id: string;
@@ -33,9 +57,12 @@ interface RawItem {
   image_id: string | null;
   status: MenuItemStatus;
   version: string;
+  moderation_state: MenuModerationState;
+  moderation_reason: string | null;
+  content_approved: boolean;
 }
 
-const ITEM_COLUMNS = 'item_id, shop_id, category_id, name, price_vnd, image_id, description, status, version';
+const ITEM_COLUMNS = 'item_id, shop_id, category_id, name, price_vnd, image_id, description, status, version, moderation_state, moderation_reason, content_approved';
 
 function toItem(row: RawItem): MenuItemRow {
   return {
@@ -48,6 +75,9 @@ function toItem(row: RawItem): MenuItemRow {
     description: row.description ?? null,
     status: row.status,
     version: toSafeInteger(row.version),
+    moderationState: row.moderation_state,
+    moderationReason: row.moderation_reason,
+    contentApproved: row.content_approved,
   };
 }
 
@@ -141,6 +171,7 @@ export class MenuRepository {
          SELECT i.image_id FROM app.menu_images i
           WHERE i.created_at < clock_timestamp() - make_interval(secs => $2::double precision)
             AND NOT EXISTS (SELECT 1 FROM app.menu_items m WHERE m.image_id = i.image_id)
+            AND NOT EXISTS (SELECT 1 FROM app.menu_item_revisions r WHERE r.image_id = i.image_id AND r.review_state = 'PENDING_REVIEW')
           ORDER BY i.created_at LIMIT $1::int FOR UPDATE OF i SKIP LOCKED
        ), gone AS (
          DELETE FROM app.menu_images g USING doomed d WHERE g.image_id = d.image_id RETURNING g.byte_size
@@ -176,13 +207,13 @@ export class MenuRepository {
     return result.rows.map(toItem);
   }
 
-  async insertItem(context: TransactionContext, itemId: string, shopId: string, fields: MenuItemFields): Promise<MenuItemRow> {
+  async insertItem(context: TransactionContext, itemId: string, shopId: string, fields: MenuItemFields, state: ItemInsertState = APPROVED_VISIBLE): Promise<MenuItemRow> {
     const result = await context.query<RawItem>(
-      `INSERT INTO app.menu_items (item_id, shop_id, category_id, name, price_vnd, image_id, description, status, version, created_at, updated_at)
-       SELECT $1::uuid, $2::uuid, $3::uuid, $4, $5::integer, $6::uuid, $7::text, 'VISIBLE', 1, clock.t, clock.t
+      `INSERT INTO app.menu_items (item_id, shop_id, category_id, name, price_vnd, image_id, description, status, version, created_at, updated_at, moderation_state, moderation_reason, content_approved)
+       SELECT $1::uuid, $2::uuid, $3::uuid, $4, $5::integer, $6::uuid, $7::text, $8, 1, clock.t, clock.t, $9, $10::text, $11::boolean
          FROM (SELECT date_trunc('milliseconds', clock_timestamp()) AS t) AS clock
        RETURNING ${ITEM_COLUMNS}`,
-      [itemId, shopId, fields.categoryId, fields.name, fields.priceVnd, fields.imageId, fields.description ?? null],
+      [itemId, shopId, fields.categoryId, fields.name, fields.priceVnd, fields.imageId, fields.description ?? null, state.status, state.moderationState, state.moderationReason, state.contentApproved],
     );
     const row = result.rows[0];
     if (row === undefined) {
@@ -199,6 +230,34 @@ export class MenuRepository {
       [fields.name, fields.priceVnd, fields.categoryId, fields.imageId, fields.description === undefined ? current.description ?? null : fields.description],
       "status <> 'DELETED'",
     );
+  }
+
+  async patchItem(context: TransactionContext, current: MenuItemRow, patch: ItemPatch): Promise<MenuItemRow> {
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    const put = (column: string, cast: string, value: unknown): void => {
+      values.push(value);
+      sets.push(column + ' = $' + String(values.length + 2) + cast);
+    };
+    if (patch.name !== undefined) put('name', '', patch.name);
+    if (patch.imageId !== undefined) put('image_id', '::uuid', patch.imageId);
+    if (patch.description !== undefined) put('description', '::text', patch.description);
+    if (patch.priceVnd !== undefined) put('price_vnd', '::integer', patch.priceVnd);
+    if (patch.categoryId !== undefined) put('category_id', '::uuid', patch.categoryId);
+    if (patch.status !== undefined) put('status', '', patch.status);
+    if (patch.moderationState !== undefined) put('moderation_state', '', patch.moderationState);
+    if (patch.moderationReason !== undefined) put('moderation_reason', '::text', patch.moderationReason);
+    if (patch.contentApproved !== undefined) put('content_approved', '::boolean', patch.contentApproved);
+    if (sets.length === 0) {
+      return current;
+    }
+    return this.#update(context, current, sets.join(', '), values, "status <> 'DELETED'");
+  }
+
+  async lockItemById(context: TransactionContext, itemId: string): Promise<MenuItemRow | undefined> {
+    const result = await context.query<RawItem>(`SELECT ${ITEM_COLUMNS} FROM app.menu_items WHERE item_id = $1::uuid FOR UPDATE`, [itemId]);
+    const row = result.rows[0];
+    return row === undefined ? undefined : toItem(row);
   }
 
   async setItemStatus(context: TransactionContext, current: MenuItemRow, status: Exclude<MenuItemStatus, 'DELETED'>): Promise<MenuItemRow> {
