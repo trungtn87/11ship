@@ -699,7 +699,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     const groupVersion = async () => Number((await pool.query<{ v: string }>('SELECT sum(version)::text AS v FROM app.wallet_fee_parameters')).rows[0]!.v);
     const sixKeys = async (extra: Record<string, number> = {}) => {
       const now = await current();
-      return { expected_version: await groupVersion(), shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent, ...extra };
+      return { expected_version: await groupVersion(), shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shop_debt_cap_vnd: now.shop_debt_cap_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent, ...extra };
     };
 
     it('six keys (the screen of #565) save and keep the current withdrawal minimum; seven keys change it', async () => {
@@ -716,6 +716,30 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
         await expect(feeService.update('t', 'c', parseWalletFeeParametersBody({ ...six, expected_version: 1 }), key(), meta())).rejects.toMatchObject({ code: 'WALLET_FEE_PARAMETER_VERSION_CONFLICT' });
       } finally {
         await setParams({ withdrawalMin: 50_000, shopFee: 10_000 });
+      }
+    });
+  });
+
+  describe('the debt cap parameter', () => {
+    it('is saved with the group version, a change row, an audit row and an outbox event; a body without it is refused', async () => {
+      await asAdmin();
+      const now = Object.fromEntries((await pool.query<{ param_key: string; int_value: string }>('SELECT param_key, int_value::text FROM app.wallet_fee_parameters')).rows.map((row) => [row.param_key, Number(row.int_value)]));
+      const version = Number((await pool.query<{ v: string }>('SELECT sum(version)::text AS v FROM app.wallet_fee_parameters')).rows[0]!.v);
+      const body = { expected_version: version, shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent };
+      expect(() => parseWalletFeeParametersBody(body)).toThrow();
+      try {
+        const done = await feeService.update('t', 'c', parseWalletFeeParametersBody({ ...body, shop_debt_cap_vnd: 50_000 }), key(), meta());
+        expect(done.status).toBe(200);
+        expect((await pool.query<{ int_value: string }>(`SELECT int_value::text FROM app.wallet_fee_parameters WHERE param_key = 'shop_debt_cap_vnd'`)).rows[0]?.int_value).toBe('50000');
+        const changes = await pool.query<{ old_value: string; new_value: string }>(`SELECT old_value::text, new_value::text FROM app.wallet_fee_parameter_changes WHERE param_key = 'shop_debt_cap_vnd' ORDER BY changed_at DESC LIMIT 1`);
+        expect(changes.rows).toEqual([{ old_value: '0', new_value: '50000' }]);
+        const audit = await pool.query(`SELECT 1 FROM app.audit_logs WHERE action = 'admin.wallet_fee_parameters.update.v1' AND metadata->>'param_key' = 'shop_debt_cap_vnd' AND metadata->>'new_value' = '50000'`);
+        expect(audit.rowCount).toBeGreaterThanOrEqual(1);
+        const outbox = await pool.query(`SELECT 1 FROM app.outbox_events WHERE event_type = 'wallet.fee_parameter.changed.v1' AND resource_id = 'shop_debt_cap_vnd'`);
+        expect(outbox.rowCount).toBeGreaterThanOrEqual(1);
+        await expect(feeService.update('t', 'c', parseWalletFeeParametersBody({ ...body, shop_debt_cap_vnd: 0 }), key(), meta())).rejects.toMatchObject({ code: 'WALLET_FEE_PARAMETER_VERSION_CONFLICT' });
+      } finally {
+        await pool.query(`UPDATE app.wallet_fee_parameters SET int_value = 0 WHERE param_key = 'shop_debt_cap_vnd'`);
       }
     });
   });

@@ -9,6 +9,8 @@ import { TransactionManager } from '../../platform/transaction/transaction-manag
 import { TopupRequestRepository } from '../wallet/topup-request-repository';
 import { ShopWalletOverview, ShopWalletService } from './shop-wallet-service';
 import { ShopWalletRepository, TopupRequestRow } from './shop-wallet-repository';
+import { FeeAccrualListQuery } from './shop-fee-accrual-validation';
+import { encodeCursor } from '../wallet-topup/topup-request-validation';
 
 const SCOPE_TYPE = 'user';
 const OPERATION_CREATE = 'shop.wallet.topup_request.create.v1';
@@ -28,6 +30,8 @@ export function overviewView(overview: ShopWalletOverview): JsonObject {
     fee_free_now: overview.feeFreeNow,
     can_accept_orders: overview.canAcceptOrders,
     topup_min_vnd: number(overview.topupMinVnd),
+    debt_cap_vnd: number(overview.debtCapVnd),
+    available_after_debt_vnd: number(overview.availableAfterDebtVnd),
   };
 }
 
@@ -50,6 +54,19 @@ export class ShopWalletApiService {
     return this.transactions.withTransaction(async (context) => {
       const { shop } = await this.actors.shopWriter(context, principal);
       return overviewView(await this.wallets.overview(context, shop.shopId));
+    });
+  }
+
+  async feeAccruals(principal: AuthPrincipal, query: FeeAccrualListQuery): Promise<JsonObject> {
+    return this.transactions.withTransaction(async (context) => {
+      const { shop } = await this.actors.shopReader(context, principal);
+      const rows = await this.repository.listAccruals(context, shop.shopId, { limit: query.limit + 1, after: query.after });
+      const page = rows.slice(0, query.limit);
+      const last = page[page.length - 1];
+      return {
+        items: page.map((row) => ({ order_id: row.orderId, fee_vnd: number(row.feeVnd), accrued_at: new Date(row.createdAtMs).toISOString(), month: row.month })),
+        next_cursor: rows.length > query.limit && last !== undefined ? encodeCursor(last.createdAtMs, last.accrualId) : null,
+      };
     });
   }
 

@@ -9,6 +9,7 @@ import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { ShopWalletRepository } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-repository';
 import { ShopWalletService } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-service';
+import { overviewView } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-api-service';
 import { CommissionHoldService } from '../../apps/backend/src/finance/wallet/commission-hold-service';
 import { ShipperPromoService } from '../../apps/backend/src/finance/wallet/shipper-promo-service';
 import { TopupAutoLookupRepository } from '../../apps/backend/src/finance/wallet/topup-auto-lookup-repository';
@@ -39,7 +40,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
   const tx = <T>(work: (context: TransactionContext) => Promise<T>): Promise<T> => manager().withTransaction(work);
   const contextOf = (client: PoolClient): TransactionContext => ({ isActive: true, query: (text, values) => client.query(text, values as unknown[] | undefined) });
 
-  async function setParams(values: { shipperPromo?: number; shopPromo?: number; shopFee?: number; topupMin?: number; refundMinOrders?: number; refundPercent?: number }): Promise<void> {
+  async function setParams(values: { shipperPromo?: number; shopPromo?: number; shopFee?: number; topupMin?: number; refundMinOrders?: number; refundPercent?: number; debtCap?: number }): Promise<void> {
     const map: [string, number | undefined][] = [
       ['shipper_monthly_promo_vnd', values.shipperPromo],
       ['shop_monthly_promo_vnd', values.shopPromo],
@@ -47,6 +48,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       ['shop_topup_min_vnd', values.topupMin],
       ['shipper_promo_refund_min_orders', values.refundMinOrders],
       ['shipper_promo_refund_percent', values.refundPercent],
+      ['shop_debt_cap_vnd', values.debtCap],
     ];
     for (const [key, value] of map) {
       if (value !== undefined) {
@@ -125,7 +127,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
   });
 
   afterEach(async () => {
-    await setParams({ shipperPromo: 0, shopPromo: 0, shopFee: 10_000, topupMin: 100_000, refundMinOrders: 100, refundPercent: 10 });
+    await setParams({ shipperPromo: 0, shopPromo: 0, shopFee: 10_000, topupMin: 100_000, refundMinOrders: 100, refundPercent: 10, debtCap: 0 });
   });
 
   afterAll(async () => {
@@ -133,12 +135,13 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'shipper_promo_refunds', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
+      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_arrears_payments', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'shipper_promo_refunds', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
       const wallets = `SELECT wallet_id FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])`;
       await client.query(`DELETE FROM app.shop_wallet_ledger_entries WHERE wallet_id IN (${wallets})`, [shopIds]);
+      await client.query(`DELETE FROM app.shop_wallet_arrears_payments WHERE wallet_id IN (${wallets})`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_settlements WHERE wallet_id IN (${wallets})`, [shopIds]);
       await client.query('DELETE FROM app.shop_fee_accruals WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_topups WHERE wallet_id IN (${wallets})`, [shopIds]);
@@ -223,8 +226,8 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(ledger.rows).toEqual([{ entry_kind: 'TOPUP', delta_vnd: '100000', balance_after_vnd: '100000' }, { entry_kind: 'MONTH_DEBIT', delta_vnd: '-30000', balance_after_vnd: '70000' }]);
     });
 
-    it('promotion pays only the shortfall, once; the unpaid rest is arrears that blocks acceptance until a top-up covers it, then is paid first', async () => {
-      await setParams({ shopPromo: 12_000 });
+    it('promotion pays only the shortfall, once; the unpaid rest is arrears that a top-up pays at once, so no later settlement collects it twice', async () => {
+      await setParams({ shopPromo: 12_000, debtCap: 8_000 });
       const { shopId, userId } = await makeShop();
       await topup(shopId, userId, 100_000, `FT${randomUUID().slice(0, 8)}`);
       for (let i = 0; i < 12; i += 1) {
@@ -237,13 +240,13 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await settlementsOf(shopId)).toEqual([{ month_key: '2026-12-01', accrued_vnd: '120000', arrears_in_vnd: '0', from_main_vnd: '100000', from_promo_vnd: '12000', arrears_out_vnd: '8000' }]);
       expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '8000' });
       expect((await tx((context) => shopWallets.overview(context, shopId, JAN(2)))).promoRemainingVnd).toBe(12_000n);
-      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(false);
+      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(true);
       await setParams({ shopPromo: 0 });
       expect((await tx((context) => shopWallets.overview(context, shopId, JAN(3)))).promoRemainingVnd).toBe(12_000n);
       await topup(shopId, userId, 100_000, `FT${randomUUID().slice(0, 8)}`, JAN(3));
       expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(4)))).toBe(true);
       await tx((context) => shopWallets.overview(context, shopId, vn(2027, 2, 1, 0, 0)));
-      expect((await settlementsOf(shopId)).map((s) => [s.month_key, s.arrears_in_vnd, s.from_main_vnd, s.arrears_out_vnd])).toEqual([['2026-12-01', '0', '100000', '8000'], ['2027-01-01', '8000', '8000', '0']]);
+      expect((await settlementsOf(shopId)).map((s) => [s.month_key, s.arrears_in_vnd, s.from_main_vnd, s.arrears_out_vnd])).toEqual([['2026-12-01', '0', '100000', '8000']]);
       expect(await walletOf(shopId)).toEqual({ balance_vnd: '92000', arrears_vnd: '0' });
       const bucket = await pool.query<{ granted_vnd: string; used_vnd: string }>(`SELECT granted_vnd::text, used_vnd::text FROM app.shop_promo_buckets WHERE shop_id = $1::uuid AND month_key = '2026-12-01'`, [shopId]);
       expect(bucket.rows).toEqual([{ granted_vnd: '12000', used_vnd: '12000' }]);
@@ -273,6 +276,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     });
 
     it('the SHOP_FEE_FREE_UNTIL window: no fee and always accepting while open; the fee applies from the end instant', async () => {
+      await setParams({ debtCap: 10_000 });
       const until = DEC(10);
       const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: until } } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
       const { shopId, userId } = await makeShop();
@@ -301,8 +305,8 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await walletOf(shopId)).toEqual({ balance_vnd: String(11_000 - 10_000 + 1_000), arrears_vnd: '0' });
     });
 
-    it('the arrears are paid by the main wallet, never unlocked by the new month promotion (wallet 0, arrears 8000, new promotion 12000: blocked)', async () => {
-      await setParams({ shopPromo: 12_000 });
+    it('the arrears count against the cap and the new month promotion counts as cover (wallet 0, arrears 8000, new promotion 12000, cap 8000: accepted; cap 8000 with no promotion: blocked)', async () => {
+      await setParams({ shopPromo: 12_000, debtCap: 8_000 });
       const { shopId, userId } = await makeShop();
       await topup(shopId, userId, 100_000, `AR${randomUUID().slice(0, 8)}`);
       for (let i = 0; i < 12; i += 1) {
@@ -310,9 +314,9 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
         await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(3 + i) }));
       }
       const january = await tx((context) => shopWallets.overview(context, shopId, JAN(2)));
-      expect([january.balanceVnd, january.arrearsVnd, january.promoRemainingVnd, january.canAcceptOrders]).toEqual([0n, 8_000n, 12_000n, false]);
-      await setParams({ shopFee: 0 });
-      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(true);
+      expect([january.balanceVnd, january.arrearsVnd, january.promoRemainingVnd, january.canAcceptOrders]).toEqual([0n, 8_000n, 12_000n, true]);
+      const february = await tx((context) => shopWallets.overview(context, shopId, vn(2027, 2, 2)));
+      expect([february.arrearsVnd, february.promoRemainingVnd, february.canAcceptOrders]).toEqual([0n, 12_000n, true]);
     });
 
     it('the first touch of a month is a webhook or a read: either order gives the same main balance and arrears (the closed month is settled before the new money)', async () => {
@@ -334,7 +338,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       };
       const webhookFirst = await run(false);
       const readFirst = await run(true);
-      expect(webhookFirst).toEqual({ wallet: { balance_vnd: '100000', arrears_vnd: '30000' }, settlements: [['2026-12-01', '0', '30000']] });
+      expect(webhookFirst).toEqual({ wallet: { balance_vnd: '70000', arrears_vnd: '0' }, settlements: [['2026-12-01', '0', '30000']] });
       expect(readFirst).toEqual(webhookFirst);
     });
 
@@ -444,6 +448,513 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
         ['2027-02-01', '200000', '100000', '100000'],
         ['2027-03-01', '100000', '100000', '0'],
       ]);
+    });
+  });
+
+  describe('arrears paid out of a top-up, and the debt cap', () => {
+    const requestOf = (shopId: string, userId: string, amount: number) => tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: BigInt(amount), nowMs: DEC(1) }));
+    const creditOf = (row: { walletId: string; requestId: string }, amount: number, reference: string, nowMs = JAN(2)) =>
+      tx((context) =>
+        shopWallets.creditTopupFromBank(context, { walletId: row.walletId, requestId: row.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: BigInt(amount), receivedAtIso: new Date().toISOString(), nowMs }),
+      );
+    const ledgerOf = async (shopId: string) =>
+      (
+        await pool.query<{ sequence_no: string; entry_kind: string; delta_vnd: string; balance_after_vnd: string }>(
+          `SELECT l.sequence_no::text, l.entry_kind, l.delta_vnd::text, l.balance_after_vnd::text FROM app.shop_wallet_ledger_entries l JOIN app.shop_wallets w ON w.wallet_id = l.wallet_id WHERE w.shop_id = $1::uuid ORDER BY l.sequence_no`,
+          [shopId],
+        )
+      ).rows.map((row) => [row.sequence_no, row.entry_kind, row.delta_vnd, row.balance_after_vnd]);
+    const paymentsOf = async (shopId: string) =>
+      (
+        await pool.query<{ amount_vnd: string; arrears_before_vnd: string; arrears_after_vnd: string }>(
+          `SELECT p.amount_vnd::text, p.arrears_before_vnd::text, p.arrears_after_vnd::text FROM app.shop_wallet_arrears_payments p JOIN app.shop_wallets w ON w.wallet_id = p.wallet_id WHERE w.shop_id = $1::uuid ORDER BY p.created_at`,
+          [shopId],
+        )
+      ).rows.map((row) => [row.amount_vnd, row.arrears_before_vnd, row.arrears_after_vnd]);
+    const sumOfLedger = async (shopId: string) =>
+      (await pool.query<{ ledger: string; balance: string }>(
+        `SELECT COALESCE(sum(l.delta_vnd), 0)::text AS ledger, max(w.balance_vnd)::text AS balance FROM app.shop_wallets w LEFT JOIN app.shop_wallet_ledger_entries l ON l.wallet_id = w.wallet_id WHERE w.shop_id = $1::uuid`,
+        [shopId],
+      )).rows[0];
+    async function indebted(orders: number): Promise<{ shopId: string; userId: string }> {
+      const shop = await makeShop();
+      for (let i = 0; i < orders; i += 1) {
+        const orderId = await makeOrder(shop.shopId, shop.userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: shop.shopId, orderId, nowMs: DEC(3 + i) }));
+      }
+      await tx((context) => shopWallets.overview(context, shop.shopId, JAN(1, 0)));
+      expect(await walletOf(shop.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: String(orders * 10_000) });
+      return shop;
+    }
+
+    it('a top-up of 100000 against arrears 30000 leaves 70000 and arrears 0, with a chained ledger and balance = SUM(ledger)', async () => {
+      const { shopId, userId } = await indebted(3);
+      await topup(shopId, userId, 100_000, `AP${randomUUID().slice(0, 8)}`, JAN(2));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+      expect(await ledgerOf(shopId)).toEqual([
+        ['1', 'TOPUP', '100000', '100000'],
+        ['2', 'ARREARS_DEBIT', '-30000', '70000'],
+      ]);
+      expect(await paymentsOf(shopId)).toEqual([['30000', '30000', '0']]);
+      expect(await sumOfLedger(shopId)).toEqual({ ledger: '70000', balance: '70000' });
+    });
+
+    it('a top-up of 10000 against arrears 30000 leaves 0 and arrears 20000', async () => {
+      await setParams({ topupMin: 10_000 });
+      const { shopId, userId } = await indebted(3);
+      await topup(shopId, userId, 10_000, `AP${randomUUID().slice(0, 8)}`, JAN(2));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '20000' });
+      expect(await paymentsOf(shopId)).toEqual([['10000', '30000', '20000']]);
+      expect(await sumOfLedger(shopId)).toEqual({ ledger: '0', balance: '0' });
+    });
+
+    it('an empty shop (no wallet yet) tops up with no arrears payment and no extra ledger row', async () => {
+      const { shopId, userId } = await makeShop();
+      await topup(shopId, userId, 100_000, `AP${randomUUID().slice(0, 8)}`, JAN(2));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '0' });
+      expect(await ledgerOf(shopId)).toEqual([['1', 'TOPUP', '100000', '100000']]);
+      expect(await paymentsOf(shopId)).toEqual([]);
+    });
+
+    it('the fees of the open month are not taken by the top-up, and the next settlement never collects the paid arrears again', async () => {
+      const { shopId, userId } = await indebted(3);
+      const orderId = await makeOrder(shopId, userId);
+      await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: JAN(3) }));
+      await topup(shopId, userId, 100_000, `AP${randomUUID().slice(0, 8)}`, JAN(4));
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+      await tx((context) => shopWallets.overview(context, shopId, vn(2027, 2, 1, 0)));
+      expect((await settlementsOf(shopId)).map((row) => [row.month_key, row.accrued_vnd, row.arrears_in_vnd, row.from_main_vnd, row.arrears_out_vnd])).toEqual([
+        ['2026-12-01', '30000', '0', '0', '30000'],
+        ['2027-01-01', '10000', '0', '10000', '0'],
+      ]);
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '60000', arrears_vnd: '0' });
+    });
+
+    it('the same bank transaction delivered twice pays the arrears once', async () => {
+      const { shopId, userId } = await indebted(3);
+      const row = await requestOf(shopId, userId, 100_000);
+      const reference = `AP${randomUUID().slice(0, 8)}`;
+      const results = await Promise.all([creditOf(row, 100_000, reference), creditOf(row, 100_000, reference)]);
+      expect(results.map((result) => result.kind).sort()).toEqual(['credited', 'not_pending']);
+      expect(await creditOf(row, 100_000, reference)).toMatchObject({ kind: 'not_pending' });
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+      expect(await paymentsOf(shopId)).toEqual([['30000', '30000', '0']]);
+    });
+
+    it('a failure after the credit rolls everything back: no top-up, no payment, wallet unchanged, request still PENDING', async () => {
+      const { shopId, userId } = await indebted(3);
+      const row = await requestOf(shopId, userId, 100_000);
+      await expect(
+        tx(async (context) => {
+          await shopWallets.creditTopupFromBank(context, { walletId: row.walletId, requestId: row.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: `AP${randomUUID().slice(0, 8)}`, amountVnd: 100_000n, receivedAtIso: new Date().toISOString(), nowMs: JAN(2) });
+          throw new Error('crash after the credit');
+        }),
+      ).rejects.toThrow('crash after the credit');
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '30000' });
+      expect(await paymentsOf(shopId)).toEqual([]);
+      expect((await pool.query('SELECT 1 FROM app.shop_wallet_topups WHERE wallet_id = $1::uuid', [row.walletId])).rowCount).toBe(0);
+      expect((await pool.query<{ state: string }>('SELECT state FROM app.shop_wallet_topup_requests WHERE request_id = $1::uuid', [row.requestId])).rows[0]?.state).toBe('PENDING');
+      expect(await creditOf(row, 100_000, `AP${randomUUID().slice(0, 8)}`)).toMatchObject({ kind: 'credited' });
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+    });
+
+    it('a top-up racing the first settlement of the month, and two top-ups racing each other, never make the balance or the arrears negative nor pay twice', async () => {
+      await setParams({ topupMin: 10_000 });
+      const first = await makeShop();
+      for (const day of [3, 4, 5]) {
+        const orderId = await makeOrder(first.shopId, first.userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: first.shopId, orderId, nowMs: DEC(day) }));
+      }
+      const row = await requestOf(first.shopId, first.userId, 100_000);
+      await Promise.all([tx((context) => shopWallets.overview(context, first.shopId, JAN(1, 0))), creditOf(row, 100_000, `AP${randomUUID().slice(0, 8)}`, JAN(1, 0, 5))]);
+      expect(await walletOf(first.shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+      expect(await paymentsOf(first.shopId)).toEqual([['30000', '30000', '0']]);
+      expect(await sumOfLedger(first.shopId)).toEqual({ ledger: '70000', balance: '70000' });
+
+      const second = await indebted(3);
+      const rows = [await requestOf(second.shopId, second.userId, 10_000), await requestOf(second.shopId, second.userId, 10_000)];
+      await Promise.all(rows.map((item, index) => creditOf(item, 10_000, `AQ${index}${randomUUID().slice(0, 8)}`)));
+      expect(await walletOf(second.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '10000' });
+      expect(await paymentsOf(second.shopId)).toEqual([['10000', '30000', '20000'], ['10000', '20000', '10000']]);
+      expect(await sumOfLedger(second.shopId)).toEqual({ ledger: '0', balance: '0' });
+    });
+
+    it('the cap: 0 never blocks; 50000 blocks exactly when fees not covered by wallet and promotion reach it; a top-up reopens', async () => {
+      await setParams({ shopFee: 1_000, shopPromo: 30_000, debtCap: 50_000 });
+      const { shopId, userId } = await makeShop();
+      const completeOrders = async (count: number) => {
+        for (let i = 0; i < count; i += 1) {
+          const orderId = await makeOrder(shopId, userId);
+          await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(5) }));
+        }
+      };
+      await completeOrders(79);
+      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, DEC(6)))).toBe(true);
+      await completeOrders(1);
+      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, DEC(6)))).toBe(false);
+      const view = await tx((context) => shopWallets.overview(context, shopId, DEC(6)));
+      expect([view.debtCapVnd, view.owedVnd, view.availableAfterDebtVnd, view.canAcceptOrders]).toEqual([50_000n, 80_000n, -80_000n, false]);
+      await setParams({ topupMin: 1_000 });
+      await topup(shopId, userId, 1_000, `CP${randomUUID().slice(0, 8)}`, DEC(7));
+      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, DEC(8)))).toBe(true);
+      await setParams({ debtCap: 0 });
+      await completeOrders(50);
+      expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, DEC(9)))).toBe(true);
+    });
+
+    it('two confirms at the edge of the cap both pass, and the debt then exceeds the cap by at most one order', async () => {
+      await setParams({ shopFee: 1_000, shopPromo: 0, debtCap: 10_000 });
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 9; i += 1) {
+        const orderId = await makeOrder(shopId, userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(5) }));
+      }
+      const flows = await Promise.all(
+        [0, 1].map(async () => {
+          const accepted = await tx((context) => shopWallets.canAcceptOrders(context, shopId, DEC(6)));
+          if (accepted) {
+            const orderId = await makeOrder(shopId, userId);
+            await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(6) }));
+          }
+          return accepted;
+        }),
+      );
+      expect(flows.filter(Boolean).length).toBeGreaterThanOrEqual(1);
+      const after = await tx((context) => shopWallets.overview(context, shopId, DEC(7)));
+      expect(after.owedVnd).toBeLessThanOrEqual(11_000n);
+      expect(after.canAcceptOrders).toBe(false);
+    });
+
+    it('lists the fee accruals of a shop newest first, a page at a time, and never another shop', async () => {
+      const mine = await makeShop();
+      const other = await makeShop();
+      const orderIds: string[] = [];
+      for (let i = 0; i < 5; i += 1) {
+        const orderId = await makeOrder(mine.shopId, mine.userId);
+        orderIds.push(orderId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: mine.shopId, orderId, nowMs: DEC(5) }));
+      }
+      const otherOrder = await makeOrder(other.shopId, other.userId);
+      await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: other.shopId, orderId: otherOrder, nowMs: DEC(5) }));
+      const pageOne = await tx((context) => repository.listAccruals(context, mine.shopId, { limit: 3, after: undefined }));
+      expect(pageOne.map((row) => row.orderId)).toEqual([...orderIds].reverse().slice(0, 3));
+      const last = pageOne[2]!;
+      const pageTwo = await tx((context) => repository.listAccruals(context, mine.shopId, { limit: 3, after: { createdAtMs: last.createdAtMs, accrualId: last.accrualId } }));
+      expect(pageTwo.map((row) => row.orderId)).toEqual([...orderIds].reverse().slice(3));
+      expect(pageOne[0]).toMatchObject({ feeVnd: 10_000n, month: '2026-12' });
+      expect(await tx((context) => repository.listAccruals(context, randomUUID(), { limit: 5, after: undefined }))).toEqual([]);
+    });
+
+    describe('SHOP_FEE_ENABLED off: the cap and the arrears collection do not apply', () => {
+      const offWallets = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: false } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+      const offCredit = (row: { walletId: string; requestId: string }, amount: number, reference: string, nowMs = JAN(2)) =>
+        tx((context) =>
+          offWallets.creditTopupFromBank(context, { walletId: row.walletId, requestId: row.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: BigInt(amount), receivedAtIso: new Date().toISOString(), nowMs }),
+        );
+      const walletRows = async (shopId: string) => (await pool.query('SELECT 1 FROM app.shop_wallets WHERE shop_id = $1::uuid', [shopId])).rowCount;
+      const accrualCount = async (shopId: string) => (await pool.query('SELECT 1 FROM app.shop_fee_accruals WHERE shop_id = $1::uuid', [shopId])).rowCount;
+      const ref = () => `OF${randomUUID().slice(0, 8)}`;
+      const monthsAgoMs = async (months: number): Promise<number> => Number((await pool.query<{ ms: string }>(`SELECT (extract(epoch FROM (date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') - make_interval(months => $1::int) + interval '4 days 12 hours') AT TIME ZONE 'Asia/Ho_Chi_Minh') * 1000)::bigint::text AS ms`, [months])).rows[0]!.ms);
+
+      it('an empty shop with a cap: accepts, the API says can_accept_orders true, no fee is written and no wallet is created', async () => {
+        await setParams({ debtCap: 20_000 });
+        const { shopId, userId } = await makeShop();
+        const orderId = await makeOrder(shopId, userId);
+        expect(await tx((context) => offWallets.canAcceptOrders(context, shopId, DEC(5)))).toBe(true);
+        expect(await tx((context) => offWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: DEC(5) }))).toBe(0n);
+        expect(await accrualCount(shopId)).toBe(0);
+        expect(await walletRows(shopId)).toBe(0);
+      });
+
+      it('the confirm gate with no instant, when the switch is off or the free window is open and the fee is above 0, creates no wallet, takes no wallet lock and settles nothing', async () => {
+        await setParams({ debtCap: 20_000 });
+        const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: Date.now() + 86_400_000 } } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+        for (const gate of [offWallets, windowed]) {
+          const fresh = await makeShop();
+          await expect(tx((context) => gate.canAcceptOrders(context, fresh.shopId))).resolves.toBe(true);
+          expect(await walletRows(fresh.shopId)).toBe(0);
+
+          const old = await makeShop();
+          const orderId = await makeOrder(old.shopId, old.userId);
+          const accruedAt = await monthsAgoMs(2);
+          await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: old.shopId, orderId, nowMs: accruedAt }));
+          expect(await walletRows(old.shopId)).toBe(1);
+          const holder = await pool.connect();
+          const probe = await pool.connect();
+          try {
+            await holder.query('BEGIN');
+            await holder.query('SELECT 1 FROM app.shop_wallets WHERE shop_id = $1::uuid FOR UPDATE', [old.shopId]);
+            await probe.query('BEGIN');
+            await probe.query("SET LOCAL lock_timeout = '1500ms'");
+            await expect(gate.canAcceptOrders(contextOf(probe), old.shopId)).resolves.toBe(true);
+            await probe.query('COMMIT');
+          } finally {
+            await probe.query('ROLLBACK').catch(() => undefined);
+            await holder.query('ROLLBACK').catch(() => undefined);
+            probe.release();
+            holder.release();
+          }
+          expect((await pool.query('SELECT 1 FROM app.shop_wallet_settlements WHERE shop_id = $1::uuid', [old.shopId])).rowCount).toBe(0);
+          expect((await pool.query('SELECT 1 FROM app.shop_wallet_ledger_entries l JOIN app.shop_wallets w ON w.wallet_id = l.wallet_id WHERE w.shop_id = $1::uuid', [old.shopId])).rowCount).toBe(0);
+          expect(await walletOf(old.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+        }
+      });
+
+      it('the same gate with the fee charged still locks the wallet and settles the closed month on the database clock', async () => {
+        const old = await makeShop();
+        const orderId = await makeOrder(old.shopId, old.userId);
+        const accruedAt = await monthsAgoMs(2);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: old.shopId, orderId, nowMs: accruedAt }));
+        await expect(tx((context) => shopWallets.canAcceptOrders(context, old.shopId))).resolves.toBe(true);
+        expect((await pool.query('SELECT 1 FROM app.shop_wallet_settlements WHERE shop_id = $1::uuid', [old.shopId])).rowCount).toBe(2);
+        expect(await walletOf(old.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '10000' });
+      });
+
+      it('with debt far above the cap it still accepts and the API view says so; with the switch on the same shop is blocked', async () => {
+        await setParams({ debtCap: 20_000 });
+        const { shopId } = await indebted(5);
+        const offView = overviewView(await tx((context) => offWallets.overview(context, shopId, JAN(3))));
+        expect(offView).toMatchObject({ can_accept_orders: true, fee_free_now: true, fee_per_order_vnd: 0, arrears_vnd: 50_000, debt_cap_vnd: 20_000 });
+        expect(await tx((context) => offWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(true);
+        const onView = overviewView(await tx((context) => shopWallets.overview(context, shopId, JAN(3))));
+        expect(onView).toMatchObject({ can_accept_orders: false, fee_free_now: false });
+        expect(await tx((context) => shopWallets.canAcceptOrders(context, shopId, JAN(3)))).toBe(false);
+      });
+
+      it('a top-up pays no arrears (one TOPUP ledger row, no payment); the same shop topped up with the switch on pays them at once', async () => {
+        await setParams({ debtCap: 20_000 });
+        const { shopId, userId } = await indebted(5);
+        const first = await requestOf(shopId, userId, 100_000);
+        await expect(offCredit(first, 100_000, ref())).resolves.toMatchObject({ kind: 'credited' });
+        expect(await walletOf(shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '50000' });
+        expect(await ledgerOf(shopId)).toEqual([['1', 'TOPUP', '100000', '100000']]);
+        expect(await paymentsOf(shopId)).toEqual([]);
+        expect(await sumOfLedger(shopId)).toEqual({ ledger: '100000', balance: '100000' });
+        const second = await requestOf(shopId, userId, 100_000);
+        await expect(creditOf(second, 100_000, ref(), JAN(3))).resolves.toMatchObject({ kind: 'credited' });
+        expect(await walletOf(shopId)).toEqual({ balance_vnd: '150000', arrears_vnd: '0' });
+        expect(await paymentsOf(shopId)).toEqual([['50000', '50000', '0']]);
+        expect(await sumOfLedger(shopId)).toEqual({ ledger: '150000', balance: '150000' });
+      });
+
+      it('the largest allowed cap and a large top-up keep every amount exact', async () => {
+        await setParams({ debtCap: 1_000_000_000, topupMin: 1_000 });
+        const { shopId, userId } = await indebted(3);
+        const row = await requestOf(shopId, userId, 1_000_000_000);
+        await offCredit(row, 1_000_000_000, ref());
+        expect(await walletOf(shopId)).toEqual({ balance_vnd: '1000000000', arrears_vnd: '30000' });
+        expect(await paymentsOf(shopId)).toEqual([]);
+        const view = overviewView(await tx((context) => offWallets.overview(context, shopId, JAN(3))));
+        expect(view).toMatchObject({ can_accept_orders: true, debt_cap_vnd: 1_000_000_000, available_after_debt_vnd: 999_970_000 });
+      });
+
+      it('a crash after the credit rolls everything back, and the run again lands once with the arrears untouched', async () => {
+        const { shopId, userId } = await indebted(3);
+        const row = await requestOf(shopId, userId, 100_000);
+        await expect(
+          tx(async (context) => {
+            await offWallets.creditTopupFromBank(context, { walletId: row.walletId, requestId: row.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: ref(), amountVnd: 100_000n, receivedAtIso: new Date().toISOString(), nowMs: JAN(2) });
+            throw new Error('crash after the credit');
+          }),
+        ).rejects.toThrow('crash after the credit');
+        expect(await walletOf(shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '30000' });
+        expect((await pool.query<{ state: string }>('SELECT state FROM app.shop_wallet_topup_requests WHERE request_id = $1::uuid', [row.requestId])).rows[0]?.state).toBe('PENDING');
+        await expect(offCredit(row, 100_000, ref())).resolves.toMatchObject({ kind: 'credited' });
+        expect(await walletOf(shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '30000' });
+        expect(await paymentsOf(shopId)).toEqual([]);
+      });
+
+      it('the same bank transaction delivered twice at once, and again afterwards, credits once and collects nothing', async () => {
+        const { shopId, userId } = await indebted(3);
+        const row = await requestOf(shopId, userId, 100_000);
+        const reference = ref();
+        const results = await Promise.all([offCredit(row, 100_000, reference), offCredit(row, 100_000, reference)]);
+        expect(results.map((result) => result.kind).sort()).toEqual(['credited', 'not_pending']);
+        expect(await offCredit(row, 100_000, reference)).toMatchObject({ kind: 'not_pending' });
+        expect(await walletOf(shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '30000' });
+        expect(await paymentsOf(shopId)).toEqual([]);
+      });
+
+      it('two top-ups racing each other both land in full and the arrears stay as they were', async () => {
+        await setParams({ topupMin: 10_000 });
+        const { shopId, userId } = await indebted(3);
+        const rows = [await requestOf(shopId, userId, 10_000), await requestOf(shopId, userId, 10_000)];
+        await Promise.all(rows.map((item) => offCredit(item, 10_000, ref())));
+        expect(await walletOf(shopId)).toEqual({ balance_vnd: '20000', arrears_vnd: '30000' });
+        expect(await paymentsOf(shopId)).toEqual([]);
+        expect(await sumOfLedger(shopId)).toEqual({ ledger: '20000', balance: '20000' });
+      });
+
+      it('off then on in the middle of a month neither loses nor duplicates a fee: only the orders completed while on are owed, once each', async () => {
+        const { shopId, userId } = await makeShop();
+        const [a, b, c] = [await makeOrder(shopId, userId), await makeOrder(shopId, userId), await makeOrder(shopId, userId)];
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: a, nowMs: JAN(3) }));
+        expect(await tx((context) => offWallets.accrueForCompletedOrder(context, { shopId, orderId: b, nowMs: JAN(4) }))).toBe(0n);
+        expect(await tx((context) => offWallets.accrueForCompletedOrder(context, { shopId, orderId: a, nowMs: JAN(4) }))).toBe(0n);
+        expect(await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: c, nowMs: JAN(5) }))).toBe(10_000n);
+        expect(await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: a, nowMs: JAN(6) }))).toBe(0n);
+        expect(await accrualCount(shopId)).toBe(2);
+        const view = await tx((context) => shopWallets.overview(context, shopId, JAN(7)));
+        expect([view.currentMonthFeesVnd, view.owedVnd]).toEqual([20_000n, 20_000n]);
+        const seen = await tx((context) => offWallets.overview(context, shopId, JAN(7)));
+        expect([seen.currentMonthFeesVnd, seen.owedVnd, seen.canAcceptOrders]).toEqual([20_000n, 20_000n, true]);
+        await tx((context) => offWallets.overview(context, shopId, vn(2027, 2, 1, 0)));
+        expect(await tx((context) => shopWallets.overview(context, shopId, vn(2027, 2, 2)))).toMatchObject({ arrearsVnd: 20_000n, currentMonthFeesVnd: 0n });
+        expect((await settlementsOf(shopId)).map((row) => [row.month_key, row.accrued_vnd])).toEqual([['2027-01-01', '20000']]);
+      });
+    });
+  });
+
+  describe('database rules of the arrears payment', () => {
+    async function rejected(work: (client: PoolClient) => Promise<void>): Promise<string> {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await work(client);
+        await client.query('COMMIT');
+        return 'accepted';
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        return error instanceof Error ? error.message : String(error);
+      } finally {
+        client.release();
+      }
+    }
+
+    const offSvc = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: false } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+
+    async function debtShop(orders: number): Promise<{ shopId: string; userId: string }> {
+      const shop = await makeShop();
+      for (let i = 0; i < orders; i += 1) {
+        const orderId = await makeOrder(shop.shopId, shop.userId);
+        await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId: shop.shopId, orderId, nowMs: DEC(3 + i) }));
+      }
+      if (orders > 0) {
+        await tx((context) => shopWallets.overview(context, shop.shopId, JAN(1, 0)));
+      }
+      return shop;
+    }
+
+    const creditOff = (context: TransactionContext, row: { walletId: string; requestId: string }) =>
+      offSvc.creditTopupFromBank(context, { walletId: row.walletId, requestId: row.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: `DB${randomUUID().slice(0, 8)}`, amountVnd: 100_000n, receivedAtIso: new Date().toISOString(), nowMs: JAN(2) });
+
+    async function inSameTransaction(orders: number, work: (client: PoolClient, ids: { walletId: string; topupId: string }) => Promise<void>): Promise<{ result: string; shopId: string }> {
+      const { shopId, userId } = await debtShop(orders);
+      const row = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
+      const result = await rejected(async (client) => {
+        await creditOff(contextOf(client), row);
+        const topupId = (await client.query<{ topup_id: string }>('SELECT topup_id::text FROM app.shop_wallet_topups WHERE wallet_id = $1::uuid', [row.walletId])).rows[0]!.topup_id;
+        await work(client, { walletId: row.walletId, topupId });
+      });
+      return { result, shopId };
+    }
+
+    const insertPayment = (client: PoolClient, ids: { walletId: string; topupId: string }, amount: number, before: number, after: number, id: string) =>
+      client.query(
+        `INSERT INTO app.shop_wallet_arrears_payments (payment_id, wallet_id, topup_id, amount_vnd, arrears_before_vnd, arrears_after_vnd, created_at) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::bigint, $5::bigint, $6::bigint, now())`,
+        [id, ids.walletId, ids.topupId, amount, before, after],
+      );
+    const insertDebit = (client: PoolClient, walletId: string, paymentId: string | null, delta: number) =>
+      client.query(
+        `INSERT INTO app.shop_wallet_ledger_entries (entry_id, wallet_id, sequence_no, entry_kind, delta_vnd, balance_after_vnd, created_at, arrears_payment_id) VALUES ($1::uuid, $2::uuid, 2, 'ARREARS_DEBIT', $3::bigint, $4::bigint, now(), $5::uuid)`,
+        [randomUUID(), walletId, delta, 100_000 + delta, paymentId],
+      );
+    const setWallet = (client: PoolClient, walletId: string, balance: number, arrears: number) =>
+      client.query('UPDATE app.shop_wallets SET balance_vnd = $2::bigint, arrears_vnd = $3::bigint, version = version + 1 WHERE wallet_id = $1::uuid', [walletId, balance, arrears]);
+    const payFully = async (client: PoolClient, ids: { walletId: string; topupId: string }, amount: number, before: number, paymentId = randomUUID()) => {
+      await insertPayment(client, ids, amount, before, before - amount, paymentId);
+      await insertDebit(client, ids.walletId, paymentId, -amount);
+      await setWallet(client, ids.walletId, 100_000 - amount, before - amount);
+      return paymentId;
+    };
+
+    it('a payment that matches the real arrears, follows the top-up of its own transaction and equals min(arrears, wallet) is accepted', async () => {
+      const { result, shopId } = await inSameTransaction(3, async (client, ids) => {
+        await payFully(client, ids, 30_000, 30_000);
+      });
+      expect(result).toBe('accepted');
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+    });
+
+    it('a payment for arrears that do not exist is refused: a new wallet with arrears 0 cannot be debited, however the numbers are written', async () => {
+      const claimed = await inSameTransaction(0, async (client, ids) => {
+        await payFully(client, ids, 10_000, 10_000);
+      });
+      expect(claimed.result).toMatch(/must start from the real positive arrears of the locked wallet/);
+      const emptied = await inSameTransaction(2, async (client, ids) => {
+        await setWallet(client, ids.walletId, 100_000, 0);
+        await payFully(client, ids, 10_000, 10_000);
+      });
+      expect(emptied.result).toMatch(/must start from the real positive arrears of the locked wallet/);
+      expect(await walletOf(claimed.shopId)).toEqual({ balance_vnd: '0', arrears_vnd: '0' });
+    });
+
+    it('a payment that is not min(arrears, wallet after the top-up), or leaves the wallet arrears different from the record, is refused', async () => {
+      const smaller = await inSameTransaction(3, async (client, ids) => {
+        await payFully(client, ids, 10_000, 30_000);
+      });
+      expect(smaller.result).toMatch(/smaller of the arrears and the wallet after the top-up/);
+      const untouched = await inSameTransaction(3, async (client, ids) => {
+        const paymentId = randomUUID();
+        await insertPayment(client, ids, 30_000, 30_000, 0, paymentId);
+        await insertDebit(client, ids.walletId, paymentId, -30_000);
+        await client.query('UPDATE app.shop_wallets SET balance_vnd = 70000, version = version + 1 WHERE wallet_id = $1::uuid', [ids.walletId]);
+      });
+      expect(untouched.result).toMatch(/smaller of the arrears and the wallet after the top-up/);
+      const ledgerOnly = await inSameTransaction(3, async (client, ids) => {
+        const paymentId = randomUUID();
+        await insertPayment(client, ids, 30_000, 30_000, 0, paymentId);
+        await insertDebit(client, ids.walletId, paymentId, -20_000);
+        await setWallet(client, ids.walletId, 80_000, 0);
+      });
+      expect(ledgerOnly.result).toMatch(/exactly one ledger debit of its amount/);
+    });
+
+    it('a payment tied to a top-up of an earlier transaction is refused even when the numbers are right', async () => {
+      const { shopId, userId } = await debtShop(3);
+      const row = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
+      await expect(tx((context) => creditOff(context, row))).resolves.toMatchObject({ kind: 'credited' });
+      const topupId = (await pool.query<{ topup_id: string }>('SELECT topup_id::text FROM app.shop_wallet_topups WHERE wallet_id = $1::uuid', [row.walletId])).rows[0]!.topup_id;
+      const result = await rejected(async (client) => {
+        await payFully(client, { walletId: row.walletId, topupId }, 30_000, 30_000);
+      });
+      expect(result).toMatch(/right after the top-up credit of the same transaction/);
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '100000', arrears_vnd: '30000' });
+    });
+
+    it('a ledger ARREARS_DEBIT with no payment, a payment with no ledger debit, a payment that does not add up and a second payment for one top-up are all refused', async () => {
+      const noPayment = await inSameTransaction(3, async (client, ids) => {
+        await insertDebit(client, ids.walletId, null, -10_000);
+        await setWallet(client, ids.walletId, 90_000, 20_000);
+      });
+      expect(noPayment.result).toMatch(/shop_wallet_ledger_entries_source_ck/);
+      const noDebit = await inSameTransaction(3, async (client, ids) => {
+        await insertPayment(client, ids, 30_000, 30_000, 0, randomUUID());
+        await setWallet(client, ids.walletId, 100_000, 0);
+      });
+      expect(noDebit.result).toMatch(/exactly one ledger debit of its amount/);
+      const notAdding = await inSameTransaction(3, async (client, ids) => {
+        await insertPayment(client, ids, 10_000, 30_000, 5_000, randomUUID());
+      });
+      expect(notAdding.result).toMatch(/shop_wallet_arrears_payments_arrears_ck/);
+      const zero = await inSameTransaction(3, async (client, ids) => {
+        await insertPayment(client, ids, 0, 30_000, 30_000, randomUUID());
+      });
+      expect(zero.result).toMatch(/shop_wallet_arrears_payments_amount_ck/);
+      const twice = await inSameTransaction(3, async (client, ids) => {
+        await payFully(client, ids, 30_000, 30_000);
+        await insertPayment(client, ids, 5_000, 5_000, 0, randomUUID());
+      });
+      expect(twice.result).toMatch(/must start from the real positive arrears|shop_wallet_arrears_payments_topup_uq/);
+    });
+
+    it('a recorded payment is append-only', async () => {
+      const { shopId } = await inSameTransaction(3, async (client, ids) => {
+        await payFully(client, ids, 30_000, 30_000);
+      });
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
+      expect(await rejected(async (client) => { await client.query('UPDATE app.shop_wallet_arrears_payments SET amount_vnd = amount_vnd'); })).toMatch(/append-only/);
+      expect(await rejected(async (client) => { await client.query('DELETE FROM app.shop_wallet_arrears_payments'); })).toMatch(/append-only/);
     });
   });
 
