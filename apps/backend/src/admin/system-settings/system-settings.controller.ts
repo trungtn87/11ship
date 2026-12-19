@@ -10,7 +10,7 @@ import { resolveClientIp } from '../admin-auth/client-ip';
 import { AppError } from '../../platform/common/app-errors';
 import { AdminAuthConfig } from '../../platform/config/admin-auth-config';
 import { SystemSettingsService } from './system-settings-service';
-import { parsePhoneVerificationBody, parseRankingSettingBody, parseRememberPhoneSettingBody } from './system-settings-validation';
+import { parseMenuModerationSettingBody, parsePhoneVerificationBody, parseRankingSettingBody, parseRememberPhoneSettingBody } from './system-settings-validation';
 
 interface AdminRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
@@ -101,6 +101,25 @@ export class SystemSettingsController {
     const input = parseRememberPhoneSettingBody(body);
     const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
     const outcome = await this.settings.updateRememberPhone(token, csrf, input, idempotencyKey, {
+      requestId: request.requestId ?? randomUUID(),
+    });
+    response.status(outcome.status);
+    return { data: outcome.payload };
+  }
+
+  @Post('menu-moderation')
+  @HttpCode(200)
+  async updateMenuModeration(
+    @Body() body: unknown,
+    @Req() request: AdminRequest,
+    @Res({ passthrough: true }) response: StatusResponse,
+    @Headers('x-csrf-token') csrf: string | string[] | undefined,
+    @Headers('idempotency-key') idempotencyKey: string | string[] | undefined,
+  ) {
+    await this.#ingress(request);
+    const input = parseMenuModerationSettingBody(body);
+    const token = readCookieToken(request.headers.cookie, ADMIN_SESSION_COOKIE);
+    const outcome = await this.settings.updateMenuModeration(token, csrf, input, idempotencyKey, {
       requestId: request.requestId ?? randomUUID(),
     });
     response.status(outcome.status);

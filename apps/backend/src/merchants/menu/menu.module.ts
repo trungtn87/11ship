@@ -16,15 +16,19 @@ import { SystemSettingsRepository } from '../../admin/system-settings/system-set
 import { MenuRepository } from './menu-repository';
 import { MenuImageJanitor, MenuImageJanitorRuntime } from './menu-image-janitor';
 import { MenuService } from './menu-service';
+import { MenuModerationFlow } from './menu-moderation-flow';
+import { MenuModerationRepository } from './menu-moderation-repository';
+import { MenuReviewNotifier } from './menu-review-notifier';
+import { OpsCoreModule } from '../../admin/ops/ops-core.module';
 
 @Module({})
 export class MenuModule {
   static register(auth: DynamicModule): DynamicModule {
     return {
       module: MenuModule,
-      imports: [auth, FeedbackReadModule, ShopModule, ShopSetupCoreModule, MenuReadinessModule, OrdersCoreModule, TransactionModule, IdempotencyModule, AuditModule, OutboxModule],
+      imports: [auth, OpsCoreModule, FeedbackReadModule, ShopModule, ShopSetupCoreModule, MenuReadinessModule, OrdersCoreModule, TransactionModule, IdempotencyModule, AuditModule, OutboxModule],
       controllers: [MenuOwnerController, MenuPublicController, DiscoveryController],
-      providers: [ShopEntitlements, MenuService, MenuRepository, DiscoveryService, SystemSettingsRepository, SystemSettingsReader, MenuImageJanitor, MenuImageJanitorRuntime],
+      providers: [ShopEntitlements, MenuService, MenuRepository, MenuModerationRepository, MenuModerationFlow, MenuReviewNotifier, DiscoveryService, SystemSettingsRepository, SystemSettingsReader, MenuImageJanitor, MenuImageJanitorRuntime],
       exports: [MenuRepository, MenuImageJanitor],
     };
   }
