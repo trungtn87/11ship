@@ -8,12 +8,16 @@ import { ShopFeeFreeWindow } from '../../apps/backend/src/platform/config/shop-f
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { ShopWalletRepository } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-repository';
+import { ShopDebtReminderRepository } from '../../apps/backend/src/finance/shop-wallet/shop-debt-reminder-repository';
+import { ShopDebtReminderService } from '../../apps/backend/src/finance/shop-wallet/shop-debt-reminder-service';
 import { ShopWalletService } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-service';
+import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { overviewView } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-api-service';
 import { CommissionHoldService } from '../../apps/backend/src/finance/wallet/commission-hold-service';
 import { ShipperPromoService } from '../../apps/backend/src/finance/wallet/shipper-promo-service';
 import { TopupAutoLookupRepository } from '../../apps/backend/src/finance/wallet/topup-auto-lookup-repository';
 import { WalletFeeParametersRepository } from '../../apps/backend/src/finance/wallet/wallet-fee-parameters-repository';
+import { monthKeyOf } from '../../apps/backend/src/finance/wallet/wallet-month';
 import { WalletRepository } from '../../apps/backend/src/finance/wallet/wallet-repository';
 import { createActiveShopFor, createDriverFor, purgePhone, randomPhone } from './support/auth-fixtures';
 import { insertCommissionSource } from './support/delivery-fixtures';
@@ -27,7 +31,9 @@ const JAN = (d: number, h = 12, m = 0) => vn(2027, 1, d, h, m);
 describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
   const parameters = new WalletFeeParametersRepository();
   const repository = new ShopWalletRepository();
-  const shopWallets = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+  const walletsWith = (window: ShopFeeFreeWindow, registry: TopupAutoLookupRepository = new TopupAutoLookupRepository()): ShopWalletService =>
+    new ShopWalletService(repository, window, parameters, registry, new ShopEligibilityReader(), new ShopDebtReminderService(new ShopDebtReminderRepository(), window, new OutboxWriter()));
+  const shopWallets = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: true } as never));
   const commission = new CommissionHoldService(new WalletRepository(), new ShipperPromoService(parameters));
   const phones: string[] = [];
   const shopIds: string[] = [];
@@ -109,6 +115,29 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     expect(outcome.kind).toBe('credited');
   }
 
+  async function setReminder(enabled: boolean, levels: readonly [number, number, number] = [30_000, 60_000, 90_000]): Promise<void> {
+    const rows: [string, number][] = [['shop_debt_reminder_enabled', enabled ? 1 : 0], ['shop_debt_reminder_level_1_vnd', levels[0]], ['shop_debt_reminder_level_2_vnd', levels[1]], ['shop_debt_reminder_level_3_vnd', levels[2]]];
+    for (const [key, value] of rows) {
+      await pool.query('UPDATE app.wallet_fee_parameters SET int_value = $2::bigint, version = version + 1 WHERE param_key = $1', [key, value]);
+    }
+  }
+  const dbNowMs = async (): Promise<number> => Number((await pool.query<{ ms: string }>(`SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint::text AS ms`)).rows[0]!.ms);
+  const midPreviousMonthMs = (nowMs: number): number => {
+    const [year, month] = monthKeyOf(nowMs).split('-').map(Number) as [number, number];
+    return Date.UTC(year, month - 2, 15, 5);
+  };
+  const remindersOf = async (shopId: string) =>
+    (await pool.query<{ payload: Record<string, unknown> }>(
+      `SELECT e.payload FROM app.outbox_events e JOIN app.shop_wallets w ON w.wallet_id::text = e.resource_id WHERE w.shop_id = $1::uuid AND e.event_type = 'shop.wallet.debt_reminder.v1' ORDER BY e.occurred_at, e.event_id`, [shopId])).rows.map((row) => row.payload);
+  const summaryOf = async (shopId: string) => (await remindersOf(shopId)).map((p) => [p.kind, p.level ?? null, p.amount_vnd, p.blocked ?? null]);
+  const stateOf = async (shopId: string) =>
+    (await pool.query<{ last_level: number; notify_seq: string }>(`SELECT s.last_level, s.notify_seq::text FROM app.shop_debt_reminder_state s JOIN app.shop_wallets w ON w.wallet_id = s.wallet_id WHERE w.shop_id = $1::uuid`, [shopId])).rows[0];
+  const complete = async (shopId: string, userId: string, nowMs: number, service: ShopWalletService = shopWallets): Promise<string> => {
+    const orderId = await makeOrder(shopId, userId);
+    await tx((context) => service.accrueForCompletedOrder(context, { shopId, orderId, nowMs }));
+    return orderId;
+  };
+
   const walletOf = async (shopId: string) =>
     (await pool.query<{ balance_vnd: string; arrears_vnd: string }>('SELECT balance_vnd::text, arrears_vnd::text FROM app.shop_wallets WHERE shop_id = $1::uuid', [shopId])).rows[0];
   const settlementsOf = async (shopId: string) =>
@@ -128,6 +157,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
 
   afterEach(async () => {
     await setParams({ shipperPromo: 0, shopPromo: 0, shopFee: 10_000, topupMin: 100_000, refundMinOrders: 100, refundPercent: 10, debtCap: 0 });
+    await setReminder(false, [0, 0, 0]);
   });
 
   afterAll(async () => {
@@ -135,7 +165,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_arrears_payments', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'shipper_promo_refunds', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
+      const tables = ['shop_wallet_ledger_entries', 'shop_wallet_arrears_payments', 'shop_wallet_settlements', 'shop_fee_accruals', 'shop_wallet_topups', 'shop_wallet_topup_requests', 'shop_wallets', 'shop_promo_buckets', 'driver_promo_usages', 'shipper_promo_buckets', 'shipper_promo_refunds', 'shop_debt_reminder_state', 'outbox_events', 'wallet_ledger_entries', 'wallet_holds', 'delivery_assignments', 'deliveries', 'driver_wallets', 'orders', 'business_bank_receipts', 'system_owned_bank_accounts'];
       for (const table of tables) {
         await client.query(`ALTER TABLE app.${table} DISABLE TRIGGER USER`);
       }
@@ -146,6 +176,8 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       await client.query('DELETE FROM app.shop_fee_accruals WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_topups WHERE wallet_id IN (${wallets})`, [shopIds]);
       await client.query(`DELETE FROM app.shop_wallet_topup_requests WHERE wallet_id IN (${wallets})`, [shopIds]);
+      await client.query(`DELETE FROM app.outbox_events WHERE event_type = 'shop.wallet.debt_reminder.v1' AND resource_id IN (SELECT wallet_id::text FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[]))`, [shopIds]);
+      await client.query(`DELETE FROM app.shop_debt_reminder_state WHERE wallet_id IN (${wallets})`, [shopIds]);
       await client.query('DELETE FROM app.shop_wallets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.shop_promo_buckets WHERE shop_id = ANY($1::uuid[])', [shopIds]);
       await client.query('DELETE FROM app.driver_promo_usages WHERE driver_id = ANY($1::uuid[])', [driverIds]);
@@ -199,7 +231,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 100_000n, nowMs: DEC(1) }));
       const reference = `FT${randomUUID().slice(0, 8)}`;
       const spy = { bankRecordExists: async () => true, receivingAccountSharedLock: async () => true } as unknown as TopupAutoLookupRepository;
-      const guarded = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true } as never), parameters, spy, new ShopEligibilityReader());
+      const guarded = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: true } as never), spy);
       await expect(
         tx((context) => guarded.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: 100_000n, receivedAtIso: new Date().toISOString() })),
       ).resolves.toEqual({ kind: 'bank_record_exists' });
@@ -278,7 +310,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     it('the SHOP_FEE_FREE_UNTIL window: no fee and always accepting while open; the fee applies from the end instant', async () => {
       await setParams({ debtCap: 10_000 });
       const until = DEC(10);
-      const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: until } } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+      const windowed = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: until } } as never));
       const { shopId, userId } = await makeShop();
       const inside = await makeOrder(shopId, userId);
       const outside = await makeOrder(shopId, userId);
@@ -646,7 +678,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
     });
 
     describe('SHOP_FEE_ENABLED off: the cap and the arrears collection do not apply', () => {
-      const offWallets = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: false } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+      const offWallets = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: false } as never));
       const offCredit = (row: { walletId: string; requestId: string }, amount: number, reference: string, nowMs = JAN(2)) =>
         tx((context) =>
           offWallets.creditTopupFromBank(context, { walletId: row.walletId, requestId: row.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: reference, amountVnd: BigInt(amount), receivedAtIso: new Date().toISOString(), nowMs }),
@@ -668,7 +700,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
 
       it('the confirm gate with no instant, when the switch is off or the free window is open and the fee is above 0, creates no wallet, takes no wallet lock and settles nothing', async () => {
         await setParams({ debtCap: 20_000 });
-        const windowed = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: Date.now() + 86_400_000 } } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+        const windowed = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: Date.now() + 86_400_000 } } as never));
         for (const gate of [offWallets, windowed]) {
           const fresh = await makeShop();
           await expect(tx((context) => gate.canAcceptOrders(context, fresh.shopId))).resolves.toBe(true);
@@ -821,7 +853,7 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       }
     }
 
-    const offSvc = new ShopWalletService(repository, new ShopFeeFreeWindow({ shopFeeEnabled: false } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+    const offSvc = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: false } as never));
 
     async function debtShop(orders: number): Promise<{ shopId: string; userId: string }> {
       const shop = await makeShop();
@@ -955,6 +987,208 @@ describe('Shop wallet monthly fee and promotion (real PostgreSQL)', () => {
       expect(await walletOf(shopId)).toEqual({ balance_vnd: '70000', arrears_vnd: '0' });
       expect(await rejected(async (client) => { await client.query('UPDATE app.shop_wallet_arrears_payments SET amount_vnd = amount_vnd'); })).toMatch(/append-only/);
       expect(await rejected(async (client) => { await client.query('DELETE FROM app.shop_wallet_arrears_payments'); })).toMatch(/append-only/);
+    });
+  });
+
+  describe('debt reminder pushes by uncovered debt level', () => {
+    it('does nothing for a shop without a wallet, with every level unused, or while the uncovered debt is 0', async () => {
+      await setReminder(true, [0, 0, 0]);
+      const now = await dbNowMs();
+      const fresh = await makeShop();
+      expect([await remindersOf(fresh.shopId), await stateOf(fresh.shopId), await walletOf(fresh.shopId)]).toEqual([[], undefined, undefined]);
+      for (let i = 0; i < 3; i += 1) await complete(fresh.shopId, fresh.userId, now);
+      expect([await remindersOf(fresh.shopId), await stateOf(fresh.shopId)]).toEqual([[], undefined]);
+      await setReminder(true);
+      const covered = await makeShop();
+      await topup(covered.shopId, covered.userId, 100_000, `FT${randomUUID().slice(0, 8)}`, now);
+      for (let i = 0; i < 5; i += 1) await complete(covered.shopId, covered.userId, now);
+      expect([await remindersOf(covered.shopId), await stateOf(covered.shopId)]).toEqual([[], undefined]);
+    });
+
+    it('sends one push when the uncovered debt reaches a level and none until the next level, and a repeated completion adds none', async () => {
+      await setReminder(true);
+      const now = await dbNowMs();
+      const { shopId, userId } = await makeShop();
+      const orders: string[] = [];
+      for (let i = 0; i < 2; i += 1) orders.push(await complete(shopId, userId, now));
+      expect(await remindersOf(shopId)).toEqual([]);
+      orders.push(await complete(shopId, userId, now));
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false]]);
+      for (let i = 0; i < 2; i += 1) orders.push(await complete(shopId, userId, now));
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false]]);
+      orders.push(await complete(shopId, userId, now));
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false], ['LEVEL', 2, 60_000, false]]);
+      await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: orders[5]!, nowMs: now }));
+      expect(await summaryOf(shopId)).toHaveLength(2);
+      expect(await stateOf(shopId)).toEqual({ last_level: 2, notify_seq: '2' });
+      expect((await remindersOf(shopId)).map((p) => p.seq)).toEqual([1, 2]);
+    });
+
+    it('says the shop is blocked once the uncovered debt reaches the debt cap', async () => {
+      await setReminder(true);
+      await setParams({ debtCap: 60_000 });
+      const now = await dbNowMs();
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 6; i += 1) await complete(shopId, userId, now);
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false], ['LEVEL', 2, 60_000, true]]);
+    });
+
+    it('turned on in the middle of the month it sends only the highest level already passed, in one push', async () => {
+      await setReminder(false);
+      const now = await dbNowMs();
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 10; i += 1) await complete(shopId, userId, now);
+      expect([await remindersOf(shopId), await stateOf(shopId)]).toEqual([[], undefined]);
+      await setReminder(true);
+      await complete(shopId, userId, now);
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 3, 110_000, false]]);
+      await complete(shopId, userId, now);
+      expect(await summaryOf(shopId)).toHaveLength(1);
+    });
+
+    it('re-arms when a top-up brings the uncovered debt under the level, then reminds exactly once more', async () => {
+      await setReminder(true);
+      await setParams({ topupMin: 10_000 });
+      const now = await dbNowMs();
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 3; i += 1) await complete(shopId, userId, now);
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false]]);
+      await topup(shopId, userId, 20_000, `FT${randomUUID().slice(0, 8)}`, now);
+      expect(await stateOf(shopId)).toEqual({ last_level: 0, notify_seq: '1' });
+      await complete(shopId, userId, now);
+      expect(await summaryOf(shopId)).toHaveLength(1);
+      await complete(shopId, userId, now);
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false], ['LEVEL', 1, 30_000, false]]);
+      expect((await remindersOf(shopId)).map((p) => p.seq)).toEqual([1, 2]);
+    });
+
+    it('leaves no push and no reminder state behind when the transaction of the fee fails after crossing a level', async () => {
+      await setReminder(true);
+      const now = await dbNowMs();
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 2; i += 1) await complete(shopId, userId, now);
+      const orderId = await makeOrder(shopId, userId);
+      await expect(
+        tx(async (context) => {
+          await shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: now });
+          throw new Error('forced failure after the fee');
+        }),
+      ).rejects.toThrow('forced failure after the fee');
+      expect([await remindersOf(shopId), await stateOf(shopId)]).toEqual([[], undefined]);
+      expect((await pool.query('SELECT 1 FROM app.shop_fee_accruals WHERE order_id = $1::uuid', [orderId])).rowCount).toBe(0);
+      await tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId, nowMs: now }));
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false]]);
+    });
+
+    it('two completions crossing the same level at the same time send one push', async () => {
+      await setReminder(true);
+      const now = await dbNowMs();
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 2; i += 1) await complete(shopId, userId, now);
+      const [a, b] = [await makeOrder(shopId, userId), await makeOrder(shopId, userId)];
+      await Promise.all([
+        tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: a, nowMs: now })),
+        tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: b, nowMs: now })),
+        tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: a, nowMs: now })),
+      ]);
+      expect(await summaryOf(shopId)).toEqual([['LEVEL', 1, 30_000, false]]);
+      expect(await stateOf(shopId)).toEqual({ last_level: 1, notify_seq: '1' });
+    });
+
+    it('a completion racing a top-up never leaves a wrong reminder: the uncovered debt ends at 0 and the state at level 0', async () => {
+      await setReminder(true);
+      await setParams({ topupMin: 10_000 });
+      const now = await dbNowMs();
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 2; i += 1) await complete(shopId, userId, now);
+      const last = await makeOrder(shopId, userId);
+      await Promise.all([
+        tx((context) => shopWallets.accrueForCompletedOrder(context, { shopId, orderId: last, nowMs: now })),
+        topup(shopId, userId, 100_000, `FT${randomUUID().slice(0, 8)}`, now),
+      ]);
+      const sent = await summaryOf(shopId);
+      expect(sent.length).toBeLessThanOrEqual(1);
+      sent.forEach((entry) => expect(entry).toEqual(['LEVEL', 1, 30_000, false]));
+      expect((await stateOf(shopId))?.last_level ?? 0).toBe(0);
+    });
+
+    it('sends nothing and writes no state while the switch is off, the fee switch is off or the free window is open', async () => {
+      const now = await dbNowMs();
+      await setReminder(false);
+      const off = await makeShop();
+      for (let i = 0; i < 4; i += 1) await complete(off.shopId, off.userId, now);
+      expect([await remindersOf(off.shopId), await stateOf(off.shopId)]).toEqual([[], undefined]);
+      await setReminder(true);
+      const feeOff = await makeShop();
+      const feeSwitchOff = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: false } as never));
+      for (let i = 0; i < 4; i += 1) await complete(feeOff.shopId, feeOff.userId, now, feeSwitchOff);
+      expect([await remindersOf(feeOff.shopId), await stateOf(feeOff.shopId), await walletOf(feeOff.shopId)]).toEqual([[], undefined, undefined]);
+      const windowed = await makeShop();
+      const inWindow = walletsWith(new ShopFeeFreeWindow({ shopFeeEnabled: true, shopFeeFree: { untilMs: now + 86_400_000 } } as never));
+      for (let i = 0; i < 4; i += 1) await complete(windowed.shopId, windowed.userId, now, inWindow);
+      expect([await remindersOf(windowed.shopId), await stateOf(windowed.shopId), await walletOf(windowed.shopId)]).toEqual([[], undefined, undefined]);
+    });
+
+    it('right after the settlement of a closed month it sends one push with the carried debt, and nothing when the main wallet covered it or the switch is off', async () => {
+      const now = await dbNowMs();
+      const previous = midPreviousMonthMs(now);
+      await setReminder(false);
+      const owing = await makeShop();
+      for (let i = 0; i < 3; i += 1) await complete(owing.shopId, owing.userId, previous);
+      const covered = await makeShop();
+      await topup(covered.shopId, covered.userId, 100_000, `FT${randomUUID().slice(0, 8)}`, previous);
+      for (let i = 0; i < 3; i += 1) await complete(covered.shopId, covered.userId, previous);
+      const untouched = await makeShop();
+      for (let i = 0; i < 3; i += 1) await complete(untouched.shopId, untouched.userId, previous);
+      await tx((context) => shopWallets.overview(context, untouched.shopId, now));
+      expect([await remindersOf(untouched.shopId), await stateOf(untouched.shopId)]).toEqual([[], undefined]);
+      await setReminder(true);
+      await tx((context) => shopWallets.overview(context, owing.shopId, now));
+      await tx((context) => shopWallets.overview(context, covered.shopId, now));
+      expect((await remindersOf(owing.shopId)).map((p) => [p.kind, p.amount_vnd, p.month_key])).toEqual([['SETTLEMENT', 30_000, monthKeyOf(now)]]);
+      expect(await stateOf(owing.shopId)).toEqual({ last_level: 1, notify_seq: '0' });
+      expect([await remindersOf(covered.shopId), await stateOf(covered.shopId)]).toEqual([[], undefined]);
+      await tx((context) => shopWallets.overview(context, owing.shopId, now));
+      await tx((context) => shopWallets.canAcceptOrders(context, owing.shopId, now));
+      expect(await remindersOf(owing.shopId)).toHaveLength(1);
+      for (let i = 0; i < 3; i += 1) await complete(owing.shopId, owing.userId, now);
+      expect((await summaryOf(owing.shopId)).slice(1)).toEqual([['LEVEL', 2, 60_000, false]]);
+    });
+
+    it('a bank transfer that is the first touch of the month settles and pays the carried debt without a settlement push', async () => {
+      const now = await dbNowMs();
+      await setReminder(false);
+      await setParams({ topupMin: 10_000 });
+      const { shopId, userId } = await makeShop();
+      const previous = midPreviousMonthMs(now);
+      const request = await tx((context) => shopWallets.createTopupRequest(context, { shopId, userId, amountVnd: 40_000n, nowMs: previous }));
+      for (let i = 0; i < 3; i += 1) await complete(shopId, userId, previous);
+      await setReminder(true);
+      const credited = await tx((context) =>
+        shopWallets.creditTopupFromBank(context, { walletId: request.walletId, requestId: request.requestId, bankId: 'SEPAY', systemAccountId: accountId, canonicalTransactionId: `FT${randomUUID().slice(0, 8)}`, amountVnd: 40_000n, receivedAtIso: new Date().toISOString(), nowMs: now }),
+      );
+      expect(credited.kind).toBe('credited');
+      expect(await walletOf(shopId)).toEqual({ balance_vnd: '10000', arrears_vnd: '0' });
+      expect(await settlementsOf(shopId)).toHaveLength(1);
+      expect([await remindersOf(shopId), await stateOf(shopId)]).toEqual([[], undefined]);
+    });
+
+    it('a failure after the settlement leaves neither the settlement nor its push', async () => {
+      const now = await dbNowMs();
+      await setReminder(false);
+      const { shopId, userId } = await makeShop();
+      for (let i = 0; i < 3; i += 1) await complete(shopId, userId, midPreviousMonthMs(now));
+      await setReminder(true);
+      await expect(
+        tx(async (context) => {
+          await shopWallets.overview(context, shopId, now);
+          throw new Error('forced failure after the settlement');
+        }),
+      ).rejects.toThrow('forced failure after the settlement');
+      expect([await remindersOf(shopId), await stateOf(shopId), await settlementsOf(shopId)]).toEqual([[], undefined, []]);
+      await tx((context) => shopWallets.overview(context, shopId, now));
+      expect(await remindersOf(shopId)).toHaveLength(1);
+      expect(await settlementsOf(shopId)).toHaveLength(1);
     });
   });
 

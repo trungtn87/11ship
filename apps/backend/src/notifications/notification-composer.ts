@@ -252,6 +252,23 @@ export function formatVnd(amountVnd: bigint): string {
   return `${amountVnd.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
 }
 
+export interface ShopDebtReminderFacts {
+  readonly kind: 'LEVEL' | 'SETTLEMENT';
+  readonly amountVnd: bigint;
+  readonly blocked: boolean;
+}
+
+export function composeShopDebtReminder(facts: ShopDebtReminderFacts): { readonly kind: NotificationKind; readonly title: string; readonly body: string } {
+  const amount = formatVnd(facts.amountVnd);
+  if (facts.kind === 'SETTLEMENT') {
+    return { kind: 'SHOP_DEBT_REMINDER', title: 'Quán còn nợ phí dịch vụ', body: `Sau khi chốt tháng, quán còn nợ phí dịch vụ ${amount}. Nạp ${amount} để thanh toán.` };
+  }
+  if (facts.blocked) {
+    return { kind: 'SHOP_DEBT_REMINDER', title: 'Quán bị chặn nhận đơn mới', body: `Nợ phí dịch vụ của quán đã chạm trần nên quán bị chặn nhận đơn mới. Nạp ${amount} để tiếp tục nhận đơn.` };
+  }
+  return { kind: 'SHOP_DEBT_REMINDER', title: 'Nhắc nạp phí dịch vụ', body: `Quán có ${amount} phí dịch vụ chưa có tiền đỡ. Nạp ${amount} để thanh toán.` };
+}
+
 export function composeTopupCopy(state: 'CONFIRMED' | 'REJECTED', actualAmountVnd: bigint | null = null): { readonly kind: NotificationKind; readonly title: string; readonly body: string } {
   if (state === 'REJECTED') {
     return TOPUP_COPY.REJECTED;

@@ -8,6 +8,7 @@ import { TransactionContext } from '../../platform/transaction/transaction-conte
 import { monthKeyOf, nextMonthKey } from '../wallet/wallet-month';
 import { FeeParameters, WalletFeeParametersRepository } from '../wallet/wallet-fee-parameters-repository';
 import { TopupAutoLookupRepository } from '../wallet/topup-auto-lookup-repository';
+import { ShopDebtReminderService } from './shop-debt-reminder-service';
 import { ShopWalletRepository, ShopWalletRow, TopupRequestRow } from './shop-wallet-repository';
 
 const MAX_WALLET_VND = 9_007_199_254_740_991n;
@@ -53,6 +54,7 @@ export class ShopWalletService {
     private readonly parameters: WalletFeeParametersRepository,
     private readonly shipperRegistry: TopupAutoLookupRepository,
     private readonly shops: ShopEligibilityReader,
+    private readonly reminders: ShopDebtReminderService,
   ) {}
 
   async canAcceptOrders(context: TransactionContext, shopId: string, nowMs?: number): Promise<boolean> {
@@ -104,6 +106,9 @@ export class ShopWalletService {
       monthKey = monthKeyOf(await freshClockMs(context));
     }
     const inserted = await this.repository.insertAccrual(context, { walletId: wallet.walletId, shopId: input.shopId, orderId: input.orderId, monthKey, amountVnd: params.shopFeePerOrderVnd });
+    if (inserted && this.reminders.isActive(params, input.nowMs)) {
+      await this.reminders.evaluate(context, { wallet, unbackedVnd: await this.#unbackedIn(context, wallet, params, monthKey), params });
+    }
     return inserted ? params.shopFeePerOrderVnd : 0n;
   }
 
@@ -150,7 +155,7 @@ export class ShopWalletService {
       return { kind: 'bank_record_exists' };
     }
     const at = input.nowMs ?? (await freshClockMs(context));
-    const settled = await this.#settleClosedMonths(context, wallet, at);
+    const settled = await this.#settleClosedMonths(context, wallet, at, false);
     const collectArrears = !this.freeWindow.isFreeAt(at);
     const balanceNow = settled.balanceVnd + input.amountVnd;
     const last = await this.repository.lastLedger(context, settled.walletId);
@@ -172,15 +177,20 @@ export class ShopWalletService {
       return { kind: 'bank_record_exists' };
     }
     await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 1n, kind: 'TOPUP', deltaVnd: input.amountVnd, balanceAfterVnd: balanceNow, topupId, settlementId: null });
+    let after: ShopWalletRow;
     const arrearsPaid = !collectArrears ? 0n : settled.arrearsVnd < balanceNow ? settled.arrearsVnd : balanceNow;
     if (arrearsPaid > 0n) {
       const paymentId = randomUUID();
       const arrearsAfter = settled.arrearsVnd - arrearsPaid;
       await this.repository.insertArrearsPayment(context, { paymentId, walletId: wallet.walletId, topupId, amountVnd: arrearsPaid, arrearsBeforeVnd: settled.arrearsVnd, arrearsAfterVnd: arrearsAfter });
       await this.repository.insertLedger(context, { walletId: wallet.walletId, sequenceNo: (last?.sequenceNo ?? 0n) + 2n, kind: 'ARREARS_DEBIT', deltaVnd: -arrearsPaid, balanceAfterVnd: balanceNow - arrearsPaid, topupId: null, settlementId: null, arrearsPaymentId: paymentId });
-      await this.repository.updateWallet(context, settled, balanceNow - arrearsPaid, arrearsAfter);
+      after = await this.repository.updateWallet(context, settled, balanceNow - arrearsPaid, arrearsAfter);
     } else {
-      await this.repository.updateWallet(context, settled, balanceNow, settled.arrearsVnd);
+      after = await this.repository.updateWallet(context, settled, balanceNow, settled.arrearsVnd);
+    }
+    const params = await this.parameters.feeParameters(context);
+    if (this.reminders.isActive(params, at)) {
+      await this.reminders.evaluate(context, { wallet: after, unbackedVnd: await this.#unbackedIn(context, after, params, monthKeyOf(at)), params });
     }
     await this.repository.confirmRequest(context, request);
     return { kind: 'credited', topupId };
@@ -253,7 +263,7 @@ export class ShopWalletService {
     return balanceVnd + creditVnd <= MAX_WALLET_VND;
   }
 
-  async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number): Promise<ShopWalletRow> {
+  async #settleClosedMonths(context: TransactionContext, start: ShopWalletRow, nowMs: number, remind = true): Promise<ShopWalletRow> {
     const current = monthKeyOf(nowMs);
     const feeMonths = await this.repository.unsettledMonths(context, start.walletId, current);
     if (feeMonths.length === 0 && start.arrearsVnd === 0n) {
@@ -267,13 +277,26 @@ export class ShopWalletService {
     }
     const params = await this.parameters.feeParameters(context);
     let wallet = start;
+    let settledAny = false;
     for (let month = first; month < current; month = nextMonthKey(month)) {
       const carriesDebt = wallet.arrearsVnd > 0n && (lastSettled === undefined || month > lastSettled);
       if (feeMonths.includes(month) || carriesDebt) {
-        wallet = await this.#settleMonth(context, wallet, month, params);
+        const next = await this.#settleMonth(context, wallet, month, params);
+        settledAny = settledAny || next !== wallet;
+        wallet = next;
       }
     }
+    if (settledAny && remind && this.reminders.isActive(params, nowMs)) {
+      await this.reminders.afterSettlement(context, { wallet, unbackedVnd: await this.#unbackedIn(context, wallet, params, current), params, monthKey: current });
+    }
     return wallet;
+  }
+
+  async #unbackedIn(context: TransactionContext, wallet: ShopWalletRow, params: FeeParameters, monthKey: string): Promise<bigint> {
+    const fees = await this.repository.accruedInMonth(context, wallet.walletId, monthKey);
+    const bucket = await this.repository.lockBucket(context, wallet.shopId, monthKey);
+    const promoRemainingVnd = bucket === undefined ? params.shopMonthlyPromoVnd : bucket.grantedVnd - bucket.usedVnd;
+    return unbackedDebt({ arrearsVnd: wallet.arrearsVnd, monthFeesVnd: fees, balanceVnd: wallet.balanceVnd, promoRemainingVnd });
   }
 
   async #settleMonth(context: TransactionContext, wallet: ShopWalletRow, month: string, params: FeeParameters): Promise<ShopWalletRow> {

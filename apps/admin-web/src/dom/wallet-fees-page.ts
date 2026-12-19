@@ -1,5 +1,5 @@
 import { fetchTransport } from '../core/api.js';
-import { bounds, feeKeys, feeLabels, WalletFees, WalletFeesApi } from '../core/wallet-fees.js';
+import { bounds, feeKeys, feeLabels, reminderLevelsAscend, WalletFees, WalletFeesApi } from '../core/wallet-fees.js';
 import { h, formActions, labelledNumber, primary, secondary } from './dom.js';
 
 export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => string | undefined, sessionLost: () => void): void {
@@ -70,6 +70,10 @@ export function walletFeesPage(root: HTMLElement, canEdit: boolean, csrf: () => 
         values[key] = inputs.get(key)!.valueAsNumber;
         return `${feeLabels[key]}: ${saved!.values[key].toLocaleString('vi-VN')} → ${values[key].toLocaleString('vi-VN')}`;
       });
+      if (!reminderLevelsAscend(values)) {
+        status.textContent = 'Các mốc nhắc nợ lớn hơn 0 phải tăng dần.';
+        return;
+      }
       if (!window.confirm(['Lưu các thay đổi sau?', ...lines].join('\n'))) return;
       pending = { fees: { version: saved.version, values }, key: window.crypto.randomUUID() };
     }

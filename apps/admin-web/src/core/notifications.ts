@@ -54,6 +54,7 @@ export const NOTIFICATION_KINDS = [
   'ORDER_DELIVERY_FAILED',
   'ORDER_CHAT_MESSAGE',
   'FINANCE_UPDATED',
+  'SHOP_DEBT_REMINDER',
   'ANNOUNCEMENT',
 ] as const;
 export type NotificationKindName = (typeof NOTIFICATION_KINDS)[number];
@@ -108,6 +109,7 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKindName | 'ALL', strin
   ORDER_DELIVERY_FAILED: 'Giao đơn món thất bại',
   ORDER_CHAT_MESSAGE: 'Tin nhắn trong đơn',
   FINANCE_UPDATED: 'Cập nhật thanh toán',
+  SHOP_DEBT_REMINDER: 'Nhắc quán nạp phí dịch vụ',
   ANNOUNCEMENT: 'Thông báo chung',
 };
 

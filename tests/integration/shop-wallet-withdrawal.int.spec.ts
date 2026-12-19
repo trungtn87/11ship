@@ -10,6 +10,9 @@ import { WalletFeeParametersService } from '../../apps/backend/src/admin/admin-s
 import { parseWalletFeeParametersBody } from '../../apps/backend/src/admin/admin-shippers/admin-shipper-validation';
 import { FinanceAccessParticipant } from '../../apps/backend/src/finance/finance-access/finance-access-participant';
 import { ShopWalletRepository } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-repository';
+import { ShopDebtReminderRepository } from '../../apps/backend/src/finance/shop-wallet/shop-debt-reminder-repository';
+import { ShopDebtReminderService } from '../../apps/backend/src/finance/shop-wallet/shop-debt-reminder-service';
+import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { ShopWalletService } from '../../apps/backend/src/finance/shop-wallet/shop-wallet-service';
 import { ShopBankRepository } from '../../apps/backend/src/finance/shop-wallet/shop-bank-repository';
 import { ShopWithdrawalRepository } from '../../apps/backend/src/finance/shop-wallet/shop-withdrawal-repository';
@@ -28,7 +31,6 @@ import { AppConfig } from '../../apps/backend/src/platform/config/app-config';
 import { ShopEligibilityReader } from '../../apps/backend/src/merchants/shop/shop-eligibility-reader';
 import { ShopFeeFreeWindow } from '../../apps/backend/src/platform/config/shop-fee-free-window';
 import { IdempotencyExecutor } from '../../apps/backend/src/platform/idempotency/idempotency-executor';
-import { OutboxWriter } from '../../apps/backend/src/platform/outbox/outbox-writer';
 import { poolClientSource } from '../../apps/backend/src/platform/transaction/pg-client-source';
 import { TransactionContext } from '../../apps/backend/src/platform/transaction/transaction-context';
 import { TransactionManager } from '../../apps/backend/src/platform/transaction/transaction-manager';
@@ -42,7 +44,8 @@ const OWNER_NAME = 'Nguyễn Văn Quán';
 describe('Shop wallet withdrawal (real PostgreSQL)', () => {
   const parameters = new WalletFeeParametersRepository();
   const walletRows = new ShopWalletRepository();
-  const wallets = new ShopWalletService(walletRows, new ShopFeeFreeWindow({ shopFeeEnabled: true } as never), parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader());
+  const feeWindow = new ShopFeeFreeWindow({ shopFeeEnabled: true } as never);
+  const wallets = new ShopWalletService(walletRows, feeWindow, parameters, new TopupAutoLookupRepository(), new ShopEligibilityReader(), new ShopDebtReminderService(new ShopDebtReminderRepository(), feeWindow, new OutboxWriter()));
   const banks = new ShopBankRepository();
   const withdrawals = new ShopWithdrawalRepository();
   const shopRepository = new ShopRepository();
@@ -699,7 +702,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
     const groupVersion = async () => Number((await pool.query<{ v: string }>('SELECT sum(version)::text AS v FROM app.wallet_fee_parameters')).rows[0]!.v);
     const sixKeys = async (extra: Record<string, number> = {}) => {
       const now = await current();
-      return { expected_version: await groupVersion(), shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shop_debt_cap_vnd: now.shop_debt_cap_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent, ...extra };
+      return { expected_version: await groupVersion(), shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shop_debt_cap_vnd: now.shop_debt_cap_vnd, shop_debt_reminder_enabled: now.shop_debt_reminder_enabled, shop_debt_reminder_level_1_vnd: now.shop_debt_reminder_level_1_vnd, shop_debt_reminder_level_2_vnd: now.shop_debt_reminder_level_2_vnd, shop_debt_reminder_level_3_vnd: now.shop_debt_reminder_level_3_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent, ...extra };
     };
 
     it('six keys (the screen of #565) save and keep the current withdrawal minimum; seven keys change it', async () => {
@@ -725,7 +728,7 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
       await asAdmin();
       const now = Object.fromEntries((await pool.query<{ param_key: string; int_value: string }>('SELECT param_key, int_value::text FROM app.wallet_fee_parameters')).rows.map((row) => [row.param_key, Number(row.int_value)]));
       const version = Number((await pool.query<{ v: string }>('SELECT sum(version)::text AS v FROM app.wallet_fee_parameters')).rows[0]!.v);
-      const body = { expected_version: version, shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent };
+      const body = { expected_version: version, shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shop_debt_reminder_enabled: now.shop_debt_reminder_enabled, shop_debt_reminder_level_1_vnd: now.shop_debt_reminder_level_1_vnd, shop_debt_reminder_level_2_vnd: now.shop_debt_reminder_level_2_vnd, shop_debt_reminder_level_3_vnd: now.shop_debt_reminder_level_3_vnd, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent };
       expect(() => parseWalletFeeParametersBody(body)).toThrow();
       try {
         const done = await feeService.update('t', 'c', parseWalletFeeParametersBody({ ...body, shop_debt_cap_vnd: 50_000 }), key(), meta());
@@ -740,6 +743,41 @@ describe('Shop wallet withdrawal (real PostgreSQL)', () => {
         await expect(feeService.update('t', 'c', parseWalletFeeParametersBody({ ...body, shop_debt_cap_vnd: 0 }), key(), meta())).rejects.toMatchObject({ code: 'WALLET_FEE_PARAMETER_VERSION_CONFLICT' });
       } finally {
         await pool.query(`UPDATE app.wallet_fee_parameters SET int_value = 0 WHERE param_key = 'shop_debt_cap_vnd'`);
+      }
+    });
+  });
+
+  describe('the debt reminder parameters', () => {
+    it('start off with unused levels, and are saved with the group version, change rows, audit rows and outbox events; a body without them or with falling levels is refused', async () => {
+      await asAdmin();
+      const defaults = await pool.query<{ param_key: string; int_value: string }>(`SELECT param_key, int_value::text FROM app.wallet_fee_parameters WHERE param_key LIKE 'shop_debt_reminder_%' ORDER BY param_key`);
+      expect(defaults.rows).toEqual([
+        { param_key: 'shop_debt_reminder_enabled', int_value: '0' },
+        { param_key: 'shop_debt_reminder_level_1_vnd', int_value: '0' },
+        { param_key: 'shop_debt_reminder_level_2_vnd', int_value: '0' },
+        { param_key: 'shop_debt_reminder_level_3_vnd', int_value: '0' },
+      ]);
+      const now = Object.fromEntries((await pool.query<{ param_key: string; int_value: string }>('SELECT param_key, int_value::text FROM app.wallet_fee_parameters')).rows.map((row) => [row.param_key, Number(row.int_value)]));
+      const version = Number((await pool.query<{ v: string }>('SELECT sum(version)::text AS v FROM app.wallet_fee_parameters')).rows[0]!.v);
+      const body = { expected_version: version, shipper_monthly_promo_vnd: now.shipper_monthly_promo_vnd, shop_monthly_promo_vnd: now.shop_monthly_promo_vnd, shop_fee_per_order_vnd: now.shop_fee_per_order_vnd, shop_topup_min_vnd: now.shop_topup_min_vnd, shop_debt_cap_vnd: now.shop_debt_cap_vnd, shop_debt_reminder_enabled: 1, shop_debt_reminder_level_1_vnd: 10_000, shop_debt_reminder_level_2_vnd: 20_000, shop_debt_reminder_level_3_vnd: 30_000, shipper_promo_refund_min_orders: now.shipper_promo_refund_min_orders, shipper_promo_refund_percent: now.shipper_promo_refund_percent };
+      const { shop_debt_reminder_level_3_vnd: omitted, ...withoutLevelThree } = body;
+      expect(omitted).toBe(30_000);
+      expect(() => parseWalletFeeParametersBody(withoutLevelThree)).toThrow();
+      expect(() => parseWalletFeeParametersBody({ ...body, shop_debt_reminder_level_2_vnd: 5_000 })).toThrow();
+      try {
+        expect((await feeService.update('t', 'c', parseWalletFeeParametersBody(body), key(), meta())).status).toBe(200);
+        const saved = await pool.query<{ param_key: string; int_value: string }>(`SELECT param_key, int_value::text FROM app.wallet_fee_parameters WHERE param_key LIKE 'shop_debt_reminder_%' ORDER BY param_key`);
+        expect(saved.rows.map((row) => row.int_value)).toEqual(['1', '10000', '20000', '30000']);
+        const changes = await pool.query(`SELECT 1 FROM app.wallet_fee_parameter_changes WHERE param_key LIKE 'shop_debt_reminder_%' AND new_value > 0`);
+        expect(changes.rowCount).toBeGreaterThanOrEqual(4);
+        const audit = await pool.query(`SELECT 1 FROM app.audit_logs WHERE action = 'admin.wallet_fee_parameters.update.v1' AND metadata->>'param_key' = 'shop_debt_reminder_enabled' AND metadata->>'new_value' = '1'`);
+        expect(audit.rowCount).toBeGreaterThanOrEqual(1);
+        const outbox = await pool.query(`SELECT 1 FROM app.outbox_events WHERE event_type = 'wallet.fee_parameter.changed.v1' AND resource_id LIKE 'shop_debt_reminder_level_%'`);
+        expect(outbox.rowCount).toBeGreaterThanOrEqual(3);
+        await expect(feeService.update('t', 'c', parseWalletFeeParametersBody({ ...body, shop_debt_reminder_enabled: 0 }), key(), meta())).rejects.toMatchObject({ code: 'WALLET_FEE_PARAMETER_VERSION_CONFLICT' });
+        await expect(pool.query(`UPDATE app.wallet_fee_parameters SET int_value = 2 WHERE param_key = 'shop_debt_reminder_enabled'`)).rejects.toMatchObject({ code: '23514' });
+      } finally {
+        await pool.query(`UPDATE app.wallet_fee_parameters SET int_value = 0 WHERE param_key LIKE 'shop_debt_reminder_%'`);
       }
     });
   });

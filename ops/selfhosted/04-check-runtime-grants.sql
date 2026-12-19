@@ -74,6 +74,7 @@ WITH expected(table_name, privileges) AS (
     ('shop_wallet_settlements', ARRAY['SELECT', 'INSERT']::text[]),
     ('shop_wallet_arrears_payments', ARRAY['SELECT', 'INSERT']::text[]),
     ('shop_promo_buckets', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
+    ('shop_debt_reminder_state', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shop_bank_accounts', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shop_wallet_withdrawals', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]),
     ('shop_wallet_withdrawal_events', ARRAY['SELECT', 'INSERT']::text[]),

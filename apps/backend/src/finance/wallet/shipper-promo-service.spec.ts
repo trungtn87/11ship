@@ -7,7 +7,7 @@ const DRIVER = 'driver-1';
 const NOW = Date.UTC(2026, 11, 10, 5, 0, 0);
 
 function rig(promo: bigint) {
-  const params: FeeParameters = { shipperMonthlyPromoVnd: promo, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n, shopWithdrawalMinVnd: 50_000n, shopDebtCapVnd: 0n, shipperPromoRefundMinOrders: 100n, shipperPromoRefundPercent: 10n };
+  const params: FeeParameters = { shipperMonthlyPromoVnd: promo, shopMonthlyPromoVnd: 0n, shopFeePerOrderVnd: 0n, shopTopupMinVnd: 100_000n, shopWithdrawalMinVnd: 50_000n, shopDebtCapVnd: 0n, shopDebtReminderEnabled: false, shopDebtReminderLevelsVnd: [0n, 0n, 0n], shipperPromoRefundMinOrders: 100n, shipperPromoRefundPercent: 10n };
   const state = { params, buckets: new Map<string, { granted: bigint; used: bigint; version: bigint }>(), usages: [] as { assignment: string; amount: bigint }[], refunds: new Map<string, bigint>() };
   const context = {
     query: async (text: string, values: readonly unknown[] = []) => {
